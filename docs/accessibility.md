@@ -66,17 +66,39 @@ How the Rust client works with screen readers and the keyboard (work item
     name, its place ("2 of 8") and, as its description, the list it is in
     and the keys. A hint line shows under the editor while an entry has
     focus. The original's `QListWidget` drag lists had no keyboard move.
-  - **Dock splitters** (between panel columns and stacked panels) come from
-    egui_dock as focusable splitters that the arrow keys (and AccessKit's
-    increment, decrement and set-value actions) move. `a11y::name_splitters`
-    names each after the panels either side, "Between Library and Rundown",
-    from the panels' region markers.
+  - **Splitters** (the handles between panel columns and the
+    `PanelResizeHandle` under a resizable panel, `dock::Handle`) are
+    AccessKit splitters with their orientation; as in the original, they
+    are dragged with the mouse. `a11y::name_splitters` names each after the
+    panels either side, "Between Library and Rundown", from the panels'
+    region markers.
   - **Trigger bank indicators B1-B9** are not Tab stops, as in the original
     (they were `QLabel`s): they show which banks hold an item and do
     nothing when clicked. They read as text, "Bank 1: assigned" or "Bank 1:
     empty", and each bank row reads "Bank 3", its label and "Channel and
     layer 1-10". Banks are assigned from the keyboard with the bank hotkeys,
     Ctrl+1 to Ctrl+9 by default (Settings > Hotkeys, `HotkeyBank1`..`9`).
+  - **The menu bar by keyboard** (Windows and Linux; macOS has the system's
+    menu bar). Alt pressed and let go on its own lights File, as
+    `QMenuBar` does: Left and Right walk the titles, Down, Up, Return or
+    Space open the menu with its first entry current, Right opens a
+    submenu or the next menu, Left goes back, Return runs the entry, Esc
+    closes the menu and Esc or Alt again leaves the bar, giving the focus
+    back where it was. While the bar has the keyboard the window shortcuts
+    stop (`caspar_ui::menu_keys`, test `alt_opens_the_menu_bar_without_a_mouse`).
+  - **The Menu key** on a focused Library tree opens the current row's
+    context menu under it (Add item, Add image, Delete...), as Qt's
+    `contextMenuEvent` from the keyboard does. Home and End go to the first
+    and last row. After Add item the focus goes to the rundown, as
+    `treeWidgetRundown->setFocus()` does in the original.
+  - **Inspector lists** (Server, Transition, Tween...) take Up, Down, Home and
+    End while closed, picking the item without opening the list, as a
+    closed `QComboBox` does.
+  - **Message boxes** answer a button's underlined letter alone, as
+    `QMessageBox` does: the Quit box (Yes, No, Cancel) has no default
+    button in either client, so Y, N or Esc answer it.
+  - The Shotbox is not reachable by keyboard, as in the original (its
+    buttons are `Qt::NoFocus`; items reach it by drag and drop).
   - Picture-only widgets that are not Tab stops in Qt are not here either: the
     Preview picture, the audio meters and the loudness readout. They read as an
     image and meters.

@@ -19,9 +19,9 @@ use tokio::net::TcpStream;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::json::{from_json, JsonValue};
 use crate::listener::{ListenerHandle, OscEvent};
 use crate::value::OscValue;
+use caspar_common::qt_json::{self, Json};
 
 /// `textMessageReceived`: the event a text frame stands for, if any.
 ///
@@ -30,27 +30,29 @@ use crate::value::OscValue;
 /// `QJsonDocument::fromJson` drops one more, so both are dropped here.
 pub fn parse_text_message(text: &str) -> Option<OscEvent> {
     let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
-    let document = from_json(text.as_bytes());
+    // The strings are only ever sent on as UTF-8, so a lone surrogate is the
+    // `?` that `QString::toUtf8` writes for it.
+    let document = qt_json::parse_as_utf8(text.as_bytes()).ok();
     // document.object(): an array at the top is an empty object.
     let object = match &document {
-        Some(object @ JsonValue::Object(_)) => object,
+        Some(Json::Object(object)) => object,
         _ => return None,
     };
 
     let path = match object.get("path") {
-        Some(JsonValue::String(units)) => qtcompat::utf8::utf16_to_string(units),
+        Some(Json::String(path)) => path.clone(),
         _ => String::new(),
     };
 
+    // `isDouble()` is true for every JSON number, integer or not.
     let arguments: Vec<OscValue> = match object.get("args") {
-        Some(JsonValue::Array(values)) => values
+        Some(Json::Array(values)) => values
             .iter()
             .filter_map(|value| match value {
-                JsonValue::Bool(b) => Some(OscValue::Bool(*b)),
-                JsonValue::Double(d) => Some(OscValue::Double(*d)),
-                JsonValue::String(units) => {
-                    Some(OscValue::String(qtcompat::utf8::utf16_to_string(units)))
-                }
+                Json::Bool(b) => Some(OscValue::Bool(*b)),
+                Json::Integer(n) => Some(OscValue::Double(*n as f64)),
+                Json::Double(d) => Some(OscValue::Double(*d)),
+                Json::String(s) => Some(OscValue::String(s.clone())),
                 _ => None,
             })
             .collect(),

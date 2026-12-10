@@ -18,7 +18,18 @@ pub trait Tab {
     /// timing bar, selecting the first row, the missing-media sweep. `Err`
     /// carries `lastParseError()`.
     fn paste(&mut self, xml: &str) -> Result<(), String>;
+
+    /// [`Tab::serialise`] deferred: the rows are copied now, the returned
+    /// function makes the bytes later on another thread. `None` (the
+    /// default) when the tab cannot, and auto-save then serialises it on the
+    /// window's thread.
+    fn serialiser(&self) -> Option<Serialiser> {
+        None
+    }
 }
+
+/// Makes a tab's [`Tab::serialise`] bytes, on any thread.
+pub type Serialiser = Box<dyn FnOnce() -> Vec<u8> + Send>;
 
 /// The parts of `DatabaseManager` file handling reads and writes.
 pub trait Store {
@@ -64,7 +75,9 @@ pub trait Events {
 
 /// Everything a call needs besides the tab.
 pub struct Env<'a> {
+    /// Where the settings and recent files are kept.
     pub store: &'a dyn Store,
+    /// What the call reports to the rest of the client.
     pub events: &'a mut dyn Events,
     /// `QDir::homePath()`, with `/` separators
     /// (`caspar_settings::paths::home_path()`).

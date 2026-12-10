@@ -1,0 +1,7 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|false
+config|LibrarySortBy|newest
+server|20|S 1|127.0.0.2|No
+server|7|S_1|127.0.0.6|yes
+server|1|x|127.0.0.2|No
+preset|92|a b/ssﬀﬀ|<items/>

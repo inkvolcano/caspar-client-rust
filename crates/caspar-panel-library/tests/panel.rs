@@ -149,6 +149,35 @@ fn a_shadow_server_never_joins_the_device_filter() {
 }
 
 #[test]
+fn servers_at_start_join_the_filter_as_the_original_announced_them() {
+    // The Device table in getDevice() order (by name). The original adds one
+    // entry per row while its name-keyed map fills, naming the first server
+    // (UTF-16 order) at that row's address (item 366).
+    let mut panel = LibraryPanel::new(view_model());
+    let studio_a = device("Studio", "10.0.0.1");
+    let studio_b = device("Studio", "10.0.0.2");
+    let shadow = DeviceModel {
+        shadow: "Yes".into(),
+        ..device("Mirror", "10.0.0.3")
+    };
+    // U+FF33 sorts before U+1D516 in the table (UTF-8) but after it in the
+    // map (UTF-16): once both are in, the address names the U+1D516 one.
+    let high = device("\u{1D516}erver", "10.0.0.4");
+    let private = device("\u{FF33}tudio", "10.0.0.4");
+    panel.on_devices_at_start(&[shadow, studio_a, studio_b, private, high]);
+    let names: Vec<&str> = panel
+        .device_filter()
+        .items()
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["All", "Studio", "Studio", "\u{FF33}tudio", "\u{1D516}erver"]
+    );
+}
+
+#[test]
 fn media_changed_applies_the_stored_sort_and_drop_frame_notation() {
     let mut vm = view_model();
     vm.configuration
@@ -586,6 +615,26 @@ fn arrow_keys_move_the_current_row() {
     assert_eq!(selected.len(), 3, "one change per row actually moved to");
 }
 
+#[test]
+fn home_and_end_move_the_current_row_to_the_ends() {
+    // QAbstractItemView::moveCursor's MoveHome/MoveEnd: the keyboard-only
+    // show (work item 358) walks the Tools list from Home.
+    use caspar_panel_library::panel::Move;
+    let mut panel = loaded();
+    panel.move_current(Page::Movie, Move::End);
+    assert_eq!(
+        panel.tree(Page::Movie).current(),
+        Some(0),
+        "no current row: the first"
+    );
+    panel.move_current(Page::Movie, Move::End);
+    let last = panel.tree(Page::Movie).current();
+    assert!(last.is_some_and(|r| r > 0));
+    assert_eq!(panel.tree(Page::Movie).selection(), [last.unwrap()]);
+    panel.move_current(Page::Movie, Move::Home);
+    assert_eq!(panel.tree(Page::Movie).current(), Some(0));
+}
+
 // difference: panel-library/click-tools-category-selects-inspector-empty
 #[test]
 fn a_tools_category_selects_an_empty_item_and_adds_one_with_no_type() {
@@ -619,4 +668,80 @@ fn a_preset_drag_with_nothing_to_select_does_nothing() {
     assert_eq!(panel.start_drag(Page::Preset, 0), None);
     assert_eq!(panel.start_drag(Page::Data, 3), None);
     assert!(take(&mut panel).is_empty());
+}
+
+/// `QTreeView::keyPressEvent` on the Library trees (work item 395): Shift
+/// extends from the anchor on the media trees (extended selection), Ctrl
+/// moves the current row alone, Ctrl+Space toggles it, Ctrl+A selects every
+/// row shown, and typing jumps to the next row that starts with the text.
+#[test]
+fn media_tree_keys_select_as_qt_does() {
+    use caspar_common::item_view::{Key, Mods};
+    let mut panel = loaded();
+    let page = Page::Movie;
+    assert_eq!(names(&panel, page), ["AMB", "CG1080i50", "GO1080p25"]);
+    panel.click(page, 0, Modifiers::NONE);
+    MockViewModel::deliver(&mut panel);
+    panel.key(page, &Key::Down, Mods::SHIFT, 0.0);
+    assert_eq!(panel.tree(page).selection(), [0, 1]);
+    panel.key(page, &Key::Down, Mods::CTRL, 0.0);
+    assert_eq!(panel.tree(page).current(), Some(2));
+    assert_eq!(panel.tree(page).selection(), [0, 1], "Ctrl moves alone");
+    panel.key(page, &Key::Space, Mods::CTRL, 0.0);
+    assert_eq!(panel.tree(page).selection(), [0, 1, 2]);
+    panel.key(page, &Key::Space, Mods::CTRL, 0.0);
+    assert_eq!(panel.tree(page).selection(), [0, 1]);
+    panel.key(page, &Key::Home, Mods::NONE, 0.0);
+    assert_eq!(panel.tree(page).selection(), [0]);
+    panel.key(page, &Key::SelectAll, Mods::CTRL, 0.0);
+    assert_eq!(panel.tree(page).selection(), [0, 1, 2]);
+    // Type-ahead: "g" from AMB finds GO1080p25; within 400 ms "c" after
+    // "g" is "gc", which nothing starts with; after a pause "c" is new.
+    panel.key(page, &Key::Text("g".into()), Mods::NONE, 10.0);
+    assert_eq!(panel.tree(page).current(), Some(2));
+    assert_eq!(panel.tree(page).selection(), [2]);
+    panel.key(page, &Key::Text("c".into()), Mods::NONE, 10.1);
+    assert_eq!(panel.tree(page).current(), Some(2));
+    panel.key(page, &Key::Text("c".into()), Mods::NONE, 11.0);
+    assert_eq!(panel.tree(page).current(), Some(1));
+    let fired = MockViewModel::deliver(&mut panel);
+    assert!(
+        fired
+            .iter()
+            .any(|e| matches!(e, LibraryEvent::LibraryItemSelected(m) if m.name == "CG1080i50")),
+        "a key that moves the current row selects the item: {fired:?}"
+    );
+}
+
+/// The Tools tree's categories open and close by the keyboard as a
+/// `QTreeWidget`'s top-level items do: Left closes (then goes nowhere), Right
+/// opens and then steps into the first tool, `-` and `+` too; Left on a tool
+/// goes to its category.
+#[test]
+fn tools_categories_open_and_close_by_keys() {
+    use caspar_common::item_view::{Key, Mods};
+    let mut panel = loaded();
+    let page = Page::Tools;
+    panel.focus_in(page);
+    assert_eq!(panel.tree(page).current(), Some(0));
+    assert!(
+        panel.tree(page).selection().is_empty(),
+        "Tab: current, not selected"
+    );
+    assert!(panel.tree(page).is_expanded(0));
+    panel.key(page, &Key::Left, Mods::NONE, 0.0);
+    assert!(!panel.tree(page).is_expanded(0));
+    panel.key(page, &Key::Right, Mods::NONE, 0.0);
+    assert!(panel.tree(page).is_expanded(0));
+    panel.key(page, &Key::Right, Mods::NONE, 0.0);
+    assert_eq!(panel.tree(page).current(), Some(1), "into the first tool");
+    panel.key(page, &Key::Left, Mods::NONE, 0.0);
+    assert_eq!(panel.tree(page).current(), Some(0), "back to the category");
+    panel.key(page, &Key::Text("-".into()), Mods::NONE, 5.0);
+    assert!(!panel.tree(page).is_expanded(0));
+    panel.key(page, &Key::Down, Mods::NONE, 5.0);
+    assert!(
+        !panel.tree(page).is_top_level(1) && panel.tree(page).current() != Some(1),
+        "a closed category's tools are skipped"
+    );
 }

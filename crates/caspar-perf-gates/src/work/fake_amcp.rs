@@ -18,9 +18,21 @@ pub struct FakeAmcp {
 impl FakeAmcp {
     /// Starts listening on a free port.
     pub fn start(clips: usize) -> std::io::Result<Self> {
-        let listener = TcpListener::bind("127.0.0.1:0")?;
+        Self::listing(caspar_perf::cls_reply(clips))
+    }
+
+    /// Starts listening on a free port, answering `CLS` with `reply`.
+    pub fn listing(reply: Vec<u8>) -> std::io::Result<Self> {
+        Self::listing_on("127.0.0.1", reply)
+    }
+
+    /// The same on another loopback address: the client tells servers apart
+    /// by address (`getDeviceByAddress`), so a show of several needs one
+    /// each (Linux answers on all of 127.0.0.0/8).
+    pub fn listing_on(address: &str, reply: Vec<u8>) -> std::io::Result<Self> {
+        let listener = TcpListener::bind((address, 0))?;
         let port = listener.local_addr()?.port();
-        let cls: Arc<Vec<u8>> = Arc::new(caspar_perf::cls_reply(clips));
+        let cls: Arc<Vec<u8>> = Arc::new(reply);
         std::thread::Builder::new()
             .name("fake-amcp".into())
             .spawn(move || {

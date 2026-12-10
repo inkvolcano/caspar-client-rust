@@ -64,6 +64,13 @@ pub trait RundownTabs {
     fn file(&mut self, key: &Self::Key) -> Option<(&mut RundownFile, &mut dyn Tab)>;
     /// Every tab's file state and rows, in [`keys`](Self::keys) order.
     fn files(&mut self) -> Vec<(&mut RundownFile, &dyn Tab)>;
+    /// A tab's file state, its rows only read: unlike [`file`](Self::file)
+    /// this does not mark the rows to be built again, which costs a
+    /// 2,000-row tab 15 ms (the auto-save reads every tab).
+    fn read(&mut self, key: &Self::Key) -> Option<(&mut RundownFile, &dyn Tab)> {
+        let at = self.keys().iter().position(|k| k == key)?;
+        self.files().into_iter().nth(at)
+    }
     /// `NewRundownEvent`.
     fn new_tab(&mut self) -> NewTab<Self::Key>;
     /// Takes the tab away without asking anything (`delete pane->widget`).
@@ -228,6 +235,8 @@ pub struct RundownFiles<K> {
     /// Tabs a rundown file was read into (`openRundown` got as far as
     /// `checkMissingMedia()`), oldest first.
     read: Vec<K>,
+    /// An auto-save tick running on another thread.
+    auto_save_job: Option<AutoSaveJob<K>>,
     /// Recovery copies a crashed run left that this run has not recovered
     /// or deleted: found at startup, and still there after the offer was
     /// answered (Not Now, a copy that would not open, one with no tab of its
@@ -235,6 +244,26 @@ pub struct RundownFiles<K> {
     /// them, so the next start offers them again (DIFFERENCES.md).
     kept: Vec<String>,
 }
+
+/// An auto-save tick that runs away from the window's thread: first each
+/// tab's rows are copied, a couple of tabs a frame, then a thread
+/// serialises, hashes and writes them.
+enum AutoSaveJob<K> {
+    /// `left` still to copy, in order; `copied` done.
+    Copying {
+        left: std::collections::VecDeque<K>,
+        copied: Vec<(K, autosave::Detached)>,
+    },
+    /// The tabs it covers, in order, and the thread.
+    Writing {
+        keys: Vec<K>,
+        thread: std::thread::JoinHandle<autosave::DetachedOutcome>,
+    },
+}
+
+/// Tabs whose rows one frame copies for auto-save: a 2,000-item tab takes
+/// about 2 ms, ten took 21 ms in one frame (item 288).
+const COPIES_PER_FRAME: usize = 2;
 
 impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     /// `real` with a database; `safe_start` leaves the recovery copies for the
@@ -253,6 +282,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             status: Vec::new(),
             recent: Vec::new(),
             read: Vec::new(),
+            auto_save_job: None,
             kept: Vec::new(),
         }
         .keeping_pending()
@@ -303,6 +333,11 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         self.dialog.is_some()
     }
 
+    /// Has the auto-save timer fire on the next frame (stress runs, tests).
+    pub fn auto_save_soon(&mut self, now: Instant) {
+        self.timer.fire_at(now);
+    }
+
     /// The auto-save timer, for its interval.
     pub fn timer(&self) -> &AutoSaveTimer {
         &self.timer
@@ -310,6 +345,10 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
 
     /// `applyAutoSaveSettings()`: at startup and after Settings is closed.
     pub fn apply_settings(&mut self, store: &dyn Store, now: Instant) {
+        // Turned off, the timer clears the copies: not while one is written.
+        if let Some(AutoSaveJob::Writing { thread, .. }) = self.auto_save_job.take() {
+            let _ = thread.join();
+        }
         if self.real {
             self.timer.apply_keeping(store, &self.home, now, &self.kept);
         }
@@ -555,6 +594,9 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         store: &dyn Store,
         dialogs: &mut dyn FileDialogs,
     ) -> bool {
+        // A clean quit clears the recovery copies: the copies being written
+        // are written first.
+        self.finish_auto_save(tabs, true);
         if self.quitting {
             return true;
         }
@@ -732,15 +774,31 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     ) {
         let home = self.home.clone();
         let mut kept = 0;
+        // The empty, never-saved tabs open now (the one every start opens
+        // with): used once the window holds all the tabs it can. The C++
+        // client then read the next copy into the last recovered tab and
+        // deleted every copy, so ten rundowns came back as nine (item 288).
+        let mut spare: VecDeque<K> = tabs
+            .keys()
+            .into_iter()
+            .filter(|key| {
+                tabs.read(key)
+                    .is_some_and(|(file, tab)| file.is_untitled() && tab.top_level_count() == 0)
+            })
+            .collect();
         offer.resolve(choice, &home, |entry| {
             // `fireNewRundownEvent`, then openAutoSaveCopy on the new tab.
             let key = match tabs.new_tab() {
                 NewTab::Ready(key) => key,
-                NewTab::CloseFirst(_) | NewTab::Full => {
-                    kept += 1;
-                    return Recovered::NotRead;
-                }
+                NewTab::CloseFirst(_) | NewTab::Full => match spare.pop_front() {
+                    Some(key) => key,
+                    None => {
+                        kept += 1;
+                        return Recovered::NotRead;
+                    }
+                },
             };
+            spare.retain(|k| *k != key);
             let original = entry.original.as_deref();
             let recovered = self
                 .env_call(tabs, store, &key, |file, tab, env| {
@@ -788,18 +846,30 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         }
         // QTimer's timeout is not delivered while a modal box runs its own
         // loop; neither is the tick here.
+        // A tick that finished on its own thread is taken in first: one
+        // started below is collected on a later frame.
+        self.finish_auto_save(tabs, false);
         if self.dialog.is_none() && !self.quitting && self.timer.due(now) {
-            let mut events = Collected::default();
-            {
-                let mut env = Env {
-                    store,
-                    events: &mut events,
-                    home: &self.home,
-                    now: chrono::Local::now().naive_local(),
-                };
-                autosave::tick_keeping(&mut env, tabs.files(), &self.kept);
+            // A tick still writing on its own thread lets this one pass: the
+            // next one comes an interval later, as a QTimer's would after a
+            // tick that ran long.
+            if self.auto_save_job.is_none() && !self.start_auto_save(tabs, store) {
+                let mut events = Collected::default();
+                {
+                    let mut env = Env {
+                        store,
+                        events: &mut events,
+                        home: &self.home,
+                        now: chrono::Local::now().naive_local(),
+                    };
+                    autosave::tick_keeping(&mut env, tabs.files(), &self.kept);
+                }
+                self.apply(events, tabs);
             }
-            self.apply(events, tabs);
+        }
+        // Copying rows for a tick: the next frame copies the next tabs.
+        if matches!(self.auto_save_job, Some(AutoSaveJob::Copying { .. })) {
+            return Some(now);
         }
         // Only what is still to come: a deadline that passed while a box is
         // up (the tick and the offer wait for it) would ask for a repaint
@@ -809,6 +879,138 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             .flatten()
             .filter(|at| *at > now)
             .min()
+    }
+
+    /// Starts an auto-save tick away from the window's thread: each tab's
+    /// rows are copied here, a few tabs a frame, then serialised, hashed and
+    /// written on a thread of its own (work item 288). False when it cannot
+    /// (auto-save is off, or a tab cannot copy its rows), and the caller
+    /// ticks here instead.
+    fn start_auto_save<T: RundownTabs<Key = K>>(
+        &mut self,
+        tabs: &mut T,
+        store: &dyn Store,
+    ) -> bool {
+        if !autosave::enabled(store) {
+            return false;
+        }
+        let keys = tabs.keys();
+        // Every tab must be able to copy its rows; ask the first one.
+        let able = keys.first().is_none_or(|key| {
+            tabs.read(key)
+                .is_some_and(|(file, tab)| autosave::Detached::of(file, tab).is_some())
+        });
+        if !able {
+            return false;
+        }
+        self.auto_save_job = Some(AutoSaveJob::Copying {
+            left: keys.into(),
+            copied: Vec::new(),
+        });
+        self.copy_for_auto_save(tabs);
+        true
+    }
+
+    /// Copies the next tabs' rows for a tick being started; once every tab
+    /// is copied, the thread starts.
+    fn copy_for_auto_save<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T) {
+        let Some(AutoSaveJob::Copying { left, copied }) = self.auto_save_job.as_mut() else {
+            return;
+        };
+        for _ in 0..COPIES_PER_FRAME {
+            let Some(key) = left.pop_front() else {
+                break;
+            };
+            // A tab closed since the tick started is left out. Read-only:
+            // borrowing a tab mutably marks its rows to be built again,
+            // which cost each copying frame 30 ms.
+            if let Some(part) = tabs
+                .read(&key)
+                .and_then(|(file, tab)| autosave::Detached::of(file, tab))
+            {
+                copied.push((key, part));
+            }
+        }
+        if !left.is_empty() {
+            return;
+        }
+        let Some(AutoSaveJob::Copying { copied, .. }) = self.auto_save_job.take() else {
+            return;
+        };
+        let (keys, detached): (Vec<K>, Vec<autosave::Detached>) = copied.into_iter().unzip();
+        let home = self.home.clone();
+        let kept = self.kept.clone();
+        let now = chrono::Local::now().naive_local();
+        let thread = std::thread::Builder::new()
+            .name("auto-save".into())
+            .spawn(move || {
+                let outcome = autosave::tick_detached(&home, now, detached, &kept);
+                caspar_core::wake::wake();
+                outcome
+            });
+        if let Ok(thread) = thread {
+            self.auto_save_job = Some(AutoSaveJob::Writing { keys, thread });
+        }
+    }
+
+    /// Takes a finished auto-save tick's copies into the tabs' file state and
+    /// its message to the status bar; with `wait`, waits for one still
+    /// writing (and drops one still copying: nothing is written yet).
+    fn finish_auto_save<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T, wait: bool) {
+        match self.auto_save_job.take() {
+            None => {}
+            Some(job @ AutoSaveJob::Copying { .. }) => {
+                if !wait {
+                    self.auto_save_job = Some(job);
+                    self.copy_for_auto_save(tabs);
+                }
+            }
+            Some(AutoSaveJob::Writing { keys, thread }) => {
+                if !wait && !thread.is_finished() {
+                    self.auto_save_job = Some(AutoSaveJob::Writing { keys, thread });
+                    return;
+                }
+                let Ok(outcome) = thread.join() else {
+                    return;
+                };
+                self.adopt_auto_save(tabs, &keys, outcome);
+            }
+        }
+    }
+
+    fn adopt_auto_save<T: RundownTabs<Key = K>>(
+        &mut self,
+        tabs: &mut T,
+        keys: &[K],
+        outcome: autosave::DetachedOutcome,
+    ) {
+        let mut stray = Vec::new();
+        for ((key, before), after) in keys.iter().zip(&outcome.before).zip(&outcome.after) {
+            match tabs.read(key) {
+                Some((file, _)) => stray.extend(autosave::adopt_detached(file, before, after)),
+                None => stray.extend(autosave::orphaned(before, after)),
+            }
+        }
+        if !stray.is_empty() {
+            let kept: Vec<String> = tabs
+                .keys()
+                .iter()
+                .filter_map(|key| Some(tabs.read(key)?.0.auto_save_path().to_lowercase()))
+                .collect();
+            for path in stray {
+                if !path.is_empty() && !kept.contains(&path.to_lowercase()) {
+                    let _ = std::fs::remove_file(&path);
+                }
+            }
+        }
+        for text in outcome.status {
+            self.status.push(StatusMessage::new(text));
+        }
+    }
+
+    /// Whether an auto-save tick is still writing on another thread.
+    pub fn auto_save_running(&self) -> bool {
+        self.auto_save_job.is_some()
     }
 
     /// Draws the box on screen, if any, and returns its answer once given.
@@ -834,7 +1036,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
 fn recovery_spec(offer: &RecoveryOffer) -> caspar_common::button_box::MessageSpec {
     use caspar_common::button_box::{ButtonRole, Icon, MessageSpec};
     let mut spec = MessageSpec::new(offer.title)
-        .icon(Icon::Warning)
+        .icon(Icon::Attention)
         .text(offer.text.as_str())
         .informative(offer.informative);
     let roles = [
@@ -870,9 +1072,10 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
-    /// A tab whose rows are the XML it was given.
+    /// A tab whose rows are the XML it was given; with `.1` its rows can be
+    /// copied for auto-save on another thread.
     #[derive(Default)]
-    struct Rows(String);
+    struct Rows(String, bool);
 
     impl Tab for Rows {
         fn top_level_count(&self) -> usize {
@@ -884,6 +1087,11 @@ mod tests {
         fn paste(&mut self, xml: &str) -> Result<(), String> {
             self.0.push_str(xml);
             Ok(())
+        }
+        fn serialiser(&self) -> Option<caspar_rundown_io::Serialiser> {
+            let bytes = self.0.clone().into_bytes();
+            self.1
+                .then(|| Box::new(move || bytes) as caspar_rundown_io::Serialiser)
         }
     }
 
@@ -1492,6 +1700,68 @@ mod tests {
         assert_eq!(s.files.dialog(), None);
     }
 
+    // difference: ui/auto-save-on-another-thread
+    #[test]
+    fn the_timer_writes_recovery_copies_on_another_thread() {
+        let mut s = setup(true, true);
+        s.store.0.insert("AutoSaveMinutes", "2");
+        s.files.apply_settings(&s.store, s.now);
+        s.tabs.edit(1, ROWS);
+        s.tabs.tabs[0].2 .1 = true;
+
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(120));
+        // Written by the tick's own thread; taken in by a later frame.
+        let started = Instant::now();
+        while s.files.auto_save_running() {
+            assert!(started.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(5));
+            s.files
+                .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(121));
+        }
+        let pending = autosave::pending(&s.home);
+        assert_eq!(pending.len(), 1);
+        assert_eq!(s.tabs.tabs[0].1.auto_save_path(), pending[0]);
+        assert!(s
+            .files
+            .take_status()
+            .iter()
+            .any(|m| m.text == "Auto-saved 1 rundown"));
+        let copy = std::fs::read_to_string(&pending[0]).unwrap();
+        assert!(copy.ends_with(ROWS), "the copy holds the rows: {copy}");
+
+        // Nothing changed: the next tick writes nothing and says nothing.
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(240));
+        while s.files.auto_save_running() {
+            std::thread::sleep(Duration::from_millis(5));
+            s.files
+                .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(241));
+        }
+        assert!(s.files.take_status().is_empty());
+    }
+
+    #[test]
+    fn a_tab_closed_while_its_copy_is_written_leaves_no_copy() {
+        let mut s = setup(true, true);
+        s.store.0.insert("AutoSaveMinutes", "2");
+        s.files.apply_settings(&s.store, s.now);
+        s.tabs.edit(1, ROWS);
+        s.tabs.tabs[0].2 .1 = true;
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(120));
+        assert!(s.files.auto_save_running());
+        s.tabs.tabs.clear();
+        let started = Instant::now();
+        while s.files.auto_save_running() {
+            assert!(started.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(5));
+            s.files
+                .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(121));
+        }
+        assert!(autosave::pending(&s.home).is_empty());
+    }
+
     #[test]
     fn the_timer_writes_recovery_copies() {
         let mut s = setup(true, true);
@@ -1578,6 +1848,28 @@ mod tests {
         s.files
             .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(5));
         assert_eq!(s.files.dialog(), None);
+    }
+
+    // difference: ui/recovery-fills-the-empty-tab
+    #[test]
+    fn a_full_window_reads_the_last_copy_into_the_empty_start_tab() {
+        let mut s = setup(true, false);
+        s.tabs.max = 3;
+        let copies: Vec<String> = ["A.xml", "B.xml", "C.xml"]
+            .iter()
+            .map(|name| leave_recovery_copy(&s.home, &s.path(name)))
+            .collect();
+        s.files.frame(&mut s.tabs, &s.store, s.now + RECOVERY_AFTER);
+        s.answer(Reply::Recovery(RecoveryChoice::Open));
+        // Two new tabs, then the empty one the window started with: all
+        // three rundowns are back and no copy is left over.
+        assert_eq!(s.tabs.keys(), [1, 2, 3]);
+        let mut paths: Vec<String> = [1, 2, 3].iter().map(|&k| s.tabs.path(k)).collect();
+        paths.sort();
+        assert_eq!(paths, [s.path("A.xml"), s.path("B.xml"), s.path("C.xml")]);
+        for copy in copies {
+            assert!(!std::path::Path::new(&copy).exists());
+        }
     }
 
     #[test]

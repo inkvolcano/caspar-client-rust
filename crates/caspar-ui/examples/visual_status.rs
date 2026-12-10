@@ -15,15 +15,14 @@ use caspar_core::events::{ChannelActivityEvent, DurationChangedEvent, PlaybackPr
 use caspar_panel_status::osc_time::OscTime;
 use caspar_panel_status::performance::Cell;
 use caspar_panel_status::server_status::ServerInfo;
+use caspar_ui::color::ToColor32;
 use caspar_ui::config::Config;
-use caspar_ui::dock::Tab;
 use caspar_ui::hosted::{HostedPanels, ShellHost, TimedLocks};
 use caspar_ui::panels::{self, PanelContext, PanelKind};
 use caspar_ui::shell::Shell;
 use caspar_ui::theme;
 use chrono::{DateTime, Utc};
 use eframe::egui::{self, Ui};
-use egui_dock::{DockArea, DockState, TabViewer};
 
 /// One `verb | field | ...` line.
 struct Line {
@@ -113,7 +112,6 @@ struct Visual {
     hosted: HostedPanels,
     osc: OscTime,
     timed_locks: TimedLocks,
-    dock: DockState<Tab>,
     out: String,
     frames: u32,
 }
@@ -187,14 +185,12 @@ impl Visual {
                 _ => {}
             }
         }
-        let dock = DockState::new(vec![Tab::Panel(fixture.panel.clone())]);
         Visual {
             fixture,
             shell,
             hosted,
             osc,
             timed_locks: TimedLocks::new(),
-            dock,
             out,
             frames: 0,
         }
@@ -216,34 +212,20 @@ impl Visual {
 
 struct Viewer<'a> {
     cx: PanelContext<'a>,
-    dock_style: &'a egui_dock::Style,
 }
 
-impl TabViewer for Viewer<'_> {
-    type Tab = Tab;
-
-    fn id(&mut self, tab: &mut Tab) -> egui::Id {
-        egui::Id::unique(format!("{tab:?}"))
-    }
-
-    fn title(&mut self, tab: &mut Tab) -> egui::WidgetText {
-        match tab {
-            Tab::Panel(id) => caspar_common::panel_registry::display_name(id).into(),
-            _ => "".into(),
-        }
-    }
-
-    fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
-        if let Tab::Panel(id) = tab {
-            let kind = PanelKind::from_id(id).expect("a panel id");
-            // As the shell's viewer (app.rs) does.
-            let bar = panels::tab_bar_above(ui, self.dock_style);
-            caspar_panel_status::style::in_tab(ui, bar, |ui| panels::draw(kind, ui, &mut self.cx));
-        }
-    }
-
-    fn is_closeable(&self, _tab: &Tab) -> bool {
-        false
+impl Viewer<'_> {
+    /// The panel as the shell's viewer (app.rs) draws it: in its frame,
+    /// with the tab bar's corner for its ≡.
+    fn ui(&mut self, ui: &mut Ui, id: &str, style: &caspar_ui::dock::FrameStyle) {
+        let kind = PanelKind::from_id(id).expect("a panel id");
+        let title = caspar_common::panel_registry::display_name(id);
+        let rect = ui.max_rect();
+        caspar_ui::dock::PanelFrame::show(ui, rect, style, &title, |ui, frame| {
+            caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
+                panels::draw(kind, ui, &mut self.cx)
+            })
+        });
     }
 }
 
@@ -260,7 +242,7 @@ impl eframe::App for Visual {
                     self.osc.ui(ui, now_ms);
                     return;
                 }
-                let dock_style = palette.dock_style(&ctx.global_style());
+                let frame_style = palette.frame_style(&ctx.global_style());
                 let host = ShellHost {
                     shell: &mut self.shell,
                     services: None,
@@ -282,16 +264,9 @@ impl eframe::App for Visual {
                         rebuild_layout: false,
                         release_outline: None,
                     },
-                    dock_style: &dock_style,
                 };
-                DockArea::new(&mut self.dock)
-                    .style(dock_style.clone())
-                    .show_close_buttons(false)
-                    .show_add_buttons(false)
-                    .show_leaf_close_all_buttons(false)
-                    .show_leaf_collapse_buttons(false)
-                    .draggable_tabs(false)
-                    .show_inside(ui, &mut viewer);
+                let panel = self.fixture.panel.clone();
+                viewer.ui(ui, &panel, &frame_style);
             });
         // The Performance panel samples the machine when drawn; the fixture's
         // numbers replace the sample for the next frame.

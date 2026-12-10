@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
-description = "The client's window: egui + egui_dock shell, theme, layout and panels"
+description = "The client's window: egui shell, theme, Qt-style panel layout and panels"
 
 [features]
 default = []
@@ -28,7 +28,8 @@ caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
 # AccessKit: screen readers (item 120, docs/accessibility.md).
 eframe = { workspace = true, features = ["accesskit"] }
-egui_dock = { workspace = true }
+# Colour emoji from the system emoji font, like Qt's font fallback.
+fontique = { workspace = true }
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
 egui_extras = { version = "0.38", default-features = false, features = ["image"] }
@@ -86,11 +87,13 @@ chrono-tz = { workspace = true }
 flate2 = { workspace = true }
 caspar-ops = { path = "../caspar-ops", features = ["mock"] }
 # tests/settings_window.rs: drives the Settings dialog through its widgets.
-egui_kittest = { version = "0.38", default-features = false }
+egui_kittest = { version = "0.38", default-features = false, features = ["eframe"] }
 # tests/cjk_fonts.rs: the provider eframe installs in the window (its
 # `system_fonts` feature), installed by hand in a headless context.
 egui_system_font_provider = "0.38"
 rusqlite = { workspace = true }
+# examples/stress_show.rs
+caspar-perf = { path = "../caspar-perf" }
 
 # Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
 # decoders behind egui_extras' image loaders.
