@@ -122,6 +122,9 @@ impl eframe::App for App {
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1000.0, 720.0]),
+        // glow, as the visual parity pictures expect: with wgpu also
+        // enabled, eframe would default to wgpu (docs/software-rendering.md).
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native("Settings", options, Box::new(|_| Ok(Box::new(App::new()))))

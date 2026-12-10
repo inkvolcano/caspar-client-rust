@@ -94,7 +94,10 @@ fn main() -> eframe::Result {
     }
     eframe::run_native(
         "Library",
-        eframe::NativeOptions::default(),
+        eframe::NativeOptions {
+            renderer: eframe::Renderer::Glow,
+            ..Default::default()
+        },
         Box::new(|_| {
             Ok(Box::new(App {
                 panel,

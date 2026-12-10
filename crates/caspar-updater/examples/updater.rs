@@ -252,6 +252,9 @@ fn main() -> eframe::Result<()> {
         "caspar-updater",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default().with_inner_size([760.0, 640.0]),
+            // glow, as the visual parity pictures expect: with wgpu also
+            // enabled, eframe would default to wgpu (docs/software-rendering.md).
+            renderer: eframe::Renderer::Glow,
             ..Default::default()
         },
         Box::new(|_| Ok(Box::new(app))),

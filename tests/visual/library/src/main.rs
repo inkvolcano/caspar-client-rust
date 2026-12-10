@@ -262,6 +262,9 @@ fn main() -> eframe::Result {
             .with_inner_size([width, height])
             .with_resizable(false)
             .with_title("visual_library"),
+        // glow, as the visual parity pictures expect: with wgpu also
+        // enabled, eframe would default to wgpu (docs/software-rendering.md).
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     eframe::run_native(

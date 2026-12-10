@@ -447,6 +447,9 @@ fn main() -> eframe::Result {
         "caspar-panel-status",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 760.0]),
+            // glow, as the visual parity pictures expect: with wgpu also
+            // enabled, eframe would default to wgpu (docs/software-rendering.md).
+            renderer: eframe::Renderer::Glow,
             ..Default::default()
         },
         Box::new(|_| Ok(Box::new(App::new()))),

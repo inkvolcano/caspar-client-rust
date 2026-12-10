@@ -14,8 +14,8 @@
 //! [`run`] tries glow first, so a machine that opened the window before
 //! draws it exactly as before (and the pictures the visual parity tests
 //! compare stay the same). When glow fails before the application is
-//! created (no OpenGL 2 context, no usable driver, or a driver panic), it
-//! writes one warning and opens the window again with wgpu, which picks the
+//! created with an OpenGL error (no OpenGL 2 context, no matching pixel
+//! format, no usable driver: [`is_opengl_error`]), it writes one warning and opens the window again with wgpu, which picks the
 //! best adapter it finds and takes a software one only when nothing else
 //! can present to the window ([`adapter_rank`]). The adapter it picks is
 //! logged.
@@ -23,13 +23,18 @@
 //! `CASPARCG_RENDERER=opengl|wgpu|auto` ([`ENV`]) forces one renderer, for
 //! support and for the CI job that proves the fallback works
 //! (`.github/workflows/software-rendering.yml`). wgpu's own `WGPU_BACKEND`
-//! and `WGPU_POWER_PREF` still narrow what wgpu looks at.
+//! still narrows the APIs wgpu looks at, and `WGPU_POWER_PREF=low` puts an
+//! integrated GPU before a discrete one.
+//!
+//! A panic while OpenGL is set up is not caught: winit's event loop is left
+//! half-run by it (X11 keeps `loop_running` set), so a retry on it would
+//! never open a window. Every OpenGL failure seen so far (Windows' GDI
+//! OpenGL 1.1, no GL driver on X11) comes back as an error, not a panic.
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
 use std::cell::RefCell;
 use std::fmt;
-use std::panic::{self, AssertUnwindSafe};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -80,11 +85,13 @@ impl Choice {
 /// first, then virtual ones (a VM's paravirtual GPU), then anything
 /// unknown, and software rasterisers (WARP, lavapipe, llvmpipe,
 /// SwiftShader) last. Within one kind the native API comes before Vulkan,
-/// and OpenGL last: OpenGL is what just failed.
-pub fn adapter_rank(info: &wgpu::AdapterInfo) -> (u8, u8) {
+/// and OpenGL last: OpenGL is what just failed. `WGPU_POWER_PREF=low`
+/// ([`wgpu::PowerPreference::LowPower`]) puts integrated before discrete.
+pub fn adapter_rank(info: &wgpu::AdapterInfo, preference: wgpu::PowerPreference) -> (u8, u8) {
+    let low_power = preference == wgpu::PowerPreference::LowPower;
     let kind = match info.device_type {
-        wgpu::DeviceType::DiscreteGpu => 0,
-        wgpu::DeviceType::IntegratedGpu => 1,
+        wgpu::DeviceType::DiscreteGpu => u8::from(low_power),
+        wgpu::DeviceType::IntegratedGpu => u8::from(!low_power),
         wgpu::DeviceType::VirtualGpu => 2,
         wgpu::DeviceType::Other => 3,
         wgpu::DeviceType::Cpu => 4,
@@ -100,11 +107,11 @@ pub fn adapter_rank(info: &wgpu::AdapterInfo) -> (u8, u8) {
 
 /// The index of the adapter to use out of `infos` (the ones that can
 /// present to the window), by [`adapter_rank`]; the first of equals.
-pub fn pick(infos: &[wgpu::AdapterInfo]) -> Option<usize> {
+pub fn pick(infos: &[wgpu::AdapterInfo], preference: wgpu::PowerPreference) -> Option<usize> {
     infos
         .iter()
         .enumerate()
-        .min_by_key(|(index, info)| (adapter_rank(info), *index))
+        .min_by_key(|(index, info)| (adapter_rank(info, preference), *index))
         .map(|(index, _)| index)
 }
 
@@ -139,7 +146,9 @@ pub fn wgpu_configuration() -> WgpuConfiguration {
                 .filter(|adapter| surface.is_none_or(|s| adapter.is_surface_supported(s)))
                 .collect();
             let infos: Vec<wgpu::AdapterInfo> = usable.iter().map(|a| a.get_info()).collect();
-            let Some(index) = pick(&infos) else {
+            let preference =
+                wgpu::PowerPreference::from_env().unwrap_or(wgpu::PowerPreference::HighPerformance);
+            let Some(index) = pick(&infos, preference) else {
                 let all: Vec<String> = adapters.iter().map(|a| describe(&a.get_info())).collect();
                 return Err(if all.is_empty() {
                     "no graphics adapter, not even a software one".to_owned()
@@ -165,7 +174,8 @@ pub fn wgpu_configuration() -> WgpuConfiguration {
 /// Why [`run`] could not open the window.
 #[derive(Debug)]
 pub enum Error {
-    /// The one renderer tried (or the second, after a fallback) failed.
+    /// The window failed: the one renderer tried, an error that was not
+    /// OpenGL's, or the window's end after the application had started.
     Eframe(eframe::Error),
     /// OpenGL failed before the application was created, and wgpu after.
     Both {
@@ -196,13 +206,16 @@ impl From<eframe::Error> for Error {
     }
 }
 
-/// What a failed OpenGL attempt said, for the fallback's log line.
-fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
-    payload
-        .downcast_ref::<&str>()
-        .map(|s| (*s).to_owned())
-        .or_else(|| payload.downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| "a panic".to_owned())
+/// Whether `error` says OpenGL cannot draw the window (no context, no
+/// matching configuration, OpenGL older than 2), the failures wgpu can
+/// stand in for. Anything else (no display, the event loop, the
+/// application's own constructor) would fail on wgpu too, and is returned
+/// as it is.
+pub fn is_opengl_error(error: &eframe::Error) -> bool {
+    matches!(
+        error,
+        eframe::Error::OpenGL(_) | eframe::Error::Glutin(_) | eframe::Error::NoGlutinConfigs(..)
+    )
 }
 
 /// The application's constructor, kept until a renderer gets that far.
@@ -251,22 +264,30 @@ pub fn run_with<S: 'static>(
 
     if choice != Choice::Wgpu {
         native.renderer = eframe::Renderer::Glow;
-        let attempt = panic::catch_unwind(AssertUnwindSafe(|| {
-            eframe::run_native(app_name, native.clone(), creator("OpenGL (glow)"))
-        }));
-        let started = pending.borrow().is_none();
-        let failure = match attempt {
-            Ok(Ok(())) => return Ok(()),
-            Ok(Err(error)) if started || choice == Choice::OpenGl => return Err(error.into()),
-            Ok(Err(error)) => error.to_string(),
-            Err(payload) if started || choice == Choice::OpenGl => panic::resume_unwind(payload),
-            Err(payload) => panic_text(payload.as_ref()),
+        let failure = match eframe::run_native(app_name, native.clone(), creator("OpenGL (glow)")) {
+            Ok(()) => return Ok(()),
+            Err(error)
+                if choice == Choice::OpenGl
+                    || pending.borrow().is_none()
+                    || !is_opengl_error(&error) =>
+            {
+                return Err(error.into())
+            }
+            Err(error) => error.to_string(),
         };
         log::warn!("OpenGL cannot draw the window ({failure}): falling back to wgpu");
         native.renderer = eframe::Renderer::Wgpu;
-        return eframe::run_native(app_name, native, creator("wgpu")).map_err(|wgpu| Error::Both {
-            opengl: failure,
-            wgpu,
+        return eframe::run_native(app_name, native, creator("wgpu")).map_err(|wgpu| {
+            if pending.borrow().is_none() {
+                // wgpu opened the window; this is how it ended, not a
+                // failure to open.
+                Error::Eframe(wgpu)
+            } else {
+                Error::Both {
+                    opengl: failure,
+                    wgpu,
+                }
+            }
         });
     }
 
@@ -277,6 +298,8 @@ pub fn run_with<S: 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const HIGH: wgpu::PowerPreference = wgpu::PowerPreference::HighPerformance;
 
     fn info(
         name: &str,
@@ -307,7 +330,7 @@ mod tests {
             wgpu::DeviceType::Cpu,
             wgpu::Backend::Dx12,
         )];
-        assert_eq!(pick(&infos), Some(0));
+        assert_eq!(pick(&infos, HIGH), Some(0));
     }
 
     #[test]
@@ -325,7 +348,7 @@ mod tests {
                 wgpu::Backend::Dx12,
             ),
         ];
-        assert_eq!(pick(&infos), Some(2));
+        assert_eq!(pick(&infos, HIGH), Some(2));
         let infos = [
             info(
                 "Intel UHD",
@@ -338,7 +361,7 @@ mod tests {
                 wgpu::Backend::Gl,
             ),
         ];
-        assert_eq!(pick(&infos), Some(1));
+        assert_eq!(pick(&infos, HIGH), Some(1));
     }
 
     #[test]
@@ -348,17 +371,17 @@ mod tests {
             info("GPU", wgpu::DeviceType::DiscreteGpu, wgpu::Backend::Vulkan),
             info("GPU", wgpu::DeviceType::DiscreteGpu, wgpu::Backend::Dx12),
         ];
-        assert_eq!(pick(&infos), Some(2));
+        assert_eq!(pick(&infos, HIGH), Some(2));
         let infos = [
             info("llvmpipe", wgpu::DeviceType::Cpu, wgpu::Backend::Gl),
             info("lavapipe", wgpu::DeviceType::Cpu, wgpu::Backend::Vulkan),
         ];
-        assert_eq!(pick(&infos), Some(1));
+        assert_eq!(pick(&infos, HIGH), Some(1));
     }
 
     #[test]
     fn nothing_to_pick() {
-        assert_eq!(pick(&[]), None);
+        assert_eq!(pick(&[], HIGH), None);
     }
 
     #[test]
@@ -377,9 +400,32 @@ mod tests {
     }
 
     #[test]
-    fn panics_are_named() {
-        assert_eq!(panic_text(&"no GL"), "no GL");
-        assert_eq!(panic_text(&String::from("gone")), "gone");
-        assert_eq!(panic_text(&5_u8), "a panic");
+    fn low_power_puts_integrated_first() {
+        let infos = [
+            info(
+                "NVIDIA RTX",
+                wgpu::DeviceType::DiscreteGpu,
+                wgpu::Backend::Dx12,
+            ),
+            info(
+                "Intel UHD",
+                wgpu::DeviceType::IntegratedGpu,
+                wgpu::Backend::Dx12,
+            ),
+            info("WARP", wgpu::DeviceType::Cpu, wgpu::Backend::Dx12),
+        ];
+        assert_eq!(pick(&infos, HIGH), Some(0));
+        assert_eq!(pick(&infos, wgpu::PowerPreference::LowPower), Some(1));
+        assert_eq!(pick(&infos, wgpu::PowerPreference::None), Some(0));
+    }
+
+    #[test]
+    fn only_opengl_errors_fall_back() {
+        let painter = eframe::Error::OpenGL(eframe::egui_glow::PainterError::from(
+            "egui_glow requires opengl 2.0+. ".to_owned(),
+        ));
+        assert!(is_opengl_error(&painter));
+        let app = eframe::Error::AppCreation("the database is locked".into());
+        assert!(!is_opengl_error(&app));
     }
 }

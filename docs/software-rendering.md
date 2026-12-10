@@ -13,9 +13,12 @@ window through `caspar_ui::run`, and CasparCG Template Push):
 
 1. **OpenGL (glow) first.** Where it works, the window is drawn exactly as
    before; the visual parity pictures are made this way.
-2. **wgpu when OpenGL fails before the application was created** (no
-   OpenGL 2 context, no GL driver at all, or a driver that panics while the
-   context is made). eframe keeps winit's event loop, so the window opens a
+2. **wgpu when OpenGL fails before the application was created** with an
+   OpenGL error (no OpenGL 2 context, no matching pixel format, no GL driver
+   at all: `caspar_renderer::is_opengl_error`). Other errors (no display,
+   the event loop) are returned as they are, since wgpu would fail the same
+   way. A panic while OpenGL is set up is not caught: it leaves winit's
+   event loop half-run (X11), so a retry would never show a window. eframe keeps winit's event loop, so the window opens a
    second time in the same process. wgpu looks at Direct3D 12 / Vulkan /
    Metal / OpenGL ES and `caspar_renderer::adapter_rank` picks: discrete GPU,
    integrated GPU, virtual GPU (a VM's), unknown, then **software** (WARP on
@@ -24,7 +27,13 @@ window through `caspar_ui::run`, and CasparCG Template Push):
    first and OpenGL last.
 
 A failure after the application was created (a lost device mid-show) is not
-retried: the window state would be lost.
+retried: the window state would be lost. It is reported as how the window
+ended, not as a failure to open.
+
+Every other eframe window in the workspace (panel examples, the
+tests/visual programs) sets `renderer: eframe::Renderer::Glow`: with both
+the glow and wgpu features on, eframe's own default is wgpu, which would
+change the visual parity pictures.
 
 ## What the log says
 
@@ -43,8 +52,8 @@ client goes on (`Logger::level_of`).
 
 `CASPARCG_RENDERER=opengl` (glow only, as builds before item 247),
 `CASPARCG_RENDERER=wgpu` (skip OpenGL) or `auto` (the default). wgpu's own
-`WGPU_BACKEND=dx12|vulkan|metal|gl` and `WGPU_POWER_PREF` still narrow what
-wgpu looks at. An unknown value is logged and treated as `auto`.
+`WGPU_BACKEND=dx12|vulkan|metal|gl` still narrows the APIs wgpu looks at, and
+`WGPU_POWER_PREF=low` puts an integrated GPU before a discrete one. An unknown value is logged and treated as `auto`.
 
 ## How it is tested
 
