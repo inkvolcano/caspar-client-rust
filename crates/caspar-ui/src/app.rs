@@ -97,6 +97,8 @@ pub struct CasparApp {
     menu_enabled: BTreeMap<Command, bool>,
     /// The startup line and, when asked for, the per-frame record.
     frame_stats: crate::frame_stats::FrameStats,
+    /// The performance gates' first-frame hook ([`crate::perf`]).
+    first_frame: crate::perf::FirstFrame,
     /// The title last given to the window.
     window_title: Option<String>,
     /// Asks for a frame when the core has something for the window.
@@ -276,6 +278,7 @@ impl CasparApp {
             notices,
             menu_enabled: BTreeMap::new(),
             frame_stats: crate::frame_stats::FrameStats::new(building.elapsed()),
+            first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
             window_title: None,
             waker,
             files,
@@ -1667,6 +1670,7 @@ impl eframe::App for CasparApp {
         }
         self.guard.window_banner(&ctx);
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
+        self.first_frame.frame_built();
     }
 
     /// The window has closed: `main` after `application.exec()`.

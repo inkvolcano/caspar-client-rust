@@ -1037,6 +1037,22 @@ name = "caspar-perf"
 version = "2.3.1"
 
 [[package]]
+name = "caspar-perf-gates"
+version = "2.3.1"
+dependencies = [
+ "caspar-commands",
+ "caspar-common",
+ "caspar-core",
+ "caspar-db",
+ "caspar-osc",
+ "caspar-perf",
+ "caspar-rundown",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "caspar-playout"
 version = "2.3.1"
 dependencies = [

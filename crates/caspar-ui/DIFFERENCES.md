@@ -337,3 +337,10 @@ the servers. What differs:
   open and which servers are connected, then closes as through the window's
   close box. The C++ client has nothing like it; unset (always, outside the
   test) nothing changes.
+
+## Performance-gates hook (`src/perf.rs`)
+
+- **`CASPAR_PERF_FIRST_FRAME_FILE`** makes the first frame write the
+  startup line's two numbers to the file it names, for the CI performance
+  gates (`crates/caspar-perf-gates`, item 189). The C++ client has nothing
+  like it; unset, nothing is written.
