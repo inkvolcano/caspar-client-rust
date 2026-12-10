@@ -62,6 +62,8 @@ These were faults in the previous client that the rewrite found and does not rep
 - **Percent signs in names.** A clip, template or file named like `50%2.mov` is sent with its name as typed; it used to be mangled
 - **Check Before Going Live.** An item labelled with a percent sign, such as `100% %1`, is now named correctly in the locked-channel warning
 - **GPI boxes.** Unplugging a GPI box that had already connected no longer closes the client, and a serial error in the first half second after opening no longer stops the box from connecting until a restart
+- **Library thumbnails with many clips.** Each refresh read every stored thumbnail picture of a server just to see which were missing: with tens of thousands of clips that was gigabytes of memory, every refresh. It now reads only their names, dates and sizes. A server whose connection came back during a refresh no longer has its thumbnails fetched twice, with one picture stored under two clip names
+- **Show Log while the client writes.** A clip or item name with accented or non-Latin letters could show as `�` marks in Help > Show Log when the log was read half way through writing it. It is now shown whole
 - **Database.** A GPI port whose action this version does not know is skipped and logged instead of closing the client at startup, and a server address containing a quote no longer empties the Library
 - **Layout.** A spanning panel listed in two columns no longer stops the window from opening, and a span running into the main column is laid out as intended
 - **Open Recent Rundown.** A rundown whose path contains the word "Clear" is listed again

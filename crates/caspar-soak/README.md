@@ -39,6 +39,7 @@ last quarter is held against the first.
 | AMCP latency | the last quarter's typical p99 is more than twice the first's, and more than 5 ms over it |
 | AMCP worst case | any probe took more than a second |
 | AMCP answers | fewer than 99% of the probes were answered |
+| Log growth | the client's log (`Client_<day>.log`, written by the client's own logger, not to stderr) took more than 1.5 times as many bytes per AMCP command late in the run as early, or would pass 4 GiB in a day at the run's rate. Skipped when another logger was installed first |
 | Rundown loops, OSC delivered, GPI pulses, Library refreshes, AMCP commands | it stopped (none in the last quarter where three were due), or ran at less than half its early rate |
 
 Memory, threads and handles are read from `/proc/self`, so they are measured
@@ -54,7 +55,7 @@ each failing, and a one-off step in memory passing.
 `samples.csv` has one row per sample: elapsed seconds, RSS (KiB), threads,
 handles, the window's probe p50/p99/max (ms), then running totals of probes
 sent and answered, loops, OSC messages delivered, GPI pulses, Library
-refreshes and AMCP commands written. Plot RSS against elapsed time to see the
+refreshes and AMCP commands written, and the bytes in the log folder. Plot RSS against elapsed time to see the
 trend the verdict judged.
 
 ## The whole window
@@ -99,6 +100,10 @@ allocator settling), 13 threads and 21 handles throughout, frame p50
 50 ms, log 1.2 MiB an hour, AutoSave folder 49 KiB, about 94 AMCP commands
 and 90 plays a minute, a time trigger every minute, 24 GPI box exchanges a
 minute, and a clean quit.
+The log folder (`caspar-soak-<pid>-logs` in the temp folder) is kept after
+the run so a failed run's log can be read; the next run removes the folders
+earlier runs left, unless one was written in the last ten minutes (a soak
+still running).
 
 ## Not covered
 

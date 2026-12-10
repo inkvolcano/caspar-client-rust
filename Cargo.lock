@@ -1323,6 +1323,7 @@ dependencies = [
  "caspar-onair",
  "caspar-osc",
  "caspar-rundown",
+ "log",
  "tempfile",
  "tokio",
 ]

@@ -1222,6 +1222,12 @@ impl CasparApp {
         self.services.as_ref()
     }
 
+    /// The running client, to change it as Settings does
+    /// ([`Services::with_settings`]). For tests that drive the window.
+    pub fn services_mut(&mut self) -> Option<&mut Services> {
+        self.services.as_mut()
+    }
+
     /// What the core fired for the window: status bar messages and layout
     /// rebuilds.
     fn window_events(&mut self, ctx: &egui::Context) {
@@ -2113,6 +2119,12 @@ impl CasparApp {
             if changed {
                 self.execute(ctx, Command::Settings);
                 self.shell.reload_appearance();
+                self.shell.switch_theme();
+                let vm = self.hosted.rundown_vm_mut();
+                let mut settings =
+                    caspar_panel_rundown::RundownViewModel::view(&*vm).settings.clone();
+                settings.tree = self.shell.theme.rundown_tree_colors();
+                vm.set_settings(settings);
             }
         }
     }

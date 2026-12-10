@@ -49,3 +49,9 @@ reading the source; the golden test checks the first three as differences.
   badge colour now goes through `ChannelBadge`'s single-precision `fromHslF`
   path and reads the client-wide channel colour settings; over channels
   0-999 at the default settings it gives the same colours as before. <!-- difference: panel-status/no-stand-ins-left -->
+- **Help > Show Log keeps a character the client was still writing.** The
+  viewer reads today's log every two seconds while the client writes it. The
+  original decodes each read on its own (`QString::fromUtf8`), so a character
+  cut by the read (an accented clip name, a non-Latin label) became U+FFFD
+  marks for as long as the viewer was open. The port holds the cut bytes for
+  the next read (`qtcompat::utf8::Utf8Decoder`). <!-- difference: panel-status/log-viewer-reads-split-characters-whole -->

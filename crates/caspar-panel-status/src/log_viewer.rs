@@ -100,6 +100,9 @@ pub struct LogFile {
     pub entries: Vec<Entry>,
     reader: Reader,
     read_to: u64,
+    /// Holds a character the client was half way through writing when the
+    /// file was read, for the next read.
+    decoder: qtcompat::utf8::Utf8Decoder,
 }
 
 impl LogFile {
@@ -131,6 +134,7 @@ impl LogFile {
             self.entries.clear();
             self.reader = Reader::default();
             self.read_to = 0;
+            self.decoder = qtcompat::utf8::Utf8Decoder::new();
         }
         if size == self.read_to {
             return false;
@@ -143,8 +147,12 @@ impl LogFile {
             return false;
         }
         self.read_to += piece.len() as u64;
-        self.entries
-            .extend(self.reader.feed(&String::from_utf8_lossy(&piece)));
+        // difference: panel-status/log-viewer-reads-split-characters-whole
+        // The original decodes each read on its own (`QString::fromUtf8`), so
+        // a character the client was still writing when the viewer read
+        // became U+FFFD, and so did the rest of it on the next read.
+        let text = self.decoder.decode(&piece);
+        self.entries.extend(self.reader.feed(&text));
         if !is_today {
             self.entries.extend(self.reader.flush());
         }
@@ -504,6 +512,63 @@ mod tests {
         assert_eq!(log.entries.len(), 1, "flushed: the last entry is complete");
         fs::write(&path, "[2026-12-01 09:00:00.000] [1] [I] only\nmore\n").unwrap();
         assert!(!log.follow(day(2026, 12, 10), true));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // difference: panel-status/log-viewer-reads-split-characters-whole
+    #[test]
+    fn a_character_cut_by_a_read_is_kept_whole() {
+        let dir = temp_folder("split");
+        let today = day(2026, 12, 10);
+        let path = dir.join(file_name_for(today));
+        let line = "[2026-12-10 09:00:00.000] [1] [I] Sent message to 10.0.0.1:5250: PLAY 1-10 \"CAFÉ_ÉTÉ\"\\r\\n\n";
+        let bytes = line.as_bytes();
+        // The client had written up to the middle of the first É.
+        let cut = line.find('É').unwrap() + 1;
+        fs::write(&path, &bytes[..cut]).unwrap();
+        let mut log = LogFile::open(Some(path.clone()));
+        assert!(log.follow(today, true));
+        let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        file.write_all(&bytes[cut..]).unwrap();
+        file.flush().unwrap();
+        assert!(log.follow(today, true));
+        assert_eq!(
+            log.writing().unwrap().text,
+            "Sent message to 10.0.0.1:5250: PLAY 1-10 \"CAFÉ_ÉTÉ\"\\r\\n"
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn at_midnight_yesterdays_log_stops_and_today_is_not_listed_until_reopened() {
+        // LogViewerDialog::follow decides "today" by the clock each time, and
+        // fillDays runs only when the dialog is made: a viewer left open over
+        // midnight keeps showing yesterday's file, no longer followed, and the
+        // new day's file is not in the Day list until Show Log is opened again.
+        let dir = temp_folder("midnight");
+        let yesterday = day(2026, 12, 9);
+        let today = day(2026, 12, 10);
+        let old = dir.join(file_name_for(yesterday));
+        fs::write(&old, "[2026-12-09 23:59:59.000] [1] [I] late\n").unwrap();
+        let mut viewer = LogViewer::new(dir.clone(), yesterday);
+        assert_eq!(viewer.days.len(), 1);
+        assert!(!viewer.file.follow(yesterday, true));
+
+        let mut file = fs::OpenOptions::new().append(true).open(&old).unwrap();
+        file.write_all(b"[2026-12-09 23:59:59.900] [1] [I] last of the day\n")
+            .unwrap();
+        fs::write(
+            dir.join(file_name_for(today)),
+            "[2026-12-10 00:00:00.100] [1] [I] first of the day\n",
+        )
+        .unwrap();
+        assert!(!viewer.file.follow(today, true), "not today's: read once");
+        assert_eq!(viewer.days.len(), 1, "the list is the one made at opening");
+        assert_eq!(
+            LogViewer::new(dir.clone(), today).days[0].0,
+            "Today",
+            "opened again, today's file is listed first"
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 }
