@@ -72,6 +72,10 @@ impl TriggerBanksPanel {
                         );
                         (fill, text)
                     };
+                    // An indicator (a QLabel in the original), not a button:
+                    // read out as text with its state. Banks are assigned
+                    // from the keyboard with the bank hotkeys (Ctrl+1..9).
+                    let lit = self.banks.is_lit(bank);
                     ui.add_sized(
                         Vec2::new(width, 20.0),
                         Button::new(
@@ -82,7 +86,8 @@ impl TriggerBanksPanel {
                         )
                         .fill(fill)
                         .sense(Sense::hover()),
-                    );
+                    )
+                    .indicator(bank_indicator_name(bank, lit));
                 }
             });
         }
@@ -99,7 +104,8 @@ impl TriggerBanksPanel {
                     )
                     .fill(rgba(255, 165, 0, 200))
                     .sense(Sense::hover()),
-                );
+                )
+                .indicator(format!("Bank {}", entry.bank));
                 ui.label(
                     RichText::new(&entry.label)
                         .size(sizes.item_font as f32)
@@ -116,9 +122,36 @@ impl TriggerBanksPanel {
                         )
                         .fill(channel_color(entry.channel))
                         .sense(Sense::hover()),
-                    );
+                    )
+                    .indicator(format!("Channel and layer {}", entry.channel_text));
                 });
             });
         }
+    }
+}
+
+/// A painted badge read out as text with this name.
+trait Indicator {
+    fn indicator(self, name: String);
+}
+
+impl Indicator for egui::Response {
+    fn indicator(self, name: String) {
+        self.widget_info(|| egui::WidgetInfo::new(egui::accesskit::Role::Label));
+        // AccessKit reads a label's text from its value (as egui's own
+        // labels carry it), so both are set.
+        self.ctx.accesskit_node_builder(self.id, |node| {
+            node.set_label(name.clone());
+            node.set_value(name);
+        });
+    }
+}
+
+/// What a screen reader says for a B1-B9 indicator.
+pub fn bank_indicator_name(bank: i32, lit: bool) -> String {
+    if lit {
+        format!("Bank {bank}: assigned")
+    } else {
+        format!("Bank {bank}: empty")
     }
 }

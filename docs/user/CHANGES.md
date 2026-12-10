@@ -29,6 +29,9 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - Settings fields are read out with the label beside them
 - **Ctrl+F6** moves the keyboard to the next panel (Ctrl+Shift+F6 to the previous one), bringing its tab to the front. F6 alone stays the Update hotkey
 - The rundown is one Tab stop, as it was in the previous client: Tab passes it in one press and the arrow keys move through the items
+- The Layout and Simple Mode pages of Settings can be arranged without a mouse: Tab to a column or panel, then **Alt+Left/Right** moves a column, **Alt+Up/Down** moves a panel within its list and **Alt+Left/Right** moves it to the list beside it (the last list is Hidden)
+- The dividers between panel columns are read out by the panels either side ("Between Library and Rundown") and move with the arrow keys
+- The B1-B9 indicators in Trigger Banks read out whether each bank is assigned
 
 ### Fixed on the way
 These were faults in the previous client that the rewrite found and does not repeat:

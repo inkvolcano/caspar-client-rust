@@ -13,6 +13,12 @@ Where the port does not do exactly what `SettingsDialog`, `DeviceDialog`,
 - **Dialogs are egui modals and windows**, not nested event loops. Questions
   (`QMessageBox`) are state machines answered on a later frame; nothing a
   question guards runs until it is answered, as before.
+- **The layout editors move from the keyboard too** (item 218). The
+  original's drag lists could only be rearranged with the mouse. Here a
+  focused column moves with Alt+Left/Right and a focused panel with
+  Alt+Up/Down (within its list) and Alt+Left/Right (to the list beside it,
+  Hidden last). Dragging works as before and what is saved is the same; a
+  hint line shows under the editor only while one of its entries has focus.
 - **Settings rows are data** (`catalog::ROWS`). The original finds rows by
   walking the widget tree for search, changed marks and Reset Section; here
   all three read the same table. Texts, defaults, ranges and tooltips are the

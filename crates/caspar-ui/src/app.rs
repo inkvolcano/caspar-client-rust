@@ -1903,6 +1903,8 @@ impl CasparApp {
         // A field with a label just left of it is read out by that label's
         // text, as Qt's form layouts name their fields.
         caspar_common::accessible::name_from_neighbours(&ctx);
+        // The dock splitters are read out by the panels either side.
+        crate::a11y::name_splitters(&ctx);
         // Panels ask for their own frames and the core wakes the window when
         // something arrives (crate::repaint); this only catches the rest.
         ctx.request_repaint_after(crate::repaint::IDLE_POLL);
