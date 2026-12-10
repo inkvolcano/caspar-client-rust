@@ -802,9 +802,14 @@ fn add_qt_monospace(fonts: &mut FontDefinitions) {
                 data.index = ttc_index;
             }
             fonts.font_data.insert(name.into(), Arc::new(data));
+            // In egui's monospace face's place: the symbol fonts stay
+            // right behind the face, as in every family.
             chain.push(name.to_string());
+            chain.extend(mono.iter().skip(1).cloned());
+            chain.extend(mono.first().cloned());
+        } else {
+            chain.extend(mono.iter().cloned());
         }
-        chain.extend(mono.iter().cloned());
         fonts.families.insert(FontFamily::Name(name.into()), chain);
     }
 }

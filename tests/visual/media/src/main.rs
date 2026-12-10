@@ -286,10 +286,7 @@ impl App {
         let now = Instant::now();
         for [index, name, state] in &self.ndi_tiles {
             let index: usize = index.parse().unwrap_or(0);
-            let source = NdiSourceInfo {
-                name: name.clone(),
-                ..NdiSourceInfo::default()
-            };
+            let source = NdiSourceInfo { name: name.clone() };
             view.panel_mut()
                 .connect_viewer(index, source, &mut self.db, now);
             let Some(viewer) = view.panel_mut().viewer_mut(index) else {

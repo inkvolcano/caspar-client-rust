@@ -313,7 +313,7 @@ impl<'a> TabBar<'a> {
             .iter()
             .map(|label| {
                 ui.painter()
-                    .layout_no_wrap(label.clone(), font.clone(), Color32::WHITE)
+                    .layout_no_wrap(label.clone(), font.clone(), Color32::PLACEHOLDER)
                     .size()
                     .x
                     + 2.0 * TAB_PADDING
@@ -469,7 +469,7 @@ impl TabBar<'_> {
             .iter()
             .map(|label| {
                 ui.painter()
-                    .layout_no_wrap(label.clone(), font.clone(), Color32::WHITE)
+                    .layout_no_wrap(label.clone(), font.clone(), Color32::PLACEHOLDER)
             })
             .collect();
         let widths: Vec<f32> = galleys

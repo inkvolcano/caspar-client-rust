@@ -21,7 +21,9 @@ for theme in ${THEMES:-Flat Curve Light}; do
         fi
         THEME=$theme SCALE=$scale RUST="target/visual/media/rust-$tag" OUT="docs/visual/media/$tag" \
             tests/visual/media/run.sh "$cpp" > "docs/visual/media/$tag.md.tmp"
-        mv "docs/visual/media/$tag.md.tmp" "docs/visual/media/$tag.md"
+        # compare.py links media/NN.png; the pictures are in media/<tag>/.
+        sed "s#](media/#]($tag/#" "docs/visual/media/$tag.md.tmp" > "docs/visual/media/$tag.md"
+        rm "docs/visual/media/$tag.md.tmp"
         echo "$tag done"
     done
 done
