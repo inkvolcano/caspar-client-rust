@@ -247,12 +247,13 @@ edit(
     count=1,
     question="Q12",
 )
-print("decided fixes applied to", client)
 
 # Known issue 72 (item 412, nick 2026-12-10: fix both): the frozen check uses
 # the last total time the server reported. updateOscWidget sets the file
 # model's total to 0 after each update, so FrozenRules' "not at its end"
 # rule never applied and a clip that ended on its last frame raised FROZEN.
+# The end is the clip's out point (ClipWindow, file/time + file/clip), not
+# the file's length, so a row with a Length that stops there does not alarm.
 edit(
     "Widgets/Rundown/RundownMovieWidget.h",
     "        double lastTime = -1;\n",
@@ -272,7 +273,11 @@ edit(
 edit(
     "Widgets/Rundown/RundownMovieWidget.cpp",
     "this->lastTime,\n                                           this->fileModel.getTotalTime(), this->playing",
-    "this->lastTime,\n                                           this->lastTotal, this->playing",
+    "this->lastTime,\n"
+    "                                           ClipWindow::from(this->lastTime, this->lastTotal, this->fileModel.getClip(),\n"
+    "                                                            this->fileModel.getTotalClip()).out,\n"
+    "                                           this->playing",
     count=1,
     question="KI 72",
 )
+print("decided fixes applied to", client)
