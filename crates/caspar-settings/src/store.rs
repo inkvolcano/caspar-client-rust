@@ -4,7 +4,7 @@
 //! |---|---|
 //! | Windows | `HKEY_CURRENT_USER\Software\CasparCG\TemplatePush` |
 //! | macOS | `~/Library/Preferences/com.casparcg.TemplatePush.plist` |
-//! | Linux and others | `~/.config/CasparCG/TemplatePush.conf` (INI) |
+//! | Linux and others | `~/.config/CasparCG/TemplatePush.conf` (INI), then Qt's fallbacks ([`FallbackSettings`]) |
 //!
 //! [`Settings::native`] opens the one the C++ build on this platform would
 //! have used, so a setting the C++ tool saved is there when the Rust one
@@ -67,9 +67,11 @@ impl Settings {
         }
         #[cfg(not(any(windows, target_os = "macos")))]
         {
-            let path = crate::paths::ini_settings_path(organization, application)
+            let files = crate::paths::ini_settings_search_path(organization, application)
                 .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no home folder"))?;
-            Settings::ini(path)
+            Ok(Settings::with_backend(Box::new(FallbackSettings::open(
+                files,
+            )?)))
         }
     }
 
@@ -336,16 +338,22 @@ impl Backend for IniSettings {
         if self.added.is_empty() && self.removed.is_empty() {
             return self.reread();
         }
-        // Pick up what another writer saved since, as Qt does under its lock.
-        self.reread()?;
-        self.parse_all_sections();
-        let merged = self.merged();
-        let bytes = ini::write(&merged, self.eol);
         if let Some(dir) = self.path.parent() {
             if !dir.as_os_str().is_empty() {
                 std::fs::create_dir_all(dir)?;
             }
         }
+        // QSettings holds `<file>.lock` while it rereads and writes, so two
+        // writers (the C++ and the Rust Push tool included) take turns.
+        let mut lock_path = self.path.clone().into_os_string();
+        lock_path.push(".lock");
+        let mut lock = crate::lockfile::LockFile::new(lock_path);
+        lock.lock()?;
+        // Pick up what another writer saved since, as Qt does under its lock.
+        self.reread()?;
+        self.parse_all_sections();
+        let merged = self.merged();
+        let bytes = ini::write(&merged, self.eol);
         // QSaveFile: write beside, then rename over.
         let tmp = self.path.with_extension("rstmp");
         std::fs::write(&tmp, &bytes)?;
@@ -362,5 +370,85 @@ impl Backend for IniSettings {
 
     fn location(&self) -> String {
         self.path.to_string_lossy().into_owned()
+    }
+}
+
+/// `QSettings(organization, application)` over INI files, with Qt's
+/// fallbacks: a key is looked up in each file in turn, writes and removals go
+/// to the first file only (a key a later file holds is still there after
+/// `remove`), and `allKeys` is every file's keys, sorted.
+pub struct FallbackSettings {
+    files: Vec<IniSettings>,
+    status: Cell<Status>,
+}
+
+impl FallbackSettings {
+    /// Opens `files[0]` for writing and the rest for reading. A later file
+    /// that cannot be read counts as empty and sets `AccessError`.
+    pub fn open(files: Vec<PathBuf>) -> io::Result<FallbackSettings> {
+        let mut paths = files.into_iter();
+        let first = paths
+            .next()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no settings file"))?;
+        let mut opened = vec![IniSettings::open(first)?];
+        let status = Cell::new(Status::NoError);
+        for path in paths {
+            match IniSettings::open(path) {
+                Ok(file) => opened.push(file),
+                Err(_) => {
+                    if status.get() == Status::NoError {
+                        status.set(Status::AccessError);
+                    }
+                }
+            }
+        }
+        Ok(FallbackSettings {
+            files: opened,
+            status,
+        })
+    }
+}
+
+impl Backend for FallbackSettings {
+    fn all_keys(&self) -> Vec<String> {
+        let mut keys: Vec<String> = self.files.iter().flat_map(|f| f.all_keys()).collect();
+        keys.sort_by(|a, b| qtcompat::compare_utf16(a, b));
+        keys.dedup();
+        keys
+    }
+
+    fn get(&self, key: &str) -> Option<Value> {
+        self.files.iter().find_map(|f| f.get(key))
+    }
+
+    fn set(&mut self, key: &str, value: Value) {
+        self.files[0].set(key, value);
+    }
+
+    fn remove(&mut self, key: &str) {
+        self.files[0].remove(key);
+    }
+
+    fn sync(&mut self) -> io::Result<()> {
+        let mut result = Ok(());
+        for (i, file) in self.files.iter_mut().enumerate() {
+            let synced = file.sync();
+            if i == 0 {
+                result = synced;
+            }
+        }
+        result
+    }
+
+    fn status(&self) -> Status {
+        // QSettingsPrivate::setStatus keeps the first error, from any file.
+        std::iter::once(self.status.get())
+            .chain(self.files.iter().map(|f| f.status()))
+            .find(|s| *s != Status::NoError)
+            .unwrap_or(Status::NoError)
+    }
+
+    fn location(&self) -> String {
+        self.files[0].location()
     }
 }

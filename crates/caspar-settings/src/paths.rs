@@ -163,6 +163,47 @@ pub fn ini_settings_path_with(
     }))
 }
 
+/// Every file `QSettings(organization, application)` reads on Linux, in the
+/// order it looks a key up (Qt 6.4 on an XDG platform): the user's
+/// application file, the user's organisation file, then the application file
+/// in each `$XDG_CONFIG_DIRS` folder (`/etc/xdg` when unset), then the
+/// organisation file in each. The first is the one written. Files that do not
+/// exist are listed too, as Qt lists them.
+pub fn ini_settings_search_path(organization: &str, application: &str) -> Option<Vec<PathBuf>> {
+    let base = user_config_dir()?;
+    let org = if organization.is_empty() {
+        "Unknown Organization"
+    } else {
+        organization
+    };
+    let app_file = format!("{org}/{application}.conf");
+    let org_file = format!("{org}.conf");
+    let mut out = Vec::new();
+    if !application.is_empty() {
+        out.push(PathBuf::from(format!("{base}{app_file}")));
+    }
+    out.push(PathBuf::from(format!("{base}{org_file}")));
+    let dirs: Vec<String> = match std::env::var("XDG_CONFIG_DIRS") {
+        Ok(v) if !v.is_empty() => v
+            .split(':')
+            .filter(|d| !d.is_empty())
+            .map(str::to_string)
+            .collect(),
+        _ => vec!["/etc/xdg".to_string()],
+    };
+    if !application.is_empty() {
+        out.extend(
+            dirs.iter()
+                .map(|d| PathBuf::from(format!("{d}/{app_file}"))),
+        );
+    }
+    out.extend(
+        dirs.iter()
+            .map(|d| PathBuf::from(format!("{d}/{org_file}"))),
+    );
+    Some(out)
+}
+
 /// The user-scope folder for QSettings INI files, with a trailing separator.
 fn user_config_dir() -> Option<String> {
     #[cfg(windows)]

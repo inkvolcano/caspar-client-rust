@@ -24,6 +24,7 @@
 pub mod datastream;
 pub mod ini;
 pub mod layout;
+pub mod lockfile;
 #[allow(unsafe_code)] // CFPreferences calls: see docs/unsafe.md
 pub mod mac;
 pub mod paths;
@@ -35,5 +36,5 @@ pub mod store;
 pub mod value;
 
 pub use qt::number_shortest;
-pub use store::{Backend, IniSettings, Settings, Status};
+pub use store::{Backend, FallbackSettings, IniSettings, Settings, Status};
 pub use value::Value;
