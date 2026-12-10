@@ -12,9 +12,7 @@ use crate::button_box::{
     StandardButton, HIDE_DETAILS, MAC_GAP, SHOW_DETAILS,
 };
 use crate::mnemonic::{Fire, Kind, Place};
-use egui::{
-    Align, Color32, Context, Id, Key, Layout, Modifiers, RichText, Sense, Stroke, Ui, Vec2,
-};
+use egui::{Context, Id, Key, Modifiers, Sense, Ui, Vec2};
 
 /// Draws a button row laid out as `slots` (see [`crate::button_box::arrange`]):
 /// what comes before the stretch from the left, what follows it against the
@@ -30,6 +28,131 @@ pub fn button_row(
     button_row_sized(ui, buttons, slots, default, enabled, Vec2::ZERO)
 }
 
+/// The spacing Qt's layouts put between widgets (`PM_LayoutHorizontalSpacing`
+/// and `PM_LayoutVerticalSpacing` of the client's Fusion style).
+pub const QT_LAYOUT_SPACING: f32 = 6.0;
+
+/// The height Qt gives one line of the body font (`QFontMetrics::height`:
+/// 17 px for the client's 12 px Open Sans), which a one-line `QLabel` takes.
+pub fn qt_line_height(ui: &Ui) -> f32 {
+    (egui::TextStyle::Body.resolve(ui.style()).size * 1.3618).ceil()
+}
+
+/// How the theme's style sheet sizes a `QPushButton`, so a button row is as
+/// wide and high as the C++ client's (item 408). The shell sets it with the
+/// theme ([`set_push_button_metrics`]); without it buttons keep egui's size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PushButtonMetrics {
+    /// What a button adds to its text's width: padding and border.
+    pub extra_width: f32,
+    /// What a `QDialogButtonBox` button (a `QMessageBox`'s too) adds on top
+    /// of [`Self::extra_width`] past its minimum.
+    pub box_text_margin: f32,
+    /// The narrowest a button is (`min-width` plus padding and border, or the
+    /// style's own minimum).
+    pub min_width: f32,
+    /// The narrowest a `QMessageBox` button is (`QMessageBox QPushButton`).
+    pub box_min_width: f32,
+    /// The button's height.
+    pub height: f32,
+}
+
+fn metrics_id() -> Id {
+    Id::unique("caspar-push-button-metrics")
+}
+
+/// Sets how push buttons are sized (the theme does, when it is applied).
+pub fn set_push_button_metrics(ctx: &Context, metrics: PushButtonMetrics) {
+    ctx.data_mut(|d| d.insert_temp(metrics_id(), metrics));
+}
+
+/// How push buttons are sized, if the theme said.
+pub fn push_button_metrics(ctx: &Context) -> Option<PushButtonMetrics> {
+    ctx.data(|d| d.get_temp(metrics_id()))
+}
+
+/// Where a push button stands, which changes how Qt sizes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PushKind {
+    /// A `QPushButton` in a layout of its own (`.ui` buttons).
+    Plain,
+    /// A `QDialogButtonBox` button.
+    ButtonBox,
+    /// A `QMessageBox` button (in its button box, with the box's minimum).
+    MessageBox,
+}
+
+/// The size a `QPushButton` showing `text` takes under the theme, at least
+/// `min`. Without theme metrics, `min`.
+pub fn push_button_size(ui: &Ui, text: &str, min: Vec2, kind: PushKind) -> Vec2 {
+    let Some(m) = push_button_metrics(ui.ctx()) else {
+        return min;
+    };
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text_width = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
+        .size()
+        .x;
+    let floor = if kind == PushKind::MessageBox {
+        m.box_min_width.max(m.min_width)
+    } else {
+        m.min_width
+    };
+    let margin = if kind == PushKind::Plain {
+        0.0
+    } else {
+        m.box_text_margin
+    };
+    Vec2::new(
+        (text_width + m.extra_width + margin)
+            .ceil()
+            .max(floor)
+            .max(min.x),
+        m.height.max(min.y),
+    )
+}
+
+/// Draws `add` against the right edge of the horizontal row `ui` is in, left
+/// to right (a stretch, then the widgets, as a Qt `QHBoxLayout` with
+/// `addStretch()` lays them out): Tab meets them in the order they stand.
+/// egui's own right-to-left layout would draw them in reverse order, and a
+/// row nested in it is right-to-left too, so the group's width from the pass
+/// before is kept and the space before it left empty.
+pub fn trailing<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let id = ui.scope_id().with("caspar-trailing-width");
+    let width: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(0.0);
+    let free = ui.available_width() - width;
+    if free > 0.0 {
+        ui.add_space(free);
+    }
+    let r = ui.scope(add);
+    let drawn = r.response.rect.width();
+    if (drawn - width).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(id, drawn));
+        ui.ctx().request_repaint();
+    }
+    r.inner
+}
+
+/// The width egui gives `egui::Button::new(text).min_size(min)`.
+fn button_width(ui: &Ui, text: &str, min: Vec2) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text_width = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
+        .size()
+        .x;
+    (text_width + 2.0 * ui.spacing().button_padding.x).max(min.x)
+}
+
+/// A push button sized as the theme's `QPushButton` (see
+/// [`push_button_size`]).
+pub fn push_button<'a>(ui: &Ui, text: &'a str) -> egui::Button<'a> {
+    let size = push_button_size(ui, text, Vec2::ZERO, PushKind::Plain);
+    egui::Button::new(text).min_size(size)
+}
+
 /// [`button_row`] with a minimum size for every button (a dialog whose
 /// stylesheet or code fixes the button size).
 pub fn button_row_sized(
@@ -40,18 +163,30 @@ pub fn button_row_sized(
     enabled: &dyn Fn(usize) -> bool,
     min_size: Vec2,
 ) -> RowResponse {
-    button_row_keys(ui, buttons, slots, default, enabled, min_size, true)
+    button_row_with(
+        ui,
+        buttons,
+        slots,
+        default,
+        enabled,
+        min_size,
+        PushKind::ButtonBox,
+        true,
+    )
 }
 
-/// [`button_row_sized`]; `mnemonics` false leaves the buttons' Alt+letter
-/// keys out (another dialog has the keyboard).
-fn button_row_keys(
+/// [`button_row_sized`]; `kind` says how Qt sizes the buttons,
+/// `mnemonics` false leaves the buttons' Alt+letter keys out (another
+/// dialog has the keyboard).
+#[allow(clippy::too_many_arguments)]
+fn button_row_with(
     ui: &mut Ui,
     buttons: &[BoxButton],
     slots: &[Slot],
     default: Option<usize>,
     enabled: &dyn Fn(usize) -> bool,
     min_size: Vec2,
+    kind: PushKind,
     mnemonics: bool,
 ) -> RowResponse {
     let split = slots
@@ -60,13 +195,17 @@ fn button_row_keys(
         .unwrap_or(slots.len());
     let (left, right) = slots.split_at(split);
     let right = right.get(1..).unwrap_or(&[]);
+    let sizes: Vec<Vec2> = buttons
+        .iter()
+        .map(|b| push_button_size(ui, &b.text, min_size, kind))
+        .collect();
     let mut out = RowResponse::default();
     let draw = |ui: &mut Ui, slot: &Slot, out: &mut RowResponse| match *slot {
         Slot::Button(i) => {
             let b = &buttons[i];
             // Qt draws the `&` mnemonic underlined (crate::mnemonic).
             let label = crate::mnemonic::text(ui, &b.label, egui::TextStyle::Button, Place::Widget);
-            let mut button = egui::Button::new(label).min_size(min_size);
+            let mut button = egui::Button::new(label).min_size(sizes[i]);
             if default == Some(i) {
                 button = button.stroke(ui.visuals().selection.stroke);
             }
@@ -80,6 +219,12 @@ fn button_row_keys(
                 response = if on {
                     response.on_hover_text(&b.tooltip)
                 } else {
+                    // Qt reads `toolTip` as the description whether or not
+                    // the button is enabled; egui's `on_disabled_hover_text`
+                    // does not describe it.
+                    let tip = b.tooltip.clone();
+                    ui.ctx()
+                        .accesskit_node_builder(response.id, |n| n.set_description(tip));
                     response.on_disabled_hover_text(&b.tooltip)
                 };
             }
@@ -107,15 +252,50 @@ fn button_row_keys(
         Slot::Stretch => {}
     };
     ui.horizontal(|ui| {
+        // Qt's layout spacing between the buttons of a row
+        // (`PM_LayoutHorizontalSpacing`, 6 px).
+        ui.spacing_mut().item_spacing.x = QT_LAYOUT_SPACING;
         for slot in left {
             draw(ui, slot, &mut out);
         }
         if !right.is_empty() {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                for slot in right.iter().rev() {
-                    draw(ui, slot, &mut out);
+            // Right-aligned as a group, but drawn left to right, so Tab
+            // meets the buttons in the order they stand, as in Qt (the box
+            // sets its focus chain in layout order). An egui row inside a
+            // right-to-left layout would draw them in reverse, so the group's
+            // width is measured first and the space before it left empty.
+            let spacing = ui.spacing().item_spacing.x;
+            // A Gap is `add_space`, which egui follows with no item
+            // spacing, as QBoxLayout gives none after a spacer: it counts
+            // as MAC_GAP alone, the spacing before the next button left out.
+            let mut group = 0.0;
+            let mut after_button = false;
+            for slot in right {
+                match *slot {
+                    Slot::Button(i) => {
+                        if after_button {
+                            group += spacing;
+                        }
+                        group += button_width(ui, &buttons[i].text, sizes[i]);
+                        after_button = true;
+                    }
+                    Slot::Gap => {
+                        if after_button {
+                            group += spacing;
+                        }
+                        group += MAC_GAP;
+                        after_button = false;
+                    }
+                    Slot::Stretch => {}
                 }
-            });
+            }
+            let free = ui.available_width() - group;
+            if free > 0.0 {
+                ui.add_space(free);
+            }
+            for slot in right {
+                draw(ui, slot, &mut out);
+            }
         }
     });
     out
@@ -161,6 +341,11 @@ pub fn dialog_keys(
     default: Option<usize>,
     enabled: &dyn Fn(usize) -> bool,
 ) -> Option<DialogKey> {
+    // An open combo list is a Qt popup: it takes Esc (and Enter) first and
+    // closes only itself, so `QDialog::keyPressEvent` never sees them.
+    if popup_has_keys(ui.ctx()) {
+        return None;
+    }
     if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
         return Some(DialogKey::Reject);
     }
@@ -174,13 +359,49 @@ pub fn dialog_keys(
     None
 }
 
+/// Whether an open popup (a combo box's list, a menu) takes this frame's
+/// keys, as a Qt popup takes Esc and Enter before the dialog under it. True
+/// while one is open, and in the frame after: egui closes a combo list on
+/// Esc while drawing it, before the dialog's own key check runs, so "open
+/// at the start of the frame" is what counts. Call it every frame the
+/// dialog is drawn (not only when Esc is down), so it sees the list open.
+pub fn popup_has_keys(ctx: &Context) -> bool {
+    let key = Id::unique("caspar_common::dialog::popup_seen");
+    let pass = ctx.cumulative_pass_nr();
+    if egui::Popup::is_any_open(ctx) {
+        ctx.data_mut(|d| d.insert_temp(key, pass));
+        return true;
+    }
+    ctx.data(|d| d.get_temp::<u64>(key))
+        .is_some_and(|seen| seen + 1 >= pass)
+}
+
+/// `QInputDialog::setVisible`: the input field (a spin box) has the
+/// keyboard while the box is open, so a number typed at once replaces the
+/// one shown and Enter accepts what was typed. Call just before adding the
+/// field's `DragValue` (it names the next widget). It takes the focus
+/// whenever nothing in the box has it (the first frame, and after a click on
+/// the box's empty area, which in Qt leaves the focus where it was). Given
+/// before the field is drawn, egui selects its text as it gains the focus,
+/// as Qt's `selectAll`.
+pub fn input_field_focus(ui: &Ui) {
+    let id = ui.next_auto_id();
+    ui.memory_mut(|m| {
+        if m.focused().is_none() {
+            m.request_focus(id);
+        }
+    });
+}
+
 /// Whether a modal box ([`MessageBox`], [`message_box`] or any other
 /// `egui::Modal`) was open last frame. A window's shortcut handling must treat
 /// its own window as inactive then, application-wide shortcuts included: Qt's
 /// `QShortcutMap` does not fire an `ApplicationShortcut` while a modal dialog
 /// blocks the window, so the box gets Esc as its escape button.
 pub fn modal_box_open(ctx: &Context) -> bool {
-    ctx.memory(|m| m.top_modal_layer()).is_some()
+    // A message box is a modal window of its own (`os_window`), which marks
+    // itself as `exec()`ed.
+    ctx.memory(|m| m.top_modal_layer()).is_some() || exec_open(ctx)
 }
 
 /// Whether a modeless dialog window has the keyboard, as an activated Qt
@@ -205,10 +426,17 @@ pub fn window_is_active(ui: &Ui, id: Id) -> bool {
     }
     ui.data_mut(|d| d.insert_temp(key, active));
     if active {
-        let pass = ui.ctx().cumulative_pass_nr();
+        let pass = root_pass(ui.ctx());
         ui.data_mut(|d| d.insert_temp(modeless_key(), pass));
     }
     active
+}
+
+/// The main window's pass number. Inside a dialog's own viewport
+/// `cumulative_pass_nr` counts that viewport's passes, so marks made in
+/// one window and read in another must use the main window's count.
+fn root_pass(ctx: &Context) -> u64 {
+    ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT)
 }
 
 /// The dialog `id` loses the keyboard to the main window, as
@@ -231,9 +459,16 @@ fn modeless_key() -> Id {
 /// not the active window: its window shortcuts stop, its application
 /// shortcuts (the panic clear) still run.
 pub fn modeless_active(ctx: &Context) -> bool {
-    let pass = ctx.cumulative_pass_nr();
+    let pass = root_pass(ctx);
     ctx.data(|d| d.get_temp::<u64>(modeless_key()))
         .is_some_and(|marked| marked + 1 >= pass)
+}
+
+/// Marks a modeless dialog as having the keyboard this pass, for
+/// [`modeless_active`]: used by dialogs in windows of their own.
+pub fn mark_modeless_active(ctx: &Context) {
+    let pass = root_pass(ctx);
+    ctx.data_mut(|d| d.insert_temp(modeless_key(), pass));
 }
 
 /// Forgets a window's active state, so it is active again when it next opens.
@@ -313,13 +548,14 @@ impl<'a> ButtonBox<'a> {
         let enabled = |i: usize| self.enabled.get(i).copied().unwrap_or(true);
         let slots = self.spec.slots();
         // An inactive dialog (`keys(false)`) has no Alt+letter keys either.
-        let row = button_row_keys(
+        let row = button_row_with(
             ui,
             &self.spec.buttons,
             &slots,
             keys.default,
             &enabled,
             self.min_size,
+            PushKind::ButtonBox,
             self.keys,
         );
         let mut clicked = row.clicked;
@@ -359,14 +595,27 @@ pub fn fixed_row(
     keys: bool,
     field_first: bool,
 ) -> FixedResponse {
+    fixed_row_sized(ui, row, enabled, keys, field_first, Vec2::ZERO)
+}
+
+/// [`fixed_row`] with every button at least `min_size`.
+pub fn fixed_row_sized(
+    ui: &mut Ui,
+    row: &FixedRow,
+    enabled: &dyn Fn(usize) -> bool,
+    keys: bool,
+    field_first: bool,
+    min_size: Vec2,
+) -> FixedResponse {
     let k = row.keys(field_first);
-    let drawn = button_row_keys(
+    let drawn = button_row_with(
         ui,
         &row.buttons,
         &row.slots,
         k.default,
         enabled,
-        Vec2::ZERO,
+        min_size,
+        PushKind::Plain,
         keys,
     );
     let mut out = FixedResponse {
@@ -442,85 +691,114 @@ impl MessageBox {
         }
         let settled = self.spec.settle();
         let mut pressed = None;
-        // A QMessageBox is modal but leaves the window behind it as it is:
-        // no darkened backdrop (item 391). `QAccessibleMessageBox` is an
-        // `AlertMessage`: screen readers announce the box as an alert, as
-        // they do the C++ client's (item 428).
-        let area = egui::Modal::default_area(id).role(egui::accesskit::Role::AlertDialog);
-        let modal = egui::Modal::new(id)
-            .area(area)
-            .backdrop_color(egui::Color32::TRANSPARENT);
-        modal.show(ctx, |ui| {
-            ui.set_max_width(520.0);
-            ui.label(RichText::new(&self.spec.title).strong());
-            ui.add_space(6.0);
-            ui.horizontal_top(|ui| {
-                if self.spec.icon != Icon::None {
-                    draw_icon(ui, self.spec.icon);
-                    ui.add_space(8.0);
-                }
-                ui.vertical(|ui| {
-                    ui.add(egui::Label::new(&self.spec.text).wrap());
-                    if !self.spec.informative.is_empty() {
-                        ui.add_space(6.0);
-                        ui.add(egui::Label::new(&self.spec.informative).wrap());
+        // QMessageBox: a window of its own, as big as its text, application
+        // modal; the title bar's close is the escape button (none: it stays).
+        let window = crate::os_window::OsWindow::new(self.spec.title.as_str())
+            .id(id)
+            .default_size([360.0, 120.0])
+            .resizable(false)
+            .fit_content(true)
+            .modal(true)
+            .keep_on_close(true)
+            // `QAccessibleMessageBox` is an `AlertMessage`: screen readers
+            // announce the box as an alert (item 428).
+            .alert(true)
+            .show(ctx, |ui| {
+                ui.set_max_width(520.0);
+                ui.horizontal_top(|ui| {
+                    if self.spec.icon != Icon::None {
+                        draw_icon(ui, self.spec.icon);
+                        // QMessageBox puts the text 19 px right of its icon.
+                        ui.add_space(19.0 - ui.spacing().item_spacing.x);
                     }
+                    ui.vertical(|ui| {
+                        let main = ui.add(egui::Label::new(&self.spec.text).wrap());
+                        if !self.spec.informative.is_empty() {
+                            // QMessageBox sizes itself to the main text; the
+                            // informative text wraps at that width, its top
+                            // 13 px under the main text's Qt lines.
+                            let row = ui.text_style_height(&egui::TextStyle::Body);
+                            let lines = (main.rect.height() / row).round().max(1.0);
+                            let top = main.rect.top() + lines * qt_line_height(ui) + 13.0;
+                            ui.add_space((top - ui.cursor().top()).max(0.0));
+                            ui.set_max_width(main.rect.width().max(200.0));
+                            ui.add(egui::Label::new(&self.spec.informative).wrap());
+                        }
+                    });
                 });
-            });
-            ui.add_space(10.0);
-            let mut buttons = settled.buttons.clone();
-            if let Some(d) = settled.details {
-                buttons[d].text = if self.details_shown {
-                    HIDE_DETAILS
-                } else {
-                    SHOW_DETAILS
+                // QMessageBox's grid puts its vertical spacing (6 px) between
+                // the text rows and the button box.
+                ui.add_space(QT_LAYOUT_SPACING - ui.spacing().item_spacing.y);
+                let mut buttons = settled.buttons.clone();
+                // The button row is as wide as the text above it, or as its
+                // buttons if they need more (QMessageBox's grid), not the
+                // widest a box may be.
+                let row_width = ui.min_rect().width().max(buttons.len() as f32 * 86.0);
+                ui.set_max_width(row_width);
+                if let Some(d) = settled.details {
+                    buttons[d].text = if self.details_shown {
+                        HIDE_DETAILS
+                    } else {
+                        SHOW_DETAILS
+                    }
+                    .into();
+                    buttons[d].label = buttons[d].text.clone();
                 }
-                .into();
-                buttons[d].label = buttons[d].text.clone();
-            }
-            let enabled = |_: usize| true;
-            let row = button_row(ui, &buttons, &settled.slots, settled.keys.default, &enabled);
-            if !self.focused_once {
-                self.focused_once = true;
-                if let Some(f) = settled.keys.focus {
-                    row.focus(ui, f);
+                let enabled = |_: usize| true;
+                let row = button_row_with(
+                    ui,
+                    &buttons,
+                    &settled.slots,
+                    settled.keys.default,
+                    &enabled,
+                    Vec2::ZERO,
+                    PushKind::MessageBox,
+                    true,
+                );
+                if !self.focused_once {
+                    self.focused_once = true;
+                    if let Some(f) = settled.keys.focus {
+                        row.focus(ui, f);
+                    }
                 }
-            }
-            let mut hit = row.clicked;
-            if hit.is_none() {
-                if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                    hit = settled.escape;
-                } else if row.focused.is_none() {
-                    if let Some(d) = settled.keys.enter {
-                        if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
-                            hit = Some(d);
+                let mut hit = row.clicked;
+                if hit.is_none() {
+                    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                        hit = settled.escape;
+                    } else if row.focused.is_none() {
+                        if let Some(d) = settled.keys.enter {
+                            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+                                hit = Some(d);
+                            }
                         }
                     }
                 }
-            }
-            if hit.is_none() {
-                hit = box_mnemonic(ui, &settled.buttons, self.spec.layout);
-            }
-            if let Some(i) = hit {
-                if Some(i) == settled.details {
-                    self.details_shown = !self.details_shown;
-                } else {
-                    pressed = Some(i);
+                if hit.is_none() {
+                    hit = box_mnemonic(ui, &settled.buttons, self.spec.layout);
                 }
-            }
-            if self.details_shown {
-                ui.add_space(6.0);
-                let text = self.spec.detailed.as_str();
-                egui::ScrollArea::vertical()
-                    .max_height(160.0)
-                    .show(ui, |ui| {
-                        ui.add(
-                            crate::text_field::TextField::multiline_read_only(text)
-                                .desired_width(f32::INFINITY),
-                        );
-                    });
-            }
-        });
+                if let Some(i) = hit {
+                    if Some(i) == settled.details {
+                        self.details_shown = !self.details_shown;
+                    } else {
+                        pressed = Some(i);
+                    }
+                }
+                if self.details_shown {
+                    ui.add_space(6.0);
+                    let text = self.spec.detailed.as_str();
+                    egui::ScrollArea::vertical()
+                        .max_height(160.0)
+                        .show(ui, |ui| {
+                            ui.add(
+                                crate::text_field::TextField::multiline_read_only(text)
+                                    .desired_width(f32::INFINITY),
+                            );
+                        });
+                }
+            });
+        if window.close_requested && pressed.is_none() {
+            pressed = settled.escape.filter(|e| Some(*e) != settled.details);
+        }
         let i = pressed?;
         let b = &settled.buttons[i];
         // The automatically added OK is not in spec.buttons; it is index 0.
@@ -532,6 +810,76 @@ impl MessageBox {
         })
     }
 }
+
+/// `QInputDialog` (`getInt`, `getText`, `getItem`): a window of its own
+/// titled `title`, modal, as big as its contents and at least Qt's 200 px
+/// wide; its width can be dragged wider, its height is fixed, as Qt's: `label`, the field `field` draws (it has the focus, as Qt gives
+/// it), and OK / Cancel in the platform's order. Enter presses OK, Esc and
+/// the title bar's close cancel. `Some(true)` on OK, `Some(false)` on
+/// Cancel, `None` while it waits.
+pub fn input_box(
+    ctx: &Context,
+    id: Id,
+    title: &str,
+    label: &str,
+    mut field: impl FnMut(&mut Ui) -> egui::Response,
+) -> Option<bool> {
+    let window = crate::os_window::OsWindow::new(title)
+        .id(id)
+        .default_size(crate::os_window::INPUT_DIALOG_SIZE)
+        .fit_content(true)
+        .fit_width_free(true)
+        .resizable(false)
+        .modal(true)
+        .show(ctx, |ui| {
+            let margins = 2.0 * f32::from(crate::os_window::TOP_LEVEL_MARGIN);
+            // QInputDialog's QVBoxLayout: the label a Qt line high, then 6 px,
+            // the field, 6 px, the button box.
+            let shown = ui.label(label);
+            let gap = qt_line_height(ui) - shown.rect.height();
+            ui.add_space(gap.max(0.0) + QT_LAYOUT_SPACING - ui.spacing().item_spacing.y);
+            // As wide as the label, at least Qt's 200 px: the field and the
+            // buttons take that width, not the widest a box may be.
+            let width = ui.min_rect().width().max(INPUT_BOX_MIN_WIDTH - margins);
+            ui.set_max_width(width);
+            ui.set_min_width(width);
+            // `QInputDialog::setVisible` focuses the field and selects its
+            // text. The focus is asked for before the field is drawn (by the
+            // id it had last frame), so egui sees it gained and selects the
+            // text, and typing replaces the number. Asked again whenever
+            // nothing in the box has the focus, as a click on the box's empty
+            // area leaves it in the field in Qt.
+            let field_key = id.with("input-box-field");
+            if let Some(field_id) = ui.data(|d| d.get_temp::<Id>(field_key)) {
+                if ui.memory(|m| m.focused().is_none()) {
+                    ui.memory_mut(|m| m.request_focus(field_id));
+                }
+            }
+            let response = field(ui);
+            ui.data_mut(|d| d.insert_temp(field_key, response.id));
+            ui.add_space(QT_LAYOUT_SPACING - ui.spacing().item_spacing.y);
+            let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+            let r = ButtonBox::new(&spec).field_first(true).show(ui);
+            if r.accepted {
+                Some(true)
+            } else if r.rejected {
+                Some(false)
+            } else {
+                None
+            }
+        });
+    let answer = match window.inner {
+        None if window.close_requested => Some(false),
+        answer => answer,
+    };
+    if answer.is_some() {
+        ctx.data_mut(|d| d.remove::<bool>(id.with("input-box-focused")));
+    }
+    answer
+}
+
+/// The narrowest Qt lays out a `QInputDialog` (its field's 200 px).
+pub const INPUT_BOX_MIN_WIDTH: f32 = 200.0;
 
 /// `QMessageBox::keyPressEvent`: a letter key, with no Alt, Ctrl or Meta,
 /// presses the button whose `&` mnemonic it is, and Alt with the letter
@@ -605,10 +953,10 @@ pub fn message_box(ctx: &Context, id: Id, spec: impl FnOnce() -> MessageSpec) ->
     answer
 }
 
-/// Paints a message box icon: the client's own picture for the
-/// `setIconPixmap` icons, otherwise a filled disc with its sign, in the
-/// colours Qt's standard icons use (blue information, amber warning, red
-/// critical, blue question).
+/// Draws a message box icon: the client's own picture for the
+/// `setIconPixmap` icons, otherwise Qt's own 32 px standard pictures
+/// (`QStyle::SP_MessageBox*` of the Fusion style the client runs, taken
+/// from Qt 6.4's `qt-project.org/styles/commonstyle` resources).
 pub fn draw_icon(ui: &mut Ui, icon: Icon) {
     let picture = match icon {
         Icon::Attention => Some("Attention.png"),
@@ -622,23 +970,41 @@ pub fn draw_icon(ui: &mut Ui, icon: Icon) {
         }
         return;
     }
-    let (fill, sign) = match icon {
+    let (name, rgba): (&str, &[u8]) = match icon {
         Icon::None | Icon::Attention | Icon::InformationPicture => return,
-        Icon::Information => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "i"),
-        Icon::Question => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "?"),
-        Icon::Warning => (Color32::from_rgb(0xe8, 0xa3, 0x17), "!"),
-        Icon::Critical => (Color32::from_rgb(0xd0, 0x2b, 0x2b), "×"),
+        Icon::Information => (
+            "information",
+            include_bytes!("../assets/message-box/information-32.rgba"),
+        ),
+        Icon::Question => (
+            "question",
+            include_bytes!("../assets/message-box/question-32.rgba"),
+        ),
+        Icon::Warning => (
+            "warning",
+            include_bytes!("../assets/message-box/warning-32.rgba"),
+        ),
+        Icon::Critical => (
+            "critical",
+            include_bytes!("../assets/message-box/critical-32.rgba"),
+        ),
     };
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());
-    let painter = ui.painter();
-    painter.circle(rect.center(), 15.0, fill, Stroke::NONE);
-    painter.text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        sign,
-        egui::FontId::proportional(20.0),
-        Color32::WHITE,
-    );
+    let key = Id::NULL.with(("caspar-message-box-icon", name));
+    let texture = match ui.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
+        Some(texture) => texture,
+        None => {
+            let image = egui::ColorImage::from_rgba_unmultiplied([32, 32], rgba);
+            // Qt scales its 32 px picture up at high DPI: so does this.
+            let texture = ui.ctx().load_texture(
+                format!("message-box-{name}"),
+                image,
+                egui::TextureOptions::LINEAR,
+            );
+            ui.data_mut(|d| d.insert_temp(key, texture.clone()));
+            texture
+        }
+    };
+    ui.add(egui::Image::new((texture.id(), Vec2::splat(32.0))));
 }
 
 /// Where [`mark_exec`] keeps the pass it was last called in.
@@ -653,14 +1019,20 @@ fn exec_key() -> Id {
 /// keys (Esc above all, which is the panic clear's) go to the dialog. An
 /// `egui::Modal` needs no mark: egui reports it as the top modal layer.
 pub fn mark_exec(ctx: &Context) {
-    let pass = ctx.cumulative_pass_nr();
+    let pass = root_pass(ctx);
     ctx.data_mut(|d| d.insert_temp(exec_key(), pass));
+}
+
+/// Forgets [`mark_exec`]: a dialog that panicked while being drawn no
+/// longer holds the window's shortcuts (`caspar_ui::native_dialogs::sync`).
+pub fn clear_exec(ctx: &Context) {
+    ctx.data_mut(|d| d.remove::<u64>(exec_key()));
 }
 
 /// A dialog called [`mark_exec`] in this pass or the one before: true while
 /// the keys of a pass are read, before the dialog is drawn again.
 pub fn exec_open(ctx: &Context) -> bool {
-    let pass = ctx.cumulative_pass_nr();
+    let pass = root_pass(ctx);
     ctx.data(|d| d.get_temp::<u64>(exec_key()))
         .is_some_and(|marked| marked + 1 >= pass)
 }
@@ -669,6 +1041,29 @@ pub fn exec_open(ctx: &Context) -> bool {
 mod tests {
     use super::*;
     use crate::button_box::{MessageSpec, StandardButton};
+
+    /// QInputDialog's chain (dialog_behaviour.golden, input-*): the field,
+    /// then OK and Cancel.
+    #[test]
+    fn input_box_tab_order_is_qts() {
+        let ctx = Context::default();
+        let mut text = String::from("Layout");
+        let chain = crate::focus::tab_chain(
+            &ctx,
+            |ui| {
+                input_box(
+                    ui.ctx(),
+                    Id::NULL.with("tab-input"),
+                    "Save Layout",
+                    "Name this layout:",
+                    |ui| ui.text_edit_singleline(&mut text),
+                );
+            },
+            10,
+        );
+        assert_eq!(chain.len(), 3, "{chain:?}");
+        assert_eq!(&chain[1..], ["OK", "Cancel"]);
+    }
 
     /// The letter's text goes with its key: a field that kept egui's focus
     /// under the box does not get it.
@@ -792,6 +1187,135 @@ mod tests {
         frame(false);
         frame(false);
         assert!(!modal_box_open(&ctx));
+    }
+
+    /// A `QInputDialog::getInt` box: what is typed straight after it opens
+    /// replaces the number, and Enter accepts it.
+    #[test]
+    fn an_int_box_takes_typed_digits_and_enter_accepts_them() {
+        use crate::button_box::ButtonBoxSpec;
+        let ctx = Context::default();
+        let mut value = 5;
+        let mut answer = None;
+        let mut frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::Modal::new(Id::unique("int-box")).show(ui.ctx(), |ui| {
+                    input_field_focus(ui);
+                    ui.add(egui::DragValue::new(&mut value).range(1..=999));
+                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+                    let r = ButtonBox::new(&spec).field_first(true).show(ui);
+                    if r.accepted || r.rejected {
+                        answer = Some(r.accepted);
+                    }
+                });
+            });
+            out.textures_delta.clear();
+        };
+        let key = |key: Key, pressed: bool| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        frame(vec![]);
+        frame(vec![]);
+        frame(vec![egui::Event::Text("45".into())]);
+        frame(vec![key(Key::Enter, true), key(Key::Enter, false)]);
+        assert_eq!(answer, Some(true));
+        assert_eq!(value, 45);
+    }
+
+    /// [`input_box`]: digits typed once it is up replace the number, and
+    /// Enter accepts them (`QInputDialog::getInt`).
+    #[test]
+    fn the_input_box_takes_typed_digits() {
+        let ctx = Context::default();
+        let mut value = 5;
+        let mut answer = None;
+        let mut frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                if let Some(a) = input_box(ui.ctx(), Id::unique("int-input-box"), "T", "L", |ui| {
+                    ui.add(egui::DragValue::new(&mut value).range(1..=999))
+                }) {
+                    answer = Some(a);
+                }
+            });
+            out.textures_delta.clear();
+        };
+        let enter = |pressed| egui::Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        for _ in 0..3 {
+            frame(vec![]);
+        }
+        frame(vec![egui::Event::Text("45".into())]);
+        frame(vec![enter(true), enter(false)]);
+        assert_eq!(answer, Some(true));
+        assert_eq!(value, 45);
+    }
+
+    /// Esc with a combo list open closes the list, not the dialog.
+    #[test]
+    fn esc_with_an_open_combo_list_leaves_the_dialog_open() {
+        use crate::button_box::ButtonBoxSpec;
+        let ctx = Context::default();
+        let answer = std::cell::Cell::new(None);
+        let mut choice = 0;
+        let mut frame = |events: Vec<egui::Event>, open_list: bool| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::Modal::new(Id::unique("combo-box")).show(ui.ctx(), |ui| {
+                    let combo = egui::ComboBox::from_id_salt("mode")
+                        .selected_text(choice.to_string())
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut choice, 0, "0");
+                            ui.selectable_value(&mut choice, 1, "1");
+                        });
+                    if open_list {
+                        egui::Popup::open_id(ui.ctx(), combo.response.id.with("popup"));
+                    }
+                    let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+                    let r = ButtonBox::new(&spec).show(ui);
+                    if r.accepted || r.rejected {
+                        answer.set(Some(r.accepted));
+                    }
+                });
+            });
+            out.textures_delta.clear();
+        };
+        let esc = || egui::Event::Key {
+            key: Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        frame(vec![], false);
+        frame(vec![], true);
+        frame(vec![], false);
+        assert!(egui::Popup::is_any_open(&ctx), "the list is open");
+        frame(vec![esc()], false);
+        assert_eq!(answer.get(), None, "only the list closed");
+        frame(vec![], false);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        frame(vec![esc()], false);
+        assert_eq!(answer.get(), Some(false), "then Esc rejects");
     }
 
     #[test]

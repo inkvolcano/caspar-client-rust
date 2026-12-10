@@ -342,9 +342,11 @@ TOLERANCE_S = 0.6
 
 def normalise_title(title, home):
     """The window title without what differs by design: the build number
-    (the Rust client continues the C++ count) and the client's home folder
-    (each phase runs on its own copy)."""
+    (the Rust client continues the C++ count), the Rust client's " - RUST"
+    after it (`shell::RUST_TITLE_MARK`, difference ui/title-says-rust) and
+    the client's home folder (each phase runs on its own copy)."""
     title = re.sub(r' build \d+', ' build N', title)
+    title = title.replace(' build N - RUST', ' build N', 1)
     if home:
         title = title.replace(home, '~')
     return title

@@ -224,10 +224,22 @@ pub trait CasparDevice: Send + Sync {
         self.address()
     }
 
+    /// [`resolve_ip_address`](Self::resolve_ip_address) without waiting:
+    /// `None` while a lookup is still under way (it goes on in the
+    /// background; ask again later). For the window's thread.
+    fn try_resolve_ip_address(&self) -> Option<String> {
+        Some(self.resolve_ip_address())
+    }
+
     /// `CasparDevice::connectDevice`: opens the connection.
     fn connect_device(&self);
     /// `CasparDevice::disconnectDevice`: closes the connection.
     fn disconnect_device(&self);
+    /// [`disconnect_device`](Self::disconnect_device) for good, on quit: the
+    /// connection's task ends once it has closed.
+    fn close_device(&self) {
+        self.disconnect_device();
+    }
 
     /// `VERSION SERVER`.
     fn refresh_server_version(&self);

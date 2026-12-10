@@ -4,11 +4,13 @@
 
 use crate::{Rect, Screen, Screens, Units};
 use windows_sys::core::BOOL;
+use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::Foundation::{LPARAM, RECT};
 use windows_sys::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
 };
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 /// `MONITORINFOF_PRIMARY`.
 const PRIMARY: u32 = 1;
@@ -82,6 +84,14 @@ pub fn query() -> Option<Screens> {
         screens,
         units: Units::Physical,
     })
+}
+
+/// `QCursor::pos` (`GetCursorPos`), in physical pixels: winit makes the
+/// process per-monitor DPI aware before any window exists.
+pub fn cursor() -> Option<crate::Point> {
+    let mut at = POINT { x: 0, y: 0 };
+    // SAFETY: one POINT of ours for Windows to write.
+    (unsafe { GetCursorPos(&mut at) } != 0).then_some(crate::Point::new(at.x, at.y))
 }
 
 #[cfg(test)]

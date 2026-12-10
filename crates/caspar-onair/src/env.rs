@@ -73,6 +73,16 @@ pub trait Env {
     /// split on commas has one part.
     fn channel_fps(&self, device: &str) -> Option<Vec<f64>>;
 
+    /// The frame rate each channel's Seek counts in: frames of the channel's
+    /// format. Mostly [`channel_fps`](Env::channel_fps), but the Format
+    /// table (copied from the C++) stores 1080i5994 as its field rate,
+    /// 59.94, where its frame rate is 30000/1001
+    /// ([`crate::osc::format_frame_rate`]). Only the AutoPlay Seek fallback
+    /// reads this; delays keep the table's value, as the C++ does.
+    fn seek_fps(&self, device: &str) -> Option<Vec<f64>> {
+        self.channel_fps(device)
+    }
+
     /// The settings as they stand now, read each time an item is executed.
     fn settings(&self) -> Settings;
 

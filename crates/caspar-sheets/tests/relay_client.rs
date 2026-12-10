@@ -252,8 +252,18 @@ async fn github_refusals_say_why_and_a_relay_s_say_the_status() {
             "no such repository or branch, or this token cannot see it",
         ),
         (403, true, "refused by GitHub, usually the rate limit"),
-        (404, false, "could not read the manifest (Not Found)"),
-        (403, false, "could not read the manifest (Forbidden)"),
+        // `reply->errorString()` (RelayClient.cpp): Qt names the URL and
+        // the reason the server sent ("X" here).
+        (
+            404,
+            false,
+            "could not read the manifest (Error transferring {address}/relay.php?action=manifest - server replied: X)",
+        ),
+        (
+            403,
+            false,
+            "could not read the manifest (Error transferring {address}/relay.php?action=manifest - server replied: X)",
+        ),
     ] {
         let (address, _) = server(vec![status], Duration::ZERO).await;
         let (relay, settings) = if github {
@@ -264,7 +274,8 @@ async fn github_refusals_say_why_and_a_relay_s_say_the_status() {
             client(&format!("{address}/relay.php"), "t", dir.path())
         };
         let _ = settings;
-        assert_eq!(relay.check_now().await.as_deref(), Some(summary));
+        let summary = summary.replace("{address}", &address);
+        assert_eq!(relay.check_now().await.as_deref(), Some(summary.as_str()));
     }
 }
 

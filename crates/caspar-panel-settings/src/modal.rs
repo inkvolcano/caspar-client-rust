@@ -4,9 +4,9 @@
 //! platform button order, the default button and the Enter/Esc keys come from
 //! `caspar_common::dialog` (checked against Qt by `oracle/dialogs`).
 
-use caspar_common::button_box::{ButtonBoxSpec, Icon, MessageSpec, StandardButton};
-use caspar_common::dialog::{ButtonBox, MessageBox};
-use egui::{Context, Id, Modal, RichText};
+use caspar_common::button_box::{Icon, MessageSpec, StandardButton};
+use caspar_common::dialog::MessageBox;
+use egui::{Context, Id};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 /// Which buttons a prompt shows.
@@ -226,24 +226,12 @@ fn input_dialog(
     label: &str,
     text: &mut String,
 ) -> Option<Answer> {
-    let mut answer = None;
-    Modal::new(id).show(ctx, |ui| {
-        ui.set_max_width(460.0);
-        ui.label(RichText::new(title).strong());
-        ui.add_space(6.0);
-        ui.label(label);
-        let edit = ui.add(caspar_common::text_field::TextField::singleline(text));
-        if ui.memory(|m| m.focused().is_none()) {
-            edit.request_focus();
-        }
-        ui.add_space(8.0);
-        let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
-        let response = ButtonBox::new(&spec).field_first(true).show(ui);
-        if response.rejected {
-            answer = Some(Answer::Cancel);
-        } else if response.accepted {
-            answer = Some(Answer::Text(text.clone()));
-        }
-    });
-    answer
+    let answer = caspar_common::dialog::input_box(ctx, id, title, label, |ui| {
+        ui.add(caspar_common::text_field::TextField::singleline(text).desired_width(f32::INFINITY))
+    })?;
+    Some(if answer {
+        Answer::Text(text.clone())
+    } else {
+        Answer::Cancel
+    })
 }

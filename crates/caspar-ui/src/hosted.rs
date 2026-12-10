@@ -1000,6 +1000,7 @@ impl HostedPanels {
             | E::AllowRemoteTriggering { .. }
             | E::RepositoryRundown { .. }
             | E::StructureChanged
+            | E::Rebuilt { .. }
             | E::ItemsChanged
             | E::BankAssignmentChanged { .. }
             | E::AutoLoopChanged { .. }
@@ -1787,6 +1788,7 @@ impl HostedPanels {
             | E::GatewayExitsChanged { .. }
             | E::BankAssignmentChanged { .. }
             | E::StructureChanged
+            | E::Rebuilt { .. }
             | E::ItemsChanged => {}
             // Ignored: the workspace answered these before the pump
             // (cross-tab gateways, the Rundown menu's switches).
@@ -2230,8 +2232,6 @@ impl PerformanceHost for PerformanceHostOf<'_, '_> {
     }
 }
 
-/// A Shotbox copy's key in `FrozenOutputs`: the top bit set, so it never
-/// meets a rundown row's.
 /// `RundownAudioWidget::fireProgressEvent`'s `PlaybackProgressEvent`:
 /// the time from the in point (`oscTime - oscClip`), and the server's
 /// paused and loop flags.
@@ -2294,6 +2294,8 @@ fn auto_loop_countdown_event(
     }
 }
 
+/// A Shotbox copy's key in `FrozenOutputs`: the top bit set, so it never
+/// meets a rundown row's.
 fn shot_frozen_source(key: u64) -> u64 {
     (1 << 63) | key
 }
