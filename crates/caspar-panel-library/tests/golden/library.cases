@@ -1,0 +1,94 @@
+# Cases for oracle/library/library_oracle.cpp. One per line, fields split on |.
+# Escapes: \r \n \t \\ \p (a bar) and \xNN for a raw byte.
+
+# OgrafLibrary.h, compiled from the original.
+itemName|l3rd.ograf.json
+itemName|SEVILLE/l3rd.ograf.json
+itemName|SEVILLE\\l3rd.ograf.json
+itemName|///a/b/x.OGRAF.JSON
+itemName|notamanifest.json
+itemName|.ograf.json
+itemName|Ünïcode/grafik.ograf.json
+displayName|Lower 3rd|SEVILLE/l3rd.ograf.json
+displayName||SEVILLE/l3rd.ograf.json
+displayName|   |l3rd.ograf.json
+displayName| \t Padded \t |l3rd.ograf.json
+displayName||a/b/
+ignored|node_modules
+ignored|Node_Modules
+ignored|LIB
+ignored|library
+ignored|.vscode
+ignored|SEVILLE
+ignored|Images
+ignored|
+
+# OgrafManifest.h helpers.
+manifest|l3rd.ograf.json
+manifest|L3RD.OGRAF.JSON
+manifest|.ograf.json
+manifest|x.ograf.json.bak
+manifest|l3rd.json
+enabled|true
+enabled| true\n
+enabled|True
+enabled|1
+enabled|
+
+# The drop-frame timecode.
+dropFrame|00:01:02:03
+dropFrame|00:01:02
+dropFrame|12
+dropFrame|
+dropFrame|::
+
+# Ids read back from a row.
+toInt|42
+toInt| 7
+toInt|-3
+toInt|x
+toInt|
+toInt|2147483648
+toInt|+5
+
+# The filter's case-insensitive match.
+contains|SEVILLE/l3rd|seville
+contains|Lower 3rd|LOWER
+contains|Ångström|åNG
+contains|abc|abcd
+contains|abc|
+
+# The sort, rows are name;size;timestamp;timecode.
+sort|name|b;1;;|a;2;;
+sort|largest|small;10;;|unknown;-1;;|big;1000;;|same;10;;
+sort|newest|old;-1;20200101000000;|new;-1;20250101000000;|none;-1;;|Also;-1;20250101000000;
+sort|longest|short;-1;;00:00:05:00|long;-1;;00:01:00:00|none;-1;;|df;-1;;00:00:30.00|bad;-1;;xx:yy
+sort| LARGEST |b;5;;|a;5;;|B;5;;
+sort|unheard-of|b;5;;|a;6;;
+
+# Drag payloads.
+dragItems|treeWidgetVideo|AMB|12|AMB|Server|MOVIE|3|00:00:10:00
+dragItems|treeWidgetVideo|AMB|12|AMB|Server|MOVIE|3|00:00:10:00|GO1080p25|13|GO1080p25|Server|MOVIE|0|
+dragItems|treeWidgetTool|Video|0|Video||MOVIE|0|
+dragItems|treeWidgetAudio
+dragItems|treeWidgetImage|naïve ünicode|1|naïve ünicode|Sërver|STILL|0|
+dragItems|treeWidgetVideo|50%2 off|1|50%2 off|Server|MOVIE|0|
+dragPreset|Opening|4|<items><item/></items>
+dragPreset|100%1|5|<x>%3</x>
+dragData|scores|9|scores
+
+# Preset import: file name, then the file's bytes.
+import|Opening.xml|<items/>
+import|Opening.v2.xml|<items/>
+import|crlf.xml|<a>\r\n</a>\r\n
+import|lonecr.xml|<a>\r</a>\r
+import|bom.xml|\xEF\xBB\xBF<items/>
+import|latin1.xml|caf\xE9
+import|empty.xml|
+import|unicode.xml|<n>Ünïcode — ✓</n>
+
+# Preset export: the preset's text.
+export|<items/>
+export|line\nline
+export|Ünïcode — ✓
+export|

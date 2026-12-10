@@ -1,0 +1,385 @@
+//! A [`Layout`] as an `egui_dock` tree.
+//!
+//! Qt lays a column out with fixed heights, stretch factors and spacers;
+//! `egui_dock` only has binary splits with a fraction each and no empty space.
+//! So the column is first turned into weights ([`plan`]): fixed panels weigh
+//! their height, expanding panels share what is left of a reference height, and
+//! when nothing expands, the spare height a Qt spacer would have kept goes to
+//! the panel above the spacer instead. Then the n-way splits are folded into
+//! binary ones ([`to_dock_state`]).
+
+use egui_dock::{DockState, Node, NodeIndex, Split, SurfaceIndex};
+
+use crate::layout::{ColumnContent, ColumnItem, CompoundRow, Layout, PanelSlot};
+use crate::pending_common::panel_registry;
+
+/// What a dock tab shows.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Tab {
+    /// A panel by its registry id.
+    Panel(String),
+    /// The main column: the rundown.
+    Rundown,
+    /// The main column in Simple Mode: the button grid.
+    SimpleMode,
+    /// A side column left empty (`ShowEmptyPanels`), by column name.
+    EmptyColumn(String),
+    /// An empty cell of a spanned column.
+    Spacer(usize),
+}
+
+/// A layout as nested weighted splits.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Plan {
+    Leaf(Tab),
+    /// `horizontal`: side by side; otherwise stacked top to bottom.
+    Split {
+        horizontal: bool,
+        parts: Vec<(f32, Plan)>,
+    },
+}
+
+/// A panel that neither has a height nor expands keeps its own size hint in
+/// Qt. These are those sizes, tab header included, for the panels whose
+/// registry entry has no default height.
+const NATURAL_HEIGHT: f32 = 150.0;
+
+fn natural_height(id: &str) -> f32 {
+    match id {
+        "StatusBar" => 50.0,
+        "Duration" => 70.0,
+        "TriggerBanks" => 110.0,
+        "ServerStatus" => 120.0,
+        _ => NATURAL_HEIGHT,
+    }
+}
+
+fn slot_height(slot: &PanelSlot) -> Option<f32> {
+    if slot.expands {
+        return None;
+    }
+    let h = slot.height.map(|h| h as f32).unwrap_or_else(|| {
+        let d = panel_registry::default_height(&slot.id);
+        if d > 0 {
+            d as f32
+        } else {
+            natural_height(&slot.id)
+        }
+    });
+    Some(h.max(slot.min_height.unwrap_or(0) as f32))
+}
+
+/// Weights of one column of panels, `reference` pixels tall.
+fn stack(items: &[ColumnItem], reference: f32, spacer: &mut usize) -> Plan {
+    let mut parts: Vec<(Option<f32>, Tab)> = Vec::new();
+    // Index of the panel each spacer's height goes to.
+    let mut stretch_owner: Option<usize> = None;
+    for item in items {
+        match item {
+            ColumnItem::Panel(slot) => parts.push((slot_height(slot), Tab::Panel(slot.id.clone()))),
+            ColumnItem::Stretch => {
+                if stretch_owner.is_none() {
+                    // The panel above, or the first one below when it is on top.
+                    stretch_owner = Some(parts.len().saturating_sub(1));
+                }
+            }
+        }
+    }
+    if parts.is_empty() {
+        *spacer += 1;
+        return Plan::Leaf(Tab::Spacer(*spacer));
+    }
+    let fixed: f32 = parts.iter().filter_map(|(h, _)| *h).sum();
+    let spare = (reference - fixed).max(0.0);
+    let expanding = parts.iter().filter(|(h, _)| h.is_none()).count();
+    let mut weights: Vec<f32> = parts.iter().map(|(h, _)| h.unwrap_or(0.0)).collect();
+    if expanding > 0 {
+        let share = (spare / expanding as f32).max(NATURAL_HEIGHT);
+        for (w, (h, _)) in weights.iter_mut().zip(&parts) {
+            if h.is_none() {
+                *w = share;
+            }
+        }
+    } else if let Some(owner) = stretch_owner {
+        weights[owner] += spare;
+    }
+    let tabs: Vec<Tab> = parts.into_iter().map(|(_, t)| t).collect();
+    if tabs.len() == 1 {
+        return Plan::Leaf(tabs.into_iter().next().unwrap_or(Tab::Spacer(0)));
+    }
+    Plan::Split {
+        horizontal: false,
+        parts: weights
+            .into_iter()
+            .zip(tabs)
+            .map(|(w, t)| (w.max(1.0), Plan::Leaf(t)))
+            .collect(),
+    }
+}
+
+fn compound(rows: &[CompoundRow], reference: f32, spacer: &mut usize) -> Plan {
+    let mut parts: Vec<(Option<f32>, Plan)> = Vec::new();
+    for row in rows {
+        match row {
+            CompoundRow::Span {
+                panel: Some(slot),
+                stretch,
+                ..
+            } => {
+                let h = if *stretch {
+                    None
+                } else {
+                    slot.height.map(|h| h as f32).or(Some(NATURAL_HEIGHT))
+                };
+                parts.push((h, Plan::Leaf(Tab::Panel(slot.id.clone()))));
+            }
+            CompoundRow::Span { panel: None, .. } | CompoundRow::Stretch => {}
+            CompoundRow::Segment { columns, stretch } => {
+                let tallest = columns
+                    .iter()
+                    .map(|c| {
+                        c.iter()
+                            .filter_map(|i| match i {
+                                ColumnItem::Panel(s) => slot_height(s),
+                                ColumnItem::Stretch => None,
+                            })
+                            .sum::<f32>()
+                    })
+                    .fold(0.0, f32::max);
+                let height = if *stretch {
+                    None
+                } else {
+                    Some(tallest.max(NATURAL_HEIGHT))
+                };
+                let sub_reference = height.unwrap_or(reference);
+                let subs: Vec<(f32, Plan)> = columns
+                    .iter()
+                    .map(|c| (1.0, stack(c, sub_reference, spacer)))
+                    .collect();
+                parts.push((
+                    height,
+                    Plan::Split {
+                        horizontal: true,
+                        parts: subs,
+                    },
+                ));
+            }
+        }
+    }
+    if parts.is_empty() {
+        *spacer += 1;
+        return Plan::Leaf(Tab::Spacer(*spacer));
+    }
+    let fixed: f32 = parts.iter().filter_map(|(h, _)| *h).sum();
+    let stretchy = parts.iter().filter(|(h, _)| h.is_none()).count().max(1) as f32;
+    let share = ((reference - fixed).max(0.0) / stretchy).max(NATURAL_HEIGHT);
+    let parts: Vec<(f32, Plan)> = parts
+        .into_iter()
+        .map(|(h, p)| (h.unwrap_or(share), p))
+        .collect();
+    if parts.len() == 1 {
+        return parts
+            .into_iter()
+            .next()
+            .map(|(_, p)| p)
+            .unwrap_or(Plan::Leaf(Tab::Spacer(0)));
+    }
+    Plan::Split {
+        horizontal: false,
+        parts,
+    }
+}
+
+/// The layout as weighted splits for a window `reference` pixels tall.
+pub fn plan(layout: &Layout, reference: f32) -> Plan {
+    let mut spacer = 0;
+    let parts: Vec<(f32, Plan)> = layout
+        .columns
+        .iter()
+        .map(|column| {
+            let plan = match &column.content {
+                ColumnContent::Main { simple_mode: false } => Plan::Leaf(Tab::Rundown),
+                ColumnContent::Main { simple_mode: true } => Plan::Leaf(Tab::SimpleMode),
+                ColumnContent::Empty => Plan::Leaf(Tab::EmptyColumn(column.names.join(","))),
+                ColumnContent::Side { items } => stack(items, reference, &mut spacer),
+                ColumnContent::Compound { rows } => compound(rows, reference, &mut spacer),
+            };
+            (column.width as f32, plan)
+        })
+        .collect();
+    if parts.len() == 1 {
+        return parts
+            .into_iter()
+            .next()
+            .map(|(_, p)| p)
+            .unwrap_or(Plan::Leaf(Tab::Rundown));
+    }
+    Plan::Split {
+        horizontal: true,
+        parts,
+    }
+}
+
+fn first_tab(plan: &Plan) -> Tab {
+    match plan {
+        Plan::Leaf(tab) => tab.clone(),
+        Plan::Split { parts, .. } => parts.first().map_or(Tab::Spacer(0), |(_, p)| first_tab(p)),
+    }
+}
+
+/// Lays `plan` out in `node`, which already holds `first_tab(plan)`.
+fn place(state: &mut DockState<Tab>, node: NodeIndex, plan: &Plan) {
+    let Plan::Split { horizontal, parts } = plan else {
+        return;
+    };
+    let direction = if *horizontal {
+        Split::Right
+    } else {
+        Split::Below
+    };
+    let mut current = node;
+    for i in 0..parts.len().saturating_sub(1) {
+        let rest: f32 = parts[i..].iter().map(|(w, _)| *w).sum();
+        let fraction = if rest > 0.0 { parts[i].0 / rest } else { 0.5 };
+        let next = first_tab(&parts[i + 1].1);
+        let [kept, new] = state.main_surface_mut().split(
+            current,
+            direction,
+            fraction.clamp(0.02, 0.98),
+            Node::leaf(next),
+        );
+        place(state, kept, &parts[i].1);
+        current = new;
+    }
+    if let Some((_, last)) = parts.last() {
+        place(state, current, last);
+    }
+}
+
+pub fn to_dock_state(plan: &Plan) -> DockState<Tab> {
+    let mut state = DockState::new(vec![first_tab(plan)]);
+    place(&mut state, NodeIndex::root(), plan);
+    state
+}
+
+/// Every tab in the dock, for checks.
+pub fn tabs(state: &DockState<Tab>) -> Vec<Tab> {
+    state
+        .iter_all_tabs()
+        .filter(|(path, _)| path.surface == SurfaceIndex::main())
+        .map(|(_, t)| t.clone())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use crate::layout::{self, PanelSource};
+
+    struct AllPanels;
+    impl PanelSource for AllPanels {
+        fn exists(&self, id: &str) -> bool {
+            panel_registry::contains(id)
+        }
+    }
+
+    #[test]
+    fn every_placed_panel_gets_a_tab() {
+        let layout = layout::build(&Config::schema_defaults(), &AllPanels, 0);
+        let state = to_dock_state(&plan(&layout, 900.0));
+        let tabs = tabs(&state);
+        for id in layout.panel_ids() {
+            assert!(tabs.contains(&Tab::Panel(id.to_string())), "{id} missing");
+        }
+        assert!(tabs.contains(&Tab::Rundown));
+        assert_eq!(tabs.len(), layout.panel_ids().len() + 1);
+    }
+
+    #[test]
+    fn columns_are_weighted_by_width() {
+        let layout = layout::build(&Config::schema_defaults(), &AllPanels, 0);
+        let Plan::Split {
+            horizontal: true,
+            parts,
+        } = plan(&layout, 900.0)
+        else {
+            panic!()
+        };
+        let weights: Vec<f32> = parts.iter().map(|(w, _)| *w).collect();
+        assert_eq!(weights, [200.0, 1038.0, 200.0]);
+    }
+
+    #[test]
+    fn spare_height_goes_to_the_expanding_panel() {
+        let config: Config = [
+            ("LayoutColumnOrder", "mainwindow,panel1"),
+            ("LayoutPanel1", "Clock,Library"),
+            ("PanelSizeMode_Library", "expanding"),
+        ]
+        .into_iter()
+        .collect();
+        let layout = layout::build(&config, &AllPanels, 0);
+        let Plan::Split { parts, .. } = plan(&layout, 900.0) else {
+            panic!()
+        };
+        let Plan::Split {
+            horizontal: false,
+            parts: column,
+        } = &parts[1].1
+        else {
+            panic!()
+        };
+        assert_eq!(column[0].0, 58.0);
+        assert_eq!(column[1].0, 842.0);
+    }
+
+    #[test]
+    fn without_an_expanding_panel_the_spacer_height_goes_above_it() {
+        let config: Config = [
+            ("LayoutColumnOrder", "mainwindow,panel1"),
+            ("LayoutPanel1", "Clock,Performance"),
+        ]
+        .into_iter()
+        .collect();
+        let layout = layout::build(&config, &AllPanels, 0);
+        let Plan::Split { parts, .. } = plan(&layout, 900.0) else {
+            panic!()
+        };
+        let Plan::Split { parts: column, .. } = &parts[1].1 else {
+            panic!()
+        };
+        assert_eq!(column[0].0, 58.0);
+        assert_eq!(column[1].0, 900.0 - 58.0);
+    }
+
+    #[test]
+    fn simple_mode_shows_the_grid() {
+        let config: Config = [("SimpleMode", "true")].into_iter().collect();
+        let layout = layout::build(&config, &AllPanels, 0);
+        let state = to_dock_state(&plan(&layout, 900.0));
+        assert_eq!(tabs(&state), [Tab::SimpleMode]);
+    }
+
+    #[test]
+    fn a_spanned_column_docks_every_panel() {
+        let config: Config = [
+            ("LayoutColumnOrder", "panel1,panel2,mainwindow"),
+            ("LayoutPanel1", "Clock,Preview,Library"),
+            ("LayoutPanel2", "Live"),
+            ("PanelSpan_Preview", "1"),
+        ]
+        .into_iter()
+        .collect();
+        let layout = layout::build(&config, &AllPanels, 0);
+        let state = to_dock_state(&plan(&layout, 900.0));
+        let tabs = tabs(&state);
+        for id in ["Clock", "Preview", "Library", "Live"] {
+            assert!(
+                tabs.contains(&Tab::Panel(id.into())),
+                "{id} missing from {tabs:?}"
+            );
+        }
+        assert!(tabs.iter().any(|t| matches!(t, Tab::Spacer(_))));
+    }
+}

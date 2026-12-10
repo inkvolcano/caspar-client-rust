@@ -1,0 +1,635 @@
+//! The HTTP/1.1 wire format `QNetworkAccessManager` uses, without any I/O:
+//! the request bytes (`QHttpNetworkConnectionPrivate::prepareRequest` and
+//! `QHttpNetworkRequestPrivate::header`), a response parser
+//! (`QHttpProtocolHandler`/`QHttpNetworkReplyPrivate`) and the body decoder
+//! (`QDecompressHelper`).
+
+use std::io::Read;
+
+use crate::qt::idna::to_ace;
+use crate::qt::ip::is_host_address;
+use crate::qt::url::QUrl;
+
+/// What a Windows or macOS build of the client (official Qt 6.5 binaries,
+/// zlib only) advertises. Linux distribution builds of Qt with brotli/zstd
+/// add those too; the release builds do not, so neither does the port.
+pub const ACCEPT_ENCODING: &str = "gzip, deflate";
+pub const USER_AGENT: &str = "Mozilla/5.0";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Method {
+    Get,
+    Post,
+}
+
+impl Method {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Method::Get => "GET",
+            Method::Post => "POST",
+        }
+    }
+}
+
+/// The value of the Host header for `url`.
+pub fn host_header(url: &QUrl) -> String {
+    let host_name = url.host();
+    let mut host = if is_host_address(&host_name) {
+        if host_name.contains(':') {
+            format!("[{host_name}]")
+        } else {
+            host_name
+        }
+    } else {
+        to_ace(&host_name)
+    };
+    if url.port() != -1 {
+        host.push(':');
+        host.push_str(&url.port().to_string());
+    }
+    host
+}
+
+/// The bytes of one request, headers in the order Qt writes them.
+pub fn encode_request(
+    method: Method,
+    url: &QUrl,
+    body: Option<&[u8]>,
+    accept_language: &str,
+    authorization: Option<&str>,
+) -> Vec<u8> {
+    let mut head = String::new();
+    head.push_str(method.as_str());
+    head.push(' ');
+    head.push_str(&url.request_uri());
+    head.push_str(" HTTP/1.1\r\n");
+    head.push_str(&format!("Host: {}\r\n", host_header(url)));
+    if method == Method::Post {
+        head.push_str(&format!(
+            "Content-Length: {}\r\n",
+            body.map_or(0, |b| b.len())
+        ));
+    }
+    head.push_str("Connection: Keep-Alive\r\n");
+    head.push_str(&format!("Accept-Encoding: {ACCEPT_ENCODING}\r\n"));
+    head.push_str(&format!("Accept-Language: {accept_language}\r\n"));
+    head.push_str(&format!("User-Agent: {USER_AGENT}\r\n"));
+    if let Some(auth) = authorization {
+        head.push_str(&format!("Authorization: {auth}\r\n"));
+    }
+    if method == Method::Post && (body.is_some_and(|b| !b.is_empty()) || url.has_query()) {
+        head.push_str("Content-Type: application/x-www-form-urlencoded\r\n");
+    }
+    head.push_str("\r\n");
+    let mut bytes = head.into_bytes();
+    if let (Method::Post, Some(body)) = (method, body) {
+        bytes.extend_from_slice(body);
+    }
+    bytes
+}
+
+/// `QLocale::system().name()` turned into Qt's Accept-Language value.
+pub fn accept_language_for(system_locale: &str) -> String {
+    let locale = system_locale.replace('_', "-");
+    if locale == "C" {
+        "en,*".to_string()
+    } else if locale.starts_with("en-") {
+        format!("{locale},*")
+    } else {
+        format!("{locale},en,*")
+    }
+}
+
+/// Likely territory for a bare language code, as Qt's CLDR data fills it in
+/// (`QLocale("nl").name()` is "nl_NL"). Languages not listed are treated as
+/// unknown, which Qt reports as the "C" locale.
+fn likely_territory(language: &str) -> Option<&'static str> {
+    Some(match language {
+        "en" => "US",
+        "nl" => "NL",
+        "de" => "DE",
+        "fr" => "FR",
+        "es" => "ES",
+        "it" => "IT",
+        "pt" => "BR",
+        "sv" => "SE",
+        "da" => "DK",
+        "nb" | "no" => "NO",
+        "nn" => "NO",
+        "fi" => "FI",
+        "is" => "IS",
+        "pl" => "PL",
+        "cs" => "CZ",
+        "sk" => "SK",
+        "sl" => "SI",
+        "hr" => "HR",
+        "sr" => "RS",
+        "hu" => "HU",
+        "ro" => "RO",
+        "bg" => "BG",
+        "el" => "GR",
+        "tr" => "TR",
+        "ru" => "RU",
+        "uk" => "UA",
+        "et" => "EE",
+        "lv" => "LV",
+        "lt" => "LT",
+        "ja" => "JP",
+        "zh" => "CN",
+        "ko" => "KR",
+        "ar" => "EG",
+        "he" => "IL",
+        "hi" => "IN",
+        "th" => "TH",
+        "vi" => "VN",
+        "id" => "ID",
+        "ms" => "MY",
+        "ca" => "ES",
+        "eu" => "ES",
+        "gl" => "ES",
+        "cy" => "GB",
+        "ga" => "IE",
+        "af" => "ZA",
+        _ => return None,
+    })
+}
+
+/// Turn a POSIX or BCP 47 locale ("nl_NL.UTF-8", "sr@latin", "zh-Hans-CN",
+/// "de") into `QLocale::name()` form ("nl_NL", "sr_RS", "zh_CN", "de_DE"),
+/// or "C".
+pub fn qlocale_name(raw: &str) -> String {
+    let base = raw.split(['.', '@']).next().unwrap_or("");
+    if base.is_empty() || base == "C" || base == "POSIX" {
+        return "C".to_string();
+    }
+    let mut parts = base.split(['_', '-']);
+    let language = parts.next().unwrap_or("").to_ascii_lowercase();
+    let language = if language == "no" {
+        "nb".to_string()
+    } else {
+        language
+    };
+    let Some(default_territory) = likely_territory(&language) else {
+        return "C".to_string();
+    };
+    // skip a script subtag (four letters), keep a two-letter territory
+    let territory = parts
+        .find(|p| p.len() == 2 || (p.len() == 3 && p.chars().all(|c| c.is_ascii_digit())))
+        .map(|p| p.to_ascii_uppercase())
+        .unwrap_or_else(|| default_territory.to_string());
+    format!("{language}_{territory}")
+}
+
+/// The Accept-Language value for this machine.
+pub fn system_accept_language() -> String {
+    accept_language_for(&system_locale_name())
+}
+
+#[cfg(unix)]
+fn system_locale_name() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(l) = sys_locale::get_locale() {
+            return qlocale_name(&l);
+        }
+    }
+    let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let lang = var("LANG").unwrap_or_else(|| "C".to_string());
+    let messages = var("LC_ALL").or_else(|| var("LC_MESSAGES")).unwrap_or(lang);
+    let name = qlocale_name(&messages);
+    if name == "C" {
+        return name;
+    }
+    // Qt's system locale prefers the first LANGUAGE entry for UI languages
+    if let Some(first) = var("LANGUAGE").and_then(|l| l.split(':').next().map(str::to_string)) {
+        let candidate = qlocale_name(&first);
+        if candidate != "C" {
+            return candidate;
+        }
+    }
+    name
+}
+
+#[cfg(not(unix))]
+fn system_locale_name() -> String {
+    sys_locale::get_locale()
+        .map(|l| qlocale_name(&l))
+        .unwrap_or_else(|| "C".to_string())
+}
+
+/// How the body of a response is delimited.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BodyMode {
+    None,
+    Length(usize),
+    Chunked,
+    UntilClose,
+}
+
+/// One parsed response head.
+#[derive(Clone, Debug, Default)]
+pub struct ResponseHead {
+    pub major: u32,
+    pub minor: u32,
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+}
+
+impl ResponseHead {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+
+    /// All values of a header joined the way Qt joins repeated fields.
+    pub fn header_joined(&self, name: &str) -> Option<String> {
+        let values: Vec<&str> = self
+            .headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+            .collect();
+        if values.is_empty() {
+            None
+        } else {
+            Some(values.join(", "))
+        }
+    }
+
+    /// Whether the server keeps the connection open after this response.
+    pub fn keep_alive(&self) -> bool {
+        let connection = self
+            .header_joined("connection")
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if connection.contains("close") {
+            return false;
+        }
+        if self.major == 1 && self.minor == 0 {
+            return connection.contains("keep-alive");
+        }
+        true
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ParseError {
+    BadStatusLine,
+    BadHeader,
+    BadChunk,
+}
+
+/// Incremental response parser. Feed it bytes as they arrive; it yields the
+/// head of the final (non-1xx) response and then the body.
+pub struct ResponseParser {
+    buf: Vec<u8>,
+    head: Option<ResponseHead>,
+    mode: BodyMode,
+    body: Vec<u8>,
+    chunk_remaining: Option<usize>,
+    done: bool,
+    in_trailers: bool,
+    is_head_request: bool,
+}
+
+impl ResponseParser {
+    pub fn new() -> Self {
+        Self {
+            buf: Vec::new(),
+            head: None,
+            mode: BodyMode::None,
+            body: Vec::new(),
+            chunk_remaining: None,
+            done: false,
+            in_trailers: false,
+            is_head_request: false,
+        }
+    }
+
+    pub fn head(&self) -> Option<&ResponseHead> {
+        self.head.as_ref()
+    }
+
+    pub fn is_done(&self) -> bool {
+        self.done
+    }
+
+    /// Whether anything at all has arrived.
+    pub fn has_received_data(&self) -> bool {
+        self.head.is_some() || !self.buf.is_empty()
+    }
+
+    /// The peer closed the connection. Returns true when that completes the
+    /// response (a body delimited by the close).
+    pub fn finish_on_close(&mut self) -> bool {
+        if self.head.is_some() && self.mode == BodyMode::UntilClose {
+            self.body.append(&mut self.buf);
+            self.done = true;
+        }
+        self.done
+    }
+
+    pub fn into_body(self) -> Vec<u8> {
+        self.body
+    }
+
+    pub fn feed(&mut self, data: &[u8]) -> Result<(), ParseError> {
+        self.buf.extend_from_slice(data);
+        loop {
+            if self.done {
+                return Ok(());
+            }
+            if self.head.is_none() {
+                let Some(end) = find(&self.buf, b"\r\n\r\n")
+                    .map(|p| (p, 4))
+                    .or_else(|| find_lf_lf(&self.buf))
+                else {
+                    return Ok(());
+                };
+                let (pos, sep) = end;
+                let raw: Vec<u8> = self.buf.drain(..pos + sep).collect();
+                let head = parse_head(&raw[..pos])?;
+                if (100..200).contains(&head.status) {
+                    // 1xx: an interim response; the real one follows
+                    continue;
+                }
+                self.mode = body_mode(&head, self.is_head_request);
+                self.head = Some(head);
+                if self.mode == BodyMode::None {
+                    self.done = true;
+                }
+                continue;
+            }
+            match self.mode {
+                BodyMode::None => {
+                    self.done = true;
+                }
+                BodyMode::Length(n) => {
+                    let take = (n - self.body.len()).min(self.buf.len());
+                    self.body.extend(self.buf.drain(..take));
+                    if self.body.len() == n {
+                        self.done = true;
+                    } else {
+                        return Ok(());
+                    }
+                }
+                BodyMode::UntilClose => {
+                    self.body.append(&mut self.buf);
+                    return Ok(());
+                }
+                BodyMode::Chunked => {
+                    if !self.feed_chunked()? {
+                        return Ok(());
+                    }
+                }
+            }
+        }
+    }
+
+    /// Returns true when progress was made and the loop should continue.
+    fn feed_chunked(&mut self) -> Result<bool, ParseError> {
+        if self.in_trailers {
+            let Some(pos) = find(&self.buf, b"\r\n") else {
+                return Ok(false);
+            };
+            let line: Vec<u8> = self.buf.drain(..pos + 2).collect();
+            if line.len() == 2 {
+                self.done = true;
+            }
+            return Ok(true);
+        }
+        match self.chunk_remaining {
+            None => {
+                let Some(pos) = find(&self.buf, b"\r\n") else {
+                    return Ok(false);
+                };
+                let line: Vec<u8> = self.buf.drain(..pos + 2).collect();
+                let text = String::from_utf8_lossy(&line[..pos]);
+                let size_text = text.split(';').next().unwrap_or("").trim();
+                let size =
+                    usize::from_str_radix(size_text, 16).map_err(|_| ParseError::BadChunk)?;
+                if size == 0 {
+                    self.in_trailers = true;
+                } else {
+                    self.chunk_remaining = Some(size);
+                }
+                Ok(true)
+            }
+            Some(0) => {
+                if self.buf.len() < 2 {
+                    return Ok(false);
+                }
+                self.buf.drain(..2);
+                self.chunk_remaining = None;
+                Ok(true)
+            }
+            Some(n) => {
+                if self.buf.is_empty() {
+                    return Ok(false);
+                }
+                let take = n.min(self.buf.len());
+                self.body.extend(self.buf.drain(..take));
+                self.chunk_remaining = Some(n - take);
+                Ok(true)
+            }
+        }
+    }
+}
+
+impl Default for ResponseParser {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+/// A head ended by a bare "\n\n", which Qt also accepts.
+fn find_lf_lf(buf: &[u8]) -> Option<(usize, usize)> {
+    find(buf, b"\n\n").map(|p| (p, 2))
+}
+
+fn parse_head(raw: &[u8]) -> Result<ResponseHead, ParseError> {
+    let text = String::from_utf8_lossy(raw);
+    let mut lines = text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l));
+    let status_line = lines.next().ok_or(ParseError::BadStatusLine)?;
+    // "HTTP/1.1 200 OK"
+    let rest = status_line
+        .strip_prefix("HTTP/")
+        .ok_or(ParseError::BadStatusLine)?;
+    let mut parts = rest.splitn(3, ' ');
+    let version = parts.next().ok_or(ParseError::BadStatusLine)?;
+    let (major, minor) = version.split_once('.').ok_or(ParseError::BadStatusLine)?;
+    let major: u32 = major.parse().map_err(|_| ParseError::BadStatusLine)?;
+    let minor: u32 = minor.parse().map_err(|_| ParseError::BadStatusLine)?;
+    let status: u16 = parts
+        .next()
+        .and_then(|s| s.get(..3))
+        .and_then(|s| s.parse().ok())
+        .ok_or(ParseError::BadStatusLine)?;
+    let mut headers: Vec<(String, String)> = Vec::new();
+    for line in lines {
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with(' ') || line.starts_with('\t') {
+            // obsolete line folding: continues the previous value
+            if let Some(last) = headers.last_mut() {
+                last.1.push(' ');
+                last.1.push_str(line.trim());
+                continue;
+            }
+            return Err(ParseError::BadHeader);
+        }
+        let (name, value) = line.split_once(':').ok_or(ParseError::BadHeader)?;
+        headers.push((name.trim().to_string(), value.trim().to_string()));
+    }
+    Ok(ResponseHead {
+        major,
+        minor,
+        status,
+        headers,
+    })
+}
+
+fn body_mode(head: &ResponseHead, is_head_request: bool) -> BodyMode {
+    if is_head_request || head.status == 204 || head.status == 304 {
+        return BodyMode::None;
+    }
+    if head
+        .header_joined("transfer-encoding")
+        .is_some_and(|v| v.to_ascii_lowercase().contains("chunked"))
+    {
+        return BodyMode::Chunked;
+    }
+    if let Some(len) = head
+        .header("content-length")
+        .and_then(|v| v.trim().parse::<usize>().ok())
+    {
+        return if len == 0 {
+            BodyMode::None
+        } else {
+            BodyMode::Length(len)
+        };
+    }
+    BodyMode::UntilClose
+}
+
+/// `QDecompressHelper` for "gzip" and "deflate": zlib is opened with
+/// automatic zlib/gzip header detection, raw deflate is tried when that
+/// fails on the first block, and concatenated streams are all decoded.
+/// Returns `None` when the data does not decompress.
+pub fn decompress(encoding: &str, data: &[u8]) -> Option<Vec<u8>> {
+    let encoding = encoding.trim().to_ascii_lowercase();
+    if encoding != "gzip" && encoding != "deflate" {
+        return Some(data.to_vec());
+    }
+    let mut out = Vec::new();
+    let mut rest = data;
+    let mut first = true;
+    while !rest.is_empty() {
+        let consumed;
+        if rest.len() >= 2 && rest[0] == 0x1f && rest[1] == 0x8b {
+            let mut decoder = flate2::bufread::GzDecoder::new(rest);
+            decoder.read_to_end(&mut out).ok()?;
+            consumed = rest.len() - decoder.into_inner().len();
+        } else if rest.len() >= 2
+            && (rest[0] & 0x0f) == 8
+            && ((rest[0] as u16) << 8 | rest[1] as u16).is_multiple_of(31)
+        {
+            let mut decoder = flate2::bufread::ZlibDecoder::new(rest);
+            decoder.read_to_end(&mut out).ok()?;
+            consumed = rest.len() - decoder.into_inner().len();
+        } else if first {
+            let mut decoder = flate2::bufread::DeflateDecoder::new(rest);
+            decoder.read_to_end(&mut out).ok()?;
+            return Some(out);
+        } else {
+            return None;
+        }
+        if consumed == 0 {
+            break;
+        }
+        rest = &rest[consumed..];
+        first = false;
+    }
+    Some(out)
+}
+
+/// `QString::fromUtf8` on the body.
+pub fn body_text(body: &[u8]) -> String {
+    String::from_utf8_lossy(body).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn get_request_bytes_match_qt() {
+        // captured from the C++ client (Qt 6) by the oracle server
+        let mut url = QUrl::parse("http://127.0.0.1:18080/a b/ä");
+        let mut q = crate::qt::query::UrlQuery::new();
+        q.add_query_item("name", "Hello World");
+        q.add_query_item("ü", "x+y");
+        url.set_url_query(&q);
+        let bytes = encode_request(Method::Get, &url, None, "en,*", None);
+        assert_eq!(
+            String::from_utf8(bytes).unwrap(),
+            "GET /a%20b/%C3%A4?name=Hello%20World&%C3%BC=x+y HTTP/1.1\r\nHost: 127.0.0.1:18080\r\n\
+             Connection: Keep-Alive\r\nAccept-Encoding: gzip, deflate\r\nAccept-Language: en,*\r\n\
+             User-Agent: Mozilla/5.0\r\n\r\n"
+        );
+    }
+
+    #[test]
+    fn accept_language_follows_qt() {
+        assert_eq!(accept_language_for(&qlocale_name("C.UTF-8")), "en,*");
+        assert_eq!(accept_language_for(&qlocale_name("en_GB.UTF-8")), "en-GB,*");
+        assert_eq!(accept_language_for(&qlocale_name("nl")), "nl-NL,en,*");
+        assert_eq!(accept_language_for(&qlocale_name("pt")), "pt-BR,en,*");
+        assert_eq!(accept_language_for(&qlocale_name("no")), "nb-NO,en,*");
+        assert_eq!(accept_language_for(&qlocale_name("sr@latin")), "sr-RS,en,*");
+        assert_eq!(accept_language_for(&qlocale_name("xx_YY")), "en,*");
+        assert_eq!(
+            accept_language_for(&qlocale_name("zh-Hans-CN")),
+            "zh-CN,en,*"
+        );
+    }
+
+    #[test]
+    fn parses_chunked_and_interim_responses() {
+        let mut p = ResponseParser::new();
+        p.feed(b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n")
+            .unwrap();
+        assert!(p.is_done());
+        assert_eq!(p.head().unwrap().status, 200);
+        assert_eq!(p.into_body(), b"abcde");
+    }
+
+    #[test]
+    fn decompresses_gzip_zlib_and_raw_deflate() {
+        use flate2::write::{DeflateEncoder, GzEncoder, ZlibEncoder};
+        use flate2::Compression;
+        use std::io::Write;
+        let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+        gz.write_all(b"zipped").unwrap();
+        assert_eq!(
+            decompress("gzip", &gz.finish().unwrap()).unwrap(),
+            b"zipped"
+        );
+        let mut z = ZlibEncoder::new(Vec::new(), Compression::default());
+        z.write_all(b"zlib").unwrap();
+        assert_eq!(
+            decompress("deflate", &z.finish().unwrap()).unwrap(),
+            b"zlib"
+        );
+        let mut d = DeflateEncoder::new(Vec::new(), Compression::default());
+        d.write_all(b"raw").unwrap();
+        assert_eq!(decompress("deflate", &d.finish().unwrap()).unwrap(), b"raw");
+    }
+}

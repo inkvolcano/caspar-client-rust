@@ -1,0 +1,127 @@
+// Oracle for crates/caspar-web: drives the original src/Web/HttpRequest.cpp
+// and HttpResponseLog.cpp (compiled unmodified) against a scripted HTTP
+// server in the same process, and prints, for each scenario, the raw bytes
+// the server received and what HttpResponseLog was told.
+//
+// Scenarios: crates/caspar-web/tests/data/http_scenarios.txt
+//   R <path> <hex response>      response for a request path ("AUTH": 401
+//                                until a Basic Authorization header arrives)
+//   S <name> <method> <hex url> [<hex key> <hex value>]...
+// "PORT" in URLs and responses is the server's port; in the output it is
+// written back as PORT so runs compare.
+//
+// Accept-Encoding is printed as "gzip, deflate", what the release builds
+// (official Qt binaries, zlib only) send; a distribution Qt adds br/zstd.
+#include <QtCore/QCoreApplication>
+#include <QtCore/QFile>
+#include <QtCore/QMap>
+#include <QtCore/QTimer>
+#include <QtCore/QUrlQuery>
+#include <QtNetwork/QTcpServer>
+#include <QtNetwork/QTcpSocket>
+#include <cstdio>
+
+#include "HttpRequest.h"
+#include "HttpResponseLog.h"
+
+static QMap<QByteArray, QByteArray> routes;
+static QByteArray received;
+static QByteArray portText;
+
+static QByteArray respond(const QByteArray& head)
+{
+    QByteArray target = head.split(' ').value(1);
+    QByteArray path = target.split('?').value(0);
+    QByteArray resp = routes.value(path, "HTTP/1.1 404 Not Found\r\nContent-Length: 7\r\n\r\nmissing");
+    if (resp == "AUTH") {
+        int at = head.indexOf("\r\nAuthorization: ");
+        if (at < 0)
+            return "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\"\r\nContent-Length: 6\r\n\r\ndenied";
+        QByteArray value = head.mid(at + 17, head.indexOf("\r\n", at + 2) - at - 17);
+        return "HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(value.size()) + "\r\n\r\n" + value;
+    }
+    return resp.replace("PORT", portText);
+}
+
+int main(int argc, char** argv)
+{
+    QCoreApplication app(argc, argv);
+    QFile file(argv[1]);
+    file.open(QIODevice::ReadOnly);
+    QList<QList<QByteArray>> scenarios;
+    for (const QByteArray& line : file.readAll().split('\n')) {
+        if (line.isEmpty() || line.startsWith('#'))
+            continue;
+        QList<QByteArray> f = line.split('\t');
+        if (f[0] == "R")
+            routes[f[1]] = QByteArray::fromHex(f[2]);
+        else
+            scenarios << f;
+    }
+
+    QTcpServer server;
+    server.listen(QHostAddress::LocalHost);
+    portText = QByteArray::number(server.serverPort());
+    QObject::connect(&server, &QTcpServer::newConnection, [&]() {
+        while (QTcpSocket* s = server.nextPendingConnection()) {
+            auto buffer = new QByteArray;
+            QObject::connect(s, &QTcpSocket::readyRead, [s, buffer]() {
+                *buffer += s->readAll();
+                for (;;) {
+                    int end = buffer->indexOf("\r\n\r\n");
+                    if (end < 0)
+                        return;
+                    QByteArray head = buffer->left(end + 4);
+                    int length = 0;
+                    int cl = head.indexOf("Content-Length: ");
+                    if (cl >= 0)
+                        length = head.mid(cl + 16, head.indexOf("\r\n", cl) - cl - 16).toInt();
+                    if (buffer->size() < end + 4 + length)
+                        return;
+                    received += buffer->left(end + 4 + length);
+                    received += "\n--\n";
+                    buffer->remove(0, end + 4 + length);
+                    QByteArray resp = respond(head);
+                    s->write(resp);
+                    if (resp.contains("Connection: close") || resp.startsWith("HTTP/1.0"))
+                        s->disconnectFromHost();
+                }
+            });
+        }
+    });
+
+    HttpRequest request;
+    int index = 0;
+    std::function<void()> next = [&]() {
+        if (index == scenarios.size()) {
+            app.quit();
+            return;
+        }
+        const QList<QByteArray> f = scenarios[index++];
+        received.clear();
+        QUrlQuery query;
+        for (int i = 4; i + 1 < f.size(); i += 2)
+            query.addQueryItem(QString::fromUtf8(QByteArray::fromHex(f[i])), QString::fromUtf8(QByteArray::fromHex(f[i + 1])));
+        QString url = QString::fromUtf8(QByteArray::fromHex(f[3])).replace("PORT", portText);
+        printf("== %s\n", f[1].constData());
+        if (f[2] == "GET")
+            request.sendGet(url, query);
+        else
+            request.sendPost(url, query);
+    };
+
+    QObject::connect(&HttpResponseLog::getInstance(), &HttpResponseLog::responseReceived,
+                     [&](const QString& method, const QString& url, int status, const QString& body) {
+        QByteArray wire = received;
+        wire.replace("zstd, br, gzip, deflate", "gzip, deflate");
+        wire.replace(portText, "PORT");
+        printf("wire %s\n", wire.toHex().constData());
+        printf("log %s %s %d %s\n", qPrintable(method), QString(url).replace(portText, "PORT").toUtf8().toHex().constData(),
+               status, body.toUtf8().toHex().constData());
+        fflush(stdout);
+        QTimer::singleShot(0, next);
+    });
+
+    QTimer::singleShot(0, next);
+    return app.exec();
+}
