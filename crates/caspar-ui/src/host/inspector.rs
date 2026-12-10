@@ -162,6 +162,7 @@ pub fn inspector_colors(
             header_fill,
             header_text,
         ),
+        high_contrast: crate::theme::high_contrast::palette().is_some(),
     }
 }
 
@@ -2814,7 +2815,7 @@ mod color_tests {
 
     /// The header bars take `QTreeView::item:has-children` (the style
     /// sheet's brush wins over the items' rgb(45, 45, 45)); .ui headers take
-    /// the tree's colour, code-added ones white unless the bar is light.
+    /// the tree's colour, the white-titled ones white unless the bar is light.
     #[test]
     fn headers_and_labels_follow_each_theme() {
         let flat = inspector_colors(Theme::Flat);
@@ -2830,7 +2831,7 @@ mod color_tests {
         let light = inspector_colors(Theme::Light);
         assert_eq!(light.header_fill, Color32::from_rgb(255, 255, 255));
         assert_eq!(light.header_text, Color32::from_rgb(100, 100, 100));
-        // difference: panel-inspector/light-code-added-headers-readable
+        // difference: panel-inspector/light-white-header-titles-readable
         assert_eq!(light.lifted_header_text, light.header_text);
         assert_eq!(light.label, Color32::from_rgb(100, 100, 100));
         assert_eq!(light.background, Color32::from_rgb(248, 248, 248));

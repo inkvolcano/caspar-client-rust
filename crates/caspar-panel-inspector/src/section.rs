@@ -521,8 +521,11 @@ pub fn leaving<R>(ui: &mut egui::Ui, room: f32, add: impl FnOnce(&mut egui::Ui) 
 /// The space between a line edit's box and its text, sideways (border
 /// included).
 const LINE_EDIT_MARGIN_X: f32 = 4.0;
-/// The same above and below: what is left of the 22 px box around one line.
-const LINE_EDIT_MARGIN_Y: f32 = 3.0;
+/// The same above and below: QLineEdit's 1 px vertical margin and the 1 px
+/// border. One line of the client's font plus these is under 22, so the
+/// style sheet's `min-height: 20px` (22 px with the border) decides, at every
+/// scale, as for the spin and combo boxes.
+const LINE_EDIT_MARGIN_Y: f32 = 2.0;
 
 /// A line edit; `warn` draws the firebrick border.
 pub fn line_edit(
@@ -633,9 +636,10 @@ pub fn label(ui: &mut egui::Ui, text: &str, enabled: bool) {
 mod tests {
     use super::*;
 
-    /// A line edit is a QLineEdit box: one line and 3 px above and below
-    /// (22 px with the client's 12 px Open Sans, as the combo and spin boxes
-    /// beside it), never under 22, and not egui's button padding.
+    /// A line edit is a QLineEdit box: one line and 2 px above and below,
+    /// never under 22 (exactly 22 with the client's 12 px Open Sans, as the
+    /// combo and spin boxes beside it, at every scale), and not egui's button
+    /// padding.
     #[test]
     fn line_edits_are_as_high_as_the_style_sheets_say() {
         for size in [8.0, 12.0, 20.0] {

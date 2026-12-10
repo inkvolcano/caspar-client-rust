@@ -1731,7 +1731,9 @@ pub fn key_value_table(
                         egui::Align2::LEFT_CENTER,
                         title,
                         egui::TextStyle::Body.resolve(ui.style()),
-                        ui.visuals().text_color(),
+                        // QHeaderView sections: the `QWidget` `color`, not the
+                        // Inspector's QLabel colour.
+                        caspar_widgets::control_text(ui),
                     );
                 }
             });

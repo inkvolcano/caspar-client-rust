@@ -20,14 +20,18 @@ they copy.
   the table twice, the later row answers), but `%N` in field names or values is
   not substituted again (the project-wide `QString::arg` rule). <!-- difference: panel-inspector/template-s-expected-result-box -->
 
-- **Light's code-added section headers can be read.** `InspectorWidget.cpp`
-  gives the Simple Mode, Template Settings, Embedded Transform, Shell Command
-  and NDI Input header items a white foreground, while Light's
-  `QTreeView::item:has-children` paints every header bar white, so those five
-  titles vanish in the C++ Light theme (once its style sheets are in the
-  build, known issue 54). The port draws them in the tree's text colour where
-  the bar is light; the .ui headers and the Flat and Curve themes look as in
-  the C++. <!-- difference: panel-inspector/light-code-added-headers-readable -->
+- **Light's white section titles can be read.** The C++ colours 22 header
+  titles white: the five `InspectorWidget.cpp` adds (Simple Mode, Template
+  Settings, Embedded Transform, Shell Command, NDI Input, by `setForeground`)
+  and the 17 `InspectorWidget.ui` items with a white `SolidPattern`
+  foreground (Channel Snapshot, Clear Output, Group, Solid Color, OSC Output,
+  Playout Command, Fade Out, Free Transform, Rotation, Anchor Point, Crop,
+  HTTP GET/POST Request, HTML Page, Route Channel, Route Video Layer,
+  Gateway). Light's `QTreeView::item:has-children` paints every header bar
+  white, so those titles vanish in the C++ Light theme (once its style sheets
+  are in the build, known issue 54). The port draws them in the tree's text
+  colour where the bar is light; the other headers, and Flat and Curve, look
+  as in the C++. <!-- difference: panel-inspector/light-white-header-titles-readable -->
 
 ## Different because of the toolkit
 

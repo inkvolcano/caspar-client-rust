@@ -632,6 +632,10 @@ impl TemplateSection {
         if self.expected.show_tree {
             if let Some(r) = &rendered {
                 egui::Frame::group(ui.style()).show(ui, |ui| {
+                    // `treeExpected` is a QTreeWidget: its rows take the
+                    // `QWidget` `color`, not the Inspector's QLabel colour.
+                    let text = caspar_widgets::control_text(ui);
+                    ui.visuals_mut().override_text_color = Some(text);
                     egui::ScrollArea::vertical()
                         .id_salt("inspector-template-expected")
                         .max_height(18.0 * 18.0)

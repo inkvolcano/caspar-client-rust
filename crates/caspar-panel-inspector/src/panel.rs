@@ -35,15 +35,17 @@ pub struct InspectorColors {
     /// The title of a header the .ui file declares (Metadata, Output, Video
     /// ...): its foreground brush is `NoBrush`, so the tree's `color`.
     pub header_text: egui::Color32,
-    /// The title of a header the code adds (Simple Mode, Template Settings,
-    /// Embedded Transform, Shell Command, NDI Input): white, as
-    /// `setForeground` sets it, unless that cannot be read on the bar (see
+    /// The title of a header the C++ colours white (see
+    /// [`header_title_white`]), unless white cannot be read on the bar (see
     /// [`InspectorColors::lifted_header_text`]).
     pub lifted_header_text: egui::Color32,
+    /// Windows high contrast is on: placeholders keep the palette's
+    /// full-contrast weak text instead of Qt's half-alpha text colour.
+    pub high_contrast: bool,
 }
 
 impl InspectorColors {
-    /// The title colour the code-added headers get on `fill`: white as in
+    /// The title colour the white-titled headers get on `fill`: white as in
     /// the C++, but on a light bar (Light's white) the tree's text colour,
     /// since white on white cannot be read (see DIFFERENCES.md).
     pub fn lifted_header_text(fill: egui::Color32, text: egui::Color32) -> egui::Color32 {
@@ -66,6 +68,7 @@ impl Default for InspectorColors {
             header_fill: HEADER_FILL,
             header_text: egui::Color32::from_rgb(190, 190, 190),
             lifted_header_text: egui::Color32::WHITE,
+            high_contrast: false,
         }
     }
 }
@@ -84,17 +87,38 @@ pub fn section_margins(id: SectionId) -> (f32, f32) {
     }
 }
 
-/// Whether the C++ adds this section's header in code with a white
-/// foreground (`InspectorWidget.cpp`), rather than in the .ui file with none.
-pub fn header_added_in_code(id: SectionId) -> bool {
-    matches!(
-        id,
-        SectionId::SimpleMode
-            | SectionId::TemplateSettings
-            | SectionId::EmbeddedTransform
-            | SectionId::Kind(ItemKind::Shell)
-            | SectionId::Kind(ItemKind::NdiInput)
-    )
+/// Whether the C++ gives this section's header title a white foreground:
+/// the five headers `InspectorWidget.cpp` adds in code (`setForeground`) and
+/// the 17 `InspectorWidget.ui` items whose foreground brush is a white
+/// `SolidPattern`. The other .ui headers (Metadata, Output, Video...) have a
+/// `NoBrush` foreground, so their titles take the tree's `color`.
+pub fn header_title_white(id: SectionId) -> bool {
+    match id {
+        SectionId::SimpleMode | SectionId::TemplateSettings | SectionId::EmbeddedTransform => true,
+        SectionId::Metadata | SectionId::Output | SectionId::Invoke | SectionId::Template => false,
+        SectionId::Kind(kind) => matches!(
+            kind,
+            ItemKind::Shell
+                | ItemKind::NdiInput
+                | ItemKind::Print
+                | ItemKind::ClearOutput
+                | ItemKind::Group
+                | ItemKind::SolidColor
+                | ItemKind::OscOutput
+                | ItemKind::Playout
+                | ItemKind::FadeToBlack
+                | ItemKind::Perspective
+                | ItemKind::Rotation
+                | ItemKind::Anchor
+                | ItemKind::Crop
+                | ItemKind::HttpGet
+                | ItemKind::HttpPost
+                | ItemKind::Html
+                | ItemKind::RouteChannel
+                | ItemKind::RouteVideolayer
+                | ItemKind::Gateway
+        ),
+    }
 }
 
 /// A section's header row, as the tree's top-level item draws it: a flat
@@ -680,8 +704,12 @@ impl InspectorPanel {
             ui.visuals_mut().override_text_color = None;
             // Placeholder text: Qt 6's PlaceholderText is the text colour at
             // half alpha (rgb(144, 144, 144) on Light's white fields).
-            let text = ui.visuals().widgets.inactive.text_color();
-            ui.visuals_mut().weak_text_color = Some(text.gamma_multiply(0.5));
+            // High contrast keeps its own full-contrast placeholder (its
+            // palette has no dimmed text), as everywhere else in the client.
+            if !colors.high_contrast {
+                let text = ui.visuals().widgets.inactive.text_color();
+                ui.visuals_mut().weak_text_color = Some(text.gamma_multiply(0.5));
+            }
             ui.visuals_mut().widgets.noninteractive.fg_stroke.color = colors.label;
             // The sections lay their fields out over this width: what the panel
             // has, less the scroll bar, whatever a row drew too wide last frame.
@@ -712,7 +740,7 @@ impl InspectorPanel {
                     };
                     let spacing = ui.spacing().item_spacing.y;
                     for entry in entries.iter_mut().filter(|e| !e.hidden) {
-                        let text = if header_added_in_code(entry.id) {
+                        let text = if header_title_white(entry.id) {
                             colors.lifted_header_text
                         } else {
                             colors.header_text
@@ -747,21 +775,40 @@ impl InspectorPanel {
 mod tests {
     use super::*;
 
+    /// The white titles are the code-added headers and the .ui items with a
+    /// white `SolidPattern` foreground (`InspectorWidget.ui`).
     #[test]
-    fn code_added_headers_are_the_ones_inspector_widget_cpp_colours() {
-        let added: Vec<&str> = section_order()
+    fn white_header_titles_are_the_ones_the_cpp_colours_white() {
+        let white: Vec<&str> = section_order()
             .iter()
-            .filter(|(id, _)| header_added_in_code(*id))
+            .filter(|(id, _)| header_title_white(*id))
             .map(|(_, t)| *t)
             .collect();
         assert_eq!(
-            added,
+            white,
             [
                 "Simple Mode",
                 "Template Settings",
+                "Channel Snapshot",
+                "Clear Output",
+                "Group",
+                "Solid Color",
+                "OSC Output",
+                "Playout Command",
+                "Fade Out",
+                "Free Transform",
+                "Rotation",
+                "Anchor Point",
+                "Crop",
+                "HTTP GET Request",
+                "HTTP POST Request",
+                "HTML Page",
+                "Route Channel",
+                "Route Video Layer",
+                "Gateway",
                 "Embedded Transform",
                 "Shell Command",
-                "NDI Input"
+                "NDI Input",
             ]
         );
     }
