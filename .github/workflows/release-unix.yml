@@ -1,0 +1,151 @@
+# macOS and Linux release packages (work item 35).
+#
+# Called from release.yml on a tag, which collects the `release-*` artifacts,
+# writes SHA256SUMS.txt over them and publishes the release. On a pull request
+# that touches packaging it runs on its own as a dry run: the same build and
+# packages, smoke-tested, kept as workflow artifacts and published nowhere.
+#
+# Asset names follow what ClientRelease::assetFor matches on:
+#   casparcg-client-<tag>-macos-arm64.dmg
+#   casparcg-client-<tag>-macos-x86_64.dmg
+#   casparcg-client-<tag>-linux-amd64.deb          (what the updater picks on Linux)
+#   casparcg-client-<tag>-linux-x86_64.AppImage
+name: release-unix
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Release version, e.g. v2.3.1-321 (a leading v is optional)
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - packaging/**
+      - .github/workflows/release-unix.yml
+      - crates/caspar-client/**
+
+env:
+  # Dry runs on a pull request get a version that sorts below every release.
+  VERSION: ${{ inputs.version || 'v0.0.0-0' }}
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    # The oldest supported runner, so the binary's glibc floor (2.35) is the
+    # oldest one a venue is likely to run: built here, it runs on 22.04 and on.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-linux
+
+      - name: Build
+        run: cargo build --release --locked -p caspar-client
+
+      - name: Package deb
+        run: packaging/linux/make-deb.sh "$VERSION" target/release/caspar-client dist
+
+      - name: Fetch appimagetool
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
+          echo "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  $RUNNER_TEMP/appimagetool" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/appimagetool"
+
+      - name: Package AppImage
+        run: APPIMAGETOOL="$RUNNER_TEMP/appimagetool" packaging/linux/make-appimage.sh "$VERSION" target/release/caspar-client dist
+
+      # Install the deb the way a venue would, so a missing Depends shows here
+      # and not on a playout machine, then open the window for a few seconds.
+      - name: Smoke test
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb ./dist/*.deb
+          /usr/bin/casparcg-client --version
+          set +e
+          timeout 10 xvfb-run -a -s "-screen 0 1280x800x24" /usr/bin/casparcg-client
+          status=$?
+          set -e
+          # 124: still running when timeout stopped it, which is the pass.
+          [ "$status" -eq 124 ] || { echo "client exited with $status before 10 s"; exit 1; }
+          APPIMAGE_EXTRACT_AND_RUN=1 ./dist/*.AppImage --version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist/*
+          if-no-files-found: error
+
+  macos:
+    # macos-15 is arm64; the x86_64 build is cross-compiled on it.
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64-apple-darwin
+          - arch: x86_64
+            target: x86_64-apple-darwin
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-macos-${{ matrix.arch }}
+
+      - name: Build
+        run: cargo build --release --locked -p caspar-client --target ${{ matrix.target }}
+
+      # As in the C++ client's macos.yaml: only when the secrets are there.
+      - name: Install the Apple certificate
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          if [[ -n "$APPLE_CERTIFICATE_BASE64" ]]; then
+            CERTIFICATE_PATH=$RUNNER_TEMP/build_certificate.p12
+            KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
+            echo -n "$APPLE_CERTIFICATE_BASE64" | base64 --decode -o "$CERTIFICATE_PATH"
+            security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            security import "$CERTIFICATE_PATH" -P "$APPLE_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychain -d user -s "$KEYCHAIN_PATH"
+          fi
+
+      - name: Package dmg
+        env:
+          MACOS_SIGN_NAME: ${{ secrets.MACOS_SIGN_NAME }}
+          APPLEID: ${{ secrets.APPLEID }}
+          APPLEIDPASS: ${{ secrets.APPLEIDPASS }}
+          APPLEIDTEAM: ${{ secrets.APPLEIDTEAM }}
+        run: packaging/macos/package.sh ${{ matrix.arch }} "$VERSION" target/${{ matrix.target }}/release/caspar-client dist
+
+      - name: Smoke test
+        run: |
+          DMG=$(ls dist/*.dmg)
+          MOUNT=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$DMG"
+          APP="$MOUNT/CasparCG Client.app"
+          plutil -lint "$APP/Contents/Info.plist"
+          lipo "$APP/Contents/MacOS/casparcg-client" -verify_arch ${{ matrix.arch }}
+          test -L "$MOUNT/Applications"
+          if [[ "${{ matrix.arch }}" == "arm64" ]]; then
+            "$APP/Contents/MacOS/casparcg-client" --version
+          fi
+          hdiutil detach "$MOUNT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-${{ matrix.arch }}
+          path: dist/*.dmg
+          if-no-files-found: error
