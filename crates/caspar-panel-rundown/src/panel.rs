@@ -805,19 +805,6 @@ fn tabs_extent(bar: Rect, drawn: &[(TabId, Rect, (usize, usize))]) -> Option<Rec
 /// The tab icon of a rundown that allows remote triggering.
 pub const REMOTE_TRIGGERING_ICON: &str = "RemoteTriggeringSmall.png";
 
-/// A tab's close button: the original's 16 px picture, the hover one under
-/// the mouse (`QTabBar::close-button`).
-fn close_button(ui: &mut Ui) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
-    let image = if response.hovered() {
-        "CloseHover"
-    } else {
-        "Close"
-    };
-    paint_icon(ui.painter(), image, rect, 1.0);
-    response
-}
-
 fn tab_bar(
     ui: &mut Ui,
     view: &RundownView,
@@ -868,6 +855,11 @@ fn tab_bar(
             };
             // `setMovable(true)`: a tab is dragged along its bar, and in
             // split view out of it onto the other pane.
+            // `setTabsClosable(true)`: QTabBar puts the close button inside
+            // the tab at its right edge (QTabBar::close-button, 16 x 16),
+            // so the tab leaves room for it after the title.
+            let close_id = egui::IdSalt::new(("rundown-tab-close", tab.id.0));
+            let close_size = egui::vec2(16.0, 16.0);
             let button = match icon {
                 Some(icon) => egui::Button::selectable(selected, (icon, label)),
                 None => egui::Button::selectable(selected, label),
@@ -875,24 +867,73 @@ fn tab_bar(
             // Keyed by the tab, not by its place in the bar: a press stays on
             // the tab it was made on while live moves reorder the bar (Qt
             // keeps `pressedIndex` with the tab through `moveTab`).
-            let (response, close) = ui
+            let (response, close_rect) = ui
                 .push_id(("rundown-tab", tab.id.0), |ui| {
-                    let response = ui
-                        .add(button.sense(Sense::click_and_drag()))
-                        .accessible_name(name)
-                        .on_hover_text(&tab.path);
-                    // QTabBar's close button reads "Close Tab":
-                    // `QTabBar::close-button { image: Close.png }`,
-                    // CloseHover.png under the mouse, in every theme.
-                    let close = close_button(ui).accessible_name("Close Tab");
-                    (response, close)
+                    let tab_response = button
+                        .right_text(egui::Atom::custom(close_id, close_size))
+                        .sense(Sense::click_and_drag())
+                        .atom_ui(ui);
+                    let close_rect = tab_response.rect(close_id);
+                    (tab_response.response.accessible_name(name), close_rect)
                 })
                 .inner;
+            // Qt's CloseButton is a child of the bar inside the tab's 16 x 16
+            // close box. Its left press is its own: it neither selects nor
+            // slides the tab, and a click (press and release on it) closes
+            // the tab. Anything else is the bar's, so the tab keeps its hover
+            // look and a right click opens the tab's menu. Here the tab's own
+            // response does both, by where the pointer is.
+            let on_close =
+                |at: Option<Pos2>| close_rect.zip(at).is_some_and(|(r, p)| r.contains(p));
+            let press_on_close = on_close(ui.input(|i| i.pointer.press_origin()));
+            let over_close = on_close(ui.input(|i| i.pointer.hover_pos()));
+            let close_node = ui.scope_id().with(("rundown-tab-close", tab.id.0));
+            // egui forgets where the press was once it is released: the tab
+            // remembers whether its last press was on the ×.
+            let pressed_on_close = close_node.with("pressed");
+            if ui.input(|i| i.pointer.primary_pressed()) {
+                ui.data_mut(|d| d.insert_temp(pressed_on_close, press_on_close));
+            }
+            let press_was_on_close = ui
+                .data(|d| d.get_temp::<bool>(pressed_on_close))
+                .unwrap_or(false);
+            let close_clicked = (response.clicked_by(egui::PointerButton::Primary)
+                && press_was_on_close
+                && on_close(response.interact_pointer_pos()))
+                || ui.input(|i| {
+                    i.has_accesskit_action_request(close_node, egui::accesskit::Action::Click)
+                });
+            if let Some(rect) = close_rect {
+                // `QTabBar::close-button { image: Close.png }`, CloseHover.png
+                // under the mouse, in every theme; painted with the tab, so
+                // it slides and is in the drag picture with it.
+                let image = if over_close { "CloseHover" } else { "Close" };
+                paint_icon(ui.painter(), image, rect, 1.0);
+                // A "Close Tab" button for screen readers (QAccessibleButton
+                // with its press action), with no keyboard focus.
+                ui.ctx().accesskit_node_builder(close_node, |node| {
+                    node.set_role(egui::accesskit::Role::Button);
+                    node.set_label("Close Tab");
+                    node.set_bounds(egui::accesskit::Rect {
+                        x0: rect.min.x.into(),
+                        y0: rect.min.y.into(),
+                        x1: rect.max.x.into(),
+                        y1: rect.max.y.into(),
+                    });
+                    node.add_action(egui::accesskit::Action::Click);
+                });
+            }
+            let response = if over_close {
+                response.on_hover_text("Close Tab")
+            } else {
+                response.on_hover_text(&tab.path)
+            };
             // `QTabBar` selects a tab on the press
             // (`SH_TabBar_SelectMouseType`), and a press is where a slide
             // along the bar starts.
-            let pressed =
-                ui.input(|i| i.pointer.primary_pressed()) && response.is_pointer_button_down_on();
+            let pressed = ui.input(|i| i.pointer.primary_pressed())
+                && response.is_pointer_button_down_on()
+                && !press_on_close;
             if pressed {
                 pressed_now = ui
                     .input(|i| i.pointer.press_origin())
@@ -923,7 +964,8 @@ fn tab_bar(
             }
             // From the keyboard (Space/Enter on the tab): a mouse press has
             // selected it already.
-            if response.clicked() && !pressed && index != pane.current {
+            let on_the_close_box = press_was_on_close && response.interact_pointer_pos().is_some();
+            if response.clicked() && !pressed && !on_the_close_box && index != pane.current {
                 if view.focused_pane != pane_index {
                     actions.push(RundownAction::FocusPane(pane_index));
                 }
@@ -972,17 +1014,20 @@ fn tab_bar(
             }
             drawn.push((
                 tab.id,
-                response.rect.union(close.rect),
+                response.rect,
                 (painted_from, drag_look::mark(ui.ctx(), ui.layer_id())),
             ));
             if dragged == Some(index) {
                 picture = Some((
                     tab.id,
                     (painted_from, drag_look::mark(ui.ctx(), ui.layer_id())),
-                    response.rect.union(close.rect),
+                    response.rect,
                 ));
             }
-            if close.clicked() {
+            // The × inside the tab (QTabBar's CloseButton): "Close Tab",
+            // no keyboard focus (Qt::NoFocus), and it takes drags too, so a
+            // press on it that moves does not drag the tab.
+            if close_clicked {
                 match tabs::close_effect(split, pane.tabs.len(), total_tabs) {
                     CloseEffect::CloseSplit => {
                         actions.push(RundownAction::Rundown(RundownCommand::CloseSplit))
@@ -4497,6 +4542,279 @@ mod tree_keys {
         row.gateway = Some(crate::model::Gateway::default());
         let texts = row_texts(vec![row]);
         assert!(!texts.iter().any(|t| t.contains('\u{1f517}')), "{texts:?}");
+    }
+
+    /// Runs the tab bar of `tab_bar_texts`' two-tab pane once per event
+    /// list and returns the last frame's shapes and every action.
+    fn tab_bar_frames(frames: Vec<Vec<egui::Event>>) -> (Vec<egui::Shape>, Vec<RundownAction>) {
+        let pane = Pane {
+            tabs: vec![
+                RundownTab::new(1, "/shows/a.xml"),
+                RundownTab::new(2, "/shows/b.xml"),
+            ],
+            current: 0,
+        };
+        let view = RundownView {
+            panes: vec![pane.clone()],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let ctx = egui::Context::default();
+        let mut actions = Vec::new();
+        let mut shapes = Vec::new();
+        let mut state = ViewState::default();
+        for events in frames {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 100.0))),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                tab_bar(ui, &view, &pane, 0, 2, &mut state, &mut actions);
+            });
+            output.textures_delta.clear();
+            shapes = output.shapes.into_iter().map(|c| c.shape).collect();
+        }
+        (shapes, actions)
+    }
+
+    /// The 16 x 16 pictures (Close.png / CloseHover.png) among `shapes`.
+    fn close_pictures(shapes: &[egui::Shape]) -> Vec<Rect> {
+        shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                    Some(m.calc_bounds())
+                }
+                egui::Shape::Rect(r) if r.fill_texture_id() != egui::TextureId::default() => {
+                    Some(r.rect)
+                }
+                _ => None,
+            })
+            .filter(|r| (r.width() - 16.0).abs() < 0.5 && (r.height() - 16.0).abs() < 0.5)
+            .collect()
+    }
+
+    #[test]
+    fn each_tab_has_its_close_button_inside_at_its_right_edge() {
+        let (shapes, _) = tab_bar_frames(vec![Vec::new(), Vec::new()]);
+        let texts: Vec<(String, egui::Rect)> = shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Text(t) => Some((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                _ => None,
+            })
+            .collect();
+        let rect_of = |text: &str| texts.iter().find(|(t, _)| t == text).map(|(_, r)| *r);
+        let closes = close_pictures(&shapes);
+        assert_eq!(closes.len(), 2, "{texts:?}");
+        let (a, b) = (rect_of("a").unwrap(), rect_of("b").unwrap());
+        assert!(a.right() < closes[0].left() && closes[0].right() < b.left());
+        assert!(b.right() < closes[1].left(), "{texts:?}");
+        // The selected tab's background holds its title and its ×, as in
+        // QTabBar, where the button sits inside the tab.
+        let selected_bg = shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Rect(r) if r.fill.a() > 0 => Some(r.rect),
+                _ => None,
+            })
+            .find(|r| r.contains(a.center()))
+            .expect("the selected tab's background");
+        assert!(
+            selected_bg.contains(closes[0].center()),
+            "{selected_bg:?} {closes:?}"
+        );
+        assert!(!selected_bg.contains(b.center()));
+        assert!(
+            selected_bg.right() - closes[0].right() < 16.0,
+            "the × sits at the tab's right edge: {selected_bg:?} {closes:?}"
+        );
+    }
+
+    #[test]
+    fn clicking_the_x_inside_a_tab_closes_it_without_selecting_it() {
+        let (shapes, _) = tab_bar_frames(vec![Vec::new(), Vec::new()]);
+        let second_close = close_pictures(&shapes)
+            .get(1)
+            .expect("the second tab's ×")
+            .center();
+        let press = |pressed| egui::Event::PointerButton {
+            pos: second_close,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let (_, actions) = tab_bar_frames(vec![
+            Vec::new(),
+            vec![egui::Event::PointerMoved(second_close)],
+            vec![press(true)],
+            vec![press(false)],
+            Vec::new(),
+        ]);
+        assert!(
+            actions
+                .iter()
+                .any(|a| matches!(a, RundownAction::CloseTab { pane: 0, index: 1 })),
+            "{actions:?}"
+        );
+        assert!(
+            !actions
+                .iter()
+                .any(|a| matches!(a, RundownAction::SelectTab { .. })),
+            "{actions:?}"
+        );
+        // Qt's CloseButton takes the press: one that moves off the × does
+        // not slide, select or close the tab.
+        let away = second_close + vec2(-60.0, 0.0);
+        let (_, actions) = tab_bar_frames(vec![
+            Vec::new(),
+            vec![egui::Event::PointerMoved(second_close)],
+            vec![press(true)],
+            vec![egui::Event::PointerMoved(second_close + vec2(-20.0, 0.0))],
+            vec![egui::Event::PointerMoved(away)],
+            vec![egui::Event::PointerButton {
+                pos: away,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            Vec::new(),
+        ]);
+        assert!(actions.is_empty(), "{actions:?}");
+        // The × takes its 16 x 16 slot only: a click just left of it, at the
+        // end of the title, selects the tab.
+        let beside = second_close + vec2(-11.0, 0.0);
+        let at = |pressed| egui::Event::PointerButton {
+            pos: beside,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let (_, actions) = tab_bar_frames(vec![
+            Vec::new(),
+            vec![egui::Event::PointerMoved(beside)],
+            vec![at(true)],
+            vec![at(false)],
+            Vec::new(),
+        ]);
+        assert!(
+            actions
+                .iter()
+                .any(|a| matches!(a, RundownAction::SelectTab { pane: 0, index: 1 })),
+            "{actions:?}"
+        );
+        assert!(
+            !actions
+                .iter()
+                .any(|a| matches!(a, RundownAction::CloseTab { .. })),
+            "{actions:?}"
+        );
+    }
+
+    #[test]
+    fn a_right_click_on_the_x_opens_the_tab_s_menu() {
+        // Qt's CloseButton ignores a right press; the bar's context menu
+        // opens for the tab under it.
+        let (shapes, _) = tab_bar_frames(vec![Vec::new(), Vec::new()]);
+        let second_close = close_pictures(&shapes)[1].center();
+        let right = |pressed| egui::Event::PointerButton {
+            pos: second_close,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let (shapes, actions) = tab_bar_frames(vec![
+            Vec::new(),
+            vec![egui::Event::PointerMoved(second_close)],
+            vec![right(true)],
+            vec![right(false)],
+            Vec::new(),
+            Vec::new(),
+        ]);
+        assert!(actions.is_empty(), "{actions:?}");
+        assert!(
+            shapes
+                .iter()
+                .any(|s| matches!(s, egui::Shape::Text(t) if t.galley.text() == "Move Left")),
+            "the second tab's menu"
+        );
+    }
+
+    #[test]
+    fn the_x_is_a_close_tab_button_for_screen_readers() {
+        let pane = Pane {
+            tabs: vec![RundownTab::new(1, "/shows/a.xml")],
+            current: 0,
+        };
+        let view = RundownView {
+            panes: vec![pane.clone()],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            tab_bar(
+                ui,
+                &view,
+                &pane,
+                0,
+                1,
+                &mut ViewState::default(),
+                &mut Vec::new(),
+            );
+        });
+        output.textures_delta.clear();
+        let update = output.platform_output.accesskit_update.expect("a tree");
+        let close = update
+            .nodes
+            .iter()
+            .map(|(_, n)| n)
+            .find(|n| n.label() == Some("Close Tab"))
+            .expect("a Close Tab node");
+        assert_eq!(close.role(), egui::accesskit::Role::Button);
+        assert!(close.supports_action(egui::accesskit::Action::Click));
+        assert!(
+            !close.supports_action(egui::accesskit::Action::Focus),
+            "Qt::NoFocus"
+        );
+        assert!(close.bounds().is_some());
+    }
+
+    #[test]
+    fn tabs_keep_their_spacing_after_the_close_button() {
+        let (shapes, _) = tab_bar_frames(vec![Vec::new(), Vec::new()]);
+        let mut texts: Vec<(String, egui::Rect)> = shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Text(t) => Some((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                _ => None,
+            })
+            .collect();
+        texts.retain(|(t, _)| t == "a" || t == "b");
+        let first_close = close_pictures(&shapes)[0];
+        let b = texts.iter().find(|(t, _)| t == "b").unwrap().1;
+        // The × centred in its 16 px slot, then the tab's right padding, the
+        // item spacing and the next tab's left padding before "b" (24 px in
+        // the default style). A × placed with `ui.put` moved the bar's
+        // cursor to its own, wider edge, inside the tab: 19.7 px.
+        assert!(
+            b.left() - (first_close.center().x + 8.0) >= 23.0,
+            "{first_close:?} {b:?}"
+        );
     }
 
     #[test]
