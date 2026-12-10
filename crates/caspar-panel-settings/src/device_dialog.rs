@@ -1,0 +1,971 @@
+//! Add and edit a CasparCG server (DeviceDialog), add and edit an OSC output
+//! (OscOutputDialog), and pick servers from a CasparCG.xml (ImportDeviceDialog).
+//!
+//! Source: src/Widgets/DeviceDialog.{cpp,ui}, OscOutputDialog.{cpp,ui},
+//! ImportDeviceDialog.{cpp,ui}.
+
+use egui::{Color32, Ui};
+
+use crate::deps::{DeviceModel, OscOutputModel, SettingsBackend, SettingsServices};
+use crate::modal::Prompt;
+
+/// The name fields take neither ',' nor ':' - names end up in comma- and
+/// colon-separated lists. The original drops the key press; this drops the
+/// character however it arrived, pasted included.
+pub fn filter_name(text: &str) -> String {
+    text.chars().filter(|c| *c != ',' && *c != ':').collect()
+}
+
+/// Why OK did not close the dialog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// The name or address is empty or taken: the red border says so.
+    Silent,
+    /// The message the original shows.
+    Message(String, String),
+}
+
+/// What the Device dialog holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceForm {
+    pub edit_mode: bool,
+    pub name: String,
+    pub address: String,
+    pub port: String,
+    pub username: String,
+    pub password: String,
+    pub description: String,
+    pub shadow: bool,
+    pub preview: bool,
+    pub preview_channel: i32,
+    pub locked: bool,
+    pub locked_channel: i32,
+    pub template_path: String,
+    pub media_path: String,
+    pub server_path: String,
+}
+
+impl Default for DeviceForm {
+    fn default() -> Self {
+        DeviceForm {
+            edit_mode: false,
+            name: String::new(),
+            address: String::new(),
+            port: String::new(),
+            username: String::new(),
+            password: String::new(),
+            description: String::new(),
+            shadow: false,
+            preview: false,
+            preview_channel: 2,
+            locked: false,
+            locked_channel: 1,
+            template_path: String::new(),
+            media_path: String::new(),
+            server_path: String::new(),
+        }
+    }
+}
+
+impl DeviceForm {
+    pub const PORT_PLACEHOLDER: &'static str = "5250";
+
+    pub fn title(&self) -> &'static str {
+        if self.edit_mode {
+            "Edit CasparCG Server"
+        } else {
+            "New CasparCG Server"
+        }
+    }
+
+    /// `setDeviceModel`.
+    pub fn edit(model: &DeviceModel) -> Self {
+        DeviceForm {
+            edit_mode: true,
+            name: model.name.clone(),
+            address: model.address.clone(),
+            port: model.port.to_string(),
+            username: model.username.clone(),
+            password: model.password.clone(),
+            description: model.description.clone(),
+            shadow: model.shadow == "Yes",
+            preview: model.preview_channel > 0,
+            locked: model.locked_channel > 0,
+            preview_channel: if model.preview_channel > 0 {
+                model.preview_channel
+            } else {
+                2
+            },
+            locked_channel: if model.locked_channel > 0 {
+                model.locked_channel
+            } else {
+                1
+            },
+            template_path: model.template_path.clone(),
+            media_path: model.media_path.clone(),
+            server_path: model.server_path.clone(),
+        }
+    }
+
+    /// The port as typed, or the placeholder when nothing is.
+    pub fn port_text(&self) -> String {
+        if self.port.is_empty() {
+            Self::PORT_PLACEHOLDER.to_string()
+        } else {
+            self.port.clone()
+        }
+    }
+
+    pub fn shadow_text(&self) -> &'static str {
+        if self.shadow {
+            "Yes"
+        } else {
+            "No"
+        }
+    }
+
+    pub fn preview_channel_value(&self) -> i32 {
+        if self.preview {
+            self.preview_channel
+        } else {
+            0
+        }
+    }
+
+    pub fn locked_channel_value(&self) -> i32 {
+        if self.locked {
+            self.locked_channel
+        } else {
+            0
+        }
+    }
+
+    /// Unticking puts the channel back to where a new server starts.
+    pub fn set_preview(&mut self, on: bool) {
+        self.preview = on;
+        if !on {
+            self.preview_channel = 2;
+        }
+    }
+
+    pub fn set_locked(&mut self, on: bool) {
+        self.locked = on;
+        if !on {
+            self.locked_channel = 1;
+        }
+    }
+
+    /// `lookupName`: free to use (always, when editing).
+    pub fn name_free(&self, backend: &dyn SettingsBackend) -> bool {
+        if self.edit_mode {
+            return true;
+        }
+        if self.name.is_empty() {
+            return false;
+        }
+        !matches!(backend.device_by_name(&self.name), Some(m) if m.name == self.name)
+    }
+
+    /// `lookupAddress`.
+    pub fn address_free(&self, backend: &dyn SettingsBackend) -> bool {
+        if self.edit_mode {
+            return true;
+        }
+        if self.address.is_empty() {
+            return false;
+        }
+        !matches!(backend.device_by_address(&self.address), Some(m) if m.address == self.address)
+    }
+
+    /// OK.
+    pub fn accept(&self, backend: &dyn SettingsBackend) -> Result<(), Refused> {
+        if !self.name_free(backend) || !self.address_free(backend) {
+            return Err(Refused::Silent);
+        }
+        if !self.edit_mode {
+            if let Some(model) = backend.device_by_name(&self.name) {
+                if !model.name.is_empty() {
+                    return Err(Refused::Message(
+                        "Add Device".into(),
+                        "The name already exists in the database. Please choose a unique name."
+                            .into(),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The server to insert (`showAddDeviceDialog`): no version, channels or
+    /// formats yet - the server reports those when it connects.
+    pub fn new_model(&self) -> DeviceModel {
+        DeviceModel {
+            id: 0,
+            name: self.name.clone(),
+            address: self.address.clone(),
+            port: qtcompat::to_int(&self.port_text()).unwrap_or(0),
+            username: self.username.clone(),
+            password: self.password.clone(),
+            description: self.description.clone(),
+            version: String::new(),
+            shadow: self.shadow_text().into(),
+            channels: 0,
+            channel_formats: String::new(),
+            preview_channel: self.preview_channel_value(),
+            locked_channel: self.locked_channel_value(),
+            template_path: self.template_path.clone(),
+            media_path: self.media_path.clone(),
+            server_path: self.server_path.clone(),
+        }
+    }
+
+    /// The server to update (`deviceItemDoubleClicked`): what the server
+    /// reported is kept.
+    pub fn updated_model(&self, existing: &DeviceModel) -> DeviceModel {
+        DeviceModel {
+            id: existing.id,
+            version: existing.version.clone(),
+            channels: existing.channels,
+            channel_formats: existing.channel_formats.clone(),
+            ..self.new_model()
+        }
+    }
+}
+
+/// What the OSC Output dialog holds.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OscOutputForm {
+    pub edit_mode: bool,
+    pub name: String,
+    pub address: String,
+    pub port: String,
+    pub description: String,
+}
+
+impl OscOutputForm {
+    pub const PORT_PLACEHOLDER: &'static str = "7250";
+
+    pub fn title(&self) -> &'static str {
+        if self.edit_mode {
+            "Edit OSC Output"
+        } else {
+            "New OSC Output"
+        }
+    }
+
+    pub fn edit(model: &OscOutputModel) -> Self {
+        OscOutputForm {
+            edit_mode: true,
+            name: model.name.clone(),
+            address: model.address.clone(),
+            port: model.port.to_string(),
+            description: model.description.clone(),
+        }
+    }
+
+    pub fn port_text(&self) -> String {
+        if self.port.is_empty() {
+            Self::PORT_PLACEHOLDER.to_string()
+        } else {
+            self.port.clone()
+        }
+    }
+
+    pub fn name_free(&self, backend: &dyn SettingsBackend) -> bool {
+        if self.edit_mode {
+            return true;
+        }
+        if self.name.is_empty() {
+            return false;
+        }
+        !matches!(backend.osc_output_by_name(&self.name), Some(m) if m.name == self.name)
+    }
+
+    pub fn address_free(&self, backend: &dyn SettingsBackend) -> bool {
+        if self.edit_mode {
+            return true;
+        }
+        if self.address.is_empty() {
+            return false;
+        }
+        !matches!(backend.osc_output_by_address(&self.address), Some(m) if m.address == self.address)
+    }
+
+    pub fn accept(&self, backend: &dyn SettingsBackend) -> Result<(), Refused> {
+        if !self.name_free(backend) || !self.address_free(backend) {
+            return Err(Refused::Silent);
+        }
+        if !self.edit_mode {
+            if let Some(model) = backend.osc_output_by_name(&self.name) {
+                if !model.name.is_empty() {
+                    return Err(Refused::Message(
+                        "Add OSC Output".into(),
+                        "The name already exists in the database. Please choose a unique name."
+                            .into(),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn model(&self, id: i32) -> OscOutputModel {
+        OscOutputModel {
+            id,
+            name: self.name.clone(),
+            address: self.address.clone(),
+            port: qtcompat::to_int(&self.port_text()).unwrap_or(0),
+            description: self.description.clone(),
+        }
+    }
+}
+
+/// `ImportDeviceDialog::setImportFile`: the servers in a CasparCG.xml.
+///
+/// The original reads it with boost::property_tree, which also hands back the
+/// `<xmlcomment>` and `<xmlattr>` nodes as children of `<servers>`; each of
+/// those comes out as a server with every field at its default. That is kept,
+/// so the list shows what the original's does. A file that is not XML, or has
+/// no `<servers>`, gives nothing.
+pub fn parse_import_file(text: &str) -> Vec<DeviceModel> {
+    let Ok(doc) = roxmltree::Document::parse(text) else {
+        return Vec::new();
+    };
+    let root = doc.root_element();
+    if root.tag_name().name() != "servers" {
+        return Vec::new();
+    }
+    let mut models = Vec::new();
+    if root.attributes().len() > 0 {
+        models.push(device_from(None));
+    }
+    for node in root.children() {
+        if node.is_element() {
+            models.push(device_from(Some(node)));
+        } else if node.is_comment() {
+            models.push(device_from(None));
+        }
+    }
+    models
+}
+
+fn device_from(node: Option<roxmltree::Node>) -> DeviceModel {
+    let get = |name: &str, default: &str| -> String {
+        node.and_then(|n| {
+            n.children()
+                .find(|c| c.is_element() && c.tag_name().name() == name)
+        })
+        .map(|c| {
+            c.children()
+                .filter(|t| t.is_text())
+                .filter_map(|t| t.text())
+                .collect::<String>()
+        })
+        .unwrap_or_else(|| default.to_string())
+    };
+    DeviceModel {
+        id: 0,
+        name: get("name", ""),
+        address: get("address", ""),
+        port: qtcompat::to_int(&get("port", "5250")).unwrap_or(0),
+        username: get("username", ""),
+        password: get("password", ""),
+        description: get("description", ""),
+        version: String::new(),
+        shadow: get("shadow", "No"),
+        channels: 0,
+        channel_formats: String::new(),
+        preview_channel: qtcompat::to_int(&get("previewchannel", "0")).unwrap_or(0),
+        locked_channel: qtcompat::to_int(&get("lockedchannel", "0")).unwrap_or(0),
+        template_path: String::new(),
+        media_path: String::new(),
+        server_path: String::new(),
+    }
+}
+
+/// The model inserted for an imported server: the paths are not in the file.
+pub fn imported_model(model: &DeviceModel) -> DeviceModel {
+    DeviceModel {
+        id: 0,
+        version: String::new(),
+        channels: 0,
+        channel_formats: String::new(),
+        template_path: String::new(),
+        media_path: String::new(),
+        server_path: String::new(),
+        ..model.clone()
+    }
+}
+
+/// How a dialog ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Closed {
+    Accepted,
+    Rejected,
+}
+
+fn red_border(ui: &mut Ui, bad: bool) {
+    if bad {
+        let style = ui.style_mut();
+        style.visuals.widgets.inactive.bg_stroke =
+            egui::Stroke::new(1.0, Color32::from_rgb(178, 34, 34));
+        style.visuals.widgets.hovered.bg_stroke =
+            egui::Stroke::new(1.0, Color32::from_rgb(178, 34, 34));
+    }
+}
+
+fn field(
+    ui: &mut Ui,
+    label: &str,
+    text: &mut String,
+    hint: &str,
+    bad: bool,
+    password: bool,
+) -> egui::Response {
+    ui.label(label);
+    let response = ui
+        .scope(|ui| {
+            red_border(ui, bad);
+            ui.add(
+                egui::TextEdit::singleline(text)
+                    .hint_text(hint)
+                    .password(password)
+                    .desired_width(260.0),
+            )
+        })
+        .inner;
+    ui.end_row();
+    response
+}
+
+/// The Device dialog as a window.
+pub struct DeviceDialog {
+    pub form: DeviceForm,
+    prompt: Option<Prompt>,
+    /// The file dialog is the host's: the field it fills.
+    pub browse: Option<Browse>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Browse {
+    TemplatePath,
+    MediaPath,
+    ServerPath,
+}
+
+impl DeviceDialog {
+    pub fn new(form: DeviceForm) -> Self {
+        DeviceDialog {
+            form,
+            prompt: None,
+            browse: None,
+        }
+    }
+
+    /// `Some` once the dialog closes.
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        backend: &dyn SettingsBackend,
+        services: &mut dyn SettingsServices,
+    ) -> Option<Closed> {
+        self.run_browse(services);
+        if let Some(prompt) = self.prompt.as_mut() {
+            if prompt
+                .show(ui.ctx(), ui.scope_id().with("device prompt"))
+                .is_some()
+            {
+                self.prompt = None;
+            }
+        }
+        let form = &mut self.form;
+        let mut closed = None;
+        egui::Grid::new("device grid")
+            .num_columns(2)
+            .spacing([8.0, 6.0])
+            .show(ui, |ui| {
+                let name_bad = form.name.is_empty() || !form.name_free(backend);
+                if field(ui, "Name", &mut form.name, "", name_bad, false).changed() {
+                    form.name = filter_name(&form.name);
+                }
+                let address_bad = form.address.is_empty() || !form.address_free(backend);
+                field(
+                    ui,
+                    "Address",
+                    &mut form.address,
+                    "IP address / Hostname",
+                    address_bad,
+                    false,
+                );
+                ui.label("Port");
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut form.port)
+                            .hint_text(DeviceForm::PORT_PLACEHOLDER)
+                            .desired_width(80.0),
+                    );
+                    if ui.button("Test Connection").clicked() {
+                        let port = if form.port.is_empty() {
+                            None
+                        } else {
+                            Some(qtcompat::to_int(&form.port).unwrap_or(0))
+                        };
+                        services.test_connection(&form.address, port);
+                    }
+                });
+                ui.end_row();
+                field(
+                    ui,
+                    "Description",
+                    &mut form.description,
+                    "Optional",
+                    false,
+                    false,
+                );
+                field(ui, "Username", &mut form.username, "Optional", false, false);
+                field(ui, "Password", &mut form.password, "Optional", false, true);
+                ui.label("Template path");
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut form.template_path)
+                            .hint_text("Optional - path to template files"),
+                    );
+                    if ui
+                        .button("...")
+                        .on_hover_text("Browse for template folder")
+                        .clicked()
+                    {
+                        self.browse = Some(Browse::TemplatePath);
+                    }
+                });
+                ui.end_row();
+                ui.label("Media path");
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut form.media_path)
+                            .hint_text("Optional - path to media files"),
+                    );
+                    if ui
+                        .button("...")
+                        .on_hover_text("Browse for media folder")
+                        .clicked()
+                    {
+                        self.browse = Some(Browse::MediaPath);
+                    }
+                });
+                ui.end_row();
+                ui.label("");
+                ui.horizontal(|ui| {
+                    let mut on = form.preview;
+                    if ui
+                        .checkbox(&mut on, "Preview on channel (requires restart)")
+                        .changed()
+                    {
+                        form.set_preview(on);
+                    }
+                    ui.add_enabled(
+                        form.preview,
+                        egui::DragValue::new(&mut form.preview_channel).range(1..=99),
+                    );
+                });
+                ui.end_row();
+                ui.label("");
+                ui.horizontal(|ui| {
+                    let mut on = form.locked;
+                    if ui.checkbox(&mut on, "Locked on channel").changed() {
+                        form.set_locked(on);
+                    }
+                    ui.add_enabled(
+                        form.locked,
+                        egui::DragValue::new(&mut form.locked_channel).range(1..=99),
+                    );
+                });
+                ui.end_row();
+                ui.label("");
+                ui.checkbox(&mut form.shadow, "Shadow server");
+                ui.end_row();
+                ui.label("Server path");
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut form.server_path)
+                            .hint_text("Optional - casparcg.exe, or the folder holding it"),
+                    );
+                    if ui
+                        .button("...")
+                        .on_hover_text("Browse for server executable")
+                        .clicked()
+                    {
+                        self.browse = Some(Browse::ServerPath);
+                    }
+                });
+                ui.end_row();
+            });
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if ui.button("OK").clicked() {
+                match self.form.accept(backend) {
+                    Ok(()) => closed = Some(Closed::Accepted),
+                    Err(Refused::Silent) => {}
+                    Err(Refused::Message(title, text)) => {
+                        self.prompt = Some(Prompt::info(&title, text))
+                    }
+                }
+            }
+            if ui.button("Cancel").clicked() {
+                closed = Some(Closed::Rejected);
+            }
+        });
+        closed
+    }
+
+    /// What the host's folder or file picker chose.
+    /// The Browse buttons (`browseTemplatePath` and the others): the picker
+    /// starts at what is typed, and a cancelled picker changes nothing.
+    pub fn run_browse(&mut self, services: &mut dyn SettingsServices) {
+        let chosen = match self.browse {
+            None => return,
+            Some(Browse::TemplatePath) => {
+                services.choose_directory("Select Template Folder", &self.form.template_path)
+            }
+            Some(Browse::MediaPath) => {
+                services.choose_directory("Select Media Folder", &self.form.media_path)
+            }
+            Some(Browse::ServerPath) => services.choose_file(
+                "Select CasparCG Server Executable",
+                &self.form.server_path,
+                "Executables (*.exe);;All Files (*)",
+            ),
+        };
+        match chosen {
+            Some(path) if !path.is_empty() => self.browsed(path),
+            _ => self.browse = None,
+        }
+    }
+
+    pub fn browsed(&mut self, path: String) {
+        match self.browse.take() {
+            Some(Browse::TemplatePath) => self.form.template_path = path,
+            Some(Browse::MediaPath) => self.form.media_path = path,
+            Some(Browse::ServerPath) => self.form.server_path = path,
+            None => {}
+        }
+    }
+
+    /// The answer to a Test Connection, as the original reports it: only a
+    /// success says anything.
+    pub fn connection_tested(&mut self, address: &str, port: i32, connected: bool) {
+        if connected {
+            self.prompt = Some(Prompt::info(
+                "Test Connection",
+                format!("Successfully connected to CasparCG server: {address}:{port}"),
+            ));
+        }
+    }
+
+    pub fn answer_pending(&self) -> bool {
+        self.prompt.is_some()
+    }
+}
+
+/// The OSC Output dialog.
+pub struct OscOutputDialog {
+    pub form: OscOutputForm,
+    prompt: Option<Prompt>,
+}
+
+impl OscOutputDialog {
+    pub fn new(form: OscOutputForm) -> Self {
+        OscOutputDialog { form, prompt: None }
+    }
+
+    pub fn ui(&mut self, ui: &mut Ui, backend: &dyn SettingsBackend) -> Option<Closed> {
+        if let Some(prompt) = self.prompt.as_mut() {
+            if prompt
+                .show(ui.ctx(), ui.scope_id().with("osc prompt"))
+                .is_some()
+            {
+                self.prompt = None;
+            }
+        }
+        let form = &mut self.form;
+        egui::Grid::new("osc grid")
+            .num_columns(2)
+            .spacing([8.0, 6.0])
+            .show(ui, |ui| {
+                let name_bad = form.name.is_empty() || !form.name_free(backend);
+                if field(ui, "Name", &mut form.name, "", name_bad, false).changed() {
+                    form.name = filter_name(&form.name);
+                }
+                let address_bad = form.address.is_empty() || !form.address_free(backend);
+                field(
+                    ui,
+                    "Address",
+                    &mut form.address,
+                    "IP address / Hostname",
+                    address_bad,
+                    false,
+                );
+                field(
+                    ui,
+                    "Port",
+                    &mut form.port,
+                    OscOutputForm::PORT_PLACEHOLDER,
+                    false,
+                    false,
+                );
+                field(
+                    ui,
+                    "Description",
+                    &mut form.description,
+                    "Optional",
+                    false,
+                    false,
+                );
+            });
+        let mut closed = None;
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if ui.button("OK").clicked() {
+                match self.form.accept(backend) {
+                    Ok(()) => closed = Some(Closed::Accepted),
+                    Err(Refused::Silent) => {}
+                    Err(Refused::Message(title, text)) => {
+                        self.prompt = Some(Prompt::info(&title, text))
+                    }
+                }
+            }
+            if ui.button("Cancel").clicked() {
+                closed = Some(Closed::Rejected);
+            }
+        });
+        closed
+    }
+}
+
+/// The Import CasparCG Servers dialog: every server in the file, pick some.
+pub struct ImportDeviceDialog {
+    pub models: Vec<DeviceModel>,
+    pub selected: Vec<bool>,
+}
+
+impl ImportDeviceDialog {
+    pub fn new(file_text: &str) -> Self {
+        let models = parse_import_file(file_text);
+        let selected = vec![false; models.len()];
+        ImportDeviceDialog { models, selected }
+    }
+
+    /// `getDevice`: the selected servers, in file order.
+    pub fn chosen(&self) -> Vec<DeviceModel> {
+        self.models
+            .iter()
+            .zip(&self.selected)
+            .filter(|(_, on)| **on)
+            .map(|(m, _)| m.clone())
+            .collect()
+    }
+
+    pub fn ui(&mut self, ui: &mut Ui) -> Option<Closed> {
+        let mut closed = None;
+        egui::ScrollArea::vertical()
+            .max_height(300.0)
+            .show(ui, |ui| {
+                egui::Grid::new("import grid")
+                    .striped(true)
+                    .num_columns(2)
+                    .show(ui, |ui| {
+                        ui.strong("Name");
+                        ui.strong("Description");
+                        ui.end_row();
+                        for (i, model) in self.models.iter().enumerate() {
+                            let response = ui.selectable_label(self.selected[i], &model.name);
+                            if response.clicked() {
+                                let extend = ui.input(|input| {
+                                    input.modifiers.command || input.modifiers.shift
+                                });
+                                if !extend {
+                                    let keep = !self.selected[i];
+                                    self.selected.iter_mut().for_each(|s| *s = false);
+                                    self.selected[i] = keep;
+                                } else {
+                                    self.selected[i] = !self.selected[i];
+                                }
+                            }
+                            ui.label(&model.description);
+                            ui.end_row();
+                        }
+                    });
+            });
+        ui.horizontal(|ui| {
+            if ui.button("OK").clicked() {
+                closed = Some(Closed::Accepted);
+            }
+            if ui.button("Cancel").clicked() {
+                closed = Some(Closed::Rejected);
+            }
+        });
+        closed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mock::MemoryBackend;
+
+    fn backend_with_server() -> MemoryBackend {
+        let mut backend = MemoryBackend::new();
+        backend.insert_device(&DeviceModel {
+            name: "Main".into(),
+            address: "10.0.0.5".into(),
+            port: 5250,
+            ..Default::default()
+        });
+        backend
+    }
+
+    #[test]
+    fn a_new_server_needs_a_free_name_and_address() {
+        let backend = backend_with_server();
+        let mut form = DeviceForm::default();
+        assert_eq!(form.accept(&backend), Err(Refused::Silent));
+        form.name = "Main".into();
+        form.address = "10.0.0.6".into();
+        assert_eq!(form.accept(&backend), Err(Refused::Silent));
+        form.name = "Backup".into();
+        form.address = "10.0.0.5".into();
+        assert_eq!(form.accept(&backend), Err(Refused::Silent));
+        form.address = "10.0.0.6".into();
+        assert_eq!(form.accept(&backend), Ok(()));
+        // Editing never checks.
+        let edit = DeviceForm::edit(&backend.device_by_name("Main").unwrap());
+        assert_eq!(edit.accept(&backend), Ok(()));
+        assert_eq!(edit.title(), "Edit CasparCG Server");
+    }
+
+    #[test]
+    fn the_port_placeholder_is_the_port_when_empty() {
+        let mut form = DeviceForm {
+            name: "A".into(),
+            address: "h".into(),
+            ..Default::default()
+        };
+        assert_eq!(form.new_model().port, 5250);
+        form.port = "6000".into();
+        assert_eq!(form.new_model().port, 6000);
+        form.port = "x".into();
+        assert_eq!(form.new_model().port, 0);
+    }
+
+    #[test]
+    fn channels_are_zero_unless_ticked_and_reset_when_unticked() {
+        let mut form = DeviceForm::default();
+        assert_eq!(form.preview_channel_value(), 0);
+        form.set_preview(true);
+        form.preview_channel = 4;
+        assert_eq!(form.preview_channel_value(), 4);
+        form.set_preview(false);
+        assert_eq!(form.preview_channel, 2);
+        form.set_locked(true);
+        form.locked_channel = 3;
+        form.set_locked(false);
+        assert_eq!(form.locked_channel, 1);
+        assert_eq!(form.locked_channel_value(), 0);
+    }
+
+    #[test]
+    fn editing_keeps_what_the_server_reported() {
+        let existing = DeviceModel {
+            id: 7,
+            name: "Main".into(),
+            version: "2.4.0".into(),
+            channels: 2,
+            channel_formats: "1080i5000,PAL".into(),
+            shadow: "Yes".into(),
+            preview_channel: 0,
+            locked_channel: 2,
+            ..Default::default()
+        };
+        let form = DeviceForm::edit(&existing);
+        assert!(form.shadow && !form.preview && form.locked);
+        assert_eq!(form.preview_channel, 2);
+        let updated = form.updated_model(&existing);
+        assert_eq!(updated.id, 7);
+        assert_eq!(updated.version, "2.4.0");
+        assert_eq!(updated.channels, 2);
+        assert_eq!(updated.locked_channel, 2);
+        assert_eq!(updated.shadow, "Yes");
+    }
+
+    #[test]
+    fn names_lose_commas_and_colons() {
+        assert_eq!(filter_name("a,b:c"), "abc");
+    }
+
+    #[test]
+    fn osc_outputs_check_the_same_way() {
+        let mut backend = MemoryBackend::new();
+        backend.insert_osc_output(&OscOutputModel {
+            name: "Lights".into(),
+            address: "10.0.0.9".into(),
+            port: 7250,
+            ..Default::default()
+        });
+        let form = OscOutputForm {
+            name: "Lights".into(),
+            address: "10.0.0.1".into(),
+            ..Default::default()
+        };
+        assert_eq!(form.accept(&backend), Err(Refused::Silent));
+        let form = OscOutputForm {
+            name: "Sound".into(),
+            address: "10.0.0.1".into(),
+            ..Default::default()
+        };
+        assert_eq!(form.accept(&backend), Ok(()));
+        assert_eq!(form.model(0).port, 7250);
+        assert_eq!(
+            OscOutputForm::edit(&backend.osc_outputs()[0]).title(),
+            "Edit OSC Output"
+        );
+    }
+
+    #[test]
+    fn import_reads_servers_with_defaults() {
+        let xml = r#"<?xml version="1.0"?>
+<servers>
+  <server>
+    <name>Main</name>
+    <address>10.0.0.5</address>
+    <port>5251</port>
+    <shadow>Yes</shadow>
+    <previewchannel>2</previewchannel>
+  </server>
+  <!-- the backup -->
+  <server>
+    <name>Backup</name>
+    <address>10.0.0.6</address>
+    <description>Spare</description>
+  </server>
+</servers>"#;
+        let models = parse_import_file(xml);
+        assert_eq!(models.len(), 3);
+        assert_eq!(models[0].name, "Main");
+        assert_eq!(models[0].port, 5251);
+        assert_eq!(models[0].shadow, "Yes");
+        assert_eq!(models[0].preview_channel, 2);
+        // The comment, as property_tree hands it back.
+        assert_eq!(models[1].name, "");
+        assert_eq!(models[1].port, 5250);
+        assert_eq!(models[1].shadow, "No");
+        assert_eq!(models[2].port, 5250);
+        assert_eq!(models[2].description, "Spare");
+        assert!(parse_import_file("not xml").is_empty());
+        assert!(parse_import_file("<other/>").is_empty());
+
+        let mut dialog = ImportDeviceDialog::new(xml);
+        dialog.selected[2] = true;
+        assert_eq!(dialog.chosen().len(), 1);
+        assert_eq!(imported_model(&dialog.chosen()[0]).name, "Backup");
+    }
+}

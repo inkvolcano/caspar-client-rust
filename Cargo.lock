@@ -798,6 +798,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-panel-settings"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "eframe",
+ "egui",
+ "qtcompat",
+ "roxmltree",
+]
+
+[[package]]
 name = "caspar-panel-status"
 version = "0.1.0"
 dependencies = [
