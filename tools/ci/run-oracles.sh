@@ -31,6 +31,11 @@ LOGS="$ROOT/target/oracle-logs"
 mkdir -p "$LOGS"
 export CASPARCG_CLIENT="$CLIENT"
 
+# nick's "fix both" decisions (docs/decisions-for-nick.md): the golden files
+# describe the C++ client with those fixes, so they go in before any build.
+# Idempotent, and a no-op once the C++ client has them upstream.
+python3 "$ROOT/oracle/decided_fixes/apply.py" "$CLIENT" || exit 1
+
 failed=()
 rows=()
 

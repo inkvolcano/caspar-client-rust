@@ -3,7 +3,7 @@
 
 use super::mixer::{mixer_item, Action, MixerItem};
 use super::{Effect, ItemBase};
-use crate::target::{Sent, Targets};
+use crate::target::Targets;
 use caspar_amcp::commands as c;
 
 /// The fields `GridCommand` gives the widget.
@@ -61,26 +61,16 @@ impl MixerItem for GridItem {
         false
     }
 
-    // Kept from the original: inside the shadow loop it clears through
-    // `device`, the item's own server, not `deviceShadow`. So every connected
-    // shadow makes the item's server clear its layers once more, and the
-    // shadows themselves are never cleared. Where the item's server is
-    // unknown the original dereferences null; this sends nothing.
+    // Every connected server, shadows included, clears the grid's layers
+    // (nick's decision Q4b). The original clears through `device`, the
+    // item's own server, inside the shadow loop: the item's server cleared
+    // once more per connected shadow and the shadows never (known issue 8).
     fn clear_videolayer(&self, targets: &Targets) -> Vec<Effect> {
-        let mut effects = Vec::new();
-        let Some(primary) = targets.primary.as_ref().filter(|d| d.connected) else {
-            return effects;
-        };
-        let rounds = 1 + targets.shadows.iter().filter(|d| d.connected).count();
-        for _ in 0..rounds {
-            for command in self.clear_layers() {
-                effects.push(Effect::Send(Sent {
-                    device: primary.name.clone(),
-                    command,
-                }));
-            }
-        }
-        effects
+        targets
+            .each(|_| self.clear_layers())
+            .into_iter()
+            .map(Effect::Send)
+            .collect()
     }
 }
 

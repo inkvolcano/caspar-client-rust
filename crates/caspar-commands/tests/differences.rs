@@ -10,7 +10,7 @@ use caspar_commands::ptree::{self, Ptree};
 use caspar_commands::rundown_xml::read_items;
 use caspar_commands::xml_writer::XmlWriter;
 use caspar_commands::{
-    ClipCommand, Command, GridCommand, HttpGetCommand, KeyValueModel, PlayoutCommand,
+    ClipCommand, Command, GridCommand, HttpGetCommand, HttpPostCommand, KeyValueModel, PlayoutCommand,
     TemplateCommand,
 };
 
@@ -121,9 +121,9 @@ fn the_active_animation_answers_for_the_time_it_is_given() {
     assert_eq!(animation.style_at(DURATION_MS * 2), None);
 }
 
-// difference: commands/httpgetcommand-httppostcommand-templatecommand-append-rows-they
+// difference: commands/reading-template-http-rows-replaces-rows-there
 #[test]
-fn reading_rows_appends_them_to_the_rows_already_there() {
+fn reading_rows_replaces_the_rows_already_there() {
     let mut http = HttpGetCommand::new();
     http.set_http_data_models(vec![KeyValueModel::new("a", "1")]);
     let source: Command = http.clone().into();
@@ -132,7 +132,26 @@ fn reading_rows_appends_them_to_the_rows_already_there() {
     let Command::HttpGet(target) = target else {
         unreachable!()
     };
-    assert_eq!(target.http_data_models().len(), 2);
+    assert_eq!(target.http_data_models().len(), 1);
+
+    // A source with no rows empties the sibling.
+    let empty: Command = HttpGetCommand::new().into();
+    let mut target: Command = Command::HttpGet(target);
+    target.read_properties(&written(&empty)).unwrap();
+    let Command::HttpGet(target) = target else {
+        unreachable!()
+    };
+    assert!(target.http_data_models().is_empty());
+
+    let mut post = HttpPostCommand::new();
+    post.set_http_data_models(vec![KeyValueModel::new("a", "1")]);
+    let source: Command = post.clone().into();
+    let mut target: Command = post.into();
+    target.read_properties(&written(&source)).unwrap();
+    let Command::HttpPost(target) = target else {
+        unreachable!()
+    };
+    assert_eq!(target.http_data_models().len(), 1);
 
     let mut template = TemplateCommand::new();
     template.set_template_data_models(vec![KeyValueModel::new("f0", "x")]);
@@ -142,7 +161,7 @@ fn reading_rows_appends_them_to_the_rows_already_there() {
     let Command::Template(target) = target else {
         unreachable!()
     };
-    assert_eq!(target.template_data_models().len(), 2);
+    assert_eq!(target.template_data_models().len(), 1);
 }
 
 // difference: commands/templatecommand-reads-autoplay-without-setter-s

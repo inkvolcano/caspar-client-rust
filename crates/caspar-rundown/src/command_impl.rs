@@ -281,6 +281,7 @@ mod tests {
         assert!(RundownCommand::auto_play(&target));
     }
 
+    // difference: commands/reading-template-http-rows-replaces-rows-there
     #[test]
     fn paste_properties_without_data_keeps_the_templates_own_rows() {
         let mut source = TemplateCommand::new();
@@ -306,12 +307,7 @@ mod tests {
             ),
             _ => unreachable!(),
         };
-        // `TemplateCommand::readProperties` adds the rows it reads to the ones
-        // already there, so a plain Paste Item Properties ends with both.
-        assert_eq!(
-            rows(&with_data),
-            (3, vec!["mine".to_string(), "source".to_string()])
-        );
+
         assert_eq!(rows(&without_data), (3, vec!["mine".to_string()]));
     }
 

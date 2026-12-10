@@ -25,6 +25,7 @@ egui = ["dep:egui"]
 
 [dev-dependencies]
 criterion = { workspace = true }
+chrono-tz = { workspace = true }
 caspar-perf = { path = "../caspar-perf" }
 
 [[bench]]

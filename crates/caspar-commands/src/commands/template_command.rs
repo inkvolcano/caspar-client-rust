@@ -407,7 +407,11 @@ impl TemplateCommand {
         );
         self.set_auto_loop(pt.get_bool("autoloop", defaults::template::DEFAULT_AUTO_LOOP));
 
-        // Appended to the rows already there, as the original does.
+        // Read in place of the rows already there (nick's decision Q2a; the
+        // original appends, so a clone-group sync repeated them, known issue
+        // 29). A source with no rows writes no `templatedata`, so the clear
+        // also empties a synced sibling.
+        self.models.clear();
         if let Some(data) = pt.child("templatedata") {
             for (_, value) in &data.children {
                 self.models.push(KeyValueModel::with_mode(

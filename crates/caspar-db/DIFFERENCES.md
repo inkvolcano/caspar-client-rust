@@ -18,6 +18,17 @@ Schema, change scripts and field-database compatibility are in `COMPATIBILITY.md
   window shows on its status bar (caspar-core's `open_database`). Kept for now
   so a damaged or locked database cannot take a show off air; open with nick
   (docs/decisions-for-nick.md). <!-- difference: db/failed-setup-query-is-not-fatal -->
+- **A new database says `DurationUnit = Milliseconds`, and a database with
+  no `DurationUnit` counts durations in milliseconds everywhere.**
+  `Schema.sql` has no `DurationUnit` row (change script 232 adds it, and a
+  new database runs no scripts), so in the original a new install showed a
+  row's Duration, group totals and the Duration column in frames while the
+  scheduler played it in milliseconds (known issue 59). nick decided to fix
+  both clients (decision Q12): `create_database` writes the row after
+  `Schema.sql`, and the row texts, the timing bar and the Inspector's unit
+  button take only `Frames` as frames, as the scheduler always did. An
+  existing database that never chose a unit now shows milliseconds where it
+  showed frames; nothing changes on air. <!-- difference: db/missing-duration-unit-means-milliseconds -->
 
 ## Method parity
 

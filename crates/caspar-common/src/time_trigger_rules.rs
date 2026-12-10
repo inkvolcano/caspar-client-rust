@@ -17,11 +17,13 @@
 //! `QDateTime(date, time)` decides what happens, and this copies it (checked
 //! against Qt in every zone of `oracle/locale_time`):
 //!
-//! - a time in the skipped hour is not a time that day: `QDateTime` is
-//!   invalid, which compares before every real moment, so the item waits for
-//!   tomorrow. Only when the change is at midnight, so that `addDays` lands
-//!   in the gap (São Paulo until 2019), is it pushed forward to the first
-//!   moment after the gap, where it fires.
+//! - a time in the skipped hour fires at the end of the gap, the first
+//!   moment after it (03:00 on the spring night in Amsterdam), and the
+//!   countdown counts to that moment. This is nick's decision Q7; the
+//!   original's `QDateTime` is invalid there, which compares before every
+//!   real moment, so the item waits for tomorrow (known issue 46), except
+//!   when the change is at midnight (São Paulo until 2019), where `addDays`
+//!   pushes it on by the length of the gap.
 //! - a time in the repeated hour happens twice, and fires at each. Qt on
 //!   glibc picks one of the two through `mktime`'s memory of its last call,
 //!   so whether the very first second of the repeated hour fires again, and
@@ -68,7 +70,7 @@ pub fn normalised(text: &str) -> String {
 }
 
 /// The moments a wall-clock time names on a day in `zone`, earliest first:
-/// none in a skipped hour, two in a repeated one.
+/// two in a repeated hour, and in a skipped hour the end of the gap.
 fn occurrences<Tz: TimeZone>(
     zone: &Tz,
     date: NaiveDate,
@@ -78,31 +80,39 @@ fn occurrences<Tz: TimeZone>(
     match zone.from_local_datetime(&wall) {
         LocalResult::Single(one) => vec![one],
         LocalResult::Ambiguous(first, second) => vec![first, second],
-        LocalResult::None => Vec::new(),
+        LocalResult::None => gap_end(zone, wall).into_iter().collect(),
     }
 }
 
-/// `QDateTime::addDays(1)` onto `date`: the same wall-clock time, and in a
-/// skipped hour Qt moves it on by the length of the gap (02:30 becomes 03:30),
-/// which is the wall time read with the offset from before the change.
-fn added_day<Tz: TimeZone>(zone: &Tz, date: NaiveDate, at: Option<NaiveTime>) -> Vec<DateTime<Tz>> {
-    let found = occurrences(zone, date, at);
-    if !found.is_empty() {
-        return found;
-    }
-    let wall = NaiveDateTime::new(date, at.unwrap_or(NaiveTime::MIN));
+/// The first moment after the skipped stretch of wall-clock time that holds
+/// `wall`: the moment of the change, which the clock shows as the end of the
+/// gap (03:00:00 when 02:00-02:59 is skipped).
+fn gap_end<Tz: TimeZone>(zone: &Tz, wall: NaiveDateTime) -> Option<DateTime<Tz>> {
     // Gaps are an hour or less in practice; a whole skipped day (Samoa 2011)
     // is the longest there has been.
-    (1..=48)
-        .find_map(|hours| {
-            zone.from_local_datetime(&(wall - Duration::hours(hours)))
-                .earliest()
-        })
-        .map(|before| {
-            let offset = before.naive_local() - before.naive_utc();
-            vec![zone.from_utc_datetime(&(wall - offset))]
-        })
-        .unwrap_or_default()
+    let before = (1..=48).find_map(|hours| {
+        zone.from_local_datetime(&(wall - Duration::hours(hours)))
+            .earliest()
+    })?;
+    let offset = before.naive_local() - before.naive_utc();
+    // Read with the offset from before the change, `wall` is a moment past
+    // the gap; the change lies between `before` and it. The first moment the
+    // clock shows a time at or past `wall` is the change itself.
+    let mut low = before.naive_utc();
+    let mut high = wall - offset;
+    let shows_past = |utc: &NaiveDateTime| zone.from_utc_datetime(utc).naive_local() >= wall;
+    if !shows_past(&high) {
+        return None;
+    }
+    while high - low > Duration::seconds(1) {
+        let middle = low + (high - low) / 2;
+        if shows_past(&middle) {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    Some(zone.from_utc_datetime(&high))
 }
 
 /// `QDateTime::secsTo`: whole seconds, the remainder dropped toward zero.
@@ -111,7 +121,7 @@ fn secs_to<Tz: TimeZone>(from: &DateTime<Tz>, to: &DateTime<Tz>) -> i64 {
 }
 
 /// The next moment `at` comes round, from `now`: today, or tomorrow when it
-/// has gone by today (or is no time today, the clock skipping it).
+/// has gone by today.
 pub fn next<Tz: TimeZone>(at: Option<NaiveTime>, now: &DateTime<Tz>) -> DateTime<Tz> {
     let zone = now.timezone();
     let today = now.naive_local().date();
@@ -122,7 +132,7 @@ pub fn next<Tz: TimeZone>(at: Option<NaiveTime>, now: &DateTime<Tz>) -> DateTime
         return still;
     }
     let tomorrow = today.succ_opt().unwrap_or(today);
-    added_day(&zone, tomorrow, at)
+    occurrences(&zone, tomorrow, at)
         .into_iter()
         .next()
         .unwrap_or_else(|| now.clone())
@@ -154,7 +164,7 @@ pub fn due<Tz: TimeZone>(
         .collect();
     if moments.is_empty() {
         let tomorrow = day.succ_opt().unwrap_or(day);
-        moments = added_day(&zone, tomorrow, Some(at));
+        moments = occurrences(&zone, tomorrow, Some(at));
     }
     moments
         .iter()
@@ -277,5 +287,52 @@ mod tests {
             countdown(at, &on_16th(20, 0, 0)) == "in 23:59:50",
             "gone by today: tomorrow's"
         );
+    }
+
+    // difference: ops/time-in-skipped-spring-hour-fires-at-gap-end
+    #[test]
+    fn a_time_in_the_skipped_spring_hour_fires_at_the_end_of_the_gap() {
+        use chrono_tz::Europe::Amsterdam;
+        // 2026-03-29: 02:00 to 02:59:59 does not happen in Amsterdam.
+        let local = |d: u32, h: u32, m: u32, s: u32| {
+            Amsterdam
+                .with_ymd_and_hms(2026, 3, d, h, m, s)
+                .single()
+                .unwrap()
+        };
+        let at = Some(time(2, 30, 0));
+        let gap_end = local(29, 3, 0, 0);
+        assert_eq!(next(at, &local(29, 1, 0, 0)), gap_end, "today, at 03:00");
+        assert_eq!(next(at, &local(28, 22, 0, 0)), gap_end, "from the day before");
+        assert_eq!(countdown(at, &local(29, 1, 59, 59)), "in 0:01");
+        let last_second = local(29, 1, 59, 59);
+        assert!(
+            due(at, Some(&last_second), &gap_end),
+            "due on the look that reaches 03:00"
+        );
+        assert!(
+            !due(at, Some(&gap_end), &(gap_end + Duration::seconds(1))),
+            "and only once"
+        );
+        assert!(
+            !due(Some(time(3, 0, 0)), Some(&gap_end), &(gap_end + Duration::seconds(1))),
+            "03:00 itself fired on the same look as the gap"
+        );
+        assert_eq!(
+            next(at, &(gap_end + Duration::seconds(1))),
+            local(30, 2, 30, 0),
+            "then tomorrow's, a real 02:30"
+        );
+        // A change at midnight: São Paulo 2018-11-04, 00:00 became 01:00.
+        let sao_paulo = chrono_tz::America::Sao_Paulo;
+        let before = sao_paulo
+            .with_ymd_and_hms(2018, 11, 3, 23, 0, 0)
+            .single()
+            .unwrap();
+        let end = sao_paulo
+            .with_ymd_and_hms(2018, 11, 4, 1, 0, 0)
+            .single()
+            .unwrap();
+        assert_eq!(next(Some(time(0, 30, 0)), &before), end);
     }
 }

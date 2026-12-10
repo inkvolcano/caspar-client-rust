@@ -44,10 +44,16 @@ colours).
   side's copy of the same 4 fields); they can merge when a crate depends on
   both. <!-- difference: commands/keyvaluemodel-local (no test: where a type lives, no behaviour) -->
 
+- **Reading template data and HTTP rows replaces the rows a command has.**
+  `HttpGetCommand`, `HttpPostCommand` and `TemplateCommand` clear their
+  key/value rows before reading `<httpdata>` / `<templatedata>`; the original
+  appends to them, so every clone-group sync (an edit to a linked clone,
+  opening a rundown with linked clones) added another copy of the siblings'
+  rows (known issue 29). nick decided to fix both clients (decision Q2a). A
+  rundown already saved with duplicate rows keeps them until it is edited. <!-- difference: commands/reading-template-http-rows-replaces-rows-there -->
+
 Kept on purpose, though they look like bugs:
 
-- `HttpGetCommand`, `HttpPostCommand` and `TemplateCommand` append the rows they
-  read to the rows they have, so a clone-group sync duplicates them. <!-- difference: commands/httpgetcommand-httppostcommand-templatecommand-append-rows-they -->
 - `TemplateCommand` reads `autoplay` without its setter's signals. <!-- difference: commands/templatecommand-reads-autoplay-without-setter-s -->
 - Several commands fall back to the misspelt `transtitionDuration` when
   `transitionDuration` is absent, and some do not (as in the original, per

@@ -1484,6 +1484,17 @@ impl Inner {
             .map_err(fatal)?;
         }
 
+        // Schema.sql has no DurationUnit (change script 232 adds it, and a new
+        // database runs no scripts), so a new install read durations in
+        // frames on the rows while the scheduler played milliseconds. nick's
+        // decision Q12 gives a new database the row; known issue 59.
+        exec(
+            conn,
+            "INSERT INTO Configuration (Name, Value) VALUES('DurationUnit', 'Milliseconds')",
+            &[],
+        )
+        .map_err(fatal)?;
+
         let version = DATABASE_VERSION.to_string();
         exec(
             conn,
