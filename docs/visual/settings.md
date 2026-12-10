@@ -63,9 +63,10 @@ are left as they are.
   a close button inside the window. The section name is also shown as a
   heading above the page, beside Reset Section / Cancel / OK (the original
   has Reset Section on the left and no heading).
-- **Number boxes** are egui drag values showing the unit inside ("12 pixels",
-  "60 seconds") instead of a spin box with arrows and the unit beside it.
-- **Check boxes and combo arrows** are egui's.
+- Number boxes, combo boxes and check boxes now use `caspar-widgets`
+  (items 209-210): spin boxes with the stylesheet's arrows and the unit
+  beside them, combo chevrons, 13 px check indicators on a 22 px pitch. What
+  still differs there is listed in `crates/caspar-widgets/DIFFERENCES.md`.
 - **Disabled rows**: the original greys out Interval while "Refresh library
   automatically" is off; the Rust page keeps it enabled (it only matters
   while auto-refresh is on, and the value is kept either way).
@@ -102,7 +103,7 @@ again to check it now that it has.
 |---|---|---|---|
 | [device-edit](settings/device-edit.png) | 472x370 | 416x415 | 15% |
 | [device-new](settings/device-new.png) | 472x370 | 416x415 | 16% |
-| [osc-output-edit](settings/osc-output-edit.png) | 450x147 | 340x190 | 15% |
+| [osc-output-edit](settings/osc-output-edit.png) | 450x147 | 340x190 | 13% |
 | [osc-output-new](settings/osc-output-new.png) | 450x147 | 340x190 | 16% |
 | [server-config](settings/server-config.png) | 1000x760 | 1000x668 | 7% |
 | [settings-audio](settings/settings-audio.png) | 1000x740 | 1000x739 | 5% |
@@ -115,10 +116,10 @@ again to check it now that it has.
 | [settings-panels-layout](settings/settings-panels-layout.png) | 1000x740 | 1000x739 | 10% |
 | [settings-panels-panels](settings/settings-panels-panels.png) | 1000x740 | 1000x739 | 8% |
 | [settings-preview](settings/settings-preview.png) | 1000x740 | 1000x739 | 6% |
-| [settings-rundown](settings/settings-rundown.png) | 1000x740 | 1000x739 | 8% |
+| [settings-rundown](settings/settings-rundown.png) | 1000x740 | 1000x739 | 9% |
 | [settings-servers-server-settings](settings/settings-servers-server-settings.png) | 1000x740 | 1000x739 | 5% |
 | [settings-servers-servers](settings/settings-servers-servers.png) | 1000x740 | 1000x739 | 6% |
 | [settings-sharing-live-run-sheet](settings/settings-sharing-live-run-sheet.png) | 1000x740 | 1000x739 | 5% |
-| [settings-sharing-sheets](settings/settings-sharing-sheets.png) | 1000x740 | 1000x739 | 9% |
-| [settings-sharing-templates](settings/settings-sharing-templates.png) | 1000x740 | 1000x739 | 13% |
+| [settings-sharing-sheets](settings/settings-sharing-sheets.png) | 1000x740 | 1000x739 | 10% |
+| [settings-sharing-templates](settings/settings-sharing-templates.png) | 1000x740 | 1000x739 | 12% |
 | [settings-simple-mode](settings/settings-simple-mode.png) | 1000x740 | 1000x739 | 8% |
