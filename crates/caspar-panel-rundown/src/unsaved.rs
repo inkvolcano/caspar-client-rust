@@ -5,7 +5,9 @@
 //!
 //! Both are a QMessageBox with Yes, No and Cancel whose buttons have no icon
 //! and `Qt::NoFocus`. The host knows which tabs have changes (the rundown
-//! file I/O) and does the saving; this module asks and says what to do next.
+//! file I/O) and does the saving; this module only draws the box. The quit
+//! flow (which tabs to ask about, in what order) lives with the rundown file
+//! I/O (item 49).
 
 use egui::{Align2, Context, Key, RichText, Sense, Vec2};
 
@@ -135,70 +137,6 @@ fn no_focus_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
     response
 }
 
-/// What the host does after an answer.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum QuitStep<T> {
-    /// Show [`QuitCheck::prompt`] and pass its answer to
-    /// [`QuitCheck::answer`].
-    Ask,
-    /// Save this tab, then call [`QuitCheck::next`].
-    Save(T),
-    /// Every tab was offered: clear the auto-saves (`clearAutoSaves`) and
-    /// quit.
-    Quit,
-    /// Cancel was pressed: do not quit.
-    Abort,
-}
-
-/// `checkForSaveBeforeQuit`: one "Quit Application" prompt per tab with
-/// unsaved changes, primary pane first, in tab order.
-#[derive(Debug, Clone)]
-pub struct QuitCheck<T> {
-    /// (tab, tab text) of every tab with changes, in order.
-    pending: std::collections::VecDeque<(T, String)>,
-}
-
-impl<T: Clone> QuitCheck<T> {
-    pub fn new(unsaved: impl IntoIterator<Item = (T, String)>) -> Self {
-        QuitCheck {
-            pending: unsaved.into_iter().collect(),
-        }
-    }
-
-    /// The prompt to show now, `None` when nothing is left to ask.
-    pub fn prompt(&self) -> Option<UnsavedPrompt> {
-        self.pending
-            .front()
-            .map(|(_, text)| UnsavedPrompt::new(PromptKind::QuitApplication, text.clone()))
-    }
-
-    /// Takes the answer to the current prompt.
-    pub fn answer(&mut self, answer: Answer) -> QuitStep<T> {
-        let Some((tab, _)) = self.pending.pop_front() else {
-            return QuitStep::Quit;
-        };
-        match answer {
-            Answer::Cancel => QuitStep::Abort,
-            Answer::Save => QuitStep::Save(tab),
-            Answer::Discard => self.next(),
-        }
-    }
-
-    /// Where to go from here: at the start and after a save.
-    pub fn next(&self) -> QuitStep<T> {
-        if self.pending.is_empty() {
-            QuitStep::Quit
-        } else {
-            QuitStep::Ask
-        }
-    }
-
-    /// True once every tab was offered.
-    pub fn done(&self) -> bool {
-        self.pending.is_empty()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,25 +154,6 @@ mod tests {
             PromptKind::QuitApplication.text("New Rundown"),
             "You have unsaved changes in your New Rundown rundown. Do you want to save it before you quit?"
         );
-    }
-
-    #[test]
-    fn quit_asks_each_tab_and_cancel_stops() {
-        let mut check = QuitCheck::new([(1, "a".to_string()), (2, "b".to_string())]);
-        assert_eq!(check.prompt().unwrap().tab_text, "a");
-        assert_eq!(check.answer(Answer::Save), QuitStep::Save(1));
-        assert_eq!(check.prompt().unwrap().tab_text, "b");
-        assert_eq!(check.answer(Answer::Cancel), QuitStep::Abort);
-
-        let mut check = QuitCheck::new([(1, "a".to_string()), (2, "b".to_string())]);
-        assert_eq!(check.next(), QuitStep::Ask);
-        assert_eq!(check.answer(Answer::Discard), QuitStep::Ask);
-        assert!(!check.done());
-        assert_eq!(check.answer(Answer::Discard), QuitStep::Quit);
-        assert!(check.done());
-
-        // Nothing unsaved: quit straight away.
-        assert_eq!(QuitCheck::<u8>::new([]).next(), QuitStep::Quit);
     }
 
     #[test]
