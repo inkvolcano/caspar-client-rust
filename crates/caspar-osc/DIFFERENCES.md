@@ -28,3 +28,15 @@ its message is accepted (oscpack builds the exception and never throws it);
 only the last byte of each four is checked for a string's terminating NUL;
 a bundle stops at its first bad element after the messages before it were
 delivered; `/controller...` counts as `/control`.
+
+## Method parity
+
+Checked by `tools/method-parity-audit.py` (report: `docs/method-parity.md`). Members with no
+Rust counterpart, and why:
+
+- `OscThread::*`: the QThread that ran oscpack's `SocketReceiveMultiplexer`. Each listener is a
+  tokio task (`listener::bind_control`, `bind_monitor`, `websocket::bind_websocket`), stopped by dropping its `ListenerHandle`.
+- `OscSubscription::notifySubscriber`, `OscSubscription::subscriptionReceived`: the registry
+  called `notifySubscriber`, which emitted `subscriptionReceived` to the widget's slot. Here the
+  widget hands its handler to `OscSubscription::new` and `OscSubscriptionRegistry::dispatch`
+  calls it directly, with the same path and arguments.

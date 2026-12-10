@@ -155,25 +155,42 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
         PanelKind::Clock => cx.hosted.clock.ui(ui, &mut cx.host),
         PanelKind::ServerStatus => cx.hosted.server_status.ui(ui, &mut cx.host),
         PanelKind::Activity => cx.hosted.activity.ui(ui, &mut cx.host),
-        PanelKind::TriggerBanks => trigger_banks(ui),
+        PanelKind::TriggerBanks => {
+            let host = &mut cx.host;
+            cx.hosted.ops.banks_ui(
+                ui,
+                &cx.hosted.rundown.model,
+                crate::host::ops::OpsConfig {
+                    config: &mut host.shell.config,
+                    writes: &mut host.writes,
+                },
+            );
+        }
         PanelKind::Shotbox => {
-            for row in 1..=4 {
-                ui.horizontal(|ui| {
-                    ui.label(format!("{row}"));
-                    let _ = ui.button("Take");
-                });
-            }
+            let host = &mut cx.host;
+            let preview = host.shell.preview_mode;
+            cx.hosted.ops.shotbox_ui(
+                ui,
+                crate::host::ops::OpsConfig {
+                    config: &mut host.shell.config,
+                    writes: &mut host.writes,
+                },
+                host.services,
+                preview,
+            );
         }
         PanelKind::StatusBar => {
             let now = cx.now_ms();
             cx.hosted.status_bar.ui(ui, now);
         }
-        PanelKind::Performance => cx
-            .hosted
-            .performance
-            .ui(ui, &mut PerformanceHostOf(&mut cx.host)),
+        PanelKind::Performance => {
+            let usage = cx.hosted.sheets.usage();
+            cx.hosted
+                .performance
+                .ui(ui, &mut PerformanceHostOf(&mut cx.host, usage))
+        }
         PanelKind::HttpLog => cx.hosted.http_log.ui(ui, &mut HttpLogHostOf(&mut cx.host)),
-        PanelKind::Sheets => placeholder_note(ui, "Google Sheets is not connected."),
+        PanelKind::Sheets => cx.hosted.sheets.ui(ui),
         PanelKind::Duration => {
             let now = cx.now_ms();
             let (colour, shadow) = duration_colours(&cx.host.shell.config);
@@ -268,17 +285,6 @@ fn inspector(ui: &mut Ui, cx: &PanelContext<'_>) {
         });
 }
 
-fn trigger_banks(ui: &mut Ui) {
-    egui::Grid::new("banks").show(ui, |ui| {
-        for bank in 1..=8 {
-            let _ = ui.button(format!("Bank {bank}"));
-            if bank % 4 == 0 {
-                ui.end_row();
-            }
-        }
-    });
-}
-
 /// The main column: the rundown panel.
 pub fn rundown(ui: &mut Ui, cx: &mut PanelContext<'_>, compact: bool) {
     // View > Compact View sets the rundown's own Compact View when it
@@ -287,29 +293,22 @@ pub fn rundown(ui: &mut Ui, cx: &mut PanelContext<'_>, compact: bool) {
         cx.hosted.shell_compact = compact;
         cx.hosted.rundown_vm_mut().set_compact_view(compact);
     }
-    cx.hosted.rundown.ui(ui);
+    let hosted = &mut *cx.hosted;
+    hosted.action.below(ui, |ui| hosted.rundown.ui(ui));
 }
 
-/// Simple Mode's button grid (`SimpleModeWidget`), from the rundown items.
+/// Simple Mode's key grid (`SimpleModeWidget`), over the rundown.
 pub fn simple_mode(ui: &mut Ui, cx: &mut PanelContext<'_>) {
-    let columns = 4;
-    let avail = ui.available_width();
-    let size = Vec2::new(avail / columns as f32 - 6.0, 80.0);
-    egui::Grid::new("simple-mode")
-        .spacing([6.0, 6.0])
-        .show(ui, |ui| {
-            for (i, item) in cx.data.rundown.iter().enumerate() {
-                let button = egui::Button::new(RichText::new(item.label).strong())
-                    .fill(item.color.to_color32())
-                    .min_size(size);
-                if ui.add(button).clicked() {
-                    *cx.selected = Some(i);
-                }
-                if (i + 1) % columns == 0 {
-                    ui.end_row();
-                }
-            }
-        });
+    let host = &mut cx.host;
+    let hosted = &mut *cx.hosted;
+    hosted.ops.simple_mode_ui(
+        ui,
+        &mut hosted.rundown.model,
+        crate::host::ops::OpsConfig {
+            config: &mut host.shell.config,
+            writes: &mut host.writes,
+        },
+    );
 }
 
 #[cfg(test)]

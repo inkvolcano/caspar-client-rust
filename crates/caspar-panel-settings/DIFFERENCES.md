@@ -30,6 +30,20 @@ Where the port does not do exactly what `SettingsDialog`, `DeviceDialog`,
 - **A first OK on a fresh database rebuilds the layout once**: the layout
   editors write their default keys, as `saveToConfig` does in the original.
 
+- **Hotkeys are stored as `caspar_ui`'s shortcut rules write them** (through
+  `SettingsServices::key_sequence_text`), so Settings and the hotkey matcher
+  agree. Switching from the dialog's own copy changed one capture: Shift+Tab
+  is now stored as `Shift+Backtab`, as `QKeySequenceEdit` records it; the copy
+  wrote `Shift+Tab`. A key Qt has no code for is ignored and the button keeps
+  listening, where the copy stored egui's name for it.
+- **Saved layouts are written in `LayoutPreset`'s JSON** (caspar-common). The
+  client refused to save, rename or delete them until now, because the rules
+  were a stand-in with another format.
+- **Changing a Simple Mode layout key on OK rebuilds the window**
+  (`SimpleModeShowPreview`, `SimpleModeShowPlayStop`, rows, columns), because
+  they are `LayoutPreset` simple-scope keys, as in the original. The stand-in
+  rules missed them.
+
 ## Look
 
 - About says "Based on egui" where the original names its Qt version.

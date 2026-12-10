@@ -1,0 +1,179 @@
+//! "Find in all rundowns": the search bar above the panes.
+//!
+//! A row matches when its label or its name contains the text, ignoring
+//! case as Qt does. Matches are collected from every tab of the primary pane
+//! and then of the secondary, each rundown top to bottom through its groups.
+
+use caspar_rundown::{Effect, ItemId, RundownCommand};
+
+use crate::tab::TabId;
+use crate::workspace::{Out, PaneId, Workspace};
+
+/// One match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SearchResult {
+    pub pane: PaneId,
+    pub tab: TabId,
+    pub item: ItemId,
+}
+
+/// The search bar's state.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SearchState {
+    text: String,
+    results: Vec<SearchResult>,
+    current: Option<usize>,
+    count_label: String,
+}
+
+impl<C: RundownCommand> Workspace<C> {
+    /// The text in the search field.
+    pub fn search_text(&self) -> &str {
+        &self.search.text
+    }
+
+    /// The matches of the last search.
+    pub fn search_results(&self) -> &[SearchResult] {
+        &self.search.results
+    }
+
+    /// The match the search stands on.
+    pub fn search_current(&self) -> Option<usize> {
+        self.search.current
+    }
+
+    /// The label beside the arrows: "2 of 5", "0 of 0", or nothing.
+    pub fn search_count_label(&self) -> &str {
+        &self.search.count_label
+    }
+
+    /// `searchTextChanged`: collect the matches and go to the first.
+    pub fn search_text_changed(&mut self, text: &str) {
+        self.search.text = text.to_string();
+        self.search.results.clear();
+        self.search.current = None;
+
+        if text.is_empty() {
+            self.search.count_label.clear();
+            return;
+        }
+
+        let mut results = Vec::new();
+        for pane in [PaneId::Primary, PaneId::Secondary] {
+            for &id in self.pane_tabs(pane) {
+                let Some(tab) = self.tabs.get(&id) else {
+                    continue;
+                };
+                let tree = tab.rundown.tree();
+                for item in tree.all() {
+                    let row = tree.item(item);
+                    if qtcompat::string::contains_case_insensitive(&row.label, text)
+                        || qtcompat::string::contains_case_insensitive(&row.name, text)
+                    {
+                        results.push(SearchResult {
+                            pane,
+                            tab: id,
+                            item,
+                        });
+                    }
+                }
+            }
+        }
+        self.search.results = results;
+
+        if self.search.results.is_empty() {
+            self.search.count_label = "0 of 0".to_string();
+            return;
+        }
+
+        // Select first match.
+        self.search.current = Some(0);
+        self.navigate_to_search_result(0);
+    }
+
+    /// `searchNext`: Enter in the field and the down arrow; wraps.
+    pub fn search_next(&mut self) {
+        let count = self.search.results.len();
+        if count == 0 {
+            return;
+        }
+        let next = self
+            .search
+            .current
+            .map_or(0, |current| (current + 1) % count);
+        self.search.current = Some(next);
+        self.navigate_to_search_result(next);
+    }
+
+    /// `searchPrev`: the up arrow; wraps.
+    pub fn search_prev(&mut self) {
+        let count = self.search.results.len();
+        if count == 0 {
+            return;
+        }
+        // An index of -1 (no current match) steps back to the one before
+        // the last, as the original's arithmetic does.
+        let previous = match self.search.current {
+            Some(current) => (current + count - 1) % count,
+            None => (count * 2 - 2) % count,
+        };
+        self.search.current = Some(previous);
+        self.navigate_to_search_result(previous);
+    }
+
+    /// `hideSearch`: Escape in the field. The field is emptied and the
+    /// keyboard focus goes back to the focused pane's rundown.
+    pub fn hide_search(&mut self) {
+        self.search = SearchState::default();
+        if let Some(tab) = self.active_tab() {
+            self.out.push(Out::FocusTree { tab });
+        }
+    }
+
+    /// The panes changed: search again, as the original does while the
+    /// field holds text.
+    pub(crate) fn refresh_search(&mut self) {
+        if !self.search.text.is_empty() {
+            let text = self.search.text.clone();
+            self.search_text_changed(&text);
+        }
+    }
+
+    /// `navigateToSearchResult`: the match's pane takes the focus, its tab
+    /// comes to the front, and its row becomes current and is scrolled to.
+    /// A match whose tab or row has gone since the search is skipped.
+    fn navigate_to_search_result(&mut self, index: usize) {
+        let Some(&result) = self.search.results.get(index) else {
+            return;
+        };
+        self.reveal(result.pane, result.tab, result.item);
+        self.search.count_label = format!("{} of {}", index + 1, self.search.results.len());
+    }
+
+    /// Brings a row to the operator: its pane, its tab, the row itself.
+    /// Returns false when the tab is not in that pane any more.
+    pub fn reveal(&mut self, pane: PaneId, tab: TabId, item: ItemId) -> bool {
+        // Verify the tab still exists in the pane.
+        let Some(tab_index) = self.bar(pane).and_then(|bar| bar.index_of(tab)) else {
+            return false;
+        };
+        // Switch pane if needed.
+        if pane != self.focused {
+            self.set_focused_pane(pane);
+        }
+        // Switch tab if needed.
+        self.set_current_index(pane, tab_index as i64);
+
+        // Select and scroll to the item.
+        if let Some(entry) = self.tabs.get_mut(&tab) {
+            if entry.rundown.tree().contains(item) {
+                entry.rundown.set_current(Some(item));
+                self.out.push(Out::Rundown {
+                    tab,
+                    effect: Effect::ScrollTo { item },
+                });
+            }
+        }
+        true
+    }
+}

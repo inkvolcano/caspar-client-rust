@@ -312,7 +312,19 @@ impl CasparApp {
                 ) {
                     return;
                 }
+                if crate::host::sheets::run(command, &mut self.shell, &mut self.hosted) {
+                    return;
+                }
                 if crate::host::help::run(command, &mut self.shell, &mut self.help, ctx) {
+                    return;
+                }
+                if crate::host::ops::OpsHost::run(
+                    command,
+                    &mut self.shell,
+                    &mut self.hosted,
+                    self.services.as_ref(),
+                    chrono::Local::now().naive_local(),
+                ) {
                     return;
                 }
                 if let Some(&queued) = self.shell.queued.last() {
@@ -667,10 +679,15 @@ impl CasparApp {
             if let Some(services) = &self.services {
                 self.shell.config = settings_from(services);
                 self.shell.reload_appearance();
+                self.hosted.action.set_theme(self.shell.theme);
+                // The cache, template push or live run sheet may have been
+                // switched on.
+                self.hosted.sheets.start_cache_server();
                 let height = ctx.content_rect().height();
                 self.dock = build_dock(&self.shell.config, height);
             }
         }
+        self.hosted.sheets.dialogs(ctx);
         // Settings > Check for Updates... (`SettingsDialog::openUpdateDialog`).
         if let Some(services) = self.services.as_mut() {
             if services.take_update_requested() {
@@ -926,10 +943,20 @@ impl eframe::App for CasparApp {
                     std::mem::take(&mut viewer.cx.host.server_downloads),
                 )
             });
-        let (writes, rebuild_layout, server_downloads) = central.inner;
+        let (mut writes, rebuild_layout, server_downloads) = central.inner;
         for server in server_downloads {
             self.help.open_server_download(&server);
         }
+        self.hosted.ops.windows(
+            &ctx,
+            &mut self.hosted.rundown.model,
+            crate::host::ops::OpsConfig {
+                config: &mut self.shell.config,
+                writes: &mut writes,
+            },
+            self.services.as_ref(),
+            local_now.naive_local(),
+        );
         if let Some(services) = &self.services {
             // Panel settings go to the database as the C++ panels write them.
             for (name, value) in &writes {
@@ -946,7 +973,14 @@ impl eframe::App for CasparApp {
         self.remote_triggers();
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         self.shell.status.extend(produced);
+        crate::host::ops::OpsHost::pump(
+            &mut self.hosted,
+            &mut self.shell,
+            self.services.as_ref(),
+            local_now.naive_local(),
+        );
         crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
+        crate::host::sheets::sync_checks(&mut self.shell, &self.hosted);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
         let opened = self.repository.ui(&ctx, self.hosted.rundown_vm_mut());

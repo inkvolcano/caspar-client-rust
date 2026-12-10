@@ -7,10 +7,10 @@
 //! on a tokio runtime and come back through [`SheetsPanelModel::pump`], called
 //! once per frame.
 
-use crate::deps::Settings;
 use crate::project::SheetsProject;
 use crate::resolver::{now_ms, percent_encode, SheetDataResolver};
 use crate::rows::SheetRow;
+use crate::settings::Settings;
 use regex::Regex;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
