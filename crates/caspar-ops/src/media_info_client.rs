@@ -221,6 +221,9 @@ impl MediaInfoClient {
 /// Async: the caller runs it on the window's runtime, so a slow or silent
 /// scanner never holds up a frame. A scanner that accepts and never answers
 /// ends after [`TIMEOUT`] with nothing coming in.
+// `Err(())` is the one failure there is ("did not answer"), the shape
+// `MediaInfoClient::answered` takes.
+#[allow(clippy::result_unit_err)]
 pub async fn fetch(
     network: &caspar_web::Client,
     request: &FetchRequest,
