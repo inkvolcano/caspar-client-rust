@@ -5,7 +5,7 @@
 
 use egui::{RichText, Ui};
 
-use crate::deps::SettingsBackend;
+use crate::host::SettingsBackend;
 
 /// What the About dialog shows about this build.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

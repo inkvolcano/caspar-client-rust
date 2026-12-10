@@ -21,9 +21,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use caspar_common::watch_folder_rules::Media;
-use caspar_core::deps::{DeviceEvent, SharedDevice};
+use caspar_core::interfaces::{DeviceEvent, SharedDevice};
 use caspar_core::Subscription;
-use caspar_ops::deps::{ConfigStore, Devices, OpsEvent, Rundown as OpsRundown};
+use caspar_ops::host::{ConfigStore, Devices, OpsEvent, Rundown as OpsRundown};
 use caspar_ops::watch_folders::{interval_seconds, WatchFolders};
 
 use caspar_rundown_tabs::TabId;
@@ -239,9 +239,9 @@ fn interval_ms(config: &dyn ConfigStore) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use caspar_core::deps::{CasparDevice, CasparMedia};
+    use caspar_core::interfaces::{CasparDevice, CasparMedia};
     use caspar_core::Bus;
-    use caspar_ops::deps::{
+    use caspar_ops::host::{
         status, CommandKind, DeviceInfo, GroupData, ItemData, ItemId, MemoryConfig, WatchSettings,
     };
     use caspar_ops::mock::{MockDevices, MockRundown};

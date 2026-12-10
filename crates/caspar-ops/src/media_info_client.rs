@@ -16,7 +16,7 @@ use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
-use crate::deps::Devices;
+use crate::host::Devices;
 use caspar_common::media_info_summary;
 
 /// The default; a server's own config, or Settings, can say otherwise.
@@ -243,7 +243,7 @@ fn parse_response(raw: &[u8]) -> Option<(u16, Vec<u8>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::DeviceInfo;
+    use crate::host::DeviceInfo;
     use crate::mock::MockDevices;
 
     fn devices() -> MockDevices {

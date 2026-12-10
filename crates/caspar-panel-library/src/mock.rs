@@ -10,9 +10,9 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 
-use crate::deps::{DeviceModel, LibraryModel, LibraryViewModel, OgrafManifest, PresetModel};
 use crate::events::LibraryEvent;
 use crate::panel::LibraryPanel;
+use crate::view_model::{DeviceModel, LibraryModel, LibraryViewModel, OgrafManifest, PresetModel};
 
 #[derive(Debug, Default, Clone)]
 /// A [`LibraryViewModel`] over plain data, for tests and the example.

@@ -213,7 +213,7 @@ pub fn listing_size(text: &str) -> i64 {
     let Some(m) = regex(&SIZE, r"^([0-9.]+)([KMG]?)$").captures(text.trim()) else {
         return 0;
     };
-    let mut value = qtcompat::to_double(&m[1]).unwrap_or(0.0);
+    let mut value = qtcompat::to_double_or_zero(&m[1]);
     match &m[2] {
         "K" => value *= 1024.0,
         "M" => value *= 1024.0 * 1024.0,

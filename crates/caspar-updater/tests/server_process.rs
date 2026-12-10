@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use caspar_updater::deps::Settings;
+use caspar_updater::host::Settings;
 use caspar_updater::http::scripted::ScriptedHttp;
 use caspar_updater::process_control::*;
 use caspar_updater::release_watcher::{self, ServerReleaseWatcher};

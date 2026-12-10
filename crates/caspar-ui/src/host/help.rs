@@ -24,14 +24,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use caspar_db::Database;
-use caspar_panel_settings::deps::SettingsBackend;
+use caspar_panel_settings::host::SettingsBackend;
 use caspar_panel_settings::info_dialogs::{self, BuildInfo, WhatsNewDialog};
 use caspar_panel_settings::mock::MemoryBackend;
 use caspar_panel_status::log_viewer::{LogViewer, LogViewerHost};
 use caspar_panel_status::server_status::ProcessControl;
 use caspar_updater::bug_report::BugReportEnv;
 use caspar_updater::client_update::{ClientUpdater, UpdaterEnv};
-use caspar_updater::deps::{ClientFacts, Device, Devices, Settings};
+use caspar_updater::host::{ClientFacts, DeviceModel, Devices, Settings};
 use caspar_updater::http::{Http, ReqwestHttp};
 use caspar_updater::process_control::Running;
 use caspar_updater::process_control::{self as pc, Processes};
@@ -495,18 +495,6 @@ impl Settings for MemorySettings {
     }
 }
 
-fn device_from_db(m: caspar_db::DeviceModel) -> Device {
-    Device {
-        name: m.name,
-        address: m.address,
-        port: m.port,
-        version: m.version,
-        template_path: m.template_path,
-        media_path: m.media_path,
-        server_path: m.server_path,
-    }
-}
-
 /// The Device table and the device manager.
 pub struct CoreDevices {
     /// The database.
@@ -518,16 +506,12 @@ pub struct CoreDevices {
 }
 
 impl Devices for CoreDevices {
-    fn all(&self) -> Vec<Device> {
-        self.database
-            .get_devices()
-            .into_iter()
-            .map(device_from_db)
-            .collect()
+    fn all(&self) -> Vec<DeviceModel> {
+        self.database.get_devices()
     }
-    fn by_name(&self, name: &str) -> Option<Device> {
+    fn by_name(&self, name: &str) -> Option<DeviceModel> {
         let model = self.database.get_device_by_name(name);
-        (!model.name.is_empty()).then(|| device_from_db(model))
+        (!model.name.is_empty()).then_some(model)
     }
     fn set_server_path(&self, name: &str, path: &str) {
         let mut model = self.database.get_device_by_name(name);
@@ -553,7 +537,7 @@ impl Devices for CoreDevices {
 pub struct NoDevices;
 
 impl Devices for NoDevices {
-    fn all(&self) -> Vec<Device> {
+    fn all(&self) -> Vec<DeviceModel> {
         Vec::new()
     }
     fn set_server_path(&self, _: &str, _: &str) {}

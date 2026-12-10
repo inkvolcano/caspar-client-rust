@@ -52,7 +52,8 @@ page lists every place that does, what each relies on, and what tests it.
 
 Test code also has a little: `crates/caspar-ndi/tests/fake_runtime.rs` is a fake
 NDI runtime made of `unsafe extern "C"` functions, and
-`crates/caspar-gpi/tests/pty_oracle.rs` opens a pseudo-terminal with
+`crates/caspar-gpi/tests/common/mod.rs` (used by the pty oracle and
+differential tests) opens a pseudo-terminal with
 `openpty`/`termios` and hands the fds to `OwnedFd`/`File` at once.
 
 ## Miri

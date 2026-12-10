@@ -4,8 +4,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use caspar_core::deps::{CasparDevice, DeviceEvent, DeviceModel, Store};
 use caspar_core::events::Event;
+use caspar_core::interfaces::{CasparDevice, DeviceEvent, DeviceModel, Store};
 use caspar_core::library_manager::Services;
 use caspar_core::{AmcpDevice, DeviceManager, EventManager, LibraryManager};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};

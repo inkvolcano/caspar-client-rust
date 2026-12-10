@@ -10,7 +10,7 @@
 //! into `MainWindow::closeEvent` -> `checkForSaveBeforeQuit`.
 //!
 //! The tabs are behind [`RundownTabs`], so the same flow runs over one tab
-//! (the shell today, [`OneTab`](super::one_rundown::OneTab)) and over the panes of the tab port.
+//! (each tab of the window's workspace).
 //!
 //! A `QMessageBox::exec()` blocks; an egui frame cannot. So a prompt is a
 //! [`Dialog`] this module draws each frame, and the step after it waits in
@@ -101,10 +101,16 @@ impl NativeDialogs {
             .split_whitespace()
             .map(|p| p.trim_start_matches("*."))
             .collect();
-        rfd::FileDialog::new()
+        let native = rfd::FileDialog::new()
             .set_title(dialog.title)
-            .set_directory(&dialog.directory)
-            .add_filter(name, &extensions)
+            .add_filter(name, &extensions);
+        // Qt takes a file name in place of the folder as the name the save
+        // dialog starts on (Export Preset passes the preset's name).
+        if dialog.directory.is_empty() || std::path::Path::new(&dialog.directory).is_dir() {
+            native.set_directory(&dialog.directory)
+        } else {
+            native.set_file_name(&dialog.directory)
+        }
     }
 
     fn answer(path: Option<std::path::PathBuf>) -> String {
@@ -474,6 +480,16 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         tabs.clear_for_reload(&key);
         self.env_call(tabs, store, &key, |file, tab, env| file.reload(tab, env));
         self.status.push(StatusMessage::new(""));
+    }
+
+    /// Quitting was agreed to: every unsaved rundown was dealt with.
+    pub fn quitting(&self) -> bool {
+        self.quitting
+    }
+
+    /// The quit check is still asking about unsaved rundowns.
+    pub fn quit_in_progress(&self) -> bool {
+        self.quit.is_some()
     }
 
     /// The window's close box or File > Quit (`MainWindow::closeEvent`).

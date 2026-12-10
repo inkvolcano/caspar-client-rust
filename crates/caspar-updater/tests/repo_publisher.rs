@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use caspar_updater::deps::{Settings, TemplateSource};
+use caspar_updater::host::{Settings, TemplateSource};
 use caspar_updater::repo_publisher::{self, RepoPublisher};
 use mock_github::{MockGitHub, TOKEN, WRITE_TOKEN};
 

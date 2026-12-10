@@ -2,7 +2,7 @@
 //! a playout action writes the item's commands to its server, a timer due
 //! later is run by the frame, a GPI Output item pulses the GPI box, a
 //! Playout Command item presses its key on the rundown, and a movie row
-//! hears its server's OSC.
+//! hears its server's OSC. Shotbox copies: tests/shotbox_types.rs.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -428,38 +428,6 @@ fn a_movie_row_hears_its_server() {
 
 fn rundown_effects(rundown: &mut Rundown<TestCommand>) -> Vec<caspar_rundown::Effect> {
     rundown.take_effects()
-}
-
-#[test]
-fn a_shotbox_item_plays_on_its_own_and_stops_again() {
-    let servers = FakeServers::default();
-    let outside = outside(&servers, None);
-    let mut onair = host();
-    let (mut rundown, _) = rundown(Vec::new());
-    let shot = caspar_ops::deps::ItemData {
-        item_type: "STILL".into(),
-        name: "LOGO".into(),
-        label: "Logo".into(),
-        device_name: SERVER.into(),
-        channel: 1,
-        base_channel: 1,
-        videolayer: 30,
-        ..Default::default()
-    };
-    assert!(onair.execute_shot(&shot, PlayoutType::Play, &outside));
-    onair.frame(&mut rundown, &outside, Vec::new());
-    let sent = servers.take();
-    assert_eq!(sent.len(), 1);
-    assert!(sent[0].starts_with("PLAY 1-30 \"LOGO\""), "{sent:?}");
-    assert!(onair.execute_shot(&shot, PlayoutType::Stop, &outside));
-    onair.frame(&mut rundown, &outside, Vec::new());
-    assert_eq!(servers.take(), ["STOP 1-30"]);
-
-    let template = caspar_ops::deps::ItemData {
-        item_type: "TEMPLATE".into(),
-        ..shot
-    };
-    assert!(!onair.execute_shot(&template, PlayoutType::Play, &outside));
 }
 
 /// Every response logged from now on whose request is `request`.

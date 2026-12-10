@@ -27,8 +27,8 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use caspar_commands::Command;
-use caspar_core::deps::{CasparDevice, DeviceEvent, SharedDevice, Store};
 use caspar_core::events::{Event, RefreshLibraryEvent};
+use caspar_core::interfaces::{CasparDevice, DeviceEvent, SharedDevice, Store};
 use caspar_core::library_manager::Services;
 use caspar_core::osc::{OscListeners, WebSocketListener};
 use caspar_core::{
