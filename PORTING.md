@@ -90,6 +90,19 @@ would change what plays on air.
 - Where the original would index past the end of a malformed server reply
   (for example a `THUMBNAIL LIST` line with no size), the port skips the line
   instead of crashing.
+- NDI (`caspar-ndi`) loads the runtime on macOS and Linux as well as Windows
+  (the original says "Only supported on Windows"): the same bundled-copy and
+  `NDI_RUNTIME_DIR_V6` lookup, then the bare library name for the system
+  loader, as the SDK's own examples do.
+- NDI: a runtime whose function table lacks a function the client calls
+  unconditionally is refused at load (`LoadError::MissingFunction`); the
+  original would call the null pointer.
+- NDI preview frames are scaled with the crate's own filters. The output size
+  is exactly `QImage::scaled(..., Qt::KeepAspectRatio)`'s, but smooth-scaled
+  pixels can differ by a few levels from Qt's; they only reach the screen.
+- NDI audio playback also opens output devices that take only float samples
+  (common on CoreAudio and WASAPI), feeding them converted 16-bit samples,
+  where `QAudioDevice::isFormatSupported(Int16)` could refuse them.
 
 ## Working in parallel
 

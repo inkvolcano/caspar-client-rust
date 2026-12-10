@@ -18,6 +18,7 @@ behaviour and needs reading.
 | Program | Drives | Golden files |
 |---|---|---|
 | `amcp_oracle` | `Caspar/AmcpDevice`, `Caspar/CasparDevice` | `crates/caspar-amcp/tests/golden/` |
+| `ndi_layout_oracle` | NDI SDK headers in `lib/ndi/include`: struct, field and function-table layout | `crates/caspar-ndi/tests/golden/` |
 
 The only liberty taken is `#define private public` around the original's
 headers, so the reply parser can be fed lines without a socket.

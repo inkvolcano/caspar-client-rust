@@ -41,3 +41,9 @@ GOLDEN="$ROOT/crates/caspar-amcp/tests/golden"
 # Record which original the golden files came from.
 git -C "$CLIENT" rev-parse HEAD > "$GOLDEN/ORIGINAL_COMMIT" 2>/dev/null || echo unknown > "$GOLDEN/ORIGINAL_COMMIT"
 echo "golden files regenerated from $(cat "$GOLDEN/ORIGINAL_COMMIT")"
+
+# NDI SDK layout (crates/caspar-ndi): plain C++ against the vendored SDK headers.
+g++ -std=c++17 -w -I"$SRC/lib/ndi/include" -o "$OUT/ndi_layout_oracle" "$HERE/ndi_layout_oracle.cpp"
+NDI_GOLDEN="$ROOT/crates/caspar-ndi/tests/golden"
+"$OUT/ndi_layout_oracle" > "$NDI_GOLDEN/ndi_layout.golden"
+cp "$GOLDEN/ORIGINAL_COMMIT" "$NDI_GOLDEN/ORIGINAL_COMMIT"
