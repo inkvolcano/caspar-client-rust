@@ -7,8 +7,36 @@ use std::cmp::Ordering;
 /// `ClientRelease::allowedSources()`: where builds may be fetched from, and
 /// nowhere else. A fixed list rather than a setting, because a build is a
 /// program that runs with the operator's privileges.
+///
+/// Fixed at compile time by `CASPAR_UPDATE_SOURCE` (comma-separated, the first
+/// is the one asked), as in `caspar_common::client_release`; unset, it is the
+/// C++ client's `inkvolcano/casparcg-builds`.
 pub fn allowed_sources() -> Vec<&'static str> {
-    vec!["inkvolcano/casparcg-builds"]
+    sources_from(BUILT_IN_SOURCES)
+}
+
+/// Where the C++ client fetches builds from.
+pub const ORIGINAL_SOURCE: &str = "inkvolcano/casparcg-builds";
+
+/// The `CASPAR_UPDATE_SOURCE` this build was compiled with.
+pub const BUILT_IN_SOURCES: &str = match option_env!("CASPAR_UPDATE_SOURCE") {
+    Some(sources) => sources,
+    None => ORIGINAL_SOURCE,
+};
+
+/// A `CASPAR_UPDATE_SOURCE` value as a list: comma-separated, blanks
+/// dropped; nothing usable reads as [`ORIGINAL_SOURCE`].
+pub fn sources_from(spec: &str) -> Vec<&str> {
+    let listed: Vec<&str> = spec
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if listed.is_empty() {
+        vec![ORIGINAL_SOURCE]
+    } else {
+        listed
+    }
 }
 
 pub fn default_source() -> String {
@@ -37,12 +65,17 @@ pub fn normalise_source(raw: &str) -> String {
 }
 
 pub fn is_allowed_source(raw: &str) -> bool {
+    is_allowed_source_in(raw, &allowed_sources())
+}
+
+/// [`is_allowed_source`] against a given list.
+pub fn is_allowed_source_in(raw: &str, allowed: &[&str]) -> bool {
     let wanted = normalise_source(raw);
     if wanted.is_empty() {
         return false;
     }
 
-    allowed_sources()
+    allowed
         .iter()
         .any(|allowed| qtcompat::compare_case_insensitive(&wanted, allowed) == Ordering::Equal)
 }
