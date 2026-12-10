@@ -22,6 +22,11 @@ reproduces the committed golden file. To move the pin, run with
 `ORIGINAL_COMMIT=main` (or any commit) and commit the new golden file together
 with the updated `ORIGINAL_COMMIT` file.
 
+The oracle nightly (`.github/workflows/oracle-nightly.yml`) runs all of them
+through `tools/ci/run-oracles.sh`. Every test that needs an oracle, and the
+workflow that runs it, is listed in `docs/testing/oracle-tests.md`; add a row
+there with a new one.
+
 | Program | Drives | Golden files |
 |---|---|---|
 | `repository/differential_oracle` (`oracle/repository/build.sh`) | `Repository/RrupDevice` and `RepositoryDevice` on the random RRUP streams `crates/caspar-repository/tests/differential.rs` writes, read by read through a scripted socket; set `RRUP_ORACLE` to its path to test fresh seeds (the nightly run does, 5000 cases) | `crates/caspar-repository/tests/data/differential.golden` |
@@ -49,6 +54,8 @@ with the updated `ORIGINAL_COMMIT` file.
 | `clone_sync/clone_sync_oracle` | Linked clones: the original commands and `CloneGroupRegistry`, with `RundownWidgetHelper::setupCloneSupport` cut from the header unchanged, run on scripted reads, edits, links, unlinks and removals with a real event loop (`clone_sync/build.sh`, needs what `commands/` needs) | `crates/caspar-rundown/tests/golden/clone_sync.*` |
 | `clone_factory/clone_factory_oracle` (`oracle/clone_factory/build.sh <client> [cases] [seed]`) | Linked clones and new rows at random in the original's own rundowns: the real `RundownTreeWidget`, `RundownItemFactory`, item widgets and `CloneGroupRegistry` built with the client's CMake (as `inspector_window` does). `gen_cases.py` adds Library items of every type, Create Linked Clone, Copy/Paste/Paste as Linked Clones across tabs, Unlink, Delete and edits; each pass prints every tab's `serializeTree()`. Steps that would hit known issue #39 are skipped; Create Linked Clone is given the port's deliberate whole-command copy | `crates/caspar-rundown/tests/golden/clone_factory.*` |
 | `perf/perf_oracle`, `perf/perf_db_oracle` (`oracle/perf/build.sh`) | the original timed on the bench workloads: AMCP framing and parsing, MediaListing, applySort, UndoSnapshot, RundownTiming, `QImage::scaled`, DatabaseManager | `oracle/perf/build/cpp.txt` (not committed; compared in `docs/performance.md`) |
+| `rundown_io/names_oracle` (`oracle/rundown_io/build.sh`) | `Common/AutoSaveNaming.h` on `crates/caspar-rundown-io/tests/names.txt`: recovery copy names for Unix and for Windows (the path as `QFileSystemEntry` hands it to `QFileInfo` there), the marker line and reading it back from damaged first lines, and `QDir::homePath()` for `$HOME` values (where the auto-save folder and the database with the recent-rundowns list are) | `crates/caspar-rundown-io/tests/golden/names.txt` |
+| `rundown_tabs/clipboard_oracle` (`oracle/rundown_tabs/build.sh`) | `RundownTreeBaseWidget::copySelectedItems`, `writeProperties` and `pasteAsLinkedClones` cut out unchanged, on rows selected in a given order (Copy, Save as Preset, Paste as Linked Clones); cases from `gen_cases.py` | `crates/caspar-rundown-tabs/tests/golden/clipboard.golden` |
 | `rundown_io/oracle` (`oracle/rundown_io/build.sh`) | `RundownTreeWidget::openRundown`, `saveRundown`, `checkForSave`, `writeAutoSaveCopy`, `openAutoSaveCopy`, `RundownWidget`'s auto-save functions, quit and close prompts, `MainWindow::offerAutoSaveRecovery` and `RundownVersionsDialog::keepVersion`, cut out of the sources unchanged by `extract.py` and run on `tests/scenario.txt` with the widgets, dialogs, database and event bus stubbed | `crates/caspar-rundown-io/tests/golden/scenario.txt` |
 | `command_line/caspar-client` (`oracle/command_line/build.sh`) | `Shell/Main.cpp` `parseCommandLine` and the switch after it, cut out of the file unchanged, in a `QApplication` on xcb (so Qt's own `argv` options are taken first), once per line of `cases.txt` | `crates/caspar-client/tests/golden/command_line.golden` |
 | `panel_action/action_oracle` | `Widgets/Action/ActionWidget.ui` through `uic`, under each theme: tile sizes, `QListView` wrap points (widths 150-520 px), colours, tab size (`panel_action/build.sh`, needs `qt6-base-dev-tools` for `uic`) | `crates/caspar-panel-action/tests/golden/` |
@@ -57,6 +64,8 @@ with the updated `ORIGINAL_COMMIT` file.
 | `failure_modes/oracle` (`oracle/failure_modes/build.sh`) | `DatabaseManager::initialize` and `updateConfiguration` on a damaged, truncated and locked database, `parseRundownXml` on broken rundown files, `ServerConfigXml::parse` on broken configs, and `QFile` on a full disk (`/dev/full`); needs `libqt6sql6-sqlite` and `libboost-dev`, Linux only | `crates/caspar-e2e/tests/failure_modes/golden/original.txt` |
 | `smoke/` (`oracle/smoke/build.sh`) | the whole C++ application (CMake build of `src/`) under Xvfb against a scripted CasparCG server (`fake_server.py`), with `crates/caspar-e2e/tests/fixtures/smoke.xml` open, driven through `smoke.scenario` by real key presses (xdotool), a GPI box on a pty and OSC on the control port (`capture.py`); every AMCP line per step. `smoke/rust.sh` drives the Rust window through the same steps | `crates/caspar-e2e/tests/fixtures/smoke.transcript` |
 | `playout_window/` (`oracle/playout_window/build.sh`) | the whole C++ application as `smoke/` runs it, with `fixtures/playout_window.xml` (one row of every item type, from `make_fixture.py`) open: every playout action on every row from the keys, a 12-input GPI box and OSC `/control/`, plus timed delay/auto-play/loop rows (times from a `MARK` the driver writes to the server). `playout_window/rust.sh` plays it on the Rust window; `report.py` writes the matrix in `docs/parity/playout-window.md`. With a second argument `playout_window_more` (`make_more.py`): a preview channel, the server's movie OSC (Auto Play, Auto-Loop), GPI and OSC Output, HTTP, Shell Command and a shadow server, all recorded by the driver | `crates/caspar-e2e/tests/fixtures/playout_window.transcript`, `playout_window_more.transcript` |
+| `smoke/` (`oracle/smoke/build.sh`) | the whole C++ application (CMake build of `src/`) under Xvfb against a scripted CasparCG server (`fake_server.py`), with `crates/caspar-e2e/tests/fixtures/smoke.xml` open, driven through `smoke.scenario` by real key presses (xdotool), a GPI box on a pty and OSC on the control port (`capture.py`); every AMCP line per step. `smoke/rust.sh` drives the Rust window through the same steps. `SHOW=gateways` plays the gateway and group show instead (`gateways_show.py` writes its rundown; item 221) | `crates/caspar-e2e/tests/fixtures/smoke.transcript`, `gateways.transcript` |
+| `playout_window/` (`oracle/playout_window/build.sh`) | the whole C++ application as `smoke/` runs it, with `fixtures/playout_window.xml` (one row of every item type, from `make_fixture.py`) open: every playout action on every row from the keys, a 12-input GPI box and OSC `/control/`, plus timed delay/auto-play/loop rows (times from a `MARK` the driver writes to the server). `playout_window/rust.sh` plays it on the Rust window; `report.py` writes the matrix in `docs/parity/playout-window.md` | `crates/caspar-e2e/tests/fixtures/playout_window.transcript` |
 
 The only liberty taken is `#define private public` around the original's
 headers, so the reply parser can be fed lines without a socket.
@@ -98,3 +107,25 @@ To see the report locally after running the oracles:
 ```
 tools/ci/golden-drift-issue.py --client /tmp/casparcg-client --dry-run
 ```
+
+## Qt 6.5.3 run
+
+The golden files are made with Ubuntu's Qt 6.4.2; the released C++ client is
+built with Qt 6.5.3. `.github/workflows/oracle-qt.yml` ("Oracle Qt 6.5.3")
+runs every oracle twice each night against the commit the golden files record
+(`ORIGINAL_COMMIT`), once on distro Qt 6.4.2 and once on Qt 6.5.3 from
+aqtinstall, and compares the regenerated files
+(`tools/ci/qt-version-compare.py`). A red run lists each golden file that comes
+out differently under the two versions, with its diff: there the shipped client
+and the port (which matches 6.4.2) may disagree, so port the 6.5.3 behaviour or
+record why not in the crate's `DIFFERENCES.md`. It also fails when an oracle
+builds or runs on one version only. `QT_VERSION` files are expected to differ.
+Run it by hand from the Actions tab to try another Qt version or commit.
+
+`tools/ci/setup-aqt-qt.sh <Qt>/6.5.3/gcc_64` points the oracle scripts at such a
+Qt (pkg-config, link and load paths, and the Debian fallback paths they use) and
+refuses when a distro Qt 6 is installed (it links `/usr/lib/qt6` and
+`/usr/include/x86_64-linux-gnu/qt6` to it, so use a container or CI machine); `tools/ci/check-qt-linkage.sh` then
+checks that every oracle program loaded that Qt. Locally:
+`eval "$(tools/ci/setup-aqt-qt.sh ~/Qt/6.5.3/gcc_64)"` before
+`tools/ci/run-oracles.sh`.

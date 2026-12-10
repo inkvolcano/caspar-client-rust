@@ -82,14 +82,28 @@ pub fn original_path(auto_save_path: &str) -> Option<String> {
 /// Copies another running client wrote stay (work item 292); the original
 /// removed them too.
 pub fn clear(home: &str) {
+    clear_except(home, &[]);
+}
+
+/// [`clear`], but the copies in `keep` stay: recovery copies a crashed run
+/// left that this run has not dealt with yet (the offer was answered Not
+/// Now, was never answered, or had no tab for them). The original removes
+/// those too on a clean quit, although the offer said Not Now would keep
+/// them (DIFFERENCES.md).
+pub fn clear_except(home: &str, keep: &[String]) {
     let directory = directory(home);
     let held = session::held_by_others(home);
     for name in qt::entry_list(&directory, &[".xml", ".xml.part"]) {
-        if !session::is_held(&held, &name) {
-            let _ = fs::remove_file(format!("{directory}/{name}"));
+        let path = format!("{directory}/{name}");
+        if !session::is_held(&held, &name) && !keep.iter().any(|kept| same_path(kept, &path)) {
+            let _ = fs::remove_file(&path);
         }
     }
     session::disown_all(home);
+}
+
+fn same_path(a: &str, b: &str) -> bool {
+    a.replace('\\', "/").to_lowercase() == b.replace('\\', "/").to_lowercase()
 }
 
 /// `RundownWidget::autoSaveTick()`: write a recovery copy of every tab that
@@ -101,6 +115,17 @@ pub fn clear(home: &str) {
 /// stem (two unsaved ones, or `Show.xml` from two folders) each get a copy:
 /// the second is `<stem> 2.xml`, and so on (DIFFERENCES.md).
 pub fn tick<'a, I>(env: &mut Env, tabs: I) -> usize
+where
+    I: IntoIterator<Item = (&'a mut RundownFile, &'a dyn Tab)>,
+{
+    tick_keeping(env, tabs, &[])
+}
+
+/// [`tick`], never writing over the copies in `keep` (see
+/// [`clear_except`]): a tab whose stem is taken by one gets the next
+/// number instead, so a crashed run's copy of `Show.xml` survives this run
+/// auto-saving its own `Show.xml`.
+pub fn tick_keeping<'a, I>(env: &mut Env, tabs: I, keep: &[String]) -> usize
 where
     I: IntoIterator<Item = (&'a mut RundownFile, &'a dyn Tab)>,
 {
@@ -129,6 +154,13 @@ where
             if let Some(stem) = name.strip_suffix(".xml") {
                 taken.insert(stem.to_string());
             }
+        }
+    }
+    for kept in keep {
+        let name = kept.replace('\\', "/").to_lowercase();
+        let name = name.rsplit('/').next().unwrap_or_default();
+        if let Some(stem) = name.strip_suffix(".xml") {
+            taken.insert(stem.to_string());
         }
     }
     let mut unsaved = Vec::new();
@@ -206,10 +238,17 @@ impl AutoSaveTimer {
     /// nothing behind to be offered at the next launch. Turned on, the timer
     /// starts again from now with the interval set.
     pub fn apply(&mut self, store: &dyn Store, home: &str, now: Instant) {
+        self.apply_keeping(store, home, now, &[]);
+    }
+
+    /// [`apply`](Self::apply), leaving the copies in `keep` when it is off
+    /// (see [`clear_except`]): a crashed run's copies are not this run's
+    /// to drop.
+    pub fn apply_keeping(&mut self, store: &dyn Store, home: &str, now: Instant, keep: &[String]) {
         if !enabled(store) {
             self.interval = None;
             self.next = None;
-            clear(home);
+            clear_except(home, keep);
             return;
         }
 

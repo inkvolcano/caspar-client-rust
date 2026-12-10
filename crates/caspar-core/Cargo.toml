@@ -18,6 +18,7 @@ caspar-db = { path = "../caspar-db" }
 caspar-gpi = { path = "../caspar-gpi" }
 caspar-osc = { path = "../caspar-osc" }
 caspar-repository = { path = "../caspar-repository" }
+caspar-settings = { path = "../caspar-settings" }
 
 [dev-dependencies]
 tokio = { workspace = true, features = [

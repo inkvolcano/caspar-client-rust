@@ -81,7 +81,9 @@ Each of these is a section of `tests/scenario.txt` whose output is pinned in
 - A recovery copy stays in the folder after its rundown is saved, until the
   client quits cleanly. After a crash it is offered although nothing was lost. <!-- difference: rundown-io/recovery-copy-stays-folder-after-rundown -->
 - Yes in the quit prompt for a rundown without a file opens the Save dialog;
-  cancelling that dialog still quits. <!-- difference: rundown-io/yes-quit-prompt-rundown-without-file -->
+  cancelling that dialog still quits as far as `QuitCheck` goes (`next`
+  after `Save` carries on). The window does not call `next` then: it stops
+  quitting instead (caspar-ui `ui/unsaved-yes-not-saved-stays-open`). <!-- difference: rundown-io/yes-quit-prompt-rundown-without-file -->
 - Save removes the file before writing the new one (not atomic). The version
   kept just before is the way back. <!-- difference: rundown-io/save-removes-file-before-writing-new -->
 - Opening a file drops every carriage return (Qt's text mode), also lone ones

@@ -13,9 +13,15 @@
 # Needs what each oracle needs (see oracle/README.md); on Ubuntu 24.04:
 #   g++ pkg-config git python3 qt6-base-dev qt6-base-dev-tools qt6-5compat-dev
 #   libqt6sql6-sqlite libboost-dev libboost-thread-dev libboost-chrono-dev
+# The oracles that build the whole client with CMake (smoke, visual_*,
+# settings_window, inspector_window) also need cmake ninja-build
+# qt6-multimedia-dev qt6-websockets-dev libvlc-dev libvlccore-dev
+# gstreamer1.0-plugins-base gstreamer1.0-plugins-good xvfb xdotool imagemagick
+# faketime; set CMAKE_CXX_COMPILER_LAUNCHER=ccache so they share one compile.
 # oracle/suites (the original's own test suites, see oracle.yml) and oracle/perf
 # (timings, not golden files) are left out. oracle/db needs the checkout's full
-# history.
+# history. Rows that every oracle in CI runs, and the ignored tests they drive:
+# docs/testing/oracle-tests.md.
 set -uo pipefail
 
 CLIENT="$(cd "${1:?usage: tools/ci/run-oracles.sh /path/to/casparcg-client [summary.md]}" && pwd)"
@@ -54,7 +60,12 @@ for script in "$ROOT"/oracle/*/build.sh; do
         # (docs/performance.md).
         perf) continue ;;
     esac
-    run "$name" "$script" "$CLIENT"
+    case "$name" in
+        # Also N fresh random call sequences live against the C++ manager
+        # (crates/caspar-db/tests/differential.rs live_random_sequences).
+        db_differential) run "$name" "$script" "$CLIENT" "${DB_DIFF_LIVE:-100}" ;;
+        *) run "$name" "$script" "$CLIENT" ;;
+    esac
 done
 
 # The oracles that predate the oracle/<name>/build.sh convention.
@@ -64,6 +75,14 @@ run gpi sh -c '"$1" "$2" > "$3"' sh "$ROOT/oracle/gpi/run.sh" "$CLIENT" "$ROOT/o
 # Builds oracle/build/gpi/differential_oracle, which the nightly tests run on
 # fresh seeds (GPI_ORACLE).
 run gpi_differential "$ROOT/oracle/gpi/differential.sh" "$CLIENT"
+# Fresh random OSC packets through oscpack and the original OscSender
+# (crates/caspar-osc/tests/differential.rs live); the committed corpus is
+# checked on every PR without C++.
+run osc_differential env CASPAR_OSC_DIFF_CASES="${OSC_DIFF_CASES:-5000}" \
+    "$ROOT/oracle/osc/differential.sh" "$CLIENT"
+# The smoke show played on the Rust client's own window, compared with the
+# transcript oracle/smoke/build.sh just captured from the C++ one.
+run smoke_rust "$ROOT/oracle/smoke/rust.sh"
 
 {
     echo "### Oracles against casparcg-client $(git -C "$CLIENT" rev-parse --short HEAD 2>/dev/null || echo '(unknown commit)')"
