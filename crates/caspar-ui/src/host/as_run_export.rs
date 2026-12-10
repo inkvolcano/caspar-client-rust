@@ -27,6 +27,9 @@ use crate::shell::StatusMessage;
 /// The title of every box.
 pub const TITLE: &str = "Export As-Run Log";
 
+/// The save dialog's filter (`QFileDialog::getSaveFileName`).
+pub const FILTER: &str = "CSV files (*.csv)";
+
 /// The information box when there is nothing to export.
 pub const NOTHING_YET: &str =
     "Nothing has gone to air yet, so there is no as-run log to export.\n\n\

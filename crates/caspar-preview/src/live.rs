@@ -393,6 +393,7 @@ impl LivePanel {
         TabBar::new(&["Live".to_string()], 0)
             .plain_selected()
             .show(ui, |ui| {
+                caspar_common::panel_layout_menu::ui::entries(ui, "Live");
                 ui.menu_button("Connect to", |ui| {
                     for entry in &entries {
                         if ui.button(&entry.label).clicked() {

@@ -175,6 +175,28 @@ fn notices_are_the_originals_word_for_word() {
 }
 
 #[test]
+fn the_drawn_parts_are_the_notice_texts_pieces() {
+    // The panel draws title, body and link as egui labels; each must be the
+    // HTML's own text, in the HTML's order.
+    for notice in [Notice::SafeStart, Notice::RuntimeMissing] {
+        let html = notice.rich_text();
+        let title = html
+            .find(&format!("<b>{}</b>", notice.title()))
+            .expect("title");
+        let body = html
+            .find(&format!("<br><br>{}", notice.body()))
+            .expect("body");
+        assert!(title < body, "{notice:?}");
+        if let Some((text, href)) = notice.link() {
+            let link = html
+                .find(&format!("<a href='{href}' style='color: #6af;'>{text}</a>"))
+                .expect("link");
+            assert!(body < link);
+        }
+    }
+}
+
+#[test]
 fn the_real_manager_without_a_runtime_shows_the_runtime_notice() {
     // This container has no NDI Runtime; where one is installed the panel
     // starts instead, which is also right.

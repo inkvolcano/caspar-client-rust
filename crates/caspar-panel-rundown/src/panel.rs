@@ -1419,13 +1419,21 @@ fn row_ui(
         let computed = timing.group_lengths.get(&item.id).copied().unwrap_or(0.0);
         let length = format::group_length_text(computed, item.duration);
         if !length.is_empty() {
+            let pos = at(320.0 + BADGE_SHIFT + 70.0 + 8.0, BOTTOM_Y);
             painter.text(
-                at(320.0 + BADGE_SHIFT + 70.0 + 8.0, BOTTOM_Y),
+                pos,
                 Align2::LEFT_TOP,
                 length,
                 small.clone(),
                 faded(dim_text, frame_opacity),
             );
+            // `labelLength` is a 120 by 16 label with its own tooltip.
+            ui.interact(
+                Rect::from_min_size(pos, vec2(120.0, 16.0)),
+                stable_id(("rundown-group-length", item.id.0)),
+                Sense::hover(),
+            )
+            .on_hover_text(format::GROUP_LENGTH_TOOLTIP);
         }
         if !group.notes.is_empty() {
             painter.text(
@@ -1949,8 +1957,7 @@ fn context_menu(
                 ui.close();
             }
             ui.separator();
-            for seconds in [5, 10, 30, 60] {
-                let text = format!("Every {seconds} seconds");
+            for (seconds, text) in menus::AUTO_LOOP_DELAYS {
                 if ui
                     .selectable_label(s.auto_loop_delay == seconds, text)
                     .clicked()

@@ -59,9 +59,8 @@ they copy.
   through `InspectorHost`. <!-- difference: panel-inspector/server-lists-come-from-host -->
 - **Metadata notes hide when nothing is selected** rather than keeping the last
   item's text greyed out. <!-- difference: panel-inspector/metadata-notes-hide-when-nothing-selected -->
-- **The panel's move/size/anchor menu entries belong to the shell**
-  (`PanelHelper::addMoveActions`); the panel menu here has Collapse/Expand.
-  The collapsed height is the shell's to apply. <!-- difference: panel-inspector/panel-s-move-size-anchor-menu -->
+- **The collapsed height is the shell's to apply.** The C++ panel sets its
+  own height when it collapses. <!-- difference: panel-inspector/panel-s-move-size-anchor-menu -->
 - The hidden Flash layer row of the template section is not drawn. <!-- difference: panel-inspector/hidden-flash-layer-row-template-section -->
 
 ## Kept on purpose, although odd

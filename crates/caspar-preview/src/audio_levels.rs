@@ -158,6 +158,7 @@ impl AudioLevelsPanel {
         let collapsed = self.collapsed;
         let labels: Vec<String> = self.tabs.iter().map(|t| t.label.clone()).collect();
         let bar = TabBar::new(&labels, self.current).show(ui, |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "AudioLevels");
             toggle = widgets::expand_collapse_entry(ui, collapsed);
         });
         if let Some(index) = bar.clicked {

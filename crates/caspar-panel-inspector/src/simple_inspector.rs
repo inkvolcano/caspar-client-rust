@@ -140,6 +140,7 @@ impl Section for SimpleInspector {
             ui.label(egui::RichText::new("Inspector").strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("\u{2261}", |ui| {
+                    caspar_common::panel_layout_menu::ui::entries(ui, "SimpleInspector");
                     if ui
                         .button(if self.collapsed { "Expand" } else { "Collapse" })
                         .clicked()

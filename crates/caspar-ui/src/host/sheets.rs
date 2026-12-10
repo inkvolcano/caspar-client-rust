@@ -51,6 +51,9 @@ pub const COMMANDS: [Command; 2] = [Command::SheetCacheBypass, Command::ExportRu
 /// The title of Export Run Sheet's file dialog and of its warning.
 pub const EXPORT_TITLE: &str = "Export Run Sheet";
 
+/// Export Run Sheet's file dialog filter (`QFileDialog::getSaveFileName`).
+pub const EXPORT_FILTER: &str = "PDF (*.pdf)";
+
 /// What the panel reported for the rest of the window, in order.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SheetsEffect {
@@ -535,9 +538,10 @@ impl SheetStatus {
 /// it ran. Export Run Sheet asks for the file with the system dialog.
 pub fn run(command: Command, shell: &mut Shell, hosted: &mut HostedPanels) -> bool {
     run_with(command, shell, hosted, |suggested| {
-        let mut dialog = rfd::FileDialog::new()
-            .set_title(EXPORT_TITLE)
-            .add_filter("PDF", &["pdf"]);
+        let mut dialog = rfd::FileDialog::new().set_title(EXPORT_TITLE);
+        for (name, extensions) in crate::settings_host::qt_filters(EXPORT_FILTER) {
+            dialog = dialog.add_filter(name, &extensions);
+        }
         if let Some(name) = suggested.file_name() {
             dialog = dialog.set_file_name(name.to_string_lossy());
         }
