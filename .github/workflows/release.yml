@@ -163,6 +163,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
+          save-if: ${{ github.event_name != 'pull_request' }}
           key: release-updater
       - uses: actions/download-artifact@v4
         with:

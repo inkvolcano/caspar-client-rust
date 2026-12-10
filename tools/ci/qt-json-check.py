@@ -33,6 +33,7 @@ NOT_QT = {
 # serde_json in a checked crate's source, each with why it is there. Shrink
 # this list; do not grow it without a reason a reviewer can check.
 ALLOWED = {
+    "crates/caspar-ui/src/qt_file_dialog/mod.rs": "the window's own request/reply to its file dialog child process; both ends are this client",
     "crates/caspar-preview/src/media/ffmpeg.rs": "reads ffprobe's JSON, which the C++ client never parses",
     "crates/caspar-updater/src/client_update.rs": "reads GitHub's replies; to move onto qt_json",
     "crates/caspar-updater/src/json.rs": "QJsonValue accessors over GitHub's replies; to move onto qt_json",
