@@ -24,3 +24,6 @@ g++ -std=c++17 -fPIC -O1 -w \
 QT_QPA_PLATFORM=offscreen "$OUT/preview_oracle" > "$GOLDEN/preview.golden"
 git -C "$CLIENT" rev-parse HEAD > "$GOLDEN/ORIGINAL_COMMIT"
 echo "wrote $(wc -l < "$GOLDEN/preview.golden") cases to crates/caspar-preview/tests/golden/preview.golden"
+
+# The random differential cases (item 179) against the same checkout.
+"$HERE/differential.sh" "$CLIENT"

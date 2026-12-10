@@ -305,6 +305,17 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   as the original queues the sync for the next pass of the event loop.
 - **Simple Mode's invoke override is dropped**: the row's own invoke runs.
 
+## Accessibility (`src/a11y.rs`)
+
+- **Item 120.** The window is built with AccessKit, so screen
+  readers see the egui widgets as Qt's accessibility bridge showed the Qt ones.
+  Where Qt would have read a glyph or nothing, the Rust client names the
+  control: the ≡ corner menus ("Menu"), Find previous/next, Close Tab, the
+  lock buttons ("Studio A channel 1: unlocked"), the hotkey buttons ("Play
+  Primary Hotkey: F2"), the rundown rows and the Simple Mode keys. Fields are
+  named after the label left of them (`name_from_neighbours`), as QFormLayout
+  does. Ctrl+F6 / Ctrl+Shift+F6 between panels is new; the C++ client had no
+  panel key. See docs/accessibility.md.
 ## Quitting (`src/shutdown.rs`)
 
 The order is `Main.cpp`'s (`CloseApplicationEvent`, the markers, then the

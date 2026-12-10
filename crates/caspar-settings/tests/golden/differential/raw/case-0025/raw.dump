@@ -1,0 +1,8 @@
+A[x]\u{1}F3AC=string:
+b//=invalid
+x/aa=string:
+x/group/k=invalid
+x/key=string:
+groups:b|x
+keys:A[x]\u{1}F3AC
+status:format

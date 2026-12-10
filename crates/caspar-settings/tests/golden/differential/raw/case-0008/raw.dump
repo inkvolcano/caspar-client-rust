@@ -1,0 +1,9 @@
+%GeneralA=string:\u{0}
+%x y=string:true@Unknown\u{28}x\u{29}
+/=invalid
+A/General=string:
+Key=stringlist[3]:\u{3d}a|b|c
+group/k/group/k=string:quoted%ZZ
+groups:|A|group
+keys:%GeneralA|%x y|Key
+status:ok

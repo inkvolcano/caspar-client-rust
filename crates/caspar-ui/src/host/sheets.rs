@@ -248,7 +248,14 @@ impl HostedSheets {
                 },
             ),
         };
-        let hosted = Self::with(sheets, Arc::new(host), effects);
+        let mut hosted = Self::with(sheets, Arc::new(host), effects);
+        // One relay client, as `RelayClient::getInstance()`: the one the
+        // Settings dialog tests, checks and lists packs with.
+        if let Some(services) = services {
+            if hosted.relay.is_some() {
+                hosted.relay = Some(services.relay().client().clone());
+            }
+        }
         if !safe_start {
             hosted.start_cache_server();
             hosted.start_relay();

@@ -17,7 +17,7 @@ use caspar_commands::Command as Cmd;
 use caspar_common::drop_rules::Place as DropPlace;
 use caspar_core::events::Event;
 use caspar_panel_rundown::keys::KeyCommand;
-use caspar_panel_rundown::menus::{ContextCommand, RundownCommand as MenuCommand};
+use caspar_panel_rundown::menus::{AutoLoop, ContextCommand, RundownCommand as MenuCommand};
 use caspar_panel_rundown::model::{
     DisplaySettings, DragPayload, Gateway, Group, ItemId as ViewId, Pane, RundownAction,
     RundownItem, RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
@@ -349,6 +349,13 @@ impl CoreRundownVm {
                 }
             })
             .collect()
+    }
+
+    /// The current row's command, for panels that read more than the row.
+    pub fn current_command(&self) -> Option<&Cmd> {
+        let rundown = self.rundown();
+        let id = rundown.current()?;
+        Some(&rundown.tree().item(id).command)
     }
 
     /// The current item of the active rundown (the one the Preview and
@@ -787,6 +794,15 @@ impl CoreRundownVm {
             .iter()
             .map(|row| ViewId(row.raw()))
             .collect();
+        // The context menu's Auto-Loop submenu reads the selected rows'.
+        tab.auto_loops = rundown
+            .auto_loop_targets()
+            .into_iter()
+            .filter_map(|row| {
+                let (enabled, delay) = rundown.tree().command(row).auto_loop()?;
+                Some((ViewId(row.raw()), AutoLoop { enabled, delay }))
+            })
+            .collect();
         Some(tab)
     }
 
@@ -933,10 +949,6 @@ impl CoreRundownVm {
                 return;
             }
             ContextCommand::SaveAsPreset => return self.workspace.save_as_preset(tab),
-            ContextCommand::AddGatewayExit
-            | ContextCommand::SetAutoLoop(_)
-            | ContextCommand::SetAutoLoopDelay(_)
-            | ContextCommand::CustomAutoLoopDelay => return self.waits(&format!("{command:?}")),
             _ => {}
         }
         let Some(r) = self.rundown_of_mut(tab) else {
@@ -944,8 +956,18 @@ impl CoreRundownVm {
         };
         match command {
             ContextCommand::AddItem(type_name) => {
-                if let Some(item) = new_item(type_name, type_name, "", "") {
-                    r.insert_item(item, Place::AfterCurrent);
+                // `EventManager::fireAddRudnownItemEvent`: a type it does not
+                // list adds nothing; the row gets that label and no name.
+                let label = caspar_core::event_manager::NEW_ITEM_LABELS
+                    .iter()
+                    .find(|(known, _)| *known == type_name)
+                    .map(|(_, label)| *label);
+                if let Some(item) = label.and_then(|label| new_item(type_name, label, "", "")) {
+                    if item.command.gateway().is_some() {
+                        r.insert_gateway_pair(item, Place::AfterCurrent);
+                    } else {
+                        r.insert_item(item, Place::AfterCurrent);
+                    }
                 }
             }
             ContextCommand::Ungroup => r.ungroup_items(),
@@ -977,6 +999,23 @@ impl CoreRundownVm {
             }
             ContextCommand::ExtractTransforms => {
                 r.extract_transforms();
+            }
+            // `addGatewayExit`: a new command of the gateway's type, as
+            // `RundownItemFactory::createWidget` makes it; the rundown fills
+            // in the gateway id and the next exit label.
+            ContextCommand::AddGatewayExit => {
+                let type_name = r.current().map(|id| r.tree().item(id).type_name.clone());
+                if let Some(exit) = type_name.and_then(|t| new_item(&t, &t, "", "")) {
+                    r.add_gateway_exit(exit.command);
+                }
+            }
+            // The Auto-Loop submenu: the on-air layer hears the change
+            // through the rundown's effects and starts or stops the loops.
+            ContextCommand::SetAutoLoop(on) => {
+                r.set_selected_auto_loop(on);
+            }
+            ContextCommand::SetAutoLoopDelay(seconds) => {
+                r.set_selected_auto_loop_delay(seconds);
             }
             _ => {}
         }
@@ -1539,6 +1578,26 @@ mod tests {
         fn insert_preset(&mut self, name: &str, value: &str) {
             self.0.push((name.to_string(), value.to_string()));
         }
+    }
+
+    #[test]
+    fn tools_add_uses_the_original_labels_and_pairs_gateways() {
+        let mut vm = vm_with(&[]);
+        let tab = view_tab(&vm);
+        for kind in ["SEPARATOR", "BLENDMODE", "NOSUCHTYPE"] {
+            vm.apply(RundownAction::ContextMenu {
+                tab,
+                command: ContextCommand::AddItem(kind),
+            });
+        }
+        // The original's separator has an empty label; an unknown type
+        // adds nothing.
+        assert_eq!(labels_of(&vm, 0, 0), ["", "Blend Mode"]);
+        vm.apply(RundownAction::ContextMenu {
+            tab,
+            command: ContextCommand::AddItem("AUTOPLAYGATEWAY"),
+        });
+        assert_eq!(labels_of(&vm, 0, 0).len(), 4, "{:?}", labels_of(&vm, 0, 0));
     }
 
     #[test]
