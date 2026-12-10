@@ -39,6 +39,30 @@ pub fn per_item_factor(row_height: f32) -> f32 {
     row_height / qt_single_step(REFERENCE_VIEWPORT, REFERENCE_ROW)
 }
 
+#[cfg(feature = "egui")]
+/// Where the window notes that this frame's wheel input came from notches.
+fn notch_id() -> egui::Id {
+    egui::Id::unique("caspar_common::wheel::notches")
+}
+
+#[cfg(feature = "egui")]
+/// The window says whether this frame's wheel input is mouse-wheel notches
+/// (not a touchpad's pixels, and not a Shift/Ctrl page).
+pub fn mark_notches(ctx: &egui::Context, notches: bool) {
+    ctx.data_mut(|d| d.insert_temp(notch_id(), notches));
+}
+
+#[cfg(feature = "egui")]
+/// The `ScrollArea::wheel_scroll_multiplier` for a list whose notch is
+/// `factor` times the window's: only wheel notches are scaled. Qt scrolls
+/// a touchpad's `pixelDelta` by its pixels, and a page by the page.
+pub fn multiplier(ctx: &egui::Context, factor: f32) -> egui::Vec2 {
+    let notches = ctx
+        .data(|d| d.get_temp::<bool>(notch_id()))
+        .unwrap_or(false);
+    egui::Vec2::splat(if notches { factor } else { 1.0 })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

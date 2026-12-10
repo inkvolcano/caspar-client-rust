@@ -103,7 +103,9 @@ pub fn accelerator(shortcut: KeyboardShortcut) -> Option<Accelerator> {
 pub struct NativeMenu {
     bar: NativeBar,
     menu: Menu,
-    items: BTreeMap<Command, Item>,
+    /// Every entry of each command ("Collect a Bug Report..." is in two
+    /// menus).
+    items: BTreeMap<Command, Vec<Item>>,
     shown: BTreeMap<Command, ItemState>,
     open_recent: Option<Submenu>,
     recent: Vec<String>,
@@ -140,7 +142,10 @@ impl NativeMenu {
                 AppItem::Merged { label, command, .. } => {
                     let entry = MenuItem::with_id(item_id(command), label, true, None);
                     app.append(&entry)?;
-                    this.items.insert(command, Item::Plain(entry));
+                    this.items
+                        .entry(command)
+                        .or_default()
+                        .push(Item::Plain(entry));
                 }
                 AppItem::Separator => app.append(&PredefinedMenuItem::separator())?,
                 AppItem::Services => app.append(&PredefinedMenuItem::services(None))?,
@@ -189,7 +194,7 @@ impl NativeMenu {
                         into.append(&plain)?;
                         Item::Plain(plain)
                     };
-                    self.items.insert(*command, item);
+                    self.items.entry(*command).or_default().push(item);
                 }
             }
         }
@@ -210,7 +215,7 @@ impl NativeMenu {
             if self.shown.get(command) == Some(state) {
                 continue;
             }
-            if let Some(item) = self.items.get(command) {
+            for item in self.items.get(command).into_iter().flatten() {
                 item.apply(self.shown.get(command), state);
             }
         }
@@ -251,6 +256,9 @@ impl NativeMenu {
         let mut out = Vec::new();
         while let Ok(id) = self.events.try_recv() {
             if let Some(command) = command_of(&id, &self.bar, self.recent.len()) {
+                // AppKit has already flipped a check item's tick; the next
+                // sync puts the real state back even if it did not change.
+                self.shown.remove(&command);
                 out.push(command);
             }
         }
@@ -268,21 +276,24 @@ impl NativeMenu {
 
     /// A command entry's text, enabling and key equivalent (for tests).
     pub fn entry(&self, command: Command) -> Option<(String, bool, bool)> {
-        self.items.get(&command).map(|item| match item {
-            Item::Plain(i) => (
-                i.text(),
-                i.is_enabled(),
-                self.shown
-                    .get(&command)
-                    .is_some_and(|s| s.shortcut.is_some()),
-            ),
-            Item::Check(i) => (
-                i.text(),
-                i.is_enabled(),
-                self.shown
-                    .get(&command)
-                    .is_some_and(|s| s.shortcut.is_some()),
-            ),
-        })
+        self.items
+            .get(&command)
+            .and_then(|items| items.first())
+            .map(|item| match item {
+                Item::Plain(i) => (
+                    i.text(),
+                    i.is_enabled(),
+                    self.shown
+                        .get(&command)
+                        .is_some_and(|s| s.shortcut.is_some()),
+                ),
+                Item::Check(i) => (
+                    i.text(),
+                    i.is_enabled(),
+                    self.shown
+                        .get(&command)
+                        .is_some_and(|s| s.shortcut.is_some()),
+                ),
+            })
     }
 }

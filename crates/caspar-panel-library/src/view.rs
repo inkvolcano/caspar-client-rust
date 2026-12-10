@@ -292,7 +292,10 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             .id_salt(page.tree_name())
             .auto_shrink([false, false])
             // Item 282: a wheel notch moves three of Qt's steps for these rows.
-            .wheel_scroll_multiplier(egui::Vec2::splat(caspar_common::wheel::list_factor(row)))
+            .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                ui.ctx(),
+                caspar_common::wheel::list_factor(row),
+            ))
             .show_rows(ui, row, visible.len(), |ui, range| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for &row in &visible[range] {

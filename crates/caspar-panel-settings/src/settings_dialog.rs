@@ -970,11 +970,13 @@ impl SettingsDialog {
                 // The section list scrolls too: eleven sections and the search
                 // box are taller than a short window.
                 // Item 282: `QListWidget` scrolls whole rows, three a notch.
-                let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+                // The section rows are drawn with no gap (below).
+                let row = ui.spacing().interact_size.y.max(17.0);
                 ScrollArea::vertical()
                     .id_salt("sections")
                     .max_height(height)
-                    .wheel_scroll_multiplier(egui::Vec2::splat(
+                    .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                        ui.ctx(),
                         caspar_common::wheel::per_item_factor(row),
                     ))
                     .show(ui, |ui| {
@@ -988,9 +990,16 @@ impl SettingsDialog {
                         }
                         if !self.hits.is_empty() {
                             let mut chosen = None;
+                            // Another `QListWidget`: three hits a notch.
+                            let hit_row =
+                                ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
                             ScrollArea::vertical()
                                 .id_salt("hits")
                                 .max_height(height / 2.0)
+                                .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                                    ui.ctx(),
+                                    caspar_common::wheel::per_item_factor(hit_row),
+                                ))
                                 .show(ui, |ui| {
                                     for hit in &self.hits {
                                         if ui

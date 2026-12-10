@@ -914,7 +914,10 @@ fn tree_ui(
     egui::ScrollArea::vertical()
         .id_salt(("rundown-scroll", tab.id.0))
         .auto_shrink([false, false])
-        .wheel_scroll_multiplier(egui::Vec2::splat(caspar_common::wheel::list_factor(row)))
+        .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+            ui.ctx(),
+            caspar_common::wheel::list_factor(row),
+        ))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let rows = rows::visible_rows(tab);

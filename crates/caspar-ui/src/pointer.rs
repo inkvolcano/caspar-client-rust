@@ -109,7 +109,11 @@ impl Habits {
     /// all of it this frame (egui would ease a line step over 0.1 s), and
     /// Shift/Ctrl+wheel becomes a page, as `scrollByDelta` does. Trackpads
     /// (point deltas) pass as they are: Qt scrolls those by their pixels too.
-    pub fn rewrite_wheel(&self, raw: &mut RawInput) {
+    ///
+    /// Returns whether the frame's wheel input was notches (not a page and
+    /// not a touchpad's pixels), for [`caspar_common::wheel::mark_notches`].
+    pub fn rewrite_wheel(&self, raw: &mut RawInput) -> bool {
+        let mut notches = false;
         let page = raw
             .screen_rect
             .map(|r| r.height())
@@ -127,12 +131,16 @@ impl Habits {
                     let page_mode =
                         (modifiers.shift || modifiers.command || modifiers.ctrl) && delta.y != 0.0;
                     let y = if page_mode {
-                        // A page per notch, Qt's `pageStep`; egui clamps
-                        // the move to the list.
-                        delta.y.signum() * page
+                        // `QAbstractSlider::scrollByDelta`: a page per
+                        // notch, a fraction of a notch in proportion,
+                        // never more than a page at once; egui clamps the
+                        // move to the list.
+                        (delta.y * page).clamp(-page, page)
                     } else {
+                        notches = true;
                         delta.y * self.notch()
                     };
+                    notches |= delta.x != 0.0;
                     let x = delta.x * self.notch();
                     let modifiers = Modifiers {
                         shift: false,
@@ -147,6 +155,7 @@ impl Habits {
             }
         }
         raw.events = out;
+        notches
     }
 }
 
@@ -363,13 +372,14 @@ mod tests {
                 events,
                 ..Default::default()
             };
-            habits.rewrite_wheel(&mut raw);
+            let notches = habits.rewrite_wheel(&mut raw);
+            caspar_common::wheel::mark_notches(&ctx, notches);
             let mut output = ctx.run_ui(raw, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let out = egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .animated(false)
-                    .wheel_scroll_multiplier(Vec2::splat(factor))
+                    .wheel_scroll_multiplier(caspar_common::wheel::multiplier(ui.ctx(), factor))
                     .show_rows(ui, row_height, 500, |ui, range| {
                         for row in range {
                             ui.add_sized(
@@ -416,6 +426,45 @@ mod tests {
             let two = notch_in_list(row, factor, 2.0, Modifiers::NONE);
             assert!((two - 2.0 * qt).abs() <= 2.0, "{name}: two notches {two}");
         }
+    }
+
+    /// A touchpad's pixels move a list by the pixels, whatever its rows
+    /// (Qt scrolls `pixelDelta` as it is): no list factor.
+    #[test]
+    fn touchpad_pixels_are_not_scaled_per_list() {
+        let ctx = egui::Context::default();
+        let habits = Habits::default();
+        let mut raw = RawInput {
+            events: vec![Event::MouseWheel {
+                unit: MouseWheelUnit::Point,
+                delta: Vec2::new(0.0, -5.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: Modifiers::NONE,
+                source: egui::MouseWheelSource::Unknown,
+            }],
+            ..Default::default()
+        };
+        assert!(!habits.rewrite_wheel(&mut raw));
+        caspar_common::wheel::mark_notches(&ctx, false);
+        assert_eq!(
+            caspar_common::wheel::multiplier(&ctx, 0.5),
+            Vec2::splat(1.0)
+        );
+        caspar_common::wheel::mark_notches(&ctx, true);
+        assert_eq!(
+            caspar_common::wheel::multiplier(&ctx, 0.5),
+            Vec2::splat(0.5)
+        );
+    }
+
+    /// Shift with a fraction of a notch (a high-resolution wheel) pages in
+    /// proportion, as `scrollByDelta` does, and never more than a page.
+    #[test]
+    fn shift_wheel_pages_in_proportion() {
+        let moved = notch_in_list(36.0, 1.0, 0.1, Modifiers::SHIFT);
+        assert!((moved - 60.0).abs() <= 1.0, "moved {moved}");
+        let moved = notch_in_list(36.0, 0.5, 5.0, Modifiers::SHIFT);
+        assert!((moved - 600.0).abs() <= 10.0, "moved {moved}");
     }
 
     /// Shift+wheel pages down (Qt's `pageStep`); egui pages the window.

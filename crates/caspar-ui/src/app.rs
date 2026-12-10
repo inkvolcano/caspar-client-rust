@@ -1650,7 +1650,8 @@ impl CasparApp {
     /// Whether one of the window's dialogs or message boxes is open.
     fn dialog_covers(&self) -> bool {
         self.show_settings
-            || self.help.any_open()
+            || self.services.as_ref().is_some_and(|s| s.settings_open())
+            || self.help.modal_open()
             || self.repository.dialog_open()
             || self.files.dialog_open()
             || self.as_run_export.is_open()
@@ -1660,11 +1661,20 @@ impl CasparApp {
     /// macOS: brings the native bar up to date and returns what was chosen.
     #[cfg(target_os = "macos")]
     fn native_menu_frame(&mut self, ctx: &egui::Context) -> Vec<Command> {
+        // What was chosen first: an Open Recent entry's number counts in the
+        // list the bar showed, so the list is not read again under it.
+        let fired = self
+            .native_menu
+            .as_mut()
+            .map(|native| native.fired())
+            .unwrap_or_default();
+        let chose_recent = fired.iter().any(|c| matches!(c, Command::OpenRecent(_)));
         // `openRecentMenuHovered` reads the list each time the submenu opens;
         // the native submenu cannot ask, so the list is read every 2 s.
-        if self
-            .recent_read
-            .is_none_or(|t| t.elapsed() > Duration::from_secs(2))
+        if !chose_recent
+            && self
+                .recent_read
+                .is_none_or(|t| t.elapsed() > Duration::from_secs(2))
         {
             self.recent_read = Some(Instant::now());
             if let Some(services) = &self.services {
@@ -1682,8 +1692,14 @@ impl CasparApp {
         let shell = &self.shell;
         let labels = &self.menu_labels;
         let loaded = self.keyboard.loaded();
+        // `editMenu`'s `aboutToShow` commits an Inspector edit in progress
+        // before Undo is drawn; the native menu cannot ask when it opens, so
+        // Undo is on while there is one to commit.
+        let inspector_edit = self.hosted.rundown.model.rundown().has_edit_capture();
         let inputs = crate::native_menu::Inputs {
-            enabled: &|c, e| menu_enabled.get(&c).copied().unwrap_or(e),
+            enabled: &|c, e| {
+                (c == Command::Undo && inspector_edit) || menu_enabled.get(&c).copied().unwrap_or(e)
+            },
             checked: &|c| shell.is_checked(c),
             label: &|c, l| {
                 loaded
@@ -1699,7 +1715,6 @@ impl CasparApp {
             return Vec::new();
         };
         native.sync(&inputs, &recent);
-        let fired = native.fired();
         if fired.contains(&Command::Undo) || fired.contains(&Command::Redo) {
             // `editMenu` `aboutToShow`: the Inspector edit in progress is the
             // step Undo takes.
@@ -2040,6 +2055,12 @@ fn native_menu(ctx: &egui::Context) -> Option<crate::native_menu::mac::NativeMen
     if std::env::var_os("CASPAR_IN_WINDOW_MENU").is_some_and(|v| v == "1") {
         return None;
     }
+    // AppKit menus exist only on the main thread (`muda::Menu::new` panics
+    // elsewhere): a window built on another thread, as libtest's window
+    // tests do, keeps the in-window bar. Rust names the main thread "main".
+    if std::thread::current().name() != Some("main") {
+        return None;
+    }
     let bar = crate::native_menu::native_bar(&menu::menu_bar(), crate::shell::APPLICATION_NAME);
     match crate::native_menu::mac::NativeMenu::new(bar, Some(ctx.clone())) {
         Ok(native) => {
@@ -2213,8 +2234,9 @@ impl TabViewer for Viewer<'_> {
 
 impl eframe::App for CasparApp {
     /// Item 282: wheel notches scroll as Qt's lists do.
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        self.habits.rewrite_wheel(raw_input);
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        let notches = self.habits.rewrite_wheel(raw_input);
+        caspar_common::wheel::mark_notches(ctx, notches);
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {

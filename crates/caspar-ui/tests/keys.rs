@@ -499,6 +499,9 @@ fn search_keys() {
         "Esc left the search field (focus on {:?})",
         w.ctx().memory(|m| m.focused())
     );
+    // `hideSearch`: the tree has the keys, not nothing.
+    let focused = format!("{:?}", w.ctx().memory(|m| m.focused()));
+    assert!(focused.contains("rundown-tree"), "Esc focused {focused}");
 }
 
 #[test]
