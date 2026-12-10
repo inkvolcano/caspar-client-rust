@@ -315,8 +315,11 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   the widget under the pointer, so a locked rundown showed the "no" cursor
   before the drop. The drop itself is refused there with the same status
   message. <!-- difference: ui/other-program-drag-answered-by-formats (no test: needs a second program's drag cursor) -->
-- **On macOS and under Wayland, nothing is dragged between programs yet**
-  (EL-14b in `docs/egui-limits.md`): drags stay inside the window. <!-- difference: ui/no-drag-between-programs-macos-wayland (no test: no backend to test) -->
+- **On macOS nothing is dragged between programs yet** (EL-14b in
+  `docs/egui-limits.md`): drags stay inside the window. Under Wayland rows
+  and Library entries go both ways through `wl_data_device`, and files can be
+  dropped on the window (item 419, `tools/wayland/dnd.py`); nothing drags
+  files out, in either client. <!-- difference: ui/no-drag-between-programs-macos (no test: no backend to test) -->
 
 ## Rundown files (`src/host/rundown_file.rs`, `src/host/workspace_files.rs`)
 
@@ -394,7 +397,9 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   because eframe stops drawing a window nothing shows. <!-- difference: ui/window-stranded-unplugged-monitor-comes-back -->
 - **On Wayland** nothing says where screens are, so the cap is the size of
   the monitor egui reports (task bars included) and the window is not
-  moved; the compositor keeps it on screen. <!-- difference: ui/wayland -->
+  moved; the compositor keeps it on screen. Neither client stores the
+  window's position; the C++ `constrainToScreen` move does nothing there
+  either, as Wayland lets no client place its window. <!-- difference: ui/wayland -->
 
 Display changes while the client runs (item 248): the C++ client has no handler for them; Qt and
 the OS move and rescale its windows, and `constrainToScreen` runs only on a layout rebuild. The
@@ -440,6 +445,25 @@ Remote Desktop session or a monitor coming and going:
   `availableScreenHeight` does. Before the first frame that is the primary
   screen's; if the window opens on another screen, the layout is fitted
   again once in its first two seconds. <!-- difference: ui/panel-heights-fitted-work-area-window -->
+
+## Wayland (`tools/wayland`, `docs/parity/wayland.md`)
+
+Both clients run as native Wayland clients (no XWayland), with the same
+`app_id`, typing, key repeat and clipboard; `tools/wayland/run.sh` checks
+them side by side.
+
+- **Fractional scaling is drawn at its scale.** At 150 % the window draws a
+  buffer 1.5 times its size (`wp_fractional_scale_v1`); Qt 6.4 draws at 2
+  and the compositor scales it down, which blurs the text. <!-- difference: ui/wayland-fractional-scale (no test: checked by tools/wayland/check.py in the linux-desktop workflow) -->
+- **The input method is the compositor's** (`zwp_text_input_v3`, which
+  GNOME, KDE, sway and Hyprland offer). `QT_IM_MODULE` (fcitx, ibus over
+  D-Bus) is not read: on a compositor without text-input v3 there is no
+  input method, and Qt 6.4 has one there only through `QT_IM_MODULE`.
+  Without `QT_IM_MODULE` Qt 6.4 has none on sway, where the port has one. <!-- difference: ui/wayland-input-method (no test: checked by tools/wayland/check.py with fcitx5 Pinyin) -->
+- **Key repeat waits for the frame.** winit times the next repeated key from
+  the moment the last one was handled, so a slow frame (software rendering)
+  gives fewer repeats per second than the desktop's rate: 23 instead of 31
+  in 1.5 s with a debug build on a software renderer. <!-- difference: ui/wayland-key-repeat-follows-frames (no test: timing of the debug build, recorded by tools/wayland/check.py) -->
 
 
 ## Playout from the window (`onair_host.rs`)

@@ -787,8 +787,10 @@ impl CoreRundownVm {
     pub fn release_items(&self) -> Vec<String> {
         let rundown = self.rundown();
         let tree = rundown.tree();
+        // `selectedItems()` in pick order: updateReleaseHint names the first
+        // row picked.
         rundown
-            .selected()
+            .selected_in_pick_order()
             .iter()
             .map(|&id| {
                 let item = tree.item(id);
@@ -2014,8 +2016,11 @@ impl CoreRundownVm {
                 .collect(),
         };
         tab.current = rundown.current().map(|row| ViewId(row.raw()));
+        // In pick order (`selectedItems()`): a row drag copies the rows in
+        // this order, and the context menu takes its first Auto-Loop row
+        // from it, as the original does.
         tab.selected = rundown
-            .selected()
+            .selected_in_pick_order()
             .iter()
             .map(|row| ViewId(row.raw()))
             .collect();
@@ -2661,7 +2666,24 @@ impl RundownViewModel for CoreRundownVm {
                     }
                 }
             }
-            RundownAction::Key { tab, command } => self.key(self.tab_of(tab), command),
+            RundownAction::Key { tab, command, held } => {
+                let tab = self.tab_of(tab);
+                match held {
+                    // The key event's own modifiers, for this command only:
+                    // the frame's (`set_held` from the window) stay for the
+                    // clicks and keys after it.
+                    Some(m) => {
+                        let frame = self.held;
+                        self.set_held(caspar_rundown::Held {
+                            ctrl: m.ctrl,
+                            shift: m.shift,
+                        });
+                        self.key(tab, command);
+                        self.set_held(frame);
+                    }
+                    None => self.key(tab, command),
+                }
+            }
             RundownAction::GoToEdge { tab, bottom } => {
                 if let Some(r) = self.workspace.tab_mut(TabId(tab.0)).map(|t| &mut t.rundown) {
                     r.select_edge_item(bottom);
@@ -2954,9 +2976,67 @@ mod tests {
         assert_eq!(picked, ["r3", "r0", "r2"]);
     }
 
+    /// The view lists the selection in pick order: the panel's row drag
+    /// carries `tab.selected` and the context menu takes its first
+    /// Auto-Loop row from it, both `selectedItems()` in the original.
+    #[test]
+    fn the_view_lists_the_selection_in_pick_order() {
+        let mut vm = vm_with(&["r0", "r1", "r2"]);
+        select(&mut vm, "r1");
+        let (tab, item) = (view_tab(&vm), view_id(&vm, "r0"));
+        vm.apply(RundownAction::Select {
+            tab,
+            item,
+            toggle: true,
+            extend: false,
+        });
+        vm.settle();
+        let shown = &vm.view().panes[0].tabs[0];
+        assert_eq!(shown.selected, [view_id(&vm, "r1"), view_id(&vm, "r0")]);
+    }
+
+    /// A rundown key selects with the modifiers its own event carried, as
+    /// Qt reads `keyboardModifiers()` while handling it: Ctrl+Down with Ctrl
+    /// already up at the end of the frame still toggles the moved row in.
+    #[test]
+    fn a_key_selects_with_its_own_modifiers() {
+        use caspar_panel_rundown::keys::Modifiers;
+        let mut vm = vm_with(&["r0", "r1", "r2"]);
+        select(&mut vm, "r2");
+        let (tab, item) = (view_tab(&vm), view_id(&vm, "r0"));
+        vm.apply(RundownAction::Select {
+            tab,
+            item,
+            toggle: true,
+            extend: false,
+        });
+        vm.set_held(caspar_rundown::Held::NONE);
+        vm.apply(RundownAction::Key {
+            tab,
+            command: KeyCommand::MoveDown,
+            held: Some(Modifiers {
+                ctrl: true,
+                ..Modifiers::default()
+            }),
+        });
+        let r = vm.rundown();
+        let mut selected: Vec<String> = r
+            .selected()
+            .iter()
+            .map(|&id| r.tree().item(id).label.clone())
+            .collect();
+        selected.sort();
+        assert_eq!(selected, ["r0", "r2"]);
+        assert_eq!(vm.held(), caspar_rundown::Held::NONE);
+    }
+
     fn key(vm: &mut CoreRundownVm, command: KeyCommand) {
         let tab = view_tab(vm);
-        vm.apply(RundownAction::Key { tab, command });
+        vm.apply(RundownAction::Key {
+            tab,
+            command,
+            held: None,
+        });
     }
 
     fn menu(vm: &mut CoreRundownVm, command: MenuCommand) {
@@ -2985,6 +3065,10 @@ mod tests {
             release_banner(&vm),
             "Play 'Lower third' and 1 more to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
         );
+        // The first row picked, not the topmost (updateReleaseHint names
+        // `selectedItems().first()`).
+        vm.edit(|r| r.select(Some(all[1]), &[all[2], all[1]]));
+        assert_eq!(vm.release_items(), ["Logo", "Lower third"]);
     }
 
     #[test]

@@ -828,6 +828,11 @@ impl OnAirHost {
                     channel,
                     videolayer,
                 })),
+                // `fireDurationChangedEvent` goes through the EventManager,
+                // so a Shotbox copy's group reaches the Duration panel too.
+                Output::DurationChanged { duration } => {
+                    events.push(Event::Rundown(Effect::DurationChanged { duration }))
+                }
                 Output::AudioProgress { item, update, .. } => {
                     if let Some(info) = self.shot_info.get(&item) {
                         self.shot_reports.push(ShotReport::AudioProgress {
@@ -1331,7 +1336,8 @@ fn playout_events(item: ItemId, effects: Vec<caspar_playout::Effect>) -> Vec<Eve
             | caspar_playout::Effect::FireAutoPlay
             | caspar_playout::Effect::MarkUsed
             | caspar_playout::Effect::StartProgress { .. }
-            | caspar_playout::Effect::StopProgress => None,
+            | caspar_playout::Effect::StopProgress
+            | caspar_playout::Effect::DurationChanged { .. } => None,
         })
         .collect()
 }

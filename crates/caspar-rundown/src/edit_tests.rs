@@ -26,6 +26,25 @@ fn remove_takes_the_selected_rows_and_the_row_above_becomes_current() {
     assert!(r.take_effects().contains(&Effect::StructureChanged));
 }
 
+// A click after a removal is a fresh selection: Shift SelectCurrent then
+// replaces the clicked row, as Qt's finalize ran at the removal itself and
+// nothing was left pending (deep review of #428).
+#[test]
+fn a_click_after_a_removal_leaves_no_finalize_pending() {
+    let mut r = build("a b c d");
+    pick(&mut r, "b");
+    r.remove_selected_items();
+    // A click (`CoreRundownVm::select`): the model rebuilt for row c.
+    pick_many(&mut r, &["c"]);
+    r.set_held(crate::Held {
+        ctrl: false,
+        shift: true,
+    });
+    r.select_edge_item(true);
+    let selected: Vec<String> = r.selected().iter().map(|&id| label(&r, Some(id))).collect();
+    assert_eq!(selected, ["d"]);
+}
+
 #[test]
 fn removing_the_last_row_makes_the_one_above_current_and_then_none() {
     let mut r = build("G[a b]");
