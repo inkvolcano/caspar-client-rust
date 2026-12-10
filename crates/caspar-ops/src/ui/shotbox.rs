@@ -108,19 +108,22 @@ impl ShotboxPanel {
         });
         if self.confirm_clear {
             if let Some(question) = self.shotbox.clear_question() {
-                let mut answer = None;
-                egui::Modal::new(egui::Id::unique("shotbox-clear")).show(ui.ctx(), |ui| {
-                    ui.heading("Clear Shotbox");
-                    ui.label(question);
-                    ui.horizontal(|ui| {
-                        if ui.button("Yes").clicked() {
-                            answer = Some(true);
-                        }
-                        if ui.button("No").clicked() {
-                            answer = Some(false);
-                        }
-                    });
-                });
+                // QMessageBox::question(Yes | No): Yes is first in focus order
+                // on Windows/KDE, No on macOS/GNOME; Esc presses No.
+                use caspar_common::button_box::{MessageSpec, StandardButton};
+                let answer = caspar_common::dialog::message_box(
+                    ui.ctx(),
+                    egui::Id::unique("shotbox-clear"),
+                    || {
+                        MessageSpec::question(
+                            "Clear Shotbox",
+                            question,
+                            &[StandardButton::Yes, StandardButton::No],
+                            None,
+                        )
+                    },
+                )
+                .map(|a| a.is(StandardButton::Yes));
                 if let Some(yes) = answer {
                     if yes {
                         self.shotbox.clear(cx.playout, cx.config, cx.factory);

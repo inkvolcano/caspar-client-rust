@@ -110,7 +110,7 @@ scenario() { # name setup-sql actions...
     compare "$out/cpp-$name.back.txt" "$out/cpp-$name.rust.txt" "... and opened in C++ again"
 }
 # The same arrangements as layout_persistence.rs makes in the Rust window.
-preview="UPDATE Configuration SET Value = 'AudioLevels,Preview,StatusBar' WHERE Name = 'LayoutPanel1';"
+preview="UPDATE Configuration SET Value = 'AudioLevels,Preview,Library' WHERE Name = 'LayoutPanel1';"
 scenario collapsed "" collapse:Library collapse:Clock collapse:Library
 same_rows "$out/rust-collapsed.s3db" "$out/cpp-collapsed.s3db" "Library collapsed and expanded, Clock collapsed"
 scenario dragged "$preview" drag:Preview:60

@@ -150,8 +150,20 @@ async fn stopping_a_listener_frees_its_port() {
         "the port is taken"
     );
     listener.stop();
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(bind_websocket(port, tx).is_ok());
+    // Stopping aborts the listener's task; the runtime drops its socket the
+    // next time it gets to the task, which on a busy Windows runner can take
+    // longer than a fixed sleep (docs/testing/flakes.md). Wait for it.
+    let started = std::time::Instant::now();
+    loop {
+        match bind_websocket(port, tx.clone()) {
+            Ok(_) => break,
+            Err(e) => assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "the port was not freed: {e}"
+            ),
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 #[tokio::test]

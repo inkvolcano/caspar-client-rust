@@ -318,7 +318,7 @@ fn a_panel_dragged_taller_comes_back_at_that_height() {
     // stored height by the column's share when the layout is built
     // (`fitPanelHeight`), so a dragged height comes back smaller, the same
     // in each (tools/layout-carryover checks that case against the C++).
-    venue.set("LayoutPanel1", "AudioLevels,Preview,StatusBar");
+    venue.set("LayoutPanel1", "AudioLevels,Preview,Library");
     let mut window = venue.open();
     let before = window.rect_of("Preview").height();
     window.drag_bottom_edge("Preview", 60.0);

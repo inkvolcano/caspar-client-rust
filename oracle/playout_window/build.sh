@@ -3,7 +3,11 @@
 # type, from the keys, the GPI box and OSC, and write it to
 # crates/caspar-e2e/tests/fixtures/playout_window.transcript.
 #
-#   oracle/playout_window/build.sh /path/to/casparcg-client
+#   oracle/playout_window/build.sh /path/to/casparcg-client [playout_window_more]
+#
+# With playout_window_more it captures the follow-up scenario instead
+# (make_more.py: preview channel, movie OSC, Auto Play/Auto-Loop, GPI and
+# OSC outputs, HTTP, Shell Command, a shadow server; about 2 minutes).
 #
 # Same build and needs as oracle/smoke/build.sh (it reuses that build
 # directory). Regenerates the fixture first (make_fixture.py), then plays
@@ -18,8 +22,13 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 SMOKE="$ROOT/oracle/smoke"
 FIXTURES="$ROOT/crates/caspar-e2e/tests/fixtures"
 BUILD="${BUILD:-$SMOKE/build}"
+NAME="${2:-playout_window}"
 
-python3 "$HERE/make_fixture.py"
+case "$NAME" in
+    playout_window) python3 "$HERE/make_fixture.py" ;;
+    playout_window_more) python3 "$HERE/make_more.py" ;;
+    *) echo "unknown scenario $NAME" >&2; exit 2 ;;
+esac
 
 mkdir -p "$BUILD"
 cmake -S "$CLIENT/src" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-w > "$BUILD/cmake.log"
@@ -33,15 +42,15 @@ trap 'kill $XVFB 2> /dev/null || true' EXIT
 sleep 1
 
 for run in first second; do
-    DISPLAY="$DISPLAY_NUMBER" python3 "$SMOKE/capture.py" "$BINARY" "$BUILD/$run.playout_window" --name playout_window
+    DISPLAY="$DISPLAY_NUMBER" python3 "$SMOKE/capture.py" "$BINARY" "$BUILD/$run.$NAME" --name "$NAME"
 done
-if ! cmp -s "$BUILD/first.playout_window" "$BUILD/second.playout_window"; then
-    diff "$BUILD/first.playout_window" "$BUILD/second.playout_window" >&2 || true
+if ! cmp -s "$BUILD/first.$NAME" "$BUILD/second.$NAME"; then
+    diff "$BUILD/first.$NAME" "$BUILD/second.$NAME" >&2 || true
     echo "the two captures differ: not writing the transcript" >&2
     exit 1
 fi
 
-cp "$BUILD/first.playout_window" "$FIXTURES/playout_window.transcript"
-git -C "$CLIENT" rev-parse HEAD > "$FIXTURES/playout_window.ORIGINAL_COMMIT" 2> /dev/null \
-    || echo unknown > "$FIXTURES/playout_window.ORIGINAL_COMMIT"
-echo "playout_window.transcript captured from $(cat "$FIXTURES/playout_window.ORIGINAL_COMMIT")"
+cp "$BUILD/first.$NAME" "$FIXTURES/$NAME.transcript"
+git -C "$CLIENT" rev-parse HEAD > "$FIXTURES/$NAME.ORIGINAL_COMMIT" 2> /dev/null \
+    || echo unknown > "$FIXTURES/$NAME.ORIGINAL_COMMIT"
+echo "$NAME.transcript captured from $(cat "$FIXTURES/$NAME.ORIGINAL_COMMIT")"

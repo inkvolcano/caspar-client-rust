@@ -86,10 +86,14 @@ heights below are the panel's own (dock cell less its tab bar and margins):
 - **Empty space at the bottom of a column.** The C++ column ends with a
   stretch, so spare height is left empty below the panels. The Rust dock has
   no empty cell and gives it to the last panel: in the four-column case
-  Preview is 703 px tall in Rust and 320 px (its stored height) in C++; with
-  Preview dragged, the Status Bar takes 210-418 px where the C++ draws 20.
+  Preview is 703 px tall in Rust and 320 px (its stored height) in C++.
 - Library, Activity and Inspector take what is left after the fixed panels
   and the dock's tab bars, so they are 20-80 px shorter in Rust.
+- **A column whose stored heights only just fit.** Every Rust panel has a
+  dock tab bar the C++ has not (about 23 px each), so a column the C++ fills
+  exactly does not fit in Rust and is shrunk to fit: Preview dragged to
+  414 px in the C++ is drawn 380 px in Rust. The stored value is untouched,
+  and back in the C++ it is 414 again.
 
 ## Last run
 
@@ -103,7 +107,7 @@ Columns (Rust): panel1 | mainwindow | panel2
 | Panel | Column | C++ height | Rust height | Within 12 px |
 |---|---:|---:|---:|---|
 | AudioLevels | 0 | 147 | 147 | yes |
-| Library | 0 | 745 | 671 | no |
+| Library | 0 | 745 | 692 | no |
 | StatusBar | 0 | 20 | 20 | yes |
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 25 | 25 | yes |
@@ -113,7 +117,7 @@ Columns (Rust): panel1 | mainwindow | panel2
 | HttpLog | 2 | 200 | 200 | yes |
 | Inspector | 2 | 270 | 222 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 671 px; Activity: C++ 271 px, Rust 223 px; Inspector: C++ 270 px, Rust 222 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 692 px; Activity: C++ 271 px, Rust 223 px; Inspector: C++ 270 px, Rust 222 px.
 
 #### Arranged in Rust (dragged), opened in C++
 
@@ -124,7 +128,7 @@ Columns (Rust): panel1 | mainwindow | panel2
 |---|---:|---:|---:|---|
 | AudioLevels | 0 | 147 | 147 | yes |
 | Preview | 0 | 248 | 248 | yes |
-| StatusBar | 0 | 20 | 418 | no |
+| Library | 0 | 507 | 443 | no |
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 93 | 93 | yes |
 | ServerStatus | 2 | 80 | 78 | yes |
@@ -133,7 +137,7 @@ Columns (Rust): panel1 | mainwindow | panel2
 | HttpLog | 2 | 200 | 200 | yes |
 | Inspector | 2 | 236 | 218 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: StatusBar: C++ 20 px, Rust 418 px; Activity: C++ 237 px, Rust 159 px; Inspector: C++ 236 px, Rust 218 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 507 px, Rust 443 px; Activity: C++ 237 px, Rust 159 px; Inspector: C++ 236 px, Rust 218 px.
 
 #### Arranged in Rust (four-columns), opened in C++
 
@@ -144,7 +148,7 @@ Columns (Rust): panel1 | panel2 | mainwindow | panel3 | panel4
 |---|---:|---:|---:|---|
 | AudioLevels | 0 | 147 | 147 | yes |
 | Preview | 0 | 320 | 703 | no |
-| Library | 1 | 896 | 855 | no |
+| Library | 1 | 896 | 876 | no |
 | StatusBar | 1 | 20 | 20 | yes |
 | <rundown> | 2 | 920 | 920 | yes |
 | Inspector | 3 | 920 | 887 | no |
@@ -152,7 +156,7 @@ Columns (Rust): panel1 | panel2 | mainwindow | panel3 | panel4
 | Activity | 4 | 807 | 786 | no |
 | Clock | 4 | 25 | 25 | yes |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Preview: C++ 320 px, Rust 703 px; Library: C++ 896 px, Rust 855 px; Inspector: C++ 920 px, Rust 887 px; Activity: C++ 807 px, Rust 786 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Preview: C++ 320 px, Rust 703 px; Library: C++ 896 px, Rust 876 px; Inspector: C++ 920 px, Rust 887 px; Activity: C++ 807 px, Rust 786 px.
 
 #### Arranged in Rust (untouched), opened in C++
 
@@ -162,7 +166,7 @@ Columns (Rust): panel1 | mainwindow | panel2
 | Panel | Column | C++ height | Rust height | Within 12 px |
 |---|---:|---:|---:|---|
 | AudioLevels | 0 | 147 | 147 | yes |
-| Library | 0 | 745 | 671 | no |
+| Library | 0 | 745 | 692 | no |
 | StatusBar | 0 | 20 | 20 | yes |
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 93 | 93 | yes |
@@ -172,7 +176,7 @@ Columns (Rust): panel1 | mainwindow | panel2
 | HttpLog | 2 | 200 | 200 | yes |
 | Inspector | 2 | 236 | 218 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 671 px; Activity: C++ 237 px, Rust 159 px; Inspector: C++ 236 px, Rust 218 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 692 px; Activity: C++ 237 px, Rust 159 px; Inspector: C++ 236 px, Rust 218 px.
 
 #### Arranged in C++ (collapsed), opened in Rust
 
@@ -182,7 +186,7 @@ Columns (Rust): panel1 | mainwindow | panel2
 | Panel | Column | C++ height | Rust height | Within 12 px |
 |---|---:|---:|---:|---|
 | AudioLevels | 0 | 147 | 147 | yes |
-| Library | 0 | 745 | 671 | no |
+| Library | 0 | 745 | 692 | no |
 | StatusBar | 0 | 20 | 20 | yes |
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 25 | 25 | yes |
@@ -192,7 +196,7 @@ Columns (Rust): panel1 | mainwindow | panel2
 | HttpLog | 2 | 200 | 200 | yes |
 | Inspector | 2 | 270 | 222 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 671 px; Activity: C++ 271 px, Rust 223 px; Inspector: C++ 270 px, Rust 222 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 692 px; Activity: C++ 271 px, Rust 223 px; Inspector: C++ 270 px, Rust 222 px.
 
 #### ... and opened in C++ again
 
@@ -202,7 +206,7 @@ Columns (Rust): panel1 | mainwindow | panel2
 | Panel | Column | C++ height | Rust height | Within 12 px |
 |---|---:|---:|---:|---|
 | AudioLevels | 0 | 147 | 147 | yes |
-| Library | 0 | 745 | 671 | no |
+| Library | 0 | 745 | 692 | no |
 | StatusBar | 0 | 20 | 20 | yes |
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 25 | 25 | yes |
@@ -212,7 +216,7 @@ Columns (Rust): panel1 | mainwindow | panel2
 | HttpLog | 2 | 200 | 200 | yes |
 | Inspector | 2 | 270 | 222 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 671 px; Activity: C++ 271 px, Rust 223 px; Inspector: C++ 270 px, Rust 222 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Library: C++ 745 px, Rust 692 px; Activity: C++ 271 px, Rust 223 px; Inspector: C++ 270 px, Rust 222 px.
 
 Library collapsed and expanded, Clock collapsed: the stored layout rows are identical.
 
@@ -223,9 +227,9 @@ Columns (Rust): panel1 | mainwindow | panel2
 
 | Panel | Column | C++ height | Rust height | Within 12 px |
 |---|---:|---:|---:|---|
-| AudioLevels | 0 | 147 | 147 | yes |
-| Preview | 0 | 456 | 456 | yes |
-| StatusBar | 0 | 20 | 210 | no |
+| AudioLevels | 0 | 147 | 135 | yes |
+| Preview | 0 | 414 | 380 | no |
+| Library | 0 | 341 | 323 | no |
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 93 | 93 | yes |
 | ServerStatus | 2 | 80 | 78 | yes |
@@ -234,7 +238,7 @@ Columns (Rust): panel1 | mainwindow | panel2
 | HttpLog | 2 | 200 | 200 | yes |
 | Inspector | 2 | 236 | 218 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: StatusBar: C++ 20 px, Rust 210 px; Activity: C++ 237 px, Rust 159 px; Inspector: C++ 236 px, Rust 218 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Preview: C++ 414 px, Rust 380 px; Library: C++ 341 px, Rust 323 px; Activity: C++ 237 px, Rust 159 px; Inspector: C++ 236 px, Rust 218 px.
 
 #### ... and opened in C++ again
 
@@ -243,9 +247,9 @@ Columns (Rust): panel1 | mainwindow | panel2
 
 | Panel | Column | C++ height | Rust height | Within 12 px |
 |---|---:|---:|---:|---|
-| AudioLevels | 0 | 147 | 147 | yes |
-| Preview | 0 | 456 | 456 | yes |
-| StatusBar | 0 | 20 | 210 | no |
+| AudioLevels | 0 | 147 | 135 | yes |
+| Preview | 0 | 414 | 380 | no |
+| Library | 0 | 341 | 323 | no |
 | <rundown> | 1 | 920 | 920 | yes |
 | Clock | 2 | 93 | 93 | yes |
 | ServerStatus | 2 | 80 | 78 | yes |
@@ -254,7 +258,7 @@ Columns (Rust): panel1 | mainwindow | panel2
 | HttpLog | 2 | 200 | 200 | yes |
 | Inspector | 2 | 236 | 218 | no |
 
-Same layout: the same columns, panels and order. Heights drawn differently: StatusBar: C++ 20 px, Rust 210 px; Activity: C++ 237 px, Rust 159 px; Inspector: C++ 236 px, Rust 218 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Preview: C++ 414 px, Rust 380 px; Library: C++ 341 px, Rust 323 px; Activity: C++ 237 px, Rust 159 px; Inspector: C++ 236 px, Rust 218 px.
 
 #### Arranged in C++ (four-columns), opened in Rust
 
@@ -265,7 +269,7 @@ Columns (Rust): panel1 | panel2 | mainwindow | panel3 | panel4
 |---|---:|---:|---:|---|
 | AudioLevels | 0 | 147 | 147 | yes |
 | Preview | 0 | 320 | 703 | no |
-| Library | 1 | 896 | 855 | no |
+| Library | 1 | 896 | 876 | no |
 | StatusBar | 1 | 20 | 20 | yes |
 | <rundown> | 2 | 920 | 920 | yes |
 | Inspector | 3 | 920 | 887 | no |
@@ -273,7 +277,7 @@ Columns (Rust): panel1 | panel2 | mainwindow | panel3 | panel4
 | Activity | 4 | 807 | 786 | no |
 | Clock | 4 | 25 | 25 | yes |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Preview: C++ 320 px, Rust 703 px; Library: C++ 896 px, Rust 855 px; Inspector: C++ 920 px, Rust 887 px; Activity: C++ 807 px, Rust 786 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Preview: C++ 320 px, Rust 703 px; Library: C++ 896 px, Rust 876 px; Inspector: C++ 920 px, Rust 887 px; Activity: C++ 807 px, Rust 786 px.
 
 #### ... and opened in C++ again
 
@@ -284,7 +288,7 @@ Columns (Rust): panel1 | panel2 | mainwindow | panel3 | panel4
 |---|---:|---:|---:|---|
 | AudioLevels | 0 | 147 | 147 | yes |
 | Preview | 0 | 320 | 703 | no |
-| Library | 1 | 896 | 855 | no |
+| Library | 1 | 896 | 876 | no |
 | StatusBar | 1 | 20 | 20 | yes |
 | <rundown> | 2 | 920 | 920 | yes |
 | Inspector | 3 | 920 | 887 | no |
@@ -292,7 +296,7 @@ Columns (Rust): panel1 | panel2 | mainwindow | panel3 | panel4
 | Activity | 4 | 807 | 786 | no |
 | Clock | 4 | 25 | 25 | yes |
 
-Same layout: the same columns, panels and order. Heights drawn differently: Preview: C++ 320 px, Rust 703 px; Library: C++ 896 px, Rust 855 px; Inspector: C++ 920 px, Rust 887 px; Activity: C++ 807 px, Rust 786 px.
+Same layout: the same columns, panels and order. Heights drawn differently: Preview: C++ 320 px, Rust 703 px; Library: C++ 896 px, Rust 876 px; Inspector: C++ 920 px, Rust 887 px; Activity: C++ 807 px, Rust 786 px.
 
 The four-column layout applied in Settings: the stored layout rows are identical.
 
