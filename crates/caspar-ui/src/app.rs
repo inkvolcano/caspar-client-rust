@@ -5,6 +5,7 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use crate::color::ToColor32;
+use caspar_common::mnemonic;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
@@ -1578,6 +1579,7 @@ impl CasparApp {
     /// the focused field, the shortcut map, the window's filter, the widget.
     /// Keys a shortcut took are removed, so no widget sees them as well.
     fn handle_keys(&mut self, ctx: &egui::Context) {
+        let shortcut_only = self.menu_keys.take_shortcut_only();
         // What the rundowns' selection reads as Qt's selection model reads
         // `keyboardModifiers()`, for every key and click of this frame.
         let held = ctx.input(|i| caspar_rundown::Held {
@@ -1726,6 +1728,22 @@ impl CasparApp {
                 effects.extend(out);
             }
         }
+        // A press a shortcut took never reaches the focused view in Qt (the
+        // shortcut map eats it in ShortcutOverride), so neither may the text
+        // egui sends right after that key for the same press: a list would
+        // otherwise also type ahead on a plain-letter hotkey. Paired by
+        // order, not by character (keyboard layouts, Shift).
+        mark_taken_text(&events, &mut taken);
+        // A key the lit menu bar let go of is the window shortcuts' only.
+        for (key, modifiers) in shortcut_only {
+            if let Some(i) = events.iter().enumerate().position(|(i, e)| {
+                !taken[i]
+                    && matches!(e, egui::Event::Key { key: k, modifiers: m, pressed: true, .. }
+                        if *k == key && *m == modifiers)
+            }) {
+                taken[i] = true;
+            }
+        }
         // An Esc a shortcut took (the ambiguous Esc with the panic clear on,
         // the panic's own press) leaves the focus where it was in Qt. egui
         // dropped it on Esc before these keys were read, so it is given back;
@@ -1854,36 +1872,84 @@ impl CasparApp {
         entries: &[Entry],
         fired: &mut Vec<Command>,
     ) {
+        // The actions' texts and responses, for letters typed into the open
+        // menu: a label is a QAction text, so an `&` in it (an undo step
+        // named "Drag & Drop" makes "Undo Drag & Drop") is a mnemonic.
+        let mut letters: Vec<(String, egui::Response, Command)> = Vec::new();
         for entry in entries {
             match entry {
                 Entry::Separator => {
                     chrome.separator(ui);
                 }
                 Entry::Submenu { label, entries } => {
-                    let button =
-                        ui.menu_button(*label, |ui| self.menu_entries(ui, chrome, entries, fired));
+                    let button = ui.menu_button(*label, |ui| {
+                        crate::a11y::name_menu(ui, label);
+                        self.menu_entries(ui, chrome, entries, fired)
+                    });
+                    crate::a11y::menu_role(
+                        ui.ctx(),
+                        button.response.id,
+                        egui::accesskit::Role::MenuItem,
+                        None,
+                    );
                     self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::OpenRecent => {
                     let button = ui.menu_button("Open Recent Rundown", |ui| {
+                        crate::a11y::name_menu(ui, "Open Recent Rundown");
                         // `openRecentMenuHovered`: the list is read from the
                         // database again each time the submenu shows.
                         if !self.recent_menu_open {
                             self.refresh_recent();
                         }
                         self.recent_menu_seen = true;
-                        for (i, path) in self.files.recent().iter().enumerate() {
-                            if ui.button(path).clicked() {
+                        // The paths are QAction texts: an `&` in a path is a
+                        // mnemonic (drawn underlined, its letter triggers the
+                        // entry), as in the C++ menu (caspar_common::mnemonic).
+                        let recent = self.files.recent();
+                        let mut responses = Vec::with_capacity(recent.len() + 1);
+                        for (i, path) in recent.iter().enumerate() {
+                            let text = mnemonic::text(
+                                ui,
+                                path,
+                                egui::TextStyle::Button,
+                                mnemonic::Place::Menu,
+                            );
+                            let r = ui.button(text);
+                            if r.clicked() {
                                 fired.push(Command::OpenRecent(i));
                             }
+                            responses.push(r);
                         }
-                        if !self.files.recent().is_empty() {
+                        if !recent.is_empty() {
                             chrome.separator(ui);
-                            if ui.button("Clear Menu").clicked() {
+                            let r = ui.button("Clear Menu");
+                            if r.clicked() {
                                 fired.push(Command::ClearOpenRecent);
                             }
+                            responses.push(r);
+                        }
+                        let mut texts: Vec<&str> = recent.iter().map(String::as_str).collect();
+                        if !texts.is_empty() {
+                            texts.push("Clear Menu");
+                        }
+                        let entries: Vec<(&str, &egui::Response)> =
+                            texts.iter().copied().zip(responses.iter()).collect();
+                        if let Some(i) = mnemonic::menu_letters(ui, &entries) {
+                            fired.push(if i < recent.len() {
+                                Command::OpenRecent(i)
+                            } else {
+                                Command::ClearOpenRecent
+                            });
+                            ui.close();
                         }
                     });
+                    crate::a11y::menu_role(
+                        ui.ctx(),
+                        button.response.id,
+                        egui::accesskit::Role::MenuItem,
+                        None,
+                    );
                     self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::Action {
@@ -1922,17 +1988,44 @@ impl CasparApp {
                     };
                     // The text sits in `QMenu::item`'s 20 px left padding; a
                     // checkable entry's indicator is drawn there.
-                    let mut button = egui::Button::new(label);
-                    if let Some(keys) = hotkey {
-                        button = button.shortcut_text(keys);
-                    } else if let Some(text) = shortcut {
-                        button = button.shortcut_text(menu_shortcut_text(ui, text));
+                    // A QAction's accessible name is its text without the
+                    // mnemonic's `&`.
+                    let name = mnemonic::strip(&label);
+                    let text =
+                        mnemonic::text(ui, &label, egui::TextStyle::Button, mnemonic::Place::Menu);
+                    let mut button = egui::Button::new(text);
+                    let keys = hotkey.or_else(|| shortcut.map(|text| menu_shortcut_text(ui, text)));
+                    if let Some(keys) = &keys {
+                        button = button.shortcut_text(keys.clone());
                     }
                     let enabled = self.menu_enabled.get(command).copied().unwrap_or(*enabled);
                     let mut response = ui.add_enabled(enabled, button);
+                    // A QAction's accessible name is its text; the shortcut
+                    // is its key binding, which a screen reader reads apart
+                    // (egui puts both in the name: "New Rundown Ctrl+N").
+                    ui.ctx().accesskit_node_builder(response.id, |node| {
+                        node.set_label(name);
+                        match keys {
+                            Some(keys) => node.set_keyboard_shortcut(keys),
+                            None => node.clear_keyboard_shortcut(),
+                        }
+                    });
                     if *checkable {
                         let checked = self.shell.is_checked(*command);
                         chrome.paint_indicator(ui, response.rect, checked, enabled);
+                        crate::a11y::menu_role(
+                            ui.ctx(),
+                            response.id,
+                            egui::accesskit::Role::MenuItemCheckBox,
+                            Some(checked),
+                        );
+                    } else {
+                        crate::a11y::menu_role(
+                            ui.ctx(),
+                            response.id,
+                            egui::accesskit::Role::MenuItem,
+                            None,
+                        );
                     }
                     if let Some(tip) = tooltip {
                         response = response.on_hover_text(*tip).on_disabled_hover_text(*tip);
@@ -1940,8 +2033,17 @@ impl CasparApp {
                     if response.clicked() {
                         fired.push(*command);
                     }
+                    if enabled {
+                        letters.push((label, response, *command));
+                    }
                 }
             }
+        }
+        let typed: Vec<(&str, &egui::Response)> =
+            letters.iter().map(|(t, r, _)| (t.as_str(), r)).collect();
+        if let Some(i) = mnemonic::menu_letters(ui, &typed) {
+            fired.push(letters[i].2);
+            ui.close();
         }
     }
 
@@ -2103,11 +2205,20 @@ impl CasparApp {
         let mut lit = None;
         let mut titles = Vec::with_capacity(menus.len());
         self.menu_keys.before_bar(ui.ctx());
+        // Windows underlines menu mnemonics while the bar has the keyboard.
+        mnemonic::set_menu_bar_keys(ui.ctx(), self.menu_keys.active());
         let keyboard = self.menu_keys.highlighted();
         egui::MenuBar::new()
             .config(config)
             .style(move |style: &mut egui::Style| bar_style.apply_bar(style))
             .ui(ui, |ui| {
+                // egui gives the bar the role of a menu; Qt's is a menu bar.
+                crate::a11y::menu_role(
+                    ui.ctx(),
+                    ui.unique_id(),
+                    egui::accesskit::Role::MenuBar,
+                    None,
+                );
                 for (index, menu) in menus.iter().enumerate() {
                     let highlighted = self.lit_title == Some(index) || keyboard == Some(index);
                     let (now, _, id) = chrome.title(ui, menu.title, highlighted, |ui| {
@@ -2620,6 +2731,9 @@ impl eframe::App for CasparApp {
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         crate::frame_stats::watchdog_begin_pass();
+        // Esc ends a drag with any modifiers held, as Qt's, before anything
+        // else reads the key (egui ends one on a bare Esc only).
+        caspar_common::drag_look::cancel_on_escape(ctx);
         crate::geometry_dump::enable_if_asked(ctx);
         self.screen.apply(ctx);
         crate::frame_stats::section("screen");
@@ -2642,6 +2756,7 @@ impl eframe::App for CasparApp {
         self.waker.frame_began();
         self.frame_stats.begin();
         let ctx = ui.ctx().clone();
+        caspar_common::drag_look::cancel_on_escape(&ctx);
         #[cfg(feature = "webview")]
         self.hosted.media.attach_template_view(frame);
         self.os_drags.attach(frame, &ctx);
@@ -2715,7 +2830,11 @@ impl CasparApp {
         if cfg!(target_os = "macos") {
             return;
         }
-        let blocked = !raw_input.focused || self.modal_open(ctx);
+        // Find and Replace and the other modeless dialogs are windows of
+        // their own in Qt: the main window's bar never sees their Alt.
+        let blocked = !raw_input.focused
+            || self.modal_open(ctx)
+            || caspar_common::dialog::modeless_active(ctx);
         self.menu_keys.raw_input(ctx, raw_input, blocked);
     }
 
@@ -2798,6 +2917,28 @@ impl CasparApp {
         }
         self.clipboard_bridge(&ctx);
         self.key_order.apply(&ctx);
+        // Alt+letter mnemonics (buttons, rundown tabs) take their keys
+        // before the window's own shortcuts see them, as Qt's shortcut map
+        // does; Windows draws their underlines once Alt was pressed.
+        mnemonic::set_always_underline(&ctx, crate::theme::high_contrast::keyboard_cues());
+        if ctx.input(|i| {
+            i.events.iter().any(
+                |e| matches!(e, egui::Event::Key { pressed: true, modifiers, .. } if modifiers.alt),
+            )
+        }) {
+            // A playout hotkey (or its Alt preview twin) on a mnemonic's key
+            // takes its turn in the same ambiguity cycle.
+            mnemonic::set_window_actions(&ctx, self.keyboard.alt_letters());
+        }
+        // A dialog with the keyboard (or an open menu) puts the main
+        // window's mnemonics (the rundown tabs) out of context, even when it
+        // has none of its own (Settings capturing a hotkey).
+        let main_keys = !self.modal_open(&ctx)
+            && !caspar_common::dialog::modeless_active(&ctx)
+            && !egui::Popup::is_any_open(&ctx)
+            && !self.menu_keys.active();
+        mnemonic::set_main_window_keys(&ctx, main_keys);
+        mnemonic::begin_pass(&ctx);
         self.handle_keys(&ctx);
         self.panel_keys(&ctx);
         self.startup_timers(&ctx);
@@ -3073,6 +3214,11 @@ impl CasparApp {
         caspar_common::accessible::name_from_neighbours(&ctx);
         // The dock splitters are read out by the panels either side.
         crate::a11y::name_splitters(&ctx);
+        // A screen reader names the window by its title, as Qt's
+        // QAccessibleWidget for a top-level window does (item 357).
+        if let Some(title) = &self.window_title {
+            crate::a11y::name_window(&ctx, title);
+        }
         // Item 283: after a dialog or a menu the main window's focus widget
         // has the keys again, as in Qt.
         let dialog = self.dialog_covers(&ctx);
@@ -4491,5 +4637,24 @@ mod rundown_menu_open_recent_tests {
         win.idle(2);
         assert!(!win.app.files.dialog_open(), "no save prompt");
         assert_eq!(win.app.hosted.rundown_vm_mut().tab_ids().len(), tabs_before);
+    }
+}
+
+/// Marks the `Event::Text` that egui sends after a taken key press (same
+/// press, same frame) as taken too. Any other key event in between ends the
+/// pairing.
+fn mark_taken_text(events: &[egui::Event], taken: &mut [bool]) {
+    let mut pending = false;
+    for (index, event) in events.iter().enumerate() {
+        if let egui::Event::Key { pressed, .. } = event {
+            if *pressed {
+                pending = taken[index];
+            }
+        } else {
+            if pending && matches!(event, egui::Event::Text(_)) {
+                taken[index] = true;
+            }
+            pending = false;
+        }
     }
 }

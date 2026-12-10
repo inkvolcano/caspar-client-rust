@@ -65,6 +65,12 @@ impl Fixture {
             servers: Vec::new(),
             lines: Vec::new(),
         };
+        // The sweep over the three themes (Settings > Appearance > Theme),
+        // set before the fixture's own config lines as the C++ side does,
+        // so a fixture's `config | Theme` wins on both sides.
+        if let Ok(theme) = std::env::var("VISUAL_THEME") {
+            fixture.config.set("Theme".to_string(), theme);
+        }
         for line in &lines {
             let f = &line.fields;
             match line.verb.as_str() {
@@ -85,10 +91,6 @@ impl Fixture {
                 }),
                 _ => {}
             }
-        }
-        // The sweep over the three themes (Settings > Appearance > Theme).
-        if let Ok(theme) = std::env::var("VISUAL_THEME") {
-            fixture.config.set("Theme".to_string(), theme);
         }
         // The device manager lists servers by name (`ORDER BY d.Name`).
         fixture.servers.sort_by(|a, b| a.name.cmp(&b.name));
@@ -178,9 +180,14 @@ impl Visual {
                         .log
                         .playout_action(&time, &f[0], &f[1], &f[2], int(3), int(4))
                 }
-                (_, "duration") => hosted
-                    .duration
-                    .duration_changed(DurationChangedEvent { duration: int(0) }, events_at),
+                // DurationWidget counts on the monotonic clock
+                // (QElapsedTimer), as the panel reads it in the window.
+                (_, "duration") => {
+                    let started = hosted.mono.now_ms() - SETTLE_MS;
+                    hosted
+                        .duration
+                        .duration_changed(DurationChangedEvent { duration: int(0) }, started)
+                }
                 (_, "fps") => osc.set_frames_per_second(num(0)),
                 (_, "inout") => osc.set_in_out_time(num(0), num(1)),
                 // Still arriving: OSC time goes stale 500 ms after the last.

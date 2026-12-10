@@ -87,12 +87,12 @@ tempfile = { workspace = true }
 # tests/settings_misc.rs checks Generate makes a v4 UUID.
 uuid = { workspace = true }
 # tests/template_push_settings.rs reuses caspar-updater's mock GitHub.
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
-serde_json = "1"
-sha1 = "0.10"
-hex = "0.4"
-base64 = "0.22"
+futures-util = { workspace = true }
+reqwest = { workspace = true, features = ["stream"] }
+serde_json = { workspace = true }
+sha1 = { workspace = true }
+hex = { workspace = true }
+base64 = { workspace = true }
 read-fonts = "0.46"
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "net", "io-util", "macros"] }
 # tests/panel_panic_during_autoplay.rs

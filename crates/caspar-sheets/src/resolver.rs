@@ -1052,3 +1052,256 @@ impl SheetDataResolver {
             .await;
     }
 }
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 365).
+    use super::*;
+
+    #[test]
+    fn the_clock_and_the_day_a_copy_is_kept() {
+        let system = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64;
+        assert!((now_ms() - system).abs() < 5_000);
+        assert_eq!(ROW_CACHE_KEEP_MS, 86_400_000);
+    }
+
+    #[test]
+    fn keys_windows_and_settings() {
+        assert_eq!(warm_key("abc", "Rows"), "abc|Rows");
+
+        // A minute's window: a stamp exactly a minute old still counts.
+        let mut stamps = vec![1_000, 40_000, 61_000, 100_000];
+        prune_window(&mut stamps, 101_000);
+        assert_eq!(stamps, [61_000, 100_000]);
+        let mut stamps = vec![41_000, 100_000];
+        prune_window(&mut stamps, 101_000);
+        assert_eq!(stamps, [41_000, 100_000]);
+
+        let settings = crate::MemorySettings::new();
+        assert_eq!(quota_limit(&settings), 60);
+        assert_eq!(warm_stale_seconds(&settings), 30);
+        settings.set("SheetsQuotaPerMinute", "0");
+        settings.set("SheetsWarmStaleSeconds", "0");
+        assert_eq!(quota_limit(&settings), 60);
+        assert_eq!(warm_stale_seconds(&settings), 30);
+        settings.set("SheetsQuotaPerMinute", "1");
+        settings.set("SheetsWarmStaleSeconds", "7");
+        assert_eq!(quota_limit(&settings), 1);
+        assert_eq!(warm_stale_seconds(&settings), 7);
+
+        assert_eq!(warm_spacing_ms(&settings), 1500);
+        settings.set("SheetsWarmSpacingMs", "0");
+        assert_eq!(warm_spacing_ms(&settings), 1500);
+        settings.set("SheetsWarmSpacingMs", "-5");
+        assert_eq!(warm_spacing_ms(&settings), 1500);
+        settings.set("SheetsWarmSpacingMs", "250");
+        assert_eq!(warm_spacing_ms(&settings), 250);
+        settings.set("SheetsWarmStaleSeconds", "-5");
+        assert_eq!(warm_stale_seconds(&settings), 30);
+
+        assert_eq!(
+            cache_service_url(&settings),
+            "http://localhost:3000/local_server.php"
+        );
+        settings.set("SheetsHostCache", "true");
+        assert_eq!(cache_service_url(&settings), "http://localhost:3000/cache");
+        settings.set("SheetsHostCachePort", "0");
+        assert_eq!(cache_service_url(&settings), "http://localhost:3000/cache");
+        settings.set("SheetsHostCachePort", "-1");
+        assert_eq!(cache_service_url(&settings), "http://localhost:3000/cache");
+        settings.set("SheetsHostCachePort", "8123");
+        assert_eq!(cache_service_url(&settings), "http://localhost:8123/cache");
+        settings.set("SheetsCacheUrl", " http://cache.example/sheets ");
+        assert_eq!(cache_service_url(&settings), "http://cache.example/sheets");
+    }
+
+    #[test]
+    fn when_the_cache_says_it_wrote_a_copy() {
+        use reqwest::header::{HeaderMap, HeaderValue, LAST_MODIFIED};
+        let mut headers = HeaderMap::new();
+        assert_eq!(cached_at_of(&headers), None);
+        headers.insert(
+            LAST_MODIFIED,
+            HeaderValue::from_static("Tue, 01 Sep 2026 10:00:00 GMT"),
+        );
+        assert_eq!(cached_at_of(&headers), Some(1_788_256_800_000));
+        headers.insert(
+            "X-Sheet-Cached-At",
+            HeaderValue::from_static("2026-09-01T10:00:01.500Z"),
+        );
+        assert_eq!(cached_at_of(&headers), Some(1_788_256_801_500));
+        headers.insert("X-Sheet-Cached-At", HeaderValue::from_static("garbage"));
+        assert_eq!(cached_at_of(&headers), Some(1_788_256_800_000));
+    }
+
+    fn project(id: &str) -> SheetsProject {
+        SheetsProject {
+            name: "SEVILLE".into(),
+            spreadsheet_id: id.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn demand_queues_a_tab_once_and_not_while_fresh() {
+        let mut state = ResolverState::new();
+        assert!(!state.note_demand(&project(""), "Rows", 30, 0), "no sheet");
+        assert!(!state.note_demand(&project("s1"), "", 30, 0), "no tab");
+        assert!(state.note_demand(&project("s1"), "Rows", 30, 100_000));
+        assert!(
+            !state.note_demand(&project("s1"), "Rows", 30, 100_000),
+            "already waiting"
+        );
+        assert!(state.note_demand(&project("s1"), "Other", 30, 100_000));
+        assert!(state.note_demand(&project("s2"), "Rows", 30, 100_000));
+        assert_eq!(state.warm_queue_length(), 3);
+
+        // Warmed at 100 s: fresh for 30 s, stale from then on.
+        let mut state = ResolverState::new();
+        state.warmed_at.insert(warm_key("s1", "Rows"), 100_000);
+        assert!(!state.note_demand(&project("s1"), "Rows", 30, 129_999));
+        assert!(state.note_demand(&project("s1"), "Rows", 30, 130_000));
+    }
+
+    #[test]
+    fn calls_are_counted_per_spreadsheet_in_the_last_minute() {
+        let registry = SheetsProjectRegistry::default();
+        let mut state = ResolverState::new();
+        state.note_client_read("s1", 1_000);
+        state.record_api_call("s1", 50_000);
+        state.note_client_read("s1", 60_000);
+        state.note_client_read("", 60_000);
+        // Asked at 70 s, before anything else is recorded (which would prune).
+        let usage = state.quota_usage_by_key(&registry, 70_000);
+        assert_eq!(usage.len(), 1);
+        assert_eq!(usage[0].key_id, "sheet:s1");
+        assert_eq!(
+            usage[0].client_reads, 2,
+            "the one at 1 s is past the minute"
+        );
+        assert_eq!(state.quota_usage(&registry, 70_000).client_calls, 2);
+        let strain = state.strain_report(&registry, 60, "me", "now", 70_000);
+        let strain = qt_json::to_compact(&strain);
+        assert!(strain.contains(r#""clientReads":2"#), "{strain}");
+    }
+
+    fn report(source: &str, sheets: &str) -> JsonObject {
+        qt_json::parse_object(
+            format!(r#"{{"source":"{source}","host":"h","sheets":{sheets}}}"#).as_bytes(),
+        )
+    }
+
+    #[test]
+    fn external_reports_count_for_ninety_seconds_and_are_bounded() {
+        let mut state = ResolverState::new();
+        assert!(state
+            .accept_external_report(&report("a", r#"[]"#), 0)
+            .is_err());
+        assert_eq!(
+            state.accept_external_report(
+                &report("a", r#"[{"spreadsheetId": "s1", "reads": 0}]"#),
+                0
+            ),
+            Err("No sheet entry carried a spreadsheetId and a read count".into())
+        );
+        state
+            .accept_external_report(
+                &report(
+                    "a",
+                    r#"[{"spreadsheetId": "s1", "clientReads": 2, "templateReads": 3},
+                           {"spreadsheetId": "s2", "reads": 1}]"#,
+                ),
+                10_000,
+            )
+            .unwrap();
+        assert_eq!(state.external_reports["a|h"].window_seconds, 60);
+        for (given, kept) in [(0, 60), (-3, 60), (30, 30)] {
+            let mut with_window = report("w", r#"[{"spreadsheetId": "s1", "reads": 1}]"#);
+            with_window.insert("windowSeconds", Json::Integer(given));
+            let mut other = ResolverState::new();
+            other.accept_external_report(&with_window, 0).unwrap();
+            assert_eq!(other.external_reports["w|h"].window_seconds, kept);
+        }
+        assert_eq!(state.external_reads_for("s1", 10_000), 5);
+        assert_eq!(state.external_reads_for("s2", 10_000), 1);
+        assert_eq!(
+            state.external_reads_for("s1", 100_000),
+            5,
+            "90 s old still counts"
+        );
+        assert_eq!(state.external_reads_for("s1", 100_001), 0);
+        assert!(ResolverState::is_report_fresh(
+            &state.external_reports["a|h"],
+            100_000
+        ));
+        assert!(!ResolverState::is_report_fresh(
+            &state.external_reports["a|h"],
+            100_001
+        ));
+
+        // At most 64 reporters: a new one pushes out the oldest.
+        let mut state = ResolverState::new();
+        for i in 0..MAXIMUM_EXTERNAL_SOURCES {
+            state
+                .accept_external_report(
+                    &report(&format!("r{i}"), r#"[{"spreadsheetId": "s", "reads": 1}]"#),
+                    // r0 and r1 are equally old: the first found goes.
+                    1_000 + (i as i64 - 1).max(0),
+                )
+                .unwrap();
+        }
+        // An old reporter reporting again replaces itself, pushing out nobody.
+        state
+            .accept_external_report(
+                &report("r5", r#"[{"spreadsheetId": "s", "reads": 1}]"#),
+                5_000,
+            )
+            .unwrap();
+        assert_eq!(state.external_reports.len(), MAXIMUM_EXTERNAL_SOURCES);
+        assert!(state.external_reports.contains_key("r0|h"));
+        state
+            .accept_external_report(
+                &report("new", r#"[{"spreadsheetId": "s", "reads": 1}]"#),
+                6_000,
+            )
+            .unwrap();
+        assert_eq!(state.external_reports.len(), MAXIMUM_EXTERNAL_SOURCES);
+        assert!(
+            !state.external_reports.contains_key("r0|h"),
+            "the oldest went"
+        );
+        assert!(state.external_reports.contains_key("r1|h"));
+        assert!(state.external_reports.contains_key("new|h"));
+    }
+
+    #[test]
+    fn held_rows_answer_for_ten_seconds_and_cover_an_outage_for_a_day() {
+        let mut state = ResolverState::new();
+        let rows = vec![SheetRow::from([("A".to_string(), "1".to_string())])];
+        state.hold("k".into(), rows.clone(), SheetRowsOrigin::default(), 1_000);
+        state.hold(
+            "empty".into(),
+            Vec::new(),
+            SheetRowsOrigin::default(),
+            1_000,
+        );
+        assert_eq!(state.fresh_rows("k", 10_999).unwrap().rows, rows);
+        assert!(state.fresh_rows("k", 11_000).is_none());
+        assert!(state.fresh_rows("other", 1_000).is_none());
+
+        let (held, origin) = state.outage_rows("k", 1_000 + ROW_CACHE_KEEP_MS).unwrap();
+        assert_eq!(held, rows);
+        assert_eq!(origin.source, Source::Memory);
+        assert_eq!(origin.cached_at_ms, Some(1_000));
+        assert!(state.outage_rows("k", 1_001 + ROW_CACHE_KEEP_MS).is_none());
+        assert!(state.outage_rows("empty", 1_000).is_none());
+
+        state.trim_row_cache(1_000 + ROW_CACHE_KEEP_MS);
+        assert!(state.row_cache.contains_key("k"));
+        state.trim_row_cache(1_001 + ROW_CACHE_KEEP_MS);
+        assert!(state.row_cache.is_empty());
+    }
+}

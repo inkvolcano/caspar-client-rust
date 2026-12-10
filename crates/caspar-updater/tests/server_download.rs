@@ -525,6 +525,423 @@ fn sizes_read_as_the_original_writes_them() {
     );
 }
 
+/// Added by mutation testing (item 364): a server that takes one poll to
+/// stop is waited for, and the new one started.
+#[tokio::test]
+async fn a_server_that_stops_after_a_poll_is_replaced() {
+    struct Slow {
+        polls: Mutex<u32>,
+        started: Mutex<Vec<String>>,
+    }
+    impl Processes for Slow {
+        fn running_from(&self, executable: &str) -> Vec<u32> {
+            if executable.contains("/old/") {
+                vec![7]
+            } else {
+                Vec::new()
+            }
+        }
+        fn is_running(&self, _: u32) -> bool {
+            let mut polls = self.polls.lock().unwrap();
+            *polls += 1;
+            *polls == 1
+        }
+        fn terminate(&self, _: u32) -> bool {
+            true
+        }
+        fn is_file(&self, _: &str) -> bool {
+            true
+        }
+        fn start_detached(&self, executable: &str) -> bool {
+            self.started.lock().unwrap().push(executable.to_string());
+            true
+        }
+        fn supported(&self) -> bool {
+            true
+        }
+    }
+    let processes = Slow {
+        polls: Mutex::new(0),
+        started: Mutex::new(Vec::new()),
+    };
+    let problem = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        caspar_updater::process_control::stop_then_start(
+            &processes,
+            &["/srv/old/casparcg.exe".into()],
+            &["/srv/new/casparcg.exe".into()],
+        ),
+    )
+    .await
+    .expect("started as soon as the old one stopped");
+    assert_eq!(problem, "");
+    assert_eq!(*processes.polls.lock().unwrap(), 2);
+    assert_eq!(
+        *processes.started.lock().unwrap(),
+        ["/srv/new/casparcg.exe"]
+    );
+}
+
+#[test]
+fn blank_paths_are_never_the_same_file() {
+    use caspar_updater::process_control::same_path;
+    assert!(!same_path("", ""));
+    assert!(!same_path("  ", "  "));
+    assert!(!same_path("", "C:/x.exe"));
+    // "." loses its trailing dot and is blank too, but only after the check.
+    assert!(!same_path("", "."));
+    assert!(!same_path(".", ""));
+    assert!(same_path("C:/X.EXE.", "c:/x.exe"));
+}
+
+/// The zip URL answered by hand, everything else by the scripted sites:
+/// a size announced other than what arrives, or none at all.
+struct OddZip {
+    sites: ScriptedHttp,
+    body: Vec<u8>,
+    announced: Option<u64>,
+    status: u16,
+}
+impl caspar_updater::http::Http for OddZip {
+    fn send(
+        &self,
+        request: caspar_updater::http::Request,
+    ) -> futures_util::future::BoxFuture<'static, Result<caspar_updater::http::Response, String>>
+    {
+        use futures_util::{FutureExt, StreamExt};
+        if !request.url.ends_with("2.5.1.zip") {
+            return self.sites.send(request);
+        }
+        let body = self.body.clone();
+        let announced = self.announced;
+        let status = self.status;
+        async move {
+            Ok(caspar_updater::http::Response {
+                status,
+                reason: if status == 404 { "Not Found" } else { "OK" }.into(),
+                content_length: announced,
+                body: futures_util::stream::iter(vec![Ok(body)]).boxed(),
+            })
+        }
+        .boxed()
+    }
+}
+
+async fn install_with(s: &Setup, zip: OddZip) -> (InstallOutcome, Vec<u8>) {
+    let mut d = ServerDownload::new(
+        "Studio",
+        Arc::new(MapSettings::default()),
+        s.devices.clone(),
+        Arc::new(zip),
+    );
+    d.install_supported = true;
+    d.refresh().await;
+    d.choose(Some(stable(&d)));
+    d.prepare_install().unwrap();
+    let percents = Mutex::new(Vec::new());
+    let outcome = d
+        .begin_install()
+        .unwrap()
+        .run(|e| {
+            if let caspar_updater::server_download::JobEvent::Percent(p) = e {
+                percents.lock().unwrap().push(p);
+            }
+        })
+        .await;
+    (outcome, percents.into_inner().unwrap())
+}
+
+/// Added by mutation testing (item 364): progress is counted against the
+/// announced size, else GitHub's; a short download, a refused one and a
+/// stopped one each say so.
+#[tokio::test]
+async fn progress_short_refused_and_stopped_downloads() {
+    let zip = zip_of(&[("casparcg.exe", b"new")]);
+    // GitHub lists it four times bigger than it is.
+    let s = setup(&vec![0u8; zip.len() * 4], "");
+    let (outcome, percents) = install_with(
+        &s,
+        OddZip {
+            sites: s.http.clone(),
+            body: zip.clone(),
+            announced: Some(zip.len() as u64),
+            status: 200,
+        },
+    )
+    .await;
+    assert!(
+        matches!(outcome, InstallOutcome::Installed(_)),
+        "{outcome:?}"
+    );
+    assert_eq!(percents, [100], "against the announced size");
+
+    let s = setup(&vec![0u8; zip.len() * 4], "");
+    let (outcome, percents) = install_with(
+        &s,
+        OddZip {
+            sites: s.http.clone(),
+            body: zip.clone(),
+            announced: None,
+            status: 200,
+        },
+    )
+    .await;
+    assert!(
+        matches!(outcome, InstallOutcome::Installed(_)),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        percents,
+        [25],
+        "against GitHub's size when none is announced"
+    );
+
+    // No size anywhere: no progress to show.
+    let s = setup(b"", "");
+    let (outcome, percents) = install_with(
+        &s,
+        OddZip {
+            sites: s.http.clone(),
+            body: zip.clone(),
+            announced: None,
+            status: 200,
+        },
+    )
+    .await;
+    assert!(
+        matches!(outcome, InstallOutcome::Installed(_)),
+        "{outcome:?}"
+    );
+    assert!(percents.is_empty(), "{percents:?}");
+
+    let s = setup(&zip, "");
+    let (outcome, _) = install_with(
+        &s,
+        OddZip {
+            sites: s.http.clone(),
+            body: zip.clone(),
+            announced: Some(zip.len() as u64 + 10),
+            status: 200,
+        },
+    )
+    .await;
+    assert_eq!(
+        outcome,
+        InstallOutcome::Failed {
+            text: format!(
+                "The download stopped short: {} of {} bytes arrived. It has been thrown away; nothing was installed.",
+                zip.len(),
+                zip.len() + 10
+            ),
+            problem: true
+        }
+    );
+
+    let s = setup(&zip, "");
+    let (outcome, _) = install_with(
+        &s,
+        OddZip {
+            sites: s.http.clone(),
+            body: b"gone".to_vec(),
+            announced: Some(4),
+            status: 404,
+        },
+    )
+    .await;
+    assert!(
+        matches!(&outcome, InstallOutcome::Failed { text, problem: true } if text.starts_with("The download failed: ") && text.contains("Not Found")),
+        "{outcome:?}"
+    );
+
+    let s = setup(&zip, "");
+    let mut d = dialog(&s);
+    d.refresh().await;
+    d.choose(Some(stable(&d)));
+    d.prepare_install().unwrap();
+    assert_eq!(d.close_question(), None, "nothing to stop yet");
+    let job = d.begin_install().unwrap();
+    assert_eq!(
+        d.close_question(),
+        Some("Stop the download? What has arrived so far is thrown away.")
+    );
+    job.canceller()
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let outcome = job.run(|_| {}).await;
+    assert_eq!(
+        outcome,
+        InstallOutcome::Failed {
+            text: "The download was stopped. Nothing was kept.".into(),
+            problem: false
+        }
+    );
+    assert!(!std::path::Path::new(&format!("{}/CasparCG Server 2.5.1", s.root)).exists());
+}
+
+/// Added by mutation testing (item 364): GitHub's hourly limit is named,
+/// the chosen build survives a refresh, and a choice past the end is none.
+#[tokio::test]
+async fn listing_limits_choice_and_running_marker() {
+    let s = setup(&zip_of(&[("casparcg.exe", b"x")]), "");
+    let mut d = dialog(&s);
+    assert_eq!(d.title(), "Download CasparCG Server - Studio");
+    d.refresh().await;
+    let nightly = d.builds.iter().position(|b| b.branch == "master").unwrap();
+    d.choose(Some(nightly));
+    // A listing that arrives while a build is chosen keeps it chosen.
+    let listing = caspar_updater::server_download::list_builds(&s.http, RELEASES, NIGHTLIES).await;
+    d.finish_listing(listing);
+    assert_eq!(d.chosen, Some(nightly), "kept where it still is");
+    assert_eq!(d.choose(Some(d.builds.len())), "");
+    assert_eq!(d.chosen, None);
+
+    // The running server's build is marked, a nightly never is.
+    for running in ["2.5.1", "2.5.1 abc Stable"] {
+        d.running_version = running.into();
+        let titles: Vec<String> = d
+            .rows()
+            .into_iter()
+            .filter_map(|r| match r {
+                Row::Build { title, .. } => Some(title),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            titles[0], "CasparCG Server 2.5.1  (Stable)  - running now",
+            "{running}"
+        );
+        assert!(!titles[1].contains("running now"), "{titles:?}");
+    }
+    d.running_version = "2.5.10".into();
+    assert!(matches!(&d.rows()[1], Row::Build { title, .. } if !title.contains("running")));
+
+    d.apply(caspar_updater::server_download::JobEvent::Say(
+        "Unpacking".into(),
+    ));
+    assert_eq!(d.said.text, "Unpacking");
+    d.connect_device();
+    assert_eq!(*s.devices.connected.lock().unwrap(), ["Studio"]);
+
+    let http = ScriptedHttp::new();
+    http.route("GET", RELEASES, 403, "rate limited");
+    http.route("GET", NIGHTLIES, 200, "");
+    let mut d = ServerDownload::new(
+        "Studio",
+        Arc::new(MapSettings::default()),
+        s.devices.clone(),
+        Arc::new(http),
+    );
+    d.refresh().await;
+    assert!(d.said.problem);
+    assert!(
+        d.said.text.starts_with(
+            "GitHub refused to list releases (its hourly limit for this address may be used up)."
+        ),
+        "{}",
+        d.said.text
+    );
+}
+
+/// Added by mutation testing (item 364): no config, or Keep config off,
+/// means nothing is carried; Point off means no switch is offered.
+#[tokio::test]
+async fn config_and_switch_only_as_ticked() {
+    let zip = zip_of(&[("casparcg.exe", b"new"), ("casparcg.config", b"<shipped/>")]);
+    let s = setup(&zip, "");
+    std::fs::remove_file(format!("{}/casparcg.config", s.old)).unwrap();
+    let d = dialog(&s);
+    assert!(!d.has_config());
+    assert_eq!(
+        d.keep_config_tooltip(),
+        "There is no casparcg.config in the current server folder to keep."
+    );
+
+    let s = setup(&zip, "");
+    let mut d = dialog(&s);
+    assert!(d.has_config());
+    assert_eq!(
+        d.keep_config_tooltip(),
+        "The new build's own config is kept beside it as casparcg.config.shipped, to look up new options."
+    );
+    d.refresh().await;
+    d.choose(Some(stable(&d)));
+    d.keep_config = false;
+    d.point_server = false;
+    let plan = d.prepare_install().unwrap();
+    assert!(
+        !plan.question.contains("casparcg.config"),
+        "{}",
+        plan.question
+    );
+    assert!(!plan.question.contains("Point"), "{}", plan.question);
+    let outcome = d.begin_install().unwrap().run(|_| {}).await;
+    let InstallOutcome::Installed(folder) = outcome.clone() else {
+        panic!("{outcome:?}")
+    };
+    let processes = Pretend::default();
+    processes
+        .running
+        .lock()
+        .unwrap()
+        .push((11, format!("{}/casparcg.exe", s.old)));
+    assert_eq!(d.finish_install(outcome, &processes), None, "not pointed");
+    assert_eq!(
+        d.said.text,
+        format!(
+            "Installed CasparCG Server 2.5.1 in {}.",
+            caspar_updater::platform::to_native_separators(&folder)
+        )
+    );
+    assert_eq!(
+        std::fs::read(format!("{folder}/casparcg.config")).unwrap(),
+        b"<shipped/>",
+        "the new build keeps its own"
+    );
+
+    // Pointed, but processes cannot be told here: no switch either.
+    struct Blind(Pretend);
+    impl Processes for Blind {
+        fn running_from(&self, e: &str) -> Vec<u32> {
+            self.0.running_from(e)
+        }
+        fn is_running(&self, pid: u32) -> bool {
+            self.0.is_running(pid)
+        }
+        fn terminate(&self, pid: u32) -> bool {
+            self.0.terminate(pid)
+        }
+        fn is_file(&self, path: &str) -> bool {
+            self.0.is_file(path)
+        }
+        fn start_detached(&self, e: &str) -> bool {
+            self.0.start_detached(e)
+        }
+        fn supported(&self) -> bool {
+            false
+        }
+    }
+    d.point_server = true;
+    d.choose(Some(stable(&d)));
+    d.prepare_install().unwrap();
+    let outcome = d.begin_install().unwrap().run(|_| {}).await;
+    assert_eq!(d.finish_install(outcome, &Blind(processes)), None);
+    assert!(!d.said.problem, "{}", d.said.text);
+}
+
+/// Added by mutation testing (item 364): the folder to install into must
+/// exist and be absolute.
+#[tokio::test]
+async fn the_install_folder_must_exist_and_be_absolute() {
+    let s = setup(&zip_of(&[("casparcg.exe", b"x")]), "");
+    let mut d = dialog(&s);
+    d.refresh().await;
+    for parent in [format!("{}/missing", s.root), ".".to_string()] {
+        d.choose(Some(stable(&d)));
+        d.parent_folder = parent.clone();
+        assert!(d.prepare_install().is_none(), "{parent}");
+        assert_eq!(d.said.text, "Choose an existing folder to install into.");
+    }
+}
+
 /// `QString::number(x, 'f', 1)` rounds an exact tie away from zero, as
 /// `qtcompat::fmt_f` does: 1.25 GB is "1.3 GB", 1.75 GB is "1.8 GB".
 #[test]

@@ -397,6 +397,20 @@ fn a_ctrl_drag_drops_linked_clones_and_skips_groups() {
     assert!(r.take_effects().contains(&Effect::ItemsChanged));
 }
 
+// dropMimeData's Ctrl branch walks `selectedItems()`: the clones go in in
+// the order the rows were picked, not the rundown's.
+#[test]
+fn a_ctrl_drag_places_the_clones_in_pick_order() {
+    let mut r = build("a b c");
+    pick_many(&mut r, &["b", "a"]);
+    let sources = r.clone_sources();
+    let labels: Vec<&str> = sources.iter().map(|s| s.label.as_str()).collect();
+    assert_eq!(labels, ["b", "a"]);
+    pick(&mut r, "c");
+    r.drop_linked_clones(&sources, Place::AfterCurrent);
+    assert_eq!(outline(&r), "a b c b a");
+}
+
 #[test]
 fn a_drop_that_moves_removes_the_dragged_rows_where_they_came_from() {
     let mut from = build("a G[b] c");
