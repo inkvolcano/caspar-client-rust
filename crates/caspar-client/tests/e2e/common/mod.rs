@@ -144,6 +144,10 @@ impl Operator {
             // The same shortcut texts (Ctrl, not ⌘) on every machine.
             .with_os(egui::os::OperatingSystem::Nix)
             .with_step_dt(0.02)
+            // kittest's own check that every widget is named fails on
+            // egui_dock's splitters, which are not ours to name; the
+            // window's audits are caspar-ui's a11y tests (docs/accessibility.md).
+            .with_accessibility_check(false)
             .renderer(renderer.clone())
             .build_eframe(move |cc| {
                 let mut app = CasparApp::new(
