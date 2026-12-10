@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-484 entries: 82 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
+484 entries: 88 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
 
 ## caspar-amcp
 
@@ -398,12 +398,12 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `repository/malformed-add-or-remove-skipped` [A malformed ADD or REMOVE is skipped.](../crates/caspar-repository/DIFFERENCES.md#L15) | **missing** |
-| `repository/message-cut-off-lost-connection-dropped` [A message cut off by a lost connection is dropped on reconnect.](../crates/caspar-repository/DIFFERENCES.md#L18) | **missing** |
-| `repository/each-connection-decoded-new-stream` [Each connection is decoded as a new stream.](../crates/caspar-repository/DIFFERENCES.md#L23) | **missing** |
-| `repository/subscribe-does-not-re-substitute-1` [`SUBSCRIBE` does not re-substitute `%1`/`%2` inside the rundown name.](../crates/caspar-repository/DIFFERENCES.md#L29) | **missing** |
-| `repository/disconnect-cancels-pending-retry` [Disconnect cancels a pending retry.](../crates/caspar-repository/DIFFERENCES.md#L34) | **missing** |
-| `repository/disconnectdevice-reports-connection-change-even-when` [`disconnectDevice()` reports a connection change even when it was not connected, as the original does.](../crates/caspar-repository/DIFFERENCES.md#L43) | **missing** |
+| `repository/malformed-add-or-remove-skipped` [A malformed ADD or REMOVE is skipped.](../crates/caspar-repository/DIFFERENCES.md#L15) | [`add_and_remove_become_changes`](../crates/caspar-repository/src/protocol.rs#L145)<br>[`malformed_add_is_dropped_and_the_stream_continues`](../crates/caspar-repository/tests/device.rs#L81) |
+| `repository/message-cut-off-lost-connection-dropped` [A message cut off by a lost connection is dropped on reconnect.](../crates/caspar-repository/DIFFERENCES.md#L18) | [`a_message_cut_off_by_a_lost_connection_is_dropped`](../crates/caspar-repository/tests/device.rs#L49) |
+| `repository/each-connection-decoded-new-stream` [Each connection is decoded as a new stream.](../crates/caspar-repository/DIFFERENCES.md#L23) | [`a_new_connection_drops_its_own_byte_order_mark`](../crates/caspar-repository/src/protocol.rs#L161) |
+| `repository/subscribe-does-not-re-substitute-1` [`SUBSCRIBE` does not re-substitute `%1`/`%2` inside the rundown name.](../crates/caspar-repository/DIFFERENCES.md#L29) | [`writes_trimmed_lines`](../crates/caspar-repository/src/protocol.rs#L177) |
+| `repository/disconnect-cancels-pending-retry` [Disconnect cancels a pending retry.](../crates/caspar-repository/DIFFERENCES.md#L34) | [`disconnect_cancels_a_pending_retry`](../crates/caspar-repository/tests/device.rs#L130) |
+| `repository/disconnectdevice-reports-connection-change-even-when` [`disconnectDevice()` reports a connection change even when it was not connected, as the original does.](../crates/caspar-repository/DIFFERENCES.md#L43) | [`writes_only_while_connected_and_disconnect_reports_itself`](../crates/caspar-repository/tests/device.rs#L103) |
 
 ## caspar-rundown
 
