@@ -30,6 +30,8 @@
 
 pub mod clipboard;
 pub mod codec;
+pub mod command_codec;
+mod file_tab;
 pub mod gateways;
 #[cfg(feature = "open-from-url")]
 pub mod open_from_url;
@@ -41,6 +43,7 @@ pub mod workspace;
 
 pub use clipboard::SystemClipboard;
 pub use codec::{Document, XmlCodec};
+pub use command_codec::CommandCodec;
 pub use presets::PresetStore;
 pub use search::SearchResult;
 pub use tab::{Tab, TabId};

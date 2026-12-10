@@ -46,6 +46,17 @@ impl<C: RundownCommand> Workspace<C> {
             .collect()
     }
 
+    /// Collects what every rundown did since the last call, without
+    /// following gateways into other tabs (those wait for
+    /// [`Workspace::pump`]): after rows were changed or executed directly
+    /// on a tab's rundown, this brings their effects out in
+    /// [`Workspace::take_out`].
+    pub fn collect_effects(&mut self) {
+        for tab in self.tab_order() {
+            self.drain_effects(tab);
+        }
+    }
+
     /// Collects what every rundown did since the last call and answers the
     /// gateways that lead to another tab. Call it after anything that may
     /// have executed a row: a key, a GPI pulse, an OSC control, a timer.

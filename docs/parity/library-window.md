@@ -6,7 +6,8 @@ main (`src/Widgets/Library/*`, `src/Core/LibraryManager.cpp`,
 `RundownTreeWidget::insertRundownItem`, `insertPresetItem`, `saveAsPreset`,
 `RundownTreeBaseWidget::dropMimeData`, `RundownTemplateWidget::dropEvent`,
 `MainWindow` File and Library menus), checked in the window
-(`caspar-ui`: `hosted.rs`, `app.rs`, `rundown_vm.rs`, `host/*`).
+(`caspar-ui`: `hosted.rs`, `app.rs`, `rundown_vm.rs`, `host/*`), after the
+rundown tabs joined the window (#148).
 
 Status: **same** = the window does what the C++ client does; **fixed here** =
 it did not, and this PR makes it; **handed on** = larger work listed at the end;
@@ -52,9 +53,9 @@ it did not, and this PR makes it; **handed on** = larger work listed at the end;
 
 | Gesture | C++ | Window before | Status |
 |---|---|---|---|
-| Double click on Tools, Audio, Images, Templates, Videos; context menu "Add item", "Add image" | `AddRudnownItemEvent(model)`; the active tab's `insertRundownItem`: new row below the current one (end without one), Library's CH/L, one "Add Item" undo step; a gateway type adds entrance and first exit | fired on the bus, nothing answered: **nothing happened** | **fixed here**: `CoreRundownVm::add_library_item` |
+| Double click on Tools, Audio, Images, Templates, Videos; context menu "Add item", "Add image" | `AddRudnownItemEvent(model)`; the active tab's `insertRundownItem`: new row below the current one (end without one), Library's CH/L, one "Add Item" undo step; a gateway type adds entrance and first exit | fired on the bus, nothing answered: **nothing happened** | **fixed here**: `CoreRundownVm::handle_event` answers it with `add_library_item` on each active tab (with a database through the window's bus subscription, without one from the mock Library) |
 | Images > "Add as image scroller" | the same with type `IMAGESCROLLER` | same gap | **fixed here** |
-| Double click / "Add item" on a preset | `AddPresetItemEvent(xml)`; `insertPresetItem`: pasted below the current row as one undo step (clone links cleared), then `selectItemBelow` | same gap | **fixed here**: `CoreRundownVm::add_preset` |
+| Double click / "Add item" on a preset | `AddPresetItemEvent(xml)`; `insertPresetItem` on the active tab: pasted below the current row as one undo step (clone links cleared), then `selectItemBelow` | the tabs workspace answers it from the bus (#148); the mock Library had no path | same with a database; **fixed here** without one |
 | Double click / "Add stored data" on Stored Data | `AddTemplateDataEvent(name, true)`; the Inspector's template data becomes one `f0` row with stored data on, for a selected template row | same gap | **fixed here**: `InspectorHosting::add_template_data` |
 | Selecting a row | `LibraryItemSelectedEvent` (not for Stored Data; Presets enable File > Export Preset... instead) | same; Inspector and Preview listen | same |
 
@@ -63,7 +64,7 @@ it did not, and this PR makes it; **handed on** = larger work listed at the end;
 | Tree | C++ | Window | Status |
 |---|---|---|---|
 | Tools, Audio, Images, Templates, Videos | `application/library-item`, every selected row; `dropMimeData` aims at the row half, makes rows at the drop on the Library's CH/L, one "Drag & Drop" step | `drag_drop::drop_library_items` | same, except several rows dropped on an upper half keep their order (difference, caspar-ui DIFFERENCES.md) |
-| Presets | `<treeWidgetPreset>`, the first selected preset; `presetItemDropped` pastes it where the cursor aimed and moves the selection down | was "Dropping presets: waits..." | **fixed here**: `drag_drop::drop_preset` from the window's rundown |
+| Presets | `<treeWidgetPreset>`, the first selected preset; `presetItemDropped` pastes it where the cursor aimed and moves the selection down | `drag_drop::drop_preset` on the target tab (#148) | same |
 | Stored Data on a selected template row | `application/library-dataitem`; `RundownTemplateWidget::dropEvent` fires `AddTemplateDataEvent(name, true)` | was "Stored data on a template row: waits..." | **fixed here**: the rundown hands it to the Inspector |
 | Stored Data on the Inspector's template data table | `TemplateDataTreeBaseWidget::dropMimeData` fires `AddTemplateDataEvent` | the Inspector's table takes no Library drop | handed on (1) |
 | Rows of a locked Library (repository rundown) | no drag | no drag | same |
@@ -74,9 +75,10 @@ it did not, and this PR makes it; **handed on** = larger work listed at the end;
 |---|---|---|---|
 | File > Import Preset... | open dialog "Import Preset", home folder, "Preset (*.xml)"; a non-empty file becomes a preset named by `QFileInfo::baseName`; `PresetChangedEvent` | "ImportPreset: waits for the part of the client that does it" | **fixed here**: `host/presets.rs` |
 | File > Export Preset... | only with a preset selected (menu follows `ExportPresetMenuEvent`); save dialog "Export Preset" starting on the preset's name; the XML written as is | "waits" | **fixed here**; the native dialog now starts on a file name when given one instead of a folder |
-| File > Save as Preset... and the rundown's "Save as Preset..." | `copySelectedItems` (the XML also goes on the clipboard), Save Preset dialog, `insertPreset`, `PresetChangedEvent`; the menu follows the selection | "waits" | **fixed here**; rows are written as the window's file writes them, so rows read from a file or a preset keep everything they carried |
+| The rundown's "Save as Preset..." | `copySelectedItems` (the XML also goes on the clipboard), Save Preset dialog, `insertPreset`, `PresetChangedEvent` | the tabs workspace and the window's preset dialog (#148) | same |
+| File > Save as Preset... | `SaveAsPresetEvent`, which the active tab answers the same way; the menu follows the selection | "waits" | **fixed here**: `host::presets::save_as_preset` sends the event to the tabs |
 | Presets: Delete key and context menu "Delete" | `deletePreset` for each selected, `PresetChangedEvent` | same | same |
-| Preset rows saved after insertion | full properties | a preset's rows are remembered as read (`OneRundown::absorb_pasted`), like rows opened from a file | **fixed here** |
+| Preset rows saved after insertion | full properties | rows hold the real commands (#148) | same |
 
 ## Mark used / unused
 
@@ -99,12 +101,3 @@ it did not, and this PR makes it; **handed on** = larger work listed at the end;
    through `CoreRundownVm::add_library_item` with
    `caspar_core::event_manager::NEW_ITEM_LABELS`; it belongs with the rundown
    menu audit, so it is not changed here.
-3. **Presets and the tabs workspace.** Once the window hosts
-   `caspar_rundown_tabs::Workspace`, `AddPresetItemEvent` and
-   `AddRundownItemEvent` must go to the active tab only (the C++ checks
-   `active`), and `HostedPanels::library_requests` should hand them to the
-   workspace instead of the one rundown.
-4. **A preset group that cannot land.** When a paste skips a group (a group
-   dropped inside a group), the window cannot pair the landed rows with the
-   preset's rows and saves those rows with their type's defaults. This goes
-   away when the rundown holds the real commands.

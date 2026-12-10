@@ -17,6 +17,17 @@ pub mod content;
 pub mod files;
 pub mod template_view;
 
+/// The end of the no-web-view message in a build without the `webview`
+/// feature, as the original says without `CASPARCG_HAS_WEBENGINE`.
+const BUILT_WITHOUT_WEB_VIEW: &str = "this client was built without it";
+
+/// The end of the no-web-view message when Windows has no WebView2 Runtime.
+pub const NO_WEBVIEW2_RUNTIME: &str =
+    "this computer has no Microsoft Edge WebView2 Runtime (install it from Microsoft, then restart the client)";
+
+/// The end of the no-web-view message when the system web view would not start.
+pub const WEB_VIEW_FAILED: &str = "the system web view could not be started on this computer";
+
 use self::audio_analyser::{AnalyserEvent, PreviewAudioAnalyser};
 use self::content::PreviewContent;
 use self::template_view::TemplateView;
@@ -155,6 +166,9 @@ pub struct PreviewPanel {
     content_visible: bool,
 
     template_view: Option<Box<dyn TemplateView>>,
+    /// Why there is no web view, in the words that end "needs the web view,
+    /// and ...". The build has none unless the shell says otherwise.
+    template_view_missing: String,
     template_view_visible: bool,
     template_view_size: Vec2,
     template_page_loaded: bool,
@@ -195,6 +209,7 @@ impl PreviewPanel {
             content: PreviewContent::new(),
             content_visible: true,
             template_view: None,
+            template_view_missing: BUILT_WITHOUT_WEB_VIEW.to_string(),
             template_view_visible: false,
             template_view_size: Vec2::ZERO,
             template_page_loaded: false,
@@ -224,6 +239,15 @@ impl PreviewPanel {
     pub fn set_template_view(&mut self, mut view: Box<dyn TemplateView>) {
         view.set_visible(false);
         self.template_view = Some(view);
+    }
+
+    /// The build has a web view but this computer could not start it (on
+    /// Windows: no WebView2 Runtime). Templates and OGraf graphics then say
+    /// `why` where a build without the view says it was built without it;
+    /// everything else works as normal, as in the original without WebEngine.
+    pub fn set_template_view_unavailable(&mut self, why: &str) {
+        self.template_view = None;
+        self.template_view_missing = why.to_string();
     }
 
     /// True when this build can render a template at all.
@@ -547,10 +571,11 @@ impl PreviewPanel {
     fn load_template(&mut self, file_path: &Path) {
         let Some(view) = self.template_view.as_mut() else {
             self.clear_picture();
-            self.content.set_placeholder(
-                "Template preview needs the web view, and this client was built without it.\n\n\
-                 Everything else in this panel works as normal.",
+            let text = format!(
+                "Template preview needs the web view, and {}.\n\nEverything else in this panel works as normal.",
+                self.template_view_missing
             );
+            self.content.set_placeholder(&text);
             return;
         };
         self.content_visible = false;
@@ -579,10 +604,12 @@ impl PreviewPanel {
     fn load_ograf(&mut self, manifest_path: &str) {
         if self.template_view.is_none() {
             self.clear_picture();
-            self.content.set_placeholder(
-                "Previewing an OGraf graphic needs the web view, and this client was built without it.\n\n\
-                 Everything else in this panel works as normal.",
+            let text = format!(
+                "Previewing an OGraf graphic needs the web view, and {}.\n\nEverything else in this panel works \
+                 as normal.",
+                self.template_view_missing
             );
+            self.content.set_placeholder(&text);
             return;
         }
         let Some(host_path) = self.ograf_host_page(manifest_path) else {
@@ -1066,12 +1093,20 @@ impl PreviewPanel {
                         Icon::Play
                     },
                 );
-                if play.on_hover_text("Play / pause").clicked() {
+                if play
+                    .accessible_name(if self.showing_pause { "Pause" } else { "Play" })
+                    .on_hover_text("Play / pause")
+                    .clicked()
+                {
                     self.play_pause();
                 }
                 let (rect, stop) = ui.allocate_exact_size(Vec2::splat(BAR_HEIGHT), Sense::click());
                 icon_button(ui, rect, &stop, Icon::Stop);
-                if stop.on_hover_text("Stop and rewind").clicked() {
+                if stop
+                    .accessible_name("Stop")
+                    .on_hover_text("Stop and rewind")
+                    .clicked()
+                {
                     self.stop_playback();
                 }
 

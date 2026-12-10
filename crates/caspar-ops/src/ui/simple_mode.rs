@@ -149,6 +149,14 @@ impl SimpleModePanel {
             ui.scope_id().with(("simple-cell", cell.slot)),
             Sense::click(),
         );
+        // The key is painted: say what it plays, or which slot is free.
+        response.widget_info(|| {
+            let name = match cell.item {
+                Some(item) => SimpleMode::key_label(r, item),
+                None => format!("Empty slot {}", cell.slot + 1),
+            };
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, name)
+        });
         let Some(item) = cell.item else {
             // An empty slot: its number, and a target while Move is armed.
             let cursor = cell.slot == g.cursor_slot;

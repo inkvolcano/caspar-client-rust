@@ -10,7 +10,6 @@ pub mod help;
 pub mod inspector;
 pub mod live_run_sheet;
 pub mod main_menu;
-pub mod one_rundown;
 pub mod ops;
 pub mod presets;
 pub mod preview;
@@ -19,3 +18,7 @@ pub mod rundown_file;
 pub mod server_config;
 pub mod sheets;
 pub mod undo;
+pub mod workspace_files;
+
+#[cfg(test)]
+mod context_menu_tests;
