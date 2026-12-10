@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 tokio = { version = "1.54.1", features = ["net", "io-util", "time", "sync", "rt", "macros"] }
+socket2 = { version = "0.6", features = ["all"] }
 tracing = "0.1.44"
 qtcompat = { path = "../qtcompat" }
 caspar-common = { path = "../caspar-common" }

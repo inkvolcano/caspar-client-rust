@@ -174,6 +174,11 @@ number, every command goes to every shadow).
   differently. HTTP errors keep the original wording.
 - The Sheets run sheet PDF has the same table and page layout, set in
   Helvetica.
+- **A server that vanished is noticed.** When a server is switched off or
+  unplugged without closing its connection, the client shows it disconnected
+  after about 20 seconds and reconnects when it is back. The C++ client kept
+  showing it connected for about fifteen minutes. A server that is only slow
+  to answer is never disconnected for it, as before.
 
 ## Going back to the C++ client
 
