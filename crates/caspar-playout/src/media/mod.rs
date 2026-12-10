@@ -34,6 +34,7 @@ pub mod transform;
 /// Everything outside the item that its commands depend on.
 #[derive(Debug, Clone, Copy)]
 pub struct Context<'a> {
+    /// The servers the item can play on.
     pub targets: &'a Targets,
     /// The frame rate of each channel of the item's device, from its
     /// comma-separated channel formats in the database (the format's
@@ -140,8 +141,11 @@ impl Context<'_> {
 /// background, playing, or paused.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PlayState {
+    /// Whether it is loaded in the background.
     pub loaded: bool,
+    /// Whether it is paused.
     pub paused: bool,
+    /// Whether it is playing.
     pub playing: bool,
 }
 

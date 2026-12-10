@@ -28,11 +28,14 @@ pub const QT_NO_MODIFIER: u32 = 0;
 macro_rules! unit_events {
     ($($(#[$meta:meta])* $name:ident),* $(,)?) => {
         $(
+            #[doc = concat!("`Core/Events/", stringify!($name), "`.")]
+            ///
             $(#[$meta])*
             #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
             pub struct $name;
 
             impl $name {
+                /// Creates the event.
                 pub fn new() -> Self {
                     Self
                 }
@@ -45,13 +48,17 @@ macro_rules! unit_events {
 macro_rules! value_events {
     ($($(#[$meta:meta])* $name:ident { $field:ident: $ty:ty }),* $(,)?) => {
         $(
+            #[doc = concat!("`Core/Events/", stringify!($name), "`.")]
+            ///
             $(#[$meta])*
             #[derive(Debug, Clone, PartialEq, Eq)]
             pub struct $name {
+                #[doc = concat!("The event's `", stringify!($field), "`.")]
                 pub $field: $ty,
             }
 
             impl $name {
+                /// Creates the event.
                 pub fn new($field: impl Into<$ty>) -> Self {
                     Self { $field: $field.into() }
                 }
@@ -64,13 +71,17 @@ macro_rules! value_events {
 macro_rules! defaulted_events {
     ($($(#[$meta:meta])* $name:ident { $field:ident: $ty:ty }),* $(,)?) => {
         $(
+            #[doc = concat!("`Core/Events/", stringify!($name), "`.")]
+            ///
             $(#[$meta])*
             #[derive(Debug, Clone, PartialEq, Eq, Default)]
             pub struct $name {
+                #[doc = concat!("The event's `", stringify!($field), "`.")]
                 pub $field: $ty,
             }
 
             impl $name {
+                /// Creates the event.
                 pub fn new($field: impl Into<$ty>) -> Self {
                     Self { $field: $field.into() }
                 }
@@ -155,11 +166,14 @@ defaulted_events! {
 /// it; a server's connection state comes from the device itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConnectionStateChangedEvent {
+    /// Server (device) name.
     pub device_name: String,
+    /// Whether the server is connected.
     pub connected: bool,
 }
 
 impl ConnectionStateChangedEvent {
+    /// Creates a `ConnectionStateChangedEvent` from the given parts.
     pub fn new(device_name: &str, connected: bool) -> Self {
         Self {
             device_name: device_name.to_string(),
@@ -168,11 +182,14 @@ impl ConnectionStateChangedEvent {
     }
 }
 
+/// `Core/Events/StatusbarEvent`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusbarEvent {
+    /// Text shown in the status bar.
     pub message: String,
     /// Milliseconds the message stays up.
     pub timeout: i32,
+    /// Whether it is shown as an error.
     pub is_error: bool,
 }
 
@@ -186,24 +203,30 @@ impl StatusbarEvent {
         }
     }
 
+    /// Returns it with the timeout set.
     pub fn with_timeout(mut self, timeout: i32) -> Self {
         self.timeout = timeout;
         self
     }
 
+    /// Returns it marked as an error, or not.
     pub fn error(mut self, is_error: bool) -> Self {
         self.is_error = is_error;
         self
     }
 }
 
+/// `Core/Events/AddTemplateDataEvent`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddTemplateDataEvent {
+    /// The template data.
     pub value: String,
+    /// Whether the data is stored on the server.
     pub stored_data: bool,
 }
 
 impl AddTemplateDataEvent {
+    /// Creates an `AddTemplateDataEvent` from the given parts.
     pub fn new(value: &str, stored_data: bool) -> Self {
         Self {
             value: value.to_string(),
@@ -212,14 +235,17 @@ impl AddTemplateDataEvent {
     }
 }
 
+/// `Core/Events/AutoRefreshLibraryEvent`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutoRefreshLibraryEvent {
+    /// Whether the Library refreshes by itself.
     pub auto_refresh: bool,
     /// Milliseconds.
     pub interval: i32,
 }
 
 impl AutoRefreshLibraryEvent {
+    /// Creates an `AutoRefreshLibraryEvent` from the given parts.
     pub fn new(auto_refresh: bool, interval: i32) -> Self {
         Self {
             auto_refresh,
@@ -228,23 +254,32 @@ impl AutoRefreshLibraryEvent {
     }
 }
 
+/// `Core/Events/LibraryItemSelectedEvent`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LibraryItemSelectedEvent {
+    /// The item's command: the settings it plays with.
     pub command: Option<CommandRef>,
+    /// The Library entry selected, if any.
     pub model: Option<LibraryModelRef>,
 }
 
 impl LibraryItemSelectedEvent {
+    /// Creates a `LibraryItemSelectedEvent` from the given parts.
     pub fn new(command: Option<CommandRef>, model: Option<LibraryModelRef>) -> Self {
         Self { command, model }
     }
 }
 
+/// `Core/Events/RundownItemSelectedEvent`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RundownItemSelectedEvent {
+    /// The item's command: the settings it plays with.
     pub command: Option<CommandRef>,
+    /// The Library entry selected, if any.
     pub model: Option<LibraryModelRef>,
+    /// The widget the selection came from.
     pub source: Option<WidgetId>,
+    /// That widget's parent.
     pub parent: Option<WidgetId>,
     /// Every selected item's command, when more than one is selected.
     pub all_commands: Vec<CommandRef>,
@@ -262,30 +297,41 @@ impl RundownItemSelectedEvent {
         }
     }
 
+    /// Returns it with the source set.
     pub fn with_source(mut self, source: Option<WidgetId>, parent: Option<WidgetId>) -> Self {
         self.source = source;
         self.parent = parent;
         self
     }
 
+    /// Returns it with the all commands set.
     pub fn with_all_commands(mut self, all_commands: Vec<CommandRef>) -> Self {
         self.all_commands = all_commands;
         self
     }
 }
 
+/// `Core/Events/AutoLoopCountdownEvent`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AutoLoopCountdownEvent {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Label shown in the rundown.
     pub label: String,
+    /// Rundown item type name.
     pub item_type: String,
+    /// Seconds left.
     pub remaining_seconds: i32,
+    /// Total seconds.
     pub total_seconds: i32,
+    /// Whether it is active.
     pub active: bool,
 }
 
 impl AutoLoopCountdownEvent {
+    /// Creates an `AutoLoopCountdownEvent` from the given parts.
     pub fn new(
         channel: i32,
         videolayer: i32,
@@ -307,50 +353,67 @@ impl AutoLoopCountdownEvent {
     }
 }
 
+/// `Core/Events/AutoPlayNextRundownItemEvent`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AutoPlayNextRundownItemEvent {
+    /// The widget (rundown) the request came from.
     pub source: Option<WidgetId>,
 }
 
 impl AutoPlayNextRundownItemEvent {
+    /// Creates an `AutoPlayNextRundownItemEvent` from the given parts.
     pub fn new(source: Option<WidgetId>) -> Self {
         Self { source }
     }
 }
 
+/// `Core/Events/AutoPlayRundownItemEvent`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AutoPlayRundownItemEvent {
+    /// The widget (rundown) the request came from.
     pub source: Option<WidgetId>,
 }
 
 impl AutoPlayRundownItemEvent {
+    /// Creates an `AutoPlayRundownItemEvent` from the given parts.
     pub fn new(source: Option<WidgetId>) -> Self {
         Self { source }
     }
 }
 
+/// `Core/Events/BankAssignmentChangedEvent`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BankAssignmentChangedEvent {
+    /// Trigger bank.
     pub bank_id: i32,
+    /// Whether an item is now assigned to it.
     pub assigned: bool,
 }
 
 impl BankAssignmentChangedEvent {
+    /// Creates a `BankAssignmentChangedEvent` from the given parts.
     pub fn new(bank_id: i32, assigned: bool) -> Self {
         Self { bank_id, assigned }
     }
 }
 
+/// `Core/Events/ChannelActivityEvent`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelActivityEvent {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Label shown in the rundown.
     pub label: String,
+    /// Rundown item type name.
     pub item_type: String,
+    /// Whether it is active.
     pub active: bool,
 }
 
 impl ChannelActivityEvent {
+    /// Creates a `ChannelActivityEvent` from the given parts.
     pub fn new(channel: i32, videolayer: i32, label: &str, item_type: &str, active: bool) -> Self {
         Self {
             channel,
@@ -362,24 +425,31 @@ impl ChannelActivityEvent {
     }
 }
 
+/// `Core/Events/ClearCurrentPlayingItemEvent`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClearCurrentPlayingItemEvent {
+    /// The item that stopped playing.
     pub item: Option<ItemId>,
 }
 
 impl ClearCurrentPlayingItemEvent {
+    /// Creates a `ClearCurrentPlayingItemEvent` from the given parts.
     pub fn new(item: Option<ItemId>) -> Self {
         Self { item }
     }
 }
 
+/// `Core/Events/CurrentItemChangedEvent`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CurrentItemChangedEvent {
+    /// The item that is current now.
     pub current: Option<ItemId>,
+    /// The item that was current before.
     pub previous: Option<ItemId>,
 }
 
 impl CurrentItemChangedEvent {
+    /// Creates a `CurrentItemChangedEvent` from the given parts.
     pub fn new(current: Option<ItemId>, previous: Option<ItemId>) -> Self {
         Self { current, previous }
     }
@@ -392,10 +462,15 @@ impl CurrentItemChangedEvent {
 /// stored are Qt's numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExecutePlayoutCommandEvent {
+    /// `QEvent::Type` of the key event.
     pub event_type: i32,
+    /// `Qt::Key`.
     pub key: i32,
+    /// `Qt::KeyboardModifiers`.
     pub modifiers: u32,
+    /// Playout action.
     pub playout_type: PlayoutType,
+    /// Whether `playout_type` is set.
     pub has_playout_type: bool,
 }
 
@@ -424,15 +499,19 @@ impl ExecutePlayoutCommandEvent {
     }
 }
 
+/// `Core/Events/ExecuteRundownItemEvent`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExecuteRundownItemEvent {
+    /// Playout action.
     pub playout_type: PlayoutType,
+    /// The item to run.
     pub item: Option<ItemId>,
     /// The OSC address that asked, when one did; empty otherwise.
     pub address: String,
 }
 
 impl ExecuteRundownItemEvent {
+    /// Creates an `ExecuteRundownItemEvent` from the given parts.
     pub fn new(playout_type: PlayoutType, item: Option<ItemId>) -> Self {
         Self {
             playout_type,
@@ -441,28 +520,42 @@ impl ExecuteRundownItemEvent {
         }
     }
 
+    /// Returns it with the address set.
     pub fn with_address(mut self, address: &str) -> Self {
         self.address = address.to_string();
         self
     }
 }
 
+/// `Core/Events/PlaybackProgressEvent`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PlaybackProgressEvent {
+    /// Channel on the server.
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Label shown in the rundown.
     pub label: String,
+    /// Rundown item type name.
     pub item_type: String,
+    /// Elapsed time from the server\'s OSC `file/time`, in seconds.
     pub time: f64,
+    /// Total time from the server\'s OSC `file/time`, in seconds.
     pub total_time: f64,
+    /// Clip position from the server\'s OSC `file/clip`, in seconds.
     pub clip: f64,
+    /// Clip length from the server\'s OSC `file/clip`, in seconds.
     pub total_clip: f64,
+    /// Frames per second.
     pub fps: f64,
+    /// Whether it is paused.
     pub paused: bool,
+    /// Whether playback loops.
     pub looping: bool,
 }
 
 impl PlaybackProgressEvent {
+    /// Creates a `PlaybackProgressEvent` with the original's defaults.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         channel: i32,
@@ -493,12 +586,15 @@ impl PlaybackProgressEvent {
     }
 }
 
+/// `Core/Events/RemoveItemFromAutoPlayQueueEvent`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RemoveItemFromAutoPlayQueueEvent {
+    /// The item to take out of the queue.
     pub item: Option<ItemId>,
 }
 
 impl RemoveItemFromAutoPlayQueueEvent {
+    /// Creates a `RemoveItemFromAutoPlayQueueEvent` from the given parts.
     pub fn new(item: Option<ItemId>) -> Self {
         Self { item }
     }
@@ -514,8 +610,21 @@ macro_rules! event_enum {
         /// One variant per signal of the original's `EventManager`.
         #[derive(Debug, Clone, PartialEq)]
         pub enum Event {
-            $($(#[$wmeta])* $wvariant($wty),)*
-            $($(#[$bmeta])* $bvariant $({ $($bfield: $bty),* })?,)*
+            $(
+                #[doc = concat!("The `", $wname, "` signal, carrying a [`", stringify!($wty), "`].")]
+                ///
+                $(#[$wmeta])*
+                $wvariant($wty),
+            )*
+            $(
+                #[doc = concat!("The `", $bname, "` signal.")]
+                ///
+                $(#[$bmeta])*
+                $bvariant $({ $(
+                    #[doc = concat!("The signal's `", stringify!($bfield), "` argument.")]
+                    $bfield: $bty
+                ),* })?,
+            )*
         }
 
         $(

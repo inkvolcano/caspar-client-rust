@@ -7,9 +7,13 @@ use crate::target::Sent;
 /// Output item has one per kind of clear.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scheduler {
+    /// The item's own timers.
     Main,
+    /// The template's preview-channel timers.
     Preview,
+    /// The Clear Output item's clear-channel timer.
     ClearChannel,
+    /// The Clear Output item's clear-videolayer timer.
     ClearVideolayer,
 }
 
@@ -27,26 +31,39 @@ pub enum Effect {
     /// `fps` is an `int` in the original's signature, so the channel's
     /// 29.97 arrives as 29: kept.
     SchedulePlayAndStop {
+        /// Scheduler.
         scheduler: Scheduler,
+        /// Delay before the item fires.
         delay: i32,
+        /// Duration of the item.
         duration: i32,
+        /// Unit of the delay (frames or milliseconds).
         delay_type: String,
+        /// Frames per second.
         fps: i32,
     },
     /// `ItemScheduler::scheduleUpdate(delay, delayType, fps)`; fires
     /// `execute_update`.
     ScheduleUpdate {
+        /// Delay before the item fires.
         delay: i32,
+        /// Unit of the delay (frames or milliseconds).
         delay_type: String,
+        /// Frames per second.
         fps: i32,
     },
     /// `AutoLoopController::setContext` + `setDelaySeconds` +
     /// `restartCountdown()`.
     AutoLoopRestart {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Label shown in the rundown.
         label: String,
+        /// Rundown item type name.
         item_type: &'static str,
+        /// Delay in seconds.
         delay_seconds: i32,
     },
     /// `AutoLoopController::stop()`.
@@ -57,7 +74,10 @@ pub enum Effect {
     /// `setUsed(true)`: the item is dimmed because "mark used items" is on.
     MarkUsed,
     /// The still item's progress bar starts, for `duration_ms`.
-    StartProgress { duration_ms: i32 },
+    StartProgress {
+        /// How long the bar runs, in milliseconds.
+        duration_ms: i32,
+    },
     /// The still item's progress bar stops.
     StopProgress,
 

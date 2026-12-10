@@ -17,14 +17,18 @@ use std::time::{Duration, Instant};
 /// The fields `ShellCommand` gives the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShellCommandItem {
+    /// State every command or item shares.
     pub base: ItemBase,
+    /// Command line.
     pub command_line: String,
+    /// Working directory.
     pub working_directory: String,
     /// Block until the program ends (up to `timeout` seconds) before the
     /// rundown moves on.
     pub wait_for_finish: bool,
     /// Seconds.
     pub timeout: i32,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
 }
 
@@ -33,7 +37,9 @@ pub struct ShellCommandItem {
 pub struct ShellRun {
     /// The trimmed command line, as logged.
     pub command_line: String,
+    /// The program, the command line's first word.
     pub program: String,
+    /// The rest of the command line, split into arguments.
     pub arguments: Vec<String>,
     /// `None` leaves the client's own working directory.
     pub working_directory: Option<String>,

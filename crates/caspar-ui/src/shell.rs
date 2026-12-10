@@ -36,7 +36,7 @@ pub mod version {
     pub const BUILD_TIMESTAMP: &str = env!("CASPAR_GIT_TIMESTAMP");
 
     /// `QCoreApplication::applicationVersion()`, as `Main.cpp` sets it:
-    /// "2.3.1.<commit>". `--version` prints it after the application name.
+    /// `"2.3.1.<commit>"`. `--version` prints it after the application name.
     pub fn application_version() -> String {
         format!("{MAJOR}.{MINOR}.{REVISION}.{BUILD_VERSION}")
     }
