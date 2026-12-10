@@ -181,6 +181,7 @@ impl Services {
             // The database closes when the last handle goes, after the
             // managers that still hold it.
             Stage::Database => {}
+            Stage::SheetCache => self.settings_services.sheets.resolver.stop(),
             Stage::Gpi => {
                 // The worker ends, and the port closes, once no handle to
                 // it is left.
@@ -195,7 +196,6 @@ impl Services {
             Stage::CloseApplication
             | Stage::Markers
             | Stage::Relay
-            | Stage::SheetCache
             | Stage::OscDevices
             | Stage::Children => {}
         }
@@ -218,6 +218,14 @@ impl Services {
     /// icons, `execute_output` / `poll_outputs` for GPI Output items.
     pub fn gpi(&mut self) -> Option<&mut ShellGpi> {
         self.gpi.as_mut()
+    }
+
+    /// Puts `gpi` in place of the GPI box, for tests that pulse a fake GPI
+    /// box through the window.
+    #[doc(hidden)]
+    pub fn replace_gpi(&mut self, gpi: ShellGpi) {
+        self.settings_services.gpi = Some(gpi.handle());
+        self.gpi = Some(gpi);
     }
 
     /// The GPI box's handle, to pulse a GPO from a GPI Output item.

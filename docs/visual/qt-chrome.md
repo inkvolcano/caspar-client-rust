@@ -10,7 +10,7 @@ dialog uses:
 | --- | --- | --- | --- |
 | Scroll bars | the theme's `QScrollBar` rules: 12 px gradient bar with a 6 px rounded handle (Curve, Light), 16 px flat bar with a 4 px inset handle (Flat); no hover or pressed look | egui's: thin, brighter under the pointer, no arrows | the same rules rasterised pixel for pixel (`QtScrollArea::show_qt`) |
 | Scroll bar clicks | a page per click, repeating after 500 ms every 50 ms; the hidden arrows (first and last 12 or 17 px) step 20 px; middle click centres the handle; a drag maps through the groove, so the handle runs ahead of the pointer; right click: Qt's scroll menu | jump to the click, drag 1:1 | as Qt |
-| Tooltips | `QTipLabel`: pale yellow, black text, 1 px black frame, 3 px margins, the theme's `QToolTip` font size (11 px; 12 px in Curve on Linux and Mac), never wrapped; at the pointer + (2, cursor height); after 700 ms still, at once within 2 s; hidden after 10 s (+40 ms a character past 100), on click, key, wheel or leaving the widget; also on disabled widgets | egui's window-coloured popup under the widget, 0.5 s, wrapped at 500 px, enabled widgets only | as Qt (`QtTip::qt_tip`, `qt_tip_ui` for pictures) |
+| Tooltips | see `docs/parity/tooltips.md` and `caspar_common::tool_tip` (item 402, PR #389), which replaced this item's own tip code | | |
 | Item-view rows | no hover fill in trees and tables (`::item:hover` is transparent), Fusion's hover panel in plain lists, the selection fill edge to edge, Fusion's focus panel on the current row when it is not selected | egui's hover fill on every row | `qt_chrome::item_row` and `RowLook` (the panels that paint their own rows already used the theme's selection; see below) |
 | Keyboard focus | nothing on buttons, check boxes, combo boxes, tool buttons; a line edit shows its selected text | egui's pressed look | unchanged: see *Left* |
 
@@ -35,11 +35,11 @@ dialog uses:
   `oracle/qt_chrome/compare.py` puts Qt's (left) and Rust's (right) side by
   side at 4x in [qt-chrome/](qt-chrome/):
 
-| Theme | Vertical bar | Horizontal bar | Tooltip | Two-line tooltip |
-| --- | --- | --- | --- | --- |
-| Curve | [0.0 %](qt-chrome/Curve-scroll-v.png) | [0.1 %](qt-chrome/Curve-scroll-h.png) | [18.5 %](qt-chrome/Curve-tooltip-1.png) | [13.8 %](qt-chrome/Curve-tooltip-2.png) |
-| Flat | [0.0 %](qt-chrome/Flat-scroll-v.png) | [0.0 %](qt-chrome/Flat-scroll-h.png) | [17.5 %](qt-chrome/Flat-tooltip-1.png) | [14.3 %](qt-chrome/Flat-tooltip-2.png) |
-| Light | [1.0 %](qt-chrome/Light-scroll-v.png) | [1.0 %](qt-chrome/Light-scroll-h.png) | [17.5 %](qt-chrome/Light-tooltip-1.png) | [14.3 %](qt-chrome/Light-tooltip-2.png) |
+| Theme | Vertical bar | Horizontal bar |
+|---|---|---|
+| Curve | [0.0 %](qt-chrome/Curve-scroll-v.png) | [0.1 %](qt-chrome/Curve-scroll-h.png) |
+| Flat | [0.0 %](qt-chrome/Flat-scroll-v.png) | [0.0 %](qt-chrome/Flat-scroll-h.png) |
+| Light | [1.0 %](qt-chrome/Light-scroll-v.png) | [1.0 %](qt-chrome/Light-scroll-h.png) |
 
 The percentage is the share of pixels more than 8 levels apart. The bars'
 remainder is the rounded handle's antialiasing (Qt's exact-area coverage

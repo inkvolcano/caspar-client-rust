@@ -20,7 +20,7 @@
 //! buttons make the strip 14 px wide.
 
 use caspar_common::qt_chrome::scroll::{bar, Orientation};
-use caspar_common::qt_chrome::QtTip as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{pos2, vec2, Color32, Mesh, Rect, Sense, Stroke, Ui};
 
 use qtcompat::color::Rgba;
@@ -196,7 +196,7 @@ pub fn show(
     for (rect, bottom) in [(top_button, false), (bottom_button, true)] {
         let response = ui
             .interact(rect, id.with(("edge", bottom)), Sense::click())
-            .qt_tip(if bottom {
+            .qt_tooltip(if bottom {
                 "Go to the bottom: select the last item (Ctrl+End)"
             } else {
                 "Go to the top: select the first item (Ctrl+Home)"

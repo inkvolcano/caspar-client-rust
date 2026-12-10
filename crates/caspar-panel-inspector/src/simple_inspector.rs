@@ -5,7 +5,7 @@ use crate::host::{InspectorEvent, ItemId, ItemKind, KeyValue, PlayoutType, Value
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::section::{self, Ctx, Section};
 use caspar_common::qt_chrome::QtScrollArea as _;
-use caspar_common::qt_chrome::QtTip as _;
+use caspar_common::tool_tip::QtToolTip;
 
 /// `Panel::DEFAULT_SIMPLE_INSPECTOR_HEIGHT`.
 pub const DEFAULT_HEIGHT: f32 = 320.0;
@@ -154,7 +154,7 @@ impl Section for SimpleInspector {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Inspector").strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("\u{2261}", |ui| {
+                caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
                     caspar_common::panel_layout_menu::ui::entries(ui, "SimpleInspector");
                     if ui
                         .button(if self.collapsed { "Expand" } else { "Collapse" })
@@ -230,7 +230,7 @@ impl Section for SimpleInspector {
                 .fill(egui::Color32::from_rgba_unmultiplied(50, 80, 120, 220));
                 if ui
                     .add_enabled(enabled, update)
-                    .qt_tip("Send the key/values below to the on-air template")
+                    .qt_tooltip("Send the key/values below to the on-air template")
                     .clicked()
                 {
                     self.update_clicked(cx);

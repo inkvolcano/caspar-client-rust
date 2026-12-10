@@ -14,8 +14,6 @@ PARTS = {
     # part: (rust crop x, y, w, h or None for Qt's size)
     "scroll-v": (120, 20),
     "scroll-h": (160, 120),
-    "tooltip-1": (400, 20),
-    "tooltip-2": (400, 60),
 }
 
 

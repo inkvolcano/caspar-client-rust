@@ -4,7 +4,7 @@
 
 use caspar_common::os_window::OsWindow;
 use caspar_common::qt_chrome::QtScrollArea as _;
-use caspar_common::qt_chrome::QtTip as _;
+use caspar_common::tool_tip::QtToolTip;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -352,7 +352,7 @@ impl LogViewer {
                         self.search_changed_at = Some(now);
                     }
                     ui.checkbox(&mut self.following, "Follow")
-                        .qt_tip("Add new lines as the client writes them (today's log only).");
+                        .qt_tooltip("Add new lines as the client writes them (today's log only).");
                 });
 
                 let bottom = 28.0;

@@ -3,7 +3,7 @@
 //! for every item, and the one whose edits go to every selected item at once.
 
 use caspar_common::qt_chrome::QtScrollArea as _;
-use caspar_common::qt_chrome::QtTip as _;
+use caspar_common::tool_tip::QtToolTip;
 use std::collections::HashMap;
 
 use crate::host::{InspectorEvent, ItemId, ItemKind, LibraryItem, ListKind, Value};
@@ -776,7 +776,7 @@ impl Section for OutputSection {
                     let mut changed = response.changed();
                     let targets = self.targets.clone();
                     ui.add_enabled_ui(self.target_enabled, |ui| {
-                        let menu = ui.menu_button("\u{25be}", |ui| {
+                        let menu = caspar_common::menu::menu_button(ui, "\u{25be}", |ui| {
                             egui::ScrollArea::vertical()
                                 .max_height(300.0)
                                 .show_qt(ui, |ui| {
@@ -907,7 +907,7 @@ impl Section for OutputSection {
             ui.horizontal(|ui| {
                 layout
                     .label(ui, "\u{21e5}", self.remote_id_enabled)
-                    .qt_tip("UID");
+                    .qt_tooltip("UID");
                 let response = layout
                     .wide(ui, |ui| {
                         section::line_edit(
@@ -918,7 +918,7 @@ impl Section for OutputSection {
                             "",
                         )
                     })
-                    .qt_tip(REMOTE_TRIGGER_TOOLTIP);
+                    .qt_tooltip(REMOTE_TRIGGER_TOOLTIP);
                 if response.changed() {
                     if let Some(item) = cx.alive(self.item) {
                         cx.set(item, "remoteTriggerId", Value::Text(self.remote_id.clone()));

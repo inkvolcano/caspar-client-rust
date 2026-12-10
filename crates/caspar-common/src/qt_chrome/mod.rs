@@ -1,4 +1,4 @@
-//! Scroll bars, tooltips, item-view rows and keyboard focus drawn the way the
+//! Scroll bars, item-view rows and keyboard focus drawn the way the
 //! client's style sheets make Qt draw them (item 385).
 //!
 //! egui draws all four its own way: floating or 6 px bars that brighten
@@ -10,12 +10,7 @@
 //!   and a 6 px rounded handle in Curve and Light, 16 px with a 4 px inset
 //!   handle in Flat, no hover or pressed look, page steps on a click
 //!   ([`scroll`]);
-//! * tooltips as Fusion's (Windows': `windowsvista`) tip label: pale yellow
-//!   (`ToolTipBase`), black text and a 1 px black frame, 3 px margins, the
-//!   `QToolTip { font-size }` of the theme, never wrapped unless the text is
-//!   rich, placed at the pointer plus (2, cursor height), after 700 ms
-//!   still, at once within 2 s of another, hidden after
-//!   `10 s + 40 ms` per character over 100 ([`tip`]);
+//! * tooltips: see [`crate::tool_tip`];
 //! * item-view rows with no hover fill in trees and tables, Fusion's hover
 //!   panel in plain lists, the theme's selection fill, and Fusion's focus
 //!   panel on the current row when it is not selected ([`rows`]);
@@ -30,14 +25,12 @@
 pub mod raster;
 pub mod rows;
 pub mod scroll;
-pub mod tip;
 
 use egui::{Color32, Context, Id, Ui};
 
 pub use raster::{Brush, QtBox, Rgba};
 pub use rows::{item_row, ItemKind, RowLook};
 pub use scroll::{BarLook, Orientation};
-pub use tip::{QtTip, TipLook};
 
 /// Everything a theme says about the four.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,8 +39,6 @@ pub struct Chrome {
     pub scroll_v: BarLook,
     /// The horizontal scroll bar.
     pub scroll_h: BarLook,
-    /// Tooltips.
-    pub tip: TipLook,
     /// Rows of trees, lists and tables.
     pub rows: RowLook,
 }
@@ -57,14 +48,11 @@ fn chrome_id() -> Id {
 }
 
 /// Stores a theme's look for every panel to draw with, and sets egui's
-/// scroll bar room and tooltip timing to match it.
+/// scroll bar room to match it.
 pub fn install(ctx: &Context, chrome: Chrome) {
     let scroll = scroll::egui_scroll_style(&chrome);
     ctx.all_styles_mut(|style| {
         style.spacing.scroll = scroll;
-        style.interaction.tooltip_delay = tip::WAKE_UP_MS / 1000.0;
-        style.interaction.tooltip_grace_time = tip::FALL_ASLEEP_MS / 1000.0;
-        style.interaction.show_tooltips_only_when_still = true;
     });
     ctx.data_mut(|d| d.insert_temp(chrome_id(), std::sync::Arc::new(chrome)));
 }
@@ -201,7 +189,6 @@ impl Chrome {
                 handle,
                 handle_min: 50.0,
             },
-            tip: TipLook::fusion(11.0),
             rows: RowLook {
                 tree_hover: None,
                 list_hover: Some(Color32::from_rgb(25, 25, 25)),

@@ -2,7 +2,7 @@
 //! Move, Remove, hint). Arrow keys walk the cursor while the panel has focus.
 
 use caspar_common::qt_chrome::QtScrollArea as _;
-use caspar_common::qt_chrome::QtTip as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{
     Align2, Button, Color32, CornerRadius, DragValue, FontId, Key, Rect, RichText, Sense, Stroke,
     StrokeKind, Ui, UiBuilder, Vec2,
@@ -339,7 +339,7 @@ impl SimpleModePanel {
                     acts.push(Act::Select(item));
                 }
                 response.context_menu(|ui| {
-                    ui.menu_button("Label Size", |ui| {
+                    caspar_common::menu::menu_button(ui, "Label Size", |ui| {
                         for (name, value) in LABEL_SIZES {
                             if caspar_common::menu::check_entry(
                                 ui,
@@ -354,8 +354,8 @@ impl SimpleModePanel {
                             }
                         }
                     });
-                    ui.menu_button("Button Size", |ui| {
-                        ui.menu_button("Width", |ui| {
+                    caspar_common::menu::menu_button(ui, "Button Size", |ui| {
+                        caspar_common::menu::menu_button(ui, "Width", |ui| {
                             for (name, value) in WIDTHS {
                                 if caspar_common::menu::check_entry(
                                     ui,
@@ -370,7 +370,7 @@ impl SimpleModePanel {
                                 }
                             }
                         });
-                        ui.menu_button("Height", |ui| {
+                        caspar_common::menu::menu_button(ui, "Height", |ui| {
                             for (name, value) in HEIGHTS {
                                 if caspar_common::menu::check_entry(
                                     ui,
@@ -453,6 +453,8 @@ impl SimpleModePanel {
                                         .corner_radius(4.0)
                                         .min_size(Vec2::new(0.0, shown)),
                                     )
+                                    // makeControl(glyph, css, toolTip).
+                                    .qt_tooltip(control_tip(kind))
                                     .clicked()
                                 {
                                     acts.push(Act::Fire(item, kind));
@@ -516,7 +518,7 @@ impl SimpleModePanel {
                             egui::ComboBox::from_id_salt(("dropdown", item))
                                 .width(body.width())
                                 .show_index(ui, &mut index, choices.len(), |i| choices[i].clone())
-                                .qt_tip("Choose which item in this group Play/F2 fires");
+                                .qt_tooltip("Choose which item in this group Play/F2 fires");
                             if index != chosen {
                                 acts.push(Act::Dropdown(item, index as i32));
                             }
@@ -542,8 +544,12 @@ impl SimpleModePanel {
                         }
                     }
                 });
-                if !d.note.is_empty() {
-                    response.qt_tip(&d.note);
+                if !d.note.trim().is_empty() {
+                    // `HoverNote::attach(cell, command, QString())`.
+                    response.qt_tooltip_ui(
+                        &caspar_common::reference_image::hover_with_hint("", &d.note, ""),
+                        |ui| caspar_common::tool_tip::note_hover(ui, &d.note, ""),
+                    );
                 }
             }
         }
@@ -559,7 +565,7 @@ impl SimpleModePanel {
             );
             let c = ui
                 .add(DragValue::new(&mut columns).range(1..=12))
-                .qt_tip("Columns");
+                .qt_tooltip("Columns");
             ui.label(
                 RichText::new("\u{d7}")
                     .size(11.0)
@@ -567,7 +573,7 @@ impl SimpleModePanel {
             );
             let r = ui
                 .add(DragValue::new(&mut rows).range(1..=12))
-                .qt_tip("Rows");
+                .qt_tooltip("Rows");
             if c.changed() || r.changed() {
                 set_grid_size(cx.config, columns, rows);
                 self.dirty = true;
@@ -577,7 +583,7 @@ impl SimpleModePanel {
             let mut moving = self.grid.move_mode;
             if ui
                 .add_enabled(has, egui::Button::selectable(moving, "Move"))
-                .qt_tip("Move the selected button: press, then click a free slot")
+                .qt_tooltip("Move the selected button: press, then click a free slot")
                 .clicked()
             {
                 moving = !moving;
@@ -586,7 +592,7 @@ impl SimpleModePanel {
             ui.add_space(12.0);
             if ui
                 .add_enabled(has, Button::new("Remove").fill(rgba(110, 45, 45, 220)))
-                .qt_tip(
+                .qt_tooltip(
                     "Remove the selected button from the grid (the rundown item itself is kept)",
                 )
                 .clicked()
@@ -694,5 +700,17 @@ fn rd<'s>(o: &'s mut Option<&mut dyn Rundown>) -> Option<&'s mut dyn Rundown> {
     match o {
         Some(r) => Some(&mut **r),
         None => None,
+    }
+}
+
+/// The tooltip `SimpleModeWidget` gives a key's control button
+/// (`makeControl(..., "Play")` and the others).
+fn control_tip(kind: PlayoutType) -> &'static str {
+    match kind {
+        PlayoutType::Play => "Play",
+        PlayoutType::Stop => "Stop",
+        PlayoutType::Preview => "Preview",
+        PlayoutType::Next => "Next",
+        _ => "",
     }
 }

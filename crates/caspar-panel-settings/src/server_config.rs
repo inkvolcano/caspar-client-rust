@@ -14,7 +14,7 @@
 //! Source: src/Widgets/ServerConfigDialog.{h,cpp}, ServerConfigFile.{h,cpp}.
 
 use caspar_common::qt_chrome::QtScrollArea as _;
-use caspar_common::qt_chrome::QtTip as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Color32, RichText, Ui};
 
 use crate::modal::{Answer, Buttons, Prompt};
@@ -1403,7 +1403,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                         }
                     })
                     .response
-                    .qt_tip(self.version_tip());
+                    .qt_tooltip(self.version_tip());
                 caspar_common::os_window::focus_on_open(combo);
                 ui.label("Settings of server version");
                 if before != self.version {
@@ -1453,7 +1453,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 ui.horizontal(|ui| {
                     let ok = self.document.ok && !self.busy;
                     ui.add_enabled_ui(ok, |ui| {
-                        ui.menu_button("Add", |ui| {
+                        caspar_common::menu::menu_button(ui, "Add", |ui| {
                             let mut chosen = None;
                             let mut submenu: Option<String> = None;
                             let entries = self.add_menu(api);
@@ -1470,7 +1470,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                                 .iter()
                                                 .filter(|e| e.0.as_deref() == Some(name.as_str()))
                                                 .collect();
-                                            ui.menu_button(name, |ui| {
+                                            caspar_common::menu::menu_button(ui, name, |ui| {
                                                 for (_, label, kind, owner) in subs {
                                                     if ui.button(label).clicked() {
                                                         chosen =
@@ -1584,7 +1584,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             }
             if ui
                 .button("Reload")
-                .qt_tip("Read the file again, dropping changes not saved.")
+                .qt_tooltip("Read the file again, dropping changes not saved.")
                 .clicked()
             {
                 if self.dirty {
@@ -1607,7 +1607,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 let can_restart = self.document.ok && self.can_restart(host) && !self.busy;
                 if ui
                     .add_enabled(can_restart, egui::Button::new("Save and Restart Server"))
-                    .qt_tip("The server reads its config only when it starts.")
+                    .qt_tooltip("The server reads its config only when it starts.")
                     .clicked()
                 {
                     self.press_save(api, host, true);
@@ -1653,12 +1653,16 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             }
             ui.horizontal(|ui| {
                 ui.add_sized([200.0, 20.0], egui::Label::new(&row.label))
-                    .qt_tip(&row.tip);
+                    .qt_tooltip(&row.tip);
                 ui.vertical(|ui| {
                     match &row.editor {
                         Editor::Presence(on) => {
                             let mut checked = *on;
-                            if ui.checkbox(&mut checked, "On").qt_tip(&row.tip).changed() {
+                            if ui
+                                .checkbox(&mut checked, "On")
+                                .qt_tooltip(&row.tip)
+                                .changed()
+                            {
                                 self.set_presence(api, &row.field, checked);
                             }
                         }
@@ -1692,7 +1696,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                         .hint_text(placeholder)
                                         .desired_width(260.0),
                                     )
-                                    .qt_tip(&row.tip)
+                                    .qt_tooltip(&row.tip)
                                     .changed()
                                 {
                                     self.set_field(api, &row.field, &value);

@@ -8,7 +8,7 @@ use crate::loudness_monitor::{LoudnessMonitor, SharedMonitor};
 use crate::services::loudness_meter as loudness;
 use crate::services::{now_ms, Settings};
 use crate::widgets::{rgb, rgba};
-use caspar_common::qt_chrome::QtTip as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Color32, FontFamily, FontId, Sense, Ui, Vec2};
 use std::sync::Arc;
 
@@ -221,7 +221,7 @@ impl LoudnessReadout {
         // The monitor reports four times a second.
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(250));
-        response.qt_tip(texts.tooltip)
+        response.qt_tooltip(texts.tooltip)
     }
 }
 

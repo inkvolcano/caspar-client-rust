@@ -6,7 +6,7 @@
 //! focus panels in item views) is the value `oracle/qt_chrome` measured;
 //! each says so.
 
-use caspar_common::qt_chrome::{BarLook, Brush, Chrome, QtBox, RowLook, TipLook};
+use caspar_common::qt_chrome::{BarLook, Brush, Chrome, QtBox, RowLook};
 use eframe::egui::Color32;
 
 use super::qss::{Fill, Stylesheet};
@@ -154,7 +154,6 @@ pub fn chrome(theme: Theme, palette: &Palette, font_px: f32) -> Chrome {
 
 /// [`chrome`] from a given sheet (another platform's, in tests).
 pub fn chrome_from(theme: Theme, sheet: &Stylesheet, palette: &Palette, font_px: f32) -> Chrome {
-    let tip_px = sheet.px("QToolTip", "font-size").unwrap_or(11.0);
     let base = palette.base;
     let sel = sheet
         .fill("QTreeWidget::item:selected", "background-color")
@@ -166,7 +165,6 @@ pub fn chrome_from(theme: Theme, sheet: &Stylesheet, palette: &Palette, font_px:
     Chrome {
         scroll_v: bar_look(sheet, true),
         scroll_h: bar_look(sheet, false),
-        tip: TipLook::platform(tip_px),
         rows: RowLook {
             tree_hover: None,
             list_hover: Some(top),

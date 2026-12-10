@@ -6,21 +6,20 @@
 //! widget with none), but a glyph button ("⏵", "×") counts as named by its
 //! glyph, and nothing names a field after the label beside it.
 //!
-//! - [`Accessible::tip`]: `on_hover_text` that also replaces a glyph name.
+//! - [`Accessible::tip`]: a Qt tooltip ([`crate::tool_tip`]) that also replaces a glyph name.
 //! - [`Accessible::named`]: Qt's `accessibleName`.
 //! - [`name_from_neighbours`]: names fields after the label left of them,
 //!   once per frame (the window calls it).
 //! - [`audit`]: the controls in a frame's tree with no name; the panel tests
 //!   fail on any.
 
-use crate::qt_chrome::QtTip as _;
 use egui::accesskit::{Node, NodeId, Role, TreeUpdate};
 use egui::Response;
 use std::collections::HashMap;
 
 /// Accessibility for a widget's [`Response`].
 pub trait Accessible: Sized {
-    /// The tooltip, shown on hover as `on_hover_text` does, and read by a
+    /// The tooltip, shown on hover as Qt does ([`crate::tool_tip`]), and read by a
     /// screen reader: as the description, and as the name when the widget has
     /// none, or only a glyph (Qt's toolTip fallback).
     fn tip(self, text: &str) -> Self;
@@ -39,7 +38,7 @@ impl Accessible for Response {
         response.ctx.accesskit_node_builder(response.id, |node| {
             node.set_description(text.to_owned());
         });
-        response.qt_tip(text.to_owned())
+        crate::tool_tip::QtToolTip::qt_tooltip(response, text.to_owned())
     }
 
     fn named(self, name: &str) -> Self {

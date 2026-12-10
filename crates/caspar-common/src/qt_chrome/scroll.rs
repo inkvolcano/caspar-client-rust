@@ -277,11 +277,98 @@ struct Drag {
 }
 
 /// egui's focus surrender rule as it was before a bar press turned it off,
-/// and how many more frames to keep it off.
-#[derive(Clone, Copy, Debug, Default)]
+/// the window the press was in, and the pass of that window in which the
+/// button came up (the rule comes back in a later pass of that window).
+#[derive(Clone, Copy, Debug)]
 struct KeepFocus {
     saved: egui::SurrenderFocusOn,
-    frames: u8,
+    viewport: egui::ViewportId,
+    released_in: Option<u64>,
+}
+
+/// The bars drawn in one window's pass, so that the next pass can tell
+/// before any widget runs whether its press lands on one.
+#[derive(Clone, Debug, Default)]
+struct BarRects {
+    pass: u64,
+    rects: Vec<Rect>,
+    last: Vec<Rect>,
+}
+
+fn keep_key() -> Id {
+    Id::unique("caspar_common::qt_chrome::scroll::keep_focus")
+}
+
+fn rects_key(viewport: egui::ViewportId) -> Id {
+    Id::unique("caspar_common::qt_chrome::scroll::bar_rects").with(viewport)
+}
+
+fn plugin_key() -> Id {
+    Id::unique("caspar_common::qt_chrome::scroll::plugin")
+}
+
+/// Turns egui's focus surrender off at the start of a pass whose press
+/// lands on a bar drawn in the pass before (so fields drawn before the bar
+/// keep focus too), and back on in the pass after the release, counted in
+/// the window the press was in.
+struct KeepFocusPlugin;
+
+impl egui::plugin::Plugin for KeepFocusPlugin {
+    fn debug_name(&self) -> &'static str {
+        "caspar_common::qt_chrome::scroll::KeepFocusPlugin"
+    }
+
+    fn on_begin_pass(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let viewport = ctx.viewport_id();
+        let pass = ctx.cumulative_pass_nr();
+        let keep: Option<KeepFocus> = ctx.data(|m| m.get_temp(keep_key()));
+        match keep {
+            Some(k) if k.viewport == viewport => {
+                if k.released_in.is_some_and(|p| pass > p) {
+                    restore(&ctx, k);
+                }
+            }
+            Some(_) => {}
+            None => {
+                let press = ctx.input(|i| {
+                    i.pointer
+                        .any_pressed()
+                        .then(|| i.pointer.press_origin())
+                        .flatten()
+                });
+                if let Some(at) = press {
+                    let on_bar = ctx.data(|m| {
+                        m.get_temp::<BarRects>(rects_key(viewport))
+                            .is_some_and(|r| r.rects.iter().chain(&r.last).any(|b| b.contains(at)))
+                    });
+                    if on_bar {
+                        start(&ctx, viewport);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn start(ctx: &egui::Context, viewport: egui::ViewportId) {
+    let saved = ctx.options(|o| o.input_options.surrender_focus_on);
+    ctx.options_mut(|o| o.input_options.surrender_focus_on = egui::SurrenderFocusOn::Never);
+    ctx.data_mut(|m| {
+        m.insert_temp(
+            keep_key(),
+            KeepFocus {
+                saved,
+                viewport,
+                released_in: None,
+            },
+        )
+    });
+}
+
+fn restore(ctx: &egui::Context, keep: KeepFocus) {
+    ctx.options_mut(|o| o.input_options.surrender_focus_on = keep.saved);
+    ctx.data_mut(|m| m.remove::<KeepFocus>(keep_key()));
 }
 
 /// A bar's painted mesh, built where the bar is and reused while nothing
@@ -409,32 +496,39 @@ pub fn bar(
 /// egui hands focus away from the focused widget on any click elsewhere;
 /// Qt's bar is `Qt::NoFocus`: a click on it sends no FocusOut, so a line
 /// edit neither loses its cursor nor finishes editing. From the press on a
-/// bar until the frame after the release, egui's surrender is turned off
-/// (one key for every bar: only one can be pressed at a time).
+/// bar until the pass after the release, in the window of the press,
+/// egui's surrender is turned off (only one bar can be pressed at a time).
 fn keep_focus(ui: &Ui, response: &Response) {
-    let key = Id::unique("caspar_common::qt_chrome::scroll::keep_focus");
     let ctx = ui.ctx();
+    if !ctx.data(|m| m.get_temp::<bool>(plugin_key()).unwrap_or(false)) {
+        ctx.data_mut(|m| m.insert_temp(plugin_key(), true));
+        ctx.add_plugin(KeepFocusPlugin);
+    }
+    let viewport = ctx.viewport_id();
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|m| {
+        let r = m.get_temp_mut_or_default::<BarRects>(rects_key(viewport));
+        if r.pass != pass {
+            r.pass = pass;
+            std::mem::swap(&mut r.rects, &mut r.last);
+            r.rects.clear();
+        }
+        r.rects.push(response.interact_rect);
+    });
     let pressed = response.hovered() && ui.input(|i| i.pointer.any_pressed());
-    let mut keep: KeepFocus = ctx.data(|m| m.get_temp(key)).unwrap_or_default();
-    if pressed && keep.frames == 0 {
-        keep.saved = ctx.options(|o| o.input_options.surrender_focus_on);
-        ctx.options_mut(|o| o.input_options.surrender_focus_on = egui::SurrenderFocusOn::Never);
-    }
-    if pressed {
-        keep.frames = 2;
-    }
-    if keep.frames == 0 {
-        return;
-    }
-    if !ui.input(|i| i.pointer.any_down()) && !pressed {
-        keep.frames -= 1;
-    }
-    if keep.frames == 0 {
-        ctx.options_mut(|o| o.input_options.surrender_focus_on = keep.saved);
-        ctx.data_mut(|m| m.remove_temp::<KeepFocus>(key));
-    } else {
-        ctx.data_mut(|m| m.insert_temp(key, keep));
-        ctx.request_repaint();
+    let keep: Option<KeepFocus> = ctx.data(|m| m.get_temp(keep_key()));
+    match keep {
+        None if pressed => start(ctx, viewport),
+        Some(mut k) if k.viewport == viewport => {
+            if pressed {
+                k.released_in = None;
+            } else if k.released_in.is_none() && !ui.input(|i| i.pointer.any_down()) {
+                k.released_in = Some(pass);
+            }
+            ctx.data_mut(|m| m.insert_temp(keep_key(), k));
+            ctx.request_repaint();
+        }
+        _ => {}
     }
 }
 

@@ -4,7 +4,7 @@
 
 use crate::{Rect, Screen, Screens, Units};
 use objc2::MainThreadMarker;
-use objc2_app_kit::NSScreen;
+use objc2_app_kit::{NSEvent, NSScreen};
 use objc2_foundation::NSRect;
 
 pub fn query() -> Option<Screens> {
@@ -35,4 +35,16 @@ pub fn query() -> Option<Screens> {
         screens,
         units: Units::Logical,
     })
+}
+
+/// `QCursor::pos` (`NSEvent.mouseLocation`), flipped to top-left like the
+/// screens.
+pub fn cursor() -> Option<crate::Point> {
+    let mtm = MainThreadMarker::new()?;
+    let primary_height = NSScreen::screens(mtm).firstObject()?.frame().size.height;
+    let at = NSEvent::mouseLocation();
+    Some(crate::Point::new(
+        at.x.floor() as i32,
+        (primary_height - at.y).floor() as i32,
+    ))
 }

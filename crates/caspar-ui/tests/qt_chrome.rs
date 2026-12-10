@@ -1,10 +1,10 @@
 //! `caspar_common::qt_chrome` against what Qt 6.4 draws for the client's
 //! sheets (`oracle/qt_chrome`, goldens in `tests/golden/qt_chrome`): scroll
-//! bar geometry, pixels and clicks, tooltip metrics and colours, item-view
+//! bar geometry, pixels and clicks, item-view
 //! row colours and the focus facts. Linux sheets, as the oracle loads them.
 
 use caspar_common::qt_chrome::scroll::{BarGeometry, Orientation, Part};
-use caspar_common::qt_chrome::{Chrome, TipLook};
+use caspar_common::qt_chrome::Chrome;
 use caspar_ui::theme::{chrome, Theme};
 use eframe::egui::{self, pos2, vec2, Color32, Rect};
 
@@ -214,77 +214,6 @@ fn scroll_bar_clicks_do_what_qts_do() {
 }
 
 #[test]
-fn tooltips_use_qts_font_size_frame_and_colours() {
-    for (theme, name) in THEMES {
-        let g = Golden::load(name);
-        let tip: TipLook = chrome_of(theme).tip;
-        let t0 = g.get("tooltip.0");
-        let font_at = t0.iter().position(|w| w == "font_px").unwrap();
-        assert_eq!(
-            tip.font_px as i32,
-            t0[font_at + 1].parse::<i32>().unwrap(),
-            "{name}"
-        );
-        let m = g.get("tooltip.0").join(" ");
-        assert!(
-            g.lines
-                .iter()
-                .any(|l| l.starts_with("tooltip.0 margin 3 indent 1")),
-            "{name}: {m}"
-        );
-        assert_eq!((tip.margin, tip.indent), (3.0, 1.0));
-        // Fusion's palette on Linux; the frame in the text colour.
-        assert_eq!(rgb(tip.fill), g.rgb("tooltip.palette_base"), "{name}");
-        assert_eq!(rgb(tip.text), g.rgb("tooltip.palette_text"), "{name}");
-        assert_eq!(
-            g.int("hint.tooltip_wake_up_ms") as f32,
-            caspar_common::qt_chrome::tip::WAKE_UP_MS
-        );
-        assert_eq!(
-            g.int("hint.tooltip_fall_asleep_ms") as f32,
-            caspar_common::qt_chrome::tip::FALL_ASLEEP_MS
-        );
-    }
-}
-
-/// Size and placement against Qt's, with Qt's 16 px offscreen cursor.
-// difference: common/qt-chrome-tooltip-glyph-width
-#[test]
-fn tooltips_are_qts_size_and_open_where_qt_puts_them() {
-    let ctx = egui::Context::default();
-    ctx.set_fonts(caspar_ui::theme::fonts());
-    ctx.run_ui(Default::default(), |_| {})
-        .textures_delta
-        .clear();
-    for (theme, name) in THEMES {
-        let g = Golden::load(name);
-        let mut tip: TipLook = chrome_of(theme).tip;
-        tip.offset = vec2(2.0, 16.0);
-        for (n, text) in [
-            (0, "Play"),
-            (1, "Restart the selected item"),
-            (2, "Line one\nLine two is longer"),
-            (3, "A very long plain tooltip that goes on and on, describing more than any operator wants to read in a tooltip, past eighty characters"),
-        ] {
-            let words = g.get(&format!("tooltip.{n}"));
-            let at = |k: &str| words.iter().position(|w| w == k).unwrap();
-            let size = (words[at("size") + 1].parse::<f32>().unwrap(), words[at("size") + 2].parse::<f32>().unwrap());
-            let from = (
-                words[at("pos_from_cursor") + 1].parse::<f32>().unwrap(),
-                words[at("pos_from_cursor") + 2].parse::<f32>().unwrap(),
-            );
-            let ours = tip.size(&ctx, text);
-            assert_eq!(ours.y, size.1, "{name} {n} height");
-            // egui's glyph advances are not Qt's: a pixel either way
-            assert!((ours.x - size.0).abs() <= 1.0, "{name} {n} width {} vs {}", ours.x, size.0);
-            let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 800.0));
-            let p = tip.place(pos2(500.0, 400.0), vec2(size.0, size.1), screen);
-            assert_eq!((p.x - 500.0, p.y - 400.0), from, "{name} {n} placement");
-        }
-    }
-}
-
-#[test]
 fn rows_fill_like_qts_item_views() {
     for (theme, name) in THEMES {
         let g = Golden::load(name);
@@ -372,7 +301,8 @@ fn every_crate_uses_qt_tooltips_and_scroll_bars() {
                 }
                 continue;
             }
-            if !name.ends_with(".rs") {
+            // unit-test modules may drive egui directly too
+            if !name.ends_with(".rs") || name == "tests.rs" {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap();
@@ -407,14 +337,14 @@ fn every_crate_uses_qt_tooltips_and_scroll_bars() {
     }
     assert!(
         bad.is_empty(),
-        "use qt_chrome's qt_tip / show_qt:\n{}",
+        "use tool_tip's qt_tooltip / qt_chrome's show_qt:\n{}",
         bad.join("\n")
     );
 }
 
 // ---- the window's behaviour (deep review of PR 369) ----
 
-use caspar_common::qt_chrome::{QtScrollArea as _, QtTip as _};
+use caspar_common::qt_chrome::QtScrollArea as _;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 
@@ -537,6 +467,54 @@ fn clicking_a_bar_leaves_the_keyboard_where_it_was() {
     );
 }
 
+/// Split view: two panes' bars, the field drawn after both (deep review of
+/// PR 369). The second bar's release-frame call must not bring egui's rule
+/// back before the field is drawn, and a press and release in one frame
+/// (a touchpad tap) must not take the focus from a field drawn first.
+#[test]
+fn a_click_on_one_of_two_bars_keeps_the_field_after_them_focused() {
+    let mut h = harness(|ui, seen| {
+        for (n, salt) in ["first", "second"].into_iter().enumerate() {
+            let pane =
+                Rect::from_min_size(egui::pos2(8.0 + 300.0 * n as f32, 8.0), vec2(250.0, 300.0));
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(pane));
+            list(&mut child, salt, seen);
+        }
+        ui.add_space(310.0);
+        let mut text = std::mem::take(&mut seen.text);
+        let field = ui
+            .add(egui::TextEdit::singleline(&mut text))
+            .accessible_name("Hard out");
+        seen.text = text;
+        if seen.button.is_none() {
+            field.request_focus();
+        }
+        seen.lost |= field.lost_focus();
+        seen.button = Some(field.id);
+    });
+    let id = h.state().button.unwrap();
+    assert_eq!(h.ctx.memory(|m| m.focused()), Some(id));
+    let second = h.state().areas[1].0;
+    click(&mut h, on_bar(second, 250.0));
+    assert!(h.state().areas[1].1 > 0.0, "the second bar paged");
+    assert!(!h.state().lost, "no focus out in any frame");
+    assert_eq!(h.ctx.memory(|m| m.focused()), Some(id));
+    // press and release in the same frame
+    let at = on_bar(second, 280.0);
+    h.hover_at(at);
+    h.step();
+    press(&h, at, egui::PointerButton::Primary, true);
+    press(&h, at, egui::PointerButton::Primary, false);
+    h.run_steps(4);
+    assert!(!h.state().lost, "a tap on a bar keeps the field's focus");
+    assert_eq!(h.ctx.memory(|m| m.focused()), Some(id));
+    assert_eq!(
+        h.ctx.options(|o| o.input_options.surrender_focus_on),
+        egui::SurrenderFocusOn::default(),
+        "egui's own rule is back after the clicks"
+    );
+}
+
 #[test]
 fn scroll_here_puts_the_handle_where_the_menu_was_asked_for() {
     let mut h = harness(|ui, seen| list(ui, "list", seen));
@@ -565,54 +543,4 @@ fn scroll_here_puts_the_handle_where_the_menu_was_asked_for() {
     let want = look.value_at(&g, max, 150);
     assert!(want > 0 && want < max, "{want}");
     assert_eq!(h.state().areas[0].1, want as f32);
-}
-
-/// How many tooltip layers are drawn this frame.
-fn tips_shown(h: &Harness<'_, Seen>) -> usize {
-    h.ctx.memory(|m| {
-        m.layer_ids()
-            .filter(|l| l.order == egui::Order::Tooltip && m.areas().is_visible(l))
-            .count()
-    })
-}
-
-#[test]
-fn a_key_hides_the_tip_until_the_pointer_moves() {
-    let mut h = harness(|ui, _| {
-        ui.label("Has a tip").qt_tip("The tip");
-    });
-    let rect = h.get_by_label("Has a tip").rect();
-    h.hover_at(rect.center());
-    h.run_steps(60);
-    assert_eq!(tips_shown(&h), 1, "open after 700 ms");
-    h.key_press(egui::Key::ArrowDown);
-    h.step();
-    h.run_steps(30);
-    assert_eq!(
-        tips_shown(&h),
-        0,
-        "QTipLabel hides on a key and stays hidden"
-    );
-    h.hover_at(rect.center() + vec2(2.0, 0.0));
-    h.run_steps(60);
-    assert_eq!(tips_shown(&h), 1, "a move wakes it again");
-}
-
-#[test]
-fn only_one_tip_shows_where_two_widgets_have_one() {
-    let mut h = harness(|ui, seen| {
-        let (rect, row) = ui.allocate_exact_size(vec2(300.0, 40.0), egui::Sense::click());
-        row.qt_tip("The row's note");
-        let mark = Rect::from_min_size(rect.min + vec2(10.0, 10.0), vec2(20.0, 20.0));
-        ui.interact(mark, egui::Id::unique("mark"), egui::Sense::hover())
-            .qt_tip("The mark");
-        seen.areas.push((mark, 0.0));
-    });
-    let mark = h.state().areas[0].0;
-    h.hover_at(mark.center());
-    h.run_steps(60);
-    assert_eq!(tips_shown(&h), 1, "one tip, not two stacked");
-    // and it expires after 10 s like any other
-    h.run_steps(60 * 11);
-    assert_eq!(tips_shown(&h), 0, "gone after 10 s");
 }

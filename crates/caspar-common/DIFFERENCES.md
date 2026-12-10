@@ -133,26 +133,27 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   the wait to a `child-reaper` thread; the program stays tracked, so the
   quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->
 
-## Scroll bars, tooltips, rows and focus (`qt_chrome`, item 385)
+## Scroll bars, rows and focus (`qt_chrome`, item 385)
 
-- **Tooltip text is egui's.** The tip label's frame, fill, margins, font
-  size, line height and place are Qt's; the glyphs are egui's, whose
-  fractional advances make a tip up to a pixel wider or narrower than Qt's
-  (`docs/visual/qt-chrome.md`). <!-- difference: common/qt-chrome-tooltip-glyph-width -->
 - **A rounded scroll bar handle's ends are antialiased by sampling**
   (4 x 4 per pixel) where Qt computes exact coverage: the few pixels of
   Curve's and Light's handle ends differ by a few levels. <!-- difference: common/qt-chrome-handle-end-antialiasing -->
 - **Keyboard focus shows egui's pressed look on buttons, check boxes and
   combo boxes**, where Qt draws nothing. egui offers no hook; the Qt-style
   controls (`caspar_widgets`, PR #272) will drop it. <!-- difference: common/qt-chrome-focus-pressed-look (no test: egui draws focus inside its own widgets) -->
-- **Rich-text tooltips are not word-wrapped by `QLabel`'s heuristic**: the
-  `<img>` tips (reference pictures, hover notes) are laid out by their own
-  contents inside Qt's frame. <!-- difference: common/qt-chrome-rich-tip-wrap (no test: only picture tips are rich in the client) -->
 - **Template Push keeps egui's scroll bars.** The C++ Push tool sets no
   style sheet, so its bars are the platform style's (Fusion on Linux, with
   arrow buttons); the Rust tool installs no Qt chrome and `show_qt` falls
   back to egui's own bars there rather than drawing the client's Flat bar
   outside its lists. <!-- difference: common/qt-chrome-push-egui-bars (no test: a whole-window look, covered by the visual sweep) -->
+
+## Wayland window frame (`src/wayland_frame.rs`; item 390)
+
+- **A right click on the drawn title bar opens no window menu.** Qt's
+  bradient frame asks the compositor for its window menu
+  (`xdg_toplevel.show_window_menu`); egui has no viewport command for it,
+  so the click does nothing. Moving, resizing and the three buttons behave
+  as Qt's. <!-- difference: common/right-click-drawn-title-bar-opens -->
 
 ## Mnemonics (`mnemonic`, item 422)
 
@@ -202,3 +203,15 @@ oracle runs Qt 6.4.2; the Windows client ships Qt 6.5.3.
   there is blue but does nothing on a click (checked by the oracle). The port
   opens it in a new browser tab and shows a hand pointer over it. nick's
   decision (2026-12-10). <!-- difference: common/markdown-links-open -->
+
+## Tooltips (item 402)
+
+- **A tooltip stays inside its own window** (`tool_tip`). Qt's `QTipLabel` is
+  a top-level window of its own: `placeTip` flips it left or up at the edge of
+  the screen under the pointer, and plain text wraps only when it is wider
+  than that screen. egui draws a tooltip inside the window it belongs to, so
+  here it flips at the edge of the main window or of the dialog's own OS
+  window, a plain tip wider than that window wraps at its width, and a tip in
+  a small dialog cannot run past the dialog's edge. Where the window has room
+  the tip sits exactly where Qt puts it (pointer + 2 px, one cursor height
+  down). <!-- difference: common/tooltips-stay-inside-their-window -->

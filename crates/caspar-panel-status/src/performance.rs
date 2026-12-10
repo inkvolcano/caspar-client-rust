@@ -6,7 +6,7 @@
 //! the panel is shown. The original read them on Windows only and showed N/A
 //! elsewhere; see PORTING.md's deliberate differences.
 
-use caspar_common::qt_chrome::QtTip as _;
+use caspar_common::tool_tip::QtToolTip;
 use std::collections::BTreeMap;
 
 use egui::{Color32, RichText};
@@ -502,7 +502,7 @@ impl PerformancePanel {
                     ui.label(RichText::new(&row.text).color(row.colour));
                 })
                 .response
-                .qt_tip(&row.tooltip);
+                .qt_tooltip(&row.tooltip);
             }
         }
 

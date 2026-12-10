@@ -36,14 +36,6 @@ impl Gallery {
                 Rect::from_min_size(pos2(160.0, 20.0 + 100.0), vec2(200.0, e)),
             ),
             (
-                "tooltip-1",
-                Rect::from_min_size(pos2(400.0, 20.0), vec2(1.0, 1.0)),
-            ),
-            (
-                "tooltip-2",
-                Rect::from_min_size(pos2(400.0, 60.0), vec2(1.0, 1.0)),
-            ),
-            (
                 "tree-current",
                 Rect::from_min_size(pos2(20.0, 260.0), vec2(200.0, 140.0)),
             ),
@@ -93,18 +85,6 @@ impl eframe::App for Gallery {
                 }
             }
         });
-        qt_chrome::tip::paint_tip_at(
-            &ctx,
-            egui::Id::unique("tip1"),
-            "Restart the selected item",
-            pos2(400.0, 20.0),
-        );
-        qt_chrome::tip::paint_tip_at(
-            &ctx,
-            egui::Id::unique("tip2"),
-            "Line one\nLine two is longer",
-            pos2(400.0, 60.0),
-        );
         self.frames += 1;
         if !self.printed && self.frames == 30 {
             self.printed = true;

@@ -40,7 +40,7 @@ use crate::services::{
 };
 use crate::widgets;
 use caspar_common::panel_tabs::{self, TabBar};
-use caspar_common::qt_chrome::QtTip as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Sense, Ui, Vec2};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
@@ -1116,7 +1116,7 @@ impl PreviewPanel {
         );
         if play
             .accessible_name(if self.showing_pause { "Pause" } else { "Play" })
-            .qt_tip("Play / pause")
+            .qt_tooltip("Play / pause")
             .clicked()
         {
             self.play_pause();
@@ -1128,7 +1128,7 @@ impl PreviewPanel {
         transport_glyph(ui, rect, Icon::Stop, colors.button_glyph);
         if stop
             .accessible_name("Stop")
-            .qt_tip("Stop and rewind")
+            .qt_tooltip("Stop and rewind")
             .clicked()
         {
             self.stop_playback();
@@ -1184,28 +1184,28 @@ impl PreviewPanel {
                 ui.add_space(2.0);
                 if ui
                     .button("Play")
-                    .qt_tip("Call play() on the template")
+                    .qt_tooltip("Call play() on the template")
                     .clicked()
                 {
                     self.template_play();
                 }
                 if ui
                     .button("Next")
-                    .qt_tip("Call next() on the template")
+                    .qt_tooltip("Call next() on the template")
                     .clicked()
                 {
                     self.template_next();
                 }
                 if ui
                     .button("Update")
-                    .qt_tip("Call update() with the template's own debugData")
+                    .qt_tooltip("Call update() with the template's own debugData")
                     .clicked()
                 {
                     self.template_update();
                 }
                 if ui
                     .button("Stop")
-                    .qt_tip("Call stop() on the template")
+                    .qt_tooltip("Call stop() on the template")
                     .clicked()
                 {
                     self.template_stop();

@@ -8,7 +8,7 @@
 //! `QTextEdit::setMarkdown` reads them ([`caspar_common::markdown`]).
 
 use caspar_common::qt_chrome::QtScrollArea as _;
-use caspar_common::qt_chrome::QtTip as _;
+use caspar_common::tool_tip::QtToolTip;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -224,7 +224,7 @@ impl UpdateDialog {
         grid.row(ui, line, |r| {
             r.label(0, "Source:", egui::Align::Min);
             r.label(1, self.updater.shown_source(), egui::Align::Min)
-                .qt_tip(ClientUpdater::source_tooltip());
+                .qt_tooltip(ClientUpdater::source_tooltip());
         });
         let mut choice = None;
         grid.row(ui, 22.0, |r| {
@@ -251,7 +251,7 @@ impl UpdateDialog {
                             }
                         })
                         .response
-                        .qt_tip("Every published build. Choose an older one to roll back to it:\nit is downloaded, verified and installed the same way.");
+                        .qt_tooltip("Every published build. Choose an older one to roll back to it:\nit is downloaded, verified and installed the same way.");
                 });
             });
         });
@@ -673,7 +673,7 @@ impl ServerDownloadDialog {
             ui.horizontal(|ui| {
                 ui.label("Install into");
                 ui.add(caspar_common::text_field::TextField::singleline(&mut self.download.parent_folder))
-                    .qt_tip("Each build gets a new folder of its own inside this one. Nothing in it is replaced.");
+                    .qt_tooltip("Each build gets a new folder of its own inside this one. Nothing in it is replaced.");
                 if ui.button("Choose...").clicked() {
                     self.choose_parent = true;
                 }
@@ -684,10 +684,10 @@ impl ServerDownloadDialog {
                 has_config,
                 egui::Checkbox::new(&mut self.download.keep_config, "Keep this server's casparcg.config (a dated backup is written beside it first)"),
             )
-            .qt_tip(tooltip);
+            .qt_tooltip(tooltip);
             let point = format!("Point '{}' at the new folder when it is installed", self.download.device_name);
             ui.checkbox(&mut self.download.point_server, point)
-                .qt_tip("Changes the server folder in Settings \u{2192} Servers. The running server is not stopped: that is asked separately.");
+                .qt_tooltip("Changes the server folder in Settings \u{2192} Servers. The running server is not stopped: that is asked separately.");
         });
 
         if busy {

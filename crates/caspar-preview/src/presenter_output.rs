@@ -10,7 +10,7 @@
 use crate::services::presenter_output_rules as rules;
 use crate::services::{Services, Settings};
 use caspar_common::os_window::OsWindow;
-use caspar_common::qt_chrome::QtTip as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::Ui;
 
 /// The dialog's title.
@@ -419,7 +419,8 @@ impl PresenterOutputDialog {
                         && caspar_common::dialog::window_is_active(ui, egui::Id::unique(TITLE))
                         && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     let serve = caspar_common::os_window::focus_on_open(
-                        ui.button("Serve The Live Run Sheet").qt_tip(SERVE_TOOLTIP),
+                        ui.button("Serve The Live Run Sheet")
+                            .qt_tooltip(SERVE_TOOLTIP),
                     );
                     if serve.clicked() || enter {
                         self.serve();

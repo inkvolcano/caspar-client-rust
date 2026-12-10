@@ -19,7 +19,7 @@
 
 use caspar_common::mnemonic;
 use caspar_common::qt_chrome::QtScrollArea as _;
-use caspar_common::qt_chrome::QtTip as _;
+use caspar_common::tool_tip::QtToolTip;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
@@ -955,20 +955,24 @@ impl SettingsDialog {
                 caspar_common::dialog::push_button(ui, "Reset Section to Defaults...");
             let reset = ui
                 .add_enabled(question.is_some(), reset_button)
-                .qt_tip("Puts the settings in the section on screen back to how a new installation has them.");
+                .qt_tooltip("Puts the settings in the section on screen back to how a new installation has them.");
             if reset.clicked() {
                 if let Some(q) = question {
                     self.prompt = Some((
-                        Prompt::question("Reset Section to Defaults", q),
+                        Prompt::question("Reset Section to Defaults", q)
+                            .with_buttons(Buttons::YesCancel),
                         Pending::Reset(self.section_name().to_string()),
                     ));
                 }
             }
             caspar_common::dialog::trailing(ui, |ui| {
+                // An open combo list takes Esc and closes only itself.
+                let popup = caspar_common::dialog::popup_has_keys(ui.ctx());
                 if ui
                     .add(caspar_common::dialog::push_button(ui, "Cancel"))
                     .clicked()
                     || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                        && !popup
                         && self.hotkey_capture.is_none()
                         && self.prompt.is_none()
                         && self.child.is_none()
@@ -981,7 +985,12 @@ impl SettingsDialog {
                 let answers = self.prompt.is_none()
                     && self.child.is_none()
                     && self.hotkey_capture.is_none();
-                let size = caspar_common::dialog::push_button_size(ui, "OK", egui::Vec2::ZERO, false);
+                let size = caspar_common::dialog::push_button_size(
+                    ui,
+                    "OK",
+                    egui::Vec2::ZERO,
+                    caspar_common::dialog::PushKind::Plain,
+                );
                 let ok = mnemonic::text(ui, "&OK", egui::TextStyle::Button, mnemonic::Place::Widget);
                 let response = ui.add(egui::Button::new(ok).min_size(size).sense(egui::Sense::CLICK));
                 let alt_o = answers
@@ -1070,7 +1079,7 @@ impl SettingsDialog {
                                                         view.is_selected(&i),
                                                         &hit.line,
                                                     )
-                                                    .qt_tip(&hit.line);
+                                                    .qt_tooltip(&hit.line);
                                                 if row.clicked() {
                                                     chosen = Some(hit.clone());
                                                 }
@@ -1384,8 +1393,9 @@ impl SettingsDialog {
         if let Some(key) = row.key() {
             if let Some(def) = self.changed(env, key) {
                 rich = rich.color(CHANGED_COLOR);
+                // `tip + "\n" + note` (markChangedSettings).
                 if !tip.is_empty() {
-                    tip.push_str("\n\n");
+                    tip.push('\n');
                 }
                 tip.push_str(&Session::changed_note(&def));
             }
@@ -1417,19 +1427,21 @@ impl SettingsDialog {
             | Kind::Color { .. }
             | Kind::Slider { .. }
             | Kind::Custom => {
-                let (text, mut tip) = self.styled(env, row, Self::label_text(row));
-                if let Some(own) = catalog::label_tip(row.id) {
-                    tip = tip.replacen(&catalog::tip(row), own, 1);
-                }
+                // The label's own tooltip, which most rows' labels lack: the
+                // restart line and the changed note go on the editor only
+                // (registerSetting, markChangedSettings).
+                let (text, _) = self.styled(env, row, Self::label_text(row));
+                let tip = catalog::label_tip(row).unwrap_or_default();
+                // labelInterval follows its spin box (autoSynchronizeChanged).
+                let enabled = row.id != "RefreshLibraryInterval"
+                    || env.backend.config("AutoRefreshLibrary") == "true";
                 // `addLabel`: right-aligned against the editors.
                 let response = ui
                     .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(text)
+                        ui.add_enabled(enabled, egui::Label::new(text))
                     })
                     .inner;
-                if !tip.is_empty() {
-                    response.qt_tip(tip);
-                }
+                response.qt_tooltip(tip);
             }
         }
     }
@@ -1471,7 +1483,7 @@ impl SettingsDialog {
                     self.write(env, row.id, if checked { on } else { off });
                 }
                 if !tip.is_empty() {
-                    response.qt_tip(&tip);
+                    response.qt_tooltip(&tip);
                 }
             }
             Kind::Int {
@@ -1493,7 +1505,12 @@ impl SettingsDialog {
                     return;
                 }
                 let mut value = int_value(&env.backend.config(row.id), min, max, read);
-                let response = ui.add(
+                // The interval is only editable while the Library refreshes
+                // on its own (autoSynchronizeChanged).
+                let enabled = row.id != "RefreshLibraryInterval"
+                    || env.backend.config("AutoRefreshLibrary") == "true";
+                let response = ui.add_enabled(
+                    enabled,
                     DragValue::new(&mut value)
                         .range(min..=max)
                         .speed(step as f64 / 4.0)
@@ -1502,9 +1519,7 @@ impl SettingsDialog {
                 if response.changed() {
                     self.write(env, row.id, &value.to_string());
                 }
-                if !catalog::tip(row).is_empty() {
-                    response.qt_tip(catalog::tip(row));
-                }
+                response.qt_tooltip(self.styled(env, row, String::new()).1);
             }
             Kind::Double {
                 min,
@@ -1527,9 +1542,7 @@ impl SettingsDialog {
                         // The standard combo follows (`showPreset`).
                     }
                 }
-                if !catalog::tip(row).is_empty() {
-                    response.qt_tip(catalog::tip(row));
-                }
+                response.qt_tooltip(self.styled(env, row, String::new()).1);
             }
             Kind::Text { placeholder } => {
                 let placeholder = text_placeholder(env.services, row.id, placeholder);
@@ -1567,9 +1580,7 @@ impl SettingsDialog {
                     }
                     self.texts.insert(row.id.to_string(), value);
                 }
-                if !catalog::tip(row).is_empty() {
-                    response.qt_tip(catalog::tip(row));
-                }
+                response.qt_tooltip(self.styled(env, row, String::new()).1);
             }
             Kind::Combo(items) => {
                 let stored = env.backend.config(row.id);
@@ -1581,7 +1592,9 @@ impl SettingsDialog {
                         for (i, (shown, _)) in items.iter().enumerate() {
                             ui.selectable_value(&mut index, i, *shown);
                         }
-                    });
+                    })
+                    .response
+                    .qt_tooltip(self.styled(env, row, String::new()).1);
                 if index != before {
                     self.write(env, row.id, items[index].1);
                 }
@@ -1655,7 +1668,7 @@ impl SettingsDialog {
             "KeepAwake" => {
                 let mut on = env.services.keep_awake_enabled();
                 let (text, tip) = self.styled(env, row, row.label.to_string());
-                if ui.checkbox(&mut on, text).qt_tip(tip).changed() {
+                if ui.checkbox(&mut on, text).qt_tooltip(tip).changed() {
                     env.services.set_keep_awake(on);
                 }
             }
@@ -1666,7 +1679,7 @@ impl SettingsDialog {
                     env.services.sheet_cache_port(),
                 );
                 let (text, _) = self.styled(env, row, row.label.to_string());
-                if ui.checkbox(&mut on, text).qt_tip(tip).changed() {
+                if ui.checkbox(&mut on, text).qt_tooltip(tip).changed() {
                     env.services.set_live_run_sheet(on);
                     if on {
                         env.services.start_web_server();
@@ -1677,7 +1690,7 @@ impl SettingsDialog {
                 let mut on = env.services.server_release_notice_enabled();
                 if ui
                     .checkbox(&mut on, row.label)
-                    .qt_tip(catalog::tip(row))
+                    .qt_tooltip(catalog::tip(row))
                     .changed()
                 {
                     env.services.set_server_release_notice(on);
@@ -1695,7 +1708,9 @@ impl SettingsDialog {
                         for (i, (shown, _)) in items.iter().enumerate() {
                             ui.selectable_value(&mut index, i, shown);
                         }
-                    });
+                    })
+                    .response
+                    .qt_tooltip(catalog::tip(row));
                 if index != before {
                     let value = items[index].1.clone();
                     self.write(env, "WebServerAddress", &value);
@@ -1828,7 +1843,7 @@ impl SettingsDialog {
                         for (index, (name, parameters, note)) in presets.iter().enumerate() {
                             if ui
                                 .selectable_label(index == self.stream_preset, name)
-                                .qt_tip(note)
+                                .qt_tooltip(note)
                                 .clicked()
                             {
                                 self.stream_preset = index;
@@ -1996,7 +2011,7 @@ impl SettingsDialog {
             if response.changed() {
                 env.backend.set_config("PanicDoubleEscMs", &ms.to_string());
             }
-            response.qt_tip(catalog::row("PanicDoubleEscMs").tip);
+            response.qt_tooltip(catalog::row("PanicDoubleEscMs").tip);
         });
         ui.label(RichText::new(catalog::row("h.panichelp").label).color(HELP_COLOR));
     }
@@ -2297,7 +2312,7 @@ impl SettingsDialog {
         let mut legacy = env.backend.config("ShowLegacyPanels") == "true";
         if ui
             .checkbox(&mut legacy, row.label)
-            .qt_tip(catalog::tip(row))
+            .qt_tooltip(catalog::tip(row))
             .changed()
         {
             env.backend
@@ -2322,7 +2337,7 @@ impl SettingsDialog {
                 let mut on = self.ok_fields.check.get(key).copied().unwrap_or(true);
                 let mut response = ui.checkbox(&mut on, row.label);
                 if !catalog::tip(row).is_empty() {
-                    response = response.qt_tip(catalog::tip(row));
+                    response = response.qt_tooltip(catalog::tip(row));
                 }
                 if response.changed() {
                     self.ok_fields.check.insert(key, on);
@@ -2341,7 +2356,7 @@ impl SettingsDialog {
         );
         if let Some(row) = row {
             if !catalog::tip(row).is_empty() {
-                response = response.qt_tip(catalog::tip(row));
+                response = response.qt_tooltip(catalog::tip(row));
             }
         }
         let _ = response;
@@ -2357,12 +2372,15 @@ impl SettingsDialog {
         suffix: &str,
     ) {
         let value = self.ok_fields.int.entry(key).or_insert(min);
-        ui.add(
+        let response = ui.add(
             DragValue::new(value)
                 .range(min..=max)
                 .speed((step as f64 / 4.0).max(0.25))
                 .suffix(suffix),
         );
+        if let Some(row) = catalog::ROWS.iter().find(|r| r.id == key) {
+            response.qt_tooltip(catalog::tip(row));
+        }
     }
 
     fn ok_check(&mut self, ui: &mut Ui, key: &'static str) {
@@ -2370,7 +2388,7 @@ impl SettingsDialog {
         let on = self.ok_fields.check.entry(key).or_insert(false);
         let response = ui.checkbox(on, row.label);
         if !catalog::tip(row).is_empty() {
-            response.qt_tip(catalog::tip(row));
+            response.qt_tooltip(catalog::tip(row));
         }
     }
 
@@ -2426,7 +2444,7 @@ impl SettingsDialog {
             let tip = "Deletes the cached sheet files. Nothing is lost that a read will not fetch again \u{2014}\nthe next request for each tab goes to the sheet and warms it back up.";
             clear = ui
                 .add_enabled(enabled, egui::Button::new(button_text))
-                .qt_tip(tip)
+                .qt_tooltip(tip)
                 .clicked();
         });
         if clear {
@@ -2467,12 +2485,12 @@ impl SettingsDialog {
             }
             for (i, (project, key, local, found)) in self.sheet_projects.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
-                    ui.label(&project.name).qt_tip(&project.folder);
+                    ui.label(&project.name).qt_tooltip(&project.folder);
                     let key_tip = format!(
                         "The API key in {}/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load.",
                         project.folder
                     );
-                    if ui.add(caspar_common::text_field::TextField::singleline(key).hint_text("Google API key")).qt_tip(key_tip).changed() {
+                    if ui.add(caspar_common::text_field::TextField::singleline(key).hint_text("Google API key")).qt_tooltip(key_tip).changed() {
                         writes.push((i, Some(key.trim().to_string()), None));
                     }
                     let tip = if *found {
@@ -2487,7 +2505,7 @@ impl SettingsDialog {
                         )
                     };
                     let mut on = *local;
-                    if ui.add_enabled(*found, egui::Checkbox::new(&mut on, "Use cache")).qt_tip(tip).changed() {
+                    if ui.add_enabled(*found, egui::Checkbox::new(&mut on, "Use cache")).qt_tooltip(tip).changed() {
                         writes.push((i, None, Some(on)));
                     }
                 });
@@ -2631,7 +2649,7 @@ impl SettingsDialog {
                         });
                     get_packs = ui
                         .button("Get packs")
-                        .qt_tip("Ask the source which packs it has. Installs nothing.")
+                        .qt_tooltip("Ask the source which packs it has. Installs nothing.")
                         .clicked();
                 });
                 ui.end_row();
@@ -2643,11 +2661,11 @@ impl SettingsDialog {
             ui.horizontal(|ui| {
                 test = ui
                     .button("Test")
-                    .qt_tip("Reach the source and say what it is. Writes nothing.")
+                    .qt_tooltip("Reach the source and say what it is. Writes nothing.")
                     .clicked();
                 check_now = ui
                     .button("Check now")
-                    .qt_tip("Check now and install anything that differs.")
+                    .qt_tooltip("Check now and install anything that differs.")
                     .clicked();
             });
             ui.label(RichText::new(catalog::row("x.private").label).strong());
@@ -2682,22 +2700,20 @@ impl SettingsDialog {
                     "a second GitHub token with Contents: read and write - not the pull token",
                 );
             });
-            let master = self
-                .ok_fields
-                .check
-                .get("RelayMaster")
-                .copied()
-                .unwrap_or(false);
+            // Always enabled, as the original's: RepoPublisher says what is
+            // missing when this machine is not the master.
             let push_tip =
                 "Read the repository, show what differs, ask for a commit message, then send.";
             push = ui
-                .add_enabled(master, egui::Button::new("Push my changes..."))
-                .qt_tip(push_tip)
+                .button("Push my changes...")
+                .qt_tooltip(push_tip)
                 .clicked();
             ui.label(RichText::new(catalog::row("x.masterhelp").label).color(HELP_COLOR));
             ui.label(&self.push_status);
         });
         if push {
+            // applyRelayFields, then applyMasterFields.
+            self.ok_fields.apply_relay_fields(env.backend);
             env.backend
                 .set_config("RelayMaster", self.ok_fields.flag("RelayMaster"));
             env.backend
@@ -2727,10 +2743,10 @@ impl SettingsDialog {
                 ui.horizontal(|ui| {
                     let value = self.ok_fields.int.entry("RelayCheckInHeartbeat").or_insert(0);
                     ui.add(heartbeat_spin(value))
-                        .qt_tip(catalog::row("RelayCheckInHeartbeat").tip);
+                        .qt_tooltip(catalog::row("RelayCheckInHeartbeat").tip);
                     test_check_in = ui
                         .button("Test")
-                        .qt_tip("Reach the address above with the token above and say what answered.\nWrites nothing, and tells you if the token is the wrong one of the two.")
+                        .qt_tooltip("Reach the address above with the token above and say what answered.\nWrites nothing, and tells you if the token is the wrong one of the two.")
                         .clicked();
                 });
                 ui.end_row();
@@ -2765,7 +2781,9 @@ impl SettingsDialog {
                                 source,
                             );
                         }
-                    });
+                    })
+                    .response
+                    .qt_tooltip(catalog::tip(catalog::row("UpdateSource")));
                 ui.end_row();
                 ui.label("Update token:");
                 self.ok_text(
@@ -2777,7 +2795,7 @@ impl SettingsDialog {
             });
             check_updates = ui
                 .button("Check for Updates...")
-                .qt_tip("The same as Help -> Check for Updates.")
+                .qt_tooltip("The same as Help -> Check for Updates.")
                 .clicked();
             ui.label(RichText::new(catalog::row("x.updatehelp").label).color(HELP_COLOR));
         });

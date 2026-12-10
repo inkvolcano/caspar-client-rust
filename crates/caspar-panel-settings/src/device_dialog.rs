@@ -6,7 +6,7 @@
 
 use caspar_commands::ptree::{self, Ptree, PtreeError};
 use caspar_common::qt_chrome::QtScrollArea as _;
-use caspar_common::qt_chrome::QtTip as _;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Color32, Ui};
 
 use crate::host::{DeviceModel, OscOutputModel, SettingsBackend, SettingsServices};
@@ -641,7 +641,7 @@ impl DeviceDialog {
                             ui,
                             egui::Button::new("...").min_size(ui.available_size()),
                         )
-                        .qt_tip(tip)
+                        .qt_tooltip(tip)
                         .clicked()
                         {
                             *browse = Some(which);
