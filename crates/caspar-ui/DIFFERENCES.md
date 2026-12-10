@@ -287,6 +287,14 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **A Shell Command item set to wait blocks the window** until its program
   ends or times out, as the original blocks its GUI thread on purpose. Item
   timers, GPI and OSC wait with it, as they did.
+- **A Shell Command's output is what it wrote by the time it exits**, read
+  for up to 50 ms after the exit. Qt reads what is buffered at that moment.
+  A program it started that keeps the output pipe open (`cmd /c start ...`,
+  `sh -c "... &"`) holds neither the window nor the report. What that
+  program writes later is read and dropped, where Qt closes the pipe.
+- **The time triggers, watch folders and as-run log run on the clock while
+  the window is hidden** (`OpsHost::background` from `App::logic`), and
+  HTTP log lines are stamped when the reply arrives.
 - **An HTTP item's reply is logged with the URL as Qt's `QUrl::toString`
   writes it** (`caspar_web`), as the original logs it; a client without a
   database (the examples) has no network runtime and sends nothing.

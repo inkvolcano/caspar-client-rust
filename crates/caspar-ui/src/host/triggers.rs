@@ -132,6 +132,9 @@ impl WatchFolderPoller {
     ) {
         let ready = self.take_ready(servers);
         let poll = self.due(now_ms, config, poll_now);
+        if ready.is_empty() && !poll {
+            return;
+        }
         let tabs = vm.tab_ids();
         self.tabs.retain(|tab, _| tabs.contains(tab));
         let mut names = BTreeSet::new();

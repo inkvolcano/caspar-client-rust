@@ -248,6 +248,7 @@ pub fn item_data_in(rundown: &Rundown<RowCommand>, extras: &Extras, id: ItemId) 
     data.videolayer = command.base().videolayer();
     data.disabled = command.base().disabled();
     data.note = command.base().note().to_string();
+    data.fire_at = command.base().fire_at().to_string();
     data.auto_play = RundownCommand::auto_play(command);
     data.color = item.color.clone();
     if item.is_group() {
@@ -392,6 +393,9 @@ impl<'a> ShellRundown<'a> {
                 }
                 if base.note() != data.note {
                     base.set_note(&data.note);
+                }
+                if base.fire_at() != data.fire_at {
+                    base.set_fire_at(&data.fire_at);
                 }
                 if RundownCommand::auto_play(command) != data.auto_play {
                     command.set_auto_play(data.auto_play);
@@ -887,11 +891,15 @@ impl OpsHost {
         let _ = &mut config;
     }
 
-    /// Once a frame, after the panels: Library refreshes, the as-run log, the
-    /// time triggers' clock, and what the operations posted.
-    pub fn pump(
+    /// What runs on the clock, also while the window is hidden
+    /// (`App::logic`), as the original's `QTimer`s on the GUI thread keep
+    /// firing when it is minimized: Library refreshes, the as-run log, the
+    /// time triggers' clock and the watch folders. What they fire waits in
+    /// the playout queue ([`OpsHost::take_playout`]); their status lines
+    /// wait for [`OpsHost::pump`].
+    pub fn background(
         hosted: &mut HostedPanels,
-        shell: &mut Shell,
+        config: &Config,
         services: Option<&Services>,
         now: DateTime<Local>,
     ) {
@@ -929,7 +937,7 @@ impl OpsHost {
                 u16::try_from(port).unwrap_or(0),
             );
             ops.as_run
-                .command_sent(&shell.config, &server, &message, now.naive_local());
+                .command_sent(config, &server, &message, now.naive_local());
         }
         // TimeTriggers: the clock is looked at once a second.
         let second = now.timestamp();
@@ -952,12 +960,21 @@ impl OpsHost {
         let watch_ms = ops.watch.now_ms();
         ops.watch.frame_tabs(
             watch_ms,
-            &shell.config,
+            config,
             poll_now,
             &mut hosted.rundown.model,
             &devices,
             &mut ops.events,
         );
+    }
+
+    /// Once a frame, after the panels: what the operations posted.
+    pub fn pump(
+        hosted: &mut HostedPanels,
+        shell: &mut Shell,
+        _services: Option<&Services>,
+        now: DateTime<Local>,
+    ) {
         let events = std::mem::take(&mut hosted.ops.events);
         let now_ms = now.timestamp_millis();
         let time = now.format("%H:%M:%S").to_string();
@@ -1170,18 +1187,19 @@ mod tests {
     fn arming_time_triggers_says_so_and_fires_due_rows() {
         let (mut shell, mut hosted) = setup();
         let first = hosted.rundown.model.rundown().tree().top_level()[0];
-        hosted.ops.extras.insert(
-            first.raw(),
-            ItemData {
-                fire_at: "12:00:01".into(),
-                ..ItemData::default()
-            },
-        );
+        hosted.rundown.model.edit(|r| {
+            r.tree_mut()
+                .command_mut(first)
+                .base_mut()
+                .set_fire_at("12:00:01")
+        });
         assert!(menu(&mut shell, &mut hosted, Command::ArmTimeTriggers));
         assert!(hosted.ops.time_triggers.is_armed());
+        OpsHost::background(&mut hosted, &shell.config, None, now());
         OpsHost::pump(&mut hosted, &mut shell, None, now());
         assert!(shell.status.iter().any(|m| m.text.contains("ARMED")));
         let later = now() + chrono::Duration::seconds(2);
+        OpsHost::background(&mut hosted, &shell.config, None, later);
         OpsHost::pump(&mut hosted, &mut shell, None, later);
         assert_eq!(
             hosted.ops.take_playout(),
