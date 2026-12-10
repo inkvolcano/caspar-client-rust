@@ -118,37 +118,11 @@ pub fn git_blob_sha(content: &[u8]) -> String {
     git_blob_sha_of(content)
 }
 
-/// `QDir::cleanPath` for '/'-separated paths: no empty or `.` segments, `..`
-/// folded where it can be, no trailing separator.
+/// `QDir::cleanPath`, as Qt 6.4 does it: a `..` that climbs past the root
+/// of an absolute path is kept (`/../a` stays), and an empty path stays
+/// empty. Checked on random paths in `tests/differential.rs`.
 pub fn clean_path(path: &str) -> String {
-    let path = if cfg!(windows) {
-        path.replace('\\', "/")
-    } else {
-        path.to_string()
-    };
-    let absolute = path.starts_with('/');
-    let mut out: Vec<&str> = Vec::new();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                if out.last().is_some_and(|l| *l != "..") {
-                    out.pop();
-                } else if !absolute {
-                    out.push("..");
-                }
-            }
-            p => out.push(p),
-        }
-    }
-    let joined = out.join("/");
-    if absolute {
-        format!("/{joined}")
-    } else if joined.is_empty() {
-        ".".to_string()
-    } else {
-        joined
-    }
+    qtcompat::file_info::clean_path(path)
 }
 
 /// `QDir(dir).filePath(name)`.
@@ -599,8 +573,10 @@ mod tests {
     #[test]
     fn clean_path_as_qt() {
         assert_eq!(clean_path("/a/b/../c//d/./"), "/a/c/d");
-        assert_eq!(clean_path("/../a"), "/a");
+        assert_eq!(clean_path("/../a"), "/../a");
+        assert_eq!(clean_path("/a/b/../../.."), "/..");
         assert_eq!(clean_path("a/../../b"), "../b");
-        assert_eq!(clean_path(""), ".");
+        assert_eq!(clean_path(""), "");
+        assert_eq!(clean_path("a/.."), ".");
     }
 }

@@ -696,6 +696,19 @@ Severity:
   `setConnected`.
 - **Rust:** each connection gets a new decoder (caspar-repository
   `DIFFERENCES.md`). Found by the differential test (item 177).
+## 50. Readiness: a name with %1 in it reads wrong in Check Before Going Live
+
+- **What happens:** the locked-channel finding is built with
+  `QString(...).arg(item.label).arg(item.channel).arg(item.device)`. Each
+  `.arg()` fills the lowest `%N` left, so a label like `%1` or `Promo %2`
+  (or a server name with `%N`) is filled again by the next call: an item
+  labelled `%1` on channel 2 of `Main` reads "'2' goes to channel Main on
+  %3, which is locked".
+- **Reproduce:** label an item `%1`, lock its channel, Rundown > Check
+  Before Going Live. Found by `oracle/ops_differential` (item 175), 81 of
+  600 random readiness cases.
+- **Fix in C++:** one call, `.arg(item.label, QString::number(item.channel), item.device)`.
+- **Rust:** names are written as typed (caspar-ops `DIFFERENCES.md`).
 
 ## 49. OSC: one UDP datagram crashes the client
 
