@@ -112,10 +112,11 @@ Severity:
   client: build an SQLite database from `Schema.sql`, and another from
   `Schema.sql` plus scripts 240-262, and compare `Configuration`.
 - **Fix in C++:** bring `Schema.sql` up to date for new installs, and add a
-  `ChangeScript-263.sql` for databases that already exist: create the three
-  indexes, insert the missing rows, apply 259's preview defaults where the
-  value is still the untouched `Schema.sql` default, and delete the duplicate
-  rows from item 30. It changes what is on disk, so it has to land in the C++
+  `ChangeScript-263.sql` for databases that already exist: delete the
+  duplicate rows from item 30 and make `IX_Configuration_Name` unique (in
+  that order; see item 30), create the two Library indexes, insert the missing
+  rows, and apply 259's preview defaults where the value is still the
+  untouched `Schema.sql` default. It changes what is on disk, so it has to land in the C++
   client first and be copied byte for byte into `caspar-db`, so that a
   database stamped 263 means the same thing to both clients.
 - **Rust:** `caspar-db` currently matches the C++ exactly
@@ -413,7 +414,8 @@ Severity:
 
 - **Where:** `Configuration.Name` has no unique index
   (`src/Core/Sql/Schema.sql:2`), so the `INSERT OR IGNORE INTO Configuration`
-  in change scripts 241-255 never ignores anything.
+  in change scripts 229-255 never ignores anything. Script 260's
+  `IX_Configuration_Name` is not unique either.
 - **Effect:** a database first made by a release from 240 to 256 and upgraded
   since holds a second row for each setting the scripts add that its
   `Schema.sql` already had: up to 23 names, such as `AutoSaveMinutes` and
@@ -423,8 +425,15 @@ Severity:
   last, so it would show as soon as the two ever differed.
 - **Reproduce:** `SELECT Name, COUNT(*) FROM Configuration GROUP BY Name HAVING COUNT(*) > 1`
   on a venue database that started on one of those releases.
-- **Fix in C++:** delete the duplicates in `ChangeScript-263.sql` (see item 3)
-  and make the index unique.
+- **Fix in C++:** in `ChangeScript-263.sql` (see item 3), in this order:
+  1. `DELETE FROM Configuration WHERE Id NOT IN (SELECT MIN(Id) FROM Configuration GROUP BY Name);`
+     (keeps the row `getConfigurationByName` already answers with);
+  2. `DROP INDEX IF EXISTS IX_Configuration_Name;` (a database that ran
+     script 260 has it as a non-unique index, and `CREATE ... IF NOT EXISTS`
+     would silently keep that one);
+  3. `CREATE UNIQUE INDEX IX_Configuration_Name ON Configuration (Name);`.
+
+  `caspar-db` has to copy the script byte for byte.
 - **Rust:** matches the C++.
 
 ## 31. DB: the 2015 release at version 208 wrote no version row
