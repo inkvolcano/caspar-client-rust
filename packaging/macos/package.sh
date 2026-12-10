@@ -79,7 +79,7 @@ fi
 # caspar-push for this arch (packaging/push/).
 if [ -n "${PUSH_BINARY:-}" ]; then
     SHORT_VERSION="$SHORT_VERSION" BUILD_NUMBER="${BUILD_NUMBER:-}" \
-        "$HERE/../push/make-app.sh" "$ARCH" "$PUSH_BINARY" "$FOLDER"
+        "$HERE/../push/make-app.sh" "$ARCH" "$PUSH_BINARY" "$FOLDER" "$NOTICES"
 fi
 
 # Beside the app, as in the C++ dmg: the licence, the change log and a link to

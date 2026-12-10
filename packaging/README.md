@@ -133,7 +133,19 @@ second Windows zip could be installed in the client's place.
 | Windows zip | `CasparCG Template Push.exe` beside `casparcg-client.exe` | `package.ps1 -PushExe`, via `packaging/push/stage.ps1` |
 | deb | `/usr/bin/casparcg-template-push` | `make-deb.sh` with `PUSH_BINARY`, via `packaging/push/add-to-deb.sh` |
 | dmg | `CasparCG Template Push.app` beside `CasparCG Client.app` | `package.sh` with `PUSH_BINARY`, via `packaging/push/make-app.sh` |
-| AppImage | not included (an AppImage runs one program) | |
+| AppImage | not included | |
+
+**The AppImage does not have Template Push**: an AppImage starts one program.
+On a Linux machine that cannot install the deb, take
+`/usr/bin/casparcg-template-push` out of the deb (`dpkg-deb -x`) or build it
+with `cargo build --release -p caspar-push`. It needs the same X11/OpenGL
+libraries as the client.
+
+THIRD-PARTY-NOTICES.txt covers Template Push's crates too
+(`packaging/notices/generate.sh` scans the whole workspace, which is the client
+plus Template Push). The Windows zip and the deb carry the one file for both
+programs; the macOS Template Push bundle gets its own copy in
+`Contents/Resources`, as the client's bundle does.
 
 ```
 cargo build --release -p caspar-client -p caspar-push

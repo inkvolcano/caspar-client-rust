@@ -208,6 +208,7 @@ jobs:
           PUSH="$MOUNT/CasparCG Template Push.app"
           plutil -lint "$PUSH/Contents/Info.plist"
           lipo "$PUSH/Contents/MacOS/CasparCG Template Push" -verify_arch ${{ matrix.arch }}
+          test -s "$PUSH/Contents/Resources/THIRD-PARTY-NOTICES.txt"
           test -s "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
           test -s "$MOUNT/THIRD-PARTY-NOTICES.txt"
           if [[ "${{ matrix.arch }}" == "arm64" ]]; then
