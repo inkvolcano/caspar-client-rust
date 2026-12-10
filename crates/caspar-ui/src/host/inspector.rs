@@ -221,6 +221,29 @@ fn takes_target(type_name: &str) -> bool {
     )
 }
 
+/// The theme's colours for the Inspector's sections (`#treeWidgetInspector`
+/// in the theme's stylesheet).
+pub fn inspector_colors(
+    theme: crate::theme::Theme,
+) -> caspar_panel_inspector::panel::InspectorColors {
+    let sheet = theme.stylesheet();
+    let fallback = caspar_panel_inspector::panel::InspectorColors::default();
+    let color = |selector: &str, property: &str, fallback: egui::Color32| {
+        sheet
+            .color(selector, property)
+            .map(crate::theme::color)
+            .unwrap_or(fallback)
+    };
+    caspar_panel_inspector::panel::InspectorColors {
+        background: color(
+            "#treeWidgetInspector",
+            "background-color",
+            fallback.background,
+        ),
+        label: color("#treeWidgetInspector QLabel", "color", fallback.label),
+    }
+}
+
 /// The Inspector panels the shell hosts, and what they keep between frames.
 #[derive(Default)]
 pub struct InspectorHosting {
@@ -309,6 +332,7 @@ impl InspectorHosting {
     /// The Inspector panel, for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, vm: &mut CoreRundownVm, shell: &mut ShellHost<'_>) {
         self.report_unclaimed(shell);
+        self.panel.set_colors(inspector_colors(shell.shell.theme));
         let ctx = ui.ctx().clone();
         let mut undo = std::mem::take(&mut self.undo);
         let mut kept = std::mem::take(&mut self.kept);
