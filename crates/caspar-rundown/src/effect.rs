@@ -199,6 +199,19 @@ pub enum Effect {
     /// elsewhere may no longer name anything.
     StructureChanged,
 
+    /// Undo or Redo rebuilt every row (`restoreFromSnapshot`). Each pair is
+    /// an old row and the new row now at the same place in the tree. Comes
+    /// just before the restore's `StructureChanged`. In the C++ the new
+    /// widgets read their commands, and `setAutoLoop` there restarts the
+    /// countdown of a looping row, so on-air carries running loops across.
+    Rebuilt {
+        /// `(old, new)` for every rebuilt row that was a row before (keys
+        /// carried through the undo step): the row the restore replaced,
+        /// or, for a row the undo brings back, the row that was removed.
+        /// A row with no known key pairs with nothing.
+        rows: Vec<(ItemId, ItemId)>,
+    },
+
     /// The tree's `itemsChanged` signal.
     ItemsChanged,
 
@@ -226,6 +239,16 @@ pub enum Effect {
         item: ItemId,
         /// The new delay.
         seconds: i32,
+    },
+
+    /// A row's `disabledChanged` signal (Ctrl+D, the Inspector's Disabled
+    /// box): its widget's `setRundownDisabled` stops its Auto-Loop when
+    /// disabled, and a group's cascades to its rows.
+    DisabledChanged {
+        /// The row.
+        item: ItemId,
+        /// The row's own flag as it is now.
+        disabled: bool,
     },
 
     /// `DurationChangedEvent`, in milliseconds: a group played over OSC.

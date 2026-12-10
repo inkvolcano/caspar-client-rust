@@ -26,6 +26,25 @@ fn remove_takes_the_selected_rows_and_the_row_above_becomes_current() {
     assert!(r.take_effects().contains(&Effect::StructureChanged));
 }
 
+// A click after a removal is a fresh selection: Shift SelectCurrent then
+// replaces the clicked row, as Qt's finalize ran at the removal itself and
+// nothing was left pending (deep review of #428).
+#[test]
+fn a_click_after_a_removal_leaves_no_finalize_pending() {
+    let mut r = build("a b c d");
+    pick(&mut r, "b");
+    r.remove_selected_items();
+    // A click (`CoreRundownVm::select`): the model rebuilt for row c.
+    pick_many(&mut r, &["c"]);
+    r.set_held(crate::Held {
+        ctrl: false,
+        shift: true,
+    });
+    r.select_edge_item(true);
+    let selected: Vec<String> = r.selected().iter().map(|&id| label(&r, Some(id))).collect();
+    assert_eq!(selected, ["d"]);
+}
+
 #[test]
 fn removing_the_last_row_makes_the_one_above_current_and_then_none() {
     let mut r = build("G[a b]");
@@ -215,10 +234,13 @@ fn grouped_rows_keep_everything_on_their_commands() {
 fn ungrouping_a_group_puts_what_was_in_it_in_its_place() {
     let mut r = build("a G[b c] d");
     pick(&mut r, "G");
+    r.take_effects();
     r.ungroup_items();
     assert_eq!(outline(&r), "a b c d");
     // The row above the group becomes current.
     assert_eq!(label(&r, r.current()), "a");
+    // The group row is gone: on-air drops its slot on this.
+    assert!(r.take_effects().contains(&Effect::StructureChanged));
 }
 
 #[test]
@@ -353,6 +375,17 @@ fn move_out_puts_the_row_after_its_group() {
     r.move_item_out_of_group();
     assert_eq!(outline(&r), "G[b] a c");
     assert_eq!(label(&r, r.current()), "a");
+}
+
+#[test]
+fn moving_the_last_row_out_removes_the_group_and_says_so() {
+    let mut r = build("G[a] c");
+    pick(&mut r, "a");
+    r.take_effects();
+    r.move_item_out_of_group();
+    assert_eq!(outline(&r), "a c");
+    // On-air drops the removed group's slot on this.
+    assert!(r.take_effects().contains(&Effect::StructureChanged));
 }
 
 #[test]

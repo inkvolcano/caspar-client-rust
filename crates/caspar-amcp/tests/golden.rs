@@ -423,6 +423,8 @@ fn describe(event: &DeviceEvent) -> Vec<String> {
         DeviceEvent::InfoSystemChanged(l) => vec![format!("infoSystem {}", list(l))],
         DeviceEvent::VersionChanged(v) => vec![format!("version {}", show(v))],
         DeviceEvent::ResponseChanged(r) => vec![format!("response {}", show(r))],
+        // The log line's cue, not one of the original's signals.
+        DeviceEvent::Received(_) => Vec::new(),
         DeviceEvent::CommandFailed { code, line } => vec![format!("failed {code} {}", show(line))],
         DeviceEvent::ThumbnailRetrieveChanged(d) => vec![format!("thumbnailRetrieve {}", show(d))],
         DeviceEvent::MediaChanged(items) => std::iter::once(format!("media {}", items.len()))
@@ -543,7 +545,7 @@ fn every_reply_is_read_as_the_original_reads_it() {
 /// `cargo test -p caspar-amcp --test golden -- --ignored --nocapture` prints
 /// the port's own run, for reviewing a change to replies.divergent.
 #[test]
-#[ignore]
+#[ignore = "prints the port's replies for review; checks nothing"]
 fn print_the_ports_replies() {
     print!("{}", run_replies());
 }

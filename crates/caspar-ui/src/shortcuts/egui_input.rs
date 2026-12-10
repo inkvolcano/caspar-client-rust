@@ -8,9 +8,23 @@ use eframe::egui::{self, Key, Modifiers};
 
 use super::keys::{key, Mods};
 
+/// Whether this build runs on macOS, where Qt swaps Command and Control.
+const MAC: bool = cfg!(target_os = "macos");
+
 /// Qt's modifiers from egui's. `Ctrl` is the platform's command key, as Qt
 /// makes it: Command on macOS, where Control becomes `Meta`.
 pub fn mods(m: Modifiers) -> Mods {
+    mods_on(m, MAC)
+}
+
+/// [`mods`] as it reads on macOS (`mac`) or on Windows and Linux, so both
+/// can be checked against Qt's rules on any OS.
+///
+/// egui sets `command` for Command on macOS and for Control elsewhere, and
+/// `ctrl` for the Control key on every OS. Qt (without
+/// `AA_MacDontSwapCtrlAndMeta`, which the client never sets) gives Command
+/// as `ControlModifier` and Control as `MetaModifier` on macOS.
+pub fn mods_on(m: Modifiers, mac: bool) -> Mods {
     let mut out = Mods::NONE;
     if m.shift {
         out |= Mods::SHIFT;
@@ -20,10 +34,10 @@ pub fn mods(m: Modifiers) -> Mods {
     }
     // egui sets `command` and `mac_cmd` together for ⌘ on a Mac; read either,
     // so a `Modifiers::MAC_CMD` built without `command` still counts.
-    if m.command || (cfg!(target_os = "macos") && m.mac_cmd) {
+    if m.command || (mac && m.mac_cmd) {
         out |= Mods::CTRL;
     }
-    if cfg!(target_os = "macos") && m.ctrl {
+    if mac && m.ctrl {
         out |= Mods::META;
     }
     out
@@ -31,6 +45,11 @@ pub fn mods(m: Modifiers) -> Mods {
 
 /// The Qt key code for an egui key, or `None` for keys Qt has no code for.
 pub fn qt_key(k: Key) -> Option<i32> {
+    qt_key_on(k, MAC)
+}
+
+/// [`qt_key`] as it reads on macOS (`mac`) or on Windows and Linux.
+pub fn qt_key_on(k: Key, mac: bool) -> Option<i32> {
     use Key::*;
     let ascii = |c: u8| Some(i32::from(c));
     match k {
@@ -160,16 +179,8 @@ pub fn qt_key(k: Key) -> Option<i32> {
         LaunchApp2 => Some(key::LAUNCH_1),
         // Qt on macOS reports Command as Key_Control and Control as Key_Meta.
         ShiftLeft | ShiftRight => Some(key::SHIFT),
-        ControlLeft | ControlRight => Some(if cfg!(target_os = "macos") {
-            key::META
-        } else {
-            key::CONTROL
-        }),
-        SuperLeft | SuperRight => Some(if cfg!(target_os = "macos") {
-            key::CONTROL
-        } else {
-            key::META
-        }),
+        ControlLeft | ControlRight => Some(if mac { key::META } else { key::CONTROL }),
+        SuperLeft | SuperRight => Some(if mac { key::CONTROL } else { key::META }),
         AltLeft | AltRight => Some(key::ALT),
         CapsLock => Some(key::CAPS_LOCK),
         NumLock => Some(key::NUM_LOCK),
@@ -188,10 +199,15 @@ pub fn qt_key(k: Key) -> Option<i32> {
 
 /// Shift+Tab: Qt reports it as `Key_Backtab` with Shift held.
 pub fn qt_key_with(k: Key, m: Modifiers) -> Option<i32> {
+    qt_key_with_on(k, m, MAC)
+}
+
+/// [`qt_key_with`] as it reads on macOS (`mac`) or on Windows and Linux.
+pub fn qt_key_with_on(k: Key, m: Modifiers, mac: bool) -> Option<i32> {
     if k == Key::Tab && m.shift {
         return Some(key::BACKTAB);
     }
-    qt_key(k)
+    qt_key_on(k, mac)
 }
 
 /// eframe turns the clipboard keys (Ctrl+X, Ctrl+C, Ctrl+V; on Windows also
@@ -200,30 +216,106 @@ pub fn qt_key_with(k: Key, m: Modifiers) -> Option<i32> {
 /// `clipboard_shortcuts`), and Paste only when the system clipboard holds
 /// text. Text fields want those events; the rundown tree, the Inspector's
 /// tables and the shortcut map read keys, as Qt's widgets do. So when no
-/// text field has the focus, each one is handed on as the key press it came
-/// from (`modifiers` as held then).
+/// text field has the focus, each one is followed by the key press it came
+/// from. The event itself stays: a selectable label (the HTTP log, the
+/// Client Log, ports of read-only `QPlainTextEdit`s) copies its selection
+/// only on `Event::Copy`.
 ///
-/// Ctrl+Ins comes back as Ctrl+C: Qt reads both as `QKeySequence::Copy`.
-pub fn clipboard_keys(events: &mut [egui::Event], modifiers: Modifiers) {
-    let windows = cfg!(target_os = "windows");
-    for event in events.iter_mut() {
-        let key = match event {
-            egui::Event::Cut if windows && modifiers.shift && !modifiers.command => Key::Delete,
-            egui::Event::Cut => Key::X,
-            egui::Event::Copy => Key::C,
-            egui::Event::Paste(_) if windows && modifiers.shift && !modifiers.command => {
-                Key::Insert
+/// The press is stamped with the modifiers held at its place in the frame:
+/// `start` is the state before the frame's first event (the last one the
+/// window saw), then every `ModifiersChanged` and key event moves it on, so
+/// a whole Ctrl+C, Ctrl+V burst in one frame still reads as Ctrl+C, Ctrl+V.
+///
+/// Which key it was is told from the modifiers where it can be: Ctrl+C,
+/// Ctrl+X and Ctrl+V are the plain Command combinations; on Windows the
+/// others are Ctrl(+any)+Ins, Shift(+any)+Del and Shift(+any)+Ins, which come
+/// back as Insert and Delete (the C++ rundown tree runs Insert Repository
+/// Changes for any Insert before its Ctrl+C branch). Plain Ctrl+Ins and
+/// Ctrl+C give the same event; a release of Insert later in the frame tells
+/// them apart, otherwise it reads as Ctrl+C. The dedicated Cut, Copy and
+/// Paste keys come back as themselves.
+pub fn clipboard_keys(events: &mut Vec<egui::Event>, start: Modifiers) {
+    clipboard_keys_on(events, start, cfg!(target_os = "windows"));
+}
+
+/// [`clipboard_keys`] with the Windows rules on or off.
+pub fn clipboard_keys_on(events: &mut Vec<egui::Event>, start: Modifiers, windows: bool) {
+    let mut held = start;
+    let mut index = 0;
+    while index < events.len() {
+        let key = match &events[index] {
+            egui::Event::ModifiersChanged(m) => {
+                held = *m;
+                None
             }
-            egui::Event::Paste(_) => Key::V,
-            _ => continue,
+            egui::Event::Key { modifiers, .. } => {
+                held = *modifiers;
+                None
+            }
+            egui::Event::Cut => Some(if held.command_only() {
+                Key::X
+            } else if windows && held.shift {
+                Key::Delete
+            } else {
+                Key::Cut
+            }),
+            egui::Event::Copy => Some(if windows && held.ctrl && !held.command_only() {
+                Key::Insert
+            } else if held.command_only() {
+                let insert_released = windows
+                    && events[index + 1..].iter().any(|e| {
+                        matches!(
+                            e,
+                            egui::Event::Key {
+                                key: Key::Insert,
+                                pressed: false,
+                                ..
+                            }
+                        )
+                    });
+                if insert_released {
+                    Key::Insert
+                } else {
+                    Key::C
+                }
+            } else {
+                Key::Copy
+            }),
+            egui::Event::Paste(_) => Some(if held.command_only() {
+                Key::V
+            } else if windows && held.shift {
+                Key::Insert
+            } else {
+                Key::Paste
+            }),
+            _ => None,
         };
-        *event = egui::Event::Key {
-            key,
-            physical_key: Some(key),
-            pressed: true,
-            repeat: false,
-            modifiers,
-        };
+        index += 1;
+        // Already given its key (the row-key hold in `key_order` does this
+        // a frame early): leave it, so it does not fire twice.
+        let given = key.is_some()
+            && matches!(
+                events.get(index),
+                Some(egui::Event::Key { key: k, pressed: true, .. })
+                    if matches!(
+                        k,
+                        Key::X | Key::C | Key::V | Key::Insert | Key::Delete
+                            | Key::Cut | Key::Copy | Key::Paste
+                    )
+            );
+        if let Some(key) = key.filter(|_| !given) {
+            events.insert(
+                index,
+                egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: held,
+                },
+            );
+            index += 1;
+        }
     }
 }
 
@@ -259,8 +351,13 @@ pub fn is_emacs_edit_key(event: &egui::Event, macos: bool) -> bool {
 /// A key press as `QKeySequence::toString(PortableText)` gives it, the text
 /// Settings stores a hotkey in. Empty for a key Qt has no code for.
 pub fn portable_text(k: Key, m: Modifiers) -> String {
-    match qt_key_with(k, m) {
-        Some(code) => super::keys::Combo::new(mods(m), code).to_portable(),
+    portable_text_on(k, m, MAC)
+}
+
+/// [`portable_text`] as it reads on macOS (`mac`) or on Windows and Linux.
+pub fn portable_text_on(k: Key, m: Modifiers, mac: bool) -> String {
+    match qt_key_with_on(k, m, mac) {
+        Some(code) => super::keys::Combo::new(mods_on(m, mac), code).to_portable(),
         None => String::new(),
     }
 }
@@ -291,7 +388,7 @@ mod tests {
             egui::Event::Paste("text".into()),
             egui::Event::Text("a".into()),
         ];
-        clipboard_keys(&mut events, ctrl);
+        clipboard_keys_on(&mut events, ctrl, false);
         let keys: Vec<_> = events
             .iter()
             .map(|e| match e {
@@ -301,10 +398,139 @@ mod tests {
                     modifiers,
                     ..
                 } if *modifiers == ctrl => Some(*key),
+                egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_) => None,
+                _ => Some(Key::Escape),
+            })
+            .collect();
+        // Each event stays (selectable labels copy on it), its key after it.
+        assert_eq!(
+            keys,
+            [
+                None,
+                Some(Key::C),
+                None,
+                Some(Key::X),
+                None,
+                Some(Key::V),
+                Some(Key::Escape)
+            ]
+        );
+    }
+
+    /// A Copy held back a frame by the row-key hold already has its key;
+    /// a second pass in `handle_keys` adds no second one.
+    #[test]
+    fn a_second_pass_gives_no_second_key() {
+        let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
+        let mut events = vec![egui::Event::Copy];
+        clipboard_keys_on(&mut events, ctrl, false);
+        let once = events.clone();
+        clipboard_keys_on(&mut events, Modifiers::NONE, false);
+        assert_eq!(events, once);
+        assert_eq!(events.len(), 2);
+    }
+
+    /// Ctrl down, C, C up, Ctrl up, Ctrl down, V, ... all in one frame:
+    /// the keys carry Ctrl as it was held at their place, not the frame's
+    /// final (empty) state.
+    #[test]
+    fn a_burst_in_one_frame_keeps_its_modifiers() {
+        let ctrl = Modifiers::COMMAND | Modifiers::CTRL;
+        let mut events = vec![
+            egui::Event::ModifiersChanged(ctrl),
+            egui::Event::Copy,
+            egui::Event::ModifiersChanged(Modifiers::NONE),
+            egui::Event::ModifiersChanged(ctrl),
+            egui::Event::Paste("x".into()),
+            egui::Event::ModifiersChanged(Modifiers::NONE),
+        ];
+        clipboard_keys_on(&mut events, Modifiers::NONE, false);
+        let keys: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                egui::Event::Key { key, modifiers, .. } => Some((*key, *modifiers)),
                 _ => None,
             })
             .collect();
-        assert_eq!(keys, [Some(Key::C), Some(Key::X), Some(Key::V), None]);
+        assert_eq!(keys, [(Key::C, ctrl), (Key::V, ctrl)]);
+    }
+
+    /// Ctrl held at the start of the frame, released, then C pressed: eframe
+    /// sends a plain C key (no Copy), which stays a plain C; a Copy that came
+    /// before the release in the same frame keeps Ctrl.
+    #[test]
+    fn a_release_before_the_key_leaves_it_plain() {
+        let ctrl = Modifiers::COMMAND | Modifiers::CTRL;
+        let plain_c = egui::Event::Key {
+            key: Key::C,
+            physical_key: Some(Key::C),
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let mut events = vec![
+            egui::Event::ModifiersChanged(Modifiers::NONE),
+            plain_c.clone(),
+        ];
+        clipboard_keys_on(&mut events, ctrl, false);
+        assert_eq!(
+            events,
+            [egui::Event::ModifiersChanged(Modifiers::NONE), plain_c]
+        );
+
+        let mut events = vec![
+            egui::Event::Copy,
+            egui::Event::ModifiersChanged(Modifiers::NONE),
+        ];
+        clipboard_keys_on(&mut events, ctrl, false);
+        assert!(matches!(
+            events[1],
+            egui::Event::Key { key: Key::C, modifiers, .. } if modifiers == ctrl
+        ));
+    }
+
+    /// The Windows-only combinations come back as Insert and Delete.
+    #[test]
+    fn windows_insert_and_delete_combinations_stay_insert_and_delete() {
+        let ctrl = Modifiers::COMMAND | Modifiers::CTRL;
+        let case = |event: egui::Event, held: Modifiers, after: Vec<egui::Event>| {
+            let mut events = vec![event];
+            events.extend(after);
+            clipboard_keys_on(&mut events, held, true);
+            match events[1] {
+                egui::Event::Key { key, .. } => key,
+                _ => unreachable!(),
+            }
+        };
+        let release = |key| egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: false,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        assert_eq!(case(egui::Event::Copy, ctrl, vec![]), Key::C);
+        assert_eq!(
+            case(egui::Event::Copy, ctrl, vec![release(Key::Insert)]),
+            Key::Insert
+        );
+        assert_eq!(
+            case(egui::Event::Copy, ctrl | Modifiers::SHIFT, vec![]),
+            Key::Insert
+        );
+        assert_eq!(
+            case(egui::Event::Cut, Modifiers::SHIFT, vec![]),
+            Key::Delete
+        );
+        assert_eq!(
+            case(egui::Event::Cut, ctrl | Modifiers::SHIFT, vec![]),
+            Key::Delete
+        );
+        assert_eq!(
+            case(egui::Event::Paste("x".into()), Modifiers::SHIFT, vec![]),
+            Key::Insert
+        );
+        assert_eq!(case(egui::Event::Cut, Modifiers::NONE, vec![]), Key::Cut);
     }
 
     #[test]
@@ -340,28 +566,44 @@ mod tests {
         assert_eq!(qt_key_with(Key::Tab, Modifiers::SHIFT), Some(key::BACKTAB));
     }
 
+    /// egui's modifiers as egui-winit fills them in for the keys a person
+    /// holds: `command` is Command on macOS and Control elsewhere.
+    fn held(mac: bool, command_key: bool, control: bool, alt: bool, shift: bool) -> Modifiers {
+        Modifiers {
+            alt,
+            ctrl: control,
+            shift,
+            mac_cmd: mac && command_key,
+            command: if mac { command_key } else { control },
+        }
+    }
+
     /// What the Settings dialog stores for a captured hotkey (moved here from
-    /// caspar-panel-settings, whose copy of these rules is gone).
+    /// caspar-panel-settings, whose copy of these rules is gone), with the
+    /// keys a person presses on each OS: Command on macOS, Control elsewhere.
     // difference: panel-settings/hotkeys-stored-caspar-ui-s-shortcut
     #[test]
     fn key_sequences_read_like_qt() {
-        assert_eq!(portable_text(Key::F1, Modifiers::NONE), "F1");
+        for mac in [false, true] {
+            let cmd = held(mac, mac, !mac, false, false);
+            let alt = held(mac, false, false, true, false);
+            let shift = held(mac, false, false, false, true);
+            let os = if mac { "macOS" } else { "Windows/Linux" };
+            let text = |k, m| portable_text_on(k, m, mac);
+            assert_eq!(text(Key::F1, Modifiers::NONE), "F1", "{os}");
+            assert_eq!(text(Key::N, cmd | shift), "Ctrl+Shift+N", "{os}");
+            assert_eq!(text(Key::Num1, cmd), "Ctrl+1", "{os}");
+            assert_eq!(text(Key::Delete, alt), "Alt+Del", "{os}");
+            assert_eq!(text(Key::F1, cmd), "Ctrl+F1", "{os}");
+            assert_eq!(text(Key::A, cmd | alt | shift), "Ctrl+Alt+Shift+A", "{os}");
+            // QKeySequenceEdit records Shift+Tab as Key_Backtab with Shift held.
+            assert_eq!(text(Key::Tab, shift), "Shift+Backtab", "{os}");
+        }
+        // This OS's own rules are the same as the ones above for it.
         assert_eq!(
-            portable_text(Key::N, Modifiers::COMMAND | Modifiers::SHIFT),
+            portable_text(Key::N, held(MAC, MAC, !MAC, false, true)),
             "Ctrl+Shift+N"
         );
-        assert_eq!(portable_text(Key::Num1, Modifiers::COMMAND), "Ctrl+1");
-        assert_eq!(portable_text(Key::Delete, Modifiers::ALT), "Alt+Del");
-        assert_eq!(portable_text(Key::F1, Modifiers::COMMAND), "Ctrl+F1");
-        assert_eq!(
-            portable_text(
-                Key::A,
-                Modifiers::COMMAND | Modifiers::ALT | Modifiers::SHIFT
-            ),
-            "Ctrl+Alt+Shift+A"
-        );
-        // QKeySequenceEdit records Shift+Tab as Key_Backtab with Shift held.
-        assert_eq!(portable_text(Key::Tab, Modifiers::SHIFT), "Shift+Backtab");
     }
 
     // difference: panel-settings/keypad-enter-cannot-captured
@@ -374,19 +616,101 @@ mod tests {
     }
 
     /// On a Mac, Command+S is Qt's Ctrl+S and Control+S is Qt's Meta+S.
-    #[cfg(target_os = "macos")]
     #[test]
     fn mac_modifiers_read_like_qt() {
-        assert_eq!(portable_text(Key::S, Modifiers::MAC_CMD), "Ctrl+S");
-        assert_eq!(portable_text(Key::S, Modifiers::CTRL), "Meta+S");
-        let all = Modifiers {
-            alt: true,
-            ctrl: true,
-            shift: true,
-            mac_cmd: true,
-            command: true,
-        };
-        assert_eq!(portable_text(Key::A, all), "Meta+Ctrl+Alt+Shift+A");
+        let text = |k, m| portable_text_on(k, m, true);
+        assert_eq!(text(Key::S, Modifiers::MAC_CMD), "Ctrl+S");
+        assert_eq!(text(Key::S, Modifiers::CTRL), "Meta+S");
+        assert_eq!(
+            text(Key::A, held(true, true, true, true, true)),
+            "Meta+Ctrl+Alt+Shift+A"
+        );
+        assert_eq!(qt_key_on(Key::SuperLeft, true), Some(key::CONTROL));
+        assert_eq!(qt_key_on(Key::ControlLeft, true), Some(key::META));
+    }
+
+    /// The physical keys behind one `NativeText` from the platform oracle:
+    /// (Command, Control, Alt, Shift, rest). macOS writes glyphs
+    /// (`⌃⌥⇧⌘A`), other systems names joined by `+` (`Ctrl+Alt+A`). Qt
+    /// names the Windows/Super key `Meta` there; egui has no modifier for it.
+    fn native_keys(native: &str, mac: bool) -> (bool, bool, bool, bool, bool, String) {
+        let (mut cmd, mut ctrl, mut alt, mut shift, mut sup) = (false, false, false, false, false);
+        let mut rest = native.to_string();
+        if mac {
+            while let Some(c) = rest.chars().next().filter(|_| rest.chars().count() > 1) {
+                match c {
+                    '⌘' => cmd = true,
+                    '⌃' => ctrl = true,
+                    '⌥' => alt = true,
+                    '⇧' => shift = true,
+                    _ => break,
+                }
+                rest.remove(0);
+            }
+        } else {
+            while let Some((m, tail)) = rest.split_once('+').filter(|(_, t)| !t.is_empty()) {
+                match m {
+                    "Ctrl" => ctrl = true,
+                    "Alt" => alt = true,
+                    "Shift" => shift = true,
+                    "Meta" => sup = true,
+                    _ => break,
+                }
+                rest = tail.to_string();
+            }
+        }
+        (cmd, ctrl, alt, shift, sup, rest)
+    }
+
+    /// The egui key a modifier key's NativeText stands for on its own.
+    fn modifier_key(native: &str, mac: bool) -> Key {
+        match (native, mac) {
+            ("⌘", true) | ("Meta", false) => Key::SuperLeft,
+            ("⌃", true) | ("Control", false) => Key::ControlLeft,
+            ("⌥", true) | ("Alt", false) => Key::AltLeft,
+            ("⇧", true) | ("Shift", false) => Key::ShiftLeft,
+            _ => panic!("no modifier key {native:?}"),
+        }
+    }
+
+    /// Hold the keys Qt's own NativeText names on each OS, and the text the
+    /// Rust side stores must be Qt's PortableText for them. The golden files
+    /// are written by `oracle/shortcuts/platform_oracle.cpp` running on that
+    /// OS (the shortcuts-oracle workflow regenerates and diffs them on Linux
+    /// and macOS), so this checks the macOS rules on every OS.
+    #[test]
+    fn held_keys_read_like_qt_on_each_os() {
+        for (os, mac) in [("linux", false), ("macos", true)] {
+            let path = format!(
+                "{}/tests/golden/shortcuts/platform-{os}.golden",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let golden = std::fs::read_to_string(&path).unwrap();
+            let mut checked = 0;
+            for line in golden.lines() {
+                let mut parts = line.split('\t');
+                let (case, native, portable) = (
+                    parts.next().unwrap(),
+                    parts.next().unwrap(),
+                    parts.next().unwrap(),
+                );
+                let got = if case.starts_with("key:") {
+                    let code = qt_key_on(modifier_key(native, mac), mac).unwrap();
+                    key_name(code).unwrap()
+                } else {
+                    let (cmd, ctrl, alt, shift, sup, rest) = native_keys(native, mac);
+                    if sup {
+                        // egui cannot report the Windows/Super key as held.
+                        continue;
+                    }
+                    let k = Key::from_name(&rest).unwrap_or_else(|| panic!("{rest}"));
+                    portable_text_on(k, held(mac, cmd, ctrl, alt, shift), mac)
+                };
+                assert_eq!(got, portable, "{os} {case}: holding {native}");
+                checked += 1;
+            }
+            assert!(checked >= 12, "{os}: only {checked} rows checked");
+        }
     }
 
     // difference: ui/no-keypad-flag-one-enter

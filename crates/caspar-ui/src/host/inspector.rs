@@ -37,6 +37,10 @@
 //!   the expected-row box reads through the Sheets panel's resolver; all are
 //!   linked once by `HostedPanels::new` ([`InspectorLinks`]).
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{mpsc, Arc, Mutex};
@@ -44,6 +48,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use caspar_commands::Command;
 use caspar_common::{
     ndi_input_rules, ograf_manifest, reference_image, template_scan, time_trigger_rules,
+    watch_folder_rules,
 };
 use caspar_core::{Event, Subscription};
 use caspar_ops::media_info_client::{self, FetchRequest, Lookup, MediaInfoClient};
@@ -61,7 +66,7 @@ use caspar_panel_inspector::undo::{
 };
 use caspar_preview::reference_capture::ReferenceCapture;
 use caspar_preview::services::Services as PreviewServices;
-use caspar_rundown::{BasicCommand, ItemId, RundownCommand};
+use caspar_rundown::ItemId;
 use caspar_rundown_tabs::TabId;
 use caspar_sheets::resolver::SheetDataResolver;
 use caspar_sheets::rows::{SheetRow, SheetRowsOrigin};
@@ -102,102 +107,6 @@ impl Inspected for Command {
 
     fn set(&mut self, property: &str, value: &Value) -> bool {
         command_props::set(self, property, value)
-    }
-}
-
-/// The stand-in command the hosted rundown runs on until the real commands
-/// are joined on (see DIFFERENCES.md): the properties it carries. The rest
-/// read as nothing and are not kept.
-impl Inspected for BasicCommand {
-    fn get(&self, property: &str, now: chrono::NaiveTime) -> Value {
-        if let Some(g) = &self.gateway {
-            let value = match property {
-                "gatewayId" => Some(Value::Text(g.gateway_id.clone())),
-                "isExit" => Some(Value::Bool(g.is_exit)),
-                "exitLabel" => Some(Value::Text(g.exit_label.clone())),
-                "selectedExitLabel" => Some(Value::Text(g.selected_exit_label.clone())),
-                "conditionEnabled" => Some(Value::Bool(g.condition_enabled)),
-                "conditionOperator" => Some(Value::Int(g.condition_operator)),
-                "conditionHour" => Some(Value::Int(g.condition_hour)),
-                "conditionMinute" => Some(Value::Int(g.condition_minute)),
-                "conditionSecond" => Some(Value::Int(g.condition_second)),
-                "conditionExitLabel" => Some(Value::Text(g.condition_exit_label.clone())),
-                "effectiveExitLabel" => {
-                    let ms = now.num_seconds_from_midnight() * 1000 + now.nanosecond() / 1_000_000;
-                    Some(Value::Text(g.effective_exit_label(ms).to_string()))
-                }
-                _ => None,
-            };
-            if let Some(value) = value {
-                return value;
-            }
-        }
-        match property {
-            "channel" => Value::Int(RundownCommand::channel(self)),
-            "baseChannel" => Value::Int(self.channel),
-            "videolayer" => Value::Int(self.videolayer),
-            "duration" => Value::Int(self.duration),
-            "allowGpi" => Value::Bool(self.allow_gpi),
-            "disabled" => Value::Bool(self.disabled),
-            "cloneGroupId" => Value::Text(self.clone_group_id.clone()),
-            "triggerBank" => Value::Int(self.trigger_bank),
-            "storyId" => Value::Text(self.story_id.clone()),
-            "autoPlay" => Value::Bool(self.auto_play),
-            "loop" => Value::Bool(self.group_loop),
-            "treatAsDropdown" => Value::Bool(self.treat_as_dropdown),
-            "dropdownIndex" => Value::Int(self.dropdown_index),
-            "note" => Value::Text(self.note.clone()),
-            _ => Value::None,
-        }
-    }
-
-    fn set(&mut self, property: &str, value: &Value) -> bool {
-        if let Some(g) = &mut self.gateway {
-            match property {
-                "gatewayId" => g.gateway_id = value.as_text(),
-                "isExit" => g.is_exit = value.as_bool(),
-                "exitLabel" => g.exit_label = value.as_text(),
-                "selectedExitLabel" => g.selected_exit_label = value.as_text(),
-                "conditionEnabled" => g.condition_enabled = value.as_bool(),
-                "conditionOperator" => g.condition_operator = value.as_int(),
-                "conditionHour" => g.condition_hour = value.as_int(),
-                "conditionMinute" => g.condition_minute = value.as_int(),
-                "conditionSecond" => g.condition_second = value.as_int(),
-                "conditionExitLabel" => g.condition_exit_label = value.as_text(),
-                _ => return self.set_own(property, value),
-            }
-            return true;
-        }
-        self.set_own(property, value)
-    }
-}
-
-trait SetOwn {
-    fn set_own(&mut self, property: &str, value: &Value) -> bool;
-}
-
-impl SetOwn for BasicCommand {
-    fn set_own(&mut self, property: &str, value: &Value) -> bool {
-        match property {
-            // Setting the channel clears a preview override, as setChannel does.
-            "channel" => {
-                self.channel = value.as_int();
-                self.channel_override = 0;
-            }
-            "videolayer" => self.videolayer = value.as_int(),
-            "duration" => self.duration = value.as_int(),
-            "allowGpi" => self.allow_gpi = value.as_bool(),
-            "disabled" => self.disabled = value.as_bool(),
-            "triggerBank" => self.trigger_bank = value.as_int(),
-            "storyId" => self.story_id = value.as_text(),
-            "autoPlay" => self.auto_play = value.as_bool(),
-            "loop" => self.group_loop = value.as_bool(),
-            "treatAsDropdown" => self.treat_as_dropdown = value.as_bool(),
-            "dropdownIndex" => self.dropdown_index = value.as_int(),
-            "note" => self.note = value.as_text(),
-            _ => return false,
-        }
-        true
     }
 }
 
@@ -275,6 +184,19 @@ pub struct InspectorHosting {
 }
 
 impl InspectorHosting {
+    /// The rundown row (its raw id) the Inspector was last sent, and how
+    /// many commands came with it: what the original's
+    /// `RundownItemSelectedEvent` carried. `None` before any.
+    pub fn last_rundown_selection(&self) -> Option<(u64, usize)> {
+        self.sent.shown
+    }
+
+    /// Forgets what the rundown last sent the Inspector, as a new rundown
+    /// tab starts with its own `lastSelection` (tests that reuse a window).
+    pub fn forget_rundown_selection(&mut self) {
+        self.sent = Sent::default();
+    }
+
     /// Hosting with nothing selected yet.
     pub fn new() -> Self {
         InspectorHosting {
@@ -359,6 +281,21 @@ impl InspectorHosting {
         self.kept = kept;
     }
 
+    /// The selection sync of [`InspectorHosting::ui`] without drawing. The
+    /// window calls it once at start, right after opening the command line's
+    /// rundown: the original's Inspector hears that open's
+    /// `rundownItemSelected` at once, before `Main.cpp` initialises the
+    /// servers, so its lookups of the row's server find none and say so in
+    /// the log (`No DeviceModel found for name: ...`), as here.
+    pub fn follow_selection(&mut self, vm: &mut CoreRundownVm, shell: &mut ShellHost<'_>) {
+        let mut undo = std::mem::take(&mut self.undo);
+        let mut kept = std::mem::take(&mut self.kept);
+        let mut bridge = Bridge::new(vm, shell, &mut kept, None);
+        self.sync(&mut undo, &mut bridge);
+        self.undo = undo;
+        self.kept = kept;
+    }
+
     /// The Simple Mode inspector, for one frame.
     pub fn simple_ui(
         &mut self,
@@ -418,6 +355,7 @@ impl InspectorHosting {
     /// (a rundown operation or an undo took it), the gesture in progress is
     /// over.
     fn sync(&mut self, undo: &mut InspectorUndo, bridge: &mut Bridge<'_, '_>) {
+        bridge.kept.library_names.get_mut().settle();
         crate::host::undo::commit_inspector_edits_behind(bridge.vm);
         if undo.is_pending() && !bridge.vm.rundown().has_edit_capture() {
             undo.commit(bridge);
@@ -530,6 +468,20 @@ impl InspectorHosting {
         if !changed && !clicked {
             return;
         }
+        // `itemSelectionChanged` sends only a selection with rows in it, and
+        // `currentItemChanged` only a new current row: a selection emptied
+        // under the same current row (a click under the rows, Ctrl+click on
+        // the last selected row before its release) leaves the Inspector as
+        // it was.
+        let moved = self
+            .sent
+            .selection
+            .as_ref()
+            .map(|(tab, current, _)| (*tab, *current))
+            != Some((now.0, now.1));
+        if changed && !moved && !clicked && now.2.is_empty() {
+            return;
+        }
         let now_ms = bridge.now_millis();
         if !changed
             && now_ms - self.sent.at_ms < RESEND_MS
@@ -546,18 +498,16 @@ impl InspectorHosting {
         self.sent.selection = Some(now);
         self.sent.at_ms = now_ms;
         self.sent.generation = self.generation;
-        bridge.ids = bridge
-            .vm
-            .rundown()
-            .tree()
-            .all()
-            .into_iter()
-            .map(|id| (id.raw(), id))
-            .collect();
+        // `EventManager::fireRundownItemSelectedEvent` times its listeners.
+        // The window has no such send: each panel reads the selection in its
+        // own host. The Inspector and Simple Mode are timed here, the
+        // listeners that do the most with a selection.
+        let clock = std::time::Instant::now();
         if bridge.vm.rundown().tree().is_empty() {
             self.panel.empty_rundown(bridge);
         } else {
             let selection = bridge.selection();
+            self.sent.shown = selection.as_ref().map(|s| (s.item, s.all.len()));
             self.panel.rundown_item_selected(bridge, selection);
         }
         let selection = bridge.selection();
@@ -571,6 +521,10 @@ impl InspectorHosting {
         for event in out {
             bridge.emit(event);
         }
+        let took = clock.elapsed().as_millis();
+        if took >= 40 {
+            log::debug!("Selecting a rundown item took {took} ms in its listeners");
+        }
     }
 }
 
@@ -582,6 +536,9 @@ struct Sent {
     selection: Option<(Option<TabId>, Option<ItemId>, Vec<ItemId>)>,
     /// [`CoreRundownVm::select_count`] when last looked at.
     selects: u64,
+    /// The row the Inspector was last sent and how many commands came with
+    /// it (`RundownItemSelectedEvent::getCommand`, `getAllCommands`).
+    shown: Option<(u64, usize)>,
     at_ms: i64,
     generation: u64,
 }
@@ -604,6 +561,80 @@ pub struct Kept {
     drop_target: Option<(i32, i32)>,
     /// A group's watch was switched on: poll the watch folders now.
     watch_poll: bool,
+    /// The media names of each server, for the group's watch folders.
+    library_names: std::cell::RefCell<LibraryNames>,
+}
+
+/// `WatchFolders::libraryNames`, kept: the C++ reads every media row of the
+/// server from the database each time a group is selected, which with tens
+/// of thousands of clips is most of the time a selection takes. The names
+/// are kept per server address until the Library changes
+/// (`MediaChangedEvent`, which `LibraryManager` fires whenever it writes the
+/// media rows), so the list is what the database holds, as in the original.
+#[derive(Default)]
+pub(crate) struct LibraryNames {
+    bus: Option<Subscription<Event>>,
+    /// Address -> (names, the folders made of them once asked for).
+    by_address: HashMap<String, (Vec<String>, Option<Vec<String>>)>,
+    /// How many times the database was read, for tests.
+    reads: usize,
+}
+
+impl LibraryNames {
+    fn entry(
+        &mut self,
+        core: &caspar_core::client::ClientCore,
+        address: &str,
+    ) -> &mut (Vec<String>, Option<Vec<String>>) {
+        if self.bus.is_none() {
+            self.bus = Some(
+                core.events
+                    .subscribe_where(|e| matches!(e, Event::MediaChanged(_))),
+            );
+        }
+        self.settle();
+        if !self.by_address.contains_key(address) {
+            self.reads += 1;
+            let names: Vec<String> = core
+                .database
+                .get_library_media_by_device_address(address)
+                .into_iter()
+                .map(|m| m.name)
+                .collect();
+            self.by_address.insert(address.to_string(), (names, None));
+        }
+        self.by_address.get_mut(address).expect("just inserted")
+    }
+
+    /// Forgets the names once the Library changed. Called every frame, so
+    /// the bus never holds more than a frame's `MediaChanged` events.
+    pub(crate) fn settle(&mut self) {
+        let changed = self.bus.as_mut().is_some_and(|bus| !bus.drain().is_empty());
+        if changed {
+            self.by_address.clear();
+        }
+    }
+
+    /// The media names of the server at `address`, oldest row first.
+    pub(crate) fn names(
+        &mut self,
+        core: &caspar_core::client::ClientCore,
+        address: &str,
+    ) -> Vec<String> {
+        self.entry(core, address).0.clone()
+    }
+
+    /// `WatchFolderRules::foldersOf` the names, worked out once per read.
+    pub(crate) fn folders(
+        &mut self,
+        core: &caspar_core::client::ClientCore,
+        address: &str,
+    ) -> Vec<String> {
+        let (names, folders) = self.entry(core, address);
+        folders
+            .get_or_insert_with(|| watch_folder_rules::folders_of(names))
+            .clone()
+    }
 }
 
 /// A Library event the Inspector answers.
@@ -622,6 +653,10 @@ pub struct InspectorLinks {
     /// `MediaInfoClient::getInstance()`: the one the Ops host forgets on a
     /// Library refresh.
     pub media_info: Option<Arc<Mutex<MediaInfoClient>>>,
+    /// The window's Tokio runtime (the core's), which scanner fetches run
+    /// on. Without one (examples, tests) a fetch gets a small runtime on a
+    /// thread of its own.
+    pub runtime: Option<tokio::runtime::Handle>,
     /// What the Preview panels run on: servers' `casparcg.config`, NDI and
     /// the settings a reference capture reads.
     pub preview: Option<PreviewServices>,
@@ -640,16 +675,42 @@ pub struct SheetsLink {
 }
 
 type SheetAnswer = Result<(Vec<SheetRow>, SheetRowsOrigin), String>;
-/// A scanner reply: status and body, or `None` when nothing answered.
-type ScannerReply = Option<(u16, Vec<u8>)>;
+/// A scanner reply: status and body, or `Err` when nothing answered.
+type ScannerReply = Result<(u16, Vec<u8>), ()>;
 /// Sources, problem.
 type NdiAnswer = (Vec<String>, String);
+
+/// Runs a scanner fetch off the frame: on the window's runtime, or on a
+/// thread with a runtime of its own when the window has none.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "block_on runs on the fetch's own thread, never the window's"
+)]
+fn spawn_fetch(
+    runtime: Option<&tokio::runtime::Handle>,
+    task: impl std::future::Future<Output = ()> + Send + 'static,
+) {
+    if let Some(runtime) = runtime {
+        runtime.spawn(task);
+        return;
+    }
+    std::thread::spawn(move || {
+        if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            runtime.block_on(task);
+        }
+    });
+}
 
 /// Answers being worked on: each is polled by the panel until it is ready.
 #[derive(Default)]
 struct Waits {
     /// Scanner fetches by `MediaInfoClient` key.
     media: HashMap<String, (FetchRequest, mpsc::Receiver<ScannerReply>)>,
+    /// `MediaInfoClient::forgotten` when `media` was last checked.
+    media_forgotten: u64,
     /// `ServerConfigFile::scannerPort`'s memory: device -> (when, port).
     scanner_ports: HashMap<String, (i64, u16)>,
     /// The reference capture running, for (server, item channel).
@@ -667,6 +728,10 @@ const SCANNER_PORT_KEEP_MS: i64 = 60_000;
 
 /// `NdiSourceQuery::ask`: `NDI LIST` on the server's AMCP port, answered with
 /// the sources or why there are none.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "runs on the NDI query's own thread (see choose_ndi_source), never on the frame"
+)]
 pub fn ndi_list(address: &str, port: i32) -> (Vec<String>, String) {
     use std::io::{Read, Write};
     use std::net::{TcpStream, ToSocketAddrs};
@@ -687,14 +752,31 @@ pub fn ndi_list(address: &str, port: i32) -> (Vec<String>, String) {
         Ok(found) => found.collect::<Vec<_>>(),
         Err(_) => return unreachable("Host not found".into()),
     };
-    let Some(target) = addresses.first() else {
+    if addresses.is_empty() {
         return unreachable("Host not found".into());
-    };
+    }
     let left = || deadline.saturating_duration_since(Instant::now());
-    let mut stream = match TcpStream::connect_timeout(target, left()) {
-        Ok(stream) => stream,
-        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return late(),
-        Err(e) => return unreachable(socket_error(&e)),
+    // Every address, then the whole list again, as QTcpSocket::connectToHost
+    // tries them; an error only once all have failed.
+    let mut connected = None;
+    let mut failure = None;
+    for target in qtcompat::socket::connect_order(&addresses) {
+        if left().is_zero() {
+            return late();
+        }
+        match TcpStream::connect_timeout(&target, left()) {
+            Ok(stream) => {
+                connected = Some(stream);
+                break;
+            }
+            Err(e) => failure = Some(e),
+        }
+    }
+    let mut stream = match (connected, failure) {
+        (Some(stream), _) => stream,
+        (None, Some(e)) if e.kind() == std::io::ErrorKind::TimedOut => return late(),
+        (None, Some(e)) => return unreachable(socket_error(&e)),
+        (None, None) => return late(),
     };
     if let Err(e) = stream.write_all(b"NDI LIST\r\n") {
         return unreachable(socket_error(&e));
@@ -741,6 +823,10 @@ pub fn ndi_list(address: &str, port: i32) -> (Vec<String>, String) {
 }
 
 /// `QAbstractSocket::errorString()` for the errors a query meets.
+#[allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "io::ErrorKind is non_exhaustive"
+)]
 fn socket_error(e: &std::io::Error) -> String {
     use std::io::ErrorKind;
     match e.kind() {
@@ -776,9 +862,6 @@ pub struct Bridge<'a, 'b> {
     shell: &'a mut ShellHost<'b>,
     kept: &'a mut Kept,
     ctx: Option<egui::Context>,
-    /// Panel ids to rundown ids. Rows are numbered for the rundown's life,
-    /// so the map is rebuilt only when the rows may have changed.
-    ids: HashMap<u64, ItemId>,
     /// The undo watcher while the panel draws, so a write can first hand
     /// it the field events reported before it ([`Bridge::set`]).
     undo: Option<InspectorUndo>,
@@ -792,28 +875,19 @@ impl<'a, 'b> Bridge<'a, 'b> {
         kept: &'a mut Kept,
         ctx: Option<egui::Context>,
     ) -> Self {
-        let ids = vm
-            .rundown()
-            .tree()
-            .all()
-            .into_iter()
-            .map(|id| (id.raw(), id))
-            .collect();
         Bridge {
             vm,
             shell,
             kept,
             ctx,
-            ids,
             undo: None,
         }
     }
 
     fn id(&self, item: PanelId) -> Option<ItemId> {
-        self.ids
-            .get(&item)
-            .copied()
-            .filter(|&id| self.vm.rundown().tree().contains(id))
+        // No table of every row's number: built each frame, it was 2,000
+        // entries for one lookup.
+        self.vm.rundown().tree().id_from_raw(item)
     }
 
     fn now(&self) -> chrono::NaiveTime {
@@ -827,15 +901,16 @@ impl<'a, 'b> Bridge<'a, 'b> {
         let current = r.current().filter(|&id| r.tree().contains(id))?;
         let item = r.tree().item(current);
         let kind = ItemKind::from_type(&item.type_name)?;
-        let mut all: Vec<PanelId> = r
-            .selected()
+        // `getAllCommands()`: the selected rows as `selectedItems()` lists
+        // them, which need not hold the current row (Ctrl+click took it
+        // out, or a right-click with Ctrl or Shift moved only the current
+        // row).
+        let all: Vec<PanelId> = r
+            .selected_in_pick_order()
             .iter()
             .filter(|&&id| r.tree().contains(id))
             .map(|id| id.raw())
             .collect();
-        if !all.contains(&current.raw()) {
-            all.insert(0, current.raw());
-        }
         Some(Selection {
             item: current.raw(),
             kind,
@@ -859,8 +934,14 @@ impl<'a, 'b> Bridge<'a, 'b> {
     /// Opens the rundown's edit capture, named after the current row in case
     /// a rundown operation records it before the Inspector does.
     fn open_capture(&mut self) {
+        let clock = std::time::Instant::now();
         let description = step_description(self.current_item_label(TREE));
         self.vm.edit(|r| r.begin_edit_capture(&description));
+        // `InspectorUndo::begin`: only a capture slow enough to be felt.
+        let took = clock.elapsed().as_millis();
+        if took >= 50 {
+            log::debug!("Capturing the rundown for Inspector undo took {took} ms");
+        }
     }
 
     /// The rows a row-widget event is for: the selected rows of the rundown
@@ -996,13 +1077,18 @@ impl InspectorHost for Bridge<'_, '_> {
         };
         self.begin_change();
         self.vm.edit(|r| {
-            // The Auto-Loop box and delay: the row's widget hears
-            // `autoLoopChanged`/`autoLoopDelayChanged` and starts, stops or
-            // retimes its loop, so the on-air layer is told through the
-            // rundown's effects.
+            // The Auto-Loop box and delay, and the Disabled box: the row's
+            // widget hears `autoLoopChanged`/`autoLoopDelayChanged`/
+            // `disabledChanged` and starts, stops or retimes its loop, so
+            // the on-air layer is told through the rundown's effects.
             let told = match property {
                 "autoLoop" => r.set_item_auto_loop(id, value.as_bool()),
                 "autoLoopDelay" => r.set_item_auto_loop_delay(id, value.as_int()),
+                // `disabledChanged`: a disabled row stops its loop.
+                "disabled" => {
+                    r.set_item_disabled(id, value.as_bool());
+                    true
+                }
                 _ => false,
             };
             if !told {
@@ -1158,13 +1244,25 @@ impl InspectorHost for Bridge<'_, '_> {
         let Some(device) = services.core.devices.device_model_by_name(server) else {
             return Vec::new();
         };
-        services
-            .core
-            .database
-            .get_library_by_device_id(device.id)
-            .into_iter()
-            .map(|m| m.name)
-            .collect()
+        // `getLibraryMediaByDeviceAddress`: clips, stills and audio only, in
+        // the order they were added.
+        self.kept
+            .library_names
+            .borrow_mut()
+            .names(&services.core, &device.address)
+    }
+
+    fn watch_folders(&self, server: &str) -> Vec<String> {
+        let Some(services) = self.services() else {
+            return Vec::new();
+        };
+        let Some(device) = services.core.devices.device_model_by_name(server) else {
+            return Vec::new();
+        };
+        self.kept
+            .library_names
+            .borrow_mut()
+            .folders(&services.core, &device.address)
     }
 
     fn read_template_scannable(&mut self, path: &str, force: bool) -> TemplateScanRead {
@@ -1238,9 +1336,25 @@ impl InspectorHost for Bridge<'_, '_> {
             return Pending::Ready(None);
         };
         let now = self.now_millis();
-        let port = self.scanner_port(device);
         let devices = ShellDevices(self.shell.services);
-        let lookup = lock(&client).request(&devices, port, device, name, still, now);
+        // A Library refresh since the last look: an answer that had already
+        // arrived would have been cached and cleared in the C++, so it is
+        // dropped and asked again. Fetches still running are kept.
+        let forgotten = lock(&client).forgotten();
+        if forgotten != self.kept.waits.media_forgotten {
+            self.kept.waits.media_forgotten = forgotten;
+            self.kept.waits.media.retain(|_, (_, answer)| {
+                matches!(answer.try_recv(), Err(mpsc::TryRecvError::Empty))
+            });
+        }
+        let lookup = lock(&client).request_with(
+            &devices,
+            || self.scanner_port(device),
+            device,
+            name,
+            still,
+            now,
+        );
         let request = match lookup {
             Lookup::Done { text, known } => return Pending::Ready(Some(MediaInfo { text, known })),
             Lookup::Fetch(request) => request,
@@ -1253,13 +1367,15 @@ impl InspectorHost for Bridge<'_, '_> {
             .or_insert_with(|| {
                 let (send, answer) = mpsc::channel();
                 let fetch = request.clone();
-                std::thread::spawn(move || {
-                    let _ = send.send(media_info_client::fetch(&fetch));
-                });
+                let network = lock(&client).network();
+                let task = async move {
+                    let _ = send.send(media_info_client::fetch(&network, &fetch).await);
+                };
+                spawn_fetch(self.kept.links.runtime.as_ref(), task);
                 (request.clone(), answer)
             });
         let result = match answer.try_recv() {
-            Ok(result) => result.ok_or(()),
+            Ok(result) => result,
             Err(mpsc::TryRecvError::Empty) => return Pending::Waiting,
             Err(mpsc::TryRecvError::Disconnected) => Err(()),
         };
@@ -1277,15 +1393,14 @@ impl InspectorHost for Bridge<'_, '_> {
         ))
     }
 
-    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String> {
-        let mut dialog = rfd::FileDialog::new().set_title(title);
-        if !start.is_empty() {
-            dialog = dialog.set_directory(start);
+    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Pending<Option<String>> {
+        let request = crate::picker::Request::open_file(title)
+            .directory(start)
+            .qt_filter(filter);
+        match crate::picker::ask(&request) {
+            std::task::Poll::Ready(path) => Pending::Ready(path.map(|p| p.display().to_string())),
+            std::task::Poll::Pending => Pending::Waiting,
         }
-        for (name, extensions) in crate::settings_host::qt_filters(filter) {
-            dialog = dialog.add_filter(name, &extensions);
-        }
-        dialog.pick_file().map(|p| p.display().to_string())
     }
 
     fn capture_reference(
@@ -1472,12 +1587,17 @@ fn fresh_database() -> Option<&'static caspar_db::Database> {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
 mod tests {
     use super::*;
     use crate::config::Config;
     use crate::hosted::TimedLocks;
     use crate::shell::Shell;
     use caspar_panel_status::server_status::ServerInfo;
+    use caspar_rundown::RundownCommand;
     use caspar_rundown::{Effect, Place};
     use chrono::TimeZone;
 
@@ -1632,6 +1752,47 @@ mod tests {
         );
         assert!(bridge.selection().is_some());
         f(&mut bridge);
+    }
+
+    /// `SimpleModeWidget`'s invoke buttons: `setPendingInvokeOverride`
+    /// on the template, then Invoke, so the button's function is what the
+    /// server gets, once.
+    #[test]
+    fn a_simple_mode_invoke_button_plays_its_own_function() {
+        let (mut hosted, recorder, template) = window_with_template();
+        hosted
+            .ops
+            .playout
+            .push(crate::host::ops::OpsPlayout::Invoke {
+                at: crate::tab_item::TabItem::new(
+                    hosted.rundown.model.active_tab().unwrap(),
+                    template,
+                ),
+                function: "next".into(),
+            });
+        hosted.ops_playout(None);
+        assert_eq!(
+            recorder.take(),
+            [
+                r#"Studio A: CG 1-20 INVOKE 1 "next""#,
+                r#"Backup: CG 1-20 INVOKE 1 "next""#,
+            ]
+        );
+        // Used once: Invoke from the menu plays the row's own function.
+        hosted.execute_playout(
+            None,
+            caspar_rundown::PlayoutType::Invoke,
+            caspar_rundown::ActionSource::KeyPress,
+            None,
+            false,
+        );
+        assert_eq!(
+            recorder.take(),
+            [
+                r#"Studio A: CG 1-20 INVOKE 1 "leave""#,
+                r#"Backup: CG 1-20 INVOKE 1 "leave""#,
+            ]
+        );
     }
 
     // difference: ui/stored-data-drop-template-row-one-undo
@@ -1957,6 +2118,29 @@ mod tests {
         assert_eq!(r.tree().command(movie).base().videolayer(), 10);
     }
 
+    /// The Disabled box reaches the row's widget as `disabledChanged`, so
+    /// a disabled row's loop stops on air, as Ctrl+D's does.
+    #[test]
+    fn the_disabled_box_tells_the_on_air_layer() {
+        let (mut vm, ids) = rundown();
+        vm.take_effects();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut h = host(&mut shell, &mut timed);
+        let mut kept = Kept::default();
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        InspectorHost::set(&mut bridge, ids[2].raw(), "disabled", Value::Bool(true));
+        assert_eq!(
+            InspectorHost::get(&bridge, ids[2].raw(), "disabled"),
+            Value::Bool(true)
+        );
+        let effects: Vec<Effect> = vm.take_effects().into_iter().map(|(_, e)| e).collect();
+        assert!(effects.contains(&Effect::DisabledChanged {
+            item: ids[2],
+            disabled: true
+        }));
+    }
+
     /// The Auto-Loop box and delay reach the row's loop on air: they come
     /// out as the rundown's auto-loop effects, as the context menu's do.
     #[test]
@@ -2184,15 +2368,6 @@ mod tests {
             Inspected::get(&gateway, "effectiveExitLabel", noon),
             Value::Text("Exit B".into())
         );
-        let mut basic = BasicCommand::default();
-        assert!(Inspected::set(&mut basic, "loop", &Value::Bool(true)));
-        assert!(basic.group_loop);
-        assert!(!Inspected::set(
-            &mut basic,
-            "transition",
-            &Value::Text("MIX".into())
-        ));
-        assert_eq!(Inspected::get(&basic, "transition", noon), Value::None);
     }
 
     #[test]
@@ -2459,6 +2634,52 @@ mod tests {
             }))
         );
         assert!(kept.waits.media.is_empty());
+    }
+
+    #[test]
+    fn a_silent_scanner_never_holds_up_the_frame() {
+        // Accepts and never answers: the fetch is handed off at once, on the
+        // window's runtime or on a thread of its own, and ends in Qt's 3 s.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let held = std::thread::spawn(move || {
+            let mut sockets = Vec::new();
+            for _ in 0..2 {
+                sockets.push(listener.accept().unwrap().0);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        });
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let client = MediaInfoClient::new();
+        let request = FetchRequest {
+            key: "k".into(),
+            host: "127.0.0.1".into(),
+            port,
+            path: "/media/info/AMB".into(),
+            still: false,
+        };
+        let mut answers = Vec::new();
+        for handle in [Some(runtime.handle()), None] {
+            let (send, answer) = mpsc::channel();
+            let network = client.network();
+            let fetch = request.clone();
+            let started = std::time::Instant::now();
+            spawn_fetch(handle, async move {
+                let _ = send.send(media_info_client::fetch(&network, &fetch).await);
+            });
+            assert!(started.elapsed() < std::time::Duration::from_millis(50));
+            assert!(answer.try_recv().is_err(), "nothing yet");
+            answers.push(answer);
+        }
+        for answer in answers {
+            let result = answer.recv_timeout(std::time::Duration::from_secs(5));
+            assert_eq!(result, Ok(Err(())), "gave up after the transfer timeout");
+        }
+        drop(held);
     }
 
     #[test]

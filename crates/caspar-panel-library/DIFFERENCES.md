@@ -19,6 +19,12 @@ Each was checked against the original source (`src/Widgets/Library`,
   instead of dereferencing a null model in `getDeviceFilter`. <!-- difference: panel-library/device-filter-name-device-manager-no -->
 - **A preset drag with nothing selected does nothing** instead of
   `selectedItems().at(0)` on an empty list. <!-- difference: panel-library/preset-drag-nothing-selected-does-nothing -->
+- **A big Library is read on another thread.** From 5,000 clips on, the
+  media lists' database read, sort and rows are made off the window's thread
+  and shown when ready (the old rows stay until then); the original read
+  them on the GUI thread on every Library change, which with 50,000 clips
+  took about 0.6 s a time. The rows and their order are the same.
+  <!-- difference: panel-library/big-library-read-on-another-thread -->
 
 Kept on purpose, although odd:
 
@@ -29,8 +35,6 @@ Kept on purpose, although odd:
 - A click on a Tools category selects it for the Inspector (an empty item)
   before the selection is cleared, and a double click on one adds an item with
   no type, as the original does; the rundown ignores it. <!-- difference: panel-library/click-tools-category-selects-inspector-empty -->
-- Panel move actions (`PanelHelper::addMoveActions`) are not in the panel menu:
-  docking is the shell's (egui_dock). <!-- difference: panel-library/panel-move-actions-panelhelper-addmoveactions-not -->
 - The OGraf walk's rules are `caspar_common::ograf_library` and
   `ograf_manifest` (no copy here). Their depth and count limits are `i32`, as
   in the original, and are compared against the walk's counters widened to
@@ -40,10 +44,11 @@ Kept on purpose, although odd:
 
 Checked against Qt renders of the original in `docs/visual/library.md`.
 
-- **One header in the window.** The panel's own "Library ≡" row is drawn
-  only when the host asks for it (`set_own_header`); the shell turns it off
-  because its dock tab already reads "Library", and draws
-  `menu_button` in the tab bar instead, as Qt's tab widget corner. <!-- difference: panel-library/one-header-window -->
+- **One header in the window.** The panel draws `tabWidgetLibrary`'s own
+  tab bar ("Library" tab, ≡ corner button) as the original does, and the
+  shell gives it a bare box with no dock tab over it (item 418). A host that
+  shows the title itself can turn the bar off (`set_own_header(false)`) and
+  draw `menu_button` instead; the original has no such switch. <!-- difference: panel-library/one-header-window -->
 - **Light's Tools category rows** use the theme's text colour. The original
   sets them white in `LibraryWidget.ui` while Light's
   `QTreeView::item:has-children` paints them white, so its "Library" and

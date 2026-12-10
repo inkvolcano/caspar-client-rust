@@ -9,7 +9,6 @@ use caspar_common::auto_save_naming;
 use caspar_ops::rundown_versions::keep_version;
 
 use crate::env::{Env, FileDialog, Tab, RUNDOWN_FILTER};
-use crate::qt;
 use crate::DEFAULT_NAME;
 
 /// What `open` did.
@@ -20,7 +19,10 @@ pub enum Opened {
     NotRead,
     /// The file is now this tab's rundown. `loaded` is false when its XML
     /// was refused; the operator has been told which file and why.
-    Read { loaded: bool },
+    Read {
+        /// Whether the rundown's XML was taken.
+        loaded: bool,
+    },
 }
 
 /// What File > Save or Save As needs next.
@@ -132,6 +134,13 @@ impl RundownFile {
         &self.auto_save_hash
     }
 
+    /// Records a recovery copy written for this tab elsewhere (an auto-save
+    /// tick on another thread, [`crate::autosave::adopt_detached`]).
+    pub fn set_auto_save(&mut self, path: &str, hash: &str) {
+        self.auto_save_path = path.to_string();
+        self.auto_save_hash = hash.to_string();
+    }
+
     /// `openRundownFromUrl` / `doOpenRundownFromUrl`, the part that is file
     /// state: the tab belongs to `url`, `data` is what it holds, and it is a
     /// repository rundown from here on. The download and the repository
@@ -139,7 +148,7 @@ impl RundownFile {
     pub fn opened_from_url(&mut self, url: &str, data: &str) {
         self.active_rundown = url.to_string();
         self.repository_rundown = true;
-        self.hex_hash = qt::md5_hex(data.as_bytes());
+        self.hex_hash = qtcompat::hash::md5_hex(data.as_bytes());
         log::debug!("Hash is {}", self.hex_hash);
     }
 
@@ -200,12 +209,12 @@ impl RundownFile {
         // Opened in text mode, so carriage returns are gone before the hash
         // is taken; a UTF-8 byte-order mark is dropped (QString::fromUtf8
         // drops one, the original then drops one more).
-        let mut data = qtcompat::utf8::from_utf8(&qt::read_text_mode(bytes));
+        let mut data = qtcompat::utf8::from_utf8(&qtcompat::io::read_text_mode(bytes));
         if data.starts_with('\u{FEFF}') {
             data.remove(0);
         }
 
-        self.hex_hash = qt::md5_hex(data.as_bytes());
+        self.hex_hash = qtcompat::hash::md5_hex(data.as_bytes());
         log::debug!("Hash is {}", self.hex_hash);
 
         // A rundown that cannot be read is refused rather than ending the
@@ -254,7 +263,7 @@ impl RundownFile {
         if self.is_untitled() {
             ask(env.home.to_string())
         } else if save_as {
-            ask(qt::absolute_path(&self.active_rundown))
+            ask(qtcompat::file_info::absolute_path(&self.active_rundown))
         } else {
             SaveRequest::Path(self.active_rundown.clone())
         }
@@ -281,11 +290,12 @@ impl RundownFile {
         let data = tab.serialise();
         keep_version(&path, &data, env.now, versions_kept(env));
 
-        let _ = fs::remove_file(&path);
+        // QFile::remove: refuses a read-only file on Windows.
+        let _ = qtcompat::file::remove(&path);
 
         match fs::File::create(&path).and_then(|mut file| file.write_all(&data)) {
             Ok(()) => {
-                self.hex_hash = qt::md5_hex(&data);
+                self.hex_hash = qtcompat::hash::md5_hex(&data);
                 log::debug!("Hash is {}", self.hex_hash);
 
                 env.store.insert_open_recent(&path);
@@ -300,7 +310,10 @@ impl RundownFile {
                 env.events.status(&format!("Could not save {name}"));
                 env.events.warning(
                     "Could not save rundown",
-                    &format!("{} could not be written.", qt::to_native_separators(&path)),
+                    &format!(
+                        "{} could not be written.",
+                        qtcompat::dir::to_native_separators(&path)
+                    ),
                 );
                 return SaveOutcome::Failed(path);
             }
@@ -325,7 +338,7 @@ impl RundownFile {
             return false;
         }
 
-        qt::md5_hex(&tab.serialise()) != self.hex_hash
+        qtcompat::hash::md5_hex(&tab.serialise()) != self.hex_hash
     }
 
     /// `RundownTreeWidget::autoSaveStemFor(activeRundown)` for this tab: the
@@ -361,7 +374,7 @@ impl RundownFile {
         }
 
         let rundown = tab.serialise();
-        let content_hash = qt::md5_hex(&rundown);
+        let content_hash = qtcompat::hash::md5_hex(&rundown);
 
         if content_hash == self.hex_hash {
             return None;
@@ -535,6 +548,12 @@ fn versions_kept(env: &Env) -> usize {
 mod tests {
     use super::*;
 
+    // difference: rundown-io/opening-file-drops-every-carriage-return
+    #[test]
+    fn text_mode_drops_every_carriage_return() {
+        assert_eq!(qtcompat::io::read_text_mode(b"a\r\nb\rc\r\r\n"), b"a\nbc\n");
+    }
+
     #[test]
     fn the_extension_is_added_whatever_its_case() {
         assert!(ends_with_xml("a.xml"));
@@ -560,7 +579,7 @@ mod tests {
         file.opened_from_url("http://repo/rundowns/profile/Show", "<items/>");
         assert!(file.is_repository_rundown());
         assert_eq!(file.active_rundown(), "http://repo/rundowns/profile/Show");
-        assert_eq!(file.hex_hash(), crate::qt::md5_hex(b"<items/>"));
+        assert_eq!(file.hex_hash(), qtcompat::hash::md5_hex(b"<items/>"));
     }
 
     // difference: rundown-io/rundown-very-long-name-gets-recovery
@@ -574,5 +593,25 @@ mod tests {
         assert!(stem.len() + " 99.xml.part".len() <= 255);
         // Shorter names are unchanged.
         assert_eq!(auto_save_stem_for("/shows/Tonight.xml"), "Tonight");
+    }
+
+    #[test]
+    fn a_stem_is_cut_back_to_the_start_of_a_character() {
+        // 'a' then two-byte characters: byte 200 is in the middle of one.
+        let stem = cap_stem(format!("a{}", "é".repeat(120)));
+        assert_eq!(stem.len(), 199);
+        assert_eq!(stem, format!("a{}", "é".repeat(99)));
+    }
+
+    #[test]
+    fn only_a_copy_that_could_not_be_read_is_not_opened_as_the_original() {
+        assert!(Recovered::Opened.as_original());
+        assert!(Recovered::NotLoaded.as_original());
+        assert!(!Recovered::NotRead.as_original());
+    }
+
+    #[test]
+    fn a_file_rundown_is_not_a_repository_rundown() {
+        assert!(!RundownFile::new().is_repository_rundown());
     }
 }

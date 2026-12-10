@@ -27,6 +27,8 @@ pub struct FakeDatabase {
     pub thumbnails: Mutex<Vec<ThumbnailModel>>,
     /// Every write, in order, as one line each.
     pub writes: Mutex<Vec<String>>,
+    /// How often the thumbnails were read with their pictures.
+    pub picture_reads: std::sync::atomic::AtomicUsize,
 }
 
 impl FakeDatabase {
@@ -163,7 +165,17 @@ impl Store for FakeDatabase {
     }
 
     fn get_thumbnail_by_device_address(&self, _address: &str) -> Vec<ThumbnailModel> {
+        self.picture_reads
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.thumbnails.lock().unwrap().clone()
+    }
+
+    fn get_thumbnail_keys_by_device_address(&self, _address: &str) -> Vec<ThumbnailModel> {
+        let mut keys = self.thumbnails.lock().unwrap().clone();
+        for key in &mut keys {
+            key.data.clear();
+        }
+        keys
     }
 
     fn update_thumbnail(&self, model: &ThumbnailModel) {

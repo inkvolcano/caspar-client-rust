@@ -1,0 +1,10 @@
+# Support crates held to mutation testing (items 363-365, docs/mutants-support.md).
+# The weekly job (.github/workflows/mutants.yml) reads every crates-*.txt here.
+caspar-common
+qtcompat
+caspar-web
+caspar-repository
+caspar-updater
+caspar-settings
+caspar-push
+caspar-sheets

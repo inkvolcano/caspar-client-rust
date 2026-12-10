@@ -38,7 +38,7 @@ pub struct Mark {
     /// The tooltip.
     pub tooltip: String,
     /// The glyph's colour.
-    pub color: crate::qt::Rgba,
+    pub color: qtcompat::color::Rgba,
 }
 
 /// `ReferenceImage::hoverHtml`, reduced to what a tooltip in egui can show:
@@ -50,7 +50,7 @@ pub fn note_tooltip(note: &str) -> String {
 
 /// The marks a row carries, left to right.
 pub fn marks(item: &RundownItem) -> Vec<Mark> {
-    use crate::qt::Rgba;
+    use qtcompat::color::Rgba;
     let mut out = Vec::new();
     if let Some(why) = &item.missing_media {
         out.push(Mark {

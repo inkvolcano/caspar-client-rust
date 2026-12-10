@@ -34,6 +34,7 @@ use std::path::Path;
 use caspar_db::Database;
 use caspar_ops::host::{ItemId as OpsId, MissingMedia, Rundown as OpsRundown};
 use caspar_panel_rundown::markers::{self, MediaSources, ScanResult};
+use caspar_panel_rundown::model::RundownItem;
 use caspar_rundown_tabs::TabId;
 
 use crate::rundown_vm::CoreRundownVm;
@@ -84,12 +85,7 @@ pub fn enabled(db: &Database) -> bool {
 pub fn scan_tab(vm: &mut CoreRundownVm, tab: TabId, sources: &dyn MediaSources) -> ScanResult {
     let rows = vm.tab_rows(tab);
     let result = markers::scan(&rows, sources);
-    let marks: HashMap<u64, String> = result
-        .marks
-        .iter()
-        .map(|(id, why)| (id.0, why.clone()))
-        .collect();
-    vm.set_missing_media(tab, marks);
+    apply(vm, tab, &result);
     result
 }
 
@@ -114,16 +110,156 @@ pub fn run_queued(vm: &mut CoreRundownVm, sources: &dyn MediaSources) -> Vec<Sta
     status
 }
 
-/// [`run_queued`] over the running client's database; without one (the
-/// demo window) the requests are dropped.
-pub fn pump(vm: &mut CoreRundownVm, services: Option<&Services>) -> Vec<StatusMessage> {
-    match services {
-        Some(services) => run_queued(vm, &ShellMediaSources(&services.core.database)),
-        None => {
-            vm.take_missing_media_checks();
-            Vec::new()
+/// What the scan reads from the database, read on the window's thread, with
+/// the disk looked at wherever the scan runs.
+struct Snapshot {
+    enabled: bool,
+    library: Vec<(String, String)>,
+    devices: HashMap<String, (String, String)>,
+}
+
+impl Snapshot {
+    /// The Library and the folders of every server `rows` name.
+    fn of(sources: &dyn MediaSources, rows: &[RundownItem]) -> Self {
+        fn devices(rows: &[RundownItem], out: &mut Vec<String>) {
+            for row in rows {
+                if !out.contains(&row.device) {
+                    out.push(row.device.clone());
+                }
+                devices(row.children(), out);
+            }
+        }
+        let mut names = Vec::new();
+        devices(rows, &mut names);
+        Snapshot {
+            enabled: sources.enabled(),
+            library: sources.library(),
+            devices: names
+                .into_iter()
+                .map(|name| {
+                    let paths = sources.device_paths(&name);
+                    (name, paths)
+                })
+                .collect(),
         }
     }
+}
+
+impl MediaSources for Snapshot {
+    fn enabled(&self) -> bool {
+        self.enabled
+    }
+    fn library(&self) -> Vec<(String, String)> {
+        self.library.clone()
+    }
+    fn device_paths(&self, device: &str) -> (String, String) {
+        self.devices.get(device).cloned().unwrap_or_default()
+    }
+    fn is_dir(&self, path: &str) -> bool {
+        Path::new(path).is_dir()
+    }
+    fn exists(&self, path: &str) -> bool {
+        Path::new(path).exists()
+    }
+}
+
+/// The missing-media scans of the running client, the disk part of each on
+/// a thread of its own.
+///
+/// The original scanned on the GUI thread: every row not in the Library is
+/// looked for in its server's media folder, a file name and extension at a
+/// time, and those folders are often a share on the playout server, so
+/// opening a large rundown over a slow network held the window for as long
+/// as the share took. Here the rows, the Library and the folders are read on
+/// the window's thread and the folders are looked at on a `missing-media`
+/// thread; the marks and the status line come in the frame after it ends.
+/// A newer request for the same tab replaces one still running.
+#[derive(Default)]
+pub struct MissingMediaScans {
+    running: Vec<(TabId, std::sync::mpsc::Receiver<ScanResult>)>,
+}
+
+impl MissingMediaScans {
+    /// Starts the scans asked for since the last frame and applies those
+    /// that have ended. Without a database (the demo window) the requests
+    /// are dropped.
+    pub fn pump(
+        &mut self,
+        vm: &mut CoreRundownVm,
+        services: Option<&Services>,
+    ) -> Vec<StatusMessage> {
+        let Some(services) = services else {
+            vm.take_missing_media_checks();
+            return Vec::new();
+        };
+        self.pump_with(vm, &ShellMediaSources(&services.core.database))
+    }
+
+    /// [`MissingMediaScans::pump`] over any sources (the disk is always the
+    /// real one).
+    pub fn pump_with(
+        &mut self,
+        vm: &mut CoreRundownVm,
+        sources: &dyn MediaSources,
+    ) -> Vec<StatusMessage> {
+        let tabs = vm.take_missing_media_checks();
+        if !tabs.is_empty() && sources.enabled() {
+            for tab in tabs {
+                if vm.rundown_of(tab).is_none() {
+                    continue;
+                }
+                let rows = vm.tab_rows(tab);
+                let snapshot = Snapshot::of(sources, &rows);
+                let (answer, result) = std::sync::mpsc::channel();
+                let spawned = std::thread::Builder::new()
+                    .name("missing-media".into())
+                    .spawn(move || {
+                        let _ = answer.send(markers::scan(&rows, &snapshot));
+                        // The frame that applies it.
+                        caspar_core::wake::wake();
+                    });
+                if spawned.is_ok() {
+                    self.running.retain(|(t, _)| *t != tab);
+                    self.running.push((tab, result));
+                }
+            }
+        }
+        let mut status = Vec::new();
+        let mut still = Vec::new();
+        for (tab, result) in std::mem::take(&mut self.running) {
+            match result.try_recv() {
+                Ok(result) => {
+                    // A tab closed while its scan ran says nothing.
+                    if vm.rundown_of(tab).is_none() {
+                        continue;
+                    }
+                    apply(vm, tab, &result);
+                    if let Some(text) = result.status_text() {
+                        status.push(StatusMessage::new(text));
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => still.push((tab, result)),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+            }
+        }
+        self.running = still;
+        status
+    }
+
+    /// Whether a scan is still running (tests).
+    pub fn busy(&self) -> bool {
+        !self.running.is_empty()
+    }
+}
+
+/// A scan's marks put on `tab`'s rows (nothing when the tab has closed).
+fn apply(vm: &mut CoreRundownVm, tab: TabId, result: &ScanResult) {
+    let marks: HashMap<u64, String> = result
+        .marks
+        .iter()
+        .map(|(id, why)| (id.0, why.clone()))
+        .collect();
+    vm.set_missing_media(tab, marks);
 }
 
 /// What Check Before Going Live hears from the scanner: the active tab
@@ -182,10 +318,13 @@ impl MissingMedia for ReadinessScan {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests wait for the scan thread; no window runs here"
+)]
 mod tests {
     use super::*;
     use crate::rundown_vm::new_item;
-    use caspar_panel_rundown::model::RundownItem;
 
     /// A Library holding `AMB` on `server`, whose folders are not reachable.
     struct Sources {
@@ -289,6 +428,38 @@ mod tests {
         );
         // Asked once, scanned once.
         assert!(run_queued(&mut vm, &sources(true)).is_empty());
+    }
+
+    // difference: ui/missing-media-scan-off-window-thread
+    #[test]
+    fn the_window_scans_off_its_thread_and_applies_the_marks_when_done() {
+        let (mut vm, tab) = vm();
+        let mut scans = MissingMediaScans::default();
+        vm.check_missing_media_later(tab);
+        let mut status = scans.pump_with(&mut vm, &sources(true));
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while scans.busy() && std::time::Instant::now() < end {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            status.extend(scans.pump_with(&mut vm, &sources(true)));
+        }
+        assert!(!scans.busy());
+        assert_eq!(
+            status.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(),
+            ["2 of 3 items point at media that was not found - hover a warning mark to see why"]
+        );
+        assert_eq!(
+            marks(&vm, tab),
+            [
+                ("Opener".to_string(), false),
+                ("Clip".to_string(), true),
+                ("Logo".to_string(), true),
+                ("Block".to_string(), false),
+            ]
+        );
+        // Off: nothing starts.
+        vm.check_missing_media_later(tab);
+        assert!(scans.pump_with(&mut vm, &sources(false)).is_empty());
+        assert!(!scans.busy());
     }
 
     #[test]

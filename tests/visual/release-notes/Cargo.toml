@@ -1,0 +1,14 @@
+[package]
+name = "caspar-visual-release-notes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Visual parity: release notes drawn by caspar_common::markdown, for comparison with Qt's setMarkdown (oracle/markdown)"
+
+[dependencies]
+caspar-common = { path = "../../../crates/caspar-common", features = ["egui"] }
+caspar-ui = { path = "../../../crates/caspar-ui" }
+eframe = { workspace = true }
+image = { workspace = true }

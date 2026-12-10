@@ -46,6 +46,19 @@ jobs:
           - http_response
           - qurl
           - rundown_reader
+          - sheet_cache_request
+          - osc_listeners
+          - osc_websocket_stream
+          - qt_json
+          - xml_stream
+          - ptree_xml
+          - settings_ini
+          - settings_plist
+          - sheets
+          - gpi_box
+          - preset_import
+          - command_line
+          - qt_numbers
     env:
       SECONDS_PER_TARGET: ${{ inputs.seconds || (github.event_name == 'schedule' && '1200') || '60' }}
     steps:
@@ -67,10 +80,13 @@ jobs:
       - name: Fuzz ${{ matrix.target }}
         # The prebuilt cargo-fuzz is a musl binary and would default to building
         # for musl, which the sanitizers do not support: name the target.
-        # A target may bring a dictionary (fuzz/dict/<target>.dict) and seed
-        # inputs (fuzz/seeds/<target>, a list of directories to read from).
+        # A target may bring a dictionary (fuzz/dict/<target>.dict), seed
+        # inputs (fuzz/seeds/<target>, a list of directories to read from) and
+        # seeds fuzz/make_seeds.py cuts from golden files.
         run: |
           mkdir -p fuzz/corpus/${{ matrix.target }}
+          # Seeds cut from golden files (lines or fields, not files of their own).
+          python3 fuzz/make_seeds.py --if-known ${{ matrix.target }}
           DICT=""; [ -f fuzz/dict/${{ matrix.target }}.dict ] && DICT="-dict=dict/${{ matrix.target }}.dict"
           SEEDS=""; [ -f fuzz/seeds/${{ matrix.target }} ] && SEEDS="$(sed 's#^#../#' fuzz/seeds/${{ matrix.target }} | tr '\n' ' ')"
           cd fuzz

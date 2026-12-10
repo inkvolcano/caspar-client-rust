@@ -174,7 +174,11 @@ static int release(QTextStream& in, QTextStream& out)
 
 int main(int argc, char* argv[])
 {
-    qputenv("QT_QPA_PLATFORM", "offscreen");
+    // Offscreen by default: Qt's base platform theme, whose keyboard scheme
+    // is Windows'. Run under X with QT_QPA_PLATFORM=xcb for the X11 scheme
+    // a Linux desktop gets (build.sh writes both).
+    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
+        qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
     QTextStream in(stdin);
     QTextStream out(stdout);

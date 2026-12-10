@@ -14,7 +14,9 @@ use std::sync::Arc;
 use caspar_db::{ConfigurationModel, Database};
 
 use crate::events::LibraryEvent;
-use crate::view_model::{DeviceModel, LibraryModel, LibraryViewModel, OgrafManifest, PresetModel};
+use crate::view_model::{
+    DeviceModel, LibraryModel, LibraryViewModel, MediaReader, OgrafManifest, PresetModel,
+};
 
 /// Where the device list comes from: `DeviceManager::getDeviceModels()`.
 type DeviceSource = Box<dyn Fn() -> Vec<DeviceModel> + Send>;
@@ -30,6 +32,50 @@ pub struct DbViewModel {
     db: Arc<Database>,
     devices: DeviceSource,
     outbox: Vec<LibraryEvent>,
+    reader: Option<Arc<dyn MediaReader>>,
+}
+
+/// [`MediaReader`] over a second, read-only connection to the database file.
+struct DbMediaReader {
+    db: Database,
+    wake: Box<dyn Fn() + Send + Sync>,
+    /// The library's size as the last full read found it (0: not read yet),
+    /// so asking does not wait for a read that is running.
+    known: std::sync::atomic::AtomicUsize,
+}
+
+impl MediaReader for DbMediaReader {
+    fn size(&self) -> usize {
+        use std::sync::atomic::Ordering;
+        let known = self.known.load(Ordering::Relaxed);
+        if known > 0 {
+            return known;
+        }
+        let counted = self.db.with_connection(|c| {
+            c.query_row("SELECT COUNT(*) FROM Library", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .map(|n| usize::try_from(n).unwrap_or(0))
+            .unwrap_or(0)
+        });
+        self.known.store(counted, Ordering::Relaxed);
+        counted
+    }
+
+    fn media(&self, filter: &str, devices: &[String]) -> Vec<LibraryModel> {
+        if filter.is_empty() && devices.is_empty() {
+            let all = self.db.get_library_media();
+            self.known
+                .store(all.len(), std::sync::atomic::Ordering::Relaxed);
+            all
+        } else {
+            self.db.get_library_media_by_filter(filter, devices)
+        }
+    }
+
+    fn wake(&self) {
+        (self.wake)();
+    }
 }
 
 impl DbViewModel {
@@ -42,7 +88,23 @@ impl DbViewModel {
             db,
             devices: Box::new(move || source.get_devices()),
             outbox: Vec::new(),
+            reader: None,
         }
+    }
+
+    /// Reads big media lists on another thread, over a second connection to
+    /// the database file, and calls `wake` when one is done so the window
+    /// draws it. Without a file (an in-memory database) the reads stay on
+    /// the window's thread.
+    pub fn with_background_reads(mut self, wake: impl Fn() + Send + Sync + 'static) -> Self {
+        self.reader = self.db.reader().map(|db| {
+            Arc::new(DbMediaReader {
+                db,
+                wake: Box::new(wake),
+                known: std::sync::atomic::AtomicUsize::new(0),
+            }) as Arc<dyn MediaReader>
+        });
+        self
     }
 
     /// Takes the device list from somewhere else, such as caspar-core's
@@ -130,11 +192,16 @@ impl LibraryViewModel for DbViewModel {
     }
 
     fn set_panel_collapsed(&mut self, panel: &str, collapsed: bool) {
-        let value = if collapsed { "true" } else { "false" };
+        // PanelHelper::setPanelCollapsed writes "" for expanded.
+        let value = if collapsed { "true" } else { "" };
         self.update_configuration(&collapsed_key(panel), value);
     }
 
     fn fire(&mut self, event: LibraryEvent) {
         self.outbox.push(event);
+    }
+
+    fn media_reader(&self) -> Option<Arc<dyn MediaReader>> {
+        self.reader.clone()
     }
 }

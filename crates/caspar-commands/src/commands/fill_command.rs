@@ -168,17 +168,14 @@ impl FillCommand {
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("positionx", &qt::number_f32(self.position_x));
-        writer.write_text_element("positiony", &qt::number_f32(self.position_y));
-        writer.write_text_element("scalex", &qt::number_f32(self.scale_x));
-        writer.write_text_element("scaley", &qt::number_f32(self.scale_y));
-        writer.write_text_element(
-            "transitionDuration",
-            &qt::number_i32(self.transition_duration),
-        );
+        writer.write_text_element("positionx", &qtcompat::fmt_g(f64::from(self.position_x)));
+        writer.write_text_element("positiony", &qtcompat::fmt_g(f64::from(self.position_y)));
+        writer.write_text_element("scalex", &qtcompat::fmt_g(f64::from(self.scale_x)));
+        writer.write_text_element("scaley", &qtcompat::fmt_g(f64::from(self.scale_y)));
+        writer.write_text_element("transitionDuration", &self.transition_duration.to_string());
         writer.write_text_element("tween", &self.tween);
-        writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
-        writer.write_text_element("defer", qt::bool_text(self.defer));
-        writer.write_text_element("usemipmap", qt::bool_text(self.use_mipmap));
+        writer.write_text_element("triggeronnext", text::bool_text(self.trigger_on_next));
+        writer.write_text_element("defer", text::bool_text(self.defer));
+        writer.write_text_element("usemipmap", text::bool_text(self.use_mipmap));
     }
 }

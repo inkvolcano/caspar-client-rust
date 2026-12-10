@@ -11,7 +11,7 @@ use caspar_common::panel_tabs::TabBar;
 
 use crate::backend::NdiBackend;
 use crate::config::{self, keys, ConfigStore, GRID_SPACING};
-use crate::panel::{NdiPanel, Notice, PanelRequests};
+use crate::panel::{NdiPanel, Notice, PanelRequests, PANEL_ID};
 use crate::viewer::{NdiViewer, NO_SOURCES_FOUND};
 
 /// The style sheet's `rgba(r, g, b, a)`.
@@ -79,15 +79,10 @@ impl NdiPanelView {
     /// Draw the panel. The first call starts NDI (the C++ does on the first
     /// `showEvent`), so a panel the layout never shows never loads it.
     ///
-    /// `layout_entries`, when given, draws the shell's Size Mode / Anchor /
-    /// Move / Span entries at the top of the ≡ menu
-    /// (`PanelHelper::addMoveActions`), which every panel shares.
-    pub fn ui(
-        &mut self,
-        ui: &mut Ui,
-        config: &mut dyn ConfigStore,
-        layout_entries: Option<&mut dyn FnMut(&mut Ui)>,
-    ) -> PanelRequests {
+    /// The ≡ menu starts with the Size Mode / Anchor / Move / Span entries
+    /// every panel shares (`PanelHelper::addMoveActions`,
+    /// [`caspar_common::panel_layout_menu`]) when the window provides them.
+    pub fn ui(&mut self, ui: &mut Ui, config: &mut dyn ConfigStore) -> PanelRequests {
         let now = Instant::now();
         self.panel.start(config, now);
         self.panel.update(config, now, &self.areas);
@@ -98,14 +93,14 @@ impl NdiPanelView {
         TabBar::new(&["NDI".to_string()], 0)
             .height(22.0)
             .show(ui, |ui| {
-                if let Some(entries) = layout_entries {
-                    entries(ui);
-                    ui.separator();
-                }
+                caspar_common::panel_layout_menu::ui::entries(ui, PANEL_ID);
                 self.panel_menu(ui, &*config, &mut actions);
             });
 
         if !self.panel.is_collapsed() {
+            // The pane's box in Curve and Light (`QTabWidget::pane`).
+            let page = caspar_common::panel_tabs::framed_page(ui);
+            let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(page));
             if let Some(notice) = self.panel.notice() {
                 draw_notice(ui, notice);
             } else {
@@ -153,7 +148,7 @@ impl NdiPanelView {
 
     fn panel_menu(&self, ui: &mut Ui, config: &dyn ConfigStore, actions: &mut Vec<Action>) {
         let panel = &self.panel;
-        ui.menu_button("Outputs", |ui| {
+        caspar_common::menu::menu_button(ui, "Outputs", |ui| {
             for i in 1..=9 {
                 if ui.radio(panel.output_count() == i, i.to_string()).clicked() {
                     actions.push(Action::OutputCount(i));
@@ -161,7 +156,7 @@ impl NdiPanelView {
                 }
             }
         });
-        ui.menu_button("Layout", |ui| {
+        caspar_common::menu::menu_button(ui, "Layout", |ui| {
             for (c, r, checked) in panel.layout_menu() {
                 if ui.radio(checked, config::layout_label(c, r)).clicked() {
                     actions.push(Action::Layout(c, r));
@@ -179,7 +174,7 @@ impl NdiPanelView {
             ui.close();
         }
         ui.separator();
-        ui.menu_button("Quality", |ui| {
+        caspar_common::menu::menu_button(ui, "Quality", |ui| {
             for (title, key, choices) in [
                 (
                     "Bandwidth",
@@ -197,7 +192,7 @@ impl NdiPanelView {
                     config::scaling_choices(config),
                 ),
             ] {
-                ui.menu_button(title, |ui| {
+                caspar_common::menu::menu_button(ui, title, |ui| {
                     for choice in choices {
                         if ui.radio(choice.checked, choice.label).clicked() {
                             actions.push(Action::Quality(key, choice.value));
@@ -315,7 +310,7 @@ impl NdiPanelView {
         let muted = viewer.is_muted();
         let entries = viewer.source_menu(sources);
         response.context_menu(|ui| {
-            ui.menu_button("Set Source", |ui| {
+            caspar_common::menu::menu_button(ui, "Set Source", |ui| {
                 if entries.is_empty() {
                     ui.add_enabled(false, egui::Button::new(NO_SOURCES_FOUND));
                 }

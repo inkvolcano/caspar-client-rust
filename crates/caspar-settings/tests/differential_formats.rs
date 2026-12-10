@@ -177,7 +177,7 @@ const KEY_PIECES: &[&str] = &[
 fn gen_string(rng: &mut Rng) -> String {
     let mut s = String::new();
     for _ in 0..rng.below(7) {
-        s.push_str(rng.pick(STRING_PIECES));
+        s.push_str(rng.pick::<&str>(STRING_PIECES));
     }
     s
 }
@@ -187,7 +187,7 @@ fn gen_key(rng: &mut Rng) -> String {
     for _ in 0..1 + rng.below(3) {
         let mut seg = rng.pick(KEY_PIECES).to_string();
         if rng.chance(20) {
-            seg.push_str(rng.pick(KEY_PIECES));
+            seg.push_str(rng.pick::<&str>(KEY_PIECES));
         }
         parts.push(seg);
     }
@@ -427,7 +427,7 @@ fn gen_raw_value(rng: &mut Rng, out: &mut Vec<u8>) {
         b"\"a\\\nb\"",
     ];
     for _ in 0..rng.below(4) {
-        out.extend_from_slice(rng.pick(PIECES));
+        out.extend_from_slice(rng.pick::<&[u8]>(PIECES));
     }
 }
 
@@ -460,7 +460,7 @@ fn gen_raw_key(rng: &mut Rng, out: &mut Vec<u8>) {
         b"[x]",
     ];
     for _ in 0..1 + rng.below(3) {
-        out.extend_from_slice(rng.pick(PIECES));
+        out.extend_from_slice(rng.pick::<&[u8]>(PIECES));
     }
 }
 
@@ -469,7 +469,7 @@ fn gen_raw_ini(rng: &mut Rng) -> Vec<u8> {
     if rng.chance(10) {
         out.extend_from_slice(b"\xef\xbb\xbf");
     }
-    let eol: &[u8] = rng.pick(&[&b"\n"[..], b"\r\n", b"\r", b"\n"]);
+    let eol: &[u8] = rng.pick::<&[u8]>(&[&b"\n"[..], b"\r\n", b"\r", b"\n"]);
     for _ in 0..rng.below(14) {
         match rng.below(12) {
             0 | 1 => {
@@ -490,11 +490,15 @@ fn gen_raw_ini(rng: &mut Rng) -> Vec<u8> {
                     b"[[double]]",
                     b"[;]",
                 ];
-                out.extend_from_slice(rng.pick(SECTIONS));
+                out.extend_from_slice(rng.pick::<&[u8]>(SECTIONS));
             }
-            2 => {
-                out.extend_from_slice(rng.pick(&[&b"; comment"[..], b"# hash", b"", b"   ", b"\t"]))
-            }
+            2 => out.extend_from_slice(rng.pick::<&[u8]>(&[
+                &b"; comment"[..],
+                b"# hash",
+                b"",
+                b"   ",
+                b"\t",
+            ])),
             3 => {
                 // A line without '='.
                 gen_raw_key(rng, &mut out);
@@ -504,7 +508,13 @@ fn gen_raw_ini(rng: &mut Rng) -> Vec<u8> {
                     out.push(b' ');
                 }
                 gen_raw_key(rng, &mut out);
-                out.extend_from_slice(rng.pick(&[&b"="[..], b" = ", b"=", b"\t=\t", b"=="]));
+                out.extend_from_slice(rng.pick::<&[u8]>(&[
+                    &b"="[..],
+                    b" = ",
+                    b"=",
+                    b"\t=\t",
+                    b"==",
+                ]));
                 gen_raw_value(rng, &mut out);
                 if rng.chance(8) {
                     // A continuation line.
