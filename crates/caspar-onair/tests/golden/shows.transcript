@@ -1,7 +1,7 @@
 case show-0
 do 45 play 0
-amcp 45 Studio A LOADBG 1-10 "CLIPS/M2_226" CUT 0 Linear RIGHT    AUTO
 amcp 45 Backup LOADBG 1-10 "CLIPS/M2_226" CUT 0 Linear RIGHT    AUTO
+amcp 45 Studio A LOADBG 1-10 "CLIPS/M2_226" CUT 0 Linear RIGHT    AUTO
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:9.03999996
 osc 200 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M2_226.mov
@@ -87,8 +87,8 @@ osc 4200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:9.03999996
 osc 4200 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M2_226.mov
 osc 4200 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:4.11999989 f:9.03999996
-amcp 4302 Studio A PLAY 1-10 "CLIPS/M12_49" CUT 0 Linear RIGHT
 amcp 4302 Backup PLAY 1-10 "CLIPS/M12_49" CUT 0 Linear RIGHT
+amcp 4302 Studio A PLAY 1-10 "CLIPS/M12_49" CUT 0 Linear RIGHT
 osc 4400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4400 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:1.96000004
 osc 4400 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M12_49.mov
@@ -106,8 +106,8 @@ osc 5000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:1.9600000
 osc 5000 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M12_49.mov
 osc 5000 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:0.680000007 f:1.96000004
 do 5051 play 1
-amcp 5051 Studio A PLAY 1-10 "CLIPS/M3_32" CUT 0 Linear RIGHT
 amcp 5051 Backup PLAY 1-10 "CLIPS/M3_32" CUT 0 Linear RIGHT
+amcp 5051 Studio A PLAY 1-10 "CLIPS/M3_32" CUT 0 Linear RIGHT
 osc 5200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:1.27999997
 osc 5200 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_32.mov
@@ -140,20 +140,20 @@ osc 6600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6600 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:1.27999997
 osc 6600 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M3_32.mov
 osc 6600 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:1.27999997 f:1.27999997
-amcp 6600 Studio A PLAY 1-20 "CLIPS/M6_98" CUT 0 Linear RIGHT
 amcp 6600 Backup PLAY 1-20 "CLIPS/M6_98" CUT 0 Linear RIGHT
-amcp 6600 Studio A PLAY 1-10 "#ff336699" PUSH 9 Linear RIGHT
-amcp 6600 Studio A MIXER 1-20 OPACITY 1 1 Linear
-amcp 6600 Studio A MIXER 1-10 OPACITY 1 16 Linear
+amcp 6600 Studio A PLAY 1-20 "CLIPS/M6_98" CUT 0 Linear RIGHT
 amcp 6600 Backup PLAY 1-10 "#ff336699" PUSH 9 Linear RIGHT
 amcp 6600 Backup MIXER 1-20 OPACITY 1 1 Linear
 amcp 6600 Backup MIXER 1-10 OPACITY 1 16 Linear
+amcp 6600 Studio A PLAY 1-10 "#ff336699" PUSH 9 Linear RIGHT
+amcp 6600 Studio A MIXER 1-20 OPACITY 1 1 Linear
+amcp 6600 Studio A MIXER 1-10 OPACITY 1 16 Linear
 osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6800 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:3.92000008
 osc 6800 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M6_98.mov
 osc 6800 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:0.200000003 f:3.92000008
-amcp 6800 Studio A LOADBG 1-30 "CLIPS/M8_188" MIX 4 Linear RIGHT   LOOP AUTO
 amcp 6800 Backup LOADBG 1-30 "CLIPS/M8_188" MIX 4 Linear RIGHT   LOOP AUTO
+amcp 6800 Studio A LOADBG 1-30 "CLIPS/M8_188" MIX 4 Linear RIGHT   LOOP AUTO
 osc 7000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7000 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:3.92000008
 osc 7000 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M6_98.mov
@@ -168,8 +168,8 @@ osc 7200 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:0.600000024 f
 osc 7200 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:7.51999998
 osc 7200 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:CLIPS/M8_188.mov
 osc 7200 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:0.400000006 f:7.51999998
-amcp 7400 Studio A PLAY 1-10 "#80808080" CUT 0 Linear RIGHT
 amcp 7400 Backup PLAY 1-10 "#80808080" CUT 0 Linear RIGHT
+amcp 7400 Studio A PLAY 1-10 "#80808080" CUT 0 Linear RIGHT
 osc 7400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7400 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:3.92000008
 osc 7400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M6_98.mov
@@ -332,8 +332,8 @@ osc 11800 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:7.519999
 osc 11800 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:CLIPS/M8_188.mov
 osc 11800 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:5 f:7.51999998
 do 11992 next 2.2.3
-amcp 11992 Studio A PLAY 1-30 "CLIPS/M11_248" CUT 0 Linear RIGHT   LOOP
 amcp 11992 Backup PLAY 1-30 "CLIPS/M11_248" CUT 0 Linear RIGHT   LOOP
+amcp 11992 Studio A PLAY 1-30 "CLIPS/M11_248" CUT 0 Linear RIGHT   LOOP
 osc 12000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 12000 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:3.92000008
 osc 12000 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M6_98.mov
@@ -1754,14 +1754,14 @@ osc 31800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:7.67999983 f
 end show-2
 case show-3
 do 88 play 0
-amcp 88 Backup PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
-amcp 88 Backup CG 1-30 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 8\"/></componentData></templateData>"
-amcp 88 Backup MIXER 1-10 VOLUME 0 16 Linear
-amcp 88 Backup MIXER 1-10 VOLUME 0.5 8 Linear
 amcp 88 Studio A PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
 amcp 88 Studio A CG 1-30 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 8\"/></componentData></templateData>"
 amcp 88 Studio A MIXER 1-10 VOLUME 0 16 Linear
 amcp 88 Studio A MIXER 1-10 VOLUME 0.5 8 Linear
+amcp 88 Backup PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
+amcp 88 Backup CG 1-30 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 8\"/></componentData></templateData>"
+amcp 88 Backup MIXER 1-10 VOLUME 0 16 Linear
+amcp 88 Backup MIXER 1-10 VOLUME 0.5 8 Linear
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -1771,13 +1771,13 @@ osc 1200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 1957 Backup PLAY 1-10 "STILLS/S6" PUSH 6 Linear RIGHT
 amcp 1957 Studio A PLAY 1-10 "STILLS/S6" PUSH 6 Linear RIGHT
+amcp 1957 Backup PLAY 1-10 "STILLS/S6" PUSH 6 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2400 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 2408 Backup CG 1-30 STOP 2
 amcp 2408 Studio A CG 1-30 STOP 2
+amcp 2408 Backup CG 1-30 STOP 2
 osc 2600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
@@ -1819,8 +1819,8 @@ osc 10000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10400 127.0.0.1/channel/1/framerate f:25 f:1
 do 10414 stop 0.4
-amcp 10414 Backup STOP 1-10
 amcp 10414 Studio A STOP 1-10
+amcp 10414 Backup STOP 1-10
 osc 10600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 10800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11000 127.0.0.1/channel/1/framerate f:25 f:1
@@ -2182,16 +2182,16 @@ case show-5
 do 162 play 3
 do 162 play 3.1.0
 do 162 clearvideolayer 0.1
-amcp 162 Backup PLAY 1-10 "CLIPS/M29_112" CUT 0 Linear RIGHT
-amcp 162 Backup CLEAR 1-30
 amcp 162 Studio A PLAY 1-10 "CLIPS/M29_112" CUT 0 Linear RIGHT
 amcp 162 Studio A CLEAR 1-30
-amcp 162 Backup PLAY 1-30 "AUDIO/A26_106" MIX 10 Linear RIGHT
-amcp 162 Backup PLAY 1-10 "#00000000" PUSH 14 Linear RIGHT
-amcp 162 Backup PLAY 1-40 "CUSTOM/C28"
+amcp 162 Backup PLAY 1-10 "CLIPS/M29_112" CUT 0 Linear RIGHT
+amcp 162 Backup CLEAR 1-30
 amcp 162 Studio A PLAY 1-30 "AUDIO/A26_106" MIX 10 Linear RIGHT
 amcp 162 Studio A PLAY 1-10 "#00000000" PUSH 14 Linear RIGHT
 amcp 162 Studio A PLAY 1-40 "CUSTOM/C28"
+amcp 162 Backup PLAY 1-30 "AUDIO/A26_106" MIX 10 Linear RIGHT
+amcp 162 Backup PLAY 1-10 "#00000000" PUSH 14 Linear RIGHT
+amcp 162 Backup PLAY 1-40 "CUSTOM/C28"
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.23999977
 osc 200 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A26_106.mov
@@ -2228,8 +2228,8 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.23999977
 osc 1800 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A26_106.mov
 osc 1800 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:1.60000002 f:4.23999977
-amcp 1922 Backup PLAY 1-30 "AUDIO/A34_25" MIX 15 Linear RIGHT
 amcp 1922 Studio A PLAY 1-30 "AUDIO/A34_25" MIX 15 Linear RIGHT
+amcp 1922 Backup PLAY 1-30 "AUDIO/A34_25" MIX 15 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:1
 osc 2000 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A34_25.mov
@@ -2352,16 +2352,16 @@ osc 7800 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A34_25.
 osc 7800 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:1 f:1
 do 7854 play 1.2
 do 7854 playnow 3.0
-amcp 7854 Backup PLAY 1-30 "AUDIO/A26_106" MIX 10 Linear RIGHT
 amcp 7854 Studio A PLAY 1-30 "AUDIO/A26_106" MIX 10 Linear RIGHT
-amcp 7854 Backup CLEAR 1
-amcp 7854 Backup MIXER 1 CLEAR
+amcp 7854 Backup PLAY 1-30 "AUDIO/A26_106" MIX 10 Linear RIGHT
 amcp 7854 Studio A CLEAR 1
 amcp 7854 Studio A MIXER 1 CLEAR
+amcp 7854 Backup CLEAR 1
+amcp 7854 Backup MIXER 1 CLEAR
 do 18237 play 1.3
 do 18237 play 1.0.1
-amcp 18237 Backup LOADBG 1-20 "CLIPS/M22_65" MIX 15 Linear RIGHT    AUTO
 amcp 18237 Studio A LOADBG 1-20 "CLIPS/M22_65" MIX 15 Linear RIGHT    AUTO
+amcp 18237 Backup LOADBG 1-20 "CLIPS/M22_65" MIX 15 Linear RIGHT    AUTO
 osc 18400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 18400 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:2.5999999
 osc 18400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M22_65.mov
@@ -2370,8 +2370,8 @@ osc 18600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 18600 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:2.5999999
 osc 18600 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M22_65.mov
 osc 18600 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:0.360000014 f:2.5999999
-amcp 18637 Backup PLAY 1-10 "STILLS/S15" CUT 0 Linear RIGHT
 amcp 18637 Studio A PLAY 1-10 "STILLS/S15" CUT 0 Linear RIGHT
+amcp 18637 Backup PLAY 1-10 "STILLS/S15" CUT 0 Linear RIGHT
 osc 18800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 18800 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:2.5999999
 osc 18800 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M22_65.mov
@@ -2439,17 +2439,17 @@ osc 21800 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:2.5999999 f:
 end show-5
 case show-6
 do 322 play 1
-amcp 322 Studio A CG 1-20 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 2\"/></componentData></templateData>"
 amcp 322 Backup CG 1-20 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 2\"/></componentData></templateData>"
+amcp 322 Studio A CG 1-20 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 2\"/></componentData></templateData>"
 do 330 load 1
-amcp 330 Studio A CG 1-20 ADD 2 STRAPS/LOWER_THIRD "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 2\"/></componentData></templateData>"
 amcp 330 Backup CG 1-20 ADD 2 STRAPS/LOWER_THIRD "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 2\"/></componentData></templateData>"
+amcp 330 Studio A CG 1-20 ADD 2 STRAPS/LOWER_THIRD "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 2\"/></componentData></templateData>"
 do 355 play 0
 do 385 clearvideolayer 1
-amcp 385 Studio A CLEAR 1-20
 amcp 385 Backup CLEAR 1-20
-amcp 1192 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
+amcp 385 Studio A CLEAR 1-20
 amcp 1192 Backup CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
+amcp 1192 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
 osc 1200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -2488,8 +2488,8 @@ osc 7600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8200 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 8337 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
 amcp 8337 Backup CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
+amcp 8337 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
 osc 8400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8800 127.0.0.1/channel/1/framerate f:25 f:1
@@ -2512,12 +2512,12 @@ osc 11800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 12000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 12200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 12400 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 12488 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
 amcp 12488 Backup CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
+amcp 12488 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
 osc 12600 127.0.0.1/channel/1/framerate f:25 f:1
 do 12685 playnow 0
-amcp 12685 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
 amcp 12685 Backup CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
+amcp 12685 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
 osc 12800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 13000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 13200 127.0.0.1/channel/1/framerate f:25 f:1
@@ -2576,8 +2576,8 @@ osc 23400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 23600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 23800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 24000 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 24178 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
 amcp 24178 Backup CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
+amcp 24178 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
 osc 24200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 24400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 24600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -2593,8 +2593,8 @@ osc 26400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 26600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 26800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 27000 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 27178 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
 amcp 27178 Backup CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
+amcp 27178 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 1\"/></componentData></templateData>"
 osc 27200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 27400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 27600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -2744,8 +2744,8 @@ amcp 12805 Backup MIXER 1 CLEAR
 end show-7
 case show-8
 do 355 play 0
-amcp 1115 Studio A PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
 amcp 1115 Backup PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
+amcp 1115 Studio A PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
 osc 1200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -2759,19 +2759,19 @@ do 2676 autoloop 2.5
 osc 2800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3200 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 3257 Studio A MIXER 1-10 OPACITY 1 12 Linear DEFER
 amcp 3257 Backup MIXER 1-10 OPACITY 1 12 Linear DEFER
+amcp 3257 Studio A MIXER 1-10 OPACITY 1 12 Linear DEFER
 osc 3400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3600 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 3676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 amcp 3676 Backup PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
+amcp 3676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 osc 3800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4200 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 4275 Studio A PLAY 1-10 "STILLS/S6" CUT 0 Linear RIGHT
 amcp 4275 Backup PLAY 1-10 "STILLS/S6" CUT 0 Linear RIGHT
-amcp 4275 Studio A PLAY 1-30 "AUDIO/A7_108" CUT 0 Linear RIGHT
+amcp 4275 Studio A PLAY 1-10 "STILLS/S6" CUT 0 Linear RIGHT
 amcp 4275 Backup PLAY 1-30 "AUDIO/A7_108" CUT 0 Linear RIGHT
+amcp 4275 Studio A PLAY 1-30 "AUDIO/A7_108" CUT 0 Linear RIGHT
 osc 4400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4400 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 4400 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
@@ -2780,21 +2780,21 @@ osc 4600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4600 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 4600 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
 osc 4600 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:0.319999993 f:4.32000017
-amcp 4676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 amcp 4676 Backup PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
+amcp 4676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 osc 4800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4800 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 4800 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
 osc 4800 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:0.519999981 f:4.32000017
-amcp 4915 Studio A MIXER 1-10 OPACITY 1 12 Linear DEFER
 amcp 4915 Backup MIXER 1-10 OPACITY 1 12 Linear DEFER
+amcp 4915 Studio A MIXER 1-10 OPACITY 1 12 Linear DEFER
 osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5000 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 5000 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
 osc 5000 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:0.720000029 f:4.32000017
 do 5068 pause 2.3
-amcp 5195 Studio A MIXER 1-10 OPACITY 1 15 Linear DEFER
 amcp 5195 Backup MIXER 1-10 OPACITY 1 15 Linear DEFER
+amcp 5195 Studio A MIXER 1-10 OPACITY 1 15 Linear DEFER
 osc 5200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5200 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 5200 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
@@ -2807,8 +2807,8 @@ osc 5600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5600 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 5600 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
 osc 5600 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:1.32000005 f:4.32000017
-amcp 5676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 amcp 5676 Backup PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
+amcp 5676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5800 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 5800 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
@@ -2829,8 +2829,8 @@ osc 6600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6600 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 6600 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
 osc 6600 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:2.31999993 f:4.32000017
-amcp 6676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 amcp 6676 Backup PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
+amcp 6676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6800 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 6800 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
@@ -2851,8 +2851,8 @@ osc 7600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7600 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 7600 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
 osc 7600 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:3.31999993 f:4.32000017
-amcp 7676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 amcp 7676 Backup PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
+amcp 7676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7800 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 7800 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
@@ -2873,8 +2873,8 @@ osc 8600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8600 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 8600 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
 osc 8600 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:4.32000017 f:4.32000017
-amcp 8676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 amcp 8676 Backup PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
+amcp 8676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 osc 8800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8800 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 8800 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
@@ -2895,8 +2895,8 @@ osc 9600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9600 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 9600 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
 osc 9600 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:4.32000017 f:4.32000017
-amcp 9676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 amcp 9676 Backup PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
+amcp 9676 Studio A PLAY 1-10 "STILLS/S19" PUSH 4 Linear RIGHT
 osc 9800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9800 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.32000017
 osc 9800 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
@@ -2918,15 +2918,15 @@ osc 10600 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.320000
 osc 10600 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A7_108.mov
 osc 10600 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:4.32000017 f:4.32000017
 do 10620 clearchannel 1.0
-amcp 10620 Studio A CLEAR 1
 amcp 10620 Backup CLEAR 1
-amcp 10620 Studio A MIXER 1 CLEAR
+amcp 10620 Studio A CLEAR 1
 amcp 10620 Backup MIXER 1 CLEAR
+amcp 10620 Studio A MIXER 1 CLEAR
 end show-8
 case show-9
 do 360 play 5
-amcp 2160 Studio A PLAY 1-10 "STILLS/S12" CUT 0 Linear RIGHT
 amcp 2160 Backup PLAY 1-10 "STILLS/S12" CUT 0 Linear RIGHT
+amcp 2160 Studio A PLAY 1-10 "STILLS/S12" CUT 0 Linear RIGHT
 osc 2200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -2935,11 +2935,11 @@ osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3400 127.0.0.1/channel/1/framerate f:25 f:1
 do 3406 play 4
-amcp 3406 Studio A PLAY 1-20 "CLIPS/M11_237" MIX 4 Linear RIGHT
 amcp 3406 Backup PLAY 1-20 "CLIPS/M11_237" MIX 4 Linear RIGHT
+amcp 3406 Studio A PLAY 1-20 "CLIPS/M11_237" MIX 4 Linear RIGHT
 do 3446 stop 4
-amcp 3446 Studio A STOP 1-20
 amcp 3446 Backup STOP 1-20
+amcp 3446 Studio A STOP 1-20
 osc 3600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
@@ -2952,8 +2952,8 @@ osc 5200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5600 127.0.0.1/channel/1/framerate f:25 f:1
 do 5748 stop 4
-amcp 5748 Studio A STOP 1-20
 amcp 5748 Backup STOP 1-20
+amcp 5748 Studio A STOP 1-20
 osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6200 127.0.0.1/channel/1/framerate f:25 f:1
@@ -3039,8 +3039,8 @@ osc 22000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 22200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 22400 127.0.0.1/channel/1/framerate f:25 f:1
 do 22415 play 2
-amcp 22415 Studio A PLAY 1-30 "AUDIO/A9_178" PUSH 7 Linear RIGHT LOOP
 amcp 22415 Backup PLAY 1-30 "AUDIO/A9_178" PUSH 7 Linear RIGHT LOOP
+amcp 22415 Studio A PLAY 1-30 "AUDIO/A9_178" PUSH 7 Linear RIGHT LOOP
 osc 22600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 22600 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:7.11999989
 osc 22600 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A9_178.mov
@@ -3533,26 +3533,26 @@ osc 23800 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:3.55999994 f
 end show-10
 case show-11
 do 245 play 0
-amcp 245 Backup PLAY 1-30 "CLIPS/M7_228" MIX 12 Linear RIGHT
 amcp 245 Studio A PLAY 1-30 "CLIPS/M7_228" MIX 12 Linear RIGHT
-amcp 245 Backup PLAY 1-10 "STILLS/S6" CUT 0 Linear RIGHT
-amcp 245 Backup CG 1-10 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 8\"/></componentData></templateData>"
+amcp 245 Backup PLAY 1-30 "CLIPS/M7_228" MIX 12 Linear RIGHT
 amcp 245 Studio A PLAY 1-10 "STILLS/S6" CUT 0 Linear RIGHT
 amcp 245 Studio A CG 1-10 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 8\"/></componentData></templateData>"
+amcp 245 Backup PLAY 1-10 "STILLS/S6" CUT 0 Linear RIGHT
+amcp 245 Backup CG 1-10 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 8\"/></componentData></templateData>"
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:9.11999989
 osc 400 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:CLIPS/M7_228.mov
 osc 400 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:0.119999997 f:9.11999989
-amcp 400 Backup PLAY 1-30 "CLIPS/M7_228" MIX 12 Linear RIGHT
 amcp 400 Studio A PLAY 1-30 "CLIPS/M7_228" MIX 12 Linear RIGHT
-amcp 486 Backup PLAY 1-30 "AUDIO/A3_153" MIX 10 Linear RIGHT
+amcp 400 Backup PLAY 1-30 "CLIPS/M7_228" MIX 12 Linear RIGHT
 amcp 486 Studio A PLAY 1-30 "AUDIO/A3_153" MIX 10 Linear RIGHT
+amcp 486 Backup PLAY 1-30 "AUDIO/A3_153" MIX 10 Linear RIGHT
 osc 600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 600 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:6.11999989
 osc 600 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A3_153.mov
 osc 600 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:0.0799999982 f:6.11999989
-amcp 671 Backup CG 1-20 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 5\"/></componentData></templateData>"
 amcp 671 Studio A CG 1-20 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 5\"/></componentData></templateData>"
+amcp 671 Backup CG 1-20 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 5\"/></componentData></templateData>"
 osc 800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 800 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:6.11999989
 osc 800 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A3_153.mov
@@ -3585,8 +3585,8 @@ osc 2200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2200 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:6.11999989
 osc 2200 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A3_153.mov
 osc 2200 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:1.67999995 f:6.11999989
-amcp 2386 Backup CG 1-10 STOP 1
 amcp 2386 Studio A CG 1-10 STOP 1
+amcp 2386 Backup CG 1-10 STOP 1
 osc 2400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2400 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:6.11999989
 osc 2400 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A3_153.mov
@@ -3623,8 +3623,8 @@ osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:6.11999989
 osc 4000 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A3_153.mov
 osc 4000 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:3.48000002 f:6.11999989
-amcp 4010 Backup CG 1-20 STOP 1
 amcp 4010 Studio A CG 1-20 STOP 1
+amcp 4010 Backup CG 1-20 STOP 1
 osc 4200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4200 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:6.11999989
 osc 4200 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A3_153.mov
@@ -3966,8 +3966,8 @@ osc 21000 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:6.119999
 osc 21000 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A3_153.mov
 osc 21000 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:6.11999989 f:6.11999989
 do 21145 clearvideolayer 0.0.2
-amcp 21145 Backup CLEAR 1-20
 amcp 21145 Studio A CLEAR 1-20
+amcp 21145 Backup CLEAR 1-20
 osc 21200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 21200 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:6.11999989
 osc 21200 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A3_153.mov
@@ -5120,8 +5120,8 @@ osc 22800 127.0.0.1/channel/1/framerate f:25 f:1
 end show-13
 case show-14
 do 352 play 1
-amcp 1512 Studio A CG 1-10 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 8\"/></componentData></templateData>"
 amcp 1512 Backup CG 1-10 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 8\"/></componentData></templateData>"
+amcp 1512 Studio A CG 1-10 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 8\"/></componentData></templateData>"
 osc 1600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
@@ -5137,8 +5137,8 @@ osc 3800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4400 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 4512 Studio A CG 1-10 STOP 1
 amcp 4512 Backup CG 1-10 STOP 1
+amcp 4512 Studio A CG 1-10 STOP 1
 osc 4600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
@@ -5265,8 +5265,8 @@ end show-14
 case show-15
 do 343 play 0
 do 18156 play 1
-amcp 18156 Studio A PLAY 1-40 "CUSTOM/C2"
 amcp 18156 Backup PLAY 1-40 "CUSTOM/C2"
+amcp 18156 Studio A PLAY 1-40 "CUSTOM/C2"
 osc 18200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 18400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 18600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6864,8 +6864,8 @@ osc 24800 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:4.28000021 f
 end show-18
 case show-19
 do 107 play 1
-amcp 107 Studio A CG 1-20 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 6\"/></componentData></templateData>"
 amcp 107 Backup CG 1-20 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 6\"/></componentData></templateData>"
+amcp 107 Studio A CG 1-20 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 6\"/></componentData></templateData>"
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -6892,8 +6892,8 @@ osc 4600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5200 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 5202 Studio A CG 1-20 STOP 2
 amcp 5202 Backup CG 1-20 STOP 2
+amcp 5202 Studio A CG 1-20 STOP 2
 osc 5400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7111,15 +7111,15 @@ osc 27800 127.0.0.1/channel/1/framerate f:25 f:1
 end show-20
 case show-21
 do 37 play 0
-amcp 37 Backup PLAY 1-10 "CLIPS/M3_116" PUSH 17 Linear RIGHT
 amcp 37 Studio A PLAY 1-10 "CLIPS/M3_116" PUSH 17 Linear RIGHT
-amcp 37 Backup CLEAR 1
-amcp 37 Backup MIXER 1 CLEAR
+amcp 37 Backup PLAY 1-10 "CLIPS/M3_116" PUSH 17 Linear RIGHT
 amcp 37 Studio A CLEAR 1
 amcp 37 Studio A MIXER 1 CLEAR
+amcp 37 Backup CLEAR 1
+amcp 37 Backup MIXER 1 CLEAR
 do 5494 play 1.0
-amcp 5494 Backup MIXER 1-10 OPACITY 1 3 Linear
 amcp 5494 Studio A MIXER 1-10 OPACITY 1 3 Linear
+amcp 5494 Backup MIXER 1-10 OPACITY 1 3 Linear
 osc 5600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6000 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7190,12 +7190,12 @@ osc 18800 127.0.0.1/channel/1/framerate f:25 f:1
 end show-21
 case show-22
 do 389 play 0
-amcp 389 Studio A LOADBG 1-10 "CLIPS/M4_252" MIX 19 Linear RIGHT    AUTO
 amcp 389 Backup LOADBG 1-10 "CLIPS/M4_252" MIX 19 Linear RIGHT    AUTO
-amcp 389 Studio A PLAY 1-20 "CLIPS/M2_110" PUSH 2 Linear RIGHT
-amcp 389 Studio A PLAY 1-20 "CLIPS/M3_89" CUT 0 Linear RIGHT
+amcp 389 Studio A LOADBG 1-10 "CLIPS/M4_252" MIX 19 Linear RIGHT    AUTO
 amcp 389 Backup PLAY 1-20 "CLIPS/M2_110" PUSH 2 Linear RIGHT
 amcp 389 Backup PLAY 1-20 "CLIPS/M3_89" CUT 0 Linear RIGHT
+amcp 389 Studio A PLAY 1-20 "CLIPS/M2_110" PUSH 2 Linear RIGHT
+amcp 389 Studio A PLAY 1-20 "CLIPS/M3_89" CUT 0 Linear RIGHT
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:10.0799999
 osc 400 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M4_252.mov
@@ -7205,12 +7205,12 @@ osc 400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M3_89.mo
 osc 400 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:0 f:3.55999994
 do 455 clearchannel 3.1
 do 455 stop 2.3.1
-amcp 455 Studio A CLEAR 1
 amcp 455 Backup CLEAR 1
-amcp 455 Studio A MIXER 1 CLEAR
-amcp 455 Studio A STOP 1-10
+amcp 455 Studio A CLEAR 1
 amcp 455 Backup MIXER 1 CLEAR
 amcp 455 Backup STOP 1-10
+amcp 455 Studio A MIXER 1 CLEAR
+amcp 455 Studio A STOP 1-10
 do 479 next 2.3
 do 531 autoloopoff 3.3
 osc 600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7282,11 +7282,11 @@ osc 13600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 13800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 14000 127.0.0.1/channel/1/framerate f:25 f:1
 do 14095 play 2.3.1
-amcp 14095 Studio A LOADBG 1-10 "CLIPS/M11_145" PUSH 3 Linear RIGHT    AUTO
 amcp 14095 Backup LOADBG 1-10 "CLIPS/M11_145" PUSH 3 Linear RIGHT    AUTO
+amcp 14095 Studio A LOADBG 1-10 "CLIPS/M11_145" PUSH 3 Linear RIGHT    AUTO
 do 14104 playnow 3.6
-amcp 14104 Studio A PLAY 1-10 "STILLS/S24" CUT 0 Linear RIGHT
 amcp 14104 Backup PLAY 1-10 "STILLS/S24" CUT 0 Linear RIGHT
+amcp 14104 Studio A PLAY 1-10 "STILLS/S24" CUT 0 Linear RIGHT
 osc 14200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 14400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 14600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7362,16 +7362,16 @@ do 145 play 3
 do 18310 next 2.3
 do 18956 clearvideolayer 1
 do 18956 stop 2.4.0
-amcp 18956 Studio A CLEAR 1-10
-amcp 18956 Studio A CLEAR 1-10
-amcp 18956 Studio A MIXER 1-10 CLEAR
-amcp 18956 Studio A CLEAR 1-20
-amcp 18956 Studio A MIXER 1-30 CLEAR
 amcp 18956 Backup CLEAR 1-10
 amcp 18956 Backup CLEAR 1-10
 amcp 18956 Backup MIXER 1-10 CLEAR
 amcp 18956 Backup CLEAR 1-20
 amcp 18956 Backup MIXER 1-30 CLEAR
+amcp 18956 Studio A CLEAR 1-10
+amcp 18956 Studio A CLEAR 1-10
+amcp 18956 Studio A MIXER 1-10 CLEAR
+amcp 18956 Studio A CLEAR 1-20
+amcp 18956 Studio A MIXER 1-30 CLEAR
 osc 19000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 19200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 19400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -7536,11 +7536,11 @@ osc 19800 127.0.0.1/channel/1/framerate f:25 f:1
 end show-24
 case show-25
 do 129 play 1
-amcp 129 Studio A PLAY 1-10 "STILLS/S2" PUSH 14 Linear RIGHT
 amcp 129 Backup PLAY 1-10 "STILLS/S2" PUSH 14 Linear RIGHT
+amcp 129 Studio A PLAY 1-10 "STILLS/S2" PUSH 14 Linear RIGHT
 do 166 playnow 1
-amcp 166 Studio A PLAY 1-10 "STILLS/S2" PUSH 14 Linear RIGHT
 amcp 166 Backup PLAY 1-10 "STILLS/S2" PUSH 14 Linear RIGHT
+amcp 166 Studio A PLAY 1-10 "STILLS/S2" PUSH 14 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -8248,19 +8248,19 @@ end show-26
 case show-27
 do 375 play 0
 do 375 play 2
-amcp 375 Backup CG 1-30 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 12\"/></componentData></templateData>"
-amcp 375 Backup PLAY 1-30 "AUDIO/A13_116" PUSH 4 Linear RIGHT
 amcp 375 Studio A CG 1-30 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 12\"/></componentData></templateData>"
 amcp 375 Studio A PLAY 1-30 "AUDIO/A13_116" PUSH 4 Linear RIGHT
+amcp 375 Backup CG 1-30 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 12\"/></componentData></templateData>"
+amcp 375 Backup PLAY 1-30 "AUDIO/A13_116" PUSH 4 Linear RIGHT
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.63999987
 osc 400 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A13_116.mov
 osc 400 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:0 f:4.63999987
 do 450 clear 2.1
-amcp 450 Backup CG 1-30 REMOVE 1
 amcp 450 Studio A CG 1-30 REMOVE 1
-amcp 535 Backup PLAY 1-30 "AUDIO/A1_109" PUSH 4 Linear RIGHT
+amcp 450 Backup CG 1-30 REMOVE 1
 amcp 535 Studio A PLAY 1-30 "AUDIO/A1_109" PUSH 4 Linear RIGHT
+amcp 535 Backup PLAY 1-30 "AUDIO/A1_109" PUSH 4 Linear RIGHT
 osc 600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 600 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.36000013
 osc 600 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A1_109.mov
@@ -8301,8 +8301,8 @@ osc 2400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2400 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.36000013
 osc 2400 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A1_109.mov
 osc 2400 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:1.84000003 f:4.36000013
-amcp 2575 Backup CG 1-20 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 14\"/></componentData></templateData>"
 amcp 2575 Studio A CG 1-20 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 14\"/></componentData></templateData>"
+amcp 2575 Backup CG 1-20 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 14\"/></componentData></templateData>"
 osc 2600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2600 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.36000013
 osc 2600 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A1_109.mov
@@ -8375,8 +8375,8 @@ osc 6000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6000 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:4.36000013
 osc 6000 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A1_109.mov
 osc 6000 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:4.36000013 f:4.36000013
-amcp 6045 Backup STOP 1-30
 amcp 6045 Studio A STOP 1-30
+amcp 6045 Backup STOP 1-30
 osc 6200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -8431,13 +8431,13 @@ end show-27
 case show-28
 do 236 play 0
 do 236 clear 1
-amcp 236 Backup CLEAR 1-10
 amcp 236 Studio A CLEAR 1-10
-amcp 236 Backup PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
+amcp 236 Backup CLEAR 1-10
 amcp 236 Studio A PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
+amcp 236 Backup PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
 do 278 play 0
-amcp 278 Backup PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
 amcp 278 Studio A PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
+amcp 278 Backup PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 800 127.0.0.1/channel/1/framerate f:25 f:1
@@ -8449,8 +8449,8 @@ osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2200 127.0.0.1/channel/1/framerate f:25 f:1
 do 2259 play 0
-amcp 2259 Backup PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
 amcp 2259 Studio A PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
+amcp 2259 Backup PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
 osc 2400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2800 127.0.0.1/channel/1/framerate f:25 f:1
@@ -8519,8 +8519,8 @@ osc 15200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 15400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 15600 127.0.0.1/channel/1/framerate f:25 f:1
 do 15683 play 1
-amcp 15683 Backup PLAY 1-10 "STILLS/S2" CUT 0 Linear RIGHT
 amcp 15683 Studio A PLAY 1-10 "STILLS/S2" CUT 0 Linear RIGHT
+amcp 15683 Backup PLAY 1-10 "STILLS/S2" CUT 0 Linear RIGHT
 osc 15800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 16000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 16200 127.0.0.1/channel/1/framerate f:25 f:1
@@ -9256,8 +9256,8 @@ osc 21800 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:6.07999992 f
 end show-29
 case show-30
 do 332 play 0
-amcp 332 Backup PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
 amcp 332 Studio A PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
+amcp 332 Backup PLAY 1-10 "STILLS/S1" CUT 0 Linear RIGHT
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 800 127.0.0.1/channel/1/framerate f:25 f:1
@@ -9273,8 +9273,8 @@ osc 2600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
 do 3109 play 1.0.2
-amcp 3109 Backup PLAY 1-10 "CLIPS/M6_70" CUT 0 Linear RIGHT
 amcp 3109 Studio A PLAY 1-10 "CLIPS/M6_70" CUT 0 Linear RIGHT
+amcp 3109 Backup PLAY 1-10 "CLIPS/M6_70" CUT 0 Linear RIGHT
 osc 3200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3200 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2.79999995
 osc 3200 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M6_70.mov
@@ -9291,16 +9291,8 @@ osc 3800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3800 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:2.79999995
 osc 3800 127.0.0.1/channel/1/stage/layer/10/foreground/file/name s:CLIPS/M6_70.mov
 osc 3800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:0.680000007 f:2.79999995
-amcp 3852 Backup LOADBG 1-10 "CLIPS/M4_70" PUSH 9 Linear RIGHT    AUTO
 amcp 3852 Studio A LOADBG 1-10 "CLIPS/M4_70" PUSH 9 Linear RIGHT    AUTO
-amcp 3852 Backup LOADBG 1-10 "CLIPS/M6_70" CUT 0 Linear RIGHT    AUTO
-amcp 3852 Backup LOADBG 1-10 "CLIPS/M8_179" CUT 0 Linear RIGHT    AUTO
-amcp 3852 Backup PLAY 1-30 "AUDIO/A7_191" CUT 0 Linear RIGHT
-amcp 3852 Backup PLAY 1-30 "AUDIO/A13_35" CUT 0 Linear RIGHT
-amcp 3852 Backup PLAY 1-40 "CUSTOM/C14"
-amcp 3852 Backup MIXER 1-30 VOLUME 0.5 10 Linear
-amcp 3852 Backup PLAY 1-30 "AUDIO/A18_55" PUSH 10 Linear RIGHT
-amcp 3852 Backup PLAY 1-10 "#00000000" MIX 4 Linear RIGHT
+amcp 3852 Backup LOADBG 1-10 "CLIPS/M4_70" PUSH 9 Linear RIGHT    AUTO
 amcp 3852 Studio A LOADBG 1-10 "CLIPS/M6_70" CUT 0 Linear RIGHT    AUTO
 amcp 3852 Studio A LOADBG 1-10 "CLIPS/M8_179" CUT 0 Linear RIGHT    AUTO
 amcp 3852 Studio A PLAY 1-30 "AUDIO/A7_191" CUT 0 Linear RIGHT
@@ -9309,8 +9301,16 @@ amcp 3852 Studio A PLAY 1-40 "CUSTOM/C14"
 amcp 3852 Studio A MIXER 1-30 VOLUME 0.5 10 Linear
 amcp 3852 Studio A PLAY 1-30 "AUDIO/A18_55" PUSH 10 Linear RIGHT
 amcp 3852 Studio A PLAY 1-10 "#00000000" MIX 4 Linear RIGHT
-amcp 3910 Backup CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 11\"/></componentData></templateData>"
+amcp 3852 Backup LOADBG 1-10 "CLIPS/M6_70" CUT 0 Linear RIGHT    AUTO
+amcp 3852 Backup LOADBG 1-10 "CLIPS/M8_179" CUT 0 Linear RIGHT    AUTO
+amcp 3852 Backup PLAY 1-30 "AUDIO/A7_191" CUT 0 Linear RIGHT
+amcp 3852 Backup PLAY 1-30 "AUDIO/A13_35" CUT 0 Linear RIGHT
+amcp 3852 Backup PLAY 1-40 "CUSTOM/C14"
+amcp 3852 Backup MIXER 1-30 VOLUME 0.5 10 Linear
+amcp 3852 Backup PLAY 1-30 "AUDIO/A18_55" PUSH 10 Linear RIGHT
+amcp 3852 Backup PLAY 1-10 "#00000000" MIX 4 Linear RIGHT
 amcp 3910 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 11\"/></componentData></templateData>"
+amcp 3910 Backup CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 11\"/></componentData></templateData>"
 osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:2.20000005
 osc 4000 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A18_55.mov
@@ -9331,8 +9331,8 @@ osc 4800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4800 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:2.20000005
 osc 4800 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A18_55.mov
 osc 4800 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:0.920000017 f:2.20000005
-amcp 4864 Backup PLAY 1-10 "STILLS/S5" MIX 1 Linear RIGHT
 amcp 4864 Studio A PLAY 1-10 "STILLS/S5" MIX 1 Linear RIGHT
+amcp 4864 Backup PLAY 1-10 "STILLS/S5" MIX 1 Linear RIGHT
 osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5000 127.0.0.1/channel/1/stage/layer/30/foreground/file/clip f:0 f:2.20000005
 osc 5000 127.0.0.1/channel/1/stage/layer/30/foreground/file/name s:AUDIO/A18_55.mov
@@ -9836,8 +9836,8 @@ osc 29800 127.0.0.1/channel/1/stage/layer/30/foreground/file/time f:2.20000005 f
 end show-30
 case show-31
 do 77 play 0
-amcp 77 Studio A PLAY 1-20 "CLIPS/M2_252" CUT 0 Linear RIGHT
 amcp 77 Backup PLAY 1-20 "CLIPS/M2_252" CUT 0 Linear RIGHT
+amcp 77 Studio A PLAY 1-20 "CLIPS/M2_252" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 200 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:10.0799999
 osc 200 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_252.mov
@@ -9858,8 +9858,8 @@ osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:10.0799999
 osc 1000 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_252.mov
 osc 1000 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:0.920000017 f:10.0799999
-amcp 1179 Studio A PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
 amcp 1179 Backup PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
+amcp 1179 Studio A PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
 osc 1200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1200 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:10.0799999
 osc 1200 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_252.mov
@@ -9969,14 +9969,14 @@ osc 6400 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:10.079999
 osc 6400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_252.mov
 osc 6400 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:6.32000017 f:10.0799999
 do 6437 play 0.0
-amcp 6437 Studio A LOADBG 1-20 "CLIPS/M2_252" CUT 0 Linear RIGHT    AUTO
 amcp 6437 Backup LOADBG 1-20 "CLIPS/M2_252" CUT 0 Linear RIGHT    AUTO
+amcp 6437 Studio A LOADBG 1-20 "CLIPS/M2_252" CUT 0 Linear RIGHT    AUTO
 osc 6600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6600 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:10.0799999
 osc 6600 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_252.mov
 osc 6600 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:6.51999998 f:10.0799999
-amcp 6600 Studio A LOADBG 1-10 "CLIPS/M4_183" CUT 0 Linear RIGHT    AUTO
 amcp 6600 Backup LOADBG 1-10 "CLIPS/M4_183" CUT 0 Linear RIGHT    AUTO
+amcp 6600 Studio A LOADBG 1-10 "CLIPS/M4_183" CUT 0 Linear RIGHT    AUTO
 osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6800 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:10.0799999
 osc 6800 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_252.mov
@@ -10078,8 +10078,8 @@ osc 11600 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:10.07999
 osc 11600 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_252.mov
 osc 11600 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:1.44000006 f:10.0799999
 do 11659 pause 0.0
-amcp 11659 Studio A PAUSE 1-20
 amcp 11659 Backup PAUSE 1-20
+amcp 11659 Studio A PAUSE 1-20
 osc 11800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 11800 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:10.0799999
 osc 11800 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_252.mov
@@ -10158,8 +10158,8 @@ osc 15400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 15400 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:10.0799999
 osc 15400 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_252.mov
 osc 15400 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:1.48000002 f:10.0799999
-amcp 15483 Studio A PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
 amcp 15483 Backup PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
+amcp 15483 Studio A PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
 osc 15600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 15600 127.0.0.1/channel/1/stage/layer/20/foreground/file/clip f:0 f:10.0799999
 osc 15600 127.0.0.1/channel/1/stage/layer/20/foreground/file/name s:CLIPS/M2_252.mov
@@ -10503,12 +10503,12 @@ osc 17800 127.0.0.1/channel/1/framerate f:25 f:1
 end show-33
 case show-34
 do 178 play 3
-amcp 178 Studio A LOADBG 1-10 "CLIPS/M5_118" MIX 4 Linear RIGHT    AUTO
 amcp 178 Backup LOADBG 1-10 "CLIPS/M5_118" MIX 4 Linear RIGHT    AUTO
-amcp 178 Studio A PLAY 1-10 "CLIPS/M4_186" MIX 19 Linear RIGHT   LOOP
-amcp 178 Studio A PLAY 1-10 "STILLS/S6" CUT 0 Linear RIGHT
+amcp 178 Studio A LOADBG 1-10 "CLIPS/M5_118" MIX 4 Linear RIGHT    AUTO
 amcp 178 Backup PLAY 1-10 "CLIPS/M4_186" MIX 19 Linear RIGHT   LOOP
 amcp 178 Backup PLAY 1-10 "STILLS/S6" CUT 0 Linear RIGHT
+amcp 178 Studio A PLAY 1-10 "CLIPS/M4_186" MIX 19 Linear RIGHT   LOOP
+amcp 178 Studio A PLAY 1-10 "STILLS/S6" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -10518,8 +10518,8 @@ osc 1200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 1896 Studio A PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
 amcp 1896 Backup PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
+amcp 1896 Studio A PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -10532,8 +10532,8 @@ osc 3600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4200 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 4296 Studio A STOP 1-10
 amcp 4296 Backup STOP 1-10
+amcp 4296 Studio A STOP 1-10
 osc 4400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4800 127.0.0.1/channel/1/framerate f:25 f:1
@@ -10550,8 +10550,8 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7200 127.0.0.1/channel/1/framerate f:25 f:1
 do 7239 pause 3.1
-amcp 7239 Studio A PAUSE 1-10
 amcp 7239 Backup PAUSE 1-10
+amcp 7239 Studio A PAUSE 1-10
 osc 7400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
@@ -10591,8 +10591,8 @@ osc 14400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 14600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 14800 127.0.0.1/channel/1/framerate f:25 f:1
 do 14970 next 3
-amcp 14970 Studio A PLAY 1-10 "CLIPS/M5_118" MIX 4 Linear RIGHT
 amcp 14970 Backup PLAY 1-10 "CLIPS/M5_118" MIX 4 Linear RIGHT
+amcp 14970 Studio A PLAY 1-10 "CLIPS/M5_118" MIX 4 Linear RIGHT
 do 14974 play 3.4
 osc 15000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 15000 127.0.0.1/channel/1/stage/layer/10/foreground/file/clip f:0 f:4.71999979
@@ -10657,13 +10657,13 @@ osc 17800 127.0.0.1/channel/1/stage/layer/10/foreground/file/time f:2.79999995 f
 end show-34
 case show-35
 do 213 play 0
-amcp 213 Backup PLAY 1-10 "STILLS/S2" CUT 0 Linear RIGHT
-amcp 213 Backup PLAY 1-10 "#ff336699" PUSH 18 Linear RIGHT
 amcp 213 Studio A PLAY 1-10 "STILLS/S2" CUT 0 Linear RIGHT
 amcp 213 Studio A PLAY 1-10 "#ff336699" PUSH 18 Linear RIGHT
+amcp 213 Backup PLAY 1-10 "STILLS/S2" CUT 0 Linear RIGHT
+amcp 213 Backup PLAY 1-10 "#ff336699" PUSH 18 Linear RIGHT
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 592 Backup PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
 amcp 592 Studio A PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
+amcp 592 Backup PLAY 1-10 "STILLS/S3" CUT 0 Linear RIGHT
 osc 600 127.0.0.1/channel/1/framerate f:25 f:1
 do 714 pause 3.3
 osc 800 127.0.0.1/channel/1/framerate f:25 f:1
@@ -10675,12 +10675,12 @@ osc 1600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2200 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 2253 Backup STOP 1-10
 amcp 2253 Studio A STOP 1-10
+amcp 2253 Backup STOP 1-10
 osc 2400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2600 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 2693 Backup STOP 1-10
 amcp 2693 Studio A STOP 1-10
+amcp 2693 Backup STOP 1-10
 osc 2800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 3200 127.0.0.1/channel/1/framerate f:25 f:1
@@ -10700,14 +10700,14 @@ osc 5800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 6200 127.0.0.1/channel/1/framerate f:25 f:1
 do 6238 load 3.5.4
-amcp 6238 Backup PLAY 1-10 "#80808080" PUSH 2 Linear RIGHT
 amcp 6238 Studio A PLAY 1-10 "#80808080" PUSH 2 Linear RIGHT
+amcp 6238 Backup PLAY 1-10 "#80808080" PUSH 2 Linear RIGHT
 do 6255 clear 3.4
-amcp 6255 Backup CLEAR 1-10
 amcp 6255 Studio A CLEAR 1-10
+amcp 6255 Backup CLEAR 1-10
 do 8999 play 3.5.4
-amcp 8999 Backup PLAY 1-10 "#80808080" PUSH 2 Linear RIGHT
 amcp 8999 Studio A PLAY 1-10 "#80808080" PUSH 2 Linear RIGHT
+amcp 8999 Backup PLAY 1-10 "#80808080" PUSH 2 Linear RIGHT
 osc 9000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 9400 127.0.0.1/channel/1/framerate f:25 f:1
@@ -10732,8 +10732,8 @@ osc 13000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 13200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 13400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 13600 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 13759 Backup STOP 1-10
 amcp 13759 Studio A STOP 1-10
+amcp 13759 Backup STOP 1-10
 osc 13800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 14000 127.0.0.1/channel/1/framerate f:25 f:1
 do 14127 autoloopoff 3.2
@@ -10750,8 +10750,8 @@ osc 16000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 16200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 16400 127.0.0.1/channel/1/framerate f:25 f:1
 do 16543 stop 3.5.2
-amcp 16543 Backup STOP 1-10
 amcp 16543 Studio A STOP 1-10
+amcp 16543 Backup STOP 1-10
 osc 16600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 16800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 17000 127.0.0.1/channel/1/framerate f:25 f:1
@@ -11127,16 +11127,16 @@ osc 15800 127.0.0.1/channel/1/stage/layer/20/foreground/file/time f:3.83999991 f
 end show-36
 case show-37
 do 81 play 1
-amcp 81 Backup PLAY 1-10 "CLIPS/M5_189" MIX 7 Linear RIGHT
 amcp 81 Studio A PLAY 1-10 "CLIPS/M5_189" MIX 7 Linear RIGHT
-amcp 81 Backup CG 1-10 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 3\"/></componentData></templateData>"
-amcp 81 Backup CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 4\"/></componentData></templateData>"
-amcp 81 Backup PLAY 1-10 "STILLS/S7" CUT 0 Linear RIGHT
-amcp 81 Backup PLAY 1-10 "#ff000000" CUT 0 Linear RIGHT
+amcp 81 Backup PLAY 1-10 "CLIPS/M5_189" MIX 7 Linear RIGHT
 amcp 81 Studio A CG 1-10 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 3\"/></componentData></templateData>"
 amcp 81 Studio A CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 4\"/></componentData></templateData>"
 amcp 81 Studio A PLAY 1-10 "STILLS/S7" CUT 0 Linear RIGHT
 amcp 81 Studio A PLAY 1-10 "#ff000000" CUT 0 Linear RIGHT
+amcp 81 Backup CG 1-10 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 3\"/></componentData></templateData>"
+amcp 81 Backup CG 1-10 ADD 2 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 4\"/></componentData></templateData>"
+amcp 81 Backup PLAY 1-10 "STILLS/S7" CUT 0 Linear RIGHT
+amcp 81 Backup PLAY 1-10 "#ff000000" CUT 0 Linear RIGHT
 osc 200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 600 127.0.0.1/channel/1/framerate f:25 f:1
@@ -11144,8 +11144,8 @@ osc 800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1400 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 1588 Backup CG 1-30 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 6\"/></componentData></templateData>"
 amcp 1588 Studio A CG 1-30 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 6\"/></componentData></templateData>"
+amcp 1588 Backup CG 1-30 ADD 1 "STRAPS/LOWER_THIRD" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Strap 6\"/></componentData></templateData>"
 osc 1600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 1800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 2000 127.0.0.1/channel/1/framerate f:25 f:1
@@ -11162,8 +11162,8 @@ osc 4000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4400 127.0.0.1/channel/1/framerate f:25 f:1
 osc 4600 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 4721 Backup STOP 1-10
 amcp 4721 Studio A STOP 1-10
+amcp 4721 Backup STOP 1-10
 osc 4800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 5200 127.0.0.1/channel/1/framerate f:25 f:1
@@ -11178,8 +11178,8 @@ osc 6800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7000 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7200 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7400 127.0.0.1/channel/1/framerate f:25 f:1
-amcp 7588 Backup CG 1-30 STOP 1
 amcp 7588 Studio A CG 1-30 STOP 1
+amcp 7588 Backup CG 1-30 STOP 1
 osc 7600 127.0.0.1/channel/1/framerate f:25 f:1
 osc 7800 127.0.0.1/channel/1/framerate f:25 f:1
 osc 8000 127.0.0.1/channel/1/framerate f:25 f:1
