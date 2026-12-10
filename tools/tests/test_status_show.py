@@ -87,6 +87,12 @@ class Titles(unittest.TestCase):
         self.assertEqual(rust, "CasparCG Client v2.3.1 build N - SAFE START - ~/Rundowns/a.xml")
 
 
+class Tabs(unittest.TestCase):
+    def test_the_rust_rundown_tab_reads_as_its_title(self):
+        self.assertEqual(surfaces.rundown_tab_title("last-night, remote triggering on"), "last-night")
+        self.assertEqual(surfaces.rundown_tab_title("New Rundown"), "New Rundown")
+
+
 class Faults(unittest.TestCase):
     def test_a_refused_command_gets_the_servers_failure_line(self):
         server = fake_caspar.Server.__new__(fake_caspar.Server)

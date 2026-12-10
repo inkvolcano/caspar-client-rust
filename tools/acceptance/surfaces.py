@@ -208,17 +208,25 @@ class Surfaces:
         out = []
         nodes = list(walk(self.main()))
         bare = self.untitled_panels(nodes) if self.kind == 'rust' else set()
-        previous = None
         for acc in nodes:
             role = role_of(acc)
             if role == 'page tab' and self.on_screen(acc):
                 name = text_of(acc)
                 out.append('[dock] ' + name if self.is_dock_tab(acc) and name in bare else name)
-            elif role == 'push button' and name_of(acc) == 'Close Tab' and previous is not None \
-                    and role_of(previous) == 'toggle button':
-                out.append(text_of(previous))
-            previous = acc
+            elif role == 'toggle button' and self.kind == 'rust' and self.in_tab_row(acc):
+                out.append(rundown_tab_title(text_of(acc)))
         return sorted(out)
+
+    @staticmethod
+    def in_tab_row(acc):
+        """A Rust rundown tab: a toggle button in the row that holds the
+        tabs' Close Tab buttons (all the tabs first, then their close
+        buttons, since the Qt-style tab row)."""
+        try:
+            return any(role_of(c) == 'push button' and name_of(c) == 'Close Tab'
+                       for c in children(acc.parent))
+        except Exception:
+            return False
 
     def is_dock_tab(self, acc):
         """egui_dock's title tabs sit one level deeper than a panel's own."""
@@ -338,6 +346,18 @@ class Surfaces:
 POLL_S = 0.1
 # Two shown durations agree when they are this close (polling, start-up load).
 TOLERANCE_S = 0.6
+
+
+# What the Rust rundown tab's accessible name adds to its title for a screen
+# reader (caspar-panel-rundown panel.rs, item 327); Qt's tab text has none.
+RUNDOWN_TAB_SUFFIXES = (', remote triggering on',)
+
+
+def rundown_tab_title(name):
+    for suffix in RUNDOWN_TAB_SUFFIXES:
+        if name.endswith(suffix):
+            return name[:-len(suffix)]
+    return name
 
 
 def normalise_title(title, home):
