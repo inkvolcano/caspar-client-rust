@@ -1007,3 +1007,44 @@ impl SheetDataResolver {
             .await;
     }
 }
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 365).
+    use super::*;
+
+    #[test]
+    fn the_clock_and_the_day_a_copy_is_kept() {
+        let system = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64;
+        assert!((now_ms() - system).abs() < 5_000);
+        assert_eq!(ROW_CACHE_KEEP_MS, 86_400_000);
+    }
+
+    #[test]
+    fn keys_windows_and_settings() {
+        assert_eq!(warm_key("abc", "Rows"), "abc|Rows");
+
+        // A minute's window: a stamp exactly a minute old still counts.
+        let mut stamps = vec![1_000, 40_000, 61_000, 100_000];
+        prune_window(&mut stamps, 101_000);
+        assert_eq!(stamps, [61_000, 100_000]);
+        let mut stamps = vec![41_000, 100_000];
+        prune_window(&mut stamps, 101_000);
+        assert_eq!(stamps, [41_000, 100_000]);
+
+        let settings = crate::MemorySettings::new();
+        assert_eq!(quota_limit(&settings), 60);
+        assert_eq!(warm_stale_seconds(&settings), 30);
+        settings.set("SheetsQuotaPerMinute", "0");
+        settings.set("SheetsWarmStaleSeconds", "0");
+        assert_eq!(quota_limit(&settings), 60);
+        assert_eq!(warm_stale_seconds(&settings), 30);
+        settings.set("SheetsQuotaPerMinute", "1");
+        settings.set("SheetsWarmStaleSeconds", "7");
+        assert_eq!(quota_limit(&settings), 1);
+        assert_eq!(warm_stale_seconds(&settings), 7);
+    }
+}

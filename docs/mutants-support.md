@@ -37,10 +37,10 @@ missed once the new tests were in. Timeouts count as caught.
 | --- | ---: | ---: | ---: |
 | qtcompat | 353 | 12 | 11 |
 | caspar-common, release rules | 282 | 34 | 6 |
-| caspar-common, Qt JSON and XML | 453 | 40 | COMMON_AFTER |
+| caspar-common, Qt JSON and XML | 453 | 40 | 7 |
 | caspar-web | 388 | 131 | 20 |
 | caspar-repository | 49 | 5 | 0 |
-| caspar-updater | UPDATER_VIABLE | UPDATER_BEFORE | UPDATER_AFTER |
+| caspar-updater | 462 | 133 | 79 |
 | caspar-settings | 766 | 157 | 27 |
 | caspar-push | 229 | 42 | 8 |
 | caspar-sheets | SHEETS_VIABLE | SHEETS_BEFORE | SHEETS_AFTER |
@@ -51,7 +51,10 @@ mutants (`<` against `<=` where the two values cannot be equal, `|` against
 implies). The others:
 
 - code for Windows or macOS only, which the Linux job compiles out or never
-  takes (`caspar-settings` paths, `caspar-web` system locale);
+  takes (`caspar-settings` paths, `caspar-web` system locale, and 79 of the
+  updater's: the process table, free disk space and the elevated start,
+  where the Linux build has stubs; `stop_then_start` itself is tested with
+  pretend processes);
 - `caspar-web`'s 120 s idle-connection expiry (a test would wait two minutes)
   and https to https redirects (no TLS test server);
 - four `caspar-web` authentication branches kept as Qt has them, which no
@@ -99,6 +102,9 @@ scripted local server: the relay client's status, retries, refusals and timer
 (`caspar-sheets/tests/relay_client.rs`), connection reuse and the retry of a
 dropped kept connection (`caspar-web` `client::pool_tests`), the updater's
 buttons, progress and install scripts (`caspar-updater/tests/*_mutants.rs`),
+Server Download's progress, short, refused and stopped downloads, Keep config
+and Point as ticked, the running-build marker and local publish times
+(`caspar-updater/tests/server_download*.rs`),
 Template Push replies (`caspar-push/tests/assignments_replies.rs`).
 
 ## Running these crates

@@ -393,3 +393,27 @@ async fn github_assignments_that_cannot_be_used_are_reported() {
         "only the tree was asked for"
     );
 }
+
+/// GitHub: an assignments.json object is what the listing assigns.
+#[tokio::test]
+async fn github_assignments_are_used_when_they_are_an_object() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, _) = routed(|path| {
+        if path.contains("/git/trees/") {
+            (
+                200,
+                r#"{"tree":[{"type":"blob","path":"assignments.json","sha":"s1"},
+                    {"type":"blob","path":"SEVILLE/a.html","sha":"s2"},
+                    {"type":"blob","path":"MARSEILLE/b.html","sha":"s3"}]}"#
+                    .into(),
+            )
+        } else {
+            (200, r#"{"*":["SEVILLE"]}"#.to_string())
+        }
+    })
+    .await;
+    let (relay, settings) = client("github:mock/templates", "t", dir.path());
+    settings.set("RelayGitHubApi", &address);
+    let listed = relay.list_packs().await.expect("listed");
+    assert_eq!(listed.assigned_here, ["SEVILLE"]);
+}
