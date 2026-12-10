@@ -216,6 +216,7 @@ fn the_library_matches_the_oracle() {
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
+// difference: panel-library/drag-payloads-keep-n-names
 #[test]
 fn every_divergent_case_really_diverges() {
     let golden = fs::read_to_string(golden_dir().join("library.golden")).unwrap();
