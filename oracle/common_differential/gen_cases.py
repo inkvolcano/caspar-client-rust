@@ -536,7 +536,62 @@ def batch_cases():
             "<font-path a=\"1\">fonts</font-path>", "<!-- %s -->" % word(), "<!-- unclosed ", "<log-path>log/</log-path>",
             "<media-path >m</media-path>", "<media-pathx>m</media-pathx>", "\n  ", "<paths>", "</paths>"]) for _ in range(R.randint(0, 8)))
         put(k="carry", folder=R.choice(["C:\\CasparCG\\CasparCG Server", "D:/x/", "", "/opt/casparcg", "C:\\a b\\"]), **{"in": cfg})
+    qt_json_cases(put)
     return cases
+
+
+# Item 331: what QJsonDocument reads and serde_json would not (or reads
+# differently), for the two caspar-common readers that moved onto qt_json.
+# A separate Random so the cases above stay as they were.
+QJ = random.Random(331)
+
+
+def qt_json_mutate(s):
+    """One of Qt's JSON habits applied to valid JSON text."""
+    pick = QJ.randrange(9)
+    if pick == 0:  # an unknown escape is the character after the backslash
+        i = s.find('"', 1)
+        return s if i < 0 else s[:i + 1] + "\\q" + s[i + 1:]
+    if pick == 1:  # a byte order mark before the document
+        return "\ufeff" + s
+    if pick == 2:  # a raw control character inside a string
+        i = s.find('"', 1)
+        return s if i < 0 else s[:i + 1] + QJ.choice(["\t", "\x01", "\n"]) + s[i + 1:]
+    if pick == 3:  # a number Qt refuses
+        return s.replace("1", "1e400", 1)
+    if pick == 4:  # a trailing comma
+        return s[:-1] + ",]" if s.endswith("]") else s[:-1] + ",}"
+    if pick == 5:  # garbage after the document
+        return s + QJ.choice([" x", "\x00", " ", "\n"])
+    if pick == 6:  # Windows paths as the media scanner writes them
+        return s.replace('":"', '":"C:\\CasparCG\\', 1)
+    if pick == 7:  # a lone surrogate
+        i = s.find('"', 1)
+        return s if i < 0 else s[:i + 1] + "\\ud800" + s[i + 1:]
+    return s
+
+
+def qt_json_cases(put):
+    keys = ["LayoutPanel1", "PanelSpan_Library", "ShowEmptyPanels", "SimpleLayout", "LayoutColumns"]
+    for _ in range(300):
+        doc = {QJ.choice(keys): QJ.choice(["a", "", "2", "true", None, 1, 1.5, True, "x\\y"]) for _ in range(QJ.randint(1, 4))}
+        s = json.dumps(doc, separators=(",", ":"))
+        if QJ.random() < 0.3:  # a repeated key: Qt keeps the last
+            s = s[:-1] + ',"%s":"dup"}' % QJ.choice(keys)
+        put(k="deserialise", scope=QJ.choice(["panel", "simple"]), **{"in": qt_json_mutate(s)})
+    for _ in range(300):
+        releases = []
+        for _ in range(QJ.randint(0, 3)):
+            assets = [{"name": QJ.choice(["CasparCG-Windows.zip", "casparcg_server_windows.ZIP", "linux.tar.gz", "x.zip"]),
+                       "size": QJ.choice([123456, 0, 1.5, 1e16, -1, "12", None]),
+                       "browser_download_url": "https://example.invalid/%d.zip" % QJ.randint(0, 99),
+                       "digest": QJ.choice(["sha256:ABCDEF", "sha1:12", "", None])} for _ in range(QJ.randint(0, 2))]
+            releases.append({"tag_name": QJ.choice(["v2.4.3-stable", "v2.5.0-rc1", "2.4", ""]),
+                             "name": QJ.choice([" CasparCG 2.4.3 ", "", "Beta \u00e9"]),
+                             "draft": QJ.random() < 0.2, "prerelease": QJ.random() < 0.3,
+                             "published_at": QJ.choice(["2026-09-16T16:29:03Z", "2025-01-02T03:04:05Z", "", "nope"]),
+                             "body": QJ.choice(["notes", "", "a\\nb"]), "assets": assets})
+        put(k="github-releases", **{"in": qt_json_mutate(json.dumps(releases, separators=(",", ":")))})
 
 
 def main():

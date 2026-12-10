@@ -1,0 +1,24 @@
+config|OgrafEnabled|false
+config|LibrarySortBy|Largest
+server|33|Ｓtudio|127.0.0.4|No
+item|3215|SS|33|5|11||1|20111114181738
+item|570|NEWS/2025/007go|33|0|47|01:06:17:28|1|20200506014123
+item|2989|clips/ω%Ⅻ9|33|4|40|01:44:57:13|\z|20291026071950
+item|528|Ａ２ａσ|33|1|13|00.00.10.00|4000|\z
+item|557|𝔄/AMBßΩ'|33|3|4|00:46:58:29|9223372036854775807|20261224043833
+item|512|Z|33|3|42|16:21:35:01|202491089579|２０２５１２１０１２００００
+item|4796|NEWS|33|2|33|02:45:40:26|4000|20210121064603
+item|4718|CLIPz|33|4|13|\z|0|20251202120000
+item|123|a b/ⅻΣ|33|5|18|02:21:59:02|4000|20280117055413
+item|3348|2'b|33|4|3|00:55:25:16|909998546087|20191211230630
+item|3981|'２|33|5|15|09:43:01:15|0|20251202120000
+preset|43|1|<items><item/></items>
+preset|83|NEWSı２|<items/>
+preset|3|NEWS/2025/Opener|
+preset|44|2NEWSΣ|<items><item/></items>
+step|sort|name
+step|sort|largest
+step|filter|Z
+step|filter|
+step|sort|name
+step|filter|２

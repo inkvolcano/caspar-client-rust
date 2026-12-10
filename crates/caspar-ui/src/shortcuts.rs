@@ -528,10 +528,10 @@ pub fn key_events(events: &[egui::Event], last: &mut egui::Modifiers) -> Vec<Key
     for event in events {
         let egui::Event::Key {
             key: k,
+            physical_key: _,
             pressed,
             repeat,
             modifiers,
-            ..
         } = event
         else {
             continue;
@@ -1155,6 +1155,34 @@ mod tests {
     }
 
     #[test]
+    fn shifted_symbol_fires_the_shortcut_on_its_unshifted_key() {
+        // Ctrl+Shift+\ on a US keyboard arrives as Ctrl+Shift+| (egui's
+        // logical key), with the \ key cap as the physical key; Qt's
+        // possibleKeys tries both, so View > Split Vertical fires.
+        let mut k = Keyboard::new(&config(), &menu_bar());
+        // As egui-winit reports Ctrl off macOS: ctrl and command both set.
+        let held = egui::Modifiers::CTRL | egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+        let mut last = held;
+        let events = [egui::Event::Key {
+            key: egui::Key::Pipe,
+            physical_key: Some(egui::Key::Backslash),
+            pressed: true,
+            repeat: false,
+            modifiers: held,
+        }];
+        let keys = key_events(&events, &mut last);
+        assert_eq!(keys.len(), 1);
+        let also = egui_input::possible_keys(&events[0]);
+        assert_eq!(
+            k.key_with(keys[0], &also, Situation::default()),
+            [Effect::Run {
+                action: Action::Command(Command::SplitVertical),
+                mods: Mods::CTRL | Mods::SHIFT,
+            }]
+        );
+    }
+
+    #[test]
     fn egui_modifier_changes_become_key_events() {
         let mut last = egui::Modifiers::NONE;
         let events = [egui::Event::Key {
@@ -1172,13 +1200,13 @@ mod tests {
                     key: key::SHIFT,
                     mods: Mods::SHIFT,
                     pressed: true,
-                    repeat: false
+                    repeat: false,
                 },
                 KeyEvent {
                     key: key::F2,
                     mods: Mods::SHIFT,
                     pressed: true,
-                    repeat: false
+                    repeat: false,
                 },
             ]
         );

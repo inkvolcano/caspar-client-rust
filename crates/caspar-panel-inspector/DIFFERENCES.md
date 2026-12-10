@@ -23,7 +23,7 @@ they copy.
 - **Selecting a Crop row never writes it.** The original's
   `blockAllSignals` leaves the Left spin box unblocked and `setPositionValues`
   truncates, so selecting a Crop row whose Left was read back from a file or
-  an undo snapshot stores one pixel less (C++ known issue 67). <!-- difference: panel-inspector/crop-selection-never-writes-left -->
+  an undo snapshot stores one pixel less (C++ known issue 76). <!-- difference: panel-inspector/crop-selection-never-writes-left -->
 
 ## Different because of the toolkit
 
@@ -50,9 +50,6 @@ they copy.
   filter on the value box accepts on keypad Enter; egui reports one Enter for
   both keys, so Enter in the value box starts a new line, as Return did. OK
   (or Alt+O) accepts. <!-- difference: panel-inspector/keypad-enter-does-not-accept-key -->
-- **Named colours are a subset of Qt's** (`parse_qcolor`): `#RGB`, `#RRGGBB`,
-  `#AARRGGBB` and the common SVG names. A name Qt knows and the port does not
-  draws the "no colour" swatch. <!-- difference: panel-inspector/named-colours-subset-qt-s -->
 - **The invoke Function column is a text box with a dropdown arrow** listing
   the discovered functions; egui has no editable combo box. <!-- difference: panel-inspector/invoke-function-column-text-box-dropdown -->
 - **Simple Inspector values are edited inline in the Value column** and the key

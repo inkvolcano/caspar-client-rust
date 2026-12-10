@@ -1089,7 +1089,7 @@ mod sequences {
                         self.idle(3);
                         // The oracle clicks the row again: the original's
                         // Inspector is left on the deleted row after an undo
-                        // (known issue 66).
+                        // (known issue 75).
                         let id = self.vm.rundown().tree().top_level().get(current).copied();
                         if let Some(id) = id {
                             self.vm.edit(|r| r.select(Some(id), &[id]));
@@ -1268,7 +1268,7 @@ mod sequences {
         assert!(!saved.contains("INCOMING/NEWS"), "{saved}");
     }
 
-    /// A Crop row's Left survives being selected again (C++ known issue 67:
+    /// A Crop row's Left survives being selected again (C++ known issue 76:
     /// the original truncates it to whole pixels and writes it back).
     // difference: panel-inspector/crop-selection-never-writes-left
     #[test]

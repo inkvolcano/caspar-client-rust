@@ -33,6 +33,13 @@ pub fn unit_is_letter_or_number(unit: u16) -> bool {
     char::from_u32(unit as u32).is_some_and(is_letter_or_number)
 }
 
+/// `QChar::isLetterOrNumber()` judged per UTF-16 unit, for code that walks a
+/// `QString` unit by unit: a character outside the basic plane is two
+/// surrogates to Qt, and a surrogate is neither.
+pub fn is_letter_or_number_bmp(c: char) -> bool {
+    (c as u32) <= 0xFFFF && is_letter_or_number(c)
+}
+
 /// `QChar::isDigit(char32_t)`: general category Nd, so `٣` is a digit and
 /// `²` is not.
 pub fn is_digit(c: char) -> bool {

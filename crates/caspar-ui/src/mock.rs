@@ -4,7 +4,7 @@
 //! colours, library entries by kind, servers with their channels) so a panel
 //! written against it changes its source, not its drawing, when core lands.
 
-use crate::color::{self, Rgba};
+use crate::color::Rgba;
 
 #[derive(Clone, Debug, PartialEq)]
 /// A mock rundown row.
@@ -74,7 +74,7 @@ pub struct MockData {
 }
 
 fn c(text: &str) -> Rgba {
-    color::parse(text).unwrap_or(Rgba::new(0, 0, 0, 0))
+    qtcompat::color::from_style_sheet(text).unwrap_or(Rgba::new(0, 0, 0, 0))
 }
 
 impl MockData {

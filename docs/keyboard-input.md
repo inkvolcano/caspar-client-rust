@@ -113,7 +113,8 @@ Write what differs into the list below.
 
 ## Known gaps
 
-- Region settings changed by hand (a different decimal symbol) are not
-  followed on Windows and macOS (DIFFERENCES.md ui/number-locale-custom-separators).
+- On Windows and macOS the separators come from the region format (a
+  decimal symbol changed by hand is followed), but the minus sign and digits
+  come from Qt's table (DIFFERENCES.md ui/number-locale-other-symbols-from-table).
 - Qt's Windows and macOS key mappers were not run: the layout oracle is
   Qt's X11/Wayland code. The client's rule is the same on every OS.

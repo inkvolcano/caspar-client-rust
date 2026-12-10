@@ -74,17 +74,28 @@ LINKED="$(cd "$WORK/shlibs" && dpkg-shlibdeps -O "$PKG"/usr/bin/* | sed -n 's/^s
 RUNTIME="libgl1, libegl1, libx11-6, libx11-xcb1, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0"
 DEPENDS="${LINKED:+$LINKED, }$RUNTIME"
 
+# Installed-Size as dpkg-gencontrol counts it: each file's size rounded up to
+# KiB, plus one per directory and link. Not `du`, whose answer depends on the
+# file system the package was staged on (docs/reproducible-builds.md).
+INSTALLED_SIZE="$(find "$PKG" -mindepth 1 \( -type f -printf '%s\n' \) -o -printf '1024\n' \
+    | awk '{ kib += int(($1 + 1023) / 1024) } END { print kib }')"
+
 mkdir -p "$PKG/DEBIAN"
 sed -e "s/@VERSION@/$VERSION/" \
     -e "s/@ARCH@/$ARCH/" \
     -e "s/@MAINTAINER@/${DEB_MAINTAINER:-inkvolcano <38575210+inkvolcano@users.noreply.github.com>}/" \
-    -e "s/@INSTALLED_SIZE@/$(du -sk --exclude=DEBIAN "$PKG" | cut -f1)/" \
+    -e "s/@INSTALLED_SIZE@/$INSTALLED_SIZE/" \
     -e "s/@DEPENDS@/$DEPENDS/" \
     "$HERE/control.in" > "$PKG/DEBIAN/control"
 
+# Every file's time the commit's, whatever dpkg-deb does with
+# SOURCE_DATE_EPOCH (docs/reproducible-builds.md).
+EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct)}"
+find "$PKG" -exec touch -h -d "@$EPOCH" {} +
+
 mkdir -p "$OUT"
 DEB="$OUT/casparcg-client-v$VERSION-linux-$ARCH.deb"
-dpkg-deb --root-owner-group --build "$PKG" "$DEB" >/dev/null
+SOURCE_DATE_EPOCH="$EPOCH" dpkg-deb --root-owner-group --build "$PKG" "$DEB" >/dev/null
 dpkg-deb --info "$DEB"
 dpkg-deb --contents "$DEB"
 echo "$DEB"
