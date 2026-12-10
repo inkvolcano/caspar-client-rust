@@ -519,6 +519,14 @@ impl InspectorPanel {
         self.template.show_add_dialog();
     }
 
+    /// Names of Library stored data dropped on the template data table
+    /// (`TemplateDataTreeBaseWidget::dropMimeData`), oldest first. Each is an
+    /// `AddTemplateDataEvent(name, true)` for the host to hand back to
+    /// [`Self::add_template_data`].
+    pub fn take_template_data_drops(&mut self) -> Vec<String> {
+        self.template.take_dropped()
+    }
+
     /// `addTemplateData`: a value dropped on the template table.
     pub fn add_template_data(
         &mut self,

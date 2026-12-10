@@ -261,6 +261,7 @@ mod tests {
     }
 
     /// The command checks of tools/test-ndiinput.cpp, same wording.
+    // difference: playout/ndiinputrules-command-quoted-duplicated-media-ndi
     #[test]
     fn test_ndiinput_commands() {
         let cases = [

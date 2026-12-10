@@ -230,6 +230,7 @@ mod tests {
         (r, a, b)
     }
 
+    // difference: ops/time-trigger-badges-watch-folder-gone
     #[test]
     fn badges_show_time_and_countdown_and_why_not() {
         let (mut r, a, b) = rundown();

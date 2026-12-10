@@ -2123,6 +2123,7 @@ mod tests {
         );
     }
 
+    // difference: panel-status/process-menu-actions
     #[test]
     fn confirmations() {
         assert_eq!(confirmation(ProcessAction::StartScanner, "A", SERVER), None);
@@ -2138,6 +2139,7 @@ mod tests {
         );
     }
 
+    // difference: panel-status/no-stand-ins-left
     #[test]
     fn starting_a_server_starts_its_scanner_too() {
         let fake = Fake {

@@ -350,6 +350,7 @@ mod tests {
         item
     }
 
+    // difference: panel-rundown/original-s-markers-simplemodemarker-referenceimagemarker-missingmediascanner
     #[test]
     fn marks_missing_media_inside_groups() {
         let mut group = RundownItem::new(10, "GROUP", "g");
@@ -418,6 +419,7 @@ mod tests {
         assert!(exists_under("/media/", "clip", &[".mp4"], |p| p == "/media/clip.mp4"));
     }
 
+    // difference: panel-rundown/original-s-markers-simplemodemarker-referenceimagemarker-missingmediascanner
     #[test]
     fn marks_in_order() {
         let mut item = RundownItem::new(1, "MOVIE", "m");

@@ -30,6 +30,17 @@ covers it, byte for byte.
   it is WebView2 (Chromium); on macOS and Linux it is WebKit. The placeholder
   for a build without it says "the web view" where the original says
   "Qt WebEngine". <!-- difference: preview/web-view-system-s-wry-not -->
+  Item 222 compared it with Qt WebEngine on 15 template scenarios
+  (`oracle/template_view`, [docs/visual/template-preview.md](../../docs/visual/template-preview.md)):
+  the scripts, the calls the templates get, their data and the order are the
+  same. Two things WebKit draws differently: a body background image or
+  gradient is painted only over the panel's size before the page is scaled
+  down (top-left third of the preview at 1920x1080), and, without the fix
+  below, an overlay scroll bar on a template box that scrolls.
+- **Scroll bars are hidden by a style sheet** the view puts in each page
+  before the template's own (`::-webkit-scrollbar` and `scrollbar-width`).
+  The original turns `ShowScrollBars` off, which wry has no setting for.
+  <!-- difference: preview/scroll-bars-hidden-style-sheet (no test: needs a system web view; oracle/template_view/compare.sh checks it) -->
 - **A selection is opened when the panel is next drawn**, whether it was
   visible or not when the selection came. The original opens at once when
   visible and on the next show when hidden; the result is the same. <!-- difference: preview/selection-opened-when-panel-next-drawn -->
@@ -72,9 +83,9 @@ was added.
 
 ## Other
 
-- **`FrozenOutputs::frozen_channels` is sorted** by server, then channel. The
+- **`FrozenOutputs::frozen_channels` keeps the order first reported.** The
   original returns `QHash` order, which is arbitrary. <!-- difference: preview/frozenoutputs-frozen-channels-sorted -->
 - **Reference images are PNG files written by the `image` crate.** Same
   pixels and the same embedded mark, not the same bytes as Qt's encoder. <!-- difference: preview/reference-images-png-files-written-image -->
 - **`NdiViewerWidget` and `NdiPanelWidget` are not in this crate**: they are
-  ported in `caspar-panel-ndi` (wave-4 item 47). <!-- difference: preview/ndiviewerwidget-ndipanelwidget-not-crate -->
+  ported in `caspar-panel-ndi` (wave-4 item 47). <!-- difference: preview/ndiviewerwidget-ndipanelwidget-not-crate (no test: says where the code lives; caspar-panel-ndi tests it) -->

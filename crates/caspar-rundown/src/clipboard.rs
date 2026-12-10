@@ -391,10 +391,16 @@ impl<C: RundownCommand> Rundown<C> {
     /// after the paste at the drop, the dragged rows are removed from the
     /// rundown they came from. `rows` are that rundown's selected rows as
     /// they were when the drag began. Nothing is removed when nothing landed.
+    /// `StructureChanged` goes out so on-air drops the moved rows' timers and
+    /// auto-loops (the pasted copies are new rows).
     pub fn remove_dragged_rows(&mut self, rows: &[ItemId]) {
+        if rows.is_empty() {
+            return;
+        }
         for &id in rows.iter().rev() {
             self.destroy(id);
         }
+        self.effects.push(Effect::StructureChanged);
     }
 }
 

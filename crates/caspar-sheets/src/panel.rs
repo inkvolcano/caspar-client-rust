@@ -1053,6 +1053,7 @@ mod tests {
         assert!(row_button_shown(&plain, &headers, &rows[1]));
     }
 
+    // difference: sheets/error-texts-from-network
     #[test]
     fn errors_and_urls() {
         assert_eq!(

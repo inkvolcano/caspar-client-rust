@@ -49,6 +49,7 @@ fn exit(type_name: &str, id: &str, label: &str) -> Item<BasicCommand> {
 
 // ----- the constructor and new tabs -----
 
+// difference: rundown-tabs/tab-made-new-rundown-has-no
 #[test]
 fn it_starts_with_one_active_rundown_named_new_rundown() {
     let mut w = Workspace::<BasicCommand>::new(
@@ -86,6 +87,8 @@ fn it_starts_with_one_active_rundown_named_new_rundown() {
     assert!(menu.split_visible && !menu.close_split_visible);
 }
 
+// difference: rundown-tabs/tab-made-new-rundown-has-no
+// difference: rundown-tabs/activating-deactivating-tab-both-announce-current
 #[test]
 fn new_rundown_adds_a_tab_and_makes_it_the_active_one() {
     let (mut w, _) = workspace();
@@ -122,6 +125,7 @@ fn new_rundown_adds_a_tab_and_makes_it_the_active_one() {
     );
 }
 
+// difference: rundown-tabs/closing-tab-re-enables-new-open
 #[test]
 fn the_tenth_rundown_disables_new_and_open_and_closing_one_enables_them() {
     let (mut w, _, _) = with_tabs(9);
@@ -165,6 +169,7 @@ fn open_rundown_without_a_path_asks_for_a_file() {
     assert_eq!(w.total_tab_count(), 1);
 }
 
+// difference: rundown-tabs/tab-renamed-after-file-before-file
 #[test]
 fn open_rundown_makes_a_tab_named_after_the_file() {
     let (mut w, _) = workspace();
@@ -197,6 +202,7 @@ fn open_rundown_makes_a_tab_named_after_the_file() {
     assert_eq!(paths, ["New Rundown", "/shows/Evening News.v2.xml"]);
 }
 
+// difference: rundown-tabs/rundown-downloaded-from-repository-not-pasted
 #[test]
 fn a_rundown_from_a_url_is_named_after_its_last_segment() {
     let (mut w, _) = workspace();
@@ -268,6 +274,7 @@ fn a_rundown_from_a_url_is_named_after_its_last_segment() {
     assert!(menu.insert_repository_changes_enabled && menu.lock_rundown_checked);
 }
 
+// difference: rundown-tabs/openrundownfromurlevent-carries-path-opens-nothing-slot
 #[test]
 fn an_open_from_url_event_that_carries_a_path_opens_nothing() {
     let (mut w, _) = workspace();
@@ -415,6 +422,7 @@ fn remote_triggering_is_per_rundown_and_shows_on_its_tab() {
     assert!(w.tab(tabs[1]).unwrap().remote_triggering_icon());
 }
 
+// difference: rundown-tabs/allowremotetriggeringevent-compact-view-toggle-act-whichever
 #[test]
 fn compact_view_toggles_the_active_rundown_once_it_has_rows() {
     let (mut w, _) = workspace();
@@ -501,6 +509,8 @@ fn closing_a_tab_frees_its_trigger_banks() {
 
 // ----- split view -----
 
+// difference: rundown-tabs/tab-made-new-rundown-has-no
+// difference: rundown-tabs/split-s-new-rundown-takes-undo
 #[test]
 fn splitting_one_rundown_opens_a_new_one_beside_it() {
     let (mut w, _) = workspace();
@@ -549,6 +559,7 @@ fn the_same_split_again_closes_it_and_the_other_turns_it() {
     assert!(w.pane_tabs(Secondary).is_empty());
 }
 
+// difference: rundown-tabs/closing-split-leaves-one-rundown-active
 #[test]
 fn closing_the_split_leaves_exactly_one_rundown_active() {
     let (mut w, _, tabs) = with_tabs(3);
@@ -579,6 +590,27 @@ fn the_last_tab_of_the_primary_pane_closes_the_split_too() {
     w.close_current_rundown();
     assert!(!w.is_split());
     assert_eq!(w.total_tab_count(), 2);
+}
+
+/// Deep review of #148, finding 4: however a pane's last tab gets closed
+/// (here the host closes it directly, as an answered close prompt does),
+/// the split goes and no pane is left empty with nothing active.
+#[test]
+fn closing_a_panes_last_tab_directly_closes_the_split() {
+    for focused in [Secondary, Primary] {
+        let (mut w, _, tabs) = with_tabs(2);
+        w.split_horizontal();
+        assert_eq!(w.pane_tabs(Secondary), [tabs[1]]);
+        w.set_focused_pane(focused);
+        let closing = w.current_tab(focused).unwrap();
+        w.finish_close(closing);
+        assert!(!w.is_split(), "{focused:?}");
+        assert_eq!(w.focused_pane(), Primary);
+        let left: Vec<TabId> = tabs.iter().copied().filter(|&t| t != closing).collect();
+        assert_eq!(w.pane_tabs(Primary), left);
+        assert_eq!(w.active_tab(), Some(left[0]));
+        assert_eq!(w.active_tabs(), [left[0]]);
+    }
 }
 
 #[test]
@@ -723,6 +755,7 @@ fn a_gpi_binding_reaches_every_rundown() {
     }
 }
 
+// difference: rundown-tabs/activating-deactivating-tab-both-announce-current
 #[test]
 fn activating_a_rundown_with_rows_announces_its_current_row() {
     let (mut w, _, tabs) = with_tabs(2);
@@ -792,6 +825,7 @@ fn text_that_is_not_rundown_data_is_not_pasted() {
     assert!(!w.paste_as_linked_clones(tab));
 }
 
+// difference: rundown-tabs/allowremotetriggeringevent-compact-view-toggle-act-whichever
 #[test]
 fn a_paste_announces_the_documents_remote_triggering_and_that_it_is_no_repository() {
     let (mut w, _) = workspace();
@@ -812,6 +846,7 @@ fn a_paste_announces_the_documents_remote_triggering_and_that_it_is_no_repositor
     assert!(w.tab(tab).unwrap().rundown.is_locked());
 }
 
+// difference: rundown-tabs/damaged-row-inside-pasted-data
 #[test]
 fn a_damaged_row_costs_the_rest_of_the_paste_and_is_reported() {
     let (mut w, _) = workspace();
@@ -858,6 +893,7 @@ fn rows_that_were_cut_keep_their_clone_links_for_one_paste() {
     assert_eq!(labels(&w, tab).len(), 3);
 }
 
+// difference: rundown-tabs/duplicate-leaves-clipboard-text-but-not
 #[test]
 fn duplicate_leaves_the_clipboard_text_alone() {
     let (mut w, mut clipboard) = workspace();
@@ -909,6 +945,7 @@ fn copy_item_properties_needs_a_current_row() {
     assert_eq!(clipboard.text(), "before");
 }
 
+// difference: rundown-tabs/paste-linked-clones-rewrites-clipboard-copy
 #[test]
 fn paste_as_linked_clones_links_back_to_the_rows_that_were_copied() {
     let (mut w, clipboard, tabs) = with_tabs(2);
@@ -983,6 +1020,7 @@ impl PresetStore for Presets {
     }
 }
 
+// difference: rundown-tabs/save-preset-replaces-what-operator-had
 #[test]
 fn save_as_preset_stores_the_selected_rows_under_a_name() {
     let (mut w, clipboard, tabs) = with_tabs(2);
@@ -1288,6 +1326,7 @@ fn closing_the_split_searches_again_and_escape_clears() {
     assert_eq!(w.take_out(), [Out::FocusTree { tab: tabs[1] }]);
 }
 
+// difference: rundown-tabs/search-matches-whose-row-has-gone
 #[test]
 fn a_match_whose_tab_has_gone_is_skipped() {
     let (mut w, _, tabs) = with_tabs(2);
@@ -1296,4 +1335,121 @@ fn a_match_whose_tab_has_gone_is_skipped() {
     w.finish_close(tabs[0]);
     assert!(!w.reveal(Primary, tabs[0], rows[0]));
     assert!(!w.reveal(Secondary, tabs[1], rows[0]));
+}
+
+// difference: rundown-tabs/search-matches-whose-row-has-gone
+#[test]
+fn a_match_whose_row_has_gone_selects_nothing() {
+    let (mut w, _, tabs) = with_tabs(2);
+    let rows = fill(&mut w, tabs[0], &["Weather", "Sport"]);
+    w.tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .tree_mut()
+        .remove(rows[1]);
+    w.take_out();
+    // The tab is still there, so it comes to the front, but the row is not
+    // selected or scrolled to.
+    assert!(w.reveal(Primary, tabs[0], rows[1]));
+    assert_eq!(w.current_tab(Primary), Some(tabs[0]));
+    assert_eq!(w.tab(tabs[0]).unwrap().rundown.current(), Some(rows[0]));
+    assert!(!w.take_out().iter().any(|out| matches!(
+        out,
+        Out::Rundown {
+            effect: Effect::ScrollTo { .. },
+            ..
+        }
+    )));
+}
+
+/// Collects the messages of every event logged while it is the default.
+struct Messages(std::sync::Mutex<Vec<String>>);
+
+impl tracing::Subscriber for Messages {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        struct Visit<'a>(&'a mut String);
+        impl tracing::field::Visit for Visit<'_> {
+            fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+                if field.name() == "message" {
+                    *self.0 = format!("{value:?}");
+                }
+            }
+        }
+        let mut message = String::new();
+        event.record(&mut Visit(&mut message));
+        self.0.lock().unwrap().push(message);
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+// difference: rundown-tabs/tab-drag-log-lines
+#[test]
+fn a_tab_dropped_on_the_other_pane_logs_the_drag() {
+    let (mut w, _, _) = with_tabs(3);
+    w.select_tab_index(Primary, 0);
+    w.split_horizontal();
+    let messages = std::sync::Arc::new(Messages(Default::default()));
+    tracing::subscriber::with_default(messages.clone(), || {
+        w.drop_tab_on_other_pane(Primary, 0);
+    });
+    let logged = messages.0.lock().unwrap().clone();
+    let drag: Vec<&String> = logged
+        .iter()
+        .filter(|m| m.starts_with("Tab drag"))
+        .collect();
+    assert_eq!(drag.len(), 2, "{logged:?}");
+    assert!(drag[0].starts_with("Tab drag started from "), "{}", drag[0]);
+    assert!(drag[0].ends_with(", tab 0"), "{}", drag[0]);
+    assert_eq!(drag[1], "Tab drag ended: moved");
+}
+
+// difference: rundown-tabs/duplicate-leaves-clipboard-text-but-not
+#[test]
+fn paste_as_linked_clones_after_a_duplicate_links_to_the_duplicated_rows() {
+    let (mut w, clipboard, tabs) = with_tabs(2);
+    let rows = fill(&mut w, tabs[0], &["a", "b"]);
+    w.tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .set_uuid_source(|| "uuid-1".to_string());
+    w.tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .select(Some(rows[0]), &[rows[0]]);
+    w.copy_selected_items(tabs[0]);
+    w.tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .select(Some(rows[1]), &[rows[1]]);
+    assert!(w.duplicate_selected_items(tabs[0]));
+    let before = clipboard.text();
+    assert!(w.paste_as_linked_clones(tabs[1]));
+    let source = w.tab(tabs[0]).unwrap().rundown.tree();
+    let target = w.tab(tabs[1]).unwrap().rundown.tree();
+    let pasted: Vec<(String, String)> = target
+        .top_level()
+        .iter()
+        .map(|&id| {
+            (
+                target.item(id).label.clone(),
+                target.command(id).clone_group_id.clone(),
+            )
+        })
+        .collect();
+    // The text on the clipboard is still the copy of "a" ...
+    assert_eq!(before, "items\nMOVIE a\n");
+    assert_eq!(pasted, [("a".to_string(), "uuid-1".to_string())]);
+    // ... but the link goes to the row that was duplicated.
+    assert_eq!(source.command(rows[0]).clone_group_id, "");
+    assert_eq!(source.command(rows[1]).clone_group_id, "uuid-1");
+    assert_eq!(clipboard.text(), "items\nMOVIE a clone=uuid-1\n");
 }

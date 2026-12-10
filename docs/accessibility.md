@@ -56,6 +56,27 @@ How the Rust client works with screen readers and the keyboard (work item
     with Tab. The Go to top/bottom buttons are not Tab stops (`Qt::NoFocus` in
     the original; Ctrl+Home and Ctrl+End do the same).
   - The Library's sort list is skipped by Tab (`Qt::NoFocus`), as before.
+  - **The Layout and Simple Mode editors in Settings** (the drag lists) are
+    Tab stops entry by entry, and the arrow keys move focus between them.
+    On a focused column, **Alt+Left / Alt+Right** move it one place along
+    the column order. On a focused panel, **Alt+Up / Alt+Down** move it
+    within its list and **Alt+Left / Alt+Right** move it to the list beside
+    it, keeping its row (or going to the end of a shorter list); the last
+    list is Hidden. Focus stays on the entry it moved. Each entry reads its
+    name, its place ("2 of 8") and, as its description, the list it is in
+    and the keys. A hint line shows under the editor while an entry has
+    focus. The original's `QListWidget` drag lists had no keyboard move.
+  - **Dock splitters** (between panel columns and stacked panels) come from
+    egui_dock as focusable splitters that the arrow keys (and AccessKit's
+    increment, decrement and set-value actions) move. `a11y::name_splitters`
+    names each after the panels either side, "Between Library and Rundown",
+    from the panels' region markers.
+  - **Trigger bank indicators B1-B9** are not Tab stops, as in the original
+    (they were `QLabel`s): they show which banks hold an item and do
+    nothing when clicked. They read as text, "Bank 1: assigned" or "Bank 1:
+    empty", and each bank row reads "Bank 3", its label and "Channel and
+    layer 1-10". Banks are assigned from the keyboard with the bank hotkeys,
+    Ctrl+1 to Ctrl+9 by default (Settings > Hotkeys, `HotkeyBank1`..`9`).
   - Picture-only widgets that are not Tab stops in Qt are not here either: the
     Preview picture, the audio meters and the loudness readout. They read as an
     image and meters.
@@ -113,9 +134,16 @@ Compared with the .ui tab orders in `docs/ui-layout/`:
   are there with their names and roles (push button, entry, combo box, spin
   button, tree, tree item, page tab), and no focusable widget is nameless
   apart from the dock splitters (below).
+- **Linux, AT-SPI, again for item 218** (2026-12-10): the dock splitters
+  read "Between Audio Levels and Library", "Between Clock and Server Status"
+  and so on, and the bank indicators "Bank 1: empty" .. "Bank 9: empty".
 - **Automated**: the two audit tests above, the rundown keyboard test
   (`the_rundown_is_one_tab_stop_driven_by_the_arrows`) and the panel key test
-  (`ctrl_f6_cycles_the_panels`).
+  (`ctrl_f6_cycles_the_panels`), the splitter names
+  (`dock_splitters_are_named_after_the_panels_beside_them`), the bank
+  indicators (`trigger_bank_indicators_read_as_status`) and the layout
+  editor keys (`caspar_panel_settings::layout_editor::tests::the_editor_moves_the_focused_entry_from_the_keyboard`,
+  `tab_reaches_the_editor_entries`, `alt_arrows_move_panels_within_and_between_lists`).
 
 ## Still to check by hand
 
@@ -137,6 +165,17 @@ machines this was written on have neither.
    label beside it; the Hotkeys page buttons read "Play Primary Hotkey: F2".
 7. Scan mode (Caps Lock+Space) over the rundown: the items are listed as a
    tree.
+8. Ctrl+F6 to a panel next to a column divider and Tab to the divider:
+   Narrator says "Between Library and Rundown, splitter" (or the panels
+   either side); Left and Right move it.
+9. Settings > Layout: Tab to "Panel 1" in Column Order, Alt+Right: Narrator
+   reads it again in its new place. Tab to a panel in a list, Alt+Down,
+   Alt+Right: the panel moves and is read with its new position ("3 of 9").
+10. Trigger Banks: the indicators read "Bank 1: empty" (or "assigned").
+
+Not run yet: neither a Windows nor a Mac machine with a person at it was
+available to item 218 either. The Linux run above covers what AccessKit
+publishes; what Narrator and VoiceOver then say is the part left.
 
 **macOS, VoiceOver** (Cmd+F5): the same steps; VO+Right walks the rundown
 items, VO+U opens the rotor (form controls, headings).
@@ -145,14 +184,13 @@ Write what differs into the list below.
 
 ## Known gaps
 
-- **Dock splitters** (between panel columns) are focusable and announced as
-  an unnamed separator; they come from egui_dock. They can be resized with the
-  arrow keys.
-- **Trigger bank buttons B1-B9** are not Tab stops; Ctrl+1 to Ctrl+9 pick a
-  bank from the keyboard, as in the original.
-- **Layout and Simple Mode editors in Settings** reorder columns and panels by
-  dragging only (as the original's drag lists). The items are read out by
-  name, but there is no keyboard way to move them yet.
+The dock splitters, the trigger bank indicators and the drag-only layout
+editors were listed here until item 218; see *Panels without a mouse* above.
+
+- **egui window title bars** (What's New, the Inspector's pop-out windows)
+  are a focusable area that AT-SPI lists as an unnamed "unknown" between the
+  close button and the window's content. It moves the window with the mouse
+  only; Tab passes it. It comes from egui's `Window`.
 - **Live announcements** (an item going on air, a server dropping) are not
   spoken unless focus is on them; Qt did not announce them either.
 - Contrast, large fonts and Windows high contrast are covered in [accessibility-contrast.md](accessibility-contrast.md) (item 121).

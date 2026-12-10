@@ -26,7 +26,7 @@ XVFB=$!
 trap 'kill $XVFB 2> /dev/null || true' EXIT
 sleep 1
 
-DISPLAY="$DISPLAY_NUMBER" python3 "$HERE/capture.py" "$ROOT/target/release/caspar-client" "$OUT/rust.transcript"
+DISPLAY="$DISPLAY_NUMBER" python3 "$HERE/capture.py" "$ROOT/target/release/caspar-client" "$OUT/rust.transcript" --name "${SHOW:-smoke}"
 if diff -u "$FIXTURES/${SHOW:-smoke}.transcript" "$OUT/rust.transcript"; then
     echo "the Rust window sent what the C++ client sent"
 else

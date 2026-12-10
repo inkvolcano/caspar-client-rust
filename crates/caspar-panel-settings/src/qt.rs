@@ -157,6 +157,7 @@ mod tests {
         assert_eq!(parse_hex_color("#gg0000"), None);
     }
 
+    // difference: panel-settings/colour-pickers-egui-s-not-qcolordialog
     #[test]
     fn hex_argb_names_match_qt() {
         assert_eq!(Argb::rgb(200, 150, 0).name_argb(), "#ffc89600");

@@ -40,7 +40,7 @@ order, not document order); the port did not, and now does
   `Workspace::pump` follows 64 hand-overs and then stops with a warning. <!-- difference: rundown-tabs/cross-tab-gateway-loops-cut -->
 - **A focus jump to a tab that was closed is dropped.** The original's
   `QTimer::singleShot(0, ...)` lambda holds raw pointers to the pane and tab
-  and would use them after free. The window for it is one event loop turn. <!-- difference: rundown-tabs/focus-jump-tab-closed-dropped -->
+  and would use them after free. The window for it is one event loop turn. <!-- difference: rundown-tabs/focus-jump-tab-closed-dropped (no test: the jump runs inside the same Workspace::pump that queued it, so no tab can close in between; the check is defensive) -->
 - **Paste as Linked Clones rewrites the clipboard in the copy format.** The
   original writes the clipboard back with Boost's `write_xml` (no
   indentation), the port with the same writer Copy uses. Both read back the

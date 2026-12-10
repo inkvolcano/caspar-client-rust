@@ -28,7 +28,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 FIXTURES="$ROOT/crates/caspar-e2e/tests/fixtures"
 BUILD="${BUILD:-$HERE/build}"
 SHOW="${SHOW:-smoke}"
-export SHOW
+
 
 mkdir -p "$BUILD"
 cmake -S "$CLIENT/src" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-w > "$BUILD/cmake.log"
@@ -41,8 +41,8 @@ XVFB=$!
 trap 'kill $XVFB 2> /dev/null || true' EXIT
 sleep 1
 
-DISPLAY="$DISPLAY_NUMBER" python3 "$HERE/capture.py" "$BINARY" "$BUILD/first.transcript"
-DISPLAY="$DISPLAY_NUMBER" python3 "$HERE/capture.py" "$BINARY" "$BUILD/second.transcript"
+DISPLAY="$DISPLAY_NUMBER" python3 "$HERE/capture.py" "$BINARY" "$BUILD/first.transcript" --name "$SHOW"
+DISPLAY="$DISPLAY_NUMBER" python3 "$HERE/capture.py" "$BINARY" "$BUILD/second.transcript" --name "$SHOW"
 if ! cmp -s "$BUILD/first.transcript" "$BUILD/second.transcript"; then
     diff "$BUILD/first.transcript" "$BUILD/second.transcript" >&2 || true
     echo "the two captures differ: not writing the transcript" >&2

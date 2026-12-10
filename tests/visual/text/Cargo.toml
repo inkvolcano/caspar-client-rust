@@ -1,0 +1,13 @@
+[package]
+name = "caspar-visual-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Visual parity: draws sample lines with the client's text rendering, for comparison with Qt's (oracle/text_render)"
+
+[dependencies]
+caspar-ui = { path = "../../../crates/caspar-ui" }
+eframe = { workspace = true }
+image = { workspace = true }

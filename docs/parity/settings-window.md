@@ -303,7 +303,7 @@ and tests). `--check` exits 1 on gaps.
 | `AllowShellCommands` | Widgets/Inspector/InspectorShellCommandWidget.cpp, Widgets/Rundown/RundownShellCommandWidget.cpp | caspar-onair, caspar-panel-inspector, caspar-ui | read in both |
 | `AsRunDays` | Widgets/AsRunLogWriter.cpp | caspar-ops | read in both |
 | `AsRunFolder` | Widgets/AsRunLogWriter.cpp | caspar-ops | read in both |
-| `AutoRefreshLibrary` | Core/LibraryManager.cpp | caspar-core, caspar-soak | read in both |
+| `AutoRefreshLibrary` | Core/LibraryManager.cpp | caspar-core, caspar-perf-gates, caspar-soak | read in both |
 | `AutoSaveEnabled` | Widgets/Rundown/RundownWidget.cpp | caspar-rundown-io | read in both |
 | `AutoSaveMinutes` | Widgets/Rundown/RundownWidget.cpp | caspar-rundown-io | read in both |
 | `ChannelColorAngle` | Widgets/AppearanceSettings.cpp | caspar-ui | read in both |
@@ -318,16 +318,16 @@ and tests). `--check` exits 1 on gaps.
 | `CustomizeWidgetHeaders` | Shell/Main.cpp, Widgets/AppearanceSettings.cpp | caspar-ui | read in both |
 | `DelayType` | Widgets/Inspector/InspectorOutputWidget.cpp, Widgets/Rundown/RundownWidgetHelper.h, Widgets/Utils/ItemScheduler.cpp | caspar-common, caspar-onair, caspar-panel-inspector, caspar-ui | read in both |
 | `DisableAudioInStream` | Widgets/LiveWidget.cpp | caspar-preview | read in both |
-| `DisableInAndOutPoints` | Widgets/OscTimeWidget.cpp | - | gap |
+| `DisableInAndOutPoints` | Widgets/OscTimeWidget.cpp | caspar-ui | read in both |
 | `DisconnectMode` | Widgets/ServerStatusPanelWidget.cpp | caspar-ui | read in both |
 | `DurationFormat` | Widgets/Rundown/RundownWidgetHelper.h | caspar-common, caspar-ui | read in both |
 | `DurationUnit` | Widgets/Inspector/InspectorOutputWidget.cpp, Widgets/Rundown/RundownStillWidget.cpp, Widgets/Rundown/RundownWidgetHelper.h, Widgets/Utils/ItemScheduler.cpp | caspar-common, caspar-onair, caspar-panel-inspector, caspar-ui | read in both |
-| `EnableOscInputControl` | Core/OscDeviceManager.cpp, Widgets/Inspector/InspectorGroupWidget.cpp, Widgets/Inspector/InspectorMovieWidget.cpp, Widgets/Inspector/InspectorStillWidget.cpp | caspar-core, caspar-panel-inspector | read in both |
-| `EnableOscInputMonitor` | Core/OscDeviceManager.cpp | caspar-core | read in both |
+| `EnableOscInputControl` | Core/OscDeviceManager.cpp, Widgets/Inspector/InspectorGroupWidget.cpp, Widgets/Inspector/InspectorMovieWidget.cpp, Widgets/Inspector/InspectorStillWidget.cpp | caspar-core, caspar-panel-inspector, caspar-perf-gates | read in both |
+| `EnableOscInputMonitor` | Core/OscDeviceManager.cpp | caspar-core, caspar-perf-gates | read in both |
 | `EnableOscInputWebSocket` | Core/OscWebSocketManager.cpp | caspar-core | read in both |
 | `FontSize` | Shell/Main.cpp | caspar-ui | read in both |
 | `FrozenAlarmSeconds` | Widgets/Rundown/RundownMovieWidget.cpp | caspar-onair | read in both |
-| `GatewayRecheckSeconds` | Widgets/Rundown/RundownAutoPlayGatewayWidget.cpp, Widgets/Rundown/RundownCommandGatewayWidget.cpp, Widgets/Rundown/RundownFocusGatewayWidget.cpp | - | gap |
+| `GatewayRecheckSeconds` | Widgets/Rundown/RundownAutoPlayGatewayWidget.cpp, Widgets/Rundown/RundownCommandGatewayWidget.cpp, Widgets/Rundown/RundownFocusGatewayWidget.cpp | caspar-ui | read in both |
 | `GpiBaudRate` | Core/GpiManager.cpp | caspar-core | read in both |
 | `GpiSerialPort` | Core/GpiManager.cpp | caspar-core, caspar-soak | read in both |
 | `HotkeyBank1` | Widgets/Inspector/InspectorOutputWidget.cpp, Widgets/MainWindow.cpp, Widgets/MainWindow.h | caspar-docs, caspar-panel-inspector, caspar-ui | read in both |
@@ -426,7 +426,7 @@ and tests). `--check` exits 1 on gaps.
 | `PreviewModifier` | Widgets/MainWindow.cpp, Widgets/Rundown/RundownTreeWidget.cpp, Widgets/ShotboxPanelWidget.cpp | caspar-ops, caspar-ui | read in both |
 | `PreviewShowMovies` | Widgets/PreviewWidget.cpp | caspar-preview, caspar-ui | read in both |
 | `PreviewShowStills` | Widgets/PreviewWidget.cpp | caspar-preview, caspar-ui | read in both |
-| `ReferencePictureSource` | Widgets/ReferenceCapture.cpp | caspar-preview | read in both |
+| `ReferencePictureSource` | Widgets/ReferenceCapture.cpp | caspar-preview, caspar-ui | read in both |
 | `RelayCheckInHeartbeat` | Widgets/RelayClient.cpp | caspar-sheets | read in both |
 | `RelayCheckInToken` | Widgets/RelayClient.cpp | caspar-sheets | read in both |
 | `RelayCheckInUrl` | Widgets/RelayClient.cpp | caspar-sheets | read in both |
@@ -440,7 +440,7 @@ and tests). `--check` exits 1 on gaps.
 | `RelayToken` | Widgets/RelayClient.cpp | caspar-sheets | read in both |
 | `RelayUrl` | Widgets/RelayClient.cpp | caspar-sheets | read in both |
 | `RepositoryPort` | - | - | neither |
-| `ReverseOscTime` | Widgets/Rundown/RundownWidgetHelper.h | - | gap |
+| `ReverseOscTime` | Widgets/Rundown/RundownWidgetHelper.h | caspar-ui | read in both |
 | `RunSheetAmberSeconds` | Widgets/LiveRunSheet.cpp | caspar-sheets | read in both |
 | `RunSheetRedSeconds` | Widgets/LiveRunSheet.cpp | caspar-sheets | read in both |
 | `RundownRepository` | Widgets/Rundown/OpenRundownFromUrlDialog.cpp | caspar-rundown-tabs, caspar-ui | read in both |
@@ -468,7 +468,7 @@ and tests). `--check` exits 1 on gaps.
 | `ShowPreviewBorder` | Widgets/MainWindow.cpp | caspar-ui | read in both |
 | `ShowSTEPButton` | Widgets/ServerStatusPanelWidget.cpp | caspar-ui | read in both |
 | `ShowServers` | Widgets/ServerStatusPanelWidget.cpp | caspar-ui | read in both |
-| `ShowThumbnailTooltip` | Widgets/Rundown/RundownWidgetHelper.h | - | gap |
+| `ShowThumbnailTooltip` | Widgets/Rundown/RundownWidgetHelper.h | - | gap (waived: the original reads it only for the rows' thumbnail label, which is hidden and never shown (setThumbnail returns early), so it changes nothing there either) |
 | `SimpleLayoutColumnOrder` | Common/LayoutPreset.h | caspar-common, caspar-settings | read in both |
 | `SimpleLayoutPanel1` | Common/LayoutPreset.h | caspar-common, caspar-settings | read in both |
 | `SimpleLayoutPanel2` | Common/LayoutPreset.h | caspar-common, caspar-settings | read in both |
@@ -490,24 +490,24 @@ and tests). `--check` exits 1 on gaps.
 | `UpdateToken` | Widgets/UpdateDialog.cpp | caspar-updater | read in both |
 | `UseDropFrameNotation` | Widgets/DurationWidget.cpp, Widgets/Library/LibraryWidget.cpp, Widgets/OscTimeWidget.cpp, Widgets/Rundown/RundownGroupWidget.cpp | caspar-panel-library, caspar-ui | read in both |
 | `UseFreezeOnLoad` | Widgets/Rundown/RundownWidgetHelper.h | caspar-commands | read in both |
-| `WarnMissingMedia` | Widgets/Rundown/MissingMediaScanner.cpp | - | gap |
+| `WarnMissingMedia` | Widgets/Rundown/MissingMediaScanner.cpp | caspar-ui | read in both |
 | `WatchFolderSeconds` | Widgets/WatchFolders.cpp | caspar-ops | read in both |
 | `WebServerAddress` | Widgets/SheetCacheServer.cpp | caspar-sheets | read in both |
 
-195 settings; 5 read in the original and nowhere in the port: DisableInAndOutPoints, GatewayRecheckSeconds, ReverseOscTime, ShowThumbnailTooltip, WarnMissingMedia
+195 settings; 0 read in the original and nowhere in the port: none
 
-### Open gaps (for the main thread)
+### The five settings nothing read (closed)
 
-These settings are written correctly but nothing in the port reads them yet, so changing them in
-the window has no effect:
+The first pass of this audit found five settings the port wrote but never read. Each is now
+read as the original reads it:
 
-| Setting | What the original does with it | Where it belongs in Rust |
+| Setting | What the original does with it | Rust |
 |---|---|---|
-| `ShowThumbnailTooltip` | rundown rows show the thumbnail as a tooltip | rundown row tooltips in caspar-panel-rundown (row thumbnails are not drawn yet) |
-| `ReverseOscTime` | per-row OSC time counts down | per-row OSC time on rundown rows (caspar-panel-rundown / OnAir progress) |
-| `DisableInAndOutPoints` | per-row OSC time ignores in/out points | same place as `ReverseOscTime` |
-| `WarnMissingMedia` | `MissingMediaScanner` marks rows when a rundown opens | the missing-media scanner is not hosted in the shell yet (`OpsHost` has it off) |
-| `GatewayRecheckSeconds` | gateway rows re-check their exit every N seconds | Rust recomputes gateway exits on every row build, so the interval has nothing to throttle; harmless unless that becomes costly |
+| `ReverseOscTime` | a playing clip's row time counts down (time left) instead of up | `CoreRundownVm::movie_progress` feeds caspar-panel-status's `OscTime` from the on-air engine's movie progress and picks remaining or elapsed; the row draws it (it drew nothing before: no row ever had a time display in the window) |
+| `DisableInAndOutPoints` | the row's in and out points are hidden | the same `OscTime`, made with the setting; like the original, a row's display keeps the value it was made with until it stops |
+| `GatewayRecheckSeconds` | a gateway entrance with a time condition rebuilds its exit buttons every N seconds (1-3600, else 30) | `shown_exit` in rundown_vm.rs keeps the highlighted exit until N seconds pass or the exits, the chosen exit or the condition switch change (Rust used to re-evaluate every frame). Playout is unchanged: taking the gateway always uses the time of day, in both |
+| `WarnMissingMedia` | `MissingMediaScanner` is skipped when off | the missing-media scan (item 194, PR #218) reads it |
+| `ShowThumbnailTooltip` | read only for the row's thumbnail label, which the original hides and never shows (`setThumbnail` returns early) | nothing to do: it changes nothing in the original either; waived in `tools/settings-readers.py` |
 
 ### Findings in the C++ client
 

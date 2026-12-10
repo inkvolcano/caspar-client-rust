@@ -117,6 +117,7 @@ mod tests {
         assert_eq!(play_and_stop(10, 0, 25, &frames()).stop, None);
     }
 
+    // difference: playout/gpi-osc-http-shell-playout-command
     #[test]
     fn frames_without_a_rate_fire_at_once() {
         assert_eq!(
