@@ -33,7 +33,7 @@ timers. See `src/lib.rs` for how the pieces map.
 
 - **A panic in the engine does not stop the rundown.** In the original a
   crash in an item's timer slot ends the client. Here each timer runs under
-  `caspar_log::crash::catch` (`Engine::poll_with`): one that panics sends
+  `caspar_log::crash::catch` (`Engine::fire_one`): one that panics sends
   nothing of what it decided, its item is dropped with all its timers (it
   starts fresh the next time it is executed), it comes out as
   `Output::TimerFailed` / `Event::Fault`, and every other timer runs when
@@ -229,7 +229,8 @@ What this crate hands on, and where it is done now.
   whose time came while the layer named another file (the clip before, until this file's name
   arrives in the same batch) is not of an earlier run of this file and moves the chain as in
   the original. `tests/autoplay_handover.rs` pins it; `tests/timeline_oracle.rs` excuses a
-  case that parts from the original after such a report, and only then. <!-- difference: onair/report-earlier-run-does-not-move -->
+  case that parts from the original only when, with this guard switched off
+  (`Engine::without_earlier_run_guard`), the port sends exactly what the original sent. <!-- difference: onair/report-earlier-run-does-not-move -->
 
 ## The oracle
 

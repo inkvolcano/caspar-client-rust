@@ -33,8 +33,10 @@ VLCCORE="$(ls /usr/lib/*/libvlccore.so* 2> /dev/null | head -1 || true)"
 mkdir -p "$BUILD"
 cmake -S "$CLIENT/src" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-w \
     -DCMAKE_PROJECT_Solution_INCLUDE="$HERE/hook.cmake" \
-    ${VLCCORE:+-DLIBVLCCORE_LIBRARY="$VLCCORE"} > "$BUILD/cmake.log"
-cmake --build "$BUILD" --target autoplay_oracle > "$BUILD/build.log"
+    ${VLCCORE:+-DLIBVLCCORE_LIBRARY="$VLCCORE"} > "$BUILD/cmake.log" 2>&1 \
+    || { tail -n 60 "$BUILD/cmake.log"; echo "cmake failed: $BUILD/cmake.log" >&2; exit 1; }
+cmake --build "$BUILD" --target autoplay_oracle > "$BUILD/build.log" 2>&1 \
+    || { tail -n 80 "$BUILD/build.log"; echo "build failed: $BUILD/build.log" >&2; exit 1; }
 echo "oracle: $BUILD/autoplay_oracle"
 
 if [ "${2:-}" = "--no-golden" ]; then

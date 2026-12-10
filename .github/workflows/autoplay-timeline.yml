@@ -22,6 +22,9 @@ on:
       - "crates/caspar-playout/**"
       - "crates/caspar-rundown/**"
       - "crates/caspar-commands/**"
+      - "crates/caspar-common/**"
+      - "crates/caspar-amcp/**"
+      - "crates/qtcompat/**"
       - "oracle/autoplay/**"
       - "Cargo.lock"
       - ".github/workflows/autoplay-timeline.yml"
@@ -31,6 +34,9 @@ on:
       - "crates/caspar-playout/**"
       - "crates/caspar-rundown/**"
       - "crates/caspar-commands/**"
+      - "crates/caspar-common/**"
+      - "crates/caspar-amcp/**"
+      - "crates/qtcompat/**"
       - "oracle/autoplay/**"
       - "Cargo.lock"
       - ".github/workflows/autoplay-timeline.yml"
@@ -52,8 +58,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: autoplay-timeline-${{ github.ref }}
-  cancel-in-progress: true
+  # Pull requests cancel their own older runs; a push to main never cancels
+  # the nightly sweep or a manual run.
+  group: autoplay-timeline-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   timeline:

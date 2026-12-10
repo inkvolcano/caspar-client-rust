@@ -143,6 +143,12 @@ impl<C: PlayoutSource> Player<C> {
         self.playout.engine()
     }
 
+    /// See [`Engine::without_earlier_run_guard`]: for the timeline oracle.
+    #[doc(hidden)]
+    pub fn without_earlier_run_guard(&mut self) {
+        self.playout.engine.without_earlier_run_guard();
+    }
+
     /// See [`Playout::execute`].
     #[allow(clippy::too_many_arguments)]
     pub fn execute(
