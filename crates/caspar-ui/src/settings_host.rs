@@ -341,12 +341,6 @@ impl CoreServices {
         }
     }
 
-    /// Drop a Test Connection still waiting, and its device's retries: the
-    /// original's test device belongs to the Device dialog and dies with it.
-    pub fn cancel_test(&mut self) {
-        self.test = None;
-    }
-
     /// Whether a Test Connection is waiting for the server.
     pub fn testing(&self) -> bool {
         self.test.is_some()
@@ -681,6 +675,12 @@ impl SettingsServices for CoreServices {
             dialog = dialog.add_filter(name, &extensions);
         }
         dialog.pick_file().map(|p| p.display().to_string())
+    }
+
+    /// Drop a Test Connection still waiting, and its device's retries: the
+    /// original's test device belongs to the Device dialog and dies with it.
+    fn cancel_test(&mut self) {
+        self.test = None;
     }
 
     fn server_releases_api(&self) -> String {
