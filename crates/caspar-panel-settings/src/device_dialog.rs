@@ -4,6 +4,7 @@
 //! Source: src/Widgets/DeviceDialog.{cpp,ui}, OscOutputDialog.{cpp,ui},
 //! ImportDeviceDialog.{cpp,ui}.
 
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Color32, Ui};
 
 use crate::host::{DeviceModel, OscOutputModel, SettingsBackend, SettingsServices};
@@ -546,7 +547,12 @@ impl DeviceDialog {
                             .hint_text(DeviceForm::PORT_PLACEHOLDER)
                             .desired_width(80.0),
                     );
-                    if ui.button("Test Connection").clicked() {
+                    // toolButtonTestConnection: an icon with this tooltip.
+                    if ui
+                        .button("Test Connection")
+                        .qt_tooltip("Test Connection")
+                        .clicked()
+                    {
                         let port = if form.port.is_empty() {
                             None
                         } else {
@@ -574,7 +580,7 @@ impl DeviceDialog {
                     );
                     if ui
                         .button("...")
-                        .on_hover_text("Browse for template folder")
+                        .qt_tooltip("Browse for template folder")
                         .clicked()
                     {
                         self.browse = Some(Browse::TemplatePath);
@@ -589,7 +595,7 @@ impl DeviceDialog {
                     );
                     if ui
                         .button("...")
-                        .on_hover_text("Browse for media folder")
+                        .qt_tooltip("Browse for media folder")
                         .clicked()
                     {
                         self.browse = Some(Browse::MediaPath);
@@ -634,7 +640,7 @@ impl DeviceDialog {
                     );
                     if ui
                         .button("...")
-                        .on_hover_text("Browse for server executable")
+                        .qt_tooltip("Browse for server executable")
                         .clicked()
                     {
                         self.browse = Some(Browse::ServerPath);

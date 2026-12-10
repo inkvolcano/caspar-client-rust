@@ -6,6 +6,7 @@ use crate::host::{
 use crate::section::{Ctx, Section};
 use crate::template::dir_file_path;
 use crate::template_logic::discover_functions;
+use caspar_common::tool_tip::QtToolTip;
 
 /// One invoke row: the function, and the operator label Simple Mode shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -262,15 +263,15 @@ impl Section for InvokeSection {
         let mut changed = false;
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if Self::small_button(ui, "-", egui::vec2(40.0, 20.0), false).on_hover_text("Remove last invoke row").clicked()
+                if Self::small_button(ui, "-", egui::vec2(40.0, 20.0), false).qt_tooltip("Remove last invoke row").clicked()
                     && self.rows.remove_last()
                 {
                     changed = true;
                 }
-                if Self::small_button(ui, "+", egui::vec2(40.0, 20.0), false).on_hover_text("Add invoke row").clicked() {
+                if Self::small_button(ui, "+", egui::vec2(40.0, 20.0), false).qt_tooltip("Add invoke row").clicked() {
                     self.add_row();
                 }
-                let discover = Self::small_button(ui, "Discover Functions", egui::vec2(0.0, 20.0), false).on_hover_text(
+                let discover = Self::small_button(ui, "Discover Functions", egui::vec2(0.0, 20.0), false).qt_tooltip(
                     "Scan the template HTML for its functions and offer them as dropdown choices in the Function column",
                 );
                 if discover.clicked() {
@@ -293,7 +294,7 @@ impl Section for InvokeSection {
             for i in 0..self.rows.rows.len() {
                 let handle = ui
                     .add(egui::Label::new(egui::RichText::new("\u{283f}").size(13.0).color(egui::Color32::from_rgb(130, 130, 130))).sense(egui::Sense::drag()))
-                    .on_hover_text("Drag to reorder this invoke")
+                    .qt_tooltip("Drag to reorder this invoke")
                     .on_hover_cursor(egui::CursorIcon::Grab);
                 if handle.drag_started() {
                     self.dragging = Some(i);
@@ -324,14 +325,14 @@ impl Section for InvokeSection {
                 });
                 let label = ui
                     .add(egui::TextEdit::singleline(&mut self.rows.rows[i].label).hint_text("Label").desired_width(110.0))
-                    .on_hover_text("Operator label shown on Simple Mode buttons (invokes without a label are hidden there)");
+                    .qt_tooltip("Operator label shown on Simple Mode buttons (invokes without a label are hidden there)");
                 crate::undo::probe(ui, &label);
                 changed |= label.changed();
-                if Self::small_button(ui, "\u{25b6}", egui::vec2(33.0, 25.0), false).on_hover_text("Invoke this label").clicked() {
+                if Self::small_button(ui, "\u{25b6}", egui::vec2(33.0, 25.0), false).qt_tooltip("Invoke this label").clicked() {
                     play = Some(i);
                 }
                 let radio = Self::small_button(ui, "F7", egui::vec2(33.0, 25.0), self.rows.hotkey == Some(i))
-                    .on_hover_text("Set as default for F7 hotkey and OSC invoke");
+                    .qt_tooltip("Set as default for F7 hotkey and OSC invoke");
                 if radio.clicked() {
                     hotkey = Some(i);
                 }

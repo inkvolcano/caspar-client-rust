@@ -11,6 +11,7 @@ use crate::button_box::{
     BoxButton, ButtonBoxSpec, ButtonRole, FixedRow, Icon, Keys, MessageSpec, Settled, Slot,
     StandardButton, HIDE_DETAILS, MAC_GAP, SHOW_DETAILS,
 };
+use crate::tool_tip::QtToolTip;
 use egui::{
     Align, Color32, Context, Id, Key, Layout, Modifiers, RichText, Sense, Stroke, Ui, Vec2,
 };
@@ -60,11 +61,8 @@ pub fn button_row_sized(
             let on = enabled(i);
             let mut response = ui.add_enabled(on, button);
             if !b.tooltip.is_empty() {
-                response = if on {
-                    response.on_hover_text(&b.tooltip)
-                } else {
-                    response.on_disabled_hover_text(&b.tooltip)
-                };
+                // Shown whether the button is enabled or not, as Qt does.
+                response = response.qt_tooltip(&b.tooltip);
             }
             if response.has_focus() {
                 out.focused = Some(i);

@@ -4,6 +4,7 @@
 use crate::host::{InspectorEvent, ItemId, ItemKind, KeyValue, PlayoutType, Value};
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::section::{self, Ctx, Section};
+use caspar_common::tool_tip::QtToolTip;
 
 /// `Panel::DEFAULT_SIMPLE_INSPECTOR_HEIGHT`.
 pub const DEFAULT_HEIGHT: f32 = 320.0;
@@ -206,13 +207,10 @@ impl Section for SimpleInspector {
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.template {
-                    remove = ui
-                        .button("-")
-                        .on_hover_text("Remove selected key")
-                        .clicked();
+                    remove = ui.button("-").qt_tooltip("Remove selected key").clicked();
                     add = ui
                         .button("+")
-                        .on_hover_text("Add a key/value (with edit mode)")
+                        .qt_tooltip("Add a key/value (with edit mode)")
                         .clicked();
                 }
                 let update = egui::Button::new(
@@ -224,7 +222,7 @@ impl Section for SimpleInspector {
                 .fill(egui::Color32::from_rgba_unmultiplied(50, 80, 120, 220));
                 if ui
                     .add_enabled(enabled, update)
-                    .on_hover_text("Send the key/values below to the on-air template")
+                    .qt_tooltip("Send the key/values below to the on-air template")
                     .clicked()
                 {
                     self.update_clicked(cx);

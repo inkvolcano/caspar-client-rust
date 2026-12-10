@@ -9,6 +9,7 @@
 
 use crate::services::presenter_output_rules as rules;
 use crate::services::{Services, Settings};
+use caspar_common::tool_tip::QtToolTip;
 use egui::Ui;
 
 /// The dialog's title.
@@ -408,7 +409,7 @@ impl PresenterOutputDialog {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .button("Serve The Live Run Sheet")
-                        .on_hover_text(SERVE_TOOLTIP)
+                        .qt_tooltip(SERVE_TOOLTIP)
                         .clicked()
                     {
                         self.serve();

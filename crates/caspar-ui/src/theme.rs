@@ -797,6 +797,20 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         style.spacing.button_padding = egui::vec2(10.0, 3.0);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
+    // Tooltips are the platform style's in every theme, at the stylesheets'
+    // `QToolTip` size, which outranks `QWidget { font-size }` from FontSize
+    // (oracle/tooltips/qt_tooltips.cpp).
+    caspar_common::tool_tip::install(ctx, tooltip_px(theme, font_px));
+}
+
+/// The tooltip font size: the theme's `QToolTip { font-size }` for this
+/// platform (11 px, 12 px for Curve on Linux and Flat on macOS), else the
+/// window's.
+pub fn tooltip_px(theme: Theme, font_px: f32) -> f32 {
+    theme
+        .stylesheet()
+        .px("QToolTip", "font-size")
+        .unwrap_or(font_px)
 }
 
 /// The colours of a side panel's own tab bar and tab page (Live, Preview,

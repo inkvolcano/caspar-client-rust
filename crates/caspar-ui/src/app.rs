@@ -1531,7 +1531,9 @@ impl CasparApp {
                     command,
                     checkable,
                     enabled,
-                    tooltip,
+                    // Kept as the C++ sets it, but a QMenu shows no tooltips
+                    // (`toolTipsVisible` is off): nothing on hover.
+                    tooltip: _,
                 } => {
                     // The playout entries show their hotkeys as loadHotkeys set them.
                     let loaded = self
@@ -1568,13 +1570,10 @@ impl CasparApp {
                         button = button.shortcut_text(menu_shortcut_text(ui, text));
                     }
                     let enabled = self.menu_enabled.get(command).copied().unwrap_or(*enabled);
-                    let mut response = ui.add_enabled(enabled, button);
+                    let response = ui.add_enabled(enabled, button);
                     if *checkable {
                         let checked = self.shell.is_checked(*command);
                         chrome.paint_indicator(ui, response.rect, checked, enabled);
-                    }
-                    if let Some(tip) = tooltip {
-                        response = response.on_hover_text(*tip).on_disabled_hover_text(*tip);
                     }
                     if response.clicked() {
                         fired.push(*command);

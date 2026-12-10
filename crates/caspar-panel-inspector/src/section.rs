@@ -3,6 +3,7 @@
 
 use crate::host::{InspectorEvent, InspectorHost, ItemId, ItemKind, LibraryItem, Value};
 use crate::undo::probe;
+use caspar_common::tool_tip::QtToolTip;
 
 /// The rundown selection the Inspector shows (`RundownItemSelectedEvent`).
 #[derive(Clone, Debug, PartialEq)]
@@ -452,8 +453,7 @@ pub fn button(ui: &mut egui::Ui, text: &str, enabled: bool) -> bool {
 pub fn button_tip(ui: &mut egui::Ui, text: &str, tip: &str, enabled: bool) -> bool {
     let response = ui
         .add_enabled(enabled, egui::Button::new(text))
-        .on_hover_text(tip)
-        .on_disabled_hover_text(tip);
+        .qt_tooltip(tip);
     probe(ui, &response);
     response.clicked()
 }

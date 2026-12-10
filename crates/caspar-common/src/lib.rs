@@ -75,6 +75,8 @@ pub mod template_scan;
 pub mod text_fit;
 pub mod time_trigger_rules;
 pub mod timecode;
+#[cfg(feature = "egui")]
+pub mod tool_tip;
 pub mod undo_snapshot;
 pub mod watch_folder_rules;
 pub mod xml;

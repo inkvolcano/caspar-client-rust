@@ -233,6 +233,8 @@ jobs:
           path: target/text-audits/casparcg-client
           token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
       - run: python3 -I tools/ci/text-audits.py target/text-audits/casparcg-client --summary "$GITHUB_STEP_SUMMARY"
+      # Tooltips go through caspar_common::tool_tip (shown on disabled widgets like Qt).
+      - run: python3 -I tools/ci/tooltip-check.py
 
   # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
   # built into the client has an accepted licence and a licence text, and

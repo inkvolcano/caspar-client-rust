@@ -13,6 +13,7 @@
 use crate::host::{InspectorEvent, ItemId, ItemKind, ListKind, Value};
 use crate::qt::{bound, int_from_float_arg, round_decimals};
 use crate::section::{self, Ctx, Section, FIREBRICK};
+use caspar_common::tool_tip::QtToolTip;
 
 /// Where a combo box's items come from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1315,7 +1316,7 @@ impl FormSection {
                 if self.spec.quirk == Quirk::Shell && *label == "Wait for it" {
                     let response = ui
                         .add_enabled(st.enabled, egui::Checkbox::new(&mut st.on, "hold the rundown until it exits"))
-                        .on_hover_text("The client stops responding until the program exits or the timeout runs out.");
+                        .qt_tooltip("The client stops responding until the program exits or the timeout runs out.");
                     crate::undo::probe(ui, &response);
                     changed = response.changed();
                 } else {
@@ -1384,7 +1385,7 @@ impl FormSection {
                 let response = if tip.is_empty() {
                     response
                 } else {
-                    response.on_hover_text(tip)
+                    response.qt_tooltip(tip)
                 };
                 changed = response.changed();
             }
@@ -1571,10 +1572,7 @@ impl Section for FormSection {
                     if output_warn && i == 0 {
                         layout.label(ui, egui::RichText::new(label).color(FIREBRICK), true);
                     } else if let Some(tip) = label_tip(self.spec.kind, label) {
-                        layout
-                            .label(ui, label, label_enabled)
-                            .on_hover_text(tip)
-                            .on_disabled_hover_text(tip);
+                        layout.label(ui, label, label_enabled).qt_tooltip(tip);
                     } else {
                         layout.label(ui, label, label_enabled);
                     }
