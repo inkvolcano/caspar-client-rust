@@ -40,7 +40,11 @@ pub const SHOW: &str = include_str!("../../fixtures/show.xml");
 /// The server's major and minor version, from `CASPAR_SERVER_VERSION` (what
 /// `start.sh` started); 2.4 when unset.
 pub fn server_version() -> (u32, u32) {
-    let text = std::env::var("CASPAR_SERVER_VERSION").unwrap_or_else(|_| "2.4".into());
+    // Unset or empty is 2.4, as in start.sh and install.sh.
+    let text = std::env::var("CASPAR_SERVER_VERSION")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "2.4".into());
     let mut parts = text.split('.').map(|p| p.parse().unwrap_or(0));
     (parts.next().unwrap_or(2), parts.next().unwrap_or(4))
 }
