@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>false</allowremotetriggering>
+    <item><type>MOVIE</type><devicename>Studio A</devicename><label>A</label><name>AMB</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    <item><type>MOVIE</type><devicename>Studio A</devicename><label>B</label><name>AMB</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    <item><type>GROUP</type><label>G</label><expanded>true</expanded><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration><color>Transparent</color><items>
+        <item><type>MOVIE</type><devicename>Studio A</devicename><label>G1</label><name>AMB</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+        <item><type>MOVIE</type><devicename>Studio A</devicename><label>G2</label><name>AMB</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    </items></item>
+    <item><type>GROUP</type><label>E</label><expanded>false</expanded><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration><color>Transparent</color><items></items></item>
+    <item><type>MOVIE</type><devicename>Studio A</devicename><label>C</label><name>AMB</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+    <item><type>MOVIE</type><devicename>Studio A</devicename><label>D</label><name>AMB</name><channel>1</channel><videolayer>10</videolayer><delay>0</delay><duration>0</duration></item>
+</items>

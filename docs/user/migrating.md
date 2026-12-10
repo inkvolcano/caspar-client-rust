@@ -59,6 +59,10 @@ the client it belongs to, for anyone who needs the detail.
 
 ### The look
 
+- **The window title says RUST**: `CasparCG Client v2.3.1 build 322 - RUST`,
+  then ` - SAFE START` and the rundown's path as before. Task bar, AutoHotkey
+  or Stream Deck rules that match the title with the path straight after the
+  build number need ` - RUST` allowed for.
 - **Flat, Curve and Light themes** use the same colours, but buttons and tabs
   in Curve and Light are filled with one colour where Qt drew a gradient.
 - An unknown or empty `Theme` setting gives Flat. Qt showed an unstyled
@@ -84,8 +88,7 @@ the client it belongs to, for anyone who needs the detail.
   Banks use colours that are easier to read, and the Library's Tools labels
   in the Light theme can be read (they were white on white).
 - In the rundown, **Go to top / Go to bottom** sit at the right of the tab bar
-  instead of at the ends of the scroll bar, and are always shown. A tab's close
-  button is a small × after its title.
+  instead of at the ends of the scroll bar, and are always shown.
 - **Ctrl + and Ctrl − do not zoom** the window; there was no zoom before either.
 - About and the bug report's `about.txt` name egui where they named Qt.
 - Status bar messages are plain text. A message holding `<b>` or `&amp;` is
@@ -258,6 +261,8 @@ Nothing stops the two clients, or two copies of one, from running at the same
 time, and they share everything under `~/.CasparCG/Client`. That is fine for
 trying the Rust client next to the C++ one, with these things in mind:
 
+- **Tell the windows apart by their title**: the Rust client's says
+  ` - RUST` after the build number.
 - **Do not run a show on both at once.** Both connect to the same servers and
   either can play to them. Both listen on the same OSC port, and an incoming
   OSC trigger reaches only one of them, which one being up to the operating

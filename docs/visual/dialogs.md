@@ -1,7 +1,8 @@
 # Dialogs: C++ vs Rust (item 381)
 
 Every dialog the C++ client opens, drawn by the original Qt code and by the
-Rust port, in Flat, Curve and Light at 100 % and 250 %.
+Rust port, in Flat, Curve and Light at 100 % and 250 %. Widget rects, measured
+against Qt to the pixel: [geometry-dialogs.md](geometry-dialogs.md).
 
 ## Run it
 
@@ -231,3 +232,36 @@ Checked against every `QFileDialog` call in the C++ client.
 | Presenter Output, Bug Report and Template Push are not in the Rust harness yet | follow-up |
 | Settings, server/OSC/device dialogs, Server Config | pictures in `docs/visual/settings.md` (item 185); this item made them system windows |
 | Find/Replace, Readiness, Rundown Versions | `docs/visual/find-replace.md`, `readiness.md`, `rundown-versions.md` |
+
+## About box, every theme (item 404)
+
+Shot with `tests/visual/sweep/sweep.py --only dialog-about` (3 themes x
+100/250 %) against the C++ build with the Light stylesheets added (KI 51).
+Each picture is C++ | Rust at 100 %.
+
+- Logo: the Widgets `CasparCG.png` (512 px) drawn at 128 px with mipmapped
+  linear filtering, so it is as smooth as Qt's scaled pixmap at 1x and 2.5x.
+- Info lines sit on Qt's baselines: 16 px rows, Qt's line height for Open
+  Sans (`ceil(ascent) + ceil(descent)`), the version line at the theme's
+  `#labelApplicationVersion` size (13 px, 14 px in Flat on Linux).
+- Licence text is one rich-text label like the C++ QLabel: 17 px lines,
+  251 px wide, broken where QTextLayout breaks (only the spaces after a
+  line's last word hang past the edge), selectable, read out by screen
+  readers; links in #4673c3 open on click or Enter with a hand cursor and a
+  focus mark. Every link in the window goes to the desktop's opener
+  without waiting (`caspar_ui::open_url`, like `QDesktopServices::openUrl`).
+- OK is 75x22 at the `.ui` position; Alt+O and Esc close.
+- Result: every info and licence line starts on the same pixel row as the
+  C++ in Flat, Curve and Light; the sweep's 4-5 % differ is the dialog
+  opening 10,40 px off (item 405), the build/revision text, and the rows
+  below.
+
+| Theme | C++ \| Rust |
+|---|---|
+| Flat | ![](about/Flat-cpp-vs-rust.png) |
+| Curve | ![](about/Curve-cpp-vs-rust.png) |
+| Light | ![](about/Light-cpp-vs-rust.png) |
+
+Left: the NDI trademark line stays (deliberate, NDI licence); Qt's `&OK`
+mnemonic underline is app-wide button work; the button face is a shade
+lighter than QPushButton's (item 384).

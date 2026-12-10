@@ -2,7 +2,7 @@
 //! writes from Qt and the original's own code.
 
 use caspar_common::hotkey_release::{match_binding, Arming, Binding, Outcome as R};
-use caspar_ui::shortcuts::field::{claims, Focus};
+use caspar_ui::shortcuts::field::{claims_in, Focus, Scheme};
 use caspar_ui::shortcuts::keys::{key_name, Combo, KeySequence};
 use caspar_ui::shortcuts::map::{Context, Entry, Outcome, Scope, ShortcutMap};
 use caspar_ui::shortcuts::Action;
@@ -51,11 +51,10 @@ fn every_named_key_round_trips() {
     }
 }
 
-// difference: ui/standard-key-bindings-qt-s-generic
-#[test]
-fn text_fields_claim_what_qt_widgets_claim() {
+/// Every case against real `QLineEdit`s and a `QTextEdit` under `scheme`.
+fn check_override(golden_name: &str, scheme: Scheme) {
     let mut failures = Vec::new();
-    for line in lines("override.golden") {
+    for line in lines(golden_name) {
         let parts: Vec<&str> = line.split('\t').collect();
         let combo = KeySequence::from_portable(parts[0]).keys[0];
         for (focus, field) in [
@@ -64,12 +63,24 @@ fn text_fields_claim_what_qt_widgets_claim() {
             (Focus::TextEdit, parts[3]),
         ] {
             let want = field.ends_with('1');
-            if claims(focus, combo) != want {
+            if claims_in(scheme, focus, combo) != want {
                 failures.push(format!("{} {focus:?}: want {want}", parts[0]));
             }
         }
     }
-    assert!(failures.is_empty(), "{failures:#?}");
+    assert!(failures.is_empty(), "{scheme:?}: {failures:#?}");
+}
+
+/// Qt's base theme (the offscreen platform) uses Windows' keyboard scheme.
+#[test]
+fn text_fields_claim_what_qt_widgets_claim_on_windows() {
+    check_override("override.golden", Scheme::Windows);
+}
+
+/// The X11 scheme a Linux desktop gets (xcb under Xvfb).
+#[test]
+fn text_fields_claim_what_qt_widgets_claim_on_x11() {
+    check_override("override-x11.golden", Scheme::X11);
 }
 
 fn release_key(text: &str) -> Combo {
@@ -173,7 +184,8 @@ fn the_shortcut_map_decides_as_qt() {
             }
             "key" => {
                 let combo = KeySequence::from_portable(&parts[1..].join(" ")).keys[0];
-                let outcome = if claims(focus, combo) {
+                // map_oracle runs offscreen: Windows' keyboard scheme.
+                let outcome = if claims_in(Scheme::Windows, focus, combo) {
                     Outcome::NotShortcut
                 } else {
                     map.press(combo, Context::default())

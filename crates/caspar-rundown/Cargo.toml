@@ -17,3 +17,4 @@ uuid = { version = "1", features = ["v4"] }
 [dev-dependencies]
 caspar-log = { path = "../caspar-log" }
 flate2 = { workspace = true }
+proptest = { workspace = true }
