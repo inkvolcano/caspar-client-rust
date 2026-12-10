@@ -2,7 +2,7 @@
 //!
 //! Every slot of the original is a method here, so tests drive the panel the
 //! way an operator does (click, double click, a context menu action, Enter in
-//! the filter) and check what reaches the event bus. [`crate::view`] draws it.
+//! the filter) and check what reaches the event bus. The private `view` module draws it.
 
 use std::io;
 use std::path::Path;

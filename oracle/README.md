@@ -15,6 +15,13 @@ in `ORIGINAL_COMMIT` beside them. Commit the regenerated files with the change
 that needed them; a diff in a golden file is a change in the original's
 behaviour and needs reading.
 
+`common_rules/run.sh` and `common_media/build.sh` clone the original themselves
+when `CASPARCG_CLIENT` is not set, and check out the commit recorded in
+`crates/caspar-common/tests/golden/<name>.ORIGINAL_COMMIT`, so regenerating
+reproduces the committed golden file. To move the pin, run with
+`ORIGINAL_COMMIT=main` (or any commit) and commit the new golden file together
+with the updated `ORIGINAL_COMMIT` file.
+
 | Program | Drives | Golden files |
 |---|---|---|
 | `amcp_oracle` | `Caspar/AmcpDevice`, `Caspar/CasparDevice` (commands, replies, and `readMessage` framing through Qt's UTF-8 decoder) | `crates/caspar-amcp/tests/golden/` |

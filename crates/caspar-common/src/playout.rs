@@ -8,7 +8,8 @@ const USER: i32 = 1000;
 
 /// `Playout::PlayoutType`. The discriminants are the original's
 /// (`QEvent::User + 110` and so on), in case one was ever stored as a number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// The order is the discriminants' order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(i32)]
 pub enum PlayoutType {
     Stop = USER + 110,
@@ -54,7 +55,11 @@ impl fmt::Display for UnknownPlayoutType {
 impl std::error::Error for UnknownPlayoutType {}
 
 impl PlayoutType {
-    /// `Playout::toString`.
+    /// [`ENUM_CONSTANTS`], for callers that name it through the type.
+    pub const ALL: [PlayoutType; 12] = ENUM_CONSTANTS;
+
+    /// `Playout::toString`: the name stored in rundowns and `GpiPort.Action`
+    /// and shown in menus.
     pub fn as_str(self) -> &'static str {
         match self {
             PlayoutType::Stop => "Stop",

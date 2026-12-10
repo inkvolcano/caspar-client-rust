@@ -398,7 +398,7 @@ mod tests {
     //! The other half of that script (the files that must keep reading the
     //! registry) is the Panel registry step of `cargo xtask check`.
     use super::*;
-    use crate::pending_common::panel_registry;
+    use caspar_common::panel_registry;
 
     /// Every registered id must map to a widget, or the panel can be placed,
     /// sized and saved in a named layout and then shows nothing.
