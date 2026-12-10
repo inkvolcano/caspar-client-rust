@@ -171,6 +171,8 @@ pub struct CasparApp {
     milestones: crate::perf::Milestones,
     /// The title last given to the window.
     window_title: Option<String>,
+    /// Qt's Wayland frame, drawn here where the compositor draws none.
+    wayland_frame: caspar_common::wayland_frame::Frame,
     /// Asks for a frame when the core has something for the window.
     waker: crate::repaint::RepaintWaker,
     /// The packaged-build smoke test's quit hook, when its variable is set.
@@ -479,6 +481,9 @@ impl CasparApp {
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
             milestones: crate::perf::Milestones::from_env(),
             window_title: None,
+            wayland_frame: caspar_common::wayland_frame::Frame::new(
+                crate::window_chrome::WINDOW_ICON_PNG,
+            ),
             waker,
             files,
             tab_files: TabFiles::new(),
@@ -2944,6 +2949,18 @@ impl Viewer<'_> {
 }
 
 impl eframe::App for CasparApp {
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        if caspar_common::wayland_frame::drawn() {
+            // Transparent around the frame's rounded corners; the frame
+            // paints everything else.
+            [0.0; 4]
+        } else {
+            // eframe's default.
+            let _ = visuals;
+            egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32()
+        }
+    }
+
     /// Item 282: wheel notches scroll as Qt's lists do.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.menu_raw_input(ctx, raw_input);
@@ -2969,6 +2986,18 @@ impl eframe::App for CasparApp {
         #[cfg(feature = "webview")]
         self.hosted.media.attach_template_view(frame);
         self.os_drags.attach(frame, &ctx);
+        // The drawn Wayland frame (and the opaque fill under the panels) goes
+        // first and on its own: a panic in the rest of the frame then still
+        // leaves a window the operator can see, move and close.
+        if caspar_common::wayland_frame::drawn() {
+            let title = self.window_title.clone().unwrap_or_default();
+            let frame = &mut self.wayland_frame;
+            if let Err(caught) =
+                caspar_log::crash::catch("the window frame", || frame.show(ui, &title))
+            {
+                self.guard.record(crate::panel_guard::FRAME, caught);
+            }
+        }
         // A panic outside the panels (a menu, a dialog) skips the rest of the
         // frame rather than ending the process and playout with it.
         let frame_panicked = match caspar_log::crash::catch("the window", || self.frame(ui)) {
@@ -3119,7 +3148,13 @@ impl CasparApp {
         // frame at once, so sending it each frame kept the window drawing
         // flat out (item 119).
         if self.sent_min_size != Some(self.min_size) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(self.min_size));
+            // The drawn Wayland frame sits inside the window's surface.
+            let min = if caspar_common::wayland_frame::drawn() {
+                caspar_common::wayland_frame::outer_size(self.min_size)
+            } else {
+                self.min_size
+            };
+            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(min));
             self.sent_min_size = Some(self.min_size);
         }
         if self.window_title.as_deref() != Some(title.as_str()) {
@@ -3497,11 +3532,22 @@ pub(crate) fn settings_from(services: &Services) -> Config {
 /// Opens the window and runs until it closes (`main` after the splash).
 pub fn run(options: Options) -> eframe::Result {
     let zoom = qt_scale_factor(std::env::var_os("QT_SCALE_FACTOR").as_deref());
+    // On a Wayland desktop without server-side frames (GNOME) the window
+    // draws Qt's own frame around the contents (caspar_common::wayland_frame).
+    let own_frame = caspar_common::wayland_frame::decide();
+    let inner = if own_frame {
+        // The frame is drawn in egui points, which QT_SCALE_FACTOR zooms too.
+        caspar_common::wayland_frame::outer_size(crate::window::DEFAULT_SIZE) * zoom
+    } else {
+        crate::window::DEFAULT_SIZE * zoom
+    };
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::shell::window_title(options.safe_start))
+        .with_decorations(!own_frame && !caspar_common::wayland_frame::frameless())
+        .with_transparent(own_frame)
         // MainWindow.ui's size; the minimum comes from the layout once it is
         // built (window_chrome::min_window_size, #50).
-        .with_inner_size(crate::window::DEFAULT_SIZE * zoom)
+        .with_inner_size(inner)
         .with_fullscreen(options.fullscreen)
         // MainWindow::setWindowIcon: Widgets/Images/CasparCG.png.
         .with_icon(crate::window_chrome::window_icon());
