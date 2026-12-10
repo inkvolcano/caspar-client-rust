@@ -3,7 +3,6 @@
 
 pub mod activity;
 pub mod clock;
-pub mod deps;
 pub mod duration;
 pub mod hover_note;
 pub mod http_log;

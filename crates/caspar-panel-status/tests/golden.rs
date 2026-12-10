@@ -2,9 +2,9 @@
 //! `oracle/status_panels`. Cases where the port differs on purpose are listed
 //! in DIFFERENCES.md and checked here as differences.
 
+use caspar_common::log_lines;
+use caspar_core::events::DurationChangedEvent as DurationChanged;
 use caspar_panel_status::clock::{gmt_offset_string, timezone_menu, Zone};
-use caspar_panel_status::deps::events::DurationChanged;
-use caspar_panel_status::deps::log_lines;
 use caspar_panel_status::duration::Duration;
 use caspar_panel_status::http_log::{playout_entry, response_entry};
 use caspar_panel_status::log_viewer::day_label;

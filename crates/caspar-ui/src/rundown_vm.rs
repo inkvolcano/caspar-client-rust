@@ -157,6 +157,16 @@ impl CoreRundownVm {
         r
     }
 
+    /// The row's colour as the rundown XML writes it, if it has one.
+    pub fn color(&self, id: ItemId) -> Option<&str> {
+        self.colors.get(&id).map(String::as_str)
+    }
+
+    /// The open rundown's file, or [`NEW_RUNDOWN`].
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
     pub fn set_color(&mut self, id: ItemId, color: &str) {
         self.colors.insert(id, color.to_string());
         self.rebuild();
@@ -183,6 +193,23 @@ impl CoreRundownVm {
     }
 
     /// The status bar messages since the last call.
+    /// The current item (the one the Preview and Inspector follow): its id,
+    /// its type, name and server (`LibraryModel`), and its command's channel.
+    pub fn current_item(&self) -> Option<(u64, (String, String, String), i32)> {
+        use caspar_rundown::RundownCommand;
+        let id = self.rundown.current()?;
+        let item = self.rundown.tree().item(id);
+        Some((
+            id.raw(),
+            (
+                item.type_name.clone(),
+                item.name.clone(),
+                item.device_name.clone(),
+            ),
+            item.command.channel(),
+        ))
+    }
+
     pub fn take_messages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.messages)
     }
@@ -378,7 +405,7 @@ impl CoreRundownVm {
             }
             ContextCommand::Colorize(color) => {
                 let color = if color.is_empty() {
-                    caspar_panel_rundown::deps::palette::DEFAULT_TRANSPARENT_COLOR
+                    caspar_panel_rundown::palette::DEFAULT_TRANSPARENT_COLOR
                 } else {
                     color
                 };
@@ -527,7 +554,7 @@ impl RundownViewModel for CoreRundownVm {
                 place,
                 ..
             } => {
-                use caspar_panel_rundown::deps::drop_rules::Place as At;
+                use caspar_common::drop_rules::Place as At;
                 let place = match place {
                     At::Before => Place::BeforeCurrent,
                     At::Into | At::IntoEmpty => match anchor.and_then(|a| self.id_of(a)) {

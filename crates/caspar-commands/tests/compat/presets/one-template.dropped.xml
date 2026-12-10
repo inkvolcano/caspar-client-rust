@@ -1,0 +1,126 @@
+<?xml version="1.0"?>
+<items>
+    <item>
+        <type>TEMPLATE</type>
+        <devicename>Studio A — main</devicename>
+        <label>Lower third for template &amp; &quot;guests&quot; &lt;live&gt; 🎬</label>
+        <name>shows/Ümlaut template.mov</name>
+        <channel>7</channel>
+        <videolayer>7</videolayer>
+        <delay>7</delay>
+        <duration>7</duration>
+        <allowgpi>true</allowgpi>
+        <allowremotetriggering>true</allowremotetriggering>
+        <remotetriggerid>Ünï &amp; &lt;ok&gt; &quot;q&quot; 'a' 🎬</remotetriggerid>
+        <storyid>Ünï &amp; &lt;ok&gt; &quot;q&quot; 'a' 🎬</storyid>
+        <triggerbank>0</triggerbank>
+        <disabled>true</disabled>
+        <showinsimplemode>true</showinsimplemode>
+        <simplemodeslot>4</simplemodeslot>
+        <simplemodenextbutton>true</simplemodenextbutton>
+        <simplemodegroupinvokes>true</simplemodegroupinvokes>
+        <simplemodewidth>2</simplemodewidth>
+        <simplemodeheight>3</simplemodeheight>
+        <simplemodelabelsize>14</simplemodelabelsize>
+        <simplemodeicon>star</simplemodeicon>
+        <referenceimage>refs/template frame 0001.png</referenceimage>
+        <note>Cue on the presenter's &quot;go&quot; &amp; not before</note>
+        <fireat>18:59:30</fireat>
+        <flashlayer>5</flashlayer>
+        <invokes>
+            <invoke>intro</invoke>
+            <invoke>outro()</invoke>
+            <invoke>update &amp; &quot;go&quot;</invoke>
+        </invokes>
+        <invokehotkeyindex>2</invokehotkeyindex>
+        <invokelabels>
+            <invokelabel>In</invokelabel>
+            <invokelabel>Out</invokelabel>
+            <invokelabel></invokelabel>
+        </invokelabels>
+        <usestoreddata>true</usestoreddata>
+        <useuppercasedata>true</useuppercasedata>
+        <triggeronnext>true</triggeronnext>
+        <autoplay>true</autoplay>
+        <sendasjson>true</sendasjson>
+        <newlinebehavior>1</newlinebehavior>
+        <autoloop>true</autoloop>
+        <autoloopdelay>8</autoloopdelay>
+        <templatedata>
+            <componentdata>
+                <id>f0</id>
+                <value>Jane Doe</value>
+            </componentdata>
+            <componentdata>
+                <id>f1</id>
+                <value>Ümlaut &lt;b&gt;bold&lt;/b&gt;</value>
+                <mode>1</mode>
+                <cyclevalues>one|two|three</cyclevalues>
+            </componentdata>
+            <componentdata>
+                <id>f2</id>
+                <value></value>
+                <mode>2</mode>
+            </componentdata>
+        </templatedata>
+        <transform>
+            <fill>
+                <x>0.1</x>
+                <y>0.2</y>
+                <scalex>0.5</scalex>
+                <scaley>0.5</scaley>
+                <mipmap>true</mipmap>
+            </fill>
+            <clip>
+                <x>0.05</x>
+                <y>0.1</y>
+                <width>0.9</width>
+                <height>0.8</height>
+            </clip>
+            <crop>
+                <left>0.01</left>
+                <top>0.02</top>
+                <right>0.98</right>
+                <bottom>0.97</bottom>
+            </crop>
+            <anchor>
+                <x>0.5</x>
+                <y>0.5</y>
+            </anchor>
+            <perspective>
+                <ulx>0.1</ulx>
+                <uly>0.1</uly>
+                <urx>0.9</urx>
+                <ury>0.1</ury>
+                <lrx>0.9</lrx>
+                <lry>0.9</lry>
+                <llx>0.1</llx>
+                <lly>0.9</lly>
+                <mipmap>true</mipmap>
+            </perspective>
+            <opacity>0.75</opacity>
+            <rotation>12.5</rotation>
+            <brightness>1.1</brightness>
+            <contrast>0.9</contrast>
+            <saturation>1.2</saturation>
+            <volume>0.8</volume>
+            <levels>
+                <minin>0.05</minin>
+                <maxin>0.95</maxin>
+                <gamma>1.2</gamma>
+                <minout>0.02</minout>
+                <maxout>0.98</maxout>
+            </levels>
+            <blendmode>3</blendmode>
+            <keyer>true</keyer>
+            <entrance>
+                <property>fill</property>
+                <from>0.25</from>
+                <to>0.75</to>
+                <duration>25</duration>
+                <tween>EaseOutBounce</tween>
+            </entrance>
+        </transform>
+        <color>rgba(12, 34, 56, 200)</color>
+    </item>
+</items>

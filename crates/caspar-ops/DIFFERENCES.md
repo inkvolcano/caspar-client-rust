@@ -27,18 +27,49 @@ MediaInfoClient and TemplateInstaller (work item 22).
   elsewhere, like the original. `pretty_product_name` (as-run header) is an
   approximation on Windows and macOS.
 
-## Stand-ins to remove at merge
+## Stand-ins
 
-- `src/deps.rs`: traits for config, devices, rundown view, trigger banks,
-  missing media and Sheets. Replace with caspar-db / caspar-core types.
-- `src/rules/qt.rs` (qtcompat).
+Removed (item 77): servers are `caspar_db::DeviceModel`, template fields
+`caspar_db::KeyValueModel`, actions `caspar_common::playout::PlayoutType`,
+`ConfigStore` is implemented for `caspar_db::Database`, and channel badge
+colours come from the configurable `caspar_common::global::channel_color`
+through `channel_badge::hsl_f_name` (Qt's rounding). The `Rundown`,
+`Devices`, `TriggerBankSource`, `MissingMedia` and `Sheets` traits stay as
+the narrow views these features need; caspar-ui implements them in
+`host/ops.rs`.
+
+Still open:
+
+- `ItemData` is built by the shell from the rundown row plus a side table
+  for what `caspar_rundown::BasicCommand` does not carry (template data,
+  custom commands, watch settings, Simple Mode properties, fire-at). Those
+  side-table fields are not in the rundown's undo snapshots. Both go when
+  the shell's rundown switches to `caspar_commands::Command`.
+- `MissingMedia` and `Sheets` are off in the shell (the readiness check
+  skips those rows) until the rundown's missing-media markers and Sheets
+  are hosted.
+- `ItemFactory` is `PlainFactory` in the shell; `caspar_commands::item_factory`
+  should replace it.
+- `src/rules/qt.rs` (mostly re-exports of qtcompat; `mid16`, `first_section`
+  and `last_part` are still local).
 - `as_run_writer::home()` uses `std::env::home_dir()`. Switch to
   `caspar_settings::paths` (the `QDir::homePath()` port) when it lands, so
   the AsRun, Logs and AutoSave folders resolve through one function.
-- When wiring the as-run writer into caspar-core, pass the **untrimmed**
-  `ConnectionEvent::MessageWritten` text, as the original logs it.
 - `media_info_client::fetch` is a blocking std HTTP GET; swap for the shared
   HTTP client once caspar-web is wired in.
+
+## In the shell (item 77)
+
+- Items fired by Simple Mode, the Shotbox and the time triggers are queued
+  (`OpsHost::take_playout`) for the playout wiring; until it drains them
+  they are logged in the HTTP log and the Activity panel but not sent.
+- The as-run writer hears every command through
+  `CasparDevice::subscribe_written` (the untrimmed `messageWritten` text).
+- `MediaInfoClient::forget` runs on every `RefreshLibraryEvent` on the bus,
+  as `MediaInfoClient.cpp` connects it; `AutoRefreshLibraryEvent` does not
+  clear it, as in the original.
+- Watch folders are not polled yet: they need the media listing (`CLS`)
+  per server delivered to `WatchFolders::apply`.
 
 ## Oracle
 
