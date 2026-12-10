@@ -36,6 +36,7 @@ pub mod layout;
 pub mod menu;
 pub mod menu_keys;
 pub mod native_cursor;
+pub mod native_dialogs;
 pub mod native_menu;
 pub mod ndi;
 pub mod onair_host;

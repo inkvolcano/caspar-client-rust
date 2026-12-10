@@ -259,6 +259,21 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine. <!-- difference: ui/server-start-stop-offered-only-real -->
 
+## Dialog windows (`src/native_dialogs.rs`, `caspar-screens::modal`)
+
+- **On Wayland a dialog has no parent window.** Qt sets `xdg_toplevel.set_parent`
+  for a dialog; winit 0.30 has no way to, so the compositor treats the
+  dialog as a window of its own (it may open it anywhere and list it
+  separately). While a modal dialog is open the client itself still ignores
+  clicks and keys in the main window, and a click there raises the dialog,
+  as on the other systems. On X11, Windows and macOS the dialog is owned by
+  its window as Qt's is. <!-- difference: ui/wayland-dialogs-have-no-parent -->
+- **A dialog that panics while drawing lets go of the main window.** The
+  client catches the panic and keeps playout running (Qt would have
+  crashed); the dialog stays on screen but no longer blocks the main window
+  or its shortcuts, so the operator can still reach the panic Esc and the
+  F-keys. <!-- difference: ui/panicking-dialog-releases-main-window -->
+
 ## Rescan after a Library refresh (`src/host/rescan.rs`)
 
 - **An option the C++ client lacks, off by default.** With

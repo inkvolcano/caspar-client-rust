@@ -2961,6 +2961,7 @@ impl eframe::App for CasparApp {
         let began = Instant::now();
         // When the frame had no `logic` call first.
         crate::frame_stats::watchdog_begin();
+        crate::native_dialogs::install();
         self.waker.frame_began();
         self.frame_stats.begin();
         let ctx = ui.ctx().clone();
@@ -2970,15 +2971,19 @@ impl eframe::App for CasparApp {
         self.os_drags.attach(frame, &ctx);
         // A panic outside the panels (a menu, a dialog) skips the rest of the
         // frame rather than ending the process and playout with it.
-        match caspar_log::crash::catch("the window", || self.frame(ui)) {
+        let frame_panicked = match caspar_log::crash::catch("the window", || self.frame(ui)) {
             // Open dialogs keep their place across frames that draw none
             // (minimized, a panic): os_window::frame_drawn.
-            Ok(()) => caspar_common::os_window::frame_drawn(&ctx),
+            Ok(()) => {
+                caspar_common::os_window::frame_drawn(&ctx);
+                false
+            }
             Err(caught) => {
                 self.guard.record(crate::panel_guard::FRAME, caught);
                 ctx.request_repaint();
+                true
             }
-        }
+        };
         // What this frame's keys, clicks, menus and OSC triggers played goes
         // to the servers now, as the original sends from inside the key or
         // signal handler, not at the start of the next frame, which may be
@@ -2998,6 +3003,9 @@ impl eframe::App for CasparApp {
         self.os_drags
             .after_frame(&ctx, &mut self.hosted.rundown.model);
         self.guard.window_banner(&ctx);
+        // Every dialog has been shown: their owners and the modal block
+        // (Qt's exec()) go to the operating system before the pass ends.
+        crate::native_dialogs::sync(&ctx, frame_panicked);
         // Qt's message box and menu sounds (Windows), after the frame drew
         // every box and menu.
         crate::attention::pump(&ctx);
@@ -3021,6 +3029,7 @@ impl eframe::App for CasparApp {
 
     /// The window has closed: `main` after `application.exec()`.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        crate::native_dialogs::release_all();
         self.finish_restart();
         self.shut_down();
     }

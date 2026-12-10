@@ -112,6 +112,19 @@ rusqlite = { workspace = true }
 # examples/stress_show.rs
 caspar-perf = { path = "../caspar-perf" }
 
+# tests/native_dialog_window.rs reads the dialog's X11 hints back.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
+x11rb = { version = "0.13", default-features = false }
+
+# tests/native_dialog_window.rs reads the dialog's owner and the main
+# window's enabled state back.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+[[test]]
+name = "native_dialog_window"
+harness = false
+
 # Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
 # decoders behind egui_extras' image loaders.
 [package.metadata.cargo-machete]

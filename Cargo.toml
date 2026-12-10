@@ -92,6 +92,7 @@ debug = "none"
 # Patched copies of egui crates. Each one lists what changed and why in its
 # PATCHES.md; docs/egui-limits.md says which limit each patch closes.
 [patch.crates-io]
+eframe = { path = "third_party/eframe" }
 egui = { path = "third_party/egui" }
 epaint = { path = "third_party/epaint" }
 egui_glow = { path = "third_party/egui_glow" }
