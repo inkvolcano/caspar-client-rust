@@ -354,7 +354,9 @@ dependencies = [
  "image",
  "qtcompat",
  "regex",
+ "serde_json",
  "sha1_smol",
+ "unicode-general-category",
 ]
 
 [[package]]
