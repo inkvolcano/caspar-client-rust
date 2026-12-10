@@ -61,7 +61,9 @@ pub fn codec_name(stream: &Object, still: bool) -> String {
 }
 
 pub fn rate_text(fps: f64) -> String {
-    const COMMON: [f64; 12] = [23.976, 24.0, 25.0, 29.97, 30.0, 48.0, 50.0, 59.94, 60.0, 100.0, 119.88, 120.0];
+    const COMMON: [f64; 12] = [
+        23.976, 24.0, 25.0, 29.97, 30.0, 48.0, 50.0, 59.94, 60.0, 100.0, 119.88, 120.0,
+    ];
     for rate in COMMON {
         if (fps - rate).abs() < 0.02 {
             return qtcompat::fmt_g(rate);
@@ -81,7 +83,11 @@ pub fn has_alpha(pixel_format: &str) -> bool {
 
 /// `qRound64`, then h:mm:ss or m:ss.
 pub fn length_text(seconds: f64) -> String {
-    let rounded = if seconds >= 0.0 { (seconds + 0.5).floor() } else { (seconds - 0.5).ceil() };
+    let rounded = if seconds >= 0.0 {
+        (seconds + 0.5).floor()
+    } else {
+        (seconds - 0.5).ceil()
+    };
     let total = (rounded as i64).max(0);
     let (h, m, s) = (total / 3600, (total % 3600) / 60, total % 60);
     if h > 0 {
@@ -93,7 +99,11 @@ pub fn length_text(seconds: f64) -> String {
 
 /// The summary line, or empty when the answer holds no stream to describe.
 pub fn summarize_object(info: &Object, still: bool) -> String {
-    let streams = info.get("streams").and_then(Value::as_array).cloned().unwrap_or_default();
+    let streams = info
+        .get("streams")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     let mut video: Option<Object> = None;
     let mut audio: Vec<Object> = Vec::new();
     for value in &streams {

@@ -83,8 +83,8 @@ pub fn is_safe_segment(segment: &str) -> bool {
     }
     // Device names on Windows, with or without an extension.
     const DEVICES: [&str; 22] = [
-        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1",
-        "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     ];
     !DEVICES.contains(&first_section(segment, ".").to_uppercase().as_str())
 }
@@ -111,7 +111,11 @@ pub fn git_blob_sha(content: &[u8]) -> String {
 /// `QDir::cleanPath` for '/'-separated paths: no empty or `.` segments, `..`
 /// folded where it can be, no trailing separator.
 pub fn clean_path(path: &str) -> String {
-    let path = if cfg!(windows) { path.replace('\\', "/") } else { path.to_string() };
+    let path = if cfg!(windows) {
+        path.replace('\\', "/")
+    } else {
+        path.to_string()
+    };
     let absolute = path.starts_with('/');
     let mut out: Vec<&str> = Vec::new();
     for part in path.split('/') {
@@ -169,7 +173,8 @@ fn files_under(dir: &Path) -> Vec<PathBuf> {
     }
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(rd) = fs::read_dir(dir) else { return };
-        let mut entries: Vec<fs::DirEntry> = rd.filter_map(Result::ok).filter(|e| !hidden(e)).collect();
+        let mut entries: Vec<fs::DirEntry> =
+            rd.filter_map(Result::ok).filter(|e| !hidden(e)).collect();
         entries.sort_by_key(|e| e.file_name());
         for e in entries {
             let path = e.path();
@@ -203,8 +208,14 @@ pub fn pack_digests(root: &str, pack: &str, git_style: bool) -> BTreeMap<String,
         return digests;
     }
     for file in files_under(&pack_dir) {
-        let Ok(content) = fs::read(&file) else { continue };
-        let digest = if git_style { git_blob_sha(&content) } else { sha1_hex(&content) };
+        let Ok(content) = fs::read(&file) else {
+            continue;
+        };
+        let digest = if git_style {
+            git_blob_sha(&content)
+        } else {
+            sha1_hex(&content)
+        };
         digests.insert(relative(&pack_dir, &file), digest);
     }
     digests
@@ -212,7 +223,8 @@ pub fn pack_digests(root: &str, pack: &str, git_style: bool) -> BTreeMap<String,
 
 fn iso_utc(time: std::time::SystemTime) -> String {
     let t: DateTime<Utc> = time.into();
-    t.with_nanosecond_zero().to_rfc3339_opts(SecondsFormat::Secs, true)
+    t.with_nanosecond_zero()
+        .to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 
 trait NoNanos {
@@ -245,7 +257,9 @@ pub fn list_packs(root: &str) -> Value {
             let mut bytes: u64 = 0;
             let mut newest: Option<std::time::SystemTime> = None;
             for file in files_under(&dir.join(&name)) {
-                let Ok(meta) = fs::metadata(&file) else { continue };
+                let Ok(meta) = fs::metadata(&file) else {
+                    continue;
+                };
                 files += 1;
                 bytes += meta.len();
                 if let Ok(modified) = meta.modified() {
@@ -282,7 +296,10 @@ pub fn describe_pack(root: &str, pack: &str) -> (Value, bool) {
         let rel = relative(&pack_dir, &file);
         let mut entry = Map::new();
         entry.insert("path".into(), json!(rel));
-        entry.insert("bytes".into(), json!(fs::metadata(&file).map(|m| m.len()).unwrap_or(0)));
+        entry.insert(
+            "bytes".into(),
+            json!(fs::metadata(&file).map(|m| m.len()).unwrap_or(0)),
+        );
         entry.insert("protected".into(), json!(is_protected(&rel)));
         if let Ok(content) = fs::read(&file) {
             entry.insert("sha1".into(), json!(sha1_hex(&content)));
@@ -302,7 +319,10 @@ pub struct InstallError {
 }
 
 fn refuse(status: u16, message: impl Into<String>) -> Result<(), InstallError> {
-    Err(InstallError { status, message: message.into() })
+    Err(InstallError {
+        status,
+        message: message.into(),
+    })
 }
 
 /// Writes one file into a pack, whole or not at all. `expected_sha1`, when
@@ -326,10 +346,16 @@ pub fn install_file(
         return refuse(400, format!("'{pack}' is not a usable pack name"));
     }
     if !is_safe_relative_path(relative_path) {
-        return refuse(400, format!("'{relative_path}' is not a usable path inside a pack"));
+        return refuse(
+            400,
+            format!("'{relative_path}' is not a usable path inside a pack"),
+        );
     }
     if is_protected(relative_path) {
-        return refuse(409, format!("{relative_path} belongs to this machine and is never written by a push"));
+        return refuse(
+            409,
+            format!("{relative_path} belongs to this machine and is never written by a push"),
+        );
     }
 
     let pack_dir = file_path(root, pack);
@@ -347,13 +373,19 @@ pub fn install_file(
     }
 
     let destination = PathBuf::from(destination);
-    let folder = destination.parent().map(Path::to_path_buf).unwrap_or_default();
+    let folder = destination
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
     if fs::create_dir_all(&folder).is_err() {
         return refuse(500, format!("Cannot create {}", folder.display()));
     }
 
     // QSaveFile: a temporary beside the target, renamed over it once complete.
-    let file_name = destination.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let file_name = destination
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     let temp = folder.join(format!(".{file_name}.{}.part", std::process::id()));
     let written = fs::File::create(&temp).and_then(|mut f| {
         f.write_all(body)?;
@@ -365,7 +397,10 @@ pub fn install_file(
     }
     if let Err(e) = fs::rename(&temp, &destination) {
         let _ = fs::remove_file(&temp);
-        return refuse(500, format!("Cannot finish writing {}: {e}", destination.display()));
+        return refuse(
+            500,
+            format!("Cannot finish writing {}: {e}", destination.display()),
+        );
     }
     Ok(())
 }
@@ -413,7 +448,10 @@ pub fn pretty_product_name() -> String {
 
 /// Who this client is, for a pusher that has only an address to go on.
 pub fn identify(config: &dyn ConfigStore, root: &str) -> Value {
-    let packs = list_packs(root)["packs"].as_array().map(Vec::len).unwrap_or(0);
+    let packs = list_packs(root)["packs"]
+        .as_array()
+        .map(Vec::len)
+        .unwrap_or(0);
     json!({
         "application": "CasparCG Client",
         "host": host_name(),
@@ -455,7 +493,9 @@ impl Throttle {
     }
 
     pub fn is_throttled_at(&self, peer: &str, now_ms: i64) -> bool {
-        self.attempts.get(peer).is_some_and(|a| a.blocked_until > now_ms)
+        self.attempts
+            .get(peer)
+            .is_some_and(|a| a.blocked_until > now_ms)
     }
 
     pub fn note_bad_token(&mut self, peer: &str) {
@@ -486,8 +526,16 @@ mod tests {
     fn settings_and_root() {
         let mut config = MemoryConfig::default();
         let devices = vec![
-            DeviceInfo { name: "A".into(), template_path: "  ".into(), ..Default::default() },
-            DeviceInfo { name: "B".into(), template_path: " /srv/templates ".into(), ..Default::default() },
+            DeviceInfo {
+                name: "A".into(),
+                template_path: "  ".into(),
+                ..Default::default()
+            },
+            DeviceInfo {
+                name: "B".into(),
+                template_path: " /srv/templates ".into(),
+                ..Default::default()
+            },
         ];
         assert!(!is_enabled(&config));
         assert_eq!(templates_root(&config, &devices), "/srv/templates");

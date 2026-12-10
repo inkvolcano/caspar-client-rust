@@ -3,7 +3,10 @@
 
 use std::collections::BTreeMap;
 
-use caspar_ops::rules::{qt, rundown_versions, shotbox, time_trigger};
+use caspar_common::{
+    rundown_versions, shotbox_rules as shotbox, time_trigger_rules as time_trigger,
+};
+use caspar_ops::rules::qt;
 use caspar_ops::shotbox::write_items_envelope;
 use caspar_ops::template_installer::is_safe_segment;
 use chrono::NaiveDate;
@@ -47,7 +50,10 @@ fn assigned_in_qt(golden_letters: &[String], ours: &[String], c: char) -> bool {
     let in_ranges = |list: &[String]| {
         list.iter().any(|r| {
             let (a, b) = r.split_once('-').unwrap();
-            let (a, b) = (u32::from_str_radix(a, 16).unwrap(), u32::from_str_radix(b, 16).unwrap());
+            let (a, b) = (
+                u32::from_str_radix(a, 16).unwrap(),
+                u32::from_str_radix(b, 16).unwrap(),
+            );
             (a..=b).contains(&(c as u32))
         })
     };
@@ -60,7 +66,10 @@ fn diff(name: &str, golden: &[String], ours: &[String]) -> Vec<String> {
             .filter(|l| !l.is_empty())
             .map(|r| {
                 let (a, b) = r.split_once('-').unwrap();
-                (u32::from_str_radix(a, 16).unwrap(), u32::from_str_radix(b, 16).unwrap())
+                (
+                    u32::from_str_radix(a, 16).unwrap(),
+                    u32::from_str_radix(b, 16).unwrap(),
+                )
             })
             .collect()
     };
@@ -84,11 +93,21 @@ fn character_classes_match_qt() {
         .iter()
         .filter(|line| line.contains("qt=true"))
         .collect();
-    assert!(unexplained.is_empty(), "Qt says letter, Rust does not:\n{unexplained:#?}");
-    assert!(newer.len() < 400, "too many newly-assigned letters to be only that: {}", newer.len());
+    assert!(
+        unexplained.is_empty(),
+        "Qt says letter, Rust does not:\n{unexplained:#?}"
+    );
+    assert!(
+        newer.len() < 400,
+        "too many newly-assigned letters to be only that: {}",
+        newer.len()
+    );
     let _ = assigned_in_qt;
 
-    assert_eq!(diff("is_space", &s["is_space"], &ranges(qt::is_space)), Vec::<String>::new());
+    assert_eq!(
+        diff("is_space", &s["is_space"], &ranges(qt::is_space)),
+        Vec::<String>::new()
+    );
 
     // A segment's characters, judged by the real TemplateInstaller.
     let segment_rs = ranges(|c| is_safe_segment(&format!("a{c}b")));
@@ -106,10 +125,17 @@ fn time_triggers_match_qt() {
         let (input, want) = line[1..].split_once("] ").unwrap();
         assert_eq!(time_trigger::normalised(input), want, "parse [{input}]");
     }
-    let now = NaiveDate::from_ymd_opt(2026, 12, 10).unwrap().and_hms_opt(18, 56, 48).unwrap();
+    let now = NaiveDate::from_ymd_opt(2026, 12, 10)
+        .unwrap()
+        .and_hms_opt(18, 56, 48)
+        .unwrap();
     for line in s["time_trigger_countdown"].iter().filter(|l| !l.is_empty()) {
         let (input, want) = line.split_once(' ').unwrap();
-        assert_eq!(time_trigger::countdown(time_trigger::parse(input).unwrap(), now), want, "countdown {input}");
+        assert_eq!(
+            time_trigger::countdown(time_trigger::parse(input), now),
+            want,
+            "countdown {input}"
+        );
     }
 }
 
@@ -117,8 +143,14 @@ fn time_triggers_match_qt() {
 fn rundown_versions_match_qt() {
     let s = sections();
     let lines = &s["rundown_versions"];
-    let when = NaiveDate::from_ymd_opt(2026, 11, 16).unwrap().and_hms_opt(14, 32, 5).unwrap();
-    assert_eq!(rundown_versions::version_name("/shows/Show.final.xml", when), lines[0]);
+    let when = NaiveDate::from_ymd_opt(2026, 11, 16)
+        .unwrap()
+        .and_hms_opt(14, 32, 5)
+        .unwrap();
+    assert_eq!(
+        rundown_versions::version_name("/shows/Show.final.xml", when),
+        lines[0]
+    );
     assert_eq!(caspar_ops::rundown_versions::saved_text(when), lines[1]);
     for line in lines[2..].iter().filter(|l| !l.is_empty()) {
         let (name, want) = line.rsplit_once(' ').unwrap();
@@ -137,7 +169,10 @@ fn shotbox_matches_qt() {
             ("label".into(), "Caf\u{e9} \"one\"".into()),
             ("name".into(), "AMB".into()),
         ],
-        vec![("type".into(), "STILL".into()), ("devicename".into(), String::new())],
+        vec![
+            ("type".into(), "STILL".into()),
+            ("devicename".into(), String::new()),
+        ],
     ]);
     // The golden section holds the document, whose last character is the
     // newline writeEndDocument adds, then the oracle's own line end.
@@ -146,6 +181,10 @@ fn shotbox_matches_qt() {
     for line in s["shotbox_drop_notice"].iter().filter(|l| !l.is_empty()) {
         let (nums, rest) = line.split_once(" [").unwrap();
         let n: Vec<i32> = nums.split(' ').map(|x| x.parse().unwrap()).collect();
-        assert_eq!(shotbox::drop_notice(n[0], n[1], n[2]), rest.trim_end_matches(']'), "{nums}");
+        assert_eq!(
+            shotbox::drop_notice(n[0], n[1], n[2]),
+            rest.trim_end_matches(']'),
+            "{nums}"
+        );
     }
 }

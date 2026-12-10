@@ -57,7 +57,10 @@ pub fn watches(rundowns: &[&mut dyn Rundown]) -> Vec<Watch> {
             };
             let w = &group.watch;
             if w.enabled && !w.server.is_empty() && !rules::normalise_folder(&w.folder).is_empty() {
-                found.push(Watch { rundown: index, item });
+                found.push(Watch {
+                    rundown: index,
+                    item,
+                });
             }
         }
     }
@@ -80,7 +83,10 @@ impl WatchFolders {
     pub fn servers_to_poll(rundowns: &[&mut dyn Rundown], devices: &dyn Devices) -> Vec<String> {
         let mut servers = BTreeSet::new();
         for watch in watches(rundowns) {
-            if let Some(g) = rundowns[watch.rundown].item(watch.item).and_then(|d| d.group.as_ref()) {
+            if let Some(g) = rundowns[watch.rundown]
+                .item(watch.item)
+                .and_then(|d| d.group.as_ref())
+            {
                 servers.insert(g.watch.server.clone());
             }
         }
@@ -103,7 +109,10 @@ impl WatchFolders {
 
         for watch in watches(rundowns) {
             let rundown = &mut rundowns[watch.rundown];
-            let Some(settings) = rundown.item(watch.item).and_then(|d| d.group.as_ref()).map(|g| g.watch.clone())
+            let Some(settings) = rundown
+                .item(watch.item)
+                .and_then(|d| d.group.as_ref())
+                .map(|g| g.watch.clone())
             else {
                 continue;
             };
@@ -130,7 +139,10 @@ impl WatchFolders {
                 seen.push(m.name.to_uppercase());
             }
             if !fresh.is_empty() {
-                let label = rundown.item(watch.item).map(|d| d.label.clone()).unwrap_or_else(|| "a group".into());
+                let label = rundown
+                    .item(watch.item)
+                    .map(|d| d.label.clone())
+                    .unwrap_or_else(|| "a group".into());
                 if let Some(g) = rundown.item_mut(watch.item).and_then(|d| d.group.as_mut()) {
                     g.watch.seen = seen;
                 }
@@ -176,7 +188,11 @@ mod tests {
     use crate::mock::{MockDevices, MockRundown};
 
     fn media(name: &str, kind: &str) -> Media {
-        Media { name: name.into(), kind: kind.into(), timecode: "00:00:10:00".into() }
+        Media {
+            name: name.into(),
+            kind: kind.into(),
+            timecode: "00:00:10:00".into(),
+        }
     }
 
     fn watched(seen: &[&str]) -> (MockRundown, ItemId) {
@@ -217,15 +233,28 @@ mod tests {
             media("ELSEWHERE/X", "MOVIE"),
         ];
         w.apply(&listing, "Main", &mut [&mut r], &mut ev);
-        let names: Vec<_> = r.children(Some(g)).iter().map(|c| r.item(*c).unwrap().name.clone()).collect();
+        let names: Vec<_> = r
+            .children(Some(g))
+            .iter()
+            .map(|c| r.item(*c).unwrap().name.clone())
+            .collect();
         assert_eq!(names, ["INCOMING/A_still", "INCOMING/b_clip"]);
         let first = r.item(r.children(Some(g))[0]).unwrap();
-        assert_eq!((first.channel, first.videolayer, first.device_name.as_str()), (2, 20, "Main"));
+        assert_eq!(
+            (first.channel, first.videolayer, first.device_name.as_str()),
+            (2, 20, "Main")
+        );
         assert_eq!(
             r.item(g).unwrap().group.as_ref().unwrap().watch.seen,
             ["INCOMING/OLD", "INCOMING/A_STILL", "INCOMING/B_CLIP"]
         );
-        assert_eq!(ev, vec![status("Watch folder INCOMING: 2 new items in Incoming", 5000)]);
+        assert_eq!(
+            ev,
+            vec![status(
+                "Watch folder INCOMING: 2 new items in Incoming",
+                5000
+            )]
+        );
         assert_eq!(r.finished_appending, 1);
         assert_eq!(r.undo_steps.len(), 0, "additions are not undo steps");
 
@@ -243,20 +272,43 @@ mod tests {
         let (mut r, _) = watched(&[]);
         let mut w = WatchFolders::new();
         let mut ev = Vec::new();
-        w.apply(&[media("INCOMING/ONE", "MOVIE")], "Main", &mut [&mut r], &mut ev);
+        w.apply(
+            &[media("INCOMING/ONE", "MOVIE")],
+            "Main",
+            &mut [&mut r],
+            &mut ev,
+        );
         assert_eq!(r.missing_checks, 0);
         w.apply(&[], "Main", &mut [&mut r], &mut ev);
         assert_eq!(r.missing_checks, 1);
         w.apply(&[], "Main", &mut [&mut r], &mut ev);
-        assert_eq!(r.missing_checks, 1, "staying gone is not a reason to sweep again");
-        w.apply(&[media("INCOMING/ONE", "MOVIE")], "Main", &mut [&mut r], &mut ev);
+        assert_eq!(
+            r.missing_checks, 1,
+            "staying gone is not a reason to sweep again"
+        );
+        w.apply(
+            &[media("INCOMING/ONE", "MOVIE")],
+            "Main",
+            &mut [&mut r],
+            &mut ev,
+        );
         assert_eq!(r.missing_checks, 2, "coming back is");
 
         let (mut other, g) = watched(&[]);
-        w.apply(&[media("INCOMING/NEW", "MOVIE")], "Backup", &mut [&mut other], &mut ev);
+        w.apply(
+            &[media("INCOMING/NEW", "MOVIE")],
+            "Backup",
+            &mut [&mut other],
+            &mut ev,
+        );
         assert!(other.children(Some(g)).is_empty());
         other.locked = true;
-        w.apply(&[media("INCOMING/NEW", "MOVIE")], "Main", &mut [&mut other], &mut ev);
+        w.apply(
+            &[media("INCOMING/NEW", "MOVIE")],
+            "Main",
+            &mut [&mut other],
+            &mut ev,
+        );
         assert!(other.children(Some(g)).is_empty());
     }
 
@@ -264,7 +316,11 @@ mod tests {
     fn polls_connected_watched_servers_and_reads_its_interval() {
         let (mut r, _) = watched(&[]);
         let mut devices = MockDevices::default();
-        devices.devices.push(DeviceInfo { name: "Main".into(), address: "10.0.0.5".into(), ..Default::default() });
+        devices.devices.push(DeviceInfo {
+            name: "Main".into(),
+            address: "10.0.0.5".into(),
+            ..Default::default()
+        });
         assert!(WatchFolders::servers_to_poll(&[&mut r], &devices).is_empty());
         devices.connected.insert("Main".into());
         assert_eq!(WatchFolders::servers_to_poll(&[&mut r], &devices), ["Main"]);

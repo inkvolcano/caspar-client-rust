@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use chrono::{NaiveDateTime, Timelike};
 
 use crate::deps::{status, ItemId, OpsEvent, PlayoutType, Rundown};
-use crate::rules::time_trigger as rules;
+use caspar_common::time_trigger_rules as rules;
 
 /// The badge on a row with a "Fire at" time.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,7 +57,12 @@ impl TimeTriggers {
     }
 
     /// The first tick: from here on the clock is looked at every second.
-    pub fn start(&mut self, now: NaiveDateTime, rundowns: &mut [&mut dyn Rundown], events: &mut Vec<OpsEvent>) {
+    pub fn start(
+        &mut self,
+        now: NaiveDateTime,
+        rundowns: &mut [&mut dyn Rundown],
+        events: &mut Vec<OpsEvent>,
+    ) {
         self.last_look = Some(now);
         self.tick(now, rundowns, events);
     }
@@ -95,7 +100,12 @@ impl TimeTriggers {
         self.badges.get(&(rundown, item))
     }
 
-    pub fn tick(&mut self, now: NaiveDateTime, rundowns: &mut [&mut dyn Rundown], events: &mut Vec<OpsEvent>) {
+    pub fn tick(
+        &mut self,
+        now: NaiveDateTime,
+        rundowns: &mut [&mut dyn Rundown],
+        events: &mut Vec<OpsEvent>,
+    ) {
         let previous = self.last_look;
         self.last_look = Some(now);
 
@@ -111,7 +121,7 @@ impl TimeTriggers {
                 };
                 let disabled = data.disabled;
                 let time = at.format("%H:%M:%S").to_string();
-                let mut text = format!("\u{23f0} {time}  {}", rules::countdown(at, now));
+                let mut text = format!("\u{23f0} {time}  {}", rules::countdown(Some(at), now));
                 if disabled {
                     text += "  (disabled)";
                 } else if !self.armed {
@@ -125,19 +135,31 @@ impl TimeTriggers {
                     )
                 };
                 let label = data.label_or_name().to_string();
-                self.badges.insert((index, item), Badge { text, tooltip, lit: self.armed && !disabled });
+                self.badges.insert(
+                    (index, item),
+                    Badge {
+                        text,
+                        tooltip,
+                        lit: self.armed && !disabled,
+                    },
+                );
 
                 if self.armed && !disabled && rules::due(Some(at), previous, now) {
                     log::info!("Time trigger: {label} at {time}");
                     // As if Play were pressed - never redirected to preview by a
                     // key that happens to be held at that moment.
                     rundown.execute(item, PlayoutType::Play, false);
-                    events.push(status(format!("Time trigger: '{label}' fired at {time}"), 6000));
+                    events.push(status(
+                        format!("Time trigger: '{label}' fired at {time}"),
+                        6000,
+                    ));
                 }
             }
             // Rows that are gone take their badges with them.
-            let present: std::collections::HashSet<ItemId> = rundown.depth_first().into_iter().collect();
-            self.badges.retain(|(r, i), _| *r != index || present.contains(i));
+            let present: std::collections::HashSet<ItemId> =
+                rundown.depth_first().into_iter().collect();
+            self.badges
+                .retain(|(r, i), _| *r != index || present.contains(i));
         }
         let count = rundowns.len();
         self.badges.retain(|(r, _), _| *r < count);
@@ -152,14 +174,38 @@ mod tests {
     use chrono::NaiveDate;
 
     fn at(h: u32, m: u32, s: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2026, 12, 10).unwrap().and_hms_opt(h, m, s).unwrap()
+        NaiveDate::from_ymd_opt(2026, 12, 10)
+            .unwrap()
+            .and_hms_opt(h, m, s)
+            .unwrap()
     }
 
     fn rundown() -> (MockRundown, ItemId, ItemId) {
         let mut r = MockRundown::new("/shows/a.xml");
-        let a = r.add(None, ItemData { label: "Opener".into(), fire_at: "19:00:00".into(), ..Default::default() });
-        let b = r.add(None, ItemData { name: "BUMPER".into(), fire_at: "19:00".into(), disabled: true, ..Default::default() });
-        r.add(None, ItemData { label: "No time".into(), ..Default::default() });
+        let a = r.add(
+            None,
+            ItemData {
+                label: "Opener".into(),
+                fire_at: "19:00:00".into(),
+                ..Default::default()
+            },
+        );
+        let b = r.add(
+            None,
+            ItemData {
+                name: "BUMPER".into(),
+                fire_at: "19:00".into(),
+                disabled: true,
+                ..Default::default()
+            },
+        );
+        r.add(
+            None,
+            ItemData {
+                label: "No time".into(),
+                ..Default::default()
+            },
+        );
         (r, a, b)
     }
 
@@ -169,8 +215,14 @@ mod tests {
         let mut t = TimeTriggers::new();
         let mut ev = Vec::new();
         t.start(at(18, 56, 48), &mut [&mut r], &mut ev);
-        assert_eq!(t.badge(0, a).unwrap().text, "\u{23f0} 19:00:00  in 3:12  (not armed)");
-        assert_eq!(t.badge(0, b).unwrap().text, "\u{23f0} 19:00:00  in 3:12  (disabled)");
+        assert_eq!(
+            t.badge(0, a).unwrap().text,
+            "\u{23f0} 19:00:00  in 3:12  (not armed)"
+        );
+        assert_eq!(
+            t.badge(0, b).unwrap().text,
+            "\u{23f0} 19:00:00  in 3:12  (disabled)"
+        );
         assert!(!t.badge(0, a).unwrap().lit);
         assert_eq!(t.badges.len(), 2);
         assert!(ev.is_empty());
@@ -199,7 +251,10 @@ mod tests {
         // A late timer: the second it missed still fires, once.
         t.tick(at(19, 0, 1), &mut [&mut r], &mut ev);
         assert_eq!(r.executed, vec![(a, PlayoutType::Play, false)]);
-        assert_eq!(ev.last().unwrap(), &status("Time trigger: 'Opener' fired at 19:00:00", 6000));
+        assert_eq!(
+            ev.last().unwrap(),
+            &status("Time trigger: 'Opener' fired at 19:00:00", 6000)
+        );
         t.tick(at(19, 0, 2), &mut [&mut r], &mut ev);
         assert_eq!(r.executed.len(), 1);
     }

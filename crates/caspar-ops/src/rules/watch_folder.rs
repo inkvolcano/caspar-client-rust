@@ -37,7 +37,10 @@ pub fn fresh(all: &[Media], folder: &str, seen: &[String]) -> Vec<Media> {
     let mut had: HashSet<String> = seen.iter().map(|n| n.to_uppercase()).collect();
     let mut found = Vec::new();
     for media in all {
-        if playable(&media.kind) && in_folder(&media.name, folder) && !had.contains(&media.name.to_uppercase()) {
+        if playable(&media.kind)
+            && in_folder(&media.name, folder)
+            && !had.contains(&media.name.to_uppercase())
+        {
             found.push(media.clone());
             had.insert(media.name.to_uppercase());
         }
@@ -64,7 +67,11 @@ pub fn folders_of(media_names: &[String]) -> Vec<String> {
         let parts: Vec<&str> = upper.split('/').filter(|p| !p.is_empty()).collect();
         let mut path = String::new();
         for part in parts.iter().take(parts.len().saturating_sub(1)) {
-            path = if path.is_empty() { part.to_string() } else { format!("{path}/{part}") };
+            path = if path.is_empty() {
+                part.to_string()
+            } else {
+                format!("{path}/{part}")
+            };
             folders.insert(path.clone());
         }
     }

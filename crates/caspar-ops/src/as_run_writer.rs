@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use chrono::{NaiveDate, NaiveDateTime};
 
 use crate::deps::{ConfigStore, Devices};
-use crate::rules::as_run;
 use crate::rules::qt::{to_int, trimmed};
+use caspar_common::as_run_log as as_run;
 
 /// Settings > As-run folder (build 314): a NAS or a traffic system's drop
 /// folder, when it is an absolute path; otherwise `~/.CasparCG/Client/AsRun`.
@@ -32,10 +32,10 @@ pub(crate) fn home() -> PathBuf {
 }
 
 /// Settings > As-run days kept (build 314), 30 unless set.
-pub fn keep_days(config: &dyn ConfigStore) -> i32 {
+pub fn keep_days(config: &dyn ConfigStore) -> i64 {
     let days = to_int(&config.get("AsRunDays"));
     if days > 0 {
-        days
+        days as i64
     } else {
         as_run::KEEP_DAYS
     }
@@ -66,7 +66,13 @@ impl AsRunWriter {
 
     /// A line was written to `server`. Most of what is sent - listings,
     /// thumbnails, mixer moves - is not as-run and costs nothing more.
-    pub fn command_sent(&mut self, config: &dyn ConfigStore, server: &str, message: &str, now: NaiveDateTime) {
+    pub fn command_sent(
+        &mut self,
+        config: &dyn ConfigStore,
+        server: &str,
+        message: &str,
+        now: NaiveDateTime,
+    ) {
         let Some(entry) = as_run::from_command(message) else {
             return;
         };
@@ -79,12 +85,16 @@ impl AsRunWriter {
         &self.file_name
     }
 
-    fn write(&mut self, dir: &Path, keep: i32, line: &str, today: NaiveDate) {
+    fn write(&mut self, dir: &Path, keep: i64, line: &str, today: NaiveDate) {
         if self.file.is_none() || self.file_date != Some(today) {
             self.file = None;
             let _ = fs::create_dir_all(dir);
             self.file_name = dir.join(as_run::file_name(today));
-            let file = match OpenOptions::new().append(true).create(true).open(&self.file_name) {
+            let file = match OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(&self.file_name)
+            {
                 Ok(f) => f,
                 Err(_) => {
                     log::warn!("As-run log: could not open {}", self.file_name.display());
@@ -138,7 +148,10 @@ mod tests {
     use chrono::NaiveDate;
 
     fn at(d: u32, h: u32, m: u32, s: u32, ms: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2026, 12, d).unwrap().and_hms_milli_opt(h, m, s, ms).unwrap()
+        NaiveDate::from_ymd_opt(2026, 12, d)
+            .unwrap()
+            .and_hms_milli_opt(h, m, s, ms)
+            .unwrap()
     }
 
     #[test]
@@ -152,8 +165,16 @@ mod tests {
 
         let mut w = AsRunWriter::new();
         w.command_sent(&config, "Main", "INFO 1", at(10, 9, 0, 0, 0));
-        assert!(!dir.path().join("AsRun_2026-12-10.csv").exists(), "a query is not as-run");
-        w.command_sent(&config, "Main", "PLAY 1-10 \"AMB\" LOOP", at(10, 9, 0, 1, 5));
+        assert!(
+            !dir.path().join("AsRun_2026-12-10.csv").exists(),
+            "a query is not as-run"
+        );
+        w.command_sent(
+            &config,
+            "Main",
+            "PLAY 1-10 \"AMB\" LOOP",
+            at(10, 9, 0, 1, 5),
+        );
         w.command_sent(&config, "Main", "STOP 1-10", at(10, 9, 0, 2, 120));
 
         let text = fs::read(dir.path().join("AsRun_2026-12-10.csv")).unwrap();

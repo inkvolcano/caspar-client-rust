@@ -12,7 +12,7 @@ use chrono::NaiveDateTime;
 
 use crate::deps::{status, ConfigStore, OpsEvent, Rundown, DEFAULT_RUNDOWN_NAME};
 use crate::rules::qt::to_int;
-use crate::rules::rundown_versions as rules;
+use caspar_common::rundown_versions as rules;
 
 /// Settings > Rundown versions kept (build 314), 10 unless set.
 pub fn versions_kept(config: &dyn ConfigStore) -> usize {
@@ -31,7 +31,10 @@ pub fn saved_text(when: NaiveDateTime) -> String {
 }
 
 fn file_name_of(path: &str) -> String {
-    Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+    Path::new(path)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default()
 }
 
 /// `QDir::toNativeSeparators`.
@@ -129,7 +132,11 @@ impl RundownVersions {
                 let path = Path::new(&folder).join(name);
                 let when = rules::version_time(&self.rundown_path, name).unwrap_or_default();
                 let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-                Version { saved: saved_text(when), size: format!("{} KB", (size / 1024).max(1)), path }
+                Version {
+                    saved: saved_text(when),
+                    size: format!("{} KB", (size / 1024).max(1)),
+                    path,
+                }
             })
             .collect();
         let file = file_name_of(&self.rundown_path);
@@ -155,14 +162,19 @@ impl RundownVersions {
         if folder.is_dir() {
             folder
         } else {
-            Path::new(&self.rundown_path).parent().map(Path::to_path_buf).unwrap_or_default()
+            Path::new(&self.rundown_path)
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_default()
         }
     }
 
     /// Open in a New Tab: the rundown is not changed.
     pub fn open_chosen(&self, events: &mut Vec<OpsEvent>) {
         if let Some(v) = self.chosen.and_then(|i| self.versions.get(i)) {
-            events.push(OpsEvent::OpenRundown { path: v.path.to_string_lossy().to_string() });
+            events.push(OpsEvent::OpenRundown {
+                path: v.path.to_string_lossy().to_string(),
+            });
         }
     }
 
@@ -184,7 +196,11 @@ impl RundownVersions {
         now: NaiveDateTime,
         events: &mut Vec<OpsEvent>,
     ) -> Result<(), String> {
-        let Some(chosen) = self.chosen.and_then(|i| self.versions.get(i)).map(|v| v.path.clone()) else {
+        let Some(chosen) = self
+            .chosen
+            .and_then(|i| self.versions.get(i))
+            .map(|v| v.path.clone())
+        else {
             return Ok(());
         };
         let data = fs::read(&chosen).map_err(|_| "That version could not be read.".to_string())?;
@@ -206,7 +222,10 @@ mod tests {
     use chrono::{Duration, NaiveDate};
 
     fn t0() -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2026, 11, 16).unwrap().and_hms_opt(14, 32, 5).unwrap()
+        NaiveDate::from_ymd_opt(2026, 11, 16)
+            .unwrap()
+            .and_hms_opt(14, 32, 5)
+            .unwrap()
     }
 
     #[test]
@@ -215,21 +234,37 @@ mod tests {
         let path = dir.path().join("Show.xml");
         let p = path.to_str().unwrap();
         keep_version(p, b"x", t0(), 3);
-        assert!(!Path::new(&rules::folder_for(p)).exists(), "no file yet, nothing kept");
+        assert!(
+            !Path::new(&rules::folder_for(p)).exists(),
+            "no file yet, nothing kept"
+        );
         fs::write(&path, b"one").unwrap();
         keep_version(p, b"one", t0(), 3);
-        assert!(!Path::new(&rules::folder_for(p)).exists(), "the same bytes are not a change");
+        assert!(
+            !Path::new(&rules::folder_for(p)).exists(),
+            "the same bytes are not a change"
+        );
         let folder = PathBuf::from(rules::folder_for(p));
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("notes.txt"), "mine").unwrap();
         for i in 0..5 {
-            keep_version(p, format!("v{i}").as_bytes(), t0() + Duration::seconds(i), 3);
+            keep_version(
+                p,
+                format!("v{i}").as_bytes(),
+                t0() + Duration::seconds(i),
+                3,
+            );
         }
         let mut left = list_files(&folder);
         left.sort();
         assert_eq!(
             left,
-            ["Show 2026-11-16 143207.xml", "Show 2026-11-16 143208.xml", "Show 2026-11-16 143209.xml", "notes.txt"]
+            [
+                "Show 2026-11-16 143207.xml",
+                "Show 2026-11-16 143208.xml",
+                "Show 2026-11-16 143209.xml",
+                "notes.txt"
+            ]
         );
     }
 
@@ -240,7 +275,9 @@ mod tests {
         let p = path.to_str().unwrap().to_string();
         let config = MemoryConfig::default();
         let mut rundown = MockRundown::new(&p);
-        assert!(RundownVersions::open_for(&MockRundown::new(DEFAULT_RUNDOWN_NAME), &config).is_none());
+        assert!(
+            RundownVersions::open_for(&MockRundown::new(DEFAULT_RUNDOWN_NAME), &config).is_none()
+        );
 
         let mut model = RundownVersions::open_for(&rundown, &config).unwrap();
         assert_eq!(model.title, "Rundown Versions - Show.xml");
@@ -256,15 +293,24 @@ mod tests {
         assert_eq!(model.versions.len(), 1);
         assert_eq!(model.versions[0].saved, "Mon 16 Nov 2026, 14:32:05");
         assert_eq!(model.versions[0].size, "1 KB");
-        assert!(model.info.starts_with("The 1 most recent saves of Show.xml before the current one, newest first."));
+        assert!(model.info.starts_with(
+            "The 1 most recent saves of Show.xml before the current one, newest first."
+        ));
 
         let mut ev = Vec::new();
         assert!(model.put_back_question().is_none());
         model.chosen = Some(0);
         model.open_chosen(&mut ev);
-        assert!(matches!(&ev[0], OpsEvent::OpenRundown { path } if path.ends_with("Show 2026-11-16 143205.xml")));
-        assert!(model.put_back_question().unwrap().starts_with("Make the version saved Mon 16 Nov 2026, 14:32:05 the"));
-        model.put_back(&mut rundown, &config, t0() + Duration::seconds(60), &mut ev).unwrap();
+        assert!(
+            matches!(&ev[0], OpsEvent::OpenRundown { path } if path.ends_with("Show 2026-11-16 143205.xml"))
+        );
+        assert!(model
+            .put_back_question()
+            .unwrap()
+            .starts_with("Make the version saved Mon 16 Nov 2026, 14:32:05 the"));
+        model
+            .put_back(&mut rundown, &config, t0() + Duration::seconds(60), &mut ev)
+            .unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"first");
         assert_eq!(rundown.reloads, 1);
         assert_eq!(ev.last().unwrap(), &status("Version put back", 4000));

@@ -18,16 +18,26 @@ impl Checks {
         }
     }
     fn allowed(&mut self, path: &str) {
-        self.check(is_safe_relative_path(path), true, &format!("path allowed: {path}"));
+        self.check(
+            is_safe_relative_path(path),
+            true,
+            &format!("path allowed: {path}"),
+        );
     }
     fn refused(&mut self, path: &str, why: &str) {
-        self.check(is_safe_relative_path(path), false, &format!("{why}: {path}"));
+        self.check(
+            is_safe_relative_path(path),
+            false,
+            &format!("{why}: {path}"),
+        );
     }
 }
 
 #[test]
 fn path_rules() {
-    let mut c = Checks { failures: Vec::new() };
+    let mut c = Checks {
+        failures: Vec::new(),
+    };
 
     // ---- what a real pack looks like ----
     c.allowed("calendar.html");
@@ -100,7 +110,11 @@ fn path_rules() {
     c.check(is_protected("extensions.json"), true, "extensions.json");
     c.check(is_protected("Extensions.JSON"), true, "Extensions.JSON");
     c.check(is_protected("webcg/project.js"), false, "webcg/project.js");
-    c.check(is_protected("js/extensions.json"), false, "js/extensions.json");
+    c.check(
+        is_protected("js/extensions.json"),
+        false,
+        "js/extensions.json",
+    );
     c.check(is_protected("project.json"), false, "project.json");
     c.check(is_protected("projects.js"), false, "projects.js");
     c.check(is_protected("extension.json"), false, "extension.json");
@@ -116,23 +130,40 @@ fn path_rules() {
         }
     }
     if git_blob_sha(b"AAAA") == git_blob_sha(b"BBBB") {
-        c.failures.push("  FAIL  same digest for different content of the same length".into());
+        c.failures
+            .push("  FAIL  same digest for different content of the same length".into());
     }
 
     // ---- Bad-token throttle ----
     let mut t = Throttle::new();
     let prober = "203.0.113.5";
     let venue = "198.51.100.9";
-    c.check(t.is_throttled(prober), false, "a fresh address is not blocked");
+    c.check(
+        t.is_throttled(prober),
+        false,
+        "a fresh address is not blocked",
+    );
     for _ in 0..4 {
         t.note_bad_token(prober);
     }
-    c.check(t.is_throttled(prober), false, "four wrong tokens is not yet a block");
+    c.check(
+        t.is_throttled(prober),
+        false,
+        "four wrong tokens is not yet a block",
+    );
     t.note_bad_token(prober);
     c.check(t.is_throttled(prober), true, "the fifth wrong token blocks");
-    c.check(t.is_throttled(venue), false, "another address is untouched by that block");
+    c.check(
+        t.is_throttled(venue),
+        false,
+        "another address is untouched by that block",
+    );
     t.note_good_token(prober);
-    c.check(t.is_throttled(prober), false, "a correct token clears the block");
+    c.check(
+        t.is_throttled(prober),
+        false,
+        "a correct token clears the block",
+    );
     for _ in 0..4 {
         t.note_bad_token(venue);
     }
@@ -140,7 +171,11 @@ fn path_rules() {
     for _ in 0..4 {
         t.note_bad_token(venue);
     }
-    c.check(t.is_throttled(venue), false, "the count restarts after a correct token rather than carrying over");
+    c.check(
+        t.is_throttled(venue),
+        false,
+        "the count restarts after a correct token rather than carrying over",
+    );
 
     assert!(c.failures.is_empty(), "\n{}", c.failures.join("\n"));
 }

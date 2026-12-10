@@ -27,7 +27,11 @@ pub struct MockRundown {
 
 impl MockRundown {
     pub fn new(path: &str) -> Self {
-        Self { path: path.to_string(), next_id: 1, ..Default::default() }
+        Self {
+            path: path.to_string(),
+            next_id: 1,
+            ..Default::default()
+        }
     }
 
     pub fn add(&mut self, parent: Option<ItemId>, data: ItemData) -> ItemId {
@@ -89,8 +93,18 @@ impl Rundown for MockRundown {
     fn execute(&mut self, item: ItemId, kind: PlayoutType, allow_preview_redirect: bool) {
         self.executed.push((item, kind, allow_preview_redirect));
     }
-    fn append_to_group(&mut self, group: ItemId, entry: &LibraryEntry, channel: i32, layer: i32) -> bool {
-        let kind = if entry.item_type == "MOVIE" { CommandKind::Movie } else { CommandKind::Other };
+    fn append_to_group(
+        &mut self,
+        group: ItemId,
+        entry: &LibraryEntry,
+        channel: i32,
+        layer: i32,
+    ) -> bool {
+        let kind = if entry.item_type == "MOVIE" {
+            CommandKind::Movie
+        } else {
+            CommandKind::Other
+        };
         self.add(
             Some(group),
             ItemData {
@@ -118,7 +132,9 @@ impl Rundown for MockRundown {
         self.reloads += 1;
     }
     fn move_current_into(&mut self, group: ItemId) -> bool {
-        let Some(item) = self.selected else { return false };
+        let Some(item) = self.selected else {
+            return false;
+        };
         if item == group {
             return false;
         }
@@ -132,13 +148,19 @@ impl Rundown for MockRundown {
     }
     fn move_current_out_of_group(&mut self) {
         let Some(item) = self.selected else { return };
-        let Some(parent) = self.parents.remove(&item) else { return };
+        let Some(parent) = self.parents.remove(&item) else {
+            return;
+        };
         if let Some(list) = self.kids.get_mut(&Some(parent)) {
             list.retain(|i| *i != item);
         }
         let grand = self.parents.get(&parent).copied();
         let list = self.kids.entry(grand).or_default();
-        let at = list.iter().position(|i| *i == parent).map(|p| p + 1).unwrap_or(list.len());
+        let at = list
+            .iter()
+            .position(|i| *i == parent)
+            .map(|p| p + 1)
+            .unwrap_or(list.len());
         list.insert(at, item);
         if let Some(g) = grand {
             self.parents.insert(item, g);

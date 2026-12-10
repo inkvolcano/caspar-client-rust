@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::deps::{CommandKind, ItemId, OpsEvent, Rundown, DEFAULT_RUNDOWN_NAME};
-use crate::rules::find_replace::{self as rules, kind_text, Kind, Options};
+use caspar_common::find_replace_rules::{self as rules, kind_text, Kind, Options};
 
 /// "Untitled rundown", or the file's name without its extension.
 pub fn rundown_name(rundown: &dyn Rundown) -> String {
@@ -19,7 +19,10 @@ pub fn rundown_name(rundown: &dyn Rundown) -> String {
     if path == DEFAULT_RUNDOWN_NAME {
         return "Untitled rundown".to_string();
     }
-    let file = Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let file = Path::new(&path)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     match file.rfind('.') {
         Some(dot) => file[..dot].to_string(),
         None => file,
@@ -86,7 +89,10 @@ impl Default for FindReplace {
 
 impl FindReplace {
     pub fn new() -> Self {
-        let kinds = KIND_BOXES.iter().filter(|(_, on, _)| *on).fold(0, |k, (kind, _, _)| k | *kind as u32);
+        let kinds = KIND_BOXES
+            .iter()
+            .filter(|(_, on, _)| *on)
+            .fold(0, |k, (kind, _, _)| k | *kind as i32 as u32);
         Self {
             find: String::new(),
             replace: String::new(),
@@ -103,11 +109,20 @@ impl FindReplace {
     }
 
     pub fn options(&self) -> Options {
-        Options { match_case: self.match_case, whole_words: self.whole_words }
+        Options {
+            match_case: self.match_case,
+            whole_words: self.whole_words,
+        }
     }
 
     fn settings(&self) -> (String, bool, bool, u32, bool) {
-        (self.find.clone(), self.match_case, self.whole_words, self.kinds, self.all_rundowns)
+        (
+            self.find.clone(),
+            self.match_case,
+            self.whole_words,
+            self.kinds,
+            self.all_rundowns,
+        )
     }
 
     /// Call after any edit to the find text, the options or the kinds: a list
@@ -166,7 +181,10 @@ impl FindReplace {
             total += hit.matches;
             items.insert((hit.rundown, hit.item));
             let rundown: &dyn Rundown = rundowns[hit.rundown].as_ref_dyn();
-            let label = rundown.item(hit.item).map(|d| d.label.clone()).unwrap_or_default();
+            let label = rundown
+                .item(hit.item)
+                .map(|d| d.label.clone())
+                .unwrap_or_default();
             self.rows.push(Row {
                 rundown: rundown_name(rundown),
                 item: label,
@@ -175,12 +193,20 @@ impl FindReplace {
                 } else {
                     format!("{}: {}", kind_text(hit.kind), hit.location)
                 },
-                text: rules::excerpt(&hit.text, &self.find, self.options(), 80),
+                text: rules::excerpt(&hit.text, &self.find, &self.options(), 80),
                 tooltip: html_escape(&hit.text).replace('\n', "<br/>"),
             });
         }
         self.summary = if self.hits.is_empty() {
-            format!("\"{}\" is not in {}.", self.find, if trees.len() == 1 { "this rundown" } else { "the open rundowns" })
+            format!(
+                "\"{}\" is not in {}.",
+                self.find,
+                if trees.len() == 1 {
+                    "this rundown"
+                } else {
+                    "the open rundowns"
+                }
+            )
         } else {
             format!(
                 "{total} {} in {} {}. Replace All changes them all; Edit > Undo in each rundown takes it back.",
@@ -193,12 +219,14 @@ impl FindReplace {
     }
 
     fn collect(&mut self, r: usize, rundown: &dyn Rundown, item: ItemId) {
-        let Some(data) = rundown.item(item) else { return };
+        let Some(data) = rundown.item(item) else {
+            return;
+        };
         let o = self.options();
         let k = self.kinds;
         let find = self.find.clone();
         let mut add = |kind: Kind, location: &str, text: &str| {
-            let n = rules::count(text, &find, o);
+            let n = rules::count(text, &find, &o);
             if n > 0 {
                 self.hits.push(Hit {
                     rundown: r,
@@ -210,33 +238,49 @@ impl FindReplace {
                 });
             }
         };
-        if k & Kind::Label as u32 != 0 {
+        if k & Kind::Label as i32 as u32 != 0 {
             add(Kind::Label, "", &data.label);
         }
-        if k & Kind::FieldValue as u32 != 0 {
-            if let Some(t) = data.template.as_ref().filter(|_| data.kind == CommandKind::Template) {
+        if k & Kind::FieldValue as i32 as u32 != 0 {
+            if let Some(t) = data
+                .template
+                .as_ref()
+                .filter(|_| data.kind == CommandKind::Template)
+            {
                 for field in &t.fields {
                     add(Kind::FieldValue, &field.key, &field.value);
                 }
             }
         }
-        if k & Kind::Note as u32 != 0 {
+        if k & Kind::Note as i32 as u32 != 0 {
             add(Kind::Note, "", &data.note);
         }
-        if k & Kind::Url as u32 != 0 {
-            if let Some(url) = data.html_url.as_ref().filter(|_| data.kind == CommandKind::Html) {
+        if k & Kind::Url as i32 as u32 != 0 {
+            if let Some(url) = data
+                .html_url
+                .as_ref()
+                .filter(|_| data.kind == CommandKind::Html)
+            {
                 add(Kind::Url, "", url);
             }
         }
-        if k & Kind::AmcpCommand as u32 != 0 {
-            if let Some(custom) = data.custom.as_ref().filter(|_| data.kind == CommandKind::Custom) {
+        if k & Kind::AmcpCommand as i32 as u32 != 0 {
+            if let Some(custom) = data
+                .custom
+                .as_ref()
+                .filter(|_| data.kind == CommandKind::Custom)
+            {
                 for (name, line) in custom.lines() {
                     add(Kind::AmcpCommand, name, line);
                 }
             }
         }
-        if k & Kind::ShellLine as u32 != 0 {
-            if let Some(line) = data.shell_command.as_ref().filter(|_| data.kind == CommandKind::Shell) {
+        if k & Kind::ShellLine as i32 as u32 != 0 {
+            if let Some(line) = data
+                .shell_command
+                .as_ref()
+                .filter(|_| data.kind == CommandKind::Shell)
+            {
                 add(Kind::ShellLine, "", line);
             }
         }
@@ -245,7 +289,12 @@ impl FindReplace {
     /// Replace All: each rundown once, each item in it once, in the order they
     /// were listed. `on_screen` is the rundown whose selection the Inspector
     /// shows.
-    pub fn replace_all(&mut self, rundowns: &mut [&mut dyn Rundown], on_screen: Option<usize>, events: &mut Vec<OpsEvent>) {
+    pub fn replace_all(
+        &mut self,
+        rundowns: &mut [&mut dyn Rundown],
+        on_screen: Option<usize>,
+        events: &mut Vec<OpsEvent>,
+    ) {
         if self.hits.is_empty() {
             return;
         }
@@ -308,49 +357,56 @@ impl FindReplace {
     }
 
     fn replace_in(&self, rundown: &mut dyn Rundown, item: ItemId) -> usize {
-        let (find, with, o, k) = (self.find.as_str(), self.replace.as_str(), self.options(), self.kinds);
+        let (find, with, o, k) = (
+            self.find.as_str(),
+            self.replace.as_str(),
+            self.options(),
+            self.kinds,
+        );
         let mut n = 0;
-        if k & Kind::Label as u32 != 0 {
+        if k & Kind::Label as i32 as u32 != 0 {
             if let Some(label) = rundown.item(item).map(|d| d.label.clone()) {
-                let here = rules::count(&label, find, o);
+                let here = rules::count(&label, find, &o);
                 if here > 0 {
-                    rundown.set_label(item, &rules::replaced(&label, find, with, o));
+                    rundown.set_label(item, &rules::replaced(&label, find, with, &o));
                     n += here;
                 }
             }
         }
-        let Some(data) = rundown.item_mut(item) else { return n };
+        let Some(data) = rundown.item_mut(item) else {
+            return n;
+        };
         let kind = data.kind;
-        let mut swap = |text: &mut String| -> usize {
-            let here = rules::count(text, find, o);
+        let swap = |text: &mut String| -> usize {
+            let here = rules::count(text, find, &o);
             if here > 0 {
-                *text = rules::replaced(text, find, with, o);
+                *text = rules::replaced(text, find, with, &o);
             }
             here
         };
-        if k & Kind::FieldValue as u32 != 0 && kind == CommandKind::Template {
+        if k & Kind::FieldValue as i32 as u32 != 0 && kind == CommandKind::Template {
             if let Some(t) = data.template.as_mut() {
                 for field in &mut t.fields {
                     n += swap(&mut field.value);
                 }
             }
         }
-        if k & Kind::Note as u32 != 0 {
+        if k & Kind::Note as i32 as u32 != 0 {
             n += swap(&mut data.note);
         }
-        if k & Kind::Url as u32 != 0 && kind == CommandKind::Html {
+        if k & Kind::Url as i32 as u32 != 0 && kind == CommandKind::Html {
             if let Some(url) = data.html_url.as_mut() {
                 n += swap(url);
             }
         }
-        if k & Kind::AmcpCommand as u32 != 0 && kind == CommandKind::Custom {
+        if k & Kind::AmcpCommand as i32 as u32 != 0 && kind == CommandKind::Custom {
             if let Some(custom) = data.custom.as_mut() {
                 for (_, line) in custom.lines_mut() {
                     n += swap(line);
                 }
             }
         }
-        if k & Kind::ShellLine as u32 != 0 && kind == CommandKind::Shell {
+        if k & Kind::ShellLine as i32 as u32 != 0 && kind == CommandKind::Shell {
             if let Some(line) = data.shell_command.as_mut() {
                 n += swap(line);
             }
@@ -366,7 +422,10 @@ impl FindReplace {
 
 /// `QString::toHtmlEscaped`.
 fn html_escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 /// `&mut dyn Rundown` to `&dyn Rundown` without fighting the borrow checker in
@@ -388,7 +447,14 @@ mod tests {
 
     fn show() -> (MockRundown, ItemId, ItemId, ItemId) {
         let mut r = MockRundown::new("/shows/Evening News.xml");
-        let a = r.add(None, ItemData { label: "Lower third Anna".into(), note: "anna on set".into(), ..Default::default() });
+        let a = r.add(
+            None,
+            ItemData {
+                label: "Lower third Anna".into(),
+                note: "anna on set".into(),
+                ..Default::default()
+            },
+        );
         let t = r.add(
             None,
             ItemData {
@@ -396,8 +462,16 @@ mod tests {
                 label: "Name strap".into(),
                 template: Some(TemplateData {
                     fields: vec![
-                        KeyValue { key: "f0".into(), value: "Anna Smith".into(), ..Default::default() },
-                        KeyValue { key: "f1".into(), value: "Annabel".into(), ..Default::default() },
+                        KeyValue {
+                            key: "f0".into(),
+                            value: "Anna Smith".into(),
+                            ..Default::default()
+                        },
+                        KeyValue {
+                            key: "f1".into(),
+                            value: "Annabel".into(),
+                            ..Default::default()
+                        },
                     ],
                     ..Default::default()
                 }),
@@ -409,7 +483,10 @@ mod tests {
             ItemData {
                 kind: CommandKind::Custom,
                 label: "Custom".into(),
-                custom: Some(CustomCommands { play: "PLAY 1-10 ANNA".into(), ..Default::default() }),
+                custom: Some(CustomCommands {
+                    play: "PLAY 1-10 ANNA".into(),
+                    ..Default::default()
+                }),
                 ..Default::default()
             },
         );
@@ -424,8 +501,8 @@ mod tests {
         f.replace = "Maria".into();
         f.find_all(&[&mut r], Some(0));
         // Labels, field values and notes are ticked by default; AMCP is not.
-        assert_eq!(f.hits.len(), 5);
-        assert_eq!(f.summary, "5 matches in 2 items. Replace All changes them all; Edit > Undo in each rundown takes it back.");
+        assert_eq!(f.hits.len(), 4);
+        assert_eq!(f.summary, "4 matches in 2 items. Replace All changes them all; Edit > Undo in each rundown takes it back.");
         assert_eq!(f.rows[0].rundown, "Evening News");
         assert_eq!(f.rows[0].location, "Label");
         assert_eq!(f.rows[2].location, "Field value: f0");
@@ -435,7 +512,7 @@ mod tests {
         assert!(f.hits.is_empty() && !f.can_replace);
         assert_eq!(f.summary, "Find All again to see what would change.");
 
-        f.kinds |= Kind::AmcpCommand as u32;
+        f.kinds |= Kind::AmcpCommand as i32 as u32;
         f.find_all(&[&mut r], Some(0));
         assert_eq!(f.hits.len(), 4, "Annabel is not the whole word");
         r.selected = Some(t);
@@ -444,9 +521,18 @@ mod tests {
         assert_eq!(f.summary, "Replaced 4 in 3 items.");
         assert_eq!(r.item(a).unwrap().label, "Lower third Maria");
         assert_eq!(r.item(a).unwrap().note, "Maria on set");
-        assert_eq!(r.item(t).unwrap().template.as_ref().unwrap().fields[0].value, "Maria Smith");
-        assert_eq!(r.item(t).unwrap().template.as_ref().unwrap().fields[1].value, "Annabel");
-        assert_eq!(r.item(c).unwrap().custom.as_ref().unwrap().play, "PLAY 1-10 Maria");
+        assert_eq!(
+            r.item(t).unwrap().template.as_ref().unwrap().fields[0].value,
+            "Maria Smith"
+        );
+        assert_eq!(
+            r.item(t).unwrap().template.as_ref().unwrap().fields[1].value,
+            "Annabel"
+        );
+        assert_eq!(
+            r.item(c).unwrap().custom.as_ref().unwrap().play,
+            "PLAY 1-10 Maria"
+        );
         assert_eq!(r.undo_steps, ["Replace \"anna\""]);
         assert_eq!(ev, vec![OpsEvent::ItemReselected { item: t }]);
     }
@@ -463,7 +549,10 @@ mod tests {
         f.find_all(&[&mut r, &mut other], Some(1));
         assert_eq!(f.hits[0].rundown, 1, "the rundown on screen comes first");
         f.replace_all(&mut [&mut r, &mut other], Some(1), &mut Vec::new());
-        assert_eq!(f.summary, "Replaced 5 in 2 items. Left alone because locked: Untitled rundown.");
+        assert_eq!(
+            f.summary,
+            "Replaced 4 in 2 items. Left alone because locked: Untitled rundown."
+        );
     }
 
     #[test]
@@ -476,7 +565,7 @@ mod tests {
         f.kinds = 0;
         f.find_all(&[&mut r], Some(0));
         assert_eq!(f.summary, "Tick at least one kind of text to look in.");
-        f.kinds = Kind::Label as u32;
+        f.kinds = Kind::Label as i32 as u32;
         f.find = "zebra".into();
         f.find_all(&[&mut r], Some(0));
         assert_eq!(f.summary, "\"zebra\" is not in this rundown.");

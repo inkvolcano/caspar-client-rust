@@ -67,7 +67,9 @@ pub trait Devices {
         let Some(device) = self.models().into_iter().find(|d| d.id == device_id) else {
             return false;
         };
-        self.library_names(&device.address).iter().any(|n| n == name)
+        self.library_names(&device.address)
+            .iter()
+            .any(|n| n == name)
     }
 }
 
@@ -87,21 +89,41 @@ pub enum PlayoutType {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpsEvent {
     /// `fireStatusbarEvent(StatusbarEvent(text, timeout, highlight))`.
-    Status { text: String, timeout_ms: u32, highlight: bool },
+    Status {
+        text: String,
+        timeout_ms: u32,
+        highlight: bool,
+    },
     /// `fireOpenRundownEvent(OpenRundownEvent(path))`.
     OpenRundown { path: String },
     /// `fireExecuteRundownItemEvent(ExecuteRundownItemEvent(type, item))`.
     ExecuteItem { kind: PlayoutType, item: ItemId },
     /// `emit playoutAction(action, label, device, channel, layer)`.
-    PlayoutAction { action: String, label: String, device: String, channel: i32, layer: i32 },
+    PlayoutAction {
+        action: String,
+        label: String,
+        device: String,
+        channel: i32,
+        layer: i32,
+    },
     /// `fireChannelActivityEvent(ChannelActivityEvent(channel, layer, label, type, active))`.
-    ChannelActivity { channel: i32, layer: i32, label: String, item_type: String, active: bool },
+    ChannelActivity {
+        channel: i32,
+        layer: i32,
+        label: String,
+        item_type: String,
+        active: bool,
+    },
     /// `fireRundownItemSelectedEvent`, after a replace changed the item on show.
     ItemReselected { item: ItemId },
 }
 
 pub fn status(text: impl Into<String>, timeout_ms: u32) -> OpsEvent {
-    OpsEvent::Status { text: text.into(), timeout_ms, highlight: false }
+    OpsEvent::Status {
+        text: text.into(),
+        timeout_ms,
+        highlight: false,
+    }
 }
 
 /// A row of a rundown. Stable for as long as the row exists
@@ -353,7 +375,13 @@ pub trait Rundown {
     fn execute(&mut self, item: ItemId, kind: PlayoutType, allow_preview_redirect: bool);
     /// `appendToGroup`: a new item at the end of a group, quietly (no undo
     /// step, no selection change).
-    fn append_to_group(&mut self, group: ItemId, entry: &LibraryEntry, channel: i32, layer: i32) -> bool;
+    fn append_to_group(
+        &mut self,
+        group: ItemId,
+        entry: &LibraryEntry,
+        channel: i32,
+        layer: i32,
+    ) -> bool;
     fn finish_appending(&mut self) {}
     fn check_missing_media(&mut self) {}
     /// `reloadRundown()`: read the file again.
@@ -393,7 +421,11 @@ pub trait Rundown {
 }
 
 /// UndoScope's RAII as a helper: runs `f` inside one undo step.
-pub fn with_undo<R: Rundown + ?Sized, T>(rundown: &mut R, text: &str, f: impl FnOnce(&mut R) -> T) -> T {
+pub fn with_undo<R: Rundown + ?Sized, T>(
+    rundown: &mut R,
+    text: &str,
+    f: impl FnOnce(&mut R) -> T,
+) -> T {
     rundown.begin_undo(text);
     let result = f(rundown);
     rundown.end_undo();
