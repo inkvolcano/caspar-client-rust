@@ -13,6 +13,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 496 entries: 106 of 441 behaviour entries have a test, 7 cannot be tested in CI, 48 are not behaviour.
 498 entries: 2 of 450 behaviour entries have a test, 0 cannot be tested in CI, 48 are not behaviour.
+498 entries: 4 of 450 behaviour entries have a test, 0 cannot be tested in CI, 48 are not behaviour.
 
 ## caspar-amcp
 
@@ -524,18 +525,19 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `sheets/error-texts-from-network` [Error texts from the network.](../crates/caspar-sheets/DIFFERENCES.md#L40) | **missing** |
 | `sheets/ordering-where-qt-left-hash` [Ordering where Qt left it to a hash.](../crates/caspar-sheets/DIFFERENCES.md#L46) | **missing** |
 | `sheets/cache-server-limits` [Cache server limits.](../crates/caspar-sheets/DIFFERENCES.md#L52) | **missing** |
-| `sheets/bypass-from-web-page-needs-token` [Bypass from a web page needs the token, and guesses are throttled.](../crates/caspar-sheets/DIFFERENCES.md#L57) | **missing** |
-| `sheets/listening-every-network` [Listening on every network](../crates/caspar-sheets/DIFFERENCES.md#L68) | **missing** |
-| `sheets/run-sheet-pdf` [The run sheet PDF](../crates/caspar-sheets/DIFFERENCES.md#L70) | **missing** |
-| `sheets/live-run-sheet` [The live run sheet](../crates/caspar-sheets/DIFFERENCES.md#L80) | **missing** |
-| `sheets/sheets-panel` [The Sheets panel](../crates/caspar-sheets/DIFFERENCES.md#L86) | **missing** |
-| `sheets/fetches` [Fetches](../crates/caspar-sheets/DIFFERENCES.md#L92) | **missing** |
-| `sheets/settings-src-settings-rs-implemented-caspar` [`Settings` (`src/settings.rs`) is implemented by `caspar_db::Database`, the client's configuration and devi...](../crates/caspar-sheets/DIFFERENCES.md#L98) | **missing** |
-| `sheets/templatepacks-src-template-packs-rs-implemented` [`TemplatePacks` (`src/template_packs.rs`) is implemented by `InstallerPacks`, over `caspar_ops::template_in...](../crates/caspar-sheets/DIFFERENCES.md#L101) | **missing** |
-| `sheets/complete-base-name-qtcompat-file-info` [`complete_base_name` is `qtcompat::file_info::complete_base_name`, which takes the platform's separators as...](../crates/caspar-sheets/DIFFERENCES.md#L104) | **missing** |
-| `sheets/src-qjson-rs-crate-s-qt` [`src/qjson.rs`: this crate's Qt JSON writer, from before `caspar_common::qt_json` merged.](../crates/caspar-sheets/DIFFERENCES.md#L107) | **missing** |
-| `sheets/sheetshost-trait-implemented-window-caspar-ui` [The `SheetsHost` trait is implemented by the window (`caspar-ui/src/host/sheets.rs`): `CG ADD/UPDATE/STOP` ...](../crates/caspar-sheets/DIFFERENCES.md#L110) | **missing** |
-| `sheets/github-publishing-repopublisher-publish-half-test` [GitHub publishing (`RepoPublisher`, the publish half of test-github) belongs to work item 23.](../crates/caspar-sheets/DIFFERENCES.md#L117) | not behaviour (Not ported here) |
+| `sheets/bypass-from-web-page-needs-token` [Bypass from a web page needs the token, and guesses are throttled.](../crates/caspar-sheets/DIFFERENCES.md#L57) | [`the_push_lockout_never_stops_this_machine_changing_bypass`](../crates/caspar-sheets/tests/golden_server.rs#L538) |
+| `sheets/cors-allows-template-token` [CORS preflights allow `X-Template-Token`.](../crates/caspar-sheets/DIFFERENCES.md#L70) | [`cors_preflight_allows_the_template_token`](../crates/caspar-sheets/tests/golden_server.rs#L587) |
+| `sheets/listening-every-network` [Listening on every network](../crates/caspar-sheets/DIFFERENCES.md#L76) | **missing** |
+| `sheets/run-sheet-pdf` [The run sheet PDF](../crates/caspar-sheets/DIFFERENCES.md#L78) | **missing** |
+| `sheets/live-run-sheet` [The live run sheet](../crates/caspar-sheets/DIFFERENCES.md#L88) | **missing** |
+| `sheets/sheets-panel` [The Sheets panel](../crates/caspar-sheets/DIFFERENCES.md#L94) | **missing** |
+| `sheets/fetches` [Fetches](../crates/caspar-sheets/DIFFERENCES.md#L100) | **missing** |
+| `sheets/settings-src-settings-rs-implemented-caspar` [`Settings` (`src/settings.rs`) is implemented by `caspar_db::Database`, the client's configuration and devi...](../crates/caspar-sheets/DIFFERENCES.md#L106) | **missing** |
+| `sheets/templatepacks-src-template-packs-rs-implemented` [`TemplatePacks` (`src/template_packs.rs`) is implemented by `InstallerPacks`, over `caspar_ops::template_in...](../crates/caspar-sheets/DIFFERENCES.md#L109) | **missing** |
+| `sheets/complete-base-name-qtcompat-file-info` [`complete_base_name` is `qtcompat::file_info::complete_base_name`, which takes the platform's separators as...](../crates/caspar-sheets/DIFFERENCES.md#L112) | **missing** |
+| `sheets/src-qjson-rs-crate-s-qt` [`src/qjson.rs`: this crate's Qt JSON writer, from before `caspar_common::qt_json` merged.](../crates/caspar-sheets/DIFFERENCES.md#L115) | **missing** |
+| `sheets/sheetshost-trait-implemented-window-caspar-ui` [The `SheetsHost` trait is implemented by the window (`caspar-ui/src/host/sheets.rs`): `CG ADD/UPDATE/STOP` ...](../crates/caspar-sheets/DIFFERENCES.md#L118) | **missing** |
+| `sheets/github-publishing-repopublisher-publish-half-test` [GitHub publishing (`RepoPublisher`, the publish half of test-github) belongs to work item 23.](../crates/caspar-sheets/DIFFERENCES.md#L125) | not behaviour (Not ported here) |
 
 ## caspar-ui
 
@@ -640,13 +642,14 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `updater/non-ascii-digits-release-tags-separators` [Non-ASCII digits in release tags are separators.](../crates/caspar-updater/DIFFERENCES.md#L37) | **missing** |
 | `updater/paths-mean-something-cmd-exe-escaped` [**Paths that mean something to cmd.exe are escaped, and non-ASCII paths are readable** (`scripts::to_cmd_fi...](../crates/caspar-updater/DIFFERENCES.md#L42) | **missing** |
 | `updater/qfile-copy-semantics-copy-never-overwrites` [`QFile::copy` semantics: a copy never overwrites an existing file.](../crates/caspar-updater/DIFFERENCES.md#L60) | **missing** |
-| `updater/updater-waits-client-exit-pid-restores` [The updater waits for the client to exit by PID and restores the previous build when the new one fails to s...](../crates/caspar-updater/DIFFERENCES.md#L62) | **missing** |
-| `updater/tools-test-updater-py-rebuilds-scripts` [`tools/test-updater.py` rebuilds the scripts from the C++ string literals with a pass-by-pass unescape, so ...](../crates/caspar-updater/DIFFERENCES.md#L67) | **missing** |
-| `updater/update-sources-set-when-client-compiled` [The update sources are set when the client is compiled](../crates/caspar-updater/DIFFERENCES.md#L72) | **missing** |
-| `updater/every-compiled-source-asked-each-check` [Every compiled-in source is asked at each check](../crates/caspar-updater/DIFFERENCES.md#L78) | **missing** |
-| `updater/stored-updatesource-not-allowed-cleared` [A stored `UpdateSource` that is not allowed is cleared](../crates/caspar-updater/DIFFERENCES.md#L83) | **missing** |
-| `updater/rust-build-published-under-c-client` [A Rust build published under the C++ client's last number (2.3.1 build 321) is "Up to date" to a venue on t...](../crates/caspar-updater/DIFFERENCES.md#L99) | **missing** |
-| `updater/installing-over-c-installation-leaves-c` [Installing over a C++ installation leaves the C++ build's Qt DLLs and `platforms\` beside the Rust exe (the...](../crates/caspar-updater/DIFFERENCES.md#L102) | **missing** |
+| `updater/scripts-wait-by-image-name-restore-on-copy-failure` [The update and put-back scripts wait for the client to be gone **by image name** (`tasklist /fi "IMAGENAME ...](../crates/caspar-updater/DIFFERENCES.md#L62) | [`the_scripts_wait_by_image_name_and_restore_only_on_a_failed_copy`](../crates/caspar-updater/tests/scripts.rs#L117) |
+| `updater/close-cancels-download` [Close in Check for Updates stops a download in progress and throws away the `.part` file, nothing recorded,...](../crates/caspar-updater/DIFFERENCES.md#L71) | [`closing_the_update_dialog_cancels_its_download`](../crates/caspar-updater/tests/client_update.rs#L775) |
+| `updater/tools-test-updater-py-rebuilds-scripts` [`tools/test-updater.py` rebuilds the scripts from the C++ string literals with a pass-by-pass unescape, so ...](../crates/caspar-updater/DIFFERENCES.md#L77) | **missing** |
+| `updater/update-sources-set-when-client-compiled` [The update sources are set when the client is compiled](../crates/caspar-updater/DIFFERENCES.md#L82) | **missing** |
+| `updater/every-compiled-source-asked-each-check` [Every compiled-in source is asked at each check](../crates/caspar-updater/DIFFERENCES.md#L88) | **missing** |
+| `updater/stored-updatesource-not-allowed-cleared` [A stored `UpdateSource` that is not allowed is cleared](../crates/caspar-updater/DIFFERENCES.md#L93) | **missing** |
+| `updater/rust-build-published-under-c-client` [A Rust build published under the C++ client's last number (2.3.1 build 321) is "Up to date" to a venue on t...](../crates/caspar-updater/DIFFERENCES.md#L109) | **missing** |
+| `updater/installing-over-c-installation-leaves-c` [Installing over a C++ installation leaves the C++ build's Qt DLLs and `platforms\` beside the Rust exe (the...](../crates/caspar-updater/DIFFERENCES.md#L112) | **missing** |
 
 ## caspar-web
 

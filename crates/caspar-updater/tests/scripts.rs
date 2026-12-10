@@ -109,3 +109,48 @@ fn the_standalone_updater_ships_unchanged() {
         "and keeps the updates folder out of the backup"
     );
 }
+
+/// What DIFFERENCES.md says the scripts do: the update and put-back scripts
+/// wait by image name, never by PID; the previous build goes back only on a
+/// failed copy, and nothing checks the new build starts. Only the restart
+/// script waits for a process id.
+// difference: updater/scripts-wait-by-image-name-restore-on-copy-failure
+#[test]
+fn the_scripts_wait_by_image_name_and_restore_only_on_a_failed_copy() {
+    let by_name = "tasklist /fi \"IMAGENAME eq casparcg-client.exe\"";
+    for (what, text) in [
+        (
+            "updater",
+            scripts::updater_script(&paths("apply-update.cmd")),
+        ),
+        (
+            "restore",
+            scripts::restore_script(&paths("restore-previous.cmd")),
+        ),
+    ] {
+        assert!(text.contains(by_name), "{what} waits by image name");
+        assert!(!text.contains("PID eq"), "{what} does not wait by PID");
+        assert!(
+            text.contains("if %TRIES% GTR 60 goto :stillrunning"),
+            "{what}: a minute"
+        );
+    }
+
+    let updater = scripts::updater_script(&paths("apply-update.cmd"));
+    // The only way to the put-back branch is a failed install copy.
+    let jumps: Vec<&str> = updater
+        .lines()
+        .filter(|l| l.contains("goto :copyfailed"))
+        .collect();
+    assert_eq!(jumps, ["if errorlevel 8 goto :copyfailed"]);
+    let install = updater.find("robocopy \"%SOURCE%\" \"%INSTALL%\"").unwrap();
+    let jump = updater.find("goto :copyfailed").unwrap();
+    assert!(jump > install, "the jump follows the install copy");
+    // After starting the new build the script ends: no check that it runs.
+    let start = updater.find("start \"\" ").unwrap();
+    assert!(updater[start..].lines().nth(1) == Some("exit /b 0"));
+
+    let restart = scripts::restart_script(r"C:\CasparCG\casparcg-client.exe", 4242);
+    assert!(restart.contains("tasklist /fi \"PID eq 4242\""));
+    assert!(!restart.contains("IMAGENAME"));
+}
