@@ -896,23 +896,6 @@ impl Geometry {
     }
 }
 
-/// The Audio Levels panel's minimum for a tab page of `meters` meters and,
-/// when `readout`, the loudness readout: `rebuildTabs` lays each page out in
-/// a QHBoxLayout (margins of 4, fixed 32 px meters, the fixed 118 px
-/// readout) that is never squeezed, and the tab widget is as wide as its
-/// widest page; plus the tab pane's 1 px sides and the panel body's 4 px
-/// margins. Narrower, the readout's "LOUDNESS" and "LUFS" lines were cut to
-/// "LO" and "LU" (250% on nick's PC). With no server the C++ panel has only
-/// its empty placeholder tab, and its column stays at the Library's 290.
-pub fn audio_levels_min_width(meters: usize, readout: bool) -> f32 {
-    let readout = if readout {
-        caspar_preview::loudness_readout::WIDTH
-    } else {
-        0.0
-    };
-    4.0 + meters as f32 * caspar_preview::audio_meter::SIZE.x + readout + 4.0 + 2.0 + 8.0
-}
-
 /// The narrowest a panel may be. MainWindow.ui gives every panel a 200 px
 /// minimum, the Library too: MainWindow.ui sets `widgetLibrary`'s minimum
 /// after LibraryWidget.ui's own 290, so the C++ Library column is 200 px
@@ -1026,10 +1009,6 @@ pub struct PanelDock {
     pub overrides: Overrides,
     /// The Clock shows two cards side by side (wider minimum).
     pub clock_side_by_side: bool,
-    /// The Audio Levels panel's minimum width while it has meter pages
-    /// ([`audio_levels_min_width`]); `None` while it shows only its empty
-    /// placeholder tab (no servers).
-    pub audio_levels_min: Option<f32>,
     drag: Option<Drag>,
 }
 
@@ -1048,7 +1027,6 @@ impl PanelDock {
             segments: BTreeMap::new(),
             overrides: Overrides::default(),
             clock_side_by_side: false,
-            audio_levels_min: None,
             drag: None,
         }
     }
@@ -1106,9 +1084,6 @@ impl PanelDock {
         let min = |tab: &Tab| match tab {
             Tab::Panel(id) if self.clock_side_by_side && id == "Clock" => {
                 CLOCK_SIDE_BY_SIDE_MIN_WIDTH.max(min_width(tab))
-            }
-            Tab::Panel(id) if id == "AudioLevels" => {
-                min_width(tab).max(self.audio_levels_min.unwrap_or(0.0))
             }
             _ => min_width(tab),
         };
@@ -2038,37 +2013,6 @@ impl PanelFrame {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_audio_levels_column_holds_its_meters_and_readout_once_it_has_some() {
-        assert_eq!(audio_levels_min_width(8, true), 392.0);
-        assert_eq!(audio_levels_min_width(8, false), 274.0);
-        let slot = crate::layout::PanelSlot {
-            id: "AudioLevels".into(),
-            mode: crate::layout::SizeMode::Fixed,
-            collapsed: false,
-            height: None,
-            expands: false,
-            resize_handle: false,
-            min_height: None,
-        };
-        let layout = crate::layout::Layout {
-            simple_mode: false,
-            columns: vec![crate::layout::Column {
-                names: vec!["panel1".into()],
-                width: 290,
-                stretch: false,
-                content: ColumnContent::Side {
-                    items: vec![ColumnItem::Panel(slot)],
-                },
-            }],
-        };
-        let mut dock = PanelDock::new(layout);
-        // No server: only the placeholder tab, the column stays 290 as in C++.
-        assert_eq!(dock.column_min_width(0), 200.0);
-        dock.audio_levels_min = Some(audio_levels_min_width(8, true));
-        assert_eq!(dock.column_min_width(0), 392.0);
-    }
     use crate::config::Config;
     use crate::layout::{self, PanelSource};
     use egui::{pos2, vec2};

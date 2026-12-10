@@ -2457,19 +2457,6 @@ impl CasparApp {
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
                 self.dock.clock_side_by_side = clock.dual && !clock.stacked;
-                // Audio Levels is as wide as its widest meter page (#344).
-                self.dock.audio_levels_min = viewer
-                    .cx
-                    .hosted
-                    .media
-                    .levels
-                    .tabs()
-                    .iter()
-                    .filter(|t| !t.meters.is_empty())
-                    .map(|t| {
-                        crate::dock::audio_levels_min_width(t.meters.len(), t.readout.is_some())
-                    })
-                    .reduce(f32::max);
                 // The Status Bar is as tall as its row (collapsed) or its
                 // history (open), as its fixed size policy makes it in Qt.
                 let wanted = viewer.cx.hosted.status_bar.wanted_height();
