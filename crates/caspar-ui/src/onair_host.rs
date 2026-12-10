@@ -254,6 +254,12 @@ impl OnAirHost {
         }
     }
 
+    /// The playout actions items ran since the last call
+    /// ([`Playout::take_executed`]): the live run sheet's on-air feed.
+    pub fn take_executed(&mut self) -> Vec<(ItemId, PlayoutType)> {
+        self.playout.take_executed()
+    }
+
     /// The milliseconds the timers run on.
     pub fn now_ms(&self) -> u64 {
         self.started.elapsed().as_millis() as u64 + self.offset_ms
@@ -505,11 +511,7 @@ impl OnAirHost {
                 Control::PassOnThen(events)
             }
             ControlEffect::Statusbar(message) => {
-                Control::Done(vec![Event::Rundown(Effect::Statusbar {
-                    message: message.clone(),
-                    timeout_ms: 0,
-                    error: false,
-                })])
+                Control::Done(vec![Event::Rundown(control_status(message))])
             }
             // request.sendGet(url, httpData) / sendPost: the reply goes to
             // HttpResponseLog when it comes, whatever happened meanwhile.
@@ -828,5 +830,32 @@ impl MovieOsc {
                 });
             self.subscriptions.insert(path, (subscription, listeners));
         }
+    }
+}
+
+/// A control item's `StatusbarEvent(text)` (the Shell Command item's): the
+/// three-second default, not an error.
+fn control_status(message: &str) -> Effect {
+    Effect::Statusbar {
+        message: message.to_string(),
+        timeout_ms: 3000,
+        error: false,
+    }
+}
+
+#[cfg(test)]
+mod control_status_tests {
+    use super::*;
+
+    #[test]
+    fn a_shell_command_message_goes_after_three_seconds() {
+        assert_eq!(
+            control_status("Shell: \"x\" exited 0"),
+            Effect::Statusbar {
+                message: "Shell: \"x\" exited 0".into(),
+                timeout_ms: 3000,
+                error: false,
+            }
+        );
     }
 }

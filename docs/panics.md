@@ -26,10 +26,19 @@ Rundown and Simple Mode tabs) under `caspar_log::crash::catch`:
 
 1. The panic hook (`caspar_log::crash::install`) writes the report to the
    client log: a `[C]` entry with the thread, place, message and backtrace,
-   ending `Caught in the <name> panel; the client keeps running.` On Windows
-   it also writes a dump to `%LOCALAPPDATA%\CrashDumps`, for Help > Collect a
-   Bug Report. A place that panics again is written as one line on its 2nd,
-   4th, 8th... time, and gets no second dump.
+   ending `Caught in the <name> panel; the client keeps running.` A caught
+   panic gets no Windows dump: written after the panicking thread has moved
+   on, it would show the wrong moment, and writing it on that thread would
+   stall it; the entry has the backtrace and the frames block. (A panic
+   nothing catches still writes one to `%LOCALAPPDATA%\CrashDumps`.) The entry's frames, as `module+offset`, are read back to
+   function and line with `cargo xtask symbolicate` (docs/crash-reports.md). The report is written on a thread of its own
+   (`crash-report`): naming a backtrace's frames reads the debug info and
+   can take hundreds of milliseconds, and the thread that panicked may be
+   the on-air engine's, holding the lock its next timer needs. Only the
+   return addresses are taken on the panicking thread, with a lock-free
+   walk (`frames::capture`); std's own capture shares a lock with naming
+   frames, so a second panic would wait for the first report. A place that panics again is written as one line on its 2nd,
+   4th, 8th... time.
 2. The panel shows the error in place of its contents: when, how many times,
    that playout carries on, and the message. It is not drawn again, because
    its state may be half changed and it would otherwise panic on every frame.
@@ -47,7 +56,10 @@ the process with exit code 101, as before.
 Catching a panic needs unwinding, so the workspace sets `panic = "unwind"` for
 `dev` and `release` (the default, written down so nobody changes it for size)
 and `caspar-client` refuses to compile with `abort`
-(`#[cfg(panic = "abort")] compile_error!`). `test` and `bench` inherit from
+(`#[cfg(panic = "abort")] compile_error!`), and
+`crates/caspar-client/tests/panic_profile.rs` fails if any profile in the
+workspace `Cargo.toml` says anything but `unwind` or `dev`/`release` stop
+saying it. `test` and `bench` inherit from
 `dev` and `release`. The fuzz workspace (`fuzz/`) is separate and keeps
 cargo-fuzz's own settings; it never builds the client.
 

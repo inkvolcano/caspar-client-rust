@@ -91,7 +91,7 @@ pub fn open_database(source: &DatabaseSource) -> Result<caspar_db::Database, Str
             })?
         }
     };
-    database.initialize().map_err(|e| format!("{e:?}"))?;
+    database.initialize().map_err(|e| e.to_string())?;
     Ok(database)
 }
 
