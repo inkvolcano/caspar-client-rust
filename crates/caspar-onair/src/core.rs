@@ -89,6 +89,22 @@ impl Env for CoreEnv {
         )
     }
 
+    fn seek_fps(&self, device: &str) -> Option<Vec<f64>> {
+        if device.is_empty() {
+            return None;
+        }
+        let formats = self.database.get_device_by_name(device).channel_formats;
+        Some(
+            formats
+                .split(',')
+                .map(|format| {
+                    let fps = self.database.get_format(format).frames_per_second;
+                    crate::osc::format_frame_rate(format, fps.trim().parse::<f64>().unwrap_or(0.0))
+                })
+                .collect(),
+        )
+    }
+
     fn settings(&self) -> Settings {
         Settings::read(|name| self.database.get_configuration_by_name(name).value)
     }

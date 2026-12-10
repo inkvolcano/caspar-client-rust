@@ -30,7 +30,7 @@ caspar-updater = { path = "../caspar-updater" }
 chrono = { workspace = true }
 log = { workspace = true }
 rusqlite = { workspace = true }
-tempfile = "3"
+tempfile = { workspace = true }
 proptest = { workspace = true }
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "rt-multi-thread", "macros", "net", "io-util"] }
 

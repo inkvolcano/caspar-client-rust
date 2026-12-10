@@ -19,6 +19,7 @@ pub mod open_from_url;
 pub mod palette;
 pub mod panel;
 pub mod rows;
+pub mod scroll_bar;
 pub mod search;
 pub mod tabs;
 pub mod timing;

@@ -1530,6 +1530,28 @@ impl Database {
         )
     }
 
+    /// [`get_thumbnail_by_device_address`](Self::get_thumbnail_by_device_address)
+    /// without the pictures: `data` is left empty. What `LibraryManager`
+    /// needs to tell new thumbnails from stored ones (name, timestamp,
+    /// size). The original loads every stored picture for that, which with
+    /// 50,000 clips is gigabytes read on every `THUMBNAIL LIST` answer.
+    pub fn get_thumbnail_keys_by_device_address(&self, address: &str) -> Vec<ThumbnailModel> {
+        let inner = self.lock();
+        select(
+            &inner.conn,
+            "SELECT t.Id, t.Timestamp, t.Size, l.Name, d.Address FROM Thumbnail t, Library l, Device d WHERE d.Address = :Address AND l.DeviceId = d.Id AND l.ThumbnailId = t.Id",
+            &[(":Address", &address)],
+            |row| ThumbnailModel {
+                id: int(row, 0),
+                data: String::new(),
+                timestamp: text(row, 1),
+                size: text(row, 2),
+                name: text(row, 3),
+                address: text(row, 4),
+            },
+        )
+    }
+
     /// `getThumbnailByNameAndDeviceName`.
     pub fn get_thumbnail_by_name_and_device_name(
         &self,

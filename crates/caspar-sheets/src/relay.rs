@@ -417,7 +417,7 @@ impl RelayClient {
         Self {
             settings,
             packs,
-            http: reqwest::Client::builder()
+            http: crate::qnam_sockets(reqwest::Client::builder())
                 .proxy(crate::qt_system_proxy())
                 .read_timeout(Duration::from_millis(TIMEOUT_MS))
                 .build()
@@ -1298,4 +1298,86 @@ impl RelayClient {
 enum Listing {
     Relay(Vec<u8>),
     GitHub(Vec<u8>, JsonObject),
+}
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 365): the relay settings readers.
+    use super::*;
+    use crate::settings::Device;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Map(Mutex<HashMap<String, String>>);
+
+    impl Settings for Map {
+        fn get(&self, name: &str) -> String {
+            self.0
+                .lock()
+                .unwrap()
+                .get(name)
+                .cloned()
+                .unwrap_or_default()
+        }
+        fn set(&self, name: &str, value: &str) {
+            self.0.lock().unwrap().insert(name.into(), value.into());
+        }
+        fn devices(&self) -> Vec<Device> {
+            Vec::new()
+        }
+    }
+
+    #[test]
+    fn relay_settings_are_read_trimmed() {
+        let s = Map::default();
+        s.set("RelayCheckInToken", "  tok ");
+        s.set("RelayToken", " relay ");
+        s.set("RelayCheckInUrl", " https://r/x ");
+        assert_eq!(check_in_token(&s), "tok");
+        assert_eq!(token(&s), "relay");
+        assert_eq!(check_in_url(&s), "https://r/x");
+    }
+
+    #[test]
+    fn heartbeat_is_twelve_hours_unless_set() {
+        let s = Map::default();
+        assert_eq!(heartbeat_minutes(&s), 720);
+        for (value, minutes) in [("30", 30), (" 1 ", 1), ("0", 0), ("-5", 0), ("x", 720)] {
+            s.set("RelayCheckInHeartbeat", value);
+            assert_eq!(heartbeat_minutes(&s), minutes, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn poll_settings_fall_back_to_their_defaults() {
+        let s = Map::default();
+        assert_eq!(files_per_poll(&s), DEFAULT_FILES_PER_POLL);
+        assert_eq!(poll_minutes(&s), 15);
+        assert!(pack_filter(&s).is_empty());
+        s.set("RelayFilesPerPoll", " 3 ");
+        s.set("RelayPollMinutes", "2");
+        s.set("RelayPacks", " A, B ,,C ");
+        assert_eq!(files_per_poll(&s), 3);
+        assert_eq!(poll_minutes(&s), 2);
+        assert_eq!(pack_filter(&s), vec!["A", "B", "C"]);
+        for bad in ["0", "-1", "x"] {
+            s.set("RelayFilesPerPoll", bad);
+            s.set("RelayPollMinutes", bad);
+            assert_eq!(files_per_poll(&s), DEFAULT_FILES_PER_POLL);
+            assert_eq!(poll_minutes(&s), 15);
+        }
+        s.set("RelayPacks", "  ");
+        assert!(pack_filter(&s).is_empty());
+    }
+
+    #[test]
+    fn this_machine_is_named_by_its_host_name_or_a_star() {
+        let me = machine_host_name();
+        let named =
+            qt_json::parse_object(format!(r#"{{"{}":["A"]}}"#, me.to_uppercase()).as_bytes());
+        assert!(source_names_this_machine(&named));
+        let other = qt_json::parse_object(format!(r#"{{"{me}-not":["A"]}}"#).as_bytes());
+        assert!(!source_names_this_machine(&other));
+    }
 }

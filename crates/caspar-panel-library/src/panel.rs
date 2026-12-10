@@ -4,6 +4,10 @@
 //! way an operator does (click, double click, a context menu action, Enter in
 //! the filter) and check what reaches the event bus. The private `view` module draws it.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::io;
 use std::path::Path;
 
@@ -424,7 +428,13 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             LibraryEvent::TemplateChanged => self.template_changed(),
             LibraryEvent::DataChanged => self.data_changed(),
             LibraryEvent::PresetChanged => self.preset_changed(),
-            _ => {}
+            // Ignored: the panel's own outputs, not inputs.
+            LibraryEvent::AddRundownItem(_)
+            | LibraryEvent::AddTemplateData { .. }
+            | LibraryEvent::AddPresetItem(_)
+            | LibraryEvent::LibraryItemSelected(_)
+            | LibraryEvent::ExportPresetMenu(_)
+            | LibraryEvent::LibraryFilterChanged(_) => {}
         }
     }
 
@@ -957,7 +967,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 stored_data: true,
             },
             Page::Preset => LibraryEvent::AddPresetItem(item.text(col::PRESET_VALUE).to_string()),
-            _ => LibraryEvent::AddRundownItem(item.to_model()),
+            Page::Tools | Page::Audio | Page::Still | Page::Template | Page::Movie => {
+                LibraryEvent::AddRundownItem(item.to_model())
+            }
         };
         self.vm.fire(event);
     }
@@ -1104,7 +1116,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         match page {
             Page::Preset => selected.first().map(|r| drag::preset_item(r)),
             Page::Data => selected.first().map(|r| drag::data_item(r)),
-            _ => {
+            Page::Tools | Page::Audio | Page::Still | Page::Template | Page::Movie => {
                 if selected.is_empty() {
                     None
                 } else {
