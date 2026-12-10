@@ -6,10 +6,12 @@
 //! `SettingsServices`: what reaches the event bus and the servers is real
 //! (status bar messages, library refreshes, OSC output and layout events,
 //! Test Connection on a live `AmcpDevice`); the services whose crates have
-//! not merged yet (relay, sheets, web server) are answered by the settings
-//! crate's recording stand-in until they land. Template push and repository
-//! publishing go to [`crate::settings_services::templates`], the update rows
-//! to [`crate::settings_services::updates`].
+//! not merged yet (relay) are answered by the settings crate's recording
+//! stand-in until they land. Template push and repository publishing go to
+//! [`crate::settings_services::templates`], the update rows to
+//! [`crate::settings_services::updates`], and the sheet cache, sheet
+//! projects, live run sheet and web server to
+//! [`crate::settings_services::sheets`] when the client runs one.
 //!
 //! With this the Servers section does what the original's does end to end:
 //! add, edit, remove and import write the `Device` table, then a
@@ -32,6 +34,7 @@ use caspar_panel_settings::deps::{
 };
 use caspar_panel_settings::mock::RecordingServices;
 
+use crate::settings_services::sheets::SheetsServices;
 use crate::settings_services::templates::TemplateServices;
 use crate::settings_services::updates::UpdateServices;
 
@@ -192,6 +195,10 @@ pub struct CoreServices {
     /// Check for Updates... was pressed and the window has not opened the
     /// update dialog yet.
     update_requested: bool,
+    /// The sheet cache, projects, live run sheet and web server
+    /// (`caspar-sheets`), shared with the Sheets panel. `None` without a
+    /// client (tests): those calls go to [`Self::pending`] then.
+    pub sheets: Option<SheetsServices>,
     /// Update source, token and the server release rows
     /// ([`crate::settings_services::updates`]).
     pub updates: UpdateServices,
@@ -214,6 +221,7 @@ impl CoreServices {
             gpi_bindings: Vec::new(),
             hotkeys_changed: false,
             update_requested: false,
+            sheets: None,
             updates: UpdateServices::default(),
             templates: None,
             pending: RecordingServices::default(),
@@ -357,11 +365,17 @@ impl SettingsServices for CoreServices {
     }
 
     fn live_run_sheet_enabled(&self) -> bool {
-        self.pending.live_run_sheet_enabled()
+        match &self.sheets {
+            Some(sheets) => sheets.live_run_sheet_enabled(),
+            None => self.pending.live_run_sheet_enabled(),
+        }
     }
 
     fn set_live_run_sheet(&mut self, on: bool) {
-        self.pending.set_live_run_sheet(on);
+        match &self.sheets {
+            Some(sheets) => sheets.set_live_run_sheet(on),
+            None => self.pending.set_live_run_sheet(on),
+        }
     }
 
     fn server_release_notice_enabled(&self) -> bool {
@@ -393,27 +407,45 @@ impl SettingsServices for CoreServices {
     }
 
     fn sheet_cache_port(&self) -> i32 {
-        self.pending.sheet_cache_port()
+        match &self.sheets {
+            Some(sheets) => sheets.sheet_cache_port(),
+            None => self.pending.sheet_cache_port(),
+        }
     }
 
     fn sheet_cache_directory(&self) -> String {
-        self.pending.sheet_cache_directory()
+        match &self.sheets {
+            Some(sheets) => sheets.sheet_cache_directory(),
+            None => self.pending.sheet_cache_directory(),
+        }
     }
 
     fn cached_sheet_count(&self) -> (i32, i64) {
-        self.pending.cached_sheet_count()
+        match &self.sheets {
+            Some(sheets) => sheets.cached_sheet_count(),
+            None => self.pending.cached_sheet_count(),
+        }
     }
 
     fn clear_sheet_cache(&mut self) -> Result<i32, String> {
-        self.pending.clear_sheet_cache()
+        match &self.sheets {
+            Some(sheets) => sheets.clear_sheet_cache(),
+            None => self.pending.clear_sheet_cache(),
+        }
     }
 
     fn restart_web_server(&mut self) {
-        self.pending.restart_web_server();
+        match &self.sheets {
+            Some(sheets) => sheets.restart_web_server(),
+            None => self.pending.restart_web_server(),
+        }
     }
 
     fn start_web_server(&mut self) {
-        self.pending.start_web_server();
+        match &self.sheets {
+            Some(sheets) => sheets.start_web_server(),
+            None => self.pending.start_web_server(),
+        }
     }
 
     fn application_dir(&self) -> String {
@@ -424,7 +456,10 @@ impl SettingsServices for CoreServices {
     }
 
     fn discover_sheet_projects(&mut self) -> Vec<SheetsProject> {
-        self.pending.discover_sheet_projects()
+        match &self.sheets {
+            Some(sheets) => sheets.discover_projects(),
+            None => self.pending.discover_sheet_projects(),
+        }
     }
 
     fn read_local_flag(&self, folder: &str) -> (bool, bool) {
@@ -436,11 +471,17 @@ impl SettingsServices for CoreServices {
     }
 
     fn read_api_key(&self, folder: &str) -> String {
-        self.pending.read_api_key(folder)
+        match &self.sheets {
+            Some(sheets) => sheets.read_api_key(folder),
+            None => self.pending.read_api_key(folder),
+        }
     }
 
     fn write_api_key(&mut self, folder: &str, key: &str) -> Result<(), String> {
-        self.pending.write_api_key(folder, key)
+        match &self.sheets {
+            Some(sheets) => sheets.write_api_key(folder, key),
+            None => self.pending.write_api_key(folder, key),
+        }
     }
 
     fn template_push_enabled(&self) -> bool {
