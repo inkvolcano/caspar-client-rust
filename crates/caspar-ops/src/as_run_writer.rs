@@ -58,6 +58,12 @@ pub struct AsRunWriter {
     file: Option<File>,
     file_name: PathBuf,
     file_date: Option<NaiveDate>,
+    /// [`AsRunThread`] only: after a file that would not open, the next
+    /// tries wait this long (lines meanwhile are not written, as they would
+    /// not have been), so a NAS gone offline costs one network timeout, not
+    /// one per queued line. `None` (the original) tries on every line.
+    retry_after: Option<std::time::Duration>,
+    failed_at: Option<std::time::Instant>,
 }
 
 impl AsRunWriter {
@@ -89,6 +95,11 @@ impl AsRunWriter {
 
     fn write(&mut self, dir: &Path, keep: i64, line: &str, today: NaiveDate) {
         if self.file.is_none() || self.file_date != Some(today) {
+            if let (Some(wait), Some(at)) = (self.retry_after, self.failed_at) {
+                if at.elapsed() < wait {
+                    return;
+                }
+            }
             self.file = None;
             let _ = fs::create_dir_all(dir);
             self.file_name = dir.join(as_run::file_name(today));
@@ -100,10 +111,12 @@ impl AsRunWriter {
                 Ok(f) => f,
                 Err(_) => {
                     log::warn!("As-run log: could not open {}", self.file_name.display());
+                    self.failed_at = Some(std::time::Instant::now());
                     return;
                 }
             };
             self.file_date = Some(today);
+            self.failed_at = None;
             let mut file = file;
             // A new file starts with a byte-order mark, so a spreadsheet opens
             // names with accents correctly, and a header row.
@@ -154,7 +167,16 @@ struct Job {
 pub struct AsRunThread {
     queue: Option<std::sync::mpsc::Sender<Job>>,
     thread: Option<std::thread::JoinHandle<()>>,
+    /// Lines sent and not written yet.
+    pending: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
+
+/// After a file that would not open, how long the thread waits before it
+/// tries again.
+pub const RETRY_AFTER_FAILED_OPEN: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How long letting the writer go (quitting) waits for queued lines.
+pub const DROP_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 impl std::fmt::Debug for AsRunThread {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -187,11 +209,18 @@ impl AsRunThread {
             line: as_run::csv_line(now, server, &entry, message),
             today: now.date(),
         };
+        let pending = std::sync::Arc::clone(&self.pending);
         let job = match self.sender() {
-            Some(queue) => match queue.send(job) {
-                Ok(()) => return,
-                Err(std::sync::mpsc::SendError(job)) => job,
-            },
+            Some(queue) => {
+                pending.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                match queue.send(job) {
+                    Ok(()) => return,
+                    Err(std::sync::mpsc::SendError(job)) => {
+                        pending.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                        job
+                    }
+                }
+            }
             None => job,
         };
         // No thread to be had: write it here, as the original did.
@@ -201,12 +230,17 @@ impl AsRunThread {
     fn sender(&mut self) -> Option<&std::sync::mpsc::Sender<Job>> {
         if self.queue.is_none() {
             let (queue, jobs) = std::sync::mpsc::channel::<Job>();
+            let pending = std::sync::Arc::clone(&self.pending);
             let thread = std::thread::Builder::new()
                 .name("as-run-log".into())
                 .spawn(move || {
-                    let mut writer = AsRunWriter::new();
+                    let mut writer = AsRunWriter {
+                        retry_after: Some(RETRY_AFTER_FAILED_OPEN),
+                        ..AsRunWriter::new()
+                    };
                     for job in jobs {
                         writer.write(&job.dir, job.keep, &job.line, job.today);
+                        pending.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
                     }
                 })
                 .ok()?;
@@ -226,8 +260,25 @@ impl AsRunThread {
 }
 
 impl Drop for AsRunThread {
+    /// Quitting: the queued lines get [`DROP_WAIT`] to reach the disk; a
+    /// folder that stopped answering does not keep the client from ending.
     fn drop(&mut self) {
-        self.flush();
+        self.queue = None;
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
+        let until = std::time::Instant::now() + DROP_WAIT;
+        while !thread.is_finished() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        if thread.is_finished() {
+            let _ = thread.join();
+        } else {
+            log::warn!(
+                "As-run log: {} lines not written, the folder did not answer",
+                self.pending.load(std::sync::atomic::Ordering::SeqCst)
+            );
+        }
     }
 }
 
@@ -346,5 +397,29 @@ mod tests {
             3,
             "header + 2"
         );
+    }
+
+    #[test]
+    fn after_a_file_that_would_not_open_the_thread_waits_before_trying_again() {
+        let dir = tempfile::tempdir().unwrap();
+        // A file where the folder should be: nothing can be created in it.
+        let blocked = dir.path().join("not-a-folder");
+        fs::write(&blocked, "").unwrap();
+        let mut w = AsRunWriter {
+            retry_after: Some(std::time::Duration::from_secs(60)),
+            ..AsRunWriter::new()
+        };
+        let today = at(10, 9, 0, 0, 0).date();
+        w.write(&blocked, 30, "first", today);
+        assert!(w.failed_at.is_some());
+        // The folder comes back, but the retry waits.
+        let good = dir.path().join("asrun");
+        w.write(&good, 30, "second", today);
+        assert!(!good.exists(), "not tried again yet");
+        w.failed_at = Some(std::time::Instant::now() - std::time::Duration::from_secs(61));
+        w.write(&good, 30, "third", today);
+        let text = fs::read_to_string(good.join(as_run::file_name(today))).unwrap();
+        assert!(text.ends_with("third\r\n"), "{text}");
+        assert!(w.failed_at.is_none());
     }
 }

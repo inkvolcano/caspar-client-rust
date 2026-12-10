@@ -1860,11 +1860,12 @@ impl TabViewer for Viewer<'_> {
 
 impl eframe::App for CasparApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        crate::frame_stats::watchdog_begin();
+        crate::frame_stats::watchdog_begin_pass();
         self.screen.apply(ctx);
         crate::frame_stats::section("screen");
         self.playout(ctx);
         crate::frame_stats::section("on-air");
+        crate::frame_stats::watchdog_pause();
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {

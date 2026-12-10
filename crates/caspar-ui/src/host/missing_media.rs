@@ -229,6 +229,10 @@ impl MissingMediaScans {
         for (tab, result) in std::mem::take(&mut self.running) {
             match result.try_recv() {
                 Ok(result) => {
+                    // A tab closed while its scan ran says nothing.
+                    if vm.rundown_of(tab).is_none() {
+                        continue;
+                    }
                     apply(vm, tab, &result);
                     if let Some(text) = result.status_text() {
                         status.push(StatusMessage::new(text));

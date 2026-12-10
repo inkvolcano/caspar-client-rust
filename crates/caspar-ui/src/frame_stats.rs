@@ -55,7 +55,22 @@ fn watching() -> bool {
 }
 
 /// The window's frame begins, for the watchdog: first thing in
-/// `CasparApp::logic`. Does nothing when a frame is already running.
+/// `CasparApp::logic`. A frame whose `ui` never came (eframe runs `logic`
+/// alone while the window is minimized or hidden) is ended at its last mark
+/// first, so each pass is timed on its own.
+pub fn watchdog_begin_pass() {
+    with_watchdog(FrameWatchdog::begin_new_frame);
+}
+
+/// The window's `logic` pass has returned: until `ui` goes on with the
+/// frame (it does not while the window is hidden), the watchdog does not
+/// count the wait as a stall.
+pub fn watchdog_pause() {
+    with_watchdog(FrameWatchdog::pause);
+}
+
+/// The window's frame begins if `logic` did not begin it: first thing in
+/// `CasparApp::ui`. Does nothing when a frame is already running.
 pub fn watchdog_begin() {
     with_watchdog(FrameWatchdog::begin_frame);
 }

@@ -591,7 +591,12 @@ pub fn run(config: &Config) -> Result<Report, String> {
         let counters = Arc::clone(&counters);
         // Always on here, whatever the build; CASPARCG_FRAME_WATCHDOG_FILE
         // and _MS work as for the window.
-        let watchdog_options = Options::from_env().unwrap_or_default();
+        // (CASPARCG_FRAME_WATCHDOG is not read: it cannot turn it off).
+        let watchdog_options = Options::from_vars(
+            |name| (name != caspar_log::watchdog::ENABLE_VAR).then(|| std::env::var(name).ok())?,
+            true,
+        )
+        .unwrap_or_default();
         let verbose = config.verbose;
         std::thread::Builder::new()
             .name("soak-rundown".into())

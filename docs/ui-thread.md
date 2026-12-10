@@ -73,6 +73,7 @@ Everything reachable from `CasparApp::logic`/`ui` that can wait was looked at
 | Letting go of an NDI receiver (`caspar-ndi`) | joined its capture loop (100 ms capture timeout) | joined on an `NdiReceiverStop` thread; `ReceiverHandle::stop` still waits |
 | Preview clip sound (`caspar-preview` ffmpeg) | opened the sound device on the window's thread and waited for it (a few hundred ms on some systems) | opened on the `PreviewAudio` thread that plays it |
 | Server address as an IP (`caspar_amcp::resolve::SharedResolver`) | the first `resolve_ip_address` from a panel (OSC filters) waited up to 250 ms for DNS | looked up as the server is added (`prefetch`); the panels find it kept |
+| Movie rows' OSC filters (`onair_host.rs` `MovieOsc::sync`) | an uncached name lookup per movie row on every resync | PR 291: the device's kept answer |
 
 Already off the frame before this item (checked, nothing to do): Shell
 Command output and exit (PR 246), OSC Output sends (`osc-output` thread),
