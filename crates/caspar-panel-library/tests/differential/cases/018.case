@@ -1,0 +1,10 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|
+config|LibrarySortBy|name
+server|11|Ünïcode|127.0.0.4|No
+item|3242|ⅫzClip10|11|4|42|00:00:10:00:00|536908318023|20230918103237
+item|4234|Жǆİ|11|1|18|00:07:37:25|0|20260709120118
+preset|80|'amb|<items><item/></items>
+preset|28|𝔄/éclip|<items><item/></items>
+step|filter|ﬀ
+step|server|2

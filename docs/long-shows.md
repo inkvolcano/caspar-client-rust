@@ -67,10 +67,10 @@ step by step.
 `crates/caspar-ui/tests/appearance_live.rs` changes each through Settings in
 the real window and compares everything the window paints (rectangles,
 lines, text, colours, sizes, places) with a window started with the new
-settings; nothing stale is left. It found one thing: the first dock was
-planned for a guessed 900 px height, so the side panels moved by a pixel the
-first time Settings (or anything else that rebuilds the layout) closed. The
-first frame now plans it for the real height.
+settings; nothing stale is left. (It first found the side panels moving by
+a pixel the first time Settings closed, because the dock was planned for a
+guessed window height; the dock now sizes its panels from what they draw,
+not from a planned height, so that is gone.)
 
 ## 303. Library thumbnails at scale
 

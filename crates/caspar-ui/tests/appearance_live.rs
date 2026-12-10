@@ -391,9 +391,8 @@ fn appearance_changed_while_running_paints_as_a_fresh_start() {
     let home = home();
     let file = rundown(home.path());
 
-    // Settings opened and closed with nothing changed. (Until the first frame
-    // planned the panel sizes for the real window height, the side panels
-    // moved by a pixel the first time Settings closed.)
+    // Settings opened and closed with nothing changed: the layout rebuilt
+    // by OK lands where the first one did.
     {
         let mut window = Window::open(&[], &file);
         window.change_in_settings(|_, _| {});

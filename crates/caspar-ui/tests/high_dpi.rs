@@ -29,9 +29,7 @@ fn texts_at(pixels_per_point: f32) -> BTreeMap<String, Vec<(Rect, bool)>> {
     );
     let mut frame = eframe::Frame::_new_kittest();
     let mut texts = BTreeMap::new();
-    // Enough frames for the layout to settle: the first frame re-plans the
-    // dock for the real height and the side columns fit their panels after.
-    for _ in 0..8 {
+    for _ in 0..4 {
         let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, WINDOW)),
             ..Default::default()
@@ -59,10 +57,13 @@ fn texts_at(pixels_per_point: f32) -> BTreeMap<String, Vec<(Rect, bool)>> {
 /// hide it at another, as rows drift by up to [`DRIFT`] points.
 const EDGE: f32 = DRIFT + 1.0;
 
-/// The most a text may move between scales (see the test). Once the layout
-/// has settled, the Server Status rows sit 3.3-3.6 points lower at 150 %
-/// than at 100 % (five device pixels of rounding through the panels above).
-const DRIFT: f32 = 4.0;
+/// The most a text may move between scales (see the test). The panels that
+/// size to what they drew (Server Status, Activity) are a few points taller
+/// at 150 %, each of their text rows rounded up to whole device pixels, and
+/// as in Qt's box layout they keep that height (their minimum is what they
+/// drew), so the panels under them move down by the sum: 5 points for the
+/// Trigger Banks under a two-server Server Status.
+const DRIFT: f32 = 6.0;
 
 /// Whether a text is well inside its clip ([`EDGE`]): every place it was
 /// drawn.
