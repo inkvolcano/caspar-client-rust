@@ -297,6 +297,24 @@ impl CoreRundownVm {
             .collect()
     }
 
+    /// The current item of the active rundown (the one the Preview and
+    /// Inspector follow): its id, its type, name and server
+    /// (`LibraryModel`), and its command's channel.
+    pub fn current_item(&self) -> Option<(u64, (String, String, String), i32)> {
+        let rundown = self.rundown();
+        let id = rundown.current()?;
+        let item = rundown.tree().item(id);
+        Some((
+            id.raw(),
+            (
+                item.type_name.clone(),
+                item.name.clone(),
+                item.device_name.clone(),
+            ),
+            RundownCommand::channel(&item.command),
+        ))
+    }
+
     /// The active rundown's file or URL (`activeRundown`).
     pub fn path(&self) -> String {
         self.active_tab()
@@ -765,7 +783,7 @@ impl CoreRundownVm {
             }
             ContextCommand::Colorize(color) => {
                 let color = if color.is_empty() {
-                    caspar_panel_rundown::deps::palette::DEFAULT_TRANSPARENT_COLOR
+                    caspar_panel_rundown::palette::DEFAULT_TRANSPARENT_COLOR
                 } else {
                     color
                 };
@@ -933,7 +951,7 @@ impl RundownViewModel for CoreRundownVm {
                 anchor,
                 place,
             } => {
-                use caspar_panel_rundown::deps::drop_rules::Place as At;
+                use caspar_common::drop_rules::Place as At;
                 let tab = self.tab_of(tab);
                 let anchor = anchor.and_then(|a| self.id_of(tab, a));
                 let place = match place {

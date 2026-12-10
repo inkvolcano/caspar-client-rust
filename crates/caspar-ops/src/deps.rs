@@ -1,12 +1,18 @@
-//! Interfaces this crate needs from crates that are not merged yet.
+//! What the show operations read and change in the rest of the client.
 //!
-//! Each item names the crate it stands in for. They are deliberately small:
-//! only what the show operations read or change. At merge they are satisfied by
-//! adapters over the real types (or replaced by them where the shapes agree).
+//! Where a merged crate has the same type it is used here directly:
+//! servers are `caspar_db::DeviceModel`, template fields
+//! `caspar_db::KeyValueModel`, actions `caspar_common::playout::PlayoutType`,
+//! and [`ConfigStore`] is implemented for `caspar_db::Database`. The traits
+//! that remain ([`Rundown`], [`Devices`], [`TriggerBankSource`],
+//! [`MissingMedia`], [`Sheets`]) are the narrow views these features need of
+//! the open rundowns and the running client; caspar-ui implements them over
+//! the shell's rundown, `caspar_core::DeviceManager` and the database
+//! (`caspar_ui::host::ops`).
 
 use std::collections::HashMap;
 
-/// Stand-in for `caspar-db`'s Configuration table (wave-1 item 7):
+/// The Configuration table:
 /// `DatabaseManager::getConfigurationByName(name).getValue()` and
 /// `updateConfiguration(ConfigurationModel(0, name, value))`. A missing name
 /// reads as the empty string, as the original's does.
@@ -28,6 +34,25 @@ impl ConfigStore for MemoryConfig {
     }
 }
 
+/// The client's own settings: `getConfigurationByName` / `updateConfiguration`.
+impl ConfigStore for caspar_db::Database {
+    fn get(&self, name: &str) -> String {
+        self.get_configuration_by_name(name).value
+    }
+    fn set(&mut self, name: &str, value: &str) {
+        self.update_configuration(&caspar_db::ConfigurationModel::new(0, name, value));
+    }
+}
+
+impl ConfigStore for std::sync::Arc<caspar_db::Database> {
+    fn get(&self, name: &str) -> String {
+        self.get_configuration_by_name(name).value
+    }
+    fn set(&mut self, name: &str, value: &str) {
+        self.update_configuration(&caspar_db::ConfigurationModel::new(0, name, value));
+    }
+}
+
 impl<T: ConfigStore + ?Sized> ConfigStore for &mut T {
     fn get(&self, name: &str) -> String {
         (**self).get(name)
@@ -37,20 +62,12 @@ impl<T: ConfigStore + ?Sized> ConfigStore for &mut T {
     }
 }
 
-/// One server as `DeviceModel` describes it (`caspar-db`, item 7).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct DeviceInfo {
-    pub id: i32,
-    pub name: String,
-    pub address: String,
-    pub port: u16,
-    pub template_path: String,
-    pub channels: i32,
-    pub preview_channel: i32,
-}
+/// One server: the database's `DeviceModel`.
+pub use caspar_db::DeviceModel as DeviceInfo;
 
-/// Stand-in for `caspar-core`'s DeviceManager and the library tables
-/// (wave-2 item 12 and item 7).
+/// `DeviceManager` and the Library tables, as these features read them
+/// (caspar-ui implements it over `caspar_core::DeviceManager` and
+/// `caspar_db::Database`).
 pub trait Devices {
     /// Every server set up, in the database's order.
     fn models(&self) -> Vec<DeviceInfo>;
@@ -73,16 +90,8 @@ pub trait Devices {
     }
 }
 
-/// `Playout::PlayoutType` (caspar-commands, item 8), the actions this crate
-/// asks an item to perform.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PlayoutType {
-    Play,
-    Stop,
-    Next,
-    Preview,
-    Invoke,
-}
+/// `Playout::PlayoutType`: the actions these features ask an item to perform.
+pub use caspar_common::playout::PlayoutType;
 
 /// What the original posted through EventManager. The event bus (item 12)
 /// delivers them; here they are collected and handed back to the caller.
@@ -136,14 +145,8 @@ pub type ItemId = u64;
 /// `Rundown::DEFAULT_NAME`: what an unsaved rundown is called.
 pub const DEFAULT_RUNDOWN_NAME: &str = "New Rundown";
 
-/// A template field, `KeyValueModel` (item 8).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct KeyValue {
-    pub key: String,
-    pub value: String,
-    pub mode: String,
-    pub cycle_values: String,
-}
+/// A template field: the database's `KeyValueModel`.
+pub use caspar_db::KeyValueModel as KeyValue;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TemplateData {
@@ -270,8 +273,8 @@ pub enum CommandKind {
 }
 
 /// One rundown item as these features see it: the `LibraryModel` and the
-/// parts of its `AbstractCommand` they read or write. Stand-in for item 8's
-/// command types and item 10's rundown model.
+/// parts of its `AbstractCommand` they read or write. The shell builds it
+/// from the rundown row and its command (`caspar_ui::host::ops::ShellRundown`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemData {
     pub kind: CommandKind,
@@ -350,8 +353,8 @@ pub struct LibraryEntry {
     pub timecode: String,
 }
 
-/// One open rundown. Stand-in for `RundownTreeWidget` + its tree (the view in
-/// wave-2 item 17 over the logic in wave-1 item 10).
+/// One open rundown: `RundownTreeWidget` and its tree, as these features walk
+/// and change it. caspar-ui implements it over `caspar_rundown::Rundown`.
 pub trait Rundown {
     /// `getActiveRundown()`: the file path, or [`DEFAULT_RUNDOWN_NAME`].
     fn path(&self) -> String;
@@ -435,14 +438,14 @@ pub fn with_undo<R: Rundown + ?Sized, T>(
     result
 }
 
-/// Stand-in for `TriggerBankRegistry` (caspar-commands, item 8): which item
-/// each of the nine banks fires.
+/// `TriggerBankRegistry` as the Trigger Banks panel reads it: which item each
+/// of the nine banks fires (caspar-ui reads `caspar_rundown::TriggerBanks`).
 pub trait TriggerBankSource {
     /// The item and the rundown it is in, for banks 1..=9.
     fn item_for_bank(&self, bank: i32) -> Option<ItemData>;
 }
 
-/// Stand-in for `MissingMediaScanner` (rundown view, item 17).
+/// `MissingMediaScanner`, as the readiness check asks it.
 pub trait MissingMedia {
     fn is_enabled(&self) -> bool;
     /// The rows with missing media or templates, and why.
@@ -464,7 +467,8 @@ pub struct SheetsProject {
     pub spreadsheet_id: String,
 }
 
-/// Stand-in for the Sheets subsystem (wave-2 item 21).
+/// The Sheets subsystem as the readiness check asks it (caspar-sheets; the
+/// shell implements it when Sheets is hosted).
 pub trait Sheets {
     fn connection_for(&self, device: &str, template: &str) -> SheetConnection;
     fn project_for_template(&mut self, template: &str) -> Option<SheetsProject>;

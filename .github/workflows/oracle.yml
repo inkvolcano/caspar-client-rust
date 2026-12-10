@@ -49,6 +49,9 @@ jobs:
           # when it is public.
           token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
 
+      - name: Method-level parity (protocols, core, common)
+        run: python3 -I tools/method-parity-audit.py --check original
+
       - name: Install Qt 6 and the client's build dependencies
         run: |
           sudo apt-get update
