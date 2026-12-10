@@ -19,6 +19,7 @@ described in [docs/releasing.md](../docs/releasing.md).
 | `casparcg-client-<tag>-macos-x86_64.dmg` | `packaging/macos/package.sh` | Intel Macs |
 | `casparcg-client-<tag>-linux-amd64.deb` | `packaging/linux/make-deb.sh` | Linux |
 | `casparcg-client-<tag>-linux-x86_64.AppImage` | `packaging/linux/make-appimage.sh` | nothing (for non-Debian machines) |
+| `ffmpeg-<version>-source.tar.xz`, `zlib-<version>.tar.gz` | `packaging/ffmpeg/fetch.sh source`, `fetch.sh zlib` | nothing (the source the packages' ffmpeg and ffprobe were built from) |
 | `casparcg-client-<tag>-linux-x86_64-symbols.tar.xz` | `packaging/symbols.sh` | nothing (the Linux build's debug info, for crash reports) |
 | `casparcg-client-<tag>-macos-<arch>-symbols.tar.xz` | `packaging/symbols.sh` | nothing (the dSYM, for crash reports) |
 | `SHA256SUMS.txt` | release.yml, over all of the above | verifying each download |
@@ -161,13 +162,12 @@ sudo dnf install webkit2gtk4.1 alsa-lib mesa-libEGL mesa-libGL mesa-dri-drivers 
 (`packaging/linux/appimage-runtime.txt` holds this list, and the test installs
 exactly it.)
 
-On every distribution, two things are not package dependencies:
+On every distribution, one thing is not a package dependency: NDI. FFmpeg is
+in both packages (see FFmpeg below).
 
 - NDI needs the NDI Runtime (`libndi.so.6`, from NDI Tools for Linux), found on
   the loader path or in `NDI_RUNTIME_DIR_V6`. Without it the client starts
   and the NDI panels say the runtime is missing, as on Windows.
-- Live video and preview use `ffmpeg` and `ffprobe`: the ones beside the
-  client, in `CASPARCG_FFMPEG` / `CASPARCG_FFPROBE`, or on the PATH.
 
 ## CasparCG Template Push
 
@@ -273,3 +273,52 @@ every pull request, so a dependency that can't be shipped fails there.
 A new embedded font or other bundled non-Rust component gets a section in
 `packaging/notices/extra/` (files are appended in name order) and a line in
 the summary in `generate.sh`.
+
+## FFmpeg
+
+The preview, the live video and the audio meters (`caspar-preview`) run
+`ffmpeg` and `ffprobe` as separate programs, so every package ships them:
+
+| Package | Where | Notice |
+|---|---|---|
+| Windows zip | `ffmpeg.exe`, `ffprobe.exe` beside `casparcg-client.exe` | `FFMPEG-NOTICE.txt`, `FFMPEG-LICENSE.txt` beside them |
+| macOS dmg | `Contents/MacOS/` beside the executable | `Contents/Resources/FFMPEG-NOTICE.txt`, and beside the app in the dmg |
+| deb | `/usr/lib/casparcg-client/` (not `/usr/bin`, which is the distribution's `ffmpeg` package's) | `/usr/share/doc/casparcg-client/FFMPEG-NOTICE.txt`, `FFMPEG-LICENSE.txt` and a `copyright` stanza |
+| AppImage | `usr/bin/` beside the executable | `usr/share/doc/casparcg-client/` |
+
+The client looks for them in this order: `CASPARCG_FFMPEG` / `CASPARCG_FFPROBE`;
+on Linux `../lib/casparcg-client/` from its executable (the deb, ahead of
+`/usr/bin`, which is the distribution's ffmpeg); beside its executable; then
+the `PATH` (`FfmpegBackend::locate`).
+
+They are built from source, not downloaded: `packaging/ffmpeg/build.sh
+<platform> <dir>` builds ffmpeg and ffprobe from the FFmpeg release pinned in
+`packaging/ffmpeg/ffmpeg.lock` (version, URL, SHA-256; `fetch.sh` downloads
+and checks it). Linux natively on Ubuntu 22.04, Windows cross-compiled with
+mingw-w64 (statically, no DLLs), macOS natively on arm64 and cross-compiled for
+x86_64. The release workflows cache the result per release and build script.
+
+The build is GPL version 3 (the client's own licence) with
+`--disable-autodetect`, so no external library is compiled in but zlib, which
+FFmpeg's PNG, APNG and EXR decoders need and which `build.sh` builds from the
+tarball pinned in the same lock: FFmpeg's and zlib's sources are the complete
+source of the programs. The third-party static builds
+were rejected because they bundle libraries under their own terms (one of them
+is `--enable-nonfree`, which may not be redistributed at all) and each
+library's source would have to be published with every release. The client
+only decodes (FFmpeg's native decoders cover what the server plays) and writes
+PAM pictures and raw PCM, so it needs nothing external. `build.sh` writes the
+notice (version, licence, configure line, where the source is) and the GPL
+text beside the programs. The packaging scripts take its output as
+`FFMPEG_DIR` (`-FFmpeg` for `package.ps1`); without it they package no FFmpeg
+and say so.
+
+Every release also carries `ffmpeg-<version>-source.tar.xz` and
+`zlib-<version>.tar.gz`, the tarballs the programs were built from.
+
+To move to a new FFmpeg release, change the version, URL and hash in the lock
+together. `fetch.sh` prints the SHA-256 of what it downloaded;
+`FFMPEG_ALLOW_UNPINNED=1` lets a row marked `unpinned` through for that one dry
+run.
+
+The packages grow by the size of two static FFmpeg programs.
