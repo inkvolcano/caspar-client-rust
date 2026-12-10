@@ -90,7 +90,8 @@ try {
 
     # ---- does it start ------------------------------------------------------
     #
-    # --version prints "CasparCG Client 2.3.1" and exits before any window. A
+    # --version prints "CasparCG Client 2.3.1.<commit>" (Qt's showVersion of
+    # MAJOR.MINOR.REVISION.BUILD_VERSION) and exits before any window. A
     # build missing a DLL, or one compiled from another version, fails here
     # rather than on a venue machine.
     $outFile = Join-Path $staging "version.txt"
@@ -101,7 +102,7 @@ try {
     if ($null -eq $said) { $said = "" }
     $said = $said.Trim()
     if ($process.ExitCode -ne 0) { Fail "casparcg-client.exe --version exited with $($process.ExitCode): $said $(Get-Content $errFile -Raw)" }
-    if ($said -ne "CasparCG Client $shortVersion") {
+    if (-not $said.StartsWith("CasparCG Client $shortVersion.")) {
         Fail "casparcg-client.exe calls itself '$said', but the tag says $shortVersion."
     }
     Remove-Item $outFile, $errFile

@@ -61,6 +61,8 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   wiring (`InspectorHosting::take_playout_requests`) and say so in the status
   bar meanwhile. A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
+  Without a running client there is no event bus, so a Library selection
+  does not reach the Inspector in that mode.
 - **Symbols and emoji come from bundled fonts.** egui 0.38 no longer ships an
   emoji font, and the panels draw type icons and menu marks as text, so the
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
@@ -116,6 +118,34 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   the hosted rundown instead of through `EventManager` events. The rundown
   ends up the same; with no rundown open they do nothing where the original
   dereferences a null tab.
+- Edit > Undo/Redo, Rundown > Copy/Paste Item Properties and View > Compact
+  View (work item 94) also run on the hosted rundown directly. Undo and Redo
+  act on its own stack; the original's `QUndoGroup` follows whichever tab is
+  active, which is the same while the shell hosts one rundown. The rundown's
+  own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
+  does.
+
+## Window (`src/app.rs`, `src/window.rs`, `src/dock.rs`)
+
+Found by the method-level parity audit (`tools/method-parity-shell.py`,
+`docs/method-parity/shell.md`).
+
+- **No `nativeEvent` resize zone.** On Windows the original answers
+  `WM_NCHITTEST` itself so the top 6 px of the client area resize the window
+  (Windows 11's border is 1 px). winit draws the system frame and its own
+  hit-testing, so the extra zone is not there.
+- **No `PanelResizeHandle`.** The original puts a drag handle under each
+  fixed-height side panel. The dock's own splitters resize here, with
+  `dock::enforce_min_widths` and the layout's panel heights.
+- **No `WheelGuard`.** It stops a wheel over an unfocused spin box, combo box
+  or slider from changing it and passes the wheel to the scroll area. egui's
+  combo boxes, drag values and sliders take no wheel input, so the page
+  scrolls already.
+- **Settings > Start in fullscreen** is honoured as `loadConfiguration` does,
+  besides `-f`. **File > Open Recent Rundown** reads the database's list each
+  time it opens and **Clear Menu** deletes it there (`openRecentMenuHovered`,
+  `clearOpenRecent`); opening an entry still waits for the rundown file port.
+
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
 - **Holding Shift asks for a safe start on Windows only.** Qt asks the window system for the
@@ -154,6 +184,40 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine.
+
+## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
+
+- **Save as Preset follows the hosted rundown's state, not its signals**, until the shell hosts
+  `caspar_rundown_tabs::Workspace` (which fires `SaveAsPresetMenuEvent` itself).
+  `SelectionFollower` turns it on while there is a current item and a selection and off
+  otherwise, which is the state at every point `RundownTreeWidget` fires; it changes the menu
+  only and puts nothing on the bus.
+- **Sheet Cache Bypass is greyed from the setting every frame**, not only as the Other menu
+  opens (`aboutToShow`): egui draws an open menu every frame, so the two cannot be told apart.
+- **The Export As-Run Log boxes are egui windows**, not modal `QInputDialog`/`QMessageBox`. The
+  window's shortcuts stand aside while one is up, as for a modal dialog. The save box is the
+  system's (`rfd`), as `QFileDialog::getSaveFileName` is.
+- **The cache row's port is the configured one** (`SheetCacheServer::configuredPort`), as the
+  original shows it, also while another program holds that port.
+## Screens (`src/window.rs`, `caspar-screens`)
+
+- **The window is constrained again when it changes screen or scale.**
+  `constrainToScreen` runs at start-up and after a layout rebuild only, so in
+  the C++ the maximum size stays the first screen's after the window is
+  dragged to a larger or smaller one. The port works the maximum out again
+  for the screen the window is now on, at its scale.
+- **A window stranded on an unplugged monitor comes back** to the primary
+  screen (see `crates/caspar-screens/DIFFERENCES.md`). The screens are read
+  again every 3 seconds, and once a second while the window is hidden,
+  because eframe stops drawing a window nothing shows.
+- **On Wayland** nothing says where screens are, so the cap is the size of
+  the monitor egui reports (task bars included) and the window is not
+  moved; the compositor keeps it on screen.
+- **Panel heights are fitted to the work area of the window's screen**, as
+  `availableScreenHeight` does. Before the first frame that is the primary
+  screen's; if the window opens on another screen, the layout is fitted
+  again once in its first two seconds.
+
 
 ## Playout from the window (`onair_host.rs`)
 

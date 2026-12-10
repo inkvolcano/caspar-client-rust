@@ -1,7 +1,7 @@
 [package]
 name = "caspar-rundown-tabs"
 description = "All open rundowns of the CasparCG client: tabs, split panes, the system clipboard, presets and cross-tab gateways, ported from src/Widgets/Rundown/RundownWidget"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 

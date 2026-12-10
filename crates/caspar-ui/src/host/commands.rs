@@ -1,6 +1,7 @@
-//! The Library and Rundown menu commands and Other > Disable Commands:
-//! `MainWindow::refreshLibrary`, `markItemAsUsed` and friends, the Go to
-//! Top/Bottom lambdas, `lockRundown(bool)` and `disableCommandToggled`.
+//! The Edit, View, Library and Rundown menu commands and Other > Disable
+//! Commands: Undo/Redo, `MainWindow::refreshLibrary`, `markItemAsUsed` and
+//! friends, `copyItemProperties`/`pasteItemProperties`, `compactView(bool)`,
+//! the Go to Top/Bottom lambdas, `lockRundown(bool)` and `disableCommandToggled`.
 //!
 //! In the original each of these fires an `EventManager` event that the
 //! rundown widget (or the library manager) answers. Here the shell runs them
@@ -15,10 +16,13 @@
 //! | Go to Top / Bottom | `rundownGoTo(bottom)`; the active tab's `goToEdge` | `RundownAction::GoToEdge` on the focused tab |
 //! | Lock Rundown | `LockRundownEvent(checked)`; the focused tab's `setLocked` | `RundownCommand::Lock(checked)` |
 //! | Disable Commands | `setDisableCommands(checked)` on every server | [`set_disable_commands`](caspar_core::deps::CasparDevice::set_disable_commands) on every server |
-//!
+//! | Edit > Undo / Redo | the active tab's stack in the `QUndoGroup` | `Rundown::undo`/`redo` |
+//! | Copy / Paste Item Properties | `CopyItemPropertiesEvent` / `PasteItemPropertiesEvent` to the active tab | `RundownCommand::CopyItemProperties`/`PasteItemProperties` |
+//! | Allow Remote Triggering | `AllowRemoteTriggeringEvent(checked)`; the active tab's switch and its OSC subscriptions | `RundownCommand::AllowRemoteTriggering(checked)`; `remote_triggers` subscribes from the rundown |
+//! | View > Compact View | `CompactViewEvent(checked)`; the rundown's dropdown sets the check back | the shell's check, which the rundown panel follows |
 //! | Playout > Stop ... Play Now, and their hotkeys | `MainWindow::executeStop` and friends: `ExecutePlayoutCommandEvent(type)`; the active tab's `executeCommand(type, KeyPress, nullptr, true)` | [`HostedPanels::execute_playout`] with the window's preview redirect |
 //!
-//! Remote triggering is not here (`crate::remote`, `crate::gpi`).
+//! The OSC and GPI triggers themselves are not here (`crate::remote`, `crate::gpi`).
 
 use caspar_core::events::RefreshLibraryEvent;
 use caspar_core::DeviceManager;
@@ -56,7 +60,13 @@ pub fn playout_of(command: Command) -> Option<PlayoutType> {
 }
 
 /// The commands this module runs besides [`PLAYOUT`].
-pub const COMMANDS: [Command; 9] = [
+pub const COMMANDS: [Command; 15] = [
+    Command::Undo,
+    Command::Redo,
+    Command::CopyItemProperties,
+    Command::PasteItemProperties,
+    Command::CompactView,
+    Command::AllowRemoteTriggering,
     Command::RefreshLibrary,
     Command::MarkAsUsed,
     Command::MarkAsUnused,
@@ -97,6 +107,24 @@ pub fn run(
     }
     let rundown = &mut hosted.rundown.model;
     match command {
+        // Edit > Undo / Redo: the active rundown's stack (the original's QUndoGroup).
+        Command::Undo => {
+            rundown.edit(|r| r.undo());
+        }
+        Command::Redo => {
+            rundown.edit(|r| r.redo());
+        }
+        // `CopyItemPropertiesEvent` / `PasteItemPropertiesEvent`: the active tab
+        // answers them as its own dropdown's Copy/Paste Item Properties.
+        Command::CopyItemProperties => {
+            rundown.apply(RundownAction::Rundown(RundownCommand::CopyItemProperties))
+        }
+        Command::PasteItemProperties => {
+            rundown.apply(RundownAction::Rundown(RundownCommand::PasteItemProperties))
+        }
+        // `compactView(bool)`: Shell::run has flipped the check, and the
+        // rundown panel follows it when it draws (panels::rundown).
+        Command::CompactView => {}
         Command::RefreshLibrary => match (services, &mut hosted.library) {
             // The media info cache hears the event on the bus.
             (Some(services), _) => services.core.events.fire(RefreshLibraryEvent::new(0)),
@@ -124,6 +152,16 @@ pub fn run(
                     tab,
                     bottom: command == Command::GoToBottom,
                 });
+            }
+        }
+        // `allowRemoteTriggering(bool)`: the active tab's switch; its OSC
+        // control subscriptions follow it (app.rs `remote_triggers`).
+        Command::AllowRemoteTriggering => {
+            if focused_tab(rundown).is_some() {
+                let on = shell.is_checked(Command::AllowRemoteTriggering);
+                rundown.apply(RundownAction::Rundown(
+                    RundownCommand::AllowRemoteTriggering(on),
+                ));
             }
         }
         Command::LockRundown => {
@@ -158,13 +196,33 @@ pub fn disable_commands(devices: &DeviceManager, disable: bool) {
 /// tab's dropdown locks or another tab gets focus; see DIFFERENCES.md.
 pub fn sync_checks(shell: &mut Shell, hosted: &HostedPanels) {
     let view = hosted.rundown.model.view();
-    let locked = view
+    let focused = view
         .panes
         .get(view.focused_pane)
-        .and_then(|pane| pane.tabs.get(pane.current))
-        .is_some_and(|tab| tab.locked);
+        .and_then(|pane| pane.tabs.get(pane.current));
+    let locked = focused.is_some_and(|tab| tab.locked);
     if shell.is_checked(Command::LockRundown) != locked {
         shell.set_checked(Command::LockRundown, locked);
+    }
+    // `allowRemoteTriggering(const AllowRemoteTriggeringEvent&)`: the check
+    // shows the focused tab's switch, whichever menu changed it.
+    let remote = focused.is_some_and(|tab| tab.allow_remote_triggering);
+    if shell.is_checked(Command::AllowRemoteTriggering) != remote {
+        shell.set_checked(Command::AllowRemoteTriggering, remote);
+    }
+    // `compactView(const CompactViewEvent&)`: the rundown's own Compact View
+    // (its dropdown) sets View > Compact View's check without firing it again.
+    let compact = view
+        .panes
+        .first()
+        .and_then(|pane| pane.tabs.first())
+        .map(|tab| tab.compact_view);
+    if let Some(compact) = compact {
+        if shell.is_checked(Command::CompactView) != compact
+            && hosted.shell_compact == shell.is_checked(Command::CompactView)
+        {
+            shell.set_checked(Command::CompactView, compact);
+        }
     }
 }
 
@@ -254,6 +312,72 @@ mod tests {
         }
         menu(&mut shell, &mut hosted, Command::MarkAsUnused);
         assert!(used(&hosted).iter().all(|u| !u));
+    }
+
+    #[test]
+    fn undo_and_redo_walk_the_active_rundowns_stack() {
+        let (mut shell, mut hosted) = setup();
+        let before = hosted.rundown.model.rundown().tree().all().len();
+        hosted.rundown.model.edit(|r| r.remove_selected_items());
+        let after = hosted.rundown.model.rundown().tree().all().len();
+        assert!(after < before);
+        assert!(menu(&mut shell, &mut hosted, Command::Undo));
+        assert_eq!(hosted.rundown.model.rundown().tree().all().len(), before);
+        assert!(menu(&mut shell, &mut hosted, Command::Redo));
+        assert_eq!(hosted.rundown.model.rundown().tree().all().len(), after);
+        assert!(shell.queued.is_empty());
+    }
+
+    #[test]
+    fn copy_and_paste_item_properties_go_to_the_rundown() {
+        let (mut shell, mut hosted) = setup();
+        assert!(menu(&mut shell, &mut hosted, Command::CopyItemProperties));
+        assert!(menu(&mut shell, &mut hosted, Command::PasteItemProperties));
+        assert!(shell.queued.is_empty(), "nothing left waiting");
+    }
+
+    #[test]
+    fn compact_view_follows_the_menu_and_the_rundowns_own_dropdown() {
+        let (mut shell, mut hosted) = setup();
+        assert!(menu(&mut shell, &mut hosted, Command::CompactView));
+        assert!(shell.is_checked(Command::CompactView));
+        assert!(shell.queued.is_empty());
+        // What panels::rundown does when it draws.
+        hosted.shell_compact = true;
+        hosted.rundown_vm_mut().set_compact_view(true);
+        sync_checks(&mut shell, &hosted);
+        assert!(shell.is_checked(Command::CompactView));
+
+        // The rundown's dropdown turns it off: the main menu's check follows.
+        hosted
+            .rundown
+            .model
+            .apply(RundownAction::Rundown(RundownCommand::CompactView(false)));
+        sync_checks(&mut shell, &hosted);
+        assert!(!shell.is_checked(Command::CompactView));
+    }
+
+    #[test]
+    fn allow_remote_triggering_sets_the_rundowns_switch_and_the_check_follows_it() {
+        let (mut shell, mut hosted) = setup();
+        assert!(menu(
+            &mut shell,
+            &mut hosted,
+            Command::AllowRemoteTriggering
+        ));
+        assert!(hosted.rundown.model.rundown().allow_remote_triggering());
+        assert!(hosted.rundown.model.view().panes[0].tabs[0].allow_remote_triggering);
+        assert!(shell.queued.is_empty());
+        sync_checks(&mut shell, &hosted);
+        assert!(shell.is_checked(Command::AllowRemoteTriggering));
+
+        // The rundown's dropdown turns it off: the main menu's check follows.
+        hosted.rundown.model.apply(RundownAction::Rundown(
+            RundownCommand::AllowRemoteTriggering(false),
+        ));
+        assert!(!hosted.rundown.model.rundown().allow_remote_triggering());
+        sync_checks(&mut shell, &hosted);
+        assert!(!shell.is_checked(Command::AllowRemoteTriggering));
     }
 
     #[test]
