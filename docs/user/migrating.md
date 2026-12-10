@@ -183,7 +183,10 @@ number, every command goes to every shadow).
 ## Going back to the C++ client
 
 You can go back at any time without converting anything: the database and the
-rundown files are the ones the C++ client uses.
+rundown files are the ones the C++ client uses. This is checked by
+having the C++ client's own code read what the Rust client wrote: the
+database, saved rundowns, copied rows and presets, exported preset files,
+layout presets, rundown versions, as-run logs and the Push tool's settings.
 
 - **Windows:** Help > Check for Updates > **Put Back Previous Build** restores
   the build that the last install replaced, without a download, and the Rust
