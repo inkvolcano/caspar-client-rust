@@ -388,6 +388,9 @@ pub fn tab_drop(
     })
 }
 
+/// The tab icon of a rundown that allows remote triggering.
+pub const REMOTE_TRIGGERING_ICON: &str = "RemoteTriggeringSmall.png";
+
 fn tab_bar(
     ui: &mut Ui,
     view: &RundownView,
@@ -401,19 +404,20 @@ fn tab_bar(
         for (index, tab) in pane.tabs.iter().enumerate() {
             let title = format::tab_title(&tab.path, tab.locked);
             // The tab icon `allowRemoteTriggering` sets
-            // (RemoteTriggeringSmall.png): a lightning glyph here.
-            let title = if tab.allow_remote_triggering {
-                format!("\u{26a1}{title}")
-            } else {
-                title
-            };
+            // (RemoteTriggeringSmall.png, 12x13), in front of the title.
+            let icon = tab
+                .allow_remote_triggering
+                .then(|| caspar_common::images::image(ui.ctx(), REMOTE_TRIGGERING_ICON))
+                .flatten();
+            let selected = index == pane.current;
             // `setMovable(true)`: a tab is dragged along its bar, and in
             // split view out of it onto the other pane.
+            let button = match icon {
+                Some(icon) => egui::Button::selectable(selected, (icon, title)),
+                None => egui::Button::selectable(selected, title),
+            };
             let response = ui
-                .add(
-                    egui::Button::selectable(index == pane.current, title)
-                        .sense(Sense::click_and_drag()),
-                )
+                .add(button.sense(Sense::click_and_drag()))
                 .on_hover_text(&tab.path);
             if response.drag_started() {
                 response.dnd_set_drag_payload(TabDrag {
@@ -1920,8 +1924,15 @@ fn context_menu(
                 ("Other", menus::TOOLS_OTHER),
             ] {
                 ui.menu_button(title, |ui| {
-                    for (label, item_type) in entries {
-                        pick(ui, actions, true, label, ContextCommand::AddItem(item_type));
+                    for (label, item_type, icon) in entries {
+                        // `addAction(QIcon(...), label)`.
+                        if caspar_common::images::menu_button(ui, true, icon, label).clicked() {
+                            actions.push(RundownAction::ContextMenu {
+                                tab: id,
+                                command: ContextCommand::AddItem(item_type),
+                            });
+                            ui.close();
+                        }
                     }
                 });
             }
@@ -2658,6 +2669,46 @@ mod tree_keys {
     }
 
     /// The texts the tab bar of a two-tab pane paints, with their centres.
+    fn tab_bar_images() -> Vec<Rect> {
+        let mut first = RundownTab::new(1, "/shows/a.xml");
+        first.allow_remote_triggering = true;
+        let pane = Pane {
+            tabs: vec![first, RundownTab::new(2, "/shows/b.xml")],
+            current: 0,
+        };
+        let view = RundownView {
+            panes: vec![pane.clone()],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 100.0))),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let mut actions = Vec::new();
+            tab_bar(ui, &view, &pane, 0, 2, &mut actions);
+        });
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                    Some(m.calc_bounds())
+                }
+                egui::Shape::Rect(r) if r.fill_texture_id() != egui::TextureId::default() => {
+                    Some(r.rect)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     fn tab_bar_texts() -> Vec<(String, Pos2)> {
         let mut first = RundownTab::new(1, "/shows/a.xml");
         first.allow_remote_triggering = true;
@@ -2732,12 +2783,23 @@ mod tree_keys {
         assert!(top > 400.0 && bottom > 400.0, "right-aligned: {texts:?}");
     }
 
-    // difference: panel-rundown/tabs-dragged-dropped-not-slid
     #[test]
-    fn a_remote_triggering_tab_has_the_lightning_glyph() {
+    fn a_remote_triggering_tab_shows_the_original_icon_before_its_title() {
         let texts = tab_bar_texts();
-        assert!(texts.iter().any(|(t, _)| t == "\u{26a1}a"), "{texts:?}");
+        assert!(texts.iter().any(|(t, _)| t == "a"), "{texts:?}");
         assert!(texts.iter().any(|(t, _)| t == "b"), "{texts:?}");
+        let a = texts.iter().find(|(t, _)| t == "a").unwrap().1;
+        let b = texts.iter().find(|(t, _)| t == "b").unwrap().1;
+        let icons = tab_bar_images();
+        // One image (RemoteTriggeringSmall.png, 12x13) for tab "a" only.
+        assert_eq!(icons.len(), 1, "{icons:?}");
+        let icon = icons[0];
+        assert_eq!(icon.size(), vec2(12.0, 13.0));
+        assert!(
+            icon.max.x <= a.x && a.x - icon.max.x < 20.0,
+            "{icon:?} {a:?}"
+        );
+        assert!(icon.max.x < b.x);
     }
 
     // difference: panel-rundown/hard-out-field-s-none-hint

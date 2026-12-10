@@ -71,7 +71,8 @@ are left as they are.
   while auto-refresh is on, and the value is kept either way).
 - **Servers list**: all fourteen columns are visible and the buttons are
   "Add CasparCG Server", "Remove CasparCG Server" and "Import CasparCG
-  Servers" instead of +, - and an icon; the server icon column is not shown.
+  Servers" instead of +, - and an icon. The server icon column
+  (`ServerSmall.png`) is shown, as in the OSC output and import lists.
 - **Hotkeys**: the key boxes are centred and narrower, and an empty one is
   blank instead of saying "Press shortcut".
 - **Look**: colour swatches with transparency show egui's checkerboard (the

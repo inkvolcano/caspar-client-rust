@@ -6,9 +6,6 @@ why.
 
 ## Kept for now, to be closed by other crates
 
-- **Item icons are glyphs**, not the original's PNGs from `:/Graphics/Images`.
-  The images come across with the shell's resources (caspar-ui); `type_glyph`
-  in `panel.rs` is the one place to swap. <!-- difference: panel-rundown/item-icons-glyphs -->
 - **Fonts.** The row texts are the original's, with its symbols (⏳ ⏱ ⧉ ⇥ 🔌
   🔗). egui's built-in fonts lack several; the shell must load a font that has
   them (the example loads DejaVu Sans where it is installed). <!-- difference: panel-rundown/fonts -->
@@ -53,8 +50,7 @@ why.
 - **Tabs are dragged and dropped, not slid.** A tab dragged along its bar
   moves when it is let go on another tab (`tab_drop`), where `QTabBar` slid
   it live; dragged onto the other split pane it moves there, as in the
-  original. The remote triggering icon on a tab is a ⚡ glyph in front of
-  the title, shown for every tab whose rundown allows remote triggering. <!-- difference: panel-rundown/tabs-dragged-dropped-not-slid -->
+  original. <!-- difference: panel-rundown/tabs-dragged-dropped-not-slid -->
 - **Selection and alternating-row colours** come from the egui theme; the
   original's came from the application style sheet, which the shell ports. <!-- difference: panel-rundown/selection-alternating-row-colours-2 -->
 - **Selection and alternating-row colours** are the theme's own rules
@@ -103,8 +99,6 @@ The listing, row names, selected path, rundown download, MD5 and repository
 subscription match the original byte for byte (oracle/open_from_url runs the
 original dialog against a local server). What differs:
 
-- **The row icon** is a drawn page outline in place of `Rundown.png`, as for
-  the other icons in this crate. <!-- difference: panel-rundown/row-icon -->
 - **The dialog is an egui modal** sized like the .ui file (679x521); the tree's
   hidden Description and Url columns are not drawn. Clicking outside it does
   nothing, as with a Qt dialog; Escape rejects it. <!-- difference: panel-rundown/dialog-egui-modal -->

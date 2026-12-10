@@ -3,7 +3,7 @@
 use crate::host::{
     InspectorEvent, ItemId, ItemKind, LibraryItem, PlayoutType, TemplateScanRead, Value,
 };
-use crate::section::{Ctx, Section};
+use crate::section::{self, Ctx, Section};
 use crate::template::dir_file_path;
 use crate::template_logic::discover_functions;
 
@@ -262,12 +262,12 @@ impl Section for InvokeSection {
         let mut changed = false;
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if Self::small_button(ui, "-", egui::vec2(40.0, 20.0), false).on_hover_text("Remove last invoke row").clicked()
+                if section::dark_image_button(ui, "Remove.png", "RemoveHover.png", "Remove last invoke row")
                     && self.rows.remove_last()
                 {
                     changed = true;
                 }
-                if Self::small_button(ui, "+", egui::vec2(40.0, 20.0), false).on_hover_text("Add invoke row").clicked() {
+                if section::dark_image_button(ui, "Add.png", "AddHover.png", "Add invoke row") {
                     self.add_row();
                 }
                 let discover = Self::small_button(ui, "Discover Functions", egui::vec2(0.0, 20.0), false).on_hover_text(
