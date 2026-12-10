@@ -1,0 +1,815 @@
+# Cases for rules_oracle.cpp: a function, then its arguments, tab-separated.
+# Escapes: \\ \t \n \r and \u{HEX}.
+# RundownTiming
+timing.parseHardOut	21:00
+timing.parseHardOut	21:00:30
+timing.parseHardOut	 9:05 
+timing.parseHardOut	
+timing.parseHardOut	24:00
+timing.parseHardOut	21:60
+timing.parseHardOut	nine
+timing.parseHardOut	9:5
+timing.parseHardOut	09:05:59
+timing.parseHardOut	23:59:59
+timing.parseHardOut	00:00
+timing.parseHardOut	123:00
+timing.parseHardOut	1:00:0
+timing.parseHardOut	\t7:30\n
+timing.parseHardOut	7:30\n\n
+timing.parseHardOut	7:30 x
+timing.parseHardOut	 7:30
+timing.parseHardOut	+7:30
+timing.parseHardOut	7:30:
+timing.parseHardOut	٣:05
+timing.parseHardOut	7:30:60
+timing.formatTimeOfDay	0
+timing.formatTimeOfDay	75605
+timing.formatTimeOfDay	-1
+timing.formatTimeOfDay	86400
+timing.formatTimeOfDay	90061
+timing.formatTimeOfDay	-86401
+timing.formatLength	0
+timing.formatLength	65
+timing.formatLength	3725
+timing.formatLength	59.6
+timing.formatLength	59.4
+timing.formatLength	0.5
+timing.formatLength	1.5
+timing.formatLength	2.5
+timing.formatLength	-3
+timing.formatLength	0.49999999999999994
+timing.formatLength	359999.5
+timing.formatLength	4503599627370497
+timing.formatLength	nan
+timing.formatLength	-0.4
+timing.overBy	72000	1800	75600
+timing.overBy	72000	4500	75600
+timing.overBy	82800	1200	1800
+timing.overBy	1800	600	85800
+timing.overBy	43200	0	0
+timing.overBy	0	0	43200
+timing.overBy	0	0	43201
+timing.overBy	50000	0.25	-1
+timing.clipSeconds	120	0	0	50
+timing.clipSeconds	120	500	0	50
+timing.clipSeconds	120	0	1500	50
+timing.clipSeconds	120	0	1500	0
+timing.clipSeconds	10	1000	0	50
+timing.clipSeconds	120	-5	0	25
+timing.clipSeconds	120	500	0	0
+timing.clipSeconds	33.3	1	0	29.97
+timing.clipSeconds	nan	0	0	25
+timing.durationSeconds	5000	true	0
+timing.durationSeconds	250	false	50
+timing.durationSeconds	0	true	50
+timing.durationSeconds	250	false	0
+timing.durationSeconds	-5	true	25
+timing.durationSeconds	1001	false	29.97
+timing.hardOutIn	<items><allowremotetriggering>false</allowremotetriggering><hardout>21:00:00</hardout><item/></items>
+timing.hardOutIn	<items><hardout>9:5</hardout></items>
+timing.hardOutIn	<items><item/></items>
+timing.hardOutIn	<hardout> 9:05 </hardout>
+timing.hardOutIn	<hardout>\n21:00\n</hardout>
+timing.hardOutIn	<hardout><b/></hardout><hardout>8:00</hardout>
+timing.hardOutIn	<hardout>x</hardout><hardout>8:00</hardout>
+timing.hardOutIn	<hardout>8:00
+timing.hardOutIn	<HARDOUT>8:00</HARDOUT>
+timing.hardOutIn	<hardout></hardout>
+# RundownVersions
+versions.folderFor	D:/Shows/Late Show.xml
+versions.versionName	D:/Shows/Late Show.xml	2026-11-16 14:32:05.000
+versions.versionName	Show	2026-11-16 14:32:05.000
+versions.versionName	a/b.c/d	2026-11-16 14:32:05.000
+versions.versionName	C:\\x\\y.xml	2026-11-16 14:32:05.000
+versions.versionName	archive.tar.xml	2026-11-16 14:32:05.000
+versions.versionName	/x/.hidden	2026-11-16 14:32:05.000
+versions.versionTime	D:/Shows/Late Show.xml	Late Show 2026-11-16 143205.xml
+versions.versionTime	D:/Shows/Late Show.xml	Late Show notes.xml
+versions.versionTime	D:/Shows/Late Show.xml	Other 2026-11-16 143205.xml
+versions.versionTime	D:/Shows/Late Show.xml	Late Show 2026-11-16 143205.txt
+versions.versionTime	D:/Shows/Late Show.xml	Late Show 2026-11-16 143205.XML
+versions.versionTime	D:/Shows/Late Show.xml	Late Show 2026-02-30 143205.xml
+versions.versionTime	D:/Shows/Late Show.xml	Late Show 0000-01-01 000000.xml
+versions.versionTime	D:/Shows/Late Show.xml	Late Show 2026-11-16 240000.xml
+versions.versionTime	D:/Shows/Late Show.xml	Late Show 2026-11-16 143260.xml
+versions.versionTime	D:/Shows/Late Show.xml	Late Show 2026-11-16 143205\n.xml
+versions.versionTime	D:/Shows/Late Show.xml	Late Show  2026-11-16 143205.xml
+versions.versionTime	D:/Shows/Late Show.xml	Late Show 2026-11-16 143205.xml.xml
+versions.versionTime	D:/Shows/Late Show.xml	Late Show 2026-1-16 143205.xml
+versions.versionTime	D:/Shows/Late Show.xml	Late Show ٢٠٢٦-11-16 143205.xml
+versions.versionTime	D:/Shows/Late Show.xml	Late Show 9999-12-31 235959.xml
+versions.versionsAmong	D:/Shows/Late Show.xml	Late Show 2026-11-16 141205.xml	Late Show 2026-11-16 141105.xml	Late Show 2026-11-16 141005.xml	Late Show 2026-11-16 140905.xml	Late Show 2026-11-16 140805.xml	Late Show 2026-11-16 140705.xml	Late Show 2026-11-16 140605.xml	Late Show 2026-11-16 140505.xml	Late Show 2026-11-16 140405.xml	Late Show 2026-11-16 140305.xml	Late Show 2026-11-16 140205.xml	Late Show 2026-11-16 140105.xml	Late Show 2026-11-16 140005.xml	Late Show notes.xml	readme.txt
+versions.beyondKept	D:/Shows/Late Show.xml	10	Late Show 2026-11-16 140005.xml	Late Show 2026-11-16 140105.xml	Late Show 2026-11-16 140205.xml	Late Show 2026-11-16 140305.xml	Late Show 2026-11-16 140405.xml	Late Show 2026-11-16 140505.xml	Late Show 2026-11-16 140605.xml	Late Show 2026-11-16 140705.xml	Late Show 2026-11-16 140805.xml	Late Show 2026-11-16 140905.xml	Late Show 2026-11-16 141005.xml	Late Show 2026-11-16 141105.xml	Late Show 2026-11-16 141205.xml	Late Show notes.xml
+versions.beyondKept	D:/Shows/Late Show.xml	3	Late Show 2026-11-16 140005.xml	Late Show 2026-11-16 140105.xml	Late Show 2026-11-16 140205.xml	Late Show 2026-11-16 140305.xml
+versions.beyondKept	D:/Shows/Late Show.xml	0	Late Show 2026-11-16 140005.xml	Late Show 2026-11-16 140105.xml
+# TimeTriggerRules
+triggers.parse	19:59:50
+triggers.normalised	19:59:50
+triggers.parse	 7:05:00 
+triggers.normalised	 7:05:00 
+triggers.parse	19:59
+triggers.normalised	19:59
+triggers.parse	25:00
+triggers.normalised	25:00
+triggers.parse	soon
+triggers.normalised	soon
+triggers.parse	
+triggers.normalised	
+triggers.parse	9:05
+triggers.normalised	9:05
+triggers.parse	7:5
+triggers.normalised	7:5
+triggers.parse	07:05
+triggers.normalised	07:05
+triggers.parse	19:59:5
+triggers.normalised	19:59:5
+triggers.parse	24:00:00
+triggers.normalised	24:00:00
+triggers.parse	23:59:60
+triggers.normalised	23:59:60
+triggers.parse	007:05
+triggers.normalised	007:05
+triggers.parse	+7:05
+triggers.normalised	+7:05
+triggers.parse	19:59:50.5
+triggers.normalised	19:59:50.5
+triggers.parse	1:2:3
+triggers.normalised	1:2:3
+triggers.parse	00:00
+triggers.normalised	00:00
+triggers.parse	\t8:00\n
+triggers.normalised	\t8:00\n
+triggers.parse	 8:00
+triggers.normalised	 8:00
+triggers.parse	٣:05
+triggers.normalised	٣:05
+triggers.parse	19:59:50:00
+triggers.normalised	19:59:50:00
+triggers.parse	8:00 pm
+triggers.normalised	8:00 pm
+triggers.next	19:59:50	2026-11-16 19:56:38.000
+triggers.next	19:59:50	2026-11-16 19:59:50.000
+triggers.next	19:59:50	2026-11-16 19:59:50.500
+triggers.next	00:00:00	2026-12-31 23:59:59.999
+triggers.next	invalid	2026-11-16 12:00:00.000
+triggers.due	19:59:50	2026-11-16 19:59:49.000	2026-11-16 19:59:49.900
+triggers.due	19:59:50	2026-11-16 19:59:49.000	2026-11-16 19:59:50.000
+triggers.due	19:59:50	2026-11-16 19:59:49.000	2026-11-16 19:59:52.000
+triggers.due	19:59:50	2026-11-16 19:59:50.000	2026-11-16 19:59:51.000
+triggers.due	19:59:50	2026-11-16 18:59:49.000	2026-11-16 19:59:50.000
+triggers.due	00:00:00	2026-11-16 23:59:59.000	2026-11-17 00:00:00.000
+triggers.due	19:59:50	2026-11-16 19:58:50.000	2026-11-16 19:59:50.999
+triggers.due	19:59:50	2026-11-16 19:58:49.500	2026-11-16 19:59:50.000
+triggers.due	19:59:50	2026-11-16 19:58:49.000	2026-11-16 19:59:50.000
+triggers.due	invalid	2026-11-16 19:59:49.000	2026-11-16 19:59:50.000
+triggers.due	19:59:50	invalid	2026-11-16 19:59:50.000
+triggers.due	19:59:50	2026-11-16 19:59:51.000	2026-11-16 19:59:50.000
+triggers.due	23:59:59	2026-11-16 23:59:58.500	2026-11-17 00:00:00.500
+triggers.countdown	19:59:50	2026-11-16 19:56:38.000
+triggers.countdown	19:59:50	2026-11-16 18:55:50.000
+triggers.countdown	19:59:50	2026-11-16 20:00:00.000
+triggers.countdown	19:59:50	2026-11-16 19:59:50.000
+triggers.countdown	19:59:50	2026-11-16 19:59:49.500
+triggers.countdown	19:59:50	2026-11-16 19:59:49.000
+triggers.countdown	invalid	2026-11-16 23:00:00.000
+triggers.countdown	00:00:00	2026-11-16 00:00:00.001
+# AsRunLog
+asrun.words	PLAY 1-10 "MY CLIP" MIX 25
+asrun.words	CG 1-20 INVOKE 1 "say \\"hi\\""
+asrun.words	a  b
+asrun.words	"" x
+asrun.words	"a b"c d
+asrun.words	x "unterminated
+asrun.words	x \\"y
+asrun.words	"end\\
+asrun.words	　a bc d
+asrun.words	"\\🎬"
+asrun.words	 
+asrun.words	""
+asrun.words	a\tb\nc
+asrun.fromCommand	PLAY 1-10 "AMB_OPENER" MIX 25 LINEAR RIGHT
+asrun.fromCommand	PLAY 2-10
+asrun.fromCommand	PLAY 1-20 [HTML] "http://x/y.html" CUT 1 Linear RIGHT
+asrun.fromCommand	PLAY 1-10 DECKLINK DEVICE 2 FORMAT 1080i5000
+asrun.fromCommand	PLAY 1-10 DECKLINK
+asrun.fromCommand	PLAY 1-10 decklink "DEVICE 2" x
+asrun.fromCommand	PLAY 1-10 [html]
+asrun.fromCommand	PLAY 1-10 [html] "page"
+asrun.fromCommand	LOADBG 1-10 "NEXT_CLIP" MIX 25
+asrun.fromCommand	LOADBG 1-10 "NEXT_CLIP" MIX 25 LINEAR RIGHT AUTO
+asrun.fromCommand	LOADBG 1-10 auto
+asrun.fromCommand	LOAD 1-10 "FROZEN"
+asrun.fromCommand	STOP 1-10
+asrun.fromCommand	PAUSE 1-10
+asrun.fromCommand	RESUME 1-10
+asrun.fromCommand	STOP 1
+asrun.fromCommand	CLEAR 1-10
+asrun.fromCommand	CLEAR 1
+asrun.fromCommand	CG 1-20 ADD 1 "LOWER_THIRD" 1 "<templateData/>"
+asrun.fromCommand	CG 1-20 ADD 1 "LOWER_THIRD" 0
+asrun.fromCommand	CG 1-20 ADD 1 LOWER_THIRD "1" "data"
+asrun.fromCommand	CG 1-20 ADD 1 X
+asrun.fromCommand	CG 1-20 NEXT 1
+asrun.fromCommand	CG 1-20 INVOKE 1 "showScore"
+asrun.fromCommand	CG 1-20 INVOKE 1
+asrun.fromCommand	CG 1-20 play 1
+asrun.fromCommand	CG 1-20 update 1 x
+asrun.fromCommand	CG 1-20 REMOVE 1
+asrun.fromCommand	CG 1-20 CLEAR
+asrun.fromCommand	CG 1-20 STOP 1
+asrun.fromCommand	CG 1-20
+asrun.fromCommand	CG 1-20 INFO
+asrun.fromCommand	CLS
+asrun.fromCommand	TLS
+asrun.fromCommand	INFO
+asrun.fromCommand	THUMBNAIL LIST
+asrun.fromCommand	VERSION SERVER
+asrun.fromCommand	MIXER 1-10 OPACITY 0.5 25
+asrun.fromCommand	DATA LIST
+asrun.fromCommand	CALL 1-10 LOOP 1
+asrun.fromCommand	play 1-10 clip
+asrun.fromCommand	  PLAY 1-10 x  
+asrun.fromCommand	PLAY 0-10 x
+asrun.fromCommand	PLAY -1 x
+asrun.fromCommand	PLAY 1-10-2 x
+asrun.fromCommand	PLAY 1- x
+asrun.fromCommand	PLAY a-10 x
+asrun.fromCommand	PLAY +1-+10 x
+asrun.fromCommand	PLAY 1-10a x
+asrun.fromCommand	PLAY "1-10" x
+asrun.fromCommand	PLAY "1 "-10 x
+asrun.fromCommand	PLAYı 1-10
+asrun.fromCommand	ſTOP 1-10
+asrun.fromCommand	PLAY 99999999999-1 x
+asrun.fromCommand	PLAY 1-99999999999 x
+asrun.fromCommand	PLAY\t1-10\tx
+asrun.csvField	plain
+asrun.csvField	a, b
+asrun.csvField	say "hi"
+asrun.csvField	two\nlines
+asrun.csvField	cr\r
+asrun.csvField	
+asrun.csvField	"
+asrun.csvLine	2026-09-23 20:15:03.042	Main	PLAY 1-10 "AMB, final"
+asrun.csvLine	2026-09-23 00:00:00.000	Ser,ver	  CLEAR 1  
+asrun.csvLine	2026-09-23 23:59:59.999	x	CG 1-20 INVOKE 1 "a\\"b"
+asrun.fileName	2026-09-23
+asrun.dateOf	AsRun_2026-09-23.csv
+asrun.dateOf	AsRun_2026-02-30.csv
+asrun.dateOf	AsRun_2026-09-23.csv\n
+asrun.dateOf	AsRun_2026-09-23.CSV
+asrun.dateOf	asrun_2026-09-23.csv
+asrun.dateOf	AsRun_2026-9-23.csv
+asrun.dateOf	AsRun_0000-01-01.csv
+asrun.dateOf	AsRun_2026-09-23.csv.bak
+asrun.dateOf	xAsRun_2026-09-23.csv
+asrun.dateOf	AsRun_٢٠٢٦-09-23.csv
+asrun.expired	2026-09-23	30	AsRun_2026-09-23.csv	AsRun_2026-08-24.csv	AsRun_2026-08-23.csv	AsRun_2026-10-01.csv	Client_2025-01-01.log	AsRun_2026-02-30.csv	AsRun_2025-01-01.csv\n
+asrun.expired	2026-09-23	0	AsRun_2026-09-23.csv	AsRun_2026-08-24.csv	AsRun_2026-08-23.csv	AsRun_2026-10-01.csv	Client_2025-01-01.log	AsRun_2026-02-30.csv	AsRun_2025-01-01.csv\n
+asrun.expired	2026-09-23	-1	AsRun_2026-09-23.csv	AsRun_2026-08-24.csv	AsRun_2026-08-23.csv	AsRun_2026-10-01.csv	Client_2025-01-01.log	AsRun_2026-02-30.csv	AsRun_2025-01-01.csv\n
+asrun.expired	2026-09-23	1	AsRun_2026-09-23.csv	AsRun_2026-08-24.csv	AsRun_2026-08-23.csv	AsRun_2026-10-01.csv	Client_2025-01-01.log	AsRun_2026-02-30.csv	AsRun_2025-01-01.csv\n
+# AutoSaveNaming
+autosave.stemFor	C:/shows/Tonight.xml
+autosave.stemFor	/home/op/late show.xml
+autosave.stemFor	C:/shows/Show-2_final.xml
+autosave.stemFor	
+autosave.stemFor	../../evil.xml
+autosave.stemFor	..\\..\\evil.xml
+autosave.stemFor	C:/Windows/System32/evil.xml
+autosave.stemFor	/etc/passwd
+autosave.stemFor	....//....//x.xml
+autosave.stemFor	a:b:c.xml
+autosave.stemFor	%2e%2e%2fevil.xml
+autosave.stemFor	rundown.xml
+autosave.stemFor	rundown.xml\u{0}hidden.exe
+autosave.stemFor	  ..  
+autosave.stemFor	....
+autosave.stemFor	C:/shows/....xml
+autosave.stemFor	///
+autosave.stemFor	!!!.xml
+autosave.stemFor	C:/shows/late édition/Tonight.xml
+autosave.stemFor	東京 ショー.xml
+autosave.stemFor	show𝐀.xml
+autosave.stemFor	Straße.xml
+autosave.stemFor	xा.xml
+autosave.stemFor	½ time.xml
+autosave.stemFor	 spaced .xml
+autosave.stemFor	 lead.xml
+autosave.stemFor	a\tb.xml
+autosave.stemFor	C:Tonight.xml
+autosave.stemFor	archive.tar.gz
+autosave.stemFor	noext
+autosave.stemFor	dir.d/noext
+autosave.stemFor	Ⓐ.xml
+autosave.markerLineFor	C:/shows/Tonight.xml
+autosave.markerLineFor	
+autosave.markerLineFor	C:/shows/a-->b/Tonight.xml
+autosave.markerLineFor	C:/shows/one\ntwo.xml
+autosave.markerLineFor	late édition ~_.-
+autosave.markerLineFor	東京🎬
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: C%3A%2Fshows%2FTonight.xml -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of:  -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: 
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: C%3A%2Fshows
+autosave.originalPathFromLine	<?xml version="1.0"?>
+autosave.originalPathFromLine	
+autosave.originalPathFromLine	<!-- something else -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: a -->b -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: %zz%4 -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: %4 -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: %C3%A9 -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: %C3 -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: %FF%FE -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: %ED%A0%80 -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: %F0%9F%8E -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: plain é -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: %e9 -->
+autosave.originalPathFromLine	X<!-- casparcg-client autosave of: a -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: a -->\n
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: %EF%BB%BFx -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: x%EF%BB%BF -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: %EF%BB%BF%EF%BB%BF -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: %F0%9F%8Ex -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: %E2%82x%C0%80%F4%90%80%80 -->
+autosave.originalPathFromLine	<!-- casparcg-client autosave of: %F0%9F%8E%AC -->
+# UndoSnapshot
+undo.pack	
+undo.withoutPictures	
+undo.roundTrip	
+undo.pack	<items></items>
+undo.withoutPictures	<items></items>
+undo.roundTrip	<items></items>
+undo.pack	<items><item><label>Séville — 東京 🎬</label></item></items>
+undo.withoutPictures	<items><item><label>Séville — 東京 🎬</label></item></items>
+undo.roundTrip	<items><item><label>Séville — 東京 🎬</label></item></items>
+undo.pack	<items>\r\n<item><templatedata>&lt;b&gt;</templatedata></item>\r\n</items>\n
+undo.withoutPictures	<items>\r\n<item><templatedata>&lt;b&gt;</templatedata></item>\r\n</items>\n
+undo.roundTrip	<items>\r\n<item><templatedata>&lt;b&gt;</templatedata></item>\r\n</items>\n
+undo.pack	<items><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item></items>
+undo.withoutPictures	<items><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item></items>
+undo.roundTrip	<items><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item><item><type>MOVIE</type><label>CLIP</label></item></items>
+undo.pack	<a><referenceimage>data:image/png;base64,AAAA</referenceimage></a>
+undo.withoutPictures	<a><referenceimage>data:image/png;base64,AAAA</referenceimage></a>
+undo.roundTrip	<a><referenceimage>data:image/png;base64,AAAA</referenceimage></a>
+undo.pack	<a><referenceimage></referenceimage></a>
+undo.withoutPictures	<a><referenceimage></referenceimage></a>
+undo.roundTrip	<a><referenceimage></referenceimage></a>
+undo.pack	<a><referenceimage>data:image/png;base64,AAAA
+undo.withoutPictures	<a><referenceimage>data:image/png;base64,AAAA
+undo.roundTrip	<a><referenceimage>data:image/png;base64,AAAA
+undo.pack	<a><referenceimage>data:x</referenceimage><referenceimage>data:x</referenceimage><referenceimage>data:é</referenceimage></a>
+undo.withoutPictures	<a><referenceimage>data:x</referenceimage><referenceimage>data:x</referenceimage><referenceimage>data:é</referenceimage></a>
+undo.roundTrip	<a><referenceimage>data:x</referenceimage><referenceimage>data:x</referenceimage><referenceimage>data:é</referenceimage></a>
+undo.pack	<referenceimage>@notakey</referenceimage>
+undo.withoutPictures	<referenceimage>@notakey</referenceimage>
+undo.roundTrip	<referenceimage>@notakey</referenceimage>
+undo.pack	<referenceimage></referenceimage></referenceimage><referenceimage>z</referenceimage>
+undo.withoutPictures	<referenceimage></referenceimage></referenceimage><referenceimage>z</referenceimage>
+undo.roundTrip	<referenceimage></referenceimage></referenceimage><referenceimage>z</referenceimage>
+undo.pack	<referenceimage><referenceimage>q</referenceimage>
+undo.withoutPictures	<referenceimage><referenceimage>q</referenceimage>
+undo.roundTrip	<referenceimage><referenceimage>q</referenceimage>
+# InspectorUndoRules
+inspector.keyCanEdit	0x41
+inspector.keyCanEdit	0x35
+inspector.keyCanEdit	0x20
+inspector.keyCanEdit	0x1000003
+inspector.keyCanEdit	0x1000007
+inspector.keyCanEdit	0x1000013
+inspector.keyCanEdit	0x1000015
+inspector.keyCanEdit	0x1000004
+inspector.keyCanEdit	0x1000005
+inspector.keyCanEdit	0x1000030
+inspector.keyCanEdit	0x1000031
+inspector.keyCanEdit	0x100003b
+inspector.keyCanEdit	0x1000052
+inspector.keyCanEdit	0x1000053
+inspector.keyCanEdit	0x100002f
+inspector.keyCanEdit	0x1000000
+inspector.keyCanEdit	0x1000001
+inspector.keyCanEdit	0x1000002
+inspector.keyCanEdit	0x1000020
+inspector.keyCanEdit	0x1000021
+inspector.keyCanEdit	0x1000022
+inspector.keyCanEdit	0x1000023
+inspector.keyCanEdit	0x1001103
+inspector.keyCanEdit	0x1000024
+inspector.keyCanEdit	0x1000025
+inspector.keyCanEdit	0x1ffffff
+inspector.keyCanEdit	0x1000026
+inspector.keyCanEdit	0x0
+# FindReplaceRules
+find.matches	Jan de Vries - Jan	Jan	false	false
+find.replaced	Jan de Vries - Jan	Jan	<$1\\1>	false	false
+find.matches	Jan de Vries - Jan	Jan	false	true
+find.replaced	Jan de Vries - Jan	Jan	<$1\\1>	false	true
+find.matches	Jan de Vries - Jan	Jan	true	false
+find.replaced	Jan de Vries - Jan	Jan	<$1\\1>	true	false
+find.matches	Jan de Vries - Jan	Jan	true	true
+find.replaced	Jan de Vries - Jan	Jan	<$1\\1>	true	true
+find.matches	jan JAN Jan	jan	false	false
+find.replaced	jan JAN Jan	jan	<$1\\1>	false	false
+find.matches	jan JAN Jan	jan	false	true
+find.replaced	jan JAN Jan	jan	<$1\\1>	false	true
+find.matches	jan JAN Jan	jan	true	false
+find.replaced	jan JAN Jan	jan	<$1\\1>	true	false
+find.matches	jan JAN Jan	jan	true	true
+find.replaced	jan JAN Jan	jan	<$1\\1>	true	true
+find.matches	Jan Janssen	Jan	false	false
+find.replaced	Jan Janssen	Jan	<$1\\1>	false	false
+find.matches	Jan Janssen	Jan	false	true
+find.replaced	Jan Janssen	Jan	<$1\\1>	false	true
+find.matches	Jan Janssen	Jan	true	false
+find.replaced	Jan Janssen	Jan	<$1\\1>	true	false
+find.matches	Jan Janssen	Jan	true	true
+find.replaced	Jan Janssen	Jan	<$1\\1>	true	true
+find.matches	Jan_2 Jan	Jan	false	false
+find.replaced	Jan_2 Jan	Jan	<$1\\1>	false	false
+find.matches	Jan_2 Jan	Jan	false	true
+find.replaced	Jan_2 Jan	Jan	<$1\\1>	false	true
+find.matches	Jan_2 Jan	Jan	true	false
+find.replaced	Jan_2 Jan	Jan	<$1\\1>	true	false
+find.matches	Jan_2 Jan	Jan	true	true
+find.replaced	Jan_2 Jan	Jan	<$1\\1>	true	true
+find.matches	(Jan)	Jan	false	false
+find.replaced	(Jan)	Jan	<$1\\1>	false	false
+find.matches	(Jan)	Jan	false	true
+find.replaced	(Jan)	Jan	<$1\\1>	false	true
+find.matches	(Jan)	Jan	true	false
+find.replaced	(Jan)	Jan	<$1\\1>	true	false
+find.matches	(Jan)	Jan	true	true
+find.replaced	(Jan)	Jan	<$1\\1>	true	true
+find.matches	score: 2-1	2-1	false	false
+find.replaced	score: 2-1	2-1	<$1\\1>	false	false
+find.matches	score: 2-1	2-1	false	true
+find.replaced	score: 2-1	2-1	<$1\\1>	false	true
+find.matches	score: 2-1	2-1	true	false
+find.replaced	score: 2-1	2-1	<$1\\1>	true	false
+find.matches	score: 2-1	2-1	true	true
+find.replaced	score: 2-1	2-1	<$1\\1>	true	true
+find.matches	a.b.c	.	false	false
+find.replaced	a.b.c	.	<$1\\1>	false	false
+find.matches	a.b.c	.	false	true
+find.replaced	a.b.c	.	<$1\\1>	false	true
+find.matches	a.b.c	.	true	false
+find.replaced	a.b.c	.	<$1\\1>	true	false
+find.matches	a.b.c	.	true	true
+find.replaced	a.b.c	.	<$1\\1>	true	true
+find.matches	aaaa	aa	false	false
+find.replaced	aaaa	aa	<$1\\1>	false	false
+find.matches	aaaa	aa	false	true
+find.replaced	aaaa	aa	<$1\\1>	false	true
+find.matches	aaaa	aa	true	false
+find.replaced	aaaa	aa	<$1\\1>	true	false
+find.matches	aaaa	aa	true	true
+find.replaced	aaaa	aa	<$1\\1>	true	true
+find.matches	aaa	aa	false	false
+find.replaced	aaa	aa	<$1\\1>	false	false
+find.matches	aaa	aa	false	true
+find.replaced	aaa	aa	<$1\\1>	false	true
+find.matches	aaa	aa	true	false
+find.replaced	aaa	aa	<$1\\1>	true	false
+find.matches	aaa	aa	true	true
+find.replaced	aaa	aa	<$1\\1>	true	true
+find.matches	unchanged		false	false
+find.replaced	unchanged		<$1\\1>	false	false
+find.matches	unchanged		false	true
+find.replaced	unchanged		<$1\\1>	false	true
+find.matches	unchanged		true	false
+find.replaced	unchanged		<$1\\1>	true	false
+find.matches	unchanged		true	true
+find.replaced	unchanged		<$1\\1>	true	true
+find.matches	café	CAFÉ	false	false
+find.replaced	café	CAFÉ	<$1\\1>	false	false
+find.matches	café	CAFÉ	false	true
+find.replaced	café	CAFÉ	<$1\\1>	false	true
+find.matches	café	CAFÉ	true	false
+find.replaced	café	CAFÉ	<$1\\1>	true	false
+find.matches	café	CAFÉ	true	true
+find.replaced	café	CAFÉ	<$1\\1>	true	true
+find.matches	JanJan Jan	Jan	false	false
+find.replaced	JanJan Jan	Jan	<$1\\1>	false	false
+find.matches	JanJan Jan	Jan	false	true
+find.replaced	JanJan Jan	Jan	<$1\\1>	false	true
+find.matches	JanJan Jan	Jan	true	false
+find.replaced	JanJan Jan	Jan	<$1\\1>	true	false
+find.matches	JanJan Jan	Jan	true	true
+find.replaced	JanJan Jan	Jan	<$1\\1>	true	true
+find.matches		x	false	false
+find.replaced		x	<$1\\1>	false	false
+find.matches		x	false	true
+find.replaced		x	<$1\\1>	false	true
+find.matches		x	true	false
+find.replaced		x	<$1\\1>	true	false
+find.matches		x	true	true
+find.replaced		x	<$1\\1>	true	true
+find.matches	ſ S s	s	false	false
+find.replaced	ſ S s	s	<$1\\1>	false	false
+find.matches	ſ S s	s	false	true
+find.replaced	ſ S s	s	<$1\\1>	false	true
+find.matches	ſ S s	s	true	false
+find.replaced	ſ S s	s	<$1\\1>	true	false
+find.matches	ſ S s	s	true	true
+find.replaced	ſ S s	s	<$1\\1>	true	true
+find.matches	ς σ Σ	σ	false	false
+find.replaced	ς σ Σ	σ	<$1\\1>	false	false
+find.matches	ς σ Σ	σ	false	true
+find.replaced	ς σ Σ	σ	<$1\\1>	false	true
+find.matches	ς σ Σ	σ	true	false
+find.replaced	ς σ Σ	σ	<$1\\1>	true	false
+find.matches	ς σ Σ	σ	true	true
+find.replaced	ς σ Σ	σ	<$1\\1>	true	true
+find.matches	K k K	k	false	false
+find.replaced	K k K	k	<$1\\1>	false	false
+find.matches	K k K	k	false	true
+find.replaced	K k K	k	<$1\\1>	false	true
+find.matches	K k K	k	true	false
+find.replaced	K k K	k	<$1\\1>	true	false
+find.matches	K k K	k	true	true
+find.replaced	K k K	k	<$1\\1>	true	true
+find.matches	ß SS ss	ß	false	false
+find.replaced	ß SS ss	ß	<$1\\1>	false	false
+find.matches	ß SS ss	ß	false	true
+find.replaced	ß SS ss	ß	<$1\\1>	false	true
+find.matches	ß SS ss	ß	true	false
+find.replaced	ß SS ss	ß	<$1\\1>	true	false
+find.matches	ß SS ss	ß	true	true
+find.replaced	ß SS ss	ß	<$1\\1>	true	true
+find.matches	İ i I ı	i	false	false
+find.replaced	İ i I ı	i	<$1\\1>	false	false
+find.matches	İ i I ı	i	false	true
+find.replaced	İ i I ı	i	<$1\\1>	false	true
+find.matches	İ i I ı	i	true	false
+find.replaced	İ i I ı	i	<$1\\1>	true	false
+find.matches	İ i I ı	i	true	true
+find.replaced	İ i I ı	i	<$1\\1>	true	true
+find.matches	Ǆ ǅ ǆ	ǆ	false	false
+find.replaced	Ǆ ǅ ǆ	ǆ	<$1\\1>	false	false
+find.matches	Ǆ ǅ ǆ	ǆ	false	true
+find.replaced	Ǆ ǅ ǆ	ǆ	<$1\\1>	false	true
+find.matches	Ǆ ǅ ǆ	ǆ	true	false
+find.replaced	Ǆ ǅ ǆ	ǆ	<$1\\1>	true	false
+find.matches	Ǆ ǅ ǆ	ǆ	true	true
+find.replaced	Ǆ ǅ ǆ	ǆ	<$1\\1>	true	true
+find.matches	x𝐀x 𝐀	𝐀	false	false
+find.replaced	x𝐀x 𝐀	𝐀	<$1\\1>	false	false
+find.matches	x𝐀x 𝐀	𝐀	false	true
+find.replaced	x𝐀x 𝐀	𝐀	<$1\\1>	false	true
+find.matches	x𝐀x 𝐀	𝐀	true	false
+find.replaced	x𝐀x 𝐀	𝐀	<$1\\1>	true	false
+find.matches	x𝐀x 𝐀	𝐀	true	true
+find.replaced	x𝐀x 𝐀	𝐀	<$1\\1>	true	true
+find.matches	𐐀 𐐨	𐐨	false	false
+find.replaced	𐐀 𐐨	𐐨	<$1\\1>	false	false
+find.matches	𐐀 𐐨	𐐨	false	true
+find.replaced	𐐀 𐐨	𐐨	<$1\\1>	false	true
+find.matches	𐐀 𐐨	𐐨	true	false
+find.replaced	𐐀 𐐨	𐐨	<$1\\1>	true	false
+find.matches	𐐀 𐐨	𐐨	true	true
+find.replaced	𐐀 𐐨	𐐨	<$1\\1>	true	true
+find.matches	a_b a b	a	false	false
+find.replaced	a_b a b	a	<$1\\1>	false	false
+find.matches	a_b a b	a	false	true
+find.replaced	a_b a b	a	<$1\\1>	false	true
+find.matches	a_b a b	a	true	false
+find.replaced	a_b a b	a	<$1\\1>	true	false
+find.matches	a_b a b	a	true	true
+find.replaced	a_b a b	a	<$1\\1>	true	true
+find.matches	1x 1 x1	1	false	false
+find.replaced	1x 1 x1	1	<$1\\1>	false	false
+find.matches	1x 1 x1	1	false	true
+find.replaced	1x 1 x1	1	<$1\\1>	false	true
+find.matches	1x 1 x1	1	true	false
+find.replaced	1x 1 x1	1	<$1\\1>	true	false
+find.matches	1x 1 x1	1	true	true
+find.replaced	1x 1 x1	1	<$1\\1>	true	true
+find.matches	é́ e	e	false	false
+find.replaced	é́ e	e	<$1\\1>	false	false
+find.matches	é́ e	e	false	true
+find.replaced	é́ e	e	<$1\\1>	false	true
+find.matches	é́ e	e	true	false
+find.replaced	é́ e	e	<$1\\1>	true	false
+find.matches	é́ e	e	true	true
+find.replaced	é́ e	e	<$1\\1>	true	true
+find.matches	x東x 東	東	false	false
+find.replaced	x東x 東	東	<$1\\1>	false	false
+find.matches	x東x 東	東	false	true
+find.replaced	x東x 東	東	<$1\\1>	false	true
+find.matches	x東x 東	東	true	false
+find.replaced	x東x 東	東	<$1\\1>	true	false
+find.matches	x東x 東	東	true	true
+find.replaced	x東x 東	東	<$1\\1>	true	true
+find.matches	_a_ a	_a_	false	false
+find.replaced	_a_ a	_a_	<$1\\1>	false	false
+find.matches	_a_ a	_a_	false	true
+find.replaced	_a_ a	_a_	<$1\\1>	false	true
+find.matches	_a_ a	_a_	true	false
+find.replaced	_a_ a	_a_	<$1\\1>	true	false
+find.matches	_a_ a	_a_	true	true
+find.replaced	_a_ a	_a_	<$1\\1>	true	true
+find.matches	-a- a	-a-	false	false
+find.replaced	-a- a	-a-	<$1\\1>	false	false
+find.matches	-a- a	-a-	false	true
+find.replaced	-a- a	-a-	<$1\\1>	false	true
+find.matches	-a- a	-a-	true	false
+find.replaced	-a- a	-a-	<$1\\1>	true	false
+find.matches	-a- a	-a-	true	true
+find.replaced	-a- a	-a-	<$1\\1>	true	true
+find.matches	ᏸ Ᏸ	Ᏸ	false	false
+find.replaced	ᏸ Ᏸ	Ᏸ	<$1\\1>	false	false
+find.matches	ᏸ Ᏸ	Ᏸ	false	true
+find.replaced	ᏸ Ᏸ	Ᏸ	<$1\\1>	false	true
+find.matches	ᏸ Ᏸ	Ᏸ	true	false
+find.replaced	ᏸ Ᏸ	Ᏸ	<$1\\1>	true	false
+find.matches	ᏸ Ᏸ	Ᏸ	true	true
+find.replaced	ᏸ Ᏸ	Ᏸ	<$1\\1>	true	true
+find.matches	ﬀ ff	ff	false	false
+find.replaced	ﬀ ff	ff	<$1\\1>	false	false
+find.matches	ﬀ ff	ff	false	true
+find.replaced	ﬀ ff	ff	<$1\\1>	false	true
+find.matches	ﬀ ff	ff	true	false
+find.replaced	ﬀ ff	ff	<$1\\1>	true	false
+find.matches	ﬀ ff	ff	true	true
+find.replaced	ﬀ ff	ff	<$1\\1>	true	true
+find.matches	Ω ω Ω	ω	false	false
+find.replaced	Ω ω Ω	ω	<$1\\1>	false	false
+find.matches	Ω ω Ω	ω	false	true
+find.replaced	Ω ω Ω	ω	<$1\\1>	false	true
+find.matches	Ω ω Ω	ω	true	false
+find.replaced	Ω ω Ω	ω	<$1\\1>	true	false
+find.matches	Ω ω Ω	ω	true	true
+find.replaced	Ω ω Ω	ω	<$1\\1>	true	true
+find.matches	ǰ J̌	ǰ	false	false
+find.replaced	ǰ J̌	ǰ	<$1\\1>	false	false
+find.matches	ǰ J̌	ǰ	false	true
+find.replaced	ǰ J̌	ǰ	<$1\\1>	false	true
+find.matches	ǰ J̌	ǰ	true	false
+find.replaced	ǰ J̌	ǰ	<$1\\1>	true	false
+find.matches	ǰ J̌	ǰ	true	true
+find.replaced	ǰ J̌	ǰ	<$1\\1>	true	true
+find.excerpt	short text	text	false	false	80
+find.excerpt	one\ntwo	two	false	false	80
+find.excerpt	one\r\ntwo\nthree	two	false	false	80
+find.excerpt	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaneedlebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	needle	false	false	40
+find.excerpt	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaneedle	needle	false	false	40
+find.excerpt	needlebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	needle	false	false	40
+find.excerpt	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	zzz	false	false	40
+find.excerpt	🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬needle🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬	needle	false	false	41
+find.excerpt	x\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\n	x	false	false	20
+find.excerpt	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🎬bbbbbbbbbbbbbbbbbbbb	b	false	false	40
+find.excerpt	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	a	false	false	0
+find.excerpt	abc	b	false	false	3
+# DropRules
+drop.placeFor	true	100	100	60	false	false
+drop.placeFor	true	129	100	60	false	false
+drop.placeFor	true	130	100	60	false	false
+drop.placeFor	true	150	100	60	true	false
+drop.placeFor	true	150	100	60	false	true
+drop.placeFor	true	150	100	60	true	true
+drop.placeFor	true	110	100	60	true	true
+drop.placeFor	false	900	0	0	false	false
+drop.placeFor	true	100	100	1	false	false
+drop.placeFor	true	-5	-10	-3	false	false
+drop.placeFor	true	-11	-10	-3	false	false
+# FrozenRules
+frozen.isFrozen	102999	100000	12	60	true	false	3000
+frozen.isFrozen	103000	100000	12	60	true	false	3000
+frozen.isFrozen	109000	100000	12	60	true	true	3000
+frozen.isFrozen	109000	100000	59.5	60	true	false	3000
+frozen.isFrozen	109000	100000	59.4999	60	true	false	3000
+frozen.isFrozen	109000	0	0	60	true	false	3000
+frozen.isFrozen	109000	-5	0	60	true	false	3000
+frozen.isFrozen	109000	100000	5	0	true	false	3000
+frozen.isFrozen	109000	100000	70	60	true	false	3000
+frozen.isFrozen	100000	100000	1	60	true	false	0
+frozen.isFrozen	99999	100000	1	60	true	false	-1
+# ReadinessRules
+readiness.check	0,Opener,KCL,1,false	1,Lower third,KCL,2,false	2,Logo,KB,1,false	3,Clock,KB,1,false	4,Old sting,Gone,1,false	5,Spare,KCL,2,true	6,Separator,,0,false
+readiness.check	0,a,Zed,1,false	1,b,Alpha,1,false	2,c,Zed,2,false	3,d,alpha,1,false	4,e,Ａ,1,false	5,f,😀,1,false	6,g,Émile,1,false
+readiness.check	0,100% %1 %2,KCL,2,false	1,x,KCL,0,false	2,y,KCL,-2,false	3,z,KL,2,false
+readiness.check
+readiness.summary	0	0	0	0
+readiness.summary	1	0	0	0
+readiness.summary	0	1	0	0
+readiness.summary	0	0	1	0
+readiness.summary	0	0	0	1
+readiness.summary	2	1	2	1
+readiness.summary	1	1	1	1
+readiness.summary	0	2	0	0
+# StandingFailures
+standing.commandOf	501 CLS FAILED
+standing.commandOf	501 THUMBNAIL LIST FAILED
+standing.commandOf	404 PLAY FAILED
+standing.commandOf	CLS
+standing.commandOf	cls failed
+standing.commandOf	  501   DATA   LIST   FAILED  
+standing.commandOf	0 CLS FAILED
+standing.commandOf	-1 CLS FAILED
+standing.commandOf	501 TLS ERROR
+standing.commandOf	501 TLS ERROR FAILED
+standing.commandOf	
+standing.commandOf	501
+standing.commandOf	FAILED
+standing.commandOf	501 cls\tFAILED
+standing.commandOf	+501 CLS
+standing.commandOf	501 THUMBNAIL  LIST
+standing.commandOf	ſTOP
+# RunSheetRules
+runsheet.starts	-1	30	-1	245	10
+runsheet.starts	75600	30	-1	245	10
+runsheet.starts	300	600	600
+runsheet.starts	-1
+runsheet.starts	0	0.5	0.4	1.5
+runsheet.starts	86399	200000	3
+runsheet.starts	-5	1	2
+runsheet.starts	100	0.1	0.2	0.3	3599.6
+# LiveRunSheetRules
+live.liveState	true	15	60	false	-1	-1	1000000
+live.liveState	true	15	60	true	901000	60	1000000
+live.liveState	true	60	60	false	-1	-1	1000000
+live.liveState	true	70	60	false	-1	-1	1000000
+live.liveState	true	5	0	false	-1	-1	1000000
+live.liveState	false	0	0	false	996000	10	1000000
+live.liveState	false	0	0	false	989000	10	1000000
+live.liveState	false	0	0	false	990000	10	1000000
+live.liveState	false	0	0	false	700000	-1	1000000
+live.liveState	false	0	0	false	-1	30	1000000
+live.liveState	false	0	0	false	1005000	10	1000000
+live.liveState	false	0	0	false	0	0	1000000
+live.pick	6	false,false,-1,-1	true,false,-1,500	true,false,83,-1	true,false,6,-1	false,true,-1,-1	false,false,-1,-1	false,false,-1,-1
+live.pick	2	false,false,-1,-1	true,false,-1,500	true,false,83,-1	true,false,6,-1	false,true,-1,-1	false,false,-1,-1	false,false,-1,-1
+live.pick	4	false,false,-1,-1	true,false,-1,500	true,false,83,-1	true,false,6,-1	false,true,-1,-1	false,false,-1,-1	false,false,-1,-1
+live.pick	-1	false,false,-1,-1	true,false,-1,500	true,false,83,-1	true,false,6,-1	false,true,-1,-1	false,false,-1,-1	false,false,-1,-1
+live.pick	99	false,false,-1,-1	true,false,-1,500	true,false,83,-1	true,false,6,-1	false,true,-1,-1	false,false,-1,-1	false,false,-1,-1
+live.pick	3	false,false,-1,-1	true,false,-1,500	true,false,83,-1	true,false,6,-1	false,true,-1,-1	false,false,-1,-1	false,false,-1,-1
+live.pick	0	false,false,-1,-1	true,false,-1,500	true,false,83,-1	true,false,6,-1	false,true,-1,-1	false,false,-1,-1	false,false,-1,-1
+live.pick	-1	true,false,-1,100	true,false,-1,900	false,false,-1,-1
+live.pick	-1	false,false,-1,-1	false,false,-1,-1
+live.pick	-1	false,true,-1,-1	false,false,-1,-1
+live.pick	-1	false,false,-1,-1	true,false,-1,-1
+live.pick	-1	true,false,5,-1	true,false,5,-1	true,false,0,7	true,false,-1,7
+live.pick	0
+# ShotboxRules
+shotbox.accepts	MOVIE
+shotbox.accepts	TEMPLATE
+shotbox.accepts	GROUP
+shotbox.accepts	AUTOPLAYGATEWAY
+shotbox.accepts	FOCUSGATEWAY
+shotbox.accepts	COMMANDGATEWAY
+shotbox.accepts	
+shotbox.accepts	group
+shotbox.accepts	 GROUP
+shotbox.room	0
+shotbox.room	6
+shotbox.room	8
+shotbox.room	11
+shotbox.room	-3
+shotbox.moveTarget	0	3	5
+shotbox.moveTarget	4	0	5
+shotbox.moveTarget	2	99	5
+shotbox.moveTarget	2	2	5
+shotbox.moveTarget	0	0	1
+shotbox.moveTarget	5	1	5
+shotbox.moveTarget	-1	1	5
+shotbox.moveTarget	3	-4	5
+shotbox.moveTarget	1	0	0
+shotbox.dropNotice	3	3	0
+shotbox.dropNotice	1	0	1
+shotbox.dropNotice	4	2	0
+shotbox.dropNotice	4	1	2
+shotbox.dropNotice	5	4	0
+shotbox.dropNotice	9	0	9
+shotbox.dropNotice	0	1	0
+# CheckInTarget
+checkin.decide	false	https://host/relay.php	dl-token		
+checkin.decide	true	https://api.github.com/repos/me/templates	ghp_readonly		
+checkin.decide	true	gh	ghp	https://host/logbook.php	relay-dl-token
+checkin.decide	false	p	pack-token	https://logbook.example/relay.php	log-token
+checkin.decide	false	https://host/relay.php	dl-token	https://host/relay.php	
+checkin.decide	true	gh	github_pat_secret	https://someone/logbook.php	
+checkin.decide	true	gh		https://host/logbook.php	
+checkin.decide	false				
+checkin.decide	false	https://host/relay.php			
+checkin.decide	true	 gh 	 ghp 	  https://host/logbook.php  	  log-token  
+checkin.decide	true	gh	ghp	   	
+checkin.decide	false	\t https://r \n	 t\u{3000}		
+checkin.decide	false	u	   	https://x	
+checkin.reportFor	abc	abc	60	720
+checkin.reportFor	def	abc	60	720
+checkin.reportFor	abc		-1	720
+checkin.reportFor	abc		90000	720
+checkin.reportFor	abc	abc	-1	720
+checkin.reportFor	abc	abc	43140	720
+checkin.reportFor	abc	abc	43200	720
+checkin.reportFor	abc	abc	99999	0
+checkin.reportFor	abc	abc	99999	-5
+checkin.reportFor	def	abc	1	0
+checkin.reportFor			5	1
+checkin.reportFor	abc	abc	0	1
+checkin.endpointFor	https://host/relay.php
+checkin.endpointFor	https://host/relay.php?venue=north
+checkin.endpointFor	  https://host/relay.php  
+checkin.endpointFor	
+checkin.endpointFor	   
+checkin.endpointFor	?
+checkin.endpointFor	　x　

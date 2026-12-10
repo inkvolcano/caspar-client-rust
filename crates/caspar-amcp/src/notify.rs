@@ -159,3 +159,111 @@ pub fn interpret(reply: &Reply) -> Vec<DeviceEvent> {
 
     events
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parser::ReplyParser;
+
+    fn events(lines: &[&str]) -> Vec<DeviceEvent> {
+        let mut parser = ReplyParser::new();
+        lines
+            .iter()
+            .filter_map(|l| parser.feed_line(l))
+            .flat_map(|r| interpret(&r))
+            .collect()
+    }
+
+    #[test]
+    fn a_thumbnail_row_without_a_size_is_left_out() {
+        // The original would read past the end of this row and crash.
+        let got = events(&[
+            "200 THUMBNAIL LIST OK",
+            "\"AMB\" 20121101T160514 1149",
+            "\"BROKEN\" 20121101T160514",
+            "\"NOTHING\"",
+            "",
+        ]);
+        assert_eq!(
+            got,
+            [
+                DeviceEvent::ResponseChanged("200 THUMBNAIL LIST OK".into()),
+                DeviceEvent::ThumbnailChanged(vec![CasparThumbnail {
+                    name: "AMB".into(),
+                    timestamp: "20121101T160514".into(),
+                    size: "1149".into(),
+                }]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_version_or_thumbnail_with_no_body_says_nothing() {
+        // A 200 with no lines before the blank one leaves no body to read.
+        assert!(events(&["200 VERSION OK", ""]).is_empty());
+        assert!(events(&["200 THUMBNAIL RETRIEVE OK", ""]).is_empty());
+    }
+
+    #[test]
+    fn bare_headers_answer_no_command() {
+        assert_eq!(
+            events(&["201", "data"]),
+            [DeviceEvent::ResponseChanged("201".into())]
+        );
+        assert_eq!(
+            events(&["400", "what"]),
+            [
+                DeviceEvent::CommandFailed {
+                    code: 400,
+                    line: "400".into()
+                },
+                DeviceEvent::ResponseChanged("400".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_failure_is_reported_trimmed_and_a_success_as_sent() {
+        assert_eq!(
+            events(&["501 CLS FAILED  "]),
+            [
+                DeviceEvent::CommandFailed {
+                    code: 501,
+                    line: "501 CLS FAILED".into()
+                },
+                DeviceEvent::ResponseChanged("501 CLS FAILED".into()),
+            ]
+        );
+        assert_eq!(
+            events(&["202 PLAY OK  "]),
+            [DeviceEvent::ResponseChanged("202 PLAY OK  ".into())]
+        );
+    }
+
+    #[test]
+    fn info_lists_every_line_after_the_header() {
+        assert_eq!(
+            events(&["200 INFO OK", "1 1080i5000 PLAYING", ""]),
+            [DeviceEvent::InfoChanged(vec!["1 1080i5000 PLAYING".into()])]
+        );
+        assert_eq!(
+            events(&["200 INFO OK", ""]),
+            [DeviceEvent::InfoChanged(vec![])]
+        );
+    }
+
+    #[test]
+    fn template_and_data_names_lose_their_quotes_and_backslashes() {
+        assert_eq!(
+            events(&["200 TLS OK", "\"A\\B C\" 1 2", "bare", ""])[1],
+            DeviceEvent::TemplateChanged(vec![
+                CasparTemplate {
+                    name: "A/B C".into()
+                },
+                CasparTemplate {
+                    name: "bare".into()
+                },
+            ])
+        );
+    }
+}

@@ -5,5 +5,12 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+base64 = "0.23.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+flate2 = "1.1.11"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "gif"] }
 qtcompat = { path = "../qtcompat" }
+sha1_smol = "1.0.1"
+
+[dev-dependencies]
+regex = "1.13.2"

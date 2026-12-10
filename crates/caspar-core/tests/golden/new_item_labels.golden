@@ -1,0 +1,47 @@
+# type<TAB>label, in the order EventManager::fireAddRudnownItemEvent(const QString&) tests them.
+# Extracted from src/Core/EventManager.cpp of inkvolcano/casparcg-client at 073ece65c43ec839684cb21506ea091b814a373a with:
+#   sed -nE 's/.*LibraryModel\(0, "([^"]*)", "", "", Rundown::([A-Z]+), 0, ""\).*/\2\t\1/p' src/Core/EventManager.cpp
+BLENDMODE	Blend Mode
+BRIGHTNESS	Brightness
+CONTRAST	Contrast
+CLIP	Clipping
+CHROMAKEY	Chroma Key
+IMAGESCROLLER	Image Scroller
+DECKLINKINPUT	DeckLink Input
+NDIINPUT	NDI Input
+PRINT	Channel Snapshot
+CLEAROUTPUT	Clear Output
+FILL	Transform
+GPIOUTPUT	GPI Output
+FILERECORDER	File Recorder
+SEPARATOR	
+STOPAUTOLOOPS	Stop All Auto-Loops
+GRID	Grid
+SOLIDCOLOR	Solid Color
+KEYER	Mask
+LEVELS	Levels
+OPACITY	Opacity
+SATURATION	Saturation
+VOLUME	Volume
+COMMIT	Commit
+AUDIO	Audio
+STILL	Image
+TEMPLATE	Template
+MOVIE	Video
+CUSTOMCOMMAND	Custom Command
+OSCOUTPUT	OSC Output
+PLAYOUTCOMMAND	Playout Command
+FADETOBLACK	Fade Out
+PERSPECTIVE	Distort
+ROTATION	Rotation
+ANCHOR	Anchor Point
+CROP	Crop
+HTTPGET	HTTP GET Request
+HTTPPOST	HTTP POST Request
+RESET	Reset
+HTML	HTML Page
+ROUTECHANNEL	Route Channel
+ROUTEVIDEOLAYER	Route Videolayer
+AUTOPLAYGATEWAY	Autoplay Gateway
+COMMANDGATEWAY	Command Gateway
+SHELLCOMMAND	Shell Command

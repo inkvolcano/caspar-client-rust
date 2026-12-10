@@ -1,0 +1,63 @@
+# Cases for oracle/control_oracle.cpp and tests/control_golden.rs.
+# Item channel videolayer duration fields...  (fields per item: see the oracle)
+Brightness 1 10 250 1.5 12 Linear 1
+Brightness 2 20 0 0.333333 0 EaseInOutSine 0
+Contrast 1 10 0 0.75 25 Linear 0
+Saturation 3 1 0 2 1 EaseOutBounce 1
+Opacity 1 10 250 0.5 12 Linear 1
+Opacity 1 10 0 0.1 0 Linear 0
+Rotation 1 10 0 -45.5 10 Linear 0
+Rotation 1 10 0 360 100 EaseInQuad 1
+Volume 1 10 0 0.25 5 Linear 0
+Volume 2 11 0 1e-07 5 Linear 1
+Anchor 1 10 0 0.5 0.5 12 Linear 1
+Anchor 1 10 0 -0.125 1.25 0 Linear 0
+BlendMode 1 10 0 Screen
+BlendMode 2 5 0 Overlay
+Chroma 1 10 0 Green 0.34 0.44 1
+Chroma 1 10 0 Blue 0.1 0.2 0.30000001
+Clip 1 10 250 0.1 0.2 0.5 0.6 12 Linear 0
+Clip 1 10 0 0 0 1 1 0 Linear 1
+Crop 1 10 300 0 0 1 0.5 1 Linear 1
+Crop 2 20 0 0.25 0.25 0.75 0.75 20 EaseInSine 0
+Commit 1 10 0
+Commit 4 10 0
+Fill 1 10 0 0.25 0 0.5 0.5 20 EaseInSine 0 1
+Fill 1 10 0 0 0 1 1 0 Linear 1 0
+Grid 1 10 0 2 10 Linear 0
+Grid 2 10 0 3 0 Linear 1
+Keyer 1 10 0 1
+Keyer 1 11 0 0
+Levels 1 10 0 0.0627 0.922 1 0 1 25 Linear 0
+Levels 1 10 0 0 1 1.5 0.1 0.9 0 Linear 1
+Perspective 1 10 0 0 0 1 0 1 1 0 1 0 Linear 0 0
+Perspective 1 10 0 0.1 0.1 0.9 0.05 0.95 0.95 0.05 0.9 25 Linear 1 1
+Reset 1 10 0
+Reset 2 3 0
+Custom 1 10 0 PLAY 1-10 AMB LOOP
+Custom 1 10 0  MIXER 1-10 OPACITY 0.5 
+Split a b  c
+Split "a b" c
+Split a"b c"d
+Split """x"""
+Split ""
+Split a "" b
+Split   lead trail  
+Split tab	here
+Split "unterminated x
+Split a"""b
+Split "C:\Program Files\Tool\run.exe" --flag "x y"
+Osc 1 10 0 Boolean true
+Osc 1 10 0 Boolean TRUE
+Osc 1 10 0 Double 3.25
+Osc 1 10 0 Double  1e400 
+Osc 1 10 0 Double abc
+Osc 1 10 0 Float 0.1
+Osc 1 10 0 Float 1e40
+Osc 1 10 0 Float -inf
+Osc 1 10 0 Integer  42 
+Osc 1 10 0 Integer 3.5
+Osc 1 10 0 Integer 2147483648
+Osc 1 10 0 Integer +7
+Osc 1 10 0 String hello world
+Osc 1 10 0 Blob x

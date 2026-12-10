@@ -124,3 +124,10 @@ async fn a_server_that_is_not_there_is_tried_until_it_is() {
         .unwrap();
     assert_eq!(next(&mut events).await, up(true));
 }
+
+#[tokio::test]
+async fn a_disconnect_is_reported_even_without_a_connection() {
+    let (connection, mut events) = AmcpConnection::spawn("127.0.0.1", 1);
+    connection.disconnect();
+    assert_eq!(next(&mut events).await, up(false));
+}
