@@ -23,12 +23,12 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-use crate::deps::server_releases::{self as sr, Build, Kind};
 use crate::deps::{Devices, Settings};
 use crate::http::{self, Http, Request};
 use crate::platform;
 use crate::process_control::{self, Processes};
 use crate::release_watcher;
+use caspar_common::server_releases::{self as sr, Build, Kind};
 
 pub use crate::client_update::Said;
 
@@ -40,7 +40,7 @@ pub fn size_text(bytes: i64) -> String {
     if bytes >= 1024 * 1024 * 1024 {
         return format!(
             "{} GB",
-            crate::qt::fmt_f(bytes as f64 / (1024.0 * 1024.0 * 1024.0), 1)
+            qtcompat::fmt_f(bytes as f64 / (1024.0 * 1024.0 * 1024.0), 1)
         );
     }
     // qRound64: half away from zero, by adding a half and truncating.
@@ -141,15 +141,7 @@ pub async fn list_builds(http: &dyn Http, releases_url: &str, nightlies_url: &st
 /// `QUrl::toPercentEncoding` with its defaults: everything but unreserved
 /// characters (A-Z a-z 0-9 - . _ ~) is encoded.
 pub fn percent_encode(text: &str) -> String {
-    let mut out = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            out.push(byte as char);
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
+    qtcompat::percent::to_percent_encoding_str(text)
 }
 
 /// What Download and Install is about to do, for the question.
@@ -702,8 +694,7 @@ impl ServerDownload {
         Row::Build {
             index,
             title,
-            published: build
-                .date
+            published: local_time(build)
                 .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
                 .unwrap_or_default(),
             size: size_text(build.size),
@@ -773,7 +764,8 @@ impl ServerDownload {
             return None;
         }
 
-        self.target_folder = sr::unique_folder(&parent, &sr::folder_name(&build), platform::exists);
+        self.target_folder = sr::unique_folder(&parent, &sr::folder_name(&build), platform::exists)
+            .unwrap_or_default();
         if self.target_folder.is_empty() {
             self.say(
                 format!(
@@ -934,7 +926,7 @@ impl ServerDownload {
         let xml = String::from_utf8_lossy(&bytes).to_string();
 
         // The backup first, beside the original.
-        let backup_name = sr::config_backup_name(chrono::Local::now().naive_local(), |name| {
+        let backup_name = sr::config_backup_name_at(chrono::Local::now().naive_local(), |name| {
             platform::exists(&platform::file_path(&self.current_folder, name))
         });
         let backup = platform::file_path(&self.current_folder, &backup_name);
@@ -1055,4 +1047,21 @@ impl ServerDownload {
         self.busy
             .then_some("Stop the download? What has arrived so far is thrown away.")
     }
+}
+
+/// `build.date.toLocalTime()`. A GitHub release's date is UTC (it was written
+/// with a `Z`); a nightly's listing time carries no zone, which Qt reads as
+/// local time already.
+fn local_time(build: &Build) -> Option<chrono::NaiveDateTime> {
+    use chrono::TimeZone;
+    let date = build.date?;
+    if build.kind == Kind::Nightly {
+        return Some(date);
+    }
+    Some(
+        chrono::Utc
+            .from_utc_datetime(&date)
+            .with_timezone(&chrono::Local)
+            .naive_local(),
+    )
 }

@@ -1,0 +1,356 @@
+//! Recovery copies: where they live, when they are written and how they are
+//! found again. The `autoSave*` half of `Widgets/Rundown/RundownWidget.cpp`.
+
+use std::collections::HashSet;
+use std::fs;
+use std::io::{BufRead, BufReader, Read};
+use std::time::{Duration, Instant};
+
+use caspar_common::auto_save_naming;
+
+use crate::env::{Env, Store, Tab};
+use crate::file::RundownFile;
+use crate::qt;
+
+/// `RundownWidget::autoSaveDirectory()`: `<home>/.CasparCG/Client/AutoSave`,
+/// on every operating system.
+pub fn directory(home: &str) -> String {
+    format!("{home}/.CasparCG/Client/AutoSave")
+}
+
+/// `RundownWidget::autoSaveEnabled()`: on unless it has been turned off. A
+/// recovery copy costs nothing and never touches the rundown's own file, so
+/// the safe default is the helpful one.
+pub fn enabled(store: &dyn Store) -> bool {
+    store.config("AutoSaveEnabled") != "false"
+}
+
+/// `RundownWidget::autoSaveMinutes()`: 3 unless set, at most 60.
+pub fn minutes(store: &dyn Store) -> u32 {
+    let minutes = qtcompat::to_int_or_zero(&store.config("AutoSaveMinutes"));
+    if minutes < 1 {
+        3
+    } else if minutes > 60 {
+        60
+    } else {
+        minutes as u32
+    }
+}
+
+/// `RundownWidget::pendingAutoSaves()`: the recovery copies waiting in the
+/// folder, by name. Finding any at startup means the last session ended
+/// badly.
+pub fn pending(home: &str) -> Vec<String> {
+    let directory = directory(home);
+    let mut names = qt::entry_list(&directory, &[".xml"]);
+    names.sort_by(|a, b| qt::utf16_order(a, b));
+    names
+        .into_iter()
+        .map(|name| format!("{directory}/{name}"))
+        .collect()
+}
+
+/// `RundownWidget::autoSaveOriginalPath(autoSavePath)`: the path a recovery
+/// copy was made for, from the "autosave of:" comment on its first line.
+/// `None` when the file is not a recovery copy with a marker (or cannot be
+/// read), `Some("")` when the marker names no file.
+pub fn original_path(auto_save_path: &str) -> Option<String> {
+    let file = fs::File::open(auto_save_path).ok()?;
+
+    // The marker is the first line, so there is no reason to read a whole
+    // rundown to answer this. `readLine(4096)` reads at most 4095 bytes.
+    let mut first_line = Vec::new();
+    BufReader::new(file.take(4095))
+        .read_until(b'\n', &mut first_line)
+        .ok()?;
+
+    auto_save_naming::original_path_from_line(&first_line)
+}
+
+/// `RundownWidget::clearAutoSaves()`: discards every recovery copy. Called on
+/// a clean quit, because after one there is nothing to recover - anything
+/// unsaved was offered and declined. `.part` files are half-written copies
+/// from a crash mid-write; they go too.
+pub fn clear(home: &str) {
+    let directory = directory(home);
+    for name in qt::entry_list(&directory, &[".xml", ".xml.part"]) {
+        let _ = fs::remove_file(format!("{directory}/{name}"));
+    }
+}
+
+/// `RundownWidget::autoSaveTick()`: write a recovery copy of every tab that
+/// has unsaved changes, the tabs of the primary pane first, then the
+/// secondary's. Returns how many were written and says so on the status bar
+/// when any were.
+///
+/// Unlike the original, two open rundowns whose names give the same file
+/// stem (two unsaved ones, or `Show.xml` from two folders) each get a copy:
+/// the second is `<stem> 2.xml`, and so on (DIFFERENCES.md).
+pub fn tick<'a, I>(env: &mut Env, tabs: I) -> usize
+where
+    I: IntoIterator<Item = (&'a mut RundownFile, &'a dyn Tab)>,
+{
+    if !enabled(env.store) {
+        return 0;
+    }
+
+    let directory = directory(env.home);
+    let tabs: Vec<(&mut RundownFile, &dyn Tab)> = tabs.into_iter().collect();
+
+    // Each tab with unsaved changes gets a stem of its own, in tab order.
+    let mut taken: HashSet<String> = HashSet::new();
+    let mut unsaved = Vec::new();
+    for (file, tab) in tabs {
+        let Some((rundown, content_hash)) = file.unsaved_rundown(tab) else {
+            continue;
+        };
+        let stem = file.auto_save_stem();
+        let mut candidate = stem.clone();
+        let mut number = 1;
+        // Compared without case: the folder may be on a filesystem that
+        // does not tell "Show" from "show".
+        while !taken.insert(candidate.to_lowercase()) {
+            number += 1;
+            candidate = format!("{stem} {number}");
+        }
+        unsaved.push((file, candidate, rundown, content_hash));
+    }
+    let claimed: HashSet<String> = unsaved
+        .iter()
+        .map(|(_, stem, _, _)| format!("{directory}/{stem}.xml").to_lowercase())
+        .collect();
+
+    let mut written = 0;
+    for (file, stem, rundown, content_hash) in unsaved {
+        let previous = file.auto_save_path().to_string();
+        if file.write_unsaved_rundown(&directory, &stem, &rundown, content_hash) {
+            written += 1;
+
+            // A tab whose stem changed (the tab that had it was saved or
+            // closed, or this one was saved under a new name) leaves its old
+            // copy behind; remove it unless it is now another tab's.
+            if !previous.is_empty()
+                && previous != file.auto_save_path()
+                && previous.starts_with(&format!("{directory}/"))
+                && !claimed.contains(&previous.to_lowercase())
+            {
+                let _ = fs::remove_file(&previous);
+            }
+        }
+    }
+
+    // Only say something when something happened. A tick that found every
+    // rundown already saved should not be putting messages in front of an
+    // operator.
+    if written > 0 {
+        env.events.status(&format!(
+            "Auto-saved {written} rundown{}",
+            if written == 1 { "" } else { "s" }
+        ));
+    }
+    written
+}
+
+/// The auto-save `QTimer` of `RundownWidget` and `applyAutoSaveSettings()`.
+/// The shell asks [`due`](Self::due) each frame and runs [`tick`] when it is.
+#[derive(Debug, Clone, Default)]
+pub struct AutoSaveTimer {
+    interval: Option<Duration>,
+    next: Option<Instant>,
+}
+
+impl AutoSaveTimer {
+    /// A stopped timer; call [`apply`](Self::apply) once at startup.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `applyAutoSaveSettings()`: at startup and whenever Settings closes.
+    /// Turned off, the timer stops and the copies go: turning it off leaves
+    /// nothing behind to be offered at the next launch. Turned on, the timer
+    /// starts again from now with the interval set.
+    pub fn apply(&mut self, store: &dyn Store, home: &str, now: Instant) {
+        if !enabled(store) {
+            self.interval = None;
+            self.next = None;
+            clear(home);
+            return;
+        }
+
+        let interval = Duration::from_millis(u64::from(minutes(store)) * 60 * 1000);
+        self.interval = Some(interval);
+        self.next = Some(now + interval);
+    }
+
+    /// The interval the timer runs at, or `None` when it is stopped.
+    pub fn interval(&self) -> Option<Duration> {
+        self.interval
+    }
+
+    /// When the next tick is due, for the shell to schedule a repaint.
+    pub fn next(&self) -> Option<Instant> {
+        self.next
+    }
+
+    /// Whether a tick is due; when it is, the timer starts over from `now`.
+    pub fn due(&mut self, now: Instant) -> bool {
+        match (self.interval, self.next) {
+            (Some(interval), Some(next)) if now >= next => {
+                self.next = Some(now + interval);
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! `src/Tests/AutoSaveTest.cpp`, the checks that read and write files
+    //! (its naming checks are `caspar_common::auto_save_naming`'s tests).
+
+    use super::*;
+    use std::collections::HashMap;
+
+    struct Config(HashMap<&'static str, &'static str>);
+
+    impl Store for Config {
+        fn config(&self, name: &str) -> String {
+            self.0.get(name).copied().unwrap_or_default().to_string()
+        }
+        fn open_recent(&self) -> Vec<String> {
+            Vec::new()
+        }
+        fn insert_open_recent(&self, _path: &str) {}
+    }
+
+    /// `writeAutoSaveFile` of the original test: a file shaped like a real
+    /// recovery copy.
+    fn write_auto_save_file(path: &str, original: &str) {
+        let mut payload = auto_save_naming::marker_line_for(original);
+        payload.extend_from_slice(b"\n<?xml version=\"1.0\"?><items></items>");
+        fs::write(path, payload).unwrap();
+    }
+
+    fn home() -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().to_string_lossy().replace('\\', "/");
+        fs::create_dir_all(directory(&home)).unwrap();
+        (dir, home)
+    }
+
+    #[test]
+    fn the_original_path_survives_the_marker() {
+        let (_dir, home) = home();
+        // A path with the things that would break a naive marker: spaces, a
+        // non-ASCII character, and the "-->" the comment ends with.
+        let original = "C:/shows/late \u{e9}dition/Tonight.xml";
+        let copy = format!("{}/Tonight.xml", directory(&home));
+        write_auto_save_file(&copy, original);
+        assert_eq!(original_path(&copy).as_deref(), Some(original));
+
+        let original = "C:/shows/a --> b\nc.xml";
+        write_auto_save_file(&copy, original);
+        assert_eq!(original_path(&copy).as_deref(), Some(original));
+    }
+
+    #[test]
+    fn a_rundown_that_never_had_a_file_reports_no_original() {
+        let (_dir, home) = home();
+        let copy = format!("{}/Untitled.xml", directory(&home));
+        write_auto_save_file(&copy, "");
+        // Empty, not garbage: the restore prompt uses this to decide whether
+        // to name a file or say the rundown was never saved.
+        assert_eq!(original_path(&copy).as_deref(), Some(""));
+    }
+
+    #[test]
+    fn a_file_without_the_marker_is_not_mistaken_for_one() {
+        let (_dir, home) = home();
+        let copy = format!("{}/Plain.xml", directory(&home));
+        fs::write(&copy, "<?xml version=\"1.0\"?><items></items>").unwrap();
+        assert_eq!(original_path(&copy), None);
+    }
+
+    #[test]
+    fn a_missing_file_is_not_a_crash() {
+        let (_dir, home) = home();
+        assert_eq!(
+            original_path(&format!("{}/no-such-autosave.xml", directory(&home))),
+            None
+        );
+    }
+
+    #[test]
+    fn only_the_first_4095_bytes_of_the_line_are_read() {
+        let (_dir, home) = home();
+        let copy = format!("{}/Long.xml", directory(&home));
+        // marker (34 bytes) + path + " -->" ends exactly at byte 4095...
+        write_auto_save_file(&copy, &"a".repeat(4057));
+        assert_eq!(original_path(&copy).map(|path| path.len()), Some(4057));
+        // ...and one byte further the end of the comment is not seen.
+        write_auto_save_file(&copy, &"a".repeat(4058));
+        assert_eq!(original_path(&copy), None);
+    }
+
+    #[test]
+    fn pending_copies_are_the_xml_files_and_clearing_takes_the_part_files_too() {
+        let (_dir, home) = home();
+        let folder = directory(&home);
+        for name in ["b.xml", "a.xml", "c.xml.part", "notes.txt"] {
+            fs::write(format!("{folder}/{name}"), "x").unwrap();
+        }
+        assert_eq!(
+            pending(&home),
+            [format!("{folder}/a.xml"), format!("{folder}/b.xml")]
+        );
+        clear(&home);
+        assert!(pending(&home).is_empty());
+        let mut left: Vec<_> = fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["notes.txt"]);
+    }
+
+    #[test]
+    fn no_folder_means_nothing_pending() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().to_string_lossy().replace('\\', "/");
+        assert!(pending(&home).is_empty());
+        clear(&home);
+    }
+
+    #[test]
+    fn the_timer_follows_the_settings() {
+        let (_dir, home) = home();
+        let folder = directory(&home);
+        let start = Instant::now();
+        let mut timer = AutoSaveTimer::new();
+        assert!(!timer.due(start));
+
+        timer.apply(
+            &Config(HashMap::from([("AutoSaveMinutes", "2")])),
+            &home,
+            start,
+        );
+        assert_eq!(timer.interval(), Some(Duration::from_secs(120)));
+        assert!(!timer.due(start + Duration::from_secs(119)));
+        assert!(timer.due(start + Duration::from_secs(120)));
+        // Started over from when it fired.
+        assert!(!timer.due(start + Duration::from_secs(239)));
+        assert!(timer.due(start + Duration::from_secs(240)));
+
+        // Turned off: stopped, and nothing left to offer at the next launch.
+        fs::write(format!("{folder}/Show.xml"), "x").unwrap();
+        timer.apply(
+            &Config(HashMap::from([("AutoSaveEnabled", "false")])),
+            &home,
+            start,
+        );
+        assert_eq!(timer.interval(), None);
+        assert!(!timer.due(start + Duration::from_secs(100_000)));
+        assert!(pending(&home).is_empty());
+    }
+}

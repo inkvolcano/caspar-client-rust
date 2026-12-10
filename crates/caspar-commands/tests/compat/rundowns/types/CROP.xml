@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>true</allowremotetriggering>
+    <item>
+        <type>CROP</type>
+        <devicename>Studio A — main</devicename>
+        <label>Lower third for crop &amp; &quot;guests&quot; &lt;live&gt; 🎬</label>
+        <name>shows/Ümlaut crop.mov</name>
+        <channel>7</channel>
+        <videolayer>7</videolayer>
+        <delay>7</delay>
+        <duration>7</duration>
+        <allowgpi>true</allowgpi>
+        <allowremotetriggering>true</allowremotetriggering>
+        <remotetriggerid>Ünï &amp; &lt;ok&gt; &quot;q&quot; 'a' 🎬</remotetriggerid>
+        <storyid>Ünï &amp; &lt;ok&gt; &quot;q&quot; 'a' 🎬</storyid>
+        <triggerbank>7</triggerbank>
+        <clonegroupid>clone-crop</clonegroupid>
+        <disabled>true</disabled>
+        <showinsimplemode>true</showinsimplemode>
+        <simplemodeslot>4</simplemodeslot>
+        <simplemodenextbutton>true</simplemodenextbutton>
+        <simplemodegroupinvokes>true</simplemodegroupinvokes>
+        <simplemodewidth>2</simplemodewidth>
+        <simplemodeheight>3</simplemodeheight>
+        <simplemodelabelsize>14</simplemodelabelsize>
+        <simplemodeicon>star</simplemodeicon>
+        <referenceimage>refs/crop frame 0001.png</referenceimage>
+        <note>Cue on the presenter's &quot;go&quot; &amp; not before</note>
+        <fireat>18:59:30</fireat>
+        <left>0.375</left>
+        <top>0.375</top>
+        <right>0.375</right>
+        <bottom>0.375</bottom>
+        <transitionDuration>12</transitionDuration>
+        <tween>EaseInOutSine</tween>
+        <defer>true</defer>
+        <color>rgba(12, 34, 56, 200)</color>
+    </item>
+    <item>
+        <type>CROP</type>
+        <devicename>  spaced  </devicename>
+        <label>  spaced  </label>
+        <name>  spaced  </name>
+        <channel>-3</channel>
+        <videolayer>-3</videolayer>
+        <delay>-3</delay>
+        <duration>-3</duration>
+        <allowgpi>true</allowgpi>
+        <allowremotetriggering>true</allowremotetriggering>
+        <remotetriggerid>  spaced  </remotetriggerid>
+        <storyid>  spaced  </storyid>
+        <triggerbank>-3</triggerbank>
+        <clonegroupid>  spaced  </clonegroupid>
+        <disabled>true</disabled>
+        <showinsimplemode>true</showinsimplemode>
+        <simplemodeslot>5</simplemodeslot>
+        <simplemodenextbutton>true</simplemodenextbutton>
+        <simplemodegroupinvokes>true</simplemodegroupinvokes>
+        <simplemodewidth>5</simplemodewidth>
+        <simplemodeheight>5</simplemodeheight>
+        <simplemodelabelsize>5</simplemodelabelsize>
+        <simplemodeicon>  spaced  </simplemodeicon>
+        <referenceimage>  spaced  </referenceimage>
+        <note>  spaced  </note>
+        <fireat>  spaced  </fireat>
+        <left>1234.57</left>
+        <top>1234.57</top>
+        <right>1234.57</right>
+        <bottom>1234.57</bottom>
+        <transitionDuration>-3</transitionDuration>
+        <tween>  spaced  </tween>
+        <defer>true</defer>
+        <color>  spaced  </color>
+    </item>
+</items>

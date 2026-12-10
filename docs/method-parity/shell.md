@@ -5,7 +5,7 @@ edit `docs/method-parity/shell.map` and re-run. Scope: `src/Widgets/*.h` (not Ru
 Library, which are item 93's), `src/Widgets/Utils`, `src/Widgets/Action`, `src/Shell`, `src/Push`, plus every
 menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`.
 
-502 declarations: 123 found by name, 32 cited by name in the porting crate, 245 mapped by hand, 102 with a stated reason, **0 without either**.
+502 declarations: 123 found by name, 32 cited by name in the porting crate, 271 mapped by hand, 76 with a stated reason, **0 without either**.
 
 ## Every declaration
 
@@ -40,8 +40,8 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | Declaration | Kind | Rust | |
 |---|---|---|---|
 | AudioLevelsWidget::toggleExpandCollapse | slot | `crates/caspar-preview/src/audio_levels.rs` `toggle_expand_collapse` (+2) | by name |
-| AudioLevelsWidget::deviceAdded | slot | `crates/caspar-preview/src/deps.rs` cites `deviceAdded` | cited |
-| AudioLevelsWidget::deviceRemoved | slot | `crates/caspar-preview/src/deps.rs` cites `deviceRemoved` | cited |
+| AudioLevelsWidget::deviceAdded | slot | `crates/caspar-preview/src/services.rs` cites `deviceAdded` | cited |
+| AudioLevelsWidget::deviceRemoved | slot | `crates/caspar-preview/src/services.rs` cites `deviceRemoved` | cited |
 
 ### src/Widgets/AudioMeterWidget.h
 
@@ -99,7 +99,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 |---|---|---|---|
 | DurationWidget::updateTime | slot | `crates/caspar-panel-status/src/duration.rs` `remaining` | mapped |
 | DurationWidget::durationChanged | slot | `crates/caspar-panel-status/src/duration.rs` `duration_changed` | by name |
-| DurationWidget::executePlayoutCommand | slot | Not yet: Duration::reset exists, but keyed ExecutePlayoutCommand events (F1/F10/F11/F12 from Playout Command items; the menu's type-only events carry key 0 and never reset it) are not routed to it. Owned by item 61 (play wiring, PR #91). See shell-gaps.md G4. | reason |
+| DurationWidget::executePlayoutCommand | slot | Not yet: Duration::reset exists, but keyed ExecutePlayoutCommand events (F1/F10/F11/F12 from Playout Command items; the menu's type-only events carry key 0 and never reset it) are not routed to it. See shell-gaps.md N3. | reason |
 
 ### src/Widgets/FrozenOutputs.h
 
@@ -197,70 +197,70 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 
 | Declaration | Kind | Rust | |
 |---|---|---|---|
-| MainWindow::closeEvent | protected | Not yet: no close interception. checkForSaveBeforeQuit and CloseApplicationEvent (LiveWidget stops its stream) are owned by item 71 (unsaved prompts on close/quit) with item 49's rundown I/O. See shell-gaps.md G1. | reason |
+| MainWindow::closeEvent | protected | Not yet: no close interception. checkForSaveBeforeQuit and CloseApplicationEvent (LiveWidget stops its stream) are not wired: see shell-gaps.md N5. | reason |
 | MainWindow::eventFilter | protected | `crates/caspar-ui/src/app.rs` `handle_keys` | mapped |
 | MainWindow::nativeEvent | protected | Windows WM_NCHITTEST widening of the top resize border on Windows 11's thin frame. winit draws its own resize zones; caspar-ui/DIFFERENCES.md. | reason |
 | MainWindow::setupMenu | private | `crates/caspar-ui/src/menu.rs` `menu_bar` | mapped |
 | MainWindow::loadHotkeys | private | `crates/caspar-ui/src/shortcuts.rs` `reload` | mapped |
 | MainWindow::rebuildLayout | private | `crates/caspar-ui/src/app.rs` `build_dock` | mapped |
 | MainWindow::constrainToScreen | private | `crates/caspar-ui/src/window.rs` `ScreenClamp` | mapped |
-| MainWindow::offerAutoSaveRecovery | private | Not yet: the Recover Rundowns box 500 ms after start is owned by item 49 (rundown saving, autosave and recovery, in progress). See shell-gaps.md G2. | reason |
+| MainWindow::offerAutoSaveRecovery | private | Not yet: the Recover Rundowns box 500 ms after start is not shown: caspar-rundown-io (item 49, merged) has the recovery; shell-gaps.md N1. | reason |
 | MainWindow::availableScreenHeight | private | `crates/caspar-ui/src/window.rs` `constrained_size` | mapped |
 | MainWindow::widgetById | private | `crates/caspar-ui/src/panels.rs` `from_id` | mapped |
 | MainWindow::openRecentMenuActionTriggered | slot | `crates/caspar-ui/src/app.rs` `OpenRecent` | mapped |
 | MainWindow::openRecentMenuHovered | slot | `crates/caspar-ui/src/app.rs` `get_open_recent` | mapped |
 | MainWindow::clearOpenRecent | slot | `crates/caspar-ui/src/app.rs` `delete_open_recent` | mapped |
-| MainWindow::newRundown | slot | Not yet: Command::NewRundown is queued. Owned by item 50 (rundown tabs and presets, in progress). | reason |
-| MainWindow::openRundown | slot | Not yet: Command::OpenRundown is queued. Owned by item 49 (rundown file I/O, in progress). | reason |
-| MainWindow::openRundownFromUrl | slot | Not yet in the shell: caspar-panel-rundown open_from_url has the dialog; the menu command is owned by item 80 (Repository in the shell, PR in review). | reason |
-| MainWindow::saveRundown | slot | Not yet: Command::Save is queued. Owned by item 49 (rundown file I/O, in progress). | reason |
-| MainWindow::saveAsRundown | slot | Not yet: Command::SaveAs is queued. Owned by item 49 (rundown file I/O, in progress). | reason |
-| MainWindow::exportAsRunLog | slot | Not yet: Command::ExportAsRunLog is queued. caspar-ops as_run_writer has the writer; the export flow and texts are owned by item 71/77. | reason |
-| MainWindow::executeStop | slot | Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91). | reason |
-| MainWindow::executePlay | slot | Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91). | reason |
-| MainWindow::executePlayNow | slot | Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91). | reason |
-| MainWindow::executePause | slot | Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91). | reason |
-| MainWindow::executeLoad | slot | Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91). | reason |
-| MainWindow::executeNext | slot | Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91). | reason |
-| MainWindow::executeUpdate | slot | Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91). | reason |
-| MainWindow::executeInvoke | slot | Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91). | reason |
-| MainWindow::executePreview | slot | Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91). | reason |
-| MainWindow::executeClear | slot | Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91). | reason |
-| MainWindow::executeClearVideolayer | slot | Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91). | reason |
-| MainWindow::executeClearChannel | slot | Not yet: playout menu commands are queued. Owned by item 61 (play wiring, PR #91). | reason |
+| MainWindow::newRundown | slot | Not yet: Command::NewRundown is queued. caspar-rundown-tabs (item 50, merged) has it; the shell does not call it yet (shell-gaps.md N2). | reason |
+| MainWindow::openRundown | slot | Not yet: Command::OpenRundown is queued. caspar-rundown-io (item 49, merged) has it; the shell does not call it yet (shell-gaps.md N1). | reason |
+| MainWindow::openRundownFromUrl | slot | `crates/caspar-ui/src/host/repository.rs` `Command::OpenRundownFromRepository` | mapped |
+| MainWindow::saveRundown | slot | Not yet: Command::Save is queued. caspar-rundown-io (item 49, merged) has it; the shell does not call it yet (shell-gaps.md N1). | reason |
+| MainWindow::saveAsRundown | slot | Not yet: Command::SaveAs is queued. caspar-rundown-io (item 49, merged) has it; the shell does not call it yet (shell-gaps.md N1). | reason |
+| MainWindow::exportAsRunLog | slot | Not yet: Command::ExportAsRunLog is still queued, though host/ops.rs now runs the as-run writer (AsRunWriter). See shell-gaps.md N6. | reason |
+| MainWindow::executeStop | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
+| MainWindow::executePlay | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
+| MainWindow::executePlayNow | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
+| MainWindow::executePause | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
+| MainWindow::executeLoad | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
+| MainWindow::executeNext | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
+| MainWindow::executeUpdate | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
+| MainWindow::executeInvoke | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
+| MainWindow::executePreview | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
+| MainWindow::executeClear | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
+| MainWindow::executeClearVideolayer | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
+| MainWindow::executeClearChannel | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
 | MainWindow::showAboutDialog | slot | `crates/caspar-ui/src/shell.rs` `ShowAbout` | mapped |
-| MainWindow::showWhatsNewDialog | slot | Not on main yet: item 81's Help::whats_new (PR #90). | reason |
-| MainWindow::showUpdateDialog | slot | Not on main yet: item 81's Help (UpdateDialog), PR #90. | reason |
-| MainWindow::collectBugReport | slot | Not on main yet: item 81's Help (BugReportDialog), PR #90. | reason |
-| MainWindow::showHelpDialog | slot | Not on main yet: item 81's Help, PR #90. (The original disables View Help: `action->setEnabled(false)`.) | reason |
+| MainWindow::showWhatsNewDialog | slot | `crates/caspar-ui/src/host/help.rs` `Command::WhatsNew` | mapped |
+| MainWindow::showUpdateDialog | slot | `crates/caspar-ui/src/host/help.rs` `Command::CheckForUpdates` | mapped |
+| MainWindow::collectBugReport | slot | `crates/caspar-ui/src/host/help.rs` `Command::CollectBugReport` | mapped |
+| MainWindow::showHelpDialog | slot | `crates/caspar-ui/src/host/help.rs` `Command::ViewHelp` | mapped |
 | MainWindow::showSettingsDialog | slot | `crates/caspar-ui/src/shell.rs` `ShowSettings` | mapped |
 | MainWindow::toggleFullscreen | slot | `crates/caspar-ui/src/shell.rs` `ToggleFullscreen` | mapped |
 | MainWindow::refreshLibrary | slot | `crates/caspar-ui/src/host/commands.rs` `RefreshLibraryEvent` | mapped |
-| MainWindow::importPreset | slot | Not yet: Command::ImportPreset is queued; the Library panel has its own import (presets.rs). Owned by item 50 (presets, in progress). | reason |
-| MainWindow::exportPreset | slot | Not yet: Command::ExportPreset is queued. Owned by item 50 (presets, in progress). | reason |
-| MainWindow::saveAsPreset | slot | Not yet: Command::SaveAsPreset is queued. Owned by item 50 (presets, in progress). | reason |
-| MainWindow::closeRundown | slot | Not yet: Command::CloseRundown is queued. Owned by item 50 (rundown tabs, in progress). | reason |
-| MainWindow::reloadRundown | slot | Not yet: Command::ReloadRundown is queued. Owned by item 49 (rundown file I/O, in progress). | reason |
+| MainWindow::importPreset | slot | Not yet: Command::ImportPreset is queued; the Library panel has its own import (presets.rs). caspar-rundown-tabs (item 50, merged) has it; the shell does not call it yet (shell-gaps.md N2). | reason |
+| MainWindow::exportPreset | slot | Not yet: Command::ExportPreset is queued. caspar-rundown-tabs (item 50, merged) has it; the shell does not call it yet (shell-gaps.md N2). | reason |
+| MainWindow::saveAsPreset | slot | Not yet: Command::SaveAsPreset is queued. caspar-rundown-tabs (item 50, merged) has it; the shell does not call it yet (shell-gaps.md N2). | reason |
+| MainWindow::closeRundown | slot | Not yet: Command::CloseRundown is queued. caspar-rundown-tabs (item 50, merged) has it; the shell does not call it yet (shell-gaps.md N2). | reason |
+| MainWindow::reloadRundown | slot | Not yet: Command::ReloadRundown is queued. caspar-rundown-io (item 49, merged) has it; the shell does not call it yet (shell-gaps.md N1). | reason |
 | MainWindow::markItemAsUsed | slot | `crates/caspar-ui/src/host/commands.rs` `MarkAsUsed` | mapped |
 | MainWindow::markItemAsUnused | slot | `crates/caspar-ui/src/host/commands.rs` `MarkAsUnused` | mapped |
 | MainWindow::markAllItemsAsUsed | slot | `crates/caspar-ui/src/host/commands.rs` `MarkAllAsUsed` | mapped |
 | MainWindow::markAllItemsAsUnused | slot | `crates/caspar-ui/src/host/commands.rs` `MarkAllAsUnused` | mapped |
 | MainWindow::copyItemProperties | slot | `crates/caspar-ui/src/host/commands.rs` `CopyItemProperties` | mapped |
 | MainWindow::pasteItemProperties | slot | `crates/caspar-ui/src/host/commands.rs` `PasteItemProperties` | mapped |
-| MainWindow::insertRepositoryChanges | slot | Not on main yet: owned by item 80 (Repository in the shell, PR in review). | reason |
+| MainWindow::insertRepositoryChanges | slot | `crates/caspar-ui/src/host/repository.rs` `Command::InsertRepositoryChanges` | mapped |
 | MainWindow::compactView | slot | `crates/caspar-ui/src/host/commands.rs` `CompactView` | mapped |
 | MainWindow::allowRemoteTriggering | slot | `crates/caspar-ui/src/host/commands.rs` `AllowRemoteTriggering` | mapped |
 | MainWindow::lockRundown | slot | `crates/caspar-ui/src/host/commands.rs` `LockRundown` | mapped |
 | MainWindow::hotkeyChanged | slot | `crates/caspar-ui/src/services.rs` `take_hotkeys_changed` | mapped |
-| MainWindow::emptyRundown | slot | Not yet: Save as Preset is always disabled (menu.rs `disabled(...)`); enabling it on a selection and disabling it on EmptyRundownEvent is owned by item 50 (presets). | reason |
+| MainWindow::emptyRundown | slot | Not yet: Save as Preset is always disabled (menu.rs `disabled(...)`); enabling it on a selection and disabling it on EmptyRundownEvent is not fed: shell-gaps.md N4. | reason |
 | MainWindow::activeRundownChanged | slot | `crates/caspar-ui/src/window.rs` `title_with_rundown` | mapped |
-| MainWindow::newRundownMenu | slot | Not yet: NewRundownMenuEvent (enable/disable File > New Rundown) belongs with item 50's tabs; menu entries are always enabled today. | reason |
-| MainWindow::openRundownMenu | slot | Not yet: OpenRundownMenuEvent enable/disable belongs with item 49/50; menu entries are always enabled today. | reason |
-| MainWindow::openRundownFromUrlMenu | slot | Not yet: OpenRundownFromUrlMenuEvent enable/disable belongs with item 80. | reason |
-| MainWindow::repositoryRundown | slot | Not on main yet: RepositoryRundownEvent enables Insert Repository Changes; item 80 (PR in review). | reason |
-| MainWindow::exportPresetMenu | slot | Not yet: ExportPresetMenuEvent enable/disable belongs with item 50 (presets). | reason |
-| MainWindow::saveAsPresetMenu | slot | Not yet: SaveAsPresetMenuEvent enable/disable belongs with item 50 (presets). | reason |
-| MainWindow::reloadRundownMenu | slot | Not yet: ReloadRundownMenuEvent enable/disable belongs with item 49. | reason |
+| MainWindow::newRundownMenu | slot | Not yet: NewRundownMenuEvent (enable/disable File > New Rundown) is not fed: shell-gaps.md N4. | reason |
+| MainWindow::openRundownMenu | slot | Not yet: OpenRundownMenuEvent enable/disable is not fed: shell-gaps.md N4. | reason |
+| MainWindow::openRundownFromUrlMenu | slot | `crates/caspar-ui/src/host/repository.rs` `menu_state` | mapped |
+| MainWindow::repositoryRundown | slot | `crates/caspar-ui/src/host/repository.rs` `menu_state` | mapped |
+| MainWindow::exportPresetMenu | slot | Not yet: ExportPresetMenuEvent enable/disable is not fed: shell-gaps.md N4. | reason |
+| MainWindow::saveAsPresetMenu | slot | Not yet: SaveAsPresetMenuEvent enable/disable is not fed: shell-gaps.md N4. | reason |
+| MainWindow::reloadRundownMenu | slot | Not yet: ReloadRundownMenuEvent enable/disable is not fed: shell-gaps.md N4. | reason |
 | MainWindow::disableCommandToggled | slot | `crates/caspar-ui/src/host/commands.rs` `disable_commands` | mapped |
 | MainWindow::panicClearAll | slot | `crates/caspar-ui/src/shell.rs` `panic` | mapped |
 | MainWindow::togglePreviewMode | slot | `crates/caspar-ui/src/shell.rs` `TogglePreviewMode` | mapped |
@@ -277,24 +277,24 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 
 | Declaration | Kind | Rust | |
 |---|---|---|---|
-| MainWindow::menu[fileMenu:New Rundown] | menu | Queued; see MainWindow::newRundown (item 50). | reason |
-| MainWindow::menu[fileMenu:Open Rundown...] | menu | Queued; see MainWindow::openRundown (item 49). | reason |
-| MainWindow::menu[fileMenu:Open Rundown from repository...] | menu | Queued; see MainWindow::openRundownFromUrl (item 80). | reason |
-| MainWindow::menu[fileMenu:Import Preset...] | menu | Queued; see MainWindow::importPreset (item 50). | reason |
-| MainWindow::menu[fileMenu:Export Preset...] | menu | Queued; see MainWindow::exportPreset (item 50). | reason |
-| MainWindow::menu[fileMenu:Save as Preset...] | menu | Queued; see MainWindow::saveAsPreset (item 50). | reason |
-| MainWindow::menu[fileMenu:Save] | menu | Queued; see MainWindow::saveRundown (item 49). | reason |
-| MainWindow::menu[fileMenu:Save As...] | menu | Queued; see MainWindow::saveAsRundown (item 49). | reason |
-| MainWindow::menu[fileMenu:Rundown Versions...] | menu | Queued; caspar-ops rundown_versions has the dialog; hosting it is item 77 (in progress). | reason |
-| MainWindow::menu[fileMenu:Export Run Sheet...] | menu | Queued; caspar-sheets run_sheet has the PDF export; hosting it is item 79 (in progress). | reason |
-| MainWindow::menu[fileMenu:Export As-Run Log...] | menu | Queued; see MainWindow::exportAsRunLog (items 71/77). | reason |
+| MainWindow::menu[fileMenu:New Rundown] | menu | Queued; see MainWindow::newRundown (shell-gaps.md N2). | reason |
+| MainWindow::menu[fileMenu:Open Rundown...] | menu | Queued; see MainWindow::openRundown (shell-gaps.md N1). | reason |
+| MainWindow::menu[fileMenu:Open Rundown from repository...] | menu | `crates/caspar-ui/src/host/repository.rs` `Command::OpenRundownFromRepository` | mapped |
+| MainWindow::menu[fileMenu:Import Preset...] | menu | Queued; see MainWindow::importPreset (shell-gaps.md N2). | reason |
+| MainWindow::menu[fileMenu:Export Preset...] | menu | Queued; see MainWindow::exportPreset (shell-gaps.md N2). | reason |
+| MainWindow::menu[fileMenu:Save as Preset...] | menu | Queued; see MainWindow::saveAsPreset (shell-gaps.md N2). | reason |
+| MainWindow::menu[fileMenu:Save] | menu | Queued; see MainWindow::saveRundown (shell-gaps.md N1). | reason |
+| MainWindow::menu[fileMenu:Save As...] | menu | Queued; see MainWindow::saveAsRundown (shell-gaps.md N1). | reason |
+| MainWindow::menu[fileMenu:Rundown Versions...] | menu | `crates/caspar-ui/src/host/ops.rs` `Command::RundownVersions` | mapped |
+| MainWindow::menu[fileMenu:Export Run Sheet...] | menu | `crates/caspar-ui/src/host/sheets.rs` `Command::ExportRunSheet` | mapped |
+| MainWindow::menu[fileMenu:Export As-Run Log...] | menu | Queued; see MainWindow::exportAsRunLog. | reason |
 | MainWindow::menu[fileMenu:Quit] | menu | `crates/caspar-ui/src/app.rs` `Effect::Quit` | mapped |
-| MainWindow::menu[editMenu:Find and Replace...] | menu | Queued; caspar-ops find_replace has the dialog; hosting it is item 77 (in progress). | reason |
+| MainWindow::menu[editMenu:Find and Replace...] | menu | `crates/caspar-ui/src/host/ops.rs` `Command::FindAndReplace` | mapped |
 | MainWindow::menu[editMenu:Settings...] | menu | `crates/caspar-ui/src/app.rs` `open_settings` | mapped |
 | MainWindow::menu[viewMenu:Compact View] | menu | `crates/caspar-ui/src/panels.rs` `set_compact_view` | mapped |
 | MainWindow::menu[viewMenu:Simple Mode] | menu | `crates/caspar-ui/src/shell.rs` `RebuildLayout` | mapped |
-| MainWindow::menu[viewMenu:Split Horizontal] | menu | Queued; split panes belong to item 50 (rundown tabs, in progress). | reason |
-| MainWindow::menu[viewMenu:Split Vertical] | menu | Queued; split panes belong to item 50 (rundown tabs, in progress). | reason |
+| MainWindow::menu[viewMenu:Split Horizontal] | menu | Queued; caspar-rundown-tabs has split panes; shell-gaps.md N2. | reason |
+| MainWindow::menu[viewMenu:Split Vertical] | menu | Queued; caspar-rundown-tabs has split panes; shell-gaps.md N2. | reason |
 | MainWindow::menu[viewMenu:Toggle Fullscreen] | menu | `crates/caspar-ui/src/app.rs` `ViewportCommand::Fullscreen` | mapped |
 | MainWindow::menu[libraryMenu:Refresh Library] | menu | `crates/caspar-ui/src/host/commands.rs` `RefreshLibraryEvent` | mapped |
 | MainWindow::menu[markMenu:As Used] | menu | `crates/caspar-ui/src/host/commands.rs` `MarkAsUsed` | mapped |
@@ -307,32 +307,32 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | MainWindow::menu[rundownMenu:Go to Bottom] | menu | `crates/caspar-ui/src/host/commands.rs` `GoToBottom` | mapped |
 | MainWindow::menu[rundownMenu:Allow Remote Triggering] | menu | `crates/caspar-ui/src/host/commands.rs` `AllowRemoteTriggering` | mapped |
 | MainWindow::menu[rundownMenu:Lock Rundown] | menu | `crates/caspar-ui/src/host/commands.rs` `LockRundown` | mapped |
-| MainWindow::menu[rundownMenu:Arm Time Triggers] | menu | The check mark toggles but nothing is armed: caspar-ops time_triggers has TimeTriggers; hosting it is item 77 (in progress). | reason |
-| MainWindow::menu[rundownMenu:Check Before Going Live...] | menu | Queued; caspar-ops readiness has the dialog; hosting it is item 77 (in progress). | reason |
-| MainWindow::menu[rundownMenu:Presenter View On A Channel...] | menu | Queued; caspar-preview presenter_output has the dialog; hosting it is item 78 (in progress). | reason |
-| MainWindow::menu[rundownMenu:Insert Repository Changes] | menu | See MainWindow::insertRepositoryChanges (item 80). | reason |
-| MainWindow::menu[rundownMenu:Reload Rundown] | menu | Queued; see MainWindow::reloadRundown (item 49). | reason |
-| MainWindow::menu[rundownMenu:Close Rundown] | menu | Queued; see MainWindow::closeRundown (item 50). | reason |
-| MainWindow::menu[playoutMenu:Stop] | menu | Queued; item 61 (PR #91). | reason |
-| MainWindow::menu[playoutMenu:Play] | menu | Queued; item 61 (PR #91). | reason |
-| MainWindow::menu[playoutMenu:Load] | menu | Queued; item 61 (PR #91). | reason |
-| MainWindow::menu[playoutMenu:Pause / Resume] | menu | Queued; item 61 (PR #91). | reason |
-| MainWindow::menu[playoutMenu:Next] | menu | Queued; item 61 (PR #91). | reason |
-| MainWindow::menu[playoutMenu:Update] | menu | Queued; item 61 (PR #91). | reason |
-| MainWindow::menu[playoutMenu:Invoke] | menu | Queued; item 61 (PR #91). | reason |
-| MainWindow::menu[playoutMenu:Preview] | menu | Queued; item 61 (PR #91). | reason |
-| MainWindow::menu[playoutMenu:Clear] | menu | Queued; item 61 (PR #91). | reason |
-| MainWindow::menu[playoutMenu:Clear Video Layer] | menu | Queued; item 61 (PR #91). | reason |
-| MainWindow::menu[playoutMenu:Clear Channel] | menu | Queued; item 61 (PR #91). | reason |
-| MainWindow::menu[playoutMenu:Play Now] | menu | Queued; item 61 (PR #91). | reason |
+| MainWindow::menu[rundownMenu:Arm Time Triggers] | menu | `crates/caspar-ui/src/host/ops.rs` `Command::ArmTimeTriggers` | mapped |
+| MainWindow::menu[rundownMenu:Check Before Going Live...] | menu | `crates/caspar-ui/src/host/ops.rs` `Command::CheckBeforeGoingLive` | mapped |
+| MainWindow::menu[rundownMenu:Presenter View On A Channel...] | menu | `crates/caspar-ui/src/host/preview.rs` `Command::PresenterViewOnChannel` | mapped |
+| MainWindow::menu[rundownMenu:Insert Repository Changes] | menu | `crates/caspar-ui/src/host/repository.rs` `Command::InsertRepositoryChanges` | mapped |
+| MainWindow::menu[rundownMenu:Reload Rundown] | menu | Queued; see MainWindow::reloadRundown (shell-gaps.md N1). | reason |
+| MainWindow::menu[rundownMenu:Close Rundown] | menu | Queued; see MainWindow::closeRundown (shell-gaps.md N2). | reason |
+| MainWindow::menu[playoutMenu:Stop] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
+| MainWindow::menu[playoutMenu:Play] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
+| MainWindow::menu[playoutMenu:Load] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
+| MainWindow::menu[playoutMenu:Pause / Resume] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
+| MainWindow::menu[playoutMenu:Next] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
+| MainWindow::menu[playoutMenu:Update] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
+| MainWindow::menu[playoutMenu:Invoke] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
+| MainWindow::menu[playoutMenu:Preview] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
+| MainWindow::menu[playoutMenu:Clear] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
+| MainWindow::menu[playoutMenu:Clear Video Layer] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
+| MainWindow::menu[playoutMenu:Clear Channel] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
+| MainWindow::menu[playoutMenu:Play Now] | menu | Queued; shell-gaps.md N3 (caspar-onair). | reason |
 | MainWindow::menu[otherMenu:Disable Commands] | menu | `crates/caspar-ui/src/host/commands.rs` `DisableCommands` | mapped |
-| MainWindow::menu[otherMenu:Disconnect Stream] | menu | Queued; DisconnectStreamEvent to the Live panel is item 78 (in progress). | reason |
-| MainWindow::menu[otherMenu:Sheet Cache Bypass] | menu | The check mark toggles but SheetCacheServer is not told, and the menu does not re-read the state on aboutToShow; item 79 (in progress). See shell-gaps.md G6. | reason |
-| MainWindow::menu[helpMenu:View Help] | menu | Item 81 (PR #90). Disabled in the original too. | reason |
-| MainWindow::menu[helpMenu:What's New...] | menu | Item 81 (PR #90). | reason |
-| MainWindow::menu[helpMenu:Check for Updates...] | menu | Item 81 (PR #90). | reason |
-| MainWindow::menu[helpMenu:Show Log...] | menu | Item 81 (PR #90). | reason |
-| MainWindow::menu[bugReportMenu:Collect a Bug Report...] | menu | Item 81 (PR #90). Disabled off Windows as in the original (menu.rs). | reason |
+| MainWindow::menu[otherMenu:Disconnect Stream] | menu | `crates/caspar-ui/src/host/preview.rs` `Command::DisconnectStream` | mapped |
+| MainWindow::menu[otherMenu:Sheet Cache Bypass] | menu | `crates/caspar-ui/src/host/sheets.rs` `Command::SheetCacheBypass` | mapped |
+| MainWindow::menu[helpMenu:View Help] | menu | `crates/caspar-ui/src/host/help.rs` `Command::ViewHelp` | mapped |
+| MainWindow::menu[helpMenu:What's New...] | menu | `crates/caspar-ui/src/host/help.rs` `Command::WhatsNew` | mapped |
+| MainWindow::menu[helpMenu:Check for Updates...] | menu | `crates/caspar-ui/src/host/help.rs` `Command::CheckForUpdates` | mapped |
+| MainWindow::menu[helpMenu:Show Log...] | menu | `crates/caspar-ui/src/host/help.rs` `Command::ShowLog` | mapped |
+| MainWindow::menu[bugReportMenu:Collect a Bug Report...] | menu | `crates/caspar-ui/src/host/help.rs` `Command::CollectBugReport` | mapped |
 | MainWindow::menu[bugReportMenu:Works on Windows only, for now] | menu | `crates/caspar-ui/src/menu.rs` `Works on Windows only, for now` | mapped |
 | MainWindow::menu[helpMenu:About CasparCG Client...] | menu | `crates/caspar-ui/src/shell.rs` `ShowAbout` | mapped |
 | MainWindow::menu[openRecentMenu:Clear Menu] | menu | `crates/caspar-ui/src/app.rs` `Clear Menu` | mapped |
@@ -342,8 +342,8 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | MainWindow::submenu[Mark Item] | menu | `crates/caspar-ui/src/menu.rs` `Mark Item` | mapped |
 | MainWindow::submenu[Bug Report] | menu | `crates/caspar-ui/src/menu.rs` `Bug Report` | mapped |
 | MainWindow::timer[constrainToScreen at start] | timer | `crates/caspar-ui/src/window.rs` `ScreenClamp` | mapped |
-| MainWindow::timer[offerAutoSaveRecovery after 500 ms] | timer | Owned by item 49 (shell-gaps.md G2). | reason |
-| MainWindow::timer[WhatsNewDialog::showOnStartupIfEnabled after 10 s] | timer | Not called at startup: item 81 adds Help::whats_new_on_startup (PR #90) but nothing calls it yet. See shell-gaps.md G3. | reason |
+| MainWindow::timer[offerAutoSaveRecovery after 500 ms] | timer | shell-gaps.md N1 (caspar-rundown-io has the recovery). | reason |
+| MainWindow::timer[WhatsNewDialog::showOnStartupIfEnabled after 10 s] | timer | `crates/caspar-ui/src/app.rs` `WHATS_NEW_AFTER` | mapped |
 | MainWindow::timer[rundownItemSelected->updateReleaseHint] | timer | `crates/caspar-ui/src/app.rs` `release_hint` | mapped |
 | MainWindow::timer[panic disarm] | timer | `crates/caspar-ui/src/shell.rs` `panic_window_ms` | mapped |
 | MainWindow::timer[release hint after a key press while armed] | timer | `crates/caspar-ui/src/app.rs` `release_hint` | mapped |
@@ -360,15 +360,15 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | MainWindow::bus[previewModeChanged] | bus | `crates/caspar-ui/src/hosted.rs` `set_preview_mode` | mapped |
 | MainWindow::bus[rundownItemSelected] | bus | `crates/caspar-ui/src/app.rs` `release_hint` | mapped |
 | MainWindow::bus[previewModifierHeld] | bus | `crates/caspar-ui/src/app.rs` `PreviewModifierHeld` | mapped |
-| MainWindow::bus[emptyRundown] | bus | See MainWindow::emptyRundown (item 50). | reason |
+| MainWindow::bus[emptyRundown] | bus | See MainWindow::emptyRundown (shell-gaps.md N2). | reason |
 | MainWindow::bus[activeRundownChanged] | bus | `crates/caspar-ui/src/window.rs` `title_with_rundown` | mapped |
 | MainWindow::bus[newRundownMenu] | bus | See MainWindow::newRundownMenu. | reason |
 | MainWindow::bus[openRundownMenu] | bus | See MainWindow::openRundownMenu. | reason |
-| MainWindow::bus[openRundownFromUrlMenu] | bus | See MainWindow::openRundownFromUrlMenu. | reason |
+| MainWindow::bus[openRundownFromUrlMenu] | bus | `crates/caspar-ui/src/host/repository.rs` `menu_state` | mapped |
 | MainWindow::bus[compactView] | bus | `crates/caspar-ui/src/host/commands.rs` `sync_checks` | mapped |
 | MainWindow::bus[allowRemoteTriggering] | bus | `crates/caspar-ui/src/host/commands.rs` `sync_checks` | mapped |
 | MainWindow::bus[lockRundown] | bus | `crates/caspar-ui/src/host/commands.rs` `sync_checks` | mapped |
-| MainWindow::bus[repositoryRundown] | bus | See MainWindow::repositoryRundown (item 80). | reason |
+| MainWindow::bus[repositoryRundown] | bus | `crates/caspar-ui/src/host/repository.rs` `menu_state` | mapped |
 | MainWindow::bus[exportPresetMenu] | bus | See MainWindow::exportPresetMenu. | reason |
 | MainWindow::bus[saveAsPresetMenu] | bus | See MainWindow::saveAsPresetMenu. | reason |
 | MainWindow::bus[reloadRundownMenu] | bus | See MainWindow::reloadRundownMenu. | reason |
@@ -500,7 +500,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 
 | Declaration | Kind | Rust | |
 |---|---|---|---|
-| RelayClient::listPacks | slot | `crates/caspar-sheets/src/deps.rs` `list_packs` (+1) | by name |
+| RelayClient::listPacks | slot | `crates/caspar-sheets/src/relay.rs` `list_packs` (+1) | by name |
 | RelayClient::ping | slot | `crates/caspar-sheets/src/relay.rs` `ping` | by name |
 | RelayClient::pingCheckIn | slot | `crates/caspar-sheets/src/relay.rs` `ping_check_in` | by name |
 | RelayClient::progress | signal | `crates/caspar-sheets/src/relay.rs` `subscribe` | mapped |

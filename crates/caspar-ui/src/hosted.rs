@@ -12,21 +12,25 @@
 
 use std::collections::BTreeMap;
 
+use caspar_core::events::{
+    ChannelActivityEvent as ChannelActivity, DurationChangedEvent as DurationChanged,
+    StatusbarEvent as Statusbar,
+};
 use caspar_core::{DeviceManagerEvent, Event, Subscription};
 use caspar_panel_library::mock::MockViewModel;
 use caspar_panel_library::{DbViewModel, LibraryPanel};
 use caspar_panel_rundown::RundownPanel;
 use caspar_panel_status::activity::{ActivityHost, ActivityPanel, ActivitySettings};
 use caspar_panel_status::clock::{ClockHost, ClockPanel, ClockSettings};
-use caspar_panel_status::deps::events::{ChannelActivity, DurationChanged, Statusbar};
-use caspar_panel_status::deps::process_control::{ProcessControl, Running};
 use caspar_panel_status::duration::Duration;
 use caspar_panel_status::http_log::{HttpLog, HttpLogHost, HttpLogPanel};
 use caspar_panel_status::performance::{PerformanceHost, PerformancePanel, SheetsKeyUsage};
+use caspar_panel_status::server_status::ProcessControl;
 use caspar_panel_status::server_status::{
     CacheStatus, RelayStatus, ServerInfo, ServerStatusHost, ServerStatusPanel, ServerStatusSettings,
 };
 use caspar_panel_status::status_bar::StatusBar;
+use caspar_updater::process_control::Running;
 use eframe::egui::Color32;
 
 use crate::color;
@@ -110,8 +114,18 @@ pub struct HostedPanels {
     /// The NDI panel (`caspar-panel-ndi`); NDI starts the first time it is
     /// drawn.
     pub ndi: caspar_panel_ndi::NdiPanelView,
+    /// Preview, Live and Audio Levels (`caspar-preview`).
+    pub media: crate::host::preview::MediaPanels,
     /// View > Compact View as last handed to the rundown.
     pub shell_compact: bool,
+    /// Shotbox, Trigger Banks, Simple Mode and the show-operation dialogs
+    /// (`caspar-ops`).
+    pub ops: crate::host::ops::OpsHost,
+    /// The Sheets panel, the data resolver and the sheet cache
+    /// (`caspar-sheets`).
+    pub sheets: crate::host::sheets::HostedSheets,
+    /// The Action panel under the rundown, hidden as in the original.
+    pub action: crate::host::action::HostedAction,
 }
 
 fn collapsed(config: &Config, id: &str) -> bool {
@@ -183,7 +197,13 @@ impl HostedPanels {
             performance: PerformancePanel::new(collapsed(config, "Performance")),
             server_status,
             ndi: crate::ndi::panel(config, safe_start),
+            media: crate::host::preview::MediaPanels::new(config, services, safe_start),
             shell_compact: false,
+            ops: crate::host::ops::OpsHost::new(config, services, safe_start),
+            sheets: crate::host::sheets::HostedSheets::new(services),
+            action: crate::host::action::HostedAction::new(crate::theme::Theme::from_config(
+                config.get("Theme"),
+            )),
         }
     }
 
@@ -219,6 +239,7 @@ impl HostedPanels {
         let time = clock_text(now);
         let mut status = Vec::new();
         self.library.pump(services);
+        self.media.pump(&self.rundown.model);
         let vm = self.rundown_vm_mut();
         let messages = vm.take_messages();
         let effects = vm.take_effects();
@@ -273,6 +294,8 @@ impl HostedPanels {
                 _ => {}
             }
         }
+        self.sheets
+            .pump(&mut self.activity, &mut self.http_log, &time, now_ms);
         status
     }
 
@@ -281,7 +304,7 @@ impl HostedPanels {
     }
 }
 
-/// No server processes are started or stopped from here yet.
+/// No server processes: the examples' servers are not on this machine.
 pub struct NoProcesses;
 
 impl ProcessControl for NoProcesses {
@@ -325,6 +348,12 @@ pub struct ShellHost<'a> {
     pub servers: Vec<ServerInfo>,
     pub timed_locks: &'a mut TimedLocks,
     pub now: chrono::DateTime<chrono::Utc>,
+    /// The Help menu's server tools: the release watcher and the servers'
+    /// executables. `None` in tests.
+    pub help: Option<&'a crate::host::help::Help>,
+    /// Servers whose Download Server Build... was pressed this frame, for
+    /// the window to open (`Help::open_server_download`).
+    pub server_downloads: Vec<String>,
 }
 
 /// The server a lock on every server is kept under in `Shell::locked`.
@@ -515,9 +544,9 @@ impl ServerStatusHost for ShellHost<'_> {
         }
     }
     fn refresh_listing(&mut self, server: &str, command: &str) {
-        self.queue_status(format!(
-            "{command} on {server}: waits for the library refresh port"
-        ));
+        if let Some(services) = self.services {
+            crate::server_status_feed::refresh_listing(&services.core.devices, server, command);
+        }
     }
     fn preview_mode(&self) -> bool {
         self.shell.preview_mode
@@ -549,24 +578,35 @@ impl ServerStatusHost for ShellHost<'_> {
     }
     fn relay_check_now(&mut self) {}
     fn frozen_channels(&self) -> Vec<(String, i32)> {
-        Vec::new()
+        caspar_preview::frozen_outputs::FrozenOutputs::instance()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .frozen_channels()
     }
     fn latest_stable_release(&self) -> Option<String> {
-        None
+        self.help?.latest_stable_release()
     }
-    fn is_newer_version(&self, _candidate: &str, _running: &str) -> bool {
-        false
+    fn is_newer_version(&self, candidate: &str, running: &str) -> bool {
+        caspar_common::server_releases::is_newer_version(candidate, running)
     }
-    fn server_executable(&self, _server: &str) -> Option<String> {
-        None
+    fn server_executable(&self, server: &str) -> Option<String> {
+        self.help?.server_executable(server)
     }
     fn process_control(&self) -> &dyn ProcessControl {
-        &NoProcesses
+        // Only the real client's servers are started and stopped; the mock
+        // servers of the examples are not on this machine.
+        if self.services.is_some() {
+            &crate::host::help::SystemProcesses
+        } else {
+            &NoProcesses
+        }
     }
     fn open_server_config(&mut self, server: &str) {
         self.queue_status(format!("Server configuration of {server}: not ported yet"));
     }
-    fn open_server_download(&mut self, _server: &str) {}
+    fn open_server_download(&mut self, server: &str) {
+        self.server_downloads.push(server.to_string());
+    }
 }
 
 impl ActivityHost for ShellHost<'_> {
@@ -603,18 +643,19 @@ impl HttpLogHost for HttpLogHostOf<'_, '_> {
     }
 }
 
-/// The performance panel stores its collapsed state under its own id.
-pub struct PerformanceHostOf<'a, 'b>(pub &'a mut ShellHost<'b>);
+/// The performance panel stores its collapsed state under its own id, and
+/// shows the Sheets reads by key with their per-minute limit.
+pub struct PerformanceHostOf<'a, 'b>(pub &'a mut ShellHost<'b>, pub (Vec<SheetsKeyUsage>, i32));
 
 impl PerformanceHost for PerformanceHostOf<'_, '_> {
     fn now_ms(&self) -> i64 {
         self.0.now_ms()
     }
     fn sheets_usage(&self) -> Vec<SheetsKeyUsage> {
-        Vec::new()
+        self.1 .0.clone()
     }
     fn sheets_quota_limit(&self) -> i32 {
-        60
+        self.1 .1
     }
     fn save_collapsed(&mut self, collapsed: bool) {
         self.0.save_panel_collapsed("Performance", collapsed);
@@ -643,6 +684,8 @@ mod tests {
             }],
             timed_locks: timed,
             now: chrono::Utc.timestamp_millis_opt(ms).unwrap(),
+            help: None,
+            server_downloads: Vec::new(),
         }
     }
 
@@ -700,7 +743,7 @@ mod tests {
         ActivityHost::save_setting(&mut h, "BigBoldMode", "true");
         ClockHost::save_collapsed(&mut h, true);
         HttpLogHostOf(&mut h).save_collapsed(true);
-        PerformanceHostOf(&mut h).save_collapsed(false);
+        PerformanceHostOf(&mut h, (Vec::new(), 60)).save_collapsed(false);
         let h_writes = std::mem::take(&mut h.writes);
         assert_eq!(s.config.get("BigBoldMode"), "true");
         assert_eq!(s.config.get("PanelCollapsed_Clock"), "true");

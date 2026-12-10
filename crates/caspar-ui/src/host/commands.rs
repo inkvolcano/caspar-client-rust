@@ -10,7 +10,7 @@
 //!
 //! | Command | Original | Here |
 //! |---|---|---|
-//! | Refresh Library (Ctrl+R) | `RefreshLibraryEvent()` | `RefreshLibraryEvent::new(0)` on the bus; the mock Library reloads |
+//! | Refresh Library (Ctrl+R) | `RefreshLibraryEvent()`, which `LibraryManager` and `MediaInfoClient::forget` hear | `RefreshLibraryEvent::new(0)` on the bus (the ops host empties the media info cache when it sees it); without a database the mock Library reloads and the cache is emptied here |
 //! | Mark > As Used / As Unused | `RundownTreeWidget::setUsed` on the focused tab | `RundownCommand::MarkAsUsed`/`MarkAsUnused` |
 //! | Mark > All as Used / Unused | `setAllUsed` | `MarkAllAsUsed`/`MarkAllAsUnused` |
 //! | Go to Top / Bottom | `rundownGoTo(bottom)`; the active tab's `goToEdge` | `RundownAction::GoToEdge` on the focused tab |
@@ -89,9 +89,14 @@ pub fn run(
         // rundown panel follows it when it draws (panels::rundown).
         Command::CompactView => {}
         Command::RefreshLibrary => match (services, &mut hosted.library) {
+            // The media info cache hears the event on the bus.
             (Some(services), _) => services.core.events.fire(RefreshLibraryEvent::new(0)),
-            (None, Library::Mock(panel)) => panel.load_library(),
-            (None, Library::Db { .. }) => {}
+            (None, library) => {
+                if let Library::Mock(panel) = library {
+                    panel.load_library();
+                }
+                hosted.ops.forget_media_info();
+            }
         },
         Command::MarkAsUsed => rundown.apply(RundownAction::Rundown(RundownCommand::MarkAsUsed)),
         Command::MarkAsUnused => {
@@ -408,6 +413,7 @@ mod tests {
         fn refresh_template(&self) {}
         fn refresh_data(&self) {}
         fn refresh_thumbnail(&self) {}
+        fn write(&self, _: &str) {}
         fn retrieve_thumbnail(&self, _: &str) {}
         fn set_disable_commands(&self, disable: bool) {
             self.log

@@ -1,7 +1,7 @@
 //! The text a rundown row shows: `RundownWidgetHelper`'s formatting, the item
 //! widgets' label texts and the group row's summary.
 
-use crate::deps::rundown_timing::format_length;
+use caspar_common::rundown_timing::format_length;
 use caspar_common::timecode::{from_time_of_day, TimeOfDay};
 
 /// `Output::DEFAULT_DELAY_IN_MILLISECONDS`, the value of the DelayType and
@@ -37,7 +37,7 @@ pub fn human_readable_duration(seconds: f64) -> String {
         return String::new();
     }
     if seconds < 1.0 {
-        return format!("{}s", crate::qt::fmt_f(seconds, 1));
+        return format!("{}s", qtcompat::fmt_f(seconds, 1));
     }
     let total = seconds as i32;
     let hours = total / 3600;
@@ -245,10 +245,9 @@ impl GroupTypeCounts {
 /// `updateGroupInfo`'s row height: room for every type line, never less than
 /// an item row.
 pub fn group_row_height(type_lines: usize, compact_view: bool) -> f32 {
-    let needed =
-        (crate::deps::palette::DEFAULT_ITEM_HEIGHT as i32).max(19 + type_lines as i32 * 16 + 6);
+    let needed = (crate::palette::DEFAULT_ITEM_HEIGHT as i32).max(19 + type_lines as i32 * 16 + 6);
     if compact_view {
-        (crate::deps::palette::COMPACT_ITEM_HEIGHT as i32).max(needed) as f32
+        (crate::palette::COMPACT_ITEM_HEIGHT as i32).max(needed) as f32
     } else {
         needed as f32
     }
@@ -310,7 +309,7 @@ pub fn from_selected_label(remaining_seconds: f64) -> String {
 pub fn ends_label(now_seconds: i32, remaining_seconds: f64) -> String {
     format!(
         "Ends {}",
-        crate::deps::rundown_timing::format_time_of_day(
+        caspar_common::rundown_timing::format_time_of_day(
             now_seconds + crate::qt::q_round(remaining_seconds)
         )
     )
@@ -346,8 +345,8 @@ pub fn over_under(over: f64) -> OverUnder {
 /// The tab title for a rundown's path: the file's base name, or the last part
 /// of a URL, with the lock mark in front of a locked one.
 pub fn tab_title(path: &str, locked: bool) -> String {
-    let mut title = if path.is_empty() || path == crate::deps::palette::DEFAULT_NAME {
-        crate::deps::palette::DEFAULT_NAME.to_string()
+    let mut title = if path.is_empty() || path == crate::palette::DEFAULT_NAME {
+        crate::palette::DEFAULT_NAME.to_string()
     } else if path.starts_with("http") {
         path.rsplit('/').next().unwrap_or("").to_string()
     } else {
