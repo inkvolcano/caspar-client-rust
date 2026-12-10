@@ -1,0 +1,253 @@
+=== simple
+root = []
+  [r] = []
+    [k] = [v]
+first k = [v]
+count k = 1
+=== declaration-only-standalone
+root = []
+  [r] = []
+    [k] = [v]
+first k = [v]
+count k = 1
+=== no-declaration
+root = []
+  [r] = []
+    [k] = [v]
+first k = [v]
+count k = 1
+=== formatted
+root = []
+  [items] = [\n    \n]
+    [item] = [\n        \n        \n    ]
+      [type] = [MOVIE]
+      [label] = [A clip]
+=== whitespace-text
+root = []
+  [r] = []
+    [k] = [  padded  ]
+    [e] = [   ]
+    [n] = [\n]
+first k = [  padded  ]
+count k = 1
+=== mixed-content
+root = []
+  [r] = [  before  middle  after  ]
+    [k] = [v]
+    [j] = []
+first k = [v]
+count k = 1
+=== entities
+root = []
+  [r] = []
+    [k] = [<>&"']
+    [u] = [&unknown; &amp]
+first k = [<>&"']
+count k = 1
+=== numeric-references
+root = []
+  [r] = []
+    [d] = [AÃ©âºð¬\n\r\t]
+    [z] = [a\x00b]
+    [big] = [ô¿¿]
+    [empty] = [\x00\x00]
+first k = [(none)]
+count k = 0
+=== numeric-reference-no-digits
+error [<unspecified file>(2): expected ;]
+=== numeric-reference-too-big
+error [<unspecified file>(1): invalid numeric character entity]
+=== numeric-reference-in-attribute
+root = []
+  [r] = []
+    [<xmlattr>] = []
+      [a] = [Ã©\nb]
+    [k] = [v]
+first k = [v]
+count k = 1
+=== numeric-reference-wide-digit
+root = []
+  [r] = []
+    [k] = [\x0b]
+first k = [\x0b]
+count k = 1
+=== error-line-after-reference
+error [<unspecified file>(4): expected ;]
+=== error-line-after-name-terminator
+error [<unspecified file>(3): expected ;]
+=== cdata-unterminated
+error [<unspecified file>(1): unexpected end of data]
+=== comment-unterminated
+error [<unspecified file>(1): unexpected end of data]
+=== bang-other
+root = []
+  [r] = []
+    [k] = [v]
+first k = [v]
+count k = 1
+=== doctype-internal-subset
+root = []
+  [r] = []
+    [k] = [&e;]
+first k = [&e;]
+count k = 1
+=== attribute-spaces
+root = []
+  [r] = []
+    [<xmlattr>] = []
+      [a] = [1]
+      [b] = [2]
+first k = [(none)]
+count k = 0
+=== attribute-no-value
+error [<unspecified file>(1): expected =]
+=== element-name-chars
+root = []
+  [r] = []
+    [a:b.c-d_e] = [v]
+    [é] = [x]
+first k = [(none)]
+count k = 0
+=== element-no-name
+error [<unspecified file>(1): expected element name]
+=== xml-declaration-uppercase
+root = []
+  [r] = []
+first k = [(none)]
+count k = 0
+=== xml-declaration-unterminated
+error [<unspecified file>(1): unexpected end of data]
+=== cdata
+root = []
+  [r] = []
+    [k] = [<raw> & stuff]
+    [m] = [abc]
+first k = [<raw> & stuff]
+count k = 1
+=== comments
+root = []
+  [r] = []
+    [<xmlcomment>] = [ note ]
+    [k] = [v]
+      [<xmlcomment>] = [ inside ]
+first k = [v]
+count k = 1
+=== attributes
+root = []
+  [r] = []
+    [<xmlattr>] = []
+      [a] = [1]
+      [b] = [two]
+    [k] = [v]
+      [<xmlattr>] = []
+        [x] = [<y>]
+first k = [v]
+count k = 1
+=== duplicates
+root = []
+  [r] = []
+    [k] = [first]
+    [k] = [second]
+    [j] = [other]
+    [k] = [third]
+first k = [first]
+count k = 3
+=== empty-elements
+root = []
+  [r] = []
+    [k] = []
+    [j] = []
+    [l] = [ ]
+first k = []
+count k = 1
+=== doctype
+root = []
+  [r] = []
+    [k] = [v]
+first k = [v]
+count k = 1
+=== processing-instruction
+root = []
+  [r] = []
+    [k] = [v]
+first k = [v]
+count k = 1
+=== two-roots
+root = []
+  [r] = []
+    [k] = [v]
+  [s] = [w]
+first k = [v]
+count k = 1
+=== crlf
+root = []
+  [r] = [\r\n  \r\n]
+    [k] = [a\r\nb]
+first k = [a\r\nb]
+count k = 1
+=== unicode
+root = []
+  [r] = []
+    [k] = [é ü 日本 🎬]
+first k = [é ü 日本 🎬]
+count k = 1
+=== bom
+root = []
+  [r] = []
+    [k] = [v]
+first k = [v]
+count k = 1
+=== error-unclosed
+error [<unspecified file>(1): unexpected end of data]
+=== error-mismatched
+root = []
+  [r] = []
+    [k] = [v]
+first k = [v]
+count k = 1
+=== error-empty
+root = []
+=== error-text-only
+error [<unspecified file>(1): expected <]
+=== error-bad-entity-amp
+root = []
+  [r] = []
+    [k] = [a & b]
+first k = [a & b]
+count k = 1
+=== error-attribute-unquoted
+error [<unspecified file>(1): expected ' or "]
+=== closing-tag-not-validated
+root = []
+  [r] = []
+    [k] = [v]
+first k = [v]
+count k = 1
+=== lt-in-attribute
+root = []
+  [r] = []
+    [<xmlattr>] = []
+      [a] = [x<y]
+    [k] = [v]
+first k = [v]
+count k = 1
+=== gt-in-text
+root = []
+  [r] = []
+    [k] = [a > b]
+first k = [a > b]
+count k = 1
+=== nested-same-name
+root = []
+  [r] = []
+    [r] = []
+      [k] = [inner]
+    [k] = [outer]
+first k = [outer]
+count k = 1
+=== tabs-between
+root = []
+  [r] = [\t\t]
+    [k] = [v]
+first k = [v]
+count k = 1

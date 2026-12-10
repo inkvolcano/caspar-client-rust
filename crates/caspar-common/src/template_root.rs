@@ -9,7 +9,8 @@
 
 use std::path::Path;
 
-use crate::qt_extra::{clean_path, trimmed};
+use qtcompat::file_info::clean_path;
+use qtcompat::string::trimmed;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Root {

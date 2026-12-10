@@ -15,7 +15,6 @@ pub mod json;
 pub mod listener;
 pub mod outbound;
 pub mod packet;
-pub mod qt;
 pub mod registry;
 pub mod sender;
 pub mod value;
