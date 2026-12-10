@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(emoji_fonts_oracle CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(Qt6 REQUIRED COMPONENTS Gui)
+add_executable(emoji_fonts_oracle emoji_fonts_oracle.cpp)
+target_link_libraries(emoji_fonts_oracle Qt6::Gui)
