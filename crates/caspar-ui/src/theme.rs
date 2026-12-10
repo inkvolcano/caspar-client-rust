@@ -833,7 +833,61 @@ pub fn tab_bar_colors(theme: Theme) -> caspar_common::panel_tabs::TabBarColors {
         } else {
             boxed_tabs(sheet)
         },
+        slider: if palette.high_contrast {
+            caspar_common::panel_tabs::SliderColors {
+                groove: c(palette.base),
+                groove_border: c(palette.border),
+                sub_page: c(palette.accent),
+                radius: 0.0,
+                handle: caspar_common::panel_tabs::Gradient::solid(c(palette.window)),
+                handle_hover: caspar_common::panel_tabs::Gradient::solid(c(palette.window)),
+                handle_border: c(palette.text),
+                handle_hover_border: c(palette.accent),
+            }
+        } else {
+            slider_colors(sheet)
+        },
+        button_glyph: c(palette.text),
     }
+}
+
+/// `QSlider::groove`, `::sub-page` and `::handle` of a theme.
+fn slider_colors(sheet: &Stylesheet) -> caspar_common::panel_tabs::SliderColors {
+    let base = caspar_common::panel_tabs::SliderColors::default();
+    let colour = |selector: &str, property: &str, fallback| {
+        sheet
+            .color(selector, property)
+            .map(|c| c.to_color32())
+            .unwrap_or(fallback)
+    };
+    let handle = sheet_gradient(sheet, "QSlider::handle").unwrap_or(base.handle);
+    caspar_common::panel_tabs::SliderColors {
+        groove: colour("QSlider::groove", "background-color", base.groove),
+        groove_border: colour("QSlider::groove", "border-color", base.groove_border),
+        sub_page: colour("QSlider::sub-page", "background-color", base.sub_page),
+        radius: sheet.px("QSlider::groove", "border-radius").unwrap_or(0.0),
+        handle,
+        handle_hover: sheet_gradient(sheet, "QSlider::handle:hover").unwrap_or(handle),
+        handle_border: colour("QSlider::handle", "border-color", base.handle_border),
+        handle_hover_border: colour(
+            "QSlider::handle:hover",
+            "border-color",
+            colour("QSlider::handle", "border-color", base.handle_hover_border),
+        ),
+    }
+}
+
+/// A `background-color` as a top/bottom gradient (a solid colour is both).
+fn sheet_gradient(sheet: &Stylesheet, selector: &str) -> Option<caspar_common::panel_tabs::Gradient> {
+    let fill = sheet.fill(selector, "background-color")?;
+    let (top, bottom) = match &fill {
+        Fill::Linear { start, end, .. } if start[1] > end[1] => (fill.at(1.0), fill.at(0.0)),
+        _ => (fill.at(0.0), fill.at(1.0)),
+    };
+    Some(caspar_common::panel_tabs::Gradient {
+        top: top.to_color32(),
+        bottom: bottom.to_color32(),
+    })
 }
 
 /// Curve's and Light's boxed tabs, read from `QTabBar::tab`,
@@ -847,17 +901,7 @@ fn boxed_tabs(sheet: &Stylesheet) -> Option<caspar_common::panel_tabs::BoxedTabs
     if sheet.px(PANE, "border-width").unwrap_or(0.0) <= 0.0 {
         return None;
     }
-    let gradient = |selector: &str| -> Option<Gradient> {
-        let fill = sheet.fill(selector, "background-color")?;
-        let (top, bottom) = match &fill {
-            qss::Fill::Linear { start, end, .. } if start[1] > end[1] => (fill.at(1.0), fill.at(0.0)),
-            _ => (fill.at(0.0), fill.at(1.0)),
-        };
-        Some(Gradient {
-            top: top.to_color32(),
-            bottom: bottom.to_color32(),
-        })
-    };
+    let gradient = |selector: &str| -> Option<Gradient> { sheet_gradient(sheet, selector) };
     let tab = gradient(TAB)?;
     let px = |selector: &str, property: &str| sheet.px(selector, property).unwrap_or(0.0);
     let border_width = px(TAB, "border-width");

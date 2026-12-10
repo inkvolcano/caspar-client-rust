@@ -44,6 +44,48 @@ pub struct TabBarColors {
     pub button_text: Color32,
     /// Curve's and Light's boxed tabs and framed pane; `None` for Flat.
     pub boxed: Option<BoxedTabs>,
+    /// The panels' `QSlider` (the Preview's seek bar).
+    pub slider: SliderColors,
+    /// Text on a `QToolButton` (the Preview's ▶ and ■).
+    pub button_glyph: Color32,
+}
+
+/// `QSlider::groove`, `::sub-page` and `::handle` as the theme draws a
+/// horizontal slider.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SliderColors {
+    /// `QSlider::groove { background-color }`.
+    pub groove: Color32,
+    /// `QSlider::groove { border-color }`.
+    pub groove_border: Color32,
+    /// `QSlider::sub-page { background-color }`: left of the handle.
+    pub sub_page: Color32,
+    /// `QSlider::groove { border-radius }`.
+    pub radius: f32,
+    /// `QSlider::handle { background-color }`.
+    pub handle: Gradient,
+    /// `QSlider::handle:hover { background-color }`.
+    pub handle_hover: Gradient,
+    /// `QSlider::handle { border-color }`.
+    pub handle_border: Color32,
+    /// `QSlider::handle:hover { border-color }`.
+    pub handle_hover_border: Color32,
+}
+
+impl Default for SliderColors {
+    /// Flat's.
+    fn default() -> Self {
+        Self {
+            groove: Color32::from_rgb(28, 28, 28),
+            groove_border: Color32::from_rgb(65, 65, 65),
+            sub_page: Color32::from_rgb(70, 115, 195),
+            radius: 0.0,
+            handle: Gradient::solid(Color32::from_rgb(45, 45, 45)),
+            handle_hover: Gradient::solid(Color32::from_rgb(45, 45, 45)),
+            handle_border: Color32::from_rgb(65, 65, 65),
+            handle_hover_border: Color32::from_rgb(70, 115, 195),
+        }
+    }
 }
 
 /// A two-stop vertical gradient, `qlineargradient(x1:0, y1:1, x2:0, y2:0,
@@ -148,6 +190,8 @@ impl Default for TabBarColors {
             button_fill: Color32::from_rgb(35, 35, 35),
             button_text: Color32::from_rgb(160, 160, 160),
             boxed: None,
+            slider: SliderColors::default(),
+            button_glyph: Color32::from_rgb(255, 255, 255),
         }
     }
 }
@@ -635,6 +679,85 @@ pub fn framed_page(ui: &Ui) -> Rect {
         Some(boxed) => pane_border(&ui.painter_at(rect), rect, &boxed, colors.window),
         None => rect,
     }
+}
+
+/// A `QToolButton` face as the theme draws it: Flat's square box, Curve's
+/// and Light's rounded gradient. `hovered` uses the `:hover` rule.
+pub fn tool_button_face(ui: &Ui, rect: Rect, hovered: bool) {
+    let colors = colors(ui.ctx());
+    let painter = ui.painter_at(rect);
+    match colors.boxed {
+        Some(boxed) => {
+            let fill = if hovered { boxed.button_hover } else { boxed.button };
+            fill.paint(&painter, rect.shrink(1.0));
+            boxed_border(&painter, rect, boxed.border, colors.window, true);
+        }
+        None => {
+            painter.rect_filled(rect, 0.0, colors.button_fill);
+            let border = if hovered {
+                colors.button_hover_border
+            } else {
+                colors.button_border
+            };
+            painter.rect_stroke(rect.shrink(0.5), 0.0, Stroke::new(1.0, border), egui::StrokeKind::Middle);
+        }
+    }
+}
+
+/// A horizontal `QSlider` from 0 to `max` in `rect` (15 px high in the
+/// Preview): the 5 px groove across the middle, the part left of the handle
+/// in `::sub-page`'s colour, and the 8 x 15 handle. Dragging or clicking
+/// moves `value`; the response is the slider's.
+pub fn slider(ui: &mut Ui, rect: Rect, value: &mut i64, max: i64, id: egui::Id) -> egui::Response {
+    const HANDLE: f32 = 8.0;
+    let colors = colors(ui.ctx()).slider;
+    let mut response = ui.interact(rect, id, Sense::click_and_drag());
+    let span = (rect.width() - 2.0 - HANDLE).max(1.0);
+    let max = max.max(0);
+    if let Some(pointer) = response.interact_pointer_pos() {
+        if response.dragged() || response.clicked() {
+            let t = ((pointer.x - rect.left() - 1.0 - HANDLE / 2.0) / span).clamp(0.0, 1.0);
+            let new = (t as f64 * max as f64).round() as i64;
+            if new != *value {
+                *value = new;
+                response.mark_changed();
+            }
+        }
+    }
+    let t = if max > 0 {
+        (*value).clamp(0, max) as f32 / max as f32
+    } else {
+        0.0
+    };
+    let handle_x = (rect.left() + 1.0 + span * t).round();
+    let painter = ui.painter_at(rect);
+    let groove = Rect::from_min_size(
+        egui::pos2(rect.left(), (rect.center().y - 2.5).round()),
+        Vec2::new(rect.width(), 5.0),
+    );
+    painter.rect_filled(groove, colors.radius, colors.groove_border);
+    painter.rect_filled(groove.shrink(1.0), (colors.radius - 1.0).max(0.0), colors.groove);
+    if handle_x > groove.left() + 1.0 {
+        let sub = Rect::from_min_max(
+            egui::pos2(groove.left() + 1.0, groove.top() + 1.0),
+            egui::pos2(handle_x, groove.bottom() - 1.0),
+        );
+        painter.rect_filled(sub, 0.0, colors.sub_page);
+    }
+    let hovered = response.hovered() || response.dragged();
+    let handle = Rect::from_min_size(egui::pos2(handle_x, rect.top()), Vec2::new(HANDLE, rect.height()));
+    painter.rect_filled(
+        handle,
+        0.0,
+        if hovered {
+            colors.handle_hover_border
+        } else {
+            colors.handle_border
+        },
+    );
+    let fill = if hovered { colors.handle_hover } else { colors.handle };
+    fill.paint(&painter, handle.shrink(1.0));
+    response
 }
 
 /// The window's bold face ("OpenSans-Bold", which the theme loads) at
