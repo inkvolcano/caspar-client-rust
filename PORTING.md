@@ -55,6 +55,7 @@ order the work happens in, and states the rules the port follows.
 | `Push/` | 2,355 | `caspar-push` (bin) | the push/assignments tool |
 | QSettings (Push), data folder, `Common/LayoutPreset` storage | - | `caspar-settings` | INI/registry/plist as Qt stores them, layout preset JSON |
 | (none: the crates joined) | - | `caspar-e2e` | tests only: a rundown file saved by the C++ client, opened and played on servers the test plays on sockets |
+| (none: a real server) | - | `caspar-real-server` (`tests/real_server`) | tests only: the engine, Library and OSC against CasparCG Server 2.4.3 and its media scanner, checked by what the server reports (`INFO`, OSC, an HTML template that reports back); `.github/workflows/real-server.yml` |
 | `Tests/`, `tools/test-*` | 1,647 + ~60 suites | tests in each crate + `oracle/` | |
 
 ## Order of work

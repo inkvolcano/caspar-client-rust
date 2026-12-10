@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The rundown the real-server tests play, on the server "Studio" (the one
+     tests/real_server/server/start.sh runs). Written by hand in the client's
+     file format; tags left out take the command classes' defaults. A still
+     holds an AutoPlay chain only with a duration (RundownTreeWidget), hence
+     the Chain card's 2000 ms. -->
+<items>
+    <allowremotetriggering>false</allowremotetriggering>
+    <item>
+        <type>MOVIE</type>
+        <devicename>Studio</devicename>
+        <label>Clip</label>
+        <name>AMB</name>
+        <channel>1</channel>
+        <videolayer>10</videolayer>
+        <transition>CUT</transition>
+    </item>
+    <item>
+        <type>STILL</type>
+        <devicename>Studio</devicename>
+        <label>Card</label>
+        <name>CARD</name>
+        <channel>1</channel>
+        <videolayer>30</videolayer>
+    </item>
+    <item>
+        <type>TEMPLATE</type>
+        <devicename>Studio</devicename>
+        <label>Strap</label>
+        <name>REPORT</name>
+        <channel>1</channel>
+        <videolayer>20</videolayer>
+        <flashlayer>1</flashlayer>
+        <sendasjson>true</sendasjson>
+        <templatedata>
+            <componentdata>
+                <id>f0</id>
+                <value>Real server</value>
+            </componentdata>
+        </templatedata>
+    </item>
+    <item>
+        <type>OPACITY</type>
+        <devicename>Studio</devicename>
+        <label>Dim strap</label>
+        <channel>1</channel>
+        <videolayer>20</videolayer>
+        <opacity>0.5</opacity>
+        <transitionDuration>0</transitionDuration>
+    </item>
+    <item>
+        <type>ROUTECHANNEL</type>
+        <devicename>Studio</devicename>
+        <label>Route</label>
+        <channel>2</channel>
+        <videolayer>10</videolayer>
+        <fromchannel>1</fromchannel>
+    </item>
+    <item>
+        <type>CLEAROUTPUT</type>
+        <devicename>Studio</devicename>
+        <label>Clear</label>
+        <channel>1</channel>
+        <clearchannel>true</clearchannel>
+    </item>
+    <item>
+        <type>GROUP</type>
+        <label>Chain</label>
+        <expanded>true</expanded>
+        <autoplay>true</autoplay>
+        <items>
+            <item>
+                <type>MOVIE</type>
+                <devicename>Studio</devicename>
+                <label>Chain clip</label>
+                <name>AMB</name>
+                <channel>1</channel>
+                <videolayer>10</videolayer>
+                <transition>CUT</transition>
+                <autoplay>true</autoplay>
+            </item>
+            <item>
+                <type>STILL</type>
+                <devicename>Studio</devicename>
+                <label>Chain card</label>
+                <name>CARD</name>
+                <channel>1</channel>
+                <videolayer>10</videolayer>
+                <duration>2000</duration>
+                <autoplay>true</autoplay>
+            </item>
+        </items>
+    </item>
+</items>
