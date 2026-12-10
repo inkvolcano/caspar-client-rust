@@ -46,6 +46,7 @@ pub struct AppearanceChanges {
 }
 
 impl AppearanceChanges {
+    /// Whether nothing changed.
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
