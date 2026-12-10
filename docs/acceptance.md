@@ -14,9 +14,9 @@ fake server ([`fake_caspar.py`](../tools/acceptance/fake_caspar.py)), which reco
 comes from a box on a pty and OSC over UDP. Each step's AMCP must be the same lines in the same order as the
 C++ client's.
 
-- Run: 2026-12-10 09:57 UTC
+- Run: 2026-12-10 14:40 UTC
 - C++ client: `073ece65c4`
-- Rust client: `f71c932687`
+- Rust client: `da3fb90db6`
 
 **Result: PASS**
 
@@ -51,8 +51,40 @@ C++ client's.
 | C++ saved the Inspector edit | PASS |
 | Rust saved the Inspector edit | PASS |
 | Put Back C++ saved the Inspector edit | PASS |
+| The Rust home after the show equals the C++ home (item 415) | PASS |
 
 Configuration rows the Rust client changed in the C++ database: none.
+
+## Everything written to disk
+
+The whole home folder of each client after the show day and the quit, compared by
+[`home_diff.py`](../tools/acceptance/home_diff.py): database schema and rows, auto-save and
+recovery files, as-run logs, settings, logs, file names and permissions. Clock values and the home
+path are masked. Kept differences are listed in
+[`home-differences.txt`](../tools/acceptance/home-differences.txt).
+
+What each client wrote to its home during the show day and quit (names normalised):
+
+| Path | C++ | Rust |
+|---|---|---|
+| `.CasparCG/Client/AsRun` | new (1 inside) | new (1 inside) |
+| `.CasparCG/Client/Database.s3db` | changed | changed |
+| `.CasparCG/Client/Logs/Client_<date>.log` | changed | changed |
+| `.cache/gstreamer-1.0/registry.x86_64.bin` | changed |  |
+| `.cache/mesa_shader_cache` |  | new (22 inside) |
+| `.config` | new (2 inside) | new (2 inside) |
+| `Rundowns/last-night.xml` | changed | changed |
+| `Rundowns/last-night.xml versions/last-night <date>.xml+` | new | new |
+
+Differences that fail: none.
+
+Differences kept on purpose: 
+
+| Path | What | DIFFERENCES.md entry, or where it is checked |
+|---|---|---|
+| `.CasparCG/Client/Logs/Client_<date>.log` | content | `item-414` |
+| `.cache/gstreamer-1.0/registry.x86_64.bin` | binary: C++ 415780 bytes 71cb785b9bd8, Rust 415823 bytes 664b9f9696da | `client/system-libraries-keep-other-caches` |
+| `.cache/mesa_shader_cache` | dir only in the Rust home, with 22 entries inside | `client/system-libraries-keep-other-caches` |
 
 ## Differences
 

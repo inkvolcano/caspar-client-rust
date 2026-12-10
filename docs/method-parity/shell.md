@@ -5,7 +5,7 @@ edit `docs/method-parity/shell.map` and re-run. Scope: `src/Widgets/*.h` (not Ru
 Library, which are item 93's), `src/Widgets/Utils`, `src/Widgets/Action`, `src/Shell`, `src/Push`, plus every
 menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`.
 
-502 declarations: 123 found by name, 32 cited by name in the porting crate, 333 mapped by hand, 14 with a stated reason, **0 without either**.
+502 declarations: 123 found by name, 32 cited by name in the porting crate, 338 mapped by hand, 9 with a stated reason, **0 without either**.
 
 ## Every declaration
 
@@ -431,11 +431,11 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 
 | Declaration | Kind | Rust | |
 |---|---|---|---|
-| PanelResizeHandle::mousePressEvent | protected | egui_dock's own splitters resize the columns; the original's handle under each fixed-height panel is replaced by dock::enforce_min_widths and the layout heights. caspar-ui/DIFFERENCES.md. | reason |
-| PanelResizeHandle::mouseMoveEvent | protected | As mousePressEvent. | reason |
-| PanelResizeHandle::mouseReleaseEvent | protected | As mousePressEvent. | reason |
-| PanelResizeHandle::enterEvent | protected | As mousePressEvent (the hover cursor is egui_dock's). | reason |
-| PanelResizeHandle::leaveEvent | protected | As mousePressEvent. | reason |
+| PanelResizeHandle::mousePressEvent | protected | `crates/caspar-ui/src/dock.rs` `drag_started` | mapped |
+| PanelResizeHandle::mouseMoveEvent | protected | `crates/caspar-ui/src/dock.rs` `drag_to` | mapped |
+| PanelResizeHandle::mouseReleaseEvent | protected | `crates/caspar-ui/src/dock.rs` `drag_stopped` | mapped |
+| PanelResizeHandle::enterEvent | protected | `crates/caspar-ui/src/dock.rs` `ResizeVertical` | mapped |
+| PanelResizeHandle::leaveEvent | protected | `crates/caspar-ui/src/dock.rs` `ResizeVertical` | mapped |
 
 ### src/Widgets/PerformancePanelWidget.h
 

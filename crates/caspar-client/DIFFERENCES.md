@@ -15,6 +15,15 @@ the binary by `tests/startup.rs`.
   `startClock` does, but the "window took" part starts after the database
   and managers, which the port opens with the window (`Services::start`); the
   original opened the database before and the managers after. <!-- difference: client/start-time-log-line-measures-from -->
+- **The system's libraries keep other caches in the home folder.** After the
+  same show day and quit (`tools/acceptance/home_diff.py`, work item 415) the
+  client's own files are the same, but the window draws with OpenGL, so Mesa
+  keeps its shader cache in `~/.cache/mesa_shader_cache` (on Windows the
+  graphics driver keeps its own elsewhere), where the C++ client draws its
+  widgets in software and leaves none. The C++ client's Qt Multimedia uses
+  GStreamer, which rewrites `~/.cache/gstreamer-1.0/registry.*.bin` at every
+  start; the port plays video with FFmpeg and has no GStreamer. Neither file
+  is read by either client. <!-- difference: client/system-libraries-keep-other-caches (no test: written by system libraries; checked by tools/acceptance/run.py) -->
 
 Kept as the original does it (not differences):
 
