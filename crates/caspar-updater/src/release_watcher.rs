@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use tokio::sync::watch;
 
-use crate::deps::Settings;
+use crate::host::Settings;
 use crate::http::{self, Http, Request};
 use caspar_common::server_releases;
 

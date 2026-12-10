@@ -111,6 +111,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "addr2line"
+version = "0.27.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e567177890eb1617b1f774005b66b26b2377afd138a2ca37aae7d8f0c81429d4"
+dependencies = [
+ "gimli",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -485,6 +494,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "backtrace"
+version = "0.3.77"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "42f4220217f3288537b83684130f42fad43320b1c3b805f1910d683d52ded24f"
+dependencies = [
+ "addr2line",
+ "cfg-if",
+ "libc",
+ "miniz_oxide 0.9.1",
+ "object",
+ "rustc-demangle",
+ "windows-link 0.2.1",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -705,8 +729,10 @@ dependencies = [
  "caspar-common",
  "caspar-perf",
  "criterion",
+ "proptest",
  "qtcompat",
  "socket2",
+ "tempfile",
  "tokio",
  "tracing",
 ]
@@ -764,6 +790,7 @@ name = "caspar-core"
 version = "2.3.1"
 dependencies = [
  "caspar-amcp",
+ "caspar-commands",
  "caspar-common",
  "caspar-db",
  "caspar-gpi",
@@ -837,6 +864,7 @@ dependencies = [
 name = "caspar-log"
 version = "2.3.1"
 dependencies = [
+ "backtrace",
  "caspar-common",
  "chrono",
  "libc",
@@ -882,6 +910,7 @@ dependencies = [
 name = "caspar-ops"
 version = "2.3.1"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "caspar-db",
  "caspar-ops",
@@ -929,6 +958,7 @@ dependencies = [
  "caspar-common",
  "caspar-db",
  "caspar-panel-inspector",
+ "caspar-sheets",
  "eframe",
  "egui",
  "qtcompat",
@@ -982,6 +1012,7 @@ version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-db",
+ "caspar-sheets",
  "chrono",
  "chrono-tz",
  "eframe",
@@ -1010,13 +1041,31 @@ name = "caspar-perf"
 version = "2.3.1"
 
 [[package]]
+name = "caspar-perf-gates"
+version = "2.3.1"
+dependencies = [
+ "caspar-commands",
+ "caspar-common",
+ "caspar-core",
+ "caspar-db",
+ "caspar-osc",
+ "caspar-perf",
+ "caspar-rundown",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "caspar-playout"
 version = "2.3.1"
 dependencies = [
  "caspar-amcp",
  "caspar-commands",
  "caspar-common",
+ "proptest",
  "qtcompat",
+ "tempfile",
 ]
 
 [[package]]
@@ -1232,6 +1281,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "hex",
+ "if-addrs",
  "image",
  "log",
  "qtcompat",
@@ -1243,6 +1293,7 @@ dependencies = [
  "sha1",
  "tempfile",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -1251,6 +1302,7 @@ version = "2.3.1"
 dependencies = [
  "base64 0.23.1",
  "caspar-common",
+ "caspar-db",
  "caspar-ops",
  "chrono",
  "eframe",
@@ -1268,6 +1320,20 @@ dependencies = [
  "tokio",
  "windows-sys 0.61.2",
  "zip",
+]
+
+[[package]]
+name = "caspar-visual-inspector"
+version = "2.3.1"
+dependencies = [
+ "caspar-commands",
+ "caspar-db",
+ "caspar-panel-inspector",
+ "caspar-ui",
+ "eframe",
+ "egui",
+ "egui_dock",
+ "image",
 ]
 
 [[package]]
@@ -1570,6 +1636,12 @@ dependencies = [
  "core-foundation 0.9.4",
  "libc",
 ]
+
+[[package]]
+name = "core_detect"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
 name = "coreaudio-rs"
@@ -2622,6 +2694,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "gimli"
+version = "0.34.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1033caf0b349c518623b5396bfb2cf0bddf44f0306d543a250e5743297aafd10"
+
+[[package]]
 name = "gio"
 version = "0.22.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3190,6 +3268,16 @@ checksum = "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714"
 dependencies = [
  "icu_normalizer",
  "icu_properties",
+]
+
+[[package]]
+name = "if-addrs"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4162,6 +4250,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "object"
+version = "0.40.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd229a0361b9d0d4396176e02d65897f487eebeab7caa6d443855ee152ca0b9c"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "oboe"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4593,6 +4690,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
+name = "proptest"
+version = "1.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8530004ccb15eae51c7e40009fbe317f341f804db54dc033eec1c50be28cfa0"
+dependencies = [
+ "bitflags 2.13.2",
+ "chacha20",
+ "core_detect",
+ "num-traits",
+ "rand 0.10.5",
+ "rand_xorshift",
+ "regex-syntax",
+ "unarray",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4606,6 +4719,7 @@ dependencies = [
  "criterion",
  "flate2",
  "idna",
+ "idna_adapter",
  "libc",
  "socket2",
  "tokio",
@@ -4759,6 +4873,15 @@ name = "rand_pcg"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df"
+dependencies = [
+ "rand_core 0.10.1",
+]
+
+[[package]]
+name = "rand_xorshift"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60aa6af80be32871323012e02e6e65f8a7cc7890931ae421d217ad8fe0df2ccf"
 dependencies = [
  "rand_core 0.10.1",
 ]
@@ -4957,6 +5080,12 @@ dependencies = [
  "libsqlite3-sys",
  "smallvec",
 ]
+
+[[package]]
+name = "rustc-demangle"
+version = "0.1.28"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b74b56ffa8bb2830709a538c2cbcae9aa062db0d2a42563bfb09bdaae44020eb"
 
 [[package]]
 name = "rustc-hash"
@@ -6002,6 +6131,12 @@ dependencies = [
  "tempfile",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "unarray"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eaea85b334db583fe3274d12b4cd1880032beab409c0d774be044d4480ab9a94"
 
 [[package]]
 name = "unescaper"

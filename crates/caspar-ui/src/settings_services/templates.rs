@@ -14,11 +14,11 @@
 use std::sync::{Arc, Mutex};
 
 use caspar_db::Database;
-use caspar_ops::deps::ConfigStore;
+use caspar_ops::host::ConfigStore;
 use caspar_ops::template_installer;
-use caspar_panel_settings::deps::ServiceEvent;
+use caspar_panel_settings::host::ServiceEvent;
 use caspar_sheets::relay;
-use caspar_updater::deps::{Settings, TemplateSource};
+use caspar_updater::host::{Settings, TemplateSource};
 use caspar_updater::http::{Http, ReqwestHttp};
 use caspar_updater::repo_publisher::{self, Planned, Pushed, RepoPublisher};
 
@@ -109,6 +109,15 @@ impl TemplateServices {
     /// Over the client's database, sending to GitHub with reqwest.
     pub fn new(database: Arc<Database>, runtime: Option<tokio::runtime::Handle>) -> Self {
         Self::with_http(database, runtime, Arc::new(ReqwestHttp::new()))
+    }
+
+    /// Without a client (tests): an empty database held in memory and no
+    /// runtime, so template push reads as off and nothing is published.
+    pub fn detached() -> Self {
+        let database =
+            caspar_core::client::open_database(&caspar_core::client::DatabaseSource::Memory)
+                .expect("an in-memory database opens");
+        Self::new(Arc::new(database), None)
     }
 
     /// With another HTTP client (a mock GitHub in tests).

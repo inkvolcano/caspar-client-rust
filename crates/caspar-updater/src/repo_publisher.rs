@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use crate::deps::{Settings, TemplateSource};
+use crate::host::{Settings, TemplateSource};
 use crate::http::{self, Http, Request};
 use crate::json::{json_bool, json_str};
 use crate::platform;

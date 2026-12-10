@@ -20,7 +20,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::deps::Settings;
+use crate::host::Settings;
 use crate::http::{self, Http, Request};
 use crate::json::{json_array, json_bool, json_str};
 use crate::platform;

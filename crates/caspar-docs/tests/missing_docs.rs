@@ -27,6 +27,7 @@ const STABLE: &[&str] = &[
     "caspar-panel-settings",
     "caspar-panel-status",
     "caspar-perf",
+    "caspar-perf-gates",
     "caspar-playout",
     "caspar-preview",
     "caspar-push",
