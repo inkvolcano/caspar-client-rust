@@ -36,6 +36,8 @@ These were faults in the previous client that the rewrite found and does not rep
 - **Damaged recovery copies.** A recovery copy that cannot be opened is kept and offered again at the next start instead of being deleted with the ones that opened
 - **Closing the split view.** After the split was closed from the second pane, the rundown that had been active there kept answering the playout keys together with the one now in front, until the next change of tab. Only the rundown in front answers now
 - **An error in one panel closes the client.** A fault in a panel used to close the whole client, stopping autoplay and every timer with it. Now only that panel stops: it shows the error with a Try Again button, the error goes in the client log, and playout, timers and server connections carry on
+- **Sheet Cache Bypass from a web page.** A script on any web page open in the client machine's browser could switch the sheet cache to bypass, and the template push token could be guessed through the bypass address without limit. A web page now needs the token like any other machine, and five wrong tokens lock the address out for a while, as for template push. Typing the bypass address into the browser on the client machine still works without a token
+- **Passwords in HTTP item addresses.** An HTTP GET or POST item whose address holds a password (`http://user:password@host/`) showed the password in the HTTP Log panel and the client log. It is now shown as `***`; the request still sends it
 
 ---
 
