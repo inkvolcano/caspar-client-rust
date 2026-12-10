@@ -12,6 +12,7 @@
 //!
 //! Prints one `advance<TAB>height` line per sample. Needs a display (Xvfb);
 //! `run.sh` runs both sides.
+#![deny(missing_docs)]
 
 use std::sync::{Arc, Mutex};
 

@@ -2,10 +2,9 @@
 
 mod support;
 
-use caspar_sheets::qjson;
+use caspar_common::qt_json::{self, JsonValue};
 use support::*;
 
-// difference: sheets/src-qjson-rs-crate-s-qt
 #[test]
 fn json_is_written_the_way_qt_writes_it() {
     replay_json("json");
@@ -22,8 +21,8 @@ fn replay_json(mode: &str) {
     for line in cases(mode) {
         out += &format!("case {}\n", shows(&line));
         // A document Qt cannot read is written as nothing at all.
-        let (compact, indented) = match qjson::parse(&unescape(&line)) {
-            Some(value) => (qjson::compact(&value), qjson::indented(&value)),
+        let (compact, indented) = match qt_json::document(&unescape(&line)) {
+            Some(value) => (qt_json::to_compact(&value), qt_json::to_indented(&value)),
             None => (String::new(), String::new()),
         };
         out += &format!("  compact  {}\n", shows(&compact));
@@ -47,13 +46,13 @@ fn values_read_as_text_the_way_qt_reads_them_on_random_cases() {
 fn replay_variant(mode: &str) {
     let mut out = String::new();
     for line in cases(mode) {
-        let value = qjson::parse(&unescape(&line)).unwrap();
+        let value = qt_json::document(&unescape(&line)).unwrap();
         out += &format!("case {}\n", shows(&line));
-        for v in value.as_array().unwrap() {
+        for v in value.array().unwrap() {
             out += &format!(
                 "  [{}] [{}]\n",
-                shows(&qjson::variant_string(v)),
-                shows(&qjson::to_string(Some(v)))
+                shows(&qt_json::variant_string(v)),
+                shows(v.str())
             );
         }
     }

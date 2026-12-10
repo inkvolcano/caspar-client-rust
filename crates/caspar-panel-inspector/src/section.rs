@@ -341,6 +341,46 @@ pub fn combo_with_border(
     picked
 }
 
+/// `QComboBox::keyPressEvent` on the closed, focused box: Up and Down pick
+/// the item before or after the current one (no wrap), Home and End the
+/// first and last; the list stays closed. egui's combo box only opens its
+/// list, and its arrows move the focus to the next field, so the Inspector's
+/// Server, Transition and the other lists needed the mouse (found by the
+/// keyboard-only show, work item 358).
+pub fn combo_keys(ui: &egui::Ui, button: &egui::Response, count: usize, index: i32) -> Option<i32> {
+    if count == 0 || !button.has_focus() || egui::Popup::is_any_open(ui.ctx()) {
+        return None;
+    }
+    let (up, down, home, end) = ui.input(|i| {
+        let plain = !i.modifiers.any();
+        (
+            plain && i.key_pressed(egui::Key::ArrowUp),
+            plain && i.key_pressed(egui::Key::ArrowDown),
+            plain && i.key_pressed(egui::Key::Home),
+            plain && i.key_pressed(egui::Key::End),
+        )
+    });
+    if !(up || down || home || end) {
+        return None;
+    }
+    // The arrows are the box's, not a move to the next field.
+    ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+    let last = count as i32 - 1;
+    let next = if home {
+        0
+    } else if end {
+        last
+    } else if index < 0 {
+        // No current item: Qt's first press takes the first one.
+        0
+    } else if down {
+        (index + 1).min(last)
+    } else {
+        (index - 1).max(0)
+    };
+    (next != index).then_some(next)
+}
+
 /// A spin box. Returns true when the value changed.
 pub fn spin(
     ui: &mut egui::Ui,
@@ -423,7 +463,7 @@ pub fn double_spin(
     );
     probe(ui, &response);
     if response.changed() {
-        *value = crate::qt::round_decimals(*value, decimals);
+        *value = crate::widget_values::round_decimals(*value, decimals);
     }
     response.changed()
 }
@@ -501,7 +541,109 @@ pub fn button_tip(ui: &mut egui::Ui, text: &str, tip: &str, enabled: bool) -> bo
     response.clicked()
 }
 
+/// A 33x22 `QToolButton` that the application style sheet gives an
+/// `image: url(...)` and a `:hover` image (the Add/Remove device buttons),
+/// in the theme's button colours. Its tip is also its accessible name.
+pub fn image_button(ui: &mut egui::Ui, image: &str, hover_image: &str, tip: &str) -> bool {
+    let look = caspar_common::images::ToolButtonLook::from_visuals(ui.visuals());
+    let response = caspar_common::images::tool_button(
+        ui,
+        true,
+        egui::vec2(33.0, 22.0),
+        image,
+        hover_image,
+        tip,
+        look,
+    );
+    probe(ui, &response);
+    response.clicked()
+}
+
+/// A 40x20 `QToolButton` on the dark box its own style sheet sets
+/// (`rgba(50, 50, 50, 200)`, 1 px `rgba(70, 70, 70, 200)` border, 3 px
+/// corners, lighter on hover), with the original's picture and its hover
+/// picture: the invoke rows', Simple Inspector's and template data's
+/// Add/Remove buttons.
+pub fn dark_image_button(ui: &mut egui::Ui, image: &str, hover_image: &str, tip: &str) -> bool {
+    let look = caspar_common::images::ToolButtonLook {
+        fill: egui::Color32::from_rgba_unmultiplied(50, 50, 50, 200),
+        hover_fill: egui::Color32::from_rgba_unmultiplied(70, 70, 70, 200),
+        border: egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(70, 70, 70, 200)),
+        rounding: 3.0,
+    };
+    let response = caspar_common::images::tool_button(
+        ui,
+        true,
+        egui::vec2(40.0, 20.0),
+        image,
+        hover_image,
+        tip,
+        look,
+    );
+    probe(ui, &response);
+    response.clicked()
+}
+
 /// A right-aligned field label, as the .ui files lay them out.
 pub fn label(ui: &mut egui::Ui, text: &str, enabled: bool) {
     ui.add_enabled(enabled, egui::Label::new(text));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Draws a combo over `items` at `index` with the keyboard on it and
+    /// `key` pressed; returns the index after.
+    fn press(items: &[&str], index: i32, key: egui::Key) -> i32 {
+        let ctx = egui::Context::default();
+        let items: Vec<String> = items.iter().map(|s| s.to_string()).collect();
+        let mut index = index;
+        let mut button = None;
+        let event = |key| egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for frame in 0..4 {
+            let events = match frame {
+                // Tab: the combo's button is the only Tab stop.
+                1 => vec![event(egui::Key::Tab)],
+                3 => vec![event(key)],
+                _ => vec![],
+            };
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                combo(ui, "server", &items, &mut index, true);
+                if frame == 2 {
+                    button = ui.ctx().memory(|m| m.focused());
+                }
+            });
+            out.textures_delta.clear();
+        }
+        assert!(button.is_some(), "the combo had the keyboard");
+        index
+    }
+
+    #[test]
+    fn arrows_pick_the_next_item_of_a_closed_combo_like_qcombobox() {
+        // Work item 358: the Inspector's Server list needed the mouse.
+        let items = ["", "Venue", "Backup"];
+        assert_eq!(press(&items, 0, egui::Key::ArrowDown), 1);
+        assert_eq!(press(&items, 1, egui::Key::ArrowUp), 0);
+        assert_eq!(press(&items, 2, egui::Key::ArrowDown), 2, "no wrap");
+        assert_eq!(press(&items, 0, egui::Key::ArrowUp), 0, "no wrap");
+        assert_eq!(press(&items, 0, egui::Key::End), 2);
+        assert_eq!(press(&items, 2, egui::Key::Home), 0);
+        assert_eq!(
+            press(&items, -1, egui::Key::ArrowDown),
+            0,
+            "none current: the first"
+        );
+    }
 }

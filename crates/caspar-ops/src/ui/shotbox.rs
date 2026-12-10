@@ -80,20 +80,32 @@ impl ShotboxPanel {
 
     /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui, cx: &mut ShotboxContext<'_>) {
-        caspar_widgets::panel_header(ui, "Shotbox", |ui| {
-            caspar_common::panel_layout_menu::ui::entries(ui, "Shotbox");
-            if ui.button("Clear Shotbox...").clicked() {
-                self.confirm_clear = self.shotbox.clear_question().is_some();
-                ui.close();
-            }
-            ui.separator();
-            if ui
-                .button(if self.collapsed { "Expand" } else { "Collapse" })
-                .clicked()
-            {
-                self.collapsed = !self.collapsed;
-                ui.close();
-            }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Shotbox").strong());
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.menu_button("\u{2261}", |ui| {
+                    caspar_common::panel_layout_menu::ui::entries(ui, "Shotbox");
+                    if ui.button("Clear Shotbox...").clicked() {
+                        self.confirm_clear = self.shotbox.clear_question().is_some();
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui
+                        .button(if self.collapsed { "Expand" } else { "Collapse" })
+                        .clicked()
+                    {
+                        // toggleExpandCollapse: PanelHelper::setPanelCollapsed.
+                        self.collapsed = !self.collapsed;
+                        cx.config.set(
+                            "PanelCollapsed_Shotbox",
+                            if self.collapsed { "true" } else { "" },
+                        );
+                        ui.close();
+                    }
+                })
+                .response
+                .accessible_name("Menu");
+            });
         });
         if self.confirm_clear {
             if let Some(question) = self.shotbox.clear_question() {

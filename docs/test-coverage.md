@@ -23,7 +23,7 @@ Every check in the original client's test suites, and the Rust test that ports i
 | test-layout.cpp | 29 | 29 | 0 | owner: caspar-common |
 | test-layoutpreset.cpp | 53 | 53 | 0 | owner: caspar-common |
 | test-liverunsheet.cpp | 17 | 17 | 0 | owner: caspar-common |
-| test-loglines.cpp | 11 | 11 | 0 | owner: caspar-panel-status |
+| test-loglines.cpp | 11 | 11 | 0 | owner: caspar-common |
 | test-logretention.cpp | 12 | 12 | 0 | owner: caspar-common |
 | test-loudness.cpp | 23 | 23 | 0 | owner: caspar-common |
 | test-mediacheck.cpp | 49 | 49 | 0 | owner: caspar-common |
@@ -33,7 +33,7 @@ Every check in the original client's test suites, and the Rust test that ports i
 | test-meter.cpp | 45 | 45 | 0 | owner: caspar-common |
 | test-ndiinput.cpp | 16 | 16 | 0 | owner: caspar-common |
 | test-ograf.cpp | 103 | 103 | 0 | owner: caspar-common |
-| test-ograflibrary.cpp | 24 | 24 | 0 | owner: caspar-panel-library |
+| test-ograflibrary.cpp | 24 | 24 | 0 | owner: caspar-common |
 | test-panelregistry.cpp | 70 | 70 | 0 | owner: caspar-common |
 | test-paths-stubs.cpp | 0 | 0 | 0 | not a suite: link stubs for test-paths.cpp, no checks |
 | test-paths.cpp | 65 | 65 | 0 | owner: caspar-ops |
@@ -86,53 +86,53 @@ Every check in the original client's test suites, and the Rust test that ports i
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 39 | a quoted name stays one word | exact | `crates/caspar-common/src/as_run_log.rs:302` |
-| 41 | escaped quotes are unescaped | exact | `crates/caspar-common/src/as_run_log.rs:306` |
-| 44 | a clip played | exact | `crates/caspar-common/src/as_run_log.rs:315` |
-| 46 | playing what was loaded | exact | `crates/caspar-common/src/as_run_log.rs:320` |
-| 48 | an HTML page names its address | exact | `crates/caspar-common/src/as_run_log.rs:325` |
-| 50 | a DeckLink input names its device | exact | `crates/caspar-common/src/as_run_log.rs:330` |
-| 53 | a preload is not on air | exact | `crates/caspar-common/src/as_run_log.rs:334` |
-| 55 | a queued clip is logged as queued | exact | `crates/caspar-common/src/as_run_log.rs:338` |
-| 57 | a load shows its first frame, so it counts | exact | `crates/caspar-common/src/as_run_log.rs:343` |
-| 60 | stop | exact | `crates/caspar-common/src/as_run_log.rs:347` |
-| 62 | pause | exact | `crates/caspar-common/src/as_run_log.rs:349` |
-| 64 | clearing a layer | exact | `crates/caspar-common/src/as_run_log.rs:353` |
-| 66 | clearing a channel | exact | `crates/caspar-common/src/as_run_log.rs:358` |
-| 69 | a template added and played | exact | `crates/caspar-common/src/as_run_log.rs:364` |
-| 71 | a template added without playing is not on air yet | exact | `crates/caspar-common/src/as_run_log.rs:367` |
-| 73 | the client's other CG ADD form reads the same | exact | `crates/caspar-common/src/as_run_log.rs:371` |
-| 75 | a template stepped on | exact | `crates/caspar-common/src/as_run_log.rs:374` |
-| 77 | an invoke names its function | exact | `crates/caspar-common/src/as_run_log.rs:378` |
-| 86 | not as-run: %1 | fragments | `crates/caspar-common/src/as_run_log.rs:393` |
-| 89 | a plain field is left alone | exact | `crates/caspar-common/src/as_run_log.rs:399` |
-| 90 | a comma is quoted | exact | `crates/caspar-common/src/as_run_log.rs:400` |
-| 91 | a quote is doubled | exact | `crates/caspar-common/src/as_run_log.rs:403` |
-| 92 | a line break is quoted | exact | `crates/caspar-common/src/as_run_log.rs:407` |
-| 96 | a whole line: %1 | fragments | `crates/caspar-common/src/as_run_log.rs:418` |
-| 98 | the header has eight columns | exact | `crates/caspar-common/src/as_run_log.rs:422` |
-| 101 | one file a day | exact | `crates/caspar-common/src/as_run_log.rs:429` |
-| 105 | only the 31-day-old file goes: %1,  | fragments | `crates/caspar-common/src/as_run_log.rs:441` |
-| 106 | a keep of 0 deletes nothing | exact | `crates/caspar-common/src/as_run_log.rs:446` |
+| 39 | a quoted name stays one word | exact | `crates/caspar-common/src/as_run_log.rs:304` |
+| 41 | escaped quotes are unescaped | exact | `crates/caspar-common/src/as_run_log.rs:308` |
+| 44 | a clip played | exact | `crates/caspar-common/src/as_run_log.rs:317` |
+| 46 | playing what was loaded | exact | `crates/caspar-common/src/as_run_log.rs:322` |
+| 48 | an HTML page names its address | exact | `crates/caspar-common/src/as_run_log.rs:327` |
+| 50 | a DeckLink input names its device | exact | `crates/caspar-common/src/as_run_log.rs:332` |
+| 53 | a preload is not on air | exact | `crates/caspar-common/src/as_run_log.rs:336` |
+| 55 | a queued clip is logged as queued | exact | `crates/caspar-common/src/as_run_log.rs:340` |
+| 57 | a load shows its first frame, so it counts | exact | `crates/caspar-common/src/as_run_log.rs:345` |
+| 60 | stop | exact | `crates/caspar-common/src/as_run_log.rs:349` |
+| 62 | pause | exact | `crates/caspar-common/src/as_run_log.rs:351` |
+| 64 | clearing a layer | exact | `crates/caspar-common/src/as_run_log.rs:355` |
+| 66 | clearing a channel | exact | `crates/caspar-common/src/as_run_log.rs:360` |
+| 69 | a template added and played | exact | `crates/caspar-common/src/as_run_log.rs:366` |
+| 71 | a template added without playing is not on air yet | exact | `crates/caspar-common/src/as_run_log.rs:369` |
+| 73 | the client's other CG ADD form reads the same | exact | `crates/caspar-common/src/as_run_log.rs:373` |
+| 75 | a template stepped on | exact | `crates/caspar-common/src/as_run_log.rs:376` |
+| 77 | an invoke names its function | exact | `crates/caspar-common/src/as_run_log.rs:380` |
+| 86 | not as-run: %1 | fragments | `crates/caspar-common/src/as_run_log.rs:395` |
+| 89 | a plain field is left alone | exact | `crates/caspar-common/src/as_run_log.rs:401` |
+| 90 | a comma is quoted | exact | `crates/caspar-common/src/as_run_log.rs:402` |
+| 91 | a quote is doubled | exact | `crates/caspar-common/src/as_run_log.rs:405` |
+| 92 | a line break is quoted | exact | `crates/caspar-common/src/as_run_log.rs:409` |
+| 96 | a whole line: %1 | fragments | `crates/caspar-common/src/as_run_log.rs:420` |
+| 98 | the header has eight columns | exact | `crates/caspar-common/src/as_run_log.rs:424` |
+| 101 | one file a day | exact | `crates/caspar-common/src/as_run_log.rs:431` |
+| 105 | only the 31-day-old file goes: %1,  | fragments | `crates/caspar-common/src/as_run_log.rs:443` |
+| 106 | a keep of 0 deletes nothing | exact | `crates/caspar-common/src/as_run_log.rs:448` |
 
 ### tools/test-assign.cpp
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 60 | it gets what it is assigned | exact | `crates/caspar-sheets/tests/golden_relay.rs:115` |
-| 66 | matched without regard to case | exact | `crates/caspar-sheets/tests/golden_relay.rs:123` |
-| 71 | another machine's entry is not taken, the default is | exact | `crates/caspar-sheets/tests/golden_relay.rs:130` |
-| 78 | the default applies | exact | `crates/caspar-sheets/tests/golden_relay.rs:137` |
-| 82 | with no default, nothing is assigned | exact | `crates/caspar-sheets/tests/golden_relay.rs:141` |
-| 91 | an empty source leaves the local setting alone | exact | `crates/caspar-sheets/tests/golden_relay.rs:148` |
-| 95 | and so does a source that only names other machines | exact | `crates/caspar-sheets/tests/golden_relay.rs:153` |
-| 108 |     a machine assigned nothing came back with an empty list,\n        which downstream means every pack in the estate\n | fragments | `crates/caspar-sheets/tests/golden_relay.rs:158` |
-| 116 |     a machine assigned nothing was given a real pack name\n | exact | `crates/caspar-sheets/tests/golden_relay.rs:162` |
-| 132 | an overriding machine ignores what it is assigned | exact | `crates/caspar-sheets/tests/golden_relay.rs:172` |
-| 139 | and with the override off, the source decides again | exact | `crates/caspar-sheets/tests/golden_relay.rs:178` |
-| 146 | a value that is not a list assigns nothing | exact | `crates/caspar-sheets/tests/golden_relay.rs:184` |
-| 148 | blank names are dropped | exact | `crates/caspar-sheets/tests/golden_relay.rs:188` |
-| 150 | an empty object assigns nothing | exact | `crates/caspar-sheets/tests/golden_relay.rs:192` |
+| 60 | it gets what it is assigned | exact | `crates/caspar-sheets/tests/golden_relay.rs:125` |
+| 66 | matched without regard to case | exact | `crates/caspar-sheets/tests/golden_relay.rs:133` |
+| 71 | another machine's entry is not taken, the default is | exact | `crates/caspar-sheets/tests/golden_relay.rs:140` |
+| 78 | the default applies | exact | `crates/caspar-sheets/tests/golden_relay.rs:147` |
+| 82 | with no default, nothing is assigned | exact | `crates/caspar-sheets/tests/golden_relay.rs:151` |
+| 91 | an empty source leaves the local setting alone | exact | `crates/caspar-sheets/tests/golden_relay.rs:158` |
+| 95 | and so does a source that only names other machines | exact | `crates/caspar-sheets/tests/golden_relay.rs:163` |
+| 108 |     a machine assigned nothing came back with an empty list,\n        which downstream means every pack in the estate\n | fragments | `crates/caspar-sheets/tests/golden_relay.rs:168` |
+| 116 |     a machine assigned nothing was given a real pack name\n | exact | `crates/caspar-sheets/tests/golden_relay.rs:172` |
+| 132 | an overriding machine ignores what it is assigned | exact | `crates/caspar-sheets/tests/golden_relay.rs:182` |
+| 139 | and with the override off, the source decides again | exact | `crates/caspar-sheets/tests/golden_relay.rs:188` |
+| 146 | a value that is not a list assigns nothing | exact | `crates/caspar-sheets/tests/golden_relay.rs:194` |
+| 148 | blank names are dropped | exact | `crates/caspar-sheets/tests/golden_relay.rs:198` |
+| 150 | an empty object assigns nothing | exact | `crates/caspar-sheets/tests/golden_relay.rs:202` |
 
 ### tools/test-autosave.cpp
 
@@ -170,7 +170,7 @@ Every check in the original client's test suites, and the Rust test that ports i
 | Line | Check | Status | Rust |
 |---:|---|---|---|
 | 36 |  is a secret | fragments | `crates/caspar-updater/tests/bug_report.rs:26` |
-| 41 |  is not | fragments | `crates/caspar-updater/tests/server_download.rs:264` |
+| 41 |  is not | fragments | `crates/caspar-updater/tests/server_download.rs:266` |
 | 44 | two statements: settings and devices | exact | `crates/caspar-updater/tests/bug_report.rs:32` |
 | 45 | settings are overwritten, not deleted | exact | `crates/caspar-updater/tests/bug_report.rs:35` |
 | 47 | the SQL matches , the same as the rule | fragments | `crates/caspar-updater/tests/bug_report.rs:40` |
@@ -193,160 +193,160 @@ Every check in the original client's test suites, and the Rust test that ports i
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 50 | a relay venue reports | exact | `crates/caspar-common/src/check_in_target.rs:188` |
-| 51 | to the relay it pulls from | exact | `crates/caspar-common/src/check_in_target.rs:192` |
-| 52 | with the token it pulls with | exact | `crates/caspar-common/src/check_in_target.rs:194` |
-| 61 | a GitHub venue reports nowhere by default | exact | `crates/caspar-common/src/check_in_target.rs:207` |
-| 62 | and says why | exact | `crates/caspar-common/src/check_in_target.rs:208` |
-| 63 | naming the reason | exact | `crates/caspar-common/src/check_in_target.rs:209` |
-| 67 | and no destination is invented | exact | `crates/caspar-common/src/check_in_target.rs:212` |
-| 78 | a GitHub venue with an address reports | exact | `crates/caspar-common/src/check_in_target.rs:226` |
-| 79 | to that address | exact | `crates/caspar-common/src/check_in_target.rs:227` |
-| 80 | with that address's own token | exact | `crates/caspar-common/src/check_in_target.rs:228` |
-| 83 | and never with the GitHub token | exact | `crates/caspar-common/src/check_in_target.rs:229` |
-| 94 | an explicit address is used | exact | `crates/caspar-common/src/check_in_target.rs:243` |
-| 95 | rather than the pull address | exact | `crates/caspar-common/src/check_in_target.rs:247` |
-| 96 | with its own token | exact | `crates/caspar-common/src/check_in_target.rs:249` |
-| 106 | an address with no token of its own still reports | exact | `crates/caspar-common/src/check_in_target.rs:261` |
-| 107 | falling back to the source token | exact | `crates/caspar-common/src/check_in_target.rs:262` |
-| 121 | a GitHub venue with no check-in token of its own sends nothing | exact | `crates/caspar-common/src/check_in_target.rs:279` |
-| 122 | and the GitHub token is not the one it would have sent | exact | `crates/caspar-common/src/check_in_target.rs:283` |
-| 123 | the reason says the GitHub token is not the answer | exact | `crates/caspar-common/src/check_in_target.rs:287` |
-| 131 | given the relay's own token it reports | exact | `crates/caspar-common/src/check_in_target.rs:298` |
-| 132 | and sends that one | exact | `crates/caspar-common/src/check_in_target.rs:299` |
-| 144 | no token anywhere means no report | exact | `crates/caspar-common/src/check_in_target.rs:311` |
-| 145 | and the reason names the token | exact | `crates/caspar-common/src/check_in_target.rs:312` |
-| 152 | a client with no source at all reports nothing | exact | `crates/caspar-common/src/check_in_target.rs:318` |
-| 153 | and says so | exact | `crates/caspar-common/src/drop_rules.rs:211` |
-| 155 | a relay with no token reports nothing | exact | `crates/caspar-common/src/check_in_target.rs:322` |
-| 165 | a pasted address still works | exact | `crates/caspar-common/src/check_in_target.rs:336` |
-| 166 | and is trimmed | exact | `crates/caspar-common/src/check_in_target.rs:337` |
-| 167 | and so is the token | exact | `crates/caspar-common/src/check_in_target.rs:338` |
-| 170 | an address of only spaces is no address | exact | `crates/caspar-common/src/check_in_target.rs:341` |
-| 179 | nothing changed and the heartbeat is not due, so nothing is said | exact | `crates/caspar-common/src/check_in_target.rs:349` |
-| 182 | a different state reports at once | exact | `crates/caspar-common/src/check_in_target.rs:353` |
-| 191 | a venue that just started failing is heard on the next poll | exact | `crates/caspar-common/src/check_in_target.rs:361` |
-| 201 | a client that has sent nothing yet reports | exact | `crates/caspar-common/src/check_in_target.rs:369` |
-| 203 | an empty last digest reports even if the clock says otherwise | exact | `crates/caspar-common/src/check_in_target.rs:373` |
-| 205 | and so does a matching digest that was never actually accepted | exact | `crates/caspar-common/src/check_in_target.rs:377` |
-| 213 | a minute short of due says nothing | exact | `crates/caspar-common/src/check_in_target.rs:385` |
-| 215 | exactly due sends the heartbeat | exact | `crates/caspar-common/src/check_in_target.rs:389` |
-| 217 | and long overdue still only sends one | exact | `crates/caspar-common/src/check_in_target.rs:393` |
-| 225 | zero minutes means changes only | exact | `crates/caspar-common/src/check_in_target.rs:401` |
-| 227 | and so does a negative, rather than meaning always | exact | `crates/caspar-common/src/check_in_target.rs:405` |
-| 231 | a change still reports with no heartbeat | exact | `crates/caspar-common/src/check_in_target.rs:409` |
-| 237 | a plain URL gets its query | exact | `crates/caspar-common/src/check_in_target.rs:418` |
-| 241 | an existing query is appended to | exact | `crates/caspar-common/src/check_in_target.rs:423` |
-| 244 | and it is trimmed first | exact | `crates/caspar-common/src/check_in_target.rs:428` |
-| 247 | nothing makes nothing | exact | `crates/caspar-common/src/check_in_target.rs:430` |
-| 248 | and so does only space | exact | `crates/caspar-common/src/check_in_target.rs:431` |
+| 50 | a relay venue reports | exact | `crates/caspar-common/src/check_in_target.rs:190` |
+| 51 | to the relay it pulls from | exact | `crates/caspar-common/src/check_in_target.rs:194` |
+| 52 | with the token it pulls with | exact | `crates/caspar-common/src/check_in_target.rs:196` |
+| 61 | a GitHub venue reports nowhere by default | exact | `crates/caspar-common/src/check_in_target.rs:209` |
+| 62 | and says why | exact | `crates/caspar-common/src/check_in_target.rs:210` |
+| 63 | naming the reason | exact | `crates/caspar-common/src/check_in_target.rs:211` |
+| 67 | and no destination is invented | exact | `crates/caspar-common/src/check_in_target.rs:214` |
+| 78 | a GitHub venue with an address reports | exact | `crates/caspar-common/src/check_in_target.rs:228` |
+| 79 | to that address | exact | `crates/caspar-common/src/check_in_target.rs:229` |
+| 80 | with that address's own token | exact | `crates/caspar-common/src/check_in_target.rs:230` |
+| 83 | and never with the GitHub token | exact | `crates/caspar-common/src/check_in_target.rs:231` |
+| 94 | an explicit address is used | exact | `crates/caspar-common/src/check_in_target.rs:245` |
+| 95 | rather than the pull address | exact | `crates/caspar-common/src/check_in_target.rs:249` |
+| 96 | with its own token | exact | `crates/caspar-common/src/check_in_target.rs:251` |
+| 106 | an address with no token of its own still reports | exact | `crates/caspar-common/src/check_in_target.rs:263` |
+| 107 | falling back to the source token | exact | `crates/caspar-common/src/check_in_target.rs:264` |
+| 121 | a GitHub venue with no check-in token of its own sends nothing | exact | `crates/caspar-common/src/check_in_target.rs:281` |
+| 122 | and the GitHub token is not the one it would have sent | exact | `crates/caspar-common/src/check_in_target.rs:285` |
+| 123 | the reason says the GitHub token is not the answer | exact | `crates/caspar-common/src/check_in_target.rs:289` |
+| 131 | given the relay's own token it reports | exact | `crates/caspar-common/src/check_in_target.rs:300` |
+| 132 | and sends that one | exact | `crates/caspar-common/src/check_in_target.rs:301` |
+| 144 | no token anywhere means no report | exact | `crates/caspar-common/src/check_in_target.rs:313` |
+| 145 | and the reason names the token | exact | `crates/caspar-common/src/check_in_target.rs:314` |
+| 152 | a client with no source at all reports nothing | exact | `crates/caspar-common/src/check_in_target.rs:320` |
+| 153 | and says so | exact | `crates/caspar-common/src/drop_rules.rs:216` |
+| 155 | a relay with no token reports nothing | exact | `crates/caspar-common/src/check_in_target.rs:324` |
+| 165 | a pasted address still works | exact | `crates/caspar-common/src/check_in_target.rs:338` |
+| 166 | and is trimmed | exact | `crates/caspar-common/src/check_in_target.rs:339` |
+| 167 | and so is the token | exact | `crates/caspar-common/src/check_in_target.rs:340` |
+| 170 | an address of only spaces is no address | exact | `crates/caspar-common/src/check_in_target.rs:343` |
+| 179 | nothing changed and the heartbeat is not due, so nothing is said | exact | `crates/caspar-common/src/check_in_target.rs:351` |
+| 182 | a different state reports at once | exact | `crates/caspar-common/src/check_in_target.rs:355` |
+| 191 | a venue that just started failing is heard on the next poll | exact | `crates/caspar-common/src/check_in_target.rs:363` |
+| 201 | a client that has sent nothing yet reports | exact | `crates/caspar-common/src/check_in_target.rs:371` |
+| 203 | an empty last digest reports even if the clock says otherwise | exact | `crates/caspar-common/src/check_in_target.rs:375` |
+| 205 | and so does a matching digest that was never actually accepted | exact | `crates/caspar-common/src/check_in_target.rs:379` |
+| 213 | a minute short of due says nothing | exact | `crates/caspar-common/src/check_in_target.rs:387` |
+| 215 | exactly due sends the heartbeat | exact | `crates/caspar-common/src/check_in_target.rs:391` |
+| 217 | and long overdue still only sends one | exact | `crates/caspar-common/src/check_in_target.rs:395` |
+| 225 | zero minutes means changes only | exact | `crates/caspar-common/src/check_in_target.rs:403` |
+| 227 | and so does a negative, rather than meaning always | exact | `crates/caspar-common/src/check_in_target.rs:407` |
+| 231 | a change still reports with no heartbeat | exact | `crates/caspar-common/src/check_in_target.rs:411` |
+| 237 | a plain URL gets its query | exact | `crates/caspar-common/src/check_in_target.rs:420` |
+| 241 | an existing query is appended to | exact | `crates/caspar-common/src/check_in_target.rs:425` |
+| 244 | and it is trimmed first | exact | `crates/caspar-common/src/check_in_target.rs:430` |
+| 247 | nothing makes nothing | exact | `crates/caspar-common/src/check_in_target.rs:432` |
+| 248 | and so does only space | exact | `crates/caspar-common/src/check_in_target.rs:433` |
 
 ### tools/test-clientrelease.cpp
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 53 | upstream's own shape parses | exact | `crates/caspar-common/src/client_release.rs:484` |
-| 54 | major | exact | `crates/caspar-common/src/client_release.rs:485` |
-| 55 | minor | exact | `crates/caspar-common/src/client_release.rs:486` |
-| 56 | revision | exact | `crates/caspar-common/src/client_release.rs:487` |
-| 57 | and no build, because an upstream tag carries none | exact | `crates/caspar-common/src/client_release.rs:490` |
-| 60 | the same without the v | exact | `crates/caspar-common/src/client_release.rs:493` |
-| 63 | a fork tag carries the build | exact | `crates/caspar-common/src/client_release.rs:497` |
-| 66 | spelled out, too | exact | `crates/caspar-common/src/client_release.rs:499` |
-| 71 | and the form the window title uses | exact | `crates/caspar-common/src/client_release.rs:501` |
-| 72 | without the build being read as the major version | exact | `crates/caspar-common/src/client_release.rs:504` |
-| 80 | a build-only tag parses | exact | `crates/caspar-common/src/client_release.rs:511` |
-| 81 | as a build | exact | `crates/caspar-common/src/client_release.rs:512` |
-| 82 | and not as a major version | exact | `crates/caspar-common/src/client_release.rs:513` |
-| 85 | so it does not read as newer than the build it names | exact | `crates/caspar-common/src/client_release.rs:517` |
-| 95 | a tag with no numbers in it is not a version | exact | `crates/caspar-common/src/client_release.rs:526` |
-| 98 | and is never newer | exact | `crates/caspar-common/src/client_release.rs:529` |
-| 100 | nor is an empty tag | exact | `crates/caspar-common/src/client_release.rs:530` |
-| 102 | nor a blank one | exact | `crates/caspar-common/src/client_release.rs:531` |
-| 107 | an unknown running version is never behind | exact | `crates/caspar-common/src/client_release.rs:534` |
-| 116 | 2.3.10 is newer than 2.3.9 | exact | `crates/caspar-common/src/client_release.rs:541` |
-| 117 | and 2.3.9 is not newer than 2.3.10 | exact | `crates/caspar-common/src/client_release.rs:542` |
-| 124 | build 100 is newer than build 99 | exact | `crates/caspar-common/src/client_release.rs:544` |
-| 125 | and not the other way about | exact | `crates/caspar-common/src/client_release.rs:545` |
-| 136 | a newer build alone is newer | exact | `crates/caspar-common/src/client_release.rs:554` |
-| 137 | and the older one is not | exact | `crates/caspar-common/src/client_release.rs:556` |
-| 138 | and a build is not newer than itself | exact | `crates/caspar-common/src/client_release.rs:559` |
-| 142 | an upstream tag of the same version is not an update | exact | `crates/caspar-common/src/client_release.rs:563` |
-| 146 | a newer upstream version is | exact | `crates/caspar-common/src/client_release.rs:567` |
-| 160 | Windows takes the zip | exact | `crates/caspar-common/src/client_release.rs:583` |
-| 162 | Linux takes the deb | exact | `crates/caspar-common/src/client_release.rs:588` |
-| 164 | an arm Mac takes the arm build | exact | `crates/caspar-common/src/client_release.rs:593` |
-| 166 | and an intel Mac the intel one | exact | `crates/caspar-common/src/client_release.rs:598` |
-| 174 | the symbols are never taken for the client | exact | `crates/caspar-common/src/client_release.rs:609` |
-| 176 | and their name has no "windows", which builds up to 293 match on | exact | `crates/caspar-common/src/client_release.rs:613` |
-| 181 | an arm Mac is given nothing rather than the intel build | exact | `crates/caspar-common/src/client_release.rs:618` |
-| 186 | the sums file is never chosen as a package | exact | `crates/caspar-common/src/client_release.rs:623` |
-| 189 | a release with no assets offers nothing | exact | `crates/caspar-common/src/client_release.rs:628` |
-| 206 | the client build is still the one chosen | exact | `crates/caspar-common/src/client_release.rs:643` |
-| 211 | the PHP archive is never chosen, even though it is also a zip | exact | `crates/caspar-common/src/client_release.rs:648` |
-| 214 | and neither is the standalone updater | exact | `crates/caspar-common/src/client_release.rs:653` |
-| 219 | a platform with no build in the release is offered nothing at all | exact | `crates/caspar-common/src/client_release.rs:658` |
-| 221 | and so is one with no package of its own | exact | `crates/caspar-common/src/client_release.rs:663` |
-| 234 | the hash for the asset being downloaded | exact | `crates/caspar-common/src/client_release.rs:675` |
-| 238 | and nothing for an asset the file does not mention | exact | `crates/caspar-common/src/client_release.rs:680` |
-| 247 | a hash that is too short is not a hash | exact | `crates/caspar-common/src/client_release.rs:689` |
-| 249 | nor is one that is the right length but not hexadecimal | exact | `crates/caspar-common/src/client_release.rs:694` |
-| 252 | an empty file has no hashes | exact | `crates/caspar-common/src/client_release.rs:699` |
-| 253 | and a line with no hash on it is not one | exact | `crates/caspar-common/src/client_release.rs:704` |
-| 262 | the star of binary mode is not part of the name | exact | `crates/caspar-common/src/client_release.rs:714` |
-| 266 | a leading path is ignored | exact | `crates/caspar-common/src/client_release.rs:719` |
-| 268 | including a Windows one | exact | `crates/caspar-common/src/client_release.rs:724` |
-| 272 | a hash is returned lower case | exact | `crates/caspar-common/src/client_release.rs:729` |
-| 278 | a full version reads as the title bar does | exact | `crates/caspar-common/src/client_release.rs:738` |
-| 280 | one with no build does not invent one | exact | `crates/caspar-common/src/client_release.rs:743` |
-| 282 | and a build-only release says so | exact | `crates/caspar-common/src/client_release.rs:748` |
-| 284 | something unreadable says so rather than showing zeroes | exact | `crates/caspar-common/src/client_release.rs:753` |
-| 294 | there is somewhere to fetch from | exact | `crates/caspar-common/src/client_release.rs:796` |
-| 295 | and the default is itself allowed, or nothing could ever be fetched | exact | `crates/caspar-common/src/client_release.rs:800` |
-| 298 | the builds repository is allowed | exact | `crates/caspar-common/src/client_release.rs:804` |
-| 303 | the same repository name under another owner is not | exact | `crates/caspar-common/src/client_release.rs:808` |
-| 305 | nor is another repository of the same owner | exact | `crates/caspar-common/src/client_release.rs:812` |
-| 307 | nor is nothing at all | exact | `crates/caspar-common/src/client_release.rs:814` |
-| 308 | nor blank space | exact | `crates/caspar-common/src/client_release.rs:815` |
-| 312 | and neither does a name that merely starts the same way | exact | `crates/caspar-common/src/client_release.rs:818` |
-| 314 | nor one with the allowed name buried inside it | exact | `crates/caspar-common/src/client_release.rs:822` |
-| 320 | the github: prefix is stripped | exact | `crates/caspar-common/src/client_release.rs:831` |
-| 322 | and surrounding space | exact | `crates/caspar-common/src/client_release.rs:836` |
-| 324 | a branch means nothing to a release | exact | `crates/caspar-common/src/client_release.rs:841` |
-| 326 | and a trailing slash is not part of the name | exact | `crates/caspar-common/src/client_release.rs:846` |
-| 331 | capitalisation does not decide whether a source is allowed | exact | `crates/caspar-common/src/client_release.rs:850` |
-| 333 | and a fully written one is still allowed | exact | `crates/caspar-common/src/client_release.rs:854` |
-| 345 | the compiled platform key "%1" is one the assets use | fragments | `crates/caspar-common/src/client_release.rs:863` |
-| 355 | a later build is an upgrade | exact | `crates/caspar-common/src/client_release.rs:873` |
-| 357 | an earlier build is a rollback | exact | `crates/caspar-common/src/client_release.rs:878` |
-| 359 | the running build is neither | exact | `crates/caspar-common/src/client_release.rs:883` |
-| 361 | build 99 is older than 235, numerically | exact | `crates/caspar-common/src/client_release.rs:888` |
-| 363 | a tag nobody can read is neither, and so never offered | exact | `crates/caspar-common/src/client_release.rs:893` |
-| 366 | the newest build says so in the list | exact | `crates/caspar-common/src/client_release.rs:897` |
-| 368 | an older build says what choosing it does | exact | `crates/caspar-common/src/client_release.rs:901` |
-| 370 | and the running build is marked | exact | `crates/caspar-common/src/client_release.rs:905` |
-| 384 | a record reads back as valid | exact | `crates/caspar-common/src/client_release.rs:920` |
-| 385 | with every field as written | exact | `crates/caspar-common/src/client_release.rs:927` |
-| 388 | and survives Windows line endings | exact | `crates/caspar-common/src/client_release.rs:931` |
-| 393 | a record naming a file outside the updates folder is no record | exact | `crates/caspar-common/src/client_release.rs:941` |
-| 397 | nor one with a drive in it | exact | `crates/caspar-common/src/client_release.rs:945` |
-| 400 | nor one with a short hash | exact | `crates/caspar-common/src/client_release.rs:949` |
-| 403 | nor one with no size | exact | `crates/caspar-common/src/client_release.rs:951` |
-| 406 | nor one whose build is unreadable | exact | `crates/caspar-common/src/client_release.rs:954` |
-| 407 | and half a record is none | exact | `crates/caspar-common/src/client_release.rs:958` |
-| 409 | a hash is read in lower case | exact | `crates/caspar-common/src/client_release.rs:967` |
-| 412 | a package name is a plain name | exact | `crates/caspar-common/src/client_release.rs:971` |
-| 413 | a dot file is not | exact | `crates/caspar-common/src/client_release.rs:973` |
-| 414 | nor a path | exact | `crates/caspar-common/src/client_release.rs:974` |
-| 445 | What's new is the text under its heading, and stops at the next heading | exact | `crates/caspar-common/src/client_release.rs:995` |
-| 447 | a release published before notes were written has none | exact | `crates/caspar-common/src/client_release.rs:1000` |
-| 449 | a typographic apostrophe and Windows line endings are read too | exact | `crates/caspar-common/src/client_release.rs:1005` |
-| 459 | an operator two builds behind sees both builds' What's new | exact | `crates/caspar-common/src/client_release.rs:1027` |
-| 461 | newest first | exact | `crates/caspar-common/src/client_release.rs:1029` |
-| 462 | but not what the running build already has | exact | `crates/caspar-common/src/client_release.rs:1032` |
-| 465 | choosing an older newer build stops at that build | exact | `crates/caspar-common/src/client_release.rs:1037` |
-| 467 | rolling back shows no What's new | exact | `crates/caspar-common/src/client_release.rs:1041` |
-| 469 | nor does a build whose releases carry none | exact | `crates/caspar-common/src/client_release.rs:1045` |
+| 53 | upstream's own shape parses | exact | `crates/caspar-common/src/client_release.rs:513` |
+| 54 | major | exact | `crates/caspar-common/src/client_release.rs:514` |
+| 55 | minor | exact | `crates/caspar-common/src/client_release.rs:515` |
+| 56 | revision | exact | `crates/caspar-common/src/client_release.rs:516` |
+| 57 | and no build, because an upstream tag carries none | exact | `crates/caspar-common/src/client_release.rs:519` |
+| 60 | the same without the v | exact | `crates/caspar-common/src/client_release.rs:522` |
+| 63 | a fork tag carries the build | exact | `crates/caspar-common/src/client_release.rs:526` |
+| 66 | spelled out, too | exact | `crates/caspar-common/src/client_release.rs:528` |
+| 71 | and the form the window title uses | exact | `crates/caspar-common/src/client_release.rs:530` |
+| 72 | without the build being read as the major version | exact | `crates/caspar-common/src/client_release.rs:533` |
+| 80 | a build-only tag parses | exact | `crates/caspar-common/src/client_release.rs:540` |
+| 81 | as a build | exact | `crates/caspar-common/src/client_release.rs:541` |
+| 82 | and not as a major version | exact | `crates/caspar-common/src/client_release.rs:542` |
+| 85 | so it does not read as newer than the build it names | exact | `crates/caspar-common/src/client_release.rs:546` |
+| 95 | a tag with no numbers in it is not a version | exact | `crates/caspar-common/src/client_release.rs:555` |
+| 98 | and is never newer | exact | `crates/caspar-common/src/client_release.rs:558` |
+| 100 | nor is an empty tag | exact | `crates/caspar-common/src/client_release.rs:559` |
+| 102 | nor a blank one | exact | `crates/caspar-common/src/client_release.rs:560` |
+| 107 | an unknown running version is never behind | exact | `crates/caspar-common/src/client_release.rs:563` |
+| 116 | 2.3.10 is newer than 2.3.9 | exact | `crates/caspar-common/src/client_release.rs:570` |
+| 117 | and 2.3.9 is not newer than 2.3.10 | exact | `crates/caspar-common/src/client_release.rs:571` |
+| 124 | build 100 is newer than build 99 | exact | `crates/caspar-common/src/client_release.rs:573` |
+| 125 | and not the other way about | exact | `crates/caspar-common/src/client_release.rs:574` |
+| 136 | a newer build alone is newer | exact | `crates/caspar-common/src/client_release.rs:583` |
+| 137 | and the older one is not | exact | `crates/caspar-common/src/client_release.rs:585` |
+| 138 | and a build is not newer than itself | exact | `crates/caspar-common/src/client_release.rs:588` |
+| 142 | an upstream tag of the same version is not an update | exact | `crates/caspar-common/src/client_release.rs:592` |
+| 146 | a newer upstream version is | exact | `crates/caspar-common/src/client_release.rs:596` |
+| 160 | Windows takes the zip | exact | `crates/caspar-common/src/client_release.rs:612` |
+| 162 | Linux takes the deb | exact | `crates/caspar-common/src/client_release.rs:617` |
+| 164 | an arm Mac takes the arm build | exact | `crates/caspar-common/src/client_release.rs:622` |
+| 166 | and an intel Mac the intel one | exact | `crates/caspar-common/src/client_release.rs:627` |
+| 174 | the symbols are never taken for the client | exact | `crates/caspar-common/src/client_release.rs:638` |
+| 176 | and their name has no "windows", which builds up to 293 match on | exact | `crates/caspar-common/src/client_release.rs:642` |
+| 181 | an arm Mac is given nothing rather than the intel build | exact | `crates/caspar-common/src/client_release.rs:647` |
+| 186 | the sums file is never chosen as a package | exact | `crates/caspar-common/src/client_release.rs:652` |
+| 189 | a release with no assets offers nothing | exact | `crates/caspar-common/src/client_release.rs:657` |
+| 206 | the client build is still the one chosen | exact | `crates/caspar-common/src/client_release.rs:697` |
+| 211 | the PHP archive is never chosen, even though it is also a zip | exact | `crates/caspar-common/src/client_release.rs:702` |
+| 214 | and neither is the standalone updater | exact | `crates/caspar-common/src/client_release.rs:707` |
+| 219 | a platform with no build in the release is offered nothing at all | exact | `crates/caspar-common/src/client_release.rs:712` |
+| 221 | and so is one with no package of its own | exact | `crates/caspar-common/src/client_release.rs:717` |
+| 234 | the hash for the asset being downloaded | exact | `crates/caspar-common/src/client_release.rs:729` |
+| 238 | and nothing for an asset the file does not mention | exact | `crates/caspar-common/src/client_release.rs:734` |
+| 247 | a hash that is too short is not a hash | exact | `crates/caspar-common/src/client_release.rs:743` |
+| 249 | nor is one that is the right length but not hexadecimal | exact | `crates/caspar-common/src/client_release.rs:748` |
+| 252 | an empty file has no hashes | exact | `crates/caspar-common/src/client_release.rs:753` |
+| 253 | and a line with no hash on it is not one | exact | `crates/caspar-common/src/client_release.rs:758` |
+| 262 | the star of binary mode is not part of the name | exact | `crates/caspar-common/src/client_release.rs:768` |
+| 266 | a leading path is ignored | exact | `crates/caspar-common/src/client_release.rs:773` |
+| 268 | including a Windows one | exact | `crates/caspar-common/src/client_release.rs:778` |
+| 272 | a hash is returned lower case | exact | `crates/caspar-common/src/client_release.rs:783` |
+| 278 | a full version reads as the title bar does | exact | `crates/caspar-common/src/client_release.rs:792` |
+| 280 | one with no build does not invent one | exact | `crates/caspar-common/src/client_release.rs:797` |
+| 282 | and a build-only release says so | exact | `crates/caspar-common/src/client_release.rs:802` |
+| 284 | something unreadable says so rather than showing zeroes | exact | `crates/caspar-common/src/client_release.rs:807` |
+| 294 | there is somewhere to fetch from | exact | `crates/caspar-common/src/client_release.rs:870` |
+| 295 | and the default is itself allowed, or nothing could ever be fetched | exact | `crates/caspar-common/src/client_release.rs:874` |
+| 298 | the builds repository is allowed | exact | `crates/caspar-common/src/client_release.rs:878` |
+| 303 | the same repository name under another owner is not | exact | `crates/caspar-common/src/client_release.rs:882` |
+| 305 | nor is another repository of the same owner | exact | `crates/caspar-common/src/client_release.rs:886` |
+| 307 | nor is nothing at all | exact | `crates/caspar-common/src/client_release.rs:888` |
+| 308 | nor blank space | exact | `crates/caspar-common/src/client_release.rs:889` |
+| 312 | and neither does a name that merely starts the same way | exact | `crates/caspar-common/src/client_release.rs:892` |
+| 314 | nor one with the allowed name buried inside it | exact | `crates/caspar-common/src/client_release.rs:896` |
+| 320 | the github: prefix is stripped | exact | `crates/caspar-common/src/client_release.rs:905` |
+| 322 | and surrounding space | exact | `crates/caspar-common/src/client_release.rs:910` |
+| 324 | a branch means nothing to a release | exact | `crates/caspar-common/src/client_release.rs:915` |
+| 326 | and a trailing slash is not part of the name | exact | `crates/caspar-common/src/client_release.rs:920` |
+| 331 | capitalisation does not decide whether a source is allowed | exact | `crates/caspar-common/src/client_release.rs:924` |
+| 333 | and a fully written one is still allowed | exact | `crates/caspar-common/src/client_release.rs:928` |
+| 345 | the compiled platform key "%1" is one the assets use | fragments | `crates/caspar-common/src/client_release.rs:937` |
+| 355 | a later build is an upgrade | exact | `crates/caspar-common/src/client_release.rs:947` |
+| 357 | an earlier build is a rollback | exact | `crates/caspar-common/src/client_release.rs:952` |
+| 359 | the running build is neither | exact | `crates/caspar-common/src/client_release.rs:957` |
+| 361 | build 99 is older than 235, numerically | exact | `crates/caspar-common/src/client_release.rs:962` |
+| 363 | a tag nobody can read is neither, and so never offered | exact | `crates/caspar-common/src/client_release.rs:967` |
+| 366 | the newest build says so in the list | exact | `crates/caspar-common/src/client_release.rs:971` |
+| 368 | an older build says what choosing it does | exact | `crates/caspar-common/src/client_release.rs:975` |
+| 370 | and the running build is marked | exact | `crates/caspar-common/src/client_release.rs:979` |
+| 384 | a record reads back as valid | exact | `crates/caspar-common/src/client_release.rs:994` |
+| 385 | with every field as written | exact | `crates/caspar-common/src/client_release.rs:1001` |
+| 388 | and survives Windows line endings | exact | `crates/caspar-common/src/client_release.rs:1005` |
+| 393 | a record naming a file outside the updates folder is no record | exact | `crates/caspar-common/src/client_release.rs:1015` |
+| 397 | nor one with a drive in it | exact | `crates/caspar-common/src/client_release.rs:1019` |
+| 400 | nor one with a short hash | exact | `crates/caspar-common/src/client_release.rs:1023` |
+| 403 | nor one with no size | exact | `crates/caspar-common/src/client_release.rs:1025` |
+| 406 | nor one whose build is unreadable | exact | `crates/caspar-common/src/client_release.rs:1028` |
+| 407 | and half a record is none | exact | `crates/caspar-common/src/client_release.rs:1032` |
+| 409 | a hash is read in lower case | exact | `crates/caspar-common/src/client_release.rs:1041` |
+| 412 | a package name is a plain name | exact | `crates/caspar-common/src/client_release.rs:1045` |
+| 413 | a dot file is not | exact | `crates/caspar-common/src/client_release.rs:1047` |
+| 414 | nor a path | exact | `crates/caspar-common/src/client_release.rs:1048` |
+| 445 | What's new is the text under its heading, and stops at the next heading | exact | `crates/caspar-common/src/client_release.rs:1070` |
+| 447 | a release published before notes were written has none | exact | `crates/caspar-common/src/client_release.rs:1075` |
+| 449 | a typographic apostrophe and Windows line endings are read too | exact | `crates/caspar-common/src/client_release.rs:1080` |
+| 459 | an operator two builds behind sees both builds' What's new | exact | `crates/caspar-common/src/client_release.rs:1102` |
+| 461 | newest first | exact | `crates/caspar-common/src/client_release.rs:1104` |
+| 462 | but not what the running build already has | exact | `crates/caspar-common/src/client_release.rs:1107` |
+| 465 | choosing an older newer build stops at that build | exact | `crates/caspar-common/src/client_release.rs:1112` |
+| 467 | rolling back shows no What's new | exact | `crates/caspar-common/src/client_release.rs:1116` |
+| 469 | nor does a build whose releases carry none | exact | `crates/caspar-common/src/client_release.rs:1120` |
 
 ### tools/test-clipwindow.cpp
 
@@ -368,77 +368,77 @@ Every check in the original client's test suites, and the Rust test that ports i
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 37 | an unlocked rundown takes a library item | exact | `crates/caspar-common/src/drop_rules.rs:162` |
-| 38 | and an item dragged from another rundown | exact | `crates/caspar-common/src/drop_rules.rs:166` |
-| 39 | and a drag carrying both | exact | `crates/caspar-common/src/drop_rules.rs:168` |
-| 46 | a locked rundown refuses an item from another pane | exact | `crates/caspar-common/src/drop_rules.rs:177` |
-| 47 | and refuses a library item | exact | `crates/caspar-common/src/drop_rules.rs:179` |
-| 48 | and refuses a drag carrying both | exact | `crates/caspar-common/src/drop_rules.rs:182` |
-| 55 | an unlocked rundown ignores a foreign drag | exact | `crates/caspar-common/src/drop_rules.rs:191` |
-| 56 | and so does a locked one | exact | `crates/caspar-common/src/drop_rules.rs:193` |
-| 58 | a foreign drag is not a rundown payload | exact | `crates/caspar-common/src/drop_rules.rs:196` |
-| 59 | a library item is | exact | `crates/caspar-common/src/drop_rules.rs:198` |
-| 60 | and so is a rundown item | exact | `crates/caspar-common/src/drop_rules.rs:199` |
-| 64 | a drag out of an unlocked rundown moves the items | exact | `crates/caspar-common/src/drop_rules.rs:205` |
-| 65 | a drag out of a locked rundown leaves them, so the drop is a copy | exact | `crates/caspar-common/src/drop_rules.rs:209` |
-| 66 | and says so | exact | `crates/caspar-common/src/drop_rules.rs:211` |
-| 67 | a move says nothing extra | exact | `crates/caspar-common/src/drop_rules.rs:212` |
-| 74 | refusing a locked target says so | exact | `crates/caspar-common/src/drop_rules.rs:220` |
-| 76 | and the message names the lock | exact | `crates/caspar-common/src/drop_rules.rs:224` |
-| 80 | an accepted drop explains nothing | exact | `crates/caspar-common/src/drop_rules.rs:228` |
-| 85 | a foreign drag over an unlocked rundown says nothing | exact | `crates/caspar-common/src/drop_rules.rs:232` |
-| 87 | and nothing over a locked one either | exact | `crates/caspar-common/src/drop_rules.rs:236` |
-| 110 | locked=%1 library=%2 rundown=%3: cursor and drop agree | fragments | `crates/caspar-common/src/drop_rules.rs:252` |
-| 116 | locked=%1: a foreign drag is never accepted | fragments | `crates/caspar-common/src/drop_rules.rs:252` |
-| 131 | the row's top pixel lands before it | exact | `crates/caspar-common/src/drop_rules.rs:274` |
-| 132 | so does the last pixel of the upper half | exact | `crates/caspar-common/src/drop_rules.rs:278` |
-| 133 | the first pixel of the lower half lands after it | exact | `crates/caspar-common/src/drop_rules.rs:282` |
-| 134 | and so does three pixels from its bottom edge - not the end of the list | exact | `crates/caspar-common/src/drop_rules.rs:286` |
-| 135 | two pixels from its top edge lands before it - not the end of the list | exact | `crates/caspar-common/src/drop_rules.rs:290` |
-| 137 | the lower half of an open group lands first inside it | exact | `crates/caspar-common/src/drop_rules.rs:294` |
-| 138 | its upper half lands before the group | exact | `crates/caspar-common/src/drop_rules.rs:298` |
-| 139 | a closed group is a row like any other | exact | `crates/caspar-common/src/drop_rules.rs:302` |
-| 140 | the lower half of an empty group lands inside it (#224) | exact | `crates/caspar-common/src/drop_rules.rs:306` |
-| 141 | its upper half still lands before the group | exact | `crates/caspar-common/src/drop_rules.rs:310` |
-| 142 | the line for an empty group is under its header | exact | `crates/caspar-common/src/drop_rules.rs:314` |
-| 143 | into an empty group: its first row | exact | `crates/caspar-common/src/drop_rules.rs:318` |
-| 145 | past the last row is the end of the list | exact | `crates/caspar-common/src/drop_rules.rs:322` |
-| 147 | the line sits on the top edge for Before | exact | `crates/caspar-common/src/drop_rules.rs:326` |
-| 148 | on the bottom edge for After | exact | `crates/caspar-common/src/drop_rules.rs:330` |
-| 149 | and on the bottom edge of the group's header for Into | exact | `crates/caspar-common/src/drop_rules.rs:334` |
-| 151 | Before pastes on the anchor's own row | exact | `crates/caspar-common/src/drop_rules.rs:338` |
-| 152 | Into pastes on the first child's row | exact | `crates/caspar-common/src/drop_rules.rs:342` |
-| 153 | After pastes on the next row | exact | `crates/caspar-common/src/drop_rules.rs:346` |
-| 154 | End keeps the keyboard paste's offset; with no current item that is the end | exact | `crates/caspar-common/src/drop_rules.rs:350` |
-| 158 | a refused group drop names the reason | exact | `crates/caspar-common/src/drop_rules.rs:357` |
+| 37 | an unlocked rundown takes a library item | exact | `crates/caspar-common/src/drop_rules.rs:167` |
+| 38 | and an item dragged from another rundown | exact | `crates/caspar-common/src/drop_rules.rs:171` |
+| 39 | and a drag carrying both | exact | `crates/caspar-common/src/drop_rules.rs:173` |
+| 46 | a locked rundown refuses an item from another pane | exact | `crates/caspar-common/src/drop_rules.rs:182` |
+| 47 | and refuses a library item | exact | `crates/caspar-common/src/drop_rules.rs:184` |
+| 48 | and refuses a drag carrying both | exact | `crates/caspar-common/src/drop_rules.rs:187` |
+| 55 | an unlocked rundown ignores a foreign drag | exact | `crates/caspar-common/src/drop_rules.rs:196` |
+| 56 | and so does a locked one | exact | `crates/caspar-common/src/drop_rules.rs:198` |
+| 58 | a foreign drag is not a rundown payload | exact | `crates/caspar-common/src/drop_rules.rs:201` |
+| 59 | a library item is | exact | `crates/caspar-common/src/drop_rules.rs:203` |
+| 60 | and so is a rundown item | exact | `crates/caspar-common/src/drop_rules.rs:204` |
+| 64 | a drag out of an unlocked rundown moves the items | exact | `crates/caspar-common/src/drop_rules.rs:210` |
+| 65 | a drag out of a locked rundown leaves them, so the drop is a copy | exact | `crates/caspar-common/src/drop_rules.rs:214` |
+| 66 | and says so | exact | `crates/caspar-common/src/drop_rules.rs:216` |
+| 67 | a move says nothing extra | exact | `crates/caspar-common/src/drop_rules.rs:217` |
+| 74 | refusing a locked target says so | exact | `crates/caspar-common/src/drop_rules.rs:225` |
+| 76 | and the message names the lock | exact | `crates/caspar-common/src/drop_rules.rs:229` |
+| 80 | an accepted drop explains nothing | exact | `crates/caspar-common/src/drop_rules.rs:233` |
+| 85 | a foreign drag over an unlocked rundown says nothing | exact | `crates/caspar-common/src/drop_rules.rs:237` |
+| 87 | and nothing over a locked one either | exact | `crates/caspar-common/src/drop_rules.rs:241` |
+| 110 | locked=%1 library=%2 rundown=%3: cursor and drop agree | fragments | `crates/caspar-common/src/drop_rules.rs:257` |
+| 116 | locked=%1: a foreign drag is never accepted | fragments | `crates/caspar-common/src/drop_rules.rs:257` |
+| 131 | the row's top pixel lands before it | exact | `crates/caspar-common/src/drop_rules.rs:279` |
+| 132 | so does the last pixel of the upper half | exact | `crates/caspar-common/src/drop_rules.rs:283` |
+| 133 | the first pixel of the lower half lands after it | exact | `crates/caspar-common/src/drop_rules.rs:287` |
+| 134 | and so does three pixels from its bottom edge - not the end of the list | exact | `crates/caspar-common/src/drop_rules.rs:291` |
+| 135 | two pixels from its top edge lands before it - not the end of the list | exact | `crates/caspar-common/src/drop_rules.rs:295` |
+| 137 | the lower half of an open group lands first inside it | exact | `crates/caspar-common/src/drop_rules.rs:299` |
+| 138 | its upper half lands before the group | exact | `crates/caspar-common/src/drop_rules.rs:303` |
+| 139 | a closed group is a row like any other | exact | `crates/caspar-common/src/drop_rules.rs:307` |
+| 140 | the lower half of an empty group lands inside it (#224) | exact | `crates/caspar-common/src/drop_rules.rs:311` |
+| 141 | its upper half still lands before the group | exact | `crates/caspar-common/src/drop_rules.rs:315` |
+| 142 | the line for an empty group is under its header | exact | `crates/caspar-common/src/drop_rules.rs:319` |
+| 143 | into an empty group: its first row | exact | `crates/caspar-common/src/drop_rules.rs:323` |
+| 145 | past the last row is the end of the list | exact | `crates/caspar-common/src/drop_rules.rs:327` |
+| 147 | the line sits on the top edge for Before | exact | `crates/caspar-common/src/drop_rules.rs:331` |
+| 148 | on the bottom edge for After | exact | `crates/caspar-common/src/drop_rules.rs:335` |
+| 149 | and on the bottom edge of the group's header for Into | exact | `crates/caspar-common/src/drop_rules.rs:339` |
+| 151 | Before pastes on the anchor's own row | exact | `crates/caspar-common/src/drop_rules.rs:343` |
+| 152 | Into pastes on the first child's row | exact | `crates/caspar-common/src/drop_rules.rs:347` |
+| 153 | After pastes on the next row | exact | `crates/caspar-common/src/drop_rules.rs:351` |
+| 154 | End keeps the keyboard paste's offset; with no current item that is the end | exact | `crates/caspar-common/src/drop_rules.rs:355` |
+| 158 | a refused group drop names the reason | exact | `crates/caspar-common/src/drop_rules.rs:362` |
 
 ### tools/test-findreplace.cpp
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 47 | every match replaced | exact | `crates/caspar-common/src/find_replace_rules.rs:183` |
-| 48 | case ignored unless asked | exact | `crates/caspar-common/src/find_replace_rules.rs:188` |
-| 49 | match case: only the exact spelling | exact | `crates/caspar-common/src/find_replace_rules.rs:193` |
-| 50 | whole words: not inside a longer word | exact | `crates/caspar-common/src/find_replace_rules.rs:198` |
-| 51 | an underscore is part of a word | exact | `crates/caspar-common/src/find_replace_rules.rs:203` |
-| 52 | brackets are not part of a word | exact | `crates/caspar-common/src/find_replace_rules.rs:208` |
-| 53 | whole words with a dash inside the search | exact | `crates/caspar-common/src/find_replace_rules.rs:213` |
-| 54 | a dot is a dot, not a pattern | exact | `crates/caspar-common/src/find_replace_rules.rs:218` |
-| 55 | the replacement is literal: no back-references | exact | `crates/caspar-common/src/find_replace_rules.rs:223` |
-| 56 | matches never overlap | exact | `crates/caspar-common/src/find_replace_rules.rs:228` |
-| 57 | the leftover stays | exact | `crates/caspar-common/src/find_replace_rules.rs:233` |
-| 58 | replacing with nothing removes it | exact | `crates/caspar-common/src/find_replace_rules.rs:238` |
-| 59 | nothing to look for: nothing changes | exact | `crates/caspar-common/src/find_replace_rules.rs:243` |
-| 60 | case ignored beyond ASCII | exact | `crates/caspar-common/src/find_replace_rules.rs:248` |
-| 61 | across lines | exact | `crates/caspar-common/src/find_replace_rules.rs:253` |
-| 63 | count: three, any case | exact | `crates/caspar-common/src/find_replace_rules.rs:261` |
-| 64 | count: two whole words | exact | `crates/caspar-common/src/find_replace_rules.rs:265` |
-| 65 | a whole word next to itself is not two words | exact | `crates/caspar-common/src/find_replace_rules.rs:269` |
-| 66 | empty text: no match | exact | `crates/caspar-common/src/find_replace_rules.rs:271` |
-| 68 | short text shown whole | exact | `crates/caspar-common/src/find_replace_rules.rs:279` |
-| 69 | a line break shown as a mark | exact | `crates/caspar-common/src/find_replace_rules.rs:284` |
-| 72 | long text cut around its match, marked at both ends | exact | `crates/caspar-common/src/find_replace_rules.rs:290` |
-| 75 | what each kind is called | exact | `crates/caspar-common/src/find_replace_rules.rs:294` |
+| 47 | every match replaced | exact | `crates/caspar-common/src/find_replace_rules.rs:185` |
+| 48 | case ignored unless asked | exact | `crates/caspar-common/src/find_replace_rules.rs:190` |
+| 49 | match case: only the exact spelling | exact | `crates/caspar-common/src/find_replace_rules.rs:195` |
+| 50 | whole words: not inside a longer word | exact | `crates/caspar-common/src/find_replace_rules.rs:200` |
+| 51 | an underscore is part of a word | exact | `crates/caspar-common/src/find_replace_rules.rs:205` |
+| 52 | brackets are not part of a word | exact | `crates/caspar-common/src/find_replace_rules.rs:210` |
+| 53 | whole words with a dash inside the search | exact | `crates/caspar-common/src/find_replace_rules.rs:215` |
+| 54 | a dot is a dot, not a pattern | exact | `crates/caspar-common/src/find_replace_rules.rs:220` |
+| 55 | the replacement is literal: no back-references | exact | `crates/caspar-common/src/find_replace_rules.rs:225` |
+| 56 | matches never overlap | exact | `crates/caspar-common/src/find_replace_rules.rs:230` |
+| 57 | the leftover stays | exact | `crates/caspar-common/src/find_replace_rules.rs:235` |
+| 58 | replacing with nothing removes it | exact | `crates/caspar-common/src/find_replace_rules.rs:240` |
+| 59 | nothing to look for: nothing changes | exact | `crates/caspar-common/src/find_replace_rules.rs:245` |
+| 60 | case ignored beyond ASCII | exact | `crates/caspar-common/src/find_replace_rules.rs:250` |
+| 61 | across lines | exact | `crates/caspar-common/src/find_replace_rules.rs:255` |
+| 63 | count: three, any case | exact | `crates/caspar-common/src/find_replace_rules.rs:263` |
+| 64 | count: two whole words | exact | `crates/caspar-common/src/find_replace_rules.rs:267` |
+| 65 | a whole word next to itself is not two words | exact | `crates/caspar-common/src/find_replace_rules.rs:271` |
+| 66 | empty text: no match | exact | `crates/caspar-common/src/find_replace_rules.rs:273` |
+| 68 | short text shown whole | exact | `crates/caspar-common/src/find_replace_rules.rs:281` |
+| 69 | a line break shown as a mark | exact | `crates/caspar-common/src/find_replace_rules.rs:286` |
+| 72 | long text cut around its match, marked at both ends | exact | `crates/caspar-common/src/find_replace_rules.rs:292` |
+| 75 | what each kind is called | exact | `crates/caspar-common/src/find_replace_rules.rs:296` |
 
 ### tools/test-frozen.cpp
 
@@ -536,90 +536,90 @@ Every check in the original client's test suites, and the Rust test that ports i
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 37 | F2 is Play | exact | `crates/caspar-common/src/hotkey_release.rs:204` |
-| 38 | Shift+F2 is Play too | exact | `crates/caspar-common/src/hotkey_release.rs:209` |
-| 39 | Ctrl+F2 is nothing | exact | `crates/caspar-common/src/hotkey_release.rs:214` |
-| 40 | the keypad flag is not part of a hotkey | exact | `crates/caspar-common/src/hotkey_release.rs:219` |
-| 41 | an unbound key is nothing | exact | `crates/caspar-common/src/hotkey_release.rs:224` |
-| 47 | pressing F2 arms Play | exact | `crates/caspar-common/src/hotkey_release.rs:231` |
-| 48 | holding it repeats nothing | exact | `crates/caspar-common/src/hotkey_release.rs:236` |
-| 49 | a repeat's release fires nothing | exact | `crates/caspar-common/src/hotkey_release.rs:241` |
-| 50 | letting go fires Play | exact | `crates/caspar-common/src/hotkey_release.rs:246` |
-| 51 | and nothing is held after | exact | `crates/caspar-common/src/hotkey_release.rs:248` |
-| 52 | a second release fires nothing | exact | `crates/caspar-common/src/hotkey_release.rs:252` |
-| 57 | Esc while holding cancels | exact | `crates/caspar-common/src/hotkey_release.rs:260` |
-| 58 | the held key's repeats do not arm it again | exact | `crates/caspar-common/src/hotkey_release.rs:264` |
-| 59 | letting go after Esc fires nothing | exact | `crates/caspar-common/src/hotkey_release.rs:269` |
-| 60 | the next press is a new one | exact | `crates/caspar-common/src/hotkey_release.rs:274` |
-| 65 | Shift while holding goes on to the preview modifier | exact | `crates/caspar-common/src/hotkey_release.rs:282` |
-| 66 | and letting go of it changes nothing held | exact | `crates/caspar-common/src/hotkey_release.rs:286` |
-| 67 | the release still fires | exact | `crates/caspar-common/src/hotkey_release.rs:291` |
-| 72 | pressing F1 while holding F2 means Stop | exact | `crates/caspar-common/src/hotkey_release.rs:299` |
-| 73 | letting go of F2 then fires nothing | exact | `crates/caspar-common/src/hotkey_release.rs:304` |
-| 74 | letting go of F1 fires Stop | exact | `crates/caspar-common/src/hotkey_release.rs:309` |
-| 79 | a plain key while holding goes on and keeps it held | exact | `crates/caspar-common/src/hotkey_release.rs:317` |
-| 85 | a release after losing focus fires nothing | exact | `crates/caspar-common/src/hotkey_release.rs:327` |
-| 89 | Esc with nothing held is just Esc | exact | `crates/caspar-common/src/hotkey_release.rs:335` |
-| 90 | or a hotkey, if Esc is bound | exact | `crates/caspar-common/src/hotkey_release.rs:340` |
+| 37 | F2 is Play | exact | `crates/caspar-common/src/hotkey_release.rs:226` |
+| 38 | Shift+F2 is Play too | exact | `crates/caspar-common/src/hotkey_release.rs:231` |
+| 39 | Ctrl+F2 is nothing | exact | `crates/caspar-common/src/hotkey_release.rs:236` |
+| 40 | the keypad flag is not part of a hotkey | exact | `crates/caspar-common/src/hotkey_release.rs:241` |
+| 41 | an unbound key is nothing | exact | `crates/caspar-common/src/hotkey_release.rs:246` |
+| 47 | pressing F2 arms Play | exact | `crates/caspar-common/src/hotkey_release.rs:253` |
+| 48 | holding it repeats nothing | exact | `crates/caspar-common/src/hotkey_release.rs:258` |
+| 49 | a repeat's release fires nothing | exact | `crates/caspar-common/src/hotkey_release.rs:263` |
+| 50 | letting go fires Play | exact | `crates/caspar-common/src/hotkey_release.rs:268` |
+| 51 | and nothing is held after | exact | `crates/caspar-common/src/hotkey_release.rs:270` |
+| 52 | a second release fires nothing | exact | `crates/caspar-common/src/hotkey_release.rs:274` |
+| 57 | Esc while holding cancels | exact | `crates/caspar-common/src/hotkey_release.rs:282` |
+| 58 | the held key's repeats do not arm it again | exact | `crates/caspar-common/src/hotkey_release.rs:286` |
+| 59 | letting go after Esc fires nothing | exact | `crates/caspar-common/src/hotkey_release.rs:291` |
+| 60 | the next press is a new one | exact | `crates/caspar-common/src/hotkey_release.rs:296` |
+| 65 | Shift while holding goes on to the preview modifier | exact | `crates/caspar-common/src/hotkey_release.rs:304` |
+| 66 | and letting go of it changes nothing held | exact | `crates/caspar-common/src/hotkey_release.rs:308` |
+| 67 | the release still fires | exact | `crates/caspar-common/src/hotkey_release.rs:313` |
+| 72 | pressing F1 while holding F2 means Stop | exact | `crates/caspar-common/src/hotkey_release.rs:321` |
+| 73 | letting go of F2 then fires nothing | exact | `crates/caspar-common/src/hotkey_release.rs:326` |
+| 74 | letting go of F1 fires Stop | exact | `crates/caspar-common/src/hotkey_release.rs:331` |
+| 79 | a plain key while holding goes on and keeps it held | exact | `crates/caspar-common/src/hotkey_release.rs:339` |
+| 85 | a release after losing focus fires nothing | exact | `crates/caspar-common/src/hotkey_release.rs:349` |
+| 89 | Esc with nothing held is just Esc | exact | `crates/caspar-common/src/hotkey_release.rs:357` |
+| 90 | or a hotkey, if Esc is bound | exact | `crates/caspar-common/src/hotkey_release.rs:362` |
 
 ### tools/test-inspectorundo.cpp
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 31 | typing can edit | exact | `crates/caspar-common/src/inspector_undo_rules.rs:77` |
-| 32 | deleting text can edit | exact | `crates/caspar-common/src/inspector_undo_rules.rs:81` |
-| 33 | arrows step a spin box | exact | `crates/caspar-common/src/inspector_undo_rules.rs:85` |
-| 34 | Enter confirms a field | exact | `crates/caspar-common/src/inspector_undo_rules.rs:89` |
-| 35 | playout keys never start one | exact | `crates/caspar-common/src/inspector_undo_rules.rs:93` |
-| 36 | nor the panic key | exact | `crates/caspar-common/src/inspector_undo_rules.rs:95` |
-| 37 | nor moving between fields | exact | `crates/caspar-common/src/inspector_undo_rules.rs:98` |
-| 38 | nor a bare modifier | exact | `crates/caspar-common/src/inspector_undo_rules.rs:102` |
+| 31 | typing can edit | exact | `crates/caspar-common/src/inspector_undo_rules.rs:101` |
+| 32 | deleting text can edit | exact | `crates/caspar-common/src/inspector_undo_rules.rs:105` |
+| 33 | arrows step a spin box | exact | `crates/caspar-common/src/inspector_undo_rules.rs:109` |
+| 34 | Enter confirms a field | exact | `crates/caspar-common/src/inspector_undo_rules.rs:113` |
+| 35 | playout keys never start one | exact | `crates/caspar-common/src/inspector_undo_rules.rs:117` |
+| 36 | nor the panic key | exact | `crates/caspar-common/src/inspector_undo_rules.rs:119` |
+| 37 | nor moving between fields | exact | `crates/caspar-common/src/inspector_undo_rules.rs:122` |
+| 38 | nor a bare modifier | exact | `crates/caspar-common/src/inspector_undo_rules.rs:126` |
 
 ### tools/test-install.cpp
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 87 | the test root is in use | exact | `crates/caspar-ops/tests/template_install.rs:41` |
-| 90 | a plain file | exact | `crates/caspar-ops/tests/template_install.rs:58` |
-| 91 | the bytes written are the bytes given | exact | `crates/caspar-ops/tests/template_install.rs:63` |
-| 94 | a nested file | exact | `crates/caspar-ops/tests/template_install.rs:68` |
-| 95 | a missing folder is created | exact | `crates/caspar-ops/tests/template_install.rs:72` |
-| 98 | a windows-style path | exact | `crates/caspar-ops/tests/template_install.rs:77` |
-| 99 | a windows-style path lands where a forward-slash one would | exact | `crates/caspar-ops/tests/template_install.rs:81` |
-| 103 | replacing a file | exact | `crates/caspar-ops/tests/template_install.rs:86` |
-| 104 | a replaced file holds only the new bytes | exact | `crates/caspar-ops/tests/template_install.rs:91` |
-| 108 | traversal in the path | exact | `crates/caspar-ops/tests/template_install.rs:98` |
-| 109 | traversal after a segment | exact | `crates/caspar-ops/tests/template_install.rs:103` |
-| 110 | traversal in the pack name | exact | `crates/caspar-ops/tests/template_install.rs:108` |
-| 111 | a pack name that climbs out | exact | `crates/caspar-ops/tests/template_install.rs:113` |
-| 112 | an absolute path | exact | `crates/caspar-ops/tests/template_install.rs:118` |
-| 113 | a drive letter | exact | `crates/caspar-ops/tests/template_install.rs:123` |
-| 114 | a device name | exact | `crates/caspar-ops/tests/template_install.rs:128` |
-| 115 | an alternate data stream | exact | `crates/caspar-ops/tests/template_install.rs:133` |
-| 116 | an empty pack name | exact | `crates/caspar-ops/tests/template_install.rs:135` |
-| 117 | an empty path | exact | `crates/caspar-ops/tests/template_install.rs:136` |
-| 120 | project.js is refused | exact | `crates/caspar-ops/tests/template_install.rs:142` |
-| 121 | extensions.json is refused whatever the case | exact | `crates/caspar-ops/tests/template_install.rs:147` |
-| 122 | a refused protected file is not written | exact | `crates/caspar-ops/tests/template_install.rs:151` |
-| 126 | a nested project.js is ordinary | exact | `crates/caspar-ops/tests/template_install.rs:156` |
-| 131 | a git blob digest is not the sha1 this expects | exact | `crates/caspar-ops/tests/template_install.rs:165` |
-| 136 | the right digest is accepted | exact | `crates/caspar-ops/tests/template_install.rs:171` |
-| 137 | a wrong digest is refused | exact | `crates/caspar-ops/tests/template_install.rs:176` |
-| 138 | a refused write leaves the existing file alone | exact | `crates/caspar-ops/tests/template_install.rs:181` |
-| 143 | no templates folder configured | exact | `crates/caspar-ops/tests/template_install.rs:188` |
-| 155 | a top-level file is keyed by its name | exact | `crates/caspar-ops/tests/template_install.rs:195` |
-| 156 | a nested file is keyed with forward slashes | exact | `crates/caspar-ops/tests/template_install.rs:199` |
-| 157 | a deeper file too | exact | `crates/caspar-ops/tests/template_install.rs:203` |
-| 160 | no backslash in the key:  | fragments | `crates/caspar-ops/tests/template_install.rs:206` |
-| 163 | a git-style digest is the git blob hash of the content | exact | `crates/caspar-ops/tests/template_install.rs:211` |
-| 167 | a plain digest is the sha1 of the content | exact | `crates/caspar-ops/tests/template_install.rs:217` |
-| 170 | the two styles are not the same value | exact | `crates/caspar-ops/tests/template_install.rs:221` |
-| 173 | a pack that is not there gives nothing | exact | `crates/caspar-ops/tests/template_install.rs:225` |
-| 175 | a pack name that climbs out gives nothing | exact | `crates/caspar-ops/tests/template_install.rs:229` |
-| 180 | an unchanged file compares equal | exact | `crates/caspar-ops/tests/template_install.rs:234` |
-| 182 | a changed file compares different | exact | `crates/caspar-ops/tests/template_install.rs:239` |
-| 198 |      file(s) landed outside the templates root:\n | fragments | `crates/caspar-ops/tests/template_install.rs:251` |
-| 223 |     the pack does not hold exactly what it should\n | exact | `crates/caspar-ops/tests/template_install.rs:267` |
+| 87 | the test root is in use | exact | `crates/caspar-ops/tests/template_install.rs:42` |
+| 90 | a plain file | exact | `crates/caspar-ops/tests/template_install.rs:59` |
+| 91 | the bytes written are the bytes given | exact | `crates/caspar-ops/tests/template_install.rs:64` |
+| 94 | a nested file | exact | `crates/caspar-ops/tests/template_install.rs:69` |
+| 95 | a missing folder is created | exact | `crates/caspar-ops/tests/template_install.rs:73` |
+| 98 | a windows-style path | exact | `crates/caspar-ops/tests/template_install.rs:78` |
+| 99 | a windows-style path lands where a forward-slash one would | exact | `crates/caspar-ops/tests/template_install.rs:82` |
+| 103 | replacing a file | exact | `crates/caspar-ops/tests/template_install.rs:87` |
+| 104 | a replaced file holds only the new bytes | exact | `crates/caspar-ops/tests/template_install.rs:92` |
+| 108 | traversal in the path | exact | `crates/caspar-ops/tests/template_install.rs:99` |
+| 109 | traversal after a segment | exact | `crates/caspar-ops/tests/template_install.rs:104` |
+| 110 | traversal in the pack name | exact | `crates/caspar-ops/tests/template_install.rs:109` |
+| 111 | a pack name that climbs out | exact | `crates/caspar-ops/tests/template_install.rs:114` |
+| 112 | an absolute path | exact | `crates/caspar-ops/tests/template_install.rs:119` |
+| 113 | a drive letter | exact | `crates/caspar-ops/tests/template_install.rs:124` |
+| 114 | a device name | exact | `crates/caspar-ops/tests/template_install.rs:129` |
+| 115 | an alternate data stream | exact | `crates/caspar-ops/tests/template_install.rs:134` |
+| 116 | an empty pack name | exact | `crates/caspar-ops/tests/template_install.rs:136` |
+| 117 | an empty path | exact | `crates/caspar-ops/tests/template_install.rs:137` |
+| 120 | project.js is refused | exact | `crates/caspar-ops/tests/template_install.rs:143` |
+| 121 | extensions.json is refused whatever the case | exact | `crates/caspar-ops/tests/template_install.rs:148` |
+| 122 | a refused protected file is not written | exact | `crates/caspar-ops/tests/template_install.rs:152` |
+| 126 | a nested project.js is ordinary | exact | `crates/caspar-ops/tests/template_install.rs:157` |
+| 131 | a git blob digest is not the sha1 this expects | exact | `crates/caspar-ops/tests/template_install.rs:166` |
+| 136 | the right digest is accepted | exact | `crates/caspar-ops/tests/template_install.rs:172` |
+| 137 | a wrong digest is refused | exact | `crates/caspar-ops/tests/template_install.rs:177` |
+| 138 | a refused write leaves the existing file alone | exact | `crates/caspar-ops/tests/template_install.rs:182` |
+| 143 | no templates folder configured | exact | `crates/caspar-ops/tests/template_install.rs:189` |
+| 155 | a top-level file is keyed by its name | exact | `crates/caspar-ops/tests/template_install.rs:196` |
+| 156 | a nested file is keyed with forward slashes | exact | `crates/caspar-ops/tests/template_install.rs:200` |
+| 157 | a deeper file too | exact | `crates/caspar-ops/tests/template_install.rs:204` |
+| 160 | no backslash in the key:  | fragments | `crates/caspar-ops/tests/template_install.rs:207` |
+| 163 | a git-style digest is the git blob hash of the content | exact | `crates/caspar-ops/tests/template_install.rs:212` |
+| 167 | a plain digest is the sha1 of the content | exact | `crates/caspar-ops/tests/template_install.rs:218` |
+| 170 | the two styles are not the same value | exact | `crates/caspar-ops/tests/template_install.rs:222` |
+| 173 | a pack that is not there gives nothing | exact | `crates/caspar-ops/tests/template_install.rs:226` |
+| 175 | a pack name that climbs out gives nothing | exact | `crates/caspar-ops/tests/template_install.rs:230` |
+| 180 | an unchanged file compares equal | exact | `crates/caspar-ops/tests/template_install.rs:235` |
+| 182 | a changed file compares different | exact | `crates/caspar-ops/tests/template_install.rs:240` |
+| 198 |      file(s) landed outside the templates root:\n | fragments | `crates/caspar-ops/tests/template_install.rs:252` |
+| 223 |     the pack does not hold exactly what it should\n | exact | `crates/caspar-ops/tests/template_install.rs:268` |
 
 ### tools/test-layout.cpp
 
@@ -659,114 +659,114 @@ Every check in the original client's test suites, and the Rust test that ports i
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 68 | the normal scope owns something | exact | `crates/caspar-common/src/layout_preset.rs:193` |
-| 69 | the Simple Mode scope owns something | exact | `crates/caspar-common/src/layout_preset.rs:194` |
-| 73 | the normal scope owns the column order | exact | `crates/caspar-common/src/layout_preset.rs:197` |
-| 74 | and the first column's contents | exact | `crates/caspar-common/src/layout_preset.rs:201` |
-| 75 | and the fourth's | exact | `crates/caspar-common/src/layout_preset.rs:203` |
-| 77 | Simple Mode owns its own column order | exact | `crates/caspar-common/src/layout_preset.rs:206` |
-| 78 | and its own column contents | exact | `crates/caspar-common/src/layout_preset.rs:210` |
-| 79 | and the button grid width | exact | `crates/caspar-common/src/layout_preset.rs:214` |
-| 80 | and its height | exact | `crates/caspar-common/src/layout_preset.rs:216` |
-| 93 | "%1" is claimed by only one scope | fragments | `crates/caspar-common/src/layout_preset.rs:225` |
-| 103 | every panel the editor offers is listed | exact | `crates/caspar-common/src/layout_preset.rs:236` |
-| 109 | %1: size mode is saved | fragments | `crates/caspar-common/src/layout_preset.rs:242` |
-| 111 | %1: collapsed state is saved | fragments | `crates/caspar-common/src/layout_preset.rs:246` |
-| 113 | %1: span is saved | fragments | `crates/caspar-common/src/layout_preset.rs:248` |
-| 115 | %1: span direction is saved | fragments | `crates/caspar-common/src/layout_preset.rs:251` |
-| 117 | %1: anchor is saved | fragments | `crates/caspar-common/src/layout_preset.rs:255` |
-| 119 | %1: height is saved | fragments | `crates/caspar-common/src/layout_preset.rs:259` |
-| 140 | the normal scope leaves "%1" alone | fragments | `crates/caspar-common/src/layout_preset.rs:286` |
-| 141 | Simple Mode leaves "%1" alone | fragments | `crates/caspar-common/src/layout_preset.rs:290` |
-| 148 | an empty scope owns nothing | exact | `crates/caspar-common/src/layout_preset.rs:297` |
-| 149 | an unknown scope owns nothing | exact | `crates/caspar-common/src/layout_preset.rs:300` |
-| 151 | panel is a known scope | exact | `crates/caspar-common/src/layout_preset.rs:302` |
-| 152 | simple is a known scope | exact | `crates/caspar-common/src/layout_preset.rs:303` |
-| 153 | and nonsense is not | exact | `crates/caspar-common/src/layout_preset.rs:304` |
-| 168 | every saved key came back | exact | `crates/caspar-common/src/layout_preset.rs:320` |
-| 169 | the column order survived | exact | `crates/caspar-common/src/layout_preset.rs:323` |
-| 170 | a column's contents survived | exact | `crates/caspar-common/src/layout_preset.rs:327` |
-| 171 | a span survived | exact | `crates/caspar-common/src/layout_preset.rs:329` |
-| 172 | a height survived | exact | `crates/caspar-common/src/layout_preset.rs:330` |
-| 173 | a collapsed state survived | exact | `crates/caspar-common/src/layout_preset.rs:333` |
-| 185 | the layout key is read | exact | `crates/caspar-common/src/layout_preset.rs:344` |
-| 186 | a setting outside the scope is refused | exact | `crates/caspar-common/src/layout_preset.rs:348` |
-| 187 | and so is a token | exact | `crates/caspar-common/src/layout_preset.rs:350` |
-| 188 | exactly one key survived | exact | `crates/caspar-common/src/layout_preset.rs:351` |
-| 198 | a Simple Mode preset read as a normal one applies nothing | exact | `crates/caspar-common/src/layout_preset.rs:359` |
-| 200 | and read as its own scope it applies both keys | exact | `crates/caspar-common/src/layout_preset.rs:364` |
-| 206 | an empty preset applies nothing | exact | `crates/caspar-common/src/layout_preset.rs:372` |
-| 208 | unparseable data applies nothing | exact | `crates/caspar-common/src/layout_preset.rs:376` |
-| 210 | a JSON array is not a preset | exact | `crates/caspar-common/src/layout_preset.rs:380` |
-| 219 | only the string value was taken | exact | `crates/caspar-common/src/layout_preset.rs:384` |
-| 220 | a number is not turned into a setting | exact | `crates/caspar-common/src/layout_preset.rs:387` |
-| 221 | and neither is a boolean | exact | `crates/caspar-common/src/layout_preset.rs:391` |
-| 226 | surrounding space goes | exact | `crates/caspar-common/src/layout_preset.rs:400` |
-| 227 | a tab becomes a space | exact | `crates/caspar-common/src/layout_preset.rs:405` |
-| 228 | and so does a newline | exact | `crates/caspar-common/src/layout_preset.rs:410` |
-| 232 | a control character is removed | exact | `crates/caspar-common/src/layout_preset.rs:414` |
-| 235 | an empty name stays empty | exact | `crates/caspar-common/src/layout_preset.rs:416` |
-| 236 | and so does one of only spaces | exact | `crates/caspar-common/src/layout_preset.rs:419` |
-| 239 | a very long name is cut to something a list can show | exact | `crates/caspar-common/src/layout_preset.rs:423` |
+| 68 | the normal scope owns something | exact | `crates/caspar-common/src/layout_preset.rs:195` |
+| 69 | the Simple Mode scope owns something | exact | `crates/caspar-common/src/layout_preset.rs:196` |
+| 73 | the normal scope owns the column order | exact | `crates/caspar-common/src/layout_preset.rs:199` |
+| 74 | and the first column's contents | exact | `crates/caspar-common/src/layout_preset.rs:203` |
+| 75 | and the fourth's | exact | `crates/caspar-common/src/layout_preset.rs:205` |
+| 77 | Simple Mode owns its own column order | exact | `crates/caspar-common/src/layout_preset.rs:208` |
+| 78 | and its own column contents | exact | `crates/caspar-common/src/layout_preset.rs:212` |
+| 79 | and the button grid width | exact | `crates/caspar-common/src/layout_preset.rs:216` |
+| 80 | and its height | exact | `crates/caspar-common/src/layout_preset.rs:218` |
+| 93 | "%1" is claimed by only one scope | fragments | `crates/caspar-common/src/layout_preset.rs:227` |
+| 103 | every panel the editor offers is listed | exact | `crates/caspar-common/src/layout_preset.rs:238` |
+| 109 | %1: size mode is saved | fragments | `crates/caspar-common/src/layout_preset.rs:244` |
+| 111 | %1: collapsed state is saved | fragments | `crates/caspar-common/src/layout_preset.rs:248` |
+| 113 | %1: span is saved | fragments | `crates/caspar-common/src/layout_preset.rs:250` |
+| 115 | %1: span direction is saved | fragments | `crates/caspar-common/src/layout_preset.rs:253` |
+| 117 | %1: anchor is saved | fragments | `crates/caspar-common/src/layout_preset.rs:257` |
+| 119 | %1: height is saved | fragments | `crates/caspar-common/src/layout_preset.rs:261` |
+| 140 | the normal scope leaves "%1" alone | fragments | `crates/caspar-common/src/layout_preset.rs:288` |
+| 141 | Simple Mode leaves "%1" alone | fragments | `crates/caspar-common/src/layout_preset.rs:292` |
+| 148 | an empty scope owns nothing | exact | `crates/caspar-common/src/layout_preset.rs:299` |
+| 149 | an unknown scope owns nothing | exact | `crates/caspar-common/src/layout_preset.rs:302` |
+| 151 | panel is a known scope | exact | `crates/caspar-common/src/layout_preset.rs:304` |
+| 152 | simple is a known scope | exact | `crates/caspar-common/src/layout_preset.rs:305` |
+| 153 | and nonsense is not | exact | `crates/caspar-common/src/layout_preset.rs:306` |
+| 168 | every saved key came back | exact | `crates/caspar-common/src/layout_preset.rs:322` |
+| 169 | the column order survived | exact | `crates/caspar-common/src/layout_preset.rs:325` |
+| 170 | a column's contents survived | exact | `crates/caspar-common/src/layout_preset.rs:329` |
+| 171 | a span survived | exact | `crates/caspar-common/src/layout_preset.rs:331` |
+| 172 | a height survived | exact | `crates/caspar-common/src/layout_preset.rs:332` |
+| 173 | a collapsed state survived | exact | `crates/caspar-common/src/layout_preset.rs:335` |
+| 185 | the layout key is read | exact | `crates/caspar-common/src/layout_preset.rs:346` |
+| 186 | a setting outside the scope is refused | exact | `crates/caspar-common/src/layout_preset.rs:350` |
+| 187 | and so is a token | exact | `crates/caspar-common/src/layout_preset.rs:352` |
+| 188 | exactly one key survived | exact | `crates/caspar-common/src/layout_preset.rs:353` |
+| 198 | a Simple Mode preset read as a normal one applies nothing | exact | `crates/caspar-common/src/layout_preset.rs:361` |
+| 200 | and read as its own scope it applies both keys | exact | `crates/caspar-common/src/layout_preset.rs:366` |
+| 206 | an empty preset applies nothing | exact | `crates/caspar-common/src/layout_preset.rs:374` |
+| 208 | unparseable data applies nothing | exact | `crates/caspar-common/src/layout_preset.rs:378` |
+| 210 | a JSON array is not a preset | exact | `crates/caspar-common/src/layout_preset.rs:382` |
+| 219 | only the string value was taken | exact | `crates/caspar-common/src/layout_preset.rs:386` |
+| 220 | a number is not turned into a setting | exact | `crates/caspar-common/src/layout_preset.rs:389` |
+| 221 | and neither is a boolean | exact | `crates/caspar-common/src/layout_preset.rs:393` |
+| 226 | surrounding space goes | exact | `crates/caspar-common/src/layout_preset.rs:402` |
+| 227 | a tab becomes a space | exact | `crates/caspar-common/src/layout_preset.rs:407` |
+| 228 | and so does a newline | exact | `crates/caspar-common/src/layout_preset.rs:412` |
+| 232 | a control character is removed | exact | `crates/caspar-common/src/layout_preset.rs:416` |
+| 235 | an empty name stays empty | exact | `crates/caspar-common/src/layout_preset.rs:418` |
+| 236 | and so does one of only spaces | exact | `crates/caspar-common/src/layout_preset.rs:421` |
+| 239 | a very long name is cut to something a list can show | exact | `crates/caspar-common/src/layout_preset.rs:425` |
 | 247 | case is ignored | exact | `crates/caspar-common/src/panel_placement.rs:43` |
-| 248 | so is surrounding space | exact | `crates/caspar-common/src/layout_preset.rs:432` |
-| 249 | but different names differ | exact | `crates/caspar-common/src/layout_preset.rs:436` |
-| 250 | and nothing matches an empty name | exact | `crates/caspar-common/src/layout_preset.rs:440` |
+| 248 | so is surrounding space | exact | `crates/caspar-common/src/layout_preset.rs:434` |
+| 249 | but different names differ | exact | `crates/caspar-common/src/layout_preset.rs:438` |
+| 250 | and nothing matches an empty name | exact | `crates/caspar-common/src/layout_preset.rs:442` |
 
 ### tools/test-liverunsheet.cpp
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 33 | a playing clip: 45 s left of 60, from the server's time | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:185` |
-| 36 | a paused clip says so, and keeps its time left | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:190` |
-| 39 | at its end: no time left, never less | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:195` |
-| 42 | a still with a 10 s duration, fired 4 s ago: 6 s left | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:200` |
-| 45 | its time up: off air | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:203` |
-| 48 | fired with no length: on air, no end to count to | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:207` |
-| 51 | never fired, or stopped since: nothing | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:212` |
-| 53 | the words the page reads | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:218` |
-| 68 | shown big: of what is on air, the one ending soonest | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:249` |
-| 69 | with no end known for any, the one fired last | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:257` |
-| 71 | nothing on air: nothing big | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:261` |
-| 73 | next is what the operator has selected | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:266` |
-| 74 | the selection is already on air: the first usable item after the last one on air | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:270` |
-| 75 | a disabled selection is passed over | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:274` |
-| 76 | no selection: after the last on air, skipping the disabled one | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:278` |
-| 77 | nothing on air: the first usable item | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:282` |
-| 78 | the last item on air: nothing next | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:286` |
+| 33 | a playing clip: 45 s left of 60, from the server's time | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:191` |
+| 36 | a paused clip says so, and keeps its time left | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:196` |
+| 39 | at its end: no time left, never less | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:201` |
+| 42 | a still with a 10 s duration, fired 4 s ago: 6 s left | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:206` |
+| 45 | its time up: off air | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:209` |
+| 48 | fired with no length: on air, no end to count to | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:213` |
+| 51 | never fired, or stopped since: nothing | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:218` |
+| 53 | the words the page reads | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:224` |
+| 68 | shown big: of what is on air, the one ending soonest | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:255` |
+| 69 | with no end known for any, the one fired last | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:263` |
+| 71 | nothing on air: nothing big | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:267` |
+| 73 | next is what the operator has selected | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:272` |
+| 74 | the selection is already on air: the first usable item after the last one on air | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:276` |
+| 75 | a disabled selection is passed over | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:280` |
+| 76 | no selection: after the last on air, skipping the disabled one | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:284` |
+| 77 | nothing on air: the first usable item | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:288` |
+| 78 | the last item on air: nothing next | exact | `crates/caspar-common/src/live_run_sheet_rules.rs:292` |
 
 ### tools/test-loglines.cpp
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 40 | five entries: %1 | exact | `crates/caspar-panel-status/src/deps.rs:145` |
-| 41 | time, level and message read | exact | `crates/caspar-panel-status/src/deps.rs:150` |
-| 43 | a line without a head belongs to the entry before it | exact | `crates/caspar-panel-status/src/deps.rs:155` |
-| 53 | warnings and errors: 2; errors only: 1 | exact | `crates/caspar-panel-status/src/deps.rs:172` |
-| 54 | search ignores case and the spaces around it | exact | `crates/caspar-panel-status/src/deps.rs:174` |
-| 55 | and finds a word on a continuation line | exact | `crates/caspar-panel-status/src/deps.rs:177` |
-| 61 | an entry is finished only once the next one has fully arrived: %1 | exact | `crates/caspar-panel-status/src/deps.rs:184` |
-| 65 | the entry still being written can be seen before it is finished | exact | `crates/caspar-panel-status/src/deps.rs:191` |
-| 68 | and the pieces read the same as the whole, no message cut in two | exact | `crates/caspar-panel-status/src/deps.rs:198` |
-| 71 | shown with its time, level and message | exact | `crates/caspar-panel-status/src/deps.rs:203` |
-| 72 | text that is not an entry is still shown | exact | `crates/caspar-panel-status/src/deps.rs:208` |
+| 40 | five entries: %1 | fragments | `crates/caspar-common/src/log_lines.rs:188` |
+| 41 | time, level and message read | exact | `crates/caspar-common/src/log_lines.rs:193` |
+| 43 | a line without a head belongs to the entry before it | exact | `crates/caspar-common/src/log_lines.rs:198` |
+| 53 | warnings and errors: 2; errors only: 1 | exact | `crates/caspar-common/src/log_lines.rs:209` |
+| 54 | search ignores case and the spaces around it | exact | `crates/caspar-common/src/log_lines.rs:211` |
+| 55 | and finds a word on a continuation line | exact | `crates/caspar-common/src/log_lines.rs:214` |
+| 61 | an entry is finished only once the next one has fully arrived: %1 | fragments | `crates/caspar-common/src/log_lines.rs:225` |
+| 65 | the entry still being written can be seen before it is finished | exact | `crates/caspar-common/src/log_lines.rs:234` |
+| 68 | and the pieces read the same as the whole, no message cut in two | exact | `crates/caspar-common/src/log_lines.rs:241` |
+| 71 | shown with its time, level and message | exact | `crates/caspar-common/src/log_lines.rs:246` |
+| 72 | text that is not an entry is still shown | exact | `crates/caspar-common/src/log_lines.rs:251` |
 
 ### tools/test-logretention.cpp
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 30 | a client log name gives its date | exact | `crates/caspar-common/src/log_retention.rs:70` |
-| 31 | a name with an impossible date is not a log | exact | `crates/caspar-common/src/log_retention.rs:74` |
-| 32 | nor is a different case | exact | `crates/caspar-common/src/log_retention.rs:78` |
-| 33 | nor a renamed copy | exact | `crates/caspar-common/src/log_retention.rs:82` |
-| 34 | nor another program's log | exact | `crates/caspar-common/src/log_retention.rs:86` |
-| 47 | two files are old enough: %1,  | fragments | `crates/caspar-common/src/log_retention.rs:100` |
-| 48 | the 31-day-old and the year-old one | exact | `crates/caspar-common/src/log_retention.rs:104` |
-| 49 | the file from exactly 30 days ago is kept | exact | `crates/caspar-common/src/log_retention.rs:108` |
-| 50 | a file dated in the future is kept | exact | `crates/caspar-common/src/log_retention.rs:112` |
-| 51 | nothing that is not a client log is ever returned | exact | `crates/caspar-common/src/log_retention.rs:118` |
-| 54 | without a valid today nothing is deleted | exact | `crates/caspar-common/src/log_retention.rs:122` |
-| 55 | and a keep of 0 days deletes nothing rather than everything | exact | `crates/caspar-common/src/log_retention.rs:126` |
+| 30 | a client log name gives its date | exact | `crates/caspar-common/src/log_retention.rs:71` |
+| 31 | a name with an impossible date is not a log | exact | `crates/caspar-common/src/log_retention.rs:75` |
+| 32 | nor is a different case | exact | `crates/caspar-common/src/log_retention.rs:79` |
+| 33 | nor a renamed copy | exact | `crates/caspar-common/src/log_retention.rs:83` |
+| 34 | nor another program's log | exact | `crates/caspar-common/src/log_retention.rs:87` |
+| 47 | two files are old enough: %1,  | fragments | `crates/caspar-common/src/log_retention.rs:101` |
+| 48 | the 31-day-old and the year-old one | exact | `crates/caspar-common/src/log_retention.rs:105` |
+| 49 | the file from exactly 30 days ago is kept | exact | `crates/caspar-common/src/log_retention.rs:109` |
+| 50 | a file dated in the future is kept | exact | `crates/caspar-common/src/log_retention.rs:113` |
+| 51 | nothing that is not a client log is ever returned | exact | `crates/caspar-common/src/log_retention.rs:119` |
+| 54 | without a valid today nothing is deleted | exact | `crates/caspar-common/src/log_retention.rs:123` |
+| 55 | and a keep of 0 days deletes nothing rather than everything | exact | `crates/caspar-common/src/log_retention.rs:127` |
 
 ### tools/test-loudness.cpp
 
@@ -1065,7 +1065,7 @@ Every check in the original client's test suites, and the Rust test that ports i
 | 188 | its defaults are inside it | exact | `crates/caspar-common/src/ograf_manifest/tests.rs:181` |
 | 189 | including a zero | exact | `crates/caspar-common/src/ograf_manifest/tests.rs:185` |
 | 191 | an object with no defaults inside is not produced at all | exact | `crates/caspar-common/src/ograf_manifest/tests.rs:189` |
-| 212 | refused: %1 | fragments | `crates/caspar-common/src/standing_failures.rs:200` |
+| 212 | refused: %1 | fragments | `crates/caspar-common/src/standing_failures.rs:203` |
 | 214 | and said why | exact | `crates/caspar-common/src/ograf_manifest/tests.rs:206` |
 | 219 | an id with a slash is refused | exact | `crates/caspar-common/src/ograf_manifest/tests.rs:210` |
 | 220 | an ordinary id is accepted | exact | `crates/caspar-common/src/ograf_manifest/tests.rs:214` |
@@ -1142,105 +1142,105 @@ Every check in the original client's test suites, and the Rust test that ports i
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 55 | a manifest at the root becomes its bare name | exact | `crates/caspar-panel-library/src/ograf.rs:101` |
-| 57 | a manifest in a folder keeps the folder | exact | `crates/caspar-panel-library/src/ograf.rs:106` |
-| 59 | and keeps every folder above it | exact | `crates/caspar-panel-library/src/ograf.rs:111` |
-| 67 | a backslash separator is normalised | exact | `crates/caspar-panel-library/src/ograf.rs:120` |
-| 70 | a leading separator is dropped | exact | `crates/caspar-panel-library/src/ograf.rs:125` |
-| 72 | and so are several | exact | `crates/caspar-panel-library/src/ograf.rs:130` |
-| 77 | an upper-case suffix is still a suffix | exact | `crates/caspar-panel-library/src/ograf.rs:135` |
-| 84 | the manifest name is preferred | exact | `crates/caspar-panel-library/src/ograf.rs:144` |
-| 88 | with no name, the leaf of the path stands in | exact | `crates/caspar-panel-library/src/ograf.rs:149` |
-| 90 | and a name of only spaces is no name | exact | `crates/caspar-panel-library/src/ograf.rs:154` |
-| 92 | a manifest at the root falls back to itself | exact | `crates/caspar-panel-library/src/ograf.rs:159` |
-| 105 | "%1" is not descended into | fragments | `crates/caspar-panel-library/src/ograf.rs:178` |
-| 110 | case does not matter | exact | `crates/caspar-panel-library/src/ograf.rs:181` |
-| 111 | in either direction | exact | `crates/caspar-panel-library/src/ograf.rs:182` |
-| 114 | a dot folder is skipped | exact | `crates/caspar-panel-library/src/ograf.rs:183` |
-| 117 | an ordinary folder is entered | exact | `crates/caspar-panel-library/src/ograf.rs:186` |
-| 118 | and so is a plausible one | exact | `crates/caspar-panel-library/src/ograf.rs:190` |
-| 119 | a name merely starting with lib is not lib | exact | `crates/caspar-panel-library/src/ograf.rs:194` |
-| 126 | deep enough to find a graphic in its own folder | exact | `crates/caspar-panel-library/src/ograf.rs:202` |
-| 128 | shallow enough not to walk an asset tree | exact | `crates/caspar-panel-library/src/ograf.rs:204` |
-| 131 | room for a real estate of graphics | exact | `crates/caspar-panel-library/src/ograf.rs:205` |
-| 133 | but a ceiling, so a wrong folder cannot fill the Library | exact | `crates/caspar-panel-library/src/ograf.rs:208` |
-| 152 | "%1" resolves to "%2" | fragments | `crates/caspar-panel-library/src/ograf.rs:228` |
-| 156 | "%1" has something to show | fragments | `crates/caspar-panel-library/src/ograf.rs:232` |
+| 55 | a manifest at the root becomes its bare name | exact | `crates/caspar-common/src/ograf_library/tests.rs:12` |
+| 57 | a manifest in a folder keeps the folder | exact | `crates/caspar-common/src/ograf_library/tests.rs:17` |
+| 59 | and keeps every folder above it | exact | `crates/caspar-common/src/ograf_library/tests.rs:22` |
+| 67 | a backslash separator is normalised | exact | `crates/caspar-common/src/ograf_library/tests.rs:31` |
+| 70 | a leading separator is dropped | exact | `crates/caspar-common/src/ograf_library/tests.rs:36` |
+| 72 | and so are several | exact | `crates/caspar-common/src/ograf_library/tests.rs:41` |
+| 77 | an upper-case suffix is still a suffix | exact | `crates/caspar-common/src/ograf_library/tests.rs:46` |
+| 84 | the manifest name is preferred | exact | `crates/caspar-common/src/ograf_library/tests.rs:55` |
+| 88 | with no name, the leaf of the path stands in | exact | `crates/caspar-common/src/ograf_library/tests.rs:60` |
+| 90 | and a name of only spaces is no name | exact | `crates/caspar-common/src/ograf_library/tests.rs:65` |
+| 92 | a manifest at the root falls back to itself | exact | `crates/caspar-common/src/ograf_library/tests.rs:70` |
+| 105 | "%1" is not descended into | fragments | `crates/caspar-common/src/ograf_library/tests.rs:89` |
+| 110 | case does not matter | exact | `crates/caspar-common/src/ograf_manifest/tests.rs:278` |
+| 111 | in either direction | exact | `crates/caspar-common/src/panel_placement.rs:133` |
+| 114 | a dot folder is skipped | exact | `crates/caspar-common/src/ograf_library/tests.rs:94` |
+| 117 | an ordinary folder is entered | exact | `crates/caspar-common/src/ograf_library/tests.rs:97` |
+| 118 | and so is a plausible one | exact | `crates/caspar-common/src/ograf_library/tests.rs:101` |
+| 119 | a name merely starting with lib is not lib | exact | `crates/caspar-common/src/ograf_library/tests.rs:105` |
+| 126 | deep enough to find a graphic in its own folder | exact | `crates/caspar-common/src/ograf_library/tests.rs:113` |
+| 128 | shallow enough not to walk an asset tree | exact | `crates/caspar-common/src/ograf_library/tests.rs:115` |
+| 131 | room for a real estate of graphics | exact | `crates/caspar-common/src/ograf_library/tests.rs:116` |
+| 133 | but a ceiling, so a wrong folder cannot fill the Library | exact | `crates/caspar-common/src/ograf_library/tests.rs:119` |
+| 152 | "%1" resolves to "%2" | fragments | `crates/caspar-common/src/ograf_library/tests.rs:139` |
+| 156 | "%1" has something to show | fragments | `crates/caspar-common/src/media_listing/tests.rs:353` |
 
 ### tools/test-panelregistry.cpp
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 66 | every panel the client has is registered | exact | `crates/caspar-common/src/panel_registry.rs:191` |
-| 73 | a panel has an id | exact | `crates/caspar-common/src/panel_registry.rs:196` |
-| 78 | "%1" has something to call itself | fragments | `crates/caspar-common/src/panel_registry.rs:199` |
-| 83 | "%1" is registered once | fragments | `crates/caspar-common/src/panel_registry.rs:202` |
-| 89 | "%1" is not a name another panel already uses | fragments | `crates/caspar-common/src/panel_registry.rs:205` |
-| 95 | "%1" leaves something to click when collapsed | fragments | `crates/caspar-common/src/panel_registry.rs:210` |
-| 100 | "%1" opens no smaller than it collapses | fragments | `crates/caspar-common/src/panel_registry.rs:215` |
-| 105 | "%1" starts in a mode the combo offers | fragments | `crates/caspar-common/src/panel_registry.rs:220` |
-| 118 | a named layout covers exactly the registered panels | exact | `crates/caspar-common/src/panel_registry.rs:233` |
-| 122 | "%1" is saved by a named layout | fragments | `crates/caspar-common/src/panel_registry.rs:236` |
-| 130 | "%1" is a panel that still exists | fragments | `crates/caspar-common/src/panel_registry.rs:241` |
-| 144 | "%1" saves its size mode | fragments | `crates/caspar-common/src/panel_registry.rs:252` |
-| 146 | "%1" saves its height | fragments | `crates/caspar-common/src/panel_registry.rs:257` |
-| 148 | "%1" saves its span | fragments | `crates/caspar-common/src/panel_registry.rs:262` |
-| 150 | "%1" saves whether it is collapsed | fragments | `crates/caspar-common/src/panel_registry.rs:267` |
-| 159 | iNews is registered | exact | `crates/caspar-common/src/panel_registry.rs:275` |
-| 160 | and is called what the operator calls it, not what the code does | exact | `crates/caspar-common/src/panel_registry.rs:279` |
-| 162 | and a named layout saves it | exact | `crates/caspar-common/src/panel_registry.rs:283` |
-| 164 | and it has a sizing mode to start from | exact | `crates/caspar-common/src/panel_registry.rs:288` |
-| 175 | iNews is legacy | exact | `crates/caspar-common/src/panel_registry.rs:294` |
-| 176 | and is not offered by default | exact | `crates/caspar-common/src/panel_registry.rs:297` |
-| 178 | and comes back when legacy panels are turned on | exact | `crates/caspar-common/src/panel_registry.rs:301` |
-| 184 | it is still registered | exact | `crates/caspar-common/src/panel_registry.rs:303` |
-| 185 | a named layout still saves it | exact | `crates/caspar-common/src/panel_registry.rs:306` |
-| 187 | it still has its name | exact | `crates/caspar-common/src/panel_registry.rs:308` |
-| 188 | and its sizing mode | exact | `crates/caspar-common/src/panel_registry.rs:312` |
-| 189 | and still collapses to a header | exact | `crates/caspar-common/src/panel_registry.rs:317` |
-| 198 | "%1" is still offered | fragments | `crates/caspar-common/src/panel_registry.rs:322` |
-| 202 | with legacy on, everything registered is offered | exact | `crates/caspar-common/src/panel_registry.rs:327` |
-| 204 | and with it off, something is actually being held back | exact | `crates/caspar-common/src/panel_registry.rs:331` |
-| 207 | Preview is not legacy | exact | `crates/caspar-common/src/panel_registry.rs:333` |
-| 208 | and neither is a panel that does not exist | exact | `crates/caspar-common/src/panel_registry.rs:336` |
-| 216 | Preview keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:342` |
-| 217 | Live keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:343` |
-| 218 | NDI still borrows Live's | exact | `crates/caspar-common/src/panel_registry.rs:344` |
-| 219 | Audio Levels keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:348` |
-| 220 | Clock keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:350` |
-| 221 | Performance keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:354` |
-| 222 | Http Log keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:356` |
-| 223 | Google Sheets keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:360` |
-| 224 | Simple Inspector keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:365` |
-| 228 | Library still takes what it is given | exact | `crates/caspar-common/src/panel_registry.rs:370` |
-| 229 | and so does Inspector | exact | `crates/caspar-common/src/panel_registry.rs:372` |
-| 230 | and so does iNews | exact | `crates/caspar-common/src/panel_registry.rs:373` |
-| 233 | Preview collapses to its header | exact | `crates/caspar-common/src/panel_registry.rs:377` |
-| 234 | and Library to its | exact | `crates/caspar-common/src/panel_registry.rs:379` |
-| 235 | and NDI to its | exact | `crates/caspar-common/src/panel_registry.rs:380` |
-| 240 | Audio Levels is fixed | exact | `crates/caspar-common/src/panel_registry.rs:386` |
-| 241 | Preview is resizable | exact | `crates/caspar-common/src/panel_registry.rs:387` |
-| 242 | Library expands | exact | `crates/caspar-common/src/panel_registry.rs:388` |
-| 243 | Inspector expands | exact | `crates/caspar-common/src/panel_registry.rs:389` |
-| 244 | Activity expands | exact | `crates/caspar-common/src/panel_registry.rs:390` |
-| 245 | Server Status is fixed | exact | `crates/caspar-common/src/panel_registry.rs:391` |
-| 246 | Trigger Banks is fixed | exact | `crates/caspar-common/src/panel_registry.rs:392` |
-| 247 | Live is resizable | exact | `crates/caspar-common/src/panel_registry.rs:393` |
-| 248 | NDI is resizable | exact | `crates/caspar-common/src/panel_registry.rs:394` |
-| 249 | Google Sheets is resizable | exact | `crates/caspar-common/src/panel_registry.rs:395` |
-| 250 | Simple Inspector is resizable | exact | `crates/caspar-common/src/panel_registry.rs:399` |
-| 251 | Clock is fixed | exact | `crates/caspar-common/src/panel_registry.rs:401` |
-| 252 | the Status Bar is fixed | exact | `crates/caspar-common/src/panel_registry.rs:402` |
-| 260 | an unregistered id is not registered | exact | `crates/caspar-common/src/panel_registry.rs:412` |
-| 261 | and shows as itself rather than as blank | exact | `crates/caspar-common/src/panel_registry.rs:417` |
-| 263 | and asks for no particular height | exact | `crates/caspar-common/src/panel_registry.rs:422` |
-| 265 | and still leaves a header to click | exact | `crates/caspar-common/src/panel_registry.rs:427` |
-| 267 | and sits in the mode that disturbs the column least | exact | `crates/caspar-common/src/panel_registry.rs:432` |
-| 272 | an empty id is not a panel | exact | `crates/caspar-common/src/panel_registry.rs:434` |
-| 273 | and is not registered | exact | `crates/caspar-common/src/panel_registry.rs:435` |
-| 284 | "%1" survives being joined into a column | fragments | `crates/caspar-common/src/panel_registry.rs:443` |
-| 286 | "%1" has no edge whitespace | fragments | `crates/caspar-common/src/panel_registry.rs:446` |
-| 288 | "%1" makes a key that matches itself | fragments | `crates/caspar-common/src/panel_registry.rs:449` |
+| 66 | every panel the client has is registered | exact | `crates/caspar-common/src/panel_registry.rs:197` |
+| 73 | a panel has an id | exact | `crates/caspar-common/src/panel_registry.rs:202` |
+| 78 | "%1" has something to call itself | fragments | `crates/caspar-common/src/panel_registry.rs:205` |
+| 83 | "%1" is registered once | fragments | `crates/caspar-common/src/panel_registry.rs:208` |
+| 89 | "%1" is not a name another panel already uses | fragments | `crates/caspar-common/src/panel_registry.rs:211` |
+| 95 | "%1" leaves something to click when collapsed | fragments | `crates/caspar-common/src/panel_registry.rs:216` |
+| 100 | "%1" opens no smaller than it collapses | fragments | `crates/caspar-common/src/panel_registry.rs:221` |
+| 105 | "%1" starts in a mode the combo offers | fragments | `crates/caspar-common/src/panel_registry.rs:226` |
+| 118 | a named layout covers exactly the registered panels | exact | `crates/caspar-common/src/panel_registry.rs:239` |
+| 122 | "%1" is saved by a named layout | fragments | `crates/caspar-common/src/panel_registry.rs:242` |
+| 130 | "%1" is a panel that still exists | fragments | `crates/caspar-common/src/panel_registry.rs:247` |
+| 144 | "%1" saves its size mode | fragments | `crates/caspar-common/src/panel_registry.rs:258` |
+| 146 | "%1" saves its height | fragments | `crates/caspar-common/src/panel_registry.rs:263` |
+| 148 | "%1" saves its span | fragments | `crates/caspar-common/src/panel_registry.rs:268` |
+| 150 | "%1" saves whether it is collapsed | fragments | `crates/caspar-common/src/panel_registry.rs:273` |
+| 159 | iNews is registered | exact | `crates/caspar-common/src/panel_registry.rs:281` |
+| 160 | and is called what the operator calls it, not what the code does | exact | `crates/caspar-common/src/panel_registry.rs:285` |
+| 162 | and a named layout saves it | exact | `crates/caspar-common/src/panel_registry.rs:289` |
+| 164 | and it has a sizing mode to start from | exact | `crates/caspar-common/src/panel_registry.rs:294` |
+| 175 | iNews is legacy | exact | `crates/caspar-common/src/panel_registry.rs:300` |
+| 176 | and is not offered by default | exact | `crates/caspar-common/src/panel_registry.rs:303` |
+| 178 | and comes back when legacy panels are turned on | exact | `crates/caspar-common/src/panel_registry.rs:307` |
+| 184 | it is still registered | exact | `crates/caspar-common/src/panel_registry.rs:309` |
+| 185 | a named layout still saves it | exact | `crates/caspar-common/src/panel_registry.rs:312` |
+| 187 | it still has its name | exact | `crates/caspar-common/src/panel_registry.rs:314` |
+| 188 | and its sizing mode | exact | `crates/caspar-common/src/panel_registry.rs:318` |
+| 189 | and still collapses to a header | exact | `crates/caspar-common/src/panel_registry.rs:323` |
+| 198 | "%1" is still offered | fragments | `crates/caspar-common/src/panel_registry.rs:328` |
+| 202 | with legacy on, everything registered is offered | exact | `crates/caspar-common/src/panel_registry.rs:333` |
+| 204 | and with it off, something is actually being held back | exact | `crates/caspar-common/src/panel_registry.rs:337` |
+| 207 | Preview is not legacy | exact | `crates/caspar-common/src/panel_registry.rs:339` |
+| 208 | and neither is a panel that does not exist | exact | `crates/caspar-common/src/panel_registry.rs:342` |
+| 216 | Preview keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:348` |
+| 217 | Live keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:349` |
+| 218 | NDI still borrows Live's | exact | `crates/caspar-common/src/panel_registry.rs:350` |
+| 219 | Audio Levels keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:354` |
+| 220 | Clock keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:356` |
+| 221 | Performance keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:360` |
+| 222 | Http Log keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:362` |
+| 223 | Google Sheets keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:366` |
+| 224 | Simple Inspector keeps its height | exact | `crates/caspar-common/src/panel_registry.rs:371` |
+| 228 | Library still takes what it is given | exact | `crates/caspar-common/src/panel_registry.rs:376` |
+| 229 | and so does Inspector | exact | `crates/caspar-common/src/panel_registry.rs:378` |
+| 230 | and so does iNews | exact | `crates/caspar-common/src/panel_registry.rs:379` |
+| 233 | Preview collapses to its header | exact | `crates/caspar-common/src/panel_registry.rs:383` |
+| 234 | and Library to its | exact | `crates/caspar-common/src/panel_registry.rs:385` |
+| 235 | and NDI to its | exact | `crates/caspar-common/src/panel_registry.rs:386` |
+| 240 | Audio Levels is fixed | exact | `crates/caspar-common/src/panel_registry.rs:392` |
+| 241 | Preview is resizable | exact | `crates/caspar-common/src/panel_registry.rs:393` |
+| 242 | Library expands | exact | `crates/caspar-common/src/panel_registry.rs:394` |
+| 243 | Inspector expands | exact | `crates/caspar-common/src/panel_registry.rs:395` |
+| 244 | Activity expands | exact | `crates/caspar-common/src/panel_registry.rs:396` |
+| 245 | Server Status is fixed | exact | `crates/caspar-common/src/panel_registry.rs:397` |
+| 246 | Trigger Banks is fixed | exact | `crates/caspar-common/src/panel_registry.rs:398` |
+| 247 | Live is resizable | exact | `crates/caspar-common/src/panel_registry.rs:399` |
+| 248 | NDI is resizable | exact | `crates/caspar-common/src/panel_registry.rs:400` |
+| 249 | Google Sheets is resizable | exact | `crates/caspar-common/src/panel_registry.rs:401` |
+| 250 | Simple Inspector is resizable | exact | `crates/caspar-common/src/panel_registry.rs:405` |
+| 251 | Clock is fixed | exact | `crates/caspar-common/src/panel_registry.rs:407` |
+| 252 | the Status Bar is fixed | exact | `crates/caspar-common/src/panel_registry.rs:408` |
+| 260 | an unregistered id is not registered | exact | `crates/caspar-common/src/panel_registry.rs:418` |
+| 261 | and shows as itself rather than as blank | exact | `crates/caspar-common/src/panel_registry.rs:423` |
+| 263 | and asks for no particular height | exact | `crates/caspar-common/src/panel_registry.rs:428` |
+| 265 | and still leaves a header to click | exact | `crates/caspar-common/src/panel_registry.rs:433` |
+| 267 | and sits in the mode that disturbs the column least | exact | `crates/caspar-common/src/panel_registry.rs:438` |
+| 272 | an empty id is not a panel | exact | `crates/caspar-common/src/panel_registry.rs:440` |
+| 273 | and is not registered | exact | `crates/caspar-common/src/panel_registry.rs:441` |
+| 284 | "%1" survives being joined into a column | fragments | `crates/caspar-common/src/panel_registry.rs:449` |
+| 286 | "%1" has no edge whitespace | fragments | `crates/caspar-common/src/panel_registry.rs:452` |
+| 288 | "%1" makes a key that matches itself | fragments | `crates/caspar-common/src/panel_registry.rs:455` |
 
 ### tools/test-paths.cpp
 
@@ -1468,13 +1468,13 @@ Every check in the original client's test suites, and the Rust test that ports i
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 68 | three findings: %1 | fragments | `crates/caspar-common/src/readiness_rules.rs:237` |
-| 80 | a server not connected is said once, with how many items use it, pointing at the first | exact | `crates/caspar-common/src/readiness_rules.rs:262` |
-| 81 | a server this client does not have is said | exact | `crates/caspar-common/src/readiness_rules.rs:263` |
-| 82 | an item aimed at a locked channel will not play, and says so | exact | `crates/caspar-common/src/readiness_rules.rs:266` |
-| 84 | a disabled item, and one with no server, are left out | exact | `crates/caspar-common/src/readiness_rules.rs:271` |
-| 86 | nothing found reads as ready | exact | `crates/caspar-common/src/readiness_rules.rs:277` |
-| 89 | the summary counts each kind:  | fragments | `crates/caspar-common/src/readiness_rules.rs:294` |
+| 68 | three findings: %1 | fragments | `crates/caspar-common/src/readiness_rules.rs:250` |
+| 80 | a server not connected is said once, with how many items use it, pointing at the first | exact | `crates/caspar-common/src/readiness_rules.rs:275` |
+| 81 | a server this client does not have is said | exact | `crates/caspar-common/src/readiness_rules.rs:276` |
+| 82 | an item aimed at a locked channel will not play, and says so | exact | `crates/caspar-common/src/readiness_rules.rs:279` |
+| 84 | a disabled item, and one with no server, are left out | exact | `crates/caspar-common/src/readiness_rules.rs:284` |
+| 86 | nothing found reads as ready | exact | `crates/caspar-common/src/readiness_rules.rs:290` |
+| 89 | the summary counts each kind:  | fragments | `crates/caspar-common/src/readiness_rules.rs:307` |
 
 ### tools/test-referencecapture.cpp
 
@@ -1502,33 +1502,33 @@ Every check in the original client's test suites, and the Rust test that ports i
 |---:|---|---|---|
 | 35 | pictures are accepted | exact | `crates/caspar-common/src/reference_image/tests.rs:29` |
 | 36 | other files are not | exact | `crates/caspar-common/src/reference_image/tests.rs:33` |
-| 43 | an opaque picture is stored as JPEG | exact | `crates/caspar-common/src/reference_image/tests.rs:42` |
-| 45 | and scaled to fit 480: %1x%2 | fragments | `crates/caspar-common/src/reference_image/tests.rs:47` |
-| 46 | and small: %1 KB | fragments | `crates/caspar-common/src/reference_image/tests.rs:53` |
-| 53 | a picture with transparency is stored as PNG | exact | `crates/caspar-common/src/reference_image/tests.rs:67` |
-| 55 | and keeps its transparency | exact | `crates/caspar-common/src/reference_image/tests.rs:72` |
-| 60 | a small picture keeps its size | exact | `crates/caspar-common/src/reference_image/tests.rs:79` |
-| 66 | a file is read and stored | exact | `crates/caspar-common/src/reference_image/tests.rs:91` |
-| 67 | a missing file stores nothing | exact | `crates/caspar-common/src/reference_image/tests.rs:95` |
-| 69 | nothing in, nothing out | exact | `crates/caspar-common/src/reference_image/tests.rs:107` |
-| 70 | the hover shows the picture | exact | `crates/caspar-common/src/reference_image/tests.rs:111` |
-| 71 | and only a picture | exact | `crates/caspar-common/src/reference_image/tests.rs:115` |
-| 74 | a full-frame grab fills the hover frame exactly | exact | `crates/caspar-common/src/reference_image/tests.rs:121` |
-| 75 | a small picture is enlarged to the frame's width | exact | `crates/caspar-common/src/reference_image/tests.rs:125` |
-| 78 | a tall picture fills the frame's height, undistorted | exact | `crates/caspar-common/src/reference_image/tests.rs:130` |
-| 79 | an unreadable size still gets the frame | exact | `crates/caspar-common/src/reference_image/tests.rs:134` |
-| 82 | a picture without a note hovers as before | exact | `crates/caspar-common/src/reference_image/tests.rs:140` |
-| 83 | neither shows nothing | exact | `crates/caspar-common/src/reference_image/tests.rs:142` |
-| 85 | the note comes under the picture, escaped, its line breaks kept | exact | `crates/caspar-common/src/reference_image/tests.rs:147` |
-| 87 | a note alone shows without a picture | exact | `crates/caspar-common/src/reference_image/tests.rs:151` |
-| 91 | nothing to hover: no mark | exact | `crates/caspar-common/src/reference_image/tests.rs:155` |
-| 92 | a picture: the picture mark | exact | `crates/caspar-common/src/reference_image/tests.rs:158` |
-| 93 | a note: the pencil | exact | `crates/caspar-common/src/reference_image/tests.rs:160` |
-| 94 | both: both marks | exact | `crates/caspar-common/src/reference_image/tests.rs:163` |
-| 95 | a stored value that is not a picture, a blank note: no mark | exact | `crates/caspar-common/src/reference_image/tests.rs:167` |
-| 96 | nothing to show: the hint as it was | exact | `crates/caspar-common/src/reference_image/tests.rs:171` |
-| 97 | no hint: the hover alone | exact | `crates/caspar-common/src/reference_image/tests.rs:175` |
-| 99 | both: picture and note first, the hint after it, escaped | exact | `crates/caspar-common/src/reference_image/tests.rs:181` |
+| 43 | an opaque picture is stored as JPEG | exact | `crates/caspar-common/src/reference_image/tests.rs:43` |
+| 45 | and scaled to fit 480: %1x%2 | fragments | `crates/caspar-common/src/reference_image/tests.rs:48` |
+| 46 | and small: %1 KB | fragments | `crates/caspar-common/src/reference_image/tests.rs:54` |
+| 53 | a picture with transparency is stored as PNG | exact | `crates/caspar-common/src/reference_image/tests.rs:68` |
+| 55 | and keeps its transparency | exact | `crates/caspar-common/src/reference_image/tests.rs:73` |
+| 60 | a small picture keeps its size | exact | `crates/caspar-common/src/reference_image/tests.rs:80` |
+| 66 | a file is read and stored | exact | `crates/caspar-common/src/reference_image/tests.rs:92` |
+| 67 | a missing file stores nothing | exact | `crates/caspar-common/src/reference_image/tests.rs:96` |
+| 69 | nothing in, nothing out | exact | `crates/caspar-common/src/reference_image/tests.rs:108` |
+| 70 | the hover shows the picture | exact | `crates/caspar-common/src/reference_image/tests.rs:112` |
+| 71 | and only a picture | exact | `crates/caspar-common/src/reference_image/tests.rs:116` |
+| 74 | a full-frame grab fills the hover frame exactly | exact | `crates/caspar-common/src/reference_image/tests.rs:122` |
+| 75 | a small picture is enlarged to the frame's width | exact | `crates/caspar-common/src/reference_image/tests.rs:126` |
+| 78 | a tall picture fills the frame's height, undistorted | exact | `crates/caspar-common/src/reference_image/tests.rs:131` |
+| 79 | an unreadable size still gets the frame | exact | `crates/caspar-common/src/reference_image/tests.rs:135` |
+| 82 | a picture without a note hovers as before | exact | `crates/caspar-common/src/reference_image/tests.rs:141` |
+| 83 | neither shows nothing | exact | `crates/caspar-common/src/reference_image/tests.rs:143` |
+| 85 | the note comes under the picture, escaped, its line breaks kept | exact | `crates/caspar-common/src/reference_image/tests.rs:148` |
+| 87 | a note alone shows without a picture | exact | `crates/caspar-common/src/reference_image/tests.rs:152` |
+| 91 | nothing to hover: no mark | exact | `crates/caspar-common/src/reference_image/tests.rs:156` |
+| 92 | a picture: the picture mark | exact | `crates/caspar-common/src/reference_image/tests.rs:159` |
+| 93 | a note: the pencil | exact | `crates/caspar-common/src/reference_image/tests.rs:161` |
+| 94 | both: both marks | exact | `crates/caspar-common/src/reference_image/tests.rs:164` |
+| 95 | a stored value that is not a picture, a blank note: no mark | exact | `crates/caspar-common/src/reference_image/tests.rs:168` |
+| 96 | nothing to show: the hint as it was | exact | `crates/caspar-common/src/reference_image/tests.rs:172` |
+| 97 | no hint: the hover alone | exact | `crates/caspar-common/src/reference_image/tests.rs:176` |
+| 99 | both: picture and note first, the hint after it, escaped | exact | `crates/caspar-common/src/reference_image/tests.rs:182` |
 
 ### tools/test-rundowntiming.cpp
 
@@ -1584,89 +1584,89 @@ Every check in the original client's test suites, and the Rust test that ports i
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 156 | the server is listening | exact | `crates/caspar-sheets/tests/golden_server.rs:230` |
-| 166 | a listing with the right token | exact | `crates/caspar-sheets/tests/golden_server.rs:238` |
-| 168 | identify with the right token | exact | `crates/caspar-sheets/tests/golden_server.rs:250` |
-| 172 | a file installed over TCP | exact | `crates/caspar-sheets/tests/golden_server.rs:267` |
-| 174 | and it is on disk where it belongs | exact | `crates/caspar-sheets/tests/golden_server.rs:271` |
-| 179 | a wrong token | exact | `crates/caspar-sheets/tests/golden_server.rs:285` |
-| 180 | no token at all | exact | `crates/caspar-sheets/tests/golden_server.rs:290` |
-| 186 | a lower-case header name is accepted | exact | `crates/caspar-sheets/tests/golden_server.rs:297` |
-| 208 | still listening after %1 | fragments | `crates/caspar-sheets/tests/golden_server.rs:335` |
-| 217 | still listening after a repeated header | exact | `crates/caspar-sheets/tests/golden_server.rs:335` |
-| 224 | a request split across two packets | exact | `crates/caspar-sheets/tests/golden_server.rs:356` |
-| 229 | and the whole body was used, not the first packet | exact | `crates/caspar-sheets/tests/golden_server.rs:361` |
-| 237 | a body longer than its declared length is accepted | exact | `crates/caspar-sheets/tests/golden_server.rs:368` |
-| 241 | and only the declared length was written | exact | `crates/caspar-sheets/tests/golden_server.rs:373` |
-| 252 | anyone can read the bypass state | exact | `crates/caspar-sheets/tests/golden_server.rs:380` |
-| 254 | this machine can flip it without a token | exact | `crates/caspar-sheets/tests/golden_server.rs:385` |
-| 256 | and back | exact | `crates/caspar-sheets/tests/golden_server.rs:390` |
-| 259 | 127.0.0.1 may change it | exact | `crates/caspar-sheets/tests/golden_server.rs:395` |
-| 261 | ::1 may change it | exact | `crates/caspar-sheets/tests/golden_server.rs:399` |
-| 263 | a dual-stack listener's view of localhost may change it | exact | `crates/caspar-sheets/tests/golden_server.rs:403` |
-| 265 | a LAN peer with no token may not | exact | `crates/caspar-sheets/tests/golden_server.rs:407` |
-| 267 | nor with the wrong token | exact | `crates/caspar-sheets/tests/golden_server.rs:411` |
-| 269 | a LAN peer with the push token may | exact | `crates/caspar-sheets/tests/golden_server.rs:415` |
-| 274 | no token set and none sent is still refused | exact | `crates/caspar-sheets/tests/golden_server.rs:419` |
-| 280 | an ordinary request still works after all of that | exact | `crates/caspar-sheets/tests/golden_server.rs:426` |
-| 282 | the server is still listening | exact | `crates/caspar-sheets/tests/golden_server.rs:428` |
+| 156 | the server is listening | exact | `crates/caspar-sheets/tests/golden_server.rs:243` |
+| 166 | a listing with the right token | exact | `crates/caspar-sheets/tests/golden_server.rs:251` |
+| 168 | identify with the right token | exact | `crates/caspar-sheets/tests/golden_server.rs:263` |
+| 172 | a file installed over TCP | exact | `crates/caspar-sheets/tests/golden_server.rs:280` |
+| 174 | and it is on disk where it belongs | exact | `crates/caspar-sheets/tests/golden_server.rs:284` |
+| 179 | a wrong token | exact | `crates/caspar-sheets/tests/golden_server.rs:298` |
+| 180 | no token at all | exact | `crates/caspar-sheets/tests/golden_server.rs:303` |
+| 186 | a lower-case header name is accepted | exact | `crates/caspar-sheets/tests/golden_server.rs:310` |
+| 208 | still listening after %1 | fragments | `crates/caspar-sheets/tests/golden_server.rs:348` |
+| 217 | still listening after a repeated header | exact | `crates/caspar-sheets/tests/golden_server.rs:348` |
+| 224 | a request split across two packets | exact | `crates/caspar-sheets/tests/golden_server.rs:369` |
+| 229 | and the whole body was used, not the first packet | exact | `crates/caspar-sheets/tests/golden_server.rs:374` |
+| 237 | a body longer than its declared length is accepted | exact | `crates/caspar-sheets/tests/golden_server.rs:381` |
+| 241 | and only the declared length was written | exact | `crates/caspar-sheets/tests/golden_server.rs:386` |
+| 252 | anyone can read the bypass state | exact | `crates/caspar-sheets/tests/golden_server.rs:393` |
+| 254 | this machine can flip it without a token | exact | `crates/caspar-sheets/tests/golden_server.rs:398` |
+| 256 | and back | exact | `crates/caspar-sheets/tests/golden_server.rs:403` |
+| 259 | 127.0.0.1 may change it | exact | `crates/caspar-sheets/tests/golden_server.rs:408` |
+| 261 | ::1 may change it | exact | `crates/caspar-sheets/tests/golden_server.rs:412` |
+| 263 | a dual-stack listener's view of localhost may change it | exact | `crates/caspar-sheets/tests/golden_server.rs:416` |
+| 265 | a LAN peer with no token may not | exact | `crates/caspar-sheets/tests/golden_server.rs:420` |
+| 267 | nor with the wrong token | exact | `crates/caspar-sheets/tests/golden_server.rs:424` |
+| 269 | a LAN peer with the push token may | exact | `crates/caspar-sheets/tests/golden_server.rs:428` |
+| 274 | no token set and none sent is still refused | exact | `crates/caspar-sheets/tests/golden_server.rs:432` |
+| 280 | an ordinary request still works after all of that | exact | `crates/caspar-sheets/tests/golden_server.rs:439` |
+| 282 | the server is still listening | exact | `crates/caspar-sheets/tests/golden_server.rs:441` |
 
 ### tools/test-serverconfig.cpp
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 62 | the shipped config reads:  | fragments | `crates/caspar-common/src/server_config_schema.rs:1902` |
-| 63 | the reference comment after the root is kept | exact | `crates/caspar-common/src/server_config_schema.rs:1906` |
-| 64 | a value by path | exact | `crates/caspar-common/src/server_config_schema.rs:1912` |
-| 65 | both consumers | exact | `crates/caspar-common/src/server_config_schema.rs:1921` |
-| 66 | an attribute | exact | `crates/caspar-common/src/server_config_schema.rs:1926` |
-| 70 | writing is stable: written once, it reads back to the same text | exact | `crates/caspar-common/src/server_config_schema.rs:1933` |
-| 71 | empty and leaf elements written as they were | exact | `crates/caspar-common/src/server_config_schema.rs:1937` |
-| 72 | the reference comment stays after the root | exact | `crates/caspar-common/src/server_config_schema.rs:1941` |
-| 84 | a hand-edited config reads | exact | `crates/caspar-common/src/server_config_schema.rs:1948` |
-| 86 | a commented-out output is kept where it was | exact | `crates/caspar-common/src/server_config_schema.rs:1952` |
-| 87 | an element no editor knows is kept, escaped | exact | `crates/caspar-common/src/server_config_schema.rs:1956` |
-| 88 | values inside an indented mess | exact | `crates/caspar-common/src/server_config_schema.rs:1964` |
-| 93 | a value in a group creates the group | exact | `crates/caspar-common/src/server_config_schema.rs:1975` |
-| 95 | clearing the last value of a group removes the group | exact | `crates/caspar-common/src/server_config_schema.rs:1980` |
-| 98 | VANC stays on when its last line is cleared: <vanc/> is the setting | exact | `crates/caspar-common/src/server_config_schema.rs:1986` |
-| 102 | an attribute by path | exact | `crates/caspar-common/src/server_config_schema.rs:1995` |
-| 104 | clearing an attribute keeps an element that still has a value | exact | `crates/caspar-common/src/server_config_schema.rs:2001` |
-| 107 | values are trimmed | exact | `crates/caspar-common/src/server_config_schema.rs:2007` |
-| 109 | clearing a value leaves it out, never empty | exact | `crates/caspar-common/src/server_config_schema.rs:2012` |
-| 114 | a producer's layer and text | exact | `crates/caspar-common/src/server_config_schema.rs:2025` |
-| 120 | a channel moves down | exact | `crates/caspar-common/src/server_config_schema.rs:2037` |
-| 121 | and the other comes first | exact | `crates/caspar-common/src/server_config_schema.rs:2042` |
-| 122 | nothing moves above the first | exact | `crates/caspar-common/src/server_config_schema.rs:2044` |
-| 125 | 2.5 from what the server reports | exact | `crates/caspar-common/src/server_config_schema.rs:2052` |
-| 126 | 2.4 and older | exact | `crates/caspar-common/src/server_config_schema.rs:2057` |
-| 127 | newer, master and unknown read as master | exact | `crates/caspar-common/src/server_config_schema.rs:2063` |
-| 133 | the starter config has nothing wrong:  | fragments | `crates/caspar-common/src/server_config_schema.rs:2079` |
-| 136 | the shipped example's disable="false" is pointed out:  | fragments | `crates/caspar-common/src/server_config_schema.rs:2086` |
-| 145 | a dci mode from the shipped example stops the server:  | fragments | `crates/caspar-common/src/server_config_schema.rs:2097` |
-| 147 | a mode in other case is accepted, as the server does | exact | `crates/caspar-common/src/server_config_schema.rs:2107` |
-| 149 | an empty video mode stops the server | exact | `crates/caspar-common/src/server_config_schema.rs:2112` |
-| 151 | colour depth other than 8 or 16 stops the server | exact | `crates/caspar-common/src/server_config_schema.rs:2121` |
-| 153 | a 2.5 setting on a 2.4 server is pointed out as ignored | exact | `crates/caspar-common/src/server_config_schema.rs:2130` |
-| 156 | a producer without a layer stops the server | exact | `crates/caspar-common/src/server_config_schema.rs:2141` |
-| 159 | a second NDI output replaces the first | exact | `crates/caspar-common/src/server_config_schema.rs:2152` |
-| 160 | consumer names are case-sensitive | exact | `crates/caspar-common/src/server_config_schema.rs:2156` |
-| 164 | fill and key on one monitor are two outputs:  | fragments | `crates/caspar-common/src/server_config_schema.rs:2168` |
-| 168 | Art-Net fixtures past DMX 512 are refused:  | fragments | `crates/caspar-common/src/server_config_schema.rs:2181` |
-| 170 | an Art-Net output without fixtures, or with a host name, is skipped | exact | `crates/caspar-common/src/server_config_schema.rs:2188` |
-| 174 | NDI on a 16-bit channel is skipped | exact | `crates/caspar-common/src/server_config_schema.rs:2193` |
-| 179 | a host name to listen on stops a master server | exact | `crates/caspar-common/src/server_config_schema.rs:2203` |
-| 183 | an unknown accelerator stops a master server | exact | `crates/caspar-common/src/server_config_schema.rs:2216` |
-| 184 | and is ignored by 2.5 | exact | `crates/caspar-common/src/server_config_schema.rs:2224` |
-| 188 | no controllers stops the server | exact | `crates/caspar-common/src/server_config_schema.rs:2237` |
-| 192 | no log path stops the server | exact | `crates/caspar-common/src/server_config_schema.rs:2246` |
-| 194 | broken XML is said to be broken | exact | `crates/caspar-common/src/server_config_schema.rs:2254` |
-| 202 | new producers get free layers | exact | `crates/caspar-common/src/server_config_schema.rs:2268` |
-| 203 | a new AMCP controller gets a free port | exact | `crates/caspar-common/src/server_config_schema.rs:2273` |
-| 205 | a new channel takes the last channel's mode | exact | `crates/caspar-common/src/server_config_schema.rs:2285` |
-| 206 | a new NDI output is named after its channel | exact | `crates/caspar-common/src/server_config_schema.rs:2293` |
-| 207 | a new Art-Net output has the <fixtures> it needs | exact | `crates/caspar-common/src/server_config_schema.rs:2297` |
-| 209 | the 41 modes the server has, no dci ones | exact | `crates/caspar-common/src/server_config_schema.rs:2301` |
+| 62 | the shipped config reads:  | fragments | `crates/caspar-common/src/server_config_schema.rs:1923` |
+| 63 | the reference comment after the root is kept | exact | `crates/caspar-common/src/server_config_schema.rs:1927` |
+| 64 | a value by path | exact | `crates/caspar-common/src/server_config_schema.rs:1933` |
+| 65 | both consumers | exact | `crates/caspar-common/src/server_config_schema.rs:1942` |
+| 66 | an attribute | exact | `crates/caspar-common/src/server_config_schema.rs:1947` |
+| 70 | writing is stable: written once, it reads back to the same text | exact | `crates/caspar-common/src/server_config_schema.rs:1954` |
+| 71 | empty and leaf elements written as they were | exact | `crates/caspar-common/src/server_config_schema.rs:1958` |
+| 72 | the reference comment stays after the root | exact | `crates/caspar-common/src/server_config_schema.rs:1962` |
+| 84 | a hand-edited config reads | exact | `crates/caspar-common/src/server_config_schema.rs:1969` |
+| 86 | a commented-out output is kept where it was | exact | `crates/caspar-common/src/server_config_schema.rs:1973` |
+| 87 | an element no editor knows is kept, escaped | exact | `crates/caspar-common/src/server_config_schema.rs:1977` |
+| 88 | values inside an indented mess | exact | `crates/caspar-common/src/server_config_schema.rs:1985` |
+| 93 | a value in a group creates the group | exact | `crates/caspar-common/src/server_config_schema.rs:1996` |
+| 95 | clearing the last value of a group removes the group | exact | `crates/caspar-common/src/server_config_schema.rs:2001` |
+| 98 | VANC stays on when its last line is cleared: <vanc/> is the setting | exact | `crates/caspar-common/src/server_config_schema.rs:2007` |
+| 102 | an attribute by path | exact | `crates/caspar-common/src/server_config_schema.rs:2016` |
+| 104 | clearing an attribute keeps an element that still has a value | exact | `crates/caspar-common/src/server_config_schema.rs:2022` |
+| 107 | values are trimmed | exact | `crates/caspar-common/src/server_config_schema.rs:2028` |
+| 109 | clearing a value leaves it out, never empty | exact | `crates/caspar-common/src/server_config_schema.rs:2033` |
+| 114 | a producer's layer and text | exact | `crates/caspar-common/src/server_config_schema.rs:2046` |
+| 120 | a channel moves down | exact | `crates/caspar-common/src/server_config_schema.rs:2058` |
+| 121 | and the other comes first | exact | `crates/caspar-common/src/server_config_schema.rs:2063` |
+| 122 | nothing moves above the first | exact | `crates/caspar-common/src/server_config_schema.rs:2065` |
+| 125 | 2.5 from what the server reports | exact | `crates/caspar-common/src/server_config_schema.rs:2073` |
+| 126 | 2.4 and older | exact | `crates/caspar-common/src/server_config_schema.rs:2078` |
+| 127 | newer, master and unknown read as master | exact | `crates/caspar-common/src/server_config_schema.rs:2084` |
+| 133 | the starter config has nothing wrong:  | fragments | `crates/caspar-common/src/server_config_schema.rs:2100` |
+| 136 | the shipped example's disable="false" is pointed out:  | fragments | `crates/caspar-common/src/server_config_schema.rs:2107` |
+| 145 | a dci mode from the shipped example stops the server:  | fragments | `crates/caspar-common/src/server_config_schema.rs:2118` |
+| 147 | a mode in other case is accepted, as the server does | exact | `crates/caspar-common/src/server_config_schema.rs:2128` |
+| 149 | an empty video mode stops the server | exact | `crates/caspar-common/src/server_config_schema.rs:2133` |
+| 151 | colour depth other than 8 or 16 stops the server | exact | `crates/caspar-common/src/server_config_schema.rs:2142` |
+| 153 | a 2.5 setting on a 2.4 server is pointed out as ignored | exact | `crates/caspar-common/src/server_config_schema.rs:2151` |
+| 156 | a producer without a layer stops the server | exact | `crates/caspar-common/src/server_config_schema.rs:2162` |
+| 159 | a second NDI output replaces the first | exact | `crates/caspar-common/src/server_config_schema.rs:2173` |
+| 160 | consumer names are case-sensitive | exact | `crates/caspar-common/src/server_config_schema.rs:2177` |
+| 164 | fill and key on one monitor are two outputs:  | fragments | `crates/caspar-common/src/server_config_schema.rs:2189` |
+| 168 | Art-Net fixtures past DMX 512 are refused:  | fragments | `crates/caspar-common/src/server_config_schema.rs:2202` |
+| 170 | an Art-Net output without fixtures, or with a host name, is skipped | exact | `crates/caspar-common/src/server_config_schema.rs:2209` |
+| 174 | NDI on a 16-bit channel is skipped | exact | `crates/caspar-common/src/server_config_schema.rs:2214` |
+| 179 | a host name to listen on stops a master server | exact | `crates/caspar-common/src/server_config_schema.rs:2224` |
+| 183 | an unknown accelerator stops a master server | exact | `crates/caspar-common/src/server_config_schema.rs:2237` |
+| 184 | and is ignored by 2.5 | exact | `crates/caspar-common/src/server_config_schema.rs:2245` |
+| 188 | no controllers stops the server | exact | `crates/caspar-common/src/server_config_schema.rs:2258` |
+| 192 | no log path stops the server | exact | `crates/caspar-common/src/server_config_schema.rs:2267` |
+| 194 | broken XML is said to be broken | exact | `crates/caspar-common/src/server_config_schema.rs:2275` |
+| 202 | new producers get free layers | exact | `crates/caspar-common/src/server_config_schema.rs:2289` |
+| 203 | a new AMCP controller gets a free port | exact | `crates/caspar-common/src/server_config_schema.rs:2294` |
+| 205 | a new channel takes the last channel's mode | exact | `crates/caspar-common/src/server_config_schema.rs:2306` |
+| 206 | a new NDI output is named after its channel | exact | `crates/caspar-common/src/server_config_schema.rs:2314` |
+| 207 | a new Art-Net output has the <fixtures> it needs | exact | `crates/caspar-common/src/server_config_schema.rs:2318` |
+| 209 | the 41 modes the server has, no dci ones | exact | `crates/caspar-common/src/server_config_schema.rs:2322` |
 
 ### tools/test-serverprocess.cpp
 
@@ -1703,43 +1703,43 @@ Every check in the original client's test suites, and the Rust test that ports i
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 32 | a stable tag | exact | `crates/caspar-common/src/server_releases.rs:472` |
-| 33 | a release candidate | exact | `crates/caspar-common/src/server_releases.rs:476` |
-| 34 | an LTS release | exact | `crates/caspar-common/src/server_releases.rs:481` |
-| 53 | drafts and releases without a Windows zip are left out: %1 | exact | `crates/caspar-common/src/server_releases.rs:488` |
-| 54 | newest first, stable | exact | `crates/caspar-common/src/server_releases.rs:492` |
-| 55 | the Windows zip, not the .deb | exact | `crates/caspar-common/src/server_releases.rs:498` |
-| 56 | GitHub's SHA-256, lower case | exact | `crates/caspar-common/src/server_releases.rs:502` |
-| 58 | a pre-release, with no checksum when GitHub gave none | exact | `crates/caspar-common/src/server_releases.rs:506` |
-| 66 | the branch folders, not the parent | exact | `crates/caspar-common/src/server_releases.rs:516` |
-| 74 | the newest five, Windows only: %1 | exact | `crates/caspar-common/src/server_releases.rs:537` |
-| 75 | newest first | exact | `crates/caspar-common/src/client_release.rs:1029` |
-| 76 | with its short commit | exact | `crates/caspar-common/src/server_releases.rs:544` |
-| 77 | and its address | exact | `crates/caspar-common/src/server_releases.rs:549` |
-| 79 | listing sizes | exact | `crates/caspar-common/src/server_releases.rs:556` |
-| 82 | a release's folder | exact | `crates/caspar-common/src/server_releases.rs:562` |
-| 83 | a nightly's folder | exact | `crates/caspar-common/src/server_releases.rs:567` |
-| 86 | nothing Windows refuses in a folder name | exact | `crates/caspar-common/src/server_releases.rs:576` |
-| 90 | a free name is used as it is | exact | `crates/caspar-common/src/server_releases.rs:587` |
-| 91 | an existing install is never written over | exact | `crates/caspar-common/src/server_releases.rs:592` |
-| 94 | the dated backup | exact | `crates/caspar-common/src/server_releases.rs:598` |
-| 96 | the first backup of the day | exact | `crates/caspar-common/src/server_releases.rs:607` |
-| 97 | a second one the same day is not written over the first | exact | `crates/caspar-common/src/server_releases.rs:612` |
-| 100 | master first, then the newest release branch | exact | `crates/caspar-common/src/server_releases.rs:617` |
-| 103 | which config paths are relative | exact | `crates/caspar-common/src/server_releases.rs:626` |
-| 113 | a relative media path points at the old folder | exact | `crates/caspar-common/src/server_releases.rs:638` |
-| 114 | and the template and data paths | exact | `crates/caspar-common/src/server_releases.rs:647` |
-| 116 | the log path stays with the new server | exact | `crates/caspar-common/src/server_releases.rs:653` |
-| 117 | an example in a comment is not a setting | exact | `crates/caspar-common/src/server_releases.rs:657` |
-| 118 | each change is named: %1 \|  | fragments | `crates/caspar-common/src/server_releases.rs:662` |
-| 125 | absolute paths and everything else are left exactly as written | exact | `crates/caspar-common/src/server_releases.rs:670` |
-| 128 | 2.5.1 is newer than a 2.5.0 server | exact | `crates/caspar-common/src/server_releases.rs:675` |
-| 129 | not than the same version | exact | `crates/caspar-common/src/server_releases.rs:679` |
-| 130 | a server on the next version's nightly is not behind | exact | `crates/caspar-common/src/server_releases.rs:683` |
-| 131 | minor and two-digit versions compare as numbers | exact | `crates/caspar-common/src/server_releases.rs:688` |
-| 132 | a server that has not said what it is gets no notice | exact | `crates/caspar-common/src/server_releases.rs:692` |
-| 133 | the newest stable of the list, not a pre-release | exact | `crates/caspar-common/src/server_releases.rs:697` |
-| 134 | none of an empty list | exact | `crates/caspar-common/src/server_releases.rs:701` |
+| 32 | a stable tag | exact | `crates/caspar-common/src/server_releases.rs:481` |
+| 33 | a release candidate | exact | `crates/caspar-common/src/server_releases.rs:485` |
+| 34 | an LTS release | exact | `crates/caspar-common/src/server_releases.rs:490` |
+| 53 | drafts and releases without a Windows zip are left out: %1 | exact | `crates/caspar-common/src/server_releases.rs:497` |
+| 54 | newest first, stable | exact | `crates/caspar-common/src/server_releases.rs:501` |
+| 55 | the Windows zip, not the .deb | exact | `crates/caspar-common/src/server_releases.rs:507` |
+| 56 | GitHub's SHA-256, lower case | exact | `crates/caspar-common/src/server_releases.rs:511` |
+| 58 | a pre-release, with no checksum when GitHub gave none | exact | `crates/caspar-common/src/server_releases.rs:515` |
+| 66 | the branch folders, not the parent | exact | `crates/caspar-common/src/server_releases.rs:525` |
+| 74 | the newest five, Windows only: %1 | exact | `crates/caspar-common/src/server_releases.rs:546` |
+| 75 | newest first | exact | `crates/caspar-common/src/client_release.rs:1104` |
+| 76 | with its short commit | exact | `crates/caspar-common/src/server_releases.rs:553` |
+| 77 | and its address | exact | `crates/caspar-common/src/server_releases.rs:558` |
+| 79 | listing sizes | exact | `crates/caspar-common/src/server_releases.rs:565` |
+| 82 | a release's folder | exact | `crates/caspar-common/src/server_releases.rs:571` |
+| 83 | a nightly's folder | exact | `crates/caspar-common/src/server_releases.rs:576` |
+| 86 | nothing Windows refuses in a folder name | exact | `crates/caspar-common/src/server_releases.rs:585` |
+| 90 | a free name is used as it is | exact | `crates/caspar-common/src/server_releases.rs:596` |
+| 91 | an existing install is never written over | exact | `crates/caspar-common/src/server_releases.rs:601` |
+| 94 | the dated backup | exact | `crates/caspar-common/src/server_releases.rs:607` |
+| 96 | the first backup of the day | exact | `crates/caspar-common/src/server_releases.rs:616` |
+| 97 | a second one the same day is not written over the first | exact | `crates/caspar-common/src/server_releases.rs:621` |
+| 100 | master first, then the newest release branch | exact | `crates/caspar-common/src/server_releases.rs:626` |
+| 103 | which config paths are relative | exact | `crates/caspar-common/src/server_releases.rs:635` |
+| 113 | a relative media path points at the old folder | exact | `crates/caspar-common/src/server_releases.rs:647` |
+| 114 | and the template and data paths | exact | `crates/caspar-common/src/server_releases.rs:656` |
+| 116 | the log path stays with the new server | exact | `crates/caspar-common/src/server_releases.rs:662` |
+| 117 | an example in a comment is not a setting | exact | `crates/caspar-common/src/server_releases.rs:666` |
+| 118 | each change is named: %1 \|  | fragments | `crates/caspar-common/src/server_releases.rs:671` |
+| 125 | absolute paths and everything else are left exactly as written | exact | `crates/caspar-common/src/server_releases.rs:679` |
+| 128 | 2.5.1 is newer than a 2.5.0 server | exact | `crates/caspar-common/src/server_releases.rs:684` |
+| 129 | not than the same version | exact | `crates/caspar-common/src/server_releases.rs:688` |
+| 130 | a server on the next version's nightly is not behind | exact | `crates/caspar-common/src/server_releases.rs:692` |
+| 131 | minor and two-digit versions compare as numbers | exact | `crates/caspar-common/src/server_releases.rs:697` |
+| 132 | a server that has not said what it is gets no notice | exact | `crates/caspar-common/src/server_releases.rs:701` |
+| 133 | the newest stable of the list, not a pre-release | exact | `crates/caspar-common/src/server_releases.rs:706` |
+| 134 | none of an empty list | exact | `crates/caspar-common/src/server_releases.rs:710` |
 
 ### tools/test-settingscache.cpp
 
@@ -1801,128 +1801,128 @@ Every check in the original client's test suites, and the Rust test that ports i
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 29 | 501 CLS FAILED is a CLS refusal | exact | `crates/caspar-common/src/standing_failures.rs:160` |
-| 30 | and THUMBNAIL LIST is its own | exact | `crates/caspar-common/src/standing_failures.rs:164` |
-| 31 | a refusal of anything else is filed as * | exact | `crates/caspar-common/src/standing_failures.rs:168` |
-| 36 | the same command refused by two servers is two refusals | exact | `crates/caspar-common/src/standing_failures.rs:176` |
-| 38 | Server A listing again clears something | exact | `crates/caspar-common/src/standing_failures.rs:180` |
-| 39 | and only Server A's - Server B is still failing | exact | `crates/caspar-common/src/standing_failures.rs:184` |
-| 41 | a listing from a server with nothing standing clears nothing | exact | `crates/caspar-common/src/standing_failures.rs:188` |
-| 42 | not another server's refusal either | exact | `crates/caspar-common/src/standing_failures.rs:190` |
-| 45 | the banner shows the newest refusal, not the alphabetically last | exact | `crates/caspar-common/src/standing_failures.rs:195` |
-| 47 | refused again, a command moves to newest and is not doubled | exact | `crates/caspar-common/src/standing_failures.rs:200` |
-| 50 | a * refusal is re-checked with the media list, and CLS once, not twice | exact | `crates/caspar-common/src/standing_failures.rs:206` |
-| 55 | each server is asked for its own refused list | exact | `crates/caspar-common/src/standing_failures.rs:213` |
-| 57 | with more than one server the banner names it | exact | `crates/caspar-common/src/standing_failures.rs:217` |
-| 58 | and the tooltip lists every refusal | exact | `crates/caspar-common/src/standing_failures.rs:221` |
-| 60 | Server B's media list clears its CLS and its * refusal together | exact | `crates/caspar-common/src/standing_failures.rs:226` |
-| 63 | a server that is removed takes its refusals with it, so nothing is re-checked | exact | `crates/caspar-common/src/standing_failures.rs:231` |
-| 64 | and the banner is empty | exact | `crates/caspar-common/src/standing_failures.rs:235` |
+| 29 | 501 CLS FAILED is a CLS refusal | exact | `crates/caspar-common/src/standing_failures.rs:163` |
+| 30 | and THUMBNAIL LIST is its own | exact | `crates/caspar-common/src/standing_failures.rs:167` |
+| 31 | a refusal of anything else is filed as * | exact | `crates/caspar-common/src/standing_failures.rs:171` |
+| 36 | the same command refused by two servers is two refusals | exact | `crates/caspar-common/src/standing_failures.rs:179` |
+| 38 | Server A listing again clears something | exact | `crates/caspar-common/src/standing_failures.rs:183` |
+| 39 | and only Server A's - Server B is still failing | exact | `crates/caspar-common/src/standing_failures.rs:187` |
+| 41 | a listing from a server with nothing standing clears nothing | exact | `crates/caspar-common/src/standing_failures.rs:191` |
+| 42 | not another server's refusal either | exact | `crates/caspar-common/src/standing_failures.rs:193` |
+| 45 | the banner shows the newest refusal, not the alphabetically last | exact | `crates/caspar-common/src/standing_failures.rs:198` |
+| 47 | refused again, a command moves to newest and is not doubled | exact | `crates/caspar-common/src/standing_failures.rs:203` |
+| 50 | a * refusal is re-checked with the media list, and CLS once, not twice | exact | `crates/caspar-common/src/standing_failures.rs:209` |
+| 55 | each server is asked for its own refused list | exact | `crates/caspar-common/src/standing_failures.rs:216` |
+| 57 | with more than one server the banner names it | exact | `crates/caspar-common/src/standing_failures.rs:220` |
+| 58 | and the tooltip lists every refusal | exact | `crates/caspar-common/src/standing_failures.rs:224` |
+| 60 | Server B's media list clears its CLS and its * refusal together | exact | `crates/caspar-common/src/standing_failures.rs:229` |
+| 63 | a server that is removed takes its refusals with it, so nothing is re-checked | exact | `crates/caspar-common/src/standing_failures.rs:234` |
+| 64 | and the banner is empty | exact | `crates/caspar-common/src/standing_failures.rs:238` |
 
 ### tools/test-startupguard.cpp
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 34 | a marker reads back what was written | exact | `crates/caspar-common/src/startup_guard.rs:133` |
-| 37 | a half-written marker still counts as there | exact | `crates/caspar-common/src/startup_guard.rs:143` |
-| 46 | no markers: the last session closed normally | exact | `crates/caspar-common/src/startup_guard.rs:154` |
-| 47 | a starting marker left behind: the last start did not finish | exact | `crates/caspar-common/src/startup_guard.rs:159` |
-| 48 | both left: the start failing is what matters | exact | `crates/caspar-common/src/startup_guard.rs:164` |
-| 49 | a running marker left behind: it did not close normally | exact | `crates/caspar-common/src/startup_guard.rs:169` |
-| 50 | a half-written starting marker is a failed start | exact | `crates/caspar-common/src/startup_guard.rs:174` |
-| 54 | a starting marker of a client that is running now is not a crash | exact | `crates/caspar-common/src/startup_guard.rs:181` |
-| 55 | nor is its running marker | exact | `crates/caspar-common/src/startup_guard.rs:186` |
-| 57 | what a safe start leaves off is said | exact | `crates/caspar-common/src/startup_guard.rs:191` |
+| 34 | a marker reads back what was written | exact | `crates/caspar-common/src/startup_guard.rs:139` |
+| 37 | a half-written marker still counts as there | exact | `crates/caspar-common/src/startup_guard.rs:149` |
+| 46 | no markers: the last session closed normally | exact | `crates/caspar-common/src/startup_guard.rs:160` |
+| 47 | a starting marker left behind: the last start did not finish | exact | `crates/caspar-common/src/startup_guard.rs:165` |
+| 48 | both left: the start failing is what matters | exact | `crates/caspar-common/src/startup_guard.rs:170` |
+| 49 | a running marker left behind: it did not close normally | exact | `crates/caspar-common/src/startup_guard.rs:175` |
+| 50 | a half-written starting marker is a failed start | exact | `crates/caspar-common/src/startup_guard.rs:180` |
+| 54 | a starting marker of a client that is running now is not a crash | exact | `crates/caspar-common/src/startup_guard.rs:187` |
+| 55 | nor is its running marker | exact | `crates/caspar-common/src/startup_guard.rs:192` |
+| 57 | what a safe start leaves off is said | exact | `crates/caspar-common/src/startup_guard.rs:197` |
 
 ### tools/test-streamcommand.cpp
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 55 | the sized form is unchanged | exact | `crates/caspar-common/src/stream_command.rs:145` |
-| 62 | the full-size form is unchanged | exact | `crates/caspar-common/src/stream_command.rs:151` |
-| 71 | the panel: 25 fps, fast_bilinear, its own size, 4:2:0 with repeated headers | exact | `crates/caspar-common/src/stream_command.rs:162` |
-| 76 | the window: 1280 wide, the channel's shape kept | exact | `crates/caspar-common/src/stream_command.rs:169` |
-| 90 | the Original preset sends the original string | exact | `crates/caspar-common/src/stream_command.rs:179` |
-| 94 | no preset drops the audio: on a 2.5 server that stream never arrives | exact | `crates/caspar-common/src/stream_command.rs:184` |
-| 96 | the original string is offered as a preset | exact | `crates/caspar-common/src/stream_command.rs:187` |
-| 102 | a key channel still extracts alpha before scaling | exact | `crates/caspar-common/src/stream_command.rs:195` |
-| 106 | and in the window it extracts alpha too | exact | `crates/caspar-common/src/stream_command.rs:200` |
-| 109 | the original full-size key form is kept | exact | `crates/caspar-common/src/stream_command.rs:204` |
-| 117 | an empty override is the default | exact | `crates/caspar-common/src/stream_command.rs:213` |
-| 120 | and so is one of only spaces | exact | `crates/caspar-common/src/stream_command.rs:218` |
-| 127 | an override is used as written | exact | `crates/caspar-common/src/stream_command.rs:227` |
-| 133 | and nothing of the default survives it | exact | `crates/caspar-common/src/stream_command.rs:231` |
-| 145 | quality and size are filled in | exact | `crates/caspar-common/src/stream_command.rs:246` |
-| 149 | and the key filter appears only for a key channel | exact | `crates/caspar-common/src/stream_command.rs:251` |
-| 153 | and vanishes cleanly when there is no key | exact | `crates/caspar-common/src/stream_command.rs:255` |
-| 163 | the add command has its placeholder, its port and whole-packet datagrams | exact | `crates/caspar-common/src/stream_command.rs:264` |
-| 167 | and the remove command names the same address | exact | `crates/caspar-common/src/stream_command.rs:269` |
-| 170 | the address placeholder is never expanded here | exact | `crates/caspar-common/src/stream_command.rs:273` |
-| 178 | there is more than one thing to try | exact | `crates/caspar-common/src/stream_command.rs:280` |
-| 182 | the first preset restores the default by being empty | exact | `crates/caspar-common/src/stream_command.rs:283` |
-| 187 | every preset has a name | exact | `crates/caspar-common/src/stream_command.rs:286` |
-| 188 | "%1" says what it trades | fragments | `crates/caspar-common/src/stream_command.rs:289` |
-| 195 | "%1" still asks for mpegts | fragments | `crates/caspar-common/src/stream_command.rs:297` |
-| 197 | "%1" still names a video encoder | fragments | `crates/caspar-common/src/stream_command.rs:302` |
-| 203 | "%1" leaves no placeholder behind | fragments | `crates/caspar-common/src/stream_command.rs:308` |
+| 55 | the sized form is unchanged | exact | `crates/caspar-common/src/stream_command.rs:150` |
+| 62 | the full-size form is unchanged | exact | `crates/caspar-common/src/stream_command.rs:156` |
+| 71 | the panel: 25 fps, fast_bilinear, its own size, 4:2:0 with repeated headers | exact | `crates/caspar-common/src/stream_command.rs:167` |
+| 76 | the window: 1280 wide, the channel's shape kept | exact | `crates/caspar-common/src/stream_command.rs:174` |
+| 90 | the Original preset sends the original string | exact | `crates/caspar-common/src/stream_command.rs:184` |
+| 94 | no preset drops the audio: on a 2.5 server that stream never arrives | exact | `crates/caspar-common/src/stream_command.rs:189` |
+| 96 | the original string is offered as a preset | exact | `crates/caspar-common/src/stream_command.rs:192` |
+| 102 | a key channel still extracts alpha before scaling | exact | `crates/caspar-common/src/stream_command.rs:200` |
+| 106 | and in the window it extracts alpha too | exact | `crates/caspar-common/src/stream_command.rs:205` |
+| 109 | the original full-size key form is kept | exact | `crates/caspar-common/src/stream_command.rs:209` |
+| 117 | an empty override is the default | exact | `crates/caspar-common/src/stream_command.rs:218` |
+| 120 | and so is one of only spaces | exact | `crates/caspar-common/src/stream_command.rs:223` |
+| 127 | an override is used as written | exact | `crates/caspar-common/src/stream_command.rs:232` |
+| 133 | and nothing of the default survives it | exact | `crates/caspar-common/src/stream_command.rs:236` |
+| 145 | quality and size are filled in | exact | `crates/caspar-common/src/stream_command.rs:251` |
+| 149 | and the key filter appears only for a key channel | exact | `crates/caspar-common/src/stream_command.rs:256` |
+| 153 | and vanishes cleanly when there is no key | exact | `crates/caspar-common/src/stream_command.rs:260` |
+| 163 | the add command has its placeholder, its port and whole-packet datagrams | exact | `crates/caspar-common/src/stream_command.rs:269` |
+| 167 | and the remove command names the same address | exact | `crates/caspar-common/src/stream_command.rs:274` |
+| 170 | the address placeholder is never expanded here | exact | `crates/caspar-common/src/stream_command.rs:278` |
+| 178 | there is more than one thing to try | exact | `crates/caspar-common/src/stream_command.rs:285` |
+| 182 | the first preset restores the default by being empty | exact | `crates/caspar-common/src/stream_command.rs:288` |
+| 187 | every preset has a name | exact | `crates/caspar-common/src/stream_command.rs:291` |
+| 188 | "%1" says what it trades | fragments | `crates/caspar-common/src/stream_command.rs:294` |
+| 195 | "%1" still asks for mpegts | fragments | `crates/caspar-common/src/stream_command.rs:302` |
+| 197 | "%1" still names a video encoder | fragments | `crates/caspar-common/src/stream_command.rs:307` |
+| 203 | "%1" leaves no placeholder behind | fragments | `crates/caspar-common/src/stream_command.rs:313` |
 
 ### tools/test-target.cpp
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 59 | host:port is a client | exact | `crates/caspar-push/src/target.rs:331` |
-| 60 | the host | exact | `crates/caspar-push/src/target.rs:332` |
-| 61 | the port | exact | `crates/caspar-push/src/target.rs:333` |
-| 62 | the base address | exact | `crates/caspar-push/src/target.rs:334` |
-| 63 | identify | exact | `crates/caspar-push/src/target.rs:338` |
-| 64 | compare | exact | `crates/caspar-push/src/target.rs:343` |
-| 65 | upload | exact | `crates/caspar-push/src/target.rs:348` |
-| 67 | a client cannot be removed from | exact | `crates/caspar-push/src/target.rs:350` |
-| 70 | a missing port means 3000 | exact | `crates/caspar-push/src/target.rs:353` |
-| 76 | an address with a scheme is a relay | exact | `crates/caspar-push/src/target.rs:359` |
-| 80 | the whole URL is kept | exact | `crates/caspar-push/src/target.rs:362` |
-| 81 | ping | exact | `crates/caspar-push/src/target.rs:367` |
-| 82 | manifest | exact | `crates/caspar-push/src/target.rs:372` |
-| 84 | upload keeps the slashes in a path | exact | `crates/caspar-push/src/target.rs:377` |
-| 87 | remove | exact | `crates/caspar-push/src/target.rs:382` |
-| 89 | a relay can be removed from | exact | `crates/caspar-push/src/target.rs:384` |
-| 93 | a URL with a port is still a relay | exact | `crates/caspar-push/src/target.rs:387` |
-| 94 | and keeps its port in the URL | exact | `crates/caspar-push/src/target.rs:390` |
-| 99 | an existing query is extended rather than replaced | exact | `crates/caspar-push/src/target.rs:397` |
-| 106 | a github: address is a repository | exact | `crates/caspar-push/src/target.rs:404` |
-| 107 | the owner and repository | exact | `crates/caspar-push/src/target.rs:405` |
-| 108 | no branch means the default one | exact | `crates/caspar-push/src/target.rs:406` |
-| 109 | the base address | exact | `crates/caspar-push/src/target.rs:334` |
-| 110 | the tree, which is the whole repository rather than one pack | exact | `crates/caspar-push/src/target.rs:415` |
-| 113 | contents | exact | `crates/caspar-push/src/target.rs:420` |
-| 115 | a repository can be removed from | exact | `crates/caspar-push/src/target.rs:422` |
-| 118 | a branch does not disturb the repository | exact | `crates/caspar-push/src/target.rs:427` |
-| 119 | the branch is read out | exact | `crates/caspar-push/src/target.rs:429` |
-| 120 | and the tree is asked for on it | exact | `crates/caspar-push/src/target.rs:433` |
-| 125 | a trailing slash is dropped | exact | `crates/caspar-push/src/target.rs:439` |
-| 133 | still a repository | exact | `crates/caspar-push/src/target.rs:446` |
-| 134 | the server address | exact | `crates/caspar-push/src/target.rs:449` |
-| 135 | and the repository after it | exact | `crates/caspar-push/src/target.rs:453` |
-| 136 | the base address | exact | `crates/caspar-push/src/target.rs:334` |
-| 137 | contents | exact | `crates/caspar-push/src/target.rs:420` |
-| 141 | the server address, with a branch after it | exact | `crates/caspar-push/src/target.rs:469` |
-| 142 | the repository | exact | `crates/caspar-push/src/target.rs:471` |
-| 143 | and the branch | exact | `crates/caspar-push/src/target.rs:472` |
-| 148 | an ordinary address names no server | exact | `crates/caspar-push/src/target.rs:475` |
-| 154 | a space is encoded and the separators are not | exact | `crates/caspar-push/src/target.rs:484` |
-| 159 | the same on a client | exact | `crates/caspar-push/src/target.rs:491` |
-| 164 | and on a repository | exact | `crates/caspar-push/src/target.rs:498` |
-| 177 | a client gets its own header | exact | `crates/caspar-push/src/target.rs:508` |
-| 178 | and no bearer token | exact | `crates/caspar-push/src/target.rs:512` |
-| 183 | a relay gets its own header | exact | `crates/caspar-push/src/target.rs:519` |
-| 184 | and not a client's | exact | `crates/caspar-push/src/target.rs:523` |
-| 189 | a repository gets a bearer token | exact | `crates/caspar-push/src/target.rs:530` |
-| 190 | and a user agent, which GitHub insists on | exact | `crates/caspar-push/src/target.rs:534` |
-| 191 | and not a relay's header | exact | `crates/caspar-push/src/target.rs:538` |
-| 198 | a name is used when there is one | exact | `crates/caspar-push/src/target.rs:549` |
-| 200 | otherwise a client shows its address | exact | `crates/caspar-push/src/target.rs:555` |
-| 201 | a repository shows its name | exact | `crates/caspar-push/src/target.rs:560` |
-| 202 | and a relay says it is one | exact | `crates/caspar-push/src/target.rs:566` |
+| 59 | host:port is a client | exact | `crates/caspar-push/src/target.rs:341` |
+| 60 | the host | exact | `crates/caspar-push/src/target.rs:342` |
+| 61 | the port | exact | `crates/caspar-push/src/target.rs:343` |
+| 62 | the base address | exact | `crates/caspar-push/src/target.rs:344` |
+| 63 | identify | exact | `crates/caspar-push/src/target.rs:348` |
+| 64 | compare | exact | `crates/caspar-push/src/target.rs:353` |
+| 65 | upload | exact | `crates/caspar-push/src/target.rs:358` |
+| 67 | a client cannot be removed from | exact | `crates/caspar-push/src/target.rs:360` |
+| 70 | a missing port means 3000 | exact | `crates/caspar-push/src/target.rs:363` |
+| 76 | an address with a scheme is a relay | exact | `crates/caspar-push/src/target.rs:369` |
+| 80 | the whole URL is kept | exact | `crates/caspar-push/src/target.rs:372` |
+| 81 | ping | exact | `crates/caspar-push/src/target.rs:377` |
+| 82 | manifest | exact | `crates/caspar-push/src/target.rs:382` |
+| 84 | upload keeps the slashes in a path | exact | `crates/caspar-push/src/target.rs:387` |
+| 87 | remove | exact | `crates/caspar-push/src/target.rs:392` |
+| 89 | a relay can be removed from | exact | `crates/caspar-push/src/target.rs:394` |
+| 93 | a URL with a port is still a relay | exact | `crates/caspar-push/src/target.rs:397` |
+| 94 | and keeps its port in the URL | exact | `crates/caspar-push/src/target.rs:400` |
+| 99 | an existing query is extended rather than replaced | exact | `crates/caspar-push/src/target.rs:407` |
+| 106 | a github: address is a repository | exact | `crates/caspar-push/src/target.rs:414` |
+| 107 | the owner and repository | exact | `crates/caspar-push/src/target.rs:415` |
+| 108 | no branch means the default one | exact | `crates/caspar-push/src/target.rs:416` |
+| 109 | the base address | exact | `crates/caspar-push/src/target.rs:344` |
+| 110 | the tree, which is the whole repository rather than one pack | exact | `crates/caspar-push/src/target.rs:425` |
+| 113 | contents | exact | `crates/caspar-push/src/target.rs:430` |
+| 115 | a repository can be removed from | exact | `crates/caspar-push/src/target.rs:432` |
+| 118 | a branch does not disturb the repository | exact | `crates/caspar-push/src/target.rs:437` |
+| 119 | the branch is read out | exact | `crates/caspar-push/src/target.rs:439` |
+| 120 | and the tree is asked for on it | exact | `crates/caspar-push/src/target.rs:443` |
+| 125 | a trailing slash is dropped | exact | `crates/caspar-push/src/target.rs:449` |
+| 133 | still a repository | exact | `crates/caspar-push/src/target.rs:456` |
+| 134 | the server address | exact | `crates/caspar-push/src/target.rs:459` |
+| 135 | and the repository after it | exact | `crates/caspar-push/src/target.rs:463` |
+| 136 | the base address | exact | `crates/caspar-push/src/target.rs:344` |
+| 137 | contents | exact | `crates/caspar-push/src/target.rs:430` |
+| 141 | the server address, with a branch after it | exact | `crates/caspar-push/src/target.rs:479` |
+| 142 | the repository | exact | `crates/caspar-push/src/target.rs:481` |
+| 143 | and the branch | exact | `crates/caspar-push/src/target.rs:482` |
+| 148 | an ordinary address names no server | exact | `crates/caspar-push/src/target.rs:485` |
+| 154 | a space is encoded and the separators are not | exact | `crates/caspar-push/src/target.rs:494` |
+| 159 | the same on a client | exact | `crates/caspar-push/src/target.rs:501` |
+| 164 | and on a repository | exact | `crates/caspar-push/src/target.rs:508` |
+| 177 | a client gets its own header | exact | `crates/caspar-push/src/target.rs:518` |
+| 178 | and no bearer token | exact | `crates/caspar-push/src/target.rs:522` |
+| 183 | a relay gets its own header | exact | `crates/caspar-push/src/target.rs:529` |
+| 184 | and not a client's | exact | `crates/caspar-push/src/target.rs:533` |
+| 189 | a repository gets a bearer token | exact | `crates/caspar-push/src/target.rs:540` |
+| 190 | and a user agent, which GitHub insists on | exact | `crates/caspar-push/src/target.rs:544` |
+| 191 | and not a relay's header | exact | `crates/caspar-push/src/target.rs:548` |
+| 198 | a name is used when there is one | exact | `crates/caspar-push/src/target.rs:559` |
+| 200 | otherwise a client shows its address | exact | `crates/caspar-push/src/target.rs:565` |
+| 201 | a repository shows its name | exact | `crates/caspar-push/src/target.rs:570` |
+| 202 | and a relay says it is one | exact | `crates/caspar-push/src/target.rs:576` |
 
 ### tools/test-templatepreview.cpp
 
@@ -1957,7 +1957,7 @@ Every check in the original client's test suites, and the Rust test that ports i
 | Line | Check | Status | Rust |
 |---:|---|---|---|
 | 61 | an empty field is not a folder | exact | `crates/caspar-common/src/template_root/tests.rs:15` |
-| 62 | and says so | exact | `crates/caspar-common/src/drop_rules.rs:211` |
+| 62 | and says so | exact | `crates/caspar-common/src/drop_rules.rs:216` |
 | 63 | and offers no path | exact | `crates/caspar-common/src/template_root/tests.rs:17` |
 | 65 | and neither is one of only spaces | exact | `crates/caspar-common/src/template_root/tests.rs:18` |
 | 66 | or of only whitespace | exact | `crates/caspar-common/src/template_root/tests.rs:19` |
@@ -2022,19 +2022,19 @@ Every check in the original client's test suites, and the Rust test that ports i
 
 | Line | Check | Status | Rust |
 |---:|---|---|---|
-| 30 | a time of day, with or without a leading zero | exact | `crates/caspar-common/src/time_trigger_rules.rs:133` |
-| 31 | minutes only: the top of that minute | exact | `crates/caspar-common/src/time_trigger_rules.rs:137` |
-| 32 | anything else is no time | exact | `crates/caspar-common/src/time_trigger_rules.rs:141` |
-| 33 | kept in one form | exact | `crates/caspar-common/src/time_trigger_rules.rs:145` |
-| 37 | not before its second | exact | `crates/caspar-common/src/time_trigger_rules.rs:155` |
-| 38 | due on the look that passes its second | exact | `crates/caspar-common/src/time_trigger_rules.rs:159` |
-| 39 | and when that look came a little late | exact | `crates/caspar-common/src/time_trigger_rules.rs:163` |
-| 40 | but only once: the next look is past it | exact | `crates/caspar-common/src/time_trigger_rules.rs:171` |
-| 41 | a client asleep for an hour does not fire what it slept through | exact | `crates/caspar-common/src/time_trigger_rules.rs:179` |
-| 44 | a midnight time is due across the change of day | exact | `crates/caspar-common/src/time_trigger_rules.rs:189` |
-| 46 | minutes and seconds to go | exact | `crates/caspar-common/src/time_trigger_rules.rs:198` |
-| 47 | hours when it is over an hour | exact | `crates/caspar-common/src/time_trigger_rules.rs:202` |
-| 48 | gone by today: tomorrow's | exact | `crates/caspar-common/src/time_trigger_rules.rs:206` |
+| 30 | a time of day, with or without a leading zero | exact | `crates/caspar-common/src/time_trigger_rules.rs:205` |
+| 31 | minutes only: the top of that minute | exact | `crates/caspar-common/src/time_trigger_rules.rs:209` |
+| 32 | anything else is no time | exact | `crates/caspar-common/src/time_trigger_rules.rs:213` |
+| 33 | kept in one form | exact | `crates/caspar-common/src/time_trigger_rules.rs:217` |
+| 37 | not before its second | exact | `crates/caspar-common/src/time_trigger_rules.rs:227` |
+| 38 | due on the look that passes its second | exact | `crates/caspar-common/src/time_trigger_rules.rs:231` |
+| 39 | and when that look came a little late | exact | `crates/caspar-common/src/time_trigger_rules.rs:235` |
+| 40 | but only once: the next look is past it | exact | `crates/caspar-common/src/time_trigger_rules.rs:243` |
+| 41 | a client asleep for an hour does not fire what it slept through | exact | `crates/caspar-common/src/time_trigger_rules.rs:251` |
+| 44 | a midnight time is due across the change of day | exact | `crates/caspar-common/src/time_trigger_rules.rs:261` |
+| 46 | minutes and seconds to go | exact | `crates/caspar-common/src/time_trigger_rules.rs:270` |
+| 47 | hours when it is over an hour | exact | `crates/caspar-common/src/time_trigger_rules.rs:274` |
+| 48 | gone by today: tomorrow's | exact | `crates/caspar-common/src/time_trigger_rules.rs:278` |
 
 ### tools/test-undosnapshot.cpp
 
@@ -2091,62 +2091,62 @@ Every check in the original client's test suites, and the Rust test that ports i
 | 90 | aStemCanNeverLeaveTheRecoveryFolder | `QVERIFY2(joined.startsWith("/recovery/"), qPrintable(QString("'%1' escaped to '%2'").arg(path, joined)))` | ported | `crates/caspar-common/tests/auto_save_test.rs:86` `a_stem_can_never_leave_the_recovery_folder` (6 asserts) |
 | 99 | aStemOfNothingButPunctuationStillGetsAName | `QVERIFY(!AutoSaveNaming::stemFor("C:/shows/....xml").isEmpty())` | ported | `crates/caspar-common/tests/auto_save_test.rs:121` `a_stem_of_nothing_but_punctuation_still_gets_a_name` (2 asserts) |
 | 100 | aStemOfNothingButPunctuationStillGetsAName | `QVERIFY(!AutoSaveNaming::stemFor("///").isEmpty())` | ported | `crates/caspar-common/tests/auto_save_test.rs:121` `a_stem_of_nothing_but_punctuation_still_gets_a_name` (2 asserts) |
-| 112 | theOriginalPathSurvivesTheMarker | `QVERIFY(!path.isEmpty())` | ported | `crates/caspar-common/tests/auto_save_test.rs:129` `the_original_path_survives_the_marker` (2 asserts) |
-| 114 | theOriginalPathSurvivesTheMarker | `QCOMPARE(firstLineOriginal(path), original)` | ported | `crates/caspar-common/tests/auto_save_test.rs:129` `the_original_path_survives_the_marker` (2 asserts) |
+| 112 | theOriginalPathSurvivesTheMarker | `QVERIFY(!path.isEmpty())` | ported | `crates/caspar-rundown-io/src/autosave.rs:243` `the_original_path_survives_the_marker` (2 asserts) |
+| 114 | theOriginalPathSurvivesTheMarker | `QCOMPARE(firstLineOriginal(path), original)` | ported | `crates/caspar-rundown-io/src/autosave.rs:243` `the_original_path_survives_the_marker` (2 asserts) |
 | 126 | aRundownThatNeverHadAFileReportsNoOriginal | `QVERIFY(!path.isEmpty())` | ported | `crates/caspar-common/tests/auto_save_test.rs:144` `a_rundown_that_never_had_a_file_reports_no_original` (2 asserts) |
 | 130 | aRundownThatNeverHadAFileReportsNoOriginal | `QCOMPARE(firstLineOriginal(path), QString(""))` | ported | `crates/caspar-common/tests/auto_save_test.rs:144` `a_rundown_that_never_had_a_file_reports_no_original` (2 asserts) |
 | 143 | aFileWithoutTheMarkerIsNotMistakenForOne | `QVERIFY(file.open(QFile::WriteOnly \| QFile::Truncate))` | ported | `crates/caspar-common/tests/auto_save_test.rs:158` `a_file_without_the_marker_is_not_mistaken_for_one` (2 asserts) |
 | 147 | aFileWithoutTheMarkerIsNotMistakenForOne | `QCOMPARE(firstLineOriginal(path), QString())` | ported | `crates/caspar-common/tests/auto_save_test.rs:158` `a_file_without_the_marker_is_not_mistaken_for_one` (2 asserts) |
-| 155 | aMissingFileIsNotACrash | `QCOMPARE(firstLineOriginal(QDir::tempPath() + "/no-such-autosave.xml"), QString())` | ported | `crates/caspar-common/tests/auto_save_test.rs:170` `a_missing_file_is_not_a_crash` (1 asserts) |
+| 155 | aMissingFileIsNotACrash | `QCOMPARE(firstLineOriginal(QDir::tempPath() + "/no-such-autosave.xml"), QString())` | ported | `crates/caspar-rundown-io/src/autosave.rs:276` `a_missing_file_is_not_a_crash` (1 asserts) |
 
 ### src/Tests/ChannelColorTest.cpp
 
 | Line | Test function | Check | Status | Rust |
 |---:|---|---|---|---|
-| 23 | hueInRange | `QVERIFY2(h >= 0.0 && h < 360.0, qPrintable(QString("hue(%1) = %2 out of range").arg(ch).arg(h)))` | ported | `crates/caspar-ui/src/theme/channel.rs:203` `hue_in_range` (1 asserts) |
-| 34 | hueDistinctForFirstChannels | `QVERIFY(qAbs(h0 - h1) > 1.0)` | ported | `crates/caspar-ui/src/theme/channel.rs:212` `hue_distinct_for_first_channels` (3 asserts) |
-| 35 | hueDistinctForFirstChannels | `QVERIFY(qAbs(h1 - h2) > 1.0)` | ported | `crates/caspar-ui/src/theme/channel.rs:212` `hue_distinct_for_first_channels` (3 asserts) |
-| 36 | hueDistinctForFirstChannels | `QVERIFY(qAbs(h0 - h2) > 1.0)` | ported | `crates/caspar-ui/src/theme/channel.rs:212` `hue_distinct_for_first_channels` (3 asserts) |
-| 44 | customAngleChangesOutput | `QVERIFY(qAbs(defaultHue1 - customHue1) > 1.0)` | ported | `crates/caspar-ui/src/theme/channel.rs:221` `custom_angle_changes_output` (1 asserts) |
-| 52 | customOffsetChangesOutput | `QVERIFY(qAbs(defaultHue0 - customHue0) > 1.0)` | ported | `crates/caspar-ui/src/theme/channel.rs:231` `custom_offset_changes_output` (1 asserts) |
-| 58 | activeSaturationCapped | `QVERIFY(ChannelColor::activeSaturation() <= 1.0)` | ported | `crates/caspar-ui/src/theme/channel.rs:241` `active_saturation_capped` (1 asserts) |
-| 64 | activeLightnessCapped | `QVERIFY(ChannelColor::activeLightness() <= 0.50)` | ported | `crates/caspar-ui/src/theme/channel.rs:250` `active_lightness_capped` (1 asserts) |
-| 74 | gettersMatchSetters | `QCOMPARE(ChannelColor::angle(), 100.0)` | ported | `crates/caspar-common/src/global.rs:890` `getters_match_setters` (4 asserts) |
-| 75 | gettersMatchSetters | `QCOMPARE(ChannelColor::offset(), 50.0)` | ported | `crates/caspar-common/src/global.rs:890` `getters_match_setters` (4 asserts) |
-| 76 | gettersMatchSetters | `QCOMPARE(ChannelColor::saturation(), 0.5)` | ported | `crates/caspar-common/src/global.rs:890` `getters_match_setters` (4 asserts) |
-| 77 | gettersMatchSetters | `QCOMPARE(ChannelColor::lightness(), 0.2)` | ported | `crates/caspar-common/src/global.rs:890` `getters_match_setters` (4 asserts) |
+| 23 | hueInRange | `QVERIFY2(h >= 0.0 && h < 360.0, qPrintable(QString("hue(%1) = %2 out of range").arg(ch).arg(h)))` | ported | `crates/caspar-ui/src/theme/channel.rs:207` `hue_in_range` (1 asserts) |
+| 34 | hueDistinctForFirstChannels | `QVERIFY(qAbs(h0 - h1) > 1.0)` | ported | `crates/caspar-ui/src/theme/channel.rs:216` `hue_distinct_for_first_channels` (3 asserts) |
+| 35 | hueDistinctForFirstChannels | `QVERIFY(qAbs(h1 - h2) > 1.0)` | ported | `crates/caspar-ui/src/theme/channel.rs:216` `hue_distinct_for_first_channels` (3 asserts) |
+| 36 | hueDistinctForFirstChannels | `QVERIFY(qAbs(h0 - h2) > 1.0)` | ported | `crates/caspar-ui/src/theme/channel.rs:216` `hue_distinct_for_first_channels` (3 asserts) |
+| 44 | customAngleChangesOutput | `QVERIFY(qAbs(defaultHue1 - customHue1) > 1.0)` | ported | `crates/caspar-ui/src/theme/channel.rs:225` `custom_angle_changes_output` (1 asserts) |
+| 52 | customOffsetChangesOutput | `QVERIFY(qAbs(defaultHue0 - customHue0) > 1.0)` | ported | `crates/caspar-ui/src/theme/channel.rs:235` `custom_offset_changes_output` (1 asserts) |
+| 58 | activeSaturationCapped | `QVERIFY(ChannelColor::activeSaturation() <= 1.0)` | ported | `crates/caspar-ui/src/theme/channel.rs:245` `active_saturation_capped` (1 asserts) |
+| 64 | activeLightnessCapped | `QVERIFY(ChannelColor::activeLightness() <= 0.50)` | ported | `crates/caspar-ui/src/theme/channel.rs:254` `active_lightness_capped` (1 asserts) |
+| 74 | gettersMatchSetters | `QCOMPARE(ChannelColor::angle(), 100.0)` | ported | `crates/caspar-common/src/global.rs:1258` `getters_match_setters` (4 asserts) |
+| 75 | gettersMatchSetters | `QCOMPARE(ChannelColor::offset(), 50.0)` | ported | `crates/caspar-common/src/global.rs:1258` `getters_match_setters` (4 asserts) |
+| 76 | gettersMatchSetters | `QCOMPARE(ChannelColor::saturation(), 0.5)` | ported | `crates/caspar-common/src/global.rs:1258` `getters_match_setters` (4 asserts) |
+| 77 | gettersMatchSetters | `QCOMPARE(ChannelColor::lightness(), 0.2)` | ported | `crates/caspar-common/src/global.rs:1258` `getters_match_setters` (4 asserts) |
 
 ### src/Tests/CloneGroupRegistryTest.cpp
 
 | Line | Test function | Check | Status | Rust |
 |---:|---|---|---|---|
-| 23 | registerAndSync | `QCOMPARE(cmd2.getChannel(), 5)` | ported | `crates/caspar-commands/tests/ported.rs:378` `register_and_sync` (1 asserts) |
-| 43 | syncDoesNotAffectSource | `QCOMPARE(cmd1.getChannel(), 3)` | ported | `crates/caspar-commands/tests/ported.rs:398` `sync_does_not_affect_source` (4 asserts) |
-| 44 | syncDoesNotAffectSource | `QCOMPARE(cmd1.getVideolayer(), 7)` | ported | `crates/caspar-commands/tests/ported.rs:398` `sync_does_not_affect_source` (4 asserts) |
-| 46 | syncDoesNotAffectSource | `QCOMPARE(cmd2.getChannel(), 3)` | ported | `crates/caspar-commands/tests/ported.rs:398` `sync_does_not_affect_source` (4 asserts) |
-| 47 | syncDoesNotAffectSource | `QCOMPARE(cmd2.getVideolayer(), 7)` | ported | `crates/caspar-commands/tests/ported.rs:398` `sync_does_not_affect_source` (4 asserts) |
-| 59 | emptyGroupIdDoesNothing | `QVERIFY(!registry.isSyncing())` | ported | `crates/caspar-commands/tests/ported.rs:423` `empty_group_id_does_nothing` (2 asserts) |
-| 65 | isSyncingGuard | `QVERIFY(!registry.isSyncing())` | ported | `crates/caspar-commands/tests/ported.rs:432` `is_syncing_guard` (1 asserts) |
-| 83 | unregisterLastTwoClearsCloneGroupId | `QCOMPARE(cmd2.getCloneGroupId(), QString(""))` | ported | `crates/caspar-commands/tests/ported.rs:438` `unregister_last_two_clears_clone_group_id` (1 asserts) |
+| 23 | registerAndSync | `QCOMPARE(cmd2.getChannel(), 5)` | ported | `crates/caspar-commands/tests/ported.rs:379` `register_and_sync` (1 asserts) |
+| 43 | syncDoesNotAffectSource | `QCOMPARE(cmd1.getChannel(), 3)` | ported | `crates/caspar-commands/tests/ported.rs:399` `sync_does_not_affect_source` (4 asserts) |
+| 44 | syncDoesNotAffectSource | `QCOMPARE(cmd1.getVideolayer(), 7)` | ported | `crates/caspar-commands/tests/ported.rs:399` `sync_does_not_affect_source` (4 asserts) |
+| 46 | syncDoesNotAffectSource | `QCOMPARE(cmd2.getChannel(), 3)` | ported | `crates/caspar-commands/tests/ported.rs:399` `sync_does_not_affect_source` (4 asserts) |
+| 47 | syncDoesNotAffectSource | `QCOMPARE(cmd2.getVideolayer(), 7)` | ported | `crates/caspar-commands/tests/ported.rs:399` `sync_does_not_affect_source` (4 asserts) |
+| 59 | emptyGroupIdDoesNothing | `QVERIFY(!registry.isSyncing())` | ported | `crates/caspar-commands/tests/ported.rs:424` `empty_group_id_does_nothing` (2 asserts) |
+| 65 | isSyncingGuard | `QVERIFY(!registry.isSyncing())` | ported | `crates/caspar-commands/tests/ported.rs:433` `is_syncing_guard` (1 asserts) |
+| 83 | unregisterLastTwoClearsCloneGroupId | `QCOMPARE(cmd2.getCloneGroupId(), QString(""))` | ported | `crates/caspar-commands/tests/ported.rs:439` `unregister_last_two_clears_clone_group_id` (1 asserts) |
 
 ### src/Tests/CommandSerializationTest.cpp
 
 | Line | Test function | Check | Status | Rust |
 |---:|---|---|---|---|
-| 44 | defaultValues | `QCOMPARE(cmd.getChannel(), Output::DEFAULT_CHANNEL)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 45 | defaultValues | `QCOMPARE(cmd.getVideolayer(), Output::DEFAULT_VIDEOLAYER)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 46 | defaultValues | `QCOMPARE(cmd.getDelay(), Output::DEFAULT_DELAY)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 47 | defaultValues | `QCOMPARE(cmd.getDuration(), Output::DEFAULT_DURATION)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 48 | defaultValues | `QCOMPARE(cmd.getTriggerBank(), 0)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 49 | defaultValues | `QCOMPARE(cmd.getCloneGroupId(), QString(""))` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 70 | xmlRoundtrip | `QCOMPARE(restored.getChannel(), 3)` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 71 | xmlRoundtrip | `QCOMPARE(restored.getVideolayer(), 15)` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 72 | xmlRoundtrip | `QCOMPARE(restored.getDelay(), 500)` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 73 | xmlRoundtrip | `QCOMPARE(restored.getDuration(), 2000)` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 74 | xmlRoundtrip | `QCOMPARE(restored.getAllowGpi(), true)` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 75 | xmlRoundtrip | `QCOMPARE(restored.getAllowRemoteTriggering(), true)` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 76 | xmlRoundtrip | `QCOMPARE(restored.getRemoteTriggerId(), QString("remote-1"))` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 77 | xmlRoundtrip | `QCOMPARE(restored.getTriggerBank(), 5)` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
+| 44 | defaultValues | `QCOMPARE(cmd.getChannel(), Output::DEFAULT_CHANNEL)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 45 | defaultValues | `QCOMPARE(cmd.getVideolayer(), Output::DEFAULT_VIDEOLAYER)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 46 | defaultValues | `QCOMPARE(cmd.getDelay(), Output::DEFAULT_DELAY)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 47 | defaultValues | `QCOMPARE(cmd.getDuration(), Output::DEFAULT_DURATION)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 48 | defaultValues | `QCOMPARE(cmd.getTriggerBank(), 0)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 49 | defaultValues | `QCOMPARE(cmd.getCloneGroupId(), QString(""))` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 70 | xmlRoundtrip | `QCOMPARE(restored.getChannel(), 3)` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 71 | xmlRoundtrip | `QCOMPARE(restored.getVideolayer(), 15)` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 72 | xmlRoundtrip | `QCOMPARE(restored.getDelay(), 500)` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 73 | xmlRoundtrip | `QCOMPARE(restored.getDuration(), 2000)` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 74 | xmlRoundtrip | `QCOMPARE(restored.getAllowGpi(), true)` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 75 | xmlRoundtrip | `QCOMPARE(restored.getAllowRemoteTriggering(), true)` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 76 | xmlRoundtrip | `QCOMPARE(restored.getRemoteTriggerId(), QString("remote-1"))` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 77 | xmlRoundtrip | `QCOMPARE(restored.getTriggerBank(), 5)` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
 | 84 | channelOverride | `QCOMPARE(cmd.getChannel(), 2)` | ported | `crates/caspar-commands/tests/ported.rs:80` `channel_override` (3 asserts) |
 | 87 | channelOverride | `QCOMPARE(cmd.getChannel(), 7)` | ported | `crates/caspar-commands/tests/ported.rs:80` `channel_override` (3 asserts) |
 | 90 | channelOverride | `QCOMPARE(cmd.getChannel(), 2)` | ported | `crates/caspar-commands/tests/ported.rs:80` `channel_override` (3 asserts) |
@@ -2197,66 +2197,66 @@ Every check in the original client's test suites, and the Rust test that ports i
 
 | Line | Test function | Check | Status | Rust |
 |---:|---|---|---|---|
-| 13 | previewModeToggle | `QCOMPARE(em.getPreviewMode(), false)` | ported | `crates/caspar-core/tests/event_manager.rs:15` `preview_mode_toggle` (3 asserts): spy.count() and the argument are one assert_eq! on the drained event list |
-| 17 | previewModeToggle | `QCOMPARE(em.getPreviewMode(), true)` | ported | `crates/caspar-core/tests/event_manager.rs:15` `preview_mode_toggle` (3 asserts): spy.count() and the argument are one assert_eq! on the drained event list |
-| 18 | previewModeToggle | `QCOMPARE(spy.count(), 1)` | ported | `crates/caspar-core/tests/event_manager.rs:15` `preview_mode_toggle` (3 asserts): spy.count() and the argument are one assert_eq! on the drained event list |
-| 19 | previewModeToggle | `QCOMPARE(spy.at(0).at(0).toBool(), true)` | ported | `crates/caspar-core/tests/event_manager.rs:15` `preview_mode_toggle` (3 asserts): spy.count() and the argument are one assert_eq! on the drained event list |
-| 29 | previewModeNoSignalOnSameValue | `QCOMPARE(spy.count(), 0)` | ported | `crates/caspar-core/tests/event_manager.rs:30` `preview_mode_no_signal_on_same_value` (2 asserts) |
-| 39 | autostepModeToggle | `QCOMPARE(em.getAutostepMode(), true)` | ported | `crates/caspar-core/tests/event_manager.rs:41` `autostep_mode_toggle` (3 asserts) |
-| 40 | autostepModeToggle | `QCOMPARE(spy.count(), 1)` | ported | `crates/caspar-core/tests/event_manager.rs:41` `autostep_mode_toggle` (3 asserts) |
-| 50 | bigBoldModeToggle | `QCOMPARE(em.getBigBoldMode(), true)` | ported | `crates/caspar-core/tests/event_manager.rs:56` `big_bold_mode_toggle` (3 asserts) |
-| 51 | bigBoldModeToggle | `QCOMPARE(spy.count(), 1)` | ported | `crates/caspar-core/tests/event_manager.rs:56` `big_bold_mode_toggle` (3 asserts) |
-| 60 | undoLimitChangedSignal | `QCOMPARE(spy.count(), 1)` | ported | `crates/caspar-core/tests/event_manager.rs:71` `undo_limit_changed_signal` (2 asserts) |
-| 61 | undoLimitChangedSignal | `QCOMPARE(spy.at(0).at(0).toInt(), 25)` | ported | `crates/caspar-core/tests/event_manager.rs:71` `undo_limit_changed_signal` (2 asserts) |
-| 73 | gatewayLabelProvider | `QCOMPARE(em.getGatewayExitLabels("gw1"), QStringList({"Exit A", "Exit B"}))` | ported | `crates/caspar-core/tests/event_manager.rs:81` `gateway_label_provider` (2 asserts) |
-| 74 | gatewayLabelProvider | `QCOMPARE(em.getGatewayExitLabels("unknown"), QStringList())` | ported | `crates/caspar-core/tests/event_manager.rs:81` `gateway_label_provider` (2 asserts) |
-| 81 | nullGatewayProviderReturnsEmpty | `QCOMPARE(em.getGatewayExitLabels("anything"), QStringList())` | ported | `crates/caspar-core/tests/event_manager.rs:97` `null_gateway_provider_returns_empty` (1 asserts) |
+| 13 | previewModeToggle | `QCOMPARE(em.getPreviewMode(), false)` | ported | `crates/caspar-core/tests/event_manager.rs:17` `preview_mode_toggle` (3 asserts): spy.count() and the argument are one assert_eq! on the drained event list |
+| 17 | previewModeToggle | `QCOMPARE(em.getPreviewMode(), true)` | ported | `crates/caspar-core/tests/event_manager.rs:17` `preview_mode_toggle` (3 asserts): spy.count() and the argument are one assert_eq! on the drained event list |
+| 18 | previewModeToggle | `QCOMPARE(spy.count(), 1)` | ported | `crates/caspar-core/tests/event_manager.rs:17` `preview_mode_toggle` (3 asserts): spy.count() and the argument are one assert_eq! on the drained event list |
+| 19 | previewModeToggle | `QCOMPARE(spy.at(0).at(0).toBool(), true)` | ported | `crates/caspar-core/tests/event_manager.rs:17` `preview_mode_toggle` (3 asserts): spy.count() and the argument are one assert_eq! on the drained event list |
+| 29 | previewModeNoSignalOnSameValue | `QCOMPARE(spy.count(), 0)` | ported | `crates/caspar-core/tests/event_manager.rs:32` `preview_mode_no_signal_on_same_value` (2 asserts) |
+| 39 | autostepModeToggle | `QCOMPARE(em.getAutostepMode(), true)` | ported | `crates/caspar-core/tests/event_manager.rs:43` `autostep_mode_toggle` (3 asserts) |
+| 40 | autostepModeToggle | `QCOMPARE(spy.count(), 1)` | ported | `crates/caspar-core/tests/event_manager.rs:43` `autostep_mode_toggle` (3 asserts) |
+| 50 | bigBoldModeToggle | `QCOMPARE(em.getBigBoldMode(), true)` | ported | `crates/caspar-core/tests/event_manager.rs:58` `big_bold_mode_toggle` (3 asserts) |
+| 51 | bigBoldModeToggle | `QCOMPARE(spy.count(), 1)` | ported | `crates/caspar-core/tests/event_manager.rs:58` `big_bold_mode_toggle` (3 asserts) |
+| 60 | undoLimitChangedSignal | `QCOMPARE(spy.count(), 1)` | ported | `crates/caspar-core/tests/event_manager.rs:73` `undo_limit_changed_signal` (2 asserts) |
+| 61 | undoLimitChangedSignal | `QCOMPARE(spy.at(0).at(0).toInt(), 25)` | ported | `crates/caspar-core/tests/event_manager.rs:73` `undo_limit_changed_signal` (2 asserts) |
+| 73 | gatewayLabelProvider | `QCOMPARE(em.getGatewayExitLabels("gw1"), QStringList({"Exit A", "Exit B"}))` | ported | `crates/caspar-core/tests/event_manager.rs:83` `gateway_label_provider` (2 asserts) |
+| 74 | gatewayLabelProvider | `QCOMPARE(em.getGatewayExitLabels("unknown"), QStringList())` | ported | `crates/caspar-core/tests/event_manager.rs:83` `gateway_label_provider` (2 asserts) |
+| 81 | nullGatewayProviderReturnsEmpty | `QCOMPARE(em.getGatewayExitLabels("anything"), QStringList())` | ported | `crates/caspar-core/tests/event_manager.rs:99` `null_gateway_provider_returns_empty` (1 asserts) |
 
 ### src/Tests/GatewayCommandTest.cpp
 
 | Line | Test function | Check | Status | Rust |
 |---:|---|---|---|---|
-| 41 | defaultValues | `QCOMPARE(cmd.getGatewayId(), QString(""))` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 42 | defaultValues | `QCOMPARE(cmd.getIsExit(), false)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 43 | defaultValues | `QCOMPARE(cmd.getExitLabel(), QString("Exit A"))` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 44 | defaultValues | `QCOMPARE(cmd.getSelectedExitLabel(), QString("Exit A"))` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 45 | defaultValues | `QCOMPARE(cmd.getConditionEnabled(), false)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 46 | defaultValues | `QCOMPARE(cmd.getConditionOperator(), 0)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 47 | defaultValues | `QCOMPARE(cmd.getConditionHour(), 0)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 48 | defaultValues | `QCOMPARE(cmd.getConditionMinute(), 0)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 49 | defaultValues | `QCOMPARE(cmd.getConditionSecond(), 0)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 72 | xmlRoundtrip | `QCOMPARE(restored.getGatewayId(), QString("gw-123"))` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 73 | xmlRoundtrip | `QCOMPARE(restored.getIsExit(), true)` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 74 | xmlRoundtrip | `QCOMPARE(restored.getExitLabel(), QString("Exit B"))` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 75 | xmlRoundtrip | `QCOMPARE(restored.getSelectedExitLabel(), QString("Exit B"))` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 76 | xmlRoundtrip | `QCOMPARE(restored.getConditionEnabled(), true)` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 77 | xmlRoundtrip | `QCOMPARE(restored.getConditionOperator(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 78 | xmlRoundtrip | `QCOMPARE(restored.getConditionHour(), 14)` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 79 | xmlRoundtrip | `QCOMPARE(restored.getConditionMinute(), 30)` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 80 | xmlRoundtrip | `QCOMPARE(restored.getConditionSecond(), 45)` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 81 | xmlRoundtrip | `QCOMPARE(restored.getConditionExitLabel(), QString("Exit C"))` | ported | `crates/caspar-commands/tests/ported.rs:226` `xml_roundtrip` (10 asserts) |
-| 90 | effectiveExitLabelConditionDisabled | `QCOMPARE(cmd.getEffectiveExitLabel(), QString("Exit A"))` | ported | `crates/caspar-commands/tests/ported.rs:256` `effective_exit_label_condition_disabled` (1 asserts) |
-| 97 | timeClampingHour | `QCOMPARE(cmd.getConditionHour(), 23)` | ported | `crates/caspar-commands/tests/ported.rs:265` `time_clamping_hour` (1 asserts) |
-| 104 | timeClampingMinute | `QCOMPARE(cmd.getConditionMinute(), 59)` | ported | `crates/caspar-commands/tests/ported.rs:272` `time_clamping_minute` (1 asserts) |
-| 111 | timeClampingSecond | `QCOMPARE(cmd.getConditionSecond(), 59)` | ported | `crates/caspar-commands/tests/ported.rs:279` `time_clamping_second` (1 asserts) |
-| 119 | gatewayIdChangedSignal | `QCOMPARE(spy.count(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:286` `gateway_id_changed_signal` (1 asserts) |
+| 41 | defaultValues | `QCOMPARE(cmd.getGatewayId(), QString(""))` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 42 | defaultValues | `QCOMPARE(cmd.getIsExit(), false)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 43 | defaultValues | `QCOMPARE(cmd.getExitLabel(), QString("Exit A"))` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 44 | defaultValues | `QCOMPARE(cmd.getSelectedExitLabel(), QString("Exit A"))` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 45 | defaultValues | `QCOMPARE(cmd.getConditionEnabled(), false)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 46 | defaultValues | `QCOMPARE(cmd.getConditionOperator(), 0)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 47 | defaultValues | `QCOMPARE(cmd.getConditionHour(), 0)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 48 | defaultValues | `QCOMPARE(cmd.getConditionMinute(), 0)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 49 | defaultValues | `QCOMPARE(cmd.getConditionSecond(), 0)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 72 | xmlRoundtrip | `QCOMPARE(restored.getGatewayId(), QString("gw-123"))` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 73 | xmlRoundtrip | `QCOMPARE(restored.getIsExit(), true)` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 74 | xmlRoundtrip | `QCOMPARE(restored.getExitLabel(), QString("Exit B"))` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 75 | xmlRoundtrip | `QCOMPARE(restored.getSelectedExitLabel(), QString("Exit B"))` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 76 | xmlRoundtrip | `QCOMPARE(restored.getConditionEnabled(), true)` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 77 | xmlRoundtrip | `QCOMPARE(restored.getConditionOperator(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 78 | xmlRoundtrip | `QCOMPARE(restored.getConditionHour(), 14)` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 79 | xmlRoundtrip | `QCOMPARE(restored.getConditionMinute(), 30)` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 80 | xmlRoundtrip | `QCOMPARE(restored.getConditionSecond(), 45)` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 81 | xmlRoundtrip | `QCOMPARE(restored.getConditionExitLabel(), QString("Exit C"))` | ported | `crates/caspar-commands/tests/ported.rs:227` `xml_roundtrip` (10 asserts) |
+| 90 | effectiveExitLabelConditionDisabled | `QCOMPARE(cmd.getEffectiveExitLabel(), QString("Exit A"))` | ported | `crates/caspar-commands/tests/ported.rs:257` `effective_exit_label_condition_disabled` (1 asserts) |
+| 97 | timeClampingHour | `QCOMPARE(cmd.getConditionHour(), 23)` | ported | `crates/caspar-commands/tests/ported.rs:266` `time_clamping_hour` (1 asserts) |
+| 104 | timeClampingMinute | `QCOMPARE(cmd.getConditionMinute(), 59)` | ported | `crates/caspar-commands/tests/ported.rs:273` `time_clamping_minute` (1 asserts) |
+| 111 | timeClampingSecond | `QCOMPARE(cmd.getConditionSecond(), 59)` | ported | `crates/caspar-commands/tests/ported.rs:280` `time_clamping_second` (1 asserts) |
+| 119 | gatewayIdChangedSignal | `QCOMPARE(spy.count(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:287` `gateway_id_changed_signal` (1 asserts) |
 
 ### src/Tests/KeyValueModelTest.cpp
 
 | Line | Test function | Check | Status | Rust |
 |---:|---|---|---|---|
-| 12 | constructionDefaults | `QCOMPARE(model.getKey(), QString("key1"))` | ported | `crates/caspar-commands/src/key_value.rs:68` `construction_defaults` (4 asserts) |
-| 13 | constructionDefaults | `QCOMPARE(model.getValue(), QString("value1"))` | ported | `crates/caspar-commands/src/key_value.rs:68` `construction_defaults` (4 asserts) |
-| 14 | constructionDefaults | `QCOMPARE(model.getMode(), 0)` | ported | `crates/caspar-commands/src/key_value.rs:68` `construction_defaults` (4 asserts) |
-| 15 | constructionDefaults | `QCOMPARE(model.getCycleValues(), QString(""))` | ported | `crates/caspar-commands/src/key_value.rs:68` `construction_defaults` (4 asserts) |
-| 21 | constructionAllParams | `QCOMPARE(model.getKey(), QString("key2"))` | ported | `crates/caspar-commands/src/key_value.rs:77` `construction_all_params` (4 asserts) |
-| 22 | constructionAllParams | `QCOMPARE(model.getValue(), QString("value2"))` | ported | `crates/caspar-commands/src/key_value.rs:77` `construction_all_params` (4 asserts) |
-| 23 | constructionAllParams | `QCOMPARE(model.getMode(), 2)` | ported | `crates/caspar-commands/src/key_value.rs:77` `construction_all_params` (4 asserts) |
-| 24 | constructionAllParams | `QCOMPARE(model.getCycleValues(), QString("a,b,c"))` | ported | `crates/caspar-commands/src/key_value.rs:77` `construction_all_params` (4 asserts) |
-| 35 | setters | `QCOMPARE(model.getKey(), QString("newKey"))` | ported | `crates/caspar-commands/src/key_value.rs:86` `setters` (4 asserts) |
-| 36 | setters | `QCOMPARE(model.getValue(), QString("newValue"))` | ported | `crates/caspar-commands/src/key_value.rs:86` `setters` (4 asserts) |
-| 37 | setters | `QCOMPARE(model.getMode(), 3)` | ported | `crates/caspar-commands/src/key_value.rs:86` `setters` (4 asserts) |
-| 38 | setters | `QCOMPARE(model.getCycleValues(), QString("x,y"))` | ported | `crates/caspar-commands/src/key_value.rs:86` `setters` (4 asserts) |
+| 12 | constructionDefaults | `QCOMPARE(model.getKey(), QString("key1"))` | ported | `crates/caspar-commands/src/key_value.rs:78` `construction_defaults` (4 asserts) |
+| 13 | constructionDefaults | `QCOMPARE(model.getValue(), QString("value1"))` | ported | `crates/caspar-commands/src/key_value.rs:78` `construction_defaults` (4 asserts) |
+| 14 | constructionDefaults | `QCOMPARE(model.getMode(), 0)` | ported | `crates/caspar-commands/src/key_value.rs:78` `construction_defaults` (4 asserts) |
+| 15 | constructionDefaults | `QCOMPARE(model.getCycleValues(), QString(""))` | ported | `crates/caspar-commands/src/key_value.rs:78` `construction_defaults` (4 asserts) |
+| 21 | constructionAllParams | `QCOMPARE(model.getKey(), QString("key2"))` | ported | `crates/caspar-commands/src/key_value.rs:87` `construction_all_params` (4 asserts) |
+| 22 | constructionAllParams | `QCOMPARE(model.getValue(), QString("value2"))` | ported | `crates/caspar-commands/src/key_value.rs:87` `construction_all_params` (4 asserts) |
+| 23 | constructionAllParams | `QCOMPARE(model.getMode(), 2)` | ported | `crates/caspar-commands/src/key_value.rs:87` `construction_all_params` (4 asserts) |
+| 24 | constructionAllParams | `QCOMPARE(model.getCycleValues(), QString("a,b,c"))` | ported | `crates/caspar-commands/src/key_value.rs:87` `construction_all_params` (4 asserts) |
+| 35 | setters | `QCOMPARE(model.getKey(), QString("newKey"))` | ported | `crates/caspar-commands/src/key_value.rs:96` `setters` (4 asserts) |
+| 36 | setters | `QCOMPARE(model.getValue(), QString("newValue"))` | ported | `crates/caspar-commands/src/key_value.rs:96` `setters` (4 asserts) |
+| 37 | setters | `QCOMPARE(model.getMode(), 3)` | ported | `crates/caspar-commands/src/key_value.rs:96` `setters` (4 asserts) |
+| 38 | setters | `QCOMPARE(model.getCycleValues(), QString("x,y"))` | ported | `crates/caspar-commands/src/key_value.rs:96` `setters` (4 asserts) |
 
 ### src/Tests/OscPacketGuardTest.cpp
 
@@ -2286,41 +2286,41 @@ Every check in the original client's test suites, and the Rust test that ports i
 
 | Line | Test function | Check | Status | Rust |
 |---:|---|---|---|---|
-| 43 | defaultsAreTheCautiousOnes | `QVERIFY(cmd.getCommandLine().isEmpty())` | ported | `crates/caspar-commands/tests/ported.rs:300` `defaults_are_the_cautious_ones` (5 asserts) |
-| 44 | defaultsAreTheCautiousOnes | `QVERIFY(cmd.getWorkingDirectory().isEmpty())` | ported | `crates/caspar-commands/tests/ported.rs:300` `defaults_are_the_cautious_ones` (5 asserts) |
-| 48 | defaultsAreTheCautiousOnes | `QCOMPARE(cmd.getTriggerOnNext(), false)` | ported | `crates/caspar-commands/tests/ported.rs:300` `defaults_are_the_cautious_ones` (5 asserts) |
-| 49 | defaultsAreTheCautiousOnes | `QCOMPARE(cmd.getWaitForFinish(), false)` | ported | `crates/caspar-commands/tests/ported.rs:300` `defaults_are_the_cautious_ones` (5 asserts) |
-| 50 | defaultsAreTheCautiousOnes | `QCOMPARE(cmd.getTimeout(), 10)` | ported | `crates/caspar-commands/tests/ported.rs:300` `defaults_are_the_cautious_ones` (5 asserts) |
-| 60 | timeoutIsClamped | `QCOMPARE(cmd.getTimeout(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:312` `timeout_is_clamped` (4 asserts) |
-| 63 | timeoutIsClamped | `QCOMPARE(cmd.getTimeout(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:312` `timeout_is_clamped` (4 asserts) |
-| 66 | timeoutIsClamped | `QCOMPARE(cmd.getTimeout(), 300)` | ported | `crates/caspar-commands/tests/ported.rs:312` `timeout_is_clamped` (4 asserts) |
-| 69 | timeoutIsClamped | `QCOMPARE(cmd.getTimeout(), 45)` | ported | `crates/caspar-commands/tests/ported.rs:312` `timeout_is_clamped` (4 asserts) |
-| 86 | survivesTheRoundTrip | `QCOMPARE(loaded.getCommandLine(), original.getCommandLine())` | ported | `crates/caspar-commands/tests/ported.rs:327` `survives_the_round_trip` (5 asserts) |
-| 87 | survivesTheRoundTrip | `QCOMPARE(loaded.getWorkingDirectory(), original.getWorkingDirectory())` | ported | `crates/caspar-commands/tests/ported.rs:327` `survives_the_round_trip` (5 asserts) |
-| 88 | survivesTheRoundTrip | `QCOMPARE(loaded.getTriggerOnNext(), true)` | ported | `crates/caspar-commands/tests/ported.rs:327` `survives_the_round_trip` (5 asserts) |
-| 89 | survivesTheRoundTrip | `QCOMPARE(loaded.getWaitForFinish(), true)` | ported | `crates/caspar-commands/tests/ported.rs:327` `survives_the_round_trip` (5 asserts) |
-| 90 | survivesTheRoundTrip | `QCOMPARE(loaded.getTimeout(), 25)` | ported | `crates/caspar-commands/tests/ported.rs:327` `survives_the_round_trip` (5 asserts) |
-| 103 | anOldRundownLoadsWithTheCautiousDefaults | `QCOMPARE(cmd.getTriggerOnNext(), false)` | ported | `crates/caspar-commands/tests/ported.rs:347` `an_old_rundown_loads_with_the_cautious_defaults` (4 asserts) |
-| 104 | anOldRundownLoadsWithTheCautiousDefaults | `QCOMPARE(cmd.getWaitForFinish(), false)` | ported | `crates/caspar-commands/tests/ported.rs:347` `an_old_rundown_loads_with_the_cautious_defaults` (4 asserts) |
-| 105 | anOldRundownLoadsWithTheCautiousDefaults | `QCOMPARE(cmd.getTimeout(), 10)` | ported | `crates/caspar-commands/tests/ported.rs:347` `an_old_rundown_loads_with_the_cautious_defaults` (4 asserts) |
-| 106 | anOldRundownLoadsWithTheCautiousDefaults | `QVERIFY(cmd.getCommandLine().isEmpty())` | ported | `crates/caspar-commands/tests/ported.rs:347` `an_old_rundown_loads_with_the_cautious_defaults` (4 asserts) |
-| 118 | quotedPathsSplitTheWayATerminalWouldSplitThem | `QCOMPARE(parts.size(), 3)` | ported | `crates/caspar-playout/src/control/tests.rs:863` `quoted_paths_split_the_way_a_terminal_would_split_them` (4 asserts) |
-| 119 | quotedPathsSplitTheWayATerminalWouldSplitThem | `QCOMPARE(parts.at(0), QString("C:/Program Files/kit/router.exe"))` | ported | `crates/caspar-playout/src/control/tests.rs:863` `quoted_paths_split_the_way_a_terminal_would_split_them` (4 asserts) |
-| 120 | quotedPathsSplitTheWayATerminalWouldSplitThem | `QCOMPARE(parts.at(1), QString("--take"))` | ported | `crates/caspar-playout/src/control/tests.rs:863` `quoted_paths_split_the_way_a_terminal_would_split_them` (4 asserts) |
-| 121 | quotedPathsSplitTheWayATerminalWouldSplitThem | `QCOMPARE(parts.at(2), QString("3"))` | ported | `crates/caspar-playout/src/control/tests.rs:863` `quoted_paths_split_the_way_a_terminal_would_split_them` (4 asserts) |
-| 128 | anEmptyCommandLineYieldsNoProgram | `QVERIFY(QProcess::splitCommand(QString("")).isEmpty())` | ported | `crates/caspar-playout/src/control/tests.rs:877` `an_empty_command_line_yields_no_program` (2 asserts) |
-| 129 | anEmptyCommandLineYieldsNoProgram | `QVERIFY(QProcess::splitCommand(QString(" ")).isEmpty())` | ported | `crates/caspar-playout/src/control/tests.rs:877` `an_empty_command_line_yields_no_program` (2 asserts) |
+| 43 | defaultsAreTheCautiousOnes | `QVERIFY(cmd.getCommandLine().isEmpty())` | ported | `crates/caspar-commands/tests/ported.rs:301` `defaults_are_the_cautious_ones` (5 asserts) |
+| 44 | defaultsAreTheCautiousOnes | `QVERIFY(cmd.getWorkingDirectory().isEmpty())` | ported | `crates/caspar-commands/tests/ported.rs:301` `defaults_are_the_cautious_ones` (5 asserts) |
+| 48 | defaultsAreTheCautiousOnes | `QCOMPARE(cmd.getTriggerOnNext(), false)` | ported | `crates/caspar-commands/tests/ported.rs:301` `defaults_are_the_cautious_ones` (5 asserts) |
+| 49 | defaultsAreTheCautiousOnes | `QCOMPARE(cmd.getWaitForFinish(), false)` | ported | `crates/caspar-commands/tests/ported.rs:301` `defaults_are_the_cautious_ones` (5 asserts) |
+| 50 | defaultsAreTheCautiousOnes | `QCOMPARE(cmd.getTimeout(), 10)` | ported | `crates/caspar-commands/tests/ported.rs:301` `defaults_are_the_cautious_ones` (5 asserts) |
+| 60 | timeoutIsClamped | `QCOMPARE(cmd.getTimeout(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:313` `timeout_is_clamped` (4 asserts) |
+| 63 | timeoutIsClamped | `QCOMPARE(cmd.getTimeout(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:313` `timeout_is_clamped` (4 asserts) |
+| 66 | timeoutIsClamped | `QCOMPARE(cmd.getTimeout(), 300)` | ported | `crates/caspar-commands/tests/ported.rs:313` `timeout_is_clamped` (4 asserts) |
+| 69 | timeoutIsClamped | `QCOMPARE(cmd.getTimeout(), 45)` | ported | `crates/caspar-commands/tests/ported.rs:313` `timeout_is_clamped` (4 asserts) |
+| 86 | survivesTheRoundTrip | `QCOMPARE(loaded.getCommandLine(), original.getCommandLine())` | ported | `crates/caspar-commands/tests/ported.rs:328` `survives_the_round_trip` (5 asserts) |
+| 87 | survivesTheRoundTrip | `QCOMPARE(loaded.getWorkingDirectory(), original.getWorkingDirectory())` | ported | `crates/caspar-commands/tests/ported.rs:328` `survives_the_round_trip` (5 asserts) |
+| 88 | survivesTheRoundTrip | `QCOMPARE(loaded.getTriggerOnNext(), true)` | ported | `crates/caspar-commands/tests/ported.rs:328` `survives_the_round_trip` (5 asserts) |
+| 89 | survivesTheRoundTrip | `QCOMPARE(loaded.getWaitForFinish(), true)` | ported | `crates/caspar-commands/tests/ported.rs:328` `survives_the_round_trip` (5 asserts) |
+| 90 | survivesTheRoundTrip | `QCOMPARE(loaded.getTimeout(), 25)` | ported | `crates/caspar-commands/tests/ported.rs:328` `survives_the_round_trip` (5 asserts) |
+| 103 | anOldRundownLoadsWithTheCautiousDefaults | `QCOMPARE(cmd.getTriggerOnNext(), false)` | ported | `crates/caspar-commands/tests/ported.rs:348` `an_old_rundown_loads_with_the_cautious_defaults` (4 asserts) |
+| 104 | anOldRundownLoadsWithTheCautiousDefaults | `QCOMPARE(cmd.getWaitForFinish(), false)` | ported | `crates/caspar-commands/tests/ported.rs:348` `an_old_rundown_loads_with_the_cautious_defaults` (4 asserts) |
+| 105 | anOldRundownLoadsWithTheCautiousDefaults | `QCOMPARE(cmd.getTimeout(), 10)` | ported | `crates/caspar-commands/tests/ported.rs:348` `an_old_rundown_loads_with_the_cautious_defaults` (4 asserts) |
+| 106 | anOldRundownLoadsWithTheCautiousDefaults | `QVERIFY(cmd.getCommandLine().isEmpty())` | ported | `crates/caspar-commands/tests/ported.rs:348` `an_old_rundown_loads_with_the_cautious_defaults` (4 asserts) |
+| 118 | quotedPathsSplitTheWayATerminalWouldSplitThem | `QCOMPARE(parts.size(), 3)` | ported | `crates/caspar-playout/src/control/tests.rs:870` `quoted_paths_split_the_way_a_terminal_would_split_them` (4 asserts) |
+| 119 | quotedPathsSplitTheWayATerminalWouldSplitThem | `QCOMPARE(parts.at(0), QString("C:/Program Files/kit/router.exe"))` | ported | `crates/caspar-playout/src/control/tests.rs:870` `quoted_paths_split_the_way_a_terminal_would_split_them` (4 asserts) |
+| 120 | quotedPathsSplitTheWayATerminalWouldSplitThem | `QCOMPARE(parts.at(1), QString("--take"))` | ported | `crates/caspar-playout/src/control/tests.rs:870` `quoted_paths_split_the_way_a_terminal_would_split_them` (4 asserts) |
+| 121 | quotedPathsSplitTheWayATerminalWouldSplitThem | `QCOMPARE(parts.at(2), QString("3"))` | ported | `crates/caspar-playout/src/control/tests.rs:870` `quoted_paths_split_the_way_a_terminal_would_split_them` (4 asserts) |
+| 128 | anEmptyCommandLineYieldsNoProgram | `QVERIFY(QProcess::splitCommand(QString("")).isEmpty())` | ported | `crates/caspar-playout/src/control/tests.rs:884` `an_empty_command_line_yields_no_program` (2 asserts) |
+| 129 | anEmptyCommandLineYieldsNoProgram | `QVERIFY(QProcess::splitCommand(QString(" ")).isEmpty())` | ported | `crates/caspar-playout/src/control/tests.rs:884` `an_empty_command_line_yields_no_program` (2 asserts) |
 
 ### src/Tests/TemplateCommandTest.cpp
 
 | Line | Test function | Check | Status | Rust |
 |---:|---|---|---|---|
-| 41 | defaultValues | `QCOMPARE(cmd.getFlashlayer(), Template::DEFAULT_FLASHLAYER)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 42 | defaultValues | `QCOMPARE(cmd.getInvokeCount(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 43 | defaultValues | `QCOMPARE(cmd.getInvokeAt(0), QString(Template::DEFAULT_INVOKE))` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 44 | defaultValues | `QCOMPARE(cmd.getUseStoredData(), Template::DEFAULT_USE_STORED_DATA)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 45 | defaultValues | `QCOMPARE(cmd.getSendAsJson(), Template::DEFAULT_SEND_AS_JSON)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
-| 46 | defaultValues | `QCOMPARE(cmd.getNewlineBehavior(), Template::DEFAULT_NEWLINE_BEHAVIOR)` | ported | `crates/caspar-commands/tests/ported.rs:212` `default_values` (9 asserts) |
+| 41 | defaultValues | `QCOMPARE(cmd.getFlashlayer(), Template::DEFAULT_FLASHLAYER)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 42 | defaultValues | `QCOMPARE(cmd.getInvokeCount(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 43 | defaultValues | `QCOMPARE(cmd.getInvokeAt(0), QString(Template::DEFAULT_INVOKE))` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 44 | defaultValues | `QCOMPARE(cmd.getUseStoredData(), Template::DEFAULT_USE_STORED_DATA)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 45 | defaultValues | `QCOMPARE(cmd.getSendAsJson(), Template::DEFAULT_SEND_AS_JSON)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
+| 46 | defaultValues | `QCOMPARE(cmd.getNewlineBehavior(), Template::DEFAULT_NEWLINE_BEHAVIOR)` | ported | `crates/caspar-commands/tests/ported.rs:213` `default_values` (9 asserts) |
 | 53 | invokesListRoundtrip | `QCOMPARE(cmd.getInvokeCount(), 3)` | ported | `crates/caspar-commands/tests/ported.rs:126` `invokes_list_roundtrip` (8 asserts) |
 | 54 | invokesListRoundtrip | `QCOMPARE(cmd.getInvokeAt(0), QString("play"))` | ported | `crates/caspar-commands/tests/ported.rs:126` `invokes_list_roundtrip` (8 asserts) |
 | 55 | invokesListRoundtrip | `QCOMPARE(cmd.getInvokeAt(1), QString("stop"))` | ported | `crates/caspar-commands/tests/ported.rs:126` `invokes_list_roundtrip` (8 asserts) |
@@ -2329,46 +2329,46 @@ Every check in the original client's test suites, and the Rust test that ports i
 | 65 | invokesListRoundtrip | `QCOMPARE(restored.getInvokeAt(0), QString("play"))` | ported | `crates/caspar-commands/tests/ported.rs:126` `invokes_list_roundtrip` (8 asserts) |
 | 66 | invokesListRoundtrip | `QCOMPARE(restored.getInvokeAt(1), QString("stop"))` | ported | `crates/caspar-commands/tests/ported.rs:126` `invokes_list_roundtrip` (8 asserts) |
 | 67 | invokesListRoundtrip | `QCOMPARE(restored.getInvokeAt(2), QString("next"))` | ported | `crates/caspar-commands/tests/ported.rs:126` `invokes_list_roundtrip` (8 asserts) |
-| 87 | xmlRoundtripAllProperties | `QCOMPARE(restored.getFlashlayer(), 5)` | ported | `crates/caspar-commands/tests/ported.rs:147` `xml_roundtrip_all_properties` (7 asserts) |
-| 88 | xmlRoundtripAllProperties | `QCOMPARE(restored.getUseStoredData(), true)` | ported | `crates/caspar-commands/tests/ported.rs:147` `xml_roundtrip_all_properties` (7 asserts) |
-| 89 | xmlRoundtripAllProperties | `QCOMPARE(restored.getSendAsJson(), true)` | ported | `crates/caspar-commands/tests/ported.rs:147` `xml_roundtrip_all_properties` (7 asserts) |
-| 90 | xmlRoundtripAllProperties | `QCOMPARE(restored.getUseUppercaseData(), true)` | ported | `crates/caspar-commands/tests/ported.rs:147` `xml_roundtrip_all_properties` (7 asserts) |
-| 91 | xmlRoundtripAllProperties | `QCOMPARE(restored.getTriggerOnNext(), true)` | ported | `crates/caspar-commands/tests/ported.rs:147` `xml_roundtrip_all_properties` (7 asserts) |
-| 92 | xmlRoundtripAllProperties | `QCOMPARE(restored.getNewlineBehavior(), 2)` | ported | `crates/caspar-commands/tests/ported.rs:147` `xml_roundtrip_all_properties` (7 asserts) |
-| 93 | xmlRoundtripAllProperties | `QCOMPARE(restored.getInvokeHotkeyIndex(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:147` `xml_roundtrip_all_properties` (7 asserts) |
-| 101 | newlineBehaviorSetting | `QCOMPARE(cmd.getNewlineBehavior(), 0)` | ported | `crates/caspar-commands/tests/ported.rs:172` `newline_behavior_setting` (3 asserts) |
-| 104 | newlineBehaviorSetting | `QCOMPARE(cmd.getNewlineBehavior(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:172` `newline_behavior_setting` (3 asserts) |
-| 107 | newlineBehaviorSetting | `QCOMPARE(cmd.getNewlineBehavior(), 2)` | ported | `crates/caspar-commands/tests/ported.rs:172` `newline_behavior_setting` (3 asserts) |
-| 114 | pendingInvokeOverride | `QCOMPARE(cmd.takePendingInvokeOverride(), QString("custom_invoke"))` | ported | `crates/caspar-commands/tests/ported.rs:183` `pending_invoke_override` (2 asserts) |
-| 116 | pendingInvokeOverride | `QCOMPARE(cmd.takePendingInvokeOverride(), QString(""))` | ported | `crates/caspar-commands/tests/ported.rs:183` `pending_invoke_override` (2 asserts) |
-| 127 | templateDataModels | `QCOMPARE(cmd.getTemplateDataModels().size(), 2)` | ported | `crates/caspar-commands/tests/ported.rs:192` `template_data_models` (4 asserts) |
-| 128 | templateDataModels | `QCOMPARE(cmd.getTemplateDataModels().at(0).getKey(), QString("f0"))` | ported | `crates/caspar-commands/tests/ported.rs:192` `template_data_models` (4 asserts) |
-| 129 | templateDataModels | `QCOMPARE(cmd.getTemplateDataModels().at(1).getMode(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:192` `template_data_models` (4 asserts) |
-| 130 | templateDataModels | `QCOMPARE(cmd.getTemplateDataModels().at(1).getCycleValues(), QString("a,b,c"))` | ported | `crates/caspar-commands/tests/ported.rs:192` `template_data_models` (4 asserts) |
+| 87 | xmlRoundtripAllProperties | `QCOMPARE(restored.getFlashlayer(), 5)` | ported | `crates/caspar-commands/tests/ported.rs:148` `xml_roundtrip_all_properties` (7 asserts) |
+| 88 | xmlRoundtripAllProperties | `QCOMPARE(restored.getUseStoredData(), true)` | ported | `crates/caspar-commands/tests/ported.rs:148` `xml_roundtrip_all_properties` (7 asserts) |
+| 89 | xmlRoundtripAllProperties | `QCOMPARE(restored.getSendAsJson(), true)` | ported | `crates/caspar-commands/tests/ported.rs:148` `xml_roundtrip_all_properties` (7 asserts) |
+| 90 | xmlRoundtripAllProperties | `QCOMPARE(restored.getUseUppercaseData(), true)` | ported | `crates/caspar-commands/tests/ported.rs:148` `xml_roundtrip_all_properties` (7 asserts) |
+| 91 | xmlRoundtripAllProperties | `QCOMPARE(restored.getTriggerOnNext(), true)` | ported | `crates/caspar-commands/tests/ported.rs:148` `xml_roundtrip_all_properties` (7 asserts) |
+| 92 | xmlRoundtripAllProperties | `QCOMPARE(restored.getNewlineBehavior(), 2)` | ported | `crates/caspar-commands/tests/ported.rs:148` `xml_roundtrip_all_properties` (7 asserts) |
+| 93 | xmlRoundtripAllProperties | `QCOMPARE(restored.getInvokeHotkeyIndex(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:148` `xml_roundtrip_all_properties` (7 asserts) |
+| 101 | newlineBehaviorSetting | `QCOMPARE(cmd.getNewlineBehavior(), 0)` | ported | `crates/caspar-commands/tests/ported.rs:173` `newline_behavior_setting` (3 asserts) |
+| 104 | newlineBehaviorSetting | `QCOMPARE(cmd.getNewlineBehavior(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:173` `newline_behavior_setting` (3 asserts) |
+| 107 | newlineBehaviorSetting | `QCOMPARE(cmd.getNewlineBehavior(), 2)` | ported | `crates/caspar-commands/tests/ported.rs:173` `newline_behavior_setting` (3 asserts) |
+| 114 | pendingInvokeOverride | `QCOMPARE(cmd.takePendingInvokeOverride(), QString("custom_invoke"))` | ported | `crates/caspar-commands/tests/ported.rs:184` `pending_invoke_override` (2 asserts) |
+| 116 | pendingInvokeOverride | `QCOMPARE(cmd.takePendingInvokeOverride(), QString(""))` | ported | `crates/caspar-commands/tests/ported.rs:184` `pending_invoke_override` (2 asserts) |
+| 127 | templateDataModels | `QCOMPARE(cmd.getTemplateDataModels().size(), 2)` | ported | `crates/caspar-commands/tests/ported.rs:193` `template_data_models` (4 asserts) |
+| 128 | templateDataModels | `QCOMPARE(cmd.getTemplateDataModels().at(0).getKey(), QString("f0"))` | ported | `crates/caspar-commands/tests/ported.rs:193` `template_data_models` (4 asserts) |
+| 129 | templateDataModels | `QCOMPARE(cmd.getTemplateDataModels().at(1).getMode(), 1)` | ported | `crates/caspar-commands/tests/ported.rs:193` `template_data_models` (4 asserts) |
+| 130 | templateDataModels | `QCOMPARE(cmd.getTemplateDataModels().at(1).getCycleValues(), QString("a,b,c"))` | ported | `crates/caspar-commands/tests/ported.rs:193` `template_data_models` (4 asserts) |
 
 ### src/Tests/TriggerBankRegistryTest.cpp
 
 | Line | Test function | Check | Status | Rust |
 |---:|---|---|---|---|
-| 14 | assignAndRetrieve | `QCOMPARE(registry.getItem(1), &item)` | ported | `crates/caspar-commands/src/trigger_bank.rs:140` `assign_and_retrieve` (2 asserts) |
-| 15 | assignAndRetrieve | `QCOMPARE(registry.getBankForItem(&item), 1)` | ported | `crates/caspar-commands/src/trigger_bank.rs:140` `assign_and_retrieve` (2 asserts) |
-| 25 | reassignSameItemToDifferentBank | `QCOMPARE(registry.getItem(1), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:149` `reassign_same_item_to_different_bank` (4 asserts) |
-| 26 | reassignSameItemToDifferentBank | `QCOMPARE(registry.getItem(3), &item)` | ported | `crates/caspar-commands/src/trigger_bank.rs:149` `reassign_same_item_to_different_bank` (4 asserts) |
-| 27 | reassignSameItemToDifferentBank | `QCOMPARE(registry.getBankForItem(&item), 3)` | ported | `crates/caspar-commands/src/trigger_bank.rs:149` `reassign_same_item_to_different_bank` (4 asserts) |
-| 36 | assignDifferentItemToOccupiedBank | `QCOMPARE(registry.getItem(2), &item2)` | ported | `crates/caspar-commands/src/trigger_bank.rs:178` `assign_different_item_to_occupied_bank` (3 asserts) |
-| 37 | assignDifferentItemToOccupiedBank | `QCOMPARE(registry.getBankForItem(&item1), 0)` | ported | `crates/caspar-commands/src/trigger_bank.rs:178` `assign_different_item_to_occupied_bank` (3 asserts) |
-| 38 | assignDifferentItemToOccupiedBank | `QCOMPARE(registry.getBankForItem(&item2), 2)` | ported | `crates/caspar-commands/src/trigger_bank.rs:178` `assign_different_item_to_occupied_bank` (3 asserts) |
-| 46 | boundaryBankIdZeroRejected | `QCOMPARE(registry.getItem(0), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:189` `boundary_bank_id_zero_rejected` (2 asserts) |
-| 47 | boundaryBankIdZeroRejected | `QCOMPARE(registry.getBankForItem(&item), 0)` | ported | `crates/caspar-commands/src/trigger_bank.rs:189` `boundary_bank_id_zero_rejected` (2 asserts) |
-| 55 | boundaryBankIdTenRejected | `QCOMPARE(registry.getItem(10), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:198` `boundary_bank_id_ten_rejected` (2 asserts) |
-| 64 | unassign | `QCOMPARE(registry.getItem(5), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:206` `unassign` (2 asserts) |
-| 65 | unassign | `QCOMPARE(registry.getBankForItem(&item), 0)` | ported | `crates/caspar-commands/src/trigger_bank.rs:206` `unassign` (2 asserts) |
-| 74 | unassignByItem | `QCOMPARE(registry.getItem(4), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:216` `unassign_by_item` (1 asserts) |
-| 84 | clearAll | `QCOMPARE(registry.getItem(1), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:225` `clear_all` (2 asserts) |
-| 85 | clearAll | `QCOMPARE(registry.getItem(2), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:225` `clear_all` (2 asserts) |
-| 92 | getBankForUnknownItemReturnsZero | `QCOMPARE(registry.getBankForItem(&item), 0)` | ported | `crates/caspar-commands/src/trigger_bank.rs:235` `get_bank_for_unknown_item_returns_zero` (1 asserts) |
-| 100 | fireBankTriggeredEmitsSignal | `QCOMPARE(spy.count(), 1)` | ported | `crates/caspar-commands/src/trigger_bank.rs:241` `fire_bank_triggered_emits_signal` (2 asserts) |
-| 101 | fireBankTriggeredEmitsSignal | `QCOMPARE(spy.at(0).at(0).toInt(), 3)` | ported | `crates/caspar-commands/src/trigger_bank.rs:241` `fire_bank_triggered_emits_signal` (2 asserts) |
+| 14 | assignAndRetrieve | `QCOMPARE(registry.getItem(1), &item)` | ported | `crates/caspar-commands/src/trigger_bank.rs:147` `assign_and_retrieve` (2 asserts) |
+| 15 | assignAndRetrieve | `QCOMPARE(registry.getBankForItem(&item), 1)` | ported | `crates/caspar-commands/src/trigger_bank.rs:147` `assign_and_retrieve` (2 asserts) |
+| 25 | reassignSameItemToDifferentBank | `QCOMPARE(registry.getItem(1), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:156` `reassign_same_item_to_different_bank` (4 asserts) |
+| 26 | reassignSameItemToDifferentBank | `QCOMPARE(registry.getItem(3), &item)` | ported | `crates/caspar-commands/src/trigger_bank.rs:156` `reassign_same_item_to_different_bank` (4 asserts) |
+| 27 | reassignSameItemToDifferentBank | `QCOMPARE(registry.getBankForItem(&item), 3)` | ported | `crates/caspar-commands/src/trigger_bank.rs:156` `reassign_same_item_to_different_bank` (4 asserts) |
+| 36 | assignDifferentItemToOccupiedBank | `QCOMPARE(registry.getItem(2), &item2)` | ported | `crates/caspar-commands/src/trigger_bank.rs:185` `assign_different_item_to_occupied_bank` (3 asserts) |
+| 37 | assignDifferentItemToOccupiedBank | `QCOMPARE(registry.getBankForItem(&item1), 0)` | ported | `crates/caspar-commands/src/trigger_bank.rs:185` `assign_different_item_to_occupied_bank` (3 asserts) |
+| 38 | assignDifferentItemToOccupiedBank | `QCOMPARE(registry.getBankForItem(&item2), 2)` | ported | `crates/caspar-commands/src/trigger_bank.rs:185` `assign_different_item_to_occupied_bank` (3 asserts) |
+| 46 | boundaryBankIdZeroRejected | `QCOMPARE(registry.getItem(0), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:196` `boundary_bank_id_zero_rejected` (2 asserts) |
+| 47 | boundaryBankIdZeroRejected | `QCOMPARE(registry.getBankForItem(&item), 0)` | ported | `crates/caspar-commands/src/trigger_bank.rs:196` `boundary_bank_id_zero_rejected` (2 asserts) |
+| 55 | boundaryBankIdTenRejected | `QCOMPARE(registry.getItem(10), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:205` `boundary_bank_id_ten_rejected` (2 asserts) |
+| 64 | unassign | `QCOMPARE(registry.getItem(5), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:213` `unassign` (2 asserts) |
+| 65 | unassign | `QCOMPARE(registry.getBankForItem(&item), 0)` | ported | `crates/caspar-commands/src/trigger_bank.rs:213` `unassign` (2 asserts) |
+| 74 | unassignByItem | `QCOMPARE(registry.getItem(4), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:223` `unassign_by_item` (1 asserts) |
+| 84 | clearAll | `QCOMPARE(registry.getItem(1), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:232` `clear_all` (2 asserts) |
+| 85 | clearAll | `QCOMPARE(registry.getItem(2), nullptr)` | ported | `crates/caspar-commands/src/trigger_bank.rs:232` `clear_all` (2 asserts) |
+| 92 | getBankForUnknownItemReturnsZero | `QCOMPARE(registry.getBankForItem(&item), 0)` | ported | `crates/caspar-commands/src/trigger_bank.rs:242` `get_bank_for_unknown_item_returns_zero` (1 asserts) |
+| 100 | fireBankTriggeredEmitsSignal | `QCOMPARE(spy.count(), 1)` | ported | `crates/caspar-commands/src/trigger_bank.rs:248` `fire_bank_triggered_emits_signal` (2 asserts) |
+| 101 | fireBankTriggeredEmitsSignal | `QCOMPARE(spy.at(0).at(0).toInt(), 3)` | ported | `crates/caspar-commands/src/trigger_bank.rs:248` `fire_bank_triggered_emits_signal` (2 asserts) |
 
 ### src/Tests/XmlEncodeDecodeTest.cpp
 

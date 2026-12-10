@@ -10,6 +10,8 @@ use caspar_widgets::{
 };
 use eframe::egui::Color32;
 
+use crate::color::ToColor32;
+
 use super::qss::{Fill, Stylesheet};
 use super::Theme;
 

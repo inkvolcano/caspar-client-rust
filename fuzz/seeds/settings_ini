@@ -1,0 +1,3 @@
+crates/caspar-settings/tests/golden/ini-read
+crates/caspar-settings/tests/golden/ini-write
+crates/caspar-settings/tests/reverse/ini

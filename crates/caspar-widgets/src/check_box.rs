@@ -326,7 +326,10 @@ mod tests {
         let mut on = false;
         focused(&ctx, &mut on, vec![]);
         focused(&ctx, &mut on, vec![]);
-        assert!(!focused(&ctx, &mut on, vec![key(Key::Space, true)]), "pressed: not yet");
+        assert!(
+            !focused(&ctx, &mut on, vec![key(Key::Space, true)]),
+            "pressed: not yet"
+        );
         assert!(!on);
         assert!(focused(&ctx, &mut on, vec![key(Key::Space, false)]));
         assert!(on, "released: toggled");

@@ -29,3 +29,7 @@ eframe = { workspace = true }
 [[test]]
 name = "db"
 required-features = ["core"]
+
+[[test]]
+name = "differential"
+required-features = ["core"]

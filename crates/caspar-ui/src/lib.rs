@@ -1,5 +1,6 @@
 //! The client's window, ported from `src/Shell`, `src/Widgets/MainWindow`, the
-//! stylesheets and `AppearanceSettings`, on egui + egui_dock.
+//! stylesheets and `AppearanceSettings`, on egui, with the panels laid out as
+//! the C++ lays them out ([`dock`]).
 //!
 //! Everything that decides something (layout, header colours, themes, menus,
 //! the panic double-Esc) is a plain module with tests; [`app`] only draws
@@ -21,6 +22,7 @@ pub mod appearance;
 pub mod color;
 pub mod config;
 pub mod dock;
+pub mod emoji_font;
 pub mod frame_stats;
 #[cfg(test)]
 mod gateway_parity;
@@ -29,6 +31,7 @@ pub mod host;
 pub mod hosted;
 pub mod layout;
 pub mod menu;
+pub mod menu_keys;
 pub mod mock;
 pub mod ndi;
 pub mod number_locale;
@@ -52,6 +55,7 @@ pub mod shutdown;
 pub mod smoke;
 pub mod startup;
 pub mod theme;
+pub mod visual_areas;
 pub mod window;
 
 pub use app::{run, CasparApp, KeyRecording, Options};
