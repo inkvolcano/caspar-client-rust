@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!-- written by a script -->
+<items version="2">
+  <hardout> 7:05 </hardout>
+  <item id="1">
+    <label>attributes and comments are ignored</label>
+    <!-- type after label -->
+    <type>MOVIE</type>
+    <name><![CDATA[AMB & <more>]]></name>
+    <unknown>kept nowhere</unknown>
+    <channel>  3  </channel>
+    <loop>1</loop>
+    <seek>&#x31;&#50;</seek>
+  </item>
+  <item><type>NOSUCHTYPE</type><label>skipped</label></item>
+  <item><label>no type at all</label></item>
+  <note>not an item</note>
+  <item><type>SEPARATOR</type></item>
+</items>

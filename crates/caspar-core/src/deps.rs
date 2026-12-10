@@ -182,6 +182,19 @@ pub trait CasparDevice: Send + Sync {
     fn port(&self) -> i32;
     fn is_connected(&self) -> bool;
 
+    /// `AmcpDevice::localAddress()`: this machine's end of the connection,
+    /// empty while not connected. The Live panel asks the server to stream
+    /// to it.
+    fn local_address(&self) -> String {
+        String::new()
+    }
+
+    /// `CasparDevice::resolveIpAddress()`: the address OSC from this server
+    /// arrives from. Empty when the name does not resolve.
+    fn resolve_ip_address(&self) -> String {
+        self.address()
+    }
+
     fn connect_device(&self);
     fn disconnect_device(&self);
 
@@ -203,6 +216,7 @@ pub trait CasparDevice: Send + Sync {
     /// `setDisableCommands`: while set, nothing is written to the server
     /// (Other > Disable Commands).
     fn set_disable_commands(&self, disable: bool);
+
     /// `AmcpDevice::writeMessage`: one command as text, which is where every
     /// `CasparDevice` method of the original ends. Dropped while the server
     /// is not connected. The rundown's playout layer (`caspar-onair`) sends
@@ -211,6 +225,13 @@ pub trait CasparDevice: Send + Sync {
 
     /// The device's signals from now on.
     fn subscribe(&self) -> Subscription<DeviceEvent>;
+
+    /// Every command as it is written to the server, from now on
+    /// (`CasparDevice::messageWritten`, which the as-run log listens to).
+    /// `None` for a device that does not report them.
+    fn subscribe_written(&self) -> Option<Subscription<String>> {
+        None
+    }
 }
 
 /// A shared server connection: the original's `QSharedPointer<CasparDevice>`.

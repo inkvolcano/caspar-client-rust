@@ -3,7 +3,7 @@
 //! with the client's main AMCP traffic. The server is the one that will
 //! receive the source, so its list is the one that counts, not this machine's.
 
-use crate::deps::ndi_input_rules;
+use crate::services::ndi_input_rules;
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::mpsc;

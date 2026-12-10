@@ -641,23 +641,25 @@ impl LayoutPresetBar {
 mod tests {
     use super::*;
     use crate::deps::{SCOPE_PANEL, SCOPE_SIMPLE};
-    use crate::mock::{FixedPanels, MemoryBackend, RecordingServices, SimpleLayoutRules};
+    use crate::mock::{MemoryBackend, RecordingServices};
+    use crate::rules::{CommonLayoutRules, CommonPanels};
 
     #[test]
     fn an_empty_database_gets_the_default_order() {
         let backend = MemoryBackend::new();
         let mut editor = LayoutEditor::new("");
-        editor.load(&backend, &FixedPanels);
+        editor.load(&backend, &CommonPanels);
         assert_eq!(
             editor.columns,
             vec!["panel1", "mainwindow", "panel2", "panel3", "panel4"]
         );
-        // Every panel but the legacy one is offered as hidden.
-        assert_eq!(editor.hidden.len(), 12);
+        // Every panel but the legacy ones is offered as hidden.
+        let offered = caspar_common::panel_registry::offered_ids(false).len();
+        assert_eq!(editor.hidden.len(), offered);
         assert!(!editor.hidden.contains(&"Duration".to_string()));
 
         let mut simple = LayoutEditor::new("Simple");
-        simple.load(&backend, &FixedPanels);
+        simple.load(&backend, &CommonPanels);
         assert_eq!(
             simple.columns,
             vec!["mainwindow", "panel1", "panel2", "panel3", "panel4"]
@@ -671,7 +673,7 @@ mod tests {
             .with("LayoutPanel2", "Library, Preview,,Duration")
             .with("ShowLegacyPanels", "true");
         let mut editor = LayoutEditor::new("");
-        editor.load(&backend, &FixedPanels);
+        editor.load(&backend, &CommonPanels);
         assert_eq!(
             editor.columns,
             vec!["panel2", "mainwindow", "panel1", "panel3", "panel4"]
@@ -682,14 +684,15 @@ mod tests {
         );
         assert!(!editor.hidden.contains(&"Library".to_string()));
         assert!(!editor.hidden.contains(&"Duration".to_string()));
-        assert_eq!(editor.hidden.len(), 10);
+        let every = caspar_common::panel_registry::offered_ids(true).len();
+        assert_eq!(editor.hidden.len(), every - 3);
     }
 
     #[test]
     fn save_leaves_empty_columns_out_of_the_order() {
         let mut backend = MemoryBackend::new().with("SimpleLayoutPanel3", "Clock");
         let mut editor = LayoutEditor::new("Simple");
-        editor.load(&backend, &FixedPanels);
+        editor.load(&backend, &CommonPanels);
         editor.move_panel("Library", Some("panel1"), 0);
         editor.save(&mut backend);
         assert_eq!(
@@ -709,7 +712,7 @@ mod tests {
     fn reset_puts_the_default_panels_back() {
         let backend = MemoryBackend::new();
         let mut editor = LayoutEditor::new("");
-        editor.load(&backend, &FixedPanels);
+        editor.load(&backend, &CommonPanels);
         editor.reset_defaults();
         assert_eq!(
             editor.columns,
@@ -758,7 +761,7 @@ mod tests {
     #[test]
     fn saving_a_layout_keeps_only_set_keys() {
         let (mut backend, mut services) = setup();
-        let rules = SimpleLayoutRules;
+        let rules = CommonLayoutRules;
         let mut bar = LayoutPresetBar::new(SCOPE_PANEL, &backend);
         assert!(!bar.has_selection());
         assert_eq!(
@@ -775,7 +778,7 @@ mod tests {
         assert_eq!(bar.selected_name(), "Show A");
         assert_eq!(
             backend.presets[0].data,
-            "LayoutColumnOrder=panel1,mainwindow\nLayoutPanel1=Library"
+            r#"{"LayoutColumnOrder":"panel1,mainwindow","LayoutPanel1":"Library"}"#
         );
         assert_eq!(
             services.calls.last().unwrap(),
@@ -797,7 +800,7 @@ mod tests {
     #[test]
     fn applying_writes_every_key_of_the_scope() {
         let (mut backend, mut services) = setup();
-        let rules = SimpleLayoutRules;
+        let rules = CommonLayoutRules;
         let mut bar = LayoutPresetBar::new(SCOPE_PANEL, &backend);
         bar.save_as("A", false, &mut backend, &rules, &mut services);
         backend.set_config("LayoutPanel2", "Clock");
@@ -827,7 +830,7 @@ mod tests {
     #[test]
     fn rename_refuses_a_name_in_use_and_delete_removes() {
         let (mut backend, mut services) = setup();
-        let rules = SimpleLayoutRules;
+        let rules = CommonLayoutRules;
         let mut bar = LayoutPresetBar::new(SCOPE_PANEL, &backend);
         bar.save_as("A", false, &mut backend, &rules, &mut services);
         bar.save_as("B", false, &mut backend, &rules, &mut services);

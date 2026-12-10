@@ -89,6 +89,8 @@ impl UpdaterEnv {
 /// One published build that can be installed here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Offer {
+    /// The repository it was published in.
+    pub source: String,
     pub tag: String,
     pub version: Version,
     pub asset_name: String,
@@ -174,6 +176,8 @@ fn octet_headers(request: Request, token: &str) -> Request {
 }
 
 /// `UpdateDialog::source()`: a stored value only if it is on the allowlist.
+/// The preferred source: asked first, and the one a build published in more
+/// than one place is taken from.
 pub fn source(settings: &dyn Settings) -> String {
     let stored = settings.get("UpdateSource").trim().to_string();
     if !stored.is_empty() && cr::is_allowed_source(&stored) {
@@ -182,10 +186,31 @@ pub fn source(settings: &dyn Settings) -> String {
     cr::default_source().to_string()
 }
 
+/// Every source a check asks: the preferred one, then the rest this build
+/// was compiled with.
+pub fn sources(settings: &dyn Settings) -> Vec<String> {
+    let first = source(settings);
+    let mut all = vec![first.clone()];
+    all.extend(
+        cr::allowed_sources()
+            .into_iter()
+            .filter(|s| qtcompat::compare_case_insensitive(s, &first) != std::cmp::Ordering::Equal)
+            .map(str::to_string),
+    );
+    all
+}
+
 /// Whether a stored source is being ignored for not being on the allowlist.
+///
+/// The C++ client's own repository is never counted: a venue upgraded from
+/// the C++ client may have it stored, and a build compiled to ask somewhere
+/// else reads it as no preference rather than warning at every check. The row
+/// is left as it is, so the C++ client still reads it after a rollback.
 pub fn source_was_overridden(settings: &dyn Settings) -> bool {
     let stored = settings.get("UpdateSource").trim().to_string();
-    !stored.is_empty() && !cr::is_allowed_source(&stored)
+    !stored.is_empty()
+        && !cr::is_allowed_source(&stored)
+        && !cr::is_allowed_source_in(&stored, &[cr::ORIGINAL_SOURCE])
 }
 
 pub fn token(settings: &dyn Settings) -> String {
@@ -218,15 +243,25 @@ pub fn sha256_of_file(path: &str) -> std::io::Result<String> {
     Ok(hex::encode(hash.finalize()))
 }
 
-/// The release list request, owned so it can run off the UI.
+/// The release list requests, one per source, owned so they can run off the
+/// UI.
 pub struct CheckJob {
     http: Arc<dyn Http>,
-    request: Request,
+    requests: Vec<(String, Request)>,
+}
+
+/// What each source answered, in the order asked.
+pub struct CheckReply {
+    pub replies: Vec<(String, http::Reply)>,
 }
 
 impl CheckJob {
-    pub async fn run(self) -> http::Reply {
-        http::fetch(self.http.as_ref(), self.request).await
+    pub async fn run(self) -> CheckReply {
+        let mut replies = Vec::with_capacity(self.requests.len());
+        for (source, request) in self.requests {
+            replies.push((source, http::fetch(self.http.as_ref(), request).await));
+        }
+        CheckReply { replies }
     }
 }
 
@@ -276,14 +311,13 @@ impl DownloadJob {
             return DownloadOutcome::Problem(format!("Could not fetch the checksums: {error}"));
         }
 
-        let expected = cr::sha256_for(&self.asset_name, &String::from_utf8_lossy(&sums.body))
-            .unwrap_or_default();
-        if expected.is_empty() {
+        let Some(expected) = cr::sha256_for(&self.asset_name, &String::from_utf8_lossy(&sums.body))
+        else {
             return DownloadOutcome::Problem(format!(
                 "The checksums file has no usable entry for {}, so there is nothing to verify against.",
                 self.asset_name
             ));
-        }
+        };
 
         // A file name from the API is used as a file name here, so it is held
         // to the same rule as a record read back from disk.
@@ -428,8 +462,11 @@ impl ClientUpdater {
         };
 
         if source_was_overridden(updater.settings.as_ref()) {
+            // Cleared rather than warned about at every opening: the C++
+            // client ignores such a row too, so nothing reads it.
+            updater.settings.set("UpdateSource", "");
             updater.say(
-                "A different update source is configured, and is being ignored: builds are only accepted from the repository above.",
+                "A different update source was configured, and has been cleared: builds are only accepted from the repositories this build names.",
                 true,
             );
         } else {
@@ -442,6 +479,15 @@ impl ClientUpdater {
 
     pub fn source(&self) -> String {
         source(self.settings.as_ref())
+    }
+
+    /// What the dialog's Source line says: where the chosen build was
+    /// published, or before a check every repository that will be asked.
+    pub fn shown_source(&self) -> String {
+        match self.chosen.and_then(|i| self.offers.get(i)) {
+            Some(offer) => offer.source.clone(),
+            None => sources(self.settings.as_ref()).join(", "),
+        }
     }
 
     pub fn running(&self) -> Version {
@@ -588,50 +634,69 @@ impl ClientUpdater {
         self.notes = None;
         self.busy = true;
         self.progress = None;
-        let source = self.source();
-        self.say(format!("Asking {source}..."), false);
+        let sources = sources(self.settings.as_ref());
+        self.say(format!("Asking {}...", sources.join(" and ")), false);
 
-        let url = format!(
-            "{}/repos/{}/releases?per_page={}",
-            api_base(self.settings.as_ref()),
-            source,
-            RELEASES_LISTED
-        );
+        let base = api_base(self.settings.as_ref());
+        let token = token(self.settings.as_ref());
+        let requests = sources
+            .into_iter()
+            .map(|source| {
+                let url = format!("{base}/repos/{source}/releases?per_page={RELEASES_LISTED}");
+                (source, json_headers(Request::get(url), &token))
+            })
+            .collect();
         CheckJob {
             http: self.http.clone(),
-            request: json_headers(Request::get(url), &token(self.settings.as_ref())),
+            requests,
         }
     }
 
-    pub fn finish_check(&mut self, reply: http::Reply) {
+    /// Every source's answer, merged. A source that cannot be reached, or has
+    /// published nothing, is only reported when no other source has a build:
+    /// while releases move from one repository to the other, one of them is
+    /// expected to be empty or missing.
+    pub fn finish_check(&mut self, reply: CheckReply) {
         self.busy = false;
 
-        if let Some(error) = reply.error {
-            match reply.status {
-                404 => self.say(
-                    "No such repository, or it is private and needs a token.",
-                    true,
-                ),
-                401 | 403 => self.say(
-                    "The token was refused. It needs read access to that repository.",
-                    true,
-                ),
-                _ => self.say(format!("Could not reach it: {error}"), true),
+        let mut first_error: Option<http::Reply> = None;
+        let mut releases: Vec<(String, Value)> = Vec::new();
+        for (source, reply) in reply.replies {
+            if reply.error.is_some() {
+                first_error.get_or_insert(reply);
+                continue;
             }
-            return;
+            let document: Value = serde_json::from_slice(&reply.body).unwrap_or(Value::Null);
+            if let Value::Array(list) = document {
+                releases.extend(list.into_iter().map(|r| (source.clone(), r)));
+            }
         }
 
-        let document: Value = serde_json::from_slice(&reply.body).unwrap_or(Value::Null);
-        let releases = document.as_array().map(Vec::as_slice).unwrap_or(&[]);
         if releases.is_empty() {
-            self.say("That repository has published no releases yet.", true);
+            match first_error {
+                Some(reply) => {
+                    let error = reply.error.unwrap_or_default();
+                    match reply.status {
+                        404 => self.say(
+                            "No such repository, or it is private and needs a token.",
+                            true,
+                        ),
+                        401 | 403 => self.say(
+                            "The token was refused. It needs read access to that repository.",
+                            true,
+                        ),
+                        _ => self.say(format!("Could not reach it: {error}"), true),
+                    }
+                }
+                None => self.say("That repository has published no releases yet.", true),
+            }
             return;
         }
 
         let running = self.running();
         let mut without_package = 0;
 
-        for release in releases {
+        for (source, release) in &releases {
             // A draft is not published and a pre-release is not something to
             // offer a venue, in either direction.
             if json_bool(release, "draft") || json_bool(release, "prerelease") {
@@ -654,7 +719,14 @@ impl ClientUpdater {
                 continue;
             };
 
+            // Published in two places: the preferred source's copy, which
+            // came first, is the one offered.
+            if self.offers.iter().any(|o| o.tag.eq_ignore_ascii_case(&tag)) {
+                continue;
+            }
+
             let mut offer = Offer {
+                source: source.clone(),
                 tag,
                 version,
                 asset_name: String::new(),

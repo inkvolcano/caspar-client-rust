@@ -1,8 +1,8 @@
 use super::*;
-use crate::deps::mock::Mocks;
-use crate::deps::{OgrafManifest, TemplateData};
 use crate::media::mock::MockMedia;
 use crate::media::AudioDecodeEvent;
+use crate::services::mock::Mocks;
+use crate::services::{OgrafManifest, TemplateData};
 use std::sync::Mutex;
 
 struct Rig {
@@ -668,7 +668,7 @@ fn a_rundown_item_previews_the_name_and_fields_on_its_command() {
     assert_eq!(rig.panel.template_design_size(), (1280, 720));
     assert_eq!(
         rig.panel.template_data_string(),
-        crate::deps::template_preview_data::data_string(
+        crate::services::template_preview_data::data_string(
             &[
                 ("f0".to_string(), "Anna".to_string()),
                 ("f1".to_string(), "Line\nTwo".to_string())

@@ -11,12 +11,12 @@
 //! an `async fn` that returns the rows or the reason.
 
 use crate::connection::{parse_connection, TemplateSheetConnection};
-use crate::deps::Settings;
 use crate::project::{template_file_path, SheetsProject, SheetsProjectRegistry};
 use crate::qjson;
 use crate::rows::{
     rows_from_api_json, rows_from_cache_json, rows_to_cache_json, SheetRow, SheetRowsOrigin, Source,
 };
+use crate::settings::Settings;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -747,7 +747,7 @@ impl SheetDataResolver {
         self.state().strain_report(
             &registry,
             quota_limit(&*self.settings),
-            &crate::deps::machine_host_name(),
+            &caspar_ops::template_installer::host_name(),
             &at,
             now_ms(),
         )

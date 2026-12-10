@@ -277,7 +277,7 @@ pub fn neighbour(tab: &RundownTab, below: bool) -> Option<ItemId> {
 
 /// The row's height, from the compact setting and, for a group, its type list.
 pub fn row_height(item: &RundownItem, compact_view: bool) -> f32 {
-    use crate::deps::palette::{COMPACT_ITEM_HEIGHT, DEFAULT_ITEM_HEIGHT};
+    use crate::palette::{COMPACT_ITEM_HEIGHT, DEFAULT_ITEM_HEIGHT};
     if let Some(group) = &item.group {
         let mut counts = format::GroupTypeCounts::default();
         for child in &group.children {
@@ -293,17 +293,8 @@ pub fn row_height(item: &RundownItem, compact_view: bool) -> f32 {
 }
 
 /// `ReferenceImage::isImageFile`: a picture the rundown takes as a row's
-/// reference image (stands in for `caspar_common::reference_image`, item 2).
-pub fn is_image_file(path: &str) -> bool {
-    let file = path.rsplit(['/', '\\']).next().unwrap_or("");
-    let Some((_, suffix)) = file.rsplit_once('.') else {
-        return false;
-    };
-    matches!(
-        suffix.to_lowercase().as_str(),
-        "png" | "jpg" | "jpeg" | "bmp" | "gif"
-    )
-}
+/// reference image.
+pub use caspar_common::reference_image::is_image_file;
 
 #[cfg(test)]
 mod tests {
