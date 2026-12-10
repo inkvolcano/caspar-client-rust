@@ -32,7 +32,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use caspar_db::Database;
-use caspar_ops::deps::{ItemId as OpsId, MissingMedia, Rundown as OpsRundown};
+use caspar_ops::host::{ItemId as OpsId, MissingMedia, Rundown as OpsRundown};
 use caspar_panel_rundown::markers::{self, MediaSources, ScanResult};
 use caspar_rundown_tabs::TabId;
 
