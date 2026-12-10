@@ -347,6 +347,12 @@ fn message_boxes(op: &Operator) -> Vec<String> {
             matches!(n.role(), Role::AlertDialog | Role::Dialog)
         }))
         .map(|d| {
+            // A titled dialog (Settings) is a window: its title only.
+            if d.accesskit_node().role() == Role::Dialog {
+                if let Some(title) = d.accesskit_node().label().filter(|l| !l.is_empty()) {
+                    return title.to_string();
+                }
+            }
             fn labels(n: egui_kittest::kittest::AccessKitNode<'_>, out: &mut Vec<String>) {
                 for c in n.children() {
                     if c.role() == Role::Label {
@@ -597,12 +603,15 @@ fn cell(state: &str, command: &str) -> String {
         for title in op.take_file_dialogs() {
             modals.push(title);
         }
-        let mut opened: Vec<String> = message_boxes(&op);
-        opened.extend(
-            windows(&op)
-                .into_iter()
-                .filter(|w| !before.windows.contains(w) && modal_titles.contains(w)),
-        );
+        // A dialog window (Settings) first: its own panes read as a dialog
+        // too, so they count only when no such window is up.
+        let mut opened: Vec<String> = windows(&op)
+            .into_iter()
+            .filter(|w| !before.windows.contains(w) && modal_titles.contains(w))
+            .collect();
+        if opened.iter().all(|w| handled.contains(w)) {
+            opened.extend(message_boxes(&op));
+        }
         if let Some(new) = opened.into_iter().find(|m| !handled.contains(m)) {
             handled.push(new.clone());
             modals.push(new);
