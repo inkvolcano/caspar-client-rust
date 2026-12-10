@@ -23,6 +23,9 @@ use crate::theme;
 use caspar_common::panel_registry;
 use caspar_panel_rundown::RundownViewModel;
 
+/// How long after start What's New is offered (`MainWindow`'s 10 s timer).
+pub const WHATS_NEW_AFTER: Duration = Duration::from_secs(10);
+
 /// What the binary hands the window (`CommandLineArgs` and the safe start).
 #[derive(Clone, Debug, Default)]
 pub struct Options {
@@ -58,6 +61,8 @@ pub struct CasparApp {
     screen: crate::window::ScreenClamp,
     timed_locks: TimedLocks,
     help: crate::host::help::Help,
+    /// What's New has still to be offered, [`WHATS_NEW_AFTER`] after start.
+    whats_new_pending: bool,
     show_settings: bool,
     styled: Option<(theme::Theme, f32)>,
     fullscreen: bool,
@@ -104,6 +109,12 @@ impl CasparApp {
                 .map(settings_from)
                 .unwrap_or_else(Config::schema_defaults)
         });
+        // Main.cpp loadConfiguration: `-f`, or Settings > Start in fullscreen.
+        let fullscreen = options.fullscreen || config.get("StartFullscreen") == "true";
+        if fullscreen && !options.fullscreen {
+            cc.egui_ctx
+                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+        }
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
@@ -151,9 +162,10 @@ impl CasparApp {
             screen: crate::window::ScreenClamp::default(),
             timed_locks: TimedLocks::new(),
             help,
+            whats_new_pending: true,
             show_settings: false,
             styled: None,
-            fullscreen: options.fullscreen,
+            fullscreen,
             repository: match opened.as_ref().and_then(|s| s.core.handle()) {
                 Some(handle) => RepositoryHost::on_runtime(handle),
                 None => RepositoryHost::new(),
@@ -204,6 +216,15 @@ impl CasparApp {
     /// bar after a second and a half.
     fn startup_timers(&mut self, ctx: &egui::Context) {
         let up = self.started.elapsed();
+        // MainWindow: `QTimer::singleShot(10000, ... showOnStartupIfEnabled)`.
+        if self.whats_new_pending {
+            if up >= WHATS_NEW_AFTER {
+                self.whats_new_pending = false;
+                self.help.whats_new_on_startup();
+            } else {
+                ctx.request_repaint_after(WHATS_NEW_AFTER - up);
+            }
+        }
         if self.startup.is_some() {
             if up >= crate::startup::STARTED_AFTER {
                 if let Some(guard) = self.startup.take() {
@@ -295,6 +316,10 @@ impl CasparApp {
                 return;
             }
             Command::ClearOpenRecent => {
+                // `clearOpenRecent`: the list lives in the database.
+                if let Some(services) = &self.services {
+                    services.core.database.delete_open_recent();
+                }
                 self.data.recent.clear();
                 return;
             }
@@ -496,6 +521,11 @@ impl CasparApp {
                 }
                 Entry::OpenRecent => {
                     ui.menu_button("Open Recent Rundown", |ui| {
+                        // `openRecentMenuHovered`: the list is read again each
+                        // time the submenu shows.
+                        if let Some(services) = &self.services {
+                            self.data.recent = services.core.database.get_open_recent();
+                        }
                         for (i, path) in self.data.recent.iter().enumerate() {
                             if ui.button(path).clicked() {
                                 fired.push(Command::OpenRecent(i));
