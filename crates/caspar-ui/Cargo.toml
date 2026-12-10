@@ -39,7 +39,7 @@ caspar-core = { path = "../caspar-core" }
 caspar-log = { path = "../caspar-log" }
 caspar-db = { path = "../caspar-db" }
 caspar-panel-settings = { path = "../caspar-panel-settings" }
-tokio = { workspace = true, features = ["rt", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync"] }
 rfd = { workspace = true }
 caspar-gpi = { path = "../caspar-gpi" }
 caspar-onair = { path = "../caspar-onair" }

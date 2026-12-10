@@ -229,10 +229,9 @@ the window. Until each is, do not use the Rust client for a show that needs it.
 - **Layout presets** can be used but not saved from Settings.
 - **Server Status** process control and release checks are empty. (The sheet
   cache and relay rows work.)
-- Services still to be joined from Settings: the relay page's Test and List
-  buttons (the relay itself polls), GPI box and keep-awake. (Template push,
-  Push my changes..., Settings > Sheets, the web server address and the Live
-  Run Sheet check are joined.)
+- Services still to be joined from Settings: GPI box and keep-awake.
+  (Template push, Push my changes..., the relay, Settings > Sheets, the web
+  server address and the Live Run Sheet check are joined.)
 - **Install and Put Back on macOS and Linux** are by hand, as above.
 - Keypad Enter as a hotkey (see *Keyboard*), and HTTP cookies and non-Basic
   authentication (see *Network items*) are not planned for the first release.
