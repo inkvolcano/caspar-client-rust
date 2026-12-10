@@ -736,4 +736,61 @@ mod tests {
             assert_eq!(write(&parse(&written)), written, "{xml}");
         }
     }
+
+    /// Deep review (PR #357): Qt checks element names against XML 1.0's
+    /// tables per UTF-16 unit, and takes the XML declaration only at the very
+    /// first character. Both used to read in the port and not in the C++
+    /// config editor. Messages and lines are Qt 6.4.2's.
+    #[test]
+    fn names_and_declarations_are_checked_as_qt_does() {
+        for (xml, error, line) in [
+            ("<channel\u{85}s/>", "Invalid XML name.", 1),
+            ("<a\u{a0}b/>", "Invalid XML name.", 1),
+            ("<a\u{d7}b/>", "Invalid XML name.", 1),
+            ("<a\u{1f600}/>", "Invalid XML name.", 1),
+            (
+                "\n<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<configuration/>",
+                "XML declaration not at start of document.",
+                2,
+            ),
+            (
+                " <?xml version=\"1.0\"?><r/>",
+                "XML declaration not at start of document.",
+                1,
+            ),
+            (
+                "<?xml version=\"1.0\"?>\n<?xml version=\"1.0\"?><r/>",
+                "XML declaration not at start of document.",
+                2,
+            ),
+            (
+                "<r/><?XmL x?>",
+                "XML declaration not at start of document.",
+                1,
+            ),
+            ("<r><?xml?></r>", "Invalid processing instruction name.", 1),
+            (
+                "<r><?a\u{d7}b x\n\n?></r>",
+                "a\u{d7}b is an invalid processing instruction name.",
+                3,
+            ),
+        ] {
+            let document = parse(xml);
+            assert!(!document.ok, "{xml:?}");
+            assert_eq!(
+                (document.error.as_str(), document.error_line),
+                (error, line),
+                "{xml:?}"
+            );
+        }
+        for xml in [
+            "<?xml version=\"1.0\"?><a\u{e9}\u{b7}\u{300}/>",
+            "<r><?xml-stylesheet href=\"a\"?></r>",
+            "<r><?a\u{a0}b?></r>",
+            "<\u{4e00}\u{3005}/>",
+        ] {
+            let document = parse(xml);
+            assert!(document.ok, "{xml:?}: {}", document.error);
+        }
+    }
 }

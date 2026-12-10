@@ -25,6 +25,13 @@
 //!   token (`<a:/>`, `xmlns:="u"`); a processing-instruction target, an
 //!   entity name or a reference ends at its first colon; a name past 4,096
 //!   UTF-16 units is refused;
+//! - element names are checked per UTF-16 unit against XML 1.0's character
+//!   tables (`qtcompat::xml_utils`), so NEL, a no-break space, `×` or an
+//!   emoji in one is "Invalid XML name.";
+//! - the XML declaration is only taken at the very first character; any
+//!   other `<?xml ...?>` (after a blank line, a comment or the root) is "XML
+//!   declaration not at start of document.", and a processing instruction
+//!   with data needs an NCName target;
 //! - a `<!DOCTYPE` is taken anywhere, also inside or after the root element.
 //!
 //! Errors carry Qt's message and the line the reader had reached. The common
@@ -150,46 +157,11 @@ fn starts_scanned_name(c: Option<char>) -> bool {
     c.is_some_and(|c| describe_char(Some(c)) == "[a-zA-Z]")
 }
 
-/// `QXmlUtils::isNCName`'s letters: Qt's tokenizer takes any non-ASCII
-/// character into a name, but the check after it wants a letter (XML 1.0
-/// `Letter`), so `×` (U+00D7) is refused. Unicode letters stand in for
-/// XML 1.0's tables, which date from Unicode 2.0.
-fn is_nc_start(c: char) -> bool {
-    c == '_' || c.is_alphabetic()
-}
-
-/// `QXmlUtils::isNCName`'s other name characters: letters, digits,
-/// combining marks and extenders, `.`, `-` and `_`.
-fn is_nc_char(c: char) -> bool {
-    is_nc_start(c)
-        || c.is_numeric()
-        || matches!(
-            c,
-            '-' | '.'
-                | '\u{b7}'
-                | '\u{2d0}'
-                | '\u{2d1}'
-                | '\u{387}'
-                | '\u{640}'
-                | '\u{e46}'
-                | '\u{ec6}'
-                | '\u{3005}'
-        )
-        || ('\u{300}'..='\u{36f}').contains(&c)
-        || ('\u{3031}'..='\u{3035}').contains(&c)
-        || ('\u{309d}'..='\u{309e}').contains(&c)
-        || ('\u{30fc}'..='\u{30fe}').contains(&c)
-}
-
 /// `QXmlUtils::isNCName` for each part of a qualified name.
 fn is_valid_qualified_name(name: &str) -> bool {
-    let valid = |part: &str| {
-        let mut chars = part.chars();
-        chars
-            .next()
-            .is_some_and(|c| !is_invalid_char(c) && is_name_start(c) && is_nc_start(c))
-            && chars.all(|c| !is_invalid_char(c) && is_name_char(c) && is_nc_char(c))
-    };
+    // Per UTF-16 unit against XML 1.0's tables, as Qt checks: no NEL,
+    // no-break space, `×` or emoji.
+    let valid = qtcompat::xml_utils::is_nc_name;
     match name.split_once(':') {
         Some((prefix, local)) => valid(prefix) && valid(local),
         None => valid(name),
@@ -472,8 +444,9 @@ impl Reader {
         if !starts_scanned_name(self.peek()) {
             return self.unexpected(|got| format!("Expected '[a-zA-Z]', but got '{got}'."));
         }
-        self.scan_name()?;
-        if !self.peek().is_some_and(|c| is_xml_space(c) || c == '?') {
+        let target = self.scan_name()?;
+        let with_data = self.peek().is_some_and(is_xml_space);
+        if !with_data && self.peek() != Some('?') {
             return self.unexpected(|got| format!("Expected ' ' or '?', but got '{got}'."));
         }
         let start = self.line;
@@ -485,7 +458,22 @@ impl Reader {
             }
         }
         self.advance(2);
-        Ok(())
+        // Qt checks the target once the instruction is read: `xml` in any
+        // case is a declaration out of place (the real one is only taken
+        // at the very first character), and with data after it the target
+        // must be an NCName.
+        let xml = target.eq_ignore_ascii_case("xml");
+        if with_data && xml {
+            self.error("XML declaration not at start of document.")
+        } else if with_data && !qtcompat::xml_utils::is_nc_name(&target) {
+            self.error(format!(
+                "{target} is an invalid processing instruction name."
+            ))
+        } else if xml {
+            self.error("Invalid processing instruction name.")
+        } else {
+            Ok(())
+        }
     }
 
     fn read_quoted(&mut self) -> Result<String, XmlError> {
