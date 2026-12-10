@@ -74,9 +74,19 @@ Each step is one or more reviewable pull requests.
 
 ## Deliberate differences
 
+Kept on purpose, though odd: `loadStill` never sends `AUTO` (its format string
+has one placeholder fewer than its arguments, so Qt drops it). Sending it
+would change what plays on air.
+
 - Command builders do not re-substitute `%1`..`%99` found inside clip, template
   or file names. Qt's chained `QString::arg` does, so a file named `50%2.mov`
   was sent with its name mangled.
+- The AMCP reply parser resets after every reply. The original skipped the
+  reset after a failed one (code 400 and up): after a `400 ERROR` it never
+  delivered another reply or connection change until restarted, and after a
+  one-line failure it reported the next reply with the failed line in place of
+  its own. Shown by the oracle; see
+  `crates/caspar-amcp/tests/golden/replies.divergent`.
 - Where the original would index past the end of a malformed server reply
   (for example a `THUMBNAIL LIST` line with no size), the port skips the line
   instead of crashing.
