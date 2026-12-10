@@ -181,3 +181,51 @@ fn a_repository_rundown_locks_the_panel() {
     deliver(&mut panel, &RepositoryRundownEvent::new(true).into());
     assert!(panel.is_locked());
 }
+
+// difference: panel-library/big-library-read-on-another-thread
+#[test]
+fn a_big_library_is_read_on_another_thread_with_the_same_rows() {
+    // Over BACKGROUND_FROM rows, in a file (a second connection reads it).
+    let dir = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open(dir.path().join("Database.s3db")).unwrap());
+    db.initialize().unwrap();
+    db.insert_device(&DeviceModel::new(
+        0, "Studio", "10.0.0.1", 5250, "", "", "", "", "No", 1, "", 0, 0,
+    ))
+    .unwrap();
+    let clips: Vec<LibraryModel> = (0..6_000)
+        .map(|n| {
+            let name = format!("CLIP {n:05}");
+            LibraryModel::new(0, &name, &name, "Studio", "MOVIE", 0, "00:00:10:00")
+        })
+        .collect();
+    db.update_library_media("10.0.0.1", &[], &clips);
+
+    let woken = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let wake = Arc::clone(&woken);
+    let vm = DbViewModel::new(Arc::clone(&db)).with_background_reads(move || {
+        wake.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+    let mut panel = LibraryPanel::new(vm);
+    panel.set_filter_text("CLIP 0599");
+    panel.filter_library();
+    let events = EventManager::new();
+    let devices = caspar_core::Bus::new();
+    let mut bus = events.subscribe();
+    let mut device_events = devices.subscribe();
+    bridge::pump(&mut panel, &events, &mut bus, &mut device_events);
+    let started = std::time::Instant::now();
+    while panel.media_pending() {
+        assert!(started.elapsed().as_secs() < 30, "the read never finished");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        panel.poll_media();
+    }
+    assert!(
+        woken.load(std::sync::atomic::Ordering::SeqCst) >= 1,
+        "the window was not woken"
+    );
+    let listed = names(&panel, Page::Movie);
+    assert_eq!(listed.len(), 10);
+    assert_eq!(listed[0], "CLIP 05990");
+    assert_eq!(listed[9], "CLIP 05999");
+}

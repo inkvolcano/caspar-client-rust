@@ -7,9 +7,9 @@ use crate::host::{
     TransformEntrance, TransformFill, Value,
 };
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
-use crate::qt::bound;
 use crate::section::{self, Ctx, Section, DIM, FIREBRICK};
 use caspar_common::qt_table::{Header, ItemView};
+use qtcompat::q_bound as bound;
 
 // ---------------------------------------------------------------------------
 // Metadata
@@ -647,7 +647,7 @@ pub fn has_transform(kind: ItemKind) -> bool {
 impl TransformSection {
     fn set(&mut self, i: usize, v: f64) {
         let n = &mut self.values[i];
-        n.value = crate::qt::round_decimals(v.clamp(n.min, n.max), 3);
+        n.value = crate::widget_values::round_decimals(v.clamp(n.min, n.max), 3);
     }
 
     fn load(&mut self, data: &TransformData) {
@@ -701,8 +701,10 @@ impl TransformSection {
             if let Some(i) = ENTRANCE_PROPERTIES.iter().position(|p| *p == e.property) {
                 self.entrance_property = i;
             }
-            self.entrance_from = crate::qt::round_decimals((e.from as f64).clamp(-360.0, 360.0), 3);
-            self.entrance_to = crate::qt::round_decimals((e.to as f64).clamp(-360.0, 360.0), 3);
+            self.entrance_from =
+                crate::widget_values::round_decimals((e.from as f64).clamp(-360.0, 360.0), 3);
+            self.entrance_to =
+                crate::widget_values::round_decimals((e.to as f64).clamp(-360.0, 360.0), 3);
             self.entrance_duration = bound(0, e.duration, 9999);
             if let Some(i) = ENTRANCE_TWEENS.iter().position(|t| *t == e.tween) {
                 self.entrance_tween = i;
@@ -1744,6 +1746,12 @@ pub fn key_value_table(
         alternating: true,
         delegate_columns: if stepper { vec![2] } else { Vec::new() },
         frame: None,
+        name: if stepper {
+            "Template Data"
+        } else {
+            "HTTP Data"
+        }
+        .into(),
     };
     let (sizes, last): (&[i32], i32) = if stepper {
         (&[100, 44, 20], 20)
@@ -1872,7 +1880,7 @@ fn paint_stepper(painter: &egui::Painter, rect: egui::Rect, row: &KeyValue) {
             let size = (rect.width() - 4.0).min(rect.height() - 4.0).min(14.0);
             let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(size, size));
             let edge = egui::Stroke::new(1.0, egui::Color32::from_rgb(120, 120, 120));
-            match crate::qt::parse_qcolor(&row.value) {
+            match crate::widget_values::swatch_colour(&row.value) {
                 Some((r, g, b, a)) => {
                     painter.rect_filled(
                         swatch,
@@ -1942,7 +1950,8 @@ fn stepper_press(
         mode::TEXT => {}
         mode::BOOLEAN => actions.step = Some((i, true)),
         mode::COLOR => {
-            let (r, g, b, _) = crate::qt::parse_qcolor(&row.value).unwrap_or((255, 255, 255, 255));
+            let (r, g, b, _) =
+                crate::widget_values::swatch_colour(&row.value).unwrap_or((255, 255, 255, 255));
             ui.data_mut(|d| {
                 d.insert_temp(egui::Id::unique(id).with("colour"), Some((i, [r, g, b])))
             });
@@ -1992,7 +2001,7 @@ fn colour_dialog(ui: &egui::Ui, id: &str, actions: &mut TableActions) {
             if ok {
                 actions.colour = Some((
                     row,
-                    crate::qt::color_name(colour.r(), colour.g(), colour.b()),
+                    qtcompat::color::Rgba::new(colour.r(), colour.g(), colour.b(), 255).name(),
                 ));
             }
             ui.data_mut(|d| d.insert_temp::<Option<(usize, [u8; 3])>>(key, None));
@@ -2108,10 +2117,12 @@ impl Section for HttpSection {
                 |ui| {
                     ui.set_min_width(layout.label_w);
                     // The .ui files' tooltips, word for word.
-                    if section::button_tip(ui, "+", "Add new device", true) {
+                    // `toolButtonAddHttpData`/`...RemoveHttpData` (33x22):
+                    // the app style sheet's Add.png/Remove.png.
+                    if section::image_button(ui, "Add.png", "AddHover.png", "Add new device") {
                         actions.add = true;
                     }
-                    if section::button_tip(ui, "-", "Remove device", true) {
+                    if section::image_button(ui, "Remove.png", "RemoveHover.png", "Remove device") {
                         actions.remove = true;
                     }
                 },

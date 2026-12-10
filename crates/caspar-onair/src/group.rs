@@ -8,11 +8,17 @@ use caspar_playout::{Effect, PlayoutType};
 /// The fields of `GroupCommand` the widget's `executeCommand` reads.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GroupItem {
+    /// `getChannel()`.
     pub channel: i32,
+    /// `getVideolayer()`.
     pub videolayer: i32,
+    /// `getDuration()`.
     pub duration: i32,
+    /// `getDisabled()`: a disabled group does not loop.
     pub disabled: bool,
+    /// `getAutoLoop()`.
     pub auto_loop: bool,
+    /// `getAutoLoopDelay()`, the wait before the group plays again.
     pub auto_loop_delay: i32,
     /// The group's label, which the countdown shows.
     pub label: String,
@@ -66,6 +72,25 @@ impl GroupItem {
             | PlayoutType::ClearVideoLayer
             | PlayoutType::ClearChannel => vec![Effect::AutoLoopStop],
             _ => Vec::new(),
+        }
+    }
+
+    /// `autoLoopChanged`: switched on, the countdown restarts at once,
+    /// whether or not the group is disabled (the `firePlay` gate then
+    /// stops it, as [`auto_loop_fired`](Self::auto_loop_fired) does);
+    /// switched off, it stops.
+    pub fn auto_loop_changed(&mut self, auto_loop: bool) -> Vec<Effect> {
+        self.auto_loop = auto_loop;
+        if auto_loop {
+            vec![Effect::AutoLoopRestart {
+                channel: self.channel,
+                videolayer: self.videolayer,
+                label: self.label.clone(),
+                item_type: "GROUP",
+                delay_seconds: self.auto_loop_delay,
+            }]
+        } else {
+            vec![Effect::AutoLoopStop]
         }
     }
 

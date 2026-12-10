@@ -99,7 +99,3 @@ Qt, and the reverse native workflow has Qt read what the Rust client wrote.
 - **Null byte arrays inside `@Variant(...)`.** Qt streams a null
   `QByteArray()` as length `0xffffffff` and an empty one as 0. This crate has
   one empty byte array and streams it as 0. Both read back as empty. <!-- difference: settings/null-byte-arrays-inside-variant -->
-- **`QDir::homePath()` on Windows** comes from `%USERPROFILE%` (then
-  `%HOMEDRIVE%%HOMEPATH%`, `%HOME%`) rather than asking the system for the
-  profile directory as Qt does first; they agree unless the variable was
-  changed. <!-- difference: settings/qdir-homepath-windows -->

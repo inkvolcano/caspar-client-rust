@@ -31,6 +31,9 @@ pub struct TableLook {
     pub delegate_columns: Vec<usize>,
     /// The frame colour (`border-color: firebrick` for an empty server list).
     pub frame: Option<Color32>,
+    /// What a screen reader calls the table (its tree, header and scroll
+    /// bars).
+    pub name: String,
 }
 
 impl Default for TableLook {
@@ -41,6 +44,7 @@ impl Default for TableLook {
             alternating: false,
             delegate_columns: Vec::new(),
             frame: None,
+            name: String::new(),
         }
     }
 }
@@ -182,6 +186,22 @@ pub fn table(
     // ── Header ──────────────────────────────────────────────
     let header_id = id.with("header");
     let header_response = ui.interact(header_rect, header_id, Sense::click_and_drag());
+    let label = |what: &str| {
+        let name = if look.name.is_empty() {
+            "Table"
+        } else {
+            look.name.as_str()
+        };
+        if what.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{name} {what}")
+        }
+    };
+    ui.ctx().accesskit_node_builder(header_response.id, |node| {
+        node.set_role(egui::accesskit::Role::Group);
+        node.set_label(label("header"));
+    });
     let header_painter = ui.painter_at(header_rect);
     let left = view.left as f32;
     let font = egui::TextStyle::Body.resolve(ui.style());
@@ -318,6 +338,11 @@ pub fn table(
 
     // ── Rows ────────────────────────────────────────────────
     let response = ui.interact(body, id, Sense::click_and_drag().union(Sense::FOCUSABLE));
+    // QTreeWidget's accessible role.
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_role(egui::accesskit::Role::Tree);
+        node.set_label(label(""));
+    });
     let rows_painter = ui.painter_at(body);
     let left = view.left as f32;
     let page = view.page_rows() + 1;
@@ -668,6 +693,10 @@ fn scroll_bar(
         )
     };
     let response = ui.interact(track, id, Sense::click_and_drag());
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_role(egui::accesskit::Role::ScrollBar);
+        node.set_label(if vertical { "Vertical" } else { "Horizontal" });
+    });
     painter.rect_filled(
         thumb,
         3.0,

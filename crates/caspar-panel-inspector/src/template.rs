@@ -926,10 +926,12 @@ impl Section for TemplateSection {
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
                 ui.add_space(6.0);
-                if ui.button("-").on_hover_text("Remove field").clicked() {
+                // `toolButtonRemoveTemplateData`/`...AddTemplateData`: the
+                // app style sheet's Remove.png/Add.png on the .ui's dark box.
+                if section::dark_image_button(ui, "Remove.png", "RemoveHover.png", "Remove field") {
                     actions.remove = true;
                 }
-                if ui.button("+").on_hover_text("Add new field").clicked() {
+                if section::dark_image_button(ui, "Add.png", "AddHover.png", "Add new field") {
                     actions.add = true;
                 }
             },
