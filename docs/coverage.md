@@ -12,20 +12,20 @@ None.
 
 ## Claimed, but the behaviour is missing
 
-- `src/Shell/Mac/AppNap.mm`: App Nap is not disabled on macOS (NSActivityLatencyCritical | NSActivityUserInitiated); belongs in caspar-client (packaging PR #16 left it)
-- `src/Shell/Mac/AppNap.h`: see AppNap.mm
+None.
 
 ## Integration: ported but not reachable in the client
 
 - Inspector panel (caspar-panel-inspector) is not hosted in the shell; its deps.rs stands in for caspar-commands, caspar-core and caspar-db.
 - caspar-ops (Shotbox, Trigger Banks, Simple Mode, Find/Replace, Readiness, Rundown Versions, Time Triggers, Watch Folders, SafeStart, KeepAwake, As-Run writer) is not hosted; deps.rs stands in for db, core, commands, rundown view and sheets.
-- caspar-preview (Live, Preview, audio meters, loudness, presenter output, reference capture, frozen outputs) is not hosted; deps.rs stand-ins.
-- caspar-sheets and caspar-panel-action are not hosted; caspar-sheets has deps.rs stand-ins.
-- Rundown file I/O: New/Open/Save/Save As/Open Recent/Reload/Close, autosave and crash recovery are queued menu commands (wave-4 item 49, not started).
-- Rundown tabs, presets import/export/save-as, item and property copy/paste through the system clipboard, split views and cross-tab gateways (wave-4 item 50, not started).
-- caspar-repository (Open Rundown from Repository, Insert Repository Changes) is not wired into the shell.
-- Help and Tools menus: Check for Updates, What's New, View Help, Show Log, Collect Bug Report are queued commands.
-- Allow Remote Triggering, Lock Rundown, Disable Commands, Library Refresh and Mark as Used/Unused are queued commands.
+- MediaInfoClient: the shell does not construct one, and nothing calls caspar_ops::MediaInfoClient::forget on RefreshLibrary as MediaInfoClient.cpp:36 does.
+- caspar-preview (Live, Preview, audio meters, loudness, presenter output, reference capture, frozen outputs) is not hosted; deps.rs stand-ins. Menu: PresenterViewOnChannel, DisconnectStream.
+- caspar-sheets and caspar-panel-action are not hosted; caspar-sheets has deps.rs stand-ins. Menu: ExportRunSheet, SheetCacheBypass.
+- Rundown file I/O: NewRundown, OpenRundown, SaveAs, ReloadRundown, CloseRundown, autosave and crash recovery are not handled (wave-4 item 49).
+- Rundown tabs, ImportPreset/ExportPreset, Undo/Redo from the menu, SplitHorizontal/SplitVertical and cross-tab gateways are not handled (wave-4 item 50).
+- caspar-repository: OpenRundownFromRepository and InsertRepositoryChanges are not handled in the shell.
+- Help menu: CheckForUpdates, WhatsNew, ShowLog and CollectBugReport are not handled in the shell (caspar-updater works end to end since #74, but no menu reaches it).
+- AllowRemoteTriggering, ArmTimeTriggers, CheckBeforeGoingLive, FindAndReplace, RundownVersions and ExportAsRunLog are not handled.
 - Stand-ins still in merged crates: deps.rs in caspar-panel-status, -rundown, -library, -settings, caspar-updater/src/deps, caspar-push, caspar-preview, caspar-sheets, caspar-ops, caspar-panel-inspector; fmt_f/fmt_g copies in caspar-common qt_extra.rs, caspar-panel-rundown and caspar-panel-status qt.rs.
 
 ## By work item
@@ -62,18 +62,18 @@ None.
 | 35 | packaging: macOS and Linux | main (#16) | 3 | 150 |
 | 39 | docs | main (#36) | 2 | 162 |
 | 57 | RundownWidgetHelper -> caspar-common::rundown_helper | main (#34) | 1 | 761 |
-| 57b | RundownItemFactory -> caspar-commands::item_factory | PR #72 (open) | 2 | 128 |
+| 57b | RundownItemFactory -> caspar-commands::item_factory | main (#72) | 2 | 128 |
 | 58 | OpenRundownFromUrlDialog -> caspar-panel-rundown::open_from_url | main (#66) | 3 | 250 |
 | 59 | caspar-panel-action | main (#56) | 5 | 199 |
 | 60 | tool invariants as Rust tests (cargo xtask check) | main (#65) | 4 | 647 |
 | n/a | not ported on purpose | n/a | 11 | 1,006 |
 
-Merged: 206,662 lines (99.5%). In open PRs: 128 lines (0.1%). These are source lines covered by an item, not a measure of how complete each PR is; see the per-item notes.
+Merged: 206,790 lines (99.5%). In open PRs: 0 lines (0.0%). These are source lines covered by an item, not a measure of how complete each PR is; see the per-item notes.
 
 ## Per-item notes
 
 - **10** (caspar-rundown (rundown logic without widgets)): Emits Effect::Execute; turning that into what each item type sends is items 13/14, wired up by item 28. Cross-tab gateways are answered by whoever holds all tabs (see ANALYSIS.md).
-- **11** (caspar-ui + caspar-client (shell, MainWindow, styles, assets)): The shell depends on caspar-panel-settings, caspar-panel-ndi, caspar-rundown, caspar-gpi, caspar-core and caspar-db. Every other panel crate is ported but not hosted yet; see 'Integration' below.
+- **11** (caspar-ui + caspar-client (shell, MainWindow, styles, assets)): Hosts Settings, NDI, Library, rundown and status panels (#67) and the Rundown/Library menu commands (#81); App Nap (src/Shell/Mac) is in caspar-client since #78. Other panels: see 'Integration'.
 - **6** (caspar-web + caspar-repository): caspar-web: cookies, Digest/NTLM/Negotiate auth and file:/data:/qrc: URLs are not ported (DIFFERENCES.md).
 
 ## Not ported on purpose
@@ -1467,7 +1467,7 @@ Merged: 206,662 lines (99.5%). In open PRs: 128 lines (0.1%). These are source l
 
 </details>
 
-<details><summary>Item 57b: RundownItemFactory -> caspar-commands::item_factory (PR #72 (open)), 2 files</summary>
+<details><summary>Item 57b: RundownItemFactory -> caspar-commands::item_factory (main (#72)), 2 files</summary>
 
 - `src/Widgets/Rundown/RundownItemFactory.cpp` (106)
 - `src/Widgets/Rundown/RundownItemFactory.h` (22)

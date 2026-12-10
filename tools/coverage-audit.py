@@ -50,7 +50,7 @@ ITEMS = {
     35: ("packaging: macOS and Linux", "main (#16)"),
     39: ("docs", "main (#36)"),
     57: ("RundownWidgetHelper -> caspar-common::rundown_helper", "main (#34)"),
-    "57b": ("RundownItemFactory -> caspar-commands::item_factory", "PR #72 (open)"),
+    "57b": ("RundownItemFactory -> caspar-commands::item_factory", "main (#72)"),
     58: ("OpenRundownFromUrlDialog -> caspar-panel-rundown::open_from_url", "main (#66)"),
     59: ("caspar-panel-action", "main (#56)"),
     60: ("tool invariants as Rust tests (cargo xtask check)", "main (#65)"),
@@ -185,8 +185,6 @@ def classify(path, root):
         return 9
     if d in ("src/Widgets/Action", "src/Core/Events/Action"):
         return 59
-    if d == "src/Core/Events/Action":
-        return 59
     if d.startswith("src/Core/Events") or stem in CORE:
         return 12
     if d == "src/Core" and stem == "CMakeLists":
@@ -207,13 +205,9 @@ def classify(path, root):
             return "57b"
         if stem == "OpenRundownFromUrlDialog":
             return 58
-        if stem == "OpenRundownFromUrlDialog":
-            return 58
         return None
     if d == "src/Widgets/Utils":
         return 10
-    if d == "src/Widgets/Action" or d == "src/Core/Events/Action":
-        return 59
     if d == "src/Widgets/Inspector":
         return 15
     if d == "src/Widgets/Library":
@@ -249,8 +243,8 @@ def classify(path, root):
 NOTES = {
     10: "Emits Effect::Execute; turning that into what each item type sends is items 13/14, wired up by item 28. "
         "Cross-tab gateways are answered by whoever holds all tabs (see ANALYSIS.md).",
-    11: "The shell depends on caspar-panel-settings, caspar-panel-ndi, caspar-rundown, caspar-gpi, caspar-core and "
-        "caspar-db. Every other panel crate is ported but not hosted yet; see 'Integration' below.",
+    11: "Hosts Settings, NDI, Library, rundown and status panels (#67) and the Rundown/Library menu commands (#81); "
+        "App Nap (src/Shell/Mac) is in caspar-client since #78. Other panels: see 'Integration'.",
     6: "caspar-web: cookies, Digest/NTLM/Negotiate auth and file:/data:/qrc: URLs are not ported (DIFFERENCES.md).",
 }
 
@@ -259,13 +253,14 @@ NOTES = {
 INTEGRATION = [
     "Inspector panel (caspar-panel-inspector) is not hosted in the shell; its deps.rs stands in for caspar-commands, caspar-core and caspar-db.",
     "caspar-ops (Shotbox, Trigger Banks, Simple Mode, Find/Replace, Readiness, Rundown Versions, Time Triggers, Watch Folders, SafeStart, KeepAwake, As-Run writer) is not hosted; deps.rs stands in for db, core, commands, rundown view and sheets.",
-    "caspar-preview (Live, Preview, audio meters, loudness, presenter output, reference capture, frozen outputs) is not hosted; deps.rs stand-ins.",
-    "caspar-sheets and caspar-panel-action are not hosted; caspar-sheets has deps.rs stand-ins.",
-    "Rundown file I/O: New/Open/Save/Save As/Open Recent/Reload/Close, autosave and crash recovery are queued menu commands (wave-4 item 49, not started).",
-    "Rundown tabs, presets import/export/save-as, item and property copy/paste through the system clipboard, split views and cross-tab gateways (wave-4 item 50, not started).",
-    "caspar-repository (Open Rundown from Repository, Insert Repository Changes) is not wired into the shell.",
-    "Help and Tools menus: Check for Updates, What's New, View Help, Show Log, Collect Bug Report are queued commands.",
-    "Allow Remote Triggering, Lock Rundown, Disable Commands, Library Refresh and Mark as Used/Unused are queued commands.",
+    "MediaInfoClient: the shell does not construct one, and nothing calls caspar_ops::MediaInfoClient::forget on RefreshLibrary as MediaInfoClient.cpp:36 does.",
+    "caspar-preview (Live, Preview, audio meters, loudness, presenter output, reference capture, frozen outputs) is not hosted; deps.rs stand-ins. Menu: PresenterViewOnChannel, DisconnectStream.",
+    "caspar-sheets and caspar-panel-action are not hosted; caspar-sheets has deps.rs stand-ins. Menu: ExportRunSheet, SheetCacheBypass.",
+    "Rundown file I/O: NewRundown, OpenRundown, SaveAs, ReloadRundown, CloseRundown, autosave and crash recovery are not handled (wave-4 item 49).",
+    "Rundown tabs, ImportPreset/ExportPreset, Undo/Redo from the menu, SplitHorizontal/SplitVertical and cross-tab gateways are not handled (wave-4 item 50).",
+    "caspar-repository: OpenRundownFromRepository and InsertRepositoryChanges are not handled in the shell.",
+    "Help menu: CheckForUpdates, WhatsNew, ShowLog and CollectBugReport are not handled in the shell (caspar-updater works end to end since #74, but no menu reaches it).",
+    "AllowRemoteTriggering, ArmTimeTriggers, CheckBeforeGoingLive, FindAndReplace, RundownVersions and ExportAsRunLog are not handled.",
     "Stand-ins still in merged crates: deps.rs in caspar-panel-status, -rundown, -library, -settings, caspar-updater/src/deps, caspar-push, caspar-preview, caspar-sheets, caspar-ops, caspar-panel-inspector; fmt_f/fmt_g copies in caspar-common qt_extra.rs, caspar-panel-rundown and caspar-panel-status qt.rs.",
 ]
 
@@ -274,9 +269,6 @@ GAP_NOTES = {}
 
 # Files an item claims but whose behaviour no merged crate has yet (found by reading the crates).
 PARTIAL = {
-    "src/Shell/Mac/AppNap.mm": "App Nap is not disabled on macOS (NSActivityLatencyCritical | NSActivityUserInitiated); "
-        "belongs in caspar-client (packaging PR #16 left it)",
-    "src/Shell/Mac/AppNap.h": "see AppNap.mm",
 }
 
 
@@ -331,6 +323,8 @@ def main():
 
     w("## Claimed, but the behaviour is missing")
     w("")
+    if not PARTIAL:
+        w("None.")
     for f, why in PARTIAL.items():
         w(f"- `{f}`: {why}")
     w("")
