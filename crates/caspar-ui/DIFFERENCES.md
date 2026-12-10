@@ -407,12 +407,6 @@ Remote Desktop session or a monitor coming and going:
   long as it is narrow, and they are as wide as before when it widens, as a QSplitter column with no
   stretch keeps its width. A column dragged meanwhile keeps where it was
   dropped (within its minimum). <!-- difference: ui/columns-come-back-after-narrow-window -->
-- **A new window's frame is fitted inside the work area.** The window shrinks so that its frame
-  (title bar and borders) fits, not only its inside, and a window that opens past the right or
-  bottom edge (Windows' default spot, 488,488 at 250%) is moved in, once after it opens and once
-  after each display change. Later, as `constrainToScreen`, only the top and left edges are
-  enforced. `constrainToScreen` caps only the inside (`QWidget::size`), so the C++ frame can run
-  over the task bar; Qt centres a new window only when it fits. <!-- difference: ui/new-window-frame-fitted-work-area -->
 - **The window stays inside a screen smaller than the layout's minimum** (chosen by nick, item 409).
   The C++ window's minimum size wins over `constrainToScreen`'s maximum, so on a 1280x720 screen the
   default layout is 762 px tall and its bottom (Status Bar, Inspector) is off the screen; all panels in
