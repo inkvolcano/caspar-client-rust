@@ -514,11 +514,12 @@ mod tests {
     fn files_in_a_folder_are_taken_in_name_order() {
         let folder = Folder::new("order");
         folder.file("b.ograf.json");
-        folder.file("B.ograf.json");
+        folder.file("C.ograf.json");
         folder.file("a.ograf.json");
         let rows = ograf_rows(&[device("Server", &folder)], "", load);
         let names: Vec<&str> = rows.iter().map(|r| r.text(2)).collect();
-        // Case-sensitive, as QDir::Name sorts without QDir::IgnoreCase.
-        assert_eq!(names, ["B", "a", "b"]);
+        // Case-sensitive, as QDir::Name sorts without QDir::IgnoreCase. (Names
+        // differ by more than case so the test runs on case-insensitive disks.)
+        assert_eq!(names, ["C", "a", "b"]);
     }
 }
