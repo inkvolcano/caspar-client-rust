@@ -1,0 +1,5 @@
+# Duration: a 1 min 23 s item just started (nothing has counted down yet).
+panel | Duration
+size | 300 | 190
+now | 2026-12-10T12:34:56Z
+duration | 83000

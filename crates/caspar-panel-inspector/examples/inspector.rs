@@ -2,7 +2,7 @@
 //!
 //!     cargo run -p caspar-panel-inspector --example inspector
 
-use caspar_panel_inspector::deps::{ItemId, ItemKind, Value};
+use caspar_panel_inspector::host::{ItemId, ItemKind, Value};
 use caspar_panel_inspector::mock::MockHost;
 use caspar_panel_inspector::panel::InspectorPanel;
 use caspar_panel_inspector::section::{Ctx, Section};

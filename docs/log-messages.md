@@ -64,9 +64,9 @@ found; the crate that owns that file has not written it, or worded it differentl
 | SheetCacheServer.cpp:204 | qDebug | `Hosting the sheet cache on port %d, files in %s` | missing |  |
 | SheetCacheServer.cpp:206 | qWarning | `Unable to host the sheet cache on port %d: %s` | missing |  |
 | SheetDataResolver.cpp:279 | qWarning | `Sheet %s tab %s unreachable (%s); answering from the copy held since %s` | missing |  |
-| ShotboxPanelWidget.cpp:204 | qWarning | `Shotbox: %d of %d stored items could not be rebuilt` | ported | crates/caspar-ops/src/shotbox.rs:177 |
-| ShotboxPanelWidget.cpp:240 | qWarning | `Shotbox: could not read items: %s` | missing |  |
-| ShotboxPanelWidget.cpp:282 | qWarning | `Shotbox: skipped an item that could not be read: %s` | ported | crates/caspar-ops/src/shotbox.rs:240 |
+| ShotboxPanelWidget.cpp:204 | qWarning | `Shotbox: %d of %d stored items could not be rebuilt` | ported | crates/caspar-ops/src/shotbox.rs:259 |
+| ShotboxPanelWidget.cpp:240 | qWarning | `Shotbox: could not read items: %s` | ported | crates/caspar-ops/src/shotbox.rs:305 |
+| ShotboxPanelWidget.cpp:282 | qWarning | `Shotbox: skipped an item that could not be read: %s` | ported | crates/caspar-ops/src/shotbox.rs:341 |
 | TimeTriggers.cpp:133 | qInfo | `Time trigger: %s at %s` | ported | crates/caspar-ops/src/time_triggers.rs:148 |
 | WatchFolders.cpp:178 | qInfo | `Watch folder %s on %s: %d new item(s) in %s` | ported | crates/caspar-ops/src/watch_folders.rs:151 |
 

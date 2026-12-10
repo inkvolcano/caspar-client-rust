@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use egui::Ui;
 
-use crate::deps::{
+use crate::host::{
     LayoutPresetModel, LayoutRules, PanelCatalog, SettingsBackend, SettingsServices,
     DEFAULT_STATUS_TIMEOUT_MS,
 };
@@ -676,7 +676,7 @@ impl LayoutPresetBar {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::{SCOPE_PANEL, SCOPE_SIMPLE};
+    use crate::host::{SCOPE_PANEL, SCOPE_SIMPLE};
     use crate::mock::{MemoryBackend, RecordingServices};
     use crate::rules::{CommonLayoutRules, CommonPanels};
 

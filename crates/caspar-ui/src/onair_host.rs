@@ -189,6 +189,14 @@ impl Outside {
     }
 }
 
+/// Whose program or HTTP connection: a rundown row's, or a Shotbox copy's
+/// (keyed as the Shotbox engine keys it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Owner {
+    Row(ItemId),
+    Shot(u64),
+}
+
 /// One rundown's items on air.
 pub struct OnAirHost {
     playout: Playout,
@@ -199,18 +207,23 @@ pub struct OnAirHost {
     /// The Shotbox's items: not rundown rows, so on an engine of their own,
     /// keyed by server, channel, layer and name.
     shots: caspar_onair::Engine<u64>,
-    shot_keys: BTreeMap<(String, i32, i32, String), u64>,
+    shot_keys: BTreeMap<(String, String, i32, i32, String), u64>,
+    /// What the Shotbox's items asked of the rundowns (a Playout Command's
+    /// key, Go to top/bottom, Stop all auto-loops): in the original these
+    /// are `EventManager` signals every rundown hears. The window takes
+    /// them with [`take_shot_requests`](OnAirHost::take_shot_requests).
+    shot_requests: Vec<ControlEffect>,
     /// When the movie subscriptions were last brought up to date.
     movies_synced: Option<Instant>,
     /// Each HTTP item's `HttpRequest`: made on first use and kept, so its
     /// connections are reused, as the widget's member is.
-    http: BTreeMap<ItemId, caspar_web::HttpRequest>,
+    http: BTreeMap<Owner, caspar_web::HttpRequest>,
     /// Each Shell Command item's program still running (`this->process`),
     /// with its command line.
-    shells: BTreeMap<ItemId, (String, ShellProcess)>,
+    shells: BTreeMap<Owner, (String, ShellProcess)>,
     /// Programs a newer run of their item replaced: still reported when
     /// they end, as their `finished` handlers still run.
-    orphans: Vec<(ItemId, ShellProcess)>,
+    orphans: Vec<(Owner, ShellProcess)>,
 }
 
 impl Default for OnAirHost {
@@ -247,6 +260,7 @@ impl OnAirHost {
             movies: MovieOsc::new(registry),
             shots: caspar_onair::Engine::new(),
             shot_keys: BTreeMap::new(),
+            shot_requests: Vec::new(),
             movies_synced: None,
             http: BTreeMap::new(),
             shells: BTreeMap::new(),
@@ -327,8 +341,9 @@ impl OnAirHost {
             );
         }
         events.extend(self.finished_programs());
-        events.extend(self.shots.poll(env, now).into_iter().filter_map(shot_event));
-        let events = self.finish(rundown, outside, events);
+        let shot_outputs = self.shots.poll(env, now);
+        let mut events = self.finish(rundown, outside, events);
+        events.extend(self.shot_outputs(outside, shot_outputs));
         let stale = self
             .movies_synced
             .is_none_or(|at| at.elapsed() >= MOVIE_RESYNC);
@@ -364,43 +379,99 @@ impl OnAirHost {
         }
     }
 
-    /// A Shotbox row's copy of an item, played as its widget would
-    /// (`ShotItem`): Play, Stop or Next on the item, its commands written to
-    /// its server now and its timers run by [`frame`](Self::frame). Returns
-    /// false for an item type that cannot be played from the copy the
-    /// Shotbox keeps (only movies and stills can be).
+    /// A Shotbox row's copy of an item, played as its hidden widget is
+    /// (`playout->executeCommand(type)` in `ShotboxPanelWidget::fire`): Play,
+    /// Stop or Next on the item, whatever its type, its commands written to
+    /// its server now and its timers run by [`frame`](Self::frame). `row` is
+    /// the copy's row with its channel override set. A type that does
+    /// nothing when executed (a separator) does nothing here either.
+    /// Returns what the item reported (the commands written, control
+    /// items' status lines, a caught panic); what it asked of the rundowns
+    /// waits in [`take_shot_requests`](Self::take_shot_requests).
     pub fn execute_shot(
         &mut self,
-        shot: &caspar_ops::deps::ItemData,
+        row: &caspar_commands::rundown_xml::ItemData,
         playout: PlayoutType,
         outside: &Outside,
-    ) -> bool {
-        let Some(item) = shot_item(shot) else {
-            return false;
+    ) -> Vec<Event> {
+        let item = caspar_rundown::ItemData::from(row.clone()).item;
+        let Some(play) = <caspar_commands::Command as PlayoutSource>::play_item(&item) else {
+            return Vec::new();
         };
         let identity = (
-            shot.device_name.clone(),
-            shot.base_channel,
-            shot.videolayer,
-            shot.name.clone(),
+            row.item_type.clone(),
+            row.device_name.clone(),
+            row.command.base().base_channel(),
+            row.command.base().videolayer(),
+            row.name.clone(),
         );
         let next = self.shot_keys.len() as u64;
         let key = *self.shot_keys.entry(identity).or_insert(next);
         let now = self.now_ms();
         let outputs = self.shots.execute(
             key,
-            &shot.device_name,
-            item,
+            &row.device_name,
+            play,
             playout,
             outside.servers.as_ref(),
             now,
         );
-        for event in outputs.into_iter().filter_map(shot_event) {
-            if let Event::Send { device, command } = &event {
-                outside.servers.send(device, command);
+        self.shot_outputs(outside, outputs)
+    }
+
+    /// What the Shotbox's items asked of the rundowns since the last call,
+    /// in order.
+    pub fn take_shot_requests(&mut self) -> Vec<ControlEffect> {
+        std::mem::take(&mut self.shot_requests)
+    }
+
+    /// `EventManager::stopAllAutoLoops` as the Shotbox's hidden widgets
+    /// hear it.
+    pub fn stop_shot_auto_loops(&mut self, outside: &Outside) -> Vec<Event> {
+        let outputs = self.shots.stop_all_auto_loops();
+        self.shot_outputs(outside, outputs)
+    }
+
+    /// `EventManager::stopAllAutoLoops` as this rundown's widgets hear it.
+    pub fn stop_all_auto_loops<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        outside: &Outside,
+    ) -> Vec<Event> {
+        let events = self.playout.stop_all_auto_loops();
+        self.finish(rundown, outside, events)
+    }
+
+    /// Writes a Shotbox item's commands and does what its control effects
+    /// ask. The row's own displays (progress, used mark, autoplay hand-over)
+    /// belong to a rundown the copy is not in, so nothing hears them, as
+    /// nothing hears the hidden widget's.
+    fn shot_outputs(&mut self, outside: &Outside, outputs: Vec<Output<u64>>) -> Vec<Event> {
+        let mut events = Vec::new();
+        for output in outputs {
+            match output {
+                Output::Send { device, command } => {
+                    outside.servers.send(&device, &command);
+                    events.push(Event::Send { device, command });
+                }
+                Output::Control { item, effect } => match effect {
+                    ControlEffect::ExecutePlayoutCommand(_)
+                    | ControlEffect::RundownGoTo { .. }
+                    | ControlEffect::StopAllAutoLoops => self.shot_requests.push(effect),
+                    effect => {
+                        events.extend(self.local_control(Owner::Shot(item), outside, &effect))
+                    }
+                },
+                Output::TimerFailed { message, .. } => {
+                    events.push(Event::Fault {
+                        item: None,
+                        message,
+                    });
+                }
+                _ => {}
             }
         }
-        true
+        events
     }
 
     /// The addresses the movie rows listen on now.
@@ -458,33 +529,6 @@ impl OnAirHost {
         let now = self.now_ms();
         let (host, env) = (outside.host.as_ref(), outside.servers.as_ref());
         match effect {
-            // GpiManager::getGpiDevice()->trigger(port).
-            ControlEffect::GpoTrigger { port } => {
-                if let Some(gpo) = &outside.gpo {
-                    gpo(*port);
-                }
-                Control::Done(Vec::new())
-            }
-            ControlEffect::Osc(send) => {
-                use caspar_playout::control::osc_output::OscValue as V;
-                let value = match &send.value {
-                    V::Bool(b) => OscValue::Bool(*b),
-                    V::Double(d) => OscValue::Double(*d),
-                    V::Float(f) => OscValue::Float(*f),
-                    V::Int(i) => OscValue::Int(*i),
-                    V::String(s) => OscValue::String(s.clone()),
-                };
-                // Resolving the address can block on DNS, so the sending
-                // happens on a thread of its own, in the order decided.
-                osc_output(OscOut {
-                    address: send.address.clone(),
-                    port: send.port,
-                    path: send.path.clone(),
-                    value,
-                    use_bundle: send.use_bundle,
-                });
-                Control::Done(Vec::new())
-            }
             ControlEffect::StopAllAutoLoops => Control::Done(self.playout.stop_all_auto_loops()),
             ControlEffect::RundownGoTo { bottom } => {
                 rundown.select_edge_item(*bottom);
@@ -510,21 +554,59 @@ impl OnAirHost {
                 // F10, F11, F12).
                 Control::PassOnThen(events)
             }
-            ControlEffect::Statusbar(message) => {
-                Control::Done(vec![Event::Rundown(control_status(message))])
+            effect => Control::Done(self.local_control(Owner::Row(item), outside, effect)),
+        }
+    }
+
+    /// The control effects that need no rundown: GPO, OSC, HTTP, programs,
+    /// status lines and the HTTP log, for a row or a Shotbox copy.
+    fn local_control(
+        &mut self,
+        owner: Owner,
+        outside: &Outside,
+        effect: &ControlEffect,
+    ) -> Vec<Event> {
+        match effect {
+            // GpiManager::getGpiDevice()->trigger(port).
+            ControlEffect::GpoTrigger { port } => {
+                if let Some(gpo) = &outside.gpo {
+                    gpo(*port);
+                }
+                Vec::new()
             }
+            ControlEffect::Osc(send) => {
+                use caspar_playout::control::osc_output::OscValue as V;
+                let value = match &send.value {
+                    V::Bool(b) => OscValue::Bool(*b),
+                    V::Double(d) => OscValue::Double(*d),
+                    V::Float(f) => OscValue::Float(*f),
+                    V::Int(i) => OscValue::Int(*i),
+                    V::String(s) => OscValue::String(s.clone()),
+                };
+                // Resolving the address can block on DNS, so the sending
+                // happens on a thread of its own, in the order decided.
+                osc_output(OscOut {
+                    address: send.address.clone(),
+                    port: send.port,
+                    path: send.path.clone(),
+                    value,
+                    use_bundle: send.use_bundle,
+                });
+                Vec::new()
+            }
+            ControlEffect::Statusbar(message) => vec![Event::Rundown(control_status(message))],
             // request.sendGet(url, httpData) / sendPost: the reply goes to
             // HttpResponseLog when it comes, whatever happened meanwhile.
             ControlEffect::HttpGet { url, data } | ControlEffect::HttpPost { url, data } => {
                 let Some(runtime) = &outside.runtime else {
                     log::debug!("HTTP item {url}: no network runtime, nothing sent");
-                    return Control::Done(Vec::new());
+                    return Vec::new();
                 };
                 let mut query = caspar_web::UrlQuery::new();
                 for (key, value) in data {
                     query.add_query_item(key, value);
                 }
-                let request = self.http.entry(item).or_default();
+                let request = self.http.entry(owner).or_default();
                 let _inside = runtime.enter();
                 // The reply is logged by the request itself; its handle is
                 // not needed.
@@ -532,7 +614,7 @@ impl OnAirHost {
                     ControlEffect::HttpGet { .. } => request.send_get(url, &query),
                     _ => request.send_post(url, &query),
                 });
-                Control::Done(Vec::new())
+                Vec::new()
             }
             // executePlay's QProcess. With "wait for finish" this blocks the
             // window until the program ends or its timeout, as the original
@@ -540,34 +622,34 @@ impl OnAirHost {
             ControlEffect::ShellRun(run) => {
                 let (effects, process) = shell_command::run(run);
                 if let Some(process) = process {
-                    self.playout.set_shell_running(item, true);
+                    self.set_shell_running(owner, true);
                     if let Some((_, older)) = self
                         .shells
-                        .insert(item, (run.command_line.clone(), process))
+                        .insert(owner, (run.command_line.clone(), process))
                     {
-                        self.orphans.push((item, older));
+                        self.orphans.push((owner, older));
                     }
                 }
-                Control::Done(playout_events(item, effects))
+                self.owner_events(owner, effects)
             }
             // executeStop on an item whose program is still going kills it.
             ControlEffect::ShellKill => {
-                let Some((command_line, process)) = self.shells.get_mut(&item) else {
-                    return Control::Done(Vec::new());
+                let Some((command_line, process)) = self.shells.get_mut(&owner) else {
+                    return Vec::new();
                 };
                 // Already ended: its `finished` handler runs, nothing is
                 // killed.
                 if let Some(effects) = process.try_finish() {
-                    self.shells.remove(&item);
-                    self.playout.set_shell_running(item, false);
-                    return Control::Done(playout_events(item, effects));
+                    self.shells.remove(&owner);
+                    self.set_shell_running(owner, false);
+                    return self.owner_events(owner, effects);
                 }
                 process.kill();
-                Control::Done(vec![Event::Rundown(Effect::Statusbar {
+                vec![Event::Rundown(Effect::Statusbar {
                     message: format!("Shell: killed \"{command_line}\""),
                     timeout_ms: 0,
                     error: false,
-                })])
+                })]
             }
             // HttpResponseLog::getInstance().logResponse(...): the HTTP log
             // panel shows it.
@@ -578,7 +660,37 @@ impl OnAirHost {
                 text,
             } => {
                 caspar_web::HttpResponseLog::instance().log_response(kind, request, *code, text);
-                Control::Done(Vec::new())
+                Vec::new()
+            }
+            // Rundown effects: only reach here for a Shotbox copy, which
+            // passes them to the window before calling.
+            ControlEffect::StopAllAutoLoops
+            | ControlEffect::RundownGoTo { .. }
+            | ControlEffect::ExecutePlayoutCommand(_) => Vec::new(),
+        }
+    }
+
+    fn set_shell_running(&mut self, owner: Owner, running: bool) {
+        match owner {
+            Owner::Row(item) => self.playout.set_shell_running(item, running),
+            Owner::Shot(key) => self.shots.set_shell_running(key, running),
+        }
+    }
+
+    /// An item's own effects (its program's end): a row's as the events
+    /// the engine would report for it, a Shotbox copy's done at once (they
+    /// are status lines and HTTP log entries).
+    fn owner_events(&mut self, owner: Owner, effects: Vec<caspar_playout::Effect>) -> Vec<Event> {
+        match owner {
+            Owner::Row(item) => playout_events(item, effects),
+            Owner::Shot(_) => {
+                let mut events = Vec::new();
+                for effect in effects {
+                    if let caspar_playout::Effect::Control(effect) = effect {
+                        events.extend(self.local_control(owner, &Outside::offline(), &effect));
+                    }
+                }
+                events
             }
         }
     }
@@ -587,29 +699,33 @@ impl OnAirHost {
     /// call: their log lines and status bar text, in the order they are
     /// found.
     fn finished_programs(&mut self) -> Vec<Event> {
-        let mut events = Vec::new();
-        let ended: Vec<ItemId> = self
+        let mut finished = Vec::new();
+        let ended: Vec<Owner> = self
             .shells
             .iter_mut()
-            .filter_map(|(&item, (_, process))| {
+            .filter_map(|(&owner, (_, process))| {
                 process.try_finish().map(|effects| {
-                    events.extend(playout_events(item, effects));
-                    item
+                    finished.push((owner, effects));
+                    owner
                 })
             })
             .collect();
-        for item in ended {
-            self.shells.remove(&item);
-            self.playout.set_shell_running(item, false);
+        for owner in ended {
+            self.shells.remove(&owner);
+            self.set_shell_running(owner, false);
         }
         self.orphans
-            .retain_mut(|(item, process)| match process.try_finish() {
+            .retain_mut(|(owner, process)| match process.try_finish() {
                 Some(effects) => {
-                    events.extend(playout_events(*item, effects));
+                    finished.push((*owner, effects));
                     false
                 }
                 None => true,
             });
+        let mut events = Vec::new();
+        for (owner, effects) in finished {
+            events.extend(self.owner_events(owner, effects));
+        }
         events
     }
 }
@@ -667,47 +783,6 @@ fn playout_events(item: ItemId, effects: Vec<caspar_playout::Effect>) -> Vec<Eve
         .collect()
 }
 
-/// What a Shotbox item reports that the window acts on: only its
-/// commands; the Shotbox panel draws its own state.
-fn shot_event(output: Output<u64>) -> Option<Event> {
-    match output {
-        Output::Send { device, command } => Some(Event::Send { device, command }),
-        _ => None,
-    }
-}
-
-/// The item a Shotbox row's copy plays.
-fn shot_item(shot: &caspar_ops::deps::ItemData) -> Option<caspar_onair::PlayItem> {
-    use caspar_playout::media::movie::{Movie, MovieCommand};
-    use caspar_playout::media::still::{Still, StillCommand};
-    match shot.item_type.as_str() {
-        "MOVIE" => {
-            let mut movie = Movie::new(MovieCommand {
-                channel: shot.channel,
-                videolayer: shot.videolayer,
-                disabled: shot.disabled,
-                auto_play: shot.auto_play,
-                video_name: shot.name.clone(),
-                ..MovieCommand::default()
-            });
-            movie.label = shot.label.clone();
-            Some(movie.into())
-        }
-        "STILL" => {
-            let mut still = Still::new(StillCommand {
-                channel: shot.channel,
-                videolayer: shot.videolayer,
-                disabled: shot.disabled,
-                image_name: shot.name.clone(),
-                ..StillCommand::default()
-            });
-            still.label = shot.label.clone();
-            Some(still.into())
-        }
-        _ => None,
-    }
-}
-
 enum Control {
     /// Done here; these events follow in its place.
     Done(Vec<Event>),
@@ -750,7 +825,10 @@ fn message(part: Part, arguments: &[OscValue]) -> Option<MovieOscMessage> {
             clip_in: at(0)?.to_double(),
             length: at(1)?.to_double(),
         },
-        Part::Fps => MovieOscMessage::FramesPerSecond(at(0)?.to_double()),
+        Part::Fps => MovieOscMessage::FramesPerSecond(caspar_onair::osc::frames_per_second(
+            at(0)?.to_double(),
+            at(1).map(|divisor| divisor.to_double()),
+        )),
         Part::Name => MovieOscMessage::Name(at(0)?.to_qstring()),
     })
 }
@@ -857,5 +935,24 @@ mod control_status_tests {
                 error: false,
             }
         );
+    }
+}
+
+#[cfg(test)]
+mod movie_osc_tests {
+    use super::*;
+
+    #[test]
+    fn the_frame_rate_divides_by_the_servers_denominator() {
+        let fps = |arguments: &[OscValue]| match message(Part::Fps, arguments) {
+            Some(MovieOscMessage::FramesPerSecond(fps)) => fps,
+            other => panic!("{other:?}"),
+        };
+        // 2.4 on 59.94: [60000, 1001], not 60000 frames a second.
+        let ntsc = fps(&[OscValue::Int(60000), OscValue::Int(1001)]);
+        assert!((ntsc - 59.94).abs() < 0.001, "{ntsc}");
+        assert_eq!(fps(&[OscValue::Int(50), OscValue::Int(1)]), 50.0);
+        assert_eq!(fps(&[OscValue::Int(25)]), 25.0);
+        assert_eq!(message(Part::Fps, &[]), None);
     }
 }

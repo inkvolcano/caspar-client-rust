@@ -19,8 +19,8 @@ use caspar_core::events::Event;
 use caspar_panel_rundown::keys::KeyCommand;
 use caspar_panel_rundown::menus::{AutoLoop, ContextCommand, RundownCommand as MenuCommand};
 use caspar_panel_rundown::model::{
-    DisplaySettings, DragPayload, Gateway, Group, ItemId as ViewId, Pane, RundownAction,
-    RundownItem, RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
+    DisplaySettings, DragPayload, DropdownEnabled, Gateway, Group, ItemId as ViewId, Pane,
+    RundownAction, RundownItem, RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
 };
 use caspar_panel_rundown::RundownViewModel;
 use caspar_rundown::{
@@ -105,25 +105,47 @@ fn group_command() -> Cmd {
 
 /// The system clipboard when there is one, memory otherwise (no window
 /// system: tests, a headless run).
+///
+/// The handle is kept for as long as the window's rundowns are. On X11 the
+/// copied text is served by the program that copied it, and arboard stops
+/// serving it when its last handle is dropped: a handle made for one copy
+/// and dropped straight after left the text only with a clipboard manager,
+/// and on a machine without one (a bare playout box) the next paste, in
+/// this client or the C++ one, found nothing. Qt's clipboard lives as long
+/// as the application, which is what this does.
 #[derive(Default)]
-struct ShellClipboard {
+pub(crate) struct ShellClipboard {
     memory: MemoryClipboard,
+    system: std::sync::Mutex<Option<arboard::Clipboard>>,
+}
+
+impl ShellClipboard {
+    /// Runs `f` on the system clipboard, opening it the first time. None
+    /// when there is no window system.
+    fn with_system<T>(
+        &self,
+        f: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>,
+    ) -> Option<Result<T, arboard::Error>> {
+        let mut held = self.system.lock().ok()?;
+        if held.is_none() {
+            *held = arboard::Clipboard::new().ok();
+        }
+        held.as_mut().map(f)
+    }
 }
 
 impl SystemClipboard for ShellClipboard {
     fn text(&self) -> String {
-        match arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
-            Ok(text) => text,
-            Err(arboard::Error::ContentNotAvailable) => String::new(),
-            Err(_) => self.memory.text(),
+        match self.with_system(|c| c.get_text()) {
+            Some(Ok(text)) => text,
+            Some(Err(arboard::Error::ContentNotAvailable)) => String::new(),
+            _ => self.memory.text(),
         }
     }
 
     fn set_text(&mut self, text: &str) {
         self.memory.set_text(text);
-        if let Ok(mut clipboard) = arboard::Clipboard::new() {
-            let _ = clipboard.set_text(text.to_string());
-        }
+        let _ = self.with_system(|c| c.set_text(text.to_string()));
     }
 }
 
@@ -140,6 +162,12 @@ pub struct CoreRundownVm {
     /// Movie rows whose clip is frozen on air, by tab
     /// (`RundownMovieWidget::frozen`).
     frozen: HashMap<TabId, std::collections::HashSet<ItemId>>,
+    /// The missing-media scan's warning per row (`MissingMediaScanner::mark`),
+    /// by tab and row id, until the next scan of that tab.
+    missing: HashMap<TabId, HashMap<u64, String>>,
+    /// Tabs whose missing-media scan waits for the next frame
+    /// (`checkMissingMedia`'s `QTimer::singleShot(0)`).
+    missing_checks: Vec<TabId>,
     /// Commands the rundown hands to the shell, oldest first.
     shell_commands: Vec<crate::menu::Command>,
     fired: Vec<Event>,
@@ -162,9 +190,47 @@ pub struct CoreRundownVm {
     /// Rows clicked or selected from the panel, counted: a click on the row
     /// that is already current still counts (`itemClicked`).
     selects: u64,
+    /// Frames per second of each server's channels, by server name, channel
+    /// 1 first (`RundownWidgetHelper::getChannelFps`).
+    channel_fps: HashMap<String, Vec<f64>>,
+    /// The servers the rows name that are connected now, and whether the
+    /// GPI box is (`labelDisconnected`, `labelGpiConnected`).
+    connections: Connections,
     /// Stored data dropped on a selected template row
     /// (`RundownTemplateWidget::dropEvent`), for the Inspector.
     template_data: Vec<String>,
+}
+
+/// What the rows' connection icons show.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Connections {
+    /// Connected servers, by name.
+    pub servers: std::collections::BTreeSet<String>,
+    /// The GPI box is connected.
+    pub gpi: bool,
+}
+
+/// What a row reads besides its rundown.
+struct RowEnv<'a> {
+    stopped: Option<&'a HashMap<ItemId, String>>,
+    frozen: Option<&'a std::collections::HashSet<ItemId>>,
+    missing: Option<&'a HashMap<u64, String>>,
+    channel_fps: &'a HashMap<String, Vec<f64>>,
+    connections: &'a Connections,
+}
+
+impl RowEnv<'_> {
+    /// `getChannelFps(deviceName, channel)`: 0 where it is not known.
+    fn fps(&self, device: &str, channel: i32) -> f64 {
+        if device.is_empty() || channel <= 0 {
+            return 0.0;
+        }
+        self.channel_fps
+            .get(device)
+            .and_then(|rates| rates.get(channel as usize - 1))
+            .copied()
+            .unwrap_or(0.0)
+    }
 }
 
 impl Default for CoreRundownVm {
@@ -188,9 +254,12 @@ impl CoreRundownVm {
                 focused_pane: 0,
                 settings: DisplaySettings::default(),
                 recent: Vec::new(),
+                menu: DropdownEnabled::default(),
             },
             messages: Vec::new(),
             frozen: HashMap::new(),
+            missing: HashMap::new(),
+            missing_checks: Vec::new(),
             shell_commands: Vec::new(),
             fired: Vec::new(),
             effects: Vec::new(),
@@ -203,6 +272,8 @@ impl CoreRundownVm {
             focus: None,
             playout: Vec::new(),
             selects: 0,
+            channel_fps: HashMap::new(),
+            connections: Connections::default(),
             library_drop: (1, 10),
             template_data: Vec::new(),
             undo_limit: None,
@@ -268,6 +339,32 @@ impl CoreRundownVm {
     /// the view and the queues follow.
     pub fn workspace_mut(&mut self) -> &mut Workspace<Cmd> {
         &mut self.workspace
+    }
+
+    /// Ctrl+] (`forward`) and Ctrl+[: the next or previous tab of the
+    /// focused pane, wrapping (`RundownWidget`'s tab cycling actions).
+    pub fn cycle_tab(&mut self, forward: bool) {
+        if forward {
+            self.workspace.next_tab();
+        } else {
+            self.workspace.previous_tab();
+        }
+        self.settle();
+    }
+
+    /// The first check of `RundownWidget::closeRundown`: with more than one
+    /// tab open, in split view, closing the focused pane's only tab closes
+    /// the split instead (the tab goes back to the primary pane). Returns
+    /// true when it did; otherwise the file host closes the tab.
+    pub fn close_split_instead(&mut self) -> bool {
+        let w = &self.workspace;
+        let pane_count = w.pane_tabs(w.focused_pane()).len();
+        if w.total_tab_count() > 1 && w.is_split() && pane_count <= 1 {
+            self.workspace.close_split_view();
+            self.settle();
+            return true;
+        }
+        false
     }
 
     /// The current tab of the focused pane.
@@ -418,6 +515,43 @@ impl CoreRundownVm {
         }
     }
 
+    /// `checkMissingMedia()`: scan `tab` on the next frame. A tab already
+    /// waiting is not queued twice.
+    pub fn check_missing_media_later(&mut self, tab: TabId) {
+        if !self.missing_checks.contains(&tab) {
+            self.missing_checks.push(tab);
+        }
+    }
+
+    /// The tabs waiting for a missing-media scan, oldest first.
+    pub fn take_missing_media_checks(&mut self) -> Vec<TabId> {
+        std::mem::take(&mut self.missing_checks)
+    }
+
+    /// The tab's rows as the panel sees them, groups holding their children:
+    /// what the missing-media scan walks.
+    pub fn tab_rows(&self, tab: TabId) -> Vec<RundownItem> {
+        self.view_tab(tab).map(|t| t.items).unwrap_or_default()
+    }
+
+    /// The missing-media marks of `tab` after a scan, keyed by row id
+    /// ([`RundownItem::id`]); rows not listed carry none.
+    pub fn set_missing_media(&mut self, tab: TabId, marks: HashMap<u64, String>) {
+        if self.workspace.tab(tab).is_none() {
+            return;
+        }
+        let before = self.missing.get(&tab);
+        if before.map_or(marks.is_empty(), |b| *b == marks) {
+            return;
+        }
+        if marks.is_empty() {
+            self.missing.remove(&tab);
+        } else {
+            self.missing.insert(tab, marks);
+        }
+        self.rebuild();
+    }
+
     /// Frozen rows whose row or tab is gone, dropped from the set: a row
     /// deleted while frozen must not stay frozen (`FrozenOutputs` forgets a
     /// destroyed widget).
@@ -491,6 +625,41 @@ impl CoreRundownVm {
     pub fn set_compact_view(&mut self, on: bool) {
         self.workspace.toggle_compact_view(on);
         self.settle();
+    }
+
+    /// The servers' channel rates: each server's `ChannelFormats` looked up
+    /// in the Format table. Rows on a channel with no known rate count their
+    /// frames at 0 fps, as the original's do.
+    pub fn set_channel_fps(&mut self, table: HashMap<String, Vec<f64>>) {
+        if table != self.channel_fps {
+            self.channel_fps = table;
+            self.rebuild();
+        }
+    }
+
+    /// The server names the rows of every tab use, for
+    /// [`CoreRundownVm::set_connections`].
+    pub fn device_names(&self) -> std::collections::BTreeSet<String> {
+        let mut names = std::collections::BTreeSet::new();
+        for entry in self.workspace.tabs() {
+            let tree = entry.rundown.tree();
+            for row in tree.all() {
+                let name = &tree.node(row).item.device_name;
+                if !name.is_empty() {
+                    names.insert(name.clone());
+                }
+            }
+        }
+        names
+    }
+
+    /// Which servers are connected and whether the GPI box is; the rows are
+    /// drawn again when it changes.
+    pub fn set_connections(&mut self, connections: Connections) {
+        if connections != self.connections {
+            self.connections = connections;
+            self.rebuild();
+        }
     }
 
     /// Sets the display settings.
@@ -708,6 +877,14 @@ impl CoreRundownVm {
         std::mem::take(&mut self.closed)
     }
 
+    /// Gives the active tab's tree the keyboard focus, as `openRundown`
+    /// does after reading a file (`treeWidgetRundown->setFocus()`).
+    pub fn focus_active_tree(&mut self) {
+        if let Some(tab) = self.active_tab() {
+            self.focus = Some(tab);
+        }
+    }
+
     /// The tab whose rows should take the keyboard focus.
     pub fn take_focus(&mut self) -> Option<TabId> {
         self.focus.take()
@@ -771,12 +948,7 @@ impl CoreRundownVm {
             .find(|id| id.raw() == view.0)
     }
 
-    fn row(
-        rundown: &Rundown<Cmd>,
-        id: ItemId,
-        stopped: Option<&HashMap<ItemId, String>>,
-        frozen: Option<&std::collections::HashSet<ItemId>>,
-    ) -> RundownItem {
+    fn row(rundown: &Rundown<Cmd>, id: ItemId, env: &RowEnv<'_>) -> RundownItem {
         let tree = rundown.tree();
         let node = tree.node(id);
         let item = &node.item;
@@ -787,18 +959,37 @@ impl CoreRundownVm {
         row.channel = RundownCommand::channel(c);
         row.videolayer = RundownCommand::videolayer(c);
         row.duration = RundownCommand::duration(c);
+        row.fps = env.fps(&item.device_name, row.channel);
+        // A GPI Output row's "disconnected" icon is the GPI box's
+        // (`RundownGpiOutputWidget`: `GpiManager`'s device).
+        row.device_connected = if item.type_name == "GPIOUTPUT" {
+            env.connections.gpi
+        } else {
+            env.connections.servers.contains(&item.device_name)
+        };
+        row.gpi_connected = env.connections.gpi;
         row.disabled = rundown.effective_disabled(id);
         row.used = node.used;
-        row.stopped_after_error = stopped.and_then(|s| s.get(&id)).cloned();
+        row.stopped_after_error = env.stopped.and_then(|s| s.get(&id)).cloned();
         row.active = node.active;
         row.auto_play = RundownCommand::auto_play(c);
+        // The blue autoplay tint and the purple autostep tint
+        // (`setAutoPlayHighlight`, `setAutostepHighlight`).
+        row.highlight = if rundown.auto_play_highlight() == Some(id) {
+            caspar_panel_rundown::model::Highlight::AutoPlay
+        } else if rundown.autostep_highlight() == Some(id) {
+            caspar_panel_rundown::model::Highlight::Autostep
+        } else {
+            caspar_panel_rundown::model::Highlight::None
+        };
         row.looping = RundownCommand::group_loop(c);
         row.allow_gpi = RundownCommand::allow_gpi(c);
         row.trigger_bank = RundownCommand::trigger_bank(c);
         row.clone_group_id = RundownCommand::clone_group_id(c).to_string();
         row.note = c.base().note().to_string();
         row.reference_image = c.base().reference_image().to_string();
-        row.frozen = frozen.is_some_and(|f| f.contains(&id));
+        row.frozen = env.frozen.is_some_and(|f| f.contains(&id));
+        row.missing_media = env.missing.and_then(|m| m.get(&id.raw())).cloned();
         if !item.color.is_empty() {
             row.color = item.color.clone();
         }
@@ -830,7 +1021,7 @@ impl CoreRundownVm {
                 children: tree
                     .children(Some(id))
                     .iter()
-                    .map(|&c| Self::row(rundown, c, stopped, frozen))
+                    .map(|&c| Self::row(rundown, c, env))
                     .collect(),
             });
         }
@@ -851,7 +1042,16 @@ impl CoreRundownVm {
             .tree()
             .top_level()
             .iter()
-            .map(|&row| Self::row(rundown, row, self.stopped.get(&id), self.frozen.get(&id)))
+            .map(|&row| {
+                let env = RowEnv {
+                    stopped: self.stopped.get(&id),
+                    frozen: self.frozen.get(&id),
+                    missing: self.missing.get(&id),
+                    channel_fps: &self.channel_fps,
+                    connections: &self.connections,
+                };
+                Self::row(rundown, row, &env)
+            })
             .collect();
         tab.current = rundown.current().map(|row| ViewId(row.raw()));
         tab.selected = rundown
@@ -893,12 +1093,23 @@ impl CoreRundownVm {
             panes.push(self.view_pane(PaneId::Secondary));
         }
         let recent = std::mem::take(&mut self.view.recent);
+        let menu = self.workspace.menu();
         self.view = RundownView {
             panes,
             split,
             focused_pane: pane_index(self.workspace.focused_pane()),
             settings: self.settings.clone(),
             recent,
+            menu: DropdownEnabled {
+                new_rundown: menu.new_rundown_enabled,
+                open_rundown: menu.open_rundown_enabled,
+                open_from_repository: menu.open_rundown_from_url_enabled,
+                save: menu.save_enabled,
+                save_as: menu.save_as_enabled,
+                allow_remote_triggering: menu.allow_remote_triggering_enabled,
+                insert_repository_changes: menu.insert_repository_changes_enabled,
+                reload: menu.reload_rundown_enabled,
+            },
         };
     }
 
@@ -1361,6 +1572,9 @@ impl RundownViewModel for CoreRundownVm {
             RundownAction::MoveTabToOtherPane { pane, index } => {
                 self.workspace.move_tab_to_other_pane(pane_of(pane), index)
             }
+            RundownAction::DropTabOnOtherPane { pane, index } => {
+                self.workspace.drop_tab_on_other_pane(pane_of(pane), index)
+            }
         }
         self.settle();
     }
@@ -1671,6 +1885,131 @@ mod tests {
         assert_eq!(view.panes[0].tabs.len(), 2);
         let active: Vec<_> = vm.workspace().tabs().filter(|t| t.is_active()).collect();
         assert_eq!(active.len(), 1);
+    }
+
+    // ----- item 174: tabs in the window against RundownWidget -----
+
+    fn new_tab(vm: &mut CoreRundownVm) -> TabId {
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        vm.active_tab().unwrap()
+    }
+
+    #[test]
+    fn ctrl_brackets_cycle_the_focused_panes_tabs_and_wrap() {
+        let mut vm = vm_with(&["Intro"]);
+        let first = vm.active_tab().unwrap();
+        let second = new_tab(&mut vm);
+        let third = new_tab(&mut vm);
+        assert_eq!(vm.active_tab(), Some(third));
+        vm.cycle_tab(true);
+        assert_eq!(vm.active_tab(), Some(first), "Ctrl+] wraps to the first");
+        vm.cycle_tab(false);
+        assert_eq!(vm.active_tab(), Some(third), "Ctrl+[ wraps to the last");
+        vm.cycle_tab(false);
+        assert_eq!(vm.active_tab(), Some(second));
+        assert_eq!(vm.view().panes[0].current, 1);
+
+        // Split: only the focused pane's tabs take part.
+        menu(&mut vm, MenuCommand::SplitHorizontal);
+        let secondary = vm.workspace().pane_tabs(PaneId::Secondary).to_vec();
+        assert_eq!(secondary, [third], "the tab right of the current one");
+        vm.apply(RundownAction::FocusPane(1));
+        vm.cycle_tab(true);
+        assert_eq!(vm.active_tab(), Some(third), "one tab: nothing to cycle");
+    }
+
+    #[test]
+    fn close_rundown_on_a_panes_only_tab_closes_the_split() {
+        let mut vm = vm_with(&["Intro"]);
+        let second = new_tab(&mut vm);
+        menu(&mut vm, MenuCommand::SplitVertical);
+        vm.apply(RundownAction::FocusPane(1));
+        assert_eq!(vm.active_tab(), Some(second));
+
+        assert!(vm.close_split_instead());
+        assert_eq!(vm.view().split, None);
+        assert_eq!(vm.tab_ids().len(), 2, "the rundown stays open");
+        assert!(vm.take_file_requests().is_empty());
+
+        // Without a split it is the file host's close.
+        assert!(!vm.close_split_instead());
+        let mut one = vm_with(&["Intro"]);
+        assert!(!one.close_split_instead(), "one tab in all");
+    }
+
+    /// On X11 the copied text must still be there for the next paste after
+    /// the copy's own handle is gone. Runs only where there is a display
+    /// (`xvfb-run cargo test -p caspar-ui shell_clipboard`).
+    #[test]
+    fn shell_clipboard_keeps_serving_what_it_copied() {
+        let no_display =
+            std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none();
+        if cfg!(target_os = "linux") && no_display {
+            return;
+        }
+        let mut copier = ShellClipboard::default();
+        copier.set_text("<items></items>");
+        // Another handle, as a paste in another part of the client (or in
+        // the C++ client) asks the system and not this one's memory.
+        let reader = ShellClipboard::default();
+        if reader.with_system(|_| Ok(())).is_none() {
+            return; // No clipboard here at all.
+        }
+        assert_eq!(reader.text(), "<items></items>");
+    }
+
+    #[test]
+    fn a_tab_dropped_on_the_other_pane_moves_and_takes_the_focus() {
+        let mut vm = vm_with(&["Intro"]);
+        let first = vm.active_tab().unwrap();
+        new_tab(&mut vm);
+        let third = new_tab(&mut vm);
+        vm.apply(RundownAction::SelectTab { pane: 0, index: 0 });
+        menu(&mut vm, MenuCommand::SplitHorizontal);
+        // Primary: first, third; secondary: the second.
+        assert_eq!(vm.workspace().pane_tabs(PaneId::Primary), [first, third]);
+
+        vm.apply(RundownAction::DropTabOnOtherPane { pane: 0, index: 1 });
+        assert_eq!(vm.workspace().pane_tabs(PaneId::Primary), [first]);
+        assert_eq!(
+            vm.workspace().pane_tabs(PaneId::Secondary).last(),
+            Some(&third)
+        );
+        assert_eq!(vm.view().focused_pane, 1);
+        assert_eq!(vm.active_tab(), Some(third));
+
+        // The last tab of a pane dropped across: the split closes once the
+        // drag is over, with every tab in one pane.
+        vm.apply(RundownAction::DropTabOnOtherPane { pane: 0, index: 0 });
+        assert_eq!(vm.view().split, None);
+        assert_eq!(vm.view().panes[0].tabs.len(), 3);
+    }
+
+    #[test]
+    fn the_dropdown_menu_follows_the_tab_limit_and_repository_rundowns() {
+        use caspar_common::global::rundown::MAX_NUMBER_OF_RUNDONWS;
+        let mut vm = vm_with(&["Intro"]);
+        assert_eq!(vm.view().menu, DropdownEnabled::default());
+        for _ in 1..MAX_NUMBER_OF_RUNDONWS {
+            new_tab(&mut vm);
+        }
+        let menu = vm.view().menu;
+        assert!(!menu.new_rundown && !menu.open_rundown && !menu.open_from_repository);
+        vm.apply(RundownAction::CloseTab { pane: 0, index: 0 });
+        for request in vm.take_file_requests() {
+            if let FileRequest::Close { tab } = request {
+                vm.finish_close(tab);
+            }
+        }
+        vm.settle();
+        assert!(vm.view().menu.new_rundown, "a tab fewer: New is back");
+
+        vm.handle_event(&Event::from(
+            caspar_core::events::RepositoryRundownEvent::new(true),
+        ));
+        let menu = vm.view().menu;
+        assert!(!menu.save && !menu.save_as && !menu.allow_remote_triggering);
+        assert!(menu.insert_repository_changes);
     }
 
     #[test]

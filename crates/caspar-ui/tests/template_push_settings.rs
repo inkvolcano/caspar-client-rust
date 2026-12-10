@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use caspar_core::client::{open_database, DatabaseSource};
 use caspar_core::EventManager;
 use caspar_db::{ConfigurationModel, Database, DeviceModel};
-use caspar_panel_settings::deps::{ServiceEvent, SettingsBackend, SettingsServices};
+use caspar_panel_settings::host::{ServiceEvent, SettingsBackend, SettingsServices};
 use caspar_panel_settings::rules::{CommonLayoutRules, CommonPanels};
 use caspar_panel_settings::session::PackItem;
 use caspar_panel_settings::settings_dialog::{Env, Outcome, SettingsDialog};
@@ -27,11 +27,8 @@ fn database() -> Arc<Database> {
 
 fn services(database: &Arc<Database>, github: &MockGitHub) -> CoreServices {
     let mut services = CoreServices::new(Arc::new(EventManager::new()), None);
-    services.templates = Some(TemplateServices::with_http(
-        database.clone(),
-        None,
-        Arc::new(github.clone()),
-    ));
+    services.templates =
+        TemplateServices::with_http(database.clone(), None, Arc::new(github.clone()));
     services
 }
 
@@ -279,11 +276,11 @@ fn on_the_core_runtime_the_answer_still_comes_back() {
         Arc::new(EventManager::new()),
         Some(runtime.handle().clone()),
     );
-    services.templates = Some(TemplateServices::with_http(
+    services.templates = TemplateServices::with_http(
         database.clone(),
         Some(runtime.handle().clone()),
         Arc::new(github),
-    ));
+    );
     set(&database, "RelayMaster", "true");
     services.repo_prepare();
     let heard = wait_for(&mut services, |e| {

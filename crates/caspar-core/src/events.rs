@@ -6,7 +6,7 @@
 //! A signal that carried bare arguments (`muteAudio(bool)`) is a variant with
 //! those arguments.
 
-use crate::deps::{CommandRef, LibraryModel, LibraryModelRef, PlayoutType};
+use crate::interfaces::{CommandRef, LibraryModel, LibraryModelRef, PlayoutType};
 
 /// A rundown item: the original's `QTreeWidgetItem*`. The rundown gives each
 /// item an id; the bus only carries it.
