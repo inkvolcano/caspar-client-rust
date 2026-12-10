@@ -588,6 +588,36 @@ Severity:
 - **Rust:** `INSERT OR IGNORE` (caspar-db `DIFFERENCES.md`): same list, no
   log line.
 
+## 39. Rundown: deleting a linked row can crash the client
+
+- **Severity:** On-air (the client exits).
+- **Where:** `CloneGroupRegistry::unregisterCommand` (`src/Core/CloneGroupRegistry.cpp`),
+  run from `QObject::destroyed` when a command is deleted. When the deleted
+  command's group drops to one member it calls `setCloneGroupId("")` on the
+  survivor, which calls `unregisterCommand` again while the outer loop is
+  still walking `groups`. The inner call erases every other group that has
+  one member left, and the outer iterator is then left pointing at freed
+  memory.
+- **Effect:** with any clone group that has a single member (a rundown file
+  with a `<clonegroupid>` on one row only, as a hand-edited or older file
+  can have), deleting one row of a two-row linked pair ends the client with
+  a segmentation fault. Deleting from a pair with no single-member group
+  elsewhere is fine.
+- **Reproduce:** the oracle reproduces it with the original's classes:
+  three commands, `a` and `b` in group `g`, `c` alone in group `h`; `delete a`
+  crashes (signal 11). In the client: open a rundown whose rows carry
+  `<clonegroupid>g</clonegroupid>` twice and `<clonegroupid>h</clonegroupid>`
+  once, then delete one of the `g` rows. Found by the rundown XML
+  differential oracle (`oracle/rundown_diff`), which leaves its commands
+  alive for this reason.
+- **Fix in C++:** collect the groups to dissolve first and clear their
+  survivors after the loop, or block the re-entrant call (the `syncing`
+  flag pattern the class already uses).
+- **Rust:** `caspar_commands::clone_group::CloneGroupRegistry::unregister`
+  walks its groups by index, so the nested call is safe: the row is deleted,
+  the pair dissolves and, as the nested call in the original does, the
+  single-member group dissolves too.
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its

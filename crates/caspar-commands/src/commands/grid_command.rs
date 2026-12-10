@@ -80,10 +80,9 @@ impl GridCommand {
     }
 
     pub(crate) fn read_own(&mut self, pt: &Ptree) -> Result<(), PtreeError> {
-        self.set_grid(float_to_int(pt.get_f32(
-            "grid",
-            defaults::mixer::DEFAULT_GRID,
-        )));
+        self.set_grid(float_to_int(
+            pt.get_f32("grid", defaults::mixer::DEFAULT_GRID),
+        ));
         self.set_transition_duration(
             pt.get_i32("transitionDuration", defaults::mixer::DEFAULT_DURATION),
         );
@@ -109,7 +108,7 @@ impl GridCommand {
 /// `INT_MIN`, where Rust's `as` would saturate. Found by the rundown XML
 /// differential test (item 166) with `<grid>2147483648</grid>`.
 fn float_to_int(value: f32) -> i32 {
-    if value >= -2_147_483_648.0 && value < 2_147_483_648.0 {
+    if (-2_147_483_648.0..2_147_483_648.0).contains(&value) {
         value as i32
     } else {
         i32::MIN

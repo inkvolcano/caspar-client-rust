@@ -83,8 +83,8 @@ impl Rng {
 /// Every item the original wrote in the compatibility corpus, by type: the
 /// defaults and variants A and B of each of the 46 types.
 fn templates() -> BTreeMap<String, Vec<Ptree>> {
-    let compat = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../caspar-commands/tests/compat/rundowns");
+    let compat =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../caspar-commands/tests/compat/rundowns");
     let mut files: Vec<PathBuf> = std::fs::read_dir(compat.join("types"))
         .expect("caspar-commands' compat corpus")
         .map(|entry| entry.unwrap().path())
@@ -221,8 +221,18 @@ const RAW_TEXT: &[&str] = &[
 const CLONE_IDS: &[&str] = &["c1", "c2", "c3", "", " c1", "{0b7f}"];
 const BANKS: &[&str] = &["0", "1", "1", "2", "3", "9", "10", "-1", "-3", "99"];
 const HARD_OUTS: &[&str] = &[
-    "21:00:00", "21:00", "7:05", "00:00:00", "23:59:59", "24:00:00", "25:61:00", "garbage",
-    "", " 21:00:00 ", "21:00:00:00", "-1:00:00",
+    "21:00:00",
+    "21:00",
+    "7:05",
+    "00:00:00",
+    "23:59:59",
+    "24:00:00",
+    "25:61:00",
+    "garbage",
+    "",
+    " 21:00:00 ",
+    "21:00:00:00",
+    "-1:00:00",
 ];
 const UNKNOWN_ELEMENTS: &[&str] = &["unknown", "x-extra", "Label", "TYPE", "items2", "note"];
 
@@ -444,7 +454,8 @@ impl<'a> Generator<'a> {
             } else {
                 self.rng.pick(ODD_BOOLS).to_string()
             };
-            root.children.push(Node::leaf("allowremotetriggering", &value));
+            root.children
+                .push(Node::leaf("allowremotetriggering", &value));
         }
         if self.rng.chance(30) {
             let value = self.rng.pick(HARD_OUTS).to_string();
@@ -521,7 +532,9 @@ impl<'a> Generator<'a> {
                 out.push('>');
                 match &node.value {
                     Value::Raw(raw) => out.push_str(raw),
-                    Value::Text(text) if style.cdata && !text.contains("]]>") && self.rng.chance(40) => {
+                    Value::Text(text)
+                        if style.cdata && !text.contains("]]>") && self.rng.chance(40) =>
+                    {
                         out.push_str("<![CDATA[");
                         out.push_str(text);
                         out.push_str("]]>");
@@ -873,8 +886,14 @@ fn the_random_rundowns_cover_the_format() {
     assert_eq!(types.len(), 46, "item types reached: {types:?}");
     assert!(errors >= 10, "unreadable files: {errors}");
     assert!(hard_outs >= 20, "hard outs: {hard_outs}");
-    assert!(deep_groups >= 5, "groups inside inner groups: {deep_groups}");
-    assert!(cleared_banks >= 20, "rundowns with a duplicate bank: {cleared_banks}");
+    assert!(
+        deep_groups >= 5,
+        "groups inside inner groups: {deep_groups}"
+    );
+    assert!(
+        cleared_banks >= 20,
+        "rundowns with a duplicate bank: {cleared_banks}"
+    );
     assert!(clones >= 20, "shared clone groups: {clones}");
 }
 
@@ -920,7 +939,9 @@ fn differences_found_against_the_original_stay_fixed() {
     };
     assert!(case.rust.starts_with(b"<!-- error: "));
     assert_eq!(
-        String::from_utf8_lossy(&case.rust).matches("<triggerbank>3</triggerbank>").count(),
+        String::from_utf8_lossy(&case.rust)
+            .matches("<triggerbank>3</triggerbank>")
+            .count(),
         2
     );
     assert!(check_window(&case).is_empty(), "{:?}", check_window(&case));
