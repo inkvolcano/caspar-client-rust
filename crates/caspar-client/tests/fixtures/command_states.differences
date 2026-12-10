@@ -4,11 +4,12 @@
 #   STATE | COMMAND | FIELD -- reason      only FIELD: lines (say focus)
 # `*` stands for any state or any command.
 
-# Where the keyboard focus ends up after a menu command or a dialog. Qt gives
-# it back to the widget that had it (the rundown) when a menu or a modal box
-# closes, and puts it on the first control of a window that opens; egui
-# leaves nothing focused. Focus return after menus and dialogs is the
-# platform-habits work (PR #343, items 280-283), which owns it; this matrix
-# found nothing else about focus (Ctrl+F, Esc in the search field and the
-# panic Esc match).
-* | * | focus -- focus return after menus and dialogs: PR #343
+# C++ known issue 106: after a split the focus jumps to a Server Status
+# button; the Rust rundown keeps the keys.
+* | View>Split Horizontal | focus -- C++ KI 106
+* | View>Split Vertical | focus -- C++ KI 106
+
+# Simple Mode's grid takes the arrow keys while nothing has the focus (or the
+# pointer is over it), so Rust leaves the focus empty where Qt focuses the
+# SimpleModeWidget; the keys act the same.
+* | View>Simple Mode | focus -- the grid reads the arrows with no focus

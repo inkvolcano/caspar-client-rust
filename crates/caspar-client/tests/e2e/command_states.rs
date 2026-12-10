@@ -324,10 +324,14 @@ fn modal_titles() -> Vec<String> {
         .collect()
 }
 
-/// Open message boxes (`Role::Dialog`: title, then text) as `title | text`.
+/// Open message boxes (`Role::AlertDialog`, or `Role::Dialog` for the
+/// window's own boxes: title, then text) as `title | text`.
 fn message_boxes(op: &Operator) -> Vec<String> {
     op.harness
-        .query_all_by_role(Role::Dialog)
+        .query_all(
+            egui_kittest::kittest::By::new()
+                .predicate(|n| matches!(n.role(), Role::Dialog | Role::AlertDialog)),
+        )
         .map(|d| {
             fn labels(n: egui_kittest::kittest::AccessKitNode<'_>, out: &mut Vec<String>) {
                 for c in n.children() {

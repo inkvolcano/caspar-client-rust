@@ -548,6 +548,9 @@ impl CoreRundownVm {
         } else {
             self.workspace.previous_tab();
         }
+        // Qt hides the old page's tree, and the focus goes to the new
+        // page's (item 387: the C++ client's rundown keeps the keys).
+        self.focus_active_tree();
         self.settle();
     }
 

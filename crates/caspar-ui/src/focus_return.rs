@@ -32,6 +32,8 @@ pub struct FocusReturn {
     pending: u8,
     /// What had the keys while the dialog or menu was open.
     cover_focus: Option<Id>,
+    /// The windows (`Order::Middle` layers) drawn last pass.
+    windows: Vec<egui::LayerId>,
 }
 
 /// Whether `id` is a widget drawn on the main window itself (not in a
@@ -63,6 +65,7 @@ impl FocusReturn {
     /// message box is open over the main window. `menu`: a menu or other
     /// popup is open.
     pub fn frame(&mut self, ctx: &egui::Context, dialog: bool, menu: bool) {
+        self.focus_new_window(ctx, menu);
         let focused = ctx.memory(|m| m.focused());
         let was_covered = std::mem::replace(&mut self.covered, dialog || menu);
         // A widget of a dialog, a popup or another window of the client's
@@ -149,6 +152,51 @@ impl FocusReturn {
     }
 }
 
+impl FocusReturn {
+    /// A window of the client's that has just opened (Find and Replace,
+    /// Rundown Versions, Client Log, ...) is the active window in Qt, with
+    /// its first control focused: the keys go to it, not to the rundown
+    /// under it (item 387). Its first enabled, focusable widget takes them.
+    fn focus_new_window(&mut self, ctx: &egui::Context, menu: bool) {
+        let (windows, first) = ctx.viewport(|v| {
+            let mut windows = Vec::new();
+            let mut first = Vec::new();
+            for (layer, widgets) in v.this_pass.widgets.layers() {
+                if layer.order != Order::Middle {
+                    continue;
+                }
+                // A window's first pass sizes it unseen: it opens on the
+                // first pass it is seen.
+                if !widgets.iter().any(|w| w.visible) {
+                    continue;
+                }
+                windows.push(*layer);
+                let focusable = widgets
+                    .iter()
+                    .find(|w| w.enabled && w.visible && w.sense.is_focusable());
+                if let Some(w) = focusable {
+                    first.push((*layer, w.id));
+                }
+            }
+            (windows, first)
+        });
+        if !menu {
+            let opened = first
+                .iter()
+                .filter(|(layer, _)| !self.windows.contains(layer))
+                .last();
+            let focused = ctx.memory(|m| m.focused());
+            let in_window = focused
+                .and_then(|id| layer_order(ctx, id))
+                .is_some_and(|o| o != Order::Background);
+            if let (Some((_, id)), false) = (opened, in_window) {
+                ctx.memory_mut(|m| m.request_focus(*id));
+            }
+        }
+        self.windows = windows;
+    }
+}
+
 /// Whether `id` was drawn in the pass that is ending (its window is open).
 fn drawn_this_pass(ctx: &egui::Context, id: Id) -> bool {
     ctx.viewport(|v| v.this_pass.widgets.get(id).is_some())
@@ -191,6 +239,29 @@ mod tests {
             }
         });
         (rundown, field)
+    }
+
+    /// A window of the client's that opens (Find and Replace, Client Log)
+    /// takes the keys with its first control, as Qt activates it; when it
+    /// closes the rundown has them again (item 387).
+    #[test]
+    fn a_window_that_opens_takes_the_keys() {
+        let ctx = egui::Context::default();
+        let mut keeper = FocusReturn::default();
+        let (rundown, field) = draw(&ctx, false);
+        ctx.memory_mut(|m| m.request_focus(rundown));
+        step(&ctx, &mut keeper, false, false, false);
+        // Two passes: egui sizes a new window unseen first.
+        step(&ctx, &mut keeper, true, false, false);
+        step(&ctx, &mut keeper, true, false, false);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(field));
+        // Still open: it keeps them.
+        step(&ctx, &mut keeper, true, false, false);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(field));
+        draw(&ctx, false);
+        step(&ctx, &mut keeper, false, false, false);
+        step(&ctx, &mut keeper, false, false, false);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(rundown));
     }
 
     #[test]

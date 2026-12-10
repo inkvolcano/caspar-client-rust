@@ -1467,6 +1467,21 @@ Severity:
 - **Rust:** the panel redraws at each whole second
   (`panel-status/clocks-turn-over-on-the-second`). Found by item 429.
 
+## 106. View > Split: the keyboard focus jumps to a Server Status button
+
+- **Where:** `RundownWidget::splitHorizontal` / `splitVertical` move the
+  focused rundown's tab page into the new splitter. Qt hides the tree while
+  its page is reparented, so the focus moves on along the window's focus
+  chain and lands on the first `QPushButton` of the Server Status panel
+  (`widgetServer`).
+- **Effect:** after View > Split Horizontal or Split Vertical, the arrow keys,
+  Space and Enter act on a server button instead of the rundown; F2 still
+  plays (it is a window shortcut).
+- **Fix in C++:** `treeWidgetRundown->setFocus()` after the split, as
+  `RundownWidget` does after an add.
+- **Rust:** the rundown keeps the keys (`command_states.differences`, found
+  by item 387's command matrix).
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its

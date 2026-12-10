@@ -8,9 +8,8 @@ status bar, dialogs and windows that opened, the selection, the keyboard
 focus and the window title.
 
 **Result: in all 456 cells (76 commands x 6 states) the Rust window does what
-the C++ client does, except where the keyboard focus ends up after a menu
-command or a dialog,** which is the open focus-return work of PR #343.
-The pass found and fixed eight differences in the Rust window (below).
+the C++ client does, focus included,** apart from two focus cases kept on
+purpose (below). The pass found and fixed ten differences in the Rust window.
 
 ## How it is checked
 
@@ -34,82 +33,87 @@ The pass found and fixed eight differences in the Rust window (below).
 | Esc in What's New, About, View Help | closes it (modal `QDialog`) | did nothing unless a control in it had focus | `host::help` |
 | About's title | `About` (AboutDialog.ui) | `About CasparCG Client` | `host::help` |
 | Other > Export Run Sheet... | the Save dialog the window owns | a blocking native dialog that the window's file-dialog seam (and the tests) could not see | `host::sheets::run` takes the window's `FileDialogs` |
+| Focus after New Rundown, Ctrl+] and Ctrl+[ | the new tab's rows have the keys | nothing had them | `app::file_command`, `CoreRundownVm::cycle_tab` call `focus_active_tree` |
+| Focus when a window opens (Find and Replace, Rundown Versions, Check Before Going Live, Presenter View, Client Log) | the window is active, its first control has the keys | the rundown under it kept them | `focus_return::FocusReturn::focus_new_window` |
 | Ticked menu entries | `QAction` checkable, read as a check menu item by screen readers | a plain button for AccessKit | `app.rs` menu entries report `MenuItemCheckBox` with their tick |
 
 ## Kept
 
 | What | Why |
 |---|---|
-| Focus after a menu command or a dialog: C++ back on the rundown (or on the window that opened), Rust on nothing | Qt returns focus to the widget that had it when a menu or modal box closes. This is PR #343's work (platform habits, items 280-283); the matrix allows `focus:` lines in every cell until it lands (`* \| * \| focus` in the differences file); keys that do not open a menu (Ctrl+F, Esc, Ctrl+1..9) already match |
+| View > Split Horizontal / Vertical: C++ moves the focus to a Server Status button | C++ known issue 106 (Qt hides the focused tree while its page moves into the splitter); the Rust rundown keeps the keys |
+| View > Simple Mode: C++ focuses the `SimpleModeWidget`, Rust focuses nothing | the Rust grid reads the arrow keys while nothing has the focus or the pointer is over it, so the keys act the same |
 | Window title build number | Rust builds continue from 322 (`caspar-release-versioning`); both transcripts write `build N`. ` - RUST` at the end of the Rust title is approved |
+
+Focus return after menus and dialogs (PR #343) is checked in every cell.
 
 ## The table
 
-`=` the same, `= f` the same but for the focus, `off` greyed out in both.
+`=` the same, `= f` the same but for the focus (the two kept cases), `off` greyed out in both.
 The second column says what the C++ client did with one row selected.
 
 | Command | C++ (one row selected) | nothing selected | one row | three rows | on air | locked | no servers |
 |---|---|---|---|---|---|---|---|
-| File > New Rundown | tabs change, rundown changes, selection moves, title changes | = f | = f | = f | = f | = f | = f |
+| File > New Rundown | tabs change, rundown changes, selection moves, title changes | = | = | = | = | = | = |
 | File > Open Rundown... | opens Open Rundown | = | = | = | = | = | = |
-| File > Open Rundown from repository... | opens Open Rundown from repository | = f | = f | = f | = f | = f | = f |
-| File > Open Recent Rundown > Clear Menu | settings change | = f | = f | = f | = f | = f | = f |
-| File > Import Preset... | opens Import Preset | = f | = f | = f | = f | = f | = f |
+| File > Open Rundown from repository... | opens Open Rundown from repository | = | = | = | = | = | = |
+| File > Open Recent Rundown > Clear Menu | settings change | = | = | = | = | = | = |
+| File > Import Preset... | opens Import Preset | = | = | = | = | = | = |
 | File > Export Preset... | greyed out | off | off | off | off | off | off |
-| File > Save as Preset... | opens Save Preset | off | = f | = f | = f | = f | = f |
-| File > Save | status message | = f | = f | = f | = f | = f | = f |
-| File > Save As... | opens Save Rundown | = f | = f | = f | = f | = f | = f |
-| File > Rundown Versions... | opens Rundown Versions - Show.xml | = f | = f | = f | = f | = f | = f |
-| File > Export Run Sheet... | opens Export Run Sheet | = f | = f | = f | = f | = f | = f |
-| File > Export As-Run Log... | opens Export As-Run Log | = f | = f | = f | = f | = f | = f |
-| File > Quit | opens Quit Application | = f | = f | = f | = f | = f | = f |
-| Edit > Undo* | rundown changes, selection moves | = f | = f | = f | = f | = f | = f |
+| File > Save as Preset... | opens Save Preset | off | = | = | = | = | = |
+| File > Save | status message | = | = | = | = | = | = |
+| File > Save As... | opens Save Rundown | = | = | = | = | = | = |
+| File > Rundown Versions... | opens Rundown Versions - Show.xml | = | = | = | = | = | = |
+| File > Export Run Sheet... | opens Export Run Sheet | = | = | = | = | = | = |
+| File > Export As-Run Log... | opens Export As-Run Log | = | = | = | = | = | = |
+| File > Quit | opens Quit Application | = | = | = | = | = | = |
+| Edit > Undo* | rundown changes, selection moves | = | = | = | = | = | = |
 | Edit > Redo* | greyed out | off | off | off | off | off | off |
-| Edit > Find and Replace... | opens Find and Replace | = f | = f | = f | = f | = f | = f |
-| Edit > Settings... | opens Settings | = f | = f | = f | = f | = f | = f |
-| View > Compact View | tick no -> yes, compact rows | = f | = f | = f | = f | = f | = f |
+| Edit > Find and Replace... | opens Find and Replace | = | = | = | = | = | = |
+| Edit > Settings... | opens Settings | = | = | = | = | = | = |
+| View > Compact View | tick no -> yes, compact rows | = | = | = | = | = | = |
 | View > Simple Mode | tick no -> yes, settings change | = f | = f | = f | = f | = f | = f |
 | View > Split Horizontal | tabs change, rundown changes, selection moves, title changes | = f | = f | = f | = f | = f | = f |
 | View > Split Vertical | tabs change, rundown changes, selection moves, title changes | = f | = f | = f | = f | = f | = f |
-| View > Toggle Fullscreen | full screen yes | = f | = f | = f | = f | = f | = f |
-| Library > Refresh Library | status message | = f | = f | = f | = f | = f | = f |
-| Rundown > Mark Item > As Used | rows marked | = f | = f | = f | = f | = f | = f |
-| Rundown > Mark Item > As Unused | nothing | = f | = f | = f | = f | = f | = f |
-| Rundown > Mark Item > All as Used | rows marked | = f | = f | = f | = f | = f | = f |
-| Rundown > Mark Item > All as Unused | nothing | = f | = f | = f | = f | = f | = f |
-| Rundown > Copy Item Properties | nothing | = f | = f | = f | = f | = f | = f |
-| Rundown > Paste Item Properties | nothing | = f | = f | = f | = f | = f | = f |
-| Rundown > Go to Top | selection moves | = f | = f | = f | = f | = f | = f |
-| Rundown > Go to Bottom | selection moves | = f | = f | = f | = f | = f | = f |
-| Rundown > Allow Remote Triggering | tick yes -> no, rundown changes | = f | = f | = f | = f | = f | = f |
-| Rundown > Lock Rundown | tick no -> yes, tabs change | = f | = f | = f | = f | = f | = f |
-| Rundown > Arm Time Triggers | tick no -> yes, status message | = f | = f | = f | = f | = f | = f |
-| Rundown > Check Before Going Live... | opens Check Before Going Live | = f | = f | = f | = f | = f | = f |
-| Rundown > Presenter View On A Channel... | opens Presenter View On A Channel | = f | = f | = f | = f | = f | = f |
+| View > Toggle Fullscreen | full screen yes | = | = | = | = | = | = |
+| Library > Refresh Library | status message | = | = | = | = | = | = |
+| Rundown > Mark Item > As Used | rows marked | = | = | = | = | = | = |
+| Rundown > Mark Item > As Unused | nothing | = | = | = | = | = | = |
+| Rundown > Mark Item > All as Used | rows marked | = | = | = | = | = | = |
+| Rundown > Mark Item > All as Unused | nothing | = | = | = | = | = | = |
+| Rundown > Copy Item Properties | nothing | = | = | = | = | = | = |
+| Rundown > Paste Item Properties | nothing | = | = | = | = | = | = |
+| Rundown > Go to Top | selection moves | = | = | = | = | = | = |
+| Rundown > Go to Bottom | selection moves | = | = | = | = | = | = |
+| Rundown > Allow Remote Triggering | tick yes -> no, rundown changes | = | = | = | = | = | = |
+| Rundown > Lock Rundown | tick no -> yes, tabs change | = | = | = | = | = | = |
+| Rundown > Arm Time Triggers | tick no -> yes, status message | = | = | = | = | = | = |
+| Rundown > Check Before Going Live... | opens Check Before Going Live | = | = | = | = | = | = |
+| Rundown > Presenter View On A Channel... | opens Presenter View On A Channel | = | = | = | = | = | = |
 | Rundown > Insert Repository Changes | greyed out | off | off | off | off | off | off |
-| Rundown > Reload Rundown | status message, selection moves | = f | = f | = f | = f | = f | = f |
-| Rundown > Close Rundown | opens Close Rundown | = f | = f | = f | = f | = f | = f |
-| Playout > Stop | AMCP | = f | = f | = f | = f | = f | = f |
-| Playout > Play | AMCP | = f | = f | = f | = f | = f | = f |
-| Playout > Load | AMCP | = f | = f | = f | = f | = f | = f |
-| Playout > Pause / Resume | nothing | = f | = f | = f | = f | = f | = f |
-| Playout > Next | nothing | = f | = f | = f | = f | = f | = f |
-| Playout > Update | nothing | = f | = f | = f | = f | = f | = f |
-| Playout > Invoke | nothing | = f | = f | = f | = f | = f | = f |
-| Playout > Preview | nothing | = f | = f | = f | = f | = f | = f |
-| Playout > Clear | AMCP | = f | = f | = f | = f | = f | = f |
-| Playout > Clear Video Layer | AMCP | = f | = f | = f | = f | = f | = f |
-| Playout > Clear Channel | AMCP | = f | = f | = f | = f | = f | = f |
-| Playout > Play Now | AMCP | = f | = f | = f | = f | = f | = f |
-| Other > Disable Commands | tick no -> yes | = f | = f | = f | = f | = f | = f |
-| Other > Disconnect Stream | nothing | = f | = f | = f | = f | = f | = f |
+| Rundown > Reload Rundown | status message, selection moves | = | = | = | = | = | = |
+| Rundown > Close Rundown | opens Close Rundown | = | = | = | = | = | = |
+| Playout > Stop | AMCP | = | = | = | = | = | = |
+| Playout > Play | AMCP | = | = | = | = | = | = |
+| Playout > Load | AMCP | = | = | = | = | = | = |
+| Playout > Pause / Resume | nothing | = | = | = | = | = | = |
+| Playout > Next | nothing | = | = | = | = | = | = |
+| Playout > Update | nothing | = | = | = | = | = | = |
+| Playout > Invoke | nothing | = | = | = | = | = | = |
+| Playout > Preview | nothing | = | = | = | = | = | = |
+| Playout > Clear | AMCP | = | = | = | = | = | = |
+| Playout > Clear Video Layer | AMCP | = | = | = | = | = | = |
+| Playout > Clear Channel | AMCP | = | = | = | = | = | = |
+| Playout > Play Now | AMCP | = | = | = | = | = | = |
+| Other > Disable Commands | tick no -> yes | = | = | = | = | = | = |
+| Other > Disconnect Stream | nothing | = | = | = | = | = | = |
 | Other > Sheet Cache Bypass | greyed out | off | off | off | off | off | off |
 | Help > View Help | greyed out | off | off | off | off | off | off |
-| Help > What's New... | opens What's New | = f | = f | = f | = f | = f | = f |
-| Help > Check for Updates... | opens Check for Updates | = f | = f | = f | = f | = f | = f |
-| Help > Show Log... | opens Client Log | = f | = f | = f | = f | = f | = f |
+| Help > What's New... | opens What's New | = | = | = | = | = | = |
+| Help > Check for Updates... | opens Check for Updates | = | = | = | = | = | = |
+| Help > Show Log... | opens Client Log | = | = | = | = | = | = |
 | Help > Bug Report > Collect a Bug Report... | greyed out | off | off | off | off | off | off |
-| Help > About CasparCG Client... | opens About | = f | = f | = f | = f | = f | = f |
+| Help > About CasparCG Client... | opens About | = | = | = | = | = | = |
 | key Ctrl+1 | rundown changes | = | = | = | = | = | = |
 | key Ctrl+2 | rundown changes | = | = | = | = | = | = |
 | key Ctrl+3 | rundown changes | = | = | = | = | = | = |
@@ -121,10 +125,10 @@ The second column says what the C++ client did with one row selected.
 | key Ctrl+9 | rundown changes | = | = | = | = | = | = |
 | key Ctrl+P | status message | = | = | = | = | = | = |
 | key Ctrl+Shift+N | status message | = | = | = | = | = | = |
-| key Ctrl+] | tabs change, selection moves, title changes | = f | = f | = f | = f | = f | = f |
-| key Ctrl+[ | tabs change, selection moves, title changes | = f | = f | = f | = f | = f | = f |
+| key Ctrl+] | tabs change, selection moves, title changes | = | = | = | = | = | = |
+| key Ctrl+[ | tabs change, selection moves, title changes | = | = | = | = | = | = |
 | key Ctrl+F | nothing | = | = | = | = | = | = |
 | key Ctrl+F Esc | nothing | = | = | = | = | = | = |
 | key Esc Esc | nothing | = | = | = | = | = | = |
 
-Cells: 90 `=`, 329 `= f`, 37 `off`
+Cells: 401 `=`, 18 `= f`, 37 `off`

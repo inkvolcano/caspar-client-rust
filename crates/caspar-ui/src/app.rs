@@ -625,7 +625,9 @@ impl CasparApp {
     fn file_command(&mut self, command: Command) -> bool {
         match command {
             Command::NewRundown => {
-                self.with_files(|files, tabs, store, _| files.new_rundown(tabs, store))
+                self.with_files(|files, tabs, store, _| files.new_rundown(tabs, store));
+                // The new tab's tree has the keys, as in the C++ client.
+                self.hosted.rundown.model.focus_active_tree();
             }
             Command::OpenRundown => {
                 self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, ""));
