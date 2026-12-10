@@ -7,6 +7,7 @@
 //! row (filter, sort, device filter).
 
 use caspar_common::media_listing::SortBy;
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Align, Color32, Layout, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 
 use caspar_common::text_fit;
@@ -640,7 +641,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         );
 
         match &item.tooltip {
-            Some(tip) => response.on_hover_text(tip),
+            Some(tip) => response.qt_tooltip(tip),
             None => response,
         }
     }
@@ -701,7 +702,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                     }
                 })
                 .response
-                .on_hover_text(SORT_TOOLTIP);
+                .qt_tooltip(SORT_TOOLTIP);
             // comboBoxSort->setFocusPolicy(Qt::NoFocus): Tab passes over it.
             self.sort_combo_id = Some(sort_response.id);
             if sort_response.has_focus() {

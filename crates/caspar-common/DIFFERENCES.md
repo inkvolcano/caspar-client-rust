@@ -230,3 +230,14 @@ See `docs/parity/context-menu-keys.md` for the Qt rules followed.
 - Menus opened from the keyboard and the text field menus use egui's menu
   look until PR #366 (`caspar_common::menu` drawn like QMenu) merges; then
   `context_key::popup` and `text_menu` draw their entries with it. <!-- difference: common/menus-opened-from-keyboard-text-field -->
+## Tooltips (item 402)
+
+- **A tooltip stays inside its own window** (`tool_tip`). Qt's `QTipLabel` is
+  a top-level window of its own: `placeTip` flips it left or up at the edge of
+  the screen under the pointer, and plain text wraps only when it is wider
+  than that screen. egui draws a tooltip inside the window it belongs to, so
+  here it flips at the edge of the main window or of the dialog's own OS
+  window, a plain tip wider than that window wraps at its width, and a tip in
+  a small dialog cannot run past the dialog's edge. Where the window has room
+  the tip sits exactly where Qt puts it (pointer + 2 px, one cursor height
+  down). <!-- difference: common/tooltips-stay-inside-their-window -->

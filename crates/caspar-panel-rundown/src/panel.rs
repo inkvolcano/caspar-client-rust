@@ -6,6 +6,7 @@
 //! icons floating at the right and an 8 px active strip at the edge.
 
 use caspar_common::cursor::QtCursor;
+use caspar_common::tool_tip::QtToolTip;
 use std::collections::{HashMap, HashSet};
 
 use caspar_common::contrast::readable_text_egui;
@@ -1087,9 +1088,9 @@ fn tab_bar(
                 });
             }
             let response = if over_close {
-                response.on_hover_text("Close Tab")
+                response.qt_tooltip("Close Tab")
             } else {
-                response.on_hover_text(&tab.path)
+                response.qt_tooltip(&tab.path)
             };
             // `QTabBar` selects a tab on the press
             // (`SH_TabBar_SelectMouseType`), and a press is where a slide
@@ -2469,7 +2470,7 @@ fn row_ui(
             stable_id(("rundown-label", tab.id.0, item.id.0)),
             Sense::hover(),
         )
-        .on_hover_text(tooltip);
+        .qt_tooltip(tooltip);
     }
 
     // A movie whose time has stopped while it plays (`RundownMovieWidget::setFrozen`).
@@ -2494,7 +2495,7 @@ fn row_ui(
             stable_id(("rundown-frozen", tab.id.0, item.id.0)),
             Sense::hover(),
         )
-        .on_hover_text(
+        .qt_tooltip(
             "The server's time for this clip has not moved for three seconds while it plays.",
         );
     }
@@ -2531,7 +2532,7 @@ fn row_ui(
             stable_id(("rundown-stopped", tab.id.0, item.id.0)),
             Sense::hover(),
         )
-        .on_hover_text(detail.as_str());
+        .qt_tooltip(detail.as_str());
     }
 
     // A row with a "Fire at" time: `TimeTriggers::tick`'s badge, a QLabel
@@ -2570,7 +2571,7 @@ fn row_ui(
             stable_id(("rundown-fire-at", tab.id.0, item.id.0)),
             Sense::hover(),
         )
-        .on_hover_text(fire_at.tooltip.as_str());
+        .qt_tooltip(fire_at.tooltip.as_str());
     }
 
     // A gateway's buttons under its label (`rebuildExitButtons`).
@@ -2706,7 +2707,7 @@ fn row_ui(
                 stable_id(("rundown-group-length", item.id.0)),
                 Sense::hover(),
             )
-            .on_hover_text(format::GROUP_LENGTH_TOOLTIP);
+            .qt_tooltip(format::GROUP_LENGTH_TOOLTIP);
         }
         if !group.notes.is_empty() {
             painter.text(
@@ -2776,9 +2777,11 @@ fn row_ui(
             Sense::hover(),
         );
         if mark.glyph == "\u{1f5bc}" {
-            mark_response.on_hover_ui(|ui| reference_image_tooltip(ui, item));
+            mark_response.qt_tooltip_ui(&reference_image_qt_text(item), |ui| {
+                reference_image_tooltip(ui, item)
+            });
         } else if !mark.tooltip.is_empty() {
-            mark_response.on_hover_text(mark.tooltip);
+            mark_response.qt_tooltip(mark.tooltip);
         }
     }
 
@@ -2990,7 +2993,9 @@ fn row_ui(
     if !item.reference_image.is_empty() || !item.note.trim().is_empty() {
         response
             .clone()
-            .on_hover_ui(|ui| reference_image_tooltip(ui, item));
+            .qt_tooltip_ui(&reference_image_qt_text(item), |ui| {
+                reference_image_tooltip(ui, item)
+            });
     }
 
     let hovered = response.hovered() || response.is_pointer_button_down_on();
@@ -3231,6 +3236,12 @@ fn osc_time(
             text,
         );
     }
+}
+
+/// The text the C++ sets as the row's tooltip (`HoverNote::attach`): its
+/// length sets how long the tip stays up.
+fn reference_image_qt_text(item: &RundownItem) -> String {
+    caspar_common::reference_image::hover_html(&item.reference_image, &item.note)
 }
 
 /// What `OscTimeWidget` reads after `setStartTime` and before any OSC: the
@@ -3557,12 +3568,12 @@ fn timing_bar(
     ui.spacing_mut().item_spacing.x = 14.0;
     let text = |s: String| egui::RichText::new(s).font(font.clone()).color(label_color);
 
-    ui.label(text(format::total_label(timing.total_seconds))).on_hover_text(
+    ui.label(text(format::total_label(timing.total_seconds))).qt_tooltip(
         "The whole rundown: clip lengths, Duration settings, and a group's own Duration where one is typed.\n\
          Disabled items count nothing.",
     );
     ui.label(text(format::from_selected_label(timing.remaining_seconds)))
-        .on_hover_text("From the selected item to the end of the rundown.");
+        .qt_tooltip("From the selected item to the end of the rundown.");
 
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let over = timing::hard_out_over(&tab.hard_out, now, timing.remaining_seconds);
@@ -3575,7 +3586,7 @@ fn timing_bar(
                     .color(rgba(verdict.color)),
             );
             ui.label(text(format::ends_label(now, timing.remaining_seconds)))
-                .on_hover_text("When the rundown ends if it starts from the selected item now.");
+                .qt_tooltip("When the rundown ends if it starts from the selected item now.");
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_secs(1));
         }
@@ -3617,7 +3628,7 @@ fn timing_bar(
             .configure(move |e| e.font(edit_font))
             .show(ui);
         let finished = output.editing_finished();
-        output.response.accessible_name("Hard out").on_hover_text(
+        output.response.accessible_name("Hard out").qt_tooltip(
             "The time this rundown must be off air, such as 21:00 or 21:00:00.\n\
              Saved with the rundown. Clear it to turn back-timing off.",
         );

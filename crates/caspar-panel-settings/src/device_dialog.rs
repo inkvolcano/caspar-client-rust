@@ -5,6 +5,7 @@
 //! ImportDeviceDialog.{cpp,ui}.
 
 use caspar_commands::ptree::{self, Ptree, PtreeError};
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Color32, Ui};
 
 use crate::host::{DeviceModel, OscOutputModel, SettingsBackend, SettingsServices};
@@ -639,7 +640,7 @@ impl DeviceDialog {
                             ui,
                             egui::Button::new("...").min_size(ui.available_size()),
                         )
-                        .on_hover_text(tip)
+                        .qt_tooltip(tip)
                         .clicked()
                         {
                             *browse = Some(which);

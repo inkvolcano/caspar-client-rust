@@ -12,6 +12,7 @@ use crate::button_box::{
     StandardButton, HIDE_DETAILS, MAC_GAP, SHOW_DETAILS,
 };
 use crate::mnemonic::{Fire, Kind, Place};
+use crate::tool_tip::QtToolTip;
 use egui::{Context, Id, Key, Modifiers, Sense, Ui, Vec2};
 
 /// Draws a button row laid out as `slots` (see [`crate::button_box::arrange`]):
@@ -215,19 +216,8 @@ fn button_row_with(
             }
             let on = enabled(i);
             let mut response = ui.add_enabled(on, button);
-            if !b.tooltip.is_empty() {
-                response = if on {
-                    response.on_hover_text(&b.tooltip)
-                } else {
-                    // Qt reads `toolTip` as the description whether or not
-                    // the button is enabled; egui's `on_disabled_hover_text`
-                    // does not describe it.
-                    let tip = b.tooltip.clone();
-                    ui.ctx()
-                        .accesskit_node_builder(response.id, |n| n.set_description(tip));
-                    response.on_disabled_hover_text(&b.tooltip)
-                };
-            }
+            // Shown enabled or not, like Qt.
+            response = response.qt_tooltip(&b.tooltip);
             if response.has_focus() {
                 out.focused = Some(i);
             }

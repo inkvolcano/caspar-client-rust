@@ -1254,6 +1254,20 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
     cleartype::apply(&palette);
     // Qt's timing: no fades, jumps into view, the OS cursor blink (item 388).
     crate::qt_timing::apply_style(ctx, crate::qt_timing::OsTiming::read());
+    // Tooltips are the platform style's in every theme, at the stylesheets'
+    // `QToolTip` size, which outranks `QWidget { font-size }` from FontSize
+    // (oracle/tooltips/qt_tooltips.cpp).
+    caspar_common::tool_tip::install(ctx, tooltip_px(theme, font_px));
+}
+
+/// The tooltip font size: the theme's `QToolTip { font-size }` for this
+/// platform (11 px, 12 px for Curve on Linux and Flat on macOS), else the
+/// window's.
+pub fn tooltip_px(theme: Theme, font_px: f32) -> f32 {
+    theme
+        .stylesheet()
+        .px("QToolTip", "font-size")
+        .unwrap_or(font_px)
 }
 
 /// The height Qt gives a line of Open Sans at `font_px` (`QFontMetrics::height`,

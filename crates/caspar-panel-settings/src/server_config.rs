@@ -13,6 +13,7 @@
 //!
 //! Source: src/Widgets/ServerConfigDialog.{h,cpp}, ServerConfigFile.{h,cpp}.
 
+use caspar_common::tool_tip::QtToolTip;
 use egui::{Color32, RichText, Ui};
 
 use crate::modal::{Answer, Buttons, Prompt};
@@ -1401,7 +1402,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                         }
                     })
                     .response
-                    .on_hover_text(self.version_tip());
+                    .qt_tooltip(self.version_tip());
                 caspar_common::os_window::focus_on_open(combo);
                 ui.label("Settings of server version");
                 if before != self.version {
@@ -1582,7 +1583,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             }
             if ui
                 .button("Reload")
-                .on_hover_text("Read the file again, dropping changes not saved.")
+                .qt_tooltip("Read the file again, dropping changes not saved.")
                 .clicked()
             {
                 if self.dirty {
@@ -1605,7 +1606,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 let can_restart = self.document.ok && self.can_restart(host) && !self.busy;
                 if ui
                     .add_enabled(can_restart, egui::Button::new("Save and Restart Server"))
-                    .on_hover_text("The server reads its config only when it starts.")
+                    .qt_tooltip("The server reads its config only when it starts.")
                     .clicked()
                 {
                     self.press_save(api, host, true);
@@ -1651,14 +1652,14 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             }
             ui.horizontal(|ui| {
                 ui.add_sized([200.0, 20.0], egui::Label::new(&row.label))
-                    .on_hover_text(&row.tip);
+                    .qt_tooltip(&row.tip);
                 ui.vertical(|ui| {
                     match &row.editor {
                         Editor::Presence(on) => {
                             let mut checked = *on;
                             if ui
                                 .checkbox(&mut checked, "On")
-                                .on_hover_text(&row.tip)
+                                .qt_tooltip(&row.tip)
                                 .changed()
                             {
                                 self.set_presence(api, &row.field, checked);
@@ -1694,7 +1695,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                         .hint_text(placeholder)
                                         .desired_width(260.0),
                                     )
-                                    .on_hover_text(&row.tip)
+                                    .qt_tooltip(&row.tip)
                                     .changed()
                                 {
                                     self.set_field(api, &row.field, &value);

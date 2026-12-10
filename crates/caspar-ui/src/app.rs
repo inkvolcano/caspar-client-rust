@@ -2302,7 +2302,9 @@ impl CasparApp {
                     command,
                     checkable,
                     enabled,
-                    tooltip,
+                    // Kept as the C++ sets it, but a QMenu shows no tooltips
+                    // (`toolTipsVisible` is off): nothing on hover.
+                    tooltip: _,
                 } => {
                     // The playout entries show their hotkeys as loadHotkeys set them.
                     let loaded = self
@@ -2343,7 +2345,7 @@ impl CasparApp {
                         button = button.shortcut_text(keys.clone());
                     }
                     let enabled = self.menu_enabled.get(command).copied().unwrap_or(*enabled);
-                    let mut response = ui.add_enabled(enabled, button);
+                    let response = ui.add_enabled(enabled, button);
                     // A QAction's accessible name is its text; the shortcut
                     // is its key binding, which a screen reader reads apart
                     // (egui puts both in the name: "New Rundown Ctrl+N").
@@ -2370,9 +2372,6 @@ impl CasparApp {
                             egui::accesskit::Role::MenuItem,
                             None,
                         );
-                    }
-                    if let Some(tip) = tooltip {
-                        response = response.on_hover_text(*tip).on_disabled_hover_text(*tip);
                     }
                     if response.clicked() {
                         fired.push(*command);

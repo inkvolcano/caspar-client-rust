@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 use caspar_common::os_window::OsWindow;
+use caspar_common::tool_tip::QtToolTip;
 use caspar_push::assignments::AssignmentsDialog;
 use caspar_push::http::Network;
 use caspar_push::job::human_bytes;
@@ -52,7 +53,7 @@ impl App {
             let edit = caspar_common::text_field::TextField::singleline(&mut self.window.source)
                 .hint_text(if cfg!(windows) { r"C:\CasparCG\templates" } else { "/srv/casparcg/templates" })
                 .desired_width(ui.available_width() - browse_width);
-            let response = ui.add(edit).on_hover_text(
+            let response = ui.add(edit).qt_tooltip(
                 "The folder that HOLDS the packs, not a pack itself.\n\
                  Each subfolder is one pack: point this at ...\\templates, not at ...\\templates\\SEVILLE.",
             );
@@ -89,7 +90,7 @@ impl App {
                         }
                         for pack in &mut self.window.packs {
                             ui.checkbox(&mut pack.ticked, pack.name.as_str())
-                                .on_hover_text("Ticked packs are compared.");
+                                .qt_tooltip("Ticked packs are compared.");
                         }
                     });
             });
@@ -103,7 +104,7 @@ impl App {
                 ui.set_min_size(size);
                 ui.set_max_size(size);
                 ui.label(RichText::new("Clients").strong())
-                    .on_hover_text(TARGETS_TOOLTIP);
+                    .qt_tooltip(TARGETS_TOOLTIP);
                 let height = 20.0;
                 let widths = [40.0, 110.0, 200.0];
                 ui.horizontal(|ui| {
@@ -138,7 +139,7 @@ impl App {
                                             &mut row.address,
                                         ),
                                     )
-                                    .on_hover_text(TARGETS_TOOLTIP);
+                                    .qt_tooltip(TARGETS_TOOLTIP);
                                 let token = ui.add_sized(
                                     [ui.available_width(), height],
                                     caspar_common::text_field::TextField::singleline(
@@ -183,21 +184,21 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .add_enabled(!busy, egui::Button::new("Push ticked"))
-                    .on_hover_text("Send the ticked files, and only those.")
+                    .qt_tooltip("Send the ticked files, and only those.")
                     .clicked()
                 {
                     self.window.start_push();
                 }
                 if ui
                     .add_enabled(!busy, egui::Button::new("Compare"))
-                    .on_hover_text("Ask each client what it has and list what differs. Writes nothing.")
+                    .qt_tooltip("Ask each client what it has and list what differs. Writes nothing.")
                     .clicked()
                 {
                     self.window.start_compare();
                 }
                 if ui
                     .add_enabled(!busy, egui::Button::new("Assignments..."))
-                    .on_hover_text(
+                    .qt_tooltip(
                         "Which machine takes which packs, decided here instead of on every machine.\n\
                          Tick one relay or one repository first. A client pushed to directly has no\n\
                          assignments: it gets what you send it.",
@@ -208,7 +209,7 @@ impl App {
                 }
                 if ui
                     .add_enabled(self.window.can_clear(), egui::Button::new("Clear"))
-                    .on_hover_text(
+                    .qt_tooltip(
                         "Take ticked \"only there\" files off a RELAY. Clients are never touched:\n\
                          removing a template from a machine that may be on air is not a decision\n\
                          to make from another network.",
@@ -219,7 +220,7 @@ impl App {
                 }
                 if ui
                     .add_enabled(!busy, egui::Button::new("Identify"))
-                    .on_hover_text("Ask each ticked client who it is, and check the token. Writes nothing.")
+                    .qt_tooltip("Ask each ticked client who it is, and check the token. Writes nothing.")
                     .clicked()
                 {
                     self.window.identify_targets();
@@ -379,7 +380,7 @@ impl App {
                                 }
                                 let mut name = ui.selectable_label(current == Some(index), text);
                                 if !row.tooltip.is_empty() {
-                                    name = name.on_hover_text(row.tooltip.as_str());
+                                    name = name.qt_tooltip(row.tooltip.as_str());
                                 }
                                 if name.clicked() {
                                     selected = Some(index);
@@ -409,21 +410,21 @@ impl App {
                         }
                         if ui
                             .add_enabled(dialog.can_save(), egui::Button::new("Save"))
-                            .on_hover_text("Write this back. Nothing is written until you press it.")
+                            .qt_tooltip("Write this back. Nothing is written until you press it.")
                             .clicked()
                         {
                             dialog.save();
                         }
                         if ui
                             .add_enabled(!dialog.busy, egui::Button::new("Reload"))
-                            .on_hover_text("Throw away what is on screen and ask the source again.")
+                            .qt_tooltip("Throw away what is on screen and ask the source again.")
                             .clicked()
                         {
                             dialog.load();
                         }
                         if ui
                             .add_enabled(!dialog.busy, egui::Button::new("Remove"))
-                            .on_hover_text(
+                            .qt_tooltip(
                                 "Take the selected machine off the list. It then follows the * row, or its own\n\
                                  local setting if there is no * row. It does not stop that machine updating.",
                             )
@@ -433,7 +434,7 @@ impl App {
                         }
                         if ui
                             .add_enabled(!dialog.busy, egui::Button::new("Add machine..."))
-                            .on_hover_text(
+                            .qt_tooltip(
                                 "For a machine that has not checked in yet, or one you are setting up before\n\
                                  it exists. The name is its machine name, exactly as Windows reports it.",
                             )

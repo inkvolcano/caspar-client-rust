@@ -4,6 +4,7 @@
 //! Source: src/Widgets/AboutDialog.{cpp,ui}, HelpDialog.{cpp,ui},
 //! WhatsNewDialog.cpp.
 
+use caspar_common::tool_tip::QtToolTip;
 use egui::{RichText, Ui};
 
 use crate::host::SettingsBackend;
@@ -866,7 +867,7 @@ fn draw_text(ui: &mut Ui, text: RichText, runs: &[Span]) -> Option<String> {
                     let link = if href.starts_with('#') {
                         link
                     } else {
-                        link.on_hover_text(href.as_str())
+                        link.qt_tooltip(href.as_str())
                     };
                     if link.clicked() {
                         clicked = Some(href.clone());

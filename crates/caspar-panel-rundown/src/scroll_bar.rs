@@ -16,6 +16,7 @@
 //! handle's 4 px border in the track's colour. In Curve and Light the
 //! buttons make the strip 14 px wide.
 
+use caspar_common::tool_tip::QtToolTip;
 use egui::{pos2, vec2, Color32, CornerRadius, Mesh, Rect, Sense, Stroke, Ui};
 
 use qtcompat::color::Rgba;
@@ -312,7 +313,7 @@ pub fn show(
     for (rect, bottom) in [(top_button, false), (bottom_button, true)] {
         let response = ui
             .interact(rect, id.with(("edge", bottom)), Sense::click())
-            .on_hover_text(if bottom {
+            .qt_tooltip(if bottom {
                 "Go to the bottom: select the last item (Ctrl+End)"
             } else {
                 "Go to the top: select the first item (Ctrl+Home)"

@@ -114,6 +114,8 @@ pub mod text_fit;
 pub mod text_menu;
 pub mod time_trigger_rules;
 pub mod timecode;
+#[cfg(feature = "egui")]
+pub mod tool_tip;
 pub mod undo_snapshot;
 pub mod watch_folder_rules;
 #[cfg(feature = "egui")]
