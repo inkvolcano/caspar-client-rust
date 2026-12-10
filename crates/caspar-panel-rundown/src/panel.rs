@@ -744,26 +744,29 @@ fn tree_ui(
 ) {
     let tree_id = stable_id(("rundown-tree", tab.id.0));
     let settings = &view.settings;
-    // The tree is a widget that takes the keyboard (`QTreeWidget`): egui
-    // drops the focus of an id no widget used this frame, so it is
-    // registered every frame, and the arrows stay with it rather than move
-    // the focus to the next widget.
-    ui.interact(
-        ui.available_rect_before_wrap(),
-        tree_id,
-        Sense::focusable_noninteractive(),
-    );
-    ui.memory_mut(|m| {
-        m.set_focus_lock_filter(
-            tree_id,
-            egui::EventFilter {
-                tab: false,
-                horizontal_arrows: true,
-                vertical_arrows: true,
-                escape: false,
-            },
-        )
-    });
+    // The tree's single Tab stop: rows are not Tab stops of their own (a
+    // QTreeWidget is one), so Tab passes the rundown in one press and the
+    // arrow keys move the selection while it has focus. Registered every
+    // frame (egui drops the focus of an id no widget used) and before the
+    // rows: a click on a row or under them asks for the focus after this,
+    // and a focusable widget that is not hovered gives its focus up on a
+    // press, which would undo that request in the same frame.
+    let stop = ui.interact(ui.available_rect_before_wrap(), tree_id, Sense::FOCUSABLE);
+    stop.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, "Rundown"));
+    if stop.has_focus() {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                tree_id,
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    tab: false,
+                    escape: false,
+                },
+            )
+        });
+    }
+
     let has_focus = ui.memory(|m| m.has_focus(tree_id));
 
     if has_focus {
@@ -845,7 +848,7 @@ fn tree_ui(
     let mut drop_line: Option<f32> = None;
     let mut last_row_bottom: Option<f32> = None;
 
-    let scroll = egui::ScrollArea::vertical()
+    egui::ScrollArea::vertical()
         .id_salt(("rundown-scroll", tab.id.0))
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -905,25 +908,6 @@ fn tree_ui(
                 );
             }
         });
-
-    // The tree's single Tab stop: rows are not Tab stops of their own (a
-    // QTreeWidget is one), so Tab passes the rundown in one press and the
-    // arrow keys move the selection while it has focus.
-    let stop = ui.interact(scroll.inner_rect, tree_id, Sense::FOCUSABLE);
-    stop.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, "Rundown"));
-    if stop.has_focus() {
-        ui.memory_mut(|m| {
-            m.set_focus_lock_filter(
-                tree_id,
-                egui::EventFilter {
-                    horizontal_arrows: true,
-                    vertical_arrows: true,
-                    tab: false,
-                    escape: false,
-                },
-            )
-        });
-    }
 
     if pane_index == view.focused_pane && !state.flashes.is_empty() {
         ui.ctx().request_repaint();
@@ -2308,7 +2292,16 @@ mod tree_keys {
         let ctx = egui::Context::default();
         let mut state = ViewState::default();
         frame(&ctx, &tab, &mut state, Vec::new());
-        ctx.memory_mut(|m| m.request_focus(stable_id(("rundown-tree", tab.id.0))));
+        // A click under the rows gives the tree the keyboard.
+        let at = Pos2::new(300.0, 350.0);
+        frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(at)]);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&ctx, &tab, &mut state, vec![button(true), button(false)]);
         // Frames with nothing pressed: egui drops the focus of a widget it
         // does not see, which is how the keys used to go nowhere.
         for _ in 0..3 {
