@@ -371,6 +371,56 @@ fn preview_pictures_have_qts_colours_and_size() {
 }
 
 #[test]
+fn an_rgb_clip_is_shown_as_it_is() {
+    let Some(backend) = backend() else { return };
+    // A small PNG-in-QuickTime graphic, the usual CasparCG logo bug: FFmpeg
+    // says `rgba(pc, gbr)`. Qt draws an RGBA frame with no YUV matrix, so the
+    // C++ Preview shows its colours unchanged.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bug.mov");
+    ffmpeg(
+        &backend,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0x2040e0:size=400x300:rate=25",
+            "-frames:v",
+            "3",
+            "-c:v",
+            "png",
+            "-pix_fmt",
+            "rgba",
+            path.to_str().unwrap(),
+        ],
+    );
+    let (probe, frame) = preview_picture(&backend, &path);
+    assert_eq!(probe.pix_fmt, "rgba");
+    // The file's own pixels, decoded with no filter at all.
+    let own = Command::new(&backend.ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-i"])
+        .arg(&path)
+        .args([
+            "-frames:v",
+            "1",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgba",
+            "pipe:1",
+        ])
+        .output()
+        .expect("ffmpeg runs")
+        .stdout;
+    let middle = ((150 * 400 + 200) * 4) as usize;
+    assert_eq!(
+        &frame.rgba[middle..middle + 4],
+        &own[middle..middle + 4],
+        "no YUV matrix and no full-range mix on an RGB picture"
+    );
+}
+
+#[test]
 fn preview_pictures_come_one_per_frame_at_the_files_rate() {
     let Some(backend) = backend() else { return };
     let dir = tempfile::tempdir().unwrap();
@@ -432,7 +482,13 @@ fn free_udp_port() -> i32 {
         .port() as i32
 }
 
-fn send_bars(backend: &FfmpegBackend, port: i32, size: &str, sar: &str) -> std::process::Child {
+fn send_bars(
+    backend: &FfmpegBackend,
+    port: i32,
+    size: &str,
+    sar: &str,
+    gop: &str,
+) -> std::process::Child {
     Command::new(&backend.ffmpeg)
         .args([
             "-hide_banner",
@@ -452,7 +508,7 @@ fn send_bars(backend: &FfmpegBackend, port: i32, size: &str, sar: &str) -> std::
             "-q:v",
             "2",
             "-g",
-            "25",
+            gop,
             "-pix_fmt",
             "yuv420p",
         ])
@@ -465,6 +521,18 @@ fn send_bars(backend: &FfmpegBackend, port: i32, size: &str, sar: &str) -> std::
 
 /// Pictures from the Live decoder for a few seconds; the last one.
 fn live_picture(backend: &FfmpegBackend, size: &str, sar: &str, height_hint: u32) -> Frame {
+    live_pictures(backend, size, sar, "25", height_hint).0
+}
+
+/// Pictures from the Live decoder for a few seconds: the last one, and the
+/// longest wait between two pictures after the first.
+fn live_pictures(
+    backend: &FfmpegBackend,
+    size: &str,
+    sar: &str,
+    gop: &str,
+    height_hint: u32,
+) -> (Frame, Duration) {
     let port = free_udp_port();
     let mut player = backend.open_stream(&StreamOptions {
         port,
@@ -474,11 +542,21 @@ fn live_picture(backend: &FfmpegBackend, size: &str, sar: &str, height_hint: u32
         muted: false,
         height_hint,
     });
-    let mut sender = send_bars(backend, port, size, sar);
+    // The port is bound before the server starts sending, as when the panel
+    // asks for the stream: with rare key frames, a lost first one would mean
+    // seconds of nothing.
+    std::thread::sleep(Duration::from_millis(500));
+    let mut sender = send_bars(backend, port, size, sar, gop);
     let started = Instant::now();
     let mut last = None;
-    while started.elapsed() < Duration::from_secs(5) {
+    let mut last_at: Option<Instant> = None;
+    let mut longest = Duration::ZERO;
+    while started.elapsed() < Duration::from_secs(6) {
         if let Some(frame) = player.take_frame() {
+            if let Some(at) = last_at {
+                longest = longest.max(at.elapsed());
+            }
+            last_at = Some(Instant::now());
             last = Some(frame);
         }
         std::thread::sleep(Duration::from_millis(5));
@@ -487,17 +565,19 @@ fn live_picture(backend: &FfmpegBackend, size: &str, sar: &str, height_hint: u32
     let _ = sender.kill();
     let _ = sender.wait();
     assert_eq!(player.error(), None);
-    Frame::clone(&last.expect("pictures arrived"))
+    (Frame::clone(&last.expect("pictures arrived")), longest)
 }
 
 #[test]
 fn the_live_window_draws_a_pal_channel_at_16_9_in_bt601() {
     let Some(backend) = backend() else { return };
     // The Live window asks for the server's own size; a PAL channel's stream
-    // is 720x576 with 64:45 pixels, which libVLC drew 1024 wide. The window
-    // guesses HD (BT.709) and the first picture puts that right.
+    // is 720x576 with 64:45 pixels, which libVLC drew at 16:9. It is made
+    // 16:9 here by drawing it shorter (720x404), not wider, so the window
+    // converts no more pixels than were sent. The window guesses HD
+    // (BT.709) and the first picture puts that right.
     let frame = live_picture(&backend, "720x576", "64/45", 0);
-    assert_eq!((frame.width, frame.height), (1024, 576));
+    assert_eq!((frame.width, frame.height), (720, 404));
 
     let dir = tempfile::tempdir().unwrap();
     let reference = make_clip(
@@ -512,14 +592,29 @@ fn the_live_window_draws_a_pal_channel_at_16_9_in_bt601() {
             full: false,
         },
     );
-    // Qt's picture of the same 720 pixels; the 16x9 averages do not care
-    // that ours is wider.
+    // Qt's picture of the same 720x576 pixels; the 16x9 averages do not
+    // care that ours is shorter.
     let qt = qt_picture(&backend, &reference, 720, 576, ColourMatrix::Bt601, false);
     let (mean, largest) = difference(&qt, &from_frame(&frame));
     eprintln!("live PAL: mean {mean:.2} largest {largest:.1}");
     assert!(
         mean < 2.0 && largest < 10.0,
         "mean {mean:.2}, largest {largest:.1}"
+    );
+}
+
+#[test]
+fn the_picture_keeps_moving_while_the_matrix_is_put_right() {
+    let Some(backend) = backend() else { return };
+    // A key frame only every 10 s (x264's default interval, as the
+    // "Original" preset sends it): the decoder started with the right matrix
+    // has nothing to decode for the whole test, so the first one goes on
+    // showing the stream. libVLC never stopped either.
+    let (frame, longest) = live_pictures(&backend, "720x576", "64/45", "250", 0);
+    assert_eq!((frame.width, frame.height), (720, 404));
+    assert!(
+        longest < Duration::from_millis(600),
+        "pictures kept coming (longest wait {longest:?})"
     );
 }
 
