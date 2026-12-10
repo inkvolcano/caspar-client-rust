@@ -20,16 +20,19 @@ the middle, the difference right (magenta where a pixel differs by more than
 clients' logs, `display.json` (what the display was set to) and
 `scenes.json` (what each scene could not find).
 
-On a Mac with both apps installed:
+On a Mac, with each client's app copied out of its dmg into a folder of its
+own (both bundles are called "CasparCG Client.app", and both executables
+`casparcg-client`):
 
 ```sh
-python3 tests/visual/macos/driver.py --kind cpp \
-  --exe "/Applications/CasparCG Client.app/Contents/MacOS/CasparCG Client" \
+python3 -m venv /tmp/sbs && /tmp/sbs/bin/pip install pillow
+/tmp/sbs/bin/python tests/visual/macos/driver.py --kind cpp \
+  --exe ~/sbs/cpp/"CasparCG Client.app"/Contents/MacOS/casparcg-client \
   --out /tmp/shots-cpp --scale 2
-python3 tests/visual/macos/driver.py --kind rust \
-  --exe "/Applications/CasparCG Client.app/Contents/MacOS/casparcg-client" \
+/tmp/sbs/bin/python tests/visual/macos/driver.py --kind rust \
+  --exe ~/sbs/rust/"CasparCG Client.app"/Contents/MacOS/casparcg-client \
   --out /tmp/shots-rust --scale 2
-python3 tests/visual/macos/compare.py /tmp/shots-cpp /tmp/shots-rust /tmp/compare "macOS, 2x"
+/tmp/sbs/bin/python tests/visual/macos/compare.py /tmp/shots-cpp /tmp/shots-rust /tmp/compare "macOS, 2x"
 ```
 
 The Terminal running it needs Accessibility and Screen Recording (System
@@ -52,11 +55,20 @@ when the screen is not already at the scale; log out to undo that.
   scripted server of `oracle/smoke` and sets the theme, the client starts with
   the smoke rundown, the window goes to the top left at the original form's
   1460x950 points, and each line of `scenes.txt` runs. Menus and entries are
-  pressed by name, in the native menu bar (C++) or in the window (Rust, through
-  AccessKit), with alternatives for the names Qt changes on macOS (About,
+  pressed by name in the native menu bar (both clients), with alternatives for the names Qt changes on macOS (About,
   Preferences). The whole main display is grabbed with `screencapture`.
 - After a scene, Escape twice, then the close button of any window left beside
   the main one, then the client is brought to the front again.
+- A run fails rather than compare nothing: without Accessibility it stops at
+  once; when the first picture's window area is still the bare desktop (no
+  Screen Recording) it stops; when a client exits during a scene it stops
+  after writing what it has. Each scene records how much it changed the screen
+  from the plain window (about 0 when the menu or dialog did not open) and
+  notes an entry that was not found or was disabled; the summary shows both,
+  and each side's display mode, and says so when the two sides ran at
+  different modes or scales.
+- The C++ dmg is checked against its release's SHA256SUMS.txt before it runs,
+  as the C++ updater does.
 
 ## Scenes
 
@@ -64,14 +76,12 @@ The window, the window behind another app (inactive title bar), the pointer
 on the close button (the buttons' symbols), the application menu and the
 eight menus, every dialog the menus open (Settings, About, What's New, Show
 Log, Check for Updates, Find and Replace, Open Rundown, Open from repository,
-Save As, Import and Export Preset, Rundown Versions, Export Run Sheet, Export
+Save As, Import Preset, Rundown Versions, Export Run Sheet, Export
 As-Run Log, Check Before Going Live, Presenter View) and full screen.
+Export Preset is not among them: both clients keep it disabled until a
+preset is the current item on the Library's Preset page, and the fixture has
+none.
 
 ## What the runs showed
 
-See the pull request of item 389 for the first runs' sheets. Known before the
-first run:
-
-- The native menu bar for the Rust client (item 280) is not on `main` yet
-  (PR #343): until it merges the Rust client's menus are in the window, so the
-  menu scenes differ by design of that gap, not by drawing.
+See the pull request of item 389 for the runs' sheets.

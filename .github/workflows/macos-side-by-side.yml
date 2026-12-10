@@ -29,6 +29,10 @@ concurrency:
   group: macos-side-by-side-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Reads only: the C++ dmg comes from another repository with its own token.
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   # Builds 322 and up of casparcg-builds are the Rust client (versioning notes).
@@ -40,6 +44,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -72,6 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           sparse-checkout: |
             tests/visual/macos
             oracle/smoke
@@ -81,7 +88,8 @@ jobs:
       - name: C++ client from casparcg-builds
         if: matrix.client == 'cpp'
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.ORACLE_SOURCE_TOKEN || github.token }}
+          # The read token size.yml uses for the same releases.
+          GH_TOKEN: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
           WANT: ${{ inputs.cpp-release }}
         run: |
           tag="$WANT"
@@ -101,6 +109,15 @@ jobs:
             gh release download "$tag" --repo inkvolcano/casparcg-builds --pattern "*.dmg" --dir dist
           DMG=$(ls dist/*.dmg | grep -v -i symbols | head -1)
           [ -n "$DMG" ] || { echo "no dmg in $tag"; exit 1; }
+          # As the C++ updater does (UpdateDialog.cpp): the release's
+          # SHA256SUMS.txt must list the dmg with this checksum.
+          gh release download "$tag" --repo inkvolcano/casparcg-builds --pattern SHA256SUMS.txt --dir sums ||
+            { echo "release $tag has no SHA256SUMS.txt: not running an unchecked dmg"; exit 1; }
+          want=$(awk -v f="$(basename "$DMG")" '{ n = $2; sub(/^\*/, "", n) } n == f { print $1 }' sums/SHA256SUMS.txt)
+          got=$(shasum -a 256 "$DMG" | cut -d' ' -f1)
+          [ -n "$want" ] || { echo "$(basename "$DMG") is not in SHA256SUMS.txt"; exit 1; }
+          [ "$want" = "$got" ] || { echo "checksum mismatch: $got, SHA256SUMS.txt says $want"; exit 1; }
+          echo "checksum OK: $got"
           echo "C++ client: $tag ($(basename "$DMG"))" >> "$GITHUB_STEP_SUMMARY"
           echo "DMG=$DMG" >> "$GITHUB_ENV"
 
@@ -135,11 +152,13 @@ jobs:
       - name: Shoot
         run: |
           sw_vers
-          python3 tests/visual/macos/driver.py --exe "$EXE" --kind ${{ matrix.client }} \
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/venv/bin/python" tests/visual/macos/driver.py --exe "$EXE" --kind ${{ matrix.client }} \
             --scale ${{ matrix.scale }} --out "$RUNNER_TEMP/shots"
-          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(d['display'])" \
-            "$RUNNER_TEMP/shots/scenes.json" > "$RUNNER_TEMP/mode"
-          echo "${{ matrix.client }} at ${{ matrix.scale }}x: display $(cat "$RUNNER_TEMP/mode")" >> "$GITHUB_STEP_SUMMARY"
+          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(d['mode'])" \
+            "$RUNNER_TEMP/shots/display.json" > "$RUNNER_TEMP/mode"
+          echo "${{ matrix.client }} at ${{ matrix.scale }}x: display mode $(cat "$RUNNER_TEMP/mode")" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -154,6 +173,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           sparse-checkout: tests/visual/macos
       - uses: actions/download-artifact@v4
         with:

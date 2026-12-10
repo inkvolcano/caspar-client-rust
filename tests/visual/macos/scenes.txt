@@ -15,6 +15,9 @@
 # inactive=1 makes another application frontmost first (Finder).
 # again=1 repeats the scene's press after the picture (to leave full screen).
 #
+# Export Preset... is left out: both clients keep it disabled until a preset
+# is the current item on the Library's Preset page, and the fixture has none.
+#
 # The whole main display is grabbed: the native menu bar, the window, its
 # title bar and buttons, menus and native panels wherever they open.
 window
@@ -39,7 +42,6 @@ dialog-OpenRundown keys=Cmd+O
 dialog-OpenFromRepository keys=Cmd+Shift+O
 dialog-SaveAs keys=Cmd+Shift+S
 dialog-ImportPreset menu=File item=Import Preset...
-dialog-ExportPreset menu=File item=Export Preset...
 dialog-RundownVersions menu=File item=Rundown Versions...
 dialog-ExportRunSheet menu=File item=Export Run Sheet...
 dialog-ExportAsRunLog menu=File item=Export As-Run Log...

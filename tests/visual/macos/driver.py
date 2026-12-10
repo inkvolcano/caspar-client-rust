@@ -24,7 +24,13 @@ opened is closed again before the next one.
 
 Needs Accessibility and Screen Recording for the process running it (the
 GitHub macOS runners grant both to the runner's shell); DIR/trusted.json
-says what was granted.
+says what was granted; the run stops when the first picture of the window
+is still the bare desktop. It also stops, after writing what it has, when a
+client exits during a scene. Each scene in DIR/scenes.json carries how much
+of the screen it changed from the plain window (about 0 when nothing opened)
+and notes: a name not found, an entry found but disabled, keys not sent.
+
+Needs Pillow.
 """
 import argparse
 import json
@@ -182,7 +188,30 @@ def press(drv, pid, names, note):
     r = drv("press", pid, names)
     if not r.get("found"):
         note.append(f"'{names}' not found by name")
+    elif r.get("element", {}).get("enabled") is False:
+        note.append(f"'{names}' found but disabled")
+    elif r.get("how") == "nothing":
+        note.append(f"'{names}' found but could not be pressed")
     return r
+
+
+# A pixel counts as changed when a channel moves by more than this, as in
+# compare.py.
+THRESHOLD = 24
+
+
+def changed(a, b, box=None):
+    """The share (0-1) of pixels that differ between two pictures of the
+    screen, within `box` (x, y, w, h in pixels) when given."""
+    from PIL import Image, ImageChops
+    ia, ib = Image.open(a).convert("RGB"), Image.open(b).convert("RGB")
+    if ia.size != ib.size:
+        return 1.0
+    if box:
+        x, y, w, h = (int(v) for v in box)
+        ia, ib = ia.crop((x, y, x + w, y + h)), ib.crop((x, y, x + w, y + h))
+    d = ImageChops.difference(ia, ib).convert("L").point(lambda v: 255 if v > THRESHOLD else 0)
+    return d.histogram()[255] / float(max(ia.size[0] * ia.size[1], 1))
 
 
 def tidy(drv, pid):
@@ -223,10 +252,16 @@ def run_scene(drv, client, scene, factor, win):
         press(drv, pid, scene["item"], note)
         time.sleep(3 if scene.get("again") else 2)
     if scene.get("keys"):
-        drv("keys", scene["keys"])
+        r = drv("keys", scene["keys"])
+        if "error" in r:
+            note.append(f"keys {scene['keys']}: {r['error']}")
         time.sleep(2)
     path = client.args.out / f"{client.theme}-{scene['name']}.png"
     shot(path)
+    plain = client.args.out / f"{client.theme}-window.png"
+    # How much of the screen the scene changed from the plain window: about
+    # 0 for a menu or dialog that did not open.
+    share = changed(plain, path) if scene["name"] != "window" and plain.exists() else None
     if scene.get("again"):
         if scene.get("menu"):
             press(drv, pid, scene["menu"], note)
@@ -240,7 +275,28 @@ def run_scene(drv, client, scene, factor, win):
     drv("activate", pid)
     park(drv, win, factor)
     time.sleep(0.5)
-    return note
+    return note, share
+
+
+def check_window_in_picture(desktop, picture, win):
+    """Stops the run when the window's area of the first picture is still the
+    desktop: screencapture without Screen Recording leaves other apps out,
+    and every comparison would then read 0 %."""
+    from PIL import Image
+    with Image.open(picture) as im:
+        # Pixels per point: the picture is the main display at its scale.
+        px = im.size[0] / float(SCREEN_POINTS.get("w") or im.size[0])
+    f = win["frame"]
+    box = (f["x"] * px, f["y"] * px, f["w"] * px, f["h"] * px)
+    share = changed(desktop, picture, box)
+    log(f"window area differs from the desktop in {100 * share:.1f} % of pixels")
+    if share < 0.2:
+        raise RuntimeError("the window is not in the picture (Screen Recording not granted?); "
+                           f"only {100 * share:.1f} % of its area differs from the bare desktop")
+
+
+# The main display's width in points, once the display is set.
+SCREEN_POINTS = {}
 
 
 def park(drv, win, factor):
@@ -270,7 +326,14 @@ def main():
     trusted = drv("trusted")
     log("permissions:", trusted)
     (args.out / "trusted.json").write_text(json.dumps(trusted))
+    if not trusted.get("accessibility"):
+        sys.exit("no Accessibility permission: menus and windows cannot be found")
+    if not trusted.get("screenRecording"):
+        # The preflight answers for this helper; screencapture may still be
+        # allowed. The first window picture decides (check_window_in_picture).
+        log("warning: Screen Recording not granted to the driver; checking the first picture")
     mode, virtual = set_display(drv, args.scale, args.out)
+    SCREEN_POINTS["w"] = drv("screen").get("bounds", {}).get("w")
     env = {}
     factor = 1.0
     if mode == "toolkit" and args.scale != 1:
@@ -284,6 +347,11 @@ def main():
                                str(work / "server.log")])
     time.sleep(1)
     summary = []
+    failures = []
+    # The desktop alone, to tell a picture of the window from one where
+    # screencapture left other apps' windows out (no Screen Recording).
+    desktop = args.out / "desktop.png"
+    shot(desktop)
     try:
         # A first start makes the database (both clients create the schema).
         first = Client(args, drv, home, env).start(["--sqlitepath", str(db)])
@@ -308,10 +376,22 @@ def main():
                     time.sleep(args.settle if _ == 0 else 1)
                 park(drv, win, factor)
                 for scene in read_scenes(args.only):
-                    note = run_scene(drv, client, scene, factor, win)
-                    entry = {"scene": f"{theme}-{scene['name']}", "note": "; ".join(note)}
+                    note, share = run_scene(drv, client, scene, factor, win)
+                    entry = {"scene": f"{theme}-{scene['name']}", "note": "; ".join(note),
+                             "changed": None if share is None else round(100 * share, 1)}
+                    if scene["name"] == "window":
+                        check_window_in_picture(desktop, args.out / f"{theme}-window.png", win)
+                    code = client.proc.poll()
+                    if code is not None:
+                        # The scene's keys would go to whatever app is in front
+                        # now, and its pictures would be the desktop.
+                        entry["note"] = (entry["note"] + "; " if entry["note"] else "") + \
+                            f"the client exited with {code} during this scene"
+                        failures.append(f"{entry['scene']}: the client exited with {code}")
                     summary.append(entry)
-                    log(entry["scene"], entry["note"])
+                    log(entry["scene"], f"changed {entry['changed']} %", entry["note"])
+                    if code is not None:
+                        break
             finally:
                 client.stop()
     finally:
@@ -319,10 +399,13 @@ def main():
         if virtual:
             virtual.terminate()
         (args.out / "scenes.json").write_text(json.dumps(
-            {"kind": args.kind, "scale": args.scale, "display": mode, "scenes": summary}, indent=1))
+            {"kind": args.kind, "scale": args.scale, "display": mode, "scenes": summary,
+             "failures": failures}, indent=1))
         for f in list((home / ".CasparCG/Client/Logs").glob("*.log")) + list(home.glob("client-*.out")):
             shutil.copy(f, args.out / f"log-{f.name}")
         shutil.rmtree(work, ignore_errors=True)
+    if failures:
+        sys.exit("failed:\n" + "\n".join(failures))
 
 
 if __name__ == "__main__":

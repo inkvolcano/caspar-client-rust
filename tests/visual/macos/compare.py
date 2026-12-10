@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""Side-by-side and difference pictures of a side-by-side run (work items 373 and 389).
+"""Side-by-side and difference pictures of the macOS run (work item 389).
 
     compare.py CPP_DIR RUST_DIR OUT_DIR TITLE
 
-For each scene both folders have (<theme>-<scene>.png from driver.ps1 or driver.py),
+For each scene both folders have (<theme>-<scene>.png from driver.py),
 writes OUT_DIR/<scene>.png: C++ left, Rust middle, difference right
 (magenta where any channel differs by more than THRESHOLD), the whole sheet
 at most MAX_WIDTH wide; the full-size originals stay in CPP_DIR/RUST_DIR.
 Also writes OUT_DIR/summary.md, a table of sizes and the share of pixels
-that differ, which the workflow appends to the job summary.
+that differ, which the workflow appends to the job summary, with each
+side's "changed" figure (how much the scene changed the screen from the plain
+window: about 0 means the menu or dialog did not open) and driver notes from
+scenes.json. The title carries the display mode each side ran at
+(display.json); when the two sides ran at different modes or scales the
+pictures are not comparable, and the summary says so at the top.
 
 Needs Pillow.
 """
+import json
 import os
 import sys
 
@@ -31,17 +37,41 @@ def differ(a, b):
     return out, sum(mask.histogram()[255:]) / float(a.size[0] * a.size[1])
 
 
+def read_json(folder, name):
+    try:
+        with open(os.path.join(folder, name), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def display(folder):
+    """(mode, pixels per point) the side ran at."""
+    d = read_json(folder, "display.json")
+    return d.get("mode", "?"), round(d.get("after", {}).get("scale", 0) or 0, 2)
+
+
+def scenes(folder):
+    return {s["scene"]: s for s in read_json(folder, "scenes.json").get("scenes", [])}
+
+
 def main():
     cpp_dir, rust_dir, out_dir, title = sys.argv[1:5]
     os.makedirs(out_dir, exist_ok=True)
+    (cpp_mode, cpp_scale), (rust_mode, rust_scale) = display(cpp_dir), display(rust_dir)
+    cpp_scenes, rust_scenes = scenes(cpp_dir), scenes(rust_dir)
+    failures = read_json(cpp_dir, "scenes.json").get("failures", []) + \
+        read_json(rust_dir, "scenes.json").get("failures", [])
+    mismatch = (cpp_mode, cpp_scale) != (rust_mode, rust_scale)
+    title = "%s (C++: %sx, %s; Rust: %sx, %s)" % (title, cpp_scale, cpp_mode, rust_scale, rust_mode)
     rows = []
     for name in sorted(set(os.listdir(cpp_dir)) | set(os.listdir(rust_dir))):
-        if not name.endswith(".png"):
+        if not name.endswith(".png") or name == "desktop.png":
             continue
         scene = name[:-4]
         pa, pb = os.path.join(cpp_dir, name), os.path.join(rust_dir, name)
         if not (os.path.exists(pa) and os.path.exists(pb)):
-            rows.append((scene, "-", "-", "only in " + ("C++" if os.path.exists(pa) else "Rust")))
+            rows.append((scene, "-", "-", "only in " + ("C++" if os.path.exists(pa) else "Rust"), "", "", ""))
             continue
         a = Image.open(pa).convert("RGB")
         b = Image.open(pb).convert("RGB")
@@ -62,10 +92,23 @@ def main():
             f = MAX_WIDTH / float(sheet.width)
             sheet = sheet.resize((MAX_WIDTH, int(sheet.height * f)), Image.LANCZOS)
         sheet.save(os.path.join(out_dir, name), optimize=True)
-        rows.append((scene, size_a, size_b, "%.1f %%" % (share * 100)))
+        def fig(s):
+            c = s.get("changed")
+            return "" if c is None else ("%.1f %%" % c) + (" (opened nothing?)" if c < 0.5 else "")
+        sa, sb = cpp_scenes.get(scene, {}), rust_scenes.get(scene, {})
+        notes = "; ".join(x for x in ("C++: " + sa["note"] if sa.get("note") else "",
+                                      "Rust: " + sb["note"] if sb.get("note") else "") if x)
+        rows.append((scene, size_a, size_b, "%.1f %%" % (share * 100), fig(sa), fig(sb), notes))
         print(scene, size_a, size_b, "%.2f" % (share * 100), flush=True)
     with open(os.path.join(out_dir, "summary.md"), "w", encoding="utf-8") as f:
-        f.write("### %s\n\n| Scene | C++ frame | Rust frame | Pixels that differ |\n|---|---|---|---|\n" % title)
+        f.write("### %s\n\n" % title)
+        if mismatch:
+            f.write("**The two sides ran at different display modes or scales: these pictures are not "
+                    "comparable, and their differences come from that.**\n\n")
+        for failure in failures:
+            f.write("**Failed:** %s\n\n" % failure)
+        f.write("| Scene | C++ frame | Rust frame | Pixels that differ | C++ changed | Rust changed | Notes |\n"
+                "|---|---|---|---|---|---|---|\n")
         for row in rows:
             f.write("| %s |\n" % " | ".join(row))
 
