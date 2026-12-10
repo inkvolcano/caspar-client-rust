@@ -451,6 +451,7 @@ impl HostedPanels {
         };
         let links = crate::host::inspector::InspectorLinks {
             media_info: Some(hosted.ops.media_info.clone()),
+            runtime: services.and_then(|s| s.core.handle()),
             preview: Some(hosted.media.services.clone()),
             sheets: Some(hosted.sheets.inspector_link()),
         };

@@ -962,6 +962,7 @@ dependencies = [
  "caspar-common",
  "caspar-db",
  "caspar-ops",
+ "caspar-web",
  "chrono",
  "chrono-tz",
  "eframe",
@@ -974,6 +975,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
+ "tokio",
  "uuid",
  "windows-sys 0.61.2",
 ]
