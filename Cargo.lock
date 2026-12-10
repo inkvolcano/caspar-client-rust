@@ -1017,6 +1017,7 @@ dependencies = [
  "caspar-commands",
  "caspar-common",
  "qtcompat",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

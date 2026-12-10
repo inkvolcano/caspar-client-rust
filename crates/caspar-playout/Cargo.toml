@@ -11,3 +11,7 @@ caspar-amcp = { path = "../caspar-amcp" }
 caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common" }
 qtcompat = { path = "../qtcompat" }
+
+# Shell Command output is fromLocal8Bit: the ANSI code page on Windows.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Globalization"] }

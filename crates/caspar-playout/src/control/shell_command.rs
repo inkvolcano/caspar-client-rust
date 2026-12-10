@@ -237,12 +237,70 @@ pub fn timed_out_effect(command_line: &str, timeout: i32) -> Effect {
 
 /// An OS error as Qt words it: the failing call, then `strerror`.
 fn qt_error(call: &str, error: &std::io::Error) -> String {
+    format!("{call}: {}", os_text(error))
+}
+
+/// The system's own text for an error, without Rust's ` (os error N)`.
+fn os_text(error: &std::io::Error) -> String {
     let text = error.to_string();
-    let text = match text.rfind(" (os error ") {
-        Some(at) => &text[..at],
-        None => &text,
-    };
-    format!("{call}: {text}")
+    match text.rfind(" (os error ") {
+        Some(at) => text[..at].to_string(),
+        None => text,
+    }
+}
+
+/// `ENOTDIR`, the same number on Linux, macOS and the BSDs.
+#[cfg(unix)]
+const ENOTDIR: i32 = 20;
+
+/// `errorString()` for `FailedToStart`. Unix Qt names the call that failed in
+/// the child (`execvp: ...`); Windows Qt words it `Process failed to start:`
+/// and the `FormatMessage` text of `CreateProcess`'s error.
+fn start_error(error: &std::io::Error) -> String {
+    if cfg!(windows) {
+        format!("Process failed to start: {}", os_text(error))
+    } else {
+        qt_error("execvp", error)
+    }
+}
+
+/// `QString::fromLocal8Bit`: UTF-8 everywhere but Windows, where it is the
+/// ANSI code page (`CP_ACP`).
+fn from_local_8bit(bytes: &[u8]) -> String {
+    #[cfg(windows)]
+    {
+        if let Some(text) = ansi_to_string(bytes) {
+            return text;
+        }
+    }
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// `MultiByteToWideChar(CP_ACP, ...)`; see docs/unsafe.md.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn ansi_to_string(bytes: &[u8]) -> Option<String> {
+    use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_ACP};
+    if bytes.is_empty() {
+        return Some(String::new());
+    }
+    let len = i32::try_from(bytes.len()).ok()?;
+    // SAFETY: `bytes` is valid for `len` bytes for the call; a null output
+    // buffer with length 0 only asks for the size.
+    let wide_len =
+        unsafe { MultiByteToWideChar(CP_ACP, 0, bytes.as_ptr(), len, std::ptr::null_mut(), 0) };
+    if wide_len <= 0 {
+        return None;
+    }
+    let mut wide = vec![0u16; usize::try_from(wide_len).ok()?];
+    // SAFETY: as above; `wide` holds `wide_len` u16s, the length passed.
+    let written =
+        unsafe { MultiByteToWideChar(CP_ACP, 0, bytes.as_ptr(), len, wide.as_mut_ptr(), wide_len) };
+    if written <= 0 {
+        return None;
+    }
+    wide.truncate(usize::try_from(written).ok()?);
+    Some(String::from_utf16_lossy(&wide))
 }
 
 /// A started program: `QProcess` with `MergedChannels`.
@@ -272,9 +330,19 @@ impl ShellProcess {
     /// original's `errorOccurred` handler produces.
     pub fn start(run: &ShellRun) -> Result<ShellProcess, Vec<Effect>> {
         let fail = |e: String| failed_to_start_effects(&run.command_line, &e);
+        // Unix Qt's child chdir()s before execvp: a folder that cannot be
+        // entered fails there, with the call named. Searching (x) is enough;
+        // reading the listing is not needed. On Windows CreateProcess itself
+        // refuses a bad folder, so `spawn` reports it.
+        #[cfg(unix)]
         if let Some(dir) = &run.working_directory {
-            if let Err(e) = std::fs::read_dir(dir) {
-                return Err(fail(qt_error("chdir", &e)));
+            match std::fs::metadata(dir) {
+                Err(e) => return Err(fail(qt_error("chdir", &e))),
+                Ok(m) if !m.is_dir() => {
+                    let e = std::io::Error::from_raw_os_error(ENOTDIR);
+                    return Err(fail(qt_error("chdir", &e)));
+                }
+                Ok(_) => {}
             }
         }
         let (mut read, write) = std::io::pipe().map_err(|e| fail(qt_error("pipe", &e)))?;
@@ -288,8 +356,7 @@ impl ShellProcess {
         if let Some(dir) = &run.working_directory {
             command.current_dir(dir);
         }
-        let child =
-            TrackedChild::spawn(&mut command, true).map_err(|e| fail(qt_error("execvp", &e)))?;
+        let child = TrackedChild::spawn(&mut command, true).map_err(|e| fail(start_error(&e)))?;
         // Drop our copies of the write end (moved into `command`), so the
         // reader sees end of file when the program exits.
         drop(command);
@@ -312,9 +379,7 @@ impl ShellProcess {
             .and_then(|r| r.join().ok())
             .unwrap_or_default();
         let (code, crashed) = exit_of(status);
-        // fromLocal8Bit: UTF-8 on every platform the client ships for but
-        // Windows, where it is the ANSI code page.
-        let output = String::from_utf8_lossy(&output);
+        let output = from_local_8bit(&output);
         finished_effects(&self.command_line, code, &output, crashed)
     }
 
@@ -374,5 +439,57 @@ pub fn run(run: &ShellRun) -> (Vec<Effect>, Option<ShellProcess>) {
             Some(seconds) => (process.wait_or_kill(seconds), None),
             None => (Vec::new(), Some(process)),
         },
+    }
+}
+
+#[cfg(test)]
+mod local_8bit_tests {
+    use super::*;
+
+    #[test]
+    fn output_is_local_8bit() {
+        assert_eq!(from_local_8bit(b""), "");
+        assert_eq!(from_local_8bit(b"exit 0\r\n"), "exit 0\r\n");
+        #[cfg(not(windows))]
+        assert_eq!(from_local_8bit("caf\u{e9}".as_bytes()), "caf\u{e9}");
+    }
+
+    /// GitHub's Windows runners use code page 1252, as most venues do.
+    #[cfg(windows)]
+    #[test]
+    fn windows_output_is_the_ansi_code_page() {
+        assert_eq!(from_local_8bit(b"caf\xe9 \xa3"), "caf\u{e9} \u{a3}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_can_be_entered_but_not_listed_is_a_working_directory() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("caspar-shell-711-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o711)).unwrap();
+        let run = ShellRun {
+            command_line: "true".into(),
+            program: "true".into(),
+            arguments: Vec::new(),
+            working_directory: Some(dir.to_string_lossy().into_owned()),
+            wait_seconds: None,
+        };
+        let started = ShellProcess::start(&run);
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let _ = std::fs::remove_dir(&dir);
+        assert!(started.is_ok());
+
+        let file = std::env::temp_dir().join(format!("caspar-shell-file-{}", std::process::id()));
+        std::fs::write(&file, b"").unwrap();
+        let run = ShellRun {
+            working_directory: Some(file.to_string_lossy().into_owned()),
+            ..run
+        };
+        let Err(effects) = ShellProcess::start(&run) else {
+            panic!("a file is not a working directory");
+        };
+        let _ = std::fs::remove_file(&file);
+        assert!(format!("{effects:?}").contains("chdir: Not a directory"));
     }
 }
