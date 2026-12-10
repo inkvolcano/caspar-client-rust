@@ -747,6 +747,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "tempfile",
  "windows-sys 0.61.2",
+ "x11rb",
  "zip",
 ]
 

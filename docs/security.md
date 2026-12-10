@@ -67,11 +67,15 @@ What a peer can do through them:
   | `GET/POST /strain` | Anyone (read counters, report reads) |
   | `GET /bypass` | Anyone (read state and the cache folder path) |
   | `GET /bypass?on=` | This machine without a token, when no web page started the request (no `Origin`; `Sec-Fetch-Site` absent or `none`: a tool, a typed URL, a bookmark). A page's script, `<img>`, prefetch or link, or any other address, needs the template push token (S5). The wrong-token lockout applies only to requests that need the token, so it never stops this machine |
-  | `/templates/...` | Only when template push is on, and only with `X-Template-Token`; five wrong tokens block the address for a while |
+  | `/templates/...` | Only when template push is on, and only with `X-Template-Token`; five wrong tokens block the address for a while. Requests a web page started are counted apart (`<address> (web page)`), so a page's guesses lock out pages, never the Push tool on the same machine |
   | `/runsheet`, `/runsheet.json` | Anyone when `LiveRunSheetToken` is empty, otherwise `?token=` |
 
   Every answer carries `Access-Control-Allow-Origin: *`, as the original's
-  does, so any web page can also read these answers.
+  does, so any web page can also read these answers. The preflight also
+  allows `X-Template-Token` (the original's does not), so a web page that
+  **knows** the token can push templates and flip bypass. That is intended:
+  it lets Push run from a browser page. A page without the token gets 401/403
+  and, after five tries, a lockout that covers pages only.
 
   **A web page open in a browser counts as "anyone" for this listener**, the
   operator's own browser included. A form POST with `Content-Type: text/plain`
@@ -284,4 +288,5 @@ to run* off unless the show needs it.
 |---|---|---|
 | Random push tokens | caspar-ops `template_installer::new_token`, caspar-ui `settings_host.rs` | `new_tokens_are_random_uuids` |
 | Bypass: a request a web page started (`Origin`, or `Sec-Fetch-Site` other than `none`) needs the token; wrong tokens count towards the lockout | caspar-sheets `cache_server::handle`, DIFFERENCES.md | `bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled`, `the_push_lockout_never_stops_this_machine_changing_bypass` |
+| CORS preflight allows `X-Template-Token`; a page's wrong tokens lock out pages only, never the Push tool from the same address | caspar-sheets `Response::to_bytes`, `cache_server::lockout_key`, DIFFERENCES.md | `cors_preflight_allows_the_template_token`, `a_web_page_cannot_lock_the_push_tool_out` |
 | HTTP item URLs logged without the password | caspar-web `request::without_password`, DIFFERENCES.md | `passwords_are_not_logged`, `http_oracle.rs` |

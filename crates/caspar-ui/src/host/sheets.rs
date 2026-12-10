@@ -37,7 +37,7 @@ use caspar_sheets::panel_ui::SheetsPanel;
 use caspar_sheets::relay::{self, RelayClient};
 use caspar_sheets::run_sheet::{self, Row, RunSheetSource};
 use caspar_sheets::{InstallerPacks, Settings};
-use eframe::egui::{self, Align2};
+use eframe::egui;
 
 use crate::hosted::HostedPanels;
 use crate::menu::Command;
@@ -454,17 +454,13 @@ impl HostedSheets {
         let Some(text) = self.warning.clone() else {
             return;
         };
-        let mut open = true;
-        let mut ok = false;
-        egui::Window::new(EXPORT_TITLE)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-            .open(&mut open)
-            .show(ctx, |ui| {
-                ui.label(text);
-                ok = ui.button("OK").clicked();
-            });
+        // QMessageBox::warning(EXPORT_TITLE, error).
+        let id = egui::Id::unique("sheets-export-warning");
+        let ok = caspar_common::dialog::message_box(ctx, id, || {
+            caspar_common::button_box::MessageSpec::warning(EXPORT_TITLE, text)
+        })
+        .is_some();
+        let open = true;
         if !open || ok {
             self.warning = None;
         }
