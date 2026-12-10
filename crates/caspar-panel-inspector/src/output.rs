@@ -981,7 +981,6 @@ mod tests {
         assert_eq!(section.device_text(), "Studio");
 
         // A server added or removed: the host's list again.
-        drop(cx);
         host.lists.insert(ListKind::Device, vec!["Studio".into()]);
         let mut out = Vec::new();
         let cx = Ctx {

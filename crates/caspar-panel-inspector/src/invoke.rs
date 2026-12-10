@@ -475,7 +475,6 @@ mod tests {
         // A row's text changes: everything is written, the new row too.
         section.rows.rows[1].function = "hide".into();
         section.sync(&mut cx);
-        drop(cx);
         assert_eq!(
             host.get(selection.item, "invokes"),
             Value::TextList(vec!["show".into(), "hide".into()])

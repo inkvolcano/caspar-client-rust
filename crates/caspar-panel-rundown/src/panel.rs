@@ -2122,8 +2122,10 @@ mod tests {
         item.channel = 1;
         item.preview_channel = 2;
         item.active = true;
-        let mut settings = super::DisplaySettings::default();
-        settings.preview_redirect = true;
+        let mut settings = super::DisplaySettings {
+            preview_redirect: true,
+            ..Default::default()
+        };
         assert_eq!(super::badge_channel(&item, true, &settings), 2);
         // Deselected while the Preview Modifier is still held: back at once.
         assert_eq!(super::badge_channel(&item, false, &settings), 1);

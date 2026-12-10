@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-484 entries: 0 of 438 behaviour entries have a test, 0 cannot be tested in CI, 46 are not behaviour.
+495 entries: 85 of 445 behaviour entries have a test, 2 cannot be tested in CI, 48 are not behaviour.
 
 ## caspar-amcp
 
@@ -161,7 +161,9 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `onair/what-control-items-ask-besides-amcp` [What control items ask for besides AMCP](../crates/caspar-onair/DIFFERENCES.md#L105) | not behaviour (Left for the layers above) |
 | `onair/events-panels` [Events for the panels](../crates/caspar-onair/DIFFERENCES.md#L110) | not behaviour (Left for the layers above) |
 | `onair/cross-tab-autoplay-gateways` [Cross-tab autoplay and gateways](../crates/caspar-onair/DIFFERENCES.md#L113) | not behaviour (Left for the layers above) |
-| `onair/frozen-clips-follow-item-s-own` [Frozen clips follow the item's own file.](../crates/caspar-onair/DIFFERENCES.md#L129) | not behaviour (The oracle) |
+| `None` [A report of an earlier run does not move the AutoPlay chain](../crates/caspar-onair/DIFFERENCES.md#L120) | not behaviour (Left for the layers above) |
+| `None` [Frozen clips follow the item's own file.](../crates/caspar-onair/DIFFERENCES.md#L142) | not behaviour (The oracle) |
+| `onair/frozen-clips-follow-item-s-own` [The frame rate is the server's fraction.](../crates/caspar-onair/DIFFERENCES.md#L149) | not behaviour (The oracle) |
 
 ## caspar-ops
 
@@ -210,62 +212,65 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `panel-action/actionlist-handle-addactionitemevent-adds-tile-original` [`ActionList::handle(&AddActionItemEvent)` adds a tile.](../crates/caspar-panel-action/DIFFERENCES.md#L13) | **missing** |
-| `panel-action/labels-measured-egui-s-fonts-layout` [Labels are measured with egui's fonts.](../crates/caspar-panel-action/DIFFERENCES.md#L16) | **missing** |
-| `panel-action/up-down-move-tile-row-above` [Up/Down move to the tile in the row above/below whose centre is nearest.](../crates/caspar-panel-action/DIFFERENCES.md#L19) | **missing** |
-| `panel-action/vertical-scroll-bar-egui-s-wrap` [The vertical scroll bar is egui's.](../crates/caspar-panel-action/DIFFERENCES.md#L22) | **missing** |
+| `panel-action/actionlist-handle-addactionitemevent-adds-tile-original` [`ActionList::handle(&AddActionItemEvent)` adds a tile.](../crates/caspar-panel-action/DIFFERENCES.md#L13) | [`add_action_item_event_adds_a_tile_at_the_end`](../crates/caspar-panel-action/tests/differences.rs#L7) |
+| `panel-action/labels-measured-egui-s-fonts-layout` [Labels are measured with egui's fonts.](../crates/caspar-panel-action/DIFFERENCES.md#L16) | [`labels_are_measured_with_egui_fonts`](../crates/caspar-panel-action/tests/differences.rs#L17) |
+| `panel-action/up-down-move-tile-row-above` [Up/Down move to the tile in the row above/below whose centre is nearest.](../crates/caspar-panel-action/DIFFERENCES.md#L19) | [`up_down_pick_the_nearest_centre_for_uneven_tiles`](../crates/caspar-panel-action/tests/differences.rs#L75) |
+| `panel-action/vertical-scroll-bar-egui-s-wrap` [The vertical scroll bar is egui's.](../crates/caspar-panel-action/DIFFERENCES.md#L22) | [`wrap_points_keep_the_qt_scroll_bar_width_free`](../crates/caspar-panel-action/tests/differences.rs#L95) |
 
 ## caspar-panel-inspector
 
 | Entry | Test |
 | --- | --- |
-| `panel-inspector/out-range-channel-lookups-guarded` [Out-of-range channel lookups are guarded.](../crates/caspar-panel-inspector/DIFFERENCES.md#L12) | **missing** |
-| `panel-inspector/devicechanged-no-longer-leaves-signals-blocked` [`deviceChanged` no longer leaves signals blocked](../crates/caspar-panel-inspector/DIFFERENCES.md#L15) | **missing** |
-| `panel-inspector/dead-reset-slots-not-ported` [The dead `reset*` slots are not ported.](../crates/caspar-panel-inspector/DIFFERENCES.md#L17) | **missing** |
-| `panel-inspector/template-s-expected-result-box` [The template's expected-result box](../crates/caspar-panel-inspector/DIFFERENCES.md#L19) | **missing** |
-| `panel-inspector/undo-finds-field-probes-not-event` [Undo finds the field by probes, not an event filter.](../crates/caspar-panel-inspector/DIFFERENCES.md#L25) | **missing** |
-| `panel-inspector/rundown-keeps-undo-capture-not-watcher` [The rundown keeps the undo capture, not the watcher.](../crates/caspar-panel-inspector/DIFFERENCES.md#L30) | **missing** |
-| `panel-inspector/properties-read-name` [Properties are read by name.](../crates/caspar-panel-inspector/DIFFERENCES.md#L38) | **missing** |
-| `panel-inspector/keypad-enter-does-not-accept-key` [Keypad Enter does not accept the key/value dialog.](../crates/caspar-panel-inspector/DIFFERENCES.md#L44) | **missing** |
-| `panel-inspector/named-colours-subset-qt-s` [Named colours are a subset of Qt's](../crates/caspar-panel-inspector/DIFFERENCES.md#L46) | **missing** |
-| `panel-inspector/invoke-function-column-text-box-dropdown` [The invoke Function column is a text box with a dropdown arrow](../crates/caspar-panel-inspector/DIFFERENCES.md#L49) | **missing** |
-| `panel-inspector/simple-inspector-values-edited-inline-value` [Simple Inspector values are edited inline in the Value column](../crates/caspar-panel-inspector/DIFFERENCES.md#L51) | **missing** |
-| `panel-inspector/template-table-does-not-reorder-drag` [The template table does not reorder by drag.](../crates/caspar-panel-inspector/DIFFERENCES.md#L54) | **missing** |
-| `panel-inspector/server-lists-come-from-host` [Server lists come from the host](../crates/caspar-panel-inspector/DIFFERENCES.md#L57) | **missing** |
-| `panel-inspector/metadata-notes-hide-when-nothing-selected` [Metadata notes hide when nothing is selected](../crates/caspar-panel-inspector/DIFFERENCES.md#L60) | **missing** |
-| `panel-inspector/panel-s-move-size-anchor-menu` [The panel's move/size/anchor menu entries belong to the shell](../crates/caspar-panel-inspector/DIFFERENCES.md#L62) | **missing** |
-| `panel-inspector/hidden-flash-layer-row-template-section` [The hidden Flash layer row of the template section is not drawn.](../crates/caspar-panel-inspector/DIFFERENCES.md#L65) | **missing** |
-| `panel-inspector/solidcolor-fadetoblack-never-load-use-auto` [SolidColor and FadeToBlack never load "Use auto" on selection.](../crates/caspar-panel-inspector/DIFFERENCES.md#L69) | **missing** |
-| `panel-inspector/pasted-http-or-template-row-not` [A pasted HTTP or template row is not written to the item until the current row changes.](../crates/caspar-panel-inspector/DIFFERENCES.md#L70) | **missing** |
-| `panel-inspector/resolution-0-writes-inf-into-width` [A resolution of 0 writes `inf` into the width/height ratios.](../crates/caspar-panel-inspector/DIFFERENCES.md#L72) | **missing** |
-| `panel-inspector/new-invoke-row-not-written-item` [A new invoke row (+) is not written to the item until a row's text changes.](../crates/caspar-panel-inspector/DIFFERENCES.md#L73) | **missing** |
-| `panel-inspector/simple-inspector-appends-new-key-end` [The Simple Inspector appends a new key at the end; the full inspector puts it after the current row.](../crates/caspar-panel-inspector/DIFFERENCES.md#L74) | **missing** |
-| `panel-inspector/template-section-s-import-fields-reports` [The template section's Import Fields reports "Imported N fields" counting every parsed pair, duplicates inc...](../crates/caspar-panel-inspector/DIFFERENCES.md#L76) | **missing** |
+| `panel-inspector/out-range-channel-lookups-guarded` [Out-of-range channel lookups are guarded.](../crates/caspar-panel-inspector/DIFFERENCES.md#L12) | [`a_channel_past_the_servers_formats_is_no_format`](../crates/caspar-panel-inspector/src/form.rs#L1655)<br>[`frames_on_a_channel_the_server_lacks_count_at_fifty`](../crates/caspar-panel-inspector/src/output.rs#L997) |
+| `panel-inspector/devicechanged-no-longer-leaves-signals-blocked` [`deviceChanged` no longer leaves signals blocked](../crates/caspar-panel-inspector/DIFFERENCES.md#L15) | [`an_unknown_server_does_not_leave_the_section_dead`](../crates/caspar-panel-inspector/src/form.rs#L1682) |
+| `panel-inspector/dead-reset-slots-not-ported` [The dead `reset*` slots are not ported.](../crates/caspar-panel-inspector/DIFFERENCES.md#L17) | no test: nothing was ported, so nothing runs |
+| `panel-inspector/template-s-expected-result-box` [The template's expected-result box](../crates/caspar-panel-inspector/DIFFERENCES.md#L19) | [`a_column_twice_answers_with_the_later_and_percent_n_stays`](../crates/caspar-panel-inspector/src/template.rs#L1084) |
+| `panel-inspector/undo-finds-field-probes-not-event` [Undo finds the field by probes, not an event filter.](../crates/caspar-panel-inspector/DIFFERENCES.md#L25) | [`one_step_per_field`](../crates/caspar-panel-inspector/src/undo.rs#L291)<br>[`presses_in_an_open_popup_belong_to_the_field_that_opened_it`](../crates/caspar-panel-inspector/src/undo.rs#L333) |
+| `panel-inspector/rundown-keeps-undo-capture-not-watcher` [The rundown keeps the undo capture, not the watcher.](../crates/caspar-panel-inspector/DIFFERENCES.md#L30) | [`undo_records_the_gesture_first`](../crates/caspar-panel-inspector/src/undo.rs#L350) |
+| `panel-inspector/properties-read-name` [Properties are read by name.](../crates/caspar-panel-inspector/DIFFERENCES.md#L38) | [`every_form_row_reads_a_real_property`](../crates/caspar-panel-inspector/tests/command_props.rs#L32)<br>[`renamed_getters_answer_to_the_cpp_names`](../crates/caspar-panel-inspector/tests/command_props.rs#L86) |
+| `panel-inspector/keypad-enter-does-not-accept-key` [Keypad Enter does not accept the key/value dialog.](../crates/caspar-panel-inspector/DIFFERENCES.md#L44) | [`enter_in_the_value_box_is_a_new_line_not_accept`](../crates/caspar-panel-inspector/src/key_value_dialog.rs#L277) |
+| `panel-inspector/named-colours-subset-qt-s` [Named colours are a subset of Qt's](../crates/caspar-panel-inspector/DIFFERENCES.md#L48) | [`colours`](../crates/caspar-panel-inspector/src/qt.rs#L157) |
+| `panel-inspector/invoke-function-column-text-box-dropdown` [The invoke Function column is a text box with a dropdown arrow](../crates/caspar-panel-inspector/DIFFERENCES.md#L51) | [`the_function_column_is_a_text_box_with_a_dropdown_arrow`](../crates/caspar-panel-inspector/src/invoke.rs#L485) |
+| `panel-inspector/simple-inspector-values-edited-inline-value` [Simple Inspector values are edited inline in the Value column](../crates/caspar-panel-inspector/DIFFERENCES.md#L53) | no test: which egui widget edits the value; drawing only |
+| `panel-inspector/template-table-does-not-reorder-drag` [The template table does not reorder by drag.](../crates/caspar-panel-inspector/DIFFERENCES.md#L56) | [`the_template_table_does_not_reorder_by_drag_but_http_tables_do`](../crates/caspar-panel-inspector/src/sections.rs#L2435) |
+| `panel-inspector/server-lists-come-from-host` [Server lists come from the host](../crates/caspar-panel-inspector/DIFFERENCES.md#L59) | [`the_server_list_comes_from_the_host`](../crates/caspar-panel-inspector/src/output.rs#L964) |
+| `panel-inspector/metadata-notes-hide-when-nothing-selected` [Metadata notes hide when nothing is selected](../crates/caspar-panel-inspector/DIFFERENCES.md#L62) | [`the_notes_hide_when_nothing_is_selected`](../crates/caspar-panel-inspector/tests/differences.rs#L48) |
+| `panel-inspector/panel-s-move-size-anchor-menu` [The panel's move/size/anchor menu entries belong to the shell](../crates/caspar-panel-inspector/DIFFERENCES.md#L64) | [`the_panel_menu_holds_collapse_alone`](../crates/caspar-panel-inspector/tests/differences.rs#L89) |
+| `panel-inspector/hidden-flash-layer-row-template-section` [The hidden Flash layer row of the template section is not drawn.](../crates/caspar-panel-inspector/DIFFERENCES.md#L67) | [`the_template_section_has_no_flash_layer_row`](../crates/caspar-panel-inspector/tests/differences.rs#L71) |
+| `panel-inspector/solidcolor-fadetoblack-never-load-use-auto` [SolidColor and FadeToBlack never load "Use auto" on selection.](../crates/caspar-panel-inspector/DIFFERENCES.md#L71) | [`solid_colour_and_fade_to_black_never_load_use_auto`](../crates/caspar-panel-inspector/src/form.rs#L1731) |
+| `panel-inspector/pasted-http-or-template-row-not` [A pasted HTTP or template row is not written to the item until the current row changes.](../crates/caspar-panel-inspector/DIFFERENCES.md#L72) | [`a_pasted_row_is_written_when_the_current_row_changes`](../crates/caspar-panel-inspector/src/template.rs#L1106) |
+| `panel-inspector/resolution-0-writes-inf-into-width` [A resolution of 0 writes `inf` into the width/height ratios.](../crates/caspar-panel-inspector/DIFFERENCES.md#L74) | [`a_resolution_of_zero_writes_inf`](../crates/caspar-panel-inspector/src/form.rs#L1714) |
+| `panel-inspector/new-invoke-row-not-written-item` [A new invoke row (+) is not written to the item until a row's text changes.](../crates/caspar-panel-inspector/DIFFERENCES.md#L75) | [`a_new_row_is_written_only_when_a_rows_text_changes`](../crates/caspar-panel-inspector/src/invoke.rs#L455) |
+| `panel-inspector/simple-inspector-appends-new-key-end` [The Simple Inspector appends a new key at the end; the full inspector puts it after the current row.](../crates/caspar-panel-inspector/DIFFERENCES.md#L76) | [`a_new_key_goes_at_the_end_not_after_the_current_row`](../crates/caspar-panel-inspector/src/simple_inspector.rs#L333) |
+| `panel-inspector/template-section-s-import-fields-reports` [The template section's Import Fields reports "Imported N fields" counting every parsed pair, duplicates inc...](../crates/caspar-panel-inspector/DIFFERENCES.md#L78) | [`import_fields_counts_every_parsed_pair_duplicates_too`](../crates/caspar-panel-inspector/tests/panel.rs#L142) |
 
 ## caspar-panel-library
 
 | Entry | Test |
 | --- | --- |
-| `panel-library/drag-payloads-keep-n-names` [Drag payloads keep `%N` in names.](../crates/caspar-panel-library/DIFFERENCES.md#L7) | **missing** |
-| `panel-library/sort-control-shown` [The sort control is shown.](../crates/caspar-panel-library/DIFFERENCES.md#L11) | **missing** |
-| `panel-library/malformed-drag-payload-refused` [A malformed drag payload is refused](../crates/caspar-panel-library/DIFFERENCES.md#L16) | **missing** |
-| `panel-library/device-filter-name-device-manager-no` [A device filter name the device manager no longer knows is skipped](../crates/caspar-panel-library/DIFFERENCES.md#L18) | **missing** |
-| `panel-library/preset-drag-nothing-selected-does-nothing` [A preset drag with nothing selected does nothing](../crates/caspar-panel-library/DIFFERENCES.md#L20) | **missing** |
-| `panel-library/filter-applies-enter-only-clearing-box` [The filter applies on Enter only; clearing the box with its clear button does not refresh the lists until E...](../crates/caspar-panel-library/DIFFERENCES.md#L25) | **missing** |
-| `panel-library/when-any-server-removed-device-filter` [When any server is removed, the device filter is rebuilt with "All" and every server checked and its text c...](../crates/caspar-panel-library/DIFFERENCES.md#L27) | **missing** |
-| `panel-library/click-tools-category-selects-inspector-empty` [A click on a Tools category selects it for the Inspector (an empty item) before the selection is cleared, a...](../crates/caspar-panel-library/DIFFERENCES.md#L29) | **missing** |
-| `panel-library/panel-move-actions-panelhelper-addmoveactions-not` [Panel move actions (`PanelHelper::addMoveActions`) are not in the panel menu: docking is the shell's (egui_...](../crates/caspar-panel-library/DIFFERENCES.md#L32) | **missing** |
-| `panel-library/ograf-walk-s-rules-caspar-common` [The OGraf walk's rules are `caspar_common::ograf_library` and `ograf_manifest` (no copy here).](../crates/caspar-panel-library/DIFFERENCES.md#L34) | **missing** |
-| `panel-library/fixed-sizes-grow-font-size-setting` [Fixed sizes grow with the font size setting.](../crates/caspar-panel-library/DIFFERENCES.md#L41) | **missing** |
+| `panel-library/drag-payloads-keep-n-names` [Drag payloads keep `%N` in names.](../crates/caspar-panel-library/DIFFERENCES.md#L7) | [`a_name_with_a_percent_sign_survives`](../crates/caspar-panel-library/src/drag.rs#L190)<br>[`every_divergent_case_really_diverges`](../crates/caspar-panel-library/tests/golden.rs#L219) |
+| `panel-library/sort-control-shown` [The sort control is shown.](../crates/caspar-panel-library/DIFFERENCES.md#L11) | [`the_sort_control_is_shown_with_the_stored_sort`](../crates/caspar-panel-library/src/view.rs#L850)<br>[`choosing_a_sort_stores_it_and_rebuilds_the_media`](../crates/caspar-panel-library/tests/panel.rs#L170) |
+| `panel-library/malformed-drag-payload-refused` [A malformed drag payload is refused](../crates/caspar-panel-library/DIFFERENCES.md#L16) | [`a_malformed_payload_is_refused_rather_than_read_past_its_end`](../crates/caspar-panel-library/src/drag.rs#L226) |
+| `panel-library/device-filter-name-device-manager-no` [A device filter name the device manager no longer knows is skipped](../crates/caspar-panel-library/DIFFERENCES.md#L18) | [`an_unknown_name_is_skipped`](../crates/caspar-panel-library/src/device_filter.rs#L236) |
+| `panel-library/preset-drag-nothing-selected-does-nothing` [A preset drag with nothing selected does nothing](../crates/caspar-panel-library/DIFFERENCES.md#L20) | [`a_preset_drag_with_nothing_to_select_does_nothing`](../crates/caspar-panel-library/tests/panel.rs#L610) |
+| `panel-library/filter-applies-enter-only-clearing-box` [The filter applies on Enter only; clearing the box with its clear button does not refresh the lists until E...](../crates/caspar-panel-library/DIFFERENCES.md#L25) | [`filter_library_applies_on_enter_to_every_list`](../crates/caspar-panel-library/tests/panel.rs#L95) |
+| `panel-library/when-any-server-removed-device-filter` [When any server is removed, the device filter is rebuilt with "All" and every server checked and its text c...](../crates/caspar-panel-library/DIFFERENCES.md#L27) | [`a_connected_server_joins_unchecked_and_a_shadow_does_not_join`](../crates/caspar-panel-library/src/device_filter.rs#L160)<br>[`a_removal_rebuilds_with_everything_checked_and_clears_the_text`](../crates/caspar-panel-library/src/device_filter.rs#L225) |
+| `panel-library/click-tools-category-selects-inspector-empty` [A click on a Tools category selects it for the Inspector (an empty item) before the selection is cleared, a...](../crates/caspar-panel-library/DIFFERENCES.md#L29) | [`a_tools_category_selects_an_empty_item_and_adds_one_with_no_type`](../crates/caspar-panel-library/tests/panel.rs#L589) |
+| `panel-library/panel-move-actions-panelhelper-addmoveactions-not` [Panel move actions (`PanelHelper::addMoveActions`) are not in the panel menu: docking is the shell's (egui_...](../crates/caspar-panel-library/DIFFERENCES.md#L32) | [`the_panel_menu_has_no_move_actions`](../crates/caspar-panel-library/src/view.rs#L810) |
+| `panel-library/ograf-walk-s-rules-caspar-common` [The OGraf walk's rules are `caspar_common::ograf_library` and `ograf_manifest` (no copy here).](../crates/caspar-panel-library/DIFFERENCES.md#L34) | [`graphics_one_level_down_are_found_and_named_for_the_resolver`](../crates/caspar-panel-library/src/ograf.rs#L223)<br>[`the_walk_stops_at_the_depth_and_skips_asset_folders`](../crates/caspar-panel-library/src/ograf.rs#L256) |
+| `panel-library/one-header-window` [One header in the window.](../crates/caspar-panel-library/DIFFERENCES.md#L43) | [`the_header_row_is_drawn_only_when_the_host_asks_for_it`](../crates/caspar-panel-library/src/view.rs#L788) |
+| `panel-library/light-s-tools-category-rows` [Light's Tools category rows](../crates/caspar-panel-library/DIFFERENCES.md#L47) | [`curve_and_light_have_gradient_headers_and_their_own_trees`](../crates/caspar-ui/src/host/library_style.rs#L114) |
+| `panel-library/icons` [Icons](../crates/caspar-panel-library/DIFFERENCES.md#L51) | [`every_resource_the_rows_use_is_embedded`](../crates/caspar-panel-library/src/icons.rs#L63) |
+| `panel-library/fixed-sizes-grow-font-size-setting` [Fixed sizes grow with the font size setting.](../crates/caspar-panel-library/DIFFERENCES.md#L55) | [`fixed_sizes_hold_at_the_default_font_and_grow_above_it`](../crates/caspar-panel-library/src/view.rs#L742) |
 
 ## caspar-panel-ndi
 
 | Entry | Test |
 | --- | --- |
-| `panel-ndi/frames-flight-while-tile-resized` [Frames in flight while a tile is resized.](../crates/caspar-panel-ndi/DIFFERENCES.md#L8) | **missing** |
-| `panel-ndi/layout-entries-menu` [Layout entries of the ≡ menu.](../crates/caspar-panel-ndi/DIFFERENCES.md#L15) | **missing** |
-| `panel-ndi/heights` [Heights.](../crates/caspar-panel-ndi/DIFFERENCES.md#L19) | **missing** |
-| `panel-ndi/notice-markup` [Notice markup.](../crates/caspar-panel-ndi/DIFFERENCES.md#L23) | **missing** |
+| `panel-ndi/frames-flight-while-tile-resized` [Frames in flight while a tile is resized.](../crates/caspar-panel-ndi/DIFFERENCES.md#L8) | [`frames_in_flight_sample_by_the_scaling_mode`](../crates/caspar-panel-ndi/src/ui.rs#L444)<br>[`frames_fit_keeping_their_aspect`](../crates/caspar-panel-ndi/src/ui.rs#L457) |
+| `panel-ndi/layout-entries-menu` [Layout entries of the ≡ menu.](../crates/caspar-panel-ndi/DIFFERENCES.md#L15) | [`the_shells_layout_entries_open_the_menu`](../crates/caspar-panel-ndi/tests/panel.rs#L470) |
+| `panel-ndi/heights` [Heights.](../crates/caspar-panel-ndi/DIFFERENCES.md#L19) | [`collapsing_is_saved_and_rebuilds_a_spanned_panel`](../crates/caspar-panel-ndi/tests/panel.rs#L448) |
+| `panel-ndi/notice-markup` [Notice markup.](../crates/caspar-panel-ndi/DIFFERENCES.md#L23) | [`notices_are_the_originals_word_for_word`](../crates/caspar-panel-ndi/tests/panel.rs#L155) |
 
 ## caspar-panel-rundown
 
@@ -277,59 +282,59 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `panel-rundown/reference-image-hover` [Reference image hover](../crates/caspar-panel-rundown/DIFFERENCES.md#L18) | not behaviour (Kept for now, to be closed by other crates) |
 | `panel-rundown/channel-colours-colorize-menu-row-sizes` [**Channel colours, the Colorize menu, row sizes and the missing-media rules** are `caspar_common`'s (`globa...](../crates/caspar-panel-rundown/DIFFERENCES.md#L22) | not behaviour (Kept for now, to be closed by other crates) |
 | `panel-rundown/stand-ins` [Stand-ins](../crates/caspar-panel-rundown/DIFFERENCES.md#L28) | not behaviour (Kept for now, to be closed by other crates) |
-| `panel-rundown/go-top-bottom-buttons` [Go to top / bottom buttons](../crates/caspar-panel-rundown/DIFFERENCES.md#L37) | **missing** |
-| `panel-rundown/tab-close-buttons` [Tab close buttons](../crates/caspar-panel-rundown/DIFFERENCES.md#L40) | **missing** |
-| `panel-rundown/tabs-dragged-dropped-not-slid` [Tabs are dragged and dropped, not slid.](../crates/caspar-panel-rundown/DIFFERENCES.md#L42) | **missing** |
-| `panel-rundown/selection-alternating-row-colours` [Selection and alternating-row colours](../crates/caspar-panel-rundown/DIFFERENCES.md#L47) | **missing** |
-| `panel-rundown/original-s-markers-simplemodemarker-referenceimagemarker-missingmediascanner` [The original's markers (`SimpleModeMarker`, `ReferenceImageMarker`, `MissingMediaScanner`) are QLabels hung...](../crates/caspar-panel-rundown/DIFFERENCES.md#L52) | **missing** |
-| `panel-rundown/timing-bar-recomputes-every-frame-drawn` [The timing bar recomputes every frame it is drawn instead of every two seconds and on selection change; the...](../crates/caspar-panel-rundown/DIFFERENCES.md#L59) | **missing** |
-| `panel-rundown/gateway-exit-buttons-drawn-from-row` [Gateway exit buttons are drawn from the row's data every frame](../crates/caspar-panel-rundown/DIFFERENCES.md#L69) | **missing** |
-| `panel-rundown/preview-channel-badge-goes-back-soon` [**The preview channel badge goes back as soon as a row leaves the selection.** The original changed the bad...](../crates/caspar-panel-rundown/DIFFERENCES.md#L74) | **missing** |
-| `panel-rundown/library-drags-reach-rundown` [Library drags reach the rundown.](../crates/caspar-panel-rundown/DIFFERENCES.md#L79) | **missing** |
-| `panel-rundown/stored-data-dropped-template-row` [Stored data dropped on a template row](../crates/caspar-panel-rundown/DIFFERENCES.md#L82) | **missing** |
-| `panel-rundown/row-icon` [The row icon](../crates/caspar-panel-rundown/DIFFERENCES.md#L91) | **missing** |
-| `panel-rundown/dialog-egui-modal` [The dialog is an egui modal](../crates/caspar-panel-rundown/DIFFERENCES.md#L93) | **missing** |
-| `panel-rundown/page-up-down-move-20-rows` [Page Up/Down move 20 rows](../crates/caspar-panel-rundown/DIFFERENCES.md#L96) | **missing** |
-| `panel-rundown/kept-though-odd-listing-s-last` [Kept, though odd: the listing's last line is always dropped (a listing without a trailing newline loses a r...](../crates/caspar-panel-rundown/DIFFERENCES.md#L97) | **missing** |
-| `panel-rundown/tree-one-tab-stop-rows-not` [The tree is one Tab stop and its rows are not](../crates/caspar-panel-rundown/DIFFERENCES.md#L101) | **missing** |
-| `panel-rundown/row-text-follows-theme-contrast` [Row text follows the theme and its contrast.](../crates/caspar-panel-rundown/DIFFERENCES.md#L110) | **missing** |
-| `panel-rundown/hard-out-field-s-none-hint` [The Hard out field's "none" hint is in the bar's own 11 px font, so a large font size setting does not push...](../crates/caspar-panel-rundown/DIFFERENCES.md#L116) | **missing** |
+| `panel-rundown/go-top-bottom-buttons` [Go to top / bottom buttons](../crates/caspar-panel-rundown/DIFFERENCES.md#L37) | [`go_to_top_and_bottom_sit_at_the_right_of_the_tab_bar`](../crates/caspar-panel-rundown/src/panel.rs#L2531) |
+| `panel-rundown/tab-close-buttons` [Tab close buttons](../crates/caspar-panel-rundown/DIFFERENCES.md#L40) | [`each_tab_has_a_small_close_button_after_its_title`](../crates/caspar-panel-rundown/src/panel.rs#L2511)<br>[`closing`](../crates/caspar-panel-rundown/src/tabs.rs#L51) |
+| `panel-rundown/tabs-dragged-dropped-not-slid` [Tabs are dragged and dropped, not slid.](../crates/caspar-panel-rundown/DIFFERENCES.md#L42) | [`a_dragged_tab_moves_along_its_bar_or_to_the_other_pane`](../crates/caspar-panel-rundown/src/panel.rs#L2220)<br>[`a_remote_triggering_tab_has_the_lightning_glyph`](../crates/caspar-panel-rundown/src/panel.rs#L2547) |
+| `panel-rundown/selection-alternating-row-colours` [Selection and alternating-row colours](../crates/caspar-panel-rundown/DIFFERENCES.md#L47) | [`rundown_tree_colours_are_each_themes_rules`](../crates/caspar-ui/src/theme.rs#L858) |
+| `panel-rundown/original-s-markers-simplemodemarker-referenceimagemarker-missingmediascanner` [The original's markers (`SimpleModeMarker`, `ReferenceImageMarker`, `MissingMediaScanner`) are QLabels hung...](../crates/caspar-panel-rundown/DIFFERENCES.md#L54) | [`marks_missing_media_inside_groups`](../crates/caspar-panel-rundown/src/markers.rs#L353)<br>[`marks_in_order`](../crates/caspar-panel-rundown/src/markers.rs#L422) |
+| `panel-rundown/timing-bar-recomputes-every-frame-drawn` [The timing bar recomputes every frame it is drawn instead of every two seconds and on selection change; the...](../crates/caspar-panel-rundown/DIFFERENCES.md#L61) | [`from_selected_starts_at_the_selected_leaf`](../crates/caspar-panel-rundown/src/timing.rs#L269) |
+| `panel-rundown/gateway-exit-buttons-drawn-from-row` [Gateway exit buttons are drawn from the row's data every frame](../crates/caspar-panel-rundown/DIFFERENCES.md#L71) | [`gateway_rows_have_their_buttons_and_grow_with_them`](../crates/caspar-panel-rundown/src/rows.rs#L560) |
+| `panel-rundown/preview-channel-badge-goes-back-soon` [**The preview channel badge goes back as soon as a row leaves the selection.** The original changed the bad...](../crates/caspar-panel-rundown/DIFFERENCES.md#L76) | [`the_preview_badge_follows_the_selection_each_frame`](../crates/caspar-panel-rundown/src/panel.rs#L2118) |
+| `panel-rundown/library-drags-reach-rundown` [Library drags reach the rundown.](../crates/caspar-panel-rundown/DIFFERENCES.md#L81) | [`a_library_drag_is_read_by_the_rundown`](../crates/caspar-panel-rundown/src/panel.rs#L2150) |
+| `panel-rundown/stored-data-dropped-template-row` [Stored data dropped on a template row](../crates/caspar-panel-rundown/DIFFERENCES.md#L84) | [`stored_data_outlines_the_selected_template_row_only`](../crates/caspar-panel-rundown/src/panel.rs#L2136) |
+| `panel-rundown/row-icon` [The row icon](../crates/caspar-panel-rundown/DIFFERENCES.md#L93) | [`the_row_icon_is_a_drawn_page_outline`](../crates/caspar-panel-rundown/src/open_from_url.rs#L532) |
+| `panel-rundown/dialog-egui-modal` [The dialog is an egui modal](../crates/caspar-panel-rundown/DIFFERENCES.md#L95) | [`the_dialog_is_sized_like_the_ui_file_and_escape_rejects`](../crates/caspar-panel-rundown/src/open_from_url.rs#L521) |
+| `panel-rundown/page-up-down-move-20-rows` [Page Up/Down move 20 rows](../crates/caspar-panel-rundown/DIFFERENCES.md#L98) | [`page_up_and_down_move_twenty_rows`](../crates/caspar-panel-rundown/src/open_from_url.rs#L504) |
+| `panel-rundown/kept-though-odd-listing-s-last` [Kept, though odd: the listing's last line is always dropped (a listing without a trailing newline loses a r...](../crates/caspar-panel-rundown/DIFFERENCES.md#L99) | [`last_line_is_dropped`](../crates/caspar-panel-rundown/src/open_from_url.rs#L440)<br>[`keyboard_and_path`](../crates/caspar-panel-rundown/src/open_from_url.rs#L477) |
+| `panel-rundown/tree-one-tab-stop-rows-not` [The tree is one Tab stop and its rows are not](../crates/caspar-panel-rundown/DIFFERENCES.md#L103) | [`the_tree_keeps_the_keyboard_and_walks_rows_like_qt`](../crates/caspar-panel-rundown/src/panel.rs#L2432) |
+| `panel-rundown/row-text-follows-theme-contrast` [Row text follows the theme and its contrast.](../crates/caspar-panel-rundown/DIFFERENCES.md#L112) | [`row_text_keeps_the_theme_colour_unless_it_is_unreadable`](../crates/caspar-panel-rundown/src/panel.rs#L2180) |
+| `panel-rundown/hard-out-field-s-none-hint` [The Hard out field's "none" hint is in the bar's own 11 px font, so a large font size setting does not push...](../crates/caspar-panel-rundown/DIFFERENCES.md#L118) | [`the_hard_out_hint_keeps_the_bars_font_at_a_large_font_size`](../crates/caspar-panel-rundown/src/panel.rs#L2555) |
 
 ## caspar-panel-settings
 
 | Entry | Test |
 | --- | --- |
-| `panel-settings/name-fields-filter-however-text-arrives` [Name fields filter `,` and `:` however the text arrives.](../crates/caspar-panel-settings/DIFFERENCES.md#L10) | **missing** |
-| `panel-settings/dialogs-egui-modals-windows` [Dialogs are egui modals and windows](../crates/caspar-panel-settings/DIFFERENCES.md#L13) | **missing** |
-| `panel-settings/settings-rows-data` [Settings rows are data](../crates/caspar-panel-settings/DIFFERENCES.md#L16) | **missing** |
-| `panel-settings/hotkeys-captured-button` [Hotkeys are captured on a button](../crates/caspar-panel-settings/DIFFERENCES.md#L20) | **missing** |
-| `panel-settings/keypad-enter-cannot-captured` [Keypad Enter cannot be captured.](../crates/caspar-panel-settings/DIFFERENCES.md#L24) | **missing** |
-| `panel-settings/osc-input-ports-stream-port-repository` [The OSC input ports, Stream port and Repository port](../crates/caspar-panel-settings/DIFFERENCES.md#L27) | **missing** |
-| `panel-settings/first-ok-fresh-database-rebuilds-layout` [A first OK on a fresh database rebuilds the layout once](../crates/caspar-panel-settings/DIFFERENCES.md#L30) | **missing** |
-| `panel-settings/hotkeys-stored-caspar-ui-s-shortcut` [Hotkeys are stored as `caspar_ui`'s shortcut rules write them](../crates/caspar-panel-settings/DIFFERENCES.md#L33) | **missing** |
-| `panel-settings/saved-layouts-written-layoutpreset-s-json` [Saved layouts are written in `LayoutPreset`'s JSON](../crates/caspar-panel-settings/DIFFERENCES.md#L39) | **missing** |
-| `panel-settings/changing-simple-mode-layout-key-ok` [Changing a Simple Mode layout key on OK rebuilds the window](../crates/caspar-panel-settings/DIFFERENCES.md#L42) | **missing** |
-| `panel-settings/about-says-based-egui-where-original` [About says "Based on egui" where the original names its Qt version.](../crates/caspar-panel-settings/DIFFERENCES.md#L49) | **missing** |
-| `panel-settings/about-adds-line-under-casparcg-com` [About adds a line under the casparcg.com one: "NDI® is a registered trademark of Vizrt NDI AB.](../crates/caspar-panel-settings/DIFFERENCES.md#L50) | **missing** |
-| `panel-settings/what-s-new-renders-release-notes` [What's New renders the release notes as simplified HTML blocks (headings, paragraphs, list items), not a fu...](../crates/caspar-panel-settings/DIFFERENCES.md#L55) | **missing** |
-| `panel-settings/templates-intro-shown-without-bold-markup` [The Templates intro is shown without its bold markup.](../crates/caspar-panel-settings/DIFFERENCES.md#L57) | **missing** |
-| `panel-settings/colour-pickers-egui-s-not-qcolordialog` [Colour pickers are egui's, not `QColorDialog`; the stored text is still `QColor::name(HexArgb)` form, `#aar...](../crates/caspar-panel-settings/DIFFERENCES.md#L58) | **missing** |
-| `panel-settings/importing-servers-keeps-boost-property-tree` [Importing servers keeps boost `property_tree`'s blank entries: comments and attributes under `<servers>` be...](../crates/caspar-panel-settings/DIFFERENCES.md#L63) | **missing** |
-| `panel-settings/sheetswarmspacingms-set-0-reads-back-1500` [`SheetsWarmSpacingMs` set to 0 reads back as 1500 (the original's `toInt() > 0 ? ...](../crates/caspar-panel-settings/DIFFERENCES.md#L65) | **missing** |
+| `panel-settings/name-fields-filter-however-text-arrives` [Name fields filter `,` and `:` however the text arrives.](../crates/caspar-panel-settings/DIFFERENCES.md#L10) | [`names_lose_commas_and_colons`](../crates/caspar-panel-settings/src/device_dialog.rs#L951) |
+| `panel-settings/dialogs-egui-modals-windows` [Dialogs are egui modals and windows](../crates/caspar-panel-settings/DIFFERENCES.md#L13) | [`closing_with_changes_asks_and_busy_refuses`](../crates/caspar-panel-settings/src/server_config.rs#L2281)<br>[`reset_section_accepts_and_names_the_section`](../crates/caspar-panel-settings/src/settings_dialog.rs#L2843) |
+| `panel-settings/settings-rows-data` [Settings rows are data](../crates/caspar-panel-settings/DIFFERENCES.md#L16) | [`ids_are_unique`](../crates/caspar-panel-settings/src/catalog.rs#L930)<br>[`search_finds_rows_by_text_and_tooltip`](../crates/caspar-panel-settings/src/session.rs#L696) |
+| `panel-settings/hotkeys-captured-button` [Hotkeys are captured on a button](../crates/caspar-panel-settings/DIFFERENCES.md#L20) | [`a_hotkey_button_captures_keeps_on_esc_and_clears_on_backspace`](../crates/caspar-panel-settings/src/settings_dialog.rs#L2861) |
+| `panel-settings/keypad-enter-cannot-captured` [Keypad Enter cannot be captured.](../crates/caspar-panel-settings/DIFFERENCES.md#L24) | [`enter_is_captured_as_return_and_a_saved_keypad_enter_is_kept`](../crates/caspar-ui/src/shortcuts/egui_input.rs#L256) |
+| `panel-settings/osc-input-ports-stream-port-repository` [The OSC input ports, Stream port and Repository port](../crates/caspar-panel-settings/DIFFERENCES.md#L27) | [`empty_ports_write_their_defaults`](../crates/caspar-panel-settings/src/settings_dialog.rs#L2715) |
+| `panel-settings/first-ok-fresh-database-rebuilds-layout` [A first OK on a fresh database rebuilds the layout once](../crates/caspar-panel-settings/DIFFERENCES.md#L30) | [`ok_writes_the_ok_only_fields_and_rebuilds_only_for_layout`](../crates/caspar-panel-settings/src/settings_dialog.rs#L2758) |
+| `panel-settings/hotkeys-stored-caspar-ui-s-shortcut` [Hotkeys are stored as `caspar_ui`'s shortcut rules write them](../crates/caspar-panel-settings/DIFFERENCES.md#L33) | [`key_sequences_read_like_qt`](../crates/caspar-ui/src/shortcuts/egui_input.rs#L234) |
+| `panel-settings/saved-layouts-written-layoutpreset-s-json` [Saved layouts are written in `LayoutPreset`'s JSON](../crates/caspar-panel-settings/DIFFERENCES.md#L39) | [`saving_a_layout_keeps_only_set_keys`](../crates/caspar-panel-settings/src/layout_editor.rs#L797)<br>[`the_registry_and_preset_rules_are_caspar_commons`](../crates/caspar-panel-settings/src/rules.rs#L310) |
+| `panel-settings/changing-simple-mode-layout-key-ok` [Changing a Simple Mode layout key on OK rebuilds the window](../crates/caspar-panel-settings/DIFFERENCES.md#L42) | [`ok_writes_the_ok_only_fields_and_rebuilds_only_for_layout`](../crates/caspar-panel-settings/src/settings_dialog.rs#L2759) |
+| `panel-settings/about-says-based-egui-where-original` [About says "Based on egui" where the original names its Qt version.](../crates/caspar-panel-settings/DIFFERENCES.md#L49) | [`about_lines_follow_the_original`](../crates/caspar-panel-settings/src/info_dialogs.rs#L540) |
+| `panel-settings/about-adds-line-under-casparcg-com` [About adds a line under the casparcg.com one: "NDI® is a registered trademark of Vizrt NDI AB.](../crates/caspar-panel-settings/DIFFERENCES.md#L50) | [`about_carries_the_ndi_trademark_line`](../crates/caspar-panel-settings/src/info_dialogs.rs#L565) |
+| `panel-settings/what-s-new-renders-release-notes` [What's New renders the release notes as simplified HTML blocks (headings, paragraphs, list items), not a fu...](../crates/caspar-panel-settings/DIFFERENCES.md#L55) | [`change_list_html_becomes_blocks`](../crates/caspar-panel-settings/src/info_dialogs.rs#L600) |
+| `panel-settings/templates-intro-shown-without-bold-markup` [The Templates intro is shown without its bold markup.](../crates/caspar-panel-settings/DIFFERENCES.md#L57) | [`the_intro_loses_its_tags`](../crates/caspar-panel-settings/src/settings_dialog.rs#L2969) |
+| `panel-settings/colour-pickers-egui-s-not-qcolordialog` [Colour pickers are egui's, not `QColorDialog`; the stored text is still `QColor::name(HexArgb)` form, `#aar...](../crates/caspar-panel-settings/DIFFERENCES.md#L58) | [`hex_argb_names_match_qt`](../crates/caspar-panel-settings/src/qt.rs#L160) |
+| `panel-settings/importing-servers-keeps-boost-property-tree` [Importing servers keeps boost `property_tree`'s blank entries: comments and attributes under `<servers>` be...](../crates/caspar-panel-settings/DIFFERENCES.md#L63) | [`import_reads_servers_with_defaults`](../crates/caspar-panel-settings/src/device_dialog.rs#L987) |
+| `panel-settings/sheetswarmspacingms-set-0-reads-back-1500` [`SheetsWarmSpacingMs` set to 0 reads back as 1500 (the original's `toInt() > 0 ? ...](../crates/caspar-panel-settings/DIFFERENCES.md#L65) | [`ok_fields_fall_back_when_not_above_zero`](../crates/caspar-panel-settings/src/settings_dialog.rs#L2744) |
 
 ## caspar-panel-status
 
 | Entry | Test |
 | --- | --- |
-| `panel-status/duration-countdown-without-drop-frame-notation` [Duration countdown without drop-frame notation.](../crates/caspar-panel-status/DIFFERENCES.md#L6) | **missing** |
-| `panel-status/http-log-lines-keep-n-from` [HTTP log lines keep `%N` from URLs and labels.](../crates/caspar-panel-status/DIFFERENCES.md#L10) | **missing** |
-| `panel-status/performance-figures-every-system` [Performance figures on every system.](../crates/caspar-panel-status/DIFFERENCES.md#L15) | **missing** |
-| `panel-status/unknown-stored-time-zones` [Unknown stored time zones.](../crates/caspar-panel-status/DIFFERENCES.md#L19) | **missing** |
-| `panel-status/symbols-drawn-not-typed` [Symbols drawn, not typed.](../crates/caspar-panel-status/DIFFERENCES.md#L22) | **missing** |
-| `panel-status/status-bar-messages-read-rich-text` [Status bar messages are read as rich text, as the original's label does,](../crates/caspar-panel-status/DIFFERENCES.md#L25) | **missing** |
-| `panel-status/reference-picture-hover` [The reference-picture hover](../crates/caspar-panel-status/DIFFERENCES.md#L33) | **missing** |
-| `panel-status/process-menu-actions` [Process menu actions](../crates/caspar-panel-status/DIFFERENCES.md#L35) | **missing** |
-| `panel-status/no-stand-ins-left` [No stand-ins left.](../crates/caspar-panel-status/DIFFERENCES.md#L37) | **missing** |
+| `panel-status/duration-countdown-without-drop-frame-notation` [Duration countdown without drop-frame notation.](../crates/caspar-panel-status/DIFFERENCES.md#L6) | [`non_drop_frame_counts_down_too`](../crates/caspar-panel-status/src/duration.rs#L203)<br>[`duration_without_drop_frame_differs_on_purpose`](../crates/caspar-panel-status/tests/golden.rs#L85) |
+| `panel-status/http-log-lines-keep-n-from` [HTTP log lines keep `%N` from URLs and labels.](../crates/caspar-panel-status/DIFFERENCES.md#L10) | [`entries`](../crates/caspar-panel-status/src/http_log.rs#L199)<br>[`http_log_lines_match_except_for_resubstitution`](../crates/caspar-panel-status/tests/golden.rs#L133) |
+| `panel-status/performance-figures-every-system` [Performance figures on every system.](../crates/caspar-panel-status/DIFFERENCES.md#L15) | [`the_sampler_reads_this_machine`](../crates/caspar-panel-status/src/performance.rs#L633) |
+| `panel-status/unknown-stored-time-zones` [Unknown stored time zones.](../crates/caspar-panel-status/DIFFERENCES.md#L19) | [`stored_zones`](../crates/caspar-panel-status/src/clock.rs#L357) |
+| `panel-status/symbols-drawn-not-typed` [Symbols drawn, not typed.](../crates/caspar-panel-status/DIFFERENCES.md#L22) | [`every_glyph_of_the_original_has_an_icon`](../crates/caspar-panel-status/src/icons.rs#L203) |
+| `panel-status/status-bar-messages-read-rich-text` [Status bar messages are read as rich text, as the original's label does,](../crates/caspar-panel-status/DIFFERENCES.md#L25) | [`the_line_reads_the_message_as_rich_text`](../crates/caspar-panel-status/src/status_bar.rs#L388)<br>[`every_message_reads_as_qt_shows_it`](../crates/caspar-panel-status/tests/status_bar_text.rs#L31) |
+| `panel-status/reference-picture-hover` [The reference-picture hover](../crates/caspar-panel-status/DIFFERENCES.md#L33) | [`the_hover_shows_the_hosts_picture_the_note_and_the_hint`](../crates/caspar-panel-status/tests/differences.rs#L76) |
+| `panel-status/process-menu-actions` [Process menu actions](../crates/caspar-panel-status/DIFFERENCES.md#L35) | [`confirmations`](../crates/caspar-panel-status/src/server_status.rs#L2126) |
+| `panel-status/no-stand-ins-left` [No stand-ins left.](../crates/caspar-panel-status/DIFFERENCES.md#L37) | [`starting_a_server_starts_its_scanner_too`](../crates/caspar-panel-status/src/server_status.rs#L2142)<br>[`the_shared_badge_colour_matches_the_old_stand_in_on_channels_0_to_999`](../crates/caspar-panel-status/tests/differences.rs#L139) |
 
 ## caspar-playout
 
@@ -562,41 +567,44 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/no-panelresizehandle` [No `PanelResizeHandle`.](../crates/caspar-ui/DIFFERENCES.md#L165) | **missing** |
 | `ui/no-wheelguard` [No `WheelGuard`.](../crates/caspar-ui/DIFFERENCES.md#L168) | **missing** |
 | `ui/settings-start-fullscreen` [Settings > Start in fullscreen](../crates/caspar-ui/DIFFERENCES.md#L172) | **missing** |
-| `ui/holding-shift-asks-safe-start-windows` [Holding Shift asks for a safe start on Windows only.](../crates/caspar-ui/DIFFERENCES.md#L179) | **missing** |
-| `ui/safe-start-question-platform-s-message` [The safe start question is the platform's message box](../crates/caspar-ui/DIFFERENCES.md#L183) | **missing** |
-| `ui/another-running-client-recognised-windows-only` [Another running client is recognised on Windows only](../crates/caspar-ui/DIFFERENCES.md#L186) | **missing** |
-| `ui/one-subscription-per-address-not-per` [One subscription per address, not per row.](../crates/caspar-ui/DIFFERENCES.md#L188) | **missing** |
-| `ui/item-osc-triggers-execute-through-rundown` [Item OSC triggers execute through the rundown's effects.](../crates/caspar-ui/DIFFERENCES.md#L193) | **missing** |
-| `ui/help-windows-not-modal` [The Help windows are not modal.](../crates/caspar-ui/DIFFERENCES.md#L199) | **missing** |
-| `ui/what-s-new-reads-change-list` [What's New reads the change list built into the binary](../crates/caspar-ui/DIFFERENCES.md#L204) | **missing** |
-| `ui/bug-report-s-about-txt-reads` [The bug report's about.txt reads the client's facts from Settings](../crates/caspar-ui/DIFFERENCES.md#L208) | **missing** |
-| `ui/server-start-stop-offered-only-real` [Server start and stop are offered only for the real client's servers.](../crates/caspar-ui/DIFFERENCES.md#L212) | **missing** |
-| `ui/several-library-rows-dropped-upper-half` [**Several Library rows dropped on the upper half of a row keep their order.** `insertRundownItem` placed ea...](../crates/caspar-ui/DIFFERENCES.md#L218) | **missing** |
-| `ui/linked-clone-moved-dragging-stays-linked` [A linked clone moved by dragging stays linked.](../crates/caspar-ui/DIFFERENCES.md#L222) | **missing** |
-| `ui/drop-rows-takes-from-same-rundown` [A drop and the rows it takes from the same rundown are one undo step](../crates/caspar-ui/DIFFERENCES.md#L225) | **missing** |
-| `ui/prompts-do-not-block` [Prompts do not block.](../crates/caspar-ui/DIFFERENCES.md#L231) | **missing** |
-| `ui/close-box-during-quit-prompts` [The close box during the quit prompts](../crates/caspar-ui/DIFFERENCES.md#L237) | **missing** |
-| `ui/auto-save-recovery-offer-need-database` [Auto-save and the recovery offer need the database.](../crates/caspar-ui/DIFFERENCES.md#L240) | **missing** |
-| `ui/save-preset-also-follows-rundown-front` [Save as Preset also follows the rundown in front's state.](../crates/caspar-ui/DIFFERENCES.md#L247) | **missing** |
-| `ui/sheet-cache-bypass-greyed-from-setting` [Sheet Cache Bypass is greyed from the setting every frame](../crates/caspar-ui/DIFFERENCES.md#L252) | **missing** |
-| `ui/export-run-log-boxes-egui-windows` [The Export As-Run Log boxes are egui windows](../crates/caspar-ui/DIFFERENCES.md#L254) | **missing** |
-| `ui/cache-row-s-port-configured-one` [The cache row's port is the configured one](../crates/caspar-ui/DIFFERENCES.md#L257) | **missing** |
-| `ui/window-constrained-again-when-changes-screen` [The window is constrained again when it changes screen or scale.](../crates/caspar-ui/DIFFERENCES.md#L261) | **missing** |
-| `ui/window-stranded-unplugged-monitor-comes-back` [A window stranded on an unplugged monitor comes back](../crates/caspar-ui/DIFFERENCES.md#L266) | **missing** |
-| `ui/wayland` [On Wayland](../crates/caspar-ui/DIFFERENCES.md#L270) | **missing** |
-| `ui/panel-heights-fitted-work-area-window` [Panel heights are fitted to the work area of the window's screen](../crates/caspar-ui/DIFFERENCES.md#L273) | **missing** |
-| `ui/item-timers-run-window-s-thread` [Item timers run on the window's thread](../crates/caspar-ui/DIFFERENCES.md#L281) | **missing** |
-| `ui/shell-command-item-set-wait-blocks` [A Shell Command item set to wait blocks the window](../crates/caspar-ui/DIFFERENCES.md#L287) | **missing** |
-| `ui/http-item-s-reply-logged-url` [**An HTTP item's reply is logged with the URL as Qt's `QUrl::toString` writes it** (`caspar_web`), as the o...](../crates/caspar-ui/DIFFERENCES.md#L290) | **missing** |
-| `ui/shotbox-plays-movies-stills-only` [The Shotbox plays movies and stills only](../crates/caspar-ui/DIFFERENCES.md#L293) | **missing** |
-| `ui/one-player-per-rundown-tab` [One player per rundown tab](../crates/caspar-ui/DIFFERENCES.md#L296) | **missing** |
-| `ui/simple-mode-s-invoke-override-dropped` [Simple Mode's invoke override is dropped](../crates/caspar-ui/DIFFERENCES.md#L299) | **missing** |
-| `ui/item-120` [Item 120.](../crates/caspar-ui/DIFFERENCES.md#L303) | **missing** |
-| `ui/preview-s-decoders-programs-they-killed` [The preview's decoders are programs, and they are killed on quit.](../crates/caspar-ui/DIFFERENCES.md#L318) | **missing** |
-| `ui/gpi-box-closes-when-worker-s` [The GPI box closes when its worker's last handle is let go](../crates/caspar-ui/DIFFERENCES.md#L328) | **missing** |
-| `ui/time-took-logged` [The time it took is logged](../crates/caspar-ui/DIFFERENCES.md#L330) | **missing** |
-| `ui/caspar-smoke-quit-file-closes-window` [`CASPAR_SMOKE_QUIT_FILE` closes the window.](../crates/caspar-ui/DIFFERENCES.md#L334) | **missing** |
-| `ui/caspar-perf-first-frame-file` [`CASPAR_PERF_FIRST_FRAME_FILE`](../crates/caspar-ui/DIFFERENCES.md#L343) | **missing** |
+| `None` [Light's open menu title is a darker blue.](../crates/caspar-ui/DIFFERENCES.md#L182) | **missing** |
+| `None` [Light's menus are wide enough for their shortcuts.](../crates/caspar-ui/DIFFERENCES.md#L185) | **missing** |
+| `None` [A panel listed in two layout columns](../crates/caspar-ui/DIFFERENCES.md#L187) | **missing** |
+| `ui/holding-shift-asks-safe-start-windows` [Holding Shift asks for a safe start on Windows only.](../crates/caspar-ui/DIFFERENCES.md#L194) | **missing** |
+| `ui/safe-start-question-platform-s-message` [The safe start question is the platform's message box](../crates/caspar-ui/DIFFERENCES.md#L198) | **missing** |
+| `ui/another-running-client-recognised-windows-only` [Another running client is recognised on Windows only](../crates/caspar-ui/DIFFERENCES.md#L201) | **missing** |
+| `ui/one-subscription-per-address-not-per` [One subscription per address, not per row.](../crates/caspar-ui/DIFFERENCES.md#L203) | **missing** |
+| `ui/item-osc-triggers-execute-through-rundown` [Item OSC triggers execute through the rundown's effects.](../crates/caspar-ui/DIFFERENCES.md#L208) | **missing** |
+| `ui/help-windows-not-modal` [The Help windows are not modal.](../crates/caspar-ui/DIFFERENCES.md#L214) | **missing** |
+| `ui/what-s-new-reads-change-list` [What's New reads the change list built into the binary](../crates/caspar-ui/DIFFERENCES.md#L219) | **missing** |
+| `ui/bug-report-s-about-txt-reads` [The bug report's about.txt reads the client's facts from Settings](../crates/caspar-ui/DIFFERENCES.md#L223) | **missing** |
+| `ui/server-start-stop-offered-only-real` [Server start and stop are offered only for the real client's servers.](../crates/caspar-ui/DIFFERENCES.md#L227) | **missing** |
+| `ui/several-library-rows-dropped-upper-half` [**Several Library rows dropped on the upper half of a row keep their order.** `insertRundownItem` placed ea...](../crates/caspar-ui/DIFFERENCES.md#L233) | **missing** |
+| `ui/linked-clone-moved-dragging-stays-linked` [A linked clone moved by dragging stays linked.](../crates/caspar-ui/DIFFERENCES.md#L237) | **missing** |
+| `ui/drop-rows-takes-from-same-rundown` [A drop and the rows it takes from the same rundown are one undo step](../crates/caspar-ui/DIFFERENCES.md#L240) | **missing** |
+| `ui/prompts-do-not-block` [Prompts do not block.](../crates/caspar-ui/DIFFERENCES.md#L246) | **missing** |
+| `ui/close-box-during-quit-prompts` [The close box during the quit prompts](../crates/caspar-ui/DIFFERENCES.md#L252) | **missing** |
+| `ui/auto-save-recovery-offer-need-database` [Auto-save and the recovery offer need the database.](../crates/caspar-ui/DIFFERENCES.md#L255) | **missing** |
+| `ui/save-preset-also-follows-rundown-front` [Save as Preset also follows the rundown in front's state.](../crates/caspar-ui/DIFFERENCES.md#L262) | **missing** |
+| `ui/sheet-cache-bypass-greyed-from-setting` [Sheet Cache Bypass is greyed from the setting every frame](../crates/caspar-ui/DIFFERENCES.md#L267) | **missing** |
+| `ui/export-run-log-boxes-egui-windows` [The Export As-Run Log boxes are egui windows](../crates/caspar-ui/DIFFERENCES.md#L269) | **missing** |
+| `ui/cache-row-s-port-configured-one` [The cache row's port is the configured one](../crates/caspar-ui/DIFFERENCES.md#L272) | **missing** |
+| `ui/window-constrained-again-when-changes-screen` [The window is constrained again when it changes screen or scale.](../crates/caspar-ui/DIFFERENCES.md#L276) | **missing** |
+| `ui/window-stranded-unplugged-monitor-comes-back` [A window stranded on an unplugged monitor comes back](../crates/caspar-ui/DIFFERENCES.md#L281) | **missing** |
+| `ui/wayland` [On Wayland](../crates/caspar-ui/DIFFERENCES.md#L285) | **missing** |
+| `ui/panel-heights-fitted-work-area-window` [Panel heights are fitted to the work area of the window's screen](../crates/caspar-ui/DIFFERENCES.md#L288) | **missing** |
+| `ui/item-timers-run-window-s-thread` [Item timers run on the window's thread](../crates/caspar-ui/DIFFERENCES.md#L296) | **missing** |
+| `ui/shell-command-item-set-wait-blocks` [A Shell Command item set to wait blocks the window](../crates/caspar-ui/DIFFERENCES.md#L302) | **missing** |
+| `ui/http-item-s-reply-logged-url` [**An HTTP item's reply is logged with the URL as Qt's `QUrl::toString` writes it** (`caspar_web`), as the o...](../crates/caspar-ui/DIFFERENCES.md#L305) | **missing** |
+| `ui/shotbox-plays-movies-stills-only` [The Shotbox plays movies and stills only](../crates/caspar-ui/DIFFERENCES.md#L308) | **missing** |
+| `ui/one-player-per-rundown-tab` [One player per rundown tab](../crates/caspar-ui/DIFFERENCES.md#L311) | **missing** |
+| `ui/simple-mode-s-invoke-override-dropped` [Simple Mode's invoke override is dropped](../crates/caspar-ui/DIFFERENCES.md#L314) | **missing** |
+| `ui/item-120` [Item 120.](../crates/caspar-ui/DIFFERENCES.md#L318) | **missing** |
+| `ui/preview-s-decoders-programs-they-killed` [The preview's decoders are programs, and they are killed on quit.](../crates/caspar-ui/DIFFERENCES.md#L333) | **missing** |
+| `ui/gpi-box-closes-when-worker-s` [The GPI box closes when its worker's last handle is let go](../crates/caspar-ui/DIFFERENCES.md#L343) | **missing** |
+| `ui/time-took-logged` [The time it took is logged](../crates/caspar-ui/DIFFERENCES.md#L345) | **missing** |
+| `ui/caspar-smoke-quit-file-closes-window` [`CASPAR_SMOKE_QUIT_FILE` closes the window.](../crates/caspar-ui/DIFFERENCES.md#L349) | **missing** |
+| `ui/caspar-perf-first-frame-file` [`CASPAR_PERF_FIRST_FRAME_FILE`](../crates/caspar-ui/DIFFERENCES.md#L358) | **missing** |
 
 ## caspar-updater
 
@@ -624,15 +632,18 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `web/accept-encoding-gzip-deflate` [Accept-Encoding is `gzip, deflate`.](../crates/caspar-web/DIFFERENCES.md#L12) | **missing** |
-| `web/http-1-1-over-tls` [HTTP/1.1 over TLS.](../crates/caspar-web/DIFFERENCES.md#L16) | **missing** |
-| `web/control-characters-host-header-percent-encoded` [Control characters in the Host header are percent-encoded](../crates/caspar-web/DIFFERENCES.md#L20) | **missing** |
-| `web/password-item-s-url-not-logged` [A password in an item's URL is not logged](../crates/caspar-web/DIFFERENCES.md#L29) | **missing** |
-| `web/cookies` [Cookies.](../crates/caspar-web/DIFFERENCES.md#L41) | not behaviour (Not ported (yet)) |
-| `web/digest-ntlm-negotiate-authentication` [Digest, NTLM and Negotiate authentication.](../crates/caspar-web/DIFFERENCES.md#L43) | not behaviour (Not ported (yet)) |
-| `web/file-data-qrc-urls` [`file:`, `data:` and `qrc:` URLs.](../crates/caspar-web/DIFFERENCES.md#L46) | not behaviour (Not ported (yet)) |
-| `web/unicode-host-names` [Unicode host names](../crates/caspar-web/DIFFERENCES.md#L48) | not behaviour (Not ported (yet)) |
-| `web/accept-language-linux` [Accept-Language on Linux](../crates/caspar-web/DIFFERENCES.md#L51) | not behaviour (Not ported (yet)) |
+| `None` [Basic authentication follows Qt's per-connection rules.](../crates/caspar-web/DIFFERENCES.md#L17) | **missing** |
+| `None` [Credentials are sent as Latin-1](../crates/caspar-web/DIFFERENCES.md#L31) | **missing** |
+| `None` [A redirect whose next hop fails keeps the redirect's status.](../crates/caspar-web/DIFFERENCES.md#L34) | **missing** |
+| `web/accept-encoding-gzip-deflate` [Accept-Encoding is `gzip, deflate`.](../crates/caspar-web/DIFFERENCES.md#L62) | **missing** |
+| `web/http-1-1-over-tls` [HTTP/1.1 over TLS.](../crates/caspar-web/DIFFERENCES.md#L66) | **missing** |
+| `web/control-characters-host-header-percent-encoded` [Control characters in the Host header are percent-encoded](../crates/caspar-web/DIFFERENCES.md#L70) | **missing** |
+| `web/password-item-s-url-not-logged` [A password in an item's URL is not logged](../crates/caspar-web/DIFFERENCES.md#L79) | **missing** |
+| `web/cookies` [Cookies.](../crates/caspar-web/DIFFERENCES.md#L91) | not behaviour (Not ported (yet)) |
+| `web/digest-ntlm-negotiate-authentication` [Digest, NTLM and Negotiate authentication.](../crates/caspar-web/DIFFERENCES.md#L93) | not behaviour (Not ported (yet)) |
+| `web/file-data-qrc-urls` [`file:`, `data:` and `qrc:` URLs.](../crates/caspar-web/DIFFERENCES.md#L96) | not behaviour (Not ported (yet)) |
+| `web/unicode-host-names` [Unicode host names](../crates/caspar-web/DIFFERENCES.md#L98) | not behaviour (Not ported (yet)) |
+| `web/accept-language-linux` [Accept-Language on Linux](../crates/caspar-web/DIFFERENCES.md#L101) | not behaviour (Not ported (yet)) |
 
 ## qtcompat
 
