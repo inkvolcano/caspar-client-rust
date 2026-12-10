@@ -4,11 +4,11 @@
 //! temporary folder; the tab list and the values are handed to the panel as if
 //! Google had sent them, and button presses print the commands they would send.
 
-use caspar_sheets::deps::{Device, MemorySettings, Settings};
 use caspar_sheets::panel::{Fetched, SheetsHost, SheetsPanelModel};
 use caspar_sheets::panel_ui::SheetsPanel;
 use caspar_sheets::project::SheetsProjectRegistry;
 use caspar_sheets::resolver::SheetDataResolver;
+use caspar_sheets::{Device, MemorySettings, Settings};
 use std::sync::{Arc, RwLock};
 
 struct PrintingHost;

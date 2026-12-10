@@ -10,8 +10,6 @@ use std::collections::HashMap;
 use egui::{pos2, vec2, Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
 
 use crate::animation::{active_color, autostep_color, Flash, AUTOPLAY_HIGHLIGHT};
-use crate::deps::drop_rules::{self, Place};
-use crate::deps::palette::{COLORIZE_MENU, DEFAULT_GROUP_COLOR};
 use crate::format::{self, GroupBadge, GroupTypeCounts};
 use crate::keys::{self, Key, KeyCommand, Modifiers};
 use crate::markers::{self, BADGE_WIDTH};
@@ -20,11 +18,13 @@ use crate::model::{
     DisplaySettings, DragPayload, Highlight, ItemId, Pane, RundownAction, RundownItem, RundownTab,
     RundownView, RundownViewModel, SplitOrientation, TabId,
 };
+use crate::palette::{COLORIZE_MENU, DEFAULT_GROUP_COLOR};
 use crate::qt::{parse_style_color, Rgba};
 use crate::rows::{self, StatusIcon, VisibleRow};
 use crate::search::SearchState;
 use crate::tabs::{self, CloseEffect};
 use crate::timing::{self, Timing};
+use caspar_common::drop_rules::{self, Place};
 
 /// The badge's old width in the forms; everything right of it moved by the
 /// difference when the badge grew.
@@ -946,7 +946,7 @@ fn row_ui(
     // A gateway's buttons under its label (`rebuildExitButtons`).
     let buttons = rows::exit_buttons(item);
     if !buttons.is_empty() {
-        use crate::deps::palette::DEFAULT_ITEM_HEIGHT;
+        use crate::palette::DEFAULT_ITEM_HEIGHT;
         let (selected_color, normal_color, return_color) =
             rows::exit_button_colors(&item.item_type);
         let to_color = |c: [u8; 4]| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);

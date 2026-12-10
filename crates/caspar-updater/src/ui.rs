@@ -13,9 +13,8 @@ use std::sync::{Arc, Mutex};
 use egui::{Color32, RichText};
 
 use crate::bug_report::{self, BugReportEnv, Shown};
-use crate::client_update::{self, ClientUpdater, Confirm, DownloadOutcome, Said};
+use crate::client_update::{self, CheckReply, ClientUpdater, Confirm, DownloadOutcome, Said};
 use crate::deps::{ClientFacts, Devices};
-use crate::http;
 use crate::platform;
 use crate::process_control::{self, Processes};
 use crate::server_download::{self, InstallOutcome, Listing, Row, ServerDownload};
@@ -83,7 +82,7 @@ fn drain<T>(queue: &Queue<T>) -> Vec<T> {
 // ---- Check for Updates -------------------------------------------------------
 
 enum UpdateEvent {
-    Checked(http::Reply),
+    Checked(CheckReply),
     Job(client_update::JobEvent),
     Downloaded(DownloadOutcome),
 }
@@ -163,7 +162,7 @@ impl UpdateDialog {
             ui.label(RichText::new(self.updater.env.running_version_text()).strong());
             ui.end_row();
             ui.label("Source:");
-            ui.label(self.updater.source())
+            ui.label(self.updater.shown_source())
                 .on_hover_text(ClientUpdater::source_tooltip());
             ui.end_row();
             ui.label("Build:");

@@ -61,19 +61,24 @@ installed, and are skipped when it is not.
   come back on the next frame (`pump`); with no runtime nothing is fetched,
   which the example and the tests use.
 
-## Stand-ins to remove at merge
+## What it runs on
 
-- `src/deps.rs`: `Settings` and `MemorySettings` (swap for caspar-db's
-  configuration store and device list), `TemplatePacks` (implemented by
-  caspar-ops' TemplateInstaller), `complete_base_name` (caspar-common keeps
-  its copy crate-private; belongs in qtcompat), `machine_host_name` and
-  `pretty_product_name`.
+- `Settings` (`src/settings.rs`) is implemented by `caspar_db::Database`, the
+  client's configuration and device list; `MemorySettings` remains for
+  tests, the example and a window without a database.
+- `TemplatePacks` (`src/template_packs.rs`) is implemented by
+  `InstallerPacks`, over `caspar_ops::template_installer`; the server and
+  relay tests run against it. The host name and OS name come from there too.
+- `complete_base_name` is `qtcompat::file_info::complete_base_name`, which
+  takes the platform's separators as `QFileInfo` does (the stand-in took a
+  backslash as one everywhere).
 - `src/qjson.rs`: this crate's Qt JSON writer, from before
   `caspar_common::qt_json` merged. Both are checked against Qt; switch to
   the common one and keep `tests/golden_json.rs` as the check.
-- The `SheetsHost` trait is what core must implement for the panel: device
-  commands (`CG ADD/UPDATE/STOP`), channel activity and as-run events, the
-  HTTP log and the library's template names.
+- The `SheetsHost` trait is implemented by the window
+  (`caspar-ui/src/host/sheets.rs`): `CG ADD/UPDATE/STOP` through the device
+  manager, channel activity and as-run lines to the Activity and HTTP Log
+  panels, the library's template names from the database.
 
 ## Not ported here
 

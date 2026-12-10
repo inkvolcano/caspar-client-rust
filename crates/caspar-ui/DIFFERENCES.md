@@ -79,6 +79,24 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **File and folder pickers are the platform's** (rfd), with the original's titles and Qt
   filters turned into the platform's (`qt_filters`).
 
+## Repository rundowns (`src/host/repository.rs`)
+
+- **A repository rundown opens into the rundown tab.** The original adds a
+  new tab for it. The hosted rundown has one tab until rundown tabs are
+  ported, so the tab is emptied and takes the URL as its path; the host keeps
+  one `RepositorySource` for it. With tabs, keep one source per tab.
+- **Rows carry the shared command fields only.** Until the rundown runs on
+  `caspar_commands::Command`, the rundown and the stories are read with
+  `caspar_commands::rundown_xml::read_items` into `BasicCommand` (channel,
+  layer, duration, GPI, disabled, clone group, trigger bank, story id, note).
+  Swap `StoryItems` for the real command type when the rundown takes it.
+- **The rundown limit is not checked.** `RundownWidget` turns New/Open/Open
+  from repository off at `Rundown::MAX_NUMBER_OF_RUNDONWS` tabs; that belongs
+  with the tabs.
+- **A rundown that is not rundown data says so in the status bar.** The
+  original's `pasteXml` returns false and the URL open ignores it, leaving an
+  empty tab without a word.
+
 ## Rundown and Library menu commands (`src/host/commands.rs`)
 
 - Rundown > Lock Rundown shows the focused rundown's lock every frame. The

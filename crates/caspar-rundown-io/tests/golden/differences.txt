@@ -1,0 +1,110 @@
+# save that cannot be written
+> reset
+> tab a 0 New Rundown
+> content a <items><item>first</item></items>
+> answer $T/shows/nowhere/Lost.xml
+> save a
+save dialog: Save Rundown | $T/home | Rundown (*.xml) -> $T/shows/nowhere/Lost.xml
+status: Saving rundown...
+status: Could not save Lost.xml
+warning: Could not save rundown | $T/shows/nowhere/Lost.xml could not be written.
+> state a
+state: active=New Rundown hash= unsaved=yes autoSaveHash= autoSavePath=
+> recent
+recent: 
+> write $T/unwritten/Mine.xml <items><item>mine</item></items>
+> tab b 0 Mine
+> open b $T/unwritten/Mine.xml
+status: Opening rundown...
+paste: 32 chars, md5 6b5087079f2c3e41a09c62a26233dbd2
+recent+: $T/unwritten/Mine.xml
+status: 
+> content b <items><item>changed</item></items>
+> answer $T/shows/nowhere/Other.xml
+> saveas b
+save dialog: Save Rundown | $T/unwritten | Rundown (*.xml) -> $T/shows/nowhere/Other.xml
+status: Saving rundown...
+status: Could not save Other.xml
+warning: Could not save rundown | $T/shows/nowhere/Other.xml could not be written.
+> state b
+state: active=$T/unwritten/Mine.xml hash=6b5087079f2c3e41a09c62a26233dbd2 unsaved=yes autoSaveHash= autoSavePath=
+> save b
+status: Saving rundown...
+recent+: $T/unwritten/Mine.xml
+active: $T/unwritten/Mine.xml
+status: 
+> state b
+state: active=$T/unwritten/Mine.xml hash=7d2bf341d67cae405b8aa0ab2b9f7146 unsaved=no autoSaveHash= autoSavePath=
+> ls $T/unwritten
+  Mine.xml 35 bytes, md5 7d2bf341d67cae405b8aa0ab2b9f7146
+  Mine.xml versions/
+    Mine <STAMP>.xml 32 bytes, md5 6b5087079f2c3e41a09c62a26233dbd2
+# tick with two rundowns of one name
+> reset
+> wipe $T/home/.CasparCG
+> tab one 0 New Rundown
+> content one <items><item>one</item></items>
+> tab two 0 New Rundown
+> content two <items><item>two</item></items>
+> mkdir $T/other
+> write $T/other/Plain.xml <items><item>other</item></items>
+> tab three 0 Plain
+> open three $T/shows/Plain.xml
+status: Opening rundown...
+paste: 58 chars, md5 052703d7b5e544186e80fdf69f387866
+recent+: $T/shows/Plain.xml
+status: 
+> content three <items><item>three</item></items>
+> tab four 1 Plain
+> open four $T/other/Plain.xml
+status: Opening rundown...
+paste: 33 chars, md5 716677164bb92de143c016819d776253
+recent+: $T/other/Plain.xml
+status: 
+> content four <items><item>four</item></items>
+> tick
+status: Auto-saved 4 rundowns
+> ls $T/home/.CasparCG/Client/AutoSave
+  Plain 2.xml 93 bytes, md5 eeb80ec92e372c4904d5d1bc9a6131ea
+  Plain.xml 94 bytes, md5 e97dfccb2cb7ceaa8aa3a4cc3141a581
+  Untitled 2.xml 83 bytes, md5 fa2112bcb65073827f50dda46d3b10ec
+  Untitled.xml 83 bytes, md5 f0bc336830e4fa9c886e3ae2385dc50e
+> tick
+> ls $T/home/.CasparCG/Client/AutoSave
+  Plain 2.xml 93 bytes, md5 eeb80ec92e372c4904d5d1bc9a6131ea
+  Plain.xml 94 bytes, md5 e97dfccb2cb7ceaa8aa3a4cc3141a581
+  Untitled 2.xml 83 bytes, md5 fa2112bcb65073827f50dda46d3b10ec
+  Untitled.xml 83 bytes, md5 f0bc336830e4fa9c886e3ae2385dc50e
+# recovery of a copy that cannot be opened
+> reset
+> wipe $T/home/.CasparCG
+> write $T/home/.CasparCG/Client/AutoSave/Good.xml <!-- casparcg-client autosave of: %2Fvenue%2FGood.xml -->\\n<items><item>good</item></items>
+> write $T/home/.CasparCG/Client/AutoSave/Damaged.xml <!-- casparcg-client autosave of: %2Fvenue%2FDamaged.xml -->\\n<items><item>BROKEN
+> write $T/home/.CasparCG/Client/AutoSave/NoNewline.xml <!-- casparcg-client autosave of: %2Fvenue%2FOneLine.xml -->
+> write $T/home/.CasparCG/Client/AutoSave/Half.xml.part <items>
+> tab first 0 New Rundown
+> answer Open
+> recover
+box: Recover Rundowns | The client did not shut down cleanly. Unsaved changes were auto-saved for:\n\nDamaged.xml\nGood.xml\nOneLine.xml\n\nNothing is written to the original files until you save. | Not Now keeps the copies and asks again at the next start. Delete removes them for good. | [Open] / Delete / Not Now -> Open
+new tab: r1
+status: Opening rundown...
+paste: 19 chars, md5 2b5d7a6892524d75bc5f232fedae6824
+status: Could not read Damaged.xml
+warning: Could not open rundown | Damaged.xml could not be read.\n\nbroken on line 1
+status: 
+active: /venue/Damaged.xml
+new tab: r2
+status: Opening rundown...
+paste: 32 chars, md5 6adf3bfc3dad3332649d27fc679b0186
+status: 
+active: /venue/Good.xml
+new tab: r3
+> state r1
+state: active=/venue/Damaged.xml hash= unsaved=no autoSaveHash= autoSavePath=
+> state r2
+state: active=/venue/Good.xml hash= unsaved=yes autoSaveHash= autoSavePath=
+> state r3
+state: active=New Rundown hash= unsaved=no autoSaveHash= autoSavePath=
+> ls $T/home/.CasparCG/Client/AutoSave
+  Damaged.xml 80 bytes, md5 fd04ce321fe20be653a99620102690ac
+  NoNewline.xml 60 bytes, md5 b0bc2556980ff3bf311acf531d612a0d

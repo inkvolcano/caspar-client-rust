@@ -138,7 +138,9 @@ impl RundownViewModel for Mock {
             }
             RundownAction::SelectGatewayExit { tab, item, label } => {
                 if let Some(t) = self.tab_mut(tab) {
-                    if let Some(gateway) = item_mut(&mut t.items, item).and_then(|r| r.gateway.as_mut()) {
+                    if let Some(gateway) =
+                        item_mut(&mut t.items, item).and_then(|r| r.gateway.as_mut())
+                    {
                         gateway.selected_exit = label;
                     }
                 }

@@ -189,22 +189,33 @@ mod tests {
 
     #[test]
     fn the_key_channel_form_is_unchanged_too() {
-        assert!(default_parameters(23, true, 288, 162)
-            .contains("fps=25,alphaextract,format=pix_fmts=yuv422p,scale=288:162"));
-        assert!(default_parameters(23, true, 0, 0)
-            .contains("fps=25,alphaextract,format=pix_fmts=yuv422p,scale=1280:-2"));
-        assert!(original_parameters(23, true, 0, 0).contains("-filter:v alphaextract"));
+        assert!(
+            default_parameters(23, true, 288, 162)
+                .contains("fps=25,alphaextract,format=pix_fmts=yuv422p,scale=288:162"),
+            "a key channel still extracts alpha before scaling"
+        );
+        assert!(
+            default_parameters(23, true, 0, 0)
+                .contains("fps=25,alphaextract,format=pix_fmts=yuv422p,scale=1280:-2"),
+            "and in the window it extracts alpha too"
+        );
+        assert!(
+            original_parameters(23, true, 0, 0).contains("-filter:v alphaextract"),
+            "the original full-size key form is kept"
+        );
     }
 
     #[test]
     fn nothing_overridden_means_the_default() {
         assert_eq!(
             parameters_for("", 23, false, 288, 162),
-            default_parameters(23, false, 288, 162)
+            default_parameters(23, false, 288, 162),
+            "an empty override is the default"
         );
         assert_eq!(
             parameters_for("   ", 23, false, 288, 162),
-            default_parameters(23, false, 288, 162)
+            default_parameters(23, false, 288, 162),
+            "and so is one of only spaces"
         );
     }
 
@@ -212,9 +223,13 @@ mod tests {
     fn an_override_replaces_everything_after_the_url() {
         assert_eq!(
             parameters_for("-format mpegts -codec:v mjpeg", 23, false, 288, 162),
-            "-format mpegts -codec:v mjpeg"
+            "-format mpegts -codec:v mjpeg",
+            "an override is used as written"
         );
-        assert!(!parameters_for("-codec:v mjpeg", 23, false, 288, 162).contains("libx264"));
+        assert!(
+            !parameters_for("-codec:v mjpeg", 23, false, 288, 162).contains("libx264"),
+            "and nothing of the default survives it"
+        );
     }
 
     #[test]
@@ -227,14 +242,17 @@ mod tests {
                 320,
                 180
             ),
-            "-crf:v 18 -filter:v scale=320:180"
+            "-crf:v 18 -filter:v scale=320:180",
+            "quality and size are filled in"
         );
         assert_eq!(
             parameters_for("-filter:v {key}scale={width}:{height}", 18, true, 320, 180),
-            "-filter:v alphaextract,format=pix_fmts=yuv422p,scale=320:180"
+            "-filter:v alphaextract,format=pix_fmts=yuv422p,scale=320:180",
+            "and the key filter appears only for a key channel"
         );
         assert!(
-            !parameters_for("-filter:v {key}scale=1:1", 18, false, 1, 1).contains("alphaextract")
+            !parameters_for("-filter:v {key}scale=1:1", 18, false, 1, 1).contains("alphaextract"),
+            "and vanishes cleanly when there is no key"
         );
     }
 
@@ -242,14 +260,18 @@ mod tests {
     fn the_command_keeps_its_shape() {
         let add = build_add(1, 9250, "-format mpegts");
         assert_eq!(
-            add,
-            "ADD 1 STREAM udp://<client_ip_address>:9250?pkt_size=1316 -format mpegts"
+            add, "ADD 1 STREAM udp://<client_ip_address>:9250?pkt_size=1316 -format mpegts",
+            "the add command has its placeholder, its port and whole-packet datagrams"
         );
         assert_eq!(
             build_remove(1, 9250),
-            "REMOVE 1 STREAM udp://<client_ip_address>:9250?pkt_size=1316"
+            "REMOVE 1 STREAM udp://<client_ip_address>:9250?pkt_size=1316",
+            "and the remove command names the same address"
         );
-        assert!(add.starts_with("ADD 1 STREAM udp://<client_ip_address>:9250"));
+        assert!(
+            add.starts_with("ADD 1 STREAM udp://<client_ip_address>:9250"),
+            "the address placeholder is never expanded here"
+        );
     }
 
     #[test]
@@ -261,7 +283,7 @@ mod tests {
             "the first preset restores the default by being empty"
         );
         for preset in &presets {
-            assert!(!preset.name.is_empty());
+            assert!(!preset.name.is_empty(), "every preset has a name");
             assert!(
                 !preset.note.is_empty(),
                 "\"{}\" says what it trades",

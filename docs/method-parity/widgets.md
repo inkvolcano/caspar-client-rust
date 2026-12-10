@@ -2518,7 +2518,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `dragMoveEvent` | protected | Qt only | Qt event/mime plumbing; egui reads input and paints each frame |
 | `dragLeaveEvent` | protected | Qt only | Qt event/mime plumbing; egui reads input and paints each frame |
 | `dropEvent` | protected | Ported | `Drop`, `resolve_drop` in caspar-panel-rundown |
-| `droppedImagePath` | protected | Ported | `ImageFile`, `is_image_file` in caspar-panel-rundown |
+| `droppedImagePath` | protected | Ported | `ImageFile`, `is_image_file` in caspar-panel-rundown - caspar_common::reference_image::is_image_file |
 | `paintEvent` | protected | Qt only | Qt event/mime plumbing; egui reads input and paints each frame |
 | `showEvent` | protected | Qt only | Qt event/mime plumbing; egui reads input and paints each frame |
 | `resolveDropSpot` | private | Ported | `resolve_drop` in caspar-panel-rundown - DropRules Place, applied by Rundown::paste |

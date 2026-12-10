@@ -443,7 +443,7 @@ RULES = [
     Rule(TREE, r"(updateGroupWidget|updateAllGroupWidgets)", Fn(RUNDOWN, "fn:group_info", note="computed when the group row is drawn")),
     Rule(TREE, r"(dropMimeData|dropEvent|dragEnterEvent)", Fn(PANEL_RUNDOWN, "sym:Drop", "fn:resolve_drop")),
     Rule(TREE, r"(dropPasteOffset|dropIntoGroup|resolveDropSpot|aimAtDropSpot)", Fn(PANEL_RUNDOWN, "fn:resolve_drop", note="DropRules Place, applied by Rundown::paste")),
-    Rule(TREE, r"droppedImagePath", Fn(PANEL_RUNDOWN, "sym:ImageFile", "fn:is_image_file")),
+    Rule(TREE, r"droppedImagePath", Fn(PANEL_RUNDOWN, "sym:ImageFile", "sym:is_image_file", note="caspar_common::reference_image::is_image_file")),
     Rule(TREE, r"(beginUndoSnapshot|endUndoSnapshot)", Fn(RUNDOWN, "fn:begin_undo", "fn:end_undo")),
     Rule(TREE, r"getItemDepth", Fn(RUNDOWN, "fn:depth")),
     Rule(TREE, r"lastVisibleItem", Fn(PANEL_RUNDOWN, "fn:visible_rows")),

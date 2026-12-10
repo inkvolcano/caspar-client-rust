@@ -14,10 +14,6 @@
   about Qt's JSON reader and compact writer (lenient escapes, sorted keys, last
   duplicate wins, integer/double split, number formatting, error wording) is
   ported and checked against Qt 6.4.2.
-- **`fmt_f` / `fmt_g` round exact ties away from zero here**, as Qt does
-  (`QString::number(-70.25, 'f', 1)` is `-70.3`). This is a fix relative to
-  `qtcompat::fmt_f`/`fmt_g`, which use Rust's round-half-to-even; the crate-local
-  versions in `qt_extra.rs` are meant to replace those in `qtcompat`.
 - **`%N` inside names is not re-substituted** (as everywhere in the port): NDI
   source names, presenter URLs and template data are formatted directly rather
   than through chained `QString::arg`.
@@ -49,5 +45,25 @@ and every output matches.
   For damage the oracle does not cover, the message can be worded differently
   from Qt's (Qt lists the tokens its LALR tables expected). Entities declared in
   an internal DTD subset are expanded as plain text, never re-read as markup.
+- **Server config whitespace in values survives a save**
+  (`server_config_xml::escape_text`, `escape_attribute`). The original writes
+  a tab, line feed or carriage return in an attribute, and a carriage return
+  in element text, as the raw character; an XML reader reads those back as a
+  space (attributes) or a line feed (text), so a value written in the file as
+  `&#9;`, `&#10;` or `&#13;` changes the first time the config editor saves
+  it. The port writes them as character references, so `write(parse(x))` is
+  stable. Found by the `server_config_xml` fuzz target; the oracle record for
+  it is listed in `tests/oracle_batch_c.rs` (`DELIBERATE_XML`). C++ note:
+  docs/known-issues-in-cpp-client.md #31.
+- **Server config namespaces survive a save** (`server_config_xml::parse`,
+  `Node::prefix`). The original builds each node from `QXmlStreamReader::name()`
+  (the local name) and `attributes()` (which leaves out `xmlns` and
+  `xmlns:p` declarations), so `<a xmlns:p="v" p:c="1"><p:e/></a>` is written
+  back as `<a p:c="1"><e /></a>`, which no longer parses ("Namespace prefix
+  'p' not declared"). The port keeps the declarations as attributes (in file
+  order) and writes the element prefix back; lookups still go by local name,
+  as before. Found by the `server_config_xml` fuzz target; the oracle record is
+  listed in `tests/oracle_batch_c.rs` (`DELIBERATE_XML`). C++ note:
+  docs/known-issues-in-cpp-client.md #32.
 - **An invalid `QDateTime` is `None`** (`startup_guard`, `server_releases`):
   same decisions, different representation.

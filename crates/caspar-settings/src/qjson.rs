@@ -1,144 +1,128 @@
-//! `QJsonDocument::toJson(QJsonDocument::Compact)` byte for byte, and the
-//! lenient `QJsonValue` accessors the client reads JSON settings with.
+//! `QJsonDocument` as this crate uses it, over [`caspar_common::qt_json`]:
+//! Qt 6's own parser and compact writer, so the Push tool's saved targets and
+//! the layout preset JSON read and write exactly as the C++ client does them.
 //!
-//! Values are `serde_json::Value`. Parsing goes through `serde_json`, which
-//! agrees with Qt's parser on everything the client stores (see
-//! `DIFFERENCES.md` for the corners where they part).
+//! What that means in practice (each checked by the oracle or the tests):
+//!
+//! - an unknown escape (`"C:\Temp"`) is the character after the backslash, not
+//!   an error, raw control characters are kept, and invalid UTF-8 is an
+//!   error; a lone surrogate escape (`"\ud83c"`) reads as U+FFFD, where Qt
+//!   keeps the lone code unit;
+//! - a repeated key keeps its last value, and keys are written sorted in
+//!   UTF-16 order;
+//! - `toInt` takes any whole number in `int` range (`3000`, `3000.0`, `3e3`)
+//!   and falls back for fractions, overflow and non-numbers;
+//! - anything Qt reports as a parse error, or a document that is not an object
+//!   or an array, is `None`.
+//!
+//! The accessors answer as `QJsonValue` does: a missing or mistyped value is
+//! empty, the given default, or `false`.
 
-use serde_json::Value as Json;
+use caspar_common::qt_json::{self, JsonValue};
+pub use caspar_common::qt_json::{Json, JsonObject};
 
 /// `QJsonDocument(value).toJson(QJsonDocument::Compact)`.
 pub fn to_compact(value: &Json) -> Vec<u8> {
-    let mut out = Vec::new();
-    write(value, &mut out);
-    out
-}
-
-fn write(value: &Json, out: &mut Vec<u8>) {
-    match value {
-        Json::Null => out.extend_from_slice(b"null"),
-        Json::Bool(b) => out.extend_from_slice(if *b { b"true" } else { b"false" }),
-        Json::Number(n) => {
-            if let Some(i) = n.as_i64() {
-                out.extend_from_slice(i.to_string().as_bytes());
-            } else if let Some(u) = n.as_u64() {
-                // Above i64: Qt holds it as a double.
-                out.extend_from_slice(double(u as f64).as_bytes());
-            } else {
-                out.extend_from_slice(double(n.as_f64().unwrap_or(0.0)).as_bytes());
-            }
-        }
-        Json::String(s) => {
-            out.push(b'"');
-            escape(s, out);
-            out.push(b'"');
-        }
-        Json::Array(items) => {
-            out.push(b'[');
-            for (i, item) in items.iter().enumerate() {
-                if i != 0 {
-                    out.push(b',');
-                }
-                write(item, out);
-            }
-            out.push(b']');
-        }
-        Json::Object(map) => {
-            // QJsonObject keeps its keys sorted, by UTF-16 code unit.
-            let mut entries: Vec<_> = map.iter().collect();
-            entries.sort_by(|a, b| qtcompat::compare_utf16(a.0, b.0));
-            out.push(b'{');
-            for (i, (k, v)) in entries.into_iter().enumerate() {
-                if i != 0 {
-                    out.push(b',');
-                }
-                out.push(b'"');
-                escape(k, out);
-                out.extend_from_slice(b"\":");
-                write(v, out);
-            }
-            out.push(b'}');
-        }
-    }
-}
-
-/// Qt's JSON writer: a double in its shortest form, and an integral double
-/// written without a fraction (non-finite values become `null`).
-fn double(d: f64) -> String {
-    if !d.is_finite() {
-        return "null".to_string();
-    }
-    crate::qt::number_shortest(d)
-}
-
-/// `escapedString` in qjsonwriter.cpp: `"` `\` and controls escaped (`\b \f \n
-/// \r \t`, others `\u00XX` in lowercase hex), everything else as UTF-8.
-fn escape(s: &str, out: &mut Vec<u8>) {
-    for c in s.chars() {
-        match c {
-            '"' => out.extend_from_slice(b"\\\""),
-            '\\' => out.extend_from_slice(b"\\\\"),
-            '\u{8}' => out.extend_from_slice(b"\\b"),
-            '\u{c}' => out.extend_from_slice(b"\\f"),
-            '\n' => out.extend_from_slice(b"\\n"),
-            '\r' => out.extend_from_slice(b"\\r"),
-            '\t' => out.extend_from_slice(b"\\t"),
-            c if (c as u32) < 0x20 => {
-                out.extend_from_slice(format!("\\u00{:02x}", c as u32).as_bytes());
-            }
-            c => {
-                let mut buf = [0u8; 4];
-                out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
-            }
-        }
-    }
+    qt_json::to_compact(value).into_bytes()
 }
 
 /// `QJsonDocument::fromJson(bytes)`: `None` for anything Qt reports as a parse
-/// error (or an empty document).
+/// error.
 pub fn parse(bytes: &[u8]) -> Option<Json> {
-    let v: Json = serde_json::from_slice(bytes).ok()?;
-    match v {
-        Json::Object(_) | Json::Array(_) => Some(v),
-        // Qt 6 accepts a bare value too, but `.object()` / `.array()` of it
-        // are empty, which is what the callers here see.
-        _ => Some(Json::Null),
-    }
+    qt_json::parse(bytes).ok()
 }
 
 /// `QJsonValue::toString()`: empty unless it is a string.
 pub fn to_string(v: Option<&Json>) -> String {
-    match v {
-        Some(Json::String(s)) => s.clone(),
-        _ => String::new(),
-    }
+    v.str().to_string()
 }
 
 /// `QJsonValue::toBool(default)`.
 pub fn to_bool(v: Option<&Json>, default: bool) -> bool {
-    match v {
-        Some(Json::Bool(b)) => *b,
-        _ => default,
-    }
+    v.bool_or(default)
 }
 
 /// `QJsonValue::toInt(default)`: the default unless it is a number that is a
 /// whole number within `int`.
 pub fn to_int(v: Option<&Json>, default: i32) -> i32 {
-    match v {
-        Some(Json::Number(n)) => {
-            if let Some(i) = n.as_i64() {
-                i32::try_from(i).unwrap_or(default)
-            } else if let Some(d) = n.as_f64() {
-                if d.fract() == 0.0 && d >= i32::MIN as f64 && d <= i32::MAX as f64 {
-                    d as i32
-                } else {
-                    default
-                }
-            } else {
-                default
-            }
+    v.int_or(default)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn first(json: &str) -> JsonObject {
+        match parse(json.as_bytes()) {
+            Some(Json::Array(items)) => items[0].object().cloned().unwrap_or_default(),
+            other => panic!("{json}: {other:?}"),
         }
-        _ => default,
+    }
+
+    #[test]
+    fn numbers_read_as_qt_reads_them() {
+        let o = first(
+            r#"[{"a":3000,"b":3000.0,"c":3e3,"d":1.5,"e":-0,"f":2147483648,"g":-2147483648,"h":18446744073709551616}]"#,
+        );
+        assert_eq!(o.get("a"), Some(&Json::Integer(3000)));
+        assert_eq!(to_int(o.get("b"), 7), 3000);
+        assert_eq!(to_int(o.get("c"), 7), 3000);
+        assert_eq!(to_int(o.get("d"), 7), 7);
+        assert_eq!(to_int(o.get("e"), 7), 0);
+        assert_eq!(to_int(o.get("f"), 7), 7);
+        assert_eq!(to_int(o.get("g"), 7), i32::MIN);
+        assert_eq!(to_int(o.get("h"), 7), 7);
+        assert_eq!(to_int(o.get("missing"), 7), 7);
+    }
+
+    #[test]
+    fn escapes_read_as_qt_reads_them() {
+        let o = first(r#"[{"a":"C:\Temp\new","b":"\u00e9\/","c":"\ud83c\udfac","d":"\ud83c"}]"#);
+        assert_eq!(to_string(o.get("a")), "C:Temp\new");
+        assert_eq!(to_string(o.get("b")), "é/");
+        assert_eq!(to_string(o.get("c")), "🎬");
+        assert_eq!(to_string(o.get("d")), "\u{fffd}");
+    }
+
+    #[test]
+    fn invalid_documents_are_none() {
+        let bad: [&[u8]; 11] = [
+            b"",
+            b"5",
+            b"\"str\"",
+            b"[1,]",
+            b"[1 2]",
+            b"{\"a\" 1}",
+            b"[\"open",
+            b"[01]",
+            b"[1] x",
+            b"[\"\\u12\"]",
+            b"[\"\xff\"]",
+        ];
+        for bad in bad {
+            assert_eq!(parse(bad), None, "{:?}", String::from_utf8_lossy(bad));
+        }
+        assert!(parse(b"[\"\x01\"]").is_some(), "a raw control is kept");
+        assert!(parse(b"\xef\xbb\xbf[]").is_some(), "a BOM is skipped");
+        assert!(parse(b" \t\r\n[ ] \n").is_some());
+    }
+
+    #[test]
+    fn repeated_key_keeps_the_last_value() {
+        let o = first(r#"[{"port":1,"port":2}]"#);
+        assert_eq!(to_int(o.get("port"), 0), 2);
+    }
+
+    #[test]
+    fn writes_sorted_compact() {
+        let mut o = JsonObject::new();
+        o.insert("send", Json::Bool(true));
+        o.insert("host", Json::String("a\"b\\\u{1}é".into()));
+        o.insert("port", Json::Integer(3000));
+        o.insert("ratio", Json::Double(1e20));
+        assert_eq!(
+            String::from_utf8(to_compact(&Json::Array(vec![Json::Object(o)]))).unwrap(),
+            "[{\"host\":\"a\\\"b\\\\\\u0001é\",\"port\":3000,\"ratio\":1e+20,\"send\":true}]"
+        );
     }
 }

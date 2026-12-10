@@ -1,8 +1,6 @@
 //! Shared by the golden tests: the case-file escapes and the way the oracle prints.
 #![allow(dead_code)]
 
-pub mod installer;
-
 use std::path::Path;
 
 pub fn golden_dir() -> std::path::PathBuf {

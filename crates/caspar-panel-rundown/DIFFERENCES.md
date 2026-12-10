@@ -19,8 +19,13 @@ why.
   `egui::Image`, which needs the app to install egui's image loaders
   (`egui_extras::install_image_loaders`). The original's tooltip is HTML; here
   it is the picture and the note as plain text.
-- **Stand-ins** in `src/deps.rs` for `ChannelColor`/`ColorCache`/`Color`
-  (item 3) and `MediaCheck` (item 2), and in `src/qt.rs` for Qt behaviour that
+- **Channel colours, the Colorize menu, row sizes and the missing-media
+  rules** are `caspar_common`'s (`global`, `media_check`, `reference_image`);
+  `src/palette.rs` only arranges them for the view. Switching revealed one
+  difference: the missing-media tooltip now carries `MediaCheck::explain`'s
+  full text ("\"clip\" was not found." and which sources were checked)
+  instead of the scanner's own short line.
+- **Stand-ins** remain in `src/qt.rs` for Qt behaviour that
   belongs in `qtcompat`: `QColor::fromHslF` and `name()`, `qRound`, and
   `QString::arg(double, 0, 'f', n)`. `qtcompat::fmt_f` rounds ties to even
   where Qt rounds them away from zero (0.25 at one decimal: Rust "0.2", Qt
