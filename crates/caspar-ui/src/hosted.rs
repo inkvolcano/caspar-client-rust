@@ -131,6 +131,9 @@ pub struct HostedPanels {
     /// `shouldPreviewRedirect()` as the window last saw it (PVW toggle or
     /// the preview modifier held), for what items execute on their own.
     pub preview_redirect: bool,
+    /// `HttpResponseLog::responseReceived`: the replies of HTTP items and
+    /// the ends of Shell Command programs, for the HTTP log panel.
+    http_responses: std::sync::mpsc::Receiver<caspar_web::HttpResponse>,
     /// What playout reported and the panels have not taken yet.
     onair_events: Vec<caspar_onair::Event>,
     /// Shotbox, Trigger Banks, Simple Mode and the show-operation dialogs
@@ -218,6 +221,7 @@ impl HostedPanels {
             shell_compact: false,
             onair: crate::onair_host::OnAirHost::new(),
             onair_events: Vec::new(),
+            http_responses: caspar_web::HttpResponseLog::instance().subscribe(),
             preview_redirect: false,
             ops: crate::host::ops::OpsHost::new(config, services, safe_start),
             sheets: crate::host::sheets::HostedSheets::new(services, safe_start),
@@ -376,6 +380,15 @@ impl HostedPanels {
         let messages = self.rundown.model.take_messages();
         self.play(services);
         let events = std::mem::take(&mut self.onair_events);
+        while let Ok(response) = self.http_responses.try_recv() {
+            self.http_log.log.response(
+                &time,
+                &response.method,
+                &response.url,
+                response.status_code,
+                &response.body,
+            );
+        }
         for text in messages {
             status.push(StatusMessage::timed(text, 3000));
         }
@@ -430,28 +443,18 @@ impl HostedPanels {
                         );
                     }
                 }
-                Event::Item(Output::Control { effect, .. }) => {
-                    use caspar_playout::control::ControlEffect as C;
-                    let what = match effect {
-                        // DurationWidget::executePlayoutCommand: a Playout
-                        // Command item's F1, F10, F11 or F12 resets the bar.
-                        // (The Playout menu's events carry no key and
-                        // never reset it.)
-                        C::ExecutePlayoutCommand(key) => {
-                            let qt_key = crate::shortcuts::keys::key::F1 + i32::from(key.key.0) - 1;
-                            if crate::shortcuts::contexts::duration_resets(qt_key) {
-                                self.duration.reset();
-                            }
-                            continue;
-                        }
-                        C::HttpGet { .. } | C::HttpPost { .. } => "HTTP requests",
-                        C::ShellRun(_) | C::ShellKill => "Shell commands",
-                        _ => continue,
-                    };
-                    status.push(StatusMessage::timed(
-                        format!("{what}: waits for the part of the client that does it"),
-                        3000,
-                    ));
+                // DurationWidget::executePlayoutCommand: a Playout Command
+                // item's F1, F10, F11 or F12 resets the bar. (The Playout
+                // menu's events carry no key and never reset it.) The other
+                // control effects are done by the on-air host.
+                Event::Item(Output::Control {
+                    effect: caspar_playout::control::ControlEffect::ExecutePlayoutCommand(key),
+                    ..
+                }) => {
+                    let qt_key = crate::shortcuts::keys::key::F1 + i32::from(key.key.0) - 1;
+                    if crate::shortcuts::contexts::duration_resets(qt_key) {
+                        self.duration.reset();
+                    }
                 }
                 // The row's progress bar and used mark are the rundown
                 // panel's; the used mark is already on the row.

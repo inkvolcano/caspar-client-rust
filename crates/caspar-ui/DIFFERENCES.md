@@ -234,8 +234,12 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   Duration or Auto-Loop does not stop when the window is minimized. A delay
   of 0 runs on the next frame, as a 0 ms `QTimer` runs on the next pass of
   the event loop.
-- **HTTP GET/POST and Shell Command items** report "waits for the part of the
-  client that does it" in the status bar; their requests are not sent yet.
+- **A Shell Command item set to wait blocks the window** until its program
+  ends or times out, as the original blocks its GUI thread on purpose. Item
+  timers, GPI and OSC wait with it, as they did.
+- **An HTTP item's reply is logged with the URL as Qt's `QUrl::toString`
+  writes it** (`caspar_web`), as the original logs it; a client without a
+  database (the examples) has no network runtime and sends nothing.
 - **The Shotbox plays movies and stills only**: it keeps a copy of the row's
   basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
   types report that they wait. Transitions of a Shotbox copy are the defaults.
