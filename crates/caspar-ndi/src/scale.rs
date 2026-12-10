@@ -115,7 +115,7 @@ fn smooth(src: &[u8], width: usize, height: usize, new_width: usize, new_height:
             }
         }
         let out_row = &mut out[y * new_width * 4..(y + 1) * new_width * 4];
-        for (px, taps) in out_row.chunks_exact_mut(4).zip(&xs) {
+        for (px, taps) in out_row.as_chunks_mut::<4>().0.iter_mut().zip(&xs) {
             let mut acc = [0f32; 4];
             for &(i, w) in taps {
                 let p = &column[i * 4..i * 4 + 4];
