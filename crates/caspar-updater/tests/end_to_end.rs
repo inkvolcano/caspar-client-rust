@@ -31,8 +31,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use caspar_common::client_release as cr;
 use caspar_updater::client_update::{ClientUpdater, UpdaterEnv};
-use caspar_updater::deps::client_release as cr;
 use caspar_updater::deps::Settings;
 use caspar_updater::http::ReqwestHttp;
 use release_server::{sha256sums, Asset, Release, ReleaseServer, Serve, TOKEN};

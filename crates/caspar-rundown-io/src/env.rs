@@ -1,0 +1,84 @@
+//! What this crate needs from the rest of the client.
+
+use chrono::NaiveDateTime;
+
+/// One rundown tab, as far as its file is concerned
+/// (`RundownTreeWidget`'s tree and `serialiseRundown`).
+pub trait Tab {
+    /// `invisibleRootItem()->childCount()`: the number of top-level rows. An
+    /// empty rundown is never saved, auto-saved or asked about.
+    fn top_level_count(&self) -> usize;
+
+    /// `serialiseRundown()`: the bytes File > Save writes
+    /// (`caspar_commands::rundown_xml::serialise_rundown`).
+    fn serialise(&self) -> Vec<u8>;
+
+    /// `pasteXml(data, false, true)` and what `openRundown` does around it
+    /// that is the tab's own business: wiring gateways, the hard out of the
+    /// timing bar, selecting the first row, the missing-media sweep. `Err`
+    /// carries `lastParseError()`.
+    fn paste(&mut self, xml: &str) -> Result<(), String>;
+}
+
+/// The parts of `DatabaseManager` file handling reads and writes.
+pub trait Store {
+    /// `getConfigurationByName(name).getValue()`; empty when not set.
+    fn config(&self, name: &str) -> String;
+    /// `getOpenRecent()`: newest first.
+    fn open_recent(&self) -> Vec<String>;
+    /// `insertOpenRecent(path)`.
+    fn insert_open_recent(&self, path: &str);
+}
+
+impl Store for caspar_db::Database {
+    fn config(&self, name: &str) -> String {
+        self.get_configuration_by_name(name).value
+    }
+
+    fn open_recent(&self) -> Vec<String> {
+        self.get_open_recent()
+    }
+
+    fn insert_open_recent(&self, path: &str) {
+        caspar_db::Database::insert_open_recent(self, path);
+    }
+}
+
+/// What file handling tells the rest of the window. None of these wait for
+/// anything: a warning is queued for the shell to show.
+pub trait Events {
+    /// `StatusbarEvent(message)`; an empty message clears the status bar.
+    fn status(&mut self, message: &str);
+    /// `ActiveRundownChangedEvent(path)`: the focused tab now belongs to this
+    /// path (the tabs own the tab text that follows from it).
+    fn active_rundown_changed(&mut self, path: &str);
+    /// `QMessageBox::warning(this, title, text)`.
+    fn warning(&mut self, title: &str, text: &str);
+}
+
+/// Everything a call needs besides the tab.
+pub struct Env<'a> {
+    pub store: &'a dyn Store,
+    pub events: &'a mut dyn Events,
+    /// `QDir::homePath()`, with `/` separators
+    /// (`caspar_settings::paths::home_path()`).
+    pub home: &'a str,
+    /// `QDateTime::currentDateTime()`: local time, names the version a save
+    /// keeps.
+    pub now: NaiveDateTime,
+}
+
+/// A `QFileDialog::getOpenFileName` / `getSaveFileName` the shell has to
+/// show. Its answer is the chosen path, or an empty string when cancelled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileDialog {
+    /// "Open Rundown" or "Save Rundown".
+    pub title: &'static str,
+    /// The folder it starts in.
+    pub directory: String,
+    /// "Rundown (*.xml)"
+    pub filter: &'static str,
+}
+
+/// The file type filter of both dialogs.
+pub const RUNDOWN_FILTER: &str = "Rundown (*.xml)";

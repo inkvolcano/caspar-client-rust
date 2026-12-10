@@ -34,7 +34,7 @@ pub mod log_lines {
             return false;
         }
         let search = search.trim();
-        search.is_empty() || crate::qt::contains_case_insensitive(&entry.text, search)
+        search.is_empty() || qtcompat::string::contains_case_insensitive(&entry.text, search)
     }
 
     fn head() -> &'static Regex {

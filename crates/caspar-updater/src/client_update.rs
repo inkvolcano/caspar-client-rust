@@ -20,12 +20,12 @@ use std::sync::Arc;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::deps::client_release::{self as cr, Direction, Version};
-use crate::deps::server_releases::{json_array, json_bool, json_str};
 use crate::deps::Settings;
 use crate::http::{self, Http, Request};
+use crate::json::{json_array, json_bool, json_str};
 use crate::platform;
 use crate::scripts::{self, ScriptPaths};
+use caspar_common::client_release::{self as cr, Direction, Version};
 
 /// Enough to show every build a venue could plausibly want back.
 pub const RELEASES_LISTED: u32 = 50;
