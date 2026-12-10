@@ -586,6 +586,9 @@ impl<C: RundownCommand> Workspace<C> {
     /// An `EventManager` event fired by somebody else: the slots
     /// `RundownWidget` and each `RundownTreeWidget` connect.
     pub fn handle_event(&mut self, event: &Event) {
+        if !Self::handles(event) {
+            return;
+        }
         match event {
             Event::NewRundown(_) => self.new_rundown(),
             Event::OpenRundown(e) => self.open_rundown(&e.path),
@@ -651,6 +654,40 @@ impl<C: RundownCommand> Workspace<C> {
             }
             _ => {}
         }
+    }
+
+    /// Whether [`Workspace::handle_event`] acts on `event`. The rest of the
+    /// bus (the Library's filter and media events, and so on) passes the
+    /// rundowns by, so a host need not look at their rows again for it.
+    pub fn handles(event: &Event) -> bool {
+        matches!(
+            event,
+            Event::NewRundown(_)
+                | Event::OpenRundown(_)
+                | Event::OpenRundownFromUrl(_)
+                | Event::CloseRundown(_)
+                | Event::DeleteRundown(_)
+                | Event::SaveRundown(_)
+                | Event::ReloadRundown(_)
+                | Event::ActiveRundownChanged(_)
+                | Event::CompactView(_)
+                | Event::AllowRemoteTriggering(_)
+                | Event::LockRundown(_)
+                | Event::RepositoryRundown(_)
+                | Event::NewRundownMenu(_)
+                | Event::OpenRundownMenu(_)
+                | Event::OpenRundownFromUrlMenu(_)
+                | Event::ReloadRundownMenu(_)
+                | Event::MarkItemAsUsed(_)
+                | Event::MarkItemAsUnused(_)
+                | Event::MarkAllItemsAsUsed(_)
+                | Event::MarkAllItemsAsUnused(_)
+                | Event::CopyItemProperties(_)
+                | Event::PasteItemProperties(_)
+                | Event::InsertRepositoryChanges(_)
+                | Event::SaveAsPreset(_)
+                | Event::AddPresetItem(_)
+        )
     }
 
     fn with_focused_rundown(&mut self, f: impl FnOnce(&mut Rundown<C>)) {

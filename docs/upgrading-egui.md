@@ -1,15 +1,15 @@
-# Upgrading egui and egui_dock
+# Upgrading egui
 
-egui breaks its API in most minor releases, and each egui_dock release is
-built against exactly one egui minor. Dependabot opens one grouped PR (the
-`egui` group in `.github/dependabot.yml`) for egui, eframe, egui_extras,
-egui_dock and the egui support crates. Treat that PR as a port, not a bump:
+egui breaks its API in most minor releases. Dependabot opens one grouped PR (the
+`egui` group in `.github/dependabot.yml`) for egui, eframe, egui_extras
+and the egui support crates. Treat that PR as a port, not a bump:
 it needs the code changes below and a look at every panel.
 
 ## What happened last time
 
 There has been no egui upgrade in this repository yet. Every crate started on
-egui 0.38 / eframe 0.38 / egui_dock 0.23 (the latest when the shell was
+egui 0.38 / eframe 0.38 (and egui_dock 0.23 until EL-10 replaced it with
+`caspar_ui::dock`) (the latest when the shell was
 written, December 2026), and the only egui-related dependency change since was
 item 99 (PR #113), which moved the version lines into
 `[workspace.dependencies]` and dropped `egui_system_font_provider`. When you
@@ -19,20 +19,19 @@ starts from real notes.
 What we already know is fragile, from the code as it is:
 
 - **Version lines that must move together.** `egui` and `eframe` in the root
-  `Cargo.toml`; `egui_dock` and `egui_extras` in `crates/caspar-ui/Cargo.toml`;
+  `Cargo.toml`; `egui_extras` in `crates/caspar-ui/Cargo.toml`;
   and caspar-preview's own `egui = { version = "...", default-features =
   false }` line, which cannot inherit from the workspace (see
   [dependencies.md](dependencies.md)). If one is left behind, Cargo builds two
   egui versions and the types stop matching across crates.
-- **egui_dock lags egui.** A new egui minor usually has no matching egui_dock
-  for a few days or weeks. Do not upgrade egui alone: wait for egui_dock.
-  egui_dock is used in `caspar-ui/src/app.rs`, `dock.rs`, `theme.rs` and the
-  `panel_panic_during_autoplay` test; its `TabViewer` and `Style` types are
-  where its breaking changes land.
+- **The panel layout.** `caspar-ui/src/dock.rs` draws the panels' frames,
+  tabs and handles itself with `Ui::new`, `Ui::interact`, the painter and
+  AccessKit node builders; those egui calls are where a new egui breaks it.
+  `cargo test -p caspar-ui --lib dock` pins the geometry.
 - **The theme.** `caspar-ui/src/theme` sets `egui::Style`, `Visuals`,
-  `Spacing` and the egui_dock `Style` field by field to match the Qt
+  `Spacing` and `dock::FrameStyle` field by field to match the Qt
   stylesheets. Renamed or new fields compile fine but change how things look,
-  so read egui's and egui_dock's CHANGELOGs for anything under Style,
+  so read egui's CHANGELOG for anything under Style,
   Visuals, Spacing, rounding, strokes or text styles, not only the compile
   errors.
 - **eframe's App trait and the backend.** 0.38 calls `App::ui(&mut self, ui,
@@ -43,6 +42,14 @@ What we already know is fragile, from the code as it is:
 - **Native windows.** caspar-preview's `webview` feature hands eframe's
   window to wry through `raw-window-handle`. A winit or raw-window-handle
   bump under eframe has to match what wry wants.
+- **Patched copies in `third_party/`.** `egui`, `epaint` and `egui_glow` are
+  used from patched copies (`[patch.crates-io]`; ClearType: see
+  [cleartype.md](cleartype.md); right-to-left text: see
+  [bidi-text.md](bidi-text.md); both listed in `third_party/README.md`). An
+  upgrade has to copy in the new releases and re-apply the marked hunks
+  (`tools/third-party-diff.sh` shows them); otherwise Cargo warns that the
+  patch was not used, Windows text goes back to grey and Hebrew and Arabic
+  read backwards. Then run `cargo test -p caspar-ui --test bidi_text`.
 - **MSRV.** egui raises its `rust-version` often. If the new release needs a
   newer Rust than the workspace's `rust-version`, the `msrv` CI job fails:
   raise `rust-version` in the same PR (see [dependencies.md](dependencies.md)).
@@ -50,7 +57,7 @@ What we already know is fragile, from the code as it is:
 ## How to upgrade
 
 1. Bump every line listed above to the new versions, then `cargo update -p
-   egui -p eframe -p egui_dock -p egui_extras` (not a plain `cargo update`,
+   egui -p eframe -p egui_extras` (not a plain `cargo update`,
    so the lockfile only moves where it has to).
 2. `cargo tree -d -i egui --workspace` must show one egui version.
 3. Fix compile errors with `cargo clippy --workspace --all-targets -- -D

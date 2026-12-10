@@ -1,0 +1,78 @@
+Flat-default Flat
+Flat-one-column Flat LayoutColumnOrder=mainwindow
+Flat-two-columns Flat LayoutColumnOrder=panel1,mainwindow
+Flat-two-columns-right Flat LayoutColumnOrder=mainwindow,panel2
+Flat-four-columns Flat LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,NDI,Performance
+Flat-five-columns Flat LayoutColumnOrder=panel1,panel3,mainwindow,panel2,panel4 LayoutPanel3=Live,Performance LayoutPanel4=Sheets,Shotbox
+Flat-span-right Flat LayoutColumnOrder=panel1,panel3,mainwindow,panel2 LayoutPanel3=Live PanelSpan_Library=1
+Flat-span-left Flat LayoutColumnOrder=mainwindow,panel3,panel2 LayoutPanel3=Live PanelSpan_Inspector=1 PanelSpanDir_Inspector=left
+Flat-anchors-down Flat PanelAnchor_StatusBar=down PanelAnchor_Inspector=down PanelAnchor_Clock=down PanelSizeMode_Inspector=fixed PanelSizeMode_Library=fixed
+Flat-size-modes Flat PanelSizeMode_Library=fixed PanelSizeMode_Inspector=resizable PanelSizeMode_Activity=fixed PanelSizeMode_Preview=expanding
+Flat-collapsed Flat PanelCollapsed_Library=true PanelCollapsed_Inspector=true PanelCollapsed_Preview=true
+Flat-empty-panels Flat LayoutPanel2= ShowEmptyPanels=true
+Flat-empty-panels-hidden Flat LayoutPanel2= ShowEmptyPanels=false
+Flat-all-panels-one-column Flat LayoutPanel1=AudioLevels,Preview,Library,Duration,StatusBar,Clock,ServerStatus,Activity,TriggerBanks,Live,NDI,Performance,HttpLog,Sheets,Shotbox,Inspector LayoutPanel2=
+Flat-listed-twice Flat LayoutPanel1=AudioLevels,Inspector,Library LayoutPanel2=Clock,Inspector
+Flat-listed-twice-column-emptied Flat LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,Clock LayoutPanel2=Live
+Flat-maximised Flat size=1920x1080
+Flat-minimum Flat size=400x300
+Flat-split-horizontal Flat keys=ctrl+backslash
+Flat-split-vertical Flat keys=ctrl+shift+backslash
+Flat-status-bar-expanded Flat click=189,932
+Curve-default Curve
+Curve-one-column Curve LayoutColumnOrder=mainwindow
+Curve-two-columns Curve LayoutColumnOrder=panel1,mainwindow
+Curve-two-columns-right Curve LayoutColumnOrder=mainwindow,panel2
+Curve-four-columns Curve LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,NDI,Performance
+Curve-five-columns Curve LayoutColumnOrder=panel1,panel3,mainwindow,panel2,panel4 LayoutPanel3=Live,Performance LayoutPanel4=Sheets,Shotbox
+Curve-span-right Curve LayoutColumnOrder=panel1,panel3,mainwindow,panel2 LayoutPanel3=Live PanelSpan_Library=1
+Curve-span-left Curve LayoutColumnOrder=mainwindow,panel3,panel2 LayoutPanel3=Live PanelSpan_Inspector=1 PanelSpanDir_Inspector=left
+Curve-anchors-down Curve PanelAnchor_StatusBar=down PanelAnchor_Inspector=down PanelAnchor_Clock=down PanelSizeMode_Inspector=fixed PanelSizeMode_Library=fixed
+Curve-size-modes Curve PanelSizeMode_Library=fixed PanelSizeMode_Inspector=resizable PanelSizeMode_Activity=fixed PanelSizeMode_Preview=expanding
+Curve-collapsed Curve PanelCollapsed_Library=true PanelCollapsed_Inspector=true PanelCollapsed_Preview=true
+Curve-empty-panels Curve LayoutPanel2= ShowEmptyPanels=true
+Curve-empty-panels-hidden Curve LayoutPanel2= ShowEmptyPanels=false
+Curve-all-panels-one-column Curve LayoutPanel1=AudioLevels,Preview,Library,Duration,StatusBar,Clock,ServerStatus,Activity,TriggerBanks,Live,NDI,Performance,HttpLog,Sheets,Shotbox,Inspector LayoutPanel2=
+Curve-listed-twice Curve LayoutPanel1=AudioLevels,Inspector,Library LayoutPanel2=Clock,Inspector
+Curve-listed-twice-column-emptied Curve LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,Clock LayoutPanel2=Live
+Curve-maximised Curve size=1920x1080
+Curve-minimum Curve size=400x300
+Curve-split-horizontal Curve keys=ctrl+backslash
+Curve-split-vertical Curve keys=ctrl+shift+backslash
+Curve-status-bar-expanded Curve click=189,932
+Light-default Light
+Light-one-column Light LayoutColumnOrder=mainwindow
+Light-two-columns Light LayoutColumnOrder=panel1,mainwindow
+Light-two-columns-right Light LayoutColumnOrder=mainwindow,panel2
+Light-four-columns Light LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,NDI,Performance
+Light-five-columns Light LayoutColumnOrder=panel1,panel3,mainwindow,panel2,panel4 LayoutPanel3=Live,Performance LayoutPanel4=Sheets,Shotbox
+Light-span-right Light LayoutColumnOrder=panel1,panel3,mainwindow,panel2 LayoutPanel3=Live PanelSpan_Library=1
+Light-span-left Light LayoutColumnOrder=mainwindow,panel3,panel2 LayoutPanel3=Live PanelSpan_Inspector=1 PanelSpanDir_Inspector=left
+Light-anchors-down Light PanelAnchor_StatusBar=down PanelAnchor_Inspector=down PanelAnchor_Clock=down PanelSizeMode_Inspector=fixed PanelSizeMode_Library=fixed
+Light-size-modes Light PanelSizeMode_Library=fixed PanelSizeMode_Inspector=resizable PanelSizeMode_Activity=fixed PanelSizeMode_Preview=expanding
+Light-collapsed Light PanelCollapsed_Library=true PanelCollapsed_Inspector=true PanelCollapsed_Preview=true
+Light-empty-panels Light LayoutPanel2= ShowEmptyPanels=true
+Light-empty-panels-hidden Light LayoutPanel2= ShowEmptyPanels=false
+Light-all-panels-one-column Light LayoutPanel1=AudioLevels,Preview,Library,Duration,StatusBar,Clock,ServerStatus,Activity,TriggerBanks,Live,NDI,Performance,HttpLog,Sheets,Shotbox,Inspector LayoutPanel2=
+Light-listed-twice Light LayoutPanel1=AudioLevels,Inspector,Library LayoutPanel2=Clock,Inspector
+Light-listed-twice-column-emptied Light LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,Clock LayoutPanel2=Live
+Light-maximised Light size=1920x1080
+Light-minimum Light size=400x300
+Light-split-horizontal Light keys=ctrl+backslash
+Light-split-vertical Light keys=ctrl+shift+backslash
+Light-status-bar-expanded Light click=189,932
+Flat-default-250 Flat scale=2.5
+Flat-four-columns-250 Flat scale=2.5 LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,NDI,Performance
+Flat-collapsed-250 Flat scale=2.5 PanelCollapsed_Library=true PanelCollapsed_Inspector=true PanelCollapsed_Preview=true
+Flat-split-horizontal-250 Flat scale=2.5 keys=ctrl+backslash
+Flat-status-bar-expanded-250 Flat scale=2.5 click=189,932
+Curve-default-250 Curve scale=2.5
+Curve-four-columns-250 Curve scale=2.5 LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,NDI,Performance
+Curve-collapsed-250 Curve scale=2.5 PanelCollapsed_Library=true PanelCollapsed_Inspector=true PanelCollapsed_Preview=true
+Curve-split-horizontal-250 Curve scale=2.5 keys=ctrl+backslash
+Curve-status-bar-expanded-250 Curve scale=2.5 click=189,932
+Light-default-250 Light scale=2.5
+Light-four-columns-250 Light scale=2.5 LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,NDI,Performance
+Light-collapsed-250 Light scale=2.5 PanelCollapsed_Library=true PanelCollapsed_Inspector=true PanelCollapsed_Preview=true
+Light-split-horizontal-250 Light scale=2.5 keys=ctrl+backslash
+Light-status-bar-expanded-250 Light scale=2.5 click=189,932

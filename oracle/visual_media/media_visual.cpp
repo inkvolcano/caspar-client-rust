@@ -15,6 +15,8 @@
 
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QThread>
 #include <QtCore/QFile>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTextStream>
@@ -38,7 +40,6 @@
 #include "AudioLevelsWidget.h"
 #include "AudioMeterWidget.h"
 #include "LiveWidget.h"
-#include "NdiViewerWidget.h"
 #include "PresenterOutputDialog.h"
 #include "PreviewWidget.h"
 #include "SafeStart.h"
@@ -48,7 +49,10 @@
 // panel's own restoreConfig() and rebuildGrid().
 #define private public
 #include "NdiPanelWidget.h"
+#include "NdiViewerWidget.h"
+#include "LoudnessMonitor.h"
 #undef private
+#include "OscSubscription.h"
 
 namespace {
 
@@ -65,9 +69,16 @@ QString readFile(const QString& path)
 void loadStyleSheets(QApplication& application, const QString& theme)
 {
     QString stylesheet;
-    stylesheet += readFile(QString(":/Appearances/Stylesheets/%1/Default.css").arg(theme));
-    stylesheet += readFile(QString(":/Appearances/Stylesheets/%1/Extended.css").arg(theme));
-    stylesheet += readFile(QString(":/Appearances/Stylesheets/%1/Linux.css").arg(theme));
+    // The original's CMake build embeds the Curve and Flat stylesheets only
+    // (known issue 51), so Light would come up unstyled. With
+    // STYLESHEETS=<client>/src/Widgets/Stylesheets the theme's files are read
+    // from the source tree instead, as the library harness does.
+    QString base = ":/Appearances/Stylesheets";
+    if (!QFile::exists(QString("%1/%2/Default.css").arg(base, theme)) && qEnvironmentVariableIsSet("STYLESHEETS"))
+        base = qEnvironmentVariable("STYLESHEETS");
+    stylesheet += readFile(QString("%1/%2/Default.css").arg(base, theme));
+    stylesheet += readFile(QString("%1/%2/Extended.css").arg(base, theme));
+    stylesheet += readFile(QString("%1/%2/Linux.css").arg(base, theme));
 
     QMap<QString, QString> cfg = DatabaseManager::getInstance().getAllConfigurations();
     auto cfgVal = [&cfg](const QString& key) -> QString { return cfg.value(key, QString()); };
@@ -99,6 +110,18 @@ void settle()
         QApplication::processEvents();
 }
 
+// Runs the event loop (timers included) for ms milliseconds.
+void wait(int ms)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < ms)
+    {
+        QApplication::processEvents(QEventLoop::AllEvents, 5);
+        QThread::msleep(2);
+    }
+}
+
 struct Scene
 {
     QString panel;
@@ -108,10 +131,16 @@ struct Scene
     QList<QStringList> devices;
     QList<QStringList> media;
     QStringList select;
-    QList<int> levels;
+    // OSC readings, each with the milliseconds to wait before it.
+    QList<QPair<int, QList<int>>> levels;
+    // NDI tiles: index, source name, state (connecting, frame, lost).
+    QList<QStringList> ndiTiles;
     bool safeStart = false;
     bool ndiAvailable = false;
     bool collapse = false;
+    // Milliseconds to run the event loop before the picture (a movie's
+    // first frame).
+    int waitMs = 0;
 };
 
 bool readScene(const QString& path, const QString& name, Scene& scene)
@@ -149,17 +178,30 @@ bool readScene(const QString& path, const QString& name, Scene& scene)
             scene.media.append(rest.split('|'));
         else if (key == "select")
             scene.select = rest.split('|');
-        else if (key == "levels")
+        else if (key == "levels" || key == "levels-after")
         {
-            for (const QString& v : rest.split(' ', Qt::SkipEmptyParts))
-                scene.levels.append(v.toInt());
+            QStringList values = rest.split(' ', Qt::SkipEmptyParts);
+            const int after = key == "levels-after" ? values.takeFirst().toInt() : 0;
+            QList<int> reading;
+            for (const QString& v : values)
+                reading.append(v.toInt());
+            scene.levels.append(qMakePair(after, reading));
         }
+        else if (key == "media-path")
+        {
+            if (!scene.devices.isEmpty())
+                scene.devices.last().append(rest);
+        }
+        else if (key == "ndi-tile")
+            scene.ndiTiles.append(rest.split('|'));
         else if (key == "safe-start")
             scene.safeStart = true;
         else if (key == "ndi-available")
             scene.ndiAvailable = true;
         else if (key == "collapse")
             scene.collapse = true;
+        else if (key == "wait")
+            scene.waitMs = rest.toInt();
     }
     return in;
 }
@@ -172,16 +214,18 @@ void exec(QSqlQuery& sql)
 
 // The scene's servers, library rows and thumbnails, straight into the tables
 // the original reads them from.
-void putRows(const Scene& scene, const QString& thumbnailPath)
+void putRows(const Scene& scene, const QString& thumbnailPath, const QString& fixtureDir)
 {
     for (const QStringList& d : scene.devices)
     {
         QSqlQuery sql;
         sql.prepare("INSERT INTO Device (Name, Address, Port, Username, Password, Description, Version, Shadow, Channels, "
                     "ChannelFormats, PreviewChannel, LockedChannel, TemplatePath, MediaPath, ServerPath) "
-                    "VALUES(:Name, '127.0.0.1', 1, '', '', '', '', 'No', :Channels, '', 0, 0, '', '', '')");
+                    "VALUES(:Name, '127.0.0.1', 1, '', '', '', '', 'No', :Channels, '', 0, 0, '', :MediaPath, '')");
         sql.bindValue(":Name", d.value(0));
         sql.bindValue(":Channels", d.value(1).toInt());
+        // A media folder relative to the fixture.
+        sql.bindValue(":MediaPath", d.size() > 2 ? QDir(fixtureDir).absoluteFilePath(d.value(2)) : QString(""));
         exec(sql);
     }
 
@@ -244,7 +288,7 @@ int main(int argc, char* argv[])
     DatabaseManager::getInstance().updateConfiguration(ConfigurationModel(0, "Theme", theme));
     for (const auto& row : scene.config)
         DatabaseManager::getInstance().updateConfiguration(ConfigurationModel(0, row.first, row.second));
-    putRows(scene, QFileInfo(fixture).dir().filePath("thumbnail.png"));
+    putRows(scene, QFileInfo(fixture).dir().filePath("thumbnail.png"), QFileInfo(fixture).absolutePath());
     SafeStart::setActive(scene.safeStart);
 
     loadStyleSheets(application, theme);
@@ -300,14 +344,31 @@ int main(int argc, char* argv[])
     {
         // The first tab's meters, as the OSC subscription would call them.
         QTabWidget* tabs = widget->findChild<QTabWidget*>("tabWidgetAudioLevels");
-        QList<QVariant> arguments;
-        for (int v : scene.levels)
-            arguments.append(v);
-        for (AudioMeterWidget* meter : tabs->widget(0)->findChildren<AudioMeterWidget*>())
-            QMetaObject::invokeMethod(meter, "audioSubscriptionReceived", Qt::DirectConnection,
-                                      Q_ARG(QString, QString("/channel/1/mixer/audio/volume")),
-                                      Q_ARG(QList<QVariant>, arguments));
-        settle();
+        for (const auto& reading : scene.levels)
+        {
+            if (reading.first > 0)
+                wait(reading.first);
+            QList<QVariant> arguments;
+            for (int v : reading.second)
+                arguments.append(v);
+            for (AudioMeterWidget* meter : tabs->widget(0)->findChildren<AudioMeterWidget*>())
+                QMetaObject::invokeMethod(meter, "audioSubscriptionReceived", Qt::DirectConnection,
+                                          Q_ARG(QString, QString("/channel/1/mixer/audio/volume")),
+                                          Q_ARG(QList<QVariant>, arguments));
+            // The tab's loudness readout listens to the same OSC address
+            // (LoudnessMonitor::subscribeOsc), as the Rust stand-in delivers it.
+            if (!scene.devices.isEmpty())
+            {
+                QStringList names;
+                for (const QStringList& d : scene.devices)
+                    names << d.value(0);
+                names.sort(); // DeviceManager's QMap order: the first tab's server
+                LoudnessMonitor* monitor = LoudnessMonitor::forChannel(names.first(), 1);
+                if (monitor != nullptr && monitor->subscription != nullptr)
+                    emit monitor->subscription->subscriptionReceived(QString("/channel/1/mixer/audio/volume"), arguments);
+            }
+            settle();
+        }
     }
 
     if (scene.collapse)
@@ -317,8 +378,35 @@ int main(int argc, char* argv[])
     }
 
     if (ndi != nullptr)
+    {
+        // A tile given a source (connectToSource: no receiver starts without
+        // the runtime), then its first frame (the fixture's thumbnail) or a
+        // lost signal, as the receiver would report them.
+        const QImage frame(QFileInfo(fixture).dir().filePath("thumbnail.png"));
+        for (const QStringList& tile : scene.ndiTiles)
+        {
+            NdiViewerWidget* viewer = ndi->viewers.value(tile.value(0).toInt());
+            if (viewer == nullptr)
+                continue;
+            NdiSourceInfo source;
+            source.name = tile.value(1);
+            viewer->connectToSource(source);
+            settle();
+            if (tile.value(2) == "frame" || tile.value(2) == "lost")
+            {
+                viewer->onVideoFrame(frame.convertToFormat(QImage::Format_RGB32));
+                settle();
+            }
+            if (tile.value(2) == "lost")
+                viewer->onConnectionStateChanged(false);
+            settle();
+        }
         ndi->updateGridSize();
+    }
     settle();
+
+    if (scene.waitMs > 0)
+        wait(scene.waitMs);
 
     if (qEnvironmentVariableIsSet("VISUAL_GEOMETRY"))
         for (QWidget* child : widget->findChildren<QWidget*>())
