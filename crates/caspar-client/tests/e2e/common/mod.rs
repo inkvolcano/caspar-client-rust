@@ -65,12 +65,12 @@ impl Dialogs {
 }
 
 impl FileDialogs for Dialogs {
-    fn open(&mut self, dialog: &FileDialog) -> String {
-        self.next(dialog)
+    fn open(&mut self, dialog: &FileDialog) -> std::task::Poll<String> {
+        std::task::Poll::Ready(self.next(dialog))
     }
 
-    fn save(&mut self, dialog: &FileDialog) -> String {
-        self.next(dialog)
+    fn save(&mut self, dialog: &FileDialog) -> std::task::Poll<String> {
+        std::task::Poll::Ready(self.next(dialog))
     }
 }
 
@@ -326,8 +326,11 @@ impl Operator {
         self.click(menu);
         let wanted = format!(" {entry} ");
         let find = |op: &Operator| {
+            // Menu entries carry QMenu's roles (a11y::menu_role).
             op.harness
-                .query_all_by_role(Role::Button)
+                .query_all_by_role(Role::MenuItem)
+                .chain(op.harness.query_all_by_role(Role::MenuItemCheckBox))
+                .chain(op.harness.query_all_by_role(Role::Button))
                 .find(|n| {
                     let label = n.accesskit_node().label().unwrap_or_default();
                     format!(" {} ", label.trim()).contains(&wanted)

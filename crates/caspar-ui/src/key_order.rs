@@ -60,7 +60,7 @@ pub fn split_after_row_keys(events: &mut Vec<Event>) -> Vec<Event> {
     let mut walkable = true;
     for (at, event) in events.iter().enumerate() {
         let split = match event {
-            Event::Key {
+            egui::Event::Key {
                 key,
                 pressed: true,
                 modifiers,
@@ -73,12 +73,12 @@ pub fn split_after_row_keys(events: &mut Vec<Event>) -> Vec<Event> {
                 }
                 split
             }
-            Event::Key {
+            egui::Event::Key {
                 key,
                 pressed: false,
                 ..
             } => moved && !changes_rows(*key),
-            Event::Cut | Event::Copy | Event::Paste(_) => moved,
+            egui::Event::Cut | egui::Event::Copy | egui::Event::Paste(_) => moved,
             _ => false,
         };
         if split {

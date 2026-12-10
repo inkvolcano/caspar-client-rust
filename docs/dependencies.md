@@ -32,25 +32,53 @@ and adds only the features it needs on top of the workspace's. Rules:
 ### Duplicate versions left in the tree
 
 `cargo tree -d --workspace --all-features` still lists these. None of them
-comes from a version line of ours; each is two upstream crates disagreeing:
+comes from a version line of ours; each is two upstream crates disagreeing
+(checked 2026-12-10, item 369):
 
 | Crate | Old version pulled in by |
 |---|---|
-| base64 0.22, webpki-roots 0.26 | `ureq` 2 in caspar-push (ureq 3 changes the API) |
-| thiserror 1, quick-xml 0.41, rustix 0.38 | winit, smithay and wayland-scanner under eframe |
+| base64 0.22, webpki-roots 0.26, ring, getrandom 0.2 | `ureq` 2 in caspar-push (only the Template Push binary; see below) |
+| thiserror 1, quick-xml 0.41, rustix 0.38, linux-raw-sys 0.4 | winit, smithay and wayland-scanner under eframe |
 | nix 0.26, bitflags 1 | `serialport` under tokio-serial (caspar-gpi) |
 | syn 2 / 3 | proc macros on either side of the syn 3 move |
-| itertools 0.13 | criterion (benches only) |
-| hashbrown 0.15, foldhash 0.1 | `hashlink` under rusqlite |
-| getrandom 0.2 | ring and rand 0.8 (tungstenite) |
-| miniz_oxide 0.8 | png |
+| phf 0.12 | chrono-tz 0.10 (accesskit has moved to phf 0.14) |
+| miniz_oxide 0.8 | png (flate2 is on 0.9) |
 | system-deps 7 | soup3-sys / webkit2gtk-sys under wry |
+| mach2 0.4 (macOS) | sysinfo; cpal 0.18 is on 0.6 |
 
-`libc`, `log`, `smallvec` and `serde_core` also show up, but as one version
-built with two feature sets (host and target), not as two versions.
+`libc`, `log`, `smallvec`, `fastrand` and `serde_core` also show up, but as
+one version built with two feature sets (host and target), not as two
+versions.
+
+Gone in item 369: the second digest stack (sha1/sha2/md-5 0.10 beside 0.11,
+with block-buffer, crypto-common and cpufeatures twice) by moving to
+tokio-tungstenite 0.30 and the digest family to 0.11 together; `sha1_smol`
+(caspar-common and caspar-push use `sha1` + `hex` like everyone else); rand
+0.8 and its chain (tungstenite 0.30 uses rand 0.10); `windows` 0.54 and `ndk`
+0.8 (cpal 0.18); and the second TLS crypto provider in the client.
+
+**One TLS crypto provider.** reqwest's `rustls` feature builds aws-lc-rs into
+the client (caspar-updater, caspar-sheets), and caspar-web used ring, so the
+client carried both. caspar-web now uses aws-lc-rs too (the workspace
+`rustls` entry). rustls itself deprecates its ring provider (no post-quantum
+key exchange). Building aws-lc-sys for Windows needs NASM on PATH (and
+CMake), as reqwest already did: install them, or set `AWS_LC_SYS_PREBUILT_NASM=1`
+to use the objects aws-lc-sys ships. Do not turn ring back on in a client crate:
+`cargo tree -p caspar-client --features release -i ring` must print nothing.
+
+**ureq 2 stays in caspar-push.** ureq 3 has only per-phase total timeouts,
+not the per-read and per-write inactivity timeouts that stand in for Qt's
+`setTransferTimeout(20000)` (a slow upload that keeps moving must not be cut
+off; a stalled one must). Its ring and old base64 only reach the Template
+Push binary.
+
+**libloading stays on 0.8** in caspar-ndi: glutin (under eframe) is on 0.8,
+so 0.9 would add a second copy.
 
 Check new ones with `cargo tree -d --workspace --all-features -e normal,build,dev`
-and `cargo tree -i <crate>@<version>` to see who asks for the old one.
+and `cargo tree -i <crate>@<version>` to see who asks for the old one. For
+what actually ships, use `cargo tree -p caspar-client --features release
+--target all -e normal -d`.
 
 ### Unused dependencies
 
@@ -117,13 +145,18 @@ minor and patch updates of all crates, one for the egui family (egui,
 eframe, egui_extras and egui's support crates, any update type),
 one for the fuzz crate's own lockfile, and one for GitHub Actions. Major
 updates outside egui come one PR per crate. The digest family (`sha1`,
-`sha2`, `md-5`) is ignored past 0.10, as above. An egui PR is a port: follow
+`sha2`, `md-5`, `digest`) and tungstenite form a third group for patch
+updates, and a new minor or major line of `sha1`, `sha2` or `md-5` is
+ignored: tungstenite picks the `sha1` line, so bump the three by hand together
+with tokio-tungstenite once it has moved, or the tree carries two digest
+stacks (which CI would not notice: `deny.toml` allows duplicates). An egui PR is a port: follow
 [upgrading-egui.md](upgrading-egui.md).
 
 The workspace declares its minimum supported Rust in the root `Cargo.toml`
 (`rust-version`, inherited by every crate with `rust-version.workspace =
-true`). It is 1.95 because egui 0.38 and sysinfo 0.40 need
-it; our own code builds on it too. The `msrv` job in `ci.yml` runs `cargo
+true`). It is 1.96 because parlance 0.1 (fontique, which eframe's system
+fonts bring in for CJK labels) needs it; egui 0.38 and sysinfo
+0.40 need 1.95. Our own code builds on it too. The `msrv` job in `ci.yml` runs `cargo
 check --workspace --all-targets --locked` on exactly that toolchain, so:
 
 - a dependency update that needs a newer Rust fails `msrv`. Either hold the
@@ -138,5 +171,5 @@ check --workspace --all-targets --locked` on exactly that toolchain, so:
 Tools that are installed rather than built into the client (cargo-machete,
 cargo-about, cargo-fuzz on nightly) are not held to the MSRV.
 
-Check locally with `rustup toolchain install 1.95 --profile minimal` and
-`cargo +1.95 check --workspace --all-targets --locked`.
+Check locally with `rustup toolchain install 1.96 --profile minimal` and
+`cargo +1.96 check --workspace --all-targets --locked`.

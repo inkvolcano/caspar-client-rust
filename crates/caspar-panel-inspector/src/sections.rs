@@ -74,6 +74,8 @@ pub struct MetadataSection {
     /// `chooseReference`'s folder, remembered for the session: the next lower
     /// third is usually in the same folder.
     last_folder: String,
+    /// Choose... was pressed for this item and its file dialog is up.
+    choosing: Option<ItemId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,14 +91,22 @@ pub const FIRE_AT_TOOLTIP: &str =
 
 impl MetadataSection {
     /// `chooseReference`: a picture file, read and stored as the item's
-    /// reference picture, or a warning when it is not one.
+    /// reference picture, or a warning when it is not one. Asked again each
+    /// frame while the file dialog is up.
     fn choose_reference(&mut self, cx: &mut Ctx, item: ItemId) {
-        let Some(path) =
-            cx.host
+        self.choosing = None;
+        let path =
+            match cx
+                .host
                 .choose_file("Reference Image", &self.last_folder, &reference_filter())
-        else {
-            return;
-        };
+            {
+                Pending::Waiting => {
+                    self.choosing = Some(item);
+                    return;
+                }
+                Pending::Ready(None) => return,
+                Pending::Ready(Some(path)) => path,
+            };
         if path.is_empty() {
             return;
         }
@@ -350,6 +360,8 @@ impl Section for MetadataSection {
                 };
                 if place(ui, 0, "Choose...", Some("Pick a picture file. You can also drop a picture file onto the row in the rundown."), true) {
                     self.choose_reference(cx, item);
+                } else if let Some(asked) = self.choosing {
+                    self.choose_reference(cx, asked);
                 }
                 if place(ui, 1, capture_text, Some("Take the picture from the server's preview channel - by NDI, or a still the server writes (Settings > General > Reference picture from preview)."), !self.capturing) {
                     self.capturing = true;
@@ -379,9 +391,11 @@ impl Section for MetadataSection {
                     layout.label(ui, "Notes", true).on_hover_text("A note for whoever runs this rundown, shown when you hover the row.");
                 });
                 self.show_note(cx);
+                // textNote->setTabChangesFocus(true): Tab leaves the note.
                 let response = ui.add(
-                    egui::TextEdit::multiline(&mut self.note)
+                    caspar_common::text_field::TextField::multiline(&mut self.note)
                         .hint_text("A note for the operator, e.g. wait for the applause")
+                        .tab_changes_focus(true)
                         .desired_rows(3)
                         .desired_width(layout.field_w - 8.0),
                 );
@@ -395,7 +409,7 @@ impl Section for MetadataSection {
                 let warn = self.fire_at_invalid.then_some(egui::Color32::from_rgb(220, 60, 60));
                 let tip = if self.fire_at_invalid { "Not a time of day - write it as hh:mm:ss or hh:mm, e.g. 19:59:50." } else { FIRE_AT_TOOLTIP };
                 let response = layout.field(ui, |ui| section::line_edit(ui, &mut self.fire_at, true, warn, "hh:mm:ss - plays at that time while time triggers are armed")).on_hover_text(tip);
-                if response.lost_focus() {
+                if caspar_common::text_field::editing_finished(&response) {
                     self.save_fire_at(cx);
                 }
                 ui.end_row();
@@ -1139,7 +1153,7 @@ impl Section for GatewaySection {
                     ui.end_row();
                     ui.label("Exit Label:");
                     let r = section::line_edit(ui, &mut self.exit_label, true, None, "");
-                    if r.lost_focus() {
+                    if caspar_common::text_field::editing_finished(&r) {
                         cx.set(item, "exitLabel", Value::Text(self.exit_label.clone()));
                     }
                     ui.end_row();
@@ -1440,7 +1454,11 @@ impl Section for GroupSection {
         );
         egui::Grid::new("inspector-group").num_columns(2).show(ui, |ui| {
             layout.label(ui, "Notes", true);
-            let r = ui.add(egui::TextEdit::multiline(&mut self.notes).desired_rows(3).desired_width(layout.field_w - 8.0));
+            let r = ui.add(
+                caspar_common::text_field::TextField::multiline(&mut self.notes)
+                    .desired_rows(3)
+                    .desired_width(layout.field_w - 8.0),
+            );
             crate::undo::probe(ui, &r);
             if r.changed() {
                 cx.set(item, "notes", Value::Text(self.notes.clone()));
@@ -1494,12 +1512,12 @@ impl Section for GroupSection {
                 let edit_w = layout.field_w - 22.0 - ui.spacing().item_spacing.x;
                 let r = section::field_of_width(ui, edit_w, |ui| section::line_edit(ui, &mut self.folder, on, None, ""))
                     .on_hover_text("A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too.");
-                if r.lost_focus() {
+                if caspar_common::text_field::editing_finished(&r) {
                     changed = true;
                 }
                 let folders = self.folders.clone();
                 ui.add_enabled_ui(on, |ui| {
-                    ui.menu_button("\u{25be}", |ui| {
+                    let menu = ui.menu_button("\u{25be}", |ui| {
                         for folder in &folders {
                             if ui.button(folder).clicked() {
                                 self.folder = folder.clone();
@@ -1507,9 +1525,10 @@ impl Section for GroupSection {
                                 ui.close();
                             }
                         }
-                    })
-.response
-.accessible_name("Folders the server has");
+                    });
+                    // comboWatchFolder is a QComboBox (item 428).
+                    caspar_common::attention::combo_list_button(ui.ctx(), &menu);
+                    let _ = menu.response.accessible_name("Folders the server has");
                 });
             });
             ui.end_row();
@@ -2304,11 +2323,11 @@ impl Section for NdiInputSection {
                 );
                 // A typed name is taken when the field is left or Enter is pressed,
                 // not on every key, so the row is not renamed letter by letter.
-                if r.lost_focus() {
+                if caspar_common::text_field::editing_finished(&r) {
                     self.source_edited(cx);
                 }
                 let sources = self.sources.clone();
-                ui.menu_button("\u{25be}", |ui| {
+                let menu = ui.menu_button("\u{25be}", |ui| {
                     for source in &sources {
                         if ui.button(source).clicked() {
                             self.source = source.clone();
@@ -2316,9 +2335,10 @@ impl Section for NdiInputSection {
                             ui.close();
                         }
                     }
-                })
-.response
-.accessible_name("NDI sources the server found");
+                });
+                // comboSource is a QComboBox (item 428).
+                caspar_common::attention::combo_list_button(ui.ctx(), &menu);
+                let _ = menu.response.accessible_name("NDI sources the server found");
                 if ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).on_hover_text("Ask this item's server which NDI sources it can see").clicked() {
                     self.find_sources(cx);
                 }

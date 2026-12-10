@@ -25,10 +25,18 @@ pub const MENU_BUTTON: f32 = 22.0;
 
 /// Draws a panel that sits under a dock tab whose bar is `bar` (screen
 /// rect). While `add` runs, [`panel_header`] and [`corner_menu`] put the
-/// panel's ≡ in the bar's right-hand corner.
+/// panel's ≡ in the bar's right-hand corner. An empty `bar` (a panel the
+/// dock gives a bare box, such as one with a tab widget of its own) is no
+/// tab: the panel draws its own header.
 pub fn in_tab<R>(ui: &mut Ui, bar: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
     let previous = ui.ctx().data(|d| d.get_temp::<Rect>(tab_bar_id()));
-    ui.ctx().data_mut(|d| d.insert_temp(tab_bar_id(), bar));
+    ui.ctx().data_mut(|d| {
+        if bar.height() > 0.0 && bar.width() > 0.0 {
+            d.insert_temp(tab_bar_id(), bar);
+        } else {
+            d.remove::<Rect>(tab_bar_id());
+        }
+    });
     let result = add(ui);
     ui.ctx().data_mut(|d| match previous {
         Some(rect) => {
@@ -148,6 +156,14 @@ mod tests {
                 assert_eq!(ui.cursor().top(), top, "no row was laid out");
             });
             assert!(tab_bar(ui).is_none(), "the bar is forgotten after the tab");
+        });
+    }
+
+    #[test]
+    fn an_empty_bar_is_no_tab() {
+        run(|ui| {
+            let bar = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::Vec2::ZERO);
+            in_tab(ui, bar, |ui| assert!(tab_bar(ui).is_none()));
         });
     }
 
