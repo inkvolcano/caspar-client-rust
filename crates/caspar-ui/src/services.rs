@@ -89,9 +89,12 @@ impl Services {
         settings_services.relay = RelayService::new(core.database.clone(), core.handle());
         // One sheet cache, project registry and live run sheet for Settings
         // and the Sheets panel, as the original's singletons are.
-        settings_services.sheets = Some(SheetsServices::new(core.database.clone(), core.handle()));
+        settings_services.sheets = SheetsServices::new(core.database.clone(), core.handle());
         settings_services.updates =
             crate::settings_services::updates::UpdateServices::on_database(core.database.clone());
+        settings_services.misc =
+            crate::settings_services::misc::MiscServices::for_database(core.database.clone());
+        settings_services.misc.projects = settings_services.sheets.registry.clone();
         // The panel is built before any server connects, so it hears every
         // server's first signals.
         let server_status = ServerStatusFeed::new(&core.devices);
@@ -102,8 +105,7 @@ impl Services {
             .handle()
             .map(|runtime| ShellGpi::start(&runtime, core.database.clone()));
         settings_services.gpi = gpi.as_ref().map(ShellGpi::handle);
-        settings_services.templates =
-            Some(TemplateServices::new(core.database.clone(), core.handle()));
+        settings_services.templates = TemplateServices::new(core.database.clone(), core.handle());
         Ok(Self {
             core,
             window_events,
@@ -220,8 +222,8 @@ impl Services {
 
     /// The sheet cache, projects and live run sheet the Settings dialog
     /// acts on; the Sheets panel is built over the same ones.
-    pub fn sheets(&self) -> Option<&SheetsServices> {
-        self.settings_services.sheets.as_ref()
+    pub fn sheets(&self) -> &SheetsServices {
+        &self.settings_services.sheets
     }
 
     /// Settings > `section` ("" for the first).
@@ -233,6 +235,12 @@ impl Services {
             panels: &self.panels,
         };
         self.settings = Some(SettingsDialog::open(&mut env, section));
+    }
+
+    /// Whether the Preview panel can render templates, which Settings shows
+    /// (`PreviewWidget::templateRenderingAvailable`).
+    pub fn set_template_rendering(&mut self, available: bool) {
+        self.settings_services.misc.template_rendering = available;
     }
 
     /// Settings changed a hotkey since the last call (`hotkeyChanged()`).

@@ -111,6 +111,15 @@ impl TemplateServices {
         Self::with_http(database, runtime, Arc::new(ReqwestHttp::new()))
     }
 
+    /// Without a client (tests): an empty database held in memory and no
+    /// runtime, so template push reads as off and nothing is published.
+    pub fn detached() -> Self {
+        let database =
+            caspar_core::client::open_database(&caspar_core::client::DatabaseSource::Memory)
+                .expect("an in-memory database opens");
+        Self::new(Arc::new(database), None)
+    }
+
     /// With another HTTP client (a mock GitHub in tests).
     pub fn with_http(
         database: Arc<Database>,

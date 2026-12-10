@@ -41,7 +41,7 @@ fn client() -> Client {
         Arc::new(EventManager::new()),
         Some(runtime.handle().clone()),
     );
-    services.sheets = Some(sheets.clone());
+    services.sheets = sheets.clone();
     Client {
         _runtime: runtime,
         backend,

@@ -27,11 +27,8 @@ fn database() -> Arc<Database> {
 
 fn services(database: &Arc<Database>, github: &MockGitHub) -> CoreServices {
     let mut services = CoreServices::new(Arc::new(EventManager::new()), None);
-    services.templates = Some(TemplateServices::with_http(
-        database.clone(),
-        None,
-        Arc::new(github.clone()),
-    ));
+    services.templates =
+        TemplateServices::with_http(database.clone(), None, Arc::new(github.clone()));
     services
 }
 
@@ -279,11 +276,11 @@ fn on_the_core_runtime_the_answer_still_comes_back() {
         Arc::new(EventManager::new()),
         Some(runtime.handle().clone()),
     );
-    services.templates = Some(TemplateServices::with_http(
+    services.templates = TemplateServices::with_http(
         database.clone(),
         Some(runtime.handle().clone()),
         Arc::new(github),
-    ));
+    );
     set(&database, "RelayMaster", "true");
     services.repo_prepare();
     let heard = wait_for(&mut services, |e| {

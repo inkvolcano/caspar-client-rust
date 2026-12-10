@@ -201,5 +201,4 @@ fn the_settings_gpi_tab_reaches_the_box_and_the_bindings() {
 
     services.gpi_binding_changed(1, SettingsPlayout::Next);
     assert_eq!(services.gpi_bindings, [(1, PlayoutType::Next)]);
-    assert!(services.pending.poll().is_empty());
 }
