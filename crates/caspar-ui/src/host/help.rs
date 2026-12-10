@@ -307,9 +307,10 @@ impl Help {
         if self.view_help {
             let mut open = true;
             let mut ok = false;
+            // HelpDialog.ui: 540 x 460.
             egui::Window::new("Help")
                 .collapsible(false)
-                .default_size([560.0, 520.0])
+                .default_size([540.0, 460.0])
                 .open(&mut open)
                 .show(ctx, |ui| ok = info_dialogs::help_ui(ui));
             self.view_help = open && !ok;

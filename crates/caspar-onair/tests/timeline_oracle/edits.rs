@@ -884,16 +884,27 @@ pub(super) fn kept_expectation(
 
 /// A looping clip playing on 1-10 of Studio A, its rundown and player.
 fn looping_clip() -> (Run, ItemId) {
-    let case = case(
-        "loop-call",
-        &[movie("Clip", "CLIPS/A_100", 10, "loop ")],
-        &[],
-        6000,
+    let (mut run, item) = clips(&[movie("Clip", "CLIPS/A_100", 10, "loop ")]);
+    let events = run.player.execute(
+        &Desk,
+        &run.studio,
+        0,
+        PlayoutType::PlayNow,
+        ActionSource::KeyPress,
+        Some(item),
+        false,
     );
+    run.record(0, events);
+    (run, item)
+}
+
+/// A rundown of `rows` on a player, nothing played; the first row.
+fn clips(rows: &[String]) -> (Run, ItemId) {
+    let case = case("loop-call", rows, &[], 6000);
     let mut rundown = CommandRundown::new(TriggerBanks::default());
     rundown.open_xml(&case.xml).unwrap();
     rundown.take_effects();
-    let mut run = Run {
+    let run = Run {
         player: Player::new(rundown),
         studio: Studio {
             settings: Settings {
@@ -907,16 +918,6 @@ fn looping_clip() -> (Run, ItemId) {
         edit: EditState::default(),
     };
     let item = find_row(run.player.rundown(), "0").unwrap();
-    let events = run.player.execute(
-        &Desk,
-        &run.studio,
-        0,
-        PlayoutType::PlayNow,
-        ActionSource::KeyPress,
-        Some(item),
-        false,
-    );
-    run.record(0, events);
     (run, item)
 }
 
@@ -980,4 +981,73 @@ fn a_loop_switch_goes_to_the_row_s_server_as_it_is_now() {
         calls(&run),
         vec![(BACKUP.to_string(), "CALL 1-10 LOOP 0".to_string())]
     );
+}
+
+/// A row that heard its layer while idle, had its Loop switched then, and is
+/// later turned playing by OSC alone (another row put the same clip on that
+/// layer) sends nothing: the widget sends `CALL ... LOOP` only from the
+/// setter while it plays, and OSC sets `playing` silently.
+#[test]
+fn a_loop_switched_while_idle_sends_nothing_when_osc_turns_the_row_playing() {
+    for looping in [true, false] {
+        let flag = if looping { "loop " } else { "" };
+        let (mut run, a) = clips(&[
+            movie("A", "CLIPS/A_100", 10, flag),
+            movie("B", "CLIPS/A_100", 10, flag),
+        ]);
+        let b = find_row(run.player.rundown(), "1").unwrap();
+        let name = || MovieOscMessage::Name("CLIPS/A_100.mov".into());
+        // B hears the layer while idle, then its Loop is switched.
+        let events = run.player.movie_osc(&Desk, &run.studio, 100, b, name());
+        run.record(100, events);
+        if let Command::Movie(c) = run.player.rundown_mut().tree_mut().command_mut(b) {
+            c.set_loop(!looping);
+        }
+        let events = run.player.settle(&Desk, &run.studio, 150);
+        run.record(150, events);
+        // A plays; its clip's OSC reaches both rows.
+        let events = run.player.execute(
+            &Desk,
+            &run.studio,
+            200,
+            PlayoutType::PlayNow,
+            ActionSource::KeyPress,
+            Some(a),
+            false,
+        );
+        run.record(200, events);
+        for (at, time) in [(400, 0.2), (600, 0.4), (800, 0.6)] {
+            for row in [a, b] {
+                for message in [
+                    MovieOscMessage::FramesPerSecond(25.0),
+                    MovieOscMessage::Clip {
+                        clip_in: 0.0,
+                        length: 4.0,
+                    },
+                    name(),
+                    MovieOscMessage::Time { time, total: 4.0 },
+                ] {
+                    let events = run.player.movie_osc(&Desk, &run.studio, at, row, message);
+                    run.record(at, events);
+                }
+            }
+            let events = run.player.settle(&Desk, &run.studio, at + 10);
+            run.record(at + 10, events);
+            let events = run.player.poll(&Desk, &run.studio, at + 20);
+            run.record(at + 20, events);
+        }
+        assert_eq!(calls(&run), Vec::new(), "Loop {looping}: {:?}", run.sent);
+        // B does play now: a switch made now is sent.
+        if let Command::Movie(c) = run.player.rundown_mut().tree_mut().command_mut(b) {
+            c.set_loop(looping);
+        }
+        let events = run.player.settle(&Desk, &run.studio, 900);
+        run.record(900, events);
+        let call = format!("CALL 1-10 LOOP {}", u8::from(looping));
+        assert_eq!(
+            calls(&run),
+            vec![(BACKUP.to_string(), call.clone()), (MAIN.to_string(), call)],
+            "B was not playing: the test does not reach the case"
+        );
+    }
 }

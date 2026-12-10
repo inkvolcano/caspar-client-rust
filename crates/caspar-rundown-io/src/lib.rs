@@ -40,7 +40,7 @@ pub mod open;
 pub mod prompts;
 pub mod recovery;
 
-pub use env::{Env, Events, FileDialog, Store, Tab};
+pub use env::{Env, Events, FileDialog, Serialiser, Store, Tab};
 pub use file::{auto_save_stem_for, Opened, Recovered, RundownFile, SaveOutcome, SaveRequest};
 pub use prompts::{Answer, Prompt, QuitCheck, QuitStep};
 pub use recovery::{RecoveryChoice, RecoveryEntry, RecoveryOffer};

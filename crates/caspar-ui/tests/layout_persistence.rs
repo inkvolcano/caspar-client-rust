@@ -95,7 +95,7 @@ impl Venue {
         let mut harness = Harness::builder()
             .with_size(SIZE)
             .with_max_steps(8)
-            // egui_dock's splitters have no names (the accessibility audits own that).
+            // Accessibility has its own audits (the accessibility audits own that).
             .with_accessibility_check(false)
             .build_eframe(move |cc| {
                 CasparApp::new(
@@ -126,8 +126,6 @@ fn tab_name(tab: &Tab) -> String {
         Tab::Panel(id) => id.clone(),
         Tab::Rundown => "<rundown>".into(),
         Tab::SimpleMode => "<simple mode>".into(),
-        Tab::EmptyColumn(name) => format!("<empty {name}>"),
-        Tab::Spacer(_) => "<spacer>".into(),
     }
 }
 
@@ -231,6 +229,14 @@ impl Window {
             })
             .next()
             .unwrap_or_else(|| panic!("{id} has no \u{2261} menu"));
+        // A button with the entry's name outside the menu (the Status Bar's
+        // own Expand, right under a collapsed panel) is there before the
+        // menu opens.
+        let before: Vec<String> = self
+            .harness
+            .query_all_by_label(entry)
+            .map(|n| format!("{:?}", n.accesskit_node().bounding_box()))
+            .collect();
         self.click_at(menu);
         self.frames(2);
         // The entry of the menu just opened: the one nearest its button.
@@ -241,6 +247,7 @@ impl Window {
         };
         self.harness
             .query_all_by_label(entry)
+            .filter(|n| !before.contains(&format!("{:?}", n.accesskit_node().bounding_box())))
             .min_by(|a, b| distance(a).total_cmp(&distance(b)))
             .unwrap_or_else(|| panic!("{id}'s menu has no {entry}"))
             .click();
@@ -259,10 +266,12 @@ impl Window {
     /// Drags the dock separator under `id` down by `by` points.
     fn drag_bottom_edge(&mut self, id: &str, by: f32) {
         let panel = self.rect_of(id);
-        self.drag(
-            Pos2::new(panel.center().x, panel.max.y + 1.0),
-            Vec2::new(0.0, by),
-        );
+        // The PanelResizeHandle is the column's next item: after the 4 px
+        // layout spacing, 6 px high. Grabbed in its middle, not in the gap
+        // (where a panel whose content reaches its bottom edge is nearer).
+        let handle =
+            panel.max.y + caspar_ui::dock::COLUMN_SPACING + caspar_ui::dock::RESIZE_HANDLE / 2.0;
+        self.drag(Pos2::new(panel.center().x, handle), Vec2::new(0.0, by));
     }
 
     /// Drags the dock separator right of `id` by `by` points.
@@ -279,6 +288,7 @@ impl Window {
         self.frames(1);
         self.harness.drag_at(from);
         self.frames(1);
+
         for step in 1..=8 {
             self.harness.hover_at(from + by * step as f32 / 8.0);
             self.frames(1);
@@ -490,13 +500,14 @@ fn only_the_separator_under_a_panel_stores_its_height() {
     venue.set("LayoutPanel1", "AudioLevels,Preview,Library");
     let mut window = venue.open();
     let before = window.rect_of("Preview").height();
-    // The separator above Preview (under the Audio Levels, which has no
-    // handle) changes Preview's cell too (egui_dock shares the move among
-    // the cells below), a gesture the C++ has no handle for.
+    // Under the Audio Levels, which has no handle, there is nothing to
+    // drag (the C++ column has only its 4 px spacing there): Preview keeps
+    // its height.
     let audio = window.rect_of("AudioLevels");
     window.drag_bottom_edge("AudioLevels", 40.0);
     assert!(
-        (window.rect_of("Preview").height() - before).abs() > 5.0,
+        (window.rect_of("Preview").height() - before).abs() <= 1.0
+            && (window.rect_of("AudioLevels").height() - audio.height()).abs() <= 1.0,
         "Audio Levels {audio:?} -> {:?}, Preview {before} -> {:?}",
         window.rect_of("AudioLevels"),
         window.rect_of("Preview")
