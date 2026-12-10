@@ -769,6 +769,22 @@ impl HostedPanels {
         for (tab, event) in events {
             use caspar_onair::{Event, Output};
             match event {
+                // The tab's player took all of its rundown's effects; the
+                // switches the workspace answers go back to it, as the
+                // original's tree raised them to the widget: a rundown opened
+                // with remote triggering on ticks Rundown > Allow Remote
+                // Triggering, a repository rundown locks itself.
+                Event::Rundown(
+                    effect @ (caspar_rundown::Effect::AllowRemoteTriggering { .. }
+                    | caspar_rundown::Effect::RepositoryRundown { .. }),
+                ) if tab.is_some() => {
+                    if let Some(tab) = tab {
+                        self.rundown
+                            .model
+                            .workspace_mut()
+                            .rundown_effects(tab, vec![effect]);
+                    }
+                }
                 Event::Rundown(effect) => effects.push(effect),
                 // Written already.
                 Event::Send { .. } => {}
@@ -1326,6 +1342,41 @@ mod tests {
 
     fn shell() -> Shell {
         Shell::new(Config::schema_defaults(), false)
+    }
+
+    #[test]
+    fn an_opened_rundown_with_remote_triggering_on_ticks_the_menu() {
+        use caspar_panel_rundown::RundownViewModel;
+        use caspar_rundown_io::Tab as FileTab;
+        let shell = shell();
+        let mut hosted = HostedPanels::new(&shell.config, None, false);
+        hosted.rundown.model = crate::rundown_vm::CoreRundownVm::in_memory();
+        let tab = hosted.rundown.model.active_tab().unwrap();
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>true</allowremotetriggering>
+    <item>
+        <type>STILL</type>
+        <devicename>Server</devicename>
+        <label>Card</label>
+        <name>CARD</name>
+    </item>
+</items>
+"#;
+        let entry = hosted.rundown.model.workspace_mut().tab_mut(tab).unwrap();
+        FileTab::paste(entry, xml).unwrap();
+        // The tab's player drains the rundown's effects before the
+        // workspace looks at them, as the window's frame does.
+        hosted.play(None);
+        let now = chrono::Local
+            .with_ymd_and_hms(2026, 12, 10, 9, 0, 0)
+            .unwrap();
+        hosted.pump(now, None);
+        hosted.rundown.model.settle();
+        let view = hosted.rundown.model.view();
+        let shown = &view.panes[0].tabs[0];
+        assert!(shown.allow_remote_triggering);
+        assert!(hosted.rundown.model.rundown().allow_remote_triggering());
     }
 
     #[test]
