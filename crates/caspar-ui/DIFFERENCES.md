@@ -294,7 +294,7 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   are pasted where they were aimed, as one undo step, and the program they
   came from keeps them, as in the original. The original also deleted the
   rows selected in the rundown dropped on, and a Ctrl drop cloned that
-  rundown's own selection (C++ KI 71, 72); here nothing of the target's is
+  rundown's own selection (C++ KI 100, 101); here nothing of the target's is
   removed and a Ctrl drop is a copy, since rows cannot stay linked to rows
   in another program. <!-- difference: ui/rows-from-another-program-land-copy -->
 - **Answering another program's drag.** The source is told "copy" wherever

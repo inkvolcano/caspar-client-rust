@@ -1358,7 +1358,7 @@ Severity:
   for inner groups, or move the item with `takeChild`/`insertChild`.
 - **Rust:** `Rundown::move_item` moves the group with everything in it.
 
-## 71. Rows dropped from another program delete the rows selected where they land
+## 100. Rows dropped from another program delete the rows selected where they land
 
 - **Status:** confirmed: the C++ client (main, Linux, Xvfb) and the Rust
   client side by side, rows dragged from the Rust window onto the C++ one
@@ -1379,7 +1379,7 @@ Severity:
 - **Rust:** rows from another program land as a copy and nothing of the
   target's is removed (`ui/rows-from-another-program-land-copy`).
 
-## 72. Ctrl-drop from another program clones the target's own selection
+## 101. Ctrl-drop from another program clones the target's own selection
 
 - **Status:** suspected from reading the source; follows from KI 71.
 - **Where:** the same branch with `application/rundown-clone`: with no
