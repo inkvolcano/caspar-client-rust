@@ -22,7 +22,9 @@ pub enum Action {
     ClearChannel,
 }
 
+/// What every MIXER item (fill, opacity, levels, ...) has in common.
 pub trait MixerItem {
+    /// The state every command or item shares.
     fn base(&self) -> &ItemBase;
 
     /// `Some(getTriggerOnNext())` for the widgets that have the box (Anchor,

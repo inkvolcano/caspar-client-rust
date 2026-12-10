@@ -21,9 +21,11 @@ pub const KEEP_DAYS: i64 = 30;
 /// One as-run line's facts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
+    /// Channel on the server.
     pub channel: i32,
     /// `-1`: the whole channel.
     pub layer: i32,
+    /// Action.
     pub action: String,
     /// Clip, template, source or invoke name; may be empty.
     pub what: String,

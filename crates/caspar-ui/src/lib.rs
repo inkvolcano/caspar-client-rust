@@ -18,6 +18,7 @@ pub mod layout;
 pub mod menu;
 pub mod mock;
 pub mod ndi;
+pub mod onair_host;
 pub mod panel_guard;
 pub mod panels;
 pub mod remote;

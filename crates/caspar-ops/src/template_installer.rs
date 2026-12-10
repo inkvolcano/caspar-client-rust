@@ -37,6 +37,13 @@ pub fn token(config: &dyn ConfigStore) -> String {
     trimmed(&config.get("TemplatePushToken")).to_string()
 }
 
+/// A fresh push token, as the Settings dialog's Generate button makes one:
+/// `QUuid::createUuid().toString(QUuid::WithoutBraces)`, a random (version 4)
+/// UUID from the operating system's random source, in lowercase with dashes.
+pub fn new_token() -> String {
+    uuid::Uuid::new_v4().hyphenated().to_string()
+}
+
 /// Where packs live: the configured path, or the template path of the first
 /// device that has one, so a normal setup needs nothing configured.
 pub fn templates_root(config: &dyn ConfigStore, devices: &[DeviceInfo]) -> String {
@@ -525,6 +532,24 @@ pub fn sha1_hex(content: &[u8]) -> String {
 mod tests {
     use super::*;
     use crate::deps::MemoryConfig;
+
+    #[test]
+    fn new_tokens_are_random_uuids() {
+        let a = new_token();
+        let b = new_token();
+        assert_ne!(a, b, "every press of Generate gives a new token");
+        // QUuid::WithoutBraces: 8-4-4-4-12 lowercase hex, version 4.
+        assert_eq!(a.len(), 36);
+        let parts: Vec<&str> = a.split('-').collect();
+        assert_eq!(
+            parts.iter().map(|p| p.len()).collect::<Vec<_>>(),
+            [8, 4, 4, 4, 12]
+        );
+        assert!(a
+            .chars()
+            .all(|c| c == '-' || c.is_ascii_digit() || ('a'..='f').contains(&c)));
+        assert!(parts[2].starts_with('4'));
+    }
 
     #[test]
     fn settings_and_root() {

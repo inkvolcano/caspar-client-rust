@@ -21,6 +21,7 @@ pub struct Clipboard<C> {
     /// followed by the rows directly in it when it is a group, the order
     /// `s_copiedCommands` kept. Paste as Linked Clones links back to them.
     pub source: RundownId,
+    /// The rows in the source rundown, in that order.
     pub source_rows: Vec<ItemId>,
     /// `s_isCutOperation`: the copy was made by Cut, so the next plain paste
     /// keeps the clone links.

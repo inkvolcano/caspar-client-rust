@@ -32,6 +32,9 @@ pub enum WindowEvent {
     /// A menu entry switched on or off by one of `MainWindow`'s slots
     /// ([`crate::host::main_menu::changes_for`]).
     MenuEnabled(crate::menu::Command, bool),
+    /// `undoLimitChanged(int)`: Settings > Undo history limit was changed
+    /// ([`crate::host::undo::set_limit`]).
+    UndoLimit(i32),
 }
 
 pub struct Services {
@@ -66,8 +69,10 @@ impl Services {
         caspar_log::set_keep_days(log_days.trim().parse().unwrap_or(0));
         let mut core = ClientCore::open(database).map_err(|e| e.to_string())?;
         let window_events = core.events.subscribe_where(|e| {
-            matches!(e, Event::Statusbar(_) | Event::RebuildLayout)
-                || crate::host::main_menu::is_menu_event(e)
+            matches!(
+                e,
+                Event::Statusbar(_) | Event::RebuildLayout | Event::UndoLimitChanged { .. }
+            ) || crate::host::main_menu::is_menu_event(e)
         });
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
@@ -132,6 +137,11 @@ impl Services {
         self.gpi.as_mut()
     }
 
+    /// The GPI box's handle, to pulse a GPO from a GPI Output item.
+    pub fn gpi_handle(&self) -> Option<caspar_core::GpiHandle> {
+        self.gpi.as_ref().map(ShellGpi::handle)
+    }
+
     /// What the GPI box reported on this frame's [`pump`](Self::pump).
     pub fn gpi_updates(&self) -> &[GpiUpdate] {
         &self.gpi_updates
@@ -152,6 +162,7 @@ impl Services {
             .flat_map(|event| match event {
                 Event::Statusbar(s) => vec![WindowEvent::Status(s.message, s.timeout, s.is_error)],
                 Event::RebuildLayout => vec![WindowEvent::RebuildLayout],
+                Event::UndoLimitChanged { limit } => vec![WindowEvent::UndoLimit(limit)],
                 other => crate::host::main_menu::changes_for(&other)
                     .into_iter()
                     .map(|(command, on)| WindowEvent::MenuEnabled(command, on))

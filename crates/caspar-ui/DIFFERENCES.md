@@ -128,7 +128,10 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - Edit > Undo/Redo, Rundown > Copy/Paste Item Properties and View > Compact
   View (work item 94) also run on the hosted rundown directly. Undo and Redo
   act on its own stack; the original's `QUndoGroup` follows whichever tab is
-  active, which is the same while the shell hosts one rundown. The rundown's
+  active, which is the same while the shell hosts one rundown. The two entries
+  are enabled and labelled ("Undo Move Up") from that stack each frame
+  (`host/undo.rs`), and an Inspector edit in progress is recorded before
+  Undo, Redo or the Edit menu opening, as `InspectorUndo` does. The rundown's
   own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
   does.
 
@@ -192,6 +195,19 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine.
 
+## Drag and drop (`src/host/drag_drop.rs`)
+
+- **Several Library rows dropped on the upper half of a row keep their
+  order.** `insertRundownItem` placed each one at the anchor's row with paste
+  offset 0 after making the previous one current, so they landed reversed.
+  Every other place already kept the order.
+- **A linked clone moved by dragging stays linked.** `dropMimeData` pasted
+  the moved rows without `preserveCloneLinks`, which cleared their clone
+  group ids; a move is not a copy, so the port keeps them.
+- **A drop and the rows it takes from the same rundown are one undo step**
+  ("Drag & Drop"), as in the original. A drop from another rundown is one step
+  in each of the two rundowns, since each has its own history.
+
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
 - **Save as Preset follows the hosted rundown's state, not its signals**, until the shell hosts
@@ -225,3 +241,22 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   screen's; if the window opens on another screen, the layout is fitted
   again once in its first two seconds.
 
+
+## Playout from the window (`onair_host.rs`)
+
+- **Item timers run on the window's thread**, as the original's `QTimer`s
+  ran on the GUI thread: `App::logic` runs them before each frame and, while
+  the window is minimized or hidden, whenever a repaint is due, so a Delay,
+  Duration or Auto-Loop does not stop when the window is minimized. A delay
+  of 0 runs on the next frame, as a 0 ms `QTimer` runs on the next pass of
+  the event loop.
+- **HTTP GET/POST and Shell Command items** report "waits for the part of the
+  client that does it" in the status bar; their requests are not sent yet.
+- **The Shotbox plays movies and stills only**: it keeps a copy of the row's
+  basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
+  types report that they wait. Transitions of a Shotbox copy are the defaults.
+- **Until the shell's rundown holds `caspar_commands::Command`**, its rows are
+  `BasicCommand`s, which play nothing (`PlayoutSource` returns `None`):
+  Play/Stop/... run the rundown's own rules (current playing row, autoplay
+  queue, activity) and no command is sent. Simple Mode's invoke override is
+  dropped for the same reason.

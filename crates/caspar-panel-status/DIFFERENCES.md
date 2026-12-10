@@ -22,8 +22,14 @@ reading the source; the golden test checks the first three as differences.
 - **Symbols drawn, not typed.** ≡, 🔒, 🔓, ⏱, ⟳, ⏸, ▲, ▼, 🖼 and ✎ are painted
   (`icons.rs`) because egui's bundled fonts have none of them. The model keeps
   the original glyph text.
-- **Status bar messages are plain text.** The original's label was rich text,
-  so a message containing `<b>` or `&amp;` was interpreted as HTML.
+- **Status bar messages are read as rich text, as the original's label does,**
+  but only as far as a message can go: tags are dropped (an unclosed `<`
+  swallows the rest), `<br>` breaks the line, comments go, entities use Qt's
+  table (including its `&and;`/`&or;` code points) and white space collapses.
+  `oracle/status_bar` checks 343 messages against Qt 6.4's `QTextDocument`.
+  Block tags (`<p>`, `<div>`, lists, tables, `<pre>`) and `<img>` are not laid
+  out as Qt does, and colours or fonts given in the HTML are ignored; no
+  message the client sends has them.
 - **The reference-picture hover** shows the decoded picture the host hands in
   (a texture), the note and the hint, instead of Qt's tooltip HTML.
 - **Process menu actions** run after the confirmation is answered in an egui

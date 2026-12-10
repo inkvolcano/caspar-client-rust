@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `BlendModeCommand`: the settings of a MIXER BLEND item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BlendModeCommand {
     pub(crate) base: CommandBase,
@@ -19,14 +20,17 @@ impl Default for BlendModeCommand {
 }
 
 impl BlendModeCommand {
+    /// Creates a `BlendModeCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The blend mode.
     pub fn blend_mode(&self) -> &str {
         &self.blend_mode
     }
 
+    /// Sets the blend mode.
     pub fn set_blend_mode(&mut self, value: &str) {
         self.blend_mode = value.to_string();
         self.base.signals.emit("blendModeChanged");

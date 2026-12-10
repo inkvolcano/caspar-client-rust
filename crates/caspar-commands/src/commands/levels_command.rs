@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `LevelsCommand`: the settings of a MIXER LEVELS item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LevelsCommand {
     pub(crate) base: CommandBase,
@@ -33,84 +34,101 @@ impl Default for LevelsCommand {
 }
 
 impl LevelsCommand {
+    /// Creates a `LevelsCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The minimum input level.
     pub fn min_in(&self) -> f32 {
         self.min_in
     }
 
+    /// The maximum input level.
     pub fn max_in(&self) -> f32 {
         self.max_in
     }
 
+    /// The minimum output level.
     pub fn min_out(&self) -> f32 {
         self.min_out
     }
 
+    /// The maximum output level.
     pub fn max_out(&self) -> f32 {
         self.max_out
     }
 
+    /// The gamma.
     pub fn gamma(&self) -> f32 {
         self.gamma
     }
 
+    /// The transition duration, in frames.
     pub fn transition_duration(&self) -> i32 {
         self.transition_duration
     }
 
+    /// The tween (easing curve) of the transition.
     pub fn tween(&self) -> &str {
         &self.tween
     }
 
+    /// Whether the MIXER change waits for a `MIXER COMMIT`.
     pub fn defer(&self) -> bool {
         self.defer
     }
 
+    /// Sets the minimum input level.
     pub fn set_min_in(&mut self, value: f32) {
         self.min_in = value;
         self.base.signals.emit("minInChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the maximum input level.
     pub fn set_max_in(&mut self, value: f32) {
         self.max_in = value;
         self.base.signals.emit("maxInChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the minimum output level.
     pub fn set_min_out(&mut self, value: f32) {
         self.min_out = value;
         self.base.signals.emit("minOutChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the maximum output level.
     pub fn set_max_out(&mut self, value: f32) {
         self.max_out = value;
         self.base.signals.emit("maxOutChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the gamma.
     pub fn set_gamma(&mut self, value: f32) {
         self.gamma = value;
         self.base.signals.emit("gammaChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition duration, in frames.
     pub fn set_transition_duration(&mut self, value: i32) {
         self.transition_duration = value;
         self.base.signals.emit("transitionDurationChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the tween (easing curve) of the transition.
     pub fn set_tween(&mut self, value: &str) {
         self.tween = value.to_string();
         self.base.signals.emit("tweenChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the MIXER change waits for a `MIXER COMMIT`.
     pub fn set_defer(&mut self, value: bool) {
         self.defer = value;
         self.base.signals.emit("deferChanged");

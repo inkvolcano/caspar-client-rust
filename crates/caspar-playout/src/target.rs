@@ -20,6 +20,7 @@ pub struct DeviceTarget {
 }
 
 impl DeviceTarget {
+    /// Creates a `DeviceTarget` from the given parts.
     pub fn new(name: impl Into<String>, connected: bool, preview_channel: i32) -> Self {
         DeviceTarget {
             name: name.into(),
@@ -43,6 +44,7 @@ pub struct Targets {
 /// One command for one device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sent {
+    /// Server (device) name.
     pub device: String,
     /// The text as the device method builds it, before the connection trims
     /// it (see `caspar_amcp::commands`).

@@ -13,11 +13,17 @@ use caspar_common::global::trigger_bank::BANK_COUNT;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BankEvent {
     /// `BankAssignmentChangedEvent(bank, assigned)`.
-    AssignmentChanged { bank: i32, assigned: bool },
+    AssignmentChanged {
+        /// Trigger bank.
+        bank: i32,
+        /// Whether an item is now assigned to it.
+        assigned: bool,
+    },
     /// The `bankTriggered(bank)` signal.
     Triggered(i32),
 }
 
+/// Which item each trigger bank is assigned to, and the change events that follow.
 #[derive(Debug, Clone)]
 pub struct TriggerBankRegistry<K> {
     /// By bank, ascending, as `QMap` keeps them.
@@ -35,6 +41,7 @@ impl<K> Default for TriggerBankRegistry<K> {
 }
 
 impl<K: Copy + Eq> TriggerBankRegistry<K> {
+    /// Creates a `TriggerBankRegistry` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }

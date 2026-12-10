@@ -26,6 +26,12 @@ original compiled with Qt.
   header whatever the connection layer does. A real interface name has no
   control characters, so nothing that works in Qt changes. Found by the `qurl`
   fuzz target.
+- **A password in an item's URL is not logged** (`request::without_password`).
+  The original wrote `http://user:secret@host/` as typed to the debug log and
+  the HTTP Log panel. The port shows `http://user:***@host/` in both; the
+  request still sends the credentials. `tests/http_oracle.rs` applies the
+  same masking to the original's logged URL and compares everything else
+  byte for byte. See docs/security.md.
 
 ## Not ported (yet)
 
