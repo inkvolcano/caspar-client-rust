@@ -41,6 +41,8 @@ caspar-panel-settings = { path = "../caspar-panel-settings" }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread"] }
 rfd = { workspace = true }
 caspar-gpi = { path = "../caspar-gpi" }
+caspar-onair = { path = "../caspar-onair" }
+caspar-playout = { path = "../caspar-playout" }
 caspar-rundown = { path = "../caspar-rundown" }
 caspar-ops = { path = "../caspar-ops" }
 caspar-panel-inspector = { path = "../caspar-panel-inspector" }
