@@ -212,11 +212,21 @@ pub enum Effect {
 
     /// A row's `autoLoopChanged` signal, from the context menu's Enable
     /// Auto-Loop: its widget starts the loop's countdown (on) or stops it.
-    AutoLoopChanged { item: ItemId, auto_loop: bool },
+    AutoLoopChanged {
+        /// The row.
+        item: ItemId,
+        /// The switch as it is now.
+        auto_loop: bool,
+    },
 
     /// A row's `autoLoopDelayChanged` signal: a running loop takes the new
     /// delay from its next restart.
-    AutoLoopDelayChanged { item: ItemId, seconds: i32 },
+    AutoLoopDelayChanged {
+        /// The row.
+        item: ItemId,
+        /// The new delay.
+        seconds: i32,
+    },
 
     /// `DurationChangedEvent`, in milliseconds: a group played over OSC.
     DurationChanged {

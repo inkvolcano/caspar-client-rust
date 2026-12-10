@@ -24,7 +24,14 @@ Each of these is a section of `tests/scenario.txt` whose output is pinned in
   renamed after a file that does not exist and Ctrl+S keeps failing silently
   on it. The port shows "Could not save <file>" on the status bar and a
   warning ("<path> could not be written.", the wording of Put Back), and the
-  tab keeps the file it had, still marked unsaved.
+  tab keeps the file it had, still marked unsaved. On a full disk the
+  original is worse than silent: `QFile` takes a small write in full and
+  only fails at `close()`, which is not checked, so the rundown is marked
+  saved and an empty file is left where it was (oracle/failure_modes).
+- **An auto-save on a full disk keeps the last good copy.** For the same
+  reason the original's `writeAutoSaveCopy` renames an empty `.part` over
+  the last recovery copy when the disk is full. The port checks every
+  write, so the old copy stays and the `.part` is removed.
 - **Two rundowns of one name each get a recovery copy.** The copy's file name
   comes from the rundown's name alone, so two unsaved rundowns (both
   `Untitled.xml`) or `Show.xml` opened from two folders overwrote each other's

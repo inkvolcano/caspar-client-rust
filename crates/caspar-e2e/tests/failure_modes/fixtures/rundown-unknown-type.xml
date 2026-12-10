@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>false</allowremotetriggering>
+    <item>
+        <type>COMMIT</type>
+        <label>Before</label>
+    </item>
+    <item>
+        <type>HOLOGRAM</type>
+        <label>From a newer build</label>
+    </item>
+    <item>
+        <type>GROUP</type>
+        <label>Block</label>
+        <expanded>true</expanded>
+        <items>
+            <item>
+                <type>TELEPORT</type>
+                <label>Also unknown</label>
+            </item>
+            <item>
+                <type>COMMIT</type>
+                <label>Inside</label>
+            </item>
+        </items>
+    </item>
+    <item>
+        <type>COMMIT</type>
+        <label>After</label>
+    </item>
+</items>

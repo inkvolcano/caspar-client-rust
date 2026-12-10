@@ -18,6 +18,7 @@ caspar-rundown-tabs = { path = "../caspar-rundown-tabs", default-features = fals
 caspar-core = { path = "../caspar-core" }
 caspar-db = { path = "../caspar-db" }
 caspar-amcp = { path = "../caspar-amcp" }
+caspar-log = { path = "../caspar-log" }
 
 [dev-dependencies]
 tokio = { workspace = true, features = [
