@@ -317,7 +317,7 @@ fn random_batch_b_and_c_answers_are_the_originals() {
     }
     // A ratchet: lower it when the reader learns more of Qt's wording.
     assert!(
-        wording.len() <= 47,
+        wording.len() <= 40,
         "more refusals worded differently than before"
     );
     assert!(counts.len() >= 35, "the golden file is missing kinds");
