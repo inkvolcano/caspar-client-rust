@@ -25,7 +25,7 @@ pub fn restart(close_main_window: impl FnOnce() -> bool) -> bool {
         platform::file_path(&platform::temp_location(), "casparcg-client-restart.cmd");
 
     let text = scripts::restart_script(&exe, pid);
-    if std::fs::write(&script_path, platform::to_local_8bit(&text)).is_err() {
+    if std::fs::write(&script_path, scripts::to_cmd_file(&text)).is_err() {
         return false;
     }
 

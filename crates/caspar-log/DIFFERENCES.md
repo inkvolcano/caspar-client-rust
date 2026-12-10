@@ -67,3 +67,13 @@ fatal line).
   client's `casparcg_client.pdb` / `caspar_client.pdb` as well as
   `casparcg-client.pdb`. A Rust release needs to publish its `.pdb` as
   `casparcg-client-<tag>-symbols.zip` for this to name functions.
+  `cargo xtask symbolicate` is the cross-platform successor: it reads a log,
+  a dump or a whole bug report on any OS, with the symbols every release now
+  keeps for Windows, macOS and Linux (docs/crash-reports.md).
+- **A panic's report ends with its frames as `module+offset`** (the
+  `frames for cargo xtask symbolicate` block, `caspar_log::frames`), and an
+  unhandled exception's line on Windows carries the same block. A release
+  build keeps no line tables of its own, so Rust's backtrace in the log names
+  no file or line (on Linux, where the packages strip the symbol table, not
+  even the function); the offsets let `symbolicate` find them in the
+  release's symbols.
