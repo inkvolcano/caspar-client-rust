@@ -113,9 +113,10 @@ pub struct CasparApp {
     /// The panels, laid out as `rebuildLayout` lays them out.
     dock: dock::PanelDock,
     /// The window's minimum size from the layout (`QMainWindow`'s
-    /// `minimumSizeHint`), and the one the window was last given.
+    /// `minimumSizeHint`), and the one the window was last given with the
+    /// scale it was given at.
     min_size: egui::Vec2,
-    sent_min_size: Option<egui::Vec2>,
+    sent_min_size: Option<(egui::Vec2, f32)>,
     /// Qt's own cursor pictures and WM_CLASS on the native window.
     native_cursors: crate::native_cursor::NativeCursors,
     /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
@@ -302,6 +303,21 @@ fn build_dock(config: &Config, available_height: i32) -> dock::PanelDock {
 
 /// The window's minimum size for the layout `dock` holds
 /// ([`crate::window_chrome::min_window_size`]).
+/// The minimum size to give the window now, if any: when it changed, or when
+/// the scale changed since it was last given (winit keeps it in physical
+/// pixels). Remembers what it returns in `sent`.
+fn min_size_to_send(
+    sent: &mut Option<(egui::Vec2, f32)>,
+    min_size: egui::Vec2,
+    pixels_per_point: f32,
+) -> Option<egui::Vec2> {
+    if *sent == Some((min_size, pixels_per_point)) {
+        return None;
+    }
+    *sent = Some((min_size, pixels_per_point));
+    Some(min_size)
+}
+
 fn min_size_for(config: &Config, dock: &dock::PanelDock) -> egui::Vec2 {
     // ClockSettings::from_config's reading of ClockDualMode/ClockStacked.
     let dual = config.get("ClockDualMode");
@@ -407,6 +423,9 @@ impl CasparApp {
         if fullscreen {
             screen.start_fullscreen();
         }
+        // QT_SCALE_FACTOR (egui's zoom, set before the app is made) makes
+        // the screens that much smaller in points.
+        screen.set_zoom(cc.egui_ctx.zoom_factor());
         let fitted_to = screen_height(&mut screen);
         let dock = build_dock(&shell.config, fitted_to);
         let min_size = min_size_for(&shell.config, &dock);
@@ -3295,8 +3314,13 @@ impl CasparApp {
         // Only when it changes: every viewport command asks egui for another
         // frame at once, so sending it each frame kept the window drawing
         // flat out (item 119).
-        let min_size = fitting_min_size(self.min_size, self.screen.max_inner());
-        if self.sent_min_size != Some(min_size) {
+        // Again when the scale changes: winit keeps the minimum in physical
+        // pixels, so a minimum sent at the old scale is wrong on the new one
+        // (Qt keeps its minimum in device-independent pixels).
+        let fitted = fitting_min_size(self.min_size, self.screen.max_inner());
+        if let Some(min_size) =
+            min_size_to_send(&mut self.sent_min_size, fitted, ctx.pixels_per_point())
+        {
             // The drawn Wayland frame sits inside the window's surface.
             let min = if caspar_common::wayland_frame::drawn() {
                 caspar_common::wayland_frame::outer_size(min_size)
@@ -3304,7 +3328,6 @@ impl CasparApp {
                 min_size
             };
             ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(min));
-            self.sent_min_size = Some(min_size);
         }
         if self.window_title.as_deref() != Some(title.as_str()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
@@ -5336,6 +5359,97 @@ fn mark_taken_text(events: &[egui::Event], taken: &mut [bool]) {
             }
             pending = false;
         }
+    }
+}
+
+#[cfg(test)]
+mod min_size_scale_tests {
+    //! The window's minimum size is given again when the display scale
+    //! changes: winit keeps it in physical pixels, while Qt keeps its
+    //! minimum in device-independent pixels, so a minimum given at the old
+    //! scale would be too small or too big on the new one.
+
+    use super::*;
+    use crate::config::Config;
+    use egui::{Pos2, Rect, ViewportCommand, ViewportId, ViewportInfo};
+
+    #[test]
+    fn min_size_is_given_again_only_when_it_or_the_scale_changes() {
+        let mut sent = None;
+        let min = egui::vec2(685.0, 762.0);
+        assert_eq!(min_size_to_send(&mut sent, min, 1.0), Some(min));
+        assert_eq!(min_size_to_send(&mut sent, min, 1.0), None);
+        assert_eq!(min_size_to_send(&mut sent, min, 1.5), Some(min));
+        assert_eq!(min_size_to_send(&mut sent, min, 1.5), None);
+        let simple = egui::vec2(876.0, 164.0);
+        assert_eq!(min_size_to_send(&mut sent, simple, 1.5), Some(simple));
+        assert_eq!(min_size_to_send(&mut sent, simple, 1.0), Some(simple));
+    }
+
+    /// The minimum-size commands one window frame sends at `scale`.
+    fn min_size_commands(ctx: &egui::Context, app: &mut CasparApp, scale: f32) -> Vec<egui::Vec2> {
+        let mut raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1400.0, 900.0))),
+            ..Default::default()
+        };
+        raw.viewports.insert(
+            ViewportId::ROOT,
+            ViewportInfo {
+                native_pixels_per_point: Some(scale),
+                ..Default::default()
+            },
+        );
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut out = ctx.run_ui(raw, |ui| {
+            eframe::App::logic(app, ui.ctx(), &mut frame);
+            eframe::App::ui(app, ui, &mut frame)
+        });
+        out.textures_delta.clear();
+        out.viewport_output
+            .values()
+            .flat_map(|v| v.commands.iter())
+            .filter_map(|c| {
+                if let ViewportCommand::MinInnerSize(size) = c {
+                    Some(*size)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_window_gives_its_minimum_again_after_a_scale_change() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                database: Some(caspar_core::client::DatabaseSource::Memory),
+                ..Default::default()
+            },
+        );
+        let first: Vec<_> = (0..3)
+            .flat_map(|_| min_size_commands(&ctx, &mut app, 1.0))
+            .collect();
+        assert_eq!(first.len(), 1, "given once at the start: {first:?}");
+        let steady: Vec<_> = (0..3)
+            .flat_map(|_| min_size_commands(&ctx, &mut app, 1.0))
+            .collect();
+        assert!(steady.is_empty(), "not given again each frame: {steady:?}");
+        let rescaled: Vec<_> = (0..3)
+            .flat_map(|_| min_size_commands(&ctx, &mut app, 2.0))
+            .collect();
+        assert!(
+            !rescaled.is_empty(),
+            "given again after the scale changed to 200 %"
+        );
+        assert_eq!(rescaled.last(), first.last(), "same size in points");
+        let after: Vec<_> = (0..3)
+            .flat_map(|_| min_size_commands(&ctx, &mut app, 2.0))
+            .collect();
+        assert!(after.is_empty(), "once per scale change: {after:?}");
     }
 }
 
