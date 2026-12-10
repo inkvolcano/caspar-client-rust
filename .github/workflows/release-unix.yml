@@ -6,17 +6,17 @@
 # packages, smoke-tested, kept as workflow artifacts and published nowhere.
 #
 # Asset names follow what ClientRelease::assetFor matches on:
-#   casparcg-client-<tag>-macos-arm64.dmg
-#   casparcg-client-<tag>-macos-x86_64.dmg
-#   casparcg-client-<tag>-linux-amd64.deb          (what the updater picks on Linux)
-#   casparcg-client-<tag>-linux-x86_64.AppImage
+#   casparcg-client-v<version>-macos-arm64.dmg
+#   casparcg-client-v<version>-macos-x86_64.dmg
+#   casparcg-client-v<version>-linux-amd64.deb          (what the updater picks on Linux)
+#   casparcg-client-v<version>-linux-x86_64.AppImage
 name: release-unix
 
 on:
   workflow_call:
     inputs:
       version:
-        description: Release version, e.g. v2.3.1-321 (a leading v is optional)
+        description: Release version, e.g. 2.3.1-321 (a leading v is accepted; asset names always carry one)
         required: true
         type: string
   pull_request:
