@@ -7,6 +7,8 @@ license.workspace = true
 
 [dependencies]
 caspar-common = { path = "../caspar-common", features = ["egui"] }
+# Only for `drag::LibraryDrag`, the payload a Library drag carries.
+caspar-panel-library = { path = "../caspar-panel-library", default-features = false }
 caspar-web = { path = "../caspar-web" }
 md-5 = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync"] }

@@ -660,6 +660,7 @@ name = "caspar-panel-rundown"
 version = "2.3.1"
 dependencies = [
  "caspar-common",
+ "caspar-panel-library",
  "caspar-web",
  "eframe",
  "egui",
