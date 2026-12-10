@@ -136,6 +136,11 @@ impl Services {
         self.settings = Some(SettingsDialog::open(&mut env, section));
     }
 
+    /// Settings changed a hotkey since the last call (`hotkeyChanged()`).
+    pub fn take_hotkeys_changed(&mut self) -> bool {
+        self.settings_services.take_hotkeys_changed()
+    }
+
     pub fn settings_open(&self) -> bool {
         self.settings.is_some()
     }

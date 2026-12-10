@@ -294,15 +294,11 @@ impl CasparApp {
                 shortcuts::Effect::Status(text, ms) => {
                     self.shell.status.push(StatusMessage::timed(text, ms))
                 }
-                shortcuts::Effect::ReleaseHintChanged => {
-                    if let Some(action) = self.keyboard.armed_action() {
-                        self.shell.status.push(StatusMessage::timed(
-                            format!("Holding {action:?}: let go to send it, Esc to cancel"),
-                            1500,
-                        ));
-                    }
-                }
-                shortcuts::Effect::SwitchPane | shortcuts::Effect::ToWidget(_) => {}
+                // The banner and outlines are drawn from the keyboard's state
+                // every frame (`overlays`), so they follow the selection too.
+                shortcuts::Effect::ReleaseHintChanged
+                | shortcuts::Effect::SwitchPane
+                | shortcuts::Effect::ToWidget(_) => {}
             }
         }
     }
@@ -432,6 +428,20 @@ impl CasparApp {
         self.current_status.as_ref().map(|(m, _)| m.text.clone())
     }
 
+    /// `updateReleaseHint`'s banner, while a release hotkey is held.
+    fn release_hint(&self, ctx: &egui::Context) -> Option<shortcuts::ReleaseHint> {
+        // What will fire: the selection in the rundown being shown.
+        let items: Vec<String> = self
+            .selected
+            .and_then(|i| self.data.rundown.get(i))
+            .map(|item| item.label.to_string())
+            .into_iter()
+            .collect();
+        let held = shortcuts::egui_input::mods(ctx.input(|i| i.modifiers));
+        self.keyboard
+            .release_hint(&items, self.shell.preview_mode, held)
+    }
+
     fn overlays(&self, ctx: &egui::Context, rect: egui::Rect) {
         let painter = ctx.layer_painter(LayerId::new(
             Order::Foreground,
@@ -466,10 +476,39 @@ impl CasparApp {
             );
             painter.galley(r.min + egui::vec2(10.0, 3.0), galley, Color32::WHITE);
         }
+        if let Some(hint) = self.release_hint(ctx) {
+            // White bold text, padding 6px 14px, radius 4, centred 12 px
+            // above the bottom of the central widget.
+            let [r, g, b, a] = hint.background();
+            let fill = Color32::from_rgba_unmultiplied(r, g, b, a);
+            let font = FontId::new(
+                self.shell.font_px,
+                egui::FontFamily::Name(theme::BOLD.into()),
+            );
+            let galley = painter.layout_no_wrap(hint.text, font, Color32::WHITE);
+            let size = galley.size() + egui::vec2(28.0, 12.0);
+            let banner = egui::Rect::from_min_size(
+                egui::pos2(
+                    rect.center().x - size.x / 2.0,
+                    rect.bottom() - size.y - 12.0,
+                ),
+                size,
+            );
+            painter.rect_filled(banner, 4.0, fill);
+            painter.galley(banner.min + egui::vec2(14.0, 6.0), galley, Color32::WHITE);
+        }
     }
 
     fn dialogs(&mut self, ctx: &egui::Context) {
         let closed = self.services.as_mut().and_then(|s| s.settings_ui(ctx));
+        // `hotkeyChanged()` -> `loadHotkeys()`: as soon as Settings wrote a
+        // hotkey, not when the dialog closes.
+        if let Some(services) = self.services.as_mut() {
+            if services.take_hotkeys_changed() {
+                self.shell.config = settings_from(services);
+                self.keyboard.reload(&self.shell.config);
+            }
+        }
         if let Some(caspar_panel_settings::settings_dialog::Outcome::Accepted { .. }) = closed {
             // Settings wrote the database: the window follows it, as the
             // original's style sheet and layout are reloaded after OK.
@@ -652,6 +691,7 @@ impl eframe::App for CasparApp {
             crate::color::parse(&self.shell.appearance.clock_color2),
         );
 
+        let release_outline = self.release_hint(&ctx).map(|h| h.outline());
         let central = egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -671,6 +711,8 @@ impl eframe::App for CasparApp {
                         ndi: &mut self.ndi,
                         config: crate::ndi::ConfigWrites::new(&self.shell.config),
                         rebuild_layout: false,
+                        release_outline: release_outline
+                            .map(|[r, g, b]| Color32::from_rgb(r, g, b)),
                     },
                     shell: &self.shell,
                     compact,

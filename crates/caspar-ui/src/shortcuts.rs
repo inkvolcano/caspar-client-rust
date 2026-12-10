@@ -7,7 +7,9 @@
 //!   - [`keys`]: Qt key codes and `QKeySequence`'s portable text, which is how
 //!     the hotkeys are stored;
 //!   - [`hotkeys`]: the Settings rows, their defaults and `loadHotkeys`;
-//!   - [`release`]: `HotkeyRelease` (arming, Esc to cancel, letting go fires);
+//!   - `caspar_common::hotkey_release`: `HotkeyRelease` (arming, Esc to
+//!     cancel, letting go fires), used here as [`release`]; [`release_hint`]
+//!     is the banner shown while a key is held;
 //!   - [`map`]: `QShortcutMap`'s matching (contexts, ambiguity, chords);
 //!   - [`field`]: which keys a focused text field keeps from the shortcuts;
 //!   - [`contexts`]: the keys of the rundown tree, inspector tables, Simple
@@ -30,19 +32,18 @@ pub mod hotkeys;
 mod key_names;
 pub mod keys;
 pub mod map;
-pub mod release;
 
 use eframe::egui;
 
 use crate::config::Config;
 use crate::menu::{Command, Entry as MenuEntry, Menu};
 
+use caspar_common::hotkey_release::{self as release, Arming, Outcome as ReleaseOutcome};
 use contexts::DoubleTap;
 use field::Focus;
 use hotkeys::LoadedHotkeys;
 use keys::{key, Combo, KeySequence, Mods};
 use map::{Context, Entry, Scope, ShortcutMap};
-use release::{Arming, Outcome as ReleaseOutcome};
 
 /// Everything a shortcut can do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -201,6 +202,39 @@ impl Keyboard {
             .copied()
     }
 
+    /// `updateReleaseHint`: the banner while a release hotkey is held, or
+    /// `None` when nothing is held. `items` are the labels (name when the
+    /// label is empty) of the rows selected in the rundown being shown;
+    /// `held` is the keyboard's modifiers now (`queryKeyboardModifiers`).
+    pub fn release_hint(
+        &self,
+        items: &[String],
+        preview_mode: bool,
+        held: Mods,
+    ) -> Option<ReleaseHint> {
+        if !self.arming.is_armed() {
+            return None;
+        }
+        let id = usize::try_from(self.arming.armed_action()).ok();
+        let name = id
+            .and_then(|id| self.loaded.release_actions.get(id))
+            .and_then(|&action| match action {
+                Action::Command(command) => self.loaded.menu_text(command),
+                _ => None,
+            })
+            // `action->text().section('\t', 0, 0)`.
+            .map_or("Hotkey", |text| text.split('\t').next().unwrap_or(""));
+        let key_name = id
+            .and_then(|id| self.loaded.release_key_names.get(id))
+            .map_or("", String::as_str);
+        let modifier = self.loaded.preview_modifier;
+        let preview = modifier.redirects(preview_mode, held);
+        Some(ReleaseHint {
+            text: release_hint(name, items, preview, key_name, modifier.name()),
+            preview,
+        })
+    }
+
     /// Switch a shortcut's action on or off (`QAction::setEnabled`): Undo with
     /// nothing to undo, Insert Repository Changes with none waiting.
     pub fn set_enabled(&mut self, action: Action, enabled: bool) {
@@ -306,8 +340,11 @@ impl Keyboard {
 
     /// `handleReleaseHotkey` for a press; true when it took the key.
     fn release_press(&mut self, event: KeyEvent, field_takes: bool, out: &mut Vec<Effect>) -> bool {
-        let mut binding =
-            release::match_binding(&self.loaded.release_bindings, event.key, event.mods);
+        let mut binding = release::match_binding(
+            &self.loaded.release_bindings,
+            event.key,
+            event.mods.0 as u32,
+        );
         // A field that takes the key keeps it, as it would from a shortcut.
         if binding >= 0 && !event.repeat && !self.arming.is_armed() && field_takes {
             binding = -1;
@@ -345,6 +382,62 @@ impl Keyboard {
             out.push(Effect::PreviewModifierHeld(event.pressed));
         }
     }
+}
+
+/// The banner `updateReleaseHint` shows over the bottom of the window while
+/// a release hotkey is held.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReleaseHint {
+    pub text: String,
+    /// Green and "to PREVIEW" when true, red and "to PROGRAM" otherwise.
+    pub preview: bool,
+}
+
+impl ReleaseHint {
+    /// The label's background: `rgba(40, 140, 60, 230)` for preview,
+    /// `rgba(190, 50, 40, 230)` for program (straight alpha, as Qt's).
+    pub fn background(&self) -> [u8; 4] {
+        if self.preview {
+            [40, 140, 60, 230]
+        } else {
+            [190, 50, 40, 230]
+        }
+    }
+
+    /// The 3 px outline over each row that will fire: `rgb(60, 190, 90)` or
+    /// `rgb(230, 70, 55)`.
+    pub fn outline(&self) -> [u8; 3] {
+        if self.preview {
+            [60, 190, 90]
+        } else {
+            [230, 70, 55]
+        }
+    }
+}
+
+/// The text of `updateReleaseHint`'s banner. `modifier` is the
+/// `PreviewModifier` setting as stored ("Shift", "Ctrl", "Alt", or anything
+/// else for none).
+pub fn release_hint(
+    name: &str,
+    items: &[String],
+    preview: bool,
+    key_name: &str,
+    modifier: &str,
+) -> String {
+    let what = match items {
+        [] => name.to_string(),
+        [one] => format!("{name} '{one}'"),
+        [first, rest @ ..] => format!("{name} '{first}' and {} more", rest.len()),
+    };
+    let mut text = format!(
+        "{what} {} - let go of {key_name} to send, Esc cancels",
+        if preview { "to PREVIEW" } else { "to PROGRAM" }
+    );
+    if !preview && matches!(modifier, "Shift" | "Ctrl" | "Alt") {
+        text += &format!(", hold {modifier} for preview");
+    }
+    text
 }
 
 fn scope_of(action: Action) -> Scope {
@@ -869,6 +962,52 @@ mod tests {
         assert_eq!(
             press(&mut k, "Esc", at),
             [run(Action::Command(Command::PanicClearAll), Mods::NONE)]
+        );
+    }
+
+    #[test]
+    fn on_release_the_banner_says_what_fires_where() {
+        let mut c = config();
+        c.set("HotkeyOnRelease", "true");
+        let mut k = Keyboard::new(&c, &menu_bar());
+        let at = Situation::default();
+        assert_eq!(k.release_hint(&[], false, Mods::NONE), None);
+        press(&mut k, "F2", at);
+        let hint = k.release_hint(&[], false, Mods::NONE).unwrap();
+        assert_eq!(
+            hint.text,
+            "Play to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
+        );
+        assert_eq!(hint.background(), [190, 50, 40, 230]);
+        assert_eq!(hint.outline(), [230, 70, 55]);
+        let items = ["Intro".to_string()];
+        let hint = k.release_hint(&items, false, Mods::SHIFT).unwrap();
+        assert_eq!(
+            hint.text,
+            "Play 'Intro' to PREVIEW - let go of F2 to send, Esc cancels"
+        );
+        assert!(hint.preview);
+        assert_eq!(hint.background(), [40, 140, 60, 230]);
+        // Preview mode on: preview without the modifier.
+        assert!(k.release_hint(&[], true, Mods::NONE).unwrap().preview);
+        // The configured modifier only: Ctrl is not Shift.
+        assert!(!k.release_hint(&[], false, Mods::CTRL).unwrap().preview);
+    }
+
+    #[test]
+    fn the_release_banner_text_is_the_originals() {
+        let items = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            release_hint("Stop", &items(&["A", "B", "C"]), false, "F1", "Ctrl"),
+            "Stop 'A' and 2 more to PROGRAM - let go of F1 to send, Esc cancels, hold Ctrl for preview"
+        );
+        assert_eq!(
+            release_hint("Stop", &[], false, "F1", "None"),
+            "Stop to PROGRAM - let go of F1 to send, Esc cancels"
+        );
+        assert_eq!(
+            release_hint("Hotkey", &items(&["A", "B"]), true, "", "Alt"),
+            "Hotkey 'A' and 1 more to PREVIEW - let go of  to send, Esc cancels"
         );
     }
 

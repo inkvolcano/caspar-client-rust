@@ -130,6 +130,9 @@ pub struct PanelContext<'a> {
     pub config: crate::ndi::ConfigWrites<'a>,
     /// A panel asked for the layout to be rebuilt.
     pub rebuild_layout: bool,
+    /// While a release hotkey is held: the outline colour over each selected
+    /// rundown row (`updateReleaseHint`).
+    pub release_outline: Option<Color32>,
 }
 
 fn placeholder_note(ui: &mut Ui, text: &str) {
@@ -360,6 +363,14 @@ pub fn rundown(ui: &mut Ui, cx: &mut PanelContext<'_>, compact: bool) {
                         ),
                         FontId::proportional(11.0),
                         cx.palette.text_dim.to_color32(),
+                    );
+                }
+                if let (Some(color), true) = (cx.release_outline, *cx.selected == Some(i)) {
+                    painter.rect_stroke(
+                        rect,
+                        0.0,
+                        Stroke::new(3.0, color),
+                        egui::StrokeKind::Inside,
                     );
                 }
                 if response.clicked() {
