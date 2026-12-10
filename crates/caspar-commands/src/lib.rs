@@ -17,6 +17,7 @@ pub mod clone_group;
 pub mod command;
 pub mod commands;
 pub mod defaults;
+pub mod item_factory;
 pub mod item_types;
 pub mod key_value;
 pub mod ptree;

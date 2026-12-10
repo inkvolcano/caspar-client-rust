@@ -24,12 +24,18 @@ on:
       - packaging/windows/**
       - .github/workflows/release-windows.yml
       - crates/caspar-client/**
+      - crates/caspar-updater/**
 
 env:
   CARGO_TERM_COLOR: always
+  # Where the build's Check for Updates looks (ClientRelease::allowedSources,
+  # fixed at compile time): the repository the release is published to.
+  CASPAR_UPDATE_SOURCE: ${{ vars.RELEASE_REPO || github.repository }}
   # The C++ client commit whose tools/php (the relay and sheet cache) ships as
   # server-php.zip. Move it when the relay changes in the original.
   PHP_FROM: 073ece65c43ec839684cb21506ea091b814a373a
+  # The NDI 6 Runtime installer (Inno Setup). The DLL in it ships beside the exe.
+  NDI_RUNTIME_URL: https://downloads.ndi.tv/SDK/NDI_SDK/NDI%206%20Runtime.exe
 
 jobs:
   windows:
@@ -68,12 +74,25 @@ jobs:
       # The NDI runtime DLL ships beside the exe, as the C++ build copied it from
       # NDI_RUNTIME_DIR_V6, so NDI works where the NDI Runtime is not installed.
       # caspar-ndi loads it from beside the exe first.
+      # The installer is cached, so a pull request run doesn't depend on NDI's
+      # CDN. Bump the key's suffix to fetch a newer runtime.
+      - name: Cache the NDI runtime installer
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ndi/ndi-runtime.exe
+          key: ndi-6-runtime-${{ env.NDI_RUNTIME_URL }}-1
+
       - name: NDI runtime
         id: ndi
         shell: pwsh
         run: |
-          $installer = Join-Path $env:RUNNER_TEMP "ndi-runtime.exe"
-          Invoke-WebRequest -Uri "https://downloads.ndi.tv/Runtime/NDI%206%20Runtime.exe" -OutFile $installer
+          $installer = Join-Path $env:RUNNER_TEMP "ndi\ndi-runtime.exe"
+          if (Test-Path $installer) {
+            Write-Host "NDI installer from the cache"
+          } else {
+            New-Item -ItemType Directory -Path (Split-Path $installer) -Force | Out-Null
+            Invoke-WebRequest -Uri $env:NDI_RUNTIME_URL -OutFile $installer
+          }
           $p = Start-Process $installer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-" -Wait -PassThru
           Write-Host "installer exited with $($p.ExitCode)"
           $dir = [Environment]::GetEnvironmentVariable("NDI_RUNTIME_DIR_V6", "Machine")
@@ -125,6 +144,18 @@ jobs:
           Write-Host "Imports: $($deps -join ', ')"
           $bad = $deps | Where-Object { $_ -match '^(vcruntime|msvcp|ucrtbase)' -or ($_ -notmatch '^api-ms-win-' -and -not (Test-Path (Join-Path $env:SystemRoot "System32\$_"))) }
           if ($bad) { throw "needs DLLs a venue machine may not have: $($bad -join ', ')" }
+
+      # The updater end to end against this package: a C++ client
+      # installation, open, is updated to it by Check for Updates, Download
+      # (SHA256 verified), Install and Restart, then put back by Put Back
+      # Previous Build (crates/caspar-updater/tests/end_to_end.rs).
+      - name: Updater end to end
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist -Filter *-windows.zip | Select-Object -First 1
+          $env:CASPAR_E2E_PACKAGE = $zip.FullName
+          $env:CASPAR_E2E_VERSION = "${{ steps.version.outputs.version }}"
+          cargo test --locked -p caspar-updater --test end_to_end
 
       - uses: actions/upload-artifact@v4
         with:

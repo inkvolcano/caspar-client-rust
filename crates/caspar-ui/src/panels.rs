@@ -1,13 +1,14 @@
-//! The panels, as placeholders drawn from [`crate::mock`] data.
+//! The panels: the ported ones from [`crate::hosted`], and placeholders drawn
+//! from [`crate::mock`] data for the ones still being ported.
 //!
 //! Each registry id maps to a [`PanelKind`] here, the port of
-//! `MainWindow::widgetById`. The drawing is deliberately plain: enough to see
-//! the layout, the theme and the header colours working. The real panels
-//! replace these one by one once the core crates feed them.
+//! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
+//! see the layout, the theme and the header colours working.
 
-use eframe::egui::{self, Align2, Color32, FontId, RichText, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{self, Align2, Color32, FontId, RichText, Sense, Ui, Vec2};
 
 use crate::color::Rgba;
+use crate::hosted::{HostedPanels, HttpLogHostOf, PerformanceHostOf, ShellHost};
 use crate::mock::MockData;
 use crate::theme::Palette;
 
@@ -119,17 +120,22 @@ pub struct PanelContext<'a> {
     pub palette: &'a Palette,
     /// Seconds since start, for the moving placeholders.
     pub time: f64,
-    /// The local time of day, for the clock.
-    pub now: chrono::NaiveTime,
     pub selected: &'a mut Option<usize>,
-    pub status_line: Option<&'a str>,
-    pub clock_colors: (Option<Rgba>, Option<Rgba>),
-    /// The NDI panel (`caspar-panel-ndi`).
-    pub ndi: &'a mut caspar_panel_ndi::NdiPanelView,
-    /// The config as panels read and change it while the dock draws.
-    pub config: crate::ndi::ConfigWrites<'a>,
+    /// The ported panels.
+    pub hosted: &'a mut HostedPanels,
+    /// The shell, as the ported panels' host.
+    pub host: ShellHost<'a>,
     /// A panel asked for the layout to be rebuilt.
     pub rebuild_layout: bool,
+    /// While a release hotkey is held: the outline colour over each selected
+    /// rundown row (`updateReleaseHint`).
+    pub release_outline: Option<Color32>,
+}
+
+impl PanelContext<'_> {
+    fn now_ms(&self) -> i64 {
+        self.host.now.timestamp_millis()
+    }
 }
 
 fn placeholder_note(ui: &mut Ui, text: &str) {
@@ -141,40 +147,70 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
         PanelKind::AudioLevels => audio_levels(ui, cx),
         PanelKind::Preview | PanelKind::Live => video_box(ui, cx, kind),
         PanelKind::Ndi => {
-            let requests = cx.ndi.ui(ui, &mut cx.config, None);
+            let requests = cx.hosted.ndi.ui(ui, &mut cx.host, None);
             cx.rebuild_layout |= requests.rebuild_layout;
         }
-        PanelKind::Library => library(ui, cx),
+        PanelKind::Library => cx.hosted.library.ui(ui),
         PanelKind::Inspector | PanelKind::SimpleInspector => inspector(ui, cx),
-        PanelKind::Clock => clock(ui, cx),
-        PanelKind::ServerStatus => servers(ui, cx),
-        PanelKind::Activity => {
-            for line in &cx.data.activity {
-                ui.label(RichText::new(line).small());
-            }
+        PanelKind::Clock => cx.hosted.clock.ui(ui, &mut cx.host),
+        PanelKind::ServerStatus => cx.hosted.server_status.ui(ui, &mut cx.host),
+        PanelKind::Activity => cx.hosted.activity.ui(ui, &mut cx.host),
+        PanelKind::TriggerBanks => {
+            let host = &mut cx.host;
+            cx.hosted.ops.banks_ui(
+                ui,
+                &cx.hosted.rundown.model,
+                crate::host::ops::OpsConfig {
+                    config: &mut host.shell.config,
+                    writes: &mut host.writes,
+                },
+            );
         }
-        PanelKind::TriggerBanks => trigger_banks(ui),
         PanelKind::Shotbox => {
-            for row in 1..=4 {
-                ui.horizontal(|ui| {
-                    ui.label(format!("{row}"));
-                    let _ = ui.button("Take");
-                });
-            }
+            let host = &mut cx.host;
+            let preview = host.shell.preview_mode;
+            cx.hosted.ops.shotbox_ui(
+                ui,
+                crate::host::ops::OpsConfig {
+                    config: &mut host.shell.config,
+                    writes: &mut host.writes,
+                },
+                host.services,
+                preview,
+            );
         }
         PanelKind::StatusBar => {
-            ui.label(RichText::new(cx.status_line.unwrap_or("Ready")).small());
+            let now = cx.now_ms();
+            cx.hosted.status_bar.ui(ui, now);
         }
         PanelKind::Performance => {
-            ui.label(format!("UI frame time: {:.1} ms", 1000.0 / 60.0));
-            placeholder_note(ui, "Server frame timings arrive with the OSC listener.");
+            let usage = cx.hosted.sheets.usage();
+            cx.hosted
+                .performance
+                .ui(ui, &mut PerformanceHostOf(&mut cx.host, usage))
         }
-        PanelKind::HttpLog => placeholder_note(ui, "No HTTP requests yet."),
-        PanelKind::Sheets => placeholder_note(ui, "Google Sheets is not connected."),
+        PanelKind::HttpLog => cx.hosted.http_log.ui(ui, &mut HttpLogHostOf(&mut cx.host)),
+        PanelKind::Sheets => cx.hosted.sheets.ui(ui),
         PanelKind::Duration => {
-            ui.label(RichText::new("00:00:00").font(FontId::monospace(24.0)));
+            let now = cx.now_ms();
+            let (colour, shadow) = duration_colours(&cx.host.shell.config);
+            cx.hosted.duration.ui(ui, now, colour, shadow);
         }
     }
+}
+
+/// The duration counter is drawn in the clock's first colour and shadow.
+fn duration_colours(config: &crate::config::Config) -> (Color32, Color32) {
+    let pick = |name: &str, default: Color32| {
+        crate::color::parse(config.get(name)).map_or(default, Rgba::to_color32)
+    };
+    (
+        pick(
+            "ClockColor1",
+            Color32::from_rgba_unmultiplied(220, 220, 220, 230),
+        ),
+        pick("ClockShadowColor", Color32::from_rgb(55, 55, 55)),
+    )
 }
 
 fn audio_levels(ui: &mut Ui, cx: &PanelContext<'_>) {
@@ -224,31 +260,6 @@ fn video_box(ui: &mut Ui, cx: &PanelContext<'_>, kind: PanelKind) {
     );
 }
 
-fn library(ui: &mut Ui, cx: &PanelContext<'_>) {
-    let mut kinds: Vec<&str> = Vec::new();
-    for entry in &cx.data.library {
-        if !kinds.contains(&entry.kind) {
-            kinds.push(entry.kind);
-        }
-    }
-    egui::ScrollArea::vertical()
-        .id_salt("library")
-        .show(ui, |ui| {
-            for kind in kinds {
-                egui::CollapsingHeader::new(kind)
-                    .default_open(true)
-                    .show(ui, |ui| {
-                        for entry in cx.data.library.iter().filter(|e| e.kind == kind) {
-                            ui.horizontal(|ui| {
-                                ui.label(entry.name);
-                                ui.label(RichText::new(entry.detail).small().weak());
-                            });
-                        }
-                    });
-            }
-        });
-}
-
 fn inspector(ui: &mut Ui, cx: &PanelContext<'_>) {
     let Some(item) = cx.selected.and_then(|i| cx.data.rundown.get(i)) else {
         placeholder_note(ui, "Select a rundown item to inspect it.");
@@ -274,121 +285,30 @@ fn inspector(ui: &mut Ui, cx: &PanelContext<'_>) {
         });
 }
 
-fn clock(ui: &mut Ui, cx: &PanelContext<'_>) {
-    let main = cx.clock_colors.0.map_or(
-        Color32::from_rgba_unmultiplied(220, 220, 220, 230),
-        Rgba::to_color32,
-    );
-    ui.vertical_centered(|ui| {
-        ui.label(
-            RichText::new(cx.now.format("%H:%M:%S").to_string())
-                .font(FontId::monospace(28.0))
-                .color(main),
-        );
-    });
-}
-
-fn servers(ui: &mut Ui, cx: &PanelContext<'_>) {
-    for server in &cx.data.servers {
-        ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-            let color = if server.connected {
-                Color32::from_rgb(0, 200, 0)
-            } else {
-                Color32::from_rgb(200, 40, 40)
-            };
-            ui.painter().circle(rect.center(), 4.0, color, Stroke::NONE);
-            ui.label(server.name);
-            ui.label(RichText::new(server.address).small().weak());
-            if !server.version.is_empty() {
-                ui.label(RichText::new(server.version).small().weak());
-            }
-        });
-    }
-}
-
-fn trigger_banks(ui: &mut Ui) {
-    egui::Grid::new("banks").show(ui, |ui| {
-        for bank in 1..=8 {
-            let _ = ui.button(format!("Bank {bank}"));
-            if bank % 4 == 0 {
-                ui.end_row();
-            }
-        }
-    });
-}
-
-/// The main column: the rundown, drawn as the item list it will be.
+/// The main column: the rundown panel.
 pub fn rundown(ui: &mut Ui, cx: &mut PanelContext<'_>, compact: bool) {
-    let row_height = if compact { 21.0 } else { 36.0 };
-    egui::ScrollArea::vertical()
-        .id_salt("rundown")
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
-            for (i, item) in cx.data.rundown.iter().enumerate() {
-                let width = ui.available_width();
-                let (rect, response) =
-                    ui.allocate_exact_size(Vec2::new(width, row_height), Sense::click());
-                let painter = ui.painter_at(rect);
-                painter.rect_filled(rect, 0.0, item.color.to_color32());
-                if *cx.selected == Some(i) {
-                    painter.rect_filled(rect, 0.0, cx.palette.selection.to_color32());
-                    painter.rect_stroke(
-                        rect,
-                        0.0,
-                        Stroke::new(1.0, cx.palette.accent.to_color32()),
-                        egui::StrokeKind::Inside,
-                    );
-                }
-                // Rundown::GROUP_INDENTION is 65 px for a whole group level.
-                let indent = 8.0 + item.group_depth as f32 * 24.0;
-                let text = cx.palette.text.to_color32();
-                painter.text(
-                    rect.left_center() + Vec2::new(indent, 0.0),
-                    Align2::LEFT_CENTER,
-                    format!("{}  {}", item.kind, item.label),
-                    FontId::proportional(12.0),
-                    text,
-                );
-                if item.channel > 0 {
-                    painter.text(
-                        rect.right_center() - Vec2::new(8.0, 0.0),
-                        Align2::RIGHT_CENTER,
-                        format!(
-                            "{}  {}-{}  {}",
-                            item.device, item.channel, item.layer, item.duration
-                        ),
-                        FontId::proportional(11.0),
-                        cx.palette.text_dim.to_color32(),
-                    );
-                }
-                if response.clicked() {
-                    *cx.selected = Some(i);
-                }
-            }
-        });
+    // View > Compact View sets the rundown's own Compact View when it
+    // changes; the rundown's menu can still change it on its own.
+    if cx.hosted.shell_compact != compact {
+        cx.hosted.shell_compact = compact;
+        cx.hosted.rundown_vm_mut().set_compact_view(compact);
+    }
+    let hosted = &mut *cx.hosted;
+    hosted.action.below(ui, |ui| hosted.rundown.ui(ui));
 }
 
-/// Simple Mode's button grid (`SimpleModeWidget`), from the rundown items.
+/// Simple Mode's key grid (`SimpleModeWidget`), over the rundown.
 pub fn simple_mode(ui: &mut Ui, cx: &mut PanelContext<'_>) {
-    let columns = 4;
-    let avail = ui.available_width();
-    let size = Vec2::new(avail / columns as f32 - 6.0, 80.0);
-    egui::Grid::new("simple-mode")
-        .spacing([6.0, 6.0])
-        .show(ui, |ui| {
-            for (i, item) in cx.data.rundown.iter().enumerate() {
-                let button = egui::Button::new(RichText::new(item.label).strong())
-                    .fill(item.color.to_color32())
-                    .min_size(size);
-                if ui.add(button).clicked() {
-                    *cx.selected = Some(i);
-                }
-                if (i + 1) % columns == 0 {
-                    ui.end_row();
-                }
-            }
-        });
+    let host = &mut cx.host;
+    let hosted = &mut *cx.hosted;
+    hosted.ops.simple_mode_ui(
+        ui,
+        &mut hosted.rundown.model,
+        crate::host::ops::OpsConfig {
+            config: &mut host.shell.config,
+            writes: &mut host.writes,
+        },
+    );
 }
 
 #[cfg(test)]

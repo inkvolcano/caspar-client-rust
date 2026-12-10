@@ -6,8 +6,9 @@
 //! the file, and the file exactly as it will be written.
 //!
 //! The settings, their values and the checks are `ServerConfigSchema`, the
-//! file handling `ServerConfigXml` (both caspar-common, batch C); here they are
-//! reached through [`ServerConfigApi`]. Starting and stopping the server is
+//! file handling `ServerConfigXml` (both in caspar-common); here they are
+//! reached through [`ServerConfigApi`], which
+//! [`crate::rules::CommonServerConfig`] implements over them. Starting and stopping the server is
 //! [`ServerHost`] (`ServerProcessControl`, `ServerReleases::configBackupName`).
 //!
 //! Source: src/Widgets/ServerConfigDialog.{h,cpp}, ServerConfigFile.{h,cpp}.
@@ -27,50 +28,34 @@ pub enum Version {
 impl Version {
     pub const ALL: [Version; 3] = [Version::V24, Version::V25, Version::Master];
 
+    /// `ServerConfigSchema::versionText`.
     pub fn text(self) -> &'static str {
-        match self {
-            Version::V24 => "2.4",
-            Version::V25 => "2.5",
-            Version::Master => "2.6 / master",
-        }
+        caspar_common::server_config_schema::version_text(self.to_common())
     }
 
     /// From what the server reports ("2.5.0 7a5e4e2 Stable") or a folder
     /// name. Newer than 2.5 reads what master reads; anything unrecognised is
     /// treated as the newest.
     pub fn from_text(text: &str) -> Version {
-        if text.to_lowercase().contains("master") {
-            return Version::Master;
+        Version::from_common(caspar_common::server_config_schema::version_from_text(text))
+    }
+
+    pub fn from_common(version: caspar_common::server_config_schema::Version) -> Version {
+        use caspar_common::server_config_schema::Version as C;
+        match version {
+            C::V24 => Version::V24,
+            C::V25 => Version::V25,
+            C::Master => Version::Master,
         }
-        let bytes = text.as_bytes();
-        let mut i = 0;
-        while i < bytes.len() {
-            if bytes[i].is_ascii_digit() {
-                let start = i;
-                while i < bytes.len() && bytes[i].is_ascii_digit() {
-                    i += 1;
-                }
-                if i + 1 < bytes.len() && bytes[i] == b'.' && bytes[i + 1].is_ascii_digit() {
-                    let major: i64 = text[start..i].parse().unwrap_or(0);
-                    let m_start = i + 1;
-                    let mut j = m_start;
-                    while j < bytes.len() && bytes[j].is_ascii_digit() {
-                        j += 1;
-                    }
-                    let minor: i64 = text[m_start..j].parse().unwrap_or(0);
-                    if major < 2 || (major == 2 && minor <= 4) {
-                        return Version::V24;
-                    }
-                    if major == 2 && minor == 5 {
-                        return Version::V25;
-                    }
-                    return Version::Master;
-                }
-            } else {
-                i += 1;
-            }
+    }
+
+    pub fn to_common(self) -> caspar_common::server_config_schema::Version {
+        use caspar_common::server_config_schema::Version as C;
+        match self {
+            Version::V24 => C::V24,
+            Version::V25 => C::V25,
+            Version::Master => C::Master,
         }
-        Version::Master
     }
 }
 
@@ -129,6 +114,9 @@ pub struct Document<N> {
     pub error: String,
     pub error_line: i32,
     pub root: Option<N>,
+    /// Comments before and after the root element, written back as read.
+    pub before: Vec<N>,
+    pub after: Vec<N>,
 }
 
 impl<N> Default for Document<N> {
@@ -138,6 +126,8 @@ impl<N> Default for Document<N> {
             error: String::new(),
             error_line: 0,
             root: None,
+            before: Vec::new(),
+            after: Vec::new(),
         }
     }
 }
@@ -485,20 +475,34 @@ pub enum Then {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     None,
-    /// Pick a casparcg.config to open.
+    /// Pick a casparcg.config to open (`QFileDialog::getOpenFileName` with
+    /// this caption and Qt filter).
     OpenFile {
         start_folder: String,
+        title: &'static str,
+        filter: &'static str,
     },
-    /// Pick a folder for a Path field (relative to the config's folder).
+    /// Pick a folder for a Path field (relative to the config's folder), with
+    /// `getExistingDirectory`'s caption.
     ChooseFolder {
         start: String,
         owner_path: String,
+        title: &'static str,
     },
     OpenFolder(String),
     Close,
 }
 
 impl<A: ServerConfigApi> ServerConfigDialog<A> {
+    /// Open Other File's request: the caption and filter the original passes.
+    fn open_file_request(host: &dyn ServerHost, config_path: &str) -> Request {
+        Request::OpenFile {
+            start_folder: host.folder_of(config_path),
+            title: "Open casparcg.config",
+            filter: "CasparCG config (*.config);;All files (*)",
+        }
+    }
+
     /// Opens on the casparcg.config beside the server's executable.
     pub fn open(
         api: &A,
@@ -1198,9 +1202,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 self.load(api, host, &path);
             }
             (Pending::DiscardThen(Then::OpenOther), Answer::Yes) => {
-                return Request::OpenFile {
-                    start_folder: host.folder_of(&self.config_path),
-                };
+                return Self::open_file_request(host, &self.config_path);
             }
             (Pending::CloseSave, Answer::Discard) => return Request::Close,
             (Pending::CloseSave, Answer::Save) => {
@@ -1422,9 +1424,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                         Pending::DiscardThen(Then::OpenOther),
                     );
                 } else {
-                    request = Request::OpenFile {
-                        start_folder: host.folder_of(&self.config_path),
-                    };
+                    request = Self::open_file_request(host, &self.config_path);
                 }
             }
             if ui
@@ -1548,6 +1548,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                     request = Some(Request::ChooseFolder {
                                         start: text.clone(),
                                         owner_path: row.field.path.clone(),
+                                        title: "Choose Folder",
                                     });
                                 }
                             });
@@ -1746,6 +1747,8 @@ mod tests {
                     error: String::new(),
                     error_line: 0,
                     root: Some(root),
+                    before: Vec::new(),
+                    after: Vec::new(),
                 }
             }
             fn write(&self, _d: &Document<N>) -> String {

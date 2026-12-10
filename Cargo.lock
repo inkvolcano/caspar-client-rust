@@ -775,11 +775,16 @@ dependencies = [
 name = "caspar-client"
 version = "0.1.0"
 dependencies = [
+ "caspar-common",
  "caspar-core",
  "caspar-log",
  "caspar-ui",
+ "caspar-updater",
  "embed-resource",
  "log",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -816,6 +821,7 @@ dependencies = [
  "caspar-db",
  "caspar-gpi",
  "caspar-osc",
+ "caspar-repository",
  "futures-util",
  "qtcompat",
  "rusqlite",
@@ -875,6 +881,23 @@ dependencies = [
  "criterion",
  "libloading",
  "log",
+ "qtcompat",
+]
+
+[[package]]
+name = "caspar-onair"
+version = "0.1.0"
+dependencies = [
+ "caspar-amcp",
+ "caspar-common",
+ "caspar-core",
+ "caspar-db",
+ "caspar-playout",
+ "caspar-rundown",
+ "chrono",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -882,9 +905,11 @@ name = "caspar-ops"
 version = "0.1.0"
 dependencies = [
  "caspar-common",
+ "caspar-db",
  "chrono",
  "eframe",
  "egui",
+ "gethostname",
  "log",
  "qtcompat",
  "regex",
@@ -970,6 +995,8 @@ dependencies = [
 name = "caspar-panel-settings"
 version = "0.1.0"
 dependencies = [
+ "caspar-common",
+ "caspar-db",
  "chrono",
  "chrono-tz",
  "eframe",
@@ -983,6 +1010,8 @@ name = "caspar-panel-status"
 version = "0.1.0"
 dependencies = [
  "caspar-common",
+ "caspar-core",
+ "caspar-updater",
  "chrono",
  "chrono-tz",
  "eframe",
@@ -1031,14 +1060,14 @@ name = "caspar-push"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "caspar-common",
+ "caspar-settings",
  "chrono",
  "eframe",
  "qtcompat",
  "rfd",
- "serde_json",
  "sha1_smol",
  "ureq",
- "winreg 0.56.0",
 ]
 
 [[package]]
@@ -1054,9 +1083,40 @@ dependencies = [
 name = "caspar-rundown"
 version = "0.1.0"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "qtcompat",
  "uuid",
+]
+
+[[package]]
+name = "caspar-rundown-io"
+version = "0.1.0"
+dependencies = [
+ "caspar-common",
+ "caspar-db",
+ "caspar-ops",
+ "chrono",
+ "log",
+ "md-5 0.10.6",
+ "qtcompat",
+ "tempfile",
+]
+
+[[package]]
+name = "caspar-rundown-tabs"
+version = "0.1.0"
+dependencies = [
+ "caspar-common",
+ "caspar-core",
+ "caspar-db",
+ "caspar-panel-rundown",
+ "caspar-rundown",
+ "caspar-web",
+ "qtcompat",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1068,7 +1128,6 @@ dependencies = [
  "core-foundation-sys",
  "plist",
  "qtcompat",
- "serde_json",
  "tempfile",
  "winreg 0.55.0",
 ]
@@ -1078,12 +1137,13 @@ name = "caspar-sheets"
 version = "0.1.0"
 dependencies = [
  "caspar-common",
+ "caspar-db",
+ "caspar-ops",
  "caspar-updater",
  "chrono",
  "eframe",
  "egui",
  "flate2",
- "gethostname",
  "hex",
  "image",
  "md-5 0.11.0",
@@ -1094,7 +1154,6 @@ dependencies = [
  "serde_json",
  "sha1 0.11.0",
  "sha2 0.11.3",
- "socket2 0.5.10",
  "tempfile",
  "tokio",
 ]
@@ -1103,19 +1162,36 @@ dependencies = [
 name = "caspar-ui"
 version = "0.1.0"
 dependencies = [
+ "caspar-amcp",
+ "caspar-commands",
  "caspar-common",
  "caspar-core",
  "caspar-db",
  "caspar-gpi",
  "caspar-log",
+ "caspar-ops",
+ "caspar-osc",
+ "caspar-panel-action",
+ "caspar-panel-library",
  "caspar-panel-ndi",
+ "caspar-panel-rundown",
  "caspar-panel-settings",
+ "caspar-panel-status",
+ "caspar-repository",
  "caspar-rundown",
+ "caspar-sheets",
+ "caspar-updater",
+ "caspar-web",
  "chrono",
  "eframe",
  "egui_dock",
+ "egui_extras",
+ "image",
+ "log",
  "qtcompat",
+ "read-fonts",
  "rfd",
+ "tempfile",
  "tokio",
 ]
 
@@ -1124,6 +1200,8 @@ name = "caspar-updater"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "caspar-common",
+ "caspar-ops",
  "chrono",
  "eframe",
  "egui",
@@ -1944,6 +2022,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "egui_extras"
+version = "0.38.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "415c7371df0c92b5ec5212afc03cf24fafc9bf1ff018cd8f6313ebef1cc6259d"
+dependencies = [
+ "ahash",
+ "egui",
+ "enum-map",
+ "image",
+ "itertools 0.15.0",
+ "log",
+ "profiling",
+]
+
+[[package]]
 name = "egui_glow"
 version = "0.38.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2006,6 +2099,26 @@ name = "endi"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
+
+[[package]]
+name = "enum-map"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d4532960034c15ba2f55e9eee631040ecc473c32e6c4b200828c759840f13a06"
+dependencies = [
+ "enum-map-derive",
+]
+
+[[package]]
+name = "enum-map-derive"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7127272f64b3e098f7d81f350d672081b879bff896d219c42370dc858b1af9ff"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "enumflags2"
@@ -4612,7 +4725,11 @@ version = "0.1.0"
 dependencies = [
  "caspar-perf",
  "criterion",
+ "flate2",
  "idna",
+ "libc",
+ "socket2 0.5.10",
+ "tokio",
 ]
 
 [[package]]

@@ -1,0 +1,12 @@
+source /t
+target checked||a:3000|
+target checked||b:3000|
+target checked||c:0|
+target checked||d:2147483647|
+target checked||e:3000|
+target checked||f:-2147483648|
+target checked||h:3000|
+target checked||i:4001|
+target checked||j:3000|
+target checked||k:3000|
+rows 10

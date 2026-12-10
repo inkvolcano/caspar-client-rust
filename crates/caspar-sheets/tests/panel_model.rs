@@ -1,10 +1,10 @@
 //! The Sheets panel's buttons: what each press sends, and the toggle rules
 //! (one toggle on air per channel/layer; a plain play or stop there ends it).
 
-use caspar_sheets::deps::{Device, MemorySettings, Settings};
 use caspar_sheets::panel::{Fetched, SheetsActionDef, SheetsHost, SheetsPanelModel};
 use caspar_sheets::project::SheetsProjectRegistry;
 use caspar_sheets::resolver::SheetDataResolver;
+use caspar_sheets::{Device, MemorySettings, Settings};
 use std::sync::{Arc, Mutex, RwLock};
 
 #[derive(Default)]

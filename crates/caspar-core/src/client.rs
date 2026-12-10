@@ -3,8 +3,9 @@
 //! the library, on a tokio runtime of their own.
 //!
 //! `Main.cpp` calls `DatabaseManager::initialize`, then `EventManager`, then
-//! builds the window, then `LibraryManager::initialize` and
-//! `DeviceManager::initialize`; on the way out it uninitializes them. Here
+//! builds the window, then `LibraryManager::initialize`,
+//! `DeviceManager::initialize`, `OscDeviceManager::initialize` and
+//! `OscWebSocketManager::initialize`; on the way out it uninitializes them. Here
 //! [`ClientCore::open`] is everything before the window and
 //! [`ClientCore::start`] everything after it, and dropping the core (or
 //! [`ClientCore::shutdown`]) is the way out.
@@ -21,6 +22,17 @@ use crate::device_manager::DeviceManager;
 use crate::event_manager::EventManager;
 use crate::events::{Event, StatusbarEvent};
 use crate::library_manager::{LibraryManager, Services};
+use crate::osc::{OscListeners, WebSocketListener};
+use crate::osc_device_manager::OscDeviceManager;
+use crate::osc_websocket_manager::OscWebSocketManager;
+use caspar_osc::OscSubscriptionRegistry;
+
+/// The user's home folder, as `QDir::homePath` gives it.
+pub fn home_dir() -> PathBuf {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
 
 /// `loadDatabase`: `~/.CasparCG/Client`, made if it is not there.
 pub fn client_directory(home: &Path) -> PathBuf {
@@ -45,7 +57,18 @@ pub enum DatabaseSource {
 }
 
 /// Opens and initializes the database, as `loadDatabase` and
-/// `DatabaseManager::initialize` do. The directory of a file is made first.
+/// `DatabaseManager::initialize` do. `~/.CasparCG/Client` is made first
+/// whatever the source, as the original does (logs, autosaves and the as-run
+/// log live under it), and so is the folder of a database file elsewhere.
+pub fn open_database_in(
+    home: &Path,
+    source: &DatabaseSource,
+) -> Result<caspar_db::Database, String> {
+    let _ = std::fs::create_dir_all(client_directory(home));
+    open_database(source)
+}
+
+/// [`open_database_in`] without making the client directory (tests).
 pub fn open_database(source: &DatabaseSource) -> Result<caspar_db::Database, String> {
     let database = match source {
         DatabaseSource::Memory => {
@@ -93,7 +116,17 @@ pub struct ClientCore {
     pub devices: DeviceManager,
     library: Option<LibraryManager>,
     library_task: Option<tokio::task::JoinHandle<()>>,
+    osc: Option<Osc>,
     started: bool,
+}
+
+/// `OscDeviceManager` and `OscWebSocketManager`, and the task that hands what
+/// their listeners hear to the subscription registry (the original's queued
+/// call onto the main thread).
+struct Osc {
+    devices: OscDeviceManager<OscListeners>,
+    web_socket: OscWebSocketManager<WebSocketListener>,
+    dispatcher: tokio::task::JoinHandle<()>,
 }
 
 impl ClientCore {
@@ -136,12 +169,17 @@ impl ClientCore {
             devices,
             library: Some(library),
             library_task: None,
+            osc: None,
             started: false,
         })
     }
 
-    /// `LibraryManager::initialize` then `DeviceManager::initialize`: connect
-    /// to every server Settings lists and refresh the library. Once only.
+    /// `LibraryManager::initialize`, `DeviceManager::initialize`,
+    /// `OscDeviceManager::initialize` and `OscWebSocketManager::initialize`,
+    /// in that order: connect to every server Settings lists, refresh the
+    /// library, and listen for OSC (monitor, control and WebSocket ports from
+    /// Settings). What the OSC listeners hear goes to
+    /// [`ClientCore::osc_registry`]. Once only.
     pub fn start(&mut self) {
         if self.started {
             return;
@@ -156,6 +194,36 @@ impl ClientCore {
         }
         let _guard = runtime.enter();
         self.devices.initialize();
+
+        let store: Arc<dyn Store> = self.database.clone();
+        let (listeners, dispatcher) = OscListeners::new(Arc::clone(Self::osc_registry()));
+        let devices = OscDeviceManager::new(store.clone(), listeners.clone());
+        let web_socket = OscWebSocketManager::new(store, move || listeners.web_socket_listener());
+        devices.initialize();
+        web_socket.initialize();
+        self.osc = Some(Osc {
+            devices,
+            web_socket,
+            dispatcher: runtime.spawn(dispatcher.run()),
+        });
+    }
+
+    /// The registry the OSC listeners dispatch to: the process-wide one
+    /// (`OscSubscriptionRegistry::getInstance()`), as in the original, so a
+    /// subscription made anywhere hears the client's listeners.
+    pub fn osc_registry() -> &'static Arc<OscSubscriptionRegistry> {
+        OscSubscriptionRegistry::instance()
+    }
+
+    /// `OscDeviceManager`, once [`start`](Self::start) has run: its sender
+    /// and listeners.
+    pub fn osc_devices(&self) -> Option<&OscDeviceManager<OscListeners>> {
+        self.osc.as_ref().map(|osc| &osc.devices)
+    }
+
+    /// `OscWebSocketManager`, once [`start`](Self::start) has run.
+    pub fn osc_web_socket(&self) -> Option<&OscWebSocketManager<WebSocketListener>> {
+        self.osc.as_ref().map(|osc| &osc.web_socket)
     }
 
     /// The runtime the servers run on, for work that has to run beside them.
@@ -215,6 +283,14 @@ impl ClientCore {
         if let Some(runtime) = self.runtime.take() {
             {
                 let _guard = runtime.enter();
+                // OscWebSocketManager, then OscDeviceManager, then the
+                // servers, as Main.cpp uninitializes them. The listeners
+                // close with their managers.
+                if let Some(osc) = self.osc.take() {
+                    osc.web_socket.uninitialize();
+                    osc.devices.uninitialize();
+                    osc.dispatcher.abort();
+                }
                 self.devices.uninitialize();
             }
             if let Some(task) = self.library_task.take() {
@@ -254,6 +330,15 @@ pub fn server_states(store: &dyn Store, devices: &DeviceManager) -> Vec<ServerSt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_client_directory_is_made_even_for_a_memory_database() {
+        let home = std::env::temp_dir().join(format!("caspar-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        open_database_in(&home, &DatabaseSource::Memory).unwrap();
+        assert!(client_directory(&home).is_dir());
+        let _ = std::fs::remove_dir_all(&home);
+    }
 
     #[test]
     fn the_database_is_where_load_database_puts_it() {

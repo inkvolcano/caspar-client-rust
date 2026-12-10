@@ -1,10 +1,10 @@
 //! The shortcuts module against the golden files `oracle/shortcuts/build.sh`
 //! writes from Qt and the original's own code.
 
+use caspar_common::hotkey_release::{match_binding, Arming, Binding, Outcome as R};
 use caspar_ui::shortcuts::field::{claims, Focus};
 use caspar_ui::shortcuts::keys::{key_name, Combo, KeySequence};
 use caspar_ui::shortcuts::map::{Context, Entry, Outcome, Scope, ShortcutMap};
-use caspar_ui::shortcuts::release::{match_binding, Arming, Binding, Outcome as R};
 use caspar_ui::shortcuts::Action;
 
 fn golden(name: &str) -> String {
@@ -100,7 +100,7 @@ fn hotkey_release_follows_the_original_trace() {
                 let c = release_key(parts[1]);
                 bindings.push(Binding {
                     key: c.key,
-                    modifiers: c.mods,
+                    modifiers: c.mods.0 as u32,
                     id: parts[2].parse().unwrap(),
                 });
                 "ok".to_string()
@@ -109,7 +109,7 @@ fn hotkey_release_follows_the_original_trace() {
                 let c = release_key(parts[1]);
                 let repeat = parts[2] == "1";
                 if op == "press" {
-                    let binding = match_binding(&bindings, c.key, c.mods);
+                    let binding = match_binding(&bindings, c.key, c.mods.0 as u32);
                     let o = arming.press(c.key, repeat, binding);
                     format!(
                         "match={binding} {} armed={}",

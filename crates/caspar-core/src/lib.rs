@@ -1,7 +1,8 @@
 //! The client's event bus and managers, ported from `src/Core` of the C++
 //! client: `EventManager` and every type under `Core/Events`, `DeviceManager`,
 //! `LibraryManager`, `ThumbnailWorker`, `GpiManager`, `OscDeviceManager` and
-//! `OscWebSocketManager`.
+//! `OscWebSocketManager`, and the repository rundown's device
+//! ([`repository::RepositoryLink`]).
 //!
 //! What changed shape in the port:
 //!
@@ -40,6 +41,7 @@ pub mod library_manager;
 pub mod osc;
 pub mod osc_device_manager;
 pub mod osc_websocket_manager;
+pub mod repository;
 pub mod thumbnail_worker;
 
 mod sync;
@@ -55,7 +57,10 @@ pub use gpi_manager::GpiManager;
 pub use gpi_output::{GpiOutputAction, GpiOutputFields, GpiOutputItem, GpiOutputs};
 pub use gpi_runtime::{GpiBindings, GpiCommand, GpiHandle, GpiRuntime, GpiUpdate};
 pub use library_manager::LibraryManager;
-pub use osc::{OscDispatcher, OscListeners};
+pub use osc::{
+    OscDispatcher, OscListeners, UdpControlListener, UdpMonitorListener, WebSocketListener,
+};
 pub use osc_device_manager::OscDeviceManager;
 pub use osc_websocket_manager::OscWebSocketManager;
+pub use repository::RepositoryLink;
 pub use thumbnail_worker::ThumbnailWorker;

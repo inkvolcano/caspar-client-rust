@@ -11,12 +11,12 @@
 //! an `async fn` that returns the rows or the reason.
 
 use crate::connection::{parse_connection, TemplateSheetConnection};
-use crate::deps::Settings;
 use crate::project::{template_file_path, SheetsProject, SheetsProjectRegistry};
 use crate::qjson;
 use crate::rows::{
     rows_from_api_json, rows_from_cache_json, rows_to_cache_json, SheetRow, SheetRowsOrigin, Source,
 };
+use crate::settings::Settings;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -32,7 +32,7 @@ pub const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
 
 /// `QUrl::toPercentEncoding(text)`.
 pub fn percent_encode(text: &str) -> String {
-    percent_encoding::utf8_percent_encode(text, COMPONENT).to_string()
+    qtcompat::percent::to_percent_encoding_str(text)
 }
 
 /// Milliseconds since the epoch, `QDateTime::currentMSecsSinceEpoch`.
@@ -42,22 +42,13 @@ pub fn now_ms() -> i64 {
 
 /// `QString::left(n)`, counted in UTF-16 units as Qt counts.
 pub(crate) fn left_utf16(text: &str, n: usize) -> String {
-    let mut units = 0;
-    let mut out = String::new();
-    for c in text.chars() {
-        units += c.len_utf16();
-        if units > n {
-            break;
-        }
-        out.push(c);
-    }
-    out
+    qtcompat::string::left_utf16(text, n).to_string()
 }
 
 /// One API key's worth of reads over the last minute (`SheetsKeyUsage`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SheetsKeyUsage {
-    /// Digest of the key, or "sheet:<id>" when no project owns it.
+    /// Digest of the key, or `"sheet:<id>"` when no project owns it.
     pub key_id: String,
     /// Empty when the spreadsheet belongs to no discovered project.
     pub project: String,
@@ -150,7 +141,7 @@ fn count_in_window(map: &BTreeMap<String, Vec<i64>>, spreadsheet_id: &str, cutof
 }
 
 /// Which budget a spreadsheet draws on: its project's key fingerprint, or
-/// "sheet:<id>" when no project with a key owns it. Also the project's name.
+/// `"sheet:<id>"` when no project with a key owns it. Also the project's name.
 pub fn budget_group_for(
     registry: &SheetsProjectRegistry,
     spreadsheet_id: &str,
@@ -756,7 +747,7 @@ impl SheetDataResolver {
         self.state().strain_report(
             &registry,
             quota_limit(&*self.settings),
-            &crate::deps::machine_host_name(),
+            &caspar_ops::template_installer::host_name(),
             &at,
             now_ms(),
         )

@@ -19,8 +19,38 @@ use qtcompat::string::{
 /// A build is a program that runs with the operator's privileges, so its
 /// source is a code-execution channel; the checksum proves the bytes arrived
 /// intact, not who built them. Provenance comes from this list being fixed.
+///
+/// Fixed when the client is compiled, never at run time: the
+/// `CASPAR_UPDATE_SOURCE` environment variable, read by the compiler, names
+/// the repositories (comma-separated, the first is the one asked). Unset, it is
+/// [`ORIGINAL_SOURCE`], as in the C++ client. The release workflows set it to
+/// the repository they publish to, so a build checks where its own releases go.
 pub fn allowed_sources() -> Vec<&'static str> {
-    vec!["inkvolcano/casparcg-builds"]
+    sources_from(BUILT_IN_SOURCES)
+}
+
+/// Where the C++ client fetches builds from.
+pub const ORIGINAL_SOURCE: &str = "inkvolcano/casparcg-builds";
+
+/// The `CASPAR_UPDATE_SOURCE` this build was compiled with.
+pub const BUILT_IN_SOURCES: &str = match option_env!("CASPAR_UPDATE_SOURCE") {
+    Some(sources) => sources,
+    None => ORIGINAL_SOURCE,
+};
+
+/// A `CASPAR_UPDATE_SOURCE` value as a list: comma-separated, blanks
+/// dropped; nothing usable reads as [`ORIGINAL_SOURCE`].
+pub fn sources_from(spec: &str) -> Vec<&str> {
+    let listed: Vec<&str> = spec
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if listed.is_empty() {
+        vec![ORIGINAL_SOURCE]
+    } else {
+        listed
+    }
 }
 
 pub fn default_source() -> &'static str {
@@ -46,11 +76,17 @@ pub fn normalise_source(raw: &str) -> String {
 
 /// `ClientRelease::isAllowedSource`, compared without case as GitHub does.
 pub fn is_allowed_source(raw: &str) -> bool {
+    is_allowed_source_in(raw, &allowed_sources())
+}
+
+/// [`is_allowed_source`] against a given list, such as `[ORIGINAL_SOURCE]`
+/// for checks that must hold whatever this build was compiled with.
+pub fn is_allowed_source_in(raw: &str, allowed: &[&str]) -> bool {
     let wanted = normalise_source(raw);
     if wanted.is_empty() {
         return false;
     }
-    allowed_sources().iter().any(|allowed| {
+    allowed.iter().any(|allowed| {
         qtcompat::compare_case_insensitive(&wanted, allowed) == std::cmp::Ordering::Equal
     })
 }
@@ -718,6 +754,41 @@ mod tests {
         );
     }
 
+    const ORIGINAL: &[&str] = &[ORIGINAL_SOURCE];
+
+    #[test]
+    fn the_source_list_is_read_from_the_build() {
+        assert_eq!(
+            sources_from(""),
+            vec![ORIGINAL_SOURCE],
+            "unset is the original"
+        );
+        assert_eq!(
+            sources_from(" , "),
+            vec![ORIGINAL_SOURCE],
+            "and so is blank"
+        );
+        assert_eq!(
+            sources_from("inkvolcano/caspar-client-rust"),
+            vec!["inkvolcano/caspar-client-rust"]
+        );
+        assert_eq!(
+            sources_from(" inkvolcano/caspar-client-rust , inkvolcano/casparcg-builds "),
+            vec![
+                "inkvolcano/caspar-client-rust",
+                "inkvolcano/casparcg-builds"
+            ],
+            "a list, first one asked"
+        );
+        assert_eq!(allowed_sources(), sources_from(BUILT_IN_SOURCES));
+        let rust = ["inkvolcano/caspar-client-rust"];
+        assert!(is_allowed_source_in(
+            "github:InkVolcano/Caspar-Client-Rust@main",
+            &rust
+        ));
+        assert!(!is_allowed_source_in("inkvolcano/casparcg-builds", &rust));
+    }
+
     #[test]
     fn builds_come_from_one_known_place() {
         assert!(
@@ -729,25 +800,25 @@ mod tests {
             "and the default is itself allowed, or nothing could ever be fetched"
         );
         assert!(
-            is_allowed_source("inkvolcano/casparcg-builds"),
+            is_allowed_source_in("inkvolcano/casparcg-builds", ORIGINAL),
             "the builds repository is allowed"
         );
         assert!(
-            !is_allowed_source("attacker/casparcg-builds"),
+            !is_allowed_source_in("attacker/casparcg-builds", ORIGINAL),
             "the same repository name under another owner is not"
         );
         assert!(
-            !is_allowed_source("inkvolcano/casparcg-client"),
+            !is_allowed_source_in("inkvolcano/casparcg-client", ORIGINAL),
             "nor is another repository of the same owner"
         );
-        assert!(!is_allowed_source(""), "nor is nothing at all");
-        assert!(!is_allowed_source("   "), "nor blank space");
+        assert!(!is_allowed_source_in("", ORIGINAL), "nor is nothing at all");
+        assert!(!is_allowed_source_in("   ", ORIGINAL), "nor blank space");
         assert!(
-            !is_allowed_source("inkvolcano/casparcg-builds-evil"),
+            !is_allowed_source_in("inkvolcano/casparcg-builds-evil", ORIGINAL),
             "and neither does a name that merely starts the same way"
         );
         assert!(
-            !is_allowed_source("evil.com/inkvolcano/casparcg-builds"),
+            !is_allowed_source_in("evil.com/inkvolcano/casparcg-builds", ORIGINAL),
             "nor one with the allowed name buried inside it"
         );
     }
@@ -775,11 +846,11 @@ mod tests {
             "and a trailing slash is not part of the name"
         );
         assert!(
-            is_allowed_source("InkVolcano/CasparCG-Builds"),
+            is_allowed_source_in("InkVolcano/CasparCG-Builds", ORIGINAL),
             "capitalisation does not decide whether a source is allowed"
         );
         assert!(
-            is_allowed_source("github:inkvolcano/casparcg-builds@main"),
+            is_allowed_source_in("github:inkvolcano/casparcg-builds@main", ORIGINAL),
             "and a fully written one is still allowed"
         );
     }

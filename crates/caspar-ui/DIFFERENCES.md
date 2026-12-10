@@ -46,6 +46,23 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   that ambiguous. Changing it would change which of the two an operator gets.
 - In split view, holding Left or Right switches panes over and over (the
   double tap does not skip auto-repeat).
+- **The hosted rundown runs on `caspar_rundown::BasicCommand`** until the
+  real command types (caspar-commands) are joined on. Row colours, which the
+  original keeps on each command, are kept beside the rundown by item
+  (`rundown_vm.rs`). One rundown tab only for now; tabs, split view, file
+  I/O, reference images and drops from the Library say in the status bar
+  that they wait for their port instead of doing nothing.
+- **Symbols and emoji come from bundled fonts.** egui 0.38 no longer ships an
+  emoji font, and the panels draw type icons and menu marks as text, so the
+  shell bundles a FreeSerif symbol subset and Noto Emoji (see
+  `assets/fonts/README`); `tests/glyphs.rs` fails if a panel draws a
+  character no font has.
+- **Server Status's process control, sheet cache, relay and release checks
+  are empty** in the shell host until those services are wired in, and its
+  per-server listing refresh says so in the status bar. Connect, Disconnect
+  and the channel locks belong to the device manager when a database is open
+  (the lock border is redrawn from it each frame); without one the window
+  keeps them.
 ## Settings and the running client (`src/services.rs`, `src/settings_host.rs`)
 
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
@@ -61,3 +78,70 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   reloaded and the layout rebuilt, where the original reloads its style sheet and layout.
 - **File and folder pickers are the platform's** (rfd), with the original's titles and Qt
   filters turned into the platform's (`qt_filters`).
+
+## Repository rundowns (`src/host/repository.rs`)
+
+- **A repository rundown opens into the rundown tab.** The original adds a
+  new tab for it. The hosted rundown has one tab until rundown tabs are
+  ported, so the tab is emptied and takes the URL as its path; the host keeps
+  one `RepositorySource` for it. With tabs, keep one source per tab.
+- **Rows carry the shared command fields only.** Until the rundown runs on
+  `caspar_commands::Command`, the rundown and the stories are read with
+  `caspar_commands::rundown_xml::read_items` into `BasicCommand` (channel,
+  layer, duration, GPI, disabled, clone group, trigger bank, story id, note).
+  Swap `StoryItems` for the real command type when the rundown takes it.
+- **The rundown limit is not checked.** `RundownWidget` turns New/Open/Open
+  from repository off at `Rundown::MAX_NUMBER_OF_RUNDONWS` tabs; that belongs
+  with the tabs.
+- **A rundown that is not rundown data says so in the status bar.** The
+  original's `pasteXml` returns false and the URL open ignores it, leaving an
+  empty tab without a word.
+
+## Rundown and Library menu commands (`src/host/commands.rs`)
+
+- Rundown > Lock Rundown shows the focused rundown's lock every frame. The
+  original's check only changes when that action itself is toggled, so it
+  goes stale when the rundown's own dropdown locks the tab or another tab
+  takes focus, and the next click then does nothing visible.
+- Refresh Library, Mark, Go to Top/Bottom and Lock Rundown run straight on
+  the hosted rundown instead of through `EventManager` events. The rundown
+  ends up the same; with no rundown open they do nothing where the original
+  dereferences a null tab.
+## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
+
+- **Holding Shift asks for a safe start on Windows only.** Qt asks the window system for the
+  keyboard modifiers before any window exists; the port reads `GetAsyncKeyState(VK_SHIFT)` on
+  Windows. On macOS and Linux there is no window yet to ask, so only the "did not finish
+  starting" question offers a safe start there.
+- **The safe start question is the platform's message box** (rfd). Where the native box cannot
+  name its buttons (Windows without common controls v6) it shows OK and Cancel, and OK is the
+  safe start.
+- **Another running client is recognised on Windows only**, as in the original: its process
+  list comes from `ServerProcessControl::runningNamed`, which only Windows implements.
+- **One subscription per address, not per row.** Each C++ row widget subscribed its own
+  `/control/<id>/<verb>` handlers; the shell keeps one subscription per address that any open
+  row listens on and hands each message to every row that answers it, in row order, then to
+  the rows holding the bank it names. Handlers for the same address therefore run rows first,
+  banks second, rather than in the order the widgets happened to be built.
+- **Item OSC triggers execute through the rundown's effects.** A row's own control makes an
+  `Effect::Execute` and a "Play (OSC)" log line; the device calls behind `Effect::Execute` wait
+  for the commands port, as the rundown's own playout does.
+
+## Help menu and server tools (`src/host/help.rs`)
+
+- **The Help windows are not modal.** Check for Updates, Download CasparCG
+  Server, the bug report and What's New are egui windows over the main window
+  rather than modal `QDialog`s. The main window's shortcuts stand aside while
+  one is open, as they do for a modal dialog, but the panels stay clickable.
+  One Download window per server can be open at a time.
+- **What's New reads the change list built into the binary**
+  (`docs/user/CHANGES.html`), as the original reads its Qt resource. It is not
+  shown on startup from here: `Help::whats_new_on_startup` is for the startup
+  sequence to call.
+- **The bug report's about.txt reads the client's facts from Settings**
+  (preview, OGraf, relay, template push and master flags). The relay's last
+  poll says "never" until the relay runs in the shell, and the toolkit line
+  names egui instead of Qt.
+- **Server start and stop are offered only for the real client's servers.**
+  Without a database (the examples), the Server Status panel gets no process
+  control, so pretend servers never start anything on this machine.
