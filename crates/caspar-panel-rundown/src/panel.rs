@@ -2161,7 +2161,7 @@ fn row_ui(
         row_text
     };
     let shell = rows::shell_command_label(item, settings.allow_shell_commands);
-    let label_job = egui::text::LayoutJob::single_section(
+    let mut label_job = egui::text::LayoutJob::single_section(
         shell
             .as_ref()
             .map_or_else(|| rows::label_text(item), |(text, _)| text.clone()),
