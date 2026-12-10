@@ -120,13 +120,27 @@ they are listed rather than fixed here.
 5. **Rundown > Allow Remote Triggering was not ticked after opening a rundown
    that allows it.** Fixed: the tab's player took the rundown's effects first
    and the window dropped this one (`hosted.rs` now hands it back).
-6. **Opening a rundown from the command line** gives the C++ client a "New
-   Rundown" tab plus the file's tab; the Rust window shows only the file's.
-   Tabs are item 174's re-audit.
-7. **The Status Bar panel** shows its collapsed state differently (the C++
-   draws just the ▴ button at the bottom of its column); item 184.
-8. **Simple Mode's grid**: the C++ grid fills about three quarters of the
-   window width with a light grid line set over the first cells; the Rust
-   grid fills the column. Item 187.
+6. **Opening a rundown from the command line**: done (item 228). Main
+   already matched by the time it was checked: "New Rundown" (made by
+   `RundownWidget`'s constructor) and the file's tab beside it, the file's
+   in front, as `loadConfiguration` firing `OpenRundownEvent` gives the C++.
+   The capture predates the fix. `app::command_line_rundown_tests` keeps it.
+7. **The Status Bar panel**: done (item 229). It is now a bare 20 px row at
+   the bottom of its column showing only ▴ (and the newest message), with
+   no title tab, as `StatusBarWidget` (a fixed-height widget added straight
+   to the column). Two things held it open before: egui_dock keeps both
+   sides of every split at least `SeparatorStyle::extra` px (175 by default;
+   one tab bar since #245's column fit), and the fit only ever grew the leaf.
+   `dock::HeightFit` now sizes the Status Bar's leaf exactly, collapsed or
+   open. Panel tabs also lost egui_dock's own context menu (Eject), which a
+   Qt panel tab never had.
+8. **Simple Mode's grid**: done (item 229). The grid's size already
+   followed `computeCellSize`; the scroll area now fills the panel as the
+   QScrollArea does, so its scroll bar sits at the panel's edge and not
+   against the grid. The small grid "over the first cells" in the C++
+   picture is the grid's first build, before the panel had its size, still
+   painted under the rebuilt one; it is not ported (caspar-ops
+   DIFFERENCES.md, `ops/simple-mode-draws-one-grid`). The Simple Mode title
+   tab is item 224.
 
 The C++ main window has no toolbars, so there are none to compare.

@@ -23,7 +23,11 @@ Per scenario it reports CPU (% of one core, user + system, from
 /proc/<pid>/stat), frames a second, the window's own time per frame
 (median / p95 / max, from CASPARCG_FRAME_STATS), eframe's CPU per frame
 (ui + tessellation + paint), resident memory at the end and its peak, and
-the startup line the client logs.
+the startup line the client logs. The window's frame watchdog
+(CASPARCG_FRAME_WATCHDOG_FILE, caspar-log watchdog) is on in every scenario;
+each frame over 50 ms after the warm-up is counted and printed with the part
+of the frame that ran long. --fail-on-long-frames N exits 1 when a scenario
+has more than N of them.
 """
 
 import argparse
@@ -187,6 +191,14 @@ def read_frames(path: str):
     return frames
 
 
+def read_lines(path: str):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read().splitlines()
+    except OSError:
+        return []
+
+
 def startup_line(home: str):
     logs = os.path.join(home, ".CasparCG", "Client", "Logs")
     if not os.path.isdir(logs):
@@ -210,7 +222,9 @@ def percentile(values, p):
 
 def run_client(args, home, db, rundown, warmup, seconds, env_extra=None):
     stats = os.path.join(home, "frames.txt")
-    env = dict(os.environ, HOME=home, CASPARCG_FRAME_STATS=stats)
+    watchdog = os.path.join(home, "frame-watchdog.txt")
+    env = dict(os.environ, HOME=home, CASPARCG_FRAME_STATS=stats,
+               CASPARCG_FRAME_WATCHDOG_FILE=watchdog)
     env.update(env_extra or {})
     cmd = [args.client, "--sqlitepath", db]
     if rundown:
@@ -230,6 +244,7 @@ def run_client(args, home, db, rundown, warmup, seconds, env_extra=None):
     t0 = time.monotonic()
     c0 = proc_cpu_ticks(proc.pid)
     n0 = len(read_frames(stats))
+    w0 = len(read_lines(watchdog))
     time.sleep(seconds)
     t1 = time.monotonic()
     c1 = proc_cpu_ticks(proc.pid)
@@ -241,6 +256,7 @@ def run_client(args, home, db, rundown, warmup, seconds, env_extra=None):
         proc.kill()
         proc.wait()
     frames = read_frames(stats)[n0:]
+    watched = read_lines(watchdog)[w0:]
     try:
         with sqlite3.connect(db) as conn:
             clips = conn.execute("SELECT COUNT(*) FROM Library").fetchone()[0]
@@ -276,6 +292,8 @@ def run_client(args, home, db, rundown, warmup, seconds, env_extra=None):
         "first_frame_ms": first_frame,
         "clips": clips,
         "startup": startup_line(home),
+        "long_frames": [l for l in watched if l.startswith("long frame:")],
+        "stalls": [l for l in watched if l.startswith("stalled frame:")],
     }
 
 
@@ -329,6 +347,8 @@ def main():
     parser.add_argument("--only", nargs="*", default=["empty", "loaded", "osc"])
     parser.add_argument("--no-xvfb", action="store_true")
     parser.add_argument("--label", default="")
+    parser.add_argument("--fail-on-long-frames", type=int, default=None,
+                        help="exit 1 when a scenario has more frames over 50 ms")
     parser.add_argument("--causes", action="store_true",
                         help="list what asked for the frames (egui's repaint causes)")
     args = parser.parse_args()
@@ -376,13 +396,14 @@ def main():
 
     label = f" ({args.label})" if args.label else ""
     print(f"| Scenario{label} | CPU | Frames/s | Window ms/frame (med / p95 / max) "
-          f"| Frame CPU ms (med / p95) | RSS MB (end / peak) | First frame |")
-    print("|---|---:|---:|---:|---:|---:|---:|")
+          f"| Frame CPU ms (med / p95) | RSS MB (end / peak) | First frame | Frames > 50 ms |")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|")
     for name, r in results.items():
         print(f"| {name} | {r['cpu_pct']:.1f} % | {r['fps']:.1f} "
               f"| {r['ui_med']:.2f} / {r['ui_p95']:.2f} / {r['ui_max']:.1f} "
               f"| {r['frame_med']:.2f} / {r['frame_p95']:.2f} "
-              f"| {r['rss']:.0f} / {r['hwm']:.0f} | {r['first_frame_ms']} ms |")
+              f"| {r['rss']:.0f} / {r['hwm']:.0f} | {r['first_frame_ms']} ms "
+              f"| {len(r['long_frames'])} |")
     for name, r in results.items():
         print(f"{name}: {r['startup']}; {r['clips']} clips in the Library")
         if args.causes:
@@ -390,6 +411,13 @@ def main():
                 print(f"    {count:6d}  {cause}")
             for panel, ms in r["panels"]:
                 print(f"    {ms:6.2f} ms  {panel} (median per frame)")
+        for line in (r["stalls"] + r["long_frames"])[:20]:
+            print(f"    {line}")
+    if args.fail_on_long_frames is not None:
+        worst = max((len(r["long_frames"]) for r in results.values()), default=0)
+        if worst > args.fail_on_long_frames:
+            print(f"more than {args.fail_on_long_frames} frames over 50 ms in a scenario")
+            sys.exit(1)
 
 
 if __name__ == "__main__":

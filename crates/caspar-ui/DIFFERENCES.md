@@ -40,6 +40,12 @@
   Effects: the Key / Value dialog cannot be accepted with the keypad's Enter
   (use OK), and a hotkey stored with `Num+` (only possible by editing the
   database) never matches. Nothing else in the original tells the two apart. <!-- difference: ui/no-keypad-flag-one-enter -->
+- **Ctrl+K and Ctrl+U never edit a text field.** Qt binds them to delete to
+  the end and clear the line only on its plain X11 keyboard scheme (Linux
+  with no desktop theme); on Windows and GNOME, and in the Rust client
+  everywhere, they do nothing in a field. egui's own Emacs keys (Ctrl+H,
+  Ctrl+K, Ctrl+U, Ctrl+W) are switched off to match; on macOS Control+H stays
+  Backspace, as it is in Qt there (`shortcuts::egui_input::is_emacs_edit_key`). <!-- difference: ui/ctrl-k-u-never-edit -->
 - **Text fields are treated as one-line fields.** egui says that a text field
   has the keyboard, not which kind, so the window uses `QLineEdit`'s rules for
   which keys the field keeps (`shortcuts::field`). A multi-line field also
@@ -85,7 +91,14 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   as unset and are not kept. The same host runs every property once the rows
   hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
   for both). The Inspector's Invoke and Update play on the rundown's current
-  row (`HostedPanels::ops_playout`). A new target changes the row's name and media property but
+  row (`HostedPanels::ops_playout`). A new target changes the row's name and media property but <!-- difference: ui/inspector-edits-what-basiccommand-carries-2 -->
+- **The Inspector edits the row's `caspar_commands::Command`**
+  (`host/inspector.rs` implements `Inspected` for it, and still for
+  `caspar_rundown::BasicCommand`). The Inspector's Invoke and Update play on
+  the rundown's current row (`HostedPanels::ops_playout`). Stored data
+  dropped on a template row becomes one undo step ("Edit <item>"); the C++
+  `InspectorUndo` only sees gestures in the Inspector, so there the drop is
+  not undoable. A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
   does not reach the Inspector in that mode. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
@@ -94,6 +107,9 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   or a drop on the Inspector's template data table. The C++ `InspectorUndo`
   only sees presses and keys in the Inspector, so there the change joined the
   field edit in progress, or was not undoable at all. <!-- difference: ui/stored-data-from-library-one-undo-step -->
+  row (`HostedPanels::ops_playout`). Stored data dropped on a template row
+  becomes one undo step ("Edit <item>"); the C++ `InspectorUndo` only sees
+  gestures in the Inspector, so there the drop is not undoable. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
 - **Inspector network answers.** The Media line, NDI LIST and the
   expected-row box answer on worker threads and the panel polls them each
   frame; the original's callbacks arrive on the GUI thread instead, with the
@@ -106,16 +122,21 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
   `assets/fonts/README`); `tests/glyphs.rs` fails if a panel draws a
   character no font has. <!-- difference: ui/symbols-emoji-come-from-bundled-fonts -->
-- **Without a database the window keeps Server Status's Connect, Disconnect
-  and channel locks.** With one they belong to the device manager, as in the
-  original, and the lock border is redrawn from it each frame; the examples
-  have no device manager, so the shell holds them. <!-- difference: ui/server-status-s-process-control-sheet -->
+- **Server Status without a database.** With one, its process control,
+  sheet cache, relay, release checks and per-server listing refresh are the
+  running client's (`hosted.rs`), and Connect, Disconnect and the channel
+  locks belong to the device manager (the lock border is redrawn from it
+  each frame). Without one (the examples) the window keeps the locks, no
+  server is started or stopped, and the listing refresh does nothing. <!-- difference: ui/server-status-s-process-control-sheet -->
 ## Settings and the running client (`src/services.rs`, `src/settings_host.rs`)
 
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
   `SettingsBackend` over `caspar_db::Database`; `CoreServices` its `SettingsServices`, real
   for the event bus (status bar, library refresh, auto refresh, OSC output, layout, units, undo
   limit), Test Connection, the relay, template push, the updater, the GPI box and keep-awake. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
+  limit) and Test Connection. The relay, template push, updater, GPI box, keep-awake and the
+  rest are the real services in `src/settings_services/`; the settings crate's recording
+  stand-in is no longer used by the window. <!-- difference: ui/settings-caspar-panel-settings-dialog-real -->
 - **Sheets, the web server and the live run sheet are `caspar-sheets`** (`src/settings_services/sheets.rs`).
   One `SheetsServices` (registry, resolver, cache server, live run sheet) is made by `Services`
   and shared with the Sheets panel, as the original's singletons are, so a key or `local` flag
@@ -177,7 +198,7 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **Settings > Start in fullscreen** is honoured as `loadConfiguration` does,
   besides `-f`. **File > Open Recent Rundown** reads the database's list each
   time it opens and **Clear Menu** deletes it there (`openRecentMenuHovered`,
-  `clearOpenRecent`); opening an entry still waits for the rundown file port. <!-- difference: ui/settings-start-fullscreen -->
+  `clearOpenRecent`); opening an entry opens the rundown (`host/rundown_file.rs`). <!-- difference: ui/settings-start-fullscreen -->
 
 ## Menu bar chrome (`src/theme/menu_chrome.rs`)
 
@@ -222,12 +243,15 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   one is open, as they do for a modal dialog, but the panels stay clickable.
   One Download window per server can be open at a time. <!-- difference: ui/help-windows-not-modal -->
 - **What's New reads the change list built into the binary**
-  (`docs/user/CHANGES.html`), as the original reads its Qt resource. It is not
-  shown on startup from here: `Help::whats_new_on_startup` is for the startup
-  sequence to call. <!-- difference: ui/what-s-new-reads-change-list -->
+  (`docs/user/CHANGES.html`), as the original reads its Qt resource. The window
+  calls `Help::whats_new_on_startup` ten seconds after it is up, as
+  `MainWindow` does. <!-- difference: ui/what-s-new-reads-change-list -->
 - **The bug report's about.txt reads the client's facts from Settings**
   (preview, OGraf, relay, template push and master flags), and the toolkit
   line names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
+  (preview, OGraf, relay, template push and master flags). The relay's last
+  poll is the shell's relay client's (empty before its first poll, as in the
+  original), and the toolkit line names egui instead of Qt. <!-- difference: ui/bug-report-s-about-txt-reads -->
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine. <!-- difference: ui/server-start-stop-offered-only-real -->
@@ -242,6 +266,17 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   `host/missing_media.rs` sweeps on the next frame). Off, or with no row in the database, a refresh does what the C++ does:
   re-reads the lists only. Template lists need nothing: they follow
   `TemplateChangedEvent` as in the C++. <!-- difference: ui/rescan-after-library-refresh-option -->
+## Log lines (`src/host/inspector.rs`, `src/panel_guard.rs`)
+
+- **"Selecting a rundown item took N ms in its listeners" times the Inspector
+  and Simple Mode.** The original times every listener of
+  `fireRundownItemSelectedEvent` at once; the window has no single send, each
+  panel reads the selection in its own host, so the Inspector's (the one that
+  does the most) is timed. Same 40 ms threshold. <!-- difference: ui/selection-timing-inspector-only (no test: only written when a selection is slow) -->
+- **"Exception thrown: ..." follows a caught panic's report.** The original
+  writes it when an event handler throws; the port writes it, at the same
+  level, when a panel or the frame panics and is caught, after the `[C]`
+  report with the place and backtrace. <!-- difference: ui/exception-thrown-after-panic-report -->
 
 ## Drag and drop (`src/host/drag_drop.rs`)
 
@@ -268,9 +303,26 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   again rather than opening a second box; the original's modal box made a
   second close request impossible. <!-- difference: ui/close-box-during-quit-prompts -->
 - **Auto-save and the recovery offer need the database.** The mock shell
-  (`--example shell` without a database) never writes to or offers from
-  `~/.CasparCG/Client/AutoSave`, so a demo cannot disturb a real session's
-  recovery copies. <!-- difference: ui/auto-save-recovery-offer-need-database -->
+  (`--example shell` without a database) never writes to, offers from or
+  clears `~/.CasparCG/Client/AutoSave` (not even on quit), so a demo cannot
+  disturb a real session's recovery copies. <!-- difference: ui/auto-save-recovery-offer-need-database -->
+- **A crashed run's recovery copies stay until Open or Delete.** The
+  original's clean quit removes every copy, so Not Now ("keeps the copies
+  and asks again at the next start"), a safe start ("the auto-saves stay
+  where they are, for the next normal one") and copies that would not open
+  or had no tab lost their work at the first normal quit. The copies found
+  at startup are kept through a clean quit, through Auto-save being off,
+  and while the Recover Rundowns box is up when the window is closed (the
+  original's modal box made that impossible; here the offer comes back if
+  the quit is cancelled). This run's auto-saves take the next free name
+  rather than write over one of them. Only Open (for the copies it opened)
+  and Delete remove them. <!-- difference: ui/crash-copies-kept-until-dealt-with -->
+- **Yes to save before closing or quitting closes only once saved.** The
+  original closes the rundown, or goes on quitting, whatever came of the
+  save, so a cancelled Save dialog or a file that could not be written lost
+  the changes. Here the rundown stays open (and a New/Open waiting on it is
+  dropped), or the quit stops as if Cancel was pressed; the warning about
+  the failed save stays up, and the recovery copies are untouched. <!-- difference: ui/unsaved-yes-not-saved-stays-open -->
 
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
@@ -317,6 +369,14 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **A Shell Command item set to wait blocks the window** until its program
   ends or times out, as the original blocks its GUI thread on purpose. Item
   timers, GPI and OSC wait with it, as they did. <!-- difference: ui/shell-command-item-set-wait-blocks -->
+- **A Shell Command's output is what it wrote by the time it exits**, read
+  for up to 50 ms after the exit. Qt reads what is buffered at that moment.
+  A program it started that keeps the output pipe open (`cmd /c start ...`,
+  `sh -c "... &"`) holds neither the window nor the report. What that
+  program writes later is read and dropped, where Qt closes the pipe. <!-- difference: ui/shell-command-s-output-what-wrote -->
+- **The time triggers, watch folders and as-run log run on the clock while
+  the window is hidden** (`OpsHost::background` from `App::logic`), and
+  HTTP log lines are stamped when the reply arrives. <!-- difference: ui/time-triggers-watch-folders-run-log -->
 - **An HTTP item's reply is logged with the URL as Qt's `QUrl::toString`
   writes it** (`caspar_web`), as the original logs it; a client without a
   database (the examples) has no network runtime and sends nothing. <!-- difference: ui/http-item-s-reply-logged-url -->
@@ -328,12 +388,20 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **One player per rundown tab**, as each `RundownTreeWidget` runs its own
   items' timers; a closed tab's timers stop with it. The Shotbox has a player
   of its own. <!-- difference: ui/one-player-per-rundown-tab -->
-- **A gateway into another tab plays there on the window's next pass.** The
-  original's cross-tab signals are direct connections, so the other tab
-  played inside the call that reached the gateway. Here the tab's player
-  hands the gateway to the tabs (`HostedPanels::played`), which execute it in
-  the other tab at the frame's pump, and that tab's own player plays it. The
-  commands go out in the same order. <!-- difference: ui/gateway-into-another-tab-next-pass -->
+- **A gateway into another tab plays there after the call that reached it.**
+  The original's cross-tab signals are direct
+  connections, so the other tab played inside the call that reached the
+  gateway. Here the tab's player hands the gateway to the tabs, which
+  execute it in the other tab, and that tab's own player plays what came of
+  it before anything else runs (`HostedPanels::follow_gateways`), round
+  after round as `caspar_onair::TabsPlayout` does, also while the window is
+  hidden. The rundown emits a cross-tab gateway as the last thing it does
+  for that action, so the commands go out in the same order. The window
+  keeps one player per tab (`OnAirHost`) rather than a `TabsPlayout`,
+  because that player also carries the movie OSC subscriptions, the panic
+  guard and the live run sheet's feed; `src/gateway_parity.rs` plays every
+  cross-tab case through both and checks they send the same commands at the
+  same moment. <!-- difference: ui/gateway-into-another-tab-after-call -->
 - **Linked clones are synced in the frame after a change** (`CoreRundownVm::sync_clones`),
   as the original queues the sync for the next pass of the event loop. <!-- difference: ui/linked-clones-synced-next-frame -->
 - **Simple Mode's invoke override is dropped**: the row's own invoke runs. <!-- difference: ui/simple-mode-s-invoke-override-dropped -->
@@ -378,9 +446,42 @@ the servers. What differs:
   close box. The C++ client has nothing like it; unset (always, outside the
   test) nothing changes. <!-- difference: ui/caspar-smoke-quit-file-closes-window -->
 
+## Watch folders (`src/host/triggers.rs`)
+
+- The poll timer and the one-turn delay before a listing is applied run on
+  the window's frames, like the rest of the Ops host: the timer starts with
+  the first frame and a listing is applied on the frame after the one that
+  heard it. The original's `QTimer::singleShot(0)` is there so the Library
+  takes the listing in first. Here the Library manager hears the same
+  listing on its own subscription, so it has almost always taken it in by
+  then, but nothing orders the two. <!-- difference: ui/poll-timer-one-turn-delay-before -->
+- Every open tab is watched, and each group's settings and what it has had
+  are read from and written to its own command, as in the original. <!-- difference: ui/every-open-tab-watched-each-group -->
+
 ## Performance-gates hook (`src/perf.rs`)
 
 - **`CASPAR_PERF_FIRST_FRAME_FILE`** makes the first frame write the
   startup line's two numbers to the file it names, for the CI performance
   gates (`crates/caspar-perf-gates`, item 189). The C++ client has nothing
   like it; unset, nothing is written. <!-- difference: ui/caspar-perf-first-frame-file -->
+
+## Nothing blocks the window's thread (item 268, `docs/ui-thread.md`)
+
+- **The missing-media scan looks at the folders off the window's thread**
+  (`src/host/missing_media.rs`, `MissingMediaScans`). The original scanned
+  on the GUI thread, stat'ing every row's file in its server's media folder
+  (often a share), so a large rundown on a slow share held the window. Here
+  the marks and the status line come in the frame after a `missing-media`
+  thread ends, usually the next one; a newer request for the same tab
+  replaces one still running. Check Before Going Live still scans before it
+  opens, as the dialog needs the answer. <!-- difference: ui/missing-media-scan-off-window-thread -->
+- **The as-run log is written off the window's thread** (`caspar_ops::as_run_writer::AsRunThread`).
+  The original wrote and flushed each line on the GUI thread, and opened the
+  day's file and pruned old ones there; the folder may be a NAS. The lines,
+  their times (when the command was sent) and the files are the same; they
+  reach the disk a moment later, in order. <!-- difference: ui/as-run-log-written-off-window-thread -->
+- **`CASPARCG_FRAME_WATCHDOG`** (on in debug builds; `_FILE`, `_MS`): any
+  frame over 50 ms is logged with the part of the frame and the panel that
+  ran long, and a frame still running after a second is logged while it
+  runs (`caspar_log::watchdog`). The C++ client has nothing like it; in a
+  release build without the variables nothing changes. <!-- difference: ui/frame-watchdog -->

@@ -306,22 +306,18 @@ impl App {
         let Some(question) = self.window.removal_question.clone() else {
             return;
         };
-        let mut answer = None;
-        egui::Modal::new(egui::Id::unique("removal_question")).show(ctx, |ui| {
-            ui.heading(&question.title);
-            ui.label(&question.text);
-            ui.horizontal(|ui| {
-                if ui.button("Yes").clicked() {
-                    answer = Some(true);
-                }
-                // No is the default, as QMessageBox::No was.
-                let no = ui.button("No");
-                no.request_focus();
-                if no.clicked() {
-                    answer = Some(false);
-                }
-            });
-        });
+        // QMessageBox::question(Yes | No, No).
+        use caspar_common::button_box::{MessageSpec, StandardButton};
+        let answer =
+            caspar_common::dialog::message_box(ctx, egui::Id::unique("removal_question"), || {
+                MessageSpec::question(
+                    question.title.clone(),
+                    question.text.clone(),
+                    &[StandardButton::Yes, StandardButton::No],
+                    Some(StandardButton::No),
+                )
+            })
+            .map(|a| a.is(StandardButton::Yes));
         if let Some(yes) = answer {
             self.window.answer_removal(yes);
         }
@@ -451,16 +447,21 @@ impl App {
                 ui.heading("Add machine");
                 ui.label("Machine name, exactly as that computer reports it:");
                 let edit = ui.text_edit_singleline(name);
-                edit.request_focus();
-                let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                ui.horizontal(|ui| {
-                    if ui.button("OK").clicked() || enter {
-                        done = Some(true);
-                    }
-                    if ui.button("Cancel").clicked() {
-                        done = Some(false);
-                    }
-                });
+                if ui.memory(|m| m.focused().is_none()) {
+                    edit.request_focus();
+                }
+                // QInputDialog::getText: OK | Cancel in the platform's order,
+                // Enter is OK, Esc cancels.
+                use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
+                let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+                let r = caspar_common::dialog::ButtonBox::new(&spec)
+                    .field_first(true)
+                    .show(ui);
+                if r.accepted {
+                    done = Some(true);
+                } else if r.rejected {
+                    done = Some(false);
+                }
             });
             match done {
                 Some(true) => {
@@ -474,19 +475,18 @@ impl App {
         }
 
         if let Some(question) = dialog.save_question.clone() {
-            let mut answer = None;
-            egui::Modal::new(egui::Id::unique("save_question")).show(ctx, |ui| {
-                ui.heading(&question.title);
-                ui.label(&question.text);
-                ui.horizontal(|ui| {
-                    if ui.button("Yes").clicked() {
-                        answer = Some(true);
-                    }
-                    if ui.button("No").clicked() {
-                        answer = Some(false);
-                    }
-                });
-            });
+            // QMessageBox::question(Yes | No, No).
+            use caspar_common::button_box::{MessageSpec, StandardButton};
+            let answer =
+                caspar_common::dialog::message_box(ctx, egui::Id::unique("save_question"), || {
+                    MessageSpec::question(
+                        question.title.clone(),
+                        question.text.clone(),
+                        &[StandardButton::Yes, StandardButton::No],
+                        Some(StandardButton::No),
+                    )
+                })
+                .map(|a| a.is(StandardButton::Yes));
             if let Some(yes) = answer {
                 dialog.answer_save(yes);
             }

@@ -1,0 +1,437 @@
+# Written by oracle/command_line/build.sh against Qt 6.4.2 on xcb.
+### 
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### --help
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### -h
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### --help-all
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -v
+CasparCG Client 2.3.1.N/A
+exit 0
+### --version
+CasparCG Client 2.3.1.N/A
+exit 0
+### -h -v
+CasparCG Client 2.3.1.N/A
+exit 0
+### --version --nope
+ERROR Unknown option 'nope'.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -m
+OK rundown=[] sqlitepath=[] dbmemory=1 fullscreen=0
+exit 0
+### -fm
+OK rundown=[] sqlitepath=[] dbmemory=1 fullscreen=1
+exit 0
+### -mf
+OK rundown=[] sqlitepath=[] dbmemory=1 fullscreen=1
+exit 0
+### -fmr x.xml
+OK rundown=[x.xml] sqlitepath=[] dbmemory=1 fullscreen=1
+exit 0
+### -rshow.xml
+OK rundown=[show.xml] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -r=show.xml
+OK rundown=[show.xml] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -t=foo
+OK rundown=[] sqlitepath=[foo] dbmemory=0 fullscreen=0
+exit 0
+### --rundown=a=b
+OK rundown=[a=b] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### --rundown x.xml
+OK rundown=[x.xml] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### --r x
+OK rundown=[x] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -r
+ERROR Missing value after '-r'.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### --rundown
+ERROR Missing value after '--rundown'.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### -r -f
+OK rundown=[-f] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -r -- x
+OK rundown=[--] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -rf
+OK rundown=[f] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -ft
+ERROR Missing value after '-ft'.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### --help -r
+ERROR Missing value after '-r'.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### --sqlitepath <empty>
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### --sqlitepath=
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -r a -r b
+OK rundown=[b] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -m -m
+OK rundown=[] sqlitepath=[] dbmemory=1 fullscreen=0
+exit 0
+### --nope
+ERROR Unknown option 'nope'.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### --nope -x
+ERROR Unknown options: nope, x.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### -fx -y
+ERROR Unknown options: x, y.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### -x=1
+ERROR Unknown options: x, =, 1.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### -fullscreen
+ERROR Unknown options: u, l, l, s, c.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### --fullscreen=1
+ERROR Unexpected value after '--fullscreen'.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### -f=1
+ERROR Unexpected value after '-f'.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### --=x
+ERROR Unknown option ''.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### ---f
+ERROR Unknown option '-f'.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### -
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### --
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -- -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### pos -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### show.xml
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -?
+ERROR Unknown option '?'.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### -style fusion -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -style=fusion -m
+OK rundown=[] sqlitepath=[] dbmemory=1 fullscreen=0
+exit 0
+### --style fusion -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -style
+ERROR Unknown option 's'.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### -reverse -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### --reverse
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -platformtheme gtk3 -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -qwindowtitle Show -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -qwindowgeometry 100x100 -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -qwindowicon a.png
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -platformpluginpath /nowhere -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -plugin evdev -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -testability -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -session abc_def -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -session
+ERROR Unknown options: s, e, s, s, i, o, n.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### -stylesheet a.qss -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -stylesheet=a.qss -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -stylesheet
+ERROR Unknown option 's'.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### -widgetcount -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -qdevel -qdebug -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -qmljsdebugger=port:1234 -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -qmljsdebugger port:1234 -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -qmljsdebugger
+ERROR Missing value after '-qmljsdebugger'.
+Usage: caspar-client [options]
+
+Options:
+  -h, --help                     Displays help on commandline options.
+  --help-all                     Displays help including Qt specific options.
+  -v, --version                  Displays version information.
+  -f, --fullscreen               Start application in fullscreen.
+  -m, --dbmemory                 Use SQLite in memory database.
+  -r, --rundown <rundown>        The rundown path.
+  -t, --sqlitepath <sqlitepath>  The SQLite database path.
+exit 0
+### -geometry 100x100 -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -title Show -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -icon a.png -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -name show -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -nograb -dograb -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -visual 0x21 -f
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0
+### -r -style
+OK rundown=[-style] sqlitepath=[] dbmemory=0 fullscreen=0
+exit 0
+### -f -qwindowtitle
+OK rundown=[] sqlitepath=[] dbmemory=0 fullscreen=1
+exit 0

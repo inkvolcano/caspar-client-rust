@@ -43,9 +43,29 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, DuplexS
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 
-const RUNDOWN: &str = include_str!("fixtures/smoke.xml");
-const SCENARIO: &str = include_str!("fixtures/smoke.scenario");
-const TRANSCRIPT: &str = include_str!("fixtures/smoke.transcript");
+/// A show: the rundown, the steps and what the C++ client sent.
+struct Show {
+    name: &'static str,
+    rundown: &'static str,
+    scenario: &'static str,
+    transcript: &'static str,
+}
+
+const SMOKE: Show = Show {
+    name: "smoke",
+    rundown: include_str!("fixtures/smoke.xml"),
+    scenario: include_str!("fixtures/smoke.scenario"),
+    transcript: include_str!("fixtures/smoke.transcript"),
+};
+
+/// Autoplay, command and focus gateways, and groups under every playout key
+/// (work item 221; `SHOW=gateways oracle/smoke/build.sh`).
+const GATEWAYS: Show = Show {
+    name: "gateways",
+    rundown: include_str!("fixtures/gateways.xml"),
+    scenario: include_str!("fixtures/gateways.scenario"),
+    transcript: include_str!("fixtures/gateways.transcript"),
+};
 
 /// What the server answers on its own, at a time the rundown does not set.
 const POLLING: [&str; 6] = ["VERSION", "INFO", "CLS", "TLS", "DATA LIST", "THUMBNAIL"];
@@ -323,6 +343,15 @@ fn wait_for(what: &str, mut ready: impl FnMut() -> bool) {
 
 #[test]
 fn the_show_sends_what_the_cpp_client_sends() {
+    play(&SMOKE);
+}
+
+#[test]
+fn gateways_and_groups_send_what_the_cpp_client_sends() {
+    play(&GATEWAYS);
+}
+
+fn play(show: &Show) {
     // The server, on its own runtime as a separate machine would be.
     let server_runtime = tokio::runtime::Runtime::new().unwrap();
     let (heard_tx, mut heard) = mpsc::unbounded_channel();
@@ -385,7 +414,9 @@ fn the_show_sends_what_the_cpp_client_sends() {
     ));
 
     let mut rundown = CommandRundown::new(TriggerBanks::default());
-    rundown.open_xml(RUNDOWN).expect("the smoke rundown opens");
+    rundown
+        .open_xml(show.rundown)
+        .expect("the show's rundown opens");
     // The window checks the rundown's Allow Remote Triggering action as the
     // file says (`RundownWidget::openRundown`); the rest is for the panels.
     for effect in rundown.take_effects() {
@@ -436,7 +467,8 @@ fn the_show_sends_what_the_cpp_client_sends() {
 
     // The steps.
     let mut transcript = Vec::new();
-    for step in SCENARIO
+    for step in show
+        .scenario
         .lines()
         .map(|line| line.split('#').next().unwrap().trim())
         .filter(|line| !line.is_empty())
@@ -444,6 +476,14 @@ fn the_show_sends_what_the_cpp_client_sends() {
         let (verb, argument) = step.split_once(' ').unwrap_or((step, ""));
         match verb {
             "key" => client.key(argument),
+            "wait" => {
+                let until =
+                    std::time::Instant::now() + Duration::from_millis(argument.parse().unwrap());
+                while std::time::Instant::now() < until {
+                    client.frame();
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
             "gpi" => client.gpi_box.send(argument),
             "osc" => {
                 let (address, value) = argument.split_once(' ').unwrap();
@@ -466,12 +506,13 @@ fn the_show_sends_what_the_cpp_client_sends() {
     }
 
     let got = transcript.join("\n") + "\n";
-    if got != TRANSCRIPT {
-        let path = std::env::temp_dir().join("smoke.rust.transcript");
+    if got != show.transcript {
+        let path = std::env::temp_dir().join(format!("{}.rust.transcript", show.name));
         std::fs::write(&path, &got).unwrap();
         panic!(
             "the Rust client sent other commands than the C++ client; \
-             diff crates/caspar-e2e/tests/fixtures/smoke.transcript {}",
+             diff crates/caspar-e2e/tests/fixtures/{}.transcript {}",
+            show.name,
             path.display()
         );
     }

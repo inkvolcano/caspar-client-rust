@@ -19,6 +19,8 @@ mkdir -p "$out"
 
 cargo build --release --locked -p caspar-soak --manifest-path "$root/Cargo.toml"
 echo "Soaking for $duration; samples in $out/samples.csv"
+# Frames over 50 ms, with the part that ran long (item 268).
+export CASPARCG_FRAME_WATCHDOG_FILE="$out/long-frames.txt"
 "$root/target/release/caspar-soak" \
   --duration "$duration" \
   --csv "$out/samples.csv" \

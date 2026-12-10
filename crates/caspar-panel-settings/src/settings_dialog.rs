@@ -210,6 +210,20 @@ pub fn slider_stored(position: i32, divisor: f64) -> String {
     qt::number(position as f64 / divisor)
 }
 
+/// `updateGpiDevice`'s `qDebug() <<` line: QDebug puts a space between the
+/// pieces and quotes a QString.
+pub fn log_gpi_device(backend: &dyn SettingsBackend) {
+    let serial_port = backend.config("GpiSerialPort").trim().to_string();
+    let baud_rate = qtcompat::to_int(&backend.config("GpiBaudRate")).unwrap_or(0);
+    log::debug!("GPO Device changed -- Serial port:  \"{serial_port}\"  Baud rate:  {baud_rate}");
+}
+
+/// `updateGpo`'s `qDebug() <<` line, spaced as QDebug spaces it.
+pub fn log_gpo(port: GpoPortModel) {
+    let (gpo, rising_edge, pulse) = (port.port, port.rising_edge, port.pulse_length_millis);
+    log::debug!("GPO  {gpo}  changed -- rising edge:  {rising_edge}  pulse length:  {pulse} ms");
+}
+
 /// What a setting drives besides the database, run after it is written
 /// (the slots and `applied` callbacks of the original).
 pub fn after_write(key: &str, backend: &dyn SettingsBackend, services: &mut dyn SettingsServices) {
@@ -239,7 +253,10 @@ pub fn after_write(key: &str, backend: &dyn SettingsBackend, services: &mut dyn 
             let value = backend.config(key);
             services.set_reference_source(&value);
         }
-        "GpiSerialPort" | "GpiBaudRate" => services.reinitialize_gpi(),
+        "GpiSerialPort" | "GpiBaudRate" => {
+            log_gpi_device(backend);
+            services.reinitialize_gpi();
+        }
         "WebServerAddress" => services.restart_web_server(),
         "CustomizeWidgetHeaders" => services.appearance_changed(),
         _ if key.starts_with("Header") => services.appearance_changed(),
@@ -772,6 +789,7 @@ impl SettingsDialog {
             return;
         }
         self.gpo[index] = port;
+        log_gpo(port);
         env.backend.update_gpo_port(port);
         env.services.setup_gpo_port(port.port, pulse, rising_edge);
     }
@@ -900,7 +918,13 @@ impl SettingsDialog {
         ui.horizontal(|ui| {
             ui.label(RichText::new(self.section_name()).heading());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("OK").clicked() {
+                // "&OK" in the .ui: Qt::NoFocus, so Enter does nothing, and
+                // its mnemonic Alt+O presses it.
+                let alt_o = self.prompt.is_none()
+                    && self.child.is_none()
+                    && self.hotkey_capture.is_none()
+                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::O));
+                if ui.button("OK").clicked() || alt_o {
                     outcome = self.accept(env);
                 }
                 if ui.button("Cancel").clicked()
@@ -1049,7 +1073,7 @@ impl SettingsDialog {
                             let error = env.backend.insert_device(&dialog.form.new_model());
                             if !error.is_empty() {
                                 self.prompt = Some((
-                                    Prompt::info(
+                                    Prompt::warning(
                                         "Add Device",
                                         format!("Failed to add device to database.\n\n{error}"),
                                     ),
@@ -2223,9 +2247,11 @@ impl SettingsDialog {
                 self.prompt = Some((
                     Prompt::question(
                         "Clear Sheet Cache",
-                        format!("Delete {count} cached sheet file(s)?\n\n{informative}"),
+                        format!("Delete {count} cached sheet file(s)?"),
                     )
-                    .with_buttons(Buttons::YesCancel),
+                    .with_informative(informative)
+                    .with_buttons(Buttons::YesCancel)
+                    .with_default(Answer::Cancel),
                     Pending::ClearSheetCache,
                 ));
             }
@@ -2669,6 +2695,27 @@ mod tests {
                 panels: &self.panels,
             }
         }
+    }
+
+    #[test]
+    fn gpio_changes_are_logged_as_qdebug_spaces_them() {
+        caspar_log::capture::start();
+        let mut backend = MemoryBackend::new();
+        backend.set_config("GpiSerialPort", " COM3 ");
+        backend.set_config("GpiBaudRate", "9600");
+        log_gpi_device(&backend);
+        log_gpo(GpoPortModel {
+            port: 2,
+            rising_edge: true,
+            pulse_length_millis: 100,
+        });
+        assert_eq!(
+            caspar_log::capture::taken(),
+            [
+                "[D] GPO Device changed -- Serial port:  \"COM3\"  Baud rate:  9600",
+                "[D] GPO  2  changed -- rising edge:  true  pulse length:  100 ms",
+            ]
+        );
     }
 
     #[test]

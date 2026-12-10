@@ -434,6 +434,25 @@ impl Query {
     }
 }
 
+/// Whether a web page started the request (script, `<img>`, prefetch, link):
+/// an `Origin` header, or `Sec-Fetch-Site` other than absent (a tool) or
+/// `none` (a typed URL or a bookmark).
+fn started_by_a_page(request: &Request) -> bool {
+    !request.origin.is_empty() || !matches!(request.sec_fetch_site.as_str(), "" | "none")
+}
+
+/// Who wrong tokens are counted against. A page in this machine's browser
+/// arrives from the same address as the operator's Push tool, so pages are
+/// counted apart: a page's guesses lock out pages, never the tool
+/// (DIFFERENCES.md).
+fn lockout_key(peer: IpAddr, request: &Request) -> String {
+    if started_by_a_page(request) {
+        format!("{peer} (web page)")
+    } else {
+        peer.to_string()
+    }
+}
+
 /// Answer one request. `peer` is who sent it.
 pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
     let settings = &*ctx.settings;
@@ -516,10 +535,8 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
             // request no page started counts as this machine: no Origin, and
             // Sec-Fetch-Site absent (a tool) or "none" (a typed URL or a
             // bookmark). Anything else needs the token (DIFFERENCES.md).
-            let from = peer.to_string();
-            let started_by_a_page = !request.origin.is_empty()
-                || !matches!(request.sec_fetch_site.as_str(), "" | "none");
-            let peer = if started_by_a_page {
+            let from = lockout_key(peer, request);
+            let peer = if started_by_a_page(request) {
                 IpAddr::from([0, 0, 0, 0])
             } else {
                 peer
@@ -545,6 +562,10 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
                     403,
                     "{\"error\":\"Bypass can only be changed from this machine, or with the template push token\"}",
                 );
+            }
+            if !this_machine {
+                // The right token clears the count, as on /templates.
+                ctx.packs.note_good_token(&from);
             }
             let value = query.value("on").to_lowercase();
             set_bypassing(settings, value == "1" || value == "true" || value == "yes");
@@ -609,7 +630,7 @@ fn templates(
             r#"{"error":"Template push is switched off on this client"}"#,
         );
     }
-    let peer = peer.to_string();
+    let peer = lockout_key(peer, request);
     if packs.is_throttled(&peer) {
         return Response::json(
             429,
@@ -720,7 +741,19 @@ impl SheetCacheServer {
         // QHostAddress(bind): 127.1, padded and scoped (fe80::1%eth0) forms
         // included; anything it rejects means every network.
         let address = qtcompat::ip::HostAddress::parse(&bind);
-        let listener = qtcompat::net::listen(address.as_ref(), port)?;
+        let listener = match qtcompat::net::listen(address.as_ref(), port) {
+            Ok(listener) => {
+                log::debug!(
+                    "Hosting the sheet cache on port {port}, files in {}",
+                    cache_directory(&*ctx.settings)
+                );
+                listener
+            }
+            Err(error) => {
+                log::warn!("Unable to host the sheet cache on port {port}: {error}");
+                return Err(error);
+            }
+        };
         *self.port.lock().unwrap() = listener.local_addr()?.port();
 
         let task = tokio::spawn(async move {

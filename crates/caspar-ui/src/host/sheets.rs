@@ -37,7 +37,7 @@ use caspar_sheets::panel_ui::SheetsPanel;
 use caspar_sheets::relay::{self, RelayClient};
 use caspar_sheets::run_sheet::{self, Row, RunSheetSource};
 use caspar_sheets::{InstallerPacks, Settings};
-use eframe::egui::{self, Align2};
+use eframe::egui;
 
 use crate::hosted::HostedPanels;
 use crate::menu::Command;
@@ -50,6 +50,9 @@ pub const COMMANDS: [Command; 2] = [Command::SheetCacheBypass, Command::ExportRu
 
 /// The title of Export Run Sheet's file dialog and of its warning.
 pub const EXPORT_TITLE: &str = "Export Run Sheet";
+
+/// Export Run Sheet's file dialog filter (`QFileDialog::getSaveFileName`).
+pub const EXPORT_FILTER: &str = "PDF (*.pdf)";
 
 /// What the panel reported for the rest of the window, in order.
 #[derive(Debug, Clone, PartialEq)]
@@ -102,7 +105,10 @@ pub struct ShellSheetsHost {
 
 impl ShellSheetsHost {
     fn push(&self, effect: SheetsEffect) {
-        self.effects.lock().unwrap().push(effect);
+        self.effects
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(effect);
     }
 
     fn write(&self, device: &str, command: String) {
@@ -371,7 +377,12 @@ impl HostedSheets {
 
     /// Takes what the panel reported since the last frame.
     pub fn take_effects(&self) -> Vec<SheetsEffect> {
-        std::mem::take(&mut *self.effects.lock().unwrap())
+        std::mem::take(
+            &mut *self
+                .effects
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 
     /// Hands the panel's reports to the Activity and HTTP Log panels.
@@ -446,17 +457,13 @@ impl HostedSheets {
         let Some(text) = self.warning.clone() else {
             return;
         };
-        let mut open = true;
-        let mut ok = false;
-        egui::Window::new(EXPORT_TITLE)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-            .open(&mut open)
-            .show(ctx, |ui| {
-                ui.label(text);
-                ok = ui.button("OK").clicked();
-            });
+        // QMessageBox::warning(EXPORT_TITLE, error).
+        let id = egui::Id::unique("sheets-export-warning");
+        let ok = caspar_common::dialog::message_box(ctx, id, || {
+            caspar_common::button_box::MessageSpec::warning(EXPORT_TITLE, text)
+        })
+        .is_some();
+        let open = true;
         if !open || ok {
             self.warning = None;
         }
@@ -535,9 +542,10 @@ impl SheetStatus {
 /// it ran. Export Run Sheet asks for the file with the system dialog.
 pub fn run(command: Command, shell: &mut Shell, hosted: &mut HostedPanels) -> bool {
     run_with(command, shell, hosted, |suggested| {
-        let mut dialog = rfd::FileDialog::new()
-            .set_title(EXPORT_TITLE)
-            .add_filter("PDF", &["pdf"]);
+        let mut dialog = rfd::FileDialog::new().set_title(EXPORT_TITLE);
+        for (name, extensions) in crate::settings_host::qt_filters(EXPORT_FILTER) {
+            dialog = dialog.add_filter(name, &extensions);
+        }
         if let Some(name) = suggested.file_name() {
             dialog = dialog.set_file_name(name.to_string_lossy());
         }
@@ -595,7 +603,7 @@ pub fn run_with(
         }
         Command::ExportRunSheet => {
             let source = run_sheet_source(&hosted.rundown.model);
-            let home = std::env::home_dir().unwrap_or_default();
+            let home = std::path::PathBuf::from(caspar_settings::paths::home_path());
             let suggested = suggested_run_sheet_path(&hosted.rundown.model.path(), &home);
             if source.is_some() {
                 if let Some(path) = pick(&suggested) {
@@ -864,10 +872,13 @@ mod tests {
             true
         }
         fn play_template(&self, d: &str, c: i32, l: i32, f: i32, t: &str, x: &str) {
-            self.0.lock().unwrap().push(format!(
-                "{d}: {}",
-                commands::play_template_data(c, l, f, t, x)
-            ));
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(format!(
+                    "{d}: {}",
+                    commands::play_template_data(c, l, f, t, x)
+                ));
         }
         fn update_template(&self, _: &str, _: i32, _: i32, _: i32, _: &str) {}
         fn stop_template(&self, _: &str, _: i32, _: i32, _: i32) {}
@@ -936,7 +947,11 @@ mod tests {
             ..SheetsActionDef::default()
         };
         model.execute_action(&def, 0, "k");
-        let sent = recorder.0.lock().unwrap().clone();
+        let sent = recorder
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         assert!(
             sent[0].starts_with("Studio A: CG 1-20 ADD 1 \"LT\" 1 \""),
             "{sent:?}"
