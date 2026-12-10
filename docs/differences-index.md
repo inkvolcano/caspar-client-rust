@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-484 entries: 11 of 438 behaviour entries have a test, 0 cannot be tested in CI, 46 are not behaviour.
+484 entries: 24 of 437 behaviour entries have a test, 1 cannot be tested in CI, 46 are not behaviour.
 
 ## caspar-amcp
 
@@ -34,20 +34,20 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `commands/unknown-item-type-skipped` [An unknown item type is skipped.](../crates/caspar-commands/DIFFERENCES.md#L10) | **missing** |
-| `commands/registries-not-global` [The registries are not global.](../crates/caspar-commands/DIFFERENCES.md#L15) | **missing** |
-| `commands/group-members-sync-order-they-joined` [Group members sync in the order they joined.](../crates/caspar-commands/DIFFERENCES.md#L21) | **missing** |
-| `commands/signals-queue` [Signals are a queue.](../crates/caspar-commands/DIFFERENCES.md#L24) | **missing** |
-| `commands/parser-reads-unicode-scalar-values` [The parser reads Unicode scalar values.](../crates/caspar-commands/DIFFERENCES.md#L29) | **missing** |
-| `commands/active-animation-driven-caller-s-clock` [The active animation is driven by the caller's clock.](../crates/caspar-commands/DIFFERENCES.md#L34) | **missing** |
-| `commands/keyvaluemodel-local` [`KeyValueModel` is local](../crates/caspar-commands/DIFFERENCES.md#L37) | **missing** |
-| `commands/httpgetcommand-httppostcommand-templatecommand-append-rows-they` [`HttpGetCommand`, `HttpPostCommand` and `TemplateCommand` append the rows they read to the rows they have, ...](../crates/caspar-commands/DIFFERENCES.md#L43) | **missing** |
-| `commands/templatecommand-reads-autoplay-without-setter-s` [`TemplateCommand` reads `autoplay` without its setter's signals.](../crates/caspar-commands/DIFFERENCES.md#L45) | **missing** |
-| `commands/several-commands-fall-back-misspelt-transtitionduration` [Several commands fall back to the misspelt `transtitionDuration` when `transitionDuration` is absent, and s...](../crates/caspar-commands/DIFFERENCES.md#L46) | **missing** |
-| `commands/clone-group-sync-goes-through-xml` [A clone-group sync goes through XML, so floats lose precision past `%g`'s six digits exactly as in the orig...](../crates/caspar-commands/DIFFERENCES.md#L49) | **missing** |
-| `commands/templatecommandtest-xmlroundtripallproperties-fails-original-hotkey-index` [`TemplateCommandTest::xmlRoundtripAllProperties` fails in the original (hotkey index 1 with one invoke is r...](../crates/caspar-commands/DIFFERENCES.md#L51) | **missing** |
-| `commands/0-other-negative-zeros-read-0` [`-0` and other negative zeros read as `0` (the original's `get<float>` never gives a negative zero).](../crates/caspar-commands/DIFFERENCES.md#L54) | **missing** |
-| `commands/grid-out-int-range-or-nan` [`<grid>` out of `int` range (or NaN) reads as `INT_MIN`.](../crates/caspar-commands/DIFFERENCES.md#L56) | **missing** |
+| `commands/unknown-item-type-skipped` [An unknown item type is skipped.](../crates/caspar-commands/DIFFERENCES.md#L10) | [`an_unknown_item_type_is_left_out_and_the_rest_is_read`](../crates/caspar-commands/tests/differences.rs#L43) |
+| `commands/registries-not-global` [The registries are not global.](../crates/caspar-commands/DIFFERENCES.md#L15) | [`two_registries_do_not_share_groups`](../crates/caspar-commands/tests/differences.rs#L58) |
+| `commands/group-members-sync-order-they-joined` [Group members sync in the order they joined.](../crates/caspar-commands/DIFFERENCES.md#L21) | [`group_members_are_kept_in_the_order_they_joined`](../crates/caspar-commands/tests/differences.rs#L70) |
+| `commands/signals-queue` [Signals are a queue.](../crates/caspar-commands/DIFFERENCES.md#L24) | [`signals_wait_in_a_queue_until_the_owner_takes_them`](../crates/caspar-commands/tests/differences.rs#L80) |
+| `commands/parser-reads-unicode-scalar-values` [The parser reads Unicode scalar values.](../crates/caspar-commands/DIFFERENCES.md#L29) | [`a_character_outside_the_bmp_reads_as_one_character`](../crates/caspar-commands/tests/differences.rs#L101) |
+| `commands/active-animation-driven-caller-s-clock` [The active animation is driven by the caller's clock.](../crates/caspar-commands/DIFFERENCES.md#L34) | [`the_active_animation_answers_for_the_time_it_is_given`](../crates/caspar-commands/tests/differences.rs#L109) |
+| `commands/keyvaluemodel-local` [`KeyValueModel` is local](../crates/caspar-commands/DIFFERENCES.md#L37) | no test: where a type lives, no behaviour |
+| `commands/httpgetcommand-httppostcommand-templatecommand-append-rows-they` [`HttpGetCommand`, `HttpPostCommand` and `TemplateCommand` append the rows they read to the rows they have, ...](../crates/caspar-commands/DIFFERENCES.md#L43) | [`reading_rows_appends_them_to_the_rows_already_there`](../crates/caspar-commands/tests/differences.rs#L124) |
+| `commands/templatecommand-reads-autoplay-without-setter-s` [`TemplateCommand` reads `autoplay` without its setter's signals.](../crates/caspar-commands/DIFFERENCES.md#L45) | [`template_reads_autoplay_without_its_signal`](../crates/caspar-commands/tests/differences.rs#L148) |
+| `commands/several-commands-fall-back-misspelt-transtitionduration` [Several commands fall back to the misspelt `transtitionDuration` when `transitionDuration` is absent, and s...](../crates/caspar-commands/DIFFERENCES.md#L46) | [`the_misspelt_transition_duration_is_read_by_some_commands_only`](../crates/caspar-commands/tests/differences.rs#L163) |
+| `commands/clone-group-sync-goes-through-xml` [A clone-group sync goes through XML, so floats lose precision past `%g`'s six digits exactly as in the orig...](../crates/caspar-commands/DIFFERENCES.md#L49) | [`a_clone_group_sync_rounds_floats_to_six_digits`](../crates/caspar-commands/tests/differences.rs#L195) |
+| `commands/templatecommandtest-xmlroundtripallproperties-fails-original-hotkey-index` [`TemplateCommandTest::xmlRoundtripAllProperties` fails in the original (hotkey index 1 with one invoke is r...](../crates/caspar-commands/DIFFERENCES.md#L51) | [`xml_roundtrip_all_properties`](../crates/caspar-commands/tests/ported.rs#L143) |
+| `commands/0-other-negative-zeros-read-0` [`-0` and other negative zeros read as `0` (the original's `get<float>` never gives a negative zero).](../crates/caspar-commands/DIFFERENCES.md#L54) | [`negative_zeros_read_as_positive_zero`](../crates/caspar-commands/tests/differences.rs#L215) |
+| `commands/grid-out-int-range-or-nan` [`<grid>` out of `int` range (or NaN) reads as `INT_MIN`.](../crates/caspar-commands/DIFFERENCES.md#L56) | [`a_grid_out_of_int_range_or_nan_reads_as_int_min`](../crates/caspar-commands/tests/differences.rs#L227) |
 | `commands/clonegroupregistry-getinstance-triggerbankregistry-getinstance-registries-not` [`CloneGroupRegistry::getInstance`, `TriggerBankRegistry::getInstance`: the registries are not global (see a...](../crates/caspar-commands/DIFFERENCES.md#L70) | not behaviour (Method parity) |
 | `commands/abstractproperties-two-method-interface-readproperties-writeproperties` [`AbstractProperties::*`: a two-method interface (`readProperties`, `writeProperties`).](../crates/caspar-commands/DIFFERENCES.md#L75) | not behaviour (Method parity) |
 | `commands/abstractplayoutcommand-interface-rundown-widgets-implement-one` [`AbstractPlayoutCommand::*`: the interface the rundown *widgets* implement.](../crates/caspar-commands/DIFFERENCES.md#L77) | not behaviour (Method parity) |
