@@ -184,3 +184,18 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine.
+
+## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
+
+- **Save as Preset follows the hosted rundown's state, not its signals**, until the shell hosts
+  `caspar_rundown_tabs::Workspace` (which fires `SaveAsPresetMenuEvent` itself).
+  `SelectionFollower` turns it on while there is a current item and a selection and off
+  otherwise, which is the state at every point `RundownTreeWidget` fires; it changes the menu
+  only and puts nothing on the bus.
+- **Sheet Cache Bypass is greyed from the setting every frame**, not only as the Other menu
+  opens (`aboutToShow`): egui draws an open menu every frame, so the two cannot be told apart.
+- **The Export As-Run Log boxes are egui windows**, not modal `QInputDialog`/`QMessageBox`. The
+  window's shortcuts stand aside while one is up, as for a modal dialog. The save box is the
+  system's (`rfd`), as `QFileDialog::getSaveFileName` is.
+- **The cache row's port is the configured one** (`SheetCacheServer::configuredPort`), as the
+  original shows it, also while another program holds that port.

@@ -44,25 +44,28 @@ playout" thread (item 28) first: N1 to N3 may be on its list.
   Same wiring should route the keyed `ExecutePlayoutCommand` events from Playout Command items to
   `Duration::reset` (`DurationWidget::executePlayoutCommand` resets on F1/F10/F11/F12 only; the menu's
   own type-only events carry key 0 and do not reset it, keep that).
-- **N4. Menu entries enabled and disabled as the original does.** `menu_enabled` (app.rs) exists now
-  and the Repository host feeds it. Still not fed: Save as Preset (`emptyRundown`,
-  `saveAsPresetMenu`: on with a selection, off on an empty rundown; it is fixed off today), Export
-  Preset, New Rundown, Open Rundown, Reload Rundown (`*MenuEvent`), and Sheet Cache Bypass greyed
-  when the cache is off (`aboutToShow`). Small once N1 and N2 are in.
+- **N4. Menu entries enabled and disabled as the original does.** Done: `host/main_menu.rs`
+  maps each `MainWindow` slot (`newRundownMenu`, `openRundownMenu`, `openRundownFromUrlMenu`,
+  `exportPresetMenu`, `saveAsPresetMenu`, `emptyRundown`, `reloadRundownMenu`,
+  `repositoryRundown`) to its entries, and the window applies them from the bus. The Library
+  fires Export Preset; the repository host fires Reload Rundown; Sheet Cache Bypass greys with
+  the setting. New/Open Rundown follow once the tabs workspace (N2) puts its
+  `*MenuEvent`s on the bus; until then `SelectionFollower` stands in for Save as Preset.
 - **N5. Close and quit through the unsaved-changes prompt.** `MainWindow::closeEvent` asks
   `checkForSaveBeforeQuit` and only then fires `CloseApplicationEvent` and accepts. Here File > Quit
   sends `ViewportCommand::Close` and the window's close button is not intercepted
   (`close_requested` + `ViewportCommand::CancelClose`), and nothing fires `CloseApplicationEvent`,
   so host/preview.rs never stops the Live stream on quit. caspar-panel-rundown `unsaved.rs` draws the
   prompt. Needs N1.
-- **N6. File > Export As-Run Log.** host/ops.rs writes the as-run log, but the menu's export flow
-  (`MainWindow::exportAsRunLog`: pick a day, copy the file) is still queued.
-- **N7. Server Status host stubs.** In hosted.rs `ShellHost`: `cache_status`, `relay_status`,
-  `set_cache_bypassing`, `relay_check_now` return defaults or do nothing, so the panel's cache and
-  relay rows never show and its bypass button does nothing (the Other menu's Sheet Cache Bypass does
-  work, host/sheets.rs); `open_server_config` says "not ported yet" though caspar-panel-settings has
-  the Server Config dialog. The host's `MediaInfoClient` should also take its port from
-  `server_config_file::ScannerPorts` (it is a parameter today).
+- **N6. File > Export As-Run Log.** Done: `host/as_run_export.rs` (pick a day, newest
+  first; save box; copy; status line or warning).
+- **N7. Server Status host stubs.** Cache and relay done: `ShellHost` reads
+  `host/sheets.rs` `SheetStatus` (the cache server and the `RelayClient`, whose poll now starts
+  with the window unless in a safe start and restarts after Settings), and the rows' Bypass and
+  Check buttons work. Still open: `open_server_config` says "not ported yet" though
+  caspar-panel-settings has the Server Config dialog; the host's `MediaInfoClient` should take
+  its port from `server_config_file::ScannerPorts`; the bug report's about.txt could read the
+  relay's last poll from `SheetStatus` now.
 
 ## Not ported on purpose
 

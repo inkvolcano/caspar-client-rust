@@ -5,7 +5,7 @@ edit `docs/method-parity/shell.map` and re-run. Scope: `src/Widgets/*.h` (not Ru
 Library, which are item 93's), `src/Widgets/Utils`, `src/Widgets/Action`, `src/Shell`, `src/Push`, plus every
 menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`.
 
-502 declarations: 123 found by name, 32 cited by name in the porting crate, 271 mapped by hand, 76 with a stated reason, **0 without either**.
+502 declarations: 123 found by name, 32 cited by name in the porting crate, 279 mapped by hand, 68 with a stated reason, **0 without either**.
 
 ## Every declaration
 
@@ -215,7 +215,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | MainWindow::openRundownFromUrl | slot | `crates/caspar-ui/src/host/repository.rs` `Command::OpenRundownFromRepository` | mapped |
 | MainWindow::saveRundown | slot | Not yet: Command::Save is queued. caspar-rundown-io (item 49, merged) has it; the shell does not call it yet (shell-gaps.md N1). | reason |
 | MainWindow::saveAsRundown | slot | Not yet: Command::SaveAs is queued. caspar-rundown-io (item 49, merged) has it; the shell does not call it yet (shell-gaps.md N1). | reason |
-| MainWindow::exportAsRunLog | slot | Not yet: Command::ExportAsRunLog is still queued, though host/ops.rs now runs the as-run writer (AsRunWriter). See shell-gaps.md N6. | reason |
+| MainWindow::exportAsRunLog | slot | `crates/caspar-ui/src/host/as_run_export.rs` `AsRunExport` | mapped |
 | MainWindow::executeStop | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
 | MainWindow::executePlay | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
 | MainWindow::executePlayNow | slot | Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3). | reason |
@@ -252,15 +252,15 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | MainWindow::allowRemoteTriggering | slot | `crates/caspar-ui/src/host/commands.rs` `AllowRemoteTriggering` | mapped |
 | MainWindow::lockRundown | slot | `crates/caspar-ui/src/host/commands.rs` `LockRundown` | mapped |
 | MainWindow::hotkeyChanged | slot | `crates/caspar-ui/src/services.rs` `take_hotkeys_changed` | mapped |
-| MainWindow::emptyRundown | slot | Not yet: Save as Preset is always disabled (menu.rs `disabled(...)`); enabling it on a selection and disabling it on EmptyRundownEvent is not fed: shell-gaps.md N4. | reason |
+| MainWindow::emptyRundown | slot | `crates/caspar-ui/src/host/main_menu.rs` `Event::EmptyRundown` | mapped |
 | MainWindow::activeRundownChanged | slot | `crates/caspar-ui/src/window.rs` `title_with_rundown` | mapped |
-| MainWindow::newRundownMenu | slot | Not yet: NewRundownMenuEvent (enable/disable File > New Rundown) is not fed: shell-gaps.md N4. | reason |
-| MainWindow::openRundownMenu | slot | Not yet: OpenRundownMenuEvent enable/disable is not fed: shell-gaps.md N4. | reason |
-| MainWindow::openRundownFromUrlMenu | slot | `crates/caspar-ui/src/host/repository.rs` `menu_state` | mapped |
+| MainWindow::newRundownMenu | slot | `crates/caspar-ui/src/host/main_menu.rs` `Event::NewRundownMenu` | mapped |
+| MainWindow::openRundownMenu | slot | `crates/caspar-ui/src/host/main_menu.rs` `Event::OpenRundownMenu` | mapped |
+| MainWindow::openRundownFromUrlMenu | slot | `crates/caspar-ui/src/host/main_menu.rs` `Event::OpenRundownFromUrlMenu` | mapped |
 | MainWindow::repositoryRundown | slot | `crates/caspar-ui/src/host/repository.rs` `menu_state` | mapped |
-| MainWindow::exportPresetMenu | slot | Not yet: ExportPresetMenuEvent enable/disable is not fed: shell-gaps.md N4. | reason |
-| MainWindow::saveAsPresetMenu | slot | Not yet: SaveAsPresetMenuEvent enable/disable is not fed: shell-gaps.md N4. | reason |
-| MainWindow::reloadRundownMenu | slot | Not yet: ReloadRundownMenuEvent enable/disable is not fed: shell-gaps.md N4. | reason |
+| MainWindow::exportPresetMenu | slot | `crates/caspar-ui/src/host/main_menu.rs` `Event::ExportPresetMenu` | mapped |
+| MainWindow::saveAsPresetMenu | slot | `crates/caspar-ui/src/host/main_menu.rs` `Event::SaveAsPresetMenu` | mapped |
+| MainWindow::reloadRundownMenu | slot | `crates/caspar-ui/src/host/main_menu.rs` `Event::ReloadRundownMenu` | mapped |
 | MainWindow::disableCommandToggled | slot | `crates/caspar-ui/src/host/commands.rs` `disable_commands` | mapped |
 | MainWindow::panicClearAll | slot | `crates/caspar-ui/src/shell.rs` `panic` | mapped |
 | MainWindow::togglePreviewMode | slot | `crates/caspar-ui/src/shell.rs` `TogglePreviewMode` | mapped |
@@ -287,7 +287,7 @@ menu action, timer, handled event and event-bus subscription of `MainWindow.cpp`
 | MainWindow::menu[fileMenu:Save As...] | menu | Queued; see MainWindow::saveAsRundown (shell-gaps.md N1). | reason |
 | MainWindow::menu[fileMenu:Rundown Versions...] | menu | `crates/caspar-ui/src/host/ops.rs` `Command::RundownVersions` | mapped |
 | MainWindow::menu[fileMenu:Export Run Sheet...] | menu | `crates/caspar-ui/src/host/sheets.rs` `Command::ExportRunSheet` | mapped |
-| MainWindow::menu[fileMenu:Export As-Run Log...] | menu | Queued; see MainWindow::exportAsRunLog. | reason |
+| MainWindow::menu[fileMenu:Export As-Run Log...] | menu | `crates/caspar-ui/src/app.rs` `Command::ExportAsRunLog` | mapped |
 | MainWindow::menu[fileMenu:Quit] | menu | `crates/caspar-ui/src/app.rs` `Effect::Quit` | mapped |
 | MainWindow::menu[editMenu:Find and Replace...] | menu | `crates/caspar-ui/src/host/ops.rs` `Command::FindAndReplace` | mapped |
 | MainWindow::menu[editMenu:Settings...] | menu | `crates/caspar-ui/src/app.rs` `open_settings` | mapped |

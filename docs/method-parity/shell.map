@@ -26,7 +26,7 @@ MainWindow::openRundown ! Not yet: Command::OpenRundown is queued. caspar-rundow
 MainWindow::openRundownFromUrl = crates/caspar-ui/src/host/repository.rs :: Command::OpenRundownFromRepository
 MainWindow::saveRundown ! Not yet: Command::Save is queued. caspar-rundown-io (item 49, merged) has it; the shell does not call it yet (shell-gaps.md N1).
 MainWindow::saveAsRundown ! Not yet: Command::SaveAs is queued. caspar-rundown-io (item 49, merged) has it; the shell does not call it yet (shell-gaps.md N1).
-MainWindow::exportAsRunLog ! Not yet: Command::ExportAsRunLog is still queued, though host/ops.rs now runs the as-run writer (AsRunWriter). See shell-gaps.md N6.
+MainWindow::exportAsRunLog = crates/caspar-ui/src/host/as_run_export.rs :: AsRunExport
 MainWindow::executeStop ! Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3).
 MainWindow::executePlay ! Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3).
 MainWindow::executePlayNow ! Not yet: playout menu commands are queued; caspar-onair (item 61, merged as PR #91) plays items but the shell does not use it yet (shell-gaps.md N3).
@@ -62,15 +62,15 @@ MainWindow::compactView = crates/caspar-ui/src/host/commands.rs :: CompactView
 MainWindow::allowRemoteTriggering = crates/caspar-ui/src/host/commands.rs :: AllowRemoteTriggering
 MainWindow::lockRundown = crates/caspar-ui/src/host/commands.rs :: LockRundown
 MainWindow::hotkeyChanged = crates/caspar-ui/src/services.rs :: take_hotkeys_changed
-MainWindow::emptyRundown ! Not yet: Save as Preset is always disabled (menu.rs `disabled(...)`); enabling it on a selection and disabling it on EmptyRundownEvent is not fed: shell-gaps.md N4.
+MainWindow::emptyRundown = crates/caspar-ui/src/host/main_menu.rs :: Event::EmptyRundown
 MainWindow::activeRundownChanged = crates/caspar-ui/src/window.rs :: title_with_rundown
-MainWindow::newRundownMenu ! Not yet: NewRundownMenuEvent (enable/disable File > New Rundown) is not fed: shell-gaps.md N4.
-MainWindow::openRundownMenu ! Not yet: OpenRundownMenuEvent enable/disable is not fed: shell-gaps.md N4.
-MainWindow::openRundownFromUrlMenu = crates/caspar-ui/src/host/repository.rs :: menu_state
+MainWindow::newRundownMenu = crates/caspar-ui/src/host/main_menu.rs :: Event::NewRundownMenu
+MainWindow::openRundownMenu = crates/caspar-ui/src/host/main_menu.rs :: Event::OpenRundownMenu
+MainWindow::openRundownFromUrlMenu = crates/caspar-ui/src/host/main_menu.rs :: Event::OpenRundownFromUrlMenu
 MainWindow::repositoryRundown = crates/caspar-ui/src/host/repository.rs :: menu_state
-MainWindow::exportPresetMenu ! Not yet: ExportPresetMenuEvent enable/disable is not fed: shell-gaps.md N4.
-MainWindow::saveAsPresetMenu ! Not yet: SaveAsPresetMenuEvent enable/disable is not fed: shell-gaps.md N4.
-MainWindow::reloadRundownMenu ! Not yet: ReloadRundownMenuEvent enable/disable is not fed: shell-gaps.md N4.
+MainWindow::exportPresetMenu = crates/caspar-ui/src/host/main_menu.rs :: Event::ExportPresetMenu
+MainWindow::saveAsPresetMenu = crates/caspar-ui/src/host/main_menu.rs :: Event::SaveAsPresetMenu
+MainWindow::reloadRundownMenu = crates/caspar-ui/src/host/main_menu.rs :: Event::ReloadRundownMenu
 MainWindow::disableCommandToggled = crates/caspar-ui/src/host/commands.rs :: disable_commands
 MainWindow::panicClearAll = crates/caspar-ui/src/shell.rs :: panic
 MainWindow::togglePreviewMode = crates/caspar-ui/src/shell.rs :: TogglePreviewMode
@@ -96,7 +96,7 @@ MainWindow::menu[fileMenu:Save] ! Queued; see MainWindow::saveRundown (shell-gap
 MainWindow::menu[fileMenu:Save As...] ! Queued; see MainWindow::saveAsRundown (shell-gaps.md N1).
 MainWindow::menu[fileMenu:Rundown Versions...] = crates/caspar-ui/src/host/ops.rs :: Command::RundownVersions
 MainWindow::menu[fileMenu:Export Run Sheet...] = crates/caspar-ui/src/host/sheets.rs :: Command::ExportRunSheet
-MainWindow::menu[fileMenu:Export As-Run Log...] ! Queued; see MainWindow::exportAsRunLog.
+MainWindow::menu[fileMenu:Export As-Run Log...] = crates/caspar-ui/src/app.rs :: Command::ExportAsRunLog
 MainWindow::menu[fileMenu:Quit] = crates/caspar-ui/src/app.rs :: Effect::Quit
 MainWindow::menu[editMenu:Undo] = crates/caspar-ui/src/host/commands.rs :: Undo
 MainWindow::menu[editMenu:Redo] = crates/caspar-ui/src/host/commands.rs :: Redo

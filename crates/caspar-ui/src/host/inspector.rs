@@ -912,6 +912,7 @@ mod tests {
             help: None,
             server_downloads: Vec::new(),
             server_configs: Vec::new(),
+            sheets: None,
         }
     }
 
