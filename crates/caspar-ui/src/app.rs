@@ -1274,7 +1274,7 @@ impl CasparApp {
             .screen
             .high_dpi_scaling()
             .unwrap_or((native - 1.0).abs() > f32::EPSILON);
-        theme::set_font_hinting(ctx, theme::font_hinting(high_dpi, wanted.1, native));
+        theme::set_font_hinting(ctx, theme::font_hinting(high_dpi));
         let library = (
             self.shell.theme,
             self.shell.appearance.library_section_line.clone(),

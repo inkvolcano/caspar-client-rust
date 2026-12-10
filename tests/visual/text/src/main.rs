@@ -161,7 +161,10 @@ fn headless(
     ctx.all_styles_mut(|style| style.visuals.text_options.font_hinting = hinting);
     // TEXT_GAMMA=<g>: try egui's `alpha = coverage^g` transfer instead of the
     // theme's (Off), to measure it against Qt's gamma-blended text.
-    if let Some(g) = std::env::var("TEXT_GAMMA").ok().and_then(|g| g.parse::<f32>().ok()) {
+    if let Some(g) = std::env::var("TEXT_GAMMA")
+        .ok()
+        .and_then(|g| g.parse::<f32>().ok())
+    {
         ctx.all_styles_mut(|style| {
             style.visuals.text_options.color_transfer_function =
                 eframe::egui::epaint::FontColorTransferFunction::Gamma(g)
@@ -251,9 +254,7 @@ fn main() {
         Some("hinted") => true,
         Some("unhinted") => false,
         // What the client picks on a single screen at this scale.
-        _ => scale.map_or(theme::FONT_HINTING, |s| {
-            theme::font_hinting(s != 1.0, 12.0, s)
-        }),
+        _ => theme::font_hinting(scale.is_some_and(|s| s != 1.0)),
     };
     if let Some(scale) = scale {
         // Qt's elision widths: column 0 is the advance, cut at 60 % in whole
