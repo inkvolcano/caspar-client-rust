@@ -511,17 +511,35 @@ async fn run(
             DeviceEvent::ConnectionStateChanged { connected: false },
         ));
 
+        // The original's one reconnect timer was started with the attempt
+        // that made this connection and is not restarted while it runs
+        // (`AmcpDevice::scheduleReconnect`): a server that drops the client
+        // within an interval of that attempt is tried again when the
+        // interval is up, not an interval after the drop.
         if dropped_by_server
             && !wait_until(
                 &mut control,
                 &events,
-                Instant::now() + options.interval,
+                next_try_after_drop(started, Instant::now(), options.interval),
                 &mut wanted,
             )
             .await
         {
             return;
         }
+    }
+}
+
+/// When to try again after the server dropped a connection made by the
+/// attempt that began at `started`: when the original's reconnect timer,
+/// started with that attempt, runs out, or one interval after the drop if it
+/// already has (it fired while connected, did nothing and was not restarted).
+fn next_try_after_drop(started: Instant, dropped: Instant, interval: Duration) -> Instant {
+    let pending = started + interval;
+    if pending > dropped {
+        pending
+    } else {
+        dropped + interval
     }
 }
 
