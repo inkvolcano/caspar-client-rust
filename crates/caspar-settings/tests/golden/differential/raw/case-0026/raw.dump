@@ -1,0 +1,6 @@
+unclosed/"q"x y=stringlist[4]:a|b|c@ByteArray\u{28}\u{29}a|b
+unclosed///=invalid
+unclosed/x ycaf\u{e9}=string:@Variant\u{28}\u{0}\u{0}\u{0}\u{2}\u{0}\u{0}\u{0}*\u{29}\u{3d}
+groups:unclosed
+keys:
+status:format

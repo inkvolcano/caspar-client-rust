@@ -20,6 +20,7 @@ use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
 use crate::settings_services::appearance::AppearanceChanges;
+use crate::settings_services::relay::RelayService;
 use crate::settings_services::sheets::SheetsServices;
 use crate::settings_services::templates::TemplateServices;
 use caspar_core::GpiUpdate;
@@ -85,6 +86,7 @@ impl Services {
         });
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        settings_services.relay = RelayService::new(core.database.clone(), core.handle());
         // One sheet cache, project registry and live run sheet for Settings
         // and the Sheets panel, as the original's singletons are.
         settings_services.sheets = Some(SheetsServices::new(core.database.clone(), core.handle()));
@@ -115,6 +117,12 @@ impl Services {
             gpi_updates: Vec::new(),
             server_status,
         })
+    }
+
+    /// The relay client the Settings dialog drives; the Sheets host polls
+    /// with the same one.
+    pub fn relay(&self) -> &RelayService {
+        &self.settings_services.relay
     }
 
     /// The servers that have a connection, in the order Settings lists them.

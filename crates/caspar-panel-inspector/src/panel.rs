@@ -566,7 +566,9 @@ impl InspectorPanel {
                         toggle = true;
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
         if toggle {

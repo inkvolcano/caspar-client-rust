@@ -1,0 +1,6 @@
+1/@at/\u{dbff}\u{dfff}=string:425833995
+back\u{5c}slash=invalid
+trail /-=string:1e+16
+groups:1|trail 
+keys:back\u{5c}slash
+status:ok

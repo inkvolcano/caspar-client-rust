@@ -1,0 +1,5 @@
+a,b/\u{65e5}\u{672c}/%25per%cent=string:false
+\u{65e5}\u{672c}/%25\u{65e5}\u{672c}/k\u{3d}v=rect:241,2147483647,2006502413,549
+groups:a,b|\u{65e5}\u{672c}
+keys:
+status:ok

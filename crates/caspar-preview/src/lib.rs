@@ -2,7 +2,7 @@
 //!
 //! See the crate's README for the decoder and web view decisions, and
 //! DIFFERENCES.md for what deliberately differs from the C++ client.
-
+#![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
 pub mod audio_levels;

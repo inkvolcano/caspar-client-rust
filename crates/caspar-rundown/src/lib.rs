@@ -25,9 +25,10 @@
 //! saved to rundown XML by [`file`](mod@file). `ANALYSIS.md` beside
 //! this crate's `Cargo.toml` maps the C++ sources to these modules and lists
 //! what is left for the layers above.
-
+#![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod auto_loop_menu;
 pub mod autoloop;
 pub mod banks;
 pub mod basic;

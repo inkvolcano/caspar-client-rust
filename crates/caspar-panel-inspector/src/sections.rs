@@ -1445,7 +1445,9 @@ impl Section for GroupSection {
                                 ui.close();
                             }
                         }
-                    });
+                    })
+.response
+.accessible_name("Folders the server has");
                 });
             });
             ui.end_row();
@@ -2184,7 +2186,9 @@ impl Section for NdiInputSection {
                             ui.close();
                         }
                     }
-                });
+                })
+.response
+.accessible_name("NDI sources the server found");
                 if ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).on_hover_text("Ask this item's server which NDI sources it can see").clicked() {
                     self.find_sources(cx);
                 }

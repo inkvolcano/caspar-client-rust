@@ -3,6 +3,7 @@ name = "caspar-visual-inspector"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 publish = false
 description = "Visual parity: renders the Rust Inspector for every item of a rundown file, for comparison with the C++ client's"
 

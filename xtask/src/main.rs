@@ -11,6 +11,8 @@
 //! cargo xtask check --list       what it would run, and why
 //! cargo xtask check --oracle DIR also rebuild the oracle from a checkout of the
 //!                                original client and fail if a golden file moved
+//! cargo xtask symbolicate LOG    where a release build crashed, by function and
+//!                                line (symbolicate.rs, docs/crash-reports.md)
 //! ```
 //!
 //! What became of each original check:
@@ -27,6 +29,8 @@
 //! | `test-*.bat` suites          | Tests (`cargo test --workspace`)                  |
 
 mod consumers;
+mod minidump;
+mod symbolicate;
 mod wiring;
 
 use std::env;
@@ -38,6 +42,7 @@ use std::time::Instant;
 
 fn usage() -> ExitCode {
     eprintln!("usage: cargo xtask check [--fast] [--list] [--oracle <casparcg-client checkout>]");
+    eprintln!("       cargo xtask symbolicate <log | .dmp | bug report folder> [--symbols <path>] [--release <tag>]");
     ExitCode::from(2)
 }
 
@@ -45,6 +50,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("check") => {}
+        Some("symbolicate") => return symbolicate::run(&args[1..]),
         _ => return usage(),
     }
     let mut opts = Options::default();
