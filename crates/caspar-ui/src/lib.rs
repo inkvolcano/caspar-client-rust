@@ -6,6 +6,8 @@
 //! what they decide. The panels are placeholders fed by [`mock`] until the
 //! core crates land.
 
+#![deny(missing_docs)]
+
 pub mod app;
 pub mod appearance;
 pub mod color;

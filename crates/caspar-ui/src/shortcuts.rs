@@ -55,6 +55,7 @@ pub enum Action {
     AssignBank(u8),
     /// Ctrl+] / Ctrl+[ in the rundown's focused pane.
     NextRundownTab,
+    /// Ctrl+[ in the rundown's focused pane.
     PreviousRundownTab,
     /// `QKeySequence::Find` (Ctrl+F): focus the rundown search field.
     ShowSearch,
@@ -78,13 +79,18 @@ pub const FIXED: [(&str, Action, Scope); 5] = [
 /// One key going down or up, in Qt's terms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyEvent {
+    /// The Qt key code.
     pub key: i32,
+    /// The modifiers held.
     pub mods: Mods,
+    /// Pressed (true) or released.
     pub pressed: bool,
+    /// An auto-repeat.
     pub repeat: bool,
 }
 
 impl KeyEvent {
+    /// `key` going down.
     pub fn press(combo: Combo) -> Self {
         Self {
             key: combo.key,
@@ -94,6 +100,7 @@ impl KeyEvent {
         }
     }
 
+    /// `key` coming up.
     pub fn release(combo: Combo) -> Self {
         Self {
             key: combo.key,
@@ -103,6 +110,7 @@ impl KeyEvent {
         }
     }
 
+    /// The key and its modifiers.
     pub fn combo(self) -> Combo {
         Combo::new(self.mods, self.key)
     }
@@ -111,10 +119,13 @@ impl KeyEvent {
 /// Where the keyboard is when a key arrives.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Situation {
+    /// Which windows are active.
     pub context: Context,
+    /// Where the focus is.
     pub focus: Focus,
     /// The rundown is split in two panes (the double tap is on).
     pub split_view: bool,
+    /// The time now, in milliseconds.
     pub now_ms: u64,
 }
 
@@ -123,7 +134,12 @@ pub struct Situation {
 pub enum Effect {
     /// Run this. `mods` are the modifiers held at that moment, which the
     /// preview redirect reads (`shouldPreviewRedirect`).
-    Run { action: Action, mods: Mods },
+    Run {
+        /// What to run.
+        action: Action,
+        /// The modifiers held.
+        mods: Mods,
+    },
     /// The preview modifier went down or up (`setPreviewModifierHeld`).
     PreviewModifierHeld(bool),
     /// A release hotkey was armed, moved or let go: redraw the hint.
@@ -150,6 +166,7 @@ pub struct Keyboard {
 }
 
 impl Keyboard {
+    /// The keyboard with the hotkeys in `config` and the menus' shortcuts.
     pub fn new(config: &Config, menus: &[Menu]) -> Self {
         let mut keyboard = Self {
             loaded: LoadedHotkeys::default(),
@@ -182,14 +199,17 @@ impl Keyboard {
         self.map = ShortcutMap::new(entries);
     }
 
+    /// The hotkeys as loaded.
     pub fn loaded(&self) -> &LoadedHotkeys {
         &self.loaded
     }
 
+    /// The shortcut map.
     pub fn map(&self) -> &ShortcutMap {
         &self.map
     }
 
+    /// The release hotkeys being held.
     pub fn arming(&self) -> &Arming {
         &self.arming
     }
@@ -388,6 +408,7 @@ impl Keyboard {
 /// a release hotkey is held.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReleaseHint {
+    /// The banner's text.
     pub text: String,
     /// Green and "to PREVIEW" when true, red and "to PROGRAM" otherwise.
     pub preview: bool,
@@ -563,7 +584,9 @@ pub fn modifier_changes(last: &mut egui::Modifiers, now: egui::Modifiers, out: &
 pub struct Row {
     /// Where the key works.
     pub context: &'static str,
+    /// The keys.
     pub keys: String,
+    /// What they do.
     pub does: String,
     /// The C++ it comes from.
     pub source: &'static str,

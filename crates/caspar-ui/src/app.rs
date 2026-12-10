@@ -29,9 +29,13 @@ pub const WHATS_NEW_AFTER: Duration = Duration::from_secs(10);
 /// What the binary hands the window (`CommandLineArgs` and the safe start).
 #[derive(Clone, Debug, Default)]
 pub struct Options {
+    /// Settings to use instead of the database's (`Key=Value` on the command line).
     pub config: Option<Config>,
+    /// Start in safe start.
     pub safe_start: bool,
+    /// Start full screen.
     pub fullscreen: bool,
+    /// A rundown to open at start.
     pub rundown: Option<String>,
     /// Start with a few example rows in the rundown (the example binary).
     pub demo: bool,
@@ -46,6 +50,7 @@ pub struct Options {
     pub did_not_close: bool,
 }
 
+/// The client's window: the shell, its panels and the running client, as an eframe app.
 pub struct CasparApp {
     shell: Shell,
     menus: Vec<Menu>,
@@ -121,6 +126,7 @@ impl CasparApp {
         self.screen.request();
     }
 
+    /// Builds the window from `options`.
     pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
         cc.egui_ctx.set_fonts(theme::fonts());
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.

@@ -57,25 +57,39 @@ pub const EXPORT_TITLE: &str = "Export Run Sheet";
 pub enum SheetsEffect {
     /// `EventManager::fireChannelActivityEvent`.
     ChannelActivity {
+        /// Channel.
         channel: i32,
+        /// Layer.
         layer: i32,
+        /// Item label.
         label: String,
+        /// Item type.
         kind: String,
+        /// Whether it went on air.
         on_air: bool,
     },
     /// `EventManager::playoutAction`, for the as-run lines in the HTTP log.
     PlayoutAction {
+        /// What was done.
         action: String,
+        /// Item label.
         label: String,
+        /// Server name.
         device: String,
+        /// Channel.
         channel: i32,
+        /// Layer.
         layer: i32,
     },
     /// `HttpResponseLog::logResponse`.
     Response {
+        /// HTTP method.
         method: String,
+        /// Request URL.
         url: String,
+        /// Status code.
         status: i32,
+        /// Response body.
         body: String,
     },
 }
@@ -189,6 +203,7 @@ impl SheetsHost for ShellSheetsHost {
 
 /// The Sheets panel and what runs behind it.
 pub struct HostedSheets {
+    /// The Sheets panel.
     pub panel: SheetsPanel,
     /// The client's settings (the database), or settings in memory.
     pub settings: Arc<dyn Settings>,
@@ -331,6 +346,7 @@ impl HostedSheets {
         self.cache_server.listening_port()
     }
 
+    /// Draws the panel.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         self.panel.ui(ui);
     }

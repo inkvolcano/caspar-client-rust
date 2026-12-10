@@ -43,7 +43,9 @@ pub const OK_TEXT: &str = "OK";
 /// Column 2 (Description) is always empty in the original.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListedRundown {
+    /// The rundown's name.
     pub name: String,
+    /// Its URL.
     pub url: String,
 }
 
@@ -124,7 +126,9 @@ pub fn subscription(url: &str) -> Option<(String, String)> {
 /// How the dialog closed, as `QDialog::exec()` reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialogResult {
+    /// OK.
     Accepted,
+    /// Cancel.
     Rejected,
 }
 
@@ -180,6 +184,7 @@ impl OpenRundownFromUrlDialog {
         dialog
     }
 
+    /// The repository the rundowns are listed from.
     pub fn repository_url(&self) -> &str {
         &self.repository_url
     }
@@ -218,10 +223,12 @@ impl OpenRundownFromUrlDialog {
         self.rows.extend(parse_listing(data));
     }
 
+    /// The rundowns listed.
     pub fn rows(&self) -> &[ListedRundown] {
         &self.rows
     }
 
+    /// The selected row.
     pub fn selected(&self) -> Option<usize> {
         self.selected
     }

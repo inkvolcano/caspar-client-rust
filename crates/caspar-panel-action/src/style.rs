@@ -7,13 +7,17 @@ use egui::Color32;
 /// The three themes the original ships.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Theme {
+    /// The `Curve` theme.
     Curve,
     #[default]
+    /// The `Flat` theme (the default).
     Flat,
+    /// The `Light` theme.
     Light,
 }
 
 impl Theme {
+    /// Every theme, in the order the settings list them.
     pub const ALL: [Theme; 3] = [Theme::Curve, Theme::Flat, Theme::Light];
 
     /// The name the settings and the stylesheet folders use.
@@ -25,10 +29,12 @@ impl Theme {
         }
     }
 
+    /// The theme called `name` (as [`Theme::name`] gives it), if any.
     pub fn from_name(name: &str) -> Option<Theme> {
         Theme::ALL.into_iter().find(|t| t.name() == name)
     }
 
+    /// The panel's look in this theme.
     pub fn style(self) -> &'static ActionStyle {
         match self {
             Theme::Curve => &CURVE,
@@ -42,8 +48,15 @@ impl Theme {
 /// bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fill {
+    /// One colour.
     Solid(Color32),
-    Vertical { top: Color32, bottom: Color32 },
+    /// A gradient from `top` to `bottom`.
+    Vertical {
+        /// The colour at the top edge.
+        top: Color32,
+        /// The colour at the bottom edge.
+        bottom: Color32,
+    },
 }
 
 /// Everything the panel paints.
@@ -80,6 +93,7 @@ const fn grey(v: u8) -> Color32 {
     Color32::from_rgb(v, v, v)
 }
 
+/// The `Flat` theme's look.
 pub static FLAT: ActionStyle = ActionStyle {
     list_background: grey(65),
     item_fill: Fill::Solid(grey(28)),
@@ -93,6 +107,7 @@ pub static FLAT: ActionStyle = ActionStyle {
     tab_size: (61, 22),
 };
 
+/// The `Curve` theme's look.
 pub static CURVE: ActionStyle = ActionStyle {
     list_background: grey(64),
     item_fill: Fill::Vertical {
@@ -115,6 +130,7 @@ pub static CURVE: ActionStyle = ActionStyle {
     tab_size: (83, 24),
 };
 
+/// The `Light` theme's look.
 pub static LIGHT: ActionStyle = ActionStyle {
     list_background: grey(240),
     item_fill: Fill::Vertical {

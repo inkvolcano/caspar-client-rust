@@ -20,12 +20,16 @@ use crate::modal::{Answer, Buttons, Prompt};
 /// `ServerConfigSchema::Version`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Version {
+    /// CasparCG Server 2.4.
     V24 = 0,
+    /// CasparCG Server 2.5.
     V25 = 1,
+    /// The master branch.
     Master = 2,
 }
 
 impl Version {
+    /// Every version, oldest first.
     pub const ALL: [Version; 3] = [Version::V24, Version::V25, Version::Master];
 
     /// `ServerConfigSchema::versionText`.
@@ -40,6 +44,7 @@ impl Version {
         Version::from_common(caspar_common::server_config_schema::version_from_text(text))
     }
 
+    /// Converts from `caspar-common`'s version.
     pub fn from_common(version: caspar_common::server_config_schema::Version) -> Version {
         use caspar_common::server_config_schema::Version as C;
         match version {
@@ -49,6 +54,7 @@ impl Version {
         }
     }
 
+    /// This version in `caspar-common`'s terms.
     pub fn to_common(self) -> caspar_common::server_config_schema::Version {
         use caspar_common::server_config_schema::Version as C;
         match self {
@@ -62,60 +68,93 @@ impl Version {
 /// `ServerConfigSchema::Type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldType {
+    /// On/off.
     Bool,
+    /// Whole number.
     Int,
+    /// Decimal number.
     Float,
+    /// Free text.
     Text,
+    /// File or folder path.
     Path,
+    /// One of a list of values.
     Enum,
+    /// A video mode.
     VideoMode,
+    /// Host name.
     Host,
+    /// IPv4 address.
     IPv4,
+    /// Port number.
     Port,
+    /// Time span.
     Timespan,
+    /// An element that is either there or not.
     Presence,
 }
 
 /// `ServerConfigSchema::Field`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field {
+    /// Path of the element, relative to its owner.
     pub path: String,
+    /// Value type.
     pub kind: FieldType,
+    /// Default value as text.
     pub default_text: String,
+    /// Allowed values for an enum.
     pub values: Vec<String>,
+    /// First server version that has it.
     pub since: Version,
+    /// Label.
     pub label: String,
+    /// Help text.
     pub help: String,
+    /// Whether the element must be there.
     pub required: bool,
+    /// Whether digit groups are kept when writing.
     pub keep_groups: bool,
+    /// Whether values are case sensitive.
     pub case_sensitive: bool,
+    /// Section heading it is shown under.
     pub section: String,
 }
 
 /// `ServerConfigSchema::Page`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
+    /// Page kind.
     pub kind: String,
+    /// Page title.
     pub title: String,
 }
 
 /// `ServerConfigSchema::Problem`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Problem {
+    /// Whether the server refuses to start with this problem.
     pub stops_server: bool,
+    /// Where the problem is.
     pub where_: String,
+    /// What is wrong.
     pub text: String,
 }
 
 /// `ServerConfigXml::Document`, with nodes as handles.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Document<N> {
+    /// Whether the document parsed.
     pub ok: bool,
+    /// Parse error text.
     pub error: String,
+    /// Line of the parse error.
     pub error_line: i32,
+    /// The root element.
     pub root: Option<N>,
-    /// Comments before and after the root element, written back as read.
+    /// Comments before the root element, written back as read.
     pub before: Vec<N>,
+    /// Comments after the root element.
     pub after: Vec<N>,
 }
 
@@ -136,34 +175,57 @@ impl<N> Default for Document<N> {
 /// the implementation owns, so a node can be changed through a shared
 /// reference, as the original changes them through `shared_ptr`.
 pub trait ServerConfigApi {
+    /// An element of the document.
     type Node: Clone + PartialEq + std::fmt::Debug;
 
+    /// Parses a config file.
     fn parse(&self, xml: &str) -> Document<Self::Node>;
+    /// Writes a document back to text.
     fn write(&self, document: &Document<Self::Node>) -> String;
+    /// An element's name.
     fn name(&self, node: &Self::Node) -> String;
+    /// An element's parent.
     fn parent(&self, node: &Self::Node) -> Option<Self::Node>;
+    /// The element at a path below this one.
     fn find(&self, node: &Self::Node, path: &str) -> Option<Self::Node>;
+    /// The first child with this name.
     fn child(&self, node: &Self::Node, name: &str) -> Option<Self::Node>;
     /// The element children, in file order; none for `None`.
     fn elements(&self, node: Option<&Self::Node>) -> Vec<Self::Node>;
+    /// The element at a path, created when missing.
     fn ensure(&self, node: &Self::Node, path: &str) -> Self::Node;
+    /// Removes an element.
     fn remove(&self, node: &Self::Node);
+    /// Moves an element among its siblings; whether it moved.
     fn move_node(&self, node: &Self::Node, delta: i32) -> bool;
+    /// Appends a child element.
     fn append_child(&self, parent: &Self::Node, child: &Self::Node);
     /// The value at a path, and whether it is there.
     fn value(&self, owner: &Self::Node, path: &str) -> (String, bool);
+    /// Sets the text at a path.
     fn set_value(&self, owner: &Self::Node, path: &str, text: &str, keep_groups: bool);
 
+    /// The pages of the editor.
     fn pages(&self) -> Vec<Page>;
+    /// The fields for an item kind.
     fn fields_for(&self, kind: &str) -> Vec<Field>;
+    /// Consumer kinds that can be added.
     fn consumer_kinds(&self) -> Vec<String>;
+    /// The label for a consumer kind.
     fn consumer_label(&self, kind: &str) -> String;
+    /// The field kind for a consumer element.
     fn consumer_field_kind(&self, element: &str) -> String;
+    /// Built-in video modes.
     fn video_modes(&self) -> Vec<String>;
+    /// Custom video modes in the document.
     fn custom_modes(&self, root: &Self::Node) -> Vec<String>;
+    /// The title of an item.
     fn item_title(&self, item: &Self::Node, kind: &str, number: i32) -> String;
+    /// A new item of a kind.
     fn new_item(&self, kind: &str, root: &Self::Node, context: Option<&Self::Node>) -> Self::Node;
+    /// The text of a new, minimal config.
     fn starter_config(&self) -> String;
+    /// Checks the document for problems.
     fn check(
         &self,
         document: &Document<Self::Node>,
@@ -178,34 +240,50 @@ pub trait ServerHost {
     fn server_executable_for(&self, server_path: &str) -> String;
     /// The folder a path is in.
     fn folder_of(&self, path: &str) -> String;
+    /// Joins a folder and a file name.
     fn join(&self, folder: &str, name: &str) -> String;
+    /// Whether a file exists.
     fn is_file(&self, path: &str) -> bool;
+    /// Reads a text file.
     fn read(&self, path: &str) -> Option<String>;
     /// `ServerReleases::configBackupName` for now, in that folder.
     fn backup_name(&self, folder: &str) -> String;
+    /// Copies a file; whether it worked.
     fn copy(&mut self, from: &str, to: &str) -> bool;
     /// Writes through a save file; the error text when it fails.
     fn write(&mut self, path: &str, text: &str) -> Result<(), String>;
+    /// A path in the OS's own form.
     fn native(&self, path: &str) -> String;
+    /// Whether the client can stop and start servers here.
     fn process_control_supported(&self) -> bool;
+    /// Whether two paths name the same file.
     fn same_path(&self, a: &str, b: &str) -> bool;
+    /// The scanner executable beside a server.
     fn scanner_path_for(&self, executable: &str) -> String;
+    /// Whether an executable is running.
     fn is_running(&self, executable: &str) -> bool;
     /// Stop these, then start those; the answer comes back through
     /// [`ServerConfigDialog::restart_finished`] with a problem ("" when fine).
     fn stop_then_start(&mut self, stop: Vec<String>, start: Vec<String>);
+    /// Whether this is Windows.
     fn windows(&self) -> bool;
 }
 
 /// One list in the tree: what it holds, where it lives, the kind of a new one.
 pub struct ListSpec {
+    /// Heading in the tree.
     pub heading: &'static str,
+    /// Title of the list.
     pub title: &'static str,
+    /// Containing element.
     pub container: &'static str,
+    /// Kind of each item.
     pub item_kind: &'static str,
+    /// Help text.
     pub help: &'static str,
 }
 
+/// The lists shown as tree headings.
 pub const LISTS: [ListSpec; 5] = [
     ListSpec { heading: "heading:controllers", title: "AMCP ports", container: "controllers", item_kind: "tcp",
         help: "The ports clients connect to. This client uses the one set for the server in Settings (usually 5250)." },
@@ -219,6 +297,7 @@ pub const LISTS: [ListSpec; 5] = [
         help: "Which Flash template host file plays at which video mode. Only read when Flash is on, on Windows." },
 ];
 
+/// The list spec for a heading.
 pub fn list_for(heading: &str) -> Option<&'static ListSpec> {
     LISTS.iter().find(|l| l.heading == heading)
 }
@@ -283,9 +362,13 @@ pub fn kind_of_item<A: ServerConfigApi + ?Sized>(
 /// element of the file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Target<N> {
+    /// Item kind.
     pub kind: String,
+    /// The element.
     pub node: N,
+    /// Number among items of its kind.
     pub number: i32,
+    /// Depth in the tree.
     pub depth: usize,
 }
 
@@ -409,48 +492,78 @@ pub fn problem_line(problem: &Problem) -> String {
 /// What a form row edits.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Editor {
+    /// A present/absent check box.
     Presence(bool),
+    /// A combo: (shown, stored) entries and the selected index.
     Combo(Vec<(String, String)>, usize),
+    /// A line edit.
     Line {
+        /// Text.
         text: String,
+        /// Placeholder.
         placeholder: String,
+        /// Whether a Browse button picks a folder.
         path: bool,
     },
 }
 
 #[derive(Clone, Debug, PartialEq)]
+/// One row of a form.
 pub struct FormRow {
+    /// The field edited.
     pub field: Field,
+    /// Label.
     pub label: String,
+    /// Tool tip.
     pub tip: String,
+    /// The editor.
     pub editor: Editor,
 }
 
 /// The form for a target.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Form {
+    /// Title.
     pub title: String,
+    /// Notes above the rows.
     pub notes_before: Vec<String>,
+    /// The rows.
     pub rows: Vec<FormRow>,
+    /// Notes below the rows.
     pub notes_after: Vec<String>,
     /// For a heading: the kind its Add button adds.
     pub add_kind: Option<String>,
 }
 
+/// The casparcg.config editor.
 pub struct ServerConfigDialog<A: ServerConfigApi> {
+    /// Device name.
     pub device_name: String,
+    /// Server executable.
     pub server_executable: String,
+    /// Config file path.
     pub config_path: String,
+    /// Server version as reported.
     pub reported_version: String,
+    /// The document.
     pub document: Document<A::Node>,
+    /// Server version the config is checked against.
     pub version: Version,
+    /// Whether there are unsaved changes.
     pub dirty: bool,
+    /// Whether a restart is running.
     pub busy: bool,
+    /// The tree entries.
     pub targets: Vec<Target<A::Node>>,
+    /// The selected entry.
     pub current: Option<usize>,
+    /// File label text.
     pub file_label: String,
+    /// Result line and whether it is a problem.
     pub result: (String, bool),
+    /// Problems found.
     pub problems: Vec<Problem>,
+    /// Source text view.
     pub source: String,
     prompt: Option<(Prompt, Pending)>,
     refresh_due: Option<std::time::Instant>,
@@ -466,30 +579,42 @@ enum Pending {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// What to do after discarding changes.
 pub enum Then {
+    /// Load the file again.
     Reload,
+    /// Open another file.
     OpenOther,
 }
 
 /// What the dialog wants from its host after a frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
+    /// Nothing.
     None,
     /// Pick a casparcg.config to open (`QFileDialog::getOpenFileName` with
     /// this caption and Qt filter).
     OpenFile {
+        /// Folder to start in.
         start_folder: String,
+        /// Caption.
         title: &'static str,
+        /// Qt filter.
         filter: &'static str,
     },
     /// Pick a folder for a Path field (relative to the config's folder), with
     /// `getExistingDirectory`'s caption.
     ChooseFolder {
+        /// Folder to start in.
         start: String,
+        /// Path of the field's owner element.
         owner_path: String,
+        /// Caption.
         title: &'static str,
     },
+    /// Show a folder in the file manager.
     OpenFolder(String),
+    /// Close the dialog.
     Close,
 }
 
@@ -560,6 +685,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         dialog
     }
 
+    /// Tool tip for the version combo.
     pub fn version_tip(&self) -> String {
         if self.reported_version.is_empty() {
             "Which server version's settings are shown and checked. The server has not reported its version yet.".into()
@@ -571,10 +697,12 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         }
     }
 
+    /// Sets the result line.
     pub fn say(&mut self, text: &str, problem: bool) {
         self.result = (text.to_string(), problem);
     }
 
+    /// The window title.
     pub fn window_title(&self) -> String {
         let mut title = format!("Server Config - {}", self.device_name);
         if self.dirty {
@@ -583,6 +711,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         title
     }
 
+    /// Whether a restart can run.
     pub fn can_restart(&self, host: &dyn ServerHost) -> bool {
         host.process_control_supported()
             && !self.server_executable.is_empty()
@@ -593,6 +722,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             )
     }
 
+    /// Loads a config file.
     pub fn load(&mut self, api: &A, host: &dyn ServerHost, path: &str) {
         self.config_path = path.to_string();
         self.dirty = false;
@@ -626,6 +756,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         self.refresh(api, host);
     }
 
+    /// The tree title for a target.
     pub fn title_of(&self, api: &A, target: &Target<A::Node>) -> String {
         if target.kind.starts_with("heading:") {
             return list_for(&target.kind)
@@ -807,6 +938,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         menu
     }
 
+    /// Adds an item of a kind under an owner.
     pub fn add_item(&mut self, api: &A, kind: &str, owner: &A::Node) {
         let Some(root) = self.document.root.clone() else {
             return;
@@ -880,6 +1012,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         self.changed();
     }
 
+    /// Moves the selected item.
     pub fn move_current(&mut self, api: &A, delta: i32) {
         let Some(target) = self.current_target().cloned() else {
             return;
@@ -890,6 +1023,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         }
     }
 
+    /// Marks the document changed.
     pub fn changed(&mut self) {
         self.dirty = true;
         self.refresh_due = Some(std::time::Instant::now() + std::time::Duration::from_millis(250));
@@ -1102,6 +1236,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         }
     }
 
+    /// Saves, then restarts the server.
     pub fn restart(&mut self, host: &mut dyn ServerHost) {
         let scanner = host.scanner_path_for(&self.server_executable);
         let running = host.is_running(&self.server_executable);
@@ -1227,6 +1362,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
         Request::None
     }
 
+    /// Draws the dialog; what the host must do.
     pub fn ui(&mut self, ui: &mut Ui, api: &A, host: &mut dyn ServerHost) -> Request {
         let mut request = Request::None;
         if let Some((prompt, pending)) = self.prompt.as_mut() {

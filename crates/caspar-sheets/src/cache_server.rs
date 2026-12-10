@@ -36,17 +36,24 @@ use tokio::net::TcpStream;
 
 /// The live run sheet as the server needs it (`LiveRunSheet`).
 pub trait RunSheetPages: Send + Sync {
+    /// Whether the live run sheet is on.
     fn is_enabled(&self) -> bool;
+    /// The run sheet page (`/runsheet`).
     fn page(&self) -> Vec<u8>;
+    /// The run sheet data (`/runsheet.json`).
     fn snapshot(&self) -> Vec<u8>;
 }
 
 /// What the server answers from.
 #[derive(Clone)]
 pub struct CacheContext {
+    /// The settings.
     pub settings: Arc<dyn Settings>,
+    /// Where sheet rows are read.
     pub resolver: SheetDataResolver,
+    /// Template packs, for `/templates`.
     pub packs: Arc<dyn TemplatePacks>,
+    /// The live run sheet, when there is one.
     pub run_sheet: Option<Arc<dyn RunSheetPages>>,
 }
 
@@ -58,10 +65,12 @@ impl CacheContext {
 
 // ---- settings ----
 
+/// Whether this client hosts the sheet cache (`SheetsHostCache`).
 pub fn is_enabled(settings: &dyn Settings) -> bool {
     settings.get("SheetsHostCache") == "true"
 }
 
+/// The cache's port (`SheetsHostCachePort`), or the default when unset or invalid.
 pub fn configured_port(settings: &dyn Settings) -> u16 {
     match qtcompat::to_int(&settings.get("SheetsHostCachePort")) {
         Some(p) if p > 0 && p <= 65535 => p as u16,
@@ -82,10 +91,12 @@ pub fn cache_directory(settings: &dyn Settings) -> String {
     format!("{dir}/sheets_data")
 }
 
+/// Whether reads go to Google directly instead of the cache (`SheetsCacheBypass`).
 pub fn is_bypassing(settings: &dyn Settings) -> bool {
     settings.get("SheetsCacheBypass") == "true"
 }
 
+/// Turns the cache bypass on or off.
 pub fn set_bypassing(settings: &dyn Settings, bypass: bool) {
     settings.set("SheetsCacheBypass", if bypass { "true" } else { "false" });
 }
@@ -199,10 +210,15 @@ pub fn clear_cache(settings: &dyn Settings) -> Result<usize, String> {
 /// One parsed request.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Request {
+    /// The HTTP method.
     pub method: String,
+    /// The request target (path and query).
     pub target: String,
+    /// The body.
     pub body: Vec<u8>,
+    /// The `X-Push-Token` header.
     pub push_token: String,
+    /// The `X-Content-SHA1` header.
     pub content_sha1: String,
     /// The `Origin` header, which browsers add to script requests. Empty
     /// when the request came from anything else (a typed URL, curl, a tool).
@@ -221,6 +237,7 @@ pub enum Parsed {
     Abort,
     /// Answer 400.
     Malformed,
+    /// A whole request.
     Complete(Request),
 }
 
@@ -306,13 +323,18 @@ pub fn parse_request(buffer: &[u8]) -> Parsed {
 /// An answer, written the way the original writes it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Response {
+    /// The HTTP status.
     pub status: u16,
+    /// The body.
     pub body: Vec<u8>,
+    /// When the data was cached, for the `X-Cached-At` header.
     pub cached_at: Option<DateTime<Utc>>,
+    /// The `Content-Type`.
     pub content_type: String,
 }
 
 impl Response {
+    /// A JSON response with `status`.
     pub fn json(status: u16, body: impl Into<Vec<u8>>) -> Self {
         Self {
             status,
@@ -650,6 +672,7 @@ impl Default for SheetCacheServer {
 }
 
 impl SheetCacheServer {
+    /// A server that is not listening.
     pub fn new() -> Self {
         Self {
             port: Mutex::new(0),
@@ -657,6 +680,7 @@ impl SheetCacheServer {
         }
     }
 
+    /// Whether it is listening.
     pub fn is_running(&self) -> bool {
         self.task
             .lock()
@@ -665,6 +689,7 @@ impl SheetCacheServer {
             .is_some_and(|t| !t.is_finished())
     }
 
+    /// The port it listens on; 0 when it is not.
     pub fn listening_port(&self) -> u16 {
         if self.is_running() {
             *self.port.lock().unwrap()
@@ -705,6 +730,7 @@ impl SheetCacheServer {
         Ok(())
     }
 
+    /// Stops listening.
     pub fn stop(&self) {
         if let Some(task) = self.task.lock().unwrap().take() {
             task.abort();

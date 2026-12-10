@@ -3,11 +3,17 @@
 use crate::deps::LibraryModel;
 
 #[derive(Debug, Clone, PartialEq)]
+/// An event the Library fires.
 pub enum LibraryEvent {
     /// `fireAddRudnownItemEvent(LibraryModel)` (sic): add this item to the rundown.
     AddRundownItem(LibraryModel),
     /// `fireAddTemplateDataEvent(AddTemplateDataEvent(value, storedData))`.
-    AddTemplateData { value: String, stored_data: bool },
+    AddTemplateData {
+        /// The data's name or value.
+        value: String,
+        /// Whether `value` names stored data.
+        stored_data: bool,
+    },
     /// `fireAddPresetItemEvent(AddPresetItemEvent(presetXml))`.
     AddPresetItem(String),
     /// `fireLibraryItemSelectedEvent(LibraryItemSelectedEvent(NULL, model))`.

@@ -37,7 +37,9 @@ pub enum WindowEvent {
     UndoLimit(i32),
 }
 
+/// The running client and what the window needs of it.
 pub struct Services {
+    /// The client core.
     pub core: ClientCore,
     window_events: Subscription<Event>,
     backend: DbBackend,
@@ -110,10 +112,12 @@ impl Services {
         self.core.servers()
     }
 
+    /// Connects to server `name`.
     pub fn connect(&self, name: &str) {
         self.core.connect(name);
     }
 
+    /// Disconnects from server `name`.
     pub fn disconnect(&self, name: &str) {
         self.core.disconnect(name);
     }
@@ -192,6 +196,7 @@ impl Services {
         self.settings_services.take_update_requested()
     }
 
+    /// Whether the Settings dialog is open.
     pub fn settings_open(&self) -> bool {
         self.settings.is_some()
     }

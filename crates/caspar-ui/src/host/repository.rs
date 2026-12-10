@@ -50,6 +50,7 @@ pub trait StoryItems: RundownCommand + Sized {
 
 /// What [`StoryItems::read_story`] gives.
 pub struct StoryRead<C> {
+    /// The items read.
     pub items: Vec<ItemData<C>>,
     /// `<allowremotetriggering>` of the `<items>` element.
     pub allow_remote_triggering: Option<bool>,
@@ -134,7 +135,10 @@ pub enum Notice {
     /// leaves in `lastParseError`.
     Unreadable(String),
     /// The repository connection came or went.
-    Connection { connected: bool },
+    Connection {
+        /// Whether it is connected now.
+        connected: bool,
+    },
 }
 
 /// What a rundown tab keeps when it was opened from the repository.

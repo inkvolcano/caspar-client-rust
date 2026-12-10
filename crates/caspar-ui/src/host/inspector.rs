@@ -224,7 +224,9 @@ fn takes_target(type_name: &str) -> bool {
 /// The Inspector panels the shell hosts, and what they keep between frames.
 #[derive(Default)]
 pub struct InspectorHosting {
+    /// The Inspector panel.
     pub panel: InspectorPanel,
+    /// The Simple Mode inspector.
     pub simple: SimpleInspector,
     undo: InspectorUndo,
     /// The rundown selection last handed to the panels.
@@ -240,6 +242,7 @@ pub struct InspectorHosting {
 }
 
 impl InspectorHosting {
+    /// Hosting with nothing selected yet.
     pub fn new() -> Self {
         InspectorHosting {
             simple: SimpleInspector::new(),
@@ -688,6 +691,7 @@ pub struct Bridge<'a, 'b> {
 }
 
 impl<'a, 'b> Bridge<'a, 'b> {
+    /// A bridge over the rundown view model for one frame.
     pub fn new(
         vm: &'a mut CoreRundownVm,
         shell: &'a mut ShellHost<'b>,

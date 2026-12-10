@@ -14,9 +14,13 @@ pub const MODES: [(&str, i32); 6] = [
 /// What the dialog was closed with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyValueResult {
+    /// The key.
     pub key: String,
+    /// The value.
     pub value: String,
+    /// The edit mode (see `template_logic::mode`).
     pub mode: i32,
+    /// The values a cycle goes through.
     pub cycle_values: String,
 }
 
@@ -38,12 +42,16 @@ pub struct KeyValueDialog {
 /// What a frame of the dialog came to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DialogOutcome {
+    /// Still open.
     Open,
+    /// OK.
     Accepted(KeyValueResult),
+    /// Cancel.
     Rejected,
 }
 
 impl KeyValueDialog {
+    /// A dialog titled `title`, empty.
     pub fn new(title: &str) -> Self {
         Self {
             title: title.to_string(),
@@ -62,6 +70,7 @@ impl KeyValueDialog {
         self.focus_value = true;
     }
 
+    /// Sets the value field.
     pub fn set_value(&mut self, value: &str) {
         self.value = value.to_string();
     }
@@ -73,22 +82,27 @@ impl KeyValueDialog {
         }
     }
 
+    /// Sets the cycle values field.
     pub fn set_cycle_values(&mut self, values: &str) {
         self.cycle_values = values.to_string();
     }
 
+    /// The key field.
     pub fn key(&self) -> &str {
         &self.key
     }
 
+    /// The value field.
     pub fn value(&self) -> &str {
         &self.value
     }
 
+    /// The chosen mode.
     pub fn mode(&self) -> i32 {
         MODES[self.mode_index].1
     }
 
+    /// The cycle values field.
     pub fn cycle_values(&self) -> &str {
         &self.cycle_values
     }
@@ -131,6 +145,7 @@ impl KeyValueDialog {
         })
     }
 
+    /// Draws the dialog for one frame.
     pub fn show(&mut self, ctx: &egui::Context) -> DialogOutcome {
         let mut outcome = DialogOutcome::Open;
         let mut open = true;
