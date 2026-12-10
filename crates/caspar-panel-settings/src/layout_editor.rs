@@ -9,6 +9,7 @@ use egui::Ui;
 
 use crate::deps::{
     LayoutPresetModel, LayoutRules, PanelCatalog, SettingsBackend, SettingsServices,
+    DEFAULT_STATUS_TIMEOUT_MS,
 };
 use crate::modal::{Answer, Buttons, Prompt};
 
@@ -447,7 +448,7 @@ impl LayoutPresetBar {
         }
         services.status(
             &format!("Saved layout \"{}\" ({} settings)", name, values.len()),
-            0,
+            DEFAULT_STATUS_TIMEOUT_MS,
             false,
         );
         BarOutcome::Changed
@@ -485,7 +486,11 @@ impl LayoutPresetBar {
         for key in rules.keys_for(&self.scope) {
             backend.set_config(&key, values.get(&key).map(String::as_str).unwrap_or(""));
         }
-        services.status(&format!("Applied layout \"{}\"", selected.name), 0, false);
+        services.status(
+            &format!("Applied layout \"{}\"", selected.name),
+            DEFAULT_STATUS_TIMEOUT_MS,
+            false,
+        );
         BarOutcome::Applied
     }
 
@@ -799,6 +804,8 @@ mod tests {
             services.calls.last().unwrap(),
             "status Saved layout \"Show A\" (2 settings)"
         );
+        // `StatusbarEvent(text)`: the three-second default, not "until replaced".
+        assert_eq!(services.status_timeouts.last(), Some(&3000));
 
         // The same name again asks first.
         match bar.save_as("show a", false, &mut backend, &rules, &mut services) {
@@ -831,6 +838,7 @@ mod tests {
             services.calls.last().unwrap(),
             "status Applied layout \"A\""
         );
+        assert_eq!(services.status_timeouts.last(), Some(&3000));
 
         backend.presets[0].data = "Unknown=1".into();
         match bar.apply(&mut backend, &rules, &mut services) {

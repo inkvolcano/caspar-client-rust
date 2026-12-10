@@ -583,15 +583,16 @@ impl Database {
     }
 
     /// `insertOpenRecent`: adds a path and drops the oldest past ten. A path
-    /// already in the list is refused by the table's UNIQUE constraint (and
-    /// logged), as it was.
+    /// already in the list stays where it is, as in the original, but
+    /// quietly: the original leaves it to the table's UNIQUE constraint,
+    /// which logs a critical line each time (DIFFERENCES.md).
     pub fn insert_open_recent(&self, path: &str) {
         let inner = self.lock();
         let conn = &inner.conn;
         transaction(conn);
         let _ = log_exec(
             conn,
-            "INSERT INTO OpenRecent (Value) VALUES(:Value)",
+            "INSERT OR IGNORE INTO OpenRecent (Value) VALUES(:Value)",
             &[(":Value", &path)],
         );
         let count = select(conn, "SELECT Count(*) FROM OpenRecent", &[], |row| {

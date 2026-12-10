@@ -218,13 +218,10 @@ the window. Until each is, do not use the Rust client for a show that needs it.
   Rows fired by Simple Mode, the Shotbox and time triggers are logged but not
   sent. (Work item 100.)
 - ~~**File menu.** New, Open, Open Recent, Save, Save As, Reload and Close,
-  auto-save and the crash recovery prompt.~~ Joined. Until the rundown rows
-  hold the real commands, a row added or duplicated in the Rust client is
-  saved with its type's defaults (rows read from a file keep everything);
-  with one tab, New and Open replace the open rundown after the usual
-  "unsaved changes" prompt.
-- **Rundown tabs and split view.** One rundown tab for now; tabs, split panes
-  and the clipboard are ported (item 50) but not yet in the window.
+  auto-save and the crash recovery prompt.~~ Joined.
+- ~~**Rundown tabs and split view.** Several rundowns in tabs, the split
+  view, copy and paste between rundowns, presets and gateways.~~ Joined.
+  Each tab plays its own items, as in the C++ client.
 - **Inspector.** Item properties cannot be edited in the window yet. (Item 102.)
 - **Live, Preview, audio meters and loudness.** (Item 103.)
 - **Server configuration** from Server Status says "not ported yet". (Item 104.)

@@ -33,6 +33,7 @@ pub mod settings_services;
 pub mod shell;
 pub mod shortcuts;
 pub mod shutdown;
+pub mod smoke;
 pub mod startup;
 pub mod theme;
 pub mod window;

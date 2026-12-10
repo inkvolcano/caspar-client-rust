@@ -52,14 +52,19 @@ Severity:
 | 28 | DB | Minor | `getTypeByValue` always returns an empty name | no caller today |
 | 29 | Rundown | Degraded | Each edit to a linked clone duplicates the template data / HTTP key-value rows of its siblings | clone groups with Template, HTTP GET or HTTP POST items |
 | 30 | Rundown | Minor | A carriage return inside a saved value is lost the next time the file opens | a value containing `&#13;` or a pasted CR |
-| 30 | Server config | Minor | Saving a server config turns tabs and line breaks written as `&#9;`/`&#10;`/`&#13;` in attribute values (and `&#13;` in text) into spaces or line feeds | a hand-edited config |
-| 31 | Server config | Minor | Saving a server config that uses a namespace prefix writes a file that no longer opens | a config with `xmlns:` declarations |
+| 31 | Server config | Minor | Saving a server config turns tabs and line breaks written as `&#9;`/`&#10;`/`&#13;` in attribute values (and `&#13;` in text) into spaces or line feeds | a hand-edited config |
+| 32 | Server config | Minor | Saving a server config that uses a namespace prefix writes a file that no longer opens | a config with `xmlns:` declarations |
 | 35 | Updater | Degraded | Update, Put Back and Restart scripts cannot find a client, download or profile under a non-ASCII folder name | a user name such as Jürgen, or a show folder in another script |
 | 37 | Updater | Degraded | `%`, `&` or `'` in the installation, download or profile path breaks the update scripts | a folder such as `100% Show` or `O'Brien` |
 | 38 | Rundown | Minor | A rundown named close to the 255-character limit never gets a recovery copy | a very long rundown name |
 | 36 | Packaging | Minor | CasparCG Template Push is in no release package, though the docs say it sits beside the client | every release |
 | 33 | DB | On-air | A damaged database, or one another program has locked, closes the client at startup with only a log line, and the next start offers Safe Start, which does not help | a disk error, a copy taken mid-write, two clients started on one file |
 | 34 | Rundown | On-air | On a full disk, File > Save marks the rundown saved and leaves an empty file, and auto-save replaces the last good recovery copy with an empty one | a full disk or quota |
+| 39 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
+| 45 | Time triggers | On-air | In the repeated autumn hour a "Fire at" time fires twice, an hour apart, or once, depending on hidden C library state | a Fire at time inside the hour the clock shows twice |
+| 46 | Time triggers | Degraded | A "Fire at" time inside the skipped spring hour does not fire that night (kept in the port) | a Fire at time inside the hour the clock skips |
+| 47 | Versions | Minor | Rundown versions saved in the repeated autumn hour are ordered by wall clock, so Keep N can delete the version just saved | saves in the hour the clock shows twice |
+| 37 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -567,6 +572,86 @@ Severity:
 - **Rust:** writes unbuffered and checks each write: the save says it failed
   and the tab stays unsaved; the auto-save keeps the old copy
   (`caspar-e2e/tests/failure_modes/disk_full.rs`).
+
+## 39. Database: reopening a recent rundown logs a critical error
+## 45. Time triggers: the repeated autumn hour fires twice, or once
+
+- **Where:** `src/Common/TimeTriggerRules.h` (`due`, `next`), called from
+  `src/Widgets/TimeTriggers.cpp:57-140` once a second.
+- **Effect:** `QDateTime(date, time)` for a wall time the clock shows twice
+  asks the C library (`mktime` with `tm_isdst = -1` on Linux) which of the two
+  moments it is. glibc answers with the offset of whatever local time it
+  converted last, so the answer changes with the rows above the trigger, the
+  badges just drawn and anything else that touched local time. A trigger at
+  02:30 in Amsterdam on the last Sunday of October fires at 02:30 summer time
+  and again an hour later at 02:30 winter time, so the item plays twice on
+  air. A trigger at exactly the first second of the hour (02:00:00 in
+  Amsterdam, 02:00:00 in Sydney and Auckland, 23:00:00 in Santiago, 01:30:00
+  on Lord Howe) fired only at the first moment in every oracle run. Windows'
+  C runtime answers differently again, so the C++ client has no single
+  behaviour.
+- **Reproduce:** `oracle/dst_triggers/build.sh <client>`; the golden in
+  `crates/caspar-ops/tests/golden/dst_triggers/` has 16 runs across five zones
+  where 02:00:00 (or the zone's first repeated second) fires once while every
+  later second of the hour fires twice. A short program shows the hidden
+  state: with `TZ=Europe/Amsterdam`, `QDateTime(QDate(2026,10,25), QTime(2,30))`
+  has offset +2 when built after summer-time conversions and +1 once a
+  winter-time instant has been converted, and keeps +1 after that.
+- **Fix in C++:** decide what a daily time means on that night and build the
+  moment from `QTimeZone::systemTimeZone()` transitions instead of from
+  `QDateTime(date, time)`: either fire once (at the first moment) or at both,
+  but the same for every second and every OS.
+- **Rust:** fires at each moment the clock shows the time, every second of the
+  hour alike, on every OS (`caspar_common::time_trigger_rules`;
+  `crates/caspar-ops/DIFFERENCES.md`, "Daylight saving"). Asked nick whether
+  to fire once instead.
+
+## 46. Time triggers: the skipped spring hour waits a day (kept)
+
+- **Where:** `src/Common/TimeTriggerRules.h` (`next`, `due`).
+- **Effect:** a time inside the hour the clock skips (02:00-02:59 in
+  Amsterdam on the last Sunday of March, 02:00-02:59 in Sydney on the first
+  Sunday of October) is an invalid `QDateTime` that day, so nothing fires that
+  night and the badge counts to the next day. When the change is at midnight
+  (Santiago, São Paulo until 2019) `addDays` moves it to the first moment after
+  the gap and it fires there.
+- **Reproduce:** `oracle/dst_triggers/build.sh` and `oracle/locale_time/build.sh`.
+- **Fix in C++:** fire at the end of the gap (03:00) when the time is in it.
+- **Rust:** does the same as the C++ client, on purpose, until nick decides
+  otherwise.
+
+## 47. Versions: the repeated autumn hour is ordered by wall clock
+
+- **Where:** `src/Common/RundownVersions.h` (`versionName`, `versionsAmong`,
+  `beyondKept`), `src/Widgets/RundownVersionsDialog.cpp:52-61`.
+- **Effect:** version names carry local wall time with no offset. A version
+  saved at 02:10 winter time sorts older than one saved at 02:50 summer time
+  forty minutes earlier, so the dialog lists them in the wrong order, and when
+  the folder is at its limit the save can delete the version it just wrote.
+  Two saves at the same wall second an hour apart overwrite each other.
+- **Reproduce:** `oracle/dst_triggers/build.sh`, `versions` cases.
+- **Fix in C++:** order by file time, or write the UTC offset into the name.
+- **Rust:** the same as the C++ client (names are read back by other
+  installations).
+
+## 37. Database: reopening a recent rundown logs a critical error
+
+- **Where:** `DatabaseManager::insertOpenRecent` runs a plain
+  `INSERT INTO OpenRecent (Value) VALUES(:Value)`; `OpenRecent.Value` is
+  `UNIQUE`.
+- **Effect:** each time a rundown already in File > Open Recent is opened
+  again (from the menu, the command line or File > Open), the insert fails
+  and the log gets `[C] Failed to execute sql query: INSERT INTO OpenRecent
+  (Value) VALUES(:Value), Error: UNIQUE constraint failed: OpenRecent.Value
+  Unable to fetch row`. Nothing else goes wrong (the list is unchanged and the
+  path keeps its place), but the log fills with critical lines that operators
+  report as faults.
+- **Reproduce:** open a rundown, close the client, open the same rundown
+  again; or `tests/smoke/smoke.py`, whose second start does exactly that.
+- **Fix in C++:** `INSERT OR IGNORE`, or delete the path first and insert it
+  again so it moves to the top of the list.
+- **Rust:** `INSERT OR IGNORE` (caspar-db `DIFFERENCES.md`): same list, no
+  log line.
 
 ## Kept up to date
 
