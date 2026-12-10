@@ -48,9 +48,15 @@ page lists every place that does, what each relies on, and what tests it.
 | `crates/caspar-updater/src/server_download.rs` | `GetDiskFreeSpaceExW` | NUL-terminated path; a u64 to write | `windows_calls_fill_what_they_say` (Windows CI) |
 | `crates/caspar-updater/src/bug_report.rs` | `RegGetValueW` for the Windows version | `size` is the buffer's byte size; the read is clamped to the buffer | `windows_product_name_is_read_from_the_registry` (Windows CI) |
 | `crates/caspar-ui/src/theme/high_contrast.rs` | `SystemParametersInfoW(SPI_GETHIGHCONTRAST)`, `GetSysColor` (Windows `os` module) | `HIGHCONTRASTW` with `cbSize` set, passed by pointer for the one call; `GetSysColor` takes any index by value | Windows CI build, `windows-matrix.yml` |
+| `crates/caspar-ui/src/theme/cleartype.rs` | `SystemParametersInfoW` for the font smoothing type, orientation and contrast (Windows `os` module) | Each action writes one `UINT` through a pointer to a local `u32` for the length of the call | `the_settings_can_be_read` (Windows CI) |
 | `crates/caspar-screens/src/platform.rs` | allows it in the Windows `imp` | | |
 | `crates/caspar-screens/src/platform/windows.rs` | `EnumDisplayMonitors`, `GetMonitorInfoW`, `GetDpiForMonitor` | The callback's `data` is `query`'s `Vec`, alive and unborrowed for the whole enumeration; `cbSize` says MONITORINFOEXW so the device name is written; a panic in the callback aborts rather than unwinding into Windows | `monitors_come_back_whole` (Windows CI) |
 | `crates/qtcompat/src/net.rs` | `if_nametoindex` for IPv6 scope ids | A `CString` that outlives the call | `scope_index_numbers_names_and_junk` |
+
+The patched egui crates in `third_party/` (see `third_party/README.md`) keep
+upstream's own rules: `egui_glow` is OpenGL calls throughout, and the
+ClearType patch adds a few more of the same kind in `third_party/egui_glow/src/lcd.rs`
+(shader build, `bindAttribLocation`), each in an `unsafe` block like upstream's.
 
 Test code also has a little: `crates/caspar-ndi/tests/fake_runtime.rs` is a fake
 NDI runtime made of `unsafe extern "C"` functions, and
