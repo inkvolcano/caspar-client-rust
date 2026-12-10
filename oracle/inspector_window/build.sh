@@ -7,7 +7,9 @@
 # Copies the client's src/ into build/src, adds this oracle beside Shell/ and
 # builds it with the client's own CMake (the widgets, core, ... libraries, the
 # real InspectorWidget, RundownTreeWidget and InspectorUndo; nothing stubbed).
-# Writes crates/caspar-ui/tests/golden/inspector_window.golden.
+# Writes crates/caspar-ui/tests/golden/inspector_window.golden, and plays
+# sequences.txt (gen_sequences.py, item 349) into
+# crates/caspar-ui/tests/golden/inspector_sequences.golden.gz.
 #
 # Needs what the full client needs on Linux: qt6-base-dev qt6-base-dev-tools
 # qt6-5compat-dev qt6-multimedia-dev qt6-websockets-dev libqt6sql6-sqlite
@@ -31,14 +33,14 @@ for f in README LICENSE CHANGES.html CHANGES.md MANUAL.html CHANGELOG resources 
 done
 mkdir -p "$OUT/src/InspectorWindowOracle"
 cp "$HERE/CMakeLists.txt.in" "$OUT/src/InspectorWindowOracle/CMakeLists.txt"
-cp "$HERE/inspector_window_oracle.cpp" "$OUT/src/InspectorWindowOracle/"
+cp "$HERE/inspector_window_oracle.cpp" "$HERE/inspector_sequence_oracle.cpp" "$OUT/src/InspectorWindowOracle/"
 grep -q InspectorWindowOracle "$OUT/src/CMakeLists.txt" \
     || echo 'add_subdirectory(InspectorWindowOracle)' >> "$OUT/src/CMakeLists.txt"
 
 VLCCORE="$(ls /usr/lib/*/libvlccore.so* 2>/dev/null | head -1 || true)"
 cmake -S "$OUT/src" -B "$OUT/cmake" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     ${VLCCORE:+-DLIBVLCCORE_LIBRARY="$VLCCORE"} > "$OUT/cmake.log"
-cmake --build "$OUT/cmake" --target inspector_window_oracle -j "$(nproc)" > "$OUT/build.log"
+cmake --build "$OUT/cmake" --target inspector_window_oracle inspector_sequence_oracle -j "$(nproc)" > "$OUT/build.log"
 
 GOLDEN="$ROOT/crates/caspar-ui/tests/golden"
 mkdir -p "$GOLDEN"
@@ -52,6 +54,11 @@ QT_QPA_PLATFORM=offscreen "$OUT/cmake/InspectorWindowOracle/inspector_window_ora
     > "$GOLDEN/inspector_window.golden" 2> "$OUT/run.log" || status=$?
 git -C "$CLIENT" rev-parse HEAD > "$GOLDEN/inspector_window.ORIGINAL_COMMIT" 2>/dev/null \
     || echo unknown > "$GOLDEN/inspector_window.ORIGINAL_COMMIT"
+seq_status=0
+QT_QPA_PLATFORM=offscreen "$OUT/cmake/InspectorWindowOracle/inspector_sequence_oracle" \
+    "$HERE/sequences.txt" "$ROOT/crates/caspar-commands/tests/compat/rundowns/defaults.xml" \
+    2> "$OUT/run-sequences.log" | gzip -n -9 > "$GOLDEN/inspector_sequences.golden.gz" || seq_status=$?
+[ "$seq_status" = 0 ] || status=$seq_status
 echo "inspector_window.golden regenerated from $(cat "$GOLDEN/inspector_window.ORIGINAL_COMMIT")"
 if [ "$status" != 0 ]; then
     echo "some cases could not be run in the original (see the error: lines)" >&2

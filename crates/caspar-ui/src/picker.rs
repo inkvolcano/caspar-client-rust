@@ -106,6 +106,21 @@ impl Request {
         self
     }
 
+    /// The request for `crate::file_dialog` (GTK 3 / Qt widget dialogs).
+    fn qt_like(&self) -> crate::file_dialog::FileDialog {
+        let mut dialog = crate::file_dialog::FileDialog::new().set_title(self.title.clone());
+        if let Some(directory) = &self.directory {
+            dialog = dialog.set_directory(directory);
+        }
+        if let Some(name) = &self.file_name {
+            dialog = dialog.set_file_name(name.clone());
+        }
+        for (name, extensions) in &self.filters {
+            dialog = dialog.add_filter(name.clone(), extensions);
+        }
+        dialog
+    }
+
     /// The `rfd` dialog for this request.
     fn native(&self) -> rfd::AsyncFileDialog {
         let mut dialog = rfd::AsyncFileDialog::new().set_title(&self.title);
@@ -227,6 +242,15 @@ impl Picker {
     reason = "block_on runs on the dialog's own thread, never the window's"
 )]
 fn launch_native(request: &Request) -> Receiver<Option<PathBuf>> {
+    // Where Qt shows GTK 3's chooser or its own widget dialog (Linux, item
+    // 390), that dialog, run by a child process and waited for on a thread.
+    if let Some(receive) = request.qt_like().launch(match request.kind {
+        Kind::OpenFile => crate::file_dialog::Mode::Open,
+        Kind::SaveFile => crate::file_dialog::Mode::Save,
+        Kind::Folder => crate::file_dialog::Mode::Folder,
+    }) {
+        return receive;
+    }
     let (send, receive) = mpsc::channel();
     let dialog = request.native();
     let future: std::pin::Pin<Box<dyn std::future::Future<Output = Option<PathBuf>> + Send>> =

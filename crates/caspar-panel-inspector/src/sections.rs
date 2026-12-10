@@ -1178,12 +1178,23 @@ impl Section for GatewaySection {
                 if gateway_entrance {
                     ui.separator();
                     ui.end_row();
-                    if section::check(
-                        ui,
-                        &mut self.condition_enabled,
-                        "Enable time condition",
-                        true,
-                    ) {
+                    // An id of its own: the Selected Exit row above comes
+                    // and goes with this box, and auto ids count the widgets
+                    // before (push_id's too), so the box would be another
+                    // field after a flip, which ends the undo gesture (the
+                    // C++ box is one widget throughout; item 349).
+                    let id = ui.scope_id().with("gateway-condition-enabled");
+                    let flipped = ui
+                        .scope_builder(egui::UiBuilder::new().scope_id(id), |ui| {
+                            section::check(
+                                ui,
+                                &mut self.condition_enabled,
+                                "Enable time condition",
+                                true,
+                            )
+                        })
+                        .inner;
+                    if flipped {
                         cx.set(
                             item,
                             "conditionEnabled",
@@ -1506,14 +1517,17 @@ impl Section for GroupSection {
             layout.label(ui, "Folder", true);
             layout.field(ui, |ui| {
                 let edit_w = layout.field_w - 22.0 - ui.spacing().item_spacing.x;
-                let r = section::field_of_width(ui, edit_w, |ui| section::line_edit(ui, &mut self.folder, on, None, ""))
+                // comboWatchFolder is an editable list: the text and the
+                // list button are one QComboBox (two undo fields, item 349).
+                let folder_box = ui.make_persistent_id("group-watch-folder-box");
+                let r = section::field_of_width(ui, edit_w, |ui| section::combo_line_edit(ui, &mut self.folder, on, "", folder_box))
                     .on_hover_text("A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too.");
                 if caspar_common::text_field::editing_finished(&r) {
                     changed = true;
                 }
                 let folders = self.folders.clone();
                 ui.add_enabled_ui(on, |ui| {
-                    let menu = ui.menu_button("\u{25be}", |ui| {
+                    let menu = caspar_common::menu::menu_button(ui, "\u{25be}", |ui| {
                         for folder in &folders {
                             if ui.button(folder).clicked() {
                                 self.folder = folder.clone();
@@ -1524,7 +1538,8 @@ impl Section for GroupSection {
                     });
                     // comboWatchFolder is a QComboBox (item 428).
                     caspar_common::attention::combo_list_button(ui.ctx(), &menu);
-                    let _ = menu.response.accessible_name("Folders the server has");
+                    let _ = menu.response.clone().accessible_name("Folders the server has");
+                    crate::undo::probe_as(ui, &menu.response, folder_box);
                 });
             });
             ui.end_row();
@@ -1720,8 +1735,9 @@ pub fn key_value_table(
     max_rows: usize,
 ) -> TableActions {
     let mut actions = TableActions::default();
-    // The row cells drawn, to tell whether the table has the keyboard.
-    let mut cells: Vec<egui::Id> = Vec::new();
+    // The table takes the keyboard as one widget, as the QTreeWidget does:
+    // the focus stays when a row goes, and an empty table takes it too.
+    let table_id = ui.make_persistent_id((id, "key-value-table"));
     let row_height = 20.0;
     let visible = (table.rows.len() + 1).min(max_rows);
     let frame = egui::Frame::group(ui.style()).inner_margin(2.0);
@@ -1771,7 +1787,6 @@ pub fn key_value_table(
                                 };
                                 let key = cell(ui, table.rows[i].key.clone(), key_w);
                                 let value = cell(ui, table.rows[i].value.clone(), value_w);
-                                cells.extend([key.id, value.id]);
                                 for r in [&key, &value] {
                                     crate::undo::probe(ui, r);
                                     if r.clicked() || r.drag_started() {
@@ -1779,7 +1794,7 @@ pub fn key_value_table(
                                             table.current = Some(i);
                                             actions.current_changed = true;
                                         }
-                                        r.request_focus();
+                                        ui.memory_mut(|m| m.request_focus(table_id));
                                     }
                                     if r.double_clicked() {
                                         actions.edit = true;
@@ -1822,36 +1837,60 @@ pub fn key_value_table(
             actions.current_changed = true;
         }
     }
+    // The table's own id stands for it in egui's focus (a focusable but
+    // not clickable widget over it, so the rows keep their clicks): egui
+    // drops the focus of an id no widget used this pass.
+    ui.interact(
+        response.rect,
+        table_id,
+        egui::Sense::focusable_noninteractive(),
+    );
+    // A press anywhere in the table (a row, the empty area under the rows)
+    // gives it the keyboard.
+    // After the widget above: egui takes the focus from a widget the click
+    // was not on, and the click is on a row's cell.
+    let pressed_in = ui.input(|i| {
+        (i.pointer.primary_pressed() || i.pointer.any_click())
+            && i.pointer
+                .interact_pos()
+                .is_some_and(|p| response.rect.contains(p))
+    });
+    if pressed_in {
+        ui.memory_mut(|m| m.request_focus(table_id));
+    }
     // The table's `eventFilter` sees the keys while it has the focus (a row
     // was clicked), wherever the mouse is; the mouse over the table without
     // the focus gets none (keys pressed for the rundown must not remove a
     // data row). Found by crates/caspar-ui/tests/keys.rs.
-    let focused = ui
-        .memory(|m| m.focused())
-        .is_some_and(|f| cells.contains(&f));
-    if focused {
+    if ui.memory(|m| m.has_focus(table_id)) {
         ui.input(|i| {
-            let ctrl = i.modifiers.command;
             if i.key_pressed(egui::Key::Delete) {
                 actions.remove = true;
             } else if i.key_pressed(egui::Key::Enter) && i.modifiers.shift {
                 actions.edit = true;
             } else if i.key_pressed(egui::Key::Enter) {
                 actions.add = true;
-            } else if ctrl && i.key_pressed(egui::Key::D) {
+            } else if i.modifiers.command && i.key_pressed(egui::Key::D) {
                 actions.duplicate = true;
             }
             // Ctrl+C / Ctrl+V: eframe sends them as Copy and Paste; the
-            // window hands them on as the keys when no text field has the
-            // focus (`shortcuts::egui_input::clipboard_keys`).
-            if ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::C) {
-                actions.copy = true;
-            }
-            if ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::V) {
-                actions.paste = true;
-            }
+            // window follows each with its key press when no text field has
+            // the focus (`shortcuts::egui_input::clipboard_keys`), stamped
+            // with the modifiers held then, so read each press's own.
             for event in &i.events {
                 match event {
+                    egui::Event::Key {
+                        key: egui::Key::C,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.command && !modifiers.shift => actions.copy = true,
+                    egui::Event::Key {
+                        key: egui::Key::V,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.command && !modifiers.shift => actions.paste = true,
                     egui::Event::Copy => actions.copy = true,
                     egui::Event::Paste(_) => actions.paste = true,
                     _ => {}
@@ -2311,8 +2350,11 @@ impl Section for NdiInputSection {
             ui.horizontal(|ui| {
                 // Room is left for the list and Find buttons, so the row
                 // never pushes the grid wider than the panel.
+                // comboSource is an editable list (two undo fields, item
+                // 349); Find is a tool button of its own.
+                let source_box = ui.make_persistent_id("ndi-source-box");
                 let r = section::leaving(ui, 80.0, |ui| {
-                    section::line_edit(ui, &mut self.source, true, None, "MACHINE (Source)")
+                    section::combo_line_edit(ui, &mut self.source, true, "MACHINE (Source)", source_box)
                 })
                 .on_hover_text(
                     "The NDI source to play, as the server lists it: MACHINE (Source).\nPick one the server found, or type a name for a source that is not up yet.",
@@ -2323,7 +2365,7 @@ impl Section for NdiInputSection {
                     self.source_edited(cx);
                 }
                 let sources = self.sources.clone();
-                let menu = ui.menu_button("\u{25be}", |ui| {
+                let menu = caspar_common::menu::menu_button(ui, "\u{25be}", |ui| {
                     for source in &sources {
                         if ui.button(source).clicked() {
                             self.source = source.clone();
@@ -2334,8 +2376,11 @@ impl Section for NdiInputSection {
                 });
                 // comboSource is a QComboBox (item 428).
                 caspar_common::attention::combo_list_button(ui.ctx(), &menu);
-                let _ = menu.response.accessible_name("NDI sources the server found");
-                if ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).on_hover_text("Ask this item's server which NDI sources it can see").clicked() {
+                let _ = menu.response.clone().accessible_name("NDI sources the server found");
+                crate::undo::probe_as(ui, &menu.response, source_box);
+                let find = ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).on_hover_text("Ask this item's server which NDI sources it can see");
+                crate::undo::probe(ui, &find);
+                if find.clicked() {
                     self.find_sources(cx);
                 }
             });

@@ -501,18 +501,27 @@ impl<K: Copy + Ord> Engine<K> {
             item: PlayItem::Movie(movie),
             device,
             frozen: watch,
+            osc,
             ..
         }) = self.slots.get_mut(&key)
         else {
             return;
         };
+        // A clip holds its last frame at its out point, which is the file's
+        // end only when it has no Length: the end rule is judged against the
+        // out point that `file/clip` gives (decided fix for C++ known issue
+        // 72, trimmed clips too).
+        let (clip_in, clip_length) = osc.clip();
+        let out_point =
+            caspar_common::clip_window::from(watch.last_time, watch.total, clip_in, clip_length)
+                .out;
         // The rules take 0 as "never moved"; the engine's clock starts at 0,
         // so both times are counted from 1.
         let now = caspar_common::frozen_rules::is_frozen(
             now_ms as i64 + 1,
             watch.last_change.map_or(0, |at| at as i64 + 1),
             watch.last_time,
-            watch.total,
+            out_point,
             movie.state.playing,
             movie.state.paused,
             env.settings().frozen_after_ms,

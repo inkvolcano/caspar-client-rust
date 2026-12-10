@@ -348,7 +348,7 @@ mod tests {
         ctx.enable_accesskit();
         let draw = |open: bool| {
             frame(&ctx, |ui| {
-                let menu = ui.menu_button("\u{25be}", |ui| ui.label("NDI source"));
+                let menu = crate::menu::menu_button(ui, "\u{25be}", |ui| ui.label("NDI source"));
                 if open && menu.inner.is_none() {
                     egui::Popup::open_id(
                         ui.ctx(),
