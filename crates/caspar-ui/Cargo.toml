@@ -11,6 +11,7 @@ egui_dock = "0.23"
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
 caspar-core = { path = "../caspar-core" }
+caspar-log = { path = "../caspar-log" }
 caspar-db = { path = "../caspar-db" }
 caspar-panel-settings = { path = "../caspar-panel-settings" }
 tokio = { version = "1.54.1", features = ["rt"] }

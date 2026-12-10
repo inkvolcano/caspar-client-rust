@@ -776,8 +776,10 @@ name = "caspar-client"
 version = "0.1.0"
 dependencies = [
  "caspar-core",
+ "caspar-log",
  "caspar-ui",
  "embed-resource",
+ "log",
 ]
 
 [[package]]
@@ -847,6 +849,20 @@ dependencies = [
  "libc",
  "tokio",
  "tokio-serial",
+]
+
+[[package]]
+name = "caspar-log"
+version = "0.1.0"
+dependencies = [
+ "caspar-common",
+ "chrono",
+ "libc",
+ "log",
+ "regex",
+ "tempfile",
+ "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1088,6 +1104,7 @@ dependencies = [
  "caspar-core",
  "caspar-db",
  "caspar-gpi",
+ "caspar-log",
  "caspar-panel-ndi",
  "caspar-panel-settings",
  "caspar-rundown",
