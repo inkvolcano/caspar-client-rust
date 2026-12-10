@@ -85,6 +85,7 @@ Severity:
 | 95 | Rundown | On-air | Ctrl+Left on a group inside a group (with rows) crashes the client | moving an inner group out |
 | 96 | Rundown | On-air | Delete, Ctrl+X or a drag with a group and a row inside it both selected crashes the client | Ctrl+clicking a group and one of its rows |
 | 97 | Rundown | Degraded | Ctrl+Up/Down on a group empties every group inside it | moving a group that holds a group |
+| 99 | Layout | Minor | The Audio Levels loudness readout is cut to "LO"/"LU" in a column under 392 px | Audio Levels in a narrow side column, with a server |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -1404,6 +1405,30 @@ Severity:
 - **Rust:** shows the tick in every theme, on purpose (nick, 2026-12-10;
   difference `ui/light-check-box-tick-shows`). Found by item 391
   ([docs/visual/ops-themes.md](visual/ops-themes.md)).
+## 99. Layout: the Audio Levels loudness readout is cut off in a narrow column
+
+- **Severity:** Minor (cosmetic: the loudness numbers can't be read).
+- **Where:** `src/Widgets/MainWindow.ui` gives `widgetAudioLevels` an
+  explicit `minimumSize` of 200 px. An explicit minimum takes the place of
+  the layout's own (`qSmartMinSize`), so the QSplitter column can be
+  narrower than the tab page that `AudioLevelsWidget::rebuildTabs` builds
+  (`src/Widgets/AudioLevelsWidget.cpp`): margins of 4, eight
+  `setFixedSize(32, 100)` meters and the 118 px `LoudnessReadout`, 382 px
+  in all (392 with the tab pane and panel margins). Sheets and Shotbox,
+  created in code with no such minimum, keep their 500 px for that reason.
+- **Effect:** with a server connected and the Audio Levels column under
+  about 392 px, the meters push the readout past the column's right edge,
+  so "LOUDNESS" and "LUFS S · ..." show as "LO" and "LU". Seen in the Rust
+  client on nick's PC at 250% (PR #344), which now lays the column out as
+  the C++ client does.
+- **Reproduce:** connect a server, put Audio Levels in a side column and drag
+  the column down to its 200 px minimum.
+- **Fix in C++:** drop the `minimumSize` width for `widgetAudioLevels` in
+  MainWindow.ui (or set it to 392), so the page's own minimum holds the
+  column open.
+- **Rust:** matches the C++ client (`dock::min_width` gives Audio Levels 200
+  px). If the C++ client is fixed, give Audio Levels the page's width in
+  `dock::min_width` too.
 
 ## Kept up to date
 
