@@ -34,6 +34,9 @@ pub struct CoreRundownVm {
     /// The row colours. The real commands carry their colour; BasicCommand
     /// does not, so the colour is kept here by item.
     colors: HashMap<ItemId, String>,
+    /// Rows the on-air engine dropped after an error, with the badge's
+    /// hover text, until they are played again.
+    stopped: HashMap<ItemId, String>,
     clipboard: Option<Clipboard<BasicCommand>>,
     path: String,
     compact_view: bool,
@@ -69,6 +72,7 @@ impl CoreRundownVm {
         let mut vm = CoreRundownVm {
             rundown,
             colors: HashMap::new(),
+            stopped: HashMap::new(),
             clipboard: None,
             path: NEW_RUNDOWN.to_string(),
             compact_view: false,
@@ -181,6 +185,29 @@ impl CoreRundownVm {
     pub fn set_path(&mut self, path: &str) {
         self.path = path.to_string();
         self.rebuild();
+    }
+
+    /// Marks a row the on-air engine dropped after an error (STOPPED badge).
+    pub fn mark_stopped(&mut self, id: ItemId, text: String) {
+        if self.rundown.tree().contains(id) {
+            self.stopped.insert(id, text);
+            self.rebuild();
+        }
+    }
+
+    /// Clears the STOPPED badge of `id` and the rows under it: they are
+    /// being played again.
+    pub fn clear_stopped(&mut self, id: ItemId) {
+        if self.stopped.is_empty() || !self.rundown.tree().contains(id) {
+            return;
+        }
+        let before = self.stopped.len();
+        for row in self.rundown.tree().subtree(id) {
+            self.stopped.remove(&row);
+        }
+        if self.stopped.len() != before {
+            self.rebuild();
+        }
     }
 
     /// The row's colour as the rundown XML writes it, if it has one.
@@ -339,6 +366,7 @@ impl CoreRundownVm {
         row.duration = c.duration;
         row.disabled = self.rundown.effective_disabled(id);
         row.used = node.used;
+        row.stopped_after_error = self.stopped.get(&id).cloned();
         row.active = node.active;
         row.auto_play = c.auto_play;
         row.looping = c.group_loop;
@@ -929,6 +957,26 @@ mod tests {
         let tab = &vm.view().panes[0].tabs[0];
         assert_eq!(tab.selected.len(), 3);
         assert_eq!(tab.current, Some(a));
+    }
+
+    #[test]
+    fn a_stopped_row_shows_until_it_is_played_again() {
+        let mut vm = vm_with(&["A", "B"]);
+        let ids = vm.rundown().tree().all();
+        let (a, b) = (ids[0], ids[1]);
+        vm.mark_stopped(a, "Stopped after an error".into());
+        let stopped = |vm: &CoreRundownVm| -> Vec<Option<String>> {
+            vm.view().panes[0].tabs[0]
+                .items
+                .iter()
+                .map(|row| row.stopped_after_error.clone())
+                .collect()
+        };
+        assert_eq!(stopped(&vm), [Some("Stopped after an error".into()), None]);
+        vm.clear_stopped(b);
+        assert_eq!(stopped(&vm)[0].as_deref(), Some("Stopped after an error"));
+        vm.clear_stopped(a);
+        assert_eq!(stopped(&vm), [None, None]);
     }
 
     #[test]

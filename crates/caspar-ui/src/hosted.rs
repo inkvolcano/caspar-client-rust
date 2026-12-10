@@ -297,6 +297,12 @@ impl HostedPanels {
         if effects.is_empty() && !self.onair.due() {
             return;
         }
+        // A row played again loses its STOPPED badge.
+        for effect in &effects {
+            if let caspar_rundown::Effect::Execute { item, .. } = effect {
+                self.rundown.model.clear_stopped(*item);
+            }
+        }
         let mut outside = crate::onair_host::Outside::of(services);
         outside.preview_redirect = self.preview_redirect;
         let onair = &mut self.onair;
@@ -320,6 +326,9 @@ impl HostedPanels {
     ) {
         // What the rundown reported before this goes first.
         self.play(services);
+        if let Some(item) = item {
+            self.rundown.model.clear_stopped(item);
+        }
         let mut outside = crate::onair_host::Outside::of(services);
         outside.preview_redirect = self.preview_redirect;
         let onair = &mut self.onair;
@@ -539,11 +548,16 @@ impl HostedPanels {
                 Event::Item(_) => {}
                 // A panic in the on-air engine, caught; the rest of the
                 // rundown plays on. The report is in the client log.
-                Event::Fault { item, .. } => {
+                Event::Fault { item, message } => {
                     let label = item
                         .and_then(|id| self.rundown.model.rundown().tree().get(id))
                         .map(|node| node.item.label.clone());
                     status.push(StatusMessage::timed(fault_text(label.as_deref()), 10000));
+                    if let Some(id) = item {
+                        self.rundown
+                            .model
+                            .mark_stopped(id, stopped_text(now, &message));
+                    }
                 }
             }
         }
@@ -1213,6 +1227,14 @@ fn fault_text(label: Option<&str>) -> String {
         ),
         None => "The on-air engine hit an error; playout carries on (see the client log).".to_string(),
     }
+}
+
+/// The STOPPED badge's hover text.
+fn stopped_text(now: chrono::DateTime<chrono::Local>, message: &str) -> String {
+    format!(
+        "Stopped after an error at {}. Play it again to retry; the rest of the rundown carries on.\n{message}",
+        now.format("%H:%M:%S")
+    )
 }
 
 #[cfg(test)]
