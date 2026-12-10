@@ -16,30 +16,51 @@ use crate::qt::number_shortest;
 pub enum Value {
     /// `QVariant()`.
     Invalid,
+    /// `QString`.
     String(String),
+    /// `QStringList`.
     StringList(Vec<String>),
+    /// `QVariantList`.
     List(Vec<Value>),
+    /// `QByteArray`.
     ByteArray(Vec<u8>),
+    /// `bool`.
     Bool(bool),
+    /// `int`.
     Int(i32),
+    /// `uint`.
     UInt(u32),
+    /// `qlonglong`.
     LongLong(i64),
+    /// `qulonglong`.
     ULongLong(u64),
+    /// `double`.
     Double(f64),
     /// `float`. Qt 6.4 widens it to `double` before printing it.
     Float(f32),
+    /// `QRect`.
     Rect {
+        /// Horizontal position.
         x: i32,
+        /// Vertical position.
         y: i32,
+        /// Width.
         width: i32,
+        /// Height.
         height: i32,
     },
+    /// `QSize`.
     Size {
+        /// Width.
         width: i32,
+        /// Height.
         height: i32,
     },
+    /// `QPoint`.
     Point {
+        /// Horizontal position.
         x: i32,
+        /// Vertical position.
         y: i32,
     },
     /// `QVariantMap`.
@@ -82,6 +103,7 @@ impl From<Vec<u8>> for Value {
 }
 
 impl Value {
+    /// Whether it is valid.
     pub fn is_valid(&self) -> bool {
         !matches!(self, Value::Invalid)
     }

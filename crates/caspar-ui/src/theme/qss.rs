@@ -27,18 +27,23 @@ pub struct Rule {
 /// A parsed stylesheet: the rules of every file, in the order Qt reads them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stylesheet {
+    /// The rules.
     pub rules: Vec<Rule>,
 }
 
 /// A `background-color` (or other brush) value.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Fill {
+    /// One colour.
     Solid(Rgba),
     /// `qlineargradient(x1:, y1:, x2:, y2:, stop:p color, ...)`, coordinates in
     /// the 0..1 box of the widget (Qt's `ObjectBoundingMode`).
     Linear {
+        /// Where the gradient starts.
         start: [f32; 2],
+        /// Where it ends.
         end: [f32; 2],
+        /// Its stops: position and colour.
         stops: Vec<(f32, Rgba)>,
     },
 }
@@ -60,6 +65,7 @@ impl Fill {
         self.at(0.5)
     }
 
+    /// Whether it is a gradient.
     pub fn is_gradient(&self) -> bool {
         matches!(self, Fill::Linear { .. })
     }
@@ -204,10 +210,12 @@ impl Stylesheet {
             .any(|rule| rule.selectors.contains(&selector))
     }
 
+    /// The colour `property` of `selector` has, if any.
     pub fn color(&self, selector: &str, property: &str) -> Option<Rgba> {
         self.get(selector, property).and_then(color::parse)
     }
 
+    /// The fill `property` of `selector` has, if any.
     pub fn fill(&self, selector: &str, property: &str) -> Option<Fill> {
         self.get(selector, property).and_then(parse_fill)
     }

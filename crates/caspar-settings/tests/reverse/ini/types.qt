@@ -1,0 +1,19 @@
+status 0
+Space Key	string:spaces
+at	string:@Variant\u{28}not really\u{29}
+big	string:1099511627776
+bool	string:true
+bytes	bytes:00017f80ff22
+comma	string:a, b, c
+empty	string:
+group/key	string:in a group
+group/sub/key	string:deeper
+int	string:-42
+list	stringlist[3]:a|b, c|
+newline	string:one\u{a}two\u{d}\u{a}three
+one-item-list	string:solo
+quote	string:say "hi"\u{3b} ok
+source	string: leading and trailing 
+unicode	string:B\u{fc}hne \u{2014} \u{6f14}\u{64ad}\u{5ba4} \u{d83c}\u{dfac}
+\u{fc}n\u{ef}	string:non-ASCII key
+groups group

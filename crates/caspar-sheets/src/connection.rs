@@ -17,29 +17,37 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// What a template declares about the sheet it reads (`TemplateSheetConnection`).
 pub struct TemplateSheetConnection {
+    /// The sheet tab it reads.
     pub tab: String,
     /// (field name, line count), in declared order.
     pub blocks: Vec<(String, i32)>,
     /// A declaration exists, valid or not.
     pub declared: bool,
+    /// The column that counts sets, if any.
     pub sets_column: String,
+    /// Whether sets are counted by a digit in that column.
     pub sets_digit: bool,
 }
 
 impl TemplateSheetConnection {
+    /// Whether the template counts sets.
     pub fn counts_sets(&self) -> bool {
         !self.sets_column.is_empty()
     }
 
+    /// Whether it names a tab.
     pub fn is_valid(&self) -> bool {
         !self.tab.is_empty()
     }
 
+    /// Whether it declares field blocks.
     pub fn has_blocks(&self) -> bool {
         !self.blocks.is_empty()
     }
 
+    /// The declared fields' names, in order.
     pub fn fields(&self) -> Vec<String> {
         self.blocks.iter().map(|(name, _)| name.clone()).collect()
     }

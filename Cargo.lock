@@ -426,6 +426,7 @@ dependencies = [
  "caspar-perf",
  "criterion",
  "qtcompat",
+ "socket2",
  "tokio",
  "tracing",
 ]
@@ -520,6 +521,7 @@ dependencies = [
  "caspar-onair",
  "caspar-playout",
  "caspar-rundown",
+ "caspar-rundown-tabs",
  "caspar-ui",
  "tempfile",
  "tokio",
@@ -571,6 +573,7 @@ dependencies = [
  "caspar-db",
  "caspar-playout",
  "caspar-rundown",
+ "caspar-rundown-tabs",
  "chrono",
  "tempfile",
  "tokio",
@@ -594,6 +597,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
+ "uuid",
  "windows-sys 0.61.2",
 ]
 
@@ -642,6 +646,7 @@ dependencies = [
  "egui",
  "qtcompat",
  "rusqlite",
+ "tempfile",
 ]
 
 [[package]]
@@ -761,6 +766,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-resilience"
+version = "2.3.1"
+dependencies = [
+ "caspar-amcp",
+ "caspar-core",
+ "caspar-db",
+ "caspar-onair",
+ "caspar-playout",
+ "caspar-rundown",
+ "rusqlite",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "caspar-rundown"
 version = "2.3.1"
 dependencies = [
@@ -822,6 +842,7 @@ dependencies = [
  "core-foundation-sys",
  "plist",
  "qtcompat",
+ "serde_json",
  "tempfile",
  "winreg 0.55.0",
 ]

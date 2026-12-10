@@ -11,23 +11,41 @@ use caspar_amcp::commands as amcp;
 pub struct MovieCommand {
     /// The effective channel (`getChannel()`, the override applied).
     pub channel: i32,
+    /// Video layer on the channel.
     pub videolayer: i32,
+    /// Delay before the item fires.
     pub delay: i32,
+    /// Duration of the item.
     pub duration: i32,
+    /// Whether the item is skipped when the rundown plays.
     pub disabled: bool,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
+    /// Whether the next item plays when this one ends.
     pub auto_play: bool,
+    /// Video file name.
     pub video_name: String,
+    /// Transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub transition: String,
+    /// Transition duration, in frames.
     pub transition_duration: i32,
+    /// Tween (easing curve) of the transition.
     pub tween: String,
+    /// Transition direction (`LEFT` or `RIGHT`).
     pub direction: String,
+    /// Frame to start from.
     pub seek: i32,
+    /// Number of frames to play.
     pub length: i32,
+    /// Whether playback loops.
     pub looping: bool,
+    /// Whether the clip freezes on its first frame when loaded.
     pub freeze_on_load: bool,
+    /// Whether the item loops by itself.
     pub auto_loop: bool,
+    /// Seconds between automatic loops.
     pub auto_loop_delay: i32,
+    /// MIXER transform applied when the item goes to air.
     pub transform: TransformData,
 }
 
@@ -57,11 +75,14 @@ impl Default for MovieCommand {
     }
 }
 
+/// A movie (video clip) item as it plays out: its command, label and play state.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Movie {
+    /// The item's command: the settings it plays with.
     pub command: MovieCommand,
     /// The item's label, which the auto-loop countdown shows.
     pub label: String,
+    /// Play state.
     pub state: PlayState,
     /// Autoplay is armed: the next item plays when this clip ends.
     pub send_auto_play: bool,
@@ -72,6 +93,7 @@ pub struct Movie {
 }
 
 impl Movie {
+    /// Creates a `Movie` from the given parts.
     pub fn new(command: MovieCommand) -> Self {
         Movie {
             command,
@@ -248,6 +270,7 @@ impl Movie {
         self.fire_at_end_of_clip = true;
     }
 
+    /// Runs the item's clear videolayer action and returns the effects to carry out.
     pub fn execute_clear_videolayer(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main), Effect::AutoLoopStop];
         out.extend(layer::clear_videolayer(
@@ -261,6 +284,7 @@ impl Movie {
         out
     }
 
+    /// Runs the item's clear channel action and returns the effects to carry out.
     pub fn execute_clear_channel(&mut self, ctx: &Context) -> Vec<Effect> {
         let mut out = vec![Effect::Cancel(Scheduler::Main), Effect::AutoLoopStop];
         out.extend(layer::clear_channel(ctx, self.command.channel));

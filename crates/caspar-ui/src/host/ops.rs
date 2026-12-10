@@ -76,15 +76,25 @@ pub enum OpsPlayout {
     /// `executeCommand(kind, KeyPress, item, allowPreviewRedirect)` on a
     /// rundown row (Simple Mode, time triggers).
     Item {
+        /// The row.
         item: ItemId,
+        /// What to do.
         kind: PlayoutType,
+        /// Whether a Preview may go to the preview channel instead.
         allow_preview_redirect: bool,
     },
     /// An invoke button: `setPendingInvokeOverride(function)`, then Invoke.
-    Invoke { item: ItemId, function: String },
+    Invoke {
+        /// The item.
+        item: ItemId,
+        /// The function to invoke.
+        function: String,
+    },
     /// A Shotbox row's copy of an item.
     Shot {
+        /// The item.
         data: Box<ItemData>,
+        /// What to do.
         kind: PlayoutType,
     },
 }
@@ -97,7 +107,9 @@ pub enum OpsPlayout {
 /// the shell's config now and into `writes` for the window to put in the
 /// database, as the panels' own settings do.
 pub struct OpsConfig<'a> {
+    /// The configuration rows.
     pub config: &'a mut Config,
+    /// Writes made, as (key, value).
     pub writes: &'a mut Vec<(String, String)>,
 }
 
@@ -251,6 +263,7 @@ pub struct ShellRundown<'a> {
 }
 
 impl<'a> ShellRundown<'a> {
+    /// A rundown over the view model and its extras.
     pub fn new(
         vm: &'a mut CoreRundownVm,
         extras: &'a mut Extras,
@@ -463,7 +476,9 @@ impl OpsRundown for ShellRundown<'_> {
 
 /// The trigger banks of the shell's rundown.
 pub struct ShellBanks<'a> {
+    /// The rundown view model.
     pub vm: &'a CoreRundownVm,
+    /// Ops-only item fields.
     pub extras: &'a Extras,
 }
 
@@ -492,16 +507,25 @@ impl ShotPlayout for ShotQueue<'_> {
 // The host
 // ---------------------------------------------------------------------------
 
+/// The operations panels and windows of the shell.
 pub struct OpsHost {
+    /// Shotbox panel.
     pub shotbox: ShotboxPanel,
+    /// Trigger banks panel.
     pub banks: TriggerBanksPanel,
+    /// Simple Mode panel.
     pub simple: SimpleModePanel,
+    /// Find and Replace, while open.
     pub find: Option<FindReplaceWindow>,
+    /// Readiness check, while open.
     pub readiness: Option<ReadinessWindow>,
+    /// Rundown versions, while open.
     pub versions: Option<RundownVersionsWindow>,
+    /// Time triggers.
     pub time_triggers: TimeTriggers,
     /// The second the time triggers last looked at the clock.
     last_second: Option<NaiveDateTime>,
+    /// As-run log writer.
     pub as_run: AsRunWriter,
     /// Every server's written commands: (address, port, subscription).
     written: Vec<(String, i32, Subscription<String>)>,
@@ -510,6 +534,7 @@ pub struct OpsHost {
     pub media_info: Arc<Mutex<MediaInfoClient>>,
     refreshes: Option<Subscription<Event>>,
     devices: Option<Subscription<DeviceManagerEvent>>,
+    /// Ops-only item fields, by row.
     pub extras: Extras,
     playout: Vec<OpsPlayout>,
     events: Vec<OpsEvent>,

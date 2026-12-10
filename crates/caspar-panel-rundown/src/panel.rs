@@ -63,11 +63,13 @@ pub fn has_release_outline(outline: Option<Color32>, selected: bool, focused: bo
 
 /// The rundown panel over a model.
 pub struct RundownPanel<M: RundownViewModel> {
+    /// The model.
     pub model: M,
     state: ViewState,
 }
 
 impl<M: RundownViewModel> RundownPanel<M> {
+    /// A panel over `model`.
     pub fn new(model: M) -> Self {
         Self {
             model,
@@ -83,6 +85,7 @@ impl<M: RundownViewModel> RundownPanel<M> {
         self.state.release_outline = colour;
     }
 
+    /// Draws the panel for one frame and passes what was done to the model.
     pub fn ui(&mut self, ui: &mut Ui) {
         let Self { model, state } = self;
         let mut actions = Vec::new();

@@ -440,3 +440,79 @@ fn a_request_announcing_too_large_a_body_is_dropped() {
     let head = format!("POST /x HTTP/1.1\r\nContent-Length: {MAX_BODY}\r\n\r\n");
     assert!(matches!(parse_request(head.as_bytes()), Parsed::Incomplete));
 }
+
+/// Not in the original (DIFFERENCES.md): a web page's script reaches the
+/// server from loopback too, so a request carrying `Origin` needs the token,
+/// and wrong tokens sent to /bypass count towards the push lockout.
+#[tokio::test(flavor = "multi_thread")]
+async fn bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled() {
+    let r = start(
+        true,
+        &[
+            ("TemplatePushEnabled", "true"),
+            ("TemplatePushToken", TOKEN),
+        ],
+    )
+    .await;
+    let port = r.port;
+    let from_page = |token: Option<&str>| {
+        let mut raw = request("GET", "/bypass?on=1", token, b"");
+        let at = raw.len() - 2;
+        raw.splice(at..at, b"Origin: https://example.com\r\n".iter().copied());
+        raw
+    };
+
+    assert_eq!(
+        status_of(&send_raw(port, &from_page(None), 3000).await),
+        403,
+        "a script on a web page in this machine's browser may not flip it"
+    );
+    assert_eq!(
+        status_of(&send_raw(port, &from_page(Some(TOKEN)), 3000).await),
+        200,
+        "with the push token it may"
+    );
+    assert_eq!(
+        status_of(&send_raw(port, &request("GET", "/bypass?on=0", None, b""), 3000).await),
+        200,
+        "a tool on this machine (no browser headers) still needs no token"
+    );
+    let fetched = |site: &str| {
+        let mut raw = request("GET", "/bypass?on=1", None, b"");
+        let at = raw.len() - 2;
+        let header = format!("Sec-Fetch-Site: {site}\r\n");
+        raw.splice(at..at, header.bytes());
+        raw
+    };
+    for site in ["cross-site", "same-site", "same-origin"] {
+        assert_eq!(
+            status_of(&send_raw(port, &fetched(site), 3000).await),
+            403,
+            "an <img>, prefetch or link from a page ({site}) sends no Origin but may not flip it"
+        );
+    }
+    assert_eq!(
+        status_of(&send_raw(port, &fetched("None"), 3000).await),
+        200,
+        "a typed URL or a bookmark in this machine's browser needs no token"
+    );
+
+    for _ in 0..5 {
+        assert_eq!(
+            status_of(&send_raw(port, &from_page(Some("guess")), 3000).await),
+            403,
+            "a wrong token is refused"
+        );
+    }
+    assert_eq!(
+        status_of(&send_raw(port, &from_page(Some(TOKEN)), 3000).await),
+        429,
+        "five wrong tokens lock the address out, even before the right one"
+    );
+    assert_eq!(
+        status_of(&send_raw(port, &request("GET", "/templates", Some(TOKEN), b""), 3000).await),
+        429,
+        "the same lockout as template push"
+    );
+    r.server.stop();
+}

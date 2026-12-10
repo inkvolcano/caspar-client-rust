@@ -15,19 +15,29 @@ use caspar_common::media_check::{self, Evidence, Verdict};
 
 /// x offsets from the row's left edge, all on y = 18.
 pub const BADGE_WIDTH: f32 = 55.0;
+/// The missing-media mark's x.
 pub const MISSING_MEDIA_X: f32 = BADGE_WIDTH + 2.0;
+/// The simple-mode mark's x.
 pub const SIMPLE_MODE_X: f32 = BADGE_WIDTH + 20.0;
+/// The reference-image mark's x.
 pub const REFERENCE_IMAGE_X: f32 = BADGE_WIDTH + 38.0;
+/// The note mark's x.
 pub const NOTE_X: f32 = REFERENCE_IMAGE_X + 18.0;
+/// Every mark's y.
 pub const MARKER_Y: f32 = 18.0;
 
 /// One mark on a row.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mark {
+    /// Its x offset.
     pub x: f32,
+    /// Its width.
     pub width: f32,
+    /// The glyph drawn.
     pub glyph: &'static str,
+    /// The tooltip.
     pub tooltip: String,
+    /// The glyph's colour.
     pub color: crate::qt::Rgba,
 }
 
@@ -90,7 +100,9 @@ pub trait MediaSources {
     fn library(&self) -> Vec<(String, String)>;
     /// The device's media and template folders as configured.
     fn device_paths(&self, device: &str) -> (String, String);
+    /// Whether `path` is a folder.
     fn is_dir(&self, path: &str) -> bool;
+    /// Whether anything is at `path`.
     fn exists(&self, path: &str) -> bool;
 }
 
@@ -106,8 +118,11 @@ pub fn has_media_name(item_type: &str) -> bool {
 /// What one sweep found.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ScanResult {
+    /// Rows checked.
     pub checked: usize,
+    /// Rows whose media is missing.
     pub missing: usize,
+    /// Rows that could not be told.
     pub unknown: usize,
     /// Each row found missing, with its warning, for Check Before Going Live.
     pub missing_rows: Vec<(ItemId, String)>,

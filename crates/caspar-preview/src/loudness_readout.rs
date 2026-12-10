@@ -11,17 +11,22 @@ use crate::widgets::{rgb, rgba};
 use egui::{Color32, FontFamily, FontId, Sense, Ui, Vec2};
 use std::sync::Arc;
 
+/// The readout's width.
 pub const WIDTH: f32 = 118.0;
 
 /// The short-term number's colour (`refresh`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
+    /// The usual colour.
     Normal,
+    /// Getting loud.
     Amber,
+    /// Too loud.
     Red,
 }
 
 impl Tone {
+    /// The colour.
     pub fn colour(self) -> Color32 {
         match self {
             Tone::Normal => rgba(230, 230, 230, 230),
@@ -34,10 +39,15 @@ impl Tone {
 /// What the readout says, worked out apart from the drawing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Texts {
+    /// The short-term number.
     pub short: String,
+    /// The integrated and momentary numbers.
     pub detail: String,
+    /// Where the readings come from.
     pub source: String,
+    /// The short-term number's colour.
     pub tone: Tone,
+    /// The tooltip.
     pub tooltip: String,
 }
 
@@ -98,16 +108,19 @@ pub fn texts(monitor: &LoudnessMonitor, settings: &dyn Settings, now: i64) -> Te
     }
 }
 
+/// The loudness readout beside the meters (`LoudnessReadoutWidget`).
 pub struct LoudnessReadout {
     monitor: SharedMonitor,
     settings: Arc<dyn Settings>,
 }
 
 impl LoudnessReadout {
+    /// A readout of `monitor`, with targets from `settings`.
     pub fn new(monitor: SharedMonitor, settings: Arc<dyn Settings>) -> Self {
         Self { monitor, settings }
     }
 
+    /// The monitor it reads.
     pub fn monitor(&self) -> &SharedMonitor {
         &self.monitor
     }

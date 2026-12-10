@@ -9,7 +9,9 @@ use crate::config::Config;
 
 /// [`Host`] over the running core and the window's settings.
 pub struct CoreRundownHost<'a> {
+    /// The running client.
     pub core: &'a ClientCore,
+    /// The window's settings.
     pub config: &'a Config,
 }
 
@@ -57,6 +59,7 @@ impl Host for CoreRundownHost<'_> {
 /// [`Host`] for a window without a running client (the examples, tests):
 /// no servers, nothing locked, the window's settings.
 pub struct IdleRundownHost<'a> {
+    /// The window's settings.
     pub config: &'a Config,
 }
 

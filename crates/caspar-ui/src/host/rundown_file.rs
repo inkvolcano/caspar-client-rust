@@ -80,7 +80,9 @@ pub trait RundownTabs {
 /// The native file dialogs (`QFileDialog::getOpenFileName` /
 /// `getSaveFileName`). Each answers the chosen path, or an empty string.
 pub trait FileDialogs {
+    /// `QFileDialog::getOpenFileName`.
     fn open(&mut self, dialog: &FileDialog) -> String;
+    /// `QFileDialog::getSaveFileName`.
     fn save(&mut self, dialog: &FileDialog) -> String;
 }
 
@@ -165,14 +167,22 @@ pub enum Dialog<K> {
     /// "Recover Rundowns" (`offerAutoSaveRecovery`).
     Recovery(RecoveryOffer),
     /// `QMessageBox::warning`.
-    Warning { title: String, text: String },
+    Warning {
+        /// The window title.
+        title: String,
+        /// The message.
+        text: String,
+    },
 }
 
 /// An answer to a [`Dialog`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reply {
+    /// An answer to an unsaved-changes prompt.
     Prompt(Answer),
+    /// An answer to the recovery offer.
     Recovery(RecoveryChoice),
+    /// The warning was acknowledged.
     Ok,
 }
 

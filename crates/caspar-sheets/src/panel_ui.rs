@@ -7,12 +7,16 @@ use crate::actions_dialog::{parse_color, DialogResult, SheetsActionsDialog};
 use crate::panel::{SheetsActionDef, SheetsPanelModel, POLL_CHOICES};
 use egui::{Color32, RichText, Stroke};
 
+/// The Sheets panel: the model and its dialog, drawn with egui.
 pub struct SheetsPanel {
+    /// The panel's state.
     pub model: SheetsPanelModel,
+    /// The actions dialog, while it is open.
     pub dialog: Option<SheetsActionsDialog>,
 }
 
 impl SheetsPanel {
+    /// A panel over `model`.
     pub fn new(model: SheetsPanelModel) -> Self {
         Self {
             model,
@@ -30,6 +34,7 @@ impl SheetsPanel {
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         self.model.pump();
         if self.model.poll_seconds > 0 {
