@@ -224,6 +224,14 @@ impl LayoutEditor {
                         egui::Button::new(column_display_name(column)).sense(egui::Sense::hover()),
                     );
                 });
+                // The drag handle is read out as the column it carries.
+                response.response.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::ListItem,
+                        true,
+                        column_display_name(column),
+                    )
+                });
                 if let Some(payload) = response.response.dnd_release_payload::<ColumnDrag>() {
                     column_move = Some((payload.0, i));
                 }
@@ -308,6 +316,14 @@ fn panel_list(
                                 },
                             )
                             .response;
+                        // The drag handle is read out as the panel it carries.
+                        response.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::accesskit::Role::ListItem,
+                                true,
+                                catalog.display_name(id),
+                            )
+                        });
                         if let Some(payload) = response.dnd_release_payload::<PanelDrag>() {
                             dropped = Some((payload.0.clone(), i));
                         }

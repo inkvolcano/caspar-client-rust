@@ -259,6 +259,8 @@ fn main() -> ExitCode {
     // `main`'s scope in the original: nothing the client started is left
     // running, whichever way the window ended.
     caspar_ui::shutdown::kill_children();
+    // Reports of panics caught while the window ran go in the log first.
+    caspar_log::crash::flush();
     match result {
         Ok(()) => {
             // Closed normally.

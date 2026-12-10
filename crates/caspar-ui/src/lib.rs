@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod a11y;
 pub mod app;
 pub mod appearance;
 pub mod color;

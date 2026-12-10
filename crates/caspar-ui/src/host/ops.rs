@@ -30,6 +30,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
+use caspar_commands::Command as RowCommand;
 use caspar_core::events::ChannelActivityEvent as ChannelActivity;
 use caspar_core::events::Event;
 use caspar_core::{DeviceManagerEvent, Subscription};
@@ -48,7 +49,7 @@ use caspar_ops::ui::shotbox::{ShotboxContext, ShotboxPanel};
 use caspar_ops::ui::simple_mode::{SimpleModeContext, SimpleModePanel};
 use caspar_ops::ui::trigger_banks::TriggerBanksPanel;
 use caspar_ops::{as_run_writer::AsRunWriter, keep_awake, safe_start};
-use caspar_rundown::{BasicCommand, Item, ItemId, RundownCommand};
+use caspar_rundown::{ItemId, RundownCommand};
 use chrono::{DateTime, Local};
 use eframe::egui;
 
@@ -232,17 +233,17 @@ pub fn item_data(vm: &CoreRundownVm, extras: &Extras, id: ItemId) -> ItemData {
     data.label = item.label.clone();
     data.name = item.name.clone();
     data.device_name = item.device_name.clone();
-    data.channel = command.channel();
-    data.base_channel = command.channel;
-    data.videolayer = command.videolayer;
-    data.disabled = command.disabled;
-    data.note = command.note.clone();
-    data.auto_play = command.auto_play;
-    data.color = vm.color(id).unwrap_or_default().to_string();
+    data.channel = RundownCommand::channel(command);
+    data.base_channel = command.base().base_channel();
+    data.videolayer = command.base().videolayer();
+    data.disabled = command.base().disabled();
+    data.note = command.base().note().to_string();
+    data.auto_play = RundownCommand::auto_play(command);
+    data.color = item.color.clone();
     if item.is_group() {
         let group = data.group.get_or_insert_with(GroupData::default);
-        group.treat_as_dropdown = command.treat_as_dropdown;
-        group.dropdown_index = command.dropdown_index;
+        group.treat_as_dropdown = RundownCommand::treat_as_dropdown(command);
+        group.dropdown_index = RundownCommand::dropdown_index(command);
     } else {
         data.group = None;
     }
@@ -317,27 +318,40 @@ impl<'a> ShellRundown<'a> {
                 item.label = data.label.clone();
                 item.name = data.name.clone();
                 item.device_name = data.device_name.clone();
+                item.color = data.color.clone();
                 let command = &mut item.command;
-                command.channel = data.base_channel;
-                command.channel_override = if data.channel != data.base_channel {
-                    data.channel
+                let base = command.base_mut();
+                if base.base_channel() != data.base_channel {
+                    base.set_channel(data.base_channel);
+                }
+                if data.channel != data.base_channel {
+                    base.set_channel_override(data.channel);
                 } else {
-                    0
-                };
-                command.videolayer = data.videolayer;
-                command.disabled = data.disabled;
-                command.note = data.note.clone();
-                command.auto_play = data.auto_play;
-                if let Some(group) = &data.group {
-                    command.treat_as_dropdown = group.treat_as_dropdown;
-                    command.dropdown_index = group.dropdown_index;
+                    base.clear_channel_override();
+                }
+                if base.videolayer() != data.videolayer {
+                    base.set_videolayer(data.videolayer);
+                }
+                if base.disabled() != data.disabled {
+                    base.set_disabled(data.disabled);
+                }
+                if base.note() != data.note {
+                    base.set_note(&data.note);
+                }
+                if RundownCommand::auto_play(command) != data.auto_play {
+                    command.set_auto_play(data.auto_play);
+                }
+                if let (Some(group), RowCommand::Group(g)) = (&data.group, &mut *command) {
+                    if g.treat_as_dropdown() != group.treat_as_dropdown {
+                        g.set_treat_as_dropdown(group.treat_as_dropdown);
+                    }
+                    if g.dropdown_index() != group.dropdown_index {
+                        g.set_dropdown_index(group.dropdown_index);
+                    }
                 }
             }
         });
         for (id, data) in changes {
-            if self.vm.color(id).unwrap_or_default() != data.color {
-                self.vm.set_color(id, &data.color);
-            }
             self.extras.insert(id.raw(), data);
         }
     }
@@ -431,17 +445,16 @@ impl OpsRundown for ShellRundown<'_> {
         let Some(group) = self.id(group) else {
             return false;
         };
-        let item = Item::new(
+        let Some(mut item) = crate::rundown_vm::new_item(
             &entry.item_type,
             &entry.label,
             &entry.name,
             &entry.device_name,
-            BasicCommand {
-                channel,
-                videolayer: layer,
-                ..BasicCommand::default()
-            },
-        );
+        ) else {
+            return false;
+        };
+        item.command.base_mut().set_channel(channel);
+        item.command.base_mut().set_videolayer(layer);
         self.commit();
         let Some(id) = self.vm.edit(|r| r.append_to_group(group, item)) else {
             return false;
@@ -1023,7 +1036,7 @@ mod tests {
         assert!(extras.get(&first.raw()).unwrap().simple.show);
         let item = &vm.rundown().tree().node(first).item;
         assert_eq!(item.label, "Titles");
-        assert_eq!(item.command.note, "check");
+        assert_eq!(item.command.base().note(), "check");
         assert_eq!(vm.rundown().undo_stack().count(), steps + 1);
     }
 
@@ -1070,6 +1083,29 @@ mod tests {
                 allow_preview_redirect: false
             }]
         );
+    }
+
+    #[test]
+    fn a_simple_mode_invoke_button_leaves_no_override_behind() {
+        let (_, mut hosted) = setup();
+        let tree = hosted.rundown.model.rundown().tree();
+        let template = tree
+            .all()
+            .into_iter()
+            .find(|&id| tree.item(id).type_name == "TEMPLATE")
+            .unwrap();
+        hosted.ops.playout.push(OpsPlayout::Invoke {
+            item: template,
+            function: "next".into(),
+        });
+        hosted.ops_playout(None);
+        // Playing the row takes the override off the command again
+        // (`takePendingInvokeOverride`), so it does not stick to the row.
+        let tree = hosted.rundown.model.rundown().tree();
+        let caspar_commands::Command::Template(t) = tree.command(template) else {
+            panic!("not a template");
+        };
+        assert_eq!(t.pending_invoke_override(), "");
     }
 
     #[test]

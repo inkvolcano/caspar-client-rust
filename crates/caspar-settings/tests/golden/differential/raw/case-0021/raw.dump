@@ -1,0 +1,7 @@
+=invalid
+%4A=string:\u{fffd}\u{fffd}@ByteArray\u{28}abc\u{29}@Variant\u{28}\u{0}\u{0}\u{0}\u{6}\u{3}\u{f0}\u{29}
+b=string:\u{3d}caf\u{e9}
+\u{fffd}=string:
+groups:
+keys:|%4A|b|\u{fffd}
+status:format

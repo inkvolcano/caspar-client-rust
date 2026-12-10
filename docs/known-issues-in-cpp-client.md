@@ -653,6 +653,86 @@ Severity:
 - **Rust:** `INSERT OR IGNORE` (caspar-db `DIFFERENCES.md`): same list, no
   log line.
 
+## 39. Rundown: deleting a linked row can crash the client
+
+- **Severity:** On-air (the client exits).
+- **Where:** `CloneGroupRegistry::unregisterCommand` (`src/Core/CloneGroupRegistry.cpp`),
+  run from `QObject::destroyed` when a command is deleted. When the deleted
+  command's group drops to one member it calls `setCloneGroupId("")` on the
+  survivor, which calls `unregisterCommand` again while the outer loop is
+  still walking `groups`. The inner call erases every other group that has
+  one member left, and the outer iterator is then left pointing at freed
+  memory.
+- **Effect:** with any clone group that has a single member (a rundown file
+  with a `<clonegroupid>` on one row only, as a hand-edited or older file
+  can have), deleting one row of a two-row linked pair ends the client with
+  a segmentation fault. Deleting from a pair with no single-member group
+  elsewhere is fine.
+- **Reproduce:** the oracle reproduces it with the original's classes:
+  three commands, `a` and `b` in group `g`, `c` alone in group `h`; `delete a`
+  crashes (signal 11). In the client: open a rundown whose rows carry
+  `<clonegroupid>g</clonegroupid>` twice and `<clonegroupid>h</clonegroupid>`
+  once, then delete one of the `g` rows. Found by the rundown XML
+  differential oracle (`oracle/rundown_diff`), which leaves its commands
+  alive for this reason.
+- **Fix in C++:** collect the groups to dissolve first and clear their
+  survivors after the loop, or block the re-entrant call (the `syncing`
+  flag pattern the class already uses).
+- **Rust:** `caspar_commands::clone_group::CloneGroupRegistry::unregister`
+  walks its groups by index, so the nested call is safe: the row is deleted,
+  the pair dissolves and, as the nested call in the original does, the
+  single-member group dissolves too.
+## 48. Repository: a byte order mark after a reconnect hides a message
+
+- **Where:** `RrupDevice` creates its UTF-8 `QTextDecoder` once and keeps it
+  across reconnects; the decoder drops a byte order mark only as the very
+  first character it ever decodes.
+- **Effect:** a repository server that starts every connection with a BOM has
+  the first message of each later connection read as `\uFEFFADD` (or
+  `\uFEFFREMOVE`), which is not a command, so that story change is lost.
+- **Reproduce:** `oracle/repository/differential_oracle` on a case that sends
+  `REMOVE`, reconnects, and sends `EF BB BF REMOVE`: the second is `ignored`.
+- **Fix in C++:** create a new decoder (and clear `fragments`) in
+  `setConnected`.
+- **Rust:** each connection gets a new decoder (caspar-repository
+  `DIFFERENCES.md`). Found by the differential test (item 177).
+## 50. Readiness: a name with %1 in it reads wrong in Check Before Going Live
+
+- **What happens:** the locked-channel finding is built with
+  `QString(...).arg(item.label).arg(item.channel).arg(item.device)`. Each
+  `.arg()` fills the lowest `%N` left, so a label like `%1` or `Promo %2`
+  (or a server name with `%N`) is filled again by the next call: an item
+  labelled `%1` on channel 2 of `Main` reads "'2' goes to channel Main on
+  %3, which is locked".
+- **Reproduce:** label an item `%1`, lock its channel, Rundown > Check
+  Before Going Live. Found by `oracle/ops_differential` (item 175), 81 of
+  600 random readiness cases.
+- **Fix in C++:** one call, `.arg(item.label, QString::number(item.channel), item.device)`.
+- **Rust:** names are written as typed (caspar-ops `DIFFERENCES.md`).
+
+## 49. OSC: one UDP datagram crashes the client
+
+- **Where:** oscpack `osc/OscReceivedElements.cpp:690-700`
+  (`ReceivedMessage::Init`, the `BLOB_TYPE_TAG` case). When a blob's declared
+  size runs past the end of the message, oscpack builds
+  `MalformedMessageException("arguments exceed message size")` without
+  `throw`, so the check does nothing. A second `b` tag then reads its size
+  with `ToUInt32(argument)` at wherever the first size pointed, up to 4 GB past
+  the datagram.
+- **Effect:** the client dies with SIGSEGV (no exception the listeners'
+  guard could catch). Anything that can send UDP to the OSC monitor (6250) or
+  control (3250) port can do it, both on by default. Smallest form, 20 bytes:
+  address `/a`, tags `,bb`, first blob size `0x80000000`.
+- **Reproduce:**
+  `python3 -c "import socket;socket.socket(2,2).sendto(bytes.fromhex('2f6100002c626200800000000000000000000000'),('CLIENT_IP',6250))"`.
+  The OSC differential oracle (`oracle/osc/differential.sh`) records it as
+  `CRASH 11`; AddressSanitizer points at `OscReceivedElements.cpp:696`.
+- **Fix in C++:** add the missing `throw` on both lines in the blob case
+  (or check `argument > end` before reading the next size).
+- **Rust:** never reads past the datagram; a blob past the end makes any
+  later argument with data fail as "arguments exceed message size". Found by
+  the differential test (item 167).
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its
