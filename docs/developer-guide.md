@@ -118,6 +118,11 @@ see all of it.
   while playout and the server connections, which run on tokio, carry on.
   Every profile keeps `panic = "unwind"` for this. See
   [panics.md](panics.md).
+- **Unsafe code only where Rust cannot check.** Most crates
+  `#![forbid(unsafe_code)]`; the eight that call NDI, Win32, CoreFoundation
+  or libc allow it in one module each, with a `SAFETY:` comment on every
+  block and a test for it. See [unsafe.md](unsafe.md) for the list and the
+  rules; `tools/unsafe-audit.py` checks them in CI.
 - **Runtime choices.** tokio for network I/O, rusqlite for the database
   (same schema and the 55 change scripts as text), egui + egui_dock for the
   window, `libloading` for the NDI runtime (loaded at run time as the original

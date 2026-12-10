@@ -102,6 +102,7 @@ pub fn listen(address: Option<&HostAddress>, port: u16) -> io::Result<TcpListene
 
 /// `QNetworkInterface::interfaceIndexFromName` as the socket engine uses it:
 /// a number is the index, a name is looked up, anything else is 0.
+#[allow(unsafe_code)] // if_nametoindex: see docs/unsafe.md
 pub fn scope_index(scope_id: &str) -> u32 {
     if scope_id.is_empty() {
         return 0;
@@ -114,7 +115,9 @@ pub fn scope_index(scope_id: &str) -> u32 {
         let Ok(name) = std::ffi::CString::new(scope_id) else {
             return 0;
         };
-        // SAFETY: `name` is a valid NUL-terminated string for the call.
+        // SAFETY: if_nametoindex only reads the NUL-terminated string it is
+        // given, and `name` (a CString, so NUL-terminated with no interior
+        // NUL) outlives the call. It returns 0 for an unknown name.
         unsafe { libc::if_nametoindex(name.as_ptr()) }
     }
     #[cfg(not(unix))]
@@ -126,6 +129,20 @@ pub fn scope_index(scope_id: &str) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scope_index_numbers_names_and_junk() {
+        assert_eq!(scope_index(""), 0);
+        assert_eq!(scope_index("7"), 7);
+        // Exercises the if_nametoindex call: unknown names, and names a
+        // CString cannot hold, are 0 rather than a read past the string.
+        assert_eq!(scope_index("no-such-interface0"), 0);
+        assert_eq!(scope_index("lo\0junk"), 0);
+        #[cfg(target_os = "linux")]
+        assert_ne!(scope_index("lo"), 0);
+        #[cfg(target_os = "macos")]
+        assert_ne!(scope_index("lo0"), 0);
+    }
 
     #[tokio::test]
     async fn any_takes_ipv4_and_reports_the_port() {
