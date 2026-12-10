@@ -35,6 +35,7 @@ pub mod git_blob_sha;
 pub mod global;
 pub mod hotkey_release;
 pub mod inspector_undo_rules;
+pub mod join_later;
 pub mod layout_preset;
 #[cfg(feature = "egui")]
 pub mod line_edit;
@@ -52,6 +53,7 @@ pub mod ndi_input_rules;
 pub mod ograf_library;
 pub mod ograf_manifest;
 pub mod panel_fit;
+pub mod panel_layout_menu;
 pub mod panel_placement;
 pub mod panel_registry;
 #[cfg(feature = "egui")]

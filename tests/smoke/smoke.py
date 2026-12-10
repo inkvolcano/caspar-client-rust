@@ -67,7 +67,7 @@ ALLOWED_OUTSIDE = [
 # regular expression over the log line.
 KNOWN_ERRORS = [
     # None today. (The C++ client's Open Recent UNIQUE error on every reopen
-    # is fixed in the port: C++ known issue 39.)
+    # is fixed in the port: C++ known issue 40.)
 ]
 
 ON_ACTIONS = os.environ.get("GITHUB_ACTIONS") == "true"
