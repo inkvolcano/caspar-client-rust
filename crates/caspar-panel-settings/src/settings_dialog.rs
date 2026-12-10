@@ -563,6 +563,9 @@ pub struct SettingsDialog {
     /// Values written on OK.
     pub ok_fields: OkFields,
     texts: BTreeMap<String, String>,
+    /// Live Stream > Try: the preset shown (`comboBoxStreamPreset`'s current
+    /// index, the first one when the dialog opens).
+    stream_preset: usize,
     font_size: i32,
     sliders: BTreeMap<&'static str, i32>,
     hotkey_capture: Option<String>,
@@ -635,6 +638,7 @@ impl SettingsDialog {
             found: None,
             ok_fields,
             texts,
+            stream_preset: 0,
             font_size,
             sliders,
             hotkey_capture: None,
@@ -1652,16 +1656,23 @@ impl SettingsDialog {
             "t.try" => {
                 let presets = env.services.stream_presets();
                 let mut chosen = None;
+                // A QComboBox shows its current item: the first preset
+                // ("Default") until another is picked.
+                let shown = presets
+                    .get(self.stream_preset)
+                    .map(|(name, _, _)| name.clone())
+                    .unwrap_or_default();
                 ComboBox::from_id_salt("stream preset")
-                    .selected_text("")
+                    .selected_text(shown)
                     .width(300.0)
                     .show_ui(ui, |ui| {
-                        for (name, parameters, note) in &presets {
+                        for (index, (name, parameters, note)) in presets.iter().enumerate() {
                             if ui
-                                .selectable_label(false, name)
+                                .selectable_label(index == self.stream_preset, name)
                                 .on_hover_text(note)
                                 .clicked()
                             {
+                                self.stream_preset = index;
                                 chosen = Some(parameters.clone());
                             }
                         }

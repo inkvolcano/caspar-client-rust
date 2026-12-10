@@ -375,6 +375,33 @@ pub fn clock_text(now: chrono::DateTime<chrono::Local>) -> String {
 }
 
 impl HostedPanels {
+    /// Each collapsible panel's own collapsed state, as it shows it now
+    /// (`PanelHelper::isPanelCollapsed` once its menu has been used). The
+    /// window rebuilds the dock when this changes, so a panel collapses to
+    /// its compact height at once, as the C++ panel's `setFixedHeight` does,
+    /// and not only at the next start.
+    pub fn collapsed_panels(&self) -> Vec<(&'static str, bool)> {
+        use crate::panels::PanelKind;
+        let library = match &self.library {
+            Library::Mock(panel) => panel.is_collapsed(),
+            Library::Db { panel, .. } => panel.is_collapsed(),
+        };
+        let mut out = vec![
+            ("Library", library),
+            ("Clock", self.clock.collapsed),
+            ("HttpLog", self.http_log.collapsed),
+            ("Performance", self.performance.collapsed),
+            ("NDI", self.ndi.panel().is_collapsed()),
+            ("Shotbox", self.ops.shotbox.collapsed),
+            ("Sheets", self.sheets.panel.model.collapsed),
+            ("SimpleInspector", self.inspector.simple.is_collapsed()),
+        ];
+        for kind in [PanelKind::AudioLevels, PanelKind::Preview, PanelKind::Live] {
+            out.push((kind.id(), self.media.is_collapsed(kind)));
+        }
+        out
+    }
+
     /// Every panel, with its settings read from the configuration once, as
     /// the original widgets read them in their constructors.
     pub fn new(config: &Config, services: Option<&Services>, safe_start: bool) -> Self {
@@ -1538,7 +1565,8 @@ impl ShellHost<'_> {
     fn save_panel_collapsed(&mut self, id: &str, collapsed: bool) {
         self.save(
             &format!("PanelCollapsed_{id}"),
-            if collapsed { "true" } else { "false" },
+            // PanelHelper::setPanelCollapsed writes "" for expanded.
+            if collapsed { "true" } else { "" },
         );
     }
 
@@ -1976,7 +2004,7 @@ mod tests {
         assert_eq!(s.config.get("BigBoldMode"), "true");
         assert_eq!(s.config.get("PanelCollapsed_Clock"), "true");
         assert_eq!(s.config.get("PanelCollapsed_HttpLog"), "true");
-        assert_eq!(s.config.get("PanelCollapsed_Performance"), "false");
+        assert_eq!(s.config.get("PanelCollapsed_Performance"), "");
         // Each write is also kept for the window to put in the database.
         let names: Vec<&str> = h_writes.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(

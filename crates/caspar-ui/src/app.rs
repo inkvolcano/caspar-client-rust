@@ -73,6 +73,13 @@ pub struct CasparApp {
     status_bar_fit: crate::dock::HeightFit,
     /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
     layout_menu_rows: crate::panel_menu::LayoutMenuRows,
+    /// The panels' heights when the mouse went down, to see which one a drag
+    /// on a dock separator resized (`PanelResizeHandle`).
+    drag_heights: Option<BTreeMap<String, f32>>,
+    /// What a dock cell adds to a panel's height, as last drawn.
+    chrome: crate::dock::Chrome,
+    /// The panels' collapsed states the dock was last built with.
+    dock_collapsed: Vec<(&'static str, bool)>,
     data: MockData,
     started: Instant,
     start_commands: Vec<Command>,
@@ -208,6 +215,66 @@ fn screen_height(screen: &mut crate::window::ScreenClamp) -> i32 {
         .map_or(ASSUMED_SCREEN_HEIGHT, |h| h.round() as i32)
 }
 
+/// `PanelResizeHandle::mouseReleaseEvent`: when a drag on a dock separator
+/// ends, every panel with a resize handle whose height it changed stores its
+/// new height as `<id>PanelHeight` (at least 80, the handle's floor), so the
+/// next start, and the C++ client, lay it out the same. The height stored is
+/// the C++ panel's: the leaf less what the dock adds ([`dock::Chrome::over`]).
+fn store_dragged_heights(
+    ctx: &egui::Context,
+    drag: &mut Option<BTreeMap<String, f32>>,
+    dock: &DockState<Tab>,
+    fitted_to: i32,
+    chrome: dock::Chrome,
+    host: &mut ShellHost<'_>,
+) {
+    let (pressed, released) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.any_released()));
+    if pressed {
+        *drag = Some(panel_heights(dock));
+    }
+    if !released {
+        return;
+    }
+    let Some(before) = drag.take() else {
+        return;
+    };
+    let after = panel_heights(dock);
+    let layout = layout::build(
+        &host.shell.config,
+        &Panels::new(&host.shell.config),
+        fitted_to,
+    );
+    let moved: Vec<(String, i32)> = layout
+        .resize_handles()
+        .into_iter()
+        .filter_map(|id| {
+            let (was, now) = (before.get(id)?, after.get(id)?);
+            ((now - was).abs() >= 0.5).then(|| {
+                (
+                    id.to_string(),
+                    ((now - chrome.over(id)).round() as i32).max(80),
+                )
+            })
+        })
+        .collect();
+    for (id, height) in moved {
+        caspar_panel_ndi::ConfigStore::set(host, &format!("{id}PanelHeight"), &height.to_string());
+    }
+}
+
+/// Each panel's height in the dock, by id.
+fn panel_heights(dock: &DockState<Tab>) -> BTreeMap<String, f32> {
+    dock.iter_leaves()
+        .flat_map(|(_, leaf)| {
+            let height = leaf.rect().height();
+            leaf.tabs().iter().filter_map(move |tab| match tab {
+                Tab::Panel(id) => Some((id.clone(), height)),
+                _ => None,
+            })
+        })
+        .collect()
+}
+
 fn build_dock(
     config: &Config,
     height: f32,
@@ -231,6 +298,25 @@ impl CasparApp {
         self.fitted_to = screen_height(&mut self.screen);
         (self.dock, self.column_fit) = build_dock(&self.shell.config, height, self.fitted_to);
         self.screen.request();
+    }
+
+    /// What a dock cell adds to a panel's height over the C++ panel's
+    /// ([`crate::dock::Chrome::over`]), as last drawn. For tests and tools
+    /// that compare heights with the C++ client.
+    pub fn dock_chrome(&self) -> crate::dock::Chrome {
+        self.chrome
+    }
+
+    /// Where every panel is on screen, as last drawn: the dock's leaves.
+    /// For tests that check the layout the window shows.
+    pub fn panel_places(&self) -> Vec<(Tab, egui::Rect)> {
+        self.dock
+            .iter_leaves()
+            .flat_map(|(_, leaf)| {
+                let rect = leaf.rect();
+                leaf.tabs().iter().map(move |tab| (tab.clone(), rect))
+            })
+            .collect()
     }
 
     /// Builds the window from `options`.
@@ -333,6 +419,9 @@ impl CasparApp {
             column_fit,
             status_bar_fit: crate::dock::HeightFit,
             layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
+            drag_heights: None,
+            chrome: crate::dock::Chrome::DEFAULT,
+            dock_collapsed: Vec::new(),
             data: MockData::new(),
             started: Instant::now(),
             start_commands: options.start_commands,
@@ -1203,6 +1292,20 @@ impl CasparApp {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
             }
             Effect::RebuildLayout => {
+                // View > Simple Mode is stored, as the C++ menu action stores
+                // it, so the next start (in either client) opens in the mode
+                // it was left in.
+                if command == Command::SimpleMode {
+                    if let Some(services) = &self.services {
+                        services.core.database.update_configuration(
+                            &caspar_db::ConfigurationModel::new(
+                                0,
+                                "SimpleMode",
+                                self.shell.config.get("SimpleMode"),
+                            ),
+                        );
+                    }
+                }
                 let height = ctx.content_rect().height();
                 self.rebuild_dock(height);
             }
@@ -2215,6 +2318,7 @@ impl CasparApp {
             tab_bar: dock_style.tab_bar.height,
             body_margin: dock_style.tab.tab_body.inner_margin.sum().y,
         };
+        self.chrome = chrome;
         let compact = self.shell.is_checked(Command::CompactView);
         let time = self.started.elapsed().as_secs_f64();
         let servers = self.server_infos();
@@ -2272,7 +2376,10 @@ impl CasparApp {
                     .show_add_buttons(false)
                     .show_leaf_close_all_buttons(false)
                     .show_leaf_collapse_buttons(false)
-                    .draggable_tabs(true)
+                    // The C++ panels cannot be dragged to another place: the
+                    // layout is Settings > Layout's, and a panel moved here
+                    // would be back where the settings put it next start.
+                    .draggable_tabs(false)
                     .show_inside(ui, &mut viewer);
                 // Each column's panels at the heights its QVBoxLayout gives them.
                 for (id, height) in std::mem::take(&mut viewer.content_heights) {
@@ -2298,6 +2405,14 @@ impl CasparApp {
                 {
                     ui.ctx().request_repaint();
                 }
+                store_dragged_heights(
+                    ui.ctx(),
+                    &mut self.drag_heights,
+                    &self.dock,
+                    self.fitted_to,
+                    chrome,
+                    &mut viewer.cx.host,
+                );
                 (
                     std::mem::take(&mut viewer.cx.host.writes),
                     viewer.cx.rebuild_layout,
@@ -2346,7 +2461,21 @@ impl CasparApp {
                     .update_configuration(&caspar_db::ConfigurationModel::new(0, name, value));
             }
         }
-        if rebuild_layout {
+        // A panel collapsed or expanded from its own menu: the dock follows
+        // now (the C++ panel sets its own fixed height), from the settings
+        // as stored, so the next start shows the same.
+        let collapsed = self.hosted.collapsed_panels();
+        let collapse_changed = !self.dock_collapsed.is_empty() && collapsed != self.dock_collapsed;
+        if collapse_changed {
+            for (id, on) in &collapsed {
+                let key = format!("PanelCollapsed_{id}");
+                if (self.shell.config.get(&key) == "true") != *on {
+                    self.shell.config.set(&key, if *on { "true" } else { "" });
+                }
+            }
+        }
+        self.dock_collapsed = collapsed;
+        if rebuild_layout || collapse_changed {
             let height = ctx.content_rect().height();
             self.rebuild_dock(height);
         }

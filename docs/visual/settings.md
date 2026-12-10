@@ -86,15 +86,28 @@ are left as they are.
   sections instead of tabs; the tree has no expand arrows and its headings
   are not bold; there is no splitter handle.
 
-## Not visual: values that come from services not merged yet
+## Values, re-captured after the services merged (item 236)
 
-When this was captured, the Settings dialog's misc services were still the
-recording stand-in (item 116, PR #129), so "Keep this machine awake" shows
-off (the original reads `KeepAwake` as on unless `false`) and Live Stream >
-Try is empty (stream presets) until it merges. These are values, not layout.
-Templates > GitHub API showed a value where the original shows its
-placeholder before the relay service (item 112, PR #134) merged; capture
-again to check it now that it has.
+The first capture ran with the Settings dialog's misc services still on the
+recording stand-in. Captured again after PRs #129 (misc services) and #134
+(relay service) merged:
+
+- **General > Keep this machine awake** is ticked in both (the original reads
+  `KeepAwake` as on unless `false`).
+- **Templates > GitHub API** shows the placeholder `https://api.github.com`
+  in both (the stored value is empty); the C++ field is narrower, so its
+  placeholder is cut off.
+- **Live Stream > Try** listed the presets but showed nothing until one was
+  picked; a `QComboBox` shows its current item, the first preset ("Default"),
+  from the start. **Fixed**: the Rust combo shows the current preset, the first
+  when the dialog opens, and keeps the one picked.
+- `capture.sh` now parks the pointer in the corner before drawing: it started
+  in the middle of the screen, over the Templates page's GitHub API field, so
+  the Rust picture had that field's hover frame and tooltip in it.
+
+Other values match; what still differs is listed under Accepted differences
+(the Cache folder on Sheets is each program's own folder, so it differs by
+design).
 
 ## Results (after the fixes)
 
@@ -120,5 +133,5 @@ again to check it now that it has.
 | [settings-servers-servers](settings/settings-servers-servers.png) | 1000x740 | 1000x739 | 6% |
 | [settings-sharing-live-run-sheet](settings/settings-sharing-live-run-sheet.png) | 1000x740 | 1000x739 | 5% |
 | [settings-sharing-sheets](settings/settings-sharing-sheets.png) | 1000x740 | 1000x739 | 9% |
-| [settings-sharing-templates](settings/settings-sharing-templates.png) | 1000x740 | 1000x739 | 13% |
+| [settings-sharing-templates](settings/settings-sharing-templates.png) | 1000x740 | 1000x739 | 12% |
 | [settings-simple-mode](settings/settings-simple-mode.png) | 1000x740 | 1000x739 | 8% |
