@@ -7,6 +7,8 @@ license.workspace = true
 [dependencies]
 tokio = { workspace = true, features = ["sync", "time", "rt", "macros"] }
 chrono = { workspace = true }
+tracing = "0.1.44"
+caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common" }
 caspar-playout = { path = "../caspar-playout" }
 caspar-rundown = { path = "../caspar-rundown" }

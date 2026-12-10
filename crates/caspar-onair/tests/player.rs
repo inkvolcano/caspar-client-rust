@@ -98,7 +98,7 @@ fn timeline(entries: &[(u64, &str)]) -> Timeline {
         .collect()
 }
 
-const PLAY_A: &str = "PLAY 1-10 \"a\" CUT 1 Linear RIGHT   ";
+const PLAY_A: &str = "PLAY 1-10 \"a\" CUT 0 Linear RIGHT   ";
 
 #[test]
 fn a_group_schedules_all_its_items_and_then_they_play_in_rundown_order() {
@@ -117,8 +117,8 @@ fn a_group_schedules_all_its_items_and_then_they_play_in_rundown_order() {
     assert_eq!(
         stage.take_sent(),
         timeline(&[
-            (0, "main: PLAY 1-10 \"a\" CUT 1 Linear RIGHT   "),
-            (0, "backup: PLAY 1-10 \"a\" CUT 1 Linear RIGHT   "),
+            (0, "main: PLAY 1-10 \"a\" CUT 0 Linear RIGHT   "),
+            (0, "backup: PLAY 1-10 \"a\" CUT 0 Linear RIGHT   "),
             (
                 0,
                 "main: CG 1-20 ADD 1 \"c\" 1 \"<templateData></templateData>\""
@@ -127,8 +127,8 @@ fn a_group_schedules_all_its_items_and_then_they_play_in_rundown_order() {
                 0,
                 "backup: CG 1-20 ADD 1 \"c\" 1 \"<templateData></templateData>\""
             ),
-            (100, "main: PLAY 1-10 \"b\" CUT 1 Linear RIGHT   "),
-            (100, "backup: PLAY 1-10 \"b\" CUT 1 Linear RIGHT   "),
+            (100, "main: PLAY 1-10 \"b\" CUT 0 Linear RIGHT   "),
+            (100, "backup: PLAY 1-10 \"b\" CUT 0 Linear RIGHT   "),
             (500, "main: CG 1-20 STOP 1"),
             (500, "backup: CG 1-20 STOP 1"),
         ])
@@ -207,7 +207,7 @@ fn delay_and_duration_are_counted_in_frames_of_the_items_channel() {
         timeline(&[
             (1000, &format!("main: {PLAY_A}")),
             // 30 frames of a 29.97 channel, at the 29 the scheduler is given.
-            (1034, "main: PLAY 2-10 \"n\" CUT 1 Linear RIGHT   "),
+            (1034, "main: PLAY 2-10 \"n\" CUT 0 Linear RIGHT   "),
             (3000, "main: STOP 1-10"),
         ])
     );
@@ -319,7 +319,7 @@ fn a_row_that_is_removed_takes_its_timers_with_it() {
     stage.run_until(5000);
     assert_eq!(
         stage.take_sent(),
-        timeline(&[(500, "main: PLAY 1-10 \"b\" CUT 1 Linear RIGHT   ")])
+        timeline(&[(500, "main: PLAY 1-10 \"b\" CUT 0 Linear RIGHT   ")])
     );
 }
 
@@ -356,12 +356,12 @@ fn stills_with_autoplay_hand_over_when_their_duration_ends() {
     assert_eq!(
         stage.take_sent(),
         timeline(&[
-            (0, "main: PLAY 1-10 \"one\" CUT 1 Linear RIGHT"),
-            (0, "backup: PLAY 1-10 \"one\" CUT 1 Linear RIGHT"),
-            (2040, "main: PLAY 1-10 \"two\" CUT 1 Linear RIGHT"),
-            (2040, "backup: PLAY 1-10 \"two\" CUT 1 Linear RIGHT"),
-            (3040, "main: PLAY 1-10 \"three\" CUT 1 Linear RIGHT"),
-            (3040, "backup: PLAY 1-10 \"three\" CUT 1 Linear RIGHT"),
+            (0, "main: PLAY 1-10 \"one\" CUT 0 Linear RIGHT"),
+            (0, "backup: PLAY 1-10 \"one\" CUT 0 Linear RIGHT"),
+            (2040, "main: PLAY 1-10 \"two\" CUT 0 Linear RIGHT"),
+            (2040, "backup: PLAY 1-10 \"two\" CUT 0 Linear RIGHT"),
+            (3040, "main: PLAY 1-10 \"three\" CUT 0 Linear RIGHT"),
+            (3040, "backup: PLAY 1-10 \"three\" CUT 0 Linear RIGHT"),
         ])
     );
     assert_eq!(stage.player.next_deadline(), None);
@@ -399,7 +399,7 @@ fn a_hand_over_schedules_the_next_item_for_the_next_pass_of_the_same_moment() {
     let events = stage.player.poll(&FakeHost, &stage.env, 1000);
     assert_eq!(
         caspar_onair::player::sent(&events),
-        [("main", "PLAY 1-10 \"two\" CUT 1 Linear RIGHT")]
+        [("main", "PLAY 1-10 \"two\" CUT 0 Linear RIGHT")]
     );
 }
 
@@ -453,7 +453,7 @@ fn movies_with_autoplay_follow_what_the_server_reports() {
     report(&mut stage, a, "a", 0.04);
     assert_eq!(
         stage.take_sent(),
-        timeline(&[(40, "main: LOADBG 1-10 \"b\" CUT 1 Linear RIGHT    AUTO")])
+        timeline(&[(40, "main: LOADBG 1-10 \"b\" CUT 0 Linear RIGHT    AUTO")])
     );
     // Later reports from the first movie change nothing.
     stage.run_until(9950);
@@ -474,8 +474,8 @@ fn movies_with_autoplay_follow_what_the_server_reports() {
     assert_eq!(
         stage.take_sent(),
         timeline(&[
-            (19_930, "main: PLAY 1-10 \"d\" CUT 1 Linear RIGHT"),
-            (20_430, "main: PLAY 1-10 \"e\" CUT 1 Linear RIGHT"),
+            (19_930, "main: PLAY 1-10 \"d\" CUT 0 Linear RIGHT"),
+            (20_430, "main: PLAY 1-10 \"e\" CUT 0 Linear RIGHT"),
         ])
     );
 }

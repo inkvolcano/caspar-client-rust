@@ -20,7 +20,9 @@
 //! * [`timing`] and [`group_info`] are what the timing bar and a group's row
 //!   show.
 //!
-//! The command type is a parameter ([`RundownCommand`]). `ANALYSIS.md` beside
+//! The logic is written against [`RundownCommand`]; the client's rundowns are
+//! `Rundown<caspar_commands::Command>` ([`CommandRundown`]), opened from and
+//! saved to rundown XML by [`file`]. `ANALYSIS.md` beside
 //! this crate's `Cargo.toml` maps the C++ sources to these modules and lists
 //! what is left for the layers above.
 
@@ -29,8 +31,10 @@ pub mod banks;
 pub mod basic;
 pub mod clipboard;
 pub mod clone_sync;
+pub mod command_impl;
 pub mod edit;
 pub mod effect;
+pub mod file;
 pub mod gateway;
 pub mod group_info;
 pub mod item;
@@ -53,6 +57,7 @@ pub use clipboard::{Clipboard, PasteOptions};
 pub use clone_sync::{CloneCommand, CloneSync};
 pub use edit::Place;
 pub use effect::Effect;
+pub use file::CommandRundown;
 pub use item::{GatewayProps, Item, ItemData, ItemKind, RundownCommand};
 pub use playout::{ActionSource, PlayoutType, PlayoutTypeExt};
 pub use playout_engine::{AutoPlayQueue, Host};
