@@ -85,7 +85,6 @@ impl Library {
         }
     }
 
-
     /// One frame's events: the bus with a database, the mock's queue without.
     pub fn pump(&mut self, services: Option<&Services>) {
         match (self, services) {
