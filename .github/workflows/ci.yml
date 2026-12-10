@@ -8,6 +8,8 @@ on:
 jobs:
   test:
     strategy:
+      # One OS failing must not cancel the others: each OS's result is needed.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
