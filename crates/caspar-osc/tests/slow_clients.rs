@@ -209,7 +209,8 @@ async fn an_oversized_datagram_is_dropped_and_the_listener_carries_on() {
     // A whole message, padded far past the receive buffer: the socket cuts
     // it, and the cut packet is malformed.
     let mut big = control_datagram("/control/big");
-    big.resize(RECEIVE_BUFFER_SIZE * 4, 0);
+    // Twice the buffer: past it, but under macOS's 9,216-byte UDP send limit.
+    big.resize(RECEIVE_BUFFER_SIZE * 2, 0);
     sender.send_to(&big, ("127.0.0.1", port)).unwrap();
     sender.send_to(&[], ("127.0.0.1", port)).unwrap();
     sender.send_to(&[0xff; 3], ("127.0.0.1", port)).unwrap();

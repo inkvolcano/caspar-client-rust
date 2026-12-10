@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -131,7 +131,7 @@ pub fn bind_websocket_with_limits(
     let limits = Arc::new(limits);
     let task = tokio::spawn(async move {
         let mut connections = tokio::task::JoinSet::new();
-        let mut per_peer: HashMap<IpAddr, usize> = HashMap::new();
+        let per_peer: Arc<Mutex<HashMap<IpAddr, usize>>> = Arc::default();
         let mut refused_since_last_log = false;
         loop {
             tokio::select! {
@@ -147,40 +147,66 @@ pub fn bind_websocket_with_limits(
                         }
                     };
                     let ip = canonical(peer.ip());
-                    let from_peer = per_peer.get(&ip).copied().unwrap_or(0);
-                    if connections.len() >= limits.max_connections
-                        || from_peer >= limits.max_connections_per_peer
-                    {
+                    let place = PeerPlace::take(&per_peer, ip, limits.max_connections_per_peer);
+                    let Some(place) = place.filter(|_| connections.len() < limits.max_connections) else {
                         if !refused_since_last_log {
                             log::warn!("OSC WebSocket listener is full; closing new connections from {ip}");
                             refused_since_last_log = true;
                         }
                         drop(stream);
                         continue;
-                    }
+                    };
                     refused_since_last_log = false;
-                    *per_peer.entry(ip).or_default() += 1;
                     let limits = limits.clone();
                     let events = events.clone();
                     connections.spawn(async move {
+                        // Given back when the task ends, by panic too.
+                        let _place = place;
                         serve(stream, peer, events, &limits).await;
-                        ip
                     });
                 }
-                Some(finished) = connections.join_next(), if !connections.is_empty() => {
-                    if let Ok(ip) = finished {
-                        if let Some(count) = per_peer.get_mut(&ip) {
-                            *count -= 1;
-                            if *count == 0 {
-                                per_peer.remove(&ip);
-                            }
-                        }
-                    }
-                }
+                Some(_) = connections.join_next(), if !connections.is_empty() => {}
             }
         }
     });
     Ok(ListenerHandle::new(local_addr, task))
+}
+
+/// One connection's place in the per-address count; gives it back when
+/// dropped, however the connection's task ends.
+struct PeerPlace {
+    counts: Arc<Mutex<HashMap<IpAddr, usize>>>,
+    ip: IpAddr,
+}
+
+impl PeerPlace {
+    fn take(counts: &Arc<Mutex<HashMap<IpAddr, usize>>>, ip: IpAddr, max: usize) -> Option<Self> {
+        let mut map = counts.lock().unwrap_or_else(|e| e.into_inner());
+        let count = map.entry(ip).or_default();
+        if *count >= max {
+            if *count == 0 {
+                map.remove(&ip);
+            }
+            return None;
+        }
+        *count += 1;
+        Some(Self {
+            counts: counts.clone(),
+            ip,
+        })
+    }
+}
+
+impl Drop for PeerPlace {
+    fn drop(&mut self) {
+        let mut map = self.counts.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(count) = map.get_mut(&self.ip) {
+            *count -= 1;
+            if *count == 0 {
+                map.remove(&self.ip);
+            }
+        }
+    }
 }
 
 /// localhost seen through a dual-stack socket is still localhost.
@@ -238,4 +264,24 @@ pub async fn serve<S>(
         }
     }
     log::debug!("Client {} was disconnected", peer_string(&peer));
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_place_is_given_back_when_its_task_panics() {
+        let counts: Arc<Mutex<HashMap<IpAddr, usize>>> = Arc::default();
+        let ip = IpAddr::from([10, 0, 0, 1]);
+        let place = PeerPlace::take(&counts, ip, 1).unwrap();
+        assert!(PeerPlace::take(&counts, ip, 1).is_none());
+        let task = tokio::spawn(async move {
+            let _place = place;
+            panic!("a connection task that panics");
+        });
+        assert!(task.await.is_err());
+        assert!(counts.lock().unwrap().is_empty());
+        assert!(PeerPlace::take(&counts, ip, 1).is_some());
+    }
 }
