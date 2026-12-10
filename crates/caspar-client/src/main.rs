@@ -1,17 +1,20 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 //! CasparCG Client: the application entry (`src/Shell/Main.cpp`).
 //!
-//! Ported so far: the command line, the window, the fullscreen start, the
-//! database (`--sqlitepath`, `--dbmemory`, `~/.CasparCG/Client/Database.s3db`)
-//! and the library and device managers. Waiting on other crates: the log file
-//! and its retention, the startup guard and safe start prompt, and starting
-//! the OSC and GPI managers.
+//! Ported so far: App Nap off on macOS, the command line, the window, the fullscreen start, the
+//! database (`--sqlitepath`, `--dbmemory`, `~/.CasparCG/Client/Database.s3db`),
+//! the library and device managers, and the log file with its retention and
+//! crash records (`caspar-log`). Waiting on other crates: the startup guard
+//! and safe start prompt, and starting the OSC and GPI managers.
 
 use std::process::ExitCode;
 
+#[cfg(target_os = "macos")]
+mod app_nap;
+
 use std::path::PathBuf;
 
-use caspar_core::client::{database_location, DatabaseSource};
+use caspar_core::client::{database_location, home_dir, DatabaseSource};
 use caspar_ui::shell::{version, APPLICATION_NAME};
 
 /// `CommandLineArgs`.
@@ -113,13 +116,6 @@ fn parse(args: &[String]) -> Parsed {
     }
 }
 
-/// The user's home folder, as `QDir::homePath` gives it.
-fn home_dir() -> PathBuf {
-    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-}
-
 /// `loadDatabase`: in memory with `--dbmemory`, else `--sqlitepath`, else
 /// `~/.CasparCG/Client/Database.s3db`.
 fn database_source(args: &CommandLineArgs, home: PathBuf) -> DatabaseSource {
@@ -135,17 +131,26 @@ fn show_help(program: &str) {
 }
 
 fn main() -> ExitCode {
+    // `AppNap appNap;` on Q_OS_MAC: held until main returns.
+    #[cfg(target_os = "macos")]
+    let _app_nap = app_nap::AppNap::new();
+
     let args: Vec<String> = std::env::args().collect();
     let program = args
         .first()
         .cloned()
         .unwrap_or_else(|| "caspar-client".into());
-    eprintln!("Starting {APPLICATION_NAME} {}", application_version());
+    // qInstallMessageHandler(messageHandler): the daily log file, and the
+    // panic hook and crash dumps (caspar-log).
+    caspar_log::init(&home_dir());
+    caspar_log::crash::install();
+
+    log::debug!("Starting {APPLICATION_NAME} {}", application_version());
 
     let args = match parse(&args[1..]) {
         Parsed::Ok(args) => args,
         Parsed::Error(error) => {
-            eprintln!("Unable to parse command line: {error}");
+            log::error!("Unable to parse command line: {error}");
             show_help(&program);
             return ExitCode::SUCCESS;
         }
@@ -166,6 +171,7 @@ fn main() -> ExitCode {
         safe_start: false,
         fullscreen: args.fullscreen,
         rundown: args.rundown,
+        demo: false,
         database: Some(database),
     };
     match caspar_ui::run(options) {

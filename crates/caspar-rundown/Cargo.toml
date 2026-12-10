@@ -7,5 +7,6 @@ description = "Rundown logic of the CasparCG client without widgets: the item tr
 
 [dependencies]
 caspar-commands = { path = "../caspar-commands" }
+caspar-common = { path = "../caspar-common" }
 qtcompat = { path = "../qtcompat" }
 uuid = { version = "1", features = ["v4"] }

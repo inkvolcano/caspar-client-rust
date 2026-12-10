@@ -49,7 +49,7 @@ pub use clipboard::{Clipboard, PasteOptions};
 pub use edit::Place;
 pub use effect::Effect;
 pub use item::{GatewayProps, Item, ItemData, ItemKind, RundownCommand};
-pub use playout::{ActionSource, PlayoutType};
+pub use playout::{ActionSource, PlayoutType, PlayoutTypeExt};
 pub use playout_engine::{AutoPlayQueue, Host};
 pub use remote::RundownControl;
 pub use repository::{RepositoryChange, RepositoryChangeKind};

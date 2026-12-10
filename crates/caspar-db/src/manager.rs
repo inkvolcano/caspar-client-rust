@@ -772,7 +772,7 @@ impl Database {
         )
         .into_iter()
         .filter_map(
-            |(id, rising, action)| match PlayoutType::from_str_exact(&action) {
+            |(id, rising, action)| match PlayoutType::from_name(&action) {
                 Ok(action) => Some(GpiPortModel::new(id - 1, rising == 1, action)),
                 Err(error) => {
                     log::error!("GpiPort {id}: {error}");

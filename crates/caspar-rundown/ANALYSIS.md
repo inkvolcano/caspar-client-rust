@@ -51,7 +51,7 @@ no widget, device or event bus under it.
 | `addRepositoryChange`, `applyRepositoryChanges` | `repository.rs` |
 | `absorbTransforms`, `extractTransforms`, `getTransformFromCommand` | `transforms.rs` (`TransformCommand`; implemented for `caspar_commands::Command` in `transforms/commands_impl.rs`) |
 | `/control/...` OSC controls, Allow Remote Triggering | `remote.rs` |
-| `Playout::PlayoutType`, `logPlayoutAction` names | `playout.rs` (local copy until `caspar-common` has it) |
+| `Playout::PlayoutType`, `logPlayoutAction` names | `playout.rs` (`caspar_common::playout::PlayoutType` plus `PlayoutTypeExt`) |
 
 ## Left for the layers above
 

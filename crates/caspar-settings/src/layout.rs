@@ -16,8 +16,8 @@ use std::collections::BTreeMap;
 use serde_json::Value as Json;
 
 use crate::ini::Key;
-use crate::pending_common::PANEL_IDS;
 use crate::qjson;
+use caspar_common::panel_registry;
 
 /// Stored in the `Scope` column; on disk, so never renamed.
 pub const SCOPE_PANEL: &str = "panel";
@@ -60,7 +60,7 @@ pub fn keys_for(scope: &str) -> Vec<String> {
     .iter()
     .map(|s| s.to_string())
     .collect();
-    for panel in PANEL_IDS {
+    for panel in panel_registry::ids() {
         keys.push(format!("PanelSizeMode_{panel}"));
         keys.push(format!("PanelCollapsed_{panel}"));
         keys.push(format!("PanelSpan_{panel}"));

@@ -1,5 +1,5 @@
 //! Qt behaviour the settings dialogs depend on, where it reaches the database
-//! or decides what is shown. Candidates for `qtcompat` at merge.
+//! or decides what is shown. Qt itself comes from `qtcompat`.
 
 use std::collections::BTreeMap;
 
@@ -33,44 +33,14 @@ impl Argb {
 }
 
 /// `QColor(const QString&)` for the `#` forms Qt accepts: `#RGB`, `#RRGGBB`,
-/// `#AARRGGBB`, `#RRRGGGBBB` and `#RRRRGGGGBBBB`. `None` is an invalid colour.
-/// Names ("red", "transparent") are not needed here: the only caller compares
-/// two values that both start with `#`.
+/// `#AARRGGBB`, `#RRRGGGBBB` and `#RRRRGGGGBBBB`, rounded to 8 bits as Qt
+/// does. `None` is an invalid colour, and so is anything not starting with `#`
+/// (the only caller compares two values that both do).
 pub fn parse_hex_color(text: &str) -> Option<Argb> {
-    let hex = text.strip_prefix('#')?;
-    if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !text.starts_with('#') {
         return None;
     }
-    let part = |from: usize, len: usize| u32::from_str_radix(&hex[from..from + len], 16).ok();
-    match hex.len() {
-        3 => {
-            let r = part(0, 1)? as u8;
-            let g = part(1, 1)? as u8;
-            let b = part(2, 1)? as u8;
-            Some(Argb::rgb(r * 17, g * 17, b * 17))
-        }
-        6 => Some(Argb::rgb(
-            part(0, 2)? as u8,
-            part(2, 2)? as u8,
-            part(4, 2)? as u8,
-        )),
-        8 => Some(Argb::rgba(
-            part(2, 2)? as u8,
-            part(4, 2)? as u8,
-            part(6, 2)? as u8,
-            part(0, 2)? as u8,
-        )),
-        9 => {
-            // 12 bits a channel, scaled to 8 the way Qt does (value >> 4).
-            let c = |from| part(from, 3).map(|v| (v >> 4) as u8);
-            Some(Argb::rgb(c(0)?, c(3)?, c(6)?))
-        }
-        12 => {
-            let c = |from| part(from, 4).map(|v| (v >> 8) as u8);
-            Some(Argb::rgb(c(0)?, c(4)?, c(8)?))
-        }
-        _ => None,
-    }
+    qtcompat::color::from_string(text).map(|c| Argb::rgba(c.r, c.g, c.b, c.a))
 }
 
 /// `sameSetting` in SettingsDialog.cpp: two stored values that mean the same.
@@ -84,7 +54,8 @@ pub fn same_setting(a: &str, b: &str) -> bool {
     if let (Some(x), Some(y)) = (qtcompat::to_double(a), qtcompat::to_double(b)) {
         return (x - y).abs() < 1e-6;
     }
-    qtcompat::compare_case_insensitive(a.trim(), b.trim()) == std::cmp::Ordering::Equal
+    qtcompat::compare_case_insensitive(qtcompat::string::trimmed(a), qtcompat::string::trimmed(b))
+        == std::cmp::Ordering::Equal
 }
 
 /// `freshDefaults` in SettingsDialog.cpp: every
@@ -118,54 +89,12 @@ pub fn schema_defaults(sql: &str) -> BTreeMap<String, String> {
     values
 }
 
-/// `QColor::fromHslF(h, s, l)` converted to RGB, 8 bits a channel.
+/// `QColor::fromHslF(h, s, l)` converted to RGB, 8 bits a channel, with Qt's
+/// own arithmetic (`qtcompat::color::from_hsl_f`). A negative hue is
+/// achromatic, as Qt's -1.
 pub fn hsl_to_rgb(h: f64, s: f64, l: f64) -> Argb {
-    // Qt stores HSL as 16-bit fields first (hue in hundredths of a degree).
-    let hue16 = if h < 0.0 { -1.0 } else { (h * 36000.0).round() };
-    let sat16 = (s * 65535.0).round();
-    let light16 = (l * 65535.0).round();
-    let s = sat16 / 65535.0;
-    let l = light16 / 65535.0;
-    let to8 = |v: f64| -> u8 {
-        let v16 = (v * 65535.0).round();
-        // qt_div_257
-        ((v16 as u32 + 128) / 257).min(255) as u8
-    };
-    if s == 0.0 || hue16 < 0.0 {
-        let v = to8(l);
-        return Argb::rgb(v, v, v);
-    }
-    let temp2 = if l < 0.5 {
-        l * (1.0 + s)
-    } else {
-        l + s - (l * s)
-    };
-    let temp1 = 2.0 * l - temp2;
-    let h = if hue16 == 36000.0 {
-        0.0
-    } else {
-        hue16 / 36000.0
-    };
-    let mut temp3 = [h + 1.0 / 3.0, h, h - 1.0 / 3.0];
-    let mut out = [0.0f64; 3];
-    for i in 0..3 {
-        if temp3[i] < 0.0 {
-            temp3[i] += 1.0;
-        } else if temp3[i] > 1.0 {
-            temp3[i] -= 1.0;
-        }
-        let t = temp3[i];
-        out[i] = if 6.0 * t < 1.0 {
-            temp1 + (temp2 - temp1) * 6.0 * t
-        } else if 2.0 * t < 1.0 {
-            temp2
-        } else if 3.0 * t < 2.0 {
-            temp1 + (temp2 - temp1) * (2.0 / 3.0 - t) * 6.0
-        } else {
-            temp1
-        };
-    }
-    Argb::rgb(to8(out[0]), to8(out[1]), to8(out[2]))
+    let c = qtcompat::color::from_hsl_f(if h < 0.0 { -1.0 } else { h }, s, l);
+    Argb::rgba(c.r, c.g, c.b, c.a)
 }
 
 /// The offset text in the Clock time zone combos: `GMT+1`, `GMT-3:30`, `GMT+0`.
@@ -183,7 +112,10 @@ pub fn gmt_offset_text(offset_seconds: i32) -> String {
 
 /// `QString::simplified()`: whitespace runs to one space, trimmed.
 pub fn simplified(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    text.split(qtcompat::qchar::is_space)
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// `QString::number(double)`: `%g` with six significant digits.
@@ -193,11 +125,7 @@ pub fn number(value: f64) -> String {
 
 /// `QString::contains(needle, Qt::CaseInsensitive)`.
 pub fn contains_ci(haystack: &str, needle: &str) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    let fold = |s: &str| s.chars().flat_map(char::to_lowercase).collect::<String>();
-    fold(haystack).contains(&fold(needle))
+    qtcompat::string::contains_case_insensitive(haystack, needle)
 }
 
 /// `QStringList::contains(text, Qt::CaseInsensitive)`.

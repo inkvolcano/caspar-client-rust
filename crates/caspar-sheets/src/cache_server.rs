@@ -1,0 +1,756 @@
+//! `Widgets/SheetCacheServer.{h,cpp}`: the sheet cache, hosted by the client.
+//!
+//! The templates already know how to talk to a cache: they ask for a spreadsheet
+//! and a sheet number and get rows back or a 404 that sends them to Google. This
+//! answers exactly that, so a template pointed at this port needs no change.
+//!
+//! ```text
+//! GET  <anything>?spreadsheetId=X&sheetNumber=N   cached rows, or 404
+//! POST <anything>?spreadsheetId=X&sheetNumber=N   store rows
+//! GET  /strain                                    reads in the last minute
+//! GET  /strain?tick=1&spreadsheetId=X             a template reporting one read
+//! POST /strain                                    another application's report
+//! GET  /bypass  |  /bypass?on=1  |  /bypass?on=0  read or flip bypass
+//! GET  /runsheet, /runsheet.json                  the live run sheet
+//! *    /templates/...                             template push (TemplateInstaller)
+//! ```
+//!
+//! The HTTP is a deliberately small slice, as in the original: read until the
+//! headers are complete, take the body if one was announced, answer once and
+//! close. [`parse_request`], [`handle`] and [`Response::to_bytes`] are pure, so
+//! the bytes are compared against the original (`server.golden`).
+
+use crate::deps::{Settings, TemplatePacks};
+use crate::project::file_path;
+use crate::qjson;
+use crate::resolver::SheetDataResolver;
+use chrono::{DateTime, Utc};
+use regex::Regex;
+use serde_json::{json, Value};
+use std::net::IpAddr;
+use std::path::Path;
+use std::sync::{Arc, Mutex, OnceLock};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+
+/// The live run sheet as the server needs it (`LiveRunSheet`).
+pub trait RunSheetPages: Send + Sync {
+    fn is_enabled(&self) -> bool;
+    fn page(&self) -> Vec<u8>;
+    fn snapshot(&self) -> Vec<u8>;
+}
+
+/// What the server answers from.
+#[derive(Clone)]
+pub struct CacheContext {
+    pub settings: Arc<dyn Settings>,
+    pub resolver: SheetDataResolver,
+    pub packs: Arc<dyn TemplatePacks>,
+    pub run_sheet: Option<Arc<dyn RunSheetPages>>,
+}
+
+impl CacheContext {
+    fn run_sheet_enabled(&self) -> bool {
+        self.run_sheet.as_ref().is_some_and(|r| r.is_enabled())
+    }
+}
+
+// ---- settings ----
+
+pub fn is_enabled(settings: &dyn Settings) -> bool {
+    settings.get("SheetsHostCache") == "true"
+}
+
+pub fn configured_port(settings: &dyn Settings) -> u16 {
+    match qtcompat::to_int(&settings.get("SheetsHostCachePort")) {
+        Some(p) if p > 0 && p <= 65535 => p as u16,
+        _ => 3000,
+    }
+}
+
+/// SheetsCacheDirectory, or `sheets_data` beside the executable.
+pub fn cache_directory(settings: &dyn Settings) -> String {
+    let configured = settings.get("SheetsCacheDirectory");
+    if !configured.trim().is_empty() {
+        return configured.trim().to_string();
+    }
+    let dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| ".".into());
+    format!("{dir}/sheets_data")
+}
+
+pub fn is_bypassing(settings: &dyn Settings) -> bool {
+    settings.get("SheetsCacheBypass") == "true"
+}
+
+pub fn set_bypassing(settings: &dyn Settings, bypass: bool) {
+    settings.set("SheetsCacheBypass", if bypass { "true" } else { "false" });
+}
+
+/// Whether a request may flip bypass: from this machine, or carrying the template
+/// push token. An unset token never matches.
+pub fn may_change_bypass(peer: IpAddr, push_token: &str, expected_token: &str) -> bool {
+    if peer.is_loopback() {
+        return true;
+    }
+    // A dual-stack listener sees localhost as ::ffff:127.0.0.1.
+    if let IpAddr::V6(v6) = peer {
+        if let Some(v4) = v6.to_ipv4_mapped() {
+            if v4.is_loopback() {
+                return true;
+            }
+        }
+    }
+    !expected_token.is_empty() && push_token == expected_token
+}
+
+/// `"<spreadsheetId>_<sheet>.json"`, every unsafe character an underscore: the
+/// names the PHP service uses, so the two can share a folder.
+pub fn cache_file_path(
+    settings: &dyn Settings,
+    spreadsheet_id: &str,
+    sheet_number: &str,
+) -> String {
+    static UNSAFE: OnceLock<Regex> = OnceLock::new();
+    let unsafe_chars = UNSAFE.get_or_init(|| Regex::new(r"[^A-Za-z0-9._-]").unwrap());
+    // Qt replaces per UTF-16 unit; a character outside the BMP is two of them.
+    let replace = |text: &str| -> String {
+        text.chars()
+            .map(|c| {
+                if unsafe_chars.is_match(c.encode_utf8(&mut [0; 4])) {
+                    "_".repeat(c.len_utf16())
+                } else {
+                    c.to_string()
+                }
+            })
+            .collect()
+    };
+    format!(
+        "{}/{}_{}.json",
+        cache_directory(settings),
+        replace(spreadsheet_id),
+        replace(sheet_number)
+    )
+}
+
+/// Cache files are "*_*.json" and nothing else in the folder is ours. Hidden files
+/// are not listed, as `QDir::entryList` does not list them.
+fn cached_sheet_files(settings: &dyn Settings) -> Vec<std::path::PathBuf> {
+    let dir = cache_directory(settings);
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter(|e| e.path().is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| !n.starts_with('.'))
+        .filter(|n| {
+            let lower = n.to_lowercase();
+            lower.ends_with(".json") && lower[..lower.len() - 5].contains('_')
+        })
+        .collect();
+    names.sort_by(|a, b| qtcompat::compare_case_insensitive(a, b));
+    names.into_iter().map(|n| Path::new(&dir).join(n)).collect()
+}
+
+/// How many sheets the cache holds, and their total size.
+pub fn cached_sheet_count(settings: &dyn Settings) -> (usize, u64) {
+    let files = cached_sheet_files(settings);
+    let bytes = files
+        .iter()
+        .map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0))
+        .sum();
+    (files.len(), bytes)
+}
+
+/// Remove every cache file. How many went, or why some would not.
+pub fn clear_cache(settings: &dyn Settings) -> Result<usize, String> {
+    let mut removed = 0;
+    let mut stubborn = Vec::new();
+    for path in cached_sheet_files(settings) {
+        if std::fs::remove_file(&path).is_ok() {
+            removed += 1;
+        } else {
+            stubborn.push(path.file_name().unwrap().to_string_lossy().into_owned());
+        }
+    }
+    if !stubborn.is_empty() {
+        return Err(format!(
+            "Could not remove {} of {} file(s): {}",
+            stubborn.len(),
+            removed + stubborn.len(),
+            stubborn
+                .iter()
+                .take(3)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    Ok(removed)
+}
+
+// ---- HTTP ----
+
+/// One parsed request.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Request {
+    pub method: String,
+    pub target: String,
+    pub body: Vec<u8>,
+    pub push_token: String,
+    pub content_sha1: String,
+}
+
+/// What a buffer holds so far.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Parsed {
+    /// Wait for more bytes.
+    Incomplete,
+    /// Over 64 KB without the end of the headers: not a request we will understand.
+    Abort,
+    /// Answer 400.
+    Malformed,
+    Complete(Request),
+}
+
+fn trimmed(bytes: &[u8]) -> &[u8] {
+    let start = bytes
+        .iter()
+        .position(|b| !b.is_ascii_whitespace())
+        .unwrap_or(bytes.len());
+    let end = bytes
+        .iter()
+        .rposition(|b| !b.is_ascii_whitespace())
+        .map_or(start, |e| e + 1);
+    &bytes[start..end.max(start)]
+}
+
+fn after_colon(line: &[u8]) -> &[u8] {
+    let colon = line.iter().position(|b| *b == b':').unwrap_or(line.len());
+    trimmed(&line[(colon + 1).min(line.len())..])
+}
+
+/// The largest body a request may announce (the original had no limit; see
+/// DIFFERENCES.md). Larger requests are dropped without an answer, as an
+/// oversized header block is.
+pub const MAX_BODY: i64 = 256 * 1024 * 1024;
+/// How long a connection may send nothing before it is dropped.
+pub const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// `QHostAddress::Any`: every network, IPv4 and IPv6. A `::` socket is
+/// IPv6-only by default on Windows, so dual stack is asked for explicitly;
+/// where IPv6 is missing, IPv4 alone.
+fn bind_any(port: u16) -> std::io::Result<TcpListener> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
+    let dual = (|| {
+        let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
+        socket.set_only_v6(false)?;
+        #[cfg(unix)]
+        socket.set_reuse_address(true)?;
+        socket
+            .bind(&SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, port, 0, 0)).into())?;
+        socket.listen(128)?;
+        Ok::<_, std::io::Error>(socket)
+    })();
+    let socket = match dual {
+        Ok(socket) => socket,
+        Err(_) => {
+            let socket = Socket::new(Domain::IPV4, Type::STREAM, Some(Protocol::TCP))?;
+            #[cfg(unix)]
+            socket.set_reuse_address(true)?;
+            socket.bind(&SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port)).into())?;
+            socket.listen(128)?;
+            socket
+        }
+    };
+    socket.set_nonblocking(true)?;
+    TcpListener::from_std(socket.into())
+}
+
+/// `readFromSocket`: headers to the blank line, then the body the length announced.
+pub fn parse_request(buffer: &[u8]) -> Parsed {
+    let Some(header_end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return if buffer.len() > 64 * 1024 {
+            Parsed::Abort
+        } else {
+            Parsed::Incomplete
+        };
+    };
+
+    let head = &buffer[..header_end];
+    let lines: Vec<&[u8]> = head.split(|b| *b == b'\n').collect();
+    let request_line: Vec<&[u8]> = trimmed(lines[0]).split(|b| *b == b' ').collect();
+    if request_line.len() < 2 {
+        return Parsed::Malformed;
+    }
+
+    let latin1 = |b: &[u8]| -> String { b.iter().map(|c| *c as char).collect() };
+    let mut request = Request {
+        method: latin1(request_line[0]).to_uppercase(),
+        target: latin1(request_line[1]),
+        ..Default::default()
+    };
+
+    let mut content_length: i64 = 0;
+    for line in &lines[1..] {
+        let line = trimmed(line);
+        let lower = line.to_ascii_lowercase();
+        if lower.starts_with(b"content-length:") {
+            content_length = qtcompat::to_long_long(&latin1(after_colon(line))).unwrap_or(0);
+        } else if lower.starts_with(b"x-template-token:") {
+            request.push_token = String::from_utf8_lossy(after_colon(line)).into_owned();
+        } else if lower.starts_with(b"x-content-sha1:") {
+            request.content_sha1 = String::from_utf8_lossy(after_colon(line)).into_owned();
+        }
+    }
+
+    if content_length > MAX_BODY {
+        return Parsed::Abort;
+    }
+    let body = &buffer[header_end + 4..];
+    if (body.len() as i64) < content_length {
+        return Parsed::Incomplete;
+    }
+    let take = content_length.max(0) as usize;
+    request.body = body[..take.min(body.len())].to_vec();
+    Parsed::Complete(request)
+}
+
+/// An answer, written the way the original writes it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Response {
+    pub status: u16,
+    pub body: Vec<u8>,
+    pub cached_at: Option<DateTime<Utc>>,
+    pub content_type: String,
+}
+
+impl Response {
+    pub fn json(status: u16, body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            status,
+            body: body.into(),
+            cached_at: None,
+            content_type: "application/json".into(),
+        }
+    }
+
+    fn html(status: u16, body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            status,
+            body: body.into(),
+            cached_at: None,
+            content_type: "text/html; charset=utf-8".into(),
+        }
+    }
+
+    /// `respond`. An unlisted status says "OK", as the original's does (422 OK).
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let reason = match self.status {
+            204 => "No Content",
+            400 => "Bad Request",
+            404 => "Not Found",
+            401 => "Unauthorized",
+            403 => "Forbidden",
+            405 => "Method Not Allowed",
+            409 => "Conflict",
+            429 => "Too Many Requests",
+            500 => "Internal Server Error",
+            _ => "OK",
+        };
+        let mut out = format!("HTTP/1.1 {} {reason}\r\n", self.status).into_bytes();
+        out.extend_from_slice(format!("Content-Type: {}\r\n", self.content_type).as_bytes());
+        out.extend_from_slice(b"Access-Control-Allow-Origin: *\r\n");
+        out.extend_from_slice(b"Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
+        out.extend_from_slice(
+            b"Access-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\n",
+        );
+        out.extend_from_slice(b"Cache-Control: no-store\r\n");
+        if let Some(at) = self.cached_at {
+            out.extend_from_slice(
+                format!(
+                    "Last-Modified: {}\r\n",
+                    at.format("%a, %d %b %Y %H:%M:%S GMT")
+                )
+                .as_bytes(),
+            );
+            out.extend_from_slice(
+                format!("X-Sheet-Cached-At: {}\r\n", at.format("%Y-%m-%dT%H:%M:%SZ")).as_bytes(),
+            );
+        }
+        out.extend_from_slice(format!("Content-Length: {}\r\n", self.body.len()).as_bytes());
+        out.extend_from_slice(b"Connection: close\r\n\r\n");
+        out.extend_from_slice(&self.body);
+        out
+    }
+}
+
+/// `QUrl(target)` split into a decoded path and decoded query items, in order.
+fn split_target(target: &str) -> (String, Vec<(String, String)>) {
+    let without_fragment = target.split('#').next().unwrap_or("");
+    let (path, query) = match without_fragment.split_once('?') {
+        Some((p, q)) => (p, q),
+        None => (without_fragment, ""),
+    };
+    let decode = |s: &str| {
+        percent_encoding::percent_decode_str(s)
+            .decode_utf8_lossy()
+            .into_owned()
+    };
+    let items = query
+        .split('&')
+        .filter(|s| !s.is_empty())
+        .map(|item| match item.split_once('=') {
+            Some((k, v)) => (decode(k), decode(v)),
+            None => (decode(item), String::new()),
+        })
+        .collect();
+    (decode(path), items)
+}
+
+struct Query(Vec<(String, String)>);
+
+impl Query {
+    fn has(&self, key: &str) -> bool {
+        self.0.iter().any(|(k, _)| k == key)
+    }
+    fn value(&self, key: &str) -> String {
+        self.0
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    }
+}
+
+/// Answer one request. `peer` is who sent it.
+pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
+    let settings = &*ctx.settings;
+    let (path, items) = split_target(&request.target);
+    let query = Query(items);
+    let method = request.method.as_str();
+
+    if method == "OPTIONS" {
+        return Response::json(204, Vec::new());
+    }
+
+    // ---- live run sheet: read-only, open to the network ----
+    if path == "/runsheet" || path == "/runsheet/" || path == "/runsheet.json" {
+        if !ctx.run_sheet_enabled() {
+            return Response::json(
+                404,
+                r#"{"error":"The live run sheet is off (Settings > General)"}"#,
+            );
+        }
+        if method != "GET" {
+            return Response::json(405, r#"{"error":"Read-only"}"#);
+        }
+        let token = settings.get("LiveRunSheetToken").trim().to_string();
+        if !token.is_empty() && query.value("token") != token {
+            if path == "/runsheet.json" {
+                return Response::json(
+                    403,
+                    r#"{"error":"This run sheet needs its link with the token"}"#,
+                );
+            }
+            return Response::html(
+                403,
+                "<!doctype html><meta name=viewport content=\"width=device-width\"><body style=\"font:16px sans-serif;\
+                 background:#101214;color:#e8eaed;padding:24px\">This run sheet needs its link with the token. \
+                 Ask the operator for it.</body>",
+            );
+        }
+        let pages = ctx.run_sheet.as_ref().unwrap();
+        if path == "/runsheet.json" {
+            return Response::json(200, pages.snapshot());
+        }
+        return Response::html(200, pages.page());
+    }
+
+    // ---- strain ----
+    if path.ends_with("/strain") || path == "/strain" {
+        if method == "POST" {
+            let document = match serde_json::from_slice::<Value>(&request.body) {
+                Ok(Value::Object(o)) => o,
+                _ => return Response::json(400, r#"{"error":"Expected a JSON object"}"#),
+            };
+            return match ctx.resolver.accept_external_report(&document) {
+                Ok(()) => Response::json(200, r#"{"ok":true}"#),
+                Err(reason) => Response::json(400, qjson::compact(&json!({ "error": reason }))),
+            };
+        }
+        if query.has("tick") {
+            let spreadsheet_id = query.value("spreadsheetId");
+            if spreadsheet_id.is_empty() {
+                return Response::json(400, r#"{"error":"Missing spreadsheetId"}"#);
+            }
+            let count = if query.has("count") {
+                qtcompat::to_int(&query.value("count")).unwrap_or(0)
+            } else {
+                1
+            };
+            for _ in 0..count.clamp(1, 1000) {
+                ctx.resolver.note_template_read(&spreadsheet_id);
+            }
+            return Response::json(200, r#"{"ok":true}"#);
+        }
+        return Response::json(200, qjson::indented(&ctx.resolver.strain_report()));
+    }
+
+    // ---- bypass ----
+    if path.ends_with("/bypass") || path == "/bypass" {
+        if query.has("on") {
+            if !may_change_bypass(peer, &request.push_token, &ctx.packs.token()) {
+                return Response::json(
+                    403,
+                    "{\"error\":\"Bypass can only be changed from this machine, or with the template push token\"}",
+                );
+            }
+            let value = query.value("on").to_lowercase();
+            set_bypassing(settings, value == "1" || value == "true" || value == "yes");
+        }
+        let state = json!({ "bypass": is_bypassing(settings), "cacheDirectory": cache_directory(settings) });
+        return Response::json(200, qjson::compact(&state));
+    }
+
+    // ---- template push ----
+    if path == "/templates" || path.starts_with("/templates/") {
+        return templates(ctx, method, &path, request, peer);
+    }
+
+    // ---- the cache itself, matched on its parameters rather than its path ----
+    if query.has("spreadsheetId") && query.has("sheetNumber") {
+        let spreadsheet_id = query.value("spreadsheetId");
+        let file = cache_file_path(settings, &spreadsheet_id, &query.value("sheetNumber"));
+
+        if method == "POST" {
+            // Writes always land. Bypass is about not serving, not going cold.
+            let _ = std::fs::create_dir_all(cache_directory(settings));
+            if std::fs::write(&file, &request.body).is_err() {
+                return Response::json(500, r#"{"error":"Cannot write cache file"}"#);
+            }
+            // Somebody paid Google for this, unless it was us.
+            if query.value("via") != "client" {
+                ctx.resolver.note_template_read(&spreadsheet_id);
+            }
+            return Response::json(200, r#"{"success":"Sheet updated"}"#);
+        }
+        if method != "GET" {
+            return Response::json(405, r#"{"error":"Method not allowed"}"#);
+        }
+        if is_bypassing(settings) {
+            return Response::json(404, r#"{"error":"Sheet not found","reason":"bypass"}"#);
+        }
+        let Ok(cached) = std::fs::read(&file) else {
+            return Response::json(404, r#"{"error":"Sheet not found"}"#);
+        };
+        let mut response = Response::json(200, cached);
+        response.cached_at = std::fs::metadata(&file)
+            .and_then(|m| m.modified())
+            .ok()
+            .map(DateTime::<Utc>::from);
+        return response;
+    }
+
+    Response::json(404, r#"{"error":"No such route"}"#)
+}
+
+fn templates(
+    ctx: &CacheContext,
+    method: &str,
+    path: &str,
+    request: &Request,
+    peer: IpAddr,
+) -> Response {
+    let packs = &*ctx.packs;
+    if !packs.is_enabled() {
+        return Response::json(
+            403,
+            r#"{"error":"Template push is switched off on this client"}"#,
+        );
+    }
+    let peer = peer.to_string();
+    if packs.is_throttled(&peer) {
+        return Response::json(
+            429,
+            r#"{"error":"Too many wrong tokens from this address; try later"}"#,
+        );
+    }
+    let expected = packs.token();
+    if expected.is_empty() || request.push_token != expected {
+        packs.note_bad_token(&peer);
+        return Response::json(401, r#"{"error":"Missing or wrong X-Template-Token"}"#);
+    }
+    packs.note_good_token(&peer);
+
+    let mut remainder = &path["/templates".len()..];
+    if let Some(rest) = remainder.strip_prefix('/') {
+        remainder = rest;
+    }
+
+    if remainder == "info" {
+        return Response::json(200, qjson::indented(&packs.identify()));
+    }
+    if remainder.is_empty() {
+        if method != "GET" {
+            return Response::json(405, r#"{"error":"Method not allowed"}"#);
+        }
+        return Response::json(200, qjson::indented(&packs.list_packs()));
+    }
+
+    let (pack, relative) = match remainder.find('/') {
+        Some(slash) => (&remainder[..slash], &remainder[slash + 1..]),
+        None => (remainder, ""),
+    };
+
+    if relative.is_empty() {
+        if method != "GET" {
+            return Response::json(405, r#"{"error":"Method not allowed"}"#);
+        }
+        let (described, found) = packs.describe_pack(pack);
+        return Response::json(if found { 200 } else { 404 }, qjson::indented(&described));
+    }
+
+    if method != "PUT" {
+        return Response::json(405, r#"{"error":"Method not allowed"}"#);
+    }
+
+    let (status, reason) = packs.install_file(pack, relative, &request.body, &request.content_sha1);
+    if status == 200 {
+        let ok = json!({ "ok": true, "pack": pack, "path": relative, "bytes": request.body.len() });
+        return Response::json(200, qjson::compact(&ok));
+    }
+    let failure = json!({ "error": reason, "pack": pack, "path": relative });
+    Response::json(status, qjson::compact(&failure))
+}
+
+/// The server: started when any of the cache, template push or the live run
+/// sheet is on, since all three ride on this one socket.
+pub struct SheetCacheServer {
+    port: Mutex<u16>,
+    task: Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl Default for SheetCacheServer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SheetCacheServer {
+    pub fn new() -> Self {
+        Self {
+            port: Mutex::new(0),
+            task: Mutex::new(None),
+        }
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.task
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|t| !t.is_finished())
+    }
+
+    pub fn listening_port(&self) -> u16 {
+        if self.is_running() {
+            *self.port.lock().unwrap()
+        } else {
+            0
+        }
+    }
+
+    /// Starts when wanted; safe to call again. Listens on Settings > Web server
+    /// listens on (WebServerAddress), every network when that is empty.
+    pub async fn start(&self, ctx: CacheContext) -> std::io::Result<()> {
+        if self.is_running() {
+            return Ok(());
+        }
+        if !is_enabled(&*ctx.settings) && !ctx.packs.is_enabled() && !ctx.run_sheet_enabled() {
+            return Ok(());
+        }
+        let _ = std::fs::create_dir_all(cache_directory(&*ctx.settings));
+
+        let port = configured_port(&*ctx.settings);
+        let bind = ctx.settings.get("WebServerAddress").trim().to_string();
+        let listener = match bind.parse::<IpAddr>() {
+            Ok(address) => TcpListener::bind((address, port)).await?,
+            Err(_) => bind_any(port)?,
+        };
+        *self.port.lock().unwrap() = listener.local_addr()?.port();
+
+        let task = tokio::spawn(async move {
+            loop {
+                let Ok((socket, peer)) = listener.accept().await else {
+                    continue;
+                };
+                let ctx = ctx.clone();
+                tokio::spawn(async move { serve(socket, peer.ip(), ctx).await });
+            }
+        });
+        *self.task.lock().unwrap() = Some(task);
+        Ok(())
+    }
+
+    pub fn stop(&self) {
+        if let Some(task) = self.task.lock().unwrap().take() {
+            task.abort();
+        }
+    }
+}
+
+async fn serve(mut socket: TcpStream, peer: IpAddr, ctx: CacheContext) {
+    let mut buffer = Vec::new();
+    let mut chunk = [0u8; 16 * 1024];
+    loop {
+        let n = match tokio::time::timeout(IDLE_TIMEOUT, socket.read(&mut chunk)).await {
+            Ok(Ok(0)) | Ok(Err(_)) | Err(_) => return,
+            Ok(Ok(n)) => n,
+        };
+        buffer.extend_from_slice(&chunk[..n]);
+        let response = match parse_request(&buffer) {
+            Parsed::Incomplete => continue,
+            Parsed::Abort => return,
+            Parsed::Malformed => Response::json(400, r#"{"error":"Malformed request"}"#),
+            Parsed::Complete(request) => {
+                let ctx = ctx.clone();
+                // File and lock work: off the reactor.
+                tokio::task::spawn_blocking(move || handle(&ctx, &request, peer))
+                    .await
+                    .unwrap_or_else(|_| Response::json(500, r#"{"error":"Internal error"}"#))
+            }
+        };
+        let _ = socket.write_all(&response.to_bytes()).await;
+        let _ = socket.flush().await;
+        let _ = socket.shutdown().await;
+        return;
+    }
+}
+
+/// `QDir(base).filePath(name)` for callers outside this module.
+pub fn join(base: &str, name: &str) -> String {
+    file_path(base, name)
+}
+
+#[cfg(test)]
+mod bind_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn every_network_takes_ipv4_too() {
+        let listener = bind_any(0).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let accept =
+            tokio::spawn(async move { listener.accept().await.map(|(_, peer)| peer.ip()) });
+        TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let peer = accept.await.unwrap().unwrap();
+        // Local either way, as the bypass check sees it.
+        assert!(may_change_bypass(peer, "", ""));
+    }
+}

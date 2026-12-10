@@ -9,8 +9,6 @@
 //! Positions are UTF-16 code units, as the original's `QString` indexes are,
 //! and case is ignored by Qt's simple case folding, character by character.
 
-use crate::qt;
-
 /// The kinds of text that can be searched, each its own tick box. The values
 /// are the original's flag bits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -52,7 +50,7 @@ pub struct Options {
 /// A letter, a digit or an underscore, judged on one UTF-16 code unit as
 /// `QString::at()` gives it.
 fn is_word_unit(unit: u16) -> bool {
-    qt::unit_is_letter_or_number(unit) || unit == u16::from(b'_')
+    qtcompat::qchar::unit_is_letter_or_number(unit) || unit == u16::from(b'_')
 }
 
 fn matches_utf16(text: &[u16], find: &[u16], options: &Options) -> Vec<usize> {
@@ -65,13 +63,13 @@ fn matches_utf16(text: &[u16], find: &[u16], options: &Options) -> Vec<usize> {
     let (haystack, needle) = if options.match_case {
         (text, find)
     } else {
-        folded_text = qt::folded_utf16(text);
-        folded_find = qt::folded_utf16(find);
+        folded_text = qtcompat::qchar::folded_utf16(text);
+        folded_find = qtcompat::qchar::folded_utf16(find);
         (folded_text.as_slice(), folded_find.as_slice())
     };
 
     let mut from = 0;
-    while let Some(at) = qt::index_of(haystack, needle, from) {
+    while let Some(at) = qtcompat::string::index_of_utf16(haystack, needle, from) {
         let end = at + find.len();
         let clear_left = at == 0 || !is_word_unit(text[at - 1]) || !is_word_unit(find[0]);
         let clear_right =

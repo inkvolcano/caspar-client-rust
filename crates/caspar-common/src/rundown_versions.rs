@@ -18,8 +18,6 @@
 
 use chrono::{NaiveDate, NaiveDateTime};
 
-use crate::qt;
-
 /// How many versions are kept.
 pub const KEEP: usize = 10;
 
@@ -30,7 +28,7 @@ pub fn folder_for(rundown_path: &str) -> String {
 
 /// `QFileInfo::completeBaseName()` of the rundown.
 pub fn base_name(rundown_path: &str) -> &str {
-    qt::complete_base_name(rundown_path)
+    qtcompat::file_info::complete_base_name(rundown_path)
 }
 
 /// The file name a version saved at `when` gets.
@@ -46,7 +44,9 @@ pub fn version_name(rundown_path: &str, when: NaiveDateTime) -> String {
 /// this rundown's versions.
 pub fn version_time(rundown_path: &str, file_name: &str) -> Option<NaiveDateTime> {
     let prefix = format!("{} ", base_name(rundown_path));
-    if !file_name.starts_with(&prefix) || !qt::ends_with_case_insensitive(file_name, ".xml") {
+    if !file_name.starts_with(&prefix)
+        || !qtcompat::string::ends_with_case_insensitive(file_name, ".xml")
+    {
         return None;
     }
     // Nothing but ".xml" in any case folds to ".xml", so the suffix is four
