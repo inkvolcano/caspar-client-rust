@@ -392,3 +392,32 @@ fn refresh_keeps_what_the_original_keeps() {
         );
     }
 }
+
+/// A refresh in the middle of a drag: the payload is the rows' text taken at
+/// drag start (as `QDrag` holds its own `QMimeData`), so a `*Changed` event
+/// that rebuilds the list before the drop changes nothing about what lands.
+#[test]
+fn a_refresh_during_a_drag_keeps_the_dragged_clip() {
+    let mut run = Run::new();
+    let row = run.row(Page::Movie, "CLIP105");
+    let payload = run.panel.start_drag(Page::Movie, row).expect("a drag");
+    assert!(payload.data.contains("CLIP105"), "{}", payload.data);
+    // As the view does when the drag starts.
+    egui::DragAndDrop::set_payload(&run.ctx, payload.clone());
+
+    run.add("AAA_NEW", "MOVIE");
+    run.panel
+        .view_model_mut()
+        .library
+        .retain(|m| m.name != "CLIP105");
+    run.panel.handle(&LibraryEvent::MediaChanged);
+    MockViewModel::deliver(&mut run.panel);
+    run.frame();
+
+    // The list moved under the drag (a row above, the dragged one gone).
+    assert_eq!(run.panel.tree(Page::Movie).rows[row].cols[0], "CLIP104");
+    // What the drop reads is still the clip that was picked up.
+    let held =
+        egui::DragAndDrop::payload::<crate::drag::LibraryDrag>(&run.ctx).expect("still dragging");
+    assert_eq!(*held, payload);
+}
