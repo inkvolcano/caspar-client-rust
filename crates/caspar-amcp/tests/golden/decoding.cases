@@ -1,0 +1,26 @@
+# Raw socket reads, separated by |, with \xNN for a byte, \r \n \t \\.
+# Each line is a fresh connection's decoder.
+202 PLAY OK\r\n
+202 PLAY|OK\r\n201 INFO|\r|\n
+a\nb\r\n
+"\xC3\xBCn\xC3\xAF"\r\n
+"\xC3|\xBCn\xC3\xAF"\r\n
+\xEF\xBB\xBF202 PLAY OK\r\n
+A|\xEF\xBB\xBFB\r\n
+\xEF|\xBB|\xBF202 PLAY OK\r\n
+\xE2\x82A\r\n
+\xE2\x82|A\r\n
+\xE2\x82|AB\r\n
+\xE2|\x82A\r\n
+\xE2|\xE2\x82\xAC\r\n
+\xF0\x9F|\x98AB\r\n
+\xE2\x82|\x80\x80B\r\n
+\xED|\xA0\x80A\r\n
+\xED\xA0|\x80A\r\n
+\xC0|\x80A\r\n
+\xE2A\r\n
+\xF0\x9F\x98|\x80\r\n
+\xFF\xFE\x80\r\n
+"\xF0\x9F\x98\x80"  MOVIE  1 20240101120000 25 1/25\r\n
+\xEF\xBB|A\r\n
+x\xE2|\r\n

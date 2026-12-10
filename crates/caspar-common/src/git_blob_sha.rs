@@ -6,7 +6,6 @@
 //! listing gives, which is exactly this value. One function, so the two can
 //! never disagree.
 
-use sha1::{Digest, Sha1};
 
 /// `gitBlobShaOf`: forty lowercase hex digits, as `git hash-object` prints.
 pub fn git_blob_sha_of(content: &[u8]) -> String {
