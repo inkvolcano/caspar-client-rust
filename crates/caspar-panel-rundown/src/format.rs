@@ -165,6 +165,10 @@ pub fn movie_label(label: &str) -> String {
     label.rsplit('/').next().unwrap_or("").to_string()
 }
 
+/// The tooltip of a group row's length (`labelLength`).
+pub const GROUP_LENGTH_TOOLTIP: &str =
+    "How long this group runs: the items in it, or its own Duration when one is typed.";
+
 /// `RundownGroupWidget::setComputedLength`: what the group row says about its
 /// length. Empty when there is nothing to say.
 pub fn group_length_text(computed_seconds: f64, duration_ms: i32) -> String {

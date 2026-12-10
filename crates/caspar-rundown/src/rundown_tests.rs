@@ -135,7 +135,12 @@ fn changes_wait_until_they_are_applied() {
 
     pick(&mut r, "a");
     r.take_effects();
+    caspar_log::capture::start();
     r.apply_repository_changes();
+    assert_eq!(
+        caspar_log::capture::taken(),
+        ["[D] Apply repository changes"]
+    );
     // The added items are for the selected story, so they keep waiting.
     assert_eq!(outline(&r), "a b");
     assert!(r.has_repository_changes());

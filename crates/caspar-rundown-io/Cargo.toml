@@ -17,3 +17,5 @@ log = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+caspar-core = { path = "../caspar-core" }
+caspar-settings = { path = "../caspar-settings" }
