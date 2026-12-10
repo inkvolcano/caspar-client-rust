@@ -335,6 +335,8 @@ pub struct CoreServices {
     /// `gpiBindingChanged` not yet passed to the rundowns' bindings;
     /// [`crate::services::Services::pump`] drains it into the GPI runtime.
     pub gpi_bindings: Vec<(i32, caspar_db::PlayoutType)>,
+    /// `hotkeyChanged()` was emitted and the window has not reloaded yet.
+    hotkeys_changed: bool,
     /// The services not ported yet.
     pub pending: RecordingServices,
 }
@@ -347,6 +349,7 @@ impl CoreServices {
             test: None,
             gpi: None,
             gpi_bindings: Vec::new(),
+            hotkeys_changed: false,
             pending: RecordingServices::default(),
         }
     }
@@ -354,6 +357,12 @@ impl CoreServices {
     /// Whether a Test Connection is waiting for the server.
     pub fn testing(&self) -> bool {
         self.test.is_some()
+    }
+
+    /// Whether a hotkey setting changed since the last call: the window
+    /// reloads its hotkeys then, as `MainWindow::hotkeyChanged` does.
+    pub fn take_hotkeys_changed(&mut self) -> bool {
+        std::mem::take(&mut self.hotkeys_changed)
     }
 }
 
@@ -407,7 +416,7 @@ impl SettingsServices for CoreServices {
     }
 
     fn hotkeys_changed(&mut self) {
-        self.pending.hotkeys_changed();
+        self.hotkeys_changed = true;
     }
 
     fn gpi_binding_changed(&mut self, gpi: i32, action: PlayoutType) {
@@ -701,6 +710,12 @@ impl SettingsServices for CoreServices {
         dialog.pick_file().map(|p| p.display().to_string())
     }
 
+    /// Drop a Test Connection still waiting, and its device's retries: the
+    /// original's test device belongs to the Device dialog and dies with it.
+    fn cancel_test(&mut self) {
+        self.test = None;
+    }
+
     fn server_releases_api(&self) -> String {
         self.pending.server_releases_api()
     }
@@ -751,6 +766,16 @@ mod tests {
             shadow: "No".into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_hotkey_change_is_handed_to_the_window_once() {
+        let mut services = CoreServices::new(Arc::new(EventManager::default()), None);
+        assert!(!services.take_hotkeys_changed());
+        services.hotkeys_changed();
+        services.hotkeys_changed();
+        assert!(services.take_hotkeys_changed());
+        assert!(!services.take_hotkeys_changed());
     }
 
     #[test]

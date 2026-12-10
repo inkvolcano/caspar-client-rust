@@ -55,7 +55,9 @@ pub use gpi_manager::GpiManager;
 pub use gpi_output::{GpiOutputAction, GpiOutputFields, GpiOutputItem, GpiOutputs};
 pub use gpi_runtime::{GpiBindings, GpiCommand, GpiHandle, GpiRuntime, GpiUpdate};
 pub use library_manager::LibraryManager;
-pub use osc::{OscDispatcher, OscListeners};
+pub use osc::{
+    OscDispatcher, OscListeners, UdpControlListener, UdpMonitorListener, WebSocketListener,
+};
 pub use osc_device_manager::OscDeviceManager;
 pub use osc_websocket_manager::OscWebSocketManager;
 pub use thumbnail_worker::ThumbnailWorker;

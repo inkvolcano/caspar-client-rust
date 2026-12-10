@@ -46,6 +46,23 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   that ambiguous. Changing it would change which of the two an operator gets.
 - In split view, holding Left or Right switches panes over and over (the
   double tap does not skip auto-repeat).
+- **The hosted rundown runs on `caspar_rundown::BasicCommand`** until the
+  real command types (caspar-commands) are joined on. Row colours, which the
+  original keeps on each command, are kept beside the rundown by item
+  (`rundown_vm.rs`). One rundown tab only for now; tabs, split view, file
+  I/O, reference images and drops from the Library say in the status bar
+  that they wait for their port instead of doing nothing.
+- **Symbols and emoji come from bundled fonts.** egui 0.38 no longer ships an
+  emoji font, and the panels draw type icons and menu marks as text, so the
+  shell bundles a FreeSerif symbol subset and Noto Emoji (see
+  `assets/fonts/README`); `tests/glyphs.rs` fails if a panel draws a
+  character no font has.
+- **Server Status's process control, sheet cache, relay and release checks
+  are empty** in the shell host until those services are wired in, and its
+  per-server listing refresh says so in the status bar. Connect, Disconnect
+  and the channel locks belong to the device manager when a database is open
+  (the lock border is redrawn from it each frame); without one the window
+  keeps them.
 ## Settings and the running client (`src/services.rs`, `src/settings_host.rs`)
 
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
@@ -61,3 +78,33 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   reloaded and the layout rebuilt, where the original reloads its style sheet and layout.
 - **File and folder pickers are the platform's** (rfd), with the original's titles and Qt
   filters turned into the platform's (`qt_filters`).
+
+## Rundown and Library menu commands (`src/host/commands.rs`)
+
+- Rundown > Lock Rundown shows the focused rundown's lock every frame. The
+  original's check only changes when that action itself is toggled, so it
+  goes stale when the rundown's own dropdown locks the tab or another tab
+  takes focus, and the next click then does nothing visible.
+- Refresh Library, Mark, Go to Top/Bottom and Lock Rundown run straight on
+  the hosted rundown instead of through `EventManager` events. The rundown
+  ends up the same; with no rundown open they do nothing where the original
+  dereferences a null tab.
+## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
+
+- **Holding Shift asks for a safe start on Windows only.** Qt asks the window system for the
+  keyboard modifiers before any window exists; the port reads `GetAsyncKeyState(VK_SHIFT)` on
+  Windows. On macOS and Linux there is no window yet to ask, so only the "did not finish
+  starting" question offers a safe start there.
+- **The safe start question is the platform's message box** (rfd). Where the native box cannot
+  name its buttons (Windows without common controls v6) it shows OK and Cancel, and OK is the
+  safe start.
+- **Another running client is recognised on Windows only**, as in the original: its process
+  list comes from `ServerProcessControl::runningNamed`, which only Windows implements.
+- **One subscription per address, not per row.** Each C++ row widget subscribed its own
+  `/control/<id>/<verb>` handlers; the shell keeps one subscription per address that any open
+  row listens on and hands each message to every row that answers it, in row order, then to
+  the rows holding the bank it names. Handlers for the same address therefore run rows first,
+  banks second, rather than in the order the widgets happened to be built.
+- **Item OSC triggers execute through the rundown's effects.** A row's own control makes an
+  `Effect::Execute` and a "Play (OSC)" log line; the device calls behind `Effect::Execute` wait
+  for the commands port, as the rundown's own playout does.

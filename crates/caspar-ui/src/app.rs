@@ -8,6 +8,7 @@ use egui_dock::{DockArea, DockState, TabStyle, TabViewer};
 use crate::appearance::HeaderOwner;
 use crate::config::Config;
 use crate::dock::{self, Tab};
+use crate::hosted::{HostedPanels, ShellHost, TimedLocks};
 use crate::layout;
 use crate::menu::{self, Command, Entry, Menu};
 use crate::mock::MockData;
@@ -17,6 +18,7 @@ use crate::shell::{Effect, PanicTarget, Shell, StatusMessage};
 use crate::shortcuts::{self, Action, Keyboard, Situation};
 use crate::theme;
 use caspar_common::panel_registry;
+use caspar_panel_rundown::RundownViewModel;
 
 /// What the binary hands the window (`CommandLineArgs` and the safe start).
 #[derive(Clone, Debug, Default)]
@@ -25,9 +27,17 @@ pub struct Options {
     pub safe_start: bool,
     pub fullscreen: bool,
     pub rundown: Option<String>,
+    /// Start with a few example rows in the rundown (the example binary).
+    pub demo: bool,
     /// Where the database is. With one, the window runs the real client
     /// (servers, library, Settings on the database); without, the mock data.
     pub database: Option<caspar_core::client::DatabaseSource>,
+    /// The startup markers `main` began: swapped for the running marker once
+    /// the window has been on screen five seconds.
+    pub startup: Option<crate::startup::StartupGuard>,
+    /// The last session did not close normally (`StartupGuard::DidNotClose`):
+    /// said on the status bar.
+    pub did_not_close: bool,
 }
 
 pub struct CasparApp {
@@ -40,13 +50,19 @@ pub struct CasparApp {
     data: MockData,
     started: Instant,
     selected: Option<usize>,
-    current_status: Option<(StatusMessage, Instant)>,
+    hosted: HostedPanels,
+    /// `constrainToScreen` (#50).
+    screen: crate::window::ScreenClamp,
+    timed_locks: TimedLocks,
     show_about: bool,
     show_settings: bool,
     styled: Option<(theme::Theme, f32)>,
     fullscreen: bool,
     services: Option<Services>,
-    ndi: caspar_panel_ndi::NdiPanelView,
+    /// The markers, until the start counts as finished.
+    startup: Option<crate::startup::StartupGuard>,
+    /// Status bar lines due once the window has been up a while.
+    notices: Vec<(Duration, StatusMessage)>,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -61,6 +77,8 @@ fn build_dock(config: &Config, height: f32) -> DockState<Tab> {
 impl CasparApp {
     pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
         cc.egui_ctx.set_fonts(theme::fonts());
+        // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
+        egui_extras::install_image_loaders(&cc.egui_ctx);
         let mut opened = None;
         let mut database_error = None;
         if let Some(source) = &options.database {
@@ -79,12 +97,22 @@ impl CasparApp {
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
         let dock = build_dock(&shell.config, 900.0);
-        let ndi = crate::ndi::panel(&shell.config, options.safe_start);
+        let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
+        if options.demo {
+            hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
+        }
+        // Main.cpp, 1.5 s after the window is up.
+        let mut notices = Vec::new();
         if options.safe_start {
-            shell.status.push(
-                StatusMessage::timed("SAFE START: the sheet cache and the relay are off. Start the client normally to have them back.", 30000)
-                    .important(),
-            );
+            notices.push((
+                crate::startup::NOTICE_AFTER,
+                StatusMessage::timed(crate::startup::safe_start_notice(), 30000).important(),
+            ));
+        } else if options.did_not_close {
+            notices.push((
+                crate::startup::NOTICE_AFTER,
+                StatusMessage::timed(crate::startup::DID_NOT_CLOSE_NOTICE, 20000).important(),
+            ));
         }
         if let Some(error) = database_error {
             shell
@@ -107,14 +135,76 @@ impl CasparApp {
             data: MockData::new(),
             started: Instant::now(),
             selected: None,
-            current_status: None,
+            hosted,
+            screen: crate::window::ScreenClamp::default(),
+            timed_locks: TimedLocks::new(),
             show_about: false,
             show_settings: false,
             styled: None,
             fullscreen: options.fullscreen,
             services: opened,
-            ndi,
+            startup: options.startup,
+            notices,
         }
+    }
+
+    /// OSC remote triggering: the open rundown's control subscriptions follow
+    /// it, and what arrived since the last frame is handed to it, on this
+    /// thread as the original's queued signals were. What the rows do comes
+    /// out as the rundown's effects, which the hosted panels carry out.
+    fn remote_triggers(&mut self) {
+        let Some(services) = self.services.as_mut() else {
+            return;
+        };
+        let vm = self.hosted.rundown_vm_mut();
+        let remote = services.remote_triggers();
+        remote.sync([vm.rundown()]);
+        let received = remote.take();
+        if received.is_empty() {
+            return;
+        }
+        let config = &self.shell.config;
+        let host = crate::rundown_host::CoreRundownHost {
+            core: &services.core,
+            config,
+        };
+        let situation = crate::remote::Situation {
+            host: &host,
+            active: Some(0),
+            preview_active: self.shell.preview_mode || self.shell.preview_modifier_held,
+            mark_used_items: config.get("MarkUsedItems") == "true",
+        };
+        vm.edit(|rundown| {
+            for message in &received {
+                crate::remote::deliver(message, &mut [rundown], &situation);
+            }
+        });
+    }
+
+    /// The timers `main` sets once the window is up: the start counts as
+    /// finished after five seconds, and the startup notices go to the status
+    /// bar after a second and a half.
+    fn startup_timers(&mut self, ctx: &egui::Context) {
+        let up = self.started.elapsed();
+        if self.startup.is_some() {
+            if up >= crate::startup::STARTED_AFTER {
+                if let Some(guard) = self.startup.take() {
+                    guard.started();
+                }
+            } else {
+                ctx.request_repaint_after(crate::startup::STARTED_AFTER - up);
+            }
+        }
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.notices)
+            .into_iter()
+            .partition(|(at, _)| up >= *at);
+        for (_, message) in due {
+            self.shell.status.push(message);
+        }
+        if let Some(next) = later.iter().map(|(at, _)| *at).min() {
+            ctx.request_repaint_after(next - up);
+        }
+        self.notices = later;
     }
 
     /// The running client, when the window was started with a database.
@@ -174,6 +264,14 @@ impl CasparApp {
         }
         match self.shell.run(command) {
             Effect::None => {
+                if crate::host::commands::run(
+                    command,
+                    &mut self.shell,
+                    &mut self.hosted,
+                    self.services.as_ref(),
+                ) {
+                    return;
+                }
                 if let Some(&queued) = self.shell.queued.last() {
                     if queued == command {
                         self.shell.status.push(StatusMessage::timed(
@@ -294,15 +392,11 @@ impl CasparApp {
                 shortcuts::Effect::Status(text, ms) => {
                     self.shell.status.push(StatusMessage::timed(text, ms))
                 }
-                shortcuts::Effect::ReleaseHintChanged => {
-                    if let Some(action) = self.keyboard.armed_action() {
-                        self.shell.status.push(StatusMessage::timed(
-                            format!("Holding {action:?}: let go to send it, Esc to cancel"),
-                            1500,
-                        ));
-                    }
-                }
-                shortcuts::Effect::SwitchPane | shortcuts::Effect::ToWidget(_) => {}
+                // The banner and outlines are drawn from the keyboard's state
+                // every frame (`overlays`), so they follow the selection too.
+                shortcuts::Effect::ReleaseHintChanged
+                | shortcuts::Effect::SwitchPane
+                | shortcuts::Effect::ToWidget(_) => {}
             }
         }
     }
@@ -419,17 +513,45 @@ impl CasparApp {
         fired
     }
 
-    fn status_text(&mut self) -> Option<String> {
-        if let Some(next) = self.shell.status.pop() {
-            self.shell.status.clear();
-            self.current_status = Some((next, Instant::now()));
+    /// The servers the status panel lists: the running client's, or mock
+    /// data without a database.
+    fn server_infos(&self) -> Vec<caspar_panel_status::server_status::ServerInfo> {
+        if let Some(services) = &self.services {
+            return services
+                .servers()
+                .into_iter()
+                .map(|s| caspar_panel_status::server_status::ServerInfo {
+                    name: s.name,
+                    channels: s.channels,
+                    connected: s.connected,
+                    version: s.version,
+                })
+                .collect();
         }
-        if let Some((message, since)) = &self.current_status {
-            if message.timeout.is_some_and(|t| since.elapsed() > t) {
-                self.current_status = None;
-            }
-        }
-        self.current_status.as_ref().map(|(m, _)| m.text.clone())
+        self.data
+            .servers
+            .iter()
+            .map(|s| caspar_panel_status::server_status::ServerInfo {
+                name: s.name.to_string(),
+                channels: s.channels,
+                connected: s.connected,
+                version: s.version.to_string(),
+            })
+            .collect()
+    }
+
+    /// `updateReleaseHint`'s banner, while a release hotkey is held.
+    fn release_hint(&self, ctx: &egui::Context) -> Option<shortcuts::ReleaseHint> {
+        // What will fire: the selection in the rundown being shown.
+        let items: Vec<String> = self
+            .selected
+            .and_then(|i| self.data.rundown.get(i))
+            .map(|item| item.label.to_string())
+            .into_iter()
+            .collect();
+        let held = shortcuts::egui_input::mods(ctx.input(|i| i.modifiers));
+        self.keyboard
+            .release_hint(&items, self.shell.preview_mode, held)
     }
 
     fn overlays(&self, ctx: &egui::Context, rect: egui::Rect) {
@@ -466,10 +588,39 @@ impl CasparApp {
             );
             painter.galley(r.min + egui::vec2(10.0, 3.0), galley, Color32::WHITE);
         }
+        if let Some(hint) = self.release_hint(ctx) {
+            // White bold text, padding 6px 14px, radius 4, centred 12 px
+            // above the bottom of the central widget.
+            let [r, g, b, a] = hint.background();
+            let fill = Color32::from_rgba_unmultiplied(r, g, b, a);
+            let font = FontId::new(
+                self.shell.font_px,
+                egui::FontFamily::Name(theme::BOLD.into()),
+            );
+            let galley = painter.layout_no_wrap(hint.text, font, Color32::WHITE);
+            let size = galley.size() + egui::vec2(28.0, 12.0);
+            let banner = egui::Rect::from_min_size(
+                egui::pos2(
+                    rect.center().x - size.x / 2.0,
+                    rect.bottom() - size.y - 12.0,
+                ),
+                size,
+            );
+            painter.rect_filled(banner, 4.0, fill);
+            painter.galley(banner.min + egui::vec2(14.0, 6.0), galley, Color32::WHITE);
+        }
     }
 
     fn dialogs(&mut self, ctx: &egui::Context) {
         let closed = self.services.as_mut().and_then(|s| s.settings_ui(ctx));
+        // `hotkeyChanged()` -> `loadHotkeys()`: as soon as Settings wrote a
+        // hotkey, not when the dialog closes.
+        if let Some(services) = self.services.as_mut() {
+            if services.take_hotkeys_changed() {
+                self.shell.config = settings_from(services);
+                self.keyboard.reload(&self.shell.config);
+            }
+        }
         if let Some(caspar_panel_settings::settings_dialog::Outcome::Accepted { .. }) = closed {
             // Settings wrote the database: the window follows it, as the
             // original's style sheet and layout are reloaded after OK.
@@ -554,9 +705,38 @@ impl CasparApp {
     }
 }
 
+/// The active rundown's path (`ActiveRundownChangedEvent`): the current tab
+/// of the focused pane, "New Rundown" when there is none.
+fn active_rundown_path(hosted: &mut HostedPanels) -> String {
+    let view = hosted.rundown_vm_mut().view();
+    view.panes
+        .get(view.focused_pane)
+        .or_else(|| view.panes.first())
+        .and_then(|p| p.tabs.get(p.current))
+        .map(|t| t.path.clone())
+        .filter(|path| !path.is_empty())
+        .unwrap_or_else(|| crate::rundown_vm::NEW_RUNDOWN.to_string())
+}
+
+/// The rundown's tab title: its file name, or "New Rundown".
+fn rundown_title(hosted: &mut HostedPanels) -> String {
+    let vm = hosted.rundown_vm_mut();
+    let path = vm
+        .view()
+        .panes
+        .first()
+        .and_then(|p| p.tabs.get(p.current))
+        .map(|t| t.path.clone())
+        .unwrap_or_default();
+    path.rsplit(['/', '\\'])
+        .next()
+        .filter(|name| !name.is_empty())
+        .unwrap_or(crate::rundown_vm::NEW_RUNDOWN)
+        .to_string()
+}
+
 struct Viewer<'a> {
     cx: PanelContext<'a>,
-    shell: &'a Shell,
     compact: bool,
 }
 
@@ -570,7 +750,7 @@ impl TabViewer for Viewer<'_> {
     fn title(&mut self, tab: &mut Tab) -> egui::WidgetText {
         match tab {
             Tab::Panel(id) => panel_registry::display_name(id).into(),
-            Tab::Rundown => self.cx.data.rundown_name.into(),
+            Tab::Rundown => rundown_title(self.cx.hosted).into(),
             Tab::SimpleMode => "Simple Mode".into(),
             Tab::EmptyColumn(_) | Tab::Spacer(_) => "".into(),
         }
@@ -601,7 +781,7 @@ impl TabViewer for Viewer<'_> {
             Tab::Rundown => HeaderOwner::Rundown,
             _ => return None,
         };
-        let colors = self.shell.appearance.header(owner);
+        let colors = self.cx.host.shell.appearance.header(owner);
         if colors == Default::default() {
             return None;
         }
@@ -630,8 +810,15 @@ impl eframe::App for CasparApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.restyle(&ctx);
-        ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.shell.title()));
+        // MainWindow::activeRundownChanged (#51).
+        let title = crate::window::title_with_rundown(
+            &self.shell.title(),
+            &active_rundown_path(&mut self.hosted),
+        );
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+        self.screen.apply(&ctx);
         self.handle_keys(&ctx);
+        self.startup_timers(&ctx);
         self.window_events(&ctx);
 
         let fired = egui::Panel::top("menu-bar")
@@ -641,17 +828,16 @@ impl eframe::App for CasparApp {
             self.execute(&ctx, command);
         }
 
-        let status_line = self.status_text();
+        let local_now = chrono::Local::now();
+        let messages = std::mem::take(&mut self.shell.status);
+        self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.palette();
         let dock_style = palette.dock_style(&ctx.global_style());
         let compact = self.shell.is_checked(Command::CompactView);
         let time = self.started.elapsed().as_secs_f64();
-        let now = chrono::Local::now().time();
-        let clock_colors = (
-            crate::color::parse(&self.shell.appearance.clock_color1),
-            crate::color::parse(&self.shell.appearance.clock_color2),
-        );
+        let servers = self.server_infos();
 
+        let release_outline = self.release_hint(&ctx).map(|h| h.outline());
         let central = egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -659,20 +845,27 @@ impl eframe::App for CasparApp {
                     .inner_margin(4.0),
             )
             .show(ui, |ui| {
+                let mut host = ShellHost {
+                    shell: &mut self.shell,
+                    services: self.services.as_ref(),
+                    writes: Vec::new(),
+                    servers,
+                    timed_locks: &mut self.timed_locks,
+                    now: local_now.with_timezone(&chrono::Utc),
+                };
+                host.expire_timed_locks();
                 let mut viewer = Viewer {
                     cx: PanelContext {
                         data: &self.data,
                         palette: &palette,
                         time,
-                        now,
                         selected: &mut self.selected,
-                        status_line: status_line.as_deref(),
-                        clock_colors,
-                        ndi: &mut self.ndi,
-                        config: crate::ndi::ConfigWrites::new(&self.shell.config),
+                        hosted: &mut self.hosted,
+                        host,
                         rebuild_layout: false,
+                        release_outline: release_outline
+                            .map(|[r, g, b]| Color32::from_rgb(r, g, b)),
                     },
-                    shell: &self.shell,
                     compact,
                 };
                 DockArea::new(&mut self.dock)
@@ -683,7 +876,12 @@ impl eframe::App for CasparApp {
                     .show_leaf_collapse_buttons(false)
                     .draggable_tabs(true)
                     .show_inside(ui, &mut viewer);
-                (viewer.cx.config.into_writes(), viewer.cx.rebuild_layout)
+                // A QSplitter column is never narrower than its panels (#52).
+                crate::dock::enforce_min_widths(&mut self.dock);
+                (
+                    std::mem::take(&mut viewer.cx.host.writes),
+                    viewer.cx.rebuild_layout,
+                )
             });
         let (writes, rebuild_layout) = central.inner;
         if let Some(services) = &self.services {
@@ -695,11 +893,14 @@ impl eframe::App for CasparApp {
                     .update_configuration(&caspar_db::ConfigurationModel::new(0, name, value));
             }
         }
-        crate::ndi::ConfigWrites::apply(&mut self.shell.config, writes);
         if rebuild_layout {
             let height = ctx.content_rect().height();
             self.dock = build_dock(&self.shell.config, height);
         }
+        self.remote_triggers();
+        let produced = self.hosted.pump(local_now, self.services.as_ref());
+        self.shell.status.extend(produced);
+        crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
         // The meters and the clock move.
@@ -721,8 +922,8 @@ fn settings_from(services: &Services) -> Config {
 pub fn run(options: Options) -> eframe::Result {
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::shell::window_title(options.safe_start))
-        .with_inner_size([1440.0, 900.0])
-        .with_min_inner_size([800.0, 500.0])
+        // MainWindow.ui's size; no minimum beyond the layout's (#50).
+        .with_inner_size(crate::window::DEFAULT_SIZE)
         .with_fullscreen(options.fullscreen)
         .with_icon(
             eframe::icon_data::from_png_bytes(include_bytes!("../assets/CasparCG.png"))

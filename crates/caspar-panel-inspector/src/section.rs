@@ -176,6 +176,25 @@ pub fn spin(
     response.changed()
 }
 
+/// A spin box with a `setPrefix` text before the number.
+pub fn spin_prefixed(
+    ui: &mut egui::Ui,
+    value: &mut i32,
+    min: i32,
+    max: i32,
+    prefix: &str,
+    enabled: bool,
+) -> bool {
+    let response = ui.add_enabled(
+        enabled,
+        egui::DragValue::new(value)
+            .range(min..=max)
+            .prefix(prefix.to_string()),
+    );
+    probe(ui, &response);
+    response.changed()
+}
+
 /// A double spin box with Qt's rounding to `decimals`.
 pub fn double_spin(
     ui: &mut egui::Ui,
@@ -243,6 +262,16 @@ pub fn line_edit(
 
 pub fn button(ui: &mut egui::Ui, text: &str, enabled: bool) -> bool {
     let response = ui.add_enabled(enabled, egui::Button::new(text));
+    probe(ui, &response);
+    response.clicked()
+}
+
+/// A button with a tooltip (shown while disabled too).
+pub fn button_tip(ui: &mut egui::Ui, text: &str, tip: &str, enabled: bool) -> bool {
+    let response = ui
+        .add_enabled(enabled, egui::Button::new(text))
+        .on_hover_text(tip)
+        .on_disabled_hover_text(tip);
     probe(ui, &response);
     response.clicked()
 }
