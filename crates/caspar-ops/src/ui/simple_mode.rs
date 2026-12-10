@@ -528,6 +528,9 @@ impl SimpleModePanel {
                                     // WheelGuard::apply(chooser): the wheel
                                     // only after a click.
                                     .wheel_needs_focus(true)
+                                    // setFocusPolicy(Qt::ClickFocus): Tab
+                                    // passes the chooser by.
+                                    .click_focus_only(true)
                                     .show_index_activated(ui, &mut index, choices.len(), |i| {
                                         choices[i].clone()
                                     });

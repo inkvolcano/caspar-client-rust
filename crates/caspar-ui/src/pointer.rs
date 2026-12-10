@@ -93,6 +93,8 @@ impl Habits {
 
     /// Gives egui Qt's double click, click distance and wheel modifiers.
     pub fn apply(&self, ctx: &egui::Context) {
+        // Combo and spin boxes count pixel deltas in this notch.
+        caspar_widgets::set_points_per_notch(ctx, self.notch());
         ctx.options_mut(|o| {
             let input = &mut o.input_options;
             input.max_double_click_delay = self.double_click.as_secs_f64();

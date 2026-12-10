@@ -48,7 +48,7 @@ pub use style::{
     set_style, style, Brush, ButtonStyle, ControlStyle, FieldStyle, IndicatorStyle, SubButtonStyle,
 };
 pub use tab_menu::{corner_menu, in_tab, menu_button, panel_header};
-pub use wheel::take_wheel_claim;
+pub use wheel::{set_points_per_notch, take_wheel_claim, DEFAULT_POINTS_PER_NOTCH};
 
 /// The height of a spin box or combo box: the style sheets' `min-height:
 /// 20px` plus the 1 px border above and below.

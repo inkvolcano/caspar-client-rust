@@ -13,6 +13,29 @@ fn claim_id() -> Id {
     Id::NULL.with("caspar-widgets wheel claim")
 }
 
+fn notch_id() -> Id {
+    Id::NULL.with("caspar-widgets points per notch")
+}
+
+/// egui points of a pixel-precise wheel that make one notch when the window
+/// says nothing ([`set_points_per_notch`]).
+pub const DEFAULT_POINTS_PER_NOTCH: f32 = 50.0;
+
+/// The window's scroll for one wheel notch, in points: the boxes count
+/// pixel deltas (a touchpad, or a notch the window cut into pixels) in
+/// notches of this size.
+pub fn set_points_per_notch(ctx: &Context, points: f32) {
+    if points > 0.0 {
+        ctx.data_mut(|d| d.insert_temp(notch_id(), points));
+    }
+}
+
+/// See [`set_points_per_notch`].
+pub(crate) fn points_per_notch(ctx: &Context) -> f32 {
+    ctx.data(|d| d.get_temp(notch_id()))
+        .unwrap_or(DEFAULT_POINTS_PER_NOTCH)
+}
+
 /// The box at `rect` takes the wheel this pass.
 pub(crate) fn claim(ctx: &Context, rect: Rect) {
     ctx.data_mut(|d| d.insert_temp(claim_id(), rect));

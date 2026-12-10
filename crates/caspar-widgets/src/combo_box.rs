@@ -22,6 +22,7 @@ pub struct ComboBox {
     width: Option<f32>,
     border: Option<egui::Color32>,
     wheel_needs_focus: bool,
+    click_focus_only: bool,
 }
 
 impl ComboBox {
@@ -33,6 +34,7 @@ impl ComboBox {
             width: None,
             border: None,
             wheel_needs_focus: false,
+            click_focus_only: false,
         }
     }
 
@@ -42,6 +44,14 @@ impl ComboBox {
     /// wheel gives it the focus (`Qt::WheelFocus`).
     pub fn wheel_needs_focus(mut self, needs: bool) -> Self {
         self.wheel_needs_focus = needs;
+        self
+    }
+
+    /// `Qt::ClickFocus` (Simple Mode's group choosers): only a click gives
+    /// the box the focus; Tab and Shift+Tab pass it by. Once clicked, Tab
+    /// leaves it as from any other control.
+    pub fn click_focus_only(mut self, only: bool) -> Self {
+        self.click_focus_only = only;
         self
     }
 
@@ -234,15 +244,34 @@ impl ComboBox {
             && !model.open
         {
             crate::wheel::claim(ui.ctx(), rect);
+            // One entry per notch (`QComboBox::wheelEvent`: one per event).
+            // Pixel deltas (a touchpad, or a notch the window already cut
+            // into pixels before the box claimed the wheel) add up to
+            // notches first.
+            let notch = crate::wheel::points_per_notch(ui.ctx());
+            let rest_id = id.with("wheel rest");
+            let mut rest: f32 = ui.data(|d| d.get_temp(rest_id)).unwrap_or(0.0);
             let deltas: Vec<f32> = ui.input(|i| {
-                i.events
-                    .iter()
-                    .filter_map(|e| match e {
-                        egui::Event::MouseWheel { delta, .. } if delta.y != 0.0 => Some(delta.y),
-                        _ => None,
-                    })
-                    .collect()
+                let mut out = Vec::new();
+                for e in &i.events {
+                    if let egui::Event::MouseWheel { delta, unit, .. } = e {
+                        if delta.y == 0.0 {
+                            continue;
+                        }
+                        if *unit == egui::MouseWheelUnit::Point {
+                            rest += delta.y;
+                            while rest.abs() >= notch - 0.01 {
+                                out.push(rest.signum());
+                                rest -= rest.signum() * notch;
+                            }
+                        } else {
+                            out.push(delta.y);
+                        }
+                    }
+                }
+                out
             });
+            ui.data_mut(|d| d.insert_temp(rest_id, rest));
             if !deltas.is_empty() {
                 if !guard {
                     response.request_focus();
@@ -390,7 +419,21 @@ impl ComboBox {
         let (rect, _) =
             ui.allocate_exact_size(Vec2::new(width, crate::FIELD_HEIGHT), Sense::hover());
         let rect = egui::emath::GuiRounding::round_to_pixels(rect, ui.pixels_per_point());
-        let response = ui.interact(rect, id, Sense::click());
+        // `click_focus_only`: focusable only while it has the focus or the
+        // press that gives it the focus is on it, so Tab and Shift+Tab pass
+        // it by (egui drops the focus of a widget that is not focusable).
+        let focusable = !self.click_focus_only
+            || ui.memory(|m| m.focused() == Some(id))
+            || ui.input(|i| {
+                i.pointer.primary_pressed()
+                    && i.pointer.press_origin().is_some_and(|p| rect.contains(p))
+            });
+        let sense = if focusable {
+            Sense::click()
+        } else {
+            Sense::CLICK
+        };
+        let response = ui.interact(rect, id, sense);
         response.widget_info(|| {
             let mut info = WidgetInfo::new(Role::ComboBox);
             info.enabled = ui.is_enabled();
@@ -953,6 +996,8 @@ mod tests {
         fn new(below: bool) -> Self {
             let ctx = egui::Context::default();
             set_combo_lists_drop_below(&ctx, below);
+            // The Windows and Fusion styles; the macOS one has its own test.
+            set_combo_wheel_steps(&ctx, true);
             let mut run = Run {
                 ctx,
                 index: 2,
@@ -1088,6 +1133,122 @@ mod tests {
             }
         }
         assert!(replayed >= 15, "{replayed} steps");
+    }
+
+    fn wheel_event(unit: egui::MouseWheelUnit, y: f32) -> egui::Event {
+        egui::Event::MouseWheel {
+            unit,
+            delta: Vec2::new(0.0, y),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+        }
+    }
+
+    /// The first pass under the pointer: the window has already cut the
+    /// notch into pixels (no claim yet). It is still one entry.
+    #[test]
+    fn a_notch_cut_into_pixels_is_one_entry() {
+        let mut run = Run::new(true);
+        crate::set_points_per_notch(&run.ctx, 105.0);
+        let at = run.frame(vec![]).0.rect.center();
+        let mut events = vec![egui::Event::PointerMoved(at)];
+        events.extend((0..15).map(|_| wheel_event(egui::MouseWheelUnit::Point, -7.0)));
+        run.frame(events);
+        assert_eq!(run.index, 3, "one notch down, one entry");
+        // A touchpad's half notches add up.
+        run.frame(vec![wheel_event(egui::MouseWheelUnit::Point, -60.0)]);
+        assert_eq!(run.index, 3);
+        run.frame(vec![wheel_event(egui::MouseWheelUnit::Point, -60.0)]);
+        assert_eq!(run.index, 4);
+    }
+
+    /// Qt's macOS style (`SH_ComboBox_AllowWheelScrolling` false): the
+    /// wheel leaves the box alone and does not take it from the page.
+    #[test]
+    fn in_the_macos_style_the_wheel_passes_the_box_by() {
+        let mut run = Run::new(false);
+        set_combo_wheel_steps(&run.ctx, false);
+        let at = run.frame(vec![]).0.rect.center();
+        run.frame(vec![egui::Event::PointerMoved(at)]);
+        let (r, left) = run.frame(vec![wheel_event(egui::MouseWheelUnit::Line, -1.0)]);
+        assert_eq!(run.index, 2);
+        assert!(!r.changed());
+        assert!(!r.has_focus());
+        assert!(left
+            .iter()
+            .any(|e| matches!(e, egui::Event::MouseWheel { .. })));
+        assert!(
+            !crate::take_wheel_claim(&run.ctx, Some(at)),
+            "the window scrolls the page"
+        );
+    }
+
+    /// `Qt::ClickFocus`: Tab passes the box by; a click focuses it, and
+    /// from there Tab moves on.
+    #[test]
+    fn a_click_focus_box_is_not_a_tab_stop() {
+        let ctx = egui::Context::default();
+        let mut time = 0.0;
+        let mut frame = |events: Vec<egui::Event>| {
+            time += 0.5;
+            let input = egui::RawInput {
+                time: Some(time),
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(400.0, 400.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut out = None;
+            crate::test_frame(&ctx, input, |ui| {
+                let a = ui.button("before");
+                let mut i = 0;
+                let b = ComboBox::from_id_salt("chooser")
+                    .click_focus_only(true)
+                    .show_index(ui, &mut i, 3, |i| ["x", "y", "z"][i]);
+                let c = ui.button("after");
+                out = Some((a.has_focus(), b.has_focus(), c.has_focus(), b.rect));
+            });
+            out.unwrap()
+        };
+        let tab = |shift: bool| egui::Event::Key {
+            key: Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: if shift {
+                egui::Modifiers::SHIFT
+            } else {
+                egui::Modifiers::NONE
+            },
+        };
+        let (_, _, _, rect) = frame(vec![]);
+        frame(vec![tab(false)]);
+        assert!(frame(vec![]).0, "Tab: the first button");
+        frame(vec![tab(false)]);
+        let (a, b, c, _) = frame(vec![]);
+        assert!(!a && !b && c, "Tab passed the box by");
+        frame(vec![tab(true)]);
+        let (a, b, _, _) = frame(vec![]);
+        assert!(a && !b, "Shift+Tab passed it by too");
+        let press = |pressed| egui::Event::PointerButton {
+            pos: rect.center(),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(rect.center()), press(true)]);
+        frame(vec![press(false)]);
+        frame(vec![]);
+        let (_, b, _, _) = frame(vec![]);
+        assert!(b, "a click gave it the focus");
+        // The release came 0.5 s after the press, on the box: the list is
+        // closed again. Tab moves on.
+        frame(vec![tab(false)]);
+        let (a, b, c, _) = frame(vec![]);
+        assert!(!b && c, "Tab moves on from the clicked box: {a} {b} {c}");
     }
 
     #[test]
