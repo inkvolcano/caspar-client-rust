@@ -1,33 +1,5 @@
 [
   {
-    "path": "crates/caspar-rundown-io/DIFFERENCES.md",
-    "text": "## Stand-ins to remove at merge",
-    "left": true,
-    "item": "308",
-    "reason": "Heading of the open rundown-io list (src/qt.rs); goes when that list is empty."
-  },
-  {
-    "path": "crates/caspar-ui/src/mock.rs",
-    "text": "//! Stand-in data for the placeholder panels, until the core crates feed them.",
-    "left": true,
-    "item": "new (after 315)",
-    "reason": "MockData: the window still keeps Open Recent's list in it; its other example data is only drawn by test harnesses. Move `recent` to the shell and keep MockData test-only."
-  },
-  {
-    "path": "crates/caspar-ui/src/a11y.rs",
-    "text": "/// The shell's panels with its stand-in data, as the window draws them",
-    "left": true,
-    "item": "new (after 315)",
-    "reason": "The a11y harness draws panels over MockData; goes with mock.rs."
-  },
-  {
-    "path": "crates/caspar-updater/src/ui.rs",
-    "text": "//! they are shown as text until a Markdown view lands in caspar-ui.",
-    "left": true,
-    "item": "new (after 315)",
-    "reason": "Release notes are plain text where the C++ client uses QTextEdit::setMarkdown."
-  },
-  {
     "path": "crates/caspar-ops/DIFFERENCES.md",
     "text": "## Stand-ins",
     "left": false,
