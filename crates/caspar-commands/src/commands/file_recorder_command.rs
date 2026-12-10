@@ -91,6 +91,6 @@ impl FileRecorderCommand {
         writer.write_text_element("output", &self.output);
         writer.write_text_element("codec", &self.codec);
         writer.write_text_element("preset", &self.preset);
-        writer.write_text_element("withalpha", qt::bool_text(self.with_alpha));
+        writer.write_text_element("withalpha", text::bool_text(self.with_alpha));
     }
 }

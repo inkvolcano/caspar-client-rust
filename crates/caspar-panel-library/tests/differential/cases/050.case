@@ -1,0 +1,10 @@
+config|OgrafEnabled|false
+config|LibrarySortBy|largest
+server|24|S_1|127.0.0.7|No
+item|1577|Ünï/Ω-日本|24|1|4294967297|02:48:51:02|2000|20201026095114
+item|1291|_/iClip|24|1|10|01:23:30:28|218000829731|2025
+item|874|٣ǄAMBǅ|24|3|8|00:00:10:00:00|-1|20180416124113
+preset|64|𐐀.0|<items><item/></items>
+preset|60|Opener日本|
+step|sort|name
+step|filter|Ω-日

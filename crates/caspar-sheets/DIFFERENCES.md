@@ -120,11 +120,6 @@ installed, and are skipped when it is not.
 - `complete_base_name` is `qtcompat::file_info::complete_base_name`, which
   takes the platform's separators as `QFileInfo` does (the stand-in took a
   backslash as one everywhere). <!-- difference: sheets/complete-base-name-qtcompat-file-info -->
-- `src/qjson.rs`: this crate's Qt JSON writer, from before
-  `caspar_common::qt_json` merged. Reading already goes through the common
-  parser; the writer is still this crate's (the common one writes only
-  compact text). Both are checked against Qt; keep `tests/golden_json.rs` as
-  the check if they are joined. <!-- difference: sheets/src-qjson-rs-crate-s-qt -->
 - The `SheetsHost` trait is implemented by the window
   (`caspar-ui/src/host/sheets.rs`): `CG ADD/UPDATE/STOP` through the device
   manager, channel activity and as-run lines to the Activity and HTTP Log

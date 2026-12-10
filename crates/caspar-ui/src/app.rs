@@ -1,5 +1,6 @@
 //! The window: menu bar, docked panels, overlays (`MainWindow`).
 
+use crate::color::ToColor32;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
@@ -71,8 +72,16 @@ pub struct CasparApp {
     /// Keeps each column of panels sized as its QVBoxLayout would.
     column_fit: crate::dock::ColumnFit,
     status_bar_fit: crate::dock::HeightFit,
+    /// Column minimums, remembering the widths they squeezed (item 248).
+    min_widths: crate::dock::MinWidths,
     /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
     layout_menu_rows: crate::panel_menu::LayoutMenuRows,
+    /// A drag on the separator under a panel with a resize handle.
+    height_drag: Option<HeightDrag>,
+    /// What a dock cell adds to a panel's height, as last drawn.
+    chrome: crate::dock::Chrome,
+    /// The panels' collapsed states the dock was last built with.
+    dock_collapsed: Vec<(&'static str, bool)>,
     data: MockData,
     started: Instant,
     start_commands: Vec<Command>,
@@ -87,10 +96,10 @@ pub struct CasparApp {
     /// What's New has still to be offered, [`WHATS_NEW_AFTER`] after start.
     whats_new_pending: bool,
     show_settings: bool,
-    /// The rundown search field had the keys when the last frame ended.
-    /// egui drops the focus on Esc before the frame's keys are read, so
-    /// [`Self::handle_keys`] asks this instead of egui's memory.
-    search_focused: bool,
+    /// The widget that had the keys when the last frame ended. egui drops
+    /// the focus on Esc before the frame's keys are read; an Esc a shortcut
+    /// takes gives it back ([`Self::handle_keys`]).
+    last_focus: Option<egui::Id>,
     /// A modal dialog was up when the last frame's keys were read.
     was_modal: bool,
     /// The shortcut context the last frame's keys were read in.
@@ -208,6 +217,114 @@ fn screen_height(screen: &mut crate::window::ScreenClamp) -> i32 {
         .map_or(ASSUMED_SCREEN_HEIGHT, |h| h.round() as i32)
 }
 
+/// A drag on the dock separator under a panel with a resize handle, from
+/// the press (`PanelResizeHandle::mousePressEvent`).
+#[derive(Debug)]
+struct HeightDrag {
+    /// The panel above the separator: the one the handle resizes.
+    id: String,
+    /// Its dock cell's height at the press.
+    leaf: f32,
+    /// `dragStartHeight`: the panel's own height, as the layout gives it
+    /// (its stored height fitted to the screen), not the cell's, which in
+    /// the dock also holds spare column space.
+    start: f32,
+    /// `maxColumnHeight`, at least 80.
+    max: f32,
+}
+
+/// `PanelResizeHandle`: a press on the dock separator directly under a
+/// panel with a resize handle starts a drag of that panel only; on release
+/// its new height (`dragStartHeight` plus how far the separator moved,
+/// `qBound(80, .., maxColumnHeight)`) is stored as `<id>PanelHeight` and its
+/// column keeps it ([`dock::ColumnFit::refresh`]), so a window resize, the
+/// next start and the C++ client all lay it out the same. Presses anywhere
+/// else, and separators above a panel with no handle, store nothing.
+#[allow(clippy::too_many_arguments)]
+fn store_dragged_heights(
+    ctx: &egui::Context,
+    drag: &mut Option<HeightDrag>,
+    dock: &DockState<Tab>,
+    column_fit: &mut dock::ColumnFit,
+    fitted_to: i32,
+    chrome: dock::Chrome,
+    grab: f32,
+    host: &mut ShellHost<'_>,
+) {
+    let (pressed, released, origin) = ctx.input(|i| {
+        (
+            i.pointer.any_pressed() && i.pointer.primary_pressed(),
+            i.pointer.any_released(),
+            i.pointer.press_origin(),
+        )
+    });
+    if pressed {
+        *drag = origin.and_then(|pos| {
+            let (id, column) = dock::panel_above_separator(dock, pos, grab)?;
+            let layout = layout::build(
+                &host.shell.config,
+                &Panels::new(&host.shell.config),
+                fitted_to,
+            );
+            if !layout.resize_handles().contains(&id.as_str()) {
+                return None;
+            }
+            let leaf = *panel_heights(dock).get(&id)?;
+            let over = chrome.over(&id);
+            let start = layout
+                .slots()
+                .into_iter()
+                .find(|s| s.id == id)
+                .and_then(|s| s.height)
+                .map_or(leaf - over, |h| h as f32);
+            Some(HeightDrag {
+                id,
+                leaf,
+                start,
+                max: (column - over).max(80.0),
+            })
+        });
+    }
+    if !released {
+        return;
+    }
+    let Some(drag) = drag.take() else {
+        return;
+    };
+    let Some(now) = panel_heights(dock).get(&drag.id).copied() else {
+        return;
+    };
+    let moved = now - drag.leaf;
+    if moved.abs() < 0.5 {
+        return;
+    }
+    let height = (drag.start + moved).round().clamp(80.0, drag.max.round()) as i32;
+    caspar_panel_ndi::ConfigStore::set(
+        host,
+        &format!("{}PanelHeight", drag.id),
+        &height.to_string(),
+    );
+    let layout = layout::build(
+        &host.shell.config,
+        &Panels::new(&host.shell.config),
+        fitted_to,
+    );
+    column_fit.refresh(&layout, &[drag.id.as_str()]);
+}
+
+/// Each panel's height in the dock, by id.
+fn panel_heights(dock: &DockState<Tab>) -> BTreeMap<String, f32> {
+    dock.iter_leaves()
+        .flat_map(|(_, leaf)| {
+            let height = leaf.rect().height();
+            leaf.tabs().iter().filter_map(move |tab| match tab {
+                Tab::Panel(id) => Some((id.clone(), height)),
+                _ => None,
+            })
+        })
+        .collect()
+}
+
 fn build_dock(
     config: &Config,
     height: f32,
@@ -230,7 +347,27 @@ impl CasparApp {
     fn rebuild_dock(&mut self, height: f32) {
         self.fitted_to = screen_height(&mut self.screen);
         (self.dock, self.column_fit) = build_dock(&self.shell.config, height, self.fitted_to);
+        self.height_drag = None;
         self.screen.request();
+    }
+
+    /// What a dock cell adds to a panel's height over the C++ panel's
+    /// ([`crate::dock::Chrome::over`]), as last drawn. For tests and tools
+    /// that compare heights with the C++ client.
+    pub fn dock_chrome(&self) -> crate::dock::Chrome {
+        self.chrome
+    }
+
+    /// Where every panel is on screen, as last drawn: the dock's leaves.
+    /// For tests that check the layout the window shows.
+    pub fn panel_places(&self) -> Vec<(Tab, egui::Rect)> {
+        self.dock
+            .iter_leaves()
+            .flat_map(|(_, leaf)| {
+                let rect = leaf.rect();
+                leaf.tabs().iter().map(move |tab| (tab.clone(), rect))
+            })
+            .collect()
     }
 
     /// Builds the window from `options`.
@@ -333,7 +470,11 @@ impl CasparApp {
             dock,
             column_fit,
             status_bar_fit: crate::dock::HeightFit,
+            min_widths: crate::dock::MinWidths::default(),
             layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
+            height_drag: None,
+            chrome: crate::dock::Chrome::DEFAULT,
+            dock_collapsed: Vec::new(),
             data: MockData::new(),
             started: Instant::now(),
             start_commands: options.start_commands,
@@ -345,7 +486,7 @@ impl CasparApp {
             help,
             whats_new_pending: true,
             show_settings: false,
-            search_focused: false,
+            last_focus: None,
             was_modal: false,
             #[cfg(test)]
             last_context: None,
@@ -857,13 +998,15 @@ impl CasparApp {
                 .iter()
                 .any(|u| matches!(u, caspar_core::GpiUpdate::Pulse { .. }));
             if pulses {
+                let updates = services.gpi_updates().to_vec();
+                let services = &*services;
                 let host = crate::rundown_host::CoreRundownHost {
                     core: &services.core,
                     config: &self.shell.config,
                 };
                 let preview = self.shell.preview_redirect();
-                let updates = services.gpi_updates();
-                self.hosted.gpi_pulses(updates, &host, preview);
+                self.hosted
+                    .gpi_pulses(Some(services), &updates, &host, preview);
             }
         }
         // Time triggers, watch folders and the as-run log run on their
@@ -1202,6 +1345,20 @@ impl CasparApp {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
             }
             Effect::RebuildLayout => {
+                // View > Simple Mode is stored, as the C++ menu action stores
+                // it, so the next start (in either client) opens in the mode
+                // it was left in.
+                if command == Command::SimpleMode {
+                    if let Some(services) = &self.services {
+                        services.core.database.update_configuration(
+                            &caspar_db::ConfigurationModel::new(
+                                0,
+                                "SimpleMode",
+                                self.shell.config.get("SimpleMode"),
+                            ),
+                        );
+                    }
+                }
                 let height = ctx.content_rect().height();
                 self.rebuild_dock(height);
             }
@@ -1274,14 +1431,21 @@ impl CasparApp {
         // An open menu takes Esc, the arrows and Enter itself (QMenu accepts
         // their `ShortcutOverride`), so no shortcut sees them.
         let popup_open = egui::Popup::is_any_open(ctx);
-        // The search bar is never hidden (in the original either), so its Esc
-        // (a window shortcut) is live whenever the main window is: with the
-        // panic clear on, Esc in the main window is ambiguous and does
-        // nothing (difference ui/panic-double-esc-esc-does-nothing).
-        let search_visible = true;
+        // A modeless dialog (Find and Replace, Check Before Going Live,
+        // Rundown Versions; `show()`n in the original) with the keys is the
+        // active window: the main window's window shortcuts stop, the
+        // application ones (the panic clear) still run.
+        let modeless_active = caspar_common::dialog::modeless_active(ctx);
+        // The search bar is never hidden while the rundown is in the window
+        // (in the original either), so its Esc (a window shortcut) is live
+        // whenever the main window is: with the panic clear on, Esc in the
+        // main window is ambiguous and does nothing (difference
+        // ui/panic-double-esc-esc-does-nothing). In Simple Mode the rundown
+        // and its bar are hidden, and Esc is the panic's alone.
+        let search_visible = caspar_panel_rundown::panel::search_bar_shown(ctx);
         let situation = Situation {
             context: shortcuts::map::Context {
-                main_window_active: focused && !modal_open && !popup_open,
+                main_window_active: focused && !modal_open && !popup_open && !modeless_active,
                 application_active: focused && !modal_open,
                 search_visible,
             },
@@ -1354,9 +1518,10 @@ impl CasparApp {
                 effects.extend(out);
             }
         }
-        // An Esc the map ate as ambiguous (panic clear on, search field in
-        // use) leaves the field as it was in Qt. egui dropped the field's
-        // focus on Esc before these keys were read, so it is given back.
+        // An Esc a shortcut took (the ambiguous Esc with the panic clear on,
+        // the panic's own press) leaves the focus where it was in Qt. egui
+        // dropped it on Esc before these keys were read, so it is given back;
+        // `hideSearch` moves it to the tree itself.
         let esc_eaten = events.iter().zip(&taken).any(|(event, taken)| {
             *taken
                 && matches!(
@@ -1368,9 +1533,11 @@ impl CasparApp {
                     }
                 )
         });
-        if self.search_focused
-            && esc_eaten
-            && !effects.iter().any(|e| {
+        let restore = self
+            .last_focus
+            .filter(|&id| esc_eaten && !ctx.memory(|m| m.has_focus(id)));
+        if let Some(id) = restore.filter(|_| {
+            !effects.iter().any(|e| {
                 matches!(
                     e,
                     shortcuts::Effect::Run {
@@ -1379,8 +1546,8 @@ impl CasparApp {
                     }
                 )
             })
-        {
-            ctx.memory_mut(|m| m.request_focus(caspar_panel_rundown::panel::search_field_id()));
+        }) {
+            ctx.memory_mut(|m| m.request_focus(id));
         }
         if taken.iter().any(|t| *t) {
             ctx.input_mut(|i| {
@@ -2072,7 +2239,7 @@ impl eframe::App for CasparApp {
         // and shown like one in the frame, and playout goes on next time.
         if let Err(caught) = caspar_log::crash::catch("the window's playout", || self.playout(ctx))
         {
-            self.guard.record(crate::panel_guard::FRAME, caught);
+            self.guard.record(crate::panel_guard::PLAYOUT, caught);
             ctx.request_repaint();
         }
         crate::frame_stats::section("on-air");
@@ -2099,7 +2266,13 @@ impl eframe::App for CasparApp {
         // signal handler, not at the start of the next frame, which may be
         // up to 50 ms away (work item 190, docs/performance.md#on-air-latency).
         if !self.shut_down {
-            self.hosted.play(self.services.as_ref());
+            let (hosted, services) = (&mut self.hosted, self.services.as_ref());
+            if let Err(caught) =
+                caspar_log::crash::catch("the window's playout", || hosted.play(services))
+            {
+                self.guard.record(crate::panel_guard::PLAYOUT, caught);
+                ctx.request_repaint();
+            }
             if self.hosted.has_onair_events() {
                 ctx.request_repaint();
             }
@@ -2198,6 +2371,7 @@ impl CasparApp {
             tab_bar: dock_style.tab_bar.height,
             body_margin: dock_style.tab.tab_body.inner_margin.sum().y,
         };
+        self.chrome = chrome;
         let compact = self.shell.is_checked(Command::CompactView);
         let time = self.started.elapsed().as_secs_f64();
         let servers = self.server_infos();
@@ -2255,7 +2429,10 @@ impl CasparApp {
                     .show_add_buttons(false)
                     .show_leaf_close_all_buttons(false)
                     .show_leaf_collapse_buttons(false)
-                    .draggable_tabs(true)
+                    // The C++ panels cannot be dragged to another place: the
+                    // layout is Settings > Layout's, and a panel moved here
+                    // would be back where the settings put it next start.
+                    .draggable_tabs(false)
                     .show_inside(ui, &mut viewer);
                 // Each column's panels at the heights its QVBoxLayout gives them.
                 for (id, height) in std::mem::take(&mut viewer.content_heights) {
@@ -2268,7 +2445,8 @@ impl CasparApp {
                     .apply(&mut self.dock, separator_width, chrome);
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
-                crate::dock::enforce_min_widths_with(&mut self.dock, clock.dual && !clock.stacked);
+                self.min_widths
+                    .apply(&mut self.dock, clock.dual && !clock.stacked);
                 // The Status Bar is as tall as its row (collapsed) or its
                 // history (open), as its fixed size policy makes it in Qt.
                 let margin = dock_style.tab.tab_body.inner_margin;
@@ -2281,6 +2459,16 @@ impl CasparApp {
                 {
                     ui.ctx().request_repaint();
                 }
+                store_dragged_heights(
+                    ui.ctx(),
+                    &mut self.height_drag,
+                    &self.dock,
+                    &mut self.column_fit,
+                    self.fitted_to,
+                    chrome,
+                    (dock_style.separator.width + dock_style.separator.extra_interact_width) / 2.0,
+                    &mut viewer.cx.host,
+                );
                 (
                     std::mem::take(&mut viewer.cx.host.writes),
                     viewer.cx.rebuild_layout,
@@ -2329,7 +2517,43 @@ impl CasparApp {
                     .update_configuration(&caspar_db::ConfigurationModel::new(0, name, value));
             }
         }
-        if rebuild_layout {
+        // A panel collapsed or expanded from its own menu: its cell follows
+        // now (the C++ panel sets its own fixed height), from the settings
+        // as stored, so the next start shows the same. Only the panels that
+        // changed are written: the others' flags are read once at start, as
+        // the C++ widgets read theirs, and a layout applied in Settings since
+        // then keeps its own.
+        let collapsed = self.hosted.collapsed_panels();
+        let changed: Vec<&'static str> = if self.dock_collapsed.is_empty() {
+            Vec::new()
+        } else {
+            collapsed
+                .iter()
+                .filter(|c| !self.dock_collapsed.contains(c))
+                .map(|(id, _)| *id)
+                .collect()
+        };
+        for (id, on) in collapsed.iter().filter(|(id, _)| changed.contains(id)) {
+            self.shell.config.set(
+                format!("PanelCollapsed_{id}"),
+                if *on { "true" } else { "" },
+            );
+        }
+        self.dock_collapsed = collapsed;
+        // Only that panel's column is laid out again, as the C++ panel's own
+        // setFixedHeight does: column widths and separators moved in this
+        // session stay. A panel outside a fitted column (alone in it, or a
+        // span) needs the whole dock built again.
+        let mut rebuild = rebuild_layout;
+        if !changed.is_empty() && !rebuild {
+            let layout = layout::build(
+                &self.shell.config,
+                &Panels::new(&self.shell.config),
+                self.fitted_to,
+            );
+            rebuild = !self.column_fit.refresh(&layout, &changed);
+        }
+        if rebuild {
             let height = ctx.content_rect().height();
             self.rebuild_dock(height);
         }
@@ -2375,8 +2599,7 @@ impl CasparApp {
         if let Some(due) = self.hosted.next_due() {
             ctx.request_repaint_after(due);
         }
-        self.search_focused =
-            ctx.memory(|m| m.has_focus(caspar_panel_rundown::panel::search_field_id()));
+        self.last_focus = ctx.memory(|m| m.focused());
     }
 }
 
@@ -2697,6 +2920,39 @@ mod window_prompt_tests {
         frame(&ctx, &mut app);
         frame(&ctx, &mut app);
         assert!(app.keyboard.armed_action().is_none());
+    }
+
+    /// Simple Mode hides the rundown and its search bar, so the search's
+    /// Esc is out of context and Esc is the panic's alone: two clear.
+    #[test]
+    fn in_simple_mode_esc_is_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        app.execute(&ctx, Command::SimpleMode);
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        press_esc(&ctx, &mut app);
+        assert!(!app.last_context.unwrap().search_visible);
+        assert!(app.shell.panic_is_armed(), "the first Esc arms it");
+        press_esc(&ctx, &mut app);
+        assert!(!app.shell.panic_is_armed(), "the second Esc fired it");
+    }
+
+    /// A modeless dialog with the keys (Find and Replace) is the active
+    /// window: the main window's own shortcuts stop, the application ones
+    /// (the panic clear) still run, and Esc is not the search's.
+    #[test]
+    fn a_modeless_dialog_with_the_keys_leaves_the_panic_clear_live() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        app.execute(&ctx, Command::FindAndReplace);
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        press_esc(&ctx, &mut app);
+        let context = app.last_context.unwrap();
+        assert!(!context.main_window_active, "{context:?}");
+        assert!(context.application_active, "{context:?}");
+        assert!(app.shell.panic_is_armed(), "Esc is the panic's");
     }
 
     /// Every dialog the original `exec()`s shadows the main window: no

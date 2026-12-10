@@ -35,7 +35,7 @@
 mod platform;
 mod rules;
 
-pub use rules::{bring_back, constrain_to_screen, Constrained};
+pub use rules::{bring_back, constrain_to_screen, fit_inside, Constrained};
 
 /// A point on the desktop.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

@@ -17,6 +17,9 @@ cases it lets through are listed in its `known_difference` function, with these 
   Unicode 14 had not assigned; the idna crate's newer table maps the Georgian capitals to the
   small letters and lets unassigned code points through. `QUrl("http://\u{10b9}.de/")` is
   invalid in Qt and valid here. <!-- difference: qtcompat/georgian-capitals-unassigned-code-points-host -->
+- **`palette(role)` in a style-sheet colour is invalid.** `color::from_style_sheet` has no
+  widget palette to read the role from, so `palette(highlight)` gives `None`; Qt gives that
+  role's colour. The client's style sheets and colour settings never use it. <!-- difference: qtcompat/style-sheet-palette-role-invalid -->
 
 Found and fixed by the differential test (each now matches Qt):
 

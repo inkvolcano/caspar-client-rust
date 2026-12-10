@@ -4,7 +4,7 @@
 //! button calls the method of [`caspar_push::window::PushWindow`] or
 //! [`caspar_push::assignments::AssignmentsDialog`] that the original's button was
 //! connected to; this file only draws.
-
+#![deny(missing_docs)]
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 

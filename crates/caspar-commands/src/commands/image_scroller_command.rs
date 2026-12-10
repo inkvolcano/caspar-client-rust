@@ -121,10 +121,10 @@ impl ImageScrollerCommand {
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("blur", &qt::number_i32(self.blur));
-        writer.write_text_element("speed", &qt::number_i32(self.speed));
-        writer.write_text_element("premultiply", qt::bool_text(self.premultiply));
-        writer.write_text_element("progressive", qt::bool_text(self.progressive));
+        writer.write_text_element("blur", &self.blur.to_string());
+        writer.write_text_element("speed", &self.speed.to_string());
+        writer.write_text_element("premultiply", text::bool_text(self.premultiply));
+        writer.write_text_element("progressive", text::bool_text(self.progressive));
         self.transform.write_properties(writer);
     }
 }
