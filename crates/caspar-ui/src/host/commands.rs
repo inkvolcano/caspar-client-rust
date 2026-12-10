@@ -231,7 +231,7 @@ pub fn disable_commands(devices: &DeviceManager, disable: bool) {
 /// Rundown > Lock Rundown shows the focused tab's lock. The original only
 /// updates the check when its own action fires, so it goes stale when the
 /// tab's dropdown locks or another tab gets focus; see DIFFERENCES.md.
-pub fn sync_checks(shell: &mut Shell, hosted: &HostedPanels) {
+pub fn sync_checks(shell: &mut Shell, hosted: &mut HostedPanels) {
     let view = hosted.rundown.model.view();
     let focused = view
         .panes
@@ -258,6 +258,10 @@ pub fn sync_checks(shell: &mut Shell, hosted: &HostedPanels) {
         && hosted.shell_compact == shell.is_checked(Command::CompactView)
     {
         shell.set_checked(Command::CompactView, compact);
+        // `blockSignals`: the rundown already has this look, so the panel
+        // must not hand the tick back to it as a new CompactViewEvent
+        // (which flips every active rundown again).
+        hosted.shell_compact = compact;
     }
 }
 
@@ -503,7 +507,7 @@ mod tests {
         // What panels::rundown does when it draws.
         hosted.shell_compact = true;
         hosted.rundown_vm_mut().set_compact_view(true);
-        sync_checks(&mut shell, &hosted);
+        sync_checks(&mut shell, &mut hosted);
         assert!(shell.is_checked(Command::CompactView));
 
         // The rundown's dropdown turns it off: the main menu's check follows.
@@ -511,8 +515,13 @@ mod tests {
             .rundown
             .model
             .apply(RundownAction::Rundown(RundownCommand::CompactView(false)));
-        sync_checks(&mut shell, &hosted);
+        sync_checks(&mut shell, &mut hosted);
         assert!(!shell.is_checked(Command::CompactView));
+        // ...without the panel handing the tick back as a new event, which
+        // would flip the rundown again on the next draw (review of #436).
+        assert_eq!(hosted.shell_compact, shell.is_checked(Command::CompactView));
+        hosted.rundown_vm_mut().settle();
+        assert!(!hosted.rundown.model.view().panes[0].tabs[0].compact_view);
     }
 
     /// View > Compact View stays ticked when an empty rundown comes in
@@ -533,7 +542,7 @@ mod tests {
         vm.workspace_mut().move_tab(pane, last, 0);
         vm.settle();
         assert!(hosted.rundown.model.rundown().tree().is_empty());
-        sync_checks(&mut shell, &hosted);
+        sync_checks(&mut shell, &mut hosted);
         assert!(shell.is_checked(Command::CompactView));
     }
 
@@ -548,7 +557,7 @@ mod tests {
         assert!(hosted.rundown.model.rundown().allow_remote_triggering());
         assert!(hosted.rundown.model.view().panes[0].tabs[0].allow_remote_triggering);
         assert!(shell.queued.is_empty());
-        sync_checks(&mut shell, &hosted);
+        sync_checks(&mut shell, &mut hosted);
         assert!(shell.is_checked(Command::AllowRemoteTriggering));
 
         // The rundown's dropdown turns it off: the main menu's check follows.
@@ -556,7 +565,7 @@ mod tests {
             RundownCommand::AllowRemoteTriggering(false),
         ));
         assert!(!hosted.rundown.model.rundown().allow_remote_triggering());
-        sync_checks(&mut shell, &hosted);
+        sync_checks(&mut shell, &mut hosted);
         assert!(!shell.is_checked(Command::AllowRemoteTriggering));
     }
 
@@ -595,7 +604,7 @@ mod tests {
             .model
             .apply(RundownAction::Rundown(RundownCommand::Lock(true)));
         assert!(!shell.is_checked(Command::LockRundown));
-        sync_checks(&mut shell, &hosted);
+        sync_checks(&mut shell, &mut hosted);
         assert!(shell.is_checked(Command::LockRundown));
         // One click unlocks, as the check says.
         menu(&mut shell, &mut hosted, Command::LockRundown);

@@ -156,6 +156,11 @@ impl Operator {
         {
             let db = caspar_db::Database::open(&database).unwrap();
             db.initialize().unwrap();
+            // Only the fake server: on Windows `initialize` seeds a
+            // 'Localhost' device, which would reach a real local server.
+            for device in db.get_devices() {
+                db.delete_device(device.id);
+            }
             if let Some(name) = server_name {
                 db.insert_device(&caspar_db::DeviceModel::new(
                     0,

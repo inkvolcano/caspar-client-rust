@@ -19,7 +19,7 @@ mkdir -p "$BUILD"
 BUILD="$(cd "$BUILD" && pwd)"
 
 if [ ! -f "$BUILD/build.ninja" ]; then
-    vlccore=$(ls /usr/lib/*/libvlccore.so.* 2>/dev/null | head -1)
+    vlccore=$(ls /usr/lib/*/libvlccore.so.* 2>/dev/null | head -1 || true)
     cmake -S "$CLIENT/src" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-w \
         ${vlccore:+-DLIBVLCCORE_LIBRARY=$vlccore} >"$BUILD/cmake.log"
 fi

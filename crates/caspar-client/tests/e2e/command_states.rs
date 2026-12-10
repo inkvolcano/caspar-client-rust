@@ -218,9 +218,6 @@ fn db_rows(path: &Path) -> Vec<String> {
 fn rundown_state(op: &mut Operator, snap: &mut Snapshot) {
     use caspar_rundown_tabs::PaneId;
     let app = op.harness.state_mut();
-    let compact = app
-        .shell()
-        .is_checked(caspar_ui::menu::Command::CompactView);
     let vm = &app.hosted().rundown.model;
     let workspace = vm.workspace();
     let front = workspace.current_tab(PaneId::Primary);
@@ -283,7 +280,9 @@ fn rundown_state(op: &mut Operator, snap: &mut Snapshot) {
                     .join(","),
             );
             snap.compact.push(
-                if compact && !tree.top_level().is_empty() {
+                // The tab's own look, as the harness measures each tree's
+                // row height.
+                if tab.compact_view() && !tree.top_level().is_empty() {
                     "yes"
                 } else {
                     "no"

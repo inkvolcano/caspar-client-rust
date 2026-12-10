@@ -3205,7 +3205,7 @@ impl CasparApp {
         );
         // Simple Mode, time triggers and the Shotbox play now.
         self.hosted.ops_playout(self.services.as_ref());
-        crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
+        crate::host::commands::sync_checks(&mut self.shell, &mut self.hosted);
         crate::host::sheets::sync_checks(&mut self.shell, &self.hosted);
         crate::frame_stats::mark("ops-pump");
         self.overlays(&ctx, central.response.rect);
