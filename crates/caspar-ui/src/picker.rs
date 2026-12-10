@@ -293,6 +293,13 @@ fn native() -> std::sync::MutexGuard<'static, Picker> {
     NATIVE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Opens the window's dialogs with `launch` from now on, in place of the
+/// operating system's: for tests that drive the whole window, which must
+/// not put real dialogs up (the command matrix answers them at once).
+pub fn set_launcher(launch: Launch) {
+    *native() = Picker::new(launch);
+}
+
 /// [`Picker::ask`] on the window's dialogs.
 pub fn ask(request: &Request) -> Poll<Option<PathBuf>> {
     native().ask(request)

@@ -346,8 +346,11 @@ fn message_boxes(op: &Operator) -> Vec<String> {
             matches!(n.role(), Role::AlertDialog | Role::Dialog)
         }))
         .map(|d| {
-            // A titled dialog (Settings) is a window: its title only.
-            if d.accesskit_node().role() == Role::Dialog {
+            // A dialog (Settings, Check for Updates) is a window: its title
+            // only, its own name or its first label. Message boxes are alert
+            // dialogs: title and text.
+            let dialog = d.accesskit_node().role() == Role::Dialog;
+            if dialog {
                 if let Some(title) = d.accesskit_node().label().filter(|l| !l.is_empty()) {
                     return title.to_string();
                 }
@@ -366,6 +369,7 @@ fn message_boxes(op: &Operator) -> Vec<String> {
             let labels = found;
             match labels.as_slice() {
                 [] => String::new(),
+                [title, ..] if dialog => title.clone(),
                 [title] => title.clone(),
                 // The text's paragraphs, as QMessageBox::text() holds them
                 // (the harness writes its line breaks as \n).

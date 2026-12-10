@@ -254,8 +254,19 @@ impl Operator {
     /// From now on, file dialogs nobody answered with
     /// [`will_choose`](Self::will_choose) are cancelled and their titles kept
     /// for [`take_file_dialogs`](Self::take_file_dialogs).
+    /// The window's other dialogs (`caspar_ui::picker`: Export Run Sheet,
+    /// Settings' folders...) are cancelled the same way.
     pub fn cancel_file_dialogs(&self) {
         *self.dialogs.1.lock().unwrap() = Some(Vec::new());
+        let seen = self.dialogs.1.clone();
+        caspar_ui::picker::set_launcher(Box::new(move |request| {
+            if let Some(titles) = seen.lock().unwrap().as_mut() {
+                titles.push(request.title.clone());
+            }
+            let (send, receive) = std::sync::mpsc::channel();
+            let _ = send.send(None);
+            receive
+        }));
     }
 
     /// The titles of the file dialogs cancelled since the last call.
