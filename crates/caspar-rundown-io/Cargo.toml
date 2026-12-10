@@ -1,8 +1,9 @@
 [package]
 name = "caspar-rundown-io"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 description = "Rundown files: open, save, save as, recent files, auto-save recovery copies, crash recovery and the unsaved-changes prompts"
 
 [dependencies]

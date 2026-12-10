@@ -1,8 +1,9 @@
 [package]
 name = "caspar-ops"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 description = "Show operations: simple mode, shotbox, trigger banks, time triggers, watch folders, find and replace, readiness, rundown versions, as-run log, media info, template installer"
 
 [features]
