@@ -68,7 +68,9 @@ Severity:
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
 | 59 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
-| 64 | Shadow | On-air | Route Video Layer sends shadow servers `PLAY <layer>-<layer>` on Play after Load | any loaded Route Video Layer row with a shadow server |
+| 65 | Shadow | On-air | Route Video Layer sends shadow servers `PLAY <layer>-<layer>` on Play after Load | any loaded Route Video Layer row with a shadow server |
+| 66 | Preview | On-air | With PVW on, an auto-play group plays its later rows on program, and Stop leaves them there | F2 on an auto-play group in preview mode |
+| 67 | Preview | On-air | Load on the preview channel, then Play, sends a bare `PLAY` to an empty program layer | Shift+F3 then F2 on a media row |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -965,7 +967,7 @@ Severity:
   (`onair/moved-row-keeps-its-timers`). Found by the edit-on-air matrix
   (item 324, `crates/caspar-onair/tests/timeline_oracle/edits.rs`).
 
-## 64. Shadow servers: Route Video Layer plays the wrong channel after a Load
+## 65. Shadow servers: Route Video Layer plays the wrong channel after a Load
 
 - **Where:** `RundownRouteVideolayerWidget::executePlay`
   (`RundownRouteVideolayerWidget.cpp:340`) sends each shadow server
@@ -980,8 +982,42 @@ Severity:
   then Play. `oracle/playout_window/build.sh <client> playout_window_pvw`
   records it (`shadow: PLAY 49-49`).
 - **Fix in C++:** `deviceShadow->play(this->command.getChannel(), this->command.getVideolayer())`.
-- **Rust:** kept, so the backup gets what the C++ client sends it
+- **Rust:** fixed: every server gets `PLAY <channel>-<layer>`
   (`playout/route-videolayer-shadow-play-after-load`). Found by item 160.
+
+## 66. Preview mode: an auto-play group plays all but its first row on program
+
+- **Where:** `RundownTreeWidget::executeCommand` sets the channel override
+  (`applyPreviewOverride`) on the row it plays; `autoPlayRundownItem` hands
+  over to the next row without it.
+- **Effect:** with PVW on (Ctrl+P), F2 on an auto-play group of three stills
+  plays the first on the preview channel (`PLAY 2-71`) and the next two on
+  program (`PLAY 1-72`, `PLAY 1-73`): a check on preview goes to air. F1
+  then stops all three on the preview channel (`STOP 2-71..2-73`), so the two
+  on air stay. A looping group's second row likewise plays on program every
+  round.
+- **Reproduce:** `oracle/playout_window/build.sh <client> playout_window_pvw`,
+  the "Auto-play group" and "Looping auto-play group" timing rows.
+- **Fix in C++:** apply the override to each row `autoPlayRundownItem` plays
+  when the chain was started with the redirect.
+- **Rust:** fixed (`rundown/pvw-auto-play-chain-stays-on-preview`). Found by
+  item 160.
+
+## 67. Preview mode: Load on preview, then Play, plays nothing
+
+- **Where:** the media widgets (`RundownStillWidget::executePlay` and the
+  others with a `loaded` flag) remember that they were loaded, not on which
+  channel.
+- **Effect:** Shift+F3 (Load with the preview modifier) sends
+  `LOADBG 2-10 "IMAGE"`; F2 then clears the preview layer (`CLEAR 2-10`) and
+  sends a bare `PLAY 1-10` to program, where nothing was loaded: the take
+  shows nothing, on the main server and the backup.
+- **Reproduce:** `oracle/playout_window/build.sh <client> playout_window_more`,
+  any media row's `keyheld shift F3` then `key F2`.
+- **Fix in C++:** remember the channel of the Load, and send the full `PLAY`
+  when the Play goes to another channel.
+- **Rust:** fixed (`playout/play-after-load-on-another-channel-sends-full-play`).
+  Found by item 160.
 
 ## Kept up to date
 

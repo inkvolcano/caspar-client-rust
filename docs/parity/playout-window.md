@@ -32,7 +32,8 @@ audit ran (below).
 | Problem in the Rust window | C++ | Fix |
 |---|---|---|
 | Several arrow keys arriving in one frame (fast presses, a remote keyboard, a key held down) all moved from the same row, so three Downs moved one row and Home then Down landed one below the old row | Qt handles one key event at a time, each from where the last left the current row | the tree walks a cursor through the frame's keys (`rows::cursor_step_from`); test `several_arrow_keys_in_one_frame_each_move_on_from_the_last` |
-| Down and F2 in one frame played the row Down left: the window runs its shortcuts before the tree reads its arrow keys (found in review) | Qt delivers Down, which moves the row, before F2 is looked at | after a key that moves the current row, every later event of the frame waits for the next one (`caspar_ui::key_order`); test `down_then_f2_in_one_frame_plays_the_row_below` (`tests/keys.rs`) |
+| Down and F2 in one frame played the row Down left: the window runs its shortcuts before the tree reads its arrow keys (found in review) | Qt delivers Down, which moves the row, before F2 is looked at | after a key that moves the current row, every later key press, key release (hotkeys on release) and Cut/Copy/Paste of the frame waits for the next one, with its modifiers (`caspar_ui::key_order`); test `down_then_f2_in_one_frame_plays_the_row_below` (`tests/keys.rs`) |
+| Ctrl+Home (or End) then Down in one frame moved from the old row | each key moves from where the last left the row | Go to top/bottom set the frame's cursor too; test `several_arrow_keys_in_one_frame_each_move_on_from_the_last` |
 
 Found while the audit ran and fixed on `main` meanwhile by other items, so not changed here: the
 shell's rundown held `BasicCommand`s, which play nothing, so no command was sent from the window at
@@ -83,6 +84,10 @@ What it shows about the original, all matched by the Rust window except where a 
   is a Play Now without the redirect; the main matrix's Shift+F2 column is that.
 - Taking a previewed row to program (Play Now from GPI after F8, or F2 after Shift+F3) clears its own
   preview layer first (`CLEAR 2-10`), on the item's server only.
+- After Shift+F3 (Load on the preview channel), F2 sends a bare `PLAY 1-10`, which plays nothing on
+  channel 1 because nothing was loaded there (C++ known issue 67). The Rust port sends the full
+  `PLAY 1-10 "CG1080I50" ...` (`playout/play-after-load-on-another-channel-sends-full-play`); a
+  template's `CG 1-12 PLAY 1` is left as the C++ sends it.
 - The first version of this scenario gave the server one channel format. A redirected action then
   sent nothing (the widgets look up `channelFormats[channel - 1]` and stop past the end), which
   looked like Shift+F2 being ambiguous and like stills never clearing their preview layer. The server
@@ -107,7 +112,7 @@ and several primary servers at once.
 The same 46 rows, 12 actions and three sources, and the timing rows, with PVW switched on (Ctrl+P,
 `HotkeyTogglePreview`) so every action goes through the preview redirect (`shouldPreviewRedirect`,
 the channel override). **Result: the C++ client, captured twice (identical), and the Rust window send
-the same bytes in all 1,656 cells and the timing rows**, after one fix (Route Video Layer below).
+the same bytes in all 1,656 cells and the timing rows**, apart from the C++ bugs the port fixes on purpose (below).
 
 | | |
 |---|---|
@@ -122,16 +127,25 @@ What it shows about the original, all matched by the Rust window:
 - Delays and durations in frames are counted at the preview channel's frame rate (the override
   changes `getChannel()`, and the widgets look up `channelFormats[channel - 1]`).
 - In an auto-play group only the first child is redirected; the next ones play on their own channel
-  (`PLAY 1-72`), and Stop then stops all of them on the preview channel.
+  (`PLAY 1-72`), and Stop then stops all of them on the preview channel (C++ known issue 66). The
+  Rust port keeps the whole chain on the preview channel
+  (`rundown/pvw-auto-play-chain-stays-on-preview`), so its delays count at 59.94 fps there too:
+  Chain 2 and 3 play at +300 ms instead of +500 and +600 (the durations are milliseconds, as
+  `DurationUnit` is not Frames).
 - A looping auto-play group's stills replay at their duration taken as milliseconds, whatever
   `DelayType` says (400 frames replay every 400 ms).
 - `INFO` replies set the stored channel formats of every device with that address
   (`LibraryManager` -> `updateDeviceChannelFormats` by address), so a shadow on the same address as
   its primary overwrites the primary's formats; this is why the shadow has an address of its own.
 - Route Video Layer, Play after Load, sends the shadow servers `PLAY <layer>-<layer>` (C++ known
-  issue 64). The Rust port sent the right channel; it now sends what the C++ client sends
-  (`playout/route-videolayer-shadow-play-after-load`), so a backup server gets the same lines from
-  both clients. Fixing it is a decision for the C++ client first.
+  issue 65), which plays on the wrong channel of a backup server. The Rust port sends the shadows the
+  item's channel (`playout/route-videolayer-shadow-play-after-load`).
+
+The bugs the port fixes on purpose (issues 65 and 66 here, 67 in the scenario below) make the Rust
+window send other lines than the C++ client there. `rust.sh` therefore compares the Rust window with
+`oracle/playout_window/expected.py NAME < fixtures/NAME.transcript`: the C++ capture with each fixed
+line rewritten as the port sends it, one rule per difference id. A rule that changes nothing is an
+error, so it cannot outlive the behaviour. With that, the Rust window matches byte for byte.
 
 ## Matrix
 

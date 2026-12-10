@@ -411,6 +411,7 @@ impl<C: RundownCommand> Rundown<C> {
                 group: Some(group),
                 pending_end_of_clip: false,
                 is_top_level_chain: self.tree.parent(group).is_none(),
+                preview: false,
             });
         }
         true

@@ -99,23 +99,12 @@ impl RouteVideolayer {
     /// `executePlay`.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
-        if self.state.loaded {
-            // Kept from the original: after a Load the shadow servers are
-            // sent `PLAY <layer>-<layer>`, the video layer where the channel
-            // belongs (`deviceShadow->play(getVideolayer(), getVideolayer())`,
-            // RundownRouteVideolayerWidget.cpp:340).
-            let mut out = crate::control::fanout::each_split(
-                ctx.targets,
-                |_| vec![layer::play_loaded(c.channel, c.videolayer)],
-                |_| vec![layer::play_loaded(c.videolayer, c.videolayer)],
-            );
-            if ctx.mark_used_items {
-                out.push(Effect::MarkUsed);
-            }
-            self.state.started();
-            return out;
-        }
-        let content = {
+        // The original sends the shadows `PLAY <layer>-<layer>` here
+        // (RundownRouteVideolayerWidget.cpp:340, C++ known issue 65); the port
+        // sends every server the item's channel.
+        let content = if self.state.loaded_on(c.channel) {
+            layer::play_loaded(c.channel, c.videolayer)
+        } else {
             if c.output_delay == 0 {
                 amcp::play_route_videolayer(
                     c.channel,
@@ -155,7 +144,7 @@ impl RouteVideolayer {
                 c.output_delay,
             )
         }]);
-        self.state.loaded();
+        self.state.loaded(self.command.channel);
         out
     }
 
@@ -207,7 +196,7 @@ mod tests {
 
     // difference: playout/route-videolayer-shadow-play-after-load
     #[test]
-    fn play_after_load_sends_the_shadows_layer_dash_layer() {
+    fn play_after_load_sends_the_shadows_the_item_s_channel() {
         let t = targets();
         let mut r = RouteVideolayer::new(RouteVideolayerCommand {
             channel: 2,
@@ -220,7 +209,7 @@ mod tests {
         assert_eq!(
             // The scheduler's timer firing after Play.
             lines(&r.execute_play(&ctx(&t))),
-            ["main: PLAY 2-49", "backup: PLAY 49-49"]
+            ["main: PLAY 2-49", "backup: PLAY 2-49"]
         );
     }
 }
