@@ -1065,6 +1065,7 @@ fn stop_all_auto_loops_stops_a_groups_loop() {
 /// `RundownGroupWidget::autoLoopChanged(true)` restarts the countdown
 /// whether or not the group is disabled; when it runs out, the `firePlay`
 /// gate sees the group disabled and stops, playing nothing.
+// difference: onair/auto-loop-starts-when-item-played
 #[test]
 fn enabling_auto_loop_on_a_disabled_group_counts_down_and_then_stops() {
     let mut stage = Stage::new(FakeEnv::new());
