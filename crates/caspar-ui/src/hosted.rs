@@ -744,6 +744,7 @@ impl HostedPanels {
         self.library_requests(requests);
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
+        let missing = crate::host::missing_media::pump(&mut self.rundown.model, services);
         self.play(services);
         for (tab, gone) in self.rundown.model.take_gone_frozen() {
             if let Ok(mut outputs) =
@@ -763,6 +764,7 @@ impl HostedPanels {
             );
         }
         status.extend(messages);
+        status.extend(missing);
         let mut effects = Vec::new();
         for (tab, event) in events {
             use caspar_onair::{Event, Output};

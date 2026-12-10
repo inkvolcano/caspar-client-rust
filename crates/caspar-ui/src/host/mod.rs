@@ -11,6 +11,7 @@ pub mod inspector;
 pub mod library_style;
 pub mod live_run_sheet;
 pub mod main_menu;
+pub mod missing_media;
 pub mod ops;
 pub mod presets;
 pub mod preview;

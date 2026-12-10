@@ -16,7 +16,8 @@
 //! | `ConfigStore` | [`OpsConfig`] (the shell's settings, written to the database) |
 //! | `Devices` | [`ShellDevices`], over `caspar_core::DeviceManager` and the Library tables |
 //! | `TriggerBankSource` | [`ShellBanks`], over `caspar_rundown::TriggerBanks` |
-//! | `MissingMedia`, `Sheets` | off until the rundown markers and Sheets are hosted |
+//! | `MissingMedia` | [`ReadinessScan`]: the rundown's own scan of the active tab |
+//! | `Sheets` | off until Sheets is hosted |
 //!
 //! Menu commands: Edit > Find and Replace, File > Rundown Versions, Rundown >
 //! Arm Time Triggers and Check Before Going Live, View > Simple Mode and
@@ -54,6 +55,7 @@ use chrono::{DateTime, Local};
 use eframe::egui;
 
 use crate::config::Config;
+use crate::host::missing_media::ReadinessScan;
 use crate::hosted::HostedPanels;
 use crate::menu::Command;
 use crate::rundown_vm::CoreRundownVm;
@@ -176,19 +178,6 @@ impl Devices for ShellDevices<'_> {
     }
 }
 
-/// Missing media is reported by the rundown's own markers; the readiness
-/// check does not ask a second scanner yet.
-pub struct NoMissingMedia;
-
-impl MissingMedia for NoMissingMedia {
-    fn is_enabled(&self) -> bool {
-        false
-    }
-    fn scan(&self, _: &dyn OpsRundown) -> Vec<(OpsId, String)> {
-        Vec::new()
-    }
-}
-
 /// Sheets is not hosted in the shell yet: no template declares a sheet.
 pub struct NoSheets;
 
@@ -276,8 +265,8 @@ pub fn item_data(vm: &CoreRundownVm, extras: &Extras, id: ItemId) -> ItemData {
 }
 
 /// A template field as caspar-ops holds it.
-fn ops_field(field: &caspar_commands::KeyValueModel) -> caspar_ops::deps::KeyValue {
-    caspar_ops::deps::KeyValue {
+fn ops_field(field: &caspar_commands::KeyValueModel) -> caspar_ops::host::KeyValue {
+    caspar_ops::host::KeyValue {
         key: field.key().to_string(),
         value: field.value().to_string(),
         mode: field.mode(),
@@ -286,7 +275,7 @@ fn ops_field(field: &caspar_commands::KeyValueModel) -> caspar_ops::deps::KeyVal
 }
 
 /// A template field as the command holds it.
-fn command_field(field: &caspar_ops::deps::KeyValue) -> caspar_commands::KeyValueModel {
+fn command_field(field: &caspar_ops::host::KeyValue) -> caspar_commands::KeyValueModel {
     caspar_commands::KeyValueModel::with_mode(
         &field.key,
         &field.value,
@@ -466,6 +455,13 @@ impl OpsRundown for ShellRundown<'_> {
     fn reload(&mut self) {
         self.vm
             .push_shell_command(crate::menu::Command::ReloadRundown);
+    }
+    /// `rundown->checkMissingMedia()` (a watch folder's missing files
+    /// changed): scanned on the next frame ([`crate::host::missing_media`]).
+    fn check_missing_media(&mut self) {
+        if let Some(tab) = self.vm.active_tab() {
+            self.vm.check_missing_media_later(tab);
+        }
     }
     fn is_locked(&self) -> bool {
         self.vm.rundown().is_locked()
@@ -828,11 +824,12 @@ impl OpsHost {
             }
             Command::CheckBeforeGoingLive => {
                 let mut window = ReadinessWindow::default();
+                let missing = ReadinessScan::of(vm, services);
                 let rundown = ShellRundown::new(vm, &mut ops.extras, &mut ops.playout);
                 window.run(
                     Some(&rundown),
                     &ShellDevices(services),
-                    &NoMissingMedia,
+                    &missing,
                     &mut NoSheets,
                     now.timestamp_millis(),
                 );
@@ -888,10 +885,12 @@ impl OpsHost {
                 self.simple.grid.item_selected(Some(item));
             }
             if again {
+                rundown.commit();
+                let missing = ReadinessScan::of(rundown.vm, services);
                 window.run(
                     Some(&rundown),
                     &ShellDevices(services),
-                    &NoMissingMedia,
+                    &missing,
                     &mut NoSheets,
                     now.timestamp_millis(),
                 );
@@ -1227,7 +1226,7 @@ mod tests {
         let mut extras = Extras::new();
         {
             let mut rundown = ShellRundown::new(vm, &mut extras, &mut playout);
-            caspar_ops::deps::with_undo(&mut rundown, "Replace", |r| {
+            caspar_ops::host::with_undo(&mut rundown, "Replace", |r| {
                 let data = r.item_mut(template.raw()).unwrap();
                 data.simple.slot = 5;
                 data.template.as_mut().unwrap().fields[0].value = "Ben Jones".into();

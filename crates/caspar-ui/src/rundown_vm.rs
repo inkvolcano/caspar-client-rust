@@ -162,6 +162,12 @@ pub struct CoreRundownVm {
     /// Movie rows whose clip is frozen on air, by tab
     /// (`RundownMovieWidget::frozen`).
     frozen: HashMap<TabId, std::collections::HashSet<ItemId>>,
+    /// The missing-media scan's warning per row (`MissingMediaScanner::mark`),
+    /// by tab and row id, until the next scan of that tab.
+    missing: HashMap<TabId, HashMap<u64, String>>,
+    /// Tabs whose missing-media scan waits for the next frame
+    /// (`checkMissingMedia`'s `QTimer::singleShot(0)`).
+    missing_checks: Vec<TabId>,
     /// Commands the rundown hands to the shell, oldest first.
     shell_commands: Vec<crate::menu::Command>,
     fired: Vec<Event>,
@@ -208,6 +214,7 @@ pub struct Connections {
 struct RowEnv<'a> {
     stopped: Option<&'a HashMap<ItemId, String>>,
     frozen: Option<&'a std::collections::HashSet<ItemId>>,
+    missing: Option<&'a HashMap<u64, String>>,
     channel_fps: &'a HashMap<String, Vec<f64>>,
     connections: &'a Connections,
 }
@@ -251,6 +258,8 @@ impl CoreRundownVm {
             },
             messages: Vec::new(),
             frozen: HashMap::new(),
+            missing: HashMap::new(),
+            missing_checks: Vec::new(),
             shell_commands: Vec::new(),
             fired: Vec::new(),
             effects: Vec::new(),
@@ -504,6 +513,43 @@ impl CoreRundownVm {
         if changed {
             self.rebuild();
         }
+    }
+
+    /// `checkMissingMedia()`: scan `tab` on the next frame. A tab already
+    /// waiting is not queued twice.
+    pub fn check_missing_media_later(&mut self, tab: TabId) {
+        if !self.missing_checks.contains(&tab) {
+            self.missing_checks.push(tab);
+        }
+    }
+
+    /// The tabs waiting for a missing-media scan, oldest first.
+    pub fn take_missing_media_checks(&mut self) -> Vec<TabId> {
+        std::mem::take(&mut self.missing_checks)
+    }
+
+    /// The tab's rows as the panel sees them, groups holding their children:
+    /// what the missing-media scan walks.
+    pub fn tab_rows(&self, tab: TabId) -> Vec<RundownItem> {
+        self.view_tab(tab).map(|t| t.items).unwrap_or_default()
+    }
+
+    /// The missing-media marks of `tab` after a scan, keyed by row id
+    /// ([`RundownItem::id`]); rows not listed carry none.
+    pub fn set_missing_media(&mut self, tab: TabId, marks: HashMap<u64, String>) {
+        if self.workspace.tab(tab).is_none() {
+            return;
+        }
+        let before = self.missing.get(&tab);
+        if before.map_or(marks.is_empty(), |b| *b == marks) {
+            return;
+        }
+        if marks.is_empty() {
+            self.missing.remove(&tab);
+        } else {
+            self.missing.insert(tab, marks);
+        }
+        self.rebuild();
     }
 
     /// Frozen rows whose row or tab is gone, dropped from the set: a row
@@ -943,6 +989,7 @@ impl CoreRundownVm {
         row.note = c.base().note().to_string();
         row.reference_image = c.base().reference_image().to_string();
         row.frozen = env.frozen.is_some_and(|f| f.contains(&id));
+        row.missing_media = env.missing.and_then(|m| m.get(&id.raw())).cloned();
         if !item.color.is_empty() {
             row.color = item.color.clone();
         }
@@ -999,6 +1046,7 @@ impl CoreRundownVm {
                 let env = RowEnv {
                     stopped: self.stopped.get(&id),
                     frozen: self.frozen.get(&id),
+                    missing: self.missing.get(&id),
                     channel_fps: &self.channel_fps,
                     connections: &self.connections,
                 };
