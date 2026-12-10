@@ -6,19 +6,25 @@ use caspar_common::{media_listing, timecode};
 use crate::models::{CasparData, CasparMedia, CasparTemplate, CasparThumbnail};
 use crate::parser::{AmcpCommand, Reply};
 
+/// What a reply means to the rest of the client.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DeviceEvent {
     /// The connection came up or went down.
     ConnectionStateChanged {
+        /// `true` when connected.
         connected: bool,
     },
     /// `INFO`: one line per channel.
     InfoChanged(Vec<String>),
     /// `INFO SYSTEM`: the server's XML.
     InfoSystemChanged(Vec<String>),
+    /// `CLS`: the server's media.
     MediaChanged(Vec<CasparMedia>),
+    /// `TLS`: the server's templates.
     TemplateChanged(Vec<CasparTemplate>),
+    /// `DATA LIST`: the server's stored data.
     DataChanged(Vec<CasparData>),
+    /// `VERSION`: the version line.
     VersionChanged(String),
     /// The first line of a reply, for anything watching the raw traffic.
     ResponseChanged(String),
@@ -26,10 +32,14 @@ pub enum DeviceEvent {
     /// is the one worth watching - the server is up but cannot scan its own
     /// media or template folder, so the Library looks empty.
     CommandFailed {
+        /// The failure code, `400` and up.
         code: i32,
+        /// The reply's header line.
         line: String,
     },
+    /// `THUMBNAIL LIST`: the server's thumbnails.
     ThumbnailChanged(Vec<CasparThumbnail>),
+    /// `THUMBNAIL RETRIEVE`: the thumbnail, base64-encoded PNG.
     ThumbnailRetrieveChanged(String),
 }
 

@@ -1,0 +1,1406 @@
+<html>
+<head>
+<title>CasparCG Client — User Manual</title>
+<style>
+body {
+    background: #1e1e1e;
+    color: #ddd;
+    font-family: "Segoe UI", Arial, sans-serif;
+    padding: 24px 32px;
+    font-size: 14px;
+    line-height: 1.6;
+    max-width: 960px;
+    margin: 0 auto;
+}
+h1 {
+    color: #fff;
+    border-bottom: 3px solid #4a9eff;
+    padding-bottom: 10px;
+    font-size: 26px;
+    margin-top: 0;
+}
+h2 {
+    color: #4a9eff;
+    border-bottom: 1px solid #333;
+    padding-top: 12px;
+    padding-bottom: 6px;
+    font-size: 20px;
+    margin-top: 40px;
+}
+h3 {
+    color: #e0e0e0;
+    font-size: 16px;
+    margin-top: 20px;
+    margin-bottom: 8px;
+}
+h4 {
+    color: #aaa;
+    font-size: 14px;
+    margin-top: 14px;
+    margin-bottom: 4px;
+}
+a { color: #6cb4ee; }
+ul { margin-top: 4px; margin-bottom: 10px; }
+li { margin-bottom: 4px; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0; }
+th, td { border: 1px solid #444; padding: 6px 12px; text-align: left; }
+th { background: #2a2a2a; color: #ccc; font-weight: 600; }
+td { background: #252525; }
+code {
+    background: #333;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 13px;
+    color: #e0e0e0;
+}
+kbd {
+    background: #333;
+    border: 1px solid #555;
+    border-radius: 3px;
+    padding: 1px 6px;
+    font-size: 12px;
+    font-family: "Consolas", monospace;
+    color: #fff;
+}
+p { margin: 6px 0; }
+.toc {
+    background: #252525;
+    padding: 16px 24px;
+    border-radius: 8px;
+    margin-bottom: 24px;
+    border: 1px solid #333;
+}
+.toc b {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 16px;
+    color: #fff;
+}
+.toc a {
+    display: inline-block;
+    padding: 2px 0;
+    text-decoration: none;
+    color: #6cb4ee;
+    width: 48%;
+}
+.toc a:hover { text-decoration: underline; }
+hr {
+    border: none;
+    border-top: 1px solid #333;
+    margin: 32px 0;
+}
+.tip {
+    background: #1a2e1a;
+    border-left: 3px solid #4caf50;
+    padding: 8px 14px;
+    margin: 10px 0;
+    border-radius: 0 4px 4px 0;
+}
+.warning {
+    background: #2e2a1a;
+    border-left: 3px solid #ff9800;
+    padding: 8px 14px;
+    margin: 10px 0;
+    border-radius: 0 4px 4px 0;
+}
+.note {
+    background: #1a1e2e;
+    border-left: 3px solid #4a9eff;
+    padding: 8px 14px;
+    margin: 10px 0;
+    border-radius: 0 4px 4px 0;
+}
+</style>
+</head>
+<body>
+
+<h1>CasparCG Client &mdash; User Manual</h1>
+
+<p>Complete reference for the CasparCG Client application. This manual covers all panels, features, keyboard shortcuts, and configuration options.</p>
+
+<div class="note">
+<b>This is the manual of the Rust client.</b> The client has been rewritten in Rust and works as described here: the same panels, rundowns and settings, and the same database and rundown files, so a machine can move between the previous client and this one in either direction. Where the two differ, a note says so. <b>Help &gt; What's New</b> lists the faults the rewrite fixed on the way.
+</div>
+
+<div class="toc">
+<b>Table of Contents</b>
+<a href="#overview">1. Overview</a>
+<a href="#getting-started">2. Getting Started</a>
+<a href="#interface">3. Interface Layout</a>
+<a href="#rundown">4. Rundown</a>
+<a href="#item-types">5. Item Types</a>
+<a href="#groups">6. Groups</a>
+<a href="#autoplay">7. AutoPlay</a>
+<a href="#gateways">8. Gateways</a>
+<a href="#trigger-banks">9. Trigger Banks</a>
+<a href="#linked-clones">10. Linked Clones</a>
+<a href="#library">11. Library Panel</a>
+<a href="#inspector">12. Inspector Panel</a>
+<a href="#templates">13. Templates</a>
+<a href="#preview">14. Preview Panel</a>
+<a href="#preview-mode">15. Preview Mode</a>
+<a href="#ndi">16. NDI Panel</a>
+<a href="#audio-meters">17. Audio Meters</a>
+<a href="#status-panel">18. Status Panel</a>
+<a href="#server-management">19. Server Management</a>
+<a href="#activity">20. Activity Monitor</a>
+<a href="#clock">21. Clock Widget</a>
+<a href="#performance">22. Performance Panel</a>
+<a href="#http-log">23. HTTP Log Panel</a>
+<a href="#status-bar">24. Status Bar</a>
+<a href="#split-view">25. Split View</a>
+<a href="#undo-redo">26. Undo / Redo</a>
+<a href="#search">27. Rundown Search</a>
+<a href="#lock">28. Rundown Lock</a>
+<a href="#autostep">29. Autostep Mode</a>
+<a href="#panic">30. Panic Button</a>
+<a href="#layout-system">31. Layout System</a>
+<a href="#hotkeys">32. Keyboard Shortcuts</a>
+<a href="#settings">33. Settings</a>
+<a href="#themes">34. Themes</a>
+<a href="#database">35. Database</a>
+<a href="#updating">36. Updating The Client</a>
+<a href="#bug-report">37. Collecting A Bug Report</a>
+<a href="#simple-mode">38. Simple Mode</a>
+<a href="#sheets">39. Google Sheets Panel</a>
+<a href="#shotbox">40. Shotbox Panel</a>
+<a href="#as-run">41. As-Run Log</a>
+<a href="#rundown-timing">42. Rundown Timing</a>
+</div>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="overview">1. Overview</h2>
+
+<p>CasparCG Client is a playout control application for <b>CasparCG Server</b> &mdash; an open-source video and graphics playout server used in television broadcast, live events, and digital signage. The client provides a visual interface to build rundowns (playlists), trigger media playback, control graphics templates, and monitor output.</p>
+
+<h3>Key Capabilities</h3>
+<ul>
+<li><b>Rundown management</b> &mdash; create, edit, save, and load playlists of media and graphics items</li>
+<li><b>Multi-server</b> &mdash; connect to multiple CasparCG servers simultaneously</li>
+<li><b>Live playout</b> &mdash; play, stop, update, and transition media with keyboard shortcuts</li>
+<li><b>Template graphics</b> &mdash; load HTML/Flash templates with data fields for lower thirds, scoreboards, etc.</li>
+<li><b>AutoPlay</b> &mdash; automatic chaining of items for hands-free sequential playback</li>
+<li><b>NDI monitoring</b> &mdash; live video preview via NDI directly in the client</li>
+<li><b>Customizable layout</b> &mdash; rearrange panels, resize, span across columns</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="getting-started">2. Getting Started</h2>
+
+<h3>Requirements</h3>
+<ul>
+<li>Windows 10 or later (64-bit), macOS, or a 64-bit Linux desktop</li>
+<li>CasparCG Server 2.2+ running on localhost or a network machine</li>
+<li>Optional: NDI Runtime for live video monitoring</li>
+</ul>
+
+<h3>First Launch</h3>
+<ol>
+<li>Launch <code>casparcg-client.exe</code></li>
+<li>The client auto-creates a default device ("Localhost" at 127.0.0.1:5250)</li>
+<li>Start your CasparCG Server &mdash; the client will auto-connect</li>
+<li>The Library panel refreshes with available media from the server</li>
+<li>Drag items from the Library into the Rundown to build your playlist</li>
+</ol>
+
+<h3>Adding a Server</h3>
+<ol>
+<li>Go to <b>Settings</b> (gear icon or menu)</li>
+<li>In the <b>Devices</b> section, click <b>Add</b></li>
+<li>Enter a name, IP address, and port (default 5250)</li>
+<li>Optional: set Template path, Media path, and Server path</li>
+<li>Click <b>Test Connection</b> to verify, then <b>OK</b></li>
+</ol>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="interface">3. Interface Layout</h2>
+
+<p>The interface is divided into a central <b>Rundown area</b> (with tabs) flanked by up to four <b>side panel columns</b>. Each column can hold multiple panels stacked vertically.</p>
+
+<h3>Available Panels</h3>
+<table>
+<tr><th>Panel</th><th>Purpose</th></tr>
+<tr><td>Library</td><td>Browse available media, templates, audio, and tools from connected servers</td></tr>
+<tr><td>Inspector</td><td>Edit properties of the selected rundown item (channel, layer, duration, etc.)</td></tr>
+<tr><td>Preview</td><td>Thumbnail preview with local video playback and zoom</td></tr>
+<tr><td>Audio Levels</td><td>8-channel audio meters per server channel</td></tr>
+<tr><td>NDI</td><td>Live video monitoring via NDI (up to 9 outputs)</td></tr>
+<tr><td>Live</td><td>The server's output, streamed to the client and shown with VLC. Since build 318 the stream is capped at 25 frames a second and scaled cheaply (the window at 1280 wide), about half the server CPU it used to cost; Settings &gt; Control &gt; Live Stream &gt; Try: has the original settings.</td></tr>
+<tr><td>Clock</td><td>Dual-timezone LCD clock display</td></tr>
+<tr><td>Server Status</td><td>Connection status, channel locks, PVW/STEP toggles</td></tr>
+<tr><td>Activity</td><td>Live "now playing" with progress bars and countdown timers</td></tr>
+<tr><td>Trigger Banks</td><td>Quick-access bank assignments (B1-B9)</td></tr>
+<tr><td>Shotbox</td><td>Up to eight items with their own Play, Stop and Next</td></tr>
+<tr><td>Performance</td><td>CPU/RAM stats for client, server, and system</td></tr>
+<tr><td>HTTP Log</td><td>Response log for HTTP GET/POST commands</td></tr>
+<tr><td>Status Bar</td><td>Foldable message log with timestamps</td></tr>
+</table>
+
+<h3>Panel Controls</h3>
+<p>Every panel has a <b>hamburger menu</b> (&#8801;) in its tab corner with these options:</p>
+<ul>
+<li><b>Move Up/Down/Left/Right</b> &mdash; reposition the panel within or across columns</li>
+<li><b>Size Mode</b> &mdash; Fixed, Resizable (with drag handle), or Expanding (fills space)</li>
+<li><b>Anchor</b> &mdash; Up (default) or Down (pushes panel to bottom of column)</li>
+<li><b>Span / Span More / Span Less</b> &mdash; stretch across multiple columns</li>
+<li><b>Collapse / Expand</b> &mdash; fold panel to just the tab bar</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="rundown">4. Rundown</h2>
+
+<p>The rundown is the central playlist area. It displays items as a vertical tree where each row represents a media clip, graphic template, or control command.</p>
+
+<h3>Creating Items</h3>
+<ul>
+<li><b>Drag from Library</b> &mdash; drag any media file, template, or tool from the Library panel into the rundown</li>
+<li><b>Double-click in Library</b> &mdash; adds the item below the current selection</li>
+<li>Items are inserted below the currently selected item</li>
+</ul>
+
+<h3>Channel/Layer Selector</h3>
+<p>The Library panel has <b>CH</b> and <b>L</b> spinboxes in its filter row. Items dragged into the rundown automatically inherit the selected channel and video layer, instead of defaulting to CH1/L10.</p>
+
+<h3>Editing Items</h3>
+<ul>
+<li><b>Select</b> &mdash; click an item to select it; the Inspector shows its properties</li>
+<li><b>Multi-select</b> &mdash; hold <kbd>Ctrl</kbd> or <kbd>Shift</kbd> and click</li>
+<li><b>Move</b> &mdash; <kbd>Ctrl+Up/Down</kbd> to reorder, <kbd>Ctrl+Right</kbd> to move into a group, <kbd>Ctrl+Left</kbd> to move out</li>
+<li><b>Delete</b> &mdash; press <kbd>Delete</kbd></li>
+<li><b>Duplicate</b> &mdash; <kbd>Ctrl+Shift+D</kbd></li>
+<li><b>Disable / enable</b> &mdash; <kbd>Ctrl+D</kbd>; a disabled item does not fire</li>
+<li><b>Copy/Paste</b> &mdash; <kbd>Ctrl+C</kbd> / <kbd>Ctrl+V</kbd></li>
+<li><b>Cut</b> &mdash; <kbd>Ctrl+X</kbd> (preserves clone links)</li>
+</ul>
+
+<h3>Playing Items</h3>
+<table>
+<tr><th>Action</th><th>Default Key</th><th>Description</th></tr>
+<tr><td>Stop</td><td><kbd>F1</kbd></td><td>Stop the selected item</td></tr>
+<tr><td>Play</td><td><kbd>F2</kbd></td><td>Play the selected item (uses LOADBG + PLAY for smooth transitions)</td></tr>
+<tr><td>Load</td><td><kbd>F3</kbd></td><td>Load (freeze on first frame) without playing</td></tr>
+<tr><td>Pause/Resume</td><td><kbd>F4</kbd></td><td>Toggle pause on the selected item</td></tr>
+<tr><td>Next</td><td><kbd>F5</kbd></td><td>Trigger the next preloaded item</td></tr>
+<tr><td>Update</td><td><kbd>F6</kbd></td><td>Update template data on a playing template</td></tr>
+<tr><td>Invoke</td><td><kbd>F7</kbd></td><td>Call a template function (e.g., next page)</td></tr>
+<tr><td>Preview</td><td><kbd>F8</kbd></td><td>Preview the item on the preview channel</td></tr>
+<tr><td>Play Now</td><td>none</td><td>Play immediately without preloading. Has no default key; set one in Settings &gt; Hotkeys.</td></tr>
+<tr><td>Clear</td><td><kbd>F10</kbd></td><td>Clear the item's video layer</td></tr>
+<tr><td>Clear Video Layer</td><td><kbd>F11</kbd></td><td>Clear video layer only</td></tr>
+<tr><td>Clear Channel</td><td><kbd>F12</kbd></td><td>Clear entire channel</td></tr>
+</table>
+
+<h3>Context Menu</h3>
+<p>Right-click any item for options including:</p>
+<ul>
+<li>Copy / Paste / Paste Properties / Paste Properties (No Data)</li>
+<li>Group / Ungroup</li>
+<li>Create Linked Clone / Unlink Clone</li>
+<li>Mark as Used / Unused</li>
+</ul>
+
+<h3>Paste Properties (No Data)</h3>
+<p>A special paste mode that copies all command settings (channel, layer, transition, etc.) from the clipboard but <b>preserves the target item's existing template data/variables</b>. Useful for applying formatting from one template item to another without overwriting its content.</p>
+
+<h3>Rundown Hamburger Menu</h3>
+<p>The &#8801; button on the rundown tab bar provides file operations:</p>
+<ul>
+<li>New Rundown / Open Rundown / Open from Repository / Open Recent</li>
+<li>Save / Save As</li>
+<li>Mark Item submenu</li>
+<li>Compact View toggle</li>
+<li>Allow Remote Triggering / Lock Rundown</li>
+<li>Reload / Close Rundown</li>
+<li>Split Horizontal / Vertical / Close Split</li>
+</ul>
+
+<h3>Item Display</h3>
+<p>Each rundown item shows:</p>
+<ul>
+<li><b>Channel badge</b> &mdash; colored badge (unique per channel) on the left</li>
+<li><b>Item name and label</b> &mdash; media filename or custom label</li>
+<li><b>Duration</b> &mdash; human-readable ("1m23s") or timecode format</li>
+<li><b>Delay indicator</b> &mdash; hourglass icon with delay value</li>
+<li><b>Status icons</b> &mdash; overlay on the right (GPI, AutoPlay, loop, etc.)</li>
+<li><b>Bottom row</b> &mdash; device name, layer, delay, duration, UID</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="item-types">5. Item Types</h2>
+
+<h3>Media Items</h3>
+<table>
+<tr><th>Type</th><th>Description</th></tr>
+<tr><td>Movie</td><td>Video file playback (MP4, MOV, MXF, etc.) with loop, transition, and in/out points</td></tr>
+<tr><td>Still / Image</td><td>Static image display with optional duration timer</td></tr>
+<tr><td>Audio</td><td>Audio file playback on a separate audio layer</td></tr>
+<tr><td>Image Scroller</td><td>Scrolling image (crawl) with configurable speed and direction</td></tr>
+<tr><td>Template</td><td>HTML or Flash template with data fields</td></tr>
+<tr><td>HTML</td><td>HTML page loaded via URL</td></tr>
+</table>
+
+<h3>Mixer Items</h3>
+<table>
+<tr><th>Type</th><th>Description</th></tr>
+<tr><td>Fill</td><td>Position and scale a layer (x, y, width, height)</td></tr>
+<tr><td>Clip</td><td>Crop a layer's visible area</td></tr>
+<tr><td>Anchor</td><td>Set the anchor/pivot point for transformations</td></tr>
+<tr><td>Rotation</td><td>Rotate a layer in degrees</td></tr>
+<tr><td>Perspective</td><td>4-corner perspective distortion</td></tr>
+<tr><td>Opacity</td><td>Set layer transparency</td></tr>
+<tr><td>Volume</td><td>Set audio volume level</td></tr>
+<tr><td>Brightness</td><td>Adjust brightness</td></tr>
+<tr><td>Contrast</td><td>Adjust contrast</td></tr>
+<tr><td>Saturation</td><td>Adjust color saturation</td></tr>
+<tr><td>Levels</td><td>Adjust input/output levels and gamma</td></tr>
+<tr><td>Chroma</td><td>Chroma key (green/blue screen removal)</td></tr>
+<tr><td>Blend Mode</td><td>Layer blending mode (add, multiply, screen, etc.)</td></tr>
+<tr><td>Grid</td><td>Tile multiple channels into a grid layout</td></tr>
+<tr><td>Keyer</td><td>Enable/disable layer as key+fill</td></tr>
+<tr><td>Crop</td><td>Crop layer edges</td></tr>
+</table>
+
+<h3>Other Items</h3>
+<table>
+<tr><th>Type</th><th>Description</th></tr>
+<tr><td>Group</td><td>Container for organizing items; supports loop, autoplay, and nesting</td></tr>
+<tr><td>Separator</td><td>Visual divider (not executable)</td></tr>
+<tr><td>GPI Output</td><td>Trigger a GPI (General Purpose Interface) output signal</td></tr>
+<tr><td>OSC Output</td><td>Send an OSC message to an external device</td></tr>
+<tr><td>HTTP GET/POST</td><td>Make HTTP requests (useful for API integrations)</td></tr>
+<tr><td>Playout Command</td><td>Special server commands (custom AMCP)</td></tr>
+<tr><td>Custom Command</td><td>Send a raw AMCP command string</td></tr>
+<tr><td>Print</td><td>Capture a frame to an image file</td></tr>
+<tr><td>File Recorder</td><td>Start/stop recording to file</td></tr>
+<tr><td>DeckLink Input</td><td>Route a DeckLink capture card input to a layer</td></tr>
+<tr><td>Route Channel</td><td>Route one channel's output to a layer on another channel</td></tr>
+<tr><td>Route Video Layer</td><td>Route a specific layer to another layer</td></tr>
+<tr><td>Solid Color</td><td>Fill a layer with a solid color</td></tr>
+<tr><td>Clear Output</td><td>Clear a channel or layer</td></tr>
+<tr><td>Fade To Black</td><td>Fade the entire channel to black</td></tr>
+<tr><td>Commit</td><td>Commit deferred mixer changes</td></tr>
+<tr><td>Reset</td><td>Reset mixer transformations to defaults</td></tr>
+</table>
+
+<h3>Gateways</h3>
+<table>
+<tr><th>Type</th><th>Description</th></tr>
+<tr><td>AutoPlay Gateway</td><td>Route autoplay chains to a different location in the rundown</td></tr>
+<tr><td>Focus Gateway</td><td>Jump visual focus without executing playback</td></tr>
+<tr><td>Command Gateway</td><td>Relay playout commands to remote items with conditional branching</td></tr>
+</table>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="groups">6. Groups</h2>
+
+<p>Groups are containers that organize items and control their playback behavior.</p>
+
+<h3>Creating Groups</h3>
+<ul>
+<li>Select one or more items and press <kbd>Ctrl+G</kbd> or right-click &gt; Group</li>
+<li>Drag items into an existing group</li>
+</ul>
+
+<h3>Nesting</h3>
+<p>Groups support <b>two levels of nesting</b>:</p>
+<ul>
+<li><b>Depth 0</b> &mdash; top-level groups</li>
+<li><b>Depth 1</b> &mdash; groups inside groups (inner groups)</li>
+<li>Items can be at depth 0, 1, or 2</li>
+</ul>
+
+<h3>Group Properties</h3>
+<ul>
+<li><b>Loop</b> &mdash; restart the group after the last item finishes</li>
+<li><b>AutoPlay</b> &mdash; chain to the next group automatically</li>
+<li><b>Expanded/Collapsed</b> &mdash; click the group header to toggle. Collapsed groups execute all children simultaneously when triggered</li>
+</ul>
+
+<h3>Ungrouping</h3>
+<p>Press <kbd>Ctrl+U</kbd> or right-click &gt; Ungroup to dissolve a group and promote its children one level up.</p>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="autoplay">7. AutoPlay</h2>
+
+<p>AutoPlay enables automatic sequential playback of items within and across groups.</p>
+
+<h3>How It Works</h3>
+<ul>
+<li><b>Movies</b> preload the next item via <code>LOADBG AUTO</code> for gapless transitions</li>
+<li><b>Stills with duration</b> chain to the next item when their timer expires</li>
+<li><b>Group AutoPlay</b> chains between groups &mdash; when one group finishes, the next starts</li>
+</ul>
+
+<h3>Enabling AutoPlay</h3>
+<ul>
+<li>On a <b>group</b>: toggle the AutoPlay icon in the group's status bar, or set it in the Inspector</li>
+<li>On a <b>still</b>: enable AutoPlay in the Inspector (requires a duration to be set)</li>
+</ul>
+
+<h3>Loop</h3>
+<p>When a group has <b>Loop</b> enabled, it restarts from the first item after the last one finishes. Toggling loop on a playing movie sends a live <code>CALL LOOP</code> command &mdash; no need to restart.</p>
+
+<h3>Inner Groups</h3>
+<ul>
+<li><b>Expanded inner group</b>: children are flattened into the parent's autoplay queue</li>
+<li><b>Collapsed inner group</b>: all children execute at once as a single batch</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="gateways">8. Gateways</h2>
+
+<p>Gateways are special items that route playback, focus, or commands to different locations in the rundown. Each gateway has an <b>entrance</b> and one or more <b>exits</b>.</p>
+
+<h3>AutoPlay Gateway (Teal)</h3>
+<p>Routes the autoplay chain to a different location. When playback reaches the entrance, it jumps to the items after the selected exit and continues autoplay from there.</p>
+
+<h3>Focus Gateway (Purple)</h3>
+<p>UI-only navigation &mdash; jumps the visual selection/focus to the exit location without executing any playout commands. Useful for operator navigation.</p>
+
+<h3>Command Gateway (Orange)</h3>
+<p>Relays playout commands (Play, Stop, etc.) to items at the exit location. Supports time-based conditional branching.</p>
+
+<h3>Time Conditions</h3>
+<p>All gateway entrances support time-based conditions:</p>
+<ul>
+<li>Enable "time condition" in the Inspector</li>
+<li>Operators: "is after", "is before", "is at or after", "is at or before", "equals"</li>
+<li>Configure a time (HH:MM:SS) and a "Then" exit vs. "Else" exit</li>
+<li>The entrance buttons update in real-time to show which exit is currently active</li>
+</ul>
+
+<h3>Cross-Tab Gateways</h3>
+<p>Gateways work across tabs &mdash; an entrance in one rundown tab can route to an exit in a different tab.</p>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="trigger-banks">9. Trigger Banks</h2>
+
+<p>Nine configurable trigger banks (B1&ndash;B9) for instant access to any item.</p>
+
+<h3>Assigning Items</h3>
+<ul>
+<li>Select a rundown item and set its bank number in the Inspector</li>
+<li>A bank badge overlay appears on the item</li>
+</ul>
+
+<h3>Triggering</h3>
+<ul>
+<li>Press <kbd>Ctrl+1</kbd> through <kbd>Ctrl+9</kbd> to trigger the assigned item</li>
+<li>The Trigger Banks panel shows current assignments with item names and channel badges</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="linked-clones">10. Linked Clones</h2>
+
+<p>Linked clones are items that share properties &mdash; change one and all siblings update automatically.</p>
+
+<h3>Creating Clones</h3>
+<ul>
+<li>Right-click &gt; <b>Create Linked Clone</b></li>
+<li><kbd>Ctrl+Shift+V</kbd> &mdash; paste copied items as new linked clones</li>
+</ul>
+
+<h3>Managing Clones</h3>
+<ul>
+<li>Cloned items show a blue link badge</li>
+<li>Right-click &gt; <b>Unlink Clone</b> to break the link</li>
+<li>When a clone group drops to one member, it auto-unlinks</li>
+<li>Cut/paste preserves clone links; regular copy/paste creates independent items</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="library">11. Library Panel</h2>
+
+<p>The Library panel shows media available on connected CasparCG servers, organized into sections.</p>
+
+<h3>Sections</h3>
+<ul>
+<li><b>Tools</b> &mdash; built-in item types (Library, Mixer, Other)</li>
+<li><b>Audio</b> &mdash; audio files from the server</li>
+<li><b>Images</b> &mdash; still image files</li>
+<li><b>Templates</b> &mdash; HTML and Flash templates</li>
+<li><b>Videos</b> &mdash; video files (with duration column)</li>
+<li><b>Stored Data</b> &mdash; saved template data sets</li>
+<li><b>Presets</b> &mdash; saved item presets</li>
+</ul>
+
+<h3>Filter Row</h3>
+<p>At the bottom of the Library panel:</p>
+<ul>
+<li><b>Search box</b> &mdash; type to filter items by name</li>
+<li><b>CH / L spinboxes</b> &mdash; set the default channel and layer for dragged items</li>
+<li><b>Device filter</b> &mdash; filter by connected server</li>
+</ul>
+
+<h3>Refreshing</h3>
+<ul>
+<li>Right-click the Library for refresh options</li>
+<li>Enable <b>Auto Refresh Library</b> in Settings for periodic updates</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="inspector">12. Inspector Panel</h2>
+
+<p>The Inspector shows and edits properties of the currently selected rundown item. It updates in real-time as you select different items.</p>
+
+<h3>Common Properties</h3>
+<table>
+<tr><th>Property</th><th>Description</th></tr>
+<tr><td>Label</td><td>Custom display name (overrides the filename)</td></tr>
+<tr><td>Channel</td><td>CasparCG output channel number</td></tr>
+<tr><td>Video Layer</td><td>Layer number within the channel</td></tr>
+<tr><td>Delay</td><td>Wait time before executing (ms or frames)</td></tr>
+<tr><td>Duration</td><td>How long to display (for stills/templates)</td></tr>
+<tr><td>Transition</td><td>Type (cut, mix, push, wipe, slide), duration, easing, direction</td></tr>
+<tr><td>Trigger Bank</td><td>Assign to a bank (B1-B9) for quick triggering</td></tr>
+</table>
+
+<h3>Unit Toggles</h3>
+<p>The delay and duration fields each have a <b>ms/fr</b> toggle button to switch between milliseconds and frames. The value auto-converts using the channel's FPS.</p>
+
+<h3>Reference picture</h3>
+<ul>
+<li><b>Give a rundown item a picture of what it puts on air</b>, and hover over its row to see it. Useful for telling a run of lower thirds apart at a glance.</li>
+<li><b>Two ways to add one:</b> <b>Choose...</b> in the new <b>Reference</b> row of the Inspector, or drop a picture file (PNG, JPEG, BMP, GIF) from Explorer onto the row in the rundown. <b>Clear</b> removes it.</li>
+<li><b>From Preview</b> (build 298) takes the picture from the server's preview channel - cue the item on preview, then press it. Where the frame comes from is set in Settings &gt; General &gt; <b>Reference picture from preview</b>:
+<ul>
+<li><b>Automatic</b> (the default): the channel's NDI output, when the server's casparcg.config declares one and its source is on the network; otherwise a still the server writes into its media folder, when that folder is set for the server in Settings &gt; Servers; otherwise nothing, and a message says what is missing.</li>
+<li><b>NDI only</b> or <b>Server still only</b>: just that way, or a message saying why not.</li>
+</ul>
+The channel is the server's preview channel, or the item's own channel when the server has none. The still is removed from the media folder once it has been read.</li>
+<li>Rows with a picture show a small picture mark, so you can see which ones are worth hovering.</li>
+<li><b>Every hover is the same size</b>: the picture is fitted into one 384 &times; 216 frame, so a full-frame grab fills it, other shapes fit inside it undistorted, and small pictures are enlarged to match.</li>
+<li>The picture is saved inside the rundown file, so it travels with the rundown to any machine. It is scaled down to fit 480 pixels, about 30 to 60 KB each, and pictures with transparency keep it.</li>
+<li>Adding or clearing a picture can be undone. Undo keeps each picture once however many steps it is in, so a rundown full of pictures does not fill the memory.</li>
+</ul>
+
+<h3>Notes</h3>
+<ul>
+<li><b>Give a rundown item a note for whoever runs it</b> - "wait for the applause", "only if the guest is late" - in the <b>Notes</b> box of the Inspector.</li>
+<li>Hovering the row shows the note, under the reference picture when there is one. Rows with a note show a small pencil mark.</li>
+<li>The note is saved inside the rundown file, and editing it can be undone like any other Inspector field.</li>
+</ul>
+
+<h3>Fire at a time of day</h3>
+<ul>
+<li>Type a time in <b>Fire at</b> in the Inspector (<code>19:59:50</code>, or <code>19:59</code> for the top of the minute) and the item plays at that time, every day, as if Play were pressed on it.</li>
+<li><b>Only while Rundown &gt; Arm Time Triggers is on.</b> It is off at every start, so a rundown opened at the wrong moment, or left open overnight, does nothing by the clock until someone arms it.</li>
+<li>The row shows the time and how long is left, amber when armed and grey when not. A disabled item shows its time but never fires.</li>
+<li>A time a held Shift (or the preview modifier) would redirect is not redirected: a timed item always goes where the item says.</li>
+</ul>
+
+<h3>Media line</h3>
+<ul>
+<li><b>A Media line in the Inspector</b> for a movie or still in a rundown: the codec, resolution, frame rate and scan, whether it has alpha, the audio, and the length. For example "Apple ProRes 1920x1080 25 fps &middot; PCM 24-bit stereo 48 kHz &middot; 0:30", or "PNG 1920x1080 &middot; alpha".</li>
+<li><b>It comes from the server's media scanner</b>, which already examines every file with ffprobe. The client opens no file itself, and a server on another machine works the same as a local one.</li>
+<li>The scanner has to be reachable on port 8000 of the server's address; if it is not, the line says so. A clip whose scan is not known shows its rate as "fps", and one with a known scan as "25p" or "50i".</li>
+<li>Answers are remembered for ten minutes, and forgotten when the Library is refreshed, so a clip replaced under the same name is described again.</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="templates">13. Templates</h2>
+
+<h3>Template Data</h3>
+<p>Template items have a key-value table for data fields. Each row represents a variable sent to the HTML/Flash template.</p>
+
+<h4>Data Edit Modes</h4>
+<p>Each data row has its own edit mode:</p>
+<table>
+<tr><th>Mode</th><th>Behavior</th></tr>
+<tr><td>Text</td><td>Plain text value (default)</td></tr>
+<tr><td>Integer</td><td>Up/down arrows increment by 1; preserves zero-padding</td></tr>
+<tr><td>Decimal</td><td>Up/down arrows increment by 0.1</td></tr>
+<tr><td>Boolean</td><td>Toggle between "true" and "false"</td></tr>
+<tr><td>Color</td><td>Color swatch opens a color picker; stores as "#rrggbb"</td></tr>
+<tr><td>Cycle</td><td>Cycles through pipe-separated values (e.g., "left|center|right")</td></tr>
+</table>
+
+<h3>Multi-Row Invoke</h3>
+<p>The Invoke section (between Output and Template in the Inspector) supports multiple invoke labels:</p>
+<ul>
+<li>Add/remove rows with [+] and [-] buttons</li>
+<li>Each row has a text field, play button, and F7 radio button</li>
+<li>The radio-selected invoke is used for <kbd>F7</kbd> and OSC invoke commands</li>
+</ul>
+
+<h3>Newline Behavior</h3>
+<p>Per-item dropdown controlling how newlines in template data are encoded:</p>
+<ul>
+<li><b>Ignore</b> &mdash; strips newlines</li>
+<li><b>innerText</b> &mdash; encodes as <code>&amp;#10;</code></li>
+<li><b>innerHTML</b> (default) &mdash; replaces with <code>&lt;br&gt;</code> tags</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="preview">14. Preview Panel</h2>
+
+<h3>What it shows by default</h3>
+<p>Out of the box the Preview panel shows the server's own thumbnail and nothing else: it opens no image, no clip and no template from disk. Everything below is switched on per kind in <b>Settings &gt; General</b>, under Preview, so a client on a show machine never reads a file the operator did not ask it to.</p>
+<table>
+<tr><th>Setting</th><th>Default</th><th>What it adds</th></tr>
+<tr><td>Legacy preview</td><td>On</td><td>Server thumbnails only. Switch off to allow the rest.</td></tr>
+<tr><td>Stills</td><td>Off</td><td>The real image from the media folder instead of the thumbnail</td></tr>
+<tr><td>Movies</td><td>Off</td><td>The clip itself, with transport controls</td></tr>
+<tr><td>Audio meters</td><td>Off</td><td>Meters over the picture; decodes the clip's audio</td></tr>
+<tr><td>Templates</td><td>Off</td><td>Renders the template's HTML in the panel</td></tr>
+</table>
+
+<h3>Video Playback</h3>
+<p>With <b>Movies</b> switched on and the server's <b>Media path</b> configured, the panel plays the file locally with transport controls (play/pause, seek slider, time display).</p>
+
+<h3>Templates</h3>
+<p>With <b>Templates</b> switched on, a selected template is rendered at the channel's own size and scaled to fit the panel, and is sent the item's own fields exactly as they would go to air. Pressing Play on the item plays it in the panel as well.</p>
+
+<h3>Content Zoom</h3>
+<ul>
+<li><b>Double-click</b> to zoom to 150%</li>
+<li><b>Double-click again</b> to return to fit view</li>
+<li>When zoomed: drag to pan, blue "150%" badge, blue border</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="preview-mode">15. Preview Mode</h2>
+
+<p>Preview mode redirects playout commands to a dedicated preview channel.</p>
+
+<h3>Activation</h3>
+<ul>
+<li><b>Modifier key</b> &mdash; hold Shift/Ctrl/Alt (configurable) while pressing a playout key</li>
+<li><b>PVW button</b> &mdash; toggle in the Server Status panel for persistent preview mode</li>
+<li><b>Hotkey</b> &mdash; <kbd>Ctrl+P</kbd> (default) to toggle</li>
+</ul>
+
+<h3>Setup</h3>
+<p>Configure a preview channel per device in Settings &gt; Devices &gt; "Preview on channel" checkbox.</p>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="ndi">16. NDI Panel</h2>
+
+<p>Live video monitoring from CasparCG's built-in NDI output.</p>
+
+<h3>Setup</h3>
+<ol>
+<li>Install the free <a href="https://ndi.video/for-developers/ndi-sdk/">NDI Runtime</a> (Windows, macOS or Linux; the client also looks in the folder named by <code>NDI_RUNTIME_DIR_V6</code>)</li>
+<li>Configure an NDI consumer on your CasparCG server channel</li>
+<li>Right-click a viewer &gt; Set Source to select the NDI source</li>
+</ol>
+
+<h3>Features</h3>
+<ul>
+<li><b>Multi-output grid</b> &mdash; 1 to 9 simultaneous viewers in configurable layouts</li>
+<li><b>Audio</b> &mdash; per-viewer audio playback with mute toggle</li>
+<li><b>Auto-recovery</b> &mdash; reconnects automatically when a source comes back online</li>
+<li><b>Quality settings</b> &mdash; Bandwidth (High/Low), Frame Rate Limit, Scaling (Smooth/Fast)</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="audio-meters">17. Audio Meters</h2>
+
+<p>The Audio Levels panel shows per-channel audio meters for all connected servers.</p>
+
+<ul>
+<li>One tab per server channel (e.g., "CH 1", "CH 2")</li>
+<li>Each tab has 8 audio level meters (channels 1&ndash;8)</li>
+<li>With multiple servers: tabs include the device name</li>
+<li>Audio levels are always live &mdash; independent of rundown selection</li>
+<li>Tabs rebuild automatically when devices connect or disconnect</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="status-panel">18. Status Panel</h2>
+
+<h3>Server Status</h3>
+<ul>
+<li>Connection status dot (green/red) per device</li>
+<li>Media data received dot</li>
+<li>Connect/Disconnect button</li>
+<li>A menu button (&equiv;) to start, stop and restart that server and its scanner</li>
+</ul>
+
+<h3>Channel Lock Grid</h3>
+<p>Per-channel lock buttons prevent accidental playout on specific channels. Click a channel button to lock/unlock. Global lock buttons affect all devices.</p>
+<p><b>Frozen output</b> (build 302): when a playing clip's time, as the server reports it over OSC, has not moved for three seconds, its channel's button here flashes red with a "!", the clip's row shows <b>FROZEN</b>, and the status bar says which clip. It clears by itself as soon as the time moves again, or the clip is stopped or paused. A paused clip, and one that has reached its end and holds its last frame, are not frozen. It needs OSC monitoring: without OSC from the server, nothing is ever flagged.</p>
+
+<h3>PVW Button</h3>
+<p>Green when active. Click to toggle persistent preview mode.</p>
+
+<h3>STEP Button</h3>
+<p>Purple when active. Click to toggle autostep mode.</p>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="server-management">19. Server Process Management</h2>
+
+<p>Start, stop, and restart a CasparCG server and its scanner from the Server Status panel, whether the client started them or not.</p>
+
+<h3>Setup</h3>
+<ol>
+<li>Go to Settings &gt; Devices &gt; Edit device</li>
+<li>Set the <b>Server path</b> to the CasparCG server executable, or to the folder holding it (e.g., <code>C:\CasparCG\casparcg.exe</code>)</li>
+<li>A menu button (&equiv;) appears beside that device's Connect button</li>
+</ol>
+
+<h3>Actions</h3>
+<ul>
+<li><b>Start / Restart / Stop Server</b> &mdash; Stop and Restart ask first. Starting or restarting also starts <code>scanner.exe</code> beside the server, if it is not already running.</li>
+<li><b>Start / Restart / Stop Scanner</b> &mdash; the same for the scanner on its own.</li>
+<li>The menu says which of the two are running, and only offers what applies.</li>
+<li>The client reconnects on its own once the server answers, and keeps the window responsive while a server stops.</li>
+</ul>
+
+<h3>Edit the server config</h3>
+<p><b>Edit Server Config...</b>, in the same menu, edits the <code>casparcg.config</code> beside that server's executable.</p>
+<ul>
+<li>The list on the left holds the settings pages, then the AMCP ports, OSC clients, channels (with their outputs and producers), custom video modes and Flash template hosts. Choose one to see its settings on the right; hover over a setting for where it sits in the file.</li>
+<li><b>Add</b> adds a channel, an output or producer to the chosen channel, a DeckLink port or an Art-Net fixture, and the other lists. <b>Remove</b>, <b>Up</b> and <b>Down</b> act on the chosen entry. Channels are numbered by their order.</li>
+<li>Lists offer only the values the server takes. <b>Default (...)</b> leaves the setting out of the file and says what the server then uses.</li>
+<li><b>Settings of server version</b> picks 2.4, 2.5 or 2.6/master. It starts on the version the server reports.</li>
+<li><b>Problems</b> shows what would stop the server from starting, which outputs it would skip, and what it would ignore. <b>File as it will be saved</b> shows the exact text.</li>
+<li><b>Save</b> writes a dated backup first (<code>casparcg.config.YYYY-MM-DD.bak</code>). <b>Save and Restart Server</b> also restarts the server and its scanner; they read the file only when they start.</li>
+<li>Unknown elements and comments are kept. Only the indentation of the file changes.</li>
+</ul>
+
+<h3>New server releases</h3>
+<p>Once a day the client reads CasparCG's list of releases. When a newer stable CasparCG Server is out than a server reports, that server's &equiv; button turns orange and its menu says which version is out. Nothing is downloaded or installed: that is still <b>Download Server Build...</b>. <b>Tell Me About New Server Releases</b>, in the same menu, turns the daily check off (for every server), for machines with no internet or none allowed.</p>
+
+<h3>Download a server build</h3>
+<p><b>Download Server Build...</b>, at the bottom of the same menu, installs another CasparCG Server version beside the current one. It is there even when no server path is set.</p>
+<ul>
+<li>The list shows the stable releases, the pre-releases if <i>Show pre-releases</i> is ticked, and the newest five nightly builds of each branch. Choosing one shows its notes.</li>
+<li><b>Install into</b> is the folder the new build's own folder is made in; by default the one holding the current server. Every build gets a new folder (<code>CasparCG Server 2.5.1</code>); an existing folder is never written into.</li>
+<li>A release is checked against the SHA-256 GitHub publishes for it; a nightly, which has none, for its full size and for being a zip. Then it is unpacked with Windows' own <code>tar.exe</code>.</li>
+<li><b>Keep this server's casparcg.config</b> writes a dated backup beside the current config (<code>casparcg.config.YYYY-MM-DD.bak</code>), then copies it into the new folder. The new build's own config is kept as <code>casparcg.config.shipped</code>. Relative media, template, data and font paths are pointed at the old folder, and listed.</li>
+<li><b>Point this server at the new folder</b> changes the server path in Settings. If the old server is running, the client asks whether to stop it and its scanner and start the new ones.</li>
+<li>To go back, set the server path to the old folder again in Settings &gt; Devices; nothing in it was changed.</li>
+</ul>
+
+<h3>What it will and will not touch</h3>
+<ul>
+<li>Only processes running from that server's configured folder, so a second installation elsewhere is never stopped.</li>
+<li>A server started from the menu keeps running when the client closes.</li>
+<li>A server running as another user or as a Windows service cannot be inspected or stopped by a client running as a normal user; the menu says so rather than offering to start a second one.</li>
+<li>Finding and stopping processes works on Windows only, for now. Elsewhere the menu only offers Start.</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="activity">20. Activity Monitor</h2>
+
+<p>Live "now playing" display in the Activity tab of the Status Panel.</p>
+
+<ul>
+<li>Progress bars for videos, audio, and stills with duration</li>
+<li>Countdown timer per entry</li>
+<li>Type badges (VIDEO, IMAGE, TEMPLATE, AUDIO) with color coding</li>
+<li>Loop and pause indicators</li>
+<li>Channel grouping with headers</li>
+<li>Auto-cleanup of stale entries</li>
+</ul>
+
+<h3>Auto-Grow</h3>
+<p>The Activity panel auto-grows to fit its content. A "Show No Activity" toggle shows a placeholder when empty.</p>
+
+<h3>Minimum Height</h3>
+<p>Set a floor height (30px, 50px, 80px, 100px) via the hamburger menu to prevent collapsing to zero.</p>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="clock">21. Clock Widget</h2>
+
+<p>Dual-timezone clock with LCD segment-style digits.</p>
+
+<ul>
+<li>Two side-by-side or stacked clocks</li>
+<li>GMT offset labels (auto-updates for DST)</li>
+<li>Configurable digit colors and shadow color</li>
+<li>Timezone selection in Settings (e.g., "Europe/Amsterdam (GMT+1)")</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="performance">22. Performance Panel</h2>
+
+<p>Real-time system statistics updated every 2 seconds:</p>
+
+<table>
+<tr><th>Row</th><th>Shows</th></tr>
+<tr><td>Client</td><td>CasparCG Client CPU usage and RAM</td></tr>
+<tr><td>Server</td><td>Aggregated CPU and RAM of all CasparCG server processes</td></tr>
+<tr><td>System</td><td>Total system memory and CPU usage</td></tr>
+</table>
+
+<p>Values are color-coded: green (normal), yellow (moderate), red (high).</p>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="http-log">23. HTTP Log Panel</h2>
+
+<p>Shows responses from HTTP GET and POST commands executed from the rundown:</p>
+<ul>
+<li>Timestamp, method (GET/POST), URL, HTTP status code</li>
+<li>Response body (truncated to 500 characters)</li>
+<li>Auto-scrolls to latest; keeps the last 2,000 lines and drops the oldest</li>
+<li>Playout actions are logged here too (switch off in the hamburger menu)</li>
+<li>Clear log via hamburger menu</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="status-bar">24. Status Bar</h2>
+
+<p>Foldable message log that shows the latest status message. Click the arrow to expand and see the last 10 messages with timestamps. Error messages are highlighted in red.</p>
+
+<h3>Last Action Display</h3>
+<p>Enable "Show last action in statusbar" in Settings to display the most recent playout action (e.g., "Play: ItemName on Server CH1-L10"). Off by default.</p>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="split-view">25. Split View</h2>
+
+<p>Split the rundown area into two panes for working with multiple rundowns simultaneously.</p>
+
+<ul>
+<li><b>Split Horizontal/Vertical</b> via the rundown hamburger menu</li>
+<li><b>Double-tap arrow key</b> to switch focus between panes</li>
+<li><b>Drag tabs</b> between panes</li>
+<li><kbd>Ctrl+]</kbd> / <kbd>Ctrl+[</kbd> to cycle tabs in the active pane</li>
+<li><b>Close Split</b> to return to single pane</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="undo-redo">26. Undo / Redo</h2>
+
+<p>Full snapshot-based undo/redo with independent stacks per rundown tab.</p>
+
+<ul>
+<li><kbd>Ctrl+Z</kbd> &mdash; Undo</li>
+<li><kbd>Ctrl+Y</kbd> &mdash; Redo</li>
+<li>Captures the full tree state before each editing operation</li>
+<li>Multi-step operations (e.g., paste multiple items) are grouped into a single undo action</li>
+</ul>
+
+<h3>Inspector edits</h3>
+<ul>
+<li><b>Inspector changes can be undone.</b> Ctrl+Z undoes a change made in the Inspector or the Simple Inspector, one field at a time: typing in a field is one step until you move on, and a click on a checkbox, list or arrow is a step for that field. The Undo menu names the item, for example "Undo Edit Opener".</li>
+<li><b>Adding an item from the Library or the Add menu can be undone</b>, like a paste already could.</li>
+<li>Work on a field ends when you click another field, select another item, or start another rundown change such as a move or a delete. A list's popup or a data window opened from a field still counts as that field.</li>
+<li>Undo inside a text field you are typing in still undoes the text first, as it always has.</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="search">27. Rundown Search</h2>
+
+<p>Press <kbd>Ctrl+F</kbd> to open a search bar above the rundown tabs.</p>
+
+<ul>
+<li>Searches item names and labels (case-insensitive)</li>
+<li>Match counter shows "1 of N"</li>
+<li><b>&#9650; / &#9660;</b> buttons or <kbd>Enter</kbd> to cycle through results</li>
+<li><kbd>Escape</kbd> or click &#10005; to close</li>
+<li>Each match is selected and scrolled into view</li>
+<li>Searches inside groups (children included)</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="lock">28. Rundown Lock</h2>
+
+<p>Lock a rundown tab to prevent accidental edits.</p>
+
+<ul>
+<li>Toggle via the rundown hamburger menu &gt; <b>Lock Rundown</b></li>
+<li>When locked: drag-and-drop, delete, paste, cut, group/ungroup, and move are all disabled</li>
+<li>Copy and playback commands still work</li>
+<li>Locked tabs show a &#128274; prefix in the tab title</li>
+<li>Repository rundowns are locked automatically on load</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="autostep">29. Autostep Mode</h2>
+
+<p>Global toggle that automatically advances selection to the next item after pressing Play.</p>
+
+<ul>
+<li><b>STEP button</b> in the Server Status panel (purple when active)</li>
+<li><kbd>Ctrl+Shift+N</kbd> to toggle</li>
+<li>Purple background highlight on the autostep item</li>
+<li>Group-aware: expanded groups step into first child; collapsed groups stay selected</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="panic">30. Panic Button</h2>
+
+<p>Double-tap <kbd>Escape</kbd> to instantly clear all outputs on all connected servers.</p>
+
+<p><b>Off unless switched on</b> (build 291): Settings &gt; Hotkeys &gt; <b>Esc twice clears every output (panic)</b>. While it is on it listens in every window of the client, so Esc does not close the Server Config and Download Server Build windows. Off, Esc is an ordinary key.</p>
+
+<ol>
+<li>First press arms the panic and shows a statusbar hint</li>
+<li>Second press within 500ms sends CLEAR to every channel on every device, except the locked ones (build 295): a channel locked in Server Status - on one server, on all of them, or for a time - is left alone, and the status bar names it</li>
+<li>Red statusbar notification: "PANIC: Cleared all outputs"</li>
+<li>Auto-disarms after 500ms if no second press</li>
+</ol>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="layout-system">31. Layout System</h2>
+
+<h3>Layout Editor</h3>
+<p>Accessible via Settings &gt; Layout. Drag panels between columns to rearrange. Up to 4 side panel columns plus the main rundown area.</p>
+
+<h3>Panel Sizing</h3>
+<table>
+<tr><th>Mode</th><th>Behavior</th></tr>
+<tr><td>Fixed</td><td>Panel uses its natural height</td></tr>
+<tr><td>Resizable</td><td>Drag handle for manual height adjustment (persists across restarts)</td></tr>
+<tr><td>Expanding</td><td>Stretches to fill all remaining vertical space</td></tr>
+</table>
+
+<h3>Panel Span</h3>
+<p>Panels can span across multiple adjacent columns:</p>
+<ul>
+<li><b>Span</b> to start spanning into the next column</li>
+<li><b>Span More / Less</b> to adjust width</li>
+<li><b>Unspan</b> to remove spanning</li>
+<li>Draggable column dividers allow resizing widths</li>
+</ul>
+
+<h3>Per-Panel Anchor</h3>
+<p>Each panel can anchor <b>Up</b> (default) or <b>Down</b>. Down-anchored panels are pushed to the bottom of their column.</p>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="hotkeys">32. Keyboard Shortcuts</h2>
+
+<h3>Playout</h3>
+<table>
+<tr><th>Key</th><th>Action</th></tr>
+<tr><td><kbd>F1</kbd></td><td>Stop</td></tr>
+<tr><td><kbd>F2</kbd></td><td>Play</td></tr>
+<tr><td><kbd>F3</kbd></td><td>Load</td></tr>
+<tr><td><kbd>F4</kbd></td><td>Pause / Resume</td></tr>
+<tr><td><kbd>F5</kbd></td><td>Next</td></tr>
+<tr><td><kbd>F6</kbd></td><td>Update</td></tr>
+<tr><td><kbd>F7</kbd></td><td>Invoke</td></tr>
+<tr><td><kbd>F8</kbd></td><td>Preview</td></tr>
+<tr><td><kbd>F10</kbd></td><td>Clear</td></tr>
+<tr><td><kbd>F11</kbd></td><td>Clear Video Layer</td></tr>
+<tr><td><kbd>F12</kbd></td><td>Clear Channel</td></tr>
+</table>
+
+<h3>Fire on key release (option)</h3>
+<p>Settings &gt; Hotkeys &gt; <b>Fire playout hotkeys when the key is let go</b> (off by default) makes the playout keys above act when the key is released instead of pressed. While the key is held:</p>
+<ul>
+<li><kbd>Esc</kbd> cancels it: nothing is sent, and it does not count toward the double-Esc panic clear.</li>
+<li>Holding the preview modifier (Shift by default) when you let go sends it to the preview channel. Only the moment of letting go counts.</li>
+<li>Another playout key replaces the first.</li>
+<li>A bar at the bottom of the window shows what will be sent, naming the item: red for program, green for preview. Each row that will fire gets an outline in the same colour, and both follow the selection if it changes while the key is held.</li>
+</ul>
+<p>Trigger banks and the toggle keys still act on the press.</p>
+
+<h3>Editing</h3>
+<table>
+<tr><th>Key</th><th>Action</th></tr>
+<tr><td><kbd>Ctrl+Z</kbd></td><td>Undo</td></tr>
+<tr><td><kbd>Ctrl+Y</kbd></td><td>Redo</td></tr>
+<tr><td><kbd>Ctrl+C</kbd></td><td>Copy</td></tr>
+<tr><td><kbd>Ctrl+V</kbd></td><td>Paste</td></tr>
+<tr><td><kbd>Ctrl+Shift+V</kbd></td><td>Paste as Linked Clone</td></tr>
+<tr><td><kbd>Ctrl+X</kbd></td><td>Cut</td></tr>
+<tr><td><kbd>Ctrl+Shift+D</kbd></td><td>Duplicate</td></tr>
+<tr><td><kbd>Ctrl+D</kbd></td><td>Disable / enable</td></tr>
+<tr><td><kbd>Shift+C</kbd> / <kbd>Shift+V</kbd></td><td>Copy / paste item properties</td></tr>
+<tr><td><kbd>Delete</kbd></td><td>Remove selected items</td></tr>
+<tr><td><kbd>Ctrl+G</kbd></td><td>Group selected items</td></tr>
+<tr><td><kbd>Ctrl+U</kbd></td><td>Ungroup</td></tr>
+<tr><td><kbd>Ctrl+Up/Down</kbd></td><td>Move item up/down</td></tr>
+<tr><td><kbd>Ctrl+Right</kbd></td><td>Move item into group</td></tr>
+<tr><td><kbd>Ctrl+Left</kbd></td><td>Move item out of group</td></tr>
+</table>
+
+<h3>Editing several items at once</h3>
+<p>Select several items (Ctrl or Shift click) and change a field in the Inspector: it is changed on all of them (build 311). Channel, layer, delay and duration go to every selected item; a transition, a clip flag (loop, freeze on load, trigger on next, auto, auto play, auto loop) or a template flag goes to every selected item of the same kind. A blue line at the top of the Inspector shows how many are selected. Edit &gt; Undo takes the change back in one step.</p>
+
+<h3>Watch folders</h3>
+<p>A group can fill itself from a folder inside a server's media (build 317). Select the group and, in the Inspector, tick <b>Watch Folder</b>; choose the server, the folder (subfolders count too) and the channel and layer for new items. Every new clip, still or audio file there becomes an item at the end of the group within the check interval (Settings &gt; Rundown, 15 s unless set). Tick <b>Also add the files already there</b> to take in what the folder holds when the watch starts. Deleted items are not put back; a file that disappears leaves its item, marked missing; locked rundowns are left alone. The watch is saved with the rundown.</p>
+
+<h3>Find and Replace</h3>
+<p><b>Edit &gt; Find and Replace</b> (Ctrl+Shift+F, build 310) replaces text in the open rundown or in every open rundown. Tick what to look in: item labels, template field values, operator notes, HTML page addresses, custom AMCP commands, shell command lines. <b>Find All</b> lists each match with its rundown, item and field; <b>Show</b> (or a double-click) goes to the item; <b>Replace All</b> changes them. Text is taken literally. Each rundown's change is one undo step there; locked rundowns are skipped. Ctrl+F still searches labels and names without replacing.</p>
+
+<h3>Navigation & View</h3>
+<table>
+<tr><th>Key</th><th>Action</th></tr>
+<tr><td><kbd>Ctrl+F</kbd></td><td>Open rundown search</td></tr>
+<tr><td><kbd>Ctrl+]</kbd></td><td>Next tab</td></tr>
+<tr><td><kbd>Ctrl+[</kbd></td><td>Previous tab</td></tr>
+<tr><td><kbd>Ctrl+P</kbd></td><td>Toggle preview mode</td></tr>
+<tr><td><kbd>Ctrl+Shift+N</kbd></td><td>Toggle autostep</td></tr>
+<tr><td><kbd>Ctrl+1</kbd>&ndash;<kbd>9</kbd></td><td>Trigger bank 1&ndash;9</td></tr>
+<tr><td><kbd>Ctrl+R</kbd></td><td>Refresh library</td></tr>
+<tr><td><kbd>Ctrl+L</kbd> / <kbd>Ctrl+W</kbd></td><td>Reload / close rundown</td></tr>
+<tr><td><kbd>Escape</kbd> twice within half a second</td><td>Panic (clear all outputs)</td></tr>
+</table>
+
+<p>The playout keys, trigger banks, preview toggle and autostep toggle can be changed in Settings &gt; Hotkeys. The editing and navigation keys, and the double Escape, are fixed.</p>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="settings">33. Settings</h2>
+<p>OK keeps what you changed; Cancel, Esc or closing the window puts every setting back (build 316). The server, GPI and OSC output lists save as you change them. Settings marked * take effect when the client starts again, and OK offers to restart it. Blue rows differ from a new installation; Reset Section to Defaults puts the section on screen back.</p>
+<p>Edit &gt; Settings, or Ctrl+, (build 313). Since build 315 the settings are in sections down the left, with a search field above them: type a word to list every matching setting, and click one to go to it.</p>
+<table>
+<tr><th>Section</th><th>What is in it</th></tr>
+<tr><td>General</td><td>Startup, theme and font, library, database, keep this machine awake</td></tr>
+<tr><td>Rundown</td><td>Playback, recovery copies, missing media, reference pictures, records (versions, as-run, logs), timing and alarms, shell commands, repository</td></tr>
+<tr><td>Hotkeys</td><td>As before</td></tr>
+<tr><td>Preview</td><td>The preview panel and OGraf</td></tr>
+<tr><td>Audio</td><td>Peak hold, clip latch and level, loudness</td></tr>
+<tr><td>Panels</td><td>Panels, NDI and clock; Layout as a second tab</td></tr>
+<tr><td>Look</td><td>Channel, interface and header colours</td></tr>
+<tr><td>Servers</td><td>The server list; Server Settings (scanner port, release sources, new-release notice)</td></tr>
+<tr><td>Control</td><td>OSC, GPI and Live Stream</td></tr>
+<tr><td>Sharing</td><td>Live run sheet, Templates and Sheets</td></tr>
+<tr><td>Simple Mode</td><td>As before</td></tr>
+</table>
+<h3>Settings added in build 314</h3>
+<table>
+<tr><th>Setting</th><th>What it does</th></tr>
+<tr><td>Loudness standard and target</td><td>EBU R128 -23, ATSC A/85 -24, streaming -16 or -14, or your own, with the amber and red bands. The readout beside the meters is judged against it.</td></tr>
+<tr><td>Clip light level</td><td>-0.1 dBFS unless set; -1 or -2 for a true-peak delivery limit.</td></tr>
+<tr><td>Frozen clip alarm</td><td>How long a playing clip's time must stand still before it is marked FROZEN (3 s unless set).</td></tr>
+<tr><td>Presenter countdown colours</td><td>When the presenter view's countdown turns amber and red (30 s and 10 s unless set).</td></tr>
+<tr><td>Run sheet token</td><td>When set, the live run sheet opens only with ?token=... in its link; the presenter view on a channel carries it. Off unless set.</td></tr>
+<tr><td>Web server listens on</td><td>Every network (as before), this machine only, or one address. It covers the run sheet, the sheet cache and template pushes.</td></tr>
+<tr><td>Scanner port</td><td>Read from each server's own casparcg.config when the client can find it; otherwise this setting (8000 unless set).</td></tr>
+<tr><td>As-run log</td><td>How many days are kept (30 unless set) and the folder it is written to, such as a NAS or a traffic system's drop folder.</td></tr>
+<tr><td>Rundown versions and client logs</td><td>How many earlier saves are kept (10) and how many days of the client's own logs (30). Logs are no longer pruned before the setting has been read.</td></tr>
+<tr><td>Double-Esc window</td><td>How quickly the second Esc must follow the first (500 ms unless set), under Hotkeys.</td></tr>
+<tr><td>Gateway re-check</td><td>How often gateway items look at their conditions again (30 s unless set).</td></tr>
+<tr><td>Server releases and nightly builds from</td><td>A mirror for offline or mirrored estates; empty is GitHub and casparcg.com.</td></tr>
+<tr><td>Shown in Settings > Templates</td><td>Files per check and the GitHub API address, which could only be set in the database before, and the update source as a choice among the sources this build accepts.</td></tr>
+</table>
+
+<h3>General</h3>
+<table>
+<tr><th>Setting</th><th>Default</th><th>Description</th></tr>
+<tr><td>Start Fullscreen</td><td>Off</td><td>Launch in fullscreen mode</td></tr>
+<tr><td>Theme</td><td>Flat</td><td>Visual theme (Flat, Curve, or Light)</td></tr>
+<tr><td>Font Size</td><td>12</td><td>UI font size</td></tr>
+<tr><td>Duration Format</td><td>Human Readable</td><td>"1m23s" vs "00:01:23"</td></tr>
+<tr><td>Auto Refresh Library</td><td>Off</td><td>Periodically refresh media list</td></tr>
+<tr><td>Polling Rate</td><td>200ms</td><td>OSC data dispatch interval (50&ndash;1000ms)</td></tr>
+<tr><td>Reverse OSC Time</td><td>On</td><td>Count down instead of up</td></tr>
+<tr><td>Thumbnail Tooltips</td><td>On</td><td>Show thumbnails on hover in Library</td></tr>
+<tr><td>Show Last Action</td><td>Off</td><td>Display last playout action in statusbar</td></tr>
+<tr><td>Freeze on Load</td><td>Off</td><td>Show first frame when loading</td></tr>
+<tr><td>Mark Used Items</td><td>Off</td><td>Visually mark items after they play</td></tr>
+<tr><td>Keep this machine awake while the client runs</td><td>On</td><td>Windows does not sleep, start the screen saver or switch the display off while the client runs (build 307). Windows' power settings are not changed; it ends when the client closes.</td></tr>
+</table>
+
+<h3>Layout</h3>
+<ul>
+<li>Layout Editor &mdash; visual panel arrangement</li>
+<li>Panel Sizing &mdash; per-panel Fixed/Resizable/Expanding</li>
+<li>Show Empty Panels &mdash; keep empty columns visible</li>
+</ul>
+
+<h3>Customization</h3>
+<ul>
+<li><b>Channel Colors</b> &mdash; tune spacing, offset, saturation, lightness</li>
+<li><b>Interface Colors</b> &mdash; PVW button, STEP button, preview border, autostep highlight, active indicator, library line</li>
+<li><b>Header Colors</b> &mdash; per-panel tab bar colors (line, block, text)</li>
+<li><b>Clock</b> &mdash; digit colors, shadow color, timezone, layout</li>
+</ul>
+
+<h3>Hotkeys</h3>
+<p>All playout actions with primary + alternate key bindings. Restore defaults button to reset all.</p>
+
+<h3>Devices</h3>
+<p>Add, edit, remove CasparCG server connections. Each device has:</p>
+<ul>
+<li>Name, Address, Port</li>
+<li>Username / Password (optional)</li>
+<li>Template path, Media path, Server path (all optional)</li>
+<li>Preview channel, Locked channel</li>
+<li>Shadow server toggle</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="themes">34. Themes</h2>
+
+<table>
+<tr><th>Theme</th><th>Description</th></tr>
+<tr><td>Flat</td><td>Default dark theme with flat styling</td></tr>
+<tr><td>Curve</td><td>Dark theme with rounded/curved elements</td></tr>
+<tr><td>Light</td><td>Light backgrounds with dark text for bright environments</td></tr>
+</table>
+
+<p>Change via Settings &gt; General &gt; Theme. Takes effect on next launch.</p>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="database">35. Database</h2>
+
+<p>All settings are stored in a local SQLite database that persists across restarts. The database auto-migrates when updating to a new version &mdash; no manual steps required.</p>
+
+<p>Database location is shown in Settings. To reset to defaults, delete the database file and restart.</p>
+
+<div class="warning">
+<b>Backup tip:</b> Before major updates, copy your database file to a safe location. The database contains all device configurations, layout settings, hotkey mappings, and color customizations.
+</div>
+
+<hr>
+
+<!-- ═════════════════════════════════════════════════════════════════ -->
+<h2 id="updating">36. Updating The Client</h2>
+
+<p><b>Help &gt; Check for Updates...</b> lists every published build. Press <b>Check Now</b>, choose a build, and press <b>Install and Restart</b>.</p>
+
+<ul>
+<li>The newest build is chosen for you; choosing an older one rolls back to it.</li>
+<li>The download is checked against its published hash before anything is replaced.</li>
+<li>Your database is copied next to the installation before the swap, so settings, devices and layouts survive.</li>
+<li><b>Put Back Previous Build</b> restores the build that was replaced last.</li>
+<li>Choosing a newer build shows <b>What's new</b>: the changes in every build since the one you are running, newest first.</li>
+<li>A download that finished while the window was closed is found again when it reopens, and is not fetched twice.</li>
+<li>Installing and putting back a build from this window work on Windows only, for now. On macOS and Linux the window checks and downloads; press <b>Show Download</b> and install the file by hand.</li>
+</ul>
+
+<div class="warning">
+<b>Close the client before swapping files by hand.</b> The update replaces the running program; that is why it restarts the client itself.
+</div>
+
+<hr>
+
+<!-- ═════════════════════════════════════════════════════════════════ -->
+<h2 id="bug-report">37. Collecting A Bug Report</h2>
+
+<p><b>Help &gt; Bug Report &gt; Collect a Bug Report...</b> gathers what someone needs to work out what went wrong, into one folder you can send: the client's log files, a copy of the database, and what the machine and build are.</p>
+
+<ul>
+<li>Tokens, API keys and passwords are removed from the database copy. If that cannot be done, the copy is left out rather than sent.</li>
+<li>Nothing is uploaded. The folder stays on your machine until you send it.</li>
+<li>It works on Windows only, for now, which the menu says as well.</li>
+<li>The client keeps its daily log files for 30 days, so a report covers the last month at most.</li>
+<li>It includes the client's newest crash dumps from the last two weeks, up to three (from <code>%LOCALAPPDATA%\CrashDumps</code>). With the release's <code>casparcg-client.pdb</code>, a dump shows the line the crash happened on - releases from build 294 carry it as <code>casparcg-client-&lt;tag&gt;-symbols.zip</code>, and <code>tools\read-crash-dump.ps1</code> fetches it and prints the stack. A dump over 300 MB is named, not copied.</li>
+</ul>
+
+<h3>Reading the log in the client</h3>
+<p><b>Help &gt; Show Log...</b> shows the client's own daily log, without looking for its folder.</p>
+<ul>
+<li>Choose the <b>Day</b> (today first), show <b>Everything</b>, <b>Warnings and errors</b> or <b>Errors only</b>, and search for any word.</li>
+<li>With <b>Follow</b> on, today's log is added to as the client writes it.</li>
+<li>The newest 5,000 matching entries are shown; the line at the bottom says how many there are in all. <b>Open Folder</b> opens the log folder.</li>
+</ul>
+
+<h3>After a crash: safe start</h3>
+<p>The client notices when its last start did not finish, or its last session did not close normally.</p>
+<ul>
+<li><b>The last start did not finish</b> (it closed before or just after its window appeared): the next start asks whether to <b>Safe Start</b>.</li>
+<li><b>The last session did not close normally</b> (a crash, or ended from Task Manager): the status bar says so. The bug report then includes what Windows recorded.</li>
+<li><b>Hold Shift while the client starts</b> to ask for a safe start at any time.</li>
+<li>A safe start leaves off the auto-save recovery offer (the auto-saves are kept), NDI, the sheet cache server, relay check-ins and pulls, and the HTML template preview. The title bar says SAFE START. No setting is changed, and the next start is a normal one.</li>
+<li>Another copy of the client that is open at the same time is not mistaken for a crash.</li>
+</ul>
+
+<h3>Run sheet</h3>
+<p><b>File &gt; Export Run Sheet...</b> writes the open rundown as a PDF (landscape A4) for anyone not at the client - a floor manager, a presenter, a producer.</p>
+<ul>
+<li>One line per item, groups indented: its number, name, type, server with channel and layer, length, start time, operator note, and its reference picture small beside it.</li>
+<li>Lengths and start times are the timing bar's own. With a hard out set, start times are times of day, back-timed so the rundown ends on the hard out; without one they are counted from the top (+4:05).</li>
+<li>Disabled items are listed in grey with no time.</li>
+</ul>
+
+<h3>Loudness</h3>
+<p>Beside each channel's audio meters (build 312): short-term loudness (3 s) in LUFS, with the integrated (I) and momentary (M) readings under it. Amber when more than 2 LU from -23 LUFS, red beyond 5; double-click to start the integrated reading again. When the channel has an NDI output in the server's casparcg.config and the client can see it, this is a real EBU R128 measurement of the server's own audio. Without one it is an estimate from the OSC peak levels, marked with a ~, which reads high on speech. Measuring starts when the channel's tab is first shown and continues while the client runs; the live run sheet shows the same numbers.</p>
+
+<h3>Live run sheet on a phone</h3>
+<p>Settings &gt; General &gt; <b>Serve a live run sheet on the network</b> (off by default) makes every open rundown a page any phone or laptop on the same network can open: <code>http://&lt;this machine&gt;:3000/runsheet</code> (the port is the one set for the sheet cache). Hover the setting for this machine's addresses.</p>
+<ul>
+<li>A tab per open rundown, the one on screen first; the page follows what the client has open.</li>
+<li><b>On air</b> at the top: each item that is on air, with a large countdown to its end and the clock time it ends. Clips (movies, audio) count down from the server's own time for them; other items with a Duration count down from when they were fired; items without one show as on air until stopped.</li>
+<li>Below, every item with its type, server and channel-layer, length, start time (back-timed to the hard out when there is one), note, and what is on air marked.</li>
+<li>Read-only, and open to anyone on that network. It needs the client's web server, so it is not there during a safe start.</li>
+<li><b>Presenter view</b> (build 306): <code>/runsheet?view=presenter</code>, or the link at the top of the page, for a confidence monitor or a tablet on the desk. It shows only what is on air, in large type with its countdown and end time - when several items are on air, the one ending soonest - and what comes next with its note. Next is the item the operator has selected in the client, or the item after the one on air. The countdown turns amber in its last 30 seconds and red in its last 10; with a hard out, the time left to it is shown at the top.</li>
+<li><b>On a channel</b> (build 308): Rundown &gt; <b>Presenter View On A Channel...</b> has a server play the presenter view on a channel and layer you choose, for a confidence monitor fed from that output. It fills the whole picture, so choose a channel that goes to a monitor, not to air. The live run sheet must be served (the window offers to turn it on), and the server must be able to reach this machine on the run sheet's port - if the monitor stays black or dimmed, allow the client through Windows Firewall. <b>Take Off</b> clears the place it was last put on. When the client stops answering, the view dims and says so.</li>
+</ul>
+
+<h3>Rundown versions</h3>
+<p>Each save that changes a rundown keeps the file as it was before, in a folder beside it named after it - for <code>Show.xml</code>, <code>Show.xml versions</code>. The newest ten are kept.</p>
+<ul>
+<li><b>File &gt; Rundown Versions...</b> lists them for the open rundown, newest first.</li>
+<li><b>Open in a New Tab</b> opens a version on its own, to look at it or copy items out of it. The rundown is not changed.</li>
+<li><b>Put Back...</b> makes a version the rundown again and reloads it. The rundown as it was saved is kept as a version first, so putting back can be undone the same way. Changes not saved yet are lost.</li>
+<li>Saving a rundown that has not changed keeps nothing. Only files named the way the client names versions are ever removed from that folder.</li>
+<li>Autosave covers a crash; versions cover an edit that should not have been saved.</li>
+</ul>
+
+<h3>Check Before Going Live</h3>
+<p><b>Rundown &gt; Check Before Going Live...</b> lists everything that would stop the open rundown from going to air as meant:</p>
+<ul>
+<li><b>Media and templates that are not there</b> - the same check as the warning marks on the rows.</li>
+<li><b>Servers</b> the rundown uses that are not connected, or not set up in this client, with how many items use each.</li>
+<li><b>Items aimed at a locked channel.</b> A lock stops playout there, so such an item will not play until the channel is unlocked.</li>
+<li><b>Sheet sources that do not answer</b>, for every sheet-driven template in the rundown: each sheet tab is read once (a copy the client already holds counts), and one that does not answer within 20 seconds is listed.</li>
+</ul>
+<p>Select a line and press <b>Show</b> (or double-click it) to select that item in the rundown. <b>Check Again</b> runs it again after you fix things. Disabled items are left out - they do not fire anyway. Nothing is checked in the background; it runs when you open it.</p>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="simple-mode">38. Simple Mode</h2>
+
+<p><b>View &gt; Simple Mode</b> swaps the rundown for a grid of large keys, laid out like a Stream Deck, for operators who fire a fixed set of items. The rundown keeps running underneath: hotkeys, autoplay and remote triggers work as before. Simple Mode has its own panel layout, set in <b>Settings &gt; Simple Mode</b>.</p>
+
+<h3>Putting items on the grid</h3>
+<ul>
+<li>Select an item and tick <b>Show as button</b> in the Inspector's Simple Mode section.</li>
+<li>A key keeps its place: removing another key, or reordering the rundown, does not move it. To move one, press Move, then click a free slot. Keys never push each other aside.</li>
+<li>Right-click a key for its label size, an icon, its width and height, or to remove it from the grid. Removing a key leaves the rundown item where it is.</li>
+</ul>
+
+<h3>Using the keys</h3>
+<ul>
+<li>Clicking a key selects that item, so the function keys act on it. The arrow keys move between keys.</li>
+<li>Keys can carry Play, Stop, Next and Preview controls; which ones is set in Settings &gt; Simple Mode.</li>
+<li>A template's labelled invokes appear as buttons on its key. A group can show its children's invokes, and can act as a dropdown that picks which child it fires.</li>
+<li>The coloured strip at the top of a key lights for the item last played on its channel, and goes dark when that item is stopped or cleared. The badge shows its channel and layer.</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="sheets">39. Google Sheets Panel</h2>
+
+<p>The Sheets panel shows the rows of a show's Google Sheet, so the operator sees real names and results rather than row numbers, and can fire graphics straight from a row.</p>
+
+<p><b>Notes and pictures</b> (build 309): hovering a key shows its item's reference picture and operator note, as on the rundown row. A small mark in the key's top right corner (a framed picture, a pencil, or both) says it has one. Shotbox rows do the same, with the mark before the name.</p>
+
+<h3>Connection</h3>
+<ul>
+<li>The panel reads the same <code>project.js</code> the HTML templates use, found in a server's template folder: the spreadsheet ID and the API key. No sign-in is needed.</li>
+<li>Each tab of the sheet is a tab in the panel. The panel refreshes on its own and on request, and only redraws when the data changed.</li>
+<li>Columns can be hidden per tab from the panel's menu.</li>
+</ul>
+
+<h3>Buttons</h3>
+<ul>
+<li><b>Edit Actions...</b> in the panel's menu defines buttons per tab: one on every row, or standalone. A button plays, stops, updates or toggles a template on a channel and layer, and its data can take values from the row, written as <code>{COLUMN}</code>.</li>
+<li>The buttons are stored in <code>extensions.json</code> beside <code>project.js</code>.</li>
+</ul>
+
+<h3>Templates bound to a sheet</h3>
+<ul>
+<li>A template can declare which sheet tab and row key it reads. The rundown item then stores only the row, and its fields are filled from the sheet and shown read-only in the Inspector.</li>
+<li>Sheet answers are cached on this machine and kept for 24 hours. If the internet goes down, the last copy is used and the log says so, so graphics keep their data through an outage.</li>
+<li>The cache service, hosting the cache in this client, the per-project API keys and warming are set in <b>Settings &gt; Sheets</b>.</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="shotbox">40. Shotbox Panel</h2>
+
+<p>A short list of items to fire by hand in the normal layout, next to the rundown. Add it with the layout editor.</p>
+
+<ul>
+<li><b>A new panel for the normal layout</b>: add <b>Shotbox</b> in the layout editor. It holds up to eight items, each on a row with its own <b>Play</b>, <b>Stop</b> and <b>Next</b> buttons.</li>
+<li><b>Drag items in</b> from a rundown or from the Library. The rundown keeps its items: the Shotbox takes its own copy, with the item's settings at the moment it was dropped. Editing or deleting the rundown item later does not change the Shotbox.</li>
+<li><b>One Shotbox for the whole client.</b> It is the same whatever rundown is open, and it is still there after a restart.</li>
+<li><b>Buttons behave like the rundown's.</b> A locked channel is refused, preview mode sends the item to the preview channel, the action is logged, and the Activity panel shows it. Next does what the item's own Next does, and nothing for an item that has none. A playing row is shown green until you press its Stop.</li>
+<li>Drag a row up or down to reorder it; right-click a row to remove it; <b>Clear Shotbox...</b> in the panel menu empties it.</li>
+<li>Groups and gateways cannot go in, because they only work inside a rundown. The status bar says so, and says when the Shotbox is full.</li>
+</ul>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="as-run">41. As-Run Log</h2>
+
+<ul>
+<li><b>A record of what went to air.</b> Every play, stop, next, clear, pause, template play, update and invoke sent to a server is written down the moment it is sent, with the date and time to the millisecond, the server, channel, layer, and the clip or template name.</li>
+<li><b>Nothing slips past it.</b> It is taken from the commands the servers receive, so it includes autoplay, items in groups, items with a delay (at the time they actually went), remote triggers, trigger banks, the Shotbox, Simple Mode and the Sheets panel. Shadow servers get their own lines.</li>
+<li><b>One CSV file a day</b>, in the AsRun folder beside the client's logs, kept for 30 days. It opens straight in a spreadsheet.</li>
+<li><b>File &gt; Export As-Run Log...</b> picks a day and saves a copy wherever you want it.</li>
+<li>A clip queued to follow the one playing is logged as "Queued" when it is sent; it goes to air when the clip before it ends, which the server decides.</li>
+</ul>
+
+<p>The columns are Date, Time, Server, Channel, Layer, Action, What and Command; Command is the exact line sent to the server. The files are in <code>.CasparCG/Client/AsRun</code> in your home folder.</p>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<h2 id="rundown-timing">42. Rundown Timing</h2>
+
+<ul>
+<li><b>A timing bar under every rundown.</b> It shows how long the rundown runs in total, and how much is left from the selected item to the end.</li>
+<li><b>Type a hard out</b>, such as 21:00, and the bar shows when the rundown will end if it runs from the selected item now, and how far over or under the hard out that is, in red or green. The hard out is saved with the rundown. Clear the field to turn back-timing off. A hard out after midnight works for a show that starts before it.</li>
+<li><b>Groups show their length</b> on the second line of their row. A group with its own Duration typed in shows both, for example "4:05 of 5:00".</li>
+<li><b>What counts:</b> a movie or audio clip counts its length, or the Length set on it, less where it starts. Any other item counts its Duration setting. A group counts its own Duration if one is typed, which stands for the planned length of the segment, otherwise the items in it. Disabled items count nothing, and an item with no length or duration counts nothing either.</li>
+<li>The bar only works while its rundown is on screen, so rundowns in background tabs cost nothing.</li>
+</ul>
+
+<hr>
+
+<p style="text-align: center; color: #666; margin-top: 40px; font-size: 12px;">
+CasparCG Client User Manual &mdash; Generated for v2.3.1
+</p>
+
+</body>
+</html>

@@ -16,31 +16,57 @@
 /// `AmcpDevice::AmcpDeviceCommand`: which command a reply answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AmcpCommand {
+    /// No known command: a header the client does not recognise.
     None,
+    /// Not a reply: the connection came up or went down.
     ConnectionState,
+    /// `LOAD`.
     Load,
+    /// `LOADBG`.
     LoadBg,
+    /// `PLAY`.
     Play,
+    /// `STOP`.
     Stop,
+    /// `CG`.
     Cg,
+    /// `CLS`.
     Cls,
+    /// `CINF`.
     Cinf,
+    /// `VERSION`.
     Version,
+    /// `TLS`.
     Tls,
+    /// `INFO`.
     Info,
+    /// `INFO SYSTEM`.
     InfoSystem,
+    /// `DATA LIST`.
     DataList,
+    /// `DATA RETRIEVE`.
     DataRetrieve,
+    /// `CLEAR`.
     Clear,
+    /// `SET`.
     Set,
+    /// `MIXER`.
     Mixer,
+    /// `CALL`.
     Call,
+    /// `REMOVE`.
     Remove,
+    /// `ADD`.
     Add,
+    /// `SWAP`.
     Swap,
+    /// `STATUS`.
     Status,
+    /// `ERROR`.
     Error,
+    /// `THUMBNAIL LIST`.
     ThumbnailList,
+    /// `THUMBNAIL RETRIEVE`.
     ThumbnailRetrieve,
 }
 
@@ -81,8 +107,11 @@ impl AmcpCommand {
 /// including the header.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reply {
+    /// The header's code: `200`, `201`, `400`, `404`...
     pub code: i32,
+    /// The command the header names.
     pub command: AmcpCommand,
+    /// Every line of the reply, the header first, without `\r\n`.
     pub lines: Vec<String>,
 }
 
@@ -116,6 +145,7 @@ impl Default for ReplyParser {
 }
 
 impl ReplyParser {
+    /// A parser waiting for a header.
     pub fn new() -> Self {
         Self::default()
     }
@@ -220,6 +250,7 @@ pub struct LineDecoder {
 }
 
 impl LineDecoder {
+    /// A decoder at the start of a connection: nothing held, BOM not yet seen.
     pub fn new() -> Self {
         Self::default()
     }
@@ -228,12 +259,19 @@ impl LineDecoder {
     pub fn push(&mut self, bytes: &[u8]) -> Vec<String> {
         self.decoder.decode_into(bytes, &mut self.fragments);
 
+        // Lines are cut from a moving offset and the consumed front removed
+        // once per read. Removing each line from the front as the original
+        // does is cheap on a QString (Qt 6 moves its start pointer) but moves
+        // the rest of the buffer on a String: a 40,000-line reply arriving in
+        // one read took 1.5 s that way against 10 ms in the original
+        // (docs/performance.md).
         let mut lines = Vec::new();
-        while let Some(position) = self.fragments.find("\r\n") {
-            let line = self.fragments[..position].to_string();
-            self.fragments.drain(..position + 2);
-            lines.push(line);
+        let mut start = 0;
+        while let Some(position) = self.fragments[start..].find("\r\n") {
+            lines.push(self.fragments[start..start + position].to_string());
+            start += position + 2;
         }
+        self.fragments.drain(..start);
         lines
     }
 }
@@ -271,10 +309,12 @@ fn is_continuation(byte: u8) -> bool {
 }
 
 impl QtUtf8Decoder {
+    /// A decoder at the start of a stream.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Decodes what arrived, holding back an incomplete final sequence.
     pub fn decode(&mut self, bytes: &[u8]) -> String {
         let mut out = String::new();
         self.decode_into(bytes, &mut out);
@@ -291,6 +331,7 @@ impl QtUtf8Decoder {
         out.push(c);
     }
 
+    /// [`QtUtf8Decoder::decode`], appending to `out`.
     pub fn decode_into(&mut self, bytes: &[u8], out: &mut String) {
         let mut i = 0;
 

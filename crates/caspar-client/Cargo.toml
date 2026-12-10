@@ -11,3 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 caspar-ui = { path = "../caspar-ui" }
+caspar-core = { path = "../caspar-core" }
+
+[build-dependencies]
+embed-resource = "3"
