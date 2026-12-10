@@ -435,6 +435,9 @@ def main():
             time.sleep(0.2)
         if os.path.exists(marker_file):
             os.remove(marker_file)
+        # Nor offer to recover what auto-save kept from a run ended this way
+        # (the C++ client asks in a modal box before it connects).
+        shutil.rmtree(os.path.join(home, ".CasparCG", "Client", "AutoSave"), ignore_errors=True)
 
     client = None
     try:

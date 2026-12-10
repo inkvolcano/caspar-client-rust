@@ -2,51 +2,67 @@
 """Compare the Rust window's server_errors capture with the C++ one.
 
     compare.py CPP_TRANSCRIPT RUST_TRANSCRIPT DIFFERENCES
+    compare.py --same FIRST SECOND     (do two C++ captures agree?)
 
-Both captures are split into steps (`== ` lines); within a step lines are
-compared as multisets, since the order two things appear in on screen is not
-something either window promises. A block is the steps from one `restart` to
-the next (one client run).
+Both captures are split into client runs (from one `restart` to the next).
+Within a run:
 
-Two C++ parser bugs make the C++ client name the wrong reply, and the port
-fixes both on purpose (docs/known-issues-in-cpp-client.md):
-
-- issue 2: after a one-line failure the C++ client never clears its reply
-  buffer, so every later reply - and the Server Status banner - carries the
-  first failure's line until a listing resets it. A step whose lines differ
-  only in which failure line of the same code is shown is counted as
-  "stale reply line (issue 2)" and not as a difference.
-- issue 1: after a 400 the C++ client hears nothing more from the server for
-  the rest of the run. Once the C++ side has shown a 400 in a block, the Rust
-  side's further reply lines in that block are counted as "deaf after 400
-  (issue 1)".
+- every line that is not about a reply (the AMCP lines sent, windows and
+  message boxes, warnings, other texts) is compared as a multiset: the order
+  two things appear in is not something either window promises, and a reply
+  that comes in late lands in the next step;
+- the first failure the Server Status line shows (`ui+ text: 4xx/5xx ...`)
+  is compared exactly: the C++ client has read every reply correctly until
+  then (by code only when several listings are refused at once, since they
+  all arrive within one step);
+- after that, reply lines (`Received message` log lines and the failure
+  line) are compared by surface and code only. Two C++ parser bugs the port
+  fixes on purpose (docs/known-issues-in-cpp-client.md) make the C++ client
+  name later replies wrongly: after a one-line failure it shows and logs
+  every later reply with the first failure's line until a listing resets it
+  (issue 2), and after a 400 it hears nothing more from the server (issue 1;
+  the Rust side may then show more codes, never others). How often a reply
+  is logged again depends on the refresh timers, so repeats count once.
 
 DIFFERENCES excuses other lines: each entry is
 
     <id> cpp-only|rust-only[:FAULTS] <regular expression>
 
-and drops the matching lines from that side's step before the comparison.
-With :FAULTS the entry applies only while exactly those faults are set
-(`fault` steps since the last `fault reset`, as `TARGET_KIND` joined by `+`,
-for example `cpp-only:VERSION_501`).
-Prints a summary and every remaining difference; exits 1 if there is any.
+and drops the matching lines from that side before the comparison. With
+:FAULTS the entry applies only to runs started while exactly those faults were
+set (`TARGET_KIND` joined by `+` in the order set, e.g. `cpp-only:VERSION_501`).
+Exits 1 on any other difference, printing it.
 """
 import collections
 import re
 import sys
 
 REPLY = re.compile(r"^(log: \[D\] Received message from [^:]+:[^:]+: |ui[+-] text: )([45]\d\d)\b")
+FIRST = re.compile(r"^ui\+ text: [45]\d\d\b")
 
 
-def steps(path):
-    out, current = [], None
+def runs(path):
+    """[(faults label, steps, lines)] per client run."""
+    out, faults, current = [], {}, None
     with open(path, encoding="utf-8") as f:
         for line in f.read().splitlines():
             if line.startswith("== "):
-                current = [line, []]
-                out.append(current)
+                step = line[3:]
+                if step == "restart" or current is None:
+                    label = "+".join("%s_%s" % item for item in faults.items())
+                    current = [label, [], []]
+                    out.append(current)
+                current[1].append(step)
+                if step.startswith("fault "):
+                    target, _, kind = step[len("fault "):].partition(" ")
+                    if target == "reset":
+                        faults = {}
+                    elif kind == "ok":
+                        faults.pop(target, None)
+                    else:
+                        faults[target] = kind
             elif current is not None:
-                current[1].append(line)
+                current[2].append(line)
     return out
 
 
@@ -62,48 +78,37 @@ def rules(path):
     return out
 
 
-def shape(lines):
-    """Failure lines reduced to their surface and code. A banner that swaps
-    one failure line for another of the same code (`ui-` and `ui+`) counts
-    as unchanged: the C++ one keeps its first line (issue 2)."""
-    out = collections.Counter()
+def summary(lines):
+    """(other lines as a multiset, first failure shown, reply shapes)."""
+    other = collections.Counter(l for l in lines if not REPLY.match(l))
+    first = next((l for l in lines if FIRST.match(l)), None)
+    shapes = set()
     for line in lines:
         m = REPLY.match(line)
-        out[(m.group(1)[:3], m.group(2)) if m else line] += 1
-    for key in list(out):
-        if isinstance(key, tuple) and key[0] == "ui+":
-            code = key[1]
-            swapped = min(out[("ui+", code)], out[("ui-", code)])
-            out[("ui+", code)] -= swapped
-            out[("ui-", code)] -= swapped
-    return +out
+        if m:
+            shapes.add((m.group(1)[:3], m.group(2)))
+    return other, first, shapes
+
+
+def same_c_and_c(a_path, b_path):
+    a, b = runs(a_path), runs(b_path)
+    bad = 0
+    for number, ((_, steps, x), (_, _, y)) in enumerate(zip(a, b), 1):
+        if summary(x) != summary(y):
+            bad += 1
+            print("run %d (%s) differs" % (number, " / ".join(steps[:3])))
+    return 1 if bad or len(a) != len(b) else 0
 
 
 def main():
-    cpp, rust, excuses = steps(sys.argv[1]), steps(sys.argv[2]), rules(sys.argv[3])
-    if [s[0] for s in cpp] != [s[0] for s in rust]:
+    if sys.argv[1] == "--same":
+        return same_c_and_c(sys.argv[2], sys.argv[3])
+    cpp, rust, excuses = runs(sys.argv[1]), runs(sys.argv[2]), rules(sys.argv[3])
+    if [r[1] for r in cpp] != [r[1] for r in rust]:
         print("the two captures played different steps")
         return 1
-    used = set()
-    counts = collections.Counter()
-    failures = []
-    deaf = False
-    seen = set()
-    faults = {}
-    for number, ((head, c), (_, r)) in enumerate(zip(cpp, rust), 1):
-        if head.startswith("== fault "):
-            target, _, kind = head[len("== fault "):].partition(" ")
-            if target == "reset":
-                faults = {}
-            elif kind == "ok":
-                faults.pop(target, None)
-            else:
-                faults[target] = kind
-        label = "+".join("%s_%s" % item for item in faults.items())
-        if head == "== restart":
-            deaf = False
-            seen = set()
-
+    used, counts, failures = set(), collections.Counter(), []
+    for number, ((label, steps, c), (_, _, r)) in enumerate(zip(cpp, rust), 1):
         def keep(lines, side):
             kept = []
             for line in lines:
@@ -115,39 +120,33 @@ def main():
                     kept.append(line)
             return kept
 
-        c_kept, r_kept = keep(c, "cpp-only"), keep(r, "rust-only")
-        if collections.Counter(c_kept) == collections.Counter(r_kept):
-            counts["same"] += 1
-        elif not shape(r_kept) - shape(c_kept) and all(
-                isinstance(k, tuple) and k[0] == "log" and (l in seen or c_kept.count(l) > 1)
-                for k in shape(c_kept) - shape(r_kept)
-                for l in c_kept if REPLY.match(l) and REPLY.match(l).group(2) == k[1]):
-            # The same failures named differently, and answered replies
-            # logged as the failure before them.
-            counts["stale reply line (issue 2)"] += 1
-        elif (deaf or any("400 ERROR" in l for l in c_kept)) and \
-                collections.Counter(l for l in c_kept if not REPLY.match(l)) == \
-                collections.Counter(l for l in r_kept if not REPLY.match(l)) and \
-                not collections.Counter(l for l in c_kept if REPLY.match(l)) - \
-                collections.Counter(l for l in r_kept if REPLY.match(l)):
-            counts["deaf after 400 (issue 1)"] += 1
+        c_other, c_first, c_shapes = summary(keep(c, "cpp-only"))
+        r_other, r_first, r_shapes = summary(keep(r, "rust-only"))
+        deaf = any("400 ERROR" in line for line in c)
+        problems = []
+        if c_other != r_other:
+            problems += ["  C++ only:  " + l for l in sorted((c_other - r_other).elements())]
+            problems += ["  Rust only: " + l for l in sorted((r_other - c_other).elements())]
+        # With every listing refused at once the line goes through them all in
+        # one frame, and the C++ one shows the first (issue 2): code only.
+        if "+" in label and c_first and r_first:
+            c_first, r_first = REPLY.match(c_first).group(2), REPLY.match(r_first).group(2)
+        if c_first != r_first:
+            problems.append("  first failure shown: C++ %r, Rust %r" % (c_first, r_first))
+        if c_shapes != r_shapes and not (deaf and c_shapes <= r_shapes):
+            problems.append("  reply codes: C++ %s, Rust %s" % (sorted(c_shapes), sorted(r_shapes)))
+        if problems:
+            failures.append(("run %d (%s)" % (number, " / ".join(steps[:8])), problems))
         else:
-            failures.append((number, head, c_kept, r_kept))
-        if any("400 ERROR" in line for line in c):
-            deaf = True
-        seen.update(l for l in c if REPLY.match(l))
-    for (number, head, c_kept, r_kept) in failures:
-        print("step %d %s" % (number, head))
-        cc, rc = collections.Counter(c_kept), collections.Counter(r_kept)
-        for line in sorted((cc - rc).elements()):
-            print("  C++ only:  " + line)
-        for line in sorted((rc - cc).elements()):
-            print("  Rust only: " + line)
+            counts["deaf after 400 (issue 1)" if deaf and c_shapes != r_shapes else "same"] += 1
+    for head, problems in failures:
+        print(head)
+        print("\n".join(problems))
     unused = sorted(set(i for i, _, _ in excuses) - used)
     if unused:
         print("excuses never used: " + ", ".join(unused))
-    print("%d steps: %s, %d differ" % (len(cpp), ", ".join("%d %s" % (n, k) for k, n in sorted(counts.items())),
-                                       len(failures)))
+    print("%d client runs: %s, %d differ" % (
+        len(cpp), ", ".join("%d %s" % (n, k) for k, n in sorted(counts.items())), len(failures)))
     return 1 if failures else 0
 
 

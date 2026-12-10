@@ -15,10 +15,11 @@ they send (work item 359). The report is `docs/parity/server-errors.md`.
   AT-SPI (system Python with pyatspi).
 - `with_atspi.sh CMD`: Xvfb + AT-SPI bus with a screen reader announced
   (AccessKit builds its tree only then); run under `dbus-run-session`.
-- `compare.py CPP RUST DIFFERENCES`: step by step, failure lines that only
-  name a different reply of the same code count as C++ issue 2, lines after a
-  C++ `400` as issue 1; `fixtures/server_errors.differences` excuses the rest
-  by C++ issue number.
+- `compare.py CPP RUST DIFFERENCES`: per client run, everything not about a
+  reply exactly, the first failure shown exactly, later reply lines by code
+  (C++ issues 1 and 2 name them wrongly); `fixtures/server_errors.differences`
+  excuses the rest by C++ issue number. `compare.py --same A B` is how
+  `build.sh` checks its two C++ captures.
 
 Needs, besides `oracle/smoke/build.sh`'s list: `at-spi2-core dbus
 python3-pyatspi`.

@@ -28,8 +28,8 @@ for run in first second; do
     dbus-run-session -- "$HERE/with_atspi.sh" \
         python3 "$SMOKE/capture.py" "$BINARY" "$BUILD/$run.server_errors" --name server_errors
 done
-if ! cmp -s "$BUILD/first.server_errors" "$BUILD/second.server_errors"; then
-    diff "$BUILD/first.server_errors" "$BUILD/second.server_errors" >&2 || true
+# Agree once the C++ refresh timer's stale repeats are set aside (compare.py).
+if ! python3 "$HERE/compare.py" --same "$BUILD/first.server_errors" "$BUILD/second.server_errors" >&2; then
     echo "the two captures differ: not writing the transcript" >&2
     exit 1
 fi

@@ -56,10 +56,15 @@ again every 30 s while one stands.
 
 ## Capture result
 
-400 steps per capture. 257 identical; 109 differ only in which failure line
-of the same code is shown or logged (issue 2); 15 are the C++ client hearing
-nothing after a `400` (issue 1); the rest are the single-listing cases above,
-each excused by an entry in `fixtures/server_errors.differences`.
+32 client runs, 413 steps. `compare.py` compares each run: everything that is
+not about a reply exactly (the AMCP lines sent, windows and message boxes,
+warnings, other texts), the first failure the Server Status line shows
+exactly, and later reply lines by surface and code, because the C++ client
+names those after the first failure (issue 2) and stops hearing after a `400`
+(issue 1). The two C++ captures agree on that basis; they differ only in
+which stale line issue 2 shows, which depends on the C++ refresh timer. The
+Rust capture run on its own matches in all 32 runs, with the single-listing cases excused
+line by line in `fixtures/server_errors.differences` (issues 68 and 69).
 
 ## Not compared
 
@@ -79,10 +84,13 @@ each excused by an entry in `fixtures/server_errors.differences`.
 
 ## Harness notes
 
-- The Rust window's arrow keys were ignored for a whole client run in 3 of
-  about 45 starts while three captures and a build ran at once (the F-keys
-  then acted on row 1), and in 0 of 22 starts on a quiet machine. Not traced;
+- The Rust window's arrow keys were ignored for a whole client run in 4 of
+  about 80 starts while other captures or a build ran at once (the F-keys
+  then acted on row 1), and in none of 54 starts on a quiet machine. Not traced;
   the C++ client never showed it. Run the Rust capture alone.
+- Between runs the driver removes `~/.CasparCG/Client/AutoSave`: a client
+  stopped by the driver leaves copies, and the C++ client then asks Recover
+  Rundowns in a modal box before it connects.
 - `pyatspi` is built for the system Python (`SURFACES_PYTHON`, default
   `/usr/bin/python3.12`). Packages: `at-spi2-core dbus python3-pyatspi` on top
   of `oracle/smoke/build.sh`'s list.
