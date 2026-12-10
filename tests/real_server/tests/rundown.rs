@@ -55,29 +55,37 @@ async fn each_item_type_does_on_the_server_what_it_says() {
     // -- Movie ---------------------------------------------------------------
     let (_p, mut producer_10) = osc("/channel/1/stage/layer/10/foreground/producer");
     let (_n, mut name_10) = osc("/channel/1/stage/layer/10/foreground/file/name");
-    play(clip);
-    assert_eq!(
-        osc_text(&mut producer_10, "OSC: layer 10 playing ffmpeg", |p| p
-            == "ffmpeg")
-        .await,
-        "ffmpeg"
-    );
-    assert_eq!(
-        osc_text(&mut name_10, "OSC: layer 10 playing AMB", |n| n == "AMB").await,
-        "AMB"
-    );
-    let layer = probe.layer(1, 10).await;
-    assert_eq!(
-        (
-            layer.producer.as_str(),
-            layer.name.as_str(),
-            layer.path.as_str()
-        ),
-        ("ffmpeg", "AMB", "media/AMB.mp4"),
-        "sent:\n{}",
-        take_sent(&mut events)
-    );
-    assert_eq!(layer.time.get(1), Some(&4.0), "the clip is 4 s long");
+    if plays_clips() {
+        play(clip);
+        let movie = movie_producer();
+        assert_eq!(
+            osc_text(&mut producer_10, "OSC: layer 10 playing the clip", |p| p
+                == movie)
+            .await,
+            movie
+        );
+        let name = reported_name("AMB", "mp4");
+        assert_eq!(
+            osc_text(&mut name_10, "OSC: layer 10 playing AMB", |n| n == name).await,
+            name
+        );
+        let layer = probe.layer(1, 10).await;
+        assert_eq!(
+            (
+                layer.producer.as_str(),
+                layer.name.as_str(),
+                layer.path.as_str()
+            ),
+            (movie, name.as_str(), "media/AMB.mp4"),
+            "sent:\n{}",
+            take_sent(&mut events)
+        );
+        assert_eq!(layer.time.get(1), Some(&4.0), "the clip is 4 s long");
+    } else {
+        eprintln!(
+            "this server cannot play clips (see common::plays_clips): the movie is not played"
+        );
+    }
 
     // -- Still ---------------------------------------------------------------
     let (_p, mut producer_30) = osc("/channel/1/stage/layer/30/foreground/producer");
@@ -95,33 +103,37 @@ async fn each_item_type_does_on_the_server_what_it_says() {
     );
 
     // -- Template ------------------------------------------------------------
-    let (_p, mut producer_20) = osc("/channel/1/stage/layer/20/foreground/producer");
-    play(strap);
-    osc_text(
-        &mut producer_20,
-        "OSC: layer 20 running the template",
-        |p| p == "html",
-    )
-    .await;
-    let layer = probe.layer(1, 20).await;
-    assert_eq!(layer.producer, "html", "sent:\n{}", take_sent(&mut events));
-    assert!(layer.path.ends_with("/template/REPORT.html"), "{layer:?}");
-    // The template itself says what it was given, then that it was played:
-    // CG ADD with play-on-load is update and play, in that order.
-    let calls: Vec<(String, String)> = next_reports(&mut reports, 2)
-        .await
-        .into_iter()
-        .map(|(_, call, data)| (call, data))
-        .collect();
-    assert_eq!(
-        calls,
-        [
-            ("update".to_string(), r#"{"f0":"Real server"}"#.to_string()),
-            ("play".to_string(), String::new()),
-        ],
-        "sent:\n{}",
-        take_sent(&mut events)
-    );
+    if has_html() {
+        let (_p, mut producer_20) = osc("/channel/1/stage/layer/20/foreground/producer");
+        play(strap);
+        osc_text(
+            &mut producer_20,
+            "OSC: layer 20 running the template",
+            |p| p == "html",
+        )
+        .await;
+        let layer = probe.layer(1, 20).await;
+        assert_eq!(layer.producer, "html", "sent:\n{}", take_sent(&mut events));
+        assert!(layer.path.ends_with("/template/REPORT.html"), "{layer:?}");
+        // The template itself says what it was given, then that it was played:
+        // CG ADD with play-on-load is update and play, in that order.
+        let calls: Vec<(String, String)> = next_reports(&mut reports, 2)
+            .await
+            .into_iter()
+            .map(|(_, call, data)| (call, data))
+            .collect();
+        assert_eq!(
+            calls,
+            [
+                ("update".to_string(), r#"{"f0":"Real server"}"#.to_string()),
+                ("play".to_string(), String::new()),
+            ],
+            "sent:\n{}",
+            take_sent(&mut events)
+        );
+    } else {
+        eprintln!("no HTML producer on this server: the template is not played");
+    }
 
     // -- Mixer ---------------------------------------------------------------
     play(dim);
@@ -139,15 +151,26 @@ async fn each_item_type_does_on_the_server_what_it_says() {
 
     // -- Route ---------------------------------------------------------------
     let (_r, mut routed) = osc("/channel/2/stage/layer/10/foreground/route/channel");
+    let (_p, mut producer_2_10) = osc("/channel/2/stage/layer/10/foreground/producer");
     play(route);
-    let from = within("OSC: channel 2 routing a channel", 10, routed.recv())
-        .await
-        .unwrap();
-    assert_eq!(from, vec![OscValue::Int(1)]);
+    osc_text(&mut producer_2_10, "OSC: channel 2 routing", |p| {
+        p == "route"
+    })
+    .await;
+    // 2.3 says only that it is a route, not of which channel (in OSC or INFO).
+    let source = if server_version() >= (2, 4) {
+        let from = within("OSC: channel 2 routing a channel", 10, routed.recv())
+            .await
+            .unwrap();
+        assert_eq!(from, vec![OscValue::Int(1)]);
+        "1"
+    } else {
+        ""
+    };
     let layer = probe.layer(2, 10).await;
     assert_eq!(
         (layer.producer.as_str(), layer.route_channel.as_str()),
-        ("route", "1"),
+        ("route", source),
         "sent:\n{}",
         take_sent(&mut events)
     );

@@ -89,7 +89,7 @@ found; the crate that owns that file has not written it, or worded it differentl
 
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
-| RundownTimingBar.cpp:244 | qDebug | `Rundown timing took %lld ms for %d items` | ported | crates/caspar-panel-rundown/src/timing.rs:139 |
+| RundownTimingBar.cpp:244 | qDebug | `Rundown timing took %lld ms for %d items` | ported | crates/caspar-panel-rundown/src/timing.rs:160 |
 | RundownTreeBaseWidget.cpp:792 | qDebug | `Building %d rundown items took %lld ms` | ported | crates/caspar-rundown/src/file.rs:140 |
 | RundownTreeBaseWidget.cpp:2031 | qDebug | `Drag refused: this rundown is locked (formats: %s)` | ported | crates/caspar-panel-rundown/src/panel.rs:2069 |
 | RundownTreeBaseWidget.cpp:2037 | qDebug | `Drag entered a rundown (formats: %s)` | ported | crates/caspar-panel-rundown/src/panel.rs:2071 |
@@ -142,107 +142,107 @@ found; the crate that owns that file has not written it, or worded it differentl
 |---|---|---|---|---|
 | CloneGroupRegistry.cpp:104 | qWarning | `CloneGroupRegistry: failed to sync group '%s': %s` | text only | crates/caspar-commands/src/clone_group.rs:191 |
 | CloneGroupRegistry.cpp:108 | qWarning | `CloneGroupRegistry: failed to sync group '%s': unknown error` | text only | crates/caspar-commands/src/clone_group.rs:191 |
-| DatabaseManager.cpp:54 | qWarning | `Device.TemplatePath column missing - adding it now` | ported | crates/caspar-db/src/manager.rs:1813 |
-| DatabaseManager.cpp:56 | qCritical | `Failed to add TemplatePath column: %s` | ported | crates/caspar-db/src/manager.rs:1815 |
-| DatabaseManager.cpp:60 | qWarning | `Device.MediaPath column missing - adding it now` | ported | crates/caspar-db/src/manager.rs:1819 |
-| DatabaseManager.cpp:62 | qCritical | `Failed to add MediaPath column: %s` | ported | crates/caspar-db/src/manager.rs:1821 |
-| DatabaseManager.cpp:66 | qWarning | `Device.ServerPath column missing - adding it now` | ported | crates/caspar-db/src/manager.rs:1825 |
-| DatabaseManager.cpp:68 | qCritical | `Failed to add ServerPath column: %s` | ported | crates/caspar-db/src/manager.rs:1827 |
-| DatabaseManager.cpp:96 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1670 (`db/failed-setup-query-is-not-fatal`) |
-| DatabaseManager.cpp:104 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1670 (`db/failed-setup-query-is-not-fatal`) |
-| DatabaseManager.cpp:115 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1670 (`db/failed-setup-query-is-not-fatal`) |
-| DatabaseManager.cpp:132 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1670 (`db/failed-setup-query-is-not-fatal`) |
-| DatabaseManager.cpp:181 | qDebug | `ChangeScript-%d: %s was already applied, continuing` | ported | crates/caspar-db/src/manager.rs:1758 |
-| DatabaseManager.cpp:187 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1670 (`db/failed-setup-query-is-not-fatal`) |
-| DatabaseManager.cpp:198 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1670 (`db/failed-setup-query-is-not-fatal`) |
-| DatabaseManager.cpp:203 | qDebug | `Successfully updated to ChangeScript-%d` | ported | crates/caspar-db/src/manager.rs:1791 |
-| DatabaseManager.cpp:223 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:236 | qCritical | `Failed to insert configuration: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:689 |
-| DatabaseManager.cpp:266 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:315 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:329 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:353 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:376 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:404 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:414 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:432 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:448 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:459 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:480 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:483 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:488 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:502 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:513 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:532 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:550 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:572 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:590 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:601 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:616 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:631 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:646 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:661 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:674 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:699 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:714 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:732 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:756 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:775 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:786 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:810 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:821 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:845 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:856 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:875 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:886 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:909 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:933 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:956 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:995 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1032 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1051 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1070 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1089 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1107 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1114 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1121 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1132 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1150 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1168 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1208 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1248 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1288 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1311 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1346 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1369 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1392 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1415 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1438 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1481 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1509 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1539 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1552 | qWarning | `Library refresh for %s refused: %d statement(s) failed, keeping the rows it had` | ported | crates/caspar-db/src/manager.rs:1960 |
-| DatabaseManager.cpp:1582 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1604 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1617 | qWarning | `Library refresh for %s refused: %d statement(s) failed, keeping the rows it had` | ported | crates/caspar-db/src/manager.rs:1960 |
-| DatabaseManager.cpp:1646 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1656 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1682 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1695 | qWarning | `Library refresh for %s refused: %d statement(s) failed, keeping the rows it had` | ported | crates/caspar-db/src/manager.rs:1960 |
-| DatabaseManager.cpp:1715 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1730 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1751 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1784 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1795 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1804 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1820 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1833 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
+| DatabaseManager.cpp:54 | qWarning | `Device.TemplatePath column missing - adding it now` | ported | crates/caspar-db/src/manager.rs:1879 |
+| DatabaseManager.cpp:56 | qCritical | `Failed to add TemplatePath column: %s` | ported | crates/caspar-db/src/manager.rs:1881 |
+| DatabaseManager.cpp:60 | qWarning | `Device.MediaPath column missing - adding it now` | ported | crates/caspar-db/src/manager.rs:1885 |
+| DatabaseManager.cpp:62 | qCritical | `Failed to add MediaPath column: %s` | ported | crates/caspar-db/src/manager.rs:1887 |
+| DatabaseManager.cpp:66 | qWarning | `Device.ServerPath column missing - adding it now` | ported | crates/caspar-db/src/manager.rs:1891 |
+| DatabaseManager.cpp:68 | qCritical | `Failed to add ServerPath column: %s` | ported | crates/caspar-db/src/manager.rs:1893 |
+| DatabaseManager.cpp:96 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1725 (`db/failed-setup-query-is-not-fatal`) |
+| DatabaseManager.cpp:104 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1725 (`db/failed-setup-query-is-not-fatal`) |
+| DatabaseManager.cpp:115 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1725 (`db/failed-setup-query-is-not-fatal`) |
+| DatabaseManager.cpp:132 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1725 (`db/failed-setup-query-is-not-fatal`) |
+| DatabaseManager.cpp:181 | qDebug | `ChangeScript-%d: %s was already applied, continuing` | ported | crates/caspar-db/src/manager.rs:1824 |
+| DatabaseManager.cpp:187 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1725 (`db/failed-setup-query-is-not-fatal`) |
+| DatabaseManager.cpp:198 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1725 (`db/failed-setup-query-is-not-fatal`) |
+| DatabaseManager.cpp:203 | qDebug | `Successfully updated to ChangeScript-%d` | ported | crates/caspar-db/src/manager.rs:1857 |
+| DatabaseManager.cpp:223 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:236 | qCritical | `Failed to insert configuration: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:704 |
+| DatabaseManager.cpp:266 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:315 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:329 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:353 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:376 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:404 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:414 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:432 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:448 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:459 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:480 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:483 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:488 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:502 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:513 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:532 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:550 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:572 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:590 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:601 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:616 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:631 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:646 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:661 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:674 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:699 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:714 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:732 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:756 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:775 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:786 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:810 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:821 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:845 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:856 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:875 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:886 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:909 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:933 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:956 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:995 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1032 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1051 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1070 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1089 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1107 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1114 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1121 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1132 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1150 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1168 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1208 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1248 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1288 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1311 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1346 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1369 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1392 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1415 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1438 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1481 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1509 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1539 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1552 | qWarning | `Library refresh for %s refused: %d statement(s) failed, keeping the rows it had` | ported | crates/caspar-db/src/manager.rs:2032 |
+| DatabaseManager.cpp:1582 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1604 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1617 | qWarning | `Library refresh for %s refused: %d statement(s) failed, keeping the rows it had` | ported | crates/caspar-db/src/manager.rs:2032 |
+| DatabaseManager.cpp:1646 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1656 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1682 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1695 | qWarning | `Library refresh for %s refused: %d statement(s) failed, keeping the rows it had` | ported | crates/caspar-db/src/manager.rs:2032 |
+| DatabaseManager.cpp:1715 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1730 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1751 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1784 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1795 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1804 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1820 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
+| DatabaseManager.cpp:1833 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1304 |
 | DeviceManager.cpp:132 | qWarning | `No DeviceModel found for name: %s` | ported | crates/caspar-core/src/device_manager.rs:337 |
 | DeviceManager.cpp:145 | qWarning | `No DeviceModel found for address: %s` | ported | crates/caspar-core/src/device_manager.rs:350 |
 | EventManager.cpp:194 | qDebug | `Selecting a rundown item took %lld ms in its listeners` | ported | crates/caspar-ui/src/host/inspector.rs:526 |
-| LibraryManager.cpp:232 | qDebug | `LibraryManager::mediaChanged %lld msec` | ported | crates/caspar-core/src/library_manager.rs:767 |
-| LibraryManager.cpp:275 | qDebug | `LibraryManager::templateChanged %lld msec` | ported | crates/caspar-core/src/library_manager.rs:791 |
-| LibraryManager.cpp:318 | qDebug | `LibraryManager::dataChanged %lld msec` | ported | crates/caspar-core/src/library_manager.rs:815 |
+| LibraryManager.cpp:232 | qDebug | `LibraryManager::mediaChanged %lld msec` | ported | crates/caspar-core/src/library_manager.rs:770 |
+| LibraryManager.cpp:275 | qDebug | `LibraryManager::templateChanged %lld msec` | ported | crates/caspar-core/src/library_manager.rs:794 |
+| LibraryManager.cpp:318 | qDebug | `LibraryManager::dataChanged %lld msec` | ported | crates/caspar-core/src/library_manager.rs:818 |
 | ThumbnailWorker.cpp:67 | qDebug | `Retrieving thumbnail %s` | ported | crates/caspar-core/src/thumbnail_worker.rs:189 |
 
 ## src/Shell
@@ -257,7 +257,7 @@ found; the crate that owns that file has not written it, or worded it differentl
 | Main.cpp:393 | qCritical | `Unable to parse command line: %s` | ported | crates/caspar-client/src/main.rs:172 |
 | Main.cpp:456 | qWarning | `Safe start: %s are off` | text only | crates/caspar-ui/src/startup.rs:140 |
 | Main.cpp:458 | qWarning | `The last session did not close normally` | ported | crates/caspar-client/src/main.rs:126 |
-| Main.cpp:508 | qDebug | `Starting the client took %lld ms, of which the window took %lld ms` | ported | crates/caspar-ui/src/app.rs:605 |
+| Main.cpp:508 | qDebug | `Starting the client took %lld ms, of which the window took %lld ms` | ported | crates/caspar-ui/src/app.rs:609 |
 
 ## src/Web
 

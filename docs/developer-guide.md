@@ -162,6 +162,7 @@ which are regenerated and win where this table disagrees.
 | `caspar-settings` | `QSettings` INI, `LayoutPreset`, Push settings | Reads and writes the C++ client's settings files unchanged. |
 | `caspar-screens` | screen geometry rules | Which screen a window may open on. |
 | `caspar-dnd` | `QDrag`/`QMimeData` between programs (`QXcbDrag`, `QWindowsOleDropTarget`) | Rows and Library entries to and from other programs in Qt's MIME formats: XDND on X11, OLE on Windows; `caspar-ui::os_dnd` joins it to egui's drags. |
+| `caspar-renderer` | none (Qt Widgets need no GPU) | Opens eframe windows: OpenGL first, wgpu down to a software adapter when OpenGL fails. See [software-rendering.md](software-rendering.md). |
 
 **Protocols and storage** (sans-IO core plus a thin driver)
 

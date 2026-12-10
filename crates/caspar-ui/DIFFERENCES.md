@@ -455,7 +455,10 @@ Remote Desktop session or a monitor coming and going:
   a window snapped to half the screen is left as Windows sized it. <!-- difference: ui/new-window-frame-fitted-work-area -->
 - **Not tested on real hardware here:** a GPU driver reset or an OpenGL context lost across a
   Remote Desktop switch. eframe's glow renderer does not recreate a lost context; Windows 10 and
-  later keep the session's GPU context across RDP, which is what the port relies on. <!-- difference: ui/gl-context-across-rdp (no test: needs a Windows RDP session and a GPU) -->
+  later keep the session's GPU context across RDP, which is what the port relies on. Where OpenGL
+  cannot be used at start (Remote Desktop without a GPU, the Basic Display Adapter) the window
+  draws with wgpu instead (caspar-renderer, docs/software-rendering.md), which recreates its
+  surface; a window that started on glow is not moved to wgpu mid-show. <!-- difference: ui/gl-context-across-rdp (no test: needs a Windows RDP session and a GPU) -->
 - **Panel heights are fitted to the work area of the window's screen**, as
   `availableScreenHeight` does. Before the first frame that is the primary
   screen's; if the window opens on another screen, the layout is fitted

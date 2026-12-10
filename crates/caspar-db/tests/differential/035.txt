@@ -1,17 +1,17 @@
 # script sha256 a205a18e4d7c62d5579dcbe45a1142737d2b9f46df243f1c8c797400542e7afb
 initialize
-db 2a88a1e6ef54656adddf14e878ea241b698417adcdfadcbfe7122698b8dfe8e2
+db be1c7e7f56625bcfcb89c3da13b162b2e93dbf842e880fe8a2e356d1dd31836a
 [1] device-insert
 insertDevice -> 
-db 8350bebb8b432e4402ef817202c304b9857e557b272f52de1c74c26b359d36d2
+db b61015e490758b0e16cb57e0d5f0edc32bb220ba5470511a47a89874fa044144
 [2] device-insert
 insertDevice -> 
-db 815936cfb93a8559ad5a35b48cd0f37a0c03e539e95fb9f465f7f3888741d020
+db c9d8caa06bf1c01c6e9a76319a8f541cdd20e62f7b2413322789e41be4eddc9f
 [3] device-insert
 insertDevice -> 
-db 0ab3cab98757aa55aa90802f2d306eff0d86620da155a75196f9909c58a0166d
+db 5a1b331055f4c16e11f9d874d49574cc5a445bb02b1146d93d1b60c1f018cc67
 [4] library-media
-db 2e05bcd72ade8e7c61c3ef133b662b7271815f6c54f8768eb19a2cb851caea3d
+db 1f5b97fdafeea9f2b6a7923185c8e5094be0e9cdb3b349e0a853a96b2c14ef6b
 [5] get-config
 Configuration{1|FontSize|12}
 [6] lib-device
@@ -19,20 +19,20 @@ getLibraryByDeviceId -> 0
 [7] get-config
 Configuration{17|Theme|Flat}
 [8] config
-db f902dfc8c3177c3972743bddb4c137038f2e91537adc4532d10a9b8c8c65390c
+db 7092364c17cace741f79539b7ef6d7a0ed9b696f4189a6af048da8e3edd12604
 [9] osc
 getOscOutput -> 1
   OscOutput{1|Localhost|127.0.0.1|3250|}
 [10] layout-save
-db bda2bb46da33ae4a2c75d0b17474bea91323f64d0226db5d913a09c141d353fb
+db d1ddf24ff1b503361cb8605e7450e497dae92bcfa5d1610a4ed593a7f79cfc4f
 [11] config
-db 7dfe9227c0c5d1e1c501c8fbe80e17b0da7ebf2e9b50ded13f1c1876d13f77f2
+db 592e6ddc73c8d6f8030c6139fd8fcd28d8336bf9726328c20951767ebf2fe432
 [12] thumbnails-delete
-db 7dfe9227c0c5d1e1c501c8fbe80e17b0da7ebf2e9b50ded13f1c1876d13f77f2
+db 592e6ddc73c8d6f8030c6139fd8fcd28d8336bf9726328c20951767ebf2fe432
 [13] lib-device-filter
 getLibraryByDeviceIdAndFilter -> 0
 [14] device-delete
-db 7dfe9227c0c5d1e1c501c8fbe80e17b0da7ebf2e9b50ded13f1c1876d13f77f2
+db 592e6ddc73c8d6f8030c6139fd8fcd28d8336bf9726328c20951767ebf2fe432
 [15] thumb-name-device
 Thumbnail{0|||||}
 [16] layouts
@@ -40,19 +40,19 @@ getLayoutPresets -> 0
 [17] lib-template-filter
 getLibraryTemplateByFilter -> 0
 [18] config
-db 0c62045451d0767c6f5b3d74cd96705ed0e25e24e7156b306ef2fbd48299cc1d
+db fd4c002c3fa6dd47cc34c542ae534f7fe2084500970c674416eb9ac072d2c0de
 [19] library-details
-db 0c62045451d0767c6f5b3d74cd96705ed0e25e24e7156b306ef2fbd48299cc1d
+db fd4c002c3fa6dd47cc34c542ae534f7fe2084500970c674416eb9ac072d2c0de
 [20] recent-insert
-db 1be898636fd52c02f7dd92ade11fb9f8613644871a675c2ca38a87eefe1a1d31
+db dbeb8f630e00b7867c0d2d5ef73e41351e4275d1fdad9198c9b661a2a56bc2c4
 [21] lib-media-filter
 getLibraryMediaByFilter -> 0
 [22] gpo
-db 6e59975fac6a7995a5fe08c4c0512b4ffa9afcf3df443a208cdd3324dfebe844
+db 0b67d521c050699c4268a300b8fa322d0f74cc3bbdd6c4b69e8738ffbf4c4cf3
 [23] type-by-value
 Type{0|}
 [24] device-update
-db 6e59975fac6a7995a5fe08c4c0512b4ffa9afcf3df443a208cdd3324dfebe844
+db 0b67d521c050699c4268a300b8fa322d0f74cc3bbdd6c4b69e8738ffbf4c4cf3
 [25] gpo-ports
 getGpoPorts -> 8
   GpoPort{0|1|100}
@@ -66,18 +66,18 @@ getGpoPorts -> 8
 [26] layouts
 getLayoutPresets -> 0
 [27] gpi
-db 181e20ea4d49b0655ea6718cd907dfa771d04e347c66e51082666197489c49e8
+db 46bac4fe05d997f23f99685e9f320fb7f71cc3a356e3a364a716bb1a4b700a6c
 [28] layout-save
-db c11945b65e31ca32b221a6087e7d98762ff420b60e0616b6fde653fa4cac981b
+db 9e7a4caa9ed87c28b1a13181fa3ecbae138d4f457bebdc6ebefe234104c5507d
 [29] device-insert
 insertDevice -> 
-db e1d4e1f2780954c4c16e7267b2a1eaba3d97137408b79a63735ab91428aa70e8
+db dd643e77fc669be270aed1f2d543d6d116f12586469c5433ced0c9c6b1802ca7
 [30] recent-insert
-db 6ebeb4d2a11ae3c0c92826624da31f13e5ac70f84a18893166a579a6e1abeee9
+db a133c3699a527d14d635a8a42ae4fbdf12bf58925c820c7fbdef786209f1c2cb
 [31] device-name
 Device{2|Main|truck.local|-1||||~||2|1080i5000|0|2|C:/server/template|C:/server/media|}
 [32] library-delete
-db 6ebeb4d2a11ae3c0c92826624da31f13e5ac70f84a18893166a579a6e1abeee9
+db a133c3699a527d14d635a8a42ae4fbdf12bf58925c820c7fbdef786209f1c2cb
 [33] layouts
 getLayoutPresets -> 0
 [34] recent
@@ -85,56 +85,56 @@ getOpenRecent -> 2
   
   /shows/rundown-11.xml
 [35] gpo
-db 6ebeb4d2a11ae3c0c92826624da31f13e5ac70f84a18893166a579a6e1abeee9
+db a133c3699a527d14d635a8a42ae4fbdf12bf58925c820c7fbdef786209f1c2cb
 [36] thumbnail
-db 6ebeb4d2a11ae3c0c92826624da31f13e5ac70f84a18893166a579a6e1abeee9
+db a133c3699a527d14d635a8a42ae4fbdf12bf58925c820c7fbdef786209f1c2cb
 [37] get-config
 Configuration{0||}
 [38] recent-insert
-db 74bdd47b803956f57045cf5bf432aea56d5276b14740f56e3a6164db822f7f25
+db bed131f05328586493870c5817310942f986adbf0d4528b61abb1a9b888a3a25
 [39] layouts
 getLayoutPresets -> 1
   LayoutPreset{1|ü|Panel|x	y}
 [40] lib-name-device
 getLibraryByNameAndDeviceId -> 0
 [41] thumbnail
-db 74bdd47b803956f57045cf5bf432aea56d5276b14740f56e3a6164db822f7f25
+db bed131f05328586493870c5817310942f986adbf0d4528b61abb1a9b888a3a25
 [42] recent-insert
-db 247712a7d3025dc4cde7aa8d86dcb09fcb64605bb2346fff7dc6d9e99dcdaaa2
+db 99ddb03845978836890433a4ccf64e7415db593cefae2cba3472c0d51cc85792
 [43] osc-insert
-db 9b23a2119104c5511b329a2fea6ce88be8be7c96b5b772bbb8fabc5a5ca6a0ec
+db c8b912640ae9c2325deccee8ca046770f6abaab20440f9b9b7a8b684615171a5
 [44] layout-rename
-db 9b23a2119104c5511b329a2fea6ce88be8be7c96b5b772bbb8fabc5a5ca6a0ec
+db c8b912640ae9c2325deccee8ca046770f6abaab20440f9b9b7a8b684615171a5
 [45] library-details
-db 9b23a2119104c5511b329a2fea6ce88be8be7c96b5b772bbb8fabc5a5ca6a0ec
+db c8b912640ae9c2325deccee8ca046770f6abaab20440f9b9b7a8b684615171a5
 [46] preset-insert
-db 03ab1f1f0e4dff9460795d5d5020d561ea006034d179000692b920a8301765f3
+db d5ff79cbcb7e558685de0f032fe06348aab08cc14310221b0974350ab2b2b9a7
 [47] layout-save
-db 19f0c5b013ff497b284d275110760661af91a494663a58e8ca52df3fd07411fe
+db c409314d328ca6ebe850d9799efb8a20b7c132f9fd9b8d61aa9f8c091d7cb29a
 [48] library-media
-db 0b17e21846ae0672c274c085c9f2f54deb4c76c8164ee8343bc2cd40496db64e
+db 87839fe12401f19ece5cc2cbfc48745fcaf8a0d4950c36e4bc9e30500df7a555
 [49] device-name
 Device{0|||0||||||0||0|0|||}
 [50] device-insert
 insertDevice -> 
-db 91fda14435f85aa2ff75df80ab11b260099b882af05b03f868ee8e7814dcdbf3
+db b0fc7de511d30abcfc91b249853a0691fb9f1282bf23c1f520dccb200d39023f
 [51] device-insert
 insertDevice -> 
-db f9e0601144c9fb913767a76757d1730cb88cbef86653c4bfd792cccd7a83e5de
+db 7e998525168bc83ac9ad43eddfd34c37b85dc9517a22a3ba8d550abc12fc015c
 [52] osc-update
-db f9e0601144c9fb913767a76757d1730cb88cbef86653c4bfd792cccd7a83e5de
+db 7e998525168bc83ac9ad43eddfd34c37b85dc9517a22a3ba8d550abc12fc015c
 [53] config
-db 62ad0d6898a5717b0836c0fc78ded515c7bb8d875bd6a3dd57dd97aed01b7671
+db 1de4d764390270772477871b46040a1a463795af71b353d0f2d7b1167332257d
 [54] config
-db 665721e79487ccb5631ee1b1c10ba26618e7c5732ee00dd7e33e676f4f516352
+db 892fe3b753bfa8f4e2a35df2721736a0af8044929d8359bb8bd9f68e4363e47a
 [55] config
-db bee001dcd954a22b21368519a86e047399bf5a3d661fb80f5e52d186a3d887a5
+db cae28c490278004e4a1f33a1601ba9fb64773247ce78131ee86fafbdf2995333
 [56] gpi
-db 69d9e24557de6e116555ff5db36a1467148de2ec11b2619f0cb01051d90ddf28
+db af7c2f1ab5abf9d178428d6b3169735ee05343dffdeb308769b16822e937a138
 [57] device-channel-formats
-db 69d9e24557de6e116555ff5db36a1467148de2ec11b2619f0cb01051d90ddf28
+db af7c2f1ab5abf9d178428d6b3169735ee05343dffdeb308769b16822e937a138
 [58] recent-insert
-db f9dd9ccc0d116ac0563cbbd139c4eb67062835feb45cf1edecca83e96aebb616
+db 47a54758f1bf1782071105591a8ed6a4a9da1584fc6888ddd76b9fe75534bec4
 [59] preset
 Preset{0||}
 [60] presets
@@ -143,39 +143,39 @@ getPreset -> 1
 [61] osc-name
 OscOutput{2|Audio|10.1.0.1 |9000|}
 [62] preset-insert
-db 471fc2519a23bc749ab3f3a9e24a78ec067fb9426637dd34a3d5974613a2130d
+db de06e0c2d51eec6382279c5d16d6a4a8804fe53bd08dd8d148e5db29b5642e8e
 [63] gpi
-db 86b1280d46fe3aebd91201be57c973a010bbd37878ac0eeaee344328c1caaa83
+db dde645b213abcf705e653693e26a19ca1bc16558991e97c8127f60b8bc6c1f96
 [64] recent-insert
-db 86b1280d46fe3aebd91201be57c973a010bbd37878ac0eeaee344328c1caaa83
+db dde645b213abcf705e653693e26a19ca1bc16558991e97c8127f60b8bc6c1f96
 [65] thumbnail
-db 86b1280d46fe3aebd91201be57c973a010bbd37878ac0eeaee344328c1caaa83
+db dde645b213abcf705e653693e26a19ca1bc16558991e97c8127f60b8bc6c1f96
 [66] device-address
 Device{0|||0||||||0||0|0|||}
 [67] library-media
-db f78f9189c0d8af8993765df8bff43c3b6d9bb3fbc20b34f56381b9cc49b25e9b
+db 59732bd01ccd694450360809e6679adbda734a9888c158ad1f0e7f87aa232b58
 [68] get-config
 Configuration{20|StoreThumbnailsInDatabase|true}
 [69] library-template
-db 916379a564e62087806c8bc1ba25c9b4e22d73823417fcb8ddc8f80ed1766295
+db 59e9b8e7584e333b4cc01902cd9ca84bc736b69f1ad2b80297f65b8486c9a54a
 [70] preset-insert
-db 511848ee0961c475563632997f5fec2a64eb89f91a4662902858660b66757a29
+db 63b9f5d447c363a1a592b98cd069d69a5904caab19242ba0c9c0068e9f0e84e3
 [71] config
-db d88742f7b868d37c0ce2c82ab529e1610242e6bbd8112519a7b5574ac53435ae
+db ebdf9245c8ecb57a9d3d9a82076a15485676746c125259b2c1083ea4e097f8a3
 [72] config
-db c0b0cced9df349c34a734338da92c924d3129988c7ce97c29db4c7ee2f7af367
+db 590bf8da398c5cf4d09bcdc208614b3303da4e7a8916a46aa9a555b44a974892
 [73] recent-insert
-db c0b0cced9df349c34a734338da92c924d3129988c7ce97c29db4c7ee2f7af367
+db 590bf8da398c5cf4d09bcdc208614b3303da4e7a8916a46aa9a555b44a974892
 [74] library-delete
-db c0b0cced9df349c34a734338da92c924d3129988c7ce97c29db4c7ee2f7af367
+db 590bf8da398c5cf4d09bcdc208614b3303da4e7a8916a46aa9a555b44a974892
 [75] layout-delete
-db c9e1aa96d38184fb35a86bd32d1972b2d31e9ee8e54b43f7f7a170a28630d5cf
+db aa410411bb5cb8a59a4e96cbd4323c12fc83d085291c09b28802b1bd6924bf85
 [76] get-config
-Configuration{136|Ü|}
+Configuration{137|Ü|}
 [77] thumbnail
-db c9e1aa96d38184fb35a86bd32d1972b2d31e9ee8e54b43f7f7a170a28630d5cf
+db aa410411bb5cb8a59a4e96cbd4323c12fc83d085291c09b28802b1bd6924bf85
 [78] library-details
-db c9e1aa96d38184fb35a86bd32d1972b2d31e9ee8e54b43f7f7a170a28630d5cf
+db aa410411bb5cb8a59a4e96cbd4323c12fc83d085291c09b28802b1bd6924bf85
 [79] devices
 getDevice -> 6
   Device{1|Backup|truck.local|5251|||OB\nvan|||1|nope|1|3||C:/server/media|}
@@ -185,30 +185,30 @@ getDevice -> 6
   Device{4|Main 'A'|TRUCK.local|0|admin||Studio 1|~|Yes|4||2|3|C:/server/template|C:/server/media|}
   Device{5|Main 'A'|TRUCK.local|5251|admin||Studio 1|2.4.0 a5e0f4c Stable||2||2|0|C:/server/template|C:/server/media|}
 [80] library-details
-db c9e1aa96d38184fb35a86bd32d1972b2d31e9ee8e54b43f7f7a170a28630d5cf
+db aa410411bb5cb8a59a4e96cbd4323c12fc83d085291c09b28802b1bd6924bf85
 [81] device-insert
 insertDevice -> 
-db 84ba07f36fa19c5fb0ae8288feaa408f3b35cc0865e2c01254c83bed52246c5e
+db c2f59c0e1585fce7dc6bbb1258b8de78b8167e903a9e08e437dea8f34c4cba5e
 [82] get-config
 Configuration{1|FontSize|12}
 [83] config
-db 29e815778775ddd78b799b23919e9ae51082c7cc89aff2248fc1209c91448753
+db debc351f958087f861416d7dbf805cc25324ac6089cb7e69039536154aa5ddcb
 [84] preset-insert
-db f5e2cc5ab9c53ef399389e51d569eef15e501e68f17363751c25b666ade216e5
+db af83730faeacb30675321195ce705f9f1eea12e3ad1cc13045b255470af8546c
 [85] osc-delete
-db f5e2cc5ab9c53ef399389e51d569eef15e501e68f17363751c25b666ade216e5
+db af83730faeacb30675321195ce705f9f1eea12e3ad1cc13045b255470af8546c
 [86] library-media
-db daccfc0c1e0b7def62a14c7b94774b7df081652535fa55fafd336e396d0e10b7
+db 29b714a2ac6dbfe614be2294d36fb9e7309c12f71ed69f2118987fcbb0c7d190
 [87] preset-insert
-db aa03161ade0f422e0db3bc38aa72a779a05d680baf852c57d8b7b01d1367453c
+db 5e418fe28f5b841d6f766e893af28cc56eaef902022334edd2c437f995dd1cd5
 [88] layout-save
-db b755439beffb79e85be125f078931d6cf206e8eb7ff2d0c3516565c0f4569cec
+db e38530d3bde4a44ac1643ca08fc318711aa800f5288a0f30035bdd0713a9675c
 [89] thumbnail
-db b755439beffb79e85be125f078931d6cf206e8eb7ff2d0c3516565c0f4569cec
+db e38530d3bde4a44ac1643ca08fc318711aa800f5288a0f30035bdd0713a9675c
 [90] gpi
-db 7cf8ba094cddf72d8cca513b02dd8813ff6f5ed111f65f9d59bc8c0e365ae8a6
+db 7fb719861041de3999e4fafef245da9e2aad31b86b773661583b240976f85b6e
 [91] osc-delete
-db 7cf8ba094cddf72d8cca513b02dd8813ff6f5ed111f65f9d59bc8c0e365ae8a6
+db 7fb719861041de3999e4fafef245da9e2aad31b86b773661583b240976f85b6e
 [92] devices
 getDevice -> 7
   Device{1|Backup|truck.local|5251|||OB\nvan|||1|nope|1|3||C:/server/media|}
@@ -219,4 +219,4 @@ getDevice -> 7
   Device{5|Main 'A'|TRUCK.local|5251|admin||Studio 1|2.4.0 a5e0f4c Stable||2||2|0|C:/server/template|C:/server/media|}
   Device{7|main|10.1.0.2|-1|admin|s3cr;et	||||4|1080i5000|1|0||C:/server/media|}
 [93] library-media
-db d4686e3ee89acf9032ec97428d08fbe748d5f4431160e0053c7e388104489d88
+db b947994c6633eadb6ed57ccaf2df76c425d382c33f3841e3371f4a0f0394137e

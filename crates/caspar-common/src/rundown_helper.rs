@@ -19,8 +19,14 @@ pub const DURATION_UNIT: &str = "DurationUnit";
 pub const DURATION_FORMAT: &str = "DurationFormat";
 
 /// `Output::DEFAULT_DELAY_IN_MILLISECONDS`: the unit value meaning
-/// milliseconds. Any other value, the empty one included, means frames.
+/// milliseconds.
 pub const MILLISECONDS: &str = "Milliseconds";
+/// `Output::DEFAULT_DELAY_IN_FRAMES`: the only unit value meaning frames.
+/// Any other value, the empty one of a database that never chose a unit
+/// included, means milliseconds, as the scheduler counts it (nick's
+/// decision Q12; the original's row texts counted it as frames, known
+/// issue 59).
+pub const FRAMES: &str = "Frames";
 /// The `DurationFormat` value that selects `hh:mm:ss`.
 pub const TIMECODE: &str = "Timecode";
 
@@ -140,7 +146,7 @@ pub fn format_seconds(seconds: f64, duration_format: &str) -> String {
 /// A count in `unit` (milliseconds, else frames at `fps`, else at 50 fps) as
 /// seconds, the way `formatDelay` and `formatDuration` both do it.
 fn to_seconds(value: i32, unit: &str, fps: f64) -> f64 {
-    if unit == MILLISECONDS {
+    if unit != FRAMES {
         f64::from(value) / 1000.0
     } else {
         let fps = if fps <= 0.0 { FALLBACK_FPS } else { fps };
@@ -250,6 +256,21 @@ mod tests {
         assert_eq!(s.format_duration(0, 25.0), "⏱ -");
         assert_eq!(s.format_duration(250, 25.0), "⏱ 10s");
         assert_eq!(s.format_duration(250, 0.0), "⏱ 5s");
+    }
+
+    // difference: db/missing-duration-unit-means-milliseconds
+    #[test]
+    fn an_unset_or_unknown_unit_is_milliseconds() {
+        for unit in ["", "Milliseconds", "milliseconds"] {
+            let s = DisplaySettings {
+                delay_type: unit.into(),
+                duration_unit: unit.into(),
+                duration_format: "HumanReadable".into(),
+            };
+            assert_eq!(s.format_duration(700, 50.0), "⏱ 0.7s", "{unit:?}");
+            assert_eq!(s.format_delay(1500, 50.0), "⏳ 1s", "{unit:?}");
+        }
+        assert_eq!(format_duration(700, FRAMES, "HumanReadable", 50.0), "⏱ 14s");
     }
 
     #[test]
