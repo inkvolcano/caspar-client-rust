@@ -5,8 +5,9 @@ project(inspector_window_oracle LANGUAGES C CXX)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_AUTOMOC ON)
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Sql Widgets Core5Compat Test)
-# inspector_sequence_oracle includes inspector_window_oracle.cpp (item 349).
-foreach(oracle inspector_window_oracle inspector_sequence_oracle)
+# inspector_sequence_oracle (item 349) and inspector_timing_oracle (item 399)
+# include inspector_window_oracle.cpp.
+foreach(oracle inspector_window_oracle inspector_sequence_oracle inspector_timing_oracle)
     qt_add_executable(${oracle} ${oracle}.cpp)
     add_external_dependencies(${oracle})
     set(AUTOGEN_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/../Widgets/widgets_autogen/include)
