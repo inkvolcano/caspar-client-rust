@@ -50,6 +50,11 @@ pub struct Rundown<C> {
     pub(crate) allow_remote_triggering: bool,
 
     pub(crate) repository_changes: Vec<RepositoryChange<C>>,
+
+    /// Rows read from XML since [`Rundown::take_read_rows`]: the order they
+    /// were read in (a number from `caspar_commands::signals::next_sequence`),
+    /// and the clone group id they were read with.
+    pub(crate) read_rows: Vec<(u64, ItemId, String)>,
 }
 
 impl<C: RundownCommand> Default for Rundown<C> {
@@ -87,6 +92,7 @@ impl<C: RundownCommand> Rundown<C> {
             autostep_highlight: None,
             allow_remote_triggering: false,
             repository_changes: Vec::new(),
+            read_rows: Vec::new(),
         }
     }
 
@@ -97,6 +103,24 @@ impl<C: RundownCommand> Rundown<C> {
 
     pub fn id(&self) -> RundownId {
         self.id
+    }
+
+    /// The rows read from rundown XML (open, paste, undo and redo, repository
+    /// stories) since the last call, in the order they were read, each with
+    /// the clone group id it was read with. In the original reading a row
+    /// with a clone group id queues a sync of its group; see
+    /// [`crate::clone_sync`], which is what calls this.
+    pub fn take_read_rows(&mut self) -> Vec<(u64, ItemId, String)> {
+        std::mem::take(&mut self.read_rows)
+    }
+
+    /// `id` and the rows under it have just been read from XML.
+    pub(crate) fn note_read(&mut self, id: ItemId) {
+        for row in self.tree.subtree(id) {
+            let group_id = self.tree.command(row).clone_group_id().to_string();
+            self.read_rows
+                .push((caspar_commands::signals::next_sequence(), row, group_id));
+        }
     }
 
     pub fn tree(&self) -> &Tree<C> {
@@ -428,6 +452,15 @@ impl<C: RundownCommand> Rundown<C> {
         }
     }
 
+    /// [`Self::commit_edit_capture`] under the description known when the
+    /// edit ends: `InspectorUndo::commit` names the step after the item as it
+    /// is then, so a label typed during the edit is the one in the step.
+    pub fn commit_edit_capture_as(&mut self, description: &str) {
+        if let Some((_, before)) = self.edit_capture.take() {
+            self.push_snapshot_step(description, before);
+        }
+    }
+
     pub fn has_edit_capture(&self) -> bool {
         self.edit_capture.is_some()
     }
@@ -466,7 +499,8 @@ impl<C: RundownCommand> Rundown<C> {
         self.remove_all_items();
         for data in snapshot {
             let end = self.tree.child_count(None);
-            self.tree.insert_data(None, end, data, 2);
+            let id = self.tree.insert_data(None, end, data, 2);
+            self.note_read(id);
         }
         self.register_banks_after_restore();
 

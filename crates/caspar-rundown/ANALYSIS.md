@@ -58,6 +58,18 @@ no widget, device or event bus under it.
 
 ## Left for the layers above
 
+- **What each item type sends.** The `executeCommand` bodies of the ~45 item
+  widgets (LOADBG/PLAY for a movie, CG ADD for a template, mixer calls) need
+  the command types and `caspar-amcp`. The layer that has both turns
+  `Effect::Execute` into device calls, drives `item_state`, `scheduler` and
+  `autoloop` with its timers and OSC, and calls `Rundown::auto_play_item` when
+  an item reports.
+- **Rundown XML**, and with it the system clipboard format and file open/save.
+- `TriggerBankRegistry` as a singleton. The rundown keeps a `TriggerBanks`
+  table. (`CloneGroupRegistry` across all open rundowns, syncing edits between
+  linked clones and dissolving a group left with one member, is
+  `clone_sync.rs`: the host calls `CloneSync::pump` once a frame with every
+  open rundown.)
 - **What each item type sends** is `caspar-playout`, and the layer that turns
   `Effect::Execute` into device calls, drives the timers and calls
   `Rundown::auto_play_item` when an item reports is `caspar-onair`
