@@ -1017,7 +1017,7 @@ impl MinWidths {
             self.shape = shape;
             self.splits = vec![None; tree.len()];
         }
-        for index in 0..tree.len() {
+        for (index, slot) in self.splits.iter_mut().enumerate() {
             let node = NodeIndex(index);
             let Some((left, right)) = min_width_range(tree, node, &min_width) else {
                 continue;
@@ -1026,7 +1026,7 @@ impl MinWidths {
                 continue;
             };
             let clamp = |f: f32| f.min(right).max(left).clamp(0.0, 1.0);
-            let wanted = match self.splits[index] {
+            let wanted = match *slot {
                 // Untouched since it was set: aim for what was wanted.
                 Some((wanted, set)) if (split.fraction - set).abs() <= 1e-6 => wanted,
                 // New, or dragged: where it is now, within the minimums.
@@ -1034,7 +1034,7 @@ impl MinWidths {
             };
             let fraction = clamp(wanted);
             split.fraction = fraction;
-            self.splits[index] = Some((wanted, fraction));
+            *slot = Some((wanted, fraction));
         }
     }
 }
