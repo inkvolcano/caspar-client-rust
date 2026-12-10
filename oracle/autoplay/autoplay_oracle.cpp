@@ -22,7 +22,9 @@
 // starting a timer - is Qt's own code doing what it does.
 //
 // One thing is changed on purpose: every coarse timer is made precise when
-// it is started (Qt lets a coarse timer run up to 5% off to share wake-ups;
+// it is started (QTimer::start below; makeTimersPrecise catches Qt's own),
+// so it takes its place among timers due at the same moment as a precise
+// timer would (Qt lets a coarse timer run up to 5% off to share wake-ups;
 // the Auto-Loop's 1 Hz timer is one). The port ticks exactly, a deliberate
 // difference listed in crates/caspar-onair/DIFFERENCES.md and checked on
 // its own by oracle/caspar-onair. Here the C++ is held to the exact tick so
@@ -209,6 +211,44 @@ extern "C" int poll(pollfd* fds, nfds_t count, int timeoutMs)
         return ppoll(fds, count, nullptr, nullptr);
     const timespec timeout = {timeoutMs / 1000, (timeoutMs % 1000) * 1000000L};
     return ppoll(fds, count, &timeout, nullptr);
+}
+
+// The client's QTimers made precise at the moment they are started, which
+// is where a timer's place among those due at the same moment is decided.
+// makeTimersPrecise alone does it only when the pass of the event loop is
+// over: a 1 Hz Auto-Loop timer restarted by a slot then went behind every
+// repeating timer that Qt re-armed later in the same pass for the same
+// millisecond, an order no precise QTimer has (seen as two Auto-Loop rows
+// due together firing the other way round). The client is linked into this
+// executable, so its calls land here; Qt's own come out the same.
+namespace vclock {
+
+template <typename F>
+F realQt(const char* symbol)
+{
+    return reinterpret_cast<F>(dlvsym(RTLD_NEXT, symbol, "Qt_6"));
+}
+
+void precise(QTimer* timer)
+{
+    if (on && timer->timerType() != Qt::PreciseTimer)
+        timer->setTimerType(Qt::PreciseTimer);
+}
+
+} // namespace vclock
+
+void QTimer::start()
+{
+    static auto real = vclock::realQt<void (*)(QTimer*)>("_ZN6QTimer5startEv");
+    vclock::precise(this);
+    real(this);
+}
+
+void QTimer::start(int msec)
+{
+    static auto real = vclock::realQt<void (*)(QTimer*, int)>("_ZN6QTimer5startEi");
+    vclock::precise(this);
+    real(this, msec);
 }
 
 namespace {
