@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-524 entries: 448 of 464 behaviour entries have a test, 17 cannot be tested in CI, 43 are not behaviour.
+525 entries: 449 of 465 behaviour entries have a test, 17 cannot be tested in CI, 43 are not behaviour.
 
 ## caspar-amcp
 
@@ -79,9 +79,10 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `common/server-config-whitespace-values-survives-save` [Server config whitespace in values survives a save](../crates/caspar-common/DIFFERENCES.md#L53) | [`character_references_survive_write`](../crates/caspar-common/src/server_config_xml.rs#L505) |
 | `common/server-config-namespaces-survive-save` [Server config namespaces survive a save](../crates/caspar-common/DIFFERENCES.md#L63) | [`namespaces_survive_write`](../crates/caspar-common/src/server_config_xml.rs#L527) |
 | `common/invalid-qdatetime-none` [An invalid `QDateTime` is `None`](../crates/caspar-common/DIFFERENCES.md#L73) | [`an_unreadable_date_is_none`](../crates/caspar-common/tests/differences.rs#L102) |
-| `common/server-config-error-wording` [Server config error wording](../crates/caspar-common/DIFFERENCES.md#L99) | [`random_batch_b_and_c_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L264) |
-| `common/format-length-infinite` [An infinite length](../crates/caspar-common/DIFFERENCES.md#L107) | [`random_batch_a_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L244) |
-| `common/as-run-line-refused-command-not-compared` [The as-run line after a refused command](../crates/caspar-common/DIFFERENCES.md#L111) | [`random_batch_a_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L245) |
+| `common/presets-releases-read-qt-json` [Layout presets and release lists read JSON as Qt does](../crates/caspar-common/DIFFERENCES.md#L90) | [`random_batch_b_and_c_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L265) |
+| `common/server-config-error-wording` [Server config error wording](../crates/caspar-common/DIFFERENCES.md#L109) | [`random_batch_b_and_c_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L264) |
+| `common/format-length-infinite` [An infinite length](../crates/caspar-common/DIFFERENCES.md#L117) | [`random_batch_a_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L244) |
+| `common/as-run-line-refused-command-not-compared` [The as-run line after a refused command](../crates/caspar-common/DIFFERENCES.md#L121) | [`random_batch_a_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L245) |
 
 ## caspar-core
 
@@ -386,13 +387,13 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `preview/ffmpeg-child-process` [FFmpeg as a child process](../crates/caspar-preview/DIFFERENCES.md#L8) | [`network_cache_becomes_ffmpegs_max_delay`](../crates/caspar-preview/src/media/ffmpeg.rs#L1332)<br>[`the_live_stream_plays_at_the_panels_size_and_lists_its_audio`](../crates/caspar-preview/tests/ffmpeg.rs#L110) |
-| `preview/networkcache` [`NetworkCache`](../crates/caspar-preview/DIFFERENCES.md#L10) | [`network_cache_becomes_ffmpegs_max_delay`](../crates/caspar-preview/src/media/ffmpeg.rs#L1333) |
-| `preview/loglevel` [`LogLevel`](../crates/caspar-preview/DIFFERENCES.md#L13) | [`the_log_level_setting_reaches_ffmpeg`](../crates/caspar-preview/src/media/ffmpeg.rs#L1351)<br>[`vlcs_verbosity_becomes_a_log_level`](../crates/caspar-preview/src/media/ffmpeg.rs#L1369) |
+| `preview/ffmpeg-child-process` [FFmpeg as a child process](../crates/caspar-preview/DIFFERENCES.md#L8) | [`network_cache_becomes_ffmpegs_max_delay`](../crates/caspar-preview/src/media/ffmpeg.rs#L1336)<br>[`the_live_stream_plays_at_the_panels_size_and_lists_its_audio`](../crates/caspar-preview/tests/ffmpeg.rs#L110) |
+| `preview/networkcache` [`NetworkCache`](../crates/caspar-preview/DIFFERENCES.md#L10) | [`network_cache_becomes_ffmpegs_max_delay`](../crates/caspar-preview/src/media/ffmpeg.rs#L1337) |
+| `preview/loglevel` [`LogLevel`](../crates/caspar-preview/DIFFERENCES.md#L13) | [`the_log_level_setting_reaches_ffmpeg`](../crates/caspar-preview/src/media/ffmpeg.rs#L1355)<br>[`vlcs_verbosity_becomes_a_log_level`](../crates/caspar-preview/src/media/ffmpeg.rs#L1373) |
 | `preview/stream-port-already-use-says-so` [A stream port that is already in use says so](../crates/caspar-preview/DIFFERENCES.md#L15) | [`a_port_in_use_is_said_plainly`](../crates/caspar-preview/tests/ffmpeg.rs#L196) |
 | `preview/mute-survives-reconnect` [Mute survives a reconnect.](../crates/caspar-preview/DIFFERENCES.md#L17) | [`a_ticked_mute_mutes_every_new_player`](../crates/caspar-preview/src/live.rs#L525) |
 | `preview/server-names-comma-or-colon-work` [Server names with a comma or colon work in "Connect to".](../crates/caspar-preview/DIFFERENCES.md#L20) | [`a_server_name_with_a_comma_or_colon_connects_to_that_server`](../crates/caspar-preview/src/live.rs#L507) |
-| `preview/clips-decoded-most-960-pixels-wide` [Clips are decoded at most 960 pixels wide](../crates/caspar-preview/DIFFERENCES.md#L22) | [`clips_are_scaled_down_to_960_wide_at_most`](../crates/caspar-preview/src/media/ffmpeg.rs#L1359) |
+| `preview/clips-decoded-most-960-pixels-wide` [Clips are decoded at most 960 pixels wide](../crates/caspar-preview/DIFFERENCES.md#L22) | [`clips_are_scaled_down_to_960_wide_at_most`](../crates/caspar-preview/src/media/ffmpeg.rs#L1363) |
 | `preview/sound-needs-audio-out-feature` [Sound needs the `audio-out` feature.](../crates/caspar-preview/DIFFERENCES.md#L24) | [`sound_is_there_only_with_the_audio_out_feature`](../crates/caspar-preview/src/media/audio_out.rs#L158) |
 | `preview/web-view-system-s-wry-not` [The web view is the system's (wry), not Chromium everywhere.](../crates/caspar-preview/DIFFERENCES.md#L29) | [`without_a_web_view_the_panel_says_so_plainly`](../crates/caspar-preview/src/preview/tests.rs#L543)<br>[`the_panel_runs_the_scripts_the_cpp_client_ran`](../crates/caspar-preview/tests/template_view.rs#L52) |
 | `preview/scroll-bars-hidden-style-sheet` [Scroll bars are hidden by a style sheet](../crates/caspar-preview/DIFFERENCES.md#L40) | no test: needs a system web view; oracle/template_view/compare.sh checks it |

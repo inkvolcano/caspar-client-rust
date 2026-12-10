@@ -85,6 +85,16 @@ such a stamp; only a file from another time zone (or a server whose clock is
 in one) can carry it. `crates/caspar-ui/tests/locale_time.rs` checks that
 these are the only stamps where the two differ.
 
+## JSON readers moved onto qt_json (item 331)
+
+- **Layout presets and release lists read JSON as Qt does** (item 331). Moved layout
+  presets (`layout_preset::deserialise`) and GitHub release lists
+  (`server_releases::parse_github_releases`) from serde_json onto `qt_json`,
+  with 600 more cases built to tell the two apart (unknown escapes such as
+  `C:\CasparCG`, a byte order mark, raw control characters, `1e400`, trailing
+  commas and garbage, repeated keys); about 100 of them were read differently
+  by serde_json and now match the original. <!-- difference: common/presets-releases-read-qt-json -->
+
 ## Found by the random differential check (item 168)
 
 `tests/differential.rs` replays about 23,500 random inputs through the
