@@ -34,8 +34,10 @@ MediaInfoClient and TemplateInstaller (work item 22).
   current grid. Both put the grid at the top left of a scroll area that
   fills the panel, scroll bars at the panel's edges. <!-- difference: ops/simple-mode-draws-one-grid (no test: a C++ painting artefact, nothing to call) -->
 - **KeepAwake** calls `SetThreadExecutionState` on Windows and does nothing
-  elsewhere, like the original. `pretty_product_name` (as-run header) is an
-  approximation on Windows and macOS. <!-- difference: ops/keepawake -->
+  elsewhere, like the original. `pretty_product_name` is
+  `QSysInfo::prettyProductName` ported (`sysinfo`), Qt 6.4's names and
+  quirks included; macOS versions Qt 6.4 has no name for (13 on) read
+  "macOS 14.5" as Qt's do. <!-- difference: ops/keepawake -->
 
 ## Stand-ins
 
