@@ -51,9 +51,6 @@
   which keys the field keeps (`shortcuts::field`). A multi-line field also
   keeps Return, Tab and Up/Down in Qt; panels that host one can pass
   `Focus::TextEdit` themselves. <!-- difference: ui/text-fields-treated-one-line-fields -->
-- **Standard key bindings are Qt's generic ones**, as the oracle measured them
-  on Linux: Windows' Alt+Backspace (undo) and Alt+Shift+Backspace (redo) are
-  not among the keys a text field keeps from the shortcuts. <!-- difference: ui/standard-key-bindings-qt-s-generic -->
 
 Kept on purpose, though odd (checked against Qt in `map.golden`):
 
