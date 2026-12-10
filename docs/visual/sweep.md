@@ -147,7 +147,7 @@ the sweep items to take up:
   and layout (the Rust rundown starts 34 px lower, the Library and Audio
   Levels columns differ, extra dock tab rows): items 375-380 and 382.
   Light differs most everywhere: the C++ CMake build leaves out the Light
-  style sheet (known issue 51), so that C++ client draws Light as plain
+  style sheet (known issue 54), so that C++ client draws Light as plain
   Fusion; compare Light against a C++ build with the sheet (item 373's
   Windows release build has it).
 - `dialog-about`: the Rust About box is 340x305 against Qt's 541x278, has no

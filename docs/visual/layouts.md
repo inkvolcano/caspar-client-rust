@@ -69,7 +69,7 @@ handed to the panel layout rewrite (PR #373), which owns `dock.rs`.
 | Status Bar expanded | `status-bar-expanded` | The click lands on the C++ arrow; the Rust arrow is elsewhere until the Library column is 200 px (PR #281/#373). |
 | Split side by side / one above the other | `split-horizontal`, `split-vertical` | **Fixed here**, see below. |
 
-Light: the C++ CMake build has no Light stylesheet (known issue 51), so Light
+Light: the C++ CMake build has no Light stylesheet (known issue 54), so Light
 compares against plain Fusion and its numbers are high for that reason.
 
 ## Fixed in this item

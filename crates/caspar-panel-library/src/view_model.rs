@@ -107,6 +107,14 @@ pub trait LibraryViewModel {
     fn media_reader(&self) -> Option<std::sync::Arc<dyn MediaReader>> {
         None
     }
+
+    /// How many media rows (Audio, Images, Videos) the library holds, on
+    /// the view model's own connection; `None` (the default) when it cannot
+    /// tell. Used to keep [`MediaReader::size`] up to date after a filtered
+    /// read on the window's thread.
+    fn media_count(&self) -> Option<usize> {
+        None
+    }
 }
 
 /// Reads the media lists away from the window's thread (work item 287:
@@ -121,6 +129,9 @@ pub trait MediaReader: Send + Sync {
     /// when either is set: what [`LibraryViewModel::library_media`] and
     /// [`LibraryViewModel::library_media_by_filter`] answer.
     fn media(&self, filter: &str, devices: &[String]) -> Vec<LibraryModel>;
+    /// The window's thread read the whole media list (no filter, no server
+    /// picked) and found `rows`: what [`MediaReader::size`] answers next.
+    fn note_size(&self, _rows: usize) {}
     /// Wakes the window when a read is done.
     fn wake(&self);
 }
