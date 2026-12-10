@@ -1,0 +1,6 @@
+%ZZ=string:
+caf\u{e9}//%=invalid
+\u{e9}/bgroup/k=string:\u{3d}@Variant\u{28}\u{0}\u{0}\u{0}\u{a}\u{0}\u{0}\u{0}\u{2}\u{0}h\u{29}
+groups:caf\u{e9}|\u{e9}
+keys:%ZZ
+status:format

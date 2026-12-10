@@ -702,7 +702,10 @@ impl OpsHost {
                 let rundown = ShellRundown::new(vm, &mut ops.extras, &mut ops.playout);
                 match RundownVersions::open_for(&rundown, &shell.config) {
                     Some(model) => ops.versions = Some(RundownVersionsWindow::new(model)),
-                    None => shell.status.push(StatusMessage::timed(NOT_SAVED, 5000)),
+                    // `QMessageBox::information(parent, "Rundown Versions", ...)`.
+                    None => shell
+                        .notices
+                        .push(("Rundown Versions".to_string(), NOT_SAVED.to_string())),
                 }
             }
             Command::CheckBeforeGoingLive => {
@@ -742,6 +745,11 @@ impl OpsHost {
         services: Option<&Services>,
         now: DateTime<Local>,
     ) {
+        // Seeing the rundown as caspar-ops does copies every row: only for a
+        // window that is up (item 119; a 2,000-item rundown cost 3 ms a frame).
+        if self.find.is_none() && self.readiness.is_none() && self.versions.is_none() {
+            return;
+        }
         let mut config = config;
         let mut rundown = ShellRundown::new(vm, &mut self.extras, &mut self.playout);
         if let Some(window) = self.find.as_mut() {
@@ -1055,7 +1063,10 @@ mod tests {
         let (mut shell, mut hosted) = setup();
         assert!(menu(&mut shell, &mut hosted, Command::RundownVersions));
         assert!(hosted.ops.versions.is_none());
-        assert!(shell.status.iter().any(|m| m.text == NOT_SAVED));
+        assert_eq!(
+            shell.notices,
+            vec![("Rundown Versions".to_string(), NOT_SAVED.to_string())]
+        );
     }
 
     #[test]
@@ -1083,6 +1094,29 @@ mod tests {
                 allow_preview_redirect: false
             }]
         );
+    }
+
+    #[test]
+    fn a_simple_mode_invoke_button_leaves_no_override_behind() {
+        let (_, mut hosted) = setup();
+        let tree = hosted.rundown.model.rundown().tree();
+        let template = tree
+            .all()
+            .into_iter()
+            .find(|&id| tree.item(id).type_name == "TEMPLATE")
+            .unwrap();
+        hosted.ops.playout.push(OpsPlayout::Invoke {
+            item: template,
+            function: "next".into(),
+        });
+        hosted.ops_playout(None);
+        // Playing the row takes the override off the command again
+        // (`takePendingInvokeOverride`), so it does not stick to the row.
+        let tree = hosted.rundown.model.rundown().tree();
+        let caspar_commands::Command::Template(t) = tree.command(template) else {
+            panic!("not a template");
+        };
+        assert_eq!(t.pending_invoke_override(), "");
     }
 
     #[test]

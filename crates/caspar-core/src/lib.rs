@@ -45,6 +45,7 @@ pub mod osc_device_manager;
 pub mod osc_websocket_manager;
 pub mod repository;
 pub mod thumbnail_worker;
+pub mod wake;
 
 mod sync;
 

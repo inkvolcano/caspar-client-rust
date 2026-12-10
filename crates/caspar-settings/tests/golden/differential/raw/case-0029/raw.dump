@@ -1,0 +1,12 @@
+\u{1}F3AC=string:
+%General//=invalid
+%General\u{e9}%4=bytes:616263
+%u20ac%General=string:\u{fffd}\u{fffd}
+Key=string:
+caf\u{e9}=string:
+group/k[x]%u20ac=string:@Rect\u{28}1 2 3 4\u{29}@Invalid\u{28}\u{29}
+\u{e9}=string:
+\u{fffd}=string:\u{3d}
+groups:%General|group
+keys:\u{1}F3AC|%General\u{e9}%4|%u20ac%General|Key|caf\u{e9}|\u{e9}|\u{fffd}
+status:ok
