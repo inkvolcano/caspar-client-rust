@@ -7,7 +7,7 @@ use caspar_panel_library::drag::{library_items, preset_item};
 use caspar_panel_library::rows::{library_row, Row};
 use caspar_rundown::BasicCommand;
 
-use crate::rundown_vm::{library_row as make_row, CoreRundownVm, TAB};
+use crate::rundown_vm::CoreRundownVm;
 use caspar_panel_rundown::model::{DragPayload, ItemId as ViewId, RundownAction};
 use caspar_panel_rundown::RundownViewModel;
 
@@ -25,6 +25,16 @@ fn item(label: &str) -> Item<BasicCommand> {
 /// Builds a rundown from an outline.
 fn build(outline: &str) -> R {
     let mut r = R::default();
+    build_into(&mut r, outline, item);
+    r
+}
+
+/// Fills `r` from an outline, with rows made by `item`.
+fn build_into<C: RundownCommand>(
+    r: &mut Rundown<C>,
+    outline: &str,
+    item: impl Fn(&str) -> Item<C>,
+) {
     let mut group: Option<ItemId> = None;
     for word in outline.split_whitespace() {
         let (label, opens, closes) = {
@@ -60,11 +70,10 @@ fn build(outline: &str) -> R {
         }
     }
     r.set_current(None);
-    r
 }
 
-fn outline(r: &R) -> String {
-    fn walk(r: &R, parent: Option<ItemId>, out: &mut Vec<String>) {
+fn outline<C: RundownCommand>(r: &Rundown<C>) -> String {
+    fn walk<C: RundownCommand>(r: &Rundown<C>, parent: Option<ItemId>, out: &mut Vec<String>) {
         for &id in r.tree().children(parent) {
             let label = r.tree().item(id).label.clone();
             if r.tree().is_group(id) {
@@ -81,7 +90,7 @@ fn outline(r: &R) -> String {
     out.join(" ")
 }
 
-fn id(r: &R, label: &str) -> ItemId {
+fn id<C: RundownCommand>(r: &Rundown<C>, label: &str) -> ItemId {
     r.tree()
         .all()
         .into_iter()
@@ -97,8 +106,25 @@ fn model(label: &str, kind: &str) -> LibraryModel {
     LibraryModel::new(7, label, label, "Server", kind, 0, "00:00:10:00")
 }
 
+/// `rundown_vm::library_row` for the stand-in command.
 fn make(m: &LibraryModel) -> Option<Item<BasicCommand>> {
-    make_row(m, 2, 30)
+    if !caspar_commands::item_factory::knows(&m.r#type) {
+        return None;
+    }
+    let mut item = Item::new(
+        &m.r#type,
+        &m.label,
+        &m.name,
+        &m.device_name,
+        BasicCommand::default(),
+    );
+    if item.kind().is_gateway() {
+        item.command.gateway = Some(caspar_rundown::GatewayProps::default());
+    } else {
+        item.command.channel = 2;
+        item.command.videolayer = 30;
+    }
+    Some(item)
 }
 
 // --- aimAtDropSpot ----------------------------------------------------------
@@ -499,6 +525,23 @@ fn a_ctrl_drag_from_another_rundown_links_and_keeps_the_rows() {
 
 // --- The window's rundown ----------------------------------------------------
 
+/// The window's rundown filled from an outline, and its tab.
+fn vm_of(outline: &str) -> (CoreRundownVm, caspar_panel_rundown::model::TabId) {
+    let mut vm = CoreRundownVm::in_memory();
+    vm.edit(|r| {
+        build_into(r, outline, |label| {
+            let kind = if label.starts_with(|c: char| c.is_ascii_uppercase()) {
+                "GROUP"
+            } else {
+                "MOVIE"
+            };
+            crate::rundown_vm::new_item(kind, label, label, "Server").expect("a known type")
+        })
+    });
+    let tab = caspar_panel_rundown::model::TabId(vm.active_tab().expect("a tab").0);
+    (vm, tab)
+}
+
 fn vm_ids(vm: &CoreRundownVm, label: &str) -> ViewId {
     let r = vm.rundown();
     ViewId(id(r, label).raw())
@@ -506,31 +549,32 @@ fn vm_ids(vm: &CoreRundownVm, label: &str) -> ViewId {
 
 #[test]
 fn the_windows_rundown_takes_a_library_drop_at_the_cursor() {
-    let mut vm = CoreRundownVm::new(build("a b"));
+    let (mut vm, tab) = vm_of("a b");
     vm.set_library_drop(3, 40);
     let row = library_row(&model("clip", "MOVIE"), "", "00:00:10:00");
     let drag = library_items("treeWidgetVideo", &[&row]);
     let anchor = vm_ids(&vm, "b");
     vm.apply(RundownAction::Drop {
-        tab: TAB,
+        tab,
         payload: DragPayload::LibraryItem(drag.data),
         anchor: Some(anchor),
         place: DropPlace::Before,
     });
     assert_eq!(outline(vm.rundown()), "a clip b");
     let clip = vm.rundown().tree().item(id(vm.rundown(), "clip"));
-    assert_eq!((clip.command.channel, clip.command.videolayer), (3, 40));
+    use caspar_rundown::RundownCommand as _;
+    assert_eq!((clip.command.channel(), clip.command.videolayer()), (3, 40));
 }
 
 #[test]
 fn the_windows_rundown_moves_rows_into_a_group() {
-    let mut vm = CoreRundownVm::new(build("a G[b] c"));
+    let (mut vm, tab) = vm_of("a G[b] c");
     let a = vm_ids(&vm, "a");
     let b = vm_ids(&vm, "b");
     vm.apply(RundownAction::Drop {
-        tab: TAB,
+        tab,
         payload: DragPayload::RundownItems {
-            source: TAB,
+            source: tab,
             items: vec![a],
             linked_clone: false,
         },
@@ -538,4 +582,57 @@ fn the_windows_rundown_moves_rows_into_a_group() {
         place: DropPlace::Into,
     });
     assert_eq!(outline(vm.rundown()), "G[a b] c");
+}
+
+#[test]
+fn the_windows_rundown_takes_a_preset_drop_as_one_undo_step() {
+    let (mut vm, tab) = vm_of("a b");
+    vm.edit(|r| {
+        let b = id(r, "b");
+        r.select(Some(b), &[b]);
+    });
+    let preset = Row {
+        cols: vec!["Open".into(), "4".into(), vm.rundown().copy_xml()],
+        icon: "",
+        tooltip: None,
+    };
+    let anchor = vm_ids(&vm, "a");
+    let drag = preset_item(&preset);
+    vm.apply(RundownAction::Drop {
+        tab,
+        payload: DragPayload::LibraryItem(drag.data),
+        anchor: Some(anchor),
+        place: DropPlace::Before,
+    });
+    assert_eq!(outline(vm.rundown()), "b a b");
+    vm.edit(|r| r.undo());
+    assert_eq!(outline(vm.rundown()), "a b");
+}
+
+#[test]
+fn rows_dragged_to_another_tab_are_one_undo_step_in_each() {
+    let (mut vm, first) = vm_of("a b");
+    let a = vm_ids(&vm, "a");
+    let one = vm.active_tab().unwrap();
+    vm.handle_event(&caspar_core::events::Event::from(
+        caspar_core::events::NewRundownEvent,
+    ));
+    let two = vm.active_tab().unwrap();
+    vm.apply(RundownAction::Drop {
+        tab: caspar_panel_rundown::model::TabId(two.0),
+        payload: DragPayload::RundownItems {
+            source: first,
+            items: vec![a],
+            linked_clone: false,
+        },
+        anchor: None,
+        place: DropPlace::End,
+    });
+    assert_eq!(outline(vm.rundown_of(one).unwrap()), "b");
+    assert_eq!(outline(vm.rundown_of(two).unwrap()), "a");
+    vm.rundown_of_mut(two).unwrap().undo();
+    vm.rundown_of_mut(one).unwrap().undo();
+    vm.settle();
+    assert_eq!(outline(vm.rundown_of(one).unwrap()), "a b");
+    assert_eq!(outline(vm.rundown_of(two).unwrap()), "");
 }

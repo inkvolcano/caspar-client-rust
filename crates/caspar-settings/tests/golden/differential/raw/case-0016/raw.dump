@@ -1,0 +1,7 @@
+unclosed///=invalid
+unclosed/b"q""q"=string:
+unclosed/x y%=string:
+unclosed/\u{e9}Key=string:caf\u{e9}ab
+groups:unclosed
+keys:
+status:format

@@ -7,3 +7,5 @@ crates/caspar-db/tests/compat/** -text linguist-generated
 packaging/windows/*.cmd text eol=crlf
 # The rundown file compatibility corpus (oracle/rundown): CRLF and BOM files on purpose.
 crates/caspar-commands/tests/compat/** -text linguist-generated
+# caspar-repository differential corpus (oracle/repository): compared byte for byte.
+crates/caspar-repository/tests/data/differential.* -text linguist-generated

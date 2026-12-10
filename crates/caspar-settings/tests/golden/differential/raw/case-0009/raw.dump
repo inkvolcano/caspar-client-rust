@@ -1,0 +1,10 @@
+\u{1}F3AC%u20ac=string:\u{3d}1e3
+Acaf\u{e9}\u{1}F3AC=list[1]:(string:z)
+Key%4/=invalid
+a=string:\u{3d}
+group/k//=invalid
+\u{e9}\u{fffd}\u{fffd}=string:\u{3d}A\u{fffd}Variant\u{28}\u{0}\u{0}\u{0}\u{2}\u{0}\u{0}\u{0}*\u{29}
+\u{fffd}//=invalid
+groups:Key%4|group|\u{fffd}
+keys:\u{1}F3AC%u20ac|Acaf\u{e9}\u{1}F3AC|a|\u{e9}\u{fffd}\u{fffd}
+status:format

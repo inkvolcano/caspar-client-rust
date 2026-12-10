@@ -319,12 +319,13 @@ pub trait Scenario {
 }
 
 /// How many cycles warm up before the baseline is read, at most: a run of
-/// fewer than 1,000 cycles warms up for a twentieth of them (at least 3).
+/// fewer than 1,000 cycles warms up for a twentieth of them (at least 10:
+/// some caches fill over the first few rundowns opened).
 pub const WARM_UP: usize = 50;
 
 /// The warm-up for a run of `cycles`.
 pub fn warm_up(cycles: usize) -> usize {
-    (cycles / 20).clamp(3, WARM_UP)
+    (cycles / 20).clamp(10, WARM_UP)
 }
 
 /// How long [`cycle`] waits, at most, for threads, descriptors and children

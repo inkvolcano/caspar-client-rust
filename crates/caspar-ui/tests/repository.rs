@@ -5,8 +5,9 @@
 use std::sync::mpsc as std_mpsc;
 use std::time::{Duration, Instant};
 
-use caspar_panel_rundown::RundownViewModel;
+use caspar_panel_rundown::{RundownAction, RundownViewModel};
 use caspar_rundown::RundownCommand;
+use caspar_rundown_tabs::TabId;
 use caspar_ui::config::Config;
 use caspar_ui::host::repository::{menu_state, Handled, RepositoryHost};
 use caspar_ui::menu::Command;
@@ -80,12 +81,13 @@ async fn rrup(
 fn until(
     host: &mut RepositoryHost,
     vm: &mut CoreRundownVm,
+    config: &Config,
     what: &str,
     mut done: impl FnMut(&RepositoryHost, &CoreRundownVm) -> bool,
 ) {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        host.pump(vm);
+        let _ = host.pump(vm, config);
         if done(host, vm) {
             return;
         }
@@ -94,13 +96,23 @@ fn until(
     }
 }
 
-fn stories(vm: &CoreRundownVm) -> Vec<String> {
-    let rundown = vm.rundown();
+fn stories(vm: &CoreRundownVm, tab: TabId) -> Vec<String> {
+    let rundown = vm.rundown_of(tab).unwrap();
     rundown
         .tree()
         .top_level()
         .iter()
         .map(|&id| rundown.tree().command(id).story_id().to_string())
+        .collect()
+}
+
+fn fired_status(vm: &mut CoreRundownVm) -> Vec<String> {
+    vm.take_fired()
+        .into_iter()
+        .filter_map(|event| match event {
+            caspar_core::events::Event::Statusbar(e) => Some(e.message),
+            _ => None,
+        })
         .collect()
 }
 
@@ -131,9 +143,11 @@ fn open_from_repository_then_apply_and_insert_changes() {
     rt.spawn(rrup(rrup_listener, lines_tx, push_rx));
 
     let mut host = RepositoryHost::on_runtime(rt.handle().clone());
-    let mut vm = CoreRundownVm::demo();
+    let mut vm = CoreRundownVm::demo_in_memory();
+    let demo = vm.active_tab().unwrap();
     host.set_rrup_port(rrup_port);
-    assert_eq!(host.take_menu_state(), Some(menu_state(false).to_vec()));
+    assert_eq!(host.take_menu_state(&vm), Some(menu_state(false)));
+    assert_eq!(host.take_menu_state(&vm), None, "told once");
 
     // File > Open Rundown from repository...: the listing comes from the
     // RundownRepository setting.
@@ -158,49 +172,54 @@ fn open_from_repository_then_apply_and_insert_changes() {
     let dialog = host.dialog_mut().unwrap();
     assert_eq!(dialog.rows()[0].name, "news");
     dialog.select(Some(0));
-    let opening = host.accept_dialog(&mut vm);
-    assert_eq!(opening[0].text, "Opening rundown...");
+    vm.take_fired();
+    host.accept_dialog(&mut vm, &config);
+    assert!(fired_status(&mut vm).contains(&"Opening rundown...".to_string()));
     assert!(!host.dialog_open());
-    // Reload Rundown is off while the rundown downloads.
-    let mut opened = menu_state(true).to_vec();
-    opened.push((Command::ReloadRundown, false));
-    assert_eq!(host.take_menu_state(), Some(opened));
 
-    // The rundown downloads into the tab, which was emptied and now carries
-    // the URL; the first row is current.
-    until(&mut host, &mut vm, "the rundown", |h, _| {
-        !h.source().unwrap().is_loading()
+    // The rundown opens in a tab of its own, in front, named after the URL;
+    // the rundown that was open keeps its tab and its rows.
+    let news = vm.active_tab().unwrap();
+    assert_ne!(news, demo);
+    assert_eq!(vm.tab_ids(), [demo, news]);
+    assert_eq!(vm.rundown_of(demo).unwrap().tree().top_level().len(), 4);
+    assert_eq!(vm.workspace().tab(news).unwrap().text(), "news");
+
+    // The rundown downloads into the tab; the first row is current.
+    until(&mut host, &mut vm, &config, "the rundown", |h, _| {
+        !h.source(news).unwrap().is_loading()
     });
-    assert_eq!(stories(&vm), ["s1", "s2"]);
-    // doOpenRundownFromUrl: ReloadRundownMenuEvent(true).
-    assert_eq!(
-        host.take_menu_state(),
-        Some(vec![(Command::ReloadRundown, true)])
-    );
-    let source = host.source().unwrap();
+    assert_eq!(host.take_menu_state(&vm), Some(menu_state(true)));
+    assert_eq!(stories(&vm, news), ["s1", "s2"]);
+    let source = host.source(news).unwrap();
     assert_eq!(source.url(), rundown_url);
     assert_eq!(source.hex_hash().map(str::len), Some(32));
-    let tab = &vm.view().panes[0].tabs[0];
+    let tab = &vm.view().panes[0].tabs[1];
     assert_eq!(tab.path, rundown_url);
     assert!(tab.repository);
     assert!(!tab.repository_changes_pending);
-    assert_eq!(
-        vm.rundown().current(),
-        Some(vm.rundown().tree().top_level()[0])
-    );
+    let rundown = vm.rundown_of(news).unwrap();
+    assert_eq!(rundown.current(), Some(rundown.tree().top_level()[0]));
     assert!(
-        !vm.rundown().is_locked(),
+        !rundown.is_locked(),
         "pasteXml(data, false, ...) does not lock"
     );
 
     // The device subscribes with the URL's last two pieces.
-    until(&mut host, &mut vm, "the connection", |h, _| {
-        h.source().unwrap().is_connected()
+    until(&mut host, &mut vm, &config, "the connection", |h, _| {
+        h.source(news).unwrap().is_connected()
     });
     let line = lines.recv_timeout(Duration::from_secs(10)).unwrap();
     assert_eq!(line, "SUBSCRIBE news web\r\n");
 
-    // A new story, the removal of the selected story (held back) and of
+    // The operator goes back to the other rundown. The repository tab keeps
+    // its connection: the menus follow the tab in front, the changes still
+    // reach the rundown behind it.
+    vm.apply(RundownAction::SelectTab { pane: 0, index: 0 });
+    assert_eq!(vm.active_tab(), Some(demo));
+    assert_eq!(host.take_menu_state(&vm), Some(menu_state(false)));
+
+    // A new story, the removal of the current story (held back) and of
     // another story (applied at once).
     let story = format!("<items>{}</items>", movie("breaking", "s3"));
     push.send(
@@ -208,34 +227,41 @@ fn open_from_repository_then_apply_and_insert_changes() {
             .into_bytes(),
     )
     .unwrap();
-    until(&mut host, &mut vm, "the changes", |_, vm| {
-        stories(vm) == ["s3", "s1"]
+    until(&mut host, &mut vm, &config, "the changes", |_, vm| {
+        stories(vm, news) == ["s3", "s1"]
     });
-    assert!(vm.view().panes[0].tabs[0].repository_changes_pending);
+    assert!(vm.view().panes[0].tabs[1].repository_changes_pending);
+    assert_eq!(vm.rundown_of(demo).unwrap().tree().top_level().len(), 4);
 
-    // The operator moves off the story and presses Ins in the rundown: the
-    // rundown hands the command to the shell, which gives it to the host.
+    // Back on the repository tab the operator moves off the story and
+    // presses Ins in the rundown: the rundown hands the command to the
+    // shell, which gives it to the host.
+    vm.apply(RundownAction::SelectTab { pane: 0, index: 1 });
+    assert_eq!(host.take_menu_state(&vm), Some(menu_state(true)));
     vm.edit(|r| {
         let s3 = r.tree().top_level()[0];
         r.set_current(Some(s3));
     });
     vm.take_effects();
-    vm.apply(caspar_panel_rundown::RundownAction::Key {
-        tab: caspar_panel_rundown::model::TabId(1),
+    vm.apply(RundownAction::Key {
+        tab: caspar_panel_rundown::model::TabId(news.0),
         command: caspar_panel_rundown::keys::KeyCommand::ApplyRepositoryChanges,
     });
     assert_eq!(vm.take_shell_commands(), [Command::InsertRepositoryChanges]);
     let handled = host.run(Command::InsertRepositoryChanges, &config, &mut vm);
     assert_eq!(handled, Handled::Yes);
-    assert!(vm.take_effects().iter().any(|e| matches!(
-        e,
-        caspar_rundown::Effect::Statusbar { message, .. } if message == "Updating rundown..."
-    )));
-    assert_eq!(stories(&vm), ["s3"]);
-    assert!(!vm.view().panes[0].tabs[0].repository_changes_pending);
+    assert!(vm.take_effects().iter().any(|(tab, e)| *tab == news
+        && matches!(
+            e,
+            caspar_rundown::Effect::Statusbar { message, .. } if message == "Updating rundown..."
+        )));
+    assert_eq!(stories(&vm, news), ["s3"]);
+    assert!(!vm.view().panes[0].tabs[1].repository_changes_pending);
 
-    // Another rundown takes the tab: the menus go back.
-    host.forget();
-    assert_eq!(host.take_menu_state(), Some(menu_state(false).to_vec()));
+    // The tab closes: its connection goes with it, and the menus go back.
+    vm.finish_close(news);
+    let _ = host.pump(&mut vm, &config);
+    assert_eq!(host.source_count(), 0);
+    assert_eq!(host.take_menu_state(&vm), Some(menu_state(false)));
     rt.shutdown_background();
 }

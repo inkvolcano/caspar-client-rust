@@ -1,0 +1,7 @@
+a/b/"q"\u{fffd}\u{fffd}=string:@Rect\u{28}1 2\u{29}caf\u{e9}
+unclosed/\u{1}F3AC/Key=string:@Variant\u{28}\u{0}\u{0}\u{0}\u{2}\u{0}\u{0}\u{0}*\u{29}un closedun closed
+unclosed/%u20ac=stringlist[2]:\u{3d}a|spaced 1e3xyplain
+unclosed///[x]=invalid
+groups:a|unclosed
+keys:
+status:format

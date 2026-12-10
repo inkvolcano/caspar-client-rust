@@ -17,6 +17,49 @@ use crate::undo::{take_probed, FieldEvent};
 /// The colour of a section header: rgb(45, 45, 45) behind white.
 pub const HEADER_FILL: egui::Color32 = egui::Color32::from_rgb(45, 45, 45);
 
+/// The colours the theme's stylesheet gives the Inspector's tree
+/// (`#treeWidgetInspector` in each theme's Extended.css). The default is the
+/// Flat theme's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InspectorColors {
+    /// Behind the sections: `background-color`.
+    pub background: egui::Color32,
+    /// Field labels: `#treeWidgetInspector QLabel` `color`.
+    pub label: egui::Color32,
+}
+
+impl Default for InspectorColors {
+    fn default() -> Self {
+        InspectorColors {
+            background: egui::Color32::from_rgb(35, 35, 35),
+            label: egui::Color32::from_rgb(190, 190, 190),
+        }
+    }
+}
+
+/// A section's header row, as the tree's top-level item draws it: a flat
+/// bar the width of the panel, its title on the left in white.
+fn section_header(ui: &mut egui::Ui, title: &str) -> egui::Response {
+    let size = egui::vec2(ui.available_width(), HEADER_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        painter.rect_filled(rect, 0.0, HEADER_FILL);
+        painter.text(
+            rect.left_center() + egui::vec2(4.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            title,
+            egui::TextStyle::Body.resolve(ui.style()),
+            egui::Color32::WHITE,
+        );
+    }
+    response
+}
+
+/// The height of a section's header row.
+pub const HEADER_HEIGHT: f32 = 20.0;
+
 /// The multi-select banner's text.
 pub fn multi_select_banner(count: usize) -> String {
     format!(
@@ -173,6 +216,7 @@ pub struct InspectorPanel {
     collapsed: bool,
     out: Vec<InspectorEvent>,
     probed: Vec<FieldEvent>,
+    colors: InspectorColors,
 }
 
 impl Default for InspectorPanel {
@@ -248,6 +292,7 @@ impl InspectorPanel {
             collapsed: false,
             out: Vec::new(),
             probed: Vec::new(),
+            colors: InspectorColors::default(),
         };
         panel.show_only(&default_sections());
         panel
@@ -266,6 +311,12 @@ impl InspectorPanel {
             .filter(|e| !e.hidden)
             .map(|e| e.title)
             .collect()
+    }
+
+    /// The theme's colours for the sections; the host sets them when the
+    /// theme changes.
+    pub fn set_colors(&mut self, colors: InspectorColors) {
+        self.colors = colors;
     }
 
     /// Whether section `id` is expanded.
@@ -515,7 +566,9 @@ impl InspectorPanel {
                         toggle = true;
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
         if toggle {
@@ -544,48 +597,54 @@ impl InspectorPanel {
                 });
         }
 
-        egui::ScrollArea::vertical()
-            .id_salt("inspector-sections")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                let Self {
-                    entries,
-                    template,
-                    invoke,
-                    selection,
-                    out,
-                    repository,
-                    ..
-                } = self;
-                let mut cx = Ctx {
-                    host: &mut *host,
-                    selection: selection.as_ref(),
-                    out,
-                };
-                for entry in entries.iter_mut().filter(|e| !e.hidden) {
-                    let header = egui::Button::new(
-                        egui::RichText::new(entry.title).color(egui::Color32::WHITE),
-                    )
-                    .fill(HEADER_FILL)
-                    .min_size(egui::vec2(ui.available_width(), 20.0));
-                    if ui.add(header).clicked() {
-                        entry.expanded = !entry.expanded;
-                    }
-                    if !entry.expanded {
-                        continue;
-                    }
-                    ui.push_id(entry.title, |ui| {
-                        ui.add_enabled_ui(!*repository, |ui| match &mut entry.slot {
-                            Slot::Boxed(section) => section.ui(ui, &mut cx),
-                            Slot::Template => template.ui(ui, &mut cx),
-                            Slot::TemplateSettings => template.settings_ui(ui, &mut cx),
-                            Slot::Invoke => invoke.ui(ui, &mut cx),
-                            Slot::Http(http) => http.ui(ui, &mut cx),
+        let colors = self.colors;
+        egui::Frame::new().fill(colors.background).show(ui, |ui| {
+            ui.visuals_mut().widgets.noninteractive.fg_stroke.color = colors.label;
+            // The sections lay their fields out over this width: what the panel
+            // has, less the scroll bar, whatever a row drew too wide last frame.
+            let width = ui.available_width() - ui.spacing().scroll.allocated_width();
+            egui::ScrollArea::vertical()
+                .id_salt("inspector-sections")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_max_width(width);
+                    let right = ui.max_rect().right();
+                    ui.ctx()
+                        .data_mut(|d| d.insert_temp(crate::section::content_right_id(), right));
+                    let Self {
+                        entries,
+                        template,
+                        invoke,
+                        selection,
+                        out,
+                        repository,
+                        ..
+                    } = self;
+                    let mut cx = Ctx {
+                        host: &mut *host,
+                        selection: selection.as_ref(),
+                        out,
+                    };
+                    for entry in entries.iter_mut().filter(|e| !e.hidden) {
+                        if section_header(ui, entry.title).clicked() {
+                            entry.expanded = !entry.expanded;
+                        }
+                        if !entry.expanded {
+                            continue;
+                        }
+                        ui.push_id(entry.title, |ui| {
+                            ui.add_enabled_ui(!*repository, |ui| match &mut entry.slot {
+                                Slot::Boxed(section) => section.ui(ui, &mut cx),
+                                Slot::Template => template.ui(ui, &mut cx),
+                                Slot::TemplateSettings => template.settings_ui(ui, &mut cx),
+                                Slot::Invoke => invoke.ui(ui, &mut cx),
+                                Slot::Http(http) => http.ui(ui, &mut cx),
+                            });
                         });
-                    });
-                    ui.add_space(2.0);
-                }
-            });
+                        ui.add_space(2.0);
+                    }
+                });
+        });
         self.probed.extend(take_probed(ui.ctx()));
         self.flush(host);
     }

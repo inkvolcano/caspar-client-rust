@@ -1,0 +1,4 @@
+key%=stringlist[2]:\u{3d}|
+groups:
+keys:key%
+status:ok

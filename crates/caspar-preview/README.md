@@ -102,6 +102,11 @@ Windows, WKWebView on macOS, WebKitGTK on Linux. It is the cargo feature
 **`webview`**, off by default, which mirrors the original exactly: there it is
 the build flag `CASPARCG_HAS_WEBENGINE`, and a build without it shows
 "Template preview needs ..., and this client was built without it."
+A build *with* the feature on a computer whose system web view will not
+start (on Windows: no WebView2 Runtime) degrades the same way and says why
+instead (`set_template_view_unavailable`, `NO_WEBVIEW2_RUNTIME`); on Windows
+the web view's profile is kept in `~/.CasparCG/Client/WebView2`, because
+WebView2's default (beside the exe) is not writable under Program Files.
 
 Why wry and not an embedded Chromium (CEF): the panel needs "load a local
 file, run a line of JavaScript, tell me when it loaded", which every system

@@ -1,0 +1,7 @@
+/=invalid
+a\u{1}F3AC\u{fffd}=string:@Rect\u{28}1 2\u{29}\u{3d}
+b\u{1}F3AC/=invalid
+b/=invalid
+groups:|b|b\u{1}F3AC
+keys:a\u{1}F3AC\u{fffd}
+status:format

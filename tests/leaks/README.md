@@ -36,7 +36,7 @@ before it reaches the limit. The table of readings is printed and written to
     cargo test --release -p caspar-leaks -- --test-threads=1 --nocapture
 
 About 10 minutes on a 4-core machine, most of it the window drawing. A
-debug build (`cargo test --workspace`) runs 10 cycles after a 3-cycle warm-up of each so it stays
+debug build (`cargo test --workspace`) runs 10 cycles after a 10-cycle warm-up of each so it stays
 quick; `LEAKS_CYCLES=n` sets any count. Each test is its own binary, so one
 scenario's threads never show up in another's readings.
 
