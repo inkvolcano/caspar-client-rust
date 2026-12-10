@@ -57,6 +57,7 @@ pub const GPI_ACTIONS: &[&str] = &[
     "ClearVideoLayer",
     "ClearChannel",
 ];
+/// GPI edge combo entries.
 pub const EDGES: &[&str] = &["Rising Edge", "Falling Edge"];
 
 /// The device list's columns (SettingsDialog.ui), after the hidden id column
@@ -75,6 +76,7 @@ pub const DEVICE_COLUMNS: &[&str] = &[
     "Preview Channel",
     "Locked Channel",
 ];
+/// OSC output table columns.
 pub const OSC_OUTPUT_COLUMNS: &[&str] = &["Name", "Address", "Port", "Description"];
 
 /// The question the main window asks after Settings closes with settings that
@@ -306,12 +308,19 @@ pub fn osc_port_text(key: &str, typed: &str) -> String {
 /// handlers.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OkFields {
+    /// Text fields, by key.
     pub text: BTreeMap<&'static str, String>,
+    /// Number fields, by key.
     pub int: BTreeMap<&'static str, i32>,
+    /// Check boxes, by key.
     pub check: BTreeMap<&'static str, bool>,
+    /// Relay packs.
     pub relay_packs: Vec<PackItem>,
+    /// Relay packs summary line.
     pub relay_packs_line: String,
+    /// Update source.
     pub update_source: String,
+    /// Panel sizes: (panel, width, height).
     pub panel_sizes: Vec<(String, String, String)>,
 }
 
@@ -324,6 +333,7 @@ pub const SHEETS_INTS: &[(&str, i32, i32, i32, &str, i32)] = &[
 ];
 
 impl OkFields {
+    /// Reads the fields from the backend.
     pub fn load(
         backend: &dyn SettingsBackend,
         services: &dyn SettingsServices,
@@ -510,9 +520,13 @@ pub fn panel_sizing(
 
 /// Everything the dialog reaches, for one frame.
 pub struct Env<'a> {
+    /// The database.
     pub backend: &'a mut dyn SettingsBackend,
+    /// Everything else.
     pub services: &'a mut dyn SettingsServices,
+    /// Layout rules.
     pub rules: &'a dyn LayoutRules,
+    /// Panel catalog.
     pub panels: &'a dyn PanelCatalog,
 }
 
@@ -524,9 +538,12 @@ pub enum Outcome {
     /// OK. `restart` are the startup-only settings changed; `reopen` is the
     /// section to open again on after a Reset Section ("" for none).
     Accepted {
+        /// Startup-only settings changed.
         restart: Vec<String>,
+        /// Section to reopen on ("" for none).
         reopen: String,
     },
+    /// Cancel.
     Cancelled,
 }
 
@@ -544,14 +561,21 @@ enum Child {
     Import(ImportDeviceDialog),
 }
 
+/// The Settings dialog.
 pub struct SettingsDialog {
+    /// Settings at open.
     pub session: Session,
+    /// Selected section.
     pub section: usize,
+    /// Selected part.
     pub part: usize,
+    /// Search text.
     pub search: String,
+    /// Search hits.
     pub hits: Vec<SearchHit>,
     /// The row a search result jumped to, drawn highlighted.
     pub found: Option<String>,
+    /// Values written on OK.
     pub ok_fields: OkFields,
     texts: BTreeMap<String, String>,
     font_size: i32,
@@ -650,10 +674,12 @@ impl SettingsDialog {
         dialog
     }
 
+    /// Name of the selected section.
     pub fn section_name(&self) -> &'static str {
         SECTIONS[self.section].0
     }
 
+    /// Name of the selected part.
     pub fn part_name(&self) -> &'static str {
         let parts = SECTIONS[self.section].1;
         parts[self.part.min(parts.len() - 1)]
@@ -672,6 +698,7 @@ impl SettingsDialog {
         self.found = Some(hit.id.clone());
     }
 
+    /// Sets the search text and finds hits.
     pub fn set_search(&mut self, text: &str, backend: &dyn SettingsBackend) {
         self.search = text.to_string();
         let customize = backend.config("CustomizeWidgetHeaders") == "true";
@@ -766,6 +793,7 @@ impl SettingsDialog {
         env.services.gpi_binding_changed(port.port, action);
     }
 
+    /// Sets a GPO port.
     pub fn set_gpo(&mut self, env: &mut Env, index: usize, rising_edge: bool, pulse: i32) {
         let port = GpoPortModel {
             port: self.gpo[index].port,
@@ -788,6 +816,7 @@ impl SettingsDialog {
         }
     }
 
+    /// Removes the selected OSC output.
     pub fn remove_osc_output(&mut self, env: &mut Env) {
         if let Some(id) = self.osc_selected.take() {
             env.backend.delete_osc_output(id);
