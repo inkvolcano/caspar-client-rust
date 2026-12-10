@@ -264,6 +264,7 @@ hr {
 <li>The database (devices, settings, layouts, library) is used as it is; nothing is converted</li>
 <li>Every AMCP command, OSC message and HTTP request is the same text</li>
 <li>Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load</li>
+<li>Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards</li>
 <li>Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning</li>
 </ul>
 
@@ -292,6 +293,7 @@ hr {
 <li><b>Updating from a folder with an accented or non-Latin name.</b> Check for Updates could not install a new build when the client, the download or the user profile was in a folder such as <code>C:\Users\Jürgen</code>, or in one with <code>%</code> or <code>'</code> in its name; the update script could not find it. These folders now work</li>
 <li><b>Recovery copies of rundowns with very long names.</b> A rundown whose name was close to the longest a file name can be never got a recovery copy; it does now</li>
 <li><b>Closing the split view.</b> After the split was closed from the second pane, the rundown that had been active there kept answering the playout keys together with the one now in front, until the next change of tab. Only the rundown in front answers now</li>
+<li><b>An error in one panel closes the client.</b> A fault in a panel used to close the whole client, stopping autoplay and every timer with it. Now only that panel stops: it shows the error with a Try Again button, the error goes in the client log, and playout, timers and server connections carry on</li>
 </ul>
 
 <hr>

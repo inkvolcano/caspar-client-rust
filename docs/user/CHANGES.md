@@ -13,6 +13,7 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - The database (devices, settings, layouts, library) is used as it is; nothing is converted
 - Every AMCP command, OSC message and HTTP request is the same text
 - Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load
+- Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards
 - Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning
 
 ### Runs on macOS and Linux as well
@@ -37,6 +38,7 @@ These were faults in the previous client that the rewrite found and does not rep
 - **Updating from a folder with an accented or non-Latin name.** Check for Updates could not install a new build when the client, the download or the user profile was in a folder such as `C:\Users\Jürgen`, or in one with `%` or `'` in its name; the update script could not find it. These folders now work
 - **Recovery copies of rundowns with very long names.** A rundown whose name was close to the longest a file name can be never got a recovery copy; it does now
 - **Closing the split view.** After the split was closed from the second pane, the rundown that had been active there kept answering the playout keys together with the one now in front, until the next change of tab. Only the rundown in front answers now
+- **An error in one panel closes the client.** A fault in a panel used to close the whole client, stopping autoplay and every timer with it. Now only that panel stops: it shows the error with a Try Again button, the error goes in the client log, and playout, timers and server connections carry on
 
 ---
 

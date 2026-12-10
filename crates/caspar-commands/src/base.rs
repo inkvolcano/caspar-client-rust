@@ -120,6 +120,17 @@ macro_rules! text_if_changed {
 }
 
 impl CommandBase {
+    /// The base of a command whose constructor starts on another layer than
+    /// `Output::DEFAULT_VIDEOLAYER`: `AudioCommand` and `VolumeCommand`
+    /// (30), `TemplateCommand` and `FadeToBlackCommand` (20). Only a new row
+    /// keeps it; reading a row without a `<videolayer>` still gives 10.
+    pub(crate) fn on_videolayer(videolayer: i32) -> Self {
+        CommandBase {
+            videolayer,
+            ..CommandBase::default()
+        }
+    }
+
     /// The channel the item plays on: the preview override when one is set.
     pub fn channel(&self) -> i32 {
         if self.channel_override_value > 0 {
