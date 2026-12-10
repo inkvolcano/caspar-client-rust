@@ -87,11 +87,6 @@ pub struct KeyEvent {
     pub pressed: bool,
     /// An auto-repeat.
     pub repeat: bool,
-    /// The key on the same key cap without Shift, when Shift made it another
-    /// symbol (`|` typed as Shift+`\` on a US keyboard). Qt's
-    /// `QXkbCommon::possibleKeys` offers the shortcut map both, so a menu's
-    /// `Ctrl+Shift+\` fires on that key press as well as a `Ctrl+Shift+|`.
-    pub base_key: Option<i32>,
 }
 
 impl KeyEvent {
@@ -102,7 +97,6 @@ impl KeyEvent {
             mods: combo.mods,
             pressed: true,
             repeat: false,
-            base_key: None,
         }
     }
 
@@ -113,7 +107,6 @@ impl KeyEvent {
             mods: combo.mods,
             pressed: false,
             repeat: false,
-            base_key: None,
         }
     }
 
@@ -318,16 +311,7 @@ impl Keyboard {
                 && (event.key == key::ESCAPE || event.key == self.arming.armed_key());
             let field_takes = field::claims(at.focus, combo);
             if !held_key && !field_takes {
-                // The physical key's Shift-less cap (`base_key`) is one more
-                // of Qt's possible keys, pooled with the layout's.
-                let mut keys = also.to_vec();
-                if let Some(base) = event.base_key {
-                    let base = Combo::new(event.mods, base);
-                    if !keys.contains(&base) {
-                        keys.push(base);
-                    }
-                }
-                match self.map.press_any(combo, &keys, at.context) {
+                match self.map.press_any(combo, also, at.context) {
                     map::Outcome::Fired(action) => {
                         out.push(Effect::Run {
                             action,
@@ -544,7 +528,7 @@ pub fn key_events(events: &[egui::Event], last: &mut egui::Modifiers) -> Vec<Key
     for event in events {
         let egui::Event::Key {
             key: k,
-            physical_key,
+            physical_key: _,
             pressed,
             repeat,
             modifiers,
@@ -568,16 +552,11 @@ pub fn key_events(events: &[egui::Event], last: &mut egui::Modifiers) -> Vec<Key
             continue;
         }
         if let Some(code) = egui_input::qt_key_with(*k, *modifiers) {
-            let base_key = physical_key
-                .filter(|p| modifiers.shift && p != k)
-                .and_then(|p| egui_input::qt_key_with(p, *modifiers))
-                .filter(|&b| b != code);
             out.push(KeyEvent {
                 key: code,
                 mods: egui_input::mods(*modifiers),
                 pressed: *pressed,
                 repeat: *repeat,
-                base_key,
             });
         }
     }
@@ -601,7 +580,6 @@ pub fn modifier_changes(last: &mut egui::Modifiers, now: egui::Modifiers, out: &
                 mods: after,
                 pressed: is,
                 repeat: false,
-                base_key: None,
             });
         }
     }
@@ -1194,8 +1172,9 @@ mod tests {
         }];
         let keys = key_events(&events, &mut last);
         assert_eq!(keys.len(), 1);
+        let also = egui_input::possible_keys(&events[0]);
         assert_eq!(
-            k.key(keys[0], Situation::default()),
+            k.key_with(keys[0], &also, Situation::default()),
             [Effect::Run {
                 action: Action::Command(Command::SplitVertical),
                 mods: Mods::CTRL | Mods::SHIFT,
@@ -1222,14 +1201,12 @@ mod tests {
                     mods: Mods::SHIFT,
                     pressed: true,
                     repeat: false,
-                    base_key: None,
                 },
                 KeyEvent {
                     key: key::F2,
                     mods: Mods::SHIFT,
                     pressed: true,
                     repeat: false,
-                    base_key: None,
                 },
             ]
         );
