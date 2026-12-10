@@ -17,15 +17,22 @@ carried beside it. What that changes:
   while the button is held; Qt's nested loop kept its timers running. The
   drag thread joins the window thread's input (`AttachThreadInput`), and the
   button's state is read from the device. <!-- difference: dnd/windows-drag-runs-own-thread (no test: needs a mouse held over a real desktop) -->
+- **macOS: the drag session starts once the pointer has left the window**,
+  from the last drag event the window saw, not at the drag distance as
+  `QDrag::exec` does: inside the window the drag is egui's. AppKit then has
+  the pointer until the button goes up, as Qt's session did. <!-- difference: dnd/macos-session-starts-outside (no test: where the session starts is not visible to the other program) -->
+- **No drag picture outside the window.** Qt hands the OS a picture of the
+  rows (`QAbstractItemView::startDrag` renders them; macOS slides it back on
+  a cancel). Here the window draws its drag inside itself only; outside,
+  X11 and Windows show the drag cursor and macOS shows the arrow alone. <!-- difference: dnd/no-drag-picture-outside (no test: a picture the OS draws) -->
 
 How another program's drag is answered is in `crates/caspar-ui/DIFFERENCES.md`
 (`ui/other-program-drag-answered-by-formats`).
 
 ## Left for later
 
-- **macOS** (`NSDraggingSession`, `NSDraggingDestination` on winit's view)
-  and **Wayland** (`wl_data_device`): `OsDnd::attach` returns `None` and
-  drags stay inside the window (EL-14b in `docs/egui-limits.md`). <!-- difference: dnd/macos -->
+- **Wayland** (`wl_data_device`): `OsDnd::attach` returns `None` and
+  drags stay inside the window (EL-14b in `docs/egui-limits.md`). <!-- difference: dnd/wayland -->
 - **Very large drags on X11** are sent in one property, without `INCR`;
   rows up to the server's request size (16 MB with BIG-REQUESTS) go
   across. Reading takes `INCR` from Qt. <!-- difference: dnd/very-large-drags-x11 -->

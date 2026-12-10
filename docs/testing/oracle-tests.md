@@ -48,6 +48,7 @@ the C++.
 | `caspar-repository` `tests/differential.rs` | `RRUP_ORACLE` | `oracle/repository/build.sh` | oracle nightly, 5,000 cases |
 | `caspar-preview` `tests/differential.rs` | `CASPAR_PREVIEW_DIFF_ORACLE` | `oracle/preview/differential.sh` | oracle nightly |
 | `qtcompat` `tests/differential.rs` | `QTCOMPAT_DIFF_ORACLE`, or builds it with the system Qt | itself, when `qt6-base-dev` is installed | oracle nightly (ci has no Qt, so it skips there) |
+| `caspar-dnd` `tests/macos_qt.rs` (macOS only) | `CASPAR_QT_DND_PEER` | `macos-dnd.yml` (builds `oracle/dnd_mac` with Qt 6.5.3) | `macos-dnd.yml`, on caspar-dnd changes |
 
 ## Scripts outside `oracle/<name>/build.sh`
 

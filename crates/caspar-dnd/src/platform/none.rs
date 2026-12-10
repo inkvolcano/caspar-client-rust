@@ -1,5 +1,5 @@
-//! macOS (and anything else): no backend yet. `NSDraggingSession` /
-//! `NSDraggingDestination` on winit's `NSView` would be the way (EL-14b).
+//! Anything without a backend (not Windows, X11 or macOS): drags stay in
+//! the window.
 
 use crate::{DragData, SourceEnd, TargetEvent, Waker};
 

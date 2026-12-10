@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-550 entries: 471 of 486 behaviour entries have a test, 22 cannot be tested in CI, 42 are not behaviour.
+552 entries: 471 of 486 behaviour entries have a test, 24 cannot be tested in CI, 42 are not behaviour.
 
 ## caspar-amcp
 
@@ -145,8 +145,10 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `dnd/x11-pointer-not-grabbed` [X11: the pointer is not grabbed.](../crates/caspar-dnd/DIFFERENCES.md#L8) | no test: a cursor shape |
 | `dnd/x11-escape-read-keyboard-state` [X11: Escape is read from the keyboard's state](../crates/caspar-dnd/DIFFERENCES.md#L13) | [`escape_cancels_a_drag`](../crates/caspar-dnd/tests/x11_xdnd.rs#L176) |
 | `dnd/windows-drag-runs-own-thread` [Windows: the drag runs on its own thread.](../crates/caspar-dnd/DIFFERENCES.md#L15) | no test: needs a mouse held over a real desktop |
-| `dnd/macos` [macOS](../crates/caspar-dnd/DIFFERENCES.md#L26) | not behaviour (Left for later) |
-| `dnd/very-large-drags-x11` [Very large drags on X11](../crates/caspar-dnd/DIFFERENCES.md#L29) | not behaviour (Left for later) |
+| `dnd/macos-session-starts-outside` [macOS: the drag session starts once the pointer has left the window](../crates/caspar-dnd/DIFFERENCES.md#L20) | no test: where the session starts is not visible to the other program |
+| `dnd/no-drag-picture-outside` [No drag picture outside the window.](../crates/caspar-dnd/DIFFERENCES.md#L24) | no test: a picture the OS draws |
+| `dnd/wayland` [Wayland](../crates/caspar-dnd/DIFFERENCES.md#L34) | not behaviour (Left for later) |
+| `dnd/very-large-drags-x11` [Very large drags on X11](../crates/caspar-dnd/DIFFERENCES.md#L36) | not behaviour (Left for later) |
 
 ## caspar-log
 
@@ -632,7 +634,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/drop-rows-takes-from-same-rundown` [A drop and the rows it takes from the same rundown are one undo step](../crates/caspar-ui/DIFFERENCES.md#L306) | [`a_library_drop_is_one_undo_step`](../crates/caspar-ui/src/host/drag_drop_tests.rs#L234)<br>[`rows_dragged_to_another_tab_are_one_undo_step_in_each`](../crates/caspar-ui/src/host/drag_drop_tests.rs#L615) |
 | `ui/rows-from-another-program-land-copy` [Rows from another program land as a copy](../crates/caspar-ui/DIFFERENCES.md#L309) | [`rows_from_another_program_land_as_a_copy`](../crates/caspar-ui/src/host/drag_drop_tests.rs#L647) |
 | `ui/other-program-drag-answered-by-formats` [Answering another program's drag.](../crates/caspar-ui/DIFFERENCES.md#L317) | no test: needs a second program's drag cursor |
-| `ui/no-drag-between-programs-macos-wayland` [On macOS and under Wayland, nothing is dragged between programs yet](../crates/caspar-ui/DIFFERENCES.md#L322) | no test: no backend to test |
+| `ui/no-drag-between-programs-wayland` [Under Wayland, nothing is dragged between programs yet](../crates/caspar-ui/DIFFERENCES.md#L322) | no test: no backend to test |
 | `ui/prompts-do-not-block` [Prompts do not block.](../crates/caspar-ui/DIFFERENCES.md#L327) | [`a_rundown_read_from_a_file_asks_for_the_missing_media_scan`](../crates/caspar-ui/src/host/rundown_file.rs#L1137)<br>[`quitting_asks_about_each_unsaved_rundown_in_turn`](../crates/caspar-ui/src/host/rundown_file.rs#L1429) |
 | `ui/close-box-during-quit-prompts` [The close box during the quit prompts](../crates/caspar-ui/DIFFERENCES.md#L333) | [`quitting_asks_about_each_unsaved_rundown_in_turn`](../crates/caspar-ui/src/host/rundown_file.rs#L1428) |
 | `ui/auto-save-recovery-offer-need-database` [Auto-save and the recovery offer need the database.](../crates/caspar-ui/DIFFERENCES.md#L336) | [`quitting_without_a_database_leaves_the_auto_save_folder_alone`](../crates/caspar-ui/src/host/rundown_file.rs#L1314)<br>[`the_mock_shell_never_auto_saves_or_offers_recovery`](../crates/caspar-ui/src/host/rundown_file.rs#L1517) |

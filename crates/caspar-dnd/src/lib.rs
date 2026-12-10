@@ -12,7 +12,8 @@
 //! |---|---|---|---|
 //! | X11 | XDND 5 on a proxy window (`XdndProxy` on winit's window) | XDND 5, following the pointer | one atom per MIME type, raw bytes (`QXcbMime`) |
 //! | Windows | `IDropTarget` in place of winit's | `DoDragDrop` on its own thread | `RegisterClipboardFormat(mime)`, raw bytes in an `HGLOBAL` (`QLastResortMimes`) |
-//! | macOS, Wayland | not yet: [`OsDnd::attach`] returns `None` | | |
+//! | macOS | `NSDraggingDestination` on winit's `NSView` (a run-time subclass) | `NSDraggingSession` from the last drag event | `com.trolltech.anymime.<type with / as -->`, raw bytes, plus `com.trolltech.qt.MimeTypeName` ([`qt_mac`]) |
+//! | Wayland | not yet: [`OsDnd::attach`] returns `None` | | |
 //!
 //! The crate knows nothing of rundowns: it moves [`DragData`] (MIME type and
 //! bytes, in the order Qt lists them) and reports what happens over the
@@ -32,7 +33,16 @@
 use std::sync::Arc;
 
 mod platform;
+pub mod qt_mac;
 pub mod xdnd;
+
+/// The general pasteboard in the drag layout, for the tests against Qt
+/// (`tests/macos_qt.rs`).
+#[cfg(target_os = "macos")]
+#[doc(hidden)]
+pub mod macos_pasteboard {
+    pub use crate::platform::macos::{general_types, read_general, write_general};
+}
 
 /// `application/rundown-item`: rundown rows, the rundown XML that
 /// `RundownTreeBaseWidget::copySelectedItems` writes (`<items>...`).
@@ -173,7 +183,8 @@ pub struct OsDnd {
 
 impl OsDnd {
     /// Starts drag and drop for the window, or `None` where this crate has
-    /// no backend (macOS, Wayland) or the window system refused.
+    /// no backend (Wayland) or the window system refused. On macOS it must be
+    /// called on the main thread.
     ///
     /// On Windows this takes over winit's drop target; files still arrive,
     /// as [`TargetEvent::Files`] and [`TargetEvent::Drop`].
@@ -186,7 +197,7 @@ impl OsDnd {
     }
 
     /// [`OsDnd::attach`] for a window known by its raw handle: an X11
-    /// window id (Xlib or XCB) or a Win32 `HWND`. The window must outlive
+    /// window id (Xlib or XCB), a Win32 `HWND` or an AppKit `NSView`. The window must outlive
     /// the returned value.
     pub fn attach_raw(window: raw_window_handle::RawWindowHandle, waker: Waker) -> Option<Self> {
         platform::Backend::attach(window, waker).map(|inner| Self { inner })
