@@ -243,6 +243,11 @@ pub struct CoreRundownVm {
     built_at: Option<std::time::Instant>,
     /// Counts the times the view was built.
     revision: u64,
+    /// The last `scrollToItem` each tab's rundown asked for
+    /// (`Effect::ScrollTo`), handed to its tree with the view.
+    scroll_requests: HashMap<TabId, caspar_panel_rundown::model::ScrollRequest>,
+    /// Numbers the scroll requests.
+    scroll_serial: u64,
     /// Whether the view shows a gateway entrance, whose exit can change
     /// with the time of day alone.
     timed_rows: bool,
@@ -284,6 +289,9 @@ pub struct CoreRundownVm {
     /// Open Recent entries of the rundown's own menu, by path, for the
     /// window's file host to open.
     recent_opens: Vec<String>,
+    /// Tabs to read from their files again (Rundown Versions' Put Back for
+    /// a tab not in front), oldest first.
+    tab_reloads: Vec<TabId>,
     /// The rundown's Open Recent submenu opened: the window reads the list
     /// from the database again.
     recent_shown: bool,
@@ -408,6 +416,8 @@ impl CoreRundownVm {
             clones_due: true,
             built_from: Vec::new(),
             built_at: None,
+            scroll_requests: HashMap::new(),
+            scroll_serial: 0,
             revision: 0,
             timed_rows: false,
             stopped: HashMap::new(),
@@ -431,6 +441,7 @@ impl CoreRundownVm {
             anchors: HashMap::new(),
             shell_commands: Vec::new(),
             recent_opens: Vec::new(),
+            tab_reloads: Vec::new(),
             recent_shown: false,
             fired: Vec::new(),
             effects: Vec::new(),
@@ -1713,7 +1724,10 @@ impl CoreRundownVm {
                 }
                 Out::Save { tab, save_as } => self.files.push(FileRequest::Save { tab, save_as }),
                 Out::CloseRequested { tab } => self.files.push(FileRequest::Close { tab }),
-                Out::Closed { tab } => self.closed.push(tab),
+                Out::Closed { tab } => {
+                    self.scroll_requests.remove(&tab);
+                    self.closed.push(tab)
+                }
                 Out::ShowPresetDialog { tab } => self.preset_dialog = Some(tab),
                 Out::FocusTree { tab } => self.focus = Some(tab),
                 Out::Rundown { tab, effect } => {
@@ -1789,6 +1803,17 @@ impl CoreRundownVm {
         self.shell_commands.push(command);
     }
 
+    /// Asks the shell to read `tab` from its file again, whichever tab is in
+    /// front (`RundownTreeWidget::reloadRundown` on that tab).
+    pub fn push_tab_reload(&mut self, tab: TabId) {
+        self.tab_reloads.push(tab);
+    }
+
+    /// The tabs [`push_tab_reload`](Self::push_tab_reload) asked for.
+    pub fn take_tab_reloads(&mut self) -> Vec<TabId> {
+        std::mem::take(&mut self.tab_reloads)
+    }
+
     /// The paths chosen under Open Recent in the rundown's own menu, oldest
     /// first, for the file host to open as File > Open Recent does.
     pub fn take_recent_opens(&mut self) -> Vec<String> {
@@ -1823,6 +1848,26 @@ impl CoreRundownVm {
     /// order they happened.
     pub fn take_effects(&mut self) -> Vec<(TabId, Effect)> {
         std::mem::take(&mut self.effects)
+    }
+
+    /// `QTreeWidget::scrollToItem(item, hint)` on a tab's tree, as the
+    /// rundown asked (`Effect::ScrollTo`); the tree acts on it once, at its
+    /// next frame. Takes effect at the next settle.
+    pub fn request_scroll(&mut self, tab: TabId, item: ItemId, hint: caspar_rundown::ScrollHint) {
+        self.scroll_serial += 1;
+        let current = self
+            .rundown_of(tab)
+            .and_then(|r| r.current())
+            .map(|c| ViewId(c.raw()));
+        self.scroll_requests.insert(
+            tab,
+            caspar_panel_rundown::model::ScrollRequest {
+                serial: self.scroll_serial,
+                item: ViewId(item.raw()),
+                hint,
+                current,
+            },
+        );
     }
 
     /// Effects for the panels that somebody else produced for a tab (the
@@ -2084,6 +2129,7 @@ impl CoreRundownVm {
                 .collect(),
         };
         tab.current = rundown.current().map(|row| ViewId(row.raw()));
+        tab.scroll_request = self.scroll_requests.get(&id).copied();
         // In pick order (`selectedItems()`): a row drag copies the rows in
         // this order, and the context menu takes its first Auto-Loop row
         // from it, as the original does.

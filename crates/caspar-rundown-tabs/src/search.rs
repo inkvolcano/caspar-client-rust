@@ -274,7 +274,10 @@ impl<C: RundownCommand> Workspace<C> {
                 });
                 self.out.push(Out::Rundown {
                     tab,
-                    effect: Effect::ScrollTo { item },
+                    effect: Effect::ScrollTo {
+                        item,
+                        hint: caspar_rundown::ScrollHint::EnsureVisible,
+                    },
                 });
             }
         }

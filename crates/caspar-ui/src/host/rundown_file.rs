@@ -754,6 +754,17 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         let Some(key) = tabs.active() else {
             return;
         };
+        self.reload_tab(tabs, store, &key);
+    }
+
+    /// [`reload`](Self::reload) for `key`, whichever tab is in front.
+    pub fn reload_tab<T: RundownTabs<Key = K>>(
+        &mut self,
+        tabs: &mut T,
+        store: &dyn Store,
+        key: &K,
+    ) {
+        let key = key.clone();
         let Some((file, _)) = tabs.file(&key) else {
             return;
         };
