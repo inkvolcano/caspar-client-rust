@@ -36,6 +36,13 @@ jobs:
           CASPAR_UPDATE_SOURCE: inkvolcano/caspar-client-rust
         run: cargo test -p caspar-updater --test end_to_end && cargo test -p caspar-common --lib client_release
 
+  # The Python tools that read this repository's audits (tools/tests).
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I -m unittest discover -s tools/tests -v
+
   # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
   # built into the client has an accepted licence and a licence text, and
   # about.toml accepts the same licences as deny.toml. Without this a new
