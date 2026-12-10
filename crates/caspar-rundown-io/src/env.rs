@@ -39,6 +39,8 @@ pub trait Store {
     fn open_recent(&self) -> Vec<String>;
     /// `insertOpenRecent(path)`.
     fn insert_open_recent(&self, path: &str);
+    /// `deleteOpenRecent()`: File > Open Recent Rundown > Clear Menu.
+    fn delete_open_recent(&self);
 }
 
 impl Store for caspar_db::Database {
@@ -52,6 +54,10 @@ impl Store for caspar_db::Database {
 
     fn insert_open_recent(&self, path: &str) {
         caspar_db::Database::insert_open_recent(self, path);
+    }
+
+    fn delete_open_recent(&self) {
+        caspar_db::Database::delete_open_recent(self);
     }
 }
 

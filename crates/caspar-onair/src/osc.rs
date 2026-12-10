@@ -445,6 +445,37 @@ mod tests {
     }
 
     #[test]
+    fn a_set_needs_a_time_and_a_rate_above_zero() {
+        assert_eq!(feed(&mut MovieOsc::default(), 0.0), None);
+        let mut osc = MovieOsc::default();
+        osc.receive(MovieOscMessage::FramesPerSecond(25.0), "AMB");
+        osc.receive(
+            MovieOscMessage::Time {
+                time: 4.0,
+                total: 0.0,
+            },
+            "AMB",
+        );
+        assert_eq!(
+            osc.receive(MovieOscMessage::Name("amb.mp4".into()), "AMB"),
+            None
+        );
+        let mut osc = MovieOsc::default();
+        osc.receive(MovieOscMessage::FramesPerSecond(0.0), "AMB");
+        osc.receive(
+            MovieOscMessage::Time {
+                time: 4.0,
+                total: 10.0,
+            },
+            "AMB",
+        );
+        assert_eq!(
+            osc.receive(MovieOscMessage::Name("amb.mp4".into()), "AMB"),
+            None
+        );
+    }
+
+    #[test]
     fn a_set_is_complete_with_time_rate_and_this_files_name() {
         let mut osc = MovieOsc::default();
         let update = feed(&mut osc, 4.0).unwrap();
@@ -522,6 +553,7 @@ mod tests {
         assert!(!names_file("CARD.png", "AMB"));
     }
 
+    // difference: onair/frame-rate-server-s-fraction
     #[test]
     fn the_frame_rate_is_the_servers_fraction() {
         assert_eq!(frames_per_second(50.0, Some(1.0)), 50.0);

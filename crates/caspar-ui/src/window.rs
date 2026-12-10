@@ -187,6 +187,19 @@ impl ScreenClamp {
         self.available_height
     }
 
+    /// `QHighDpiScaling::isActive()`: whether any screen's scale factor is
+    /// not 1, from the screens last read. `None` before the first read and
+    /// where the OS does not say (Wayland); then the window's own scale is
+    /// the best guess.
+    pub fn high_dpi_scaling(&self) -> Option<bool> {
+        let screens = self.screens.as_ref()?;
+        let scales: Vec<f64> = screens.screens.iter().filter_map(|s| s.scale).collect();
+        if scales.is_empty() {
+            return None;
+        }
+        Some(scales.iter().any(|s| (s - 1.0).abs() > 1e-9))
+    }
+
     fn read_screens(&mut self) {
         let read = (self.source)();
         self.read_at = Some(Instant::now());
@@ -1057,5 +1070,21 @@ mod tests {
             sizes(&commands).is_empty() && positions(&commands).is_empty(),
             "{commands:?}"
         );
+    }
+
+    #[test]
+    fn high_dpi_scaling_is_any_screen_scaled_as_qt_has_it() {
+        let screens = Rc::new(RefCell::new(desk(1.0, true)));
+        let mut clamp = clamp_on(screens.clone());
+        assert_eq!(clamp.high_dpi_scaling(), None, "nothing read yet");
+        clamp.read_screens();
+        assert_eq!(clamp.high_dpi_scaling(), Some(false));
+        // A 125 % laptop next to a 100 % monitor: active for every window.
+        *screens.borrow_mut() = desk(1.25, true);
+        clamp.read_screens();
+        assert_eq!(clamp.high_dpi_scaling(), Some(true));
+        let mut unknown = ScreenClamp::with_source(Box::new(|| None));
+        unknown.read_screens();
+        assert_eq!(unknown.high_dpi_scaling(), None);
     }
 }
