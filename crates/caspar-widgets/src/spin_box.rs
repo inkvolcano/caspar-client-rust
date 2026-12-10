@@ -506,7 +506,10 @@ impl Widget for SpinBox<'_> {
             }
         }
         // ---- the wheel ----
-        if enabled && ui.rect_contains_pointer(rect) && (focused || !self.wheel_needs_focus) {
+        let over = ui.rect_contains_pointer(rect);
+        let swallow_id = id.with("wheel-swallow");
+        let mut swallow = ui.data(|d| d.get_temp::<bool>(swallow_id)).unwrap_or(false);
+        if enabled && over && (focused || !self.wheel_needs_focus) {
             let notches: Vec<(i32, bool)> = ui.input(|i| {
                 i.events
                     .iter()
@@ -532,13 +535,27 @@ impl Widget for SpinBox<'_> {
                 for (angle, ctrl) in notches {
                     stepped |= editing.edit.wheel(&config, &locale, angle, ctrl);
                 }
+                // QAbstractSpinBox::wheelEvent accepts the event, also at
+                // an end of the range: the page behind never gets it.
+                swallow = true;
             }
-            // The spin box takes the wheel: nothing behind it scrolls, also
-            // not the rest of a notch egui spreads over the next frames.
-            ui.input_mut(|i| {
-                i.smooth_scroll_delta = Vec2::ZERO;
-            });
         }
+        // Nothing behind the box scrolls with that wheel, also not with what
+        // egui hands out of the notch over the next frames; until that scroll
+        // ends or the pointer leaves the box.
+        if swallow {
+            if over {
+                ui.input_mut(|i| {
+                    i.events
+                        .retain(|e| !matches!(e, egui::Event::MouseWheel { .. }));
+                    i.smooth_scroll_delta = Vec2::ZERO;
+                });
+            }
+            if !over || !ui.input(|i| i.is_scrolling()) {
+                swallow = false;
+            }
+        }
+        ui.data_mut(|d| d.insert_temp(swallow_id, swallow));
         ui.data_mut(|d| d.insert_temp(wheel_id, editing.edit.wheel_remainder));
         if stepped {
             // SH_SpinBox_SelectOnStep: the number is selected after a step.
@@ -815,6 +832,78 @@ mod tests {
             out = Some(ui.add(SpinBox::new(value).range(0..=100).width(120.0)));
         });
         out.expect("drawn")
+    }
+
+    /// Runs frames from `t` every 16 ms, the first with `events`, and adds
+    /// up the scroll a scroll area behind the box would still get.
+    fn leaked_scroll(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        t: f64,
+        needs_focus: bool,
+        v: &mut i32,
+    ) -> f32 {
+        let mut leaked = 0.0;
+        let mut events = Some(events);
+        for n in 0..40 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(400.0, 200.0),
+                )),
+                events: events.take().unwrap_or_default(),
+                time: Some(t + n as f64 * 0.016),
+                ..Default::default()
+            };
+            crate::test_frame(ctx, input, |ui| {
+                ui.add(
+                    SpinBox::new(&mut *v)
+                        .range(0..=100)
+                        .width(120.0)
+                        .wheel_needs_focus(needs_focus),
+                );
+                leaked += ui.input(|i| i.smooth_scroll_delta.y.abs());
+            });
+        }
+        leaked
+    }
+
+    #[test]
+    fn the_rest_of_a_wheeled_notch_does_not_scroll_the_page() {
+        let notch = || egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: Vec2::new(0.0, 1.0),
+            modifiers: Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+        };
+        // Focused (the Inspector's WheelGuard boxes): the box steps and the
+        // page behind gets nothing over the frames egui spreads it on.
+        let ctx = egui::Context::default();
+        let mut v = 50;
+        let r = frame(&ctx, vec![], &mut v);
+        let at = egui::pos2(r.rect.left() + 4.0, r.rect.center().y);
+        frame(&ctx, vec![egui::Event::PointerMoved(at)], &mut v);
+        frame(&ctx, vec![button(at, true)], &mut v);
+        frame(&ctx, vec![button(at, false)], &mut v);
+        assert_eq!(leaked_scroll(&ctx, vec![notch()], 1.0, true, &mut v), 0.0);
+        assert_eq!(v, 51);
+        // At the maximum Qt still takes the wheel.
+        v = 100;
+        assert_eq!(leaked_scroll(&ctx, vec![notch()], 3.0, true, &mut v), 0.0);
+        assert_eq!(v, 100);
+
+        // Unfocused behind a WheelGuard: the page scrolls, the value stays.
+        let ctx = egui::Context::default();
+        let mut v = 50;
+        let r = frame(&ctx, vec![], &mut v);
+        frame(
+            &ctx,
+            vec![egui::Event::PointerMoved(r.rect.center())],
+            &mut v,
+        );
+        assert!(leaked_scroll(&ctx, vec![notch()], 1.0, true, &mut v) > 0.0);
+        assert_eq!(v, 50);
     }
 
     #[test]
