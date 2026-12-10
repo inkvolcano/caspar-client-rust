@@ -16,7 +16,7 @@
 use std::path::Path;
 
 use caspar_ops::as_run_writer::AsRunWriter;
-use caspar_ops::deps::{ConfigStore, MemoryConfig};
+use caspar_ops::host::{ConfigStore, MemoryConfig};
 use caspar_ops::rundown_versions::keep_version;
 use chrono::{Duration, NaiveDate, NaiveDateTime};
 

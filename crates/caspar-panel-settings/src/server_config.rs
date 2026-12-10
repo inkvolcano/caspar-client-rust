@@ -1414,6 +1414,9 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                     .id_salt("config tree")
                     .max_height((available - bottom - 40.0).max(150.0))
                     .show(ui, |ui| {
+                        // A QTreeWidget's rows: no gap between them, so the
+                        // whole tree of a usual config fits without scrolling.
+                        ui.spacing_mut().item_spacing.y = 0.0;
                         ui.add_enabled_ui(self.document.ok, |ui| {
                             for i in 0..self.targets.len() {
                                 let target = &self.targets[i];
@@ -1498,13 +1501,17 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 });
             });
             ui.separator();
-            egui::ScrollArea::vertical()
-                .id_salt("config form")
-                .show(ui, |ui| {
-                    if let Some(r) = self.form_ui(ui, api) {
-                        request = r;
-                    }
-                });
+            // In a column of its own: inside the row the form's fields were
+            // laid out side by side, and the window grew off the screen.
+            ui.vertical(|ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("config form")
+                    .show(ui, |ui| {
+                        if let Some(r) = self.form_ui(ui, api) {
+                            request = r;
+                        }
+                    });
+            });
         });
 
         ui.separator();

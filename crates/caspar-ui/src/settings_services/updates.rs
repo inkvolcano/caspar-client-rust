@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use caspar_common::{client_release, server_releases};
 use caspar_updater::client_update;
-use caspar_updater::deps::Settings;
+use caspar_updater::host::Settings;
 use caspar_updater::release_watcher;
 
 use crate::host::help::{DbSettings, MemorySettings};

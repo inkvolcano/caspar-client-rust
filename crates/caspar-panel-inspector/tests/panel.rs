@@ -1,7 +1,7 @@
 //! The panel against the mock host: which sections show, and what the
 //! template section writes.
 
-use caspar_panel_inspector::deps::{InspectorEvent, ItemKind, KeyValue, Value};
+use caspar_panel_inspector::host::{InspectorEvent, ItemKind, KeyValue, Value};
 use caspar_panel_inspector::mock::MockHost;
 use caspar_panel_inspector::panel::InspectorPanel;
 use caspar_panel_inspector::section::{Ctx, Section};
@@ -128,7 +128,7 @@ trait Rows {
 
 impl Rows for MockHost {
     fn get_rows(&self, id: u64) -> Vec<KeyValue> {
-        use caspar_panel_inspector::deps::InspectorHost;
+        use caspar_panel_inspector::host::InspectorHost;
         self.get(id, "templateDataModels").as_key_values()
     }
 }

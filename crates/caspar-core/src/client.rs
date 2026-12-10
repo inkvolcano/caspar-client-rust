@@ -17,10 +17,10 @@ use tokio::runtime::Runtime;
 
 use crate::amcp_device::AmcpDevice;
 use crate::bus::Subscription;
-use crate::deps::{DeviceModel, SharedDevice, Store};
 use crate::device_manager::DeviceManager;
 use crate::event_manager::EventManager;
 use crate::events::{Event, StatusbarEvent};
+use crate::interfaces::{DeviceModel, SharedDevice, Store};
 use crate::library_manager::{LibraryManager, Services};
 use crate::osc::{OscListeners, WebSocketListener};
 use crate::osc_device_manager::OscDeviceManager;

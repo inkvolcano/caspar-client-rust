@@ -14,7 +14,7 @@ use egui::{Color32, RichText};
 
 use crate::bug_report::{self, BugReportEnv, Shown};
 use crate::client_update::{self, CheckReply, ClientUpdater, Confirm, DownloadOutcome, Said};
-use crate::deps::{ClientFacts, Devices};
+use crate::host::{ClientFacts, Devices};
 use crate::platform;
 use crate::process_control::{self, Processes};
 use crate::server_download::{self, InstallOutcome, Listing, Row, ServerDownload};

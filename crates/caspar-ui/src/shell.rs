@@ -180,6 +180,8 @@ pub struct Shell {
     pub queued: Vec<Command>,
     /// Status bar messages, oldest first.
     pub status: Vec<StatusMessage>,
+    /// `QMessageBox::information` boxes to show, oldest first: (title, text).
+    pub notices: Vec<(String, String)>,
     panic_armed_at: Option<u64>,
 }
 
@@ -203,6 +205,7 @@ impl Shell {
             locked: BTreeMap::new(),
             queued: Vec::new(),
             status: Vec::new(),
+            notices: Vec::new(),
             panic_armed_at: None,
         };
         if shell.config.get("SimpleMode") == "true" {
