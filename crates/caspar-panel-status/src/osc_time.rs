@@ -4,7 +4,7 @@
 //! The row feeds it with the setters as OSC arrives; when updates stop for
 //! half a second (and the clip is not paused) it resets itself.
 
-use egui::{Color32, RichText};
+use egui::Color32;
 
 /// `Osc::DEFAULT_TIME`.
 pub const DEFAULT_TIME: &str = "00:00:00:00";
@@ -282,28 +282,74 @@ impl OscTime {
         if !self.visible {
             return;
         }
-        ui.vertical(|ui| {
-            if !self.compact {
-                let colour = if self.recording {
-                    Color32::RED
-                } else {
-                    ui.visuals().text_color()
-                };
-                ui.horizontal(|ui| {
-                    if self.in_out_visible {
-                        ui.label(RichText::new(&self.in_text).size(10.0).monospace());
-                    }
-                    ui.label(RichText::new(&self.time_text).monospace().color(colour));
-                    if self.in_out_visible {
-                        ui.label(RichText::new(&self.out_text).size(10.0).monospace());
-                    }
-                });
+        // OscTimeWidget.ui places its children by hand in a 220x31 widget:
+        // the progress bar 89x24 at (64, 3) (11 px high in compact view),
+        // the time centred over it in an 81x20 label at (68, 5), the in and
+        // out points in 67x16 labels at (2, 8) and (151, 8). Extended.css:
+        // 13 px time, 11 px light grey points, a 1 px lime border and a
+        // green chunk.
+        let height = if self.compact { 11.0 } else { 31.0 };
+        let (rect, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width().max(220.0), height),
+            egui::Sense::hover(),
+        );
+        let painter = ui.painter_at(rect);
+        let at = |x: f32, y: f32, w: f32, h: f32| {
+            egui::Rect::from_min_size(rect.min + egui::vec2(x, y), egui::vec2(w, h))
+        };
+        if self.progress_visible && !self.record_only {
+            let bar = if self.compact {
+                at(64.0, 0.0, 89.0, 11.0)
+            } else {
+                at(64.0, 3.0, 89.0, 24.0)
+            };
+            painter.rect_filled(bar, 0.0, ui.visuals().extreme_bg_color);
+            let inner = bar.shrink(1.0);
+            let fraction = self.progress.fraction().clamp(0.0, 1.0);
+            if fraction > 0.0 {
+                let mut chunk = inner;
+                chunk.set_width(inner.width() * fraction);
+                painter.rect_filled(chunk, 0.0, Color32::from_rgb(0, 128, 0));
             }
-            if self.progress_visible && !self.record_only {
-                let height = if self.compact { 11.0 } else { 24.0 };
-                ui.add(egui::ProgressBar::new(self.progress.fraction()).desired_height(height));
+            painter.rect_stroke(
+                bar.shrink(0.5),
+                0.0,
+                egui::Stroke::new(1.0, Color32::from_rgb(0, 255, 0)),
+                egui::StrokeKind::Middle,
+            );
+        }
+        if !self.compact {
+            let colour = if self.recording {
+                Color32::RED
+            } else {
+                ui.visuals().text_color()
+            };
+            painter.text(
+                at(68.0, 5.0, 81.0, 20.0).center(),
+                egui::Align2::CENTER_CENTER,
+                &self.time_text,
+                egui::FontId::proportional(13.0),
+                colour,
+            );
+            if self.in_out_visible && !self.record_only {
+                let points = egui::FontId::proportional(11.0);
+                let grey = Color32::from_rgb(190, 190, 190);
+                painter.text(
+                    at(2.0, 8.0, 67.0, 16.0).left_center(),
+                    egui::Align2::LEFT_CENTER,
+                    &self.in_text,
+                    points.clone(),
+                    grey,
+                );
+                painter.text(
+                    at(151.0, 8.0, 67.0, 16.0).right_center(),
+                    egui::Align2::RIGHT_CENTER,
+                    &self.out_text,
+                    points,
+                    grey,
+                );
             }
-        });
+        }
         if self.needs_ticks() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(CHECK_MS as u64));

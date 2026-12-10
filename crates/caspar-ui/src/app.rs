@@ -1390,6 +1390,8 @@ fn rundown_title(hosted: &mut HostedPanels) -> String {
 
 struct Viewer<'a> {
     cx: PanelContext<'a>,
+    /// The dock's style, for where a tab's bar is.
+    dock_style: &'a egui_dock::Style,
     compact: bool,
     guard: &'a mut crate::panel_guard::PanelGuard,
 }
@@ -1417,19 +1419,27 @@ impl TabViewer for Viewer<'_> {
             Tab::SimpleMode => ("SimpleMode".to_string(), "Simple Mode".to_string()),
             Tab::EmptyColumn(_) | Tab::Spacer(_) => return,
         };
-        let Viewer { cx, compact, guard } = self;
+        let Viewer {
+            cx,
+            dock_style,
+            compact,
+            guard,
+        } = self;
+        let bar = panels::tab_bar_above(ui, dock_style);
         // A panic in a panel is caught here: the panel shows the error and
         // the rest of the client, playout included, carries on (#105).
-        guard.show(ui, &key, &name, |ui| match tab {
-            Tab::Panel(id) => match PanelKind::from_id(id) {
-                Some(kind) => panels::draw(kind, ui, cx),
-                None => {
-                    ui.label(format!("{id}: no such panel"));
-                }
-            },
-            Tab::Rundown => panels::rundown(ui, cx, *compact),
-            Tab::SimpleMode => panels::simple_mode(ui, cx),
-            Tab::EmptyColumn(_) | Tab::Spacer(_) => {}
+        caspar_panel_status::style::in_tab(ui, bar, |ui| {
+            guard.show(ui, &key, &name, |ui| match tab {
+                Tab::Panel(id) => match PanelKind::from_id(id) {
+                    Some(kind) => panels::draw(kind, ui, cx),
+                    None => {
+                        ui.label(format!("{id}: no such panel"));
+                    }
+                },
+                Tab::Rundown => panels::rundown(ui, cx, *compact),
+                Tab::SimpleMode => panels::simple_mode(ui, cx),
+                Tab::EmptyColumn(_) | Tab::Spacer(_) => {}
+            })
         });
     }
 
@@ -1591,11 +1601,12 @@ impl CasparApp {
                         release_outline: release_outline
                             .map(|[r, g, b]| Color32::from_rgb(r, g, b)),
                     },
+                    dock_style: &dock_style,
                     compact,
                     guard: &mut self.guard,
                 };
                 DockArea::new(&mut self.dock)
-                    .style(dock_style)
+                    .style(dock_style.clone())
                     .show_close_buttons(false)
                     .show_add_buttons(false)
                     .show_leaf_close_all_buttons(false)

@@ -1,0 +1,9 @@
+# OSC time: the timecode, in/out points and progress of a clip a rundown row
+# shows while it plays, 25 fps.
+panel | OscTime
+size | 220 | 31
+now | 2026-12-10T12:34:56Z
+fps | 25
+inout | 0 | 30
+time | 12.5
+oscprogress | 12.5
