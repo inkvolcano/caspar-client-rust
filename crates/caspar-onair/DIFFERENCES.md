@@ -12,14 +12,15 @@ timers. See `src/lib.rs` for how the pieces map.
   loop's countdown: the moment the rundown is opened, the item starts playing
   to air by itself, again and again, before anyone presses Play
   (`docs/known-issues-in-cpp-client.md` #55, captured from the C++ app in
-  item 221). The port starts the loop on Play only. nick
-  chose to keep this (2026-12-10). <!-- difference: onair/auto-loop-starts-when-item-played -->
   item 221). The port starts the loop when the item is played or when its
   Auto-Loop is switched on (the context menu or the Inspector, which start
   the countdown at once in the original too, even on a row never played or
-  on a disabled group), and never when a rundown is opened or an edit is
-  undone. Waiting for nick's
-  decision (keep, or match the original). <!-- difference: onair/auto-loop-starts-when-item-played -->
+  on a disabled group), and never when a rundown is opened (nick chose to
+  keep this, 2026-12-10). Undo and Redo rebuild the rows the same way
+  (`restoreFromSnapshot`): there the port restarts the countdown of every
+  row whose loop was running (a row the undone step removed included), and
+  of a row whose running loop the undone step ended by clearing its box, as
+  the C++ does; a row that was never playing waits for Play here too. <!-- difference: onair/auto-loop-starts-when-item-played -->
 
 - **The Auto-Loop ticks exactly once a second.** `AutoLoopController`'s 1 Hz
   timer is a default (coarse) `QTimer`, which Qt lets run up to 5% off so it
@@ -83,10 +84,11 @@ timers. See `src/lib.rs` for how the pieces map.
   is emitted from `readProperties`), so a rundown saved with Auto-Loop on
   starts playing those rows as soon as it is opened. The port opens it
   quietly; Auto-Loop runs once the operator switches it on or plays the
-  row. Undo and Redo read every row again from the snapshot, so in the
-  original a looping row loops on after an undo (counting afresh), and here
-  it stops with the rest of the rundown's timers (`edit-loop-undo-delete` in
-  the edit matrix). Tests: `opening_a_rundown_with_auto_loop_rows` and
+  row. Undo and Redo read every row again from the snapshot too; there the
+  port restarts the loops that were running, counting afresh, as the
+  original does (`edit-loop-undo-delete` in the edit matrix now matches it),
+  and only a row that was never playing waits. Tests:
+  `opening_a_rundown_with_auto_loop_rows` and
   `golden_edits_match_the_original` in `tests/timeline_oracle.rs`. <!-- difference: onair/autoloop-on-open -->
 - **A row moved while on air keeps its timers.** The original moves a row
   (Move Into Group, Move Out of Group, Group, Ungroup) by building a new

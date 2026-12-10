@@ -103,6 +103,10 @@ pub struct CasparApp {
     /// Keys after a row move wait a frame ([`crate::key_order`]).
     key_order: crate::key_order::KeyOrder,
     last_modifiers: egui::Modifiers,
+    /// The modifiers last seen in the Live window's keys.
+    live_modifiers: egui::Modifiers,
+    /// The modifiers egui held at the end of the last frame.
+    frame_modifiers: egui::Modifiers,
     had_focus: bool,
     /// The panels, laid out as `rebuildLayout` lays them out.
     dock: dock::PanelDock,
@@ -435,6 +439,8 @@ impl CasparApp {
             keyboard,
             key_order: Default::default(),
             last_modifiers: egui::Modifiers::NONE,
+            live_modifiers: egui::Modifiers::NONE,
+            frame_modifiers: egui::Modifiers::NONE,
             had_focus: true,
             dock,
             min_size,
@@ -1863,11 +1869,13 @@ impl CasparApp {
         // shortcut map read (found by tests/keys.rs: the rundown's Ctrl+C
         // never reached it in the real window).
         if !ctx.text_edit_focused() {
-            ctx.input_mut(|i| {
-                let modifiers = i.modifiers;
-                shortcuts::egui_input::clipboard_keys(&mut i.events, modifiers);
-            });
+            let start = self.frame_modifiers;
+            ctx.input_mut(|i| shortcuts::egui_input::clipboard_keys(&mut i.events, start));
         }
+        // Where the next frame's clipboard presses start: the modifiers egui
+        // holds at the end of this one (`ModifiersChanged` included; a
+        // modifier's own key event can be stamped before its change).
+        self.frame_modifiers = ctx.input(|i| i.modifiers);
         let events = ctx.input(|i| i.events.clone());
         let mut taken = vec![false; events.len()];
         let mut effects = Vec::new();
@@ -1967,6 +1975,23 @@ impl CasparApp {
                     keep
                 });
             });
+        }
+        // The Live window (a modeless top-level `QDialog` in the C++): Qt
+        // fires the application shortcuts from it, the window shortcuts not.
+        let live_keys = self.hosted.media.live.take_window_keys();
+        if !live_keys.is_empty() {
+            let live = Situation {
+                context: shortcuts::map::Context {
+                    main_window_active: false,
+                    application_active: !modal_open,
+                    search_visible,
+                },
+                focus: shortcuts::field::Focus::Other,
+                ..situation
+            };
+            for key_event in shortcuts::key_events(&live_keys, &mut self.live_modifiers) {
+                effects.extend(self.keyboard.key(key_event, live));
+            }
         }
         // What is left goes to the focused widget. egui's text fields also
         // edit on Ctrl+H/K/U/W (Emacs style); Qt's do not (tests/keys.rs).

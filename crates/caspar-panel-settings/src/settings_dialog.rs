@@ -958,16 +958,20 @@ impl SettingsDialog {
             if reset.clicked() {
                 if let Some(q) = question {
                     self.prompt = Some((
-                        Prompt::question("Reset Section to Defaults", q),
+                        Prompt::question("Reset Section to Defaults", q)
+                            .with_buttons(Buttons::YesCancel),
                         Pending::Reset(self.section_name().to_string()),
                     ));
                 }
             }
             caspar_common::dialog::trailing(ui, |ui| {
+                // An open combo list takes Esc and closes only itself.
+                let popup = caspar_common::dialog::popup_has_keys(ui.ctx());
                 if ui
                     .add(caspar_common::dialog::push_button(ui, "Cancel"))
                     .clicked()
                     || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                        && !popup
                         && self.hotkey_capture.is_none()
                         && self.prompt.is_none()
                         && self.child.is_none()

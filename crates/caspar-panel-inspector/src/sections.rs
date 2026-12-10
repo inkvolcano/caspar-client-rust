@@ -1683,8 +1683,9 @@ pub fn key_value_table(
     max_rows: usize,
 ) -> TableActions {
     let mut actions = TableActions::default();
-    // The row cells drawn, to tell whether the table has the keyboard.
-    let mut cells: Vec<egui::Id> = Vec::new();
+    // The table takes the keyboard as one widget, as the QTreeWidget does:
+    // the focus stays when a row goes, and an empty table takes it too.
+    let table_id = ui.make_persistent_id((id, "key-value-table"));
     let row_height = 20.0;
     let visible = (table.rows.len() + 1).min(max_rows);
     let frame = egui::Frame::group(ui.style()).inner_margin(2.0);
@@ -1734,7 +1735,6 @@ pub fn key_value_table(
                                 };
                                 let key = cell(ui, table.rows[i].key.clone(), key_w);
                                 let value = cell(ui, table.rows[i].value.clone(), value_w);
-                                cells.extend([key.id, value.id]);
                                 for r in [&key, &value] {
                                     crate::undo::probe(ui, r);
                                     if r.clicked() || r.drag_started() {
@@ -1742,7 +1742,7 @@ pub fn key_value_table(
                                             table.current = Some(i);
                                             actions.current_changed = true;
                                         }
-                                        r.request_focus();
+                                        ui.memory_mut(|m| m.request_focus(table_id));
                                     }
                                     if r.double_clicked() {
                                         actions.edit = true;
@@ -1785,36 +1785,60 @@ pub fn key_value_table(
             actions.current_changed = true;
         }
     }
+    // The table's own id stands for it in egui's focus (a focusable but
+    // not clickable widget over it, so the rows keep their clicks): egui
+    // drops the focus of an id no widget used this pass.
+    ui.interact(
+        response.rect,
+        table_id,
+        egui::Sense::focusable_noninteractive(),
+    );
+    // A press anywhere in the table (a row, the empty area under the rows)
+    // gives it the keyboard.
+    // After the widget above: egui takes the focus from a widget the click
+    // was not on, and the click is on a row's cell.
+    let pressed_in = ui.input(|i| {
+        (i.pointer.primary_pressed() || i.pointer.any_click())
+            && i.pointer
+                .interact_pos()
+                .is_some_and(|p| response.rect.contains(p))
+    });
+    if pressed_in {
+        ui.memory_mut(|m| m.request_focus(table_id));
+    }
     // The table's `eventFilter` sees the keys while it has the focus (a row
     // was clicked), wherever the mouse is; the mouse over the table without
     // the focus gets none (keys pressed for the rundown must not remove a
     // data row). Found by crates/caspar-ui/tests/keys.rs.
-    let focused = ui
-        .memory(|m| m.focused())
-        .is_some_and(|f| cells.contains(&f));
-    if focused {
+    if ui.memory(|m| m.has_focus(table_id)) {
         ui.input(|i| {
-            let ctrl = i.modifiers.command;
             if i.key_pressed(egui::Key::Delete) {
                 actions.remove = true;
             } else if i.key_pressed(egui::Key::Enter) && i.modifiers.shift {
                 actions.edit = true;
             } else if i.key_pressed(egui::Key::Enter) {
                 actions.add = true;
-            } else if ctrl && i.key_pressed(egui::Key::D) {
+            } else if i.modifiers.command && i.key_pressed(egui::Key::D) {
                 actions.duplicate = true;
             }
             // Ctrl+C / Ctrl+V: eframe sends them as Copy and Paste; the
-            // window hands them on as the keys when no text field has the
-            // focus (`shortcuts::egui_input::clipboard_keys`).
-            if ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::C) {
-                actions.copy = true;
-            }
-            if ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::V) {
-                actions.paste = true;
-            }
+            // window follows each with its key press when no text field has
+            // the focus (`shortcuts::egui_input::clipboard_keys`), stamped
+            // with the modifiers held then, so read each press's own.
             for event in &i.events {
                 match event {
+                    egui::Event::Key {
+                        key: egui::Key::C,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.command && !modifiers.shift => actions.copy = true,
+                    egui::Event::Key {
+                        key: egui::Key::V,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.command && !modifiers.shift => actions.paste = true,
                     egui::Event::Copy => actions.copy = true,
                     egui::Event::Paste(_) => actions.paste = true,
                     _ => {}
