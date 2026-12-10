@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-484 entries: 75 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
+484 entries: 82 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
 
 ## caspar-amcp
 
@@ -196,13 +196,13 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `osc/bundle-element-size-0xfffffffc-hung-osc` [A bundle element size of `0xFFFFFFFC` hung the OSC thread.](../crates/caspar-osc/DIFFERENCES.md#L3) | **missing** |
-| `osc/two-blobs-first-running-past-end` [Two blobs, the first running past the end, crashed the client.](../crates/caspar-osc/DIFFERENCES.md#L9) | **missing** |
-| `osc/message-too-long-oscsender-s-256` [A message too long for `OscSender`'s 256 byte buffer ended the client.](../crates/caspar-osc/DIFFERENCES.md#L15) | **missing** |
-| `osc/host-name-did-not-resolve-sent` [A host name that did not resolve was sent to 0.0.0.0.](../crates/caspar-osc/DIFFERENCES.md#L18) | **missing** |
-| `osc/control-listener-s-400-ms-batch` [The control listener's 400 ms batch timer is not ported.](../crates/caspar-osc/DIFFERENCES.md#L21) | **missing** |
-| `osc/subscription-handlers-run-snapshot-subscribers` [Subscription handlers run on a snapshot of the subscribers](../crates/caspar-osc/DIFFERENCES.md#L23) | **missing** |
-| `osc/monitor-batch-interval-0-or-less` [A monitor batch interval of 0 (or less) is 1 ms.](../crates/caspar-osc/DIFFERENCES.md#L28) | **missing** |
+| `osc/bundle-element-size-0xfffffffc-hung-osc` [A bundle element size of `0xFFFFFFFC` hung the OSC thread.](../crates/caspar-osc/DIFFERENCES.md#L3) | [`a_bundle_element_size_that_hung_oscpack_is_dropped`](../crates/caspar-osc/tests/osc_packet_guard.rs#L130) |
+| `osc/two-blobs-first-running-past-end` [Two blobs, the first running past the end, crashed the client.](../crates/caspar-osc/DIFFERENCES.md#L9) | [`corpus_matches_the_oracle`](../crates/caspar-osc/tests/differential.rs#L933) |
+| `osc/message-too-long-oscsender-s-256` [A message too long for `OscSender`'s 256 byte buffer ended the client.](../crates/caspar-osc/DIFFERENCES.md#L15) | [`a_message_too_long_for_256_bytes_is_refused`](../crates/caspar-osc/tests/network.rs#L210) |
+| `osc/host-name-did-not-resolve-sent` [A host name that did not resolve was sent to 0.0.0.0.](../crates/caspar-osc/DIFFERENCES.md#L18) | [`an_unresolvable_host_is_an_error`](../crates/caspar-osc/tests/network.rs#L203) |
+| `osc/control-listener-s-400-ms-batch` [The control listener's 400 ms batch timer is not ported.](../crates/caspar-osc/DIFFERENCES.md#L21) | [`a_control_message_is_dispatched_without_waiting_for_a_batch`](../crates/caspar-osc/tests/network.rs#L243) |
+| `osc/subscription-handlers-run-snapshot-subscribers` [Subscription handlers run on a snapshot of the subscribers](../crates/caspar-osc/DIFFERENCES.md#L23) | [`a_handler_may_unsubscribe_during_dispatch`](../crates/caspar-osc/tests/osc_subscription_registry.rs#L158)<br>[`a_subscription_dropped_by_an_earlier_handler_is_not_called`](../crates/caspar-osc/tests/osc_subscription_registry.rs#L175) |
+| `osc/monitor-batch-interval-0-or-less` [A monitor batch interval of 0 (or less) is 1 ms.](../crates/caspar-osc/DIFFERENCES.md#L28) | [`a_zero_monitor_interval_still_flushes`](../crates/caspar-osc/tests/network.rs#L221) |
 | `osc/oscthread-qthread-ran-oscpack-s-socketreceivemultiplexer` [`OscThread::*`: the QThread that ran oscpack's `SocketReceiveMultiplexer`.](../crates/caspar-osc/DIFFERENCES.md#L43) | not behaviour (Method parity) |
 | `osc/oscsubscription-notifysubscriber-oscsubscription-subscriptionreceived-registry-called` [`OscSubscription::notifySubscriber`, `OscSubscription::subscriptionReceived`: the registry called `notifySu...](../crates/caspar-osc/DIFFERENCES.md#L45) | not behaviour (Method parity) |
 
