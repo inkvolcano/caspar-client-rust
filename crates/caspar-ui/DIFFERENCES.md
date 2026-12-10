@@ -181,13 +181,13 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 - **Light's open menu title is a darker blue.** Qt draws Fusion's highlight
   (#308cc6) under white text there, 3.6:1. It is darkened, keeping its hue,
-  until the text meets WCAG AA, as item 121 does for other text on colour.
+  until the text meets WCAG AA, as item 121 does for other text on colour. <!-- difference: ui/light-s-open-menu-title-darker -->
 - **Light's menus are wide enough for their shortcuts.** The C++ menus cut
-  them off ("Shift" for `Shift+C`); egui sizes the menu to its entries.
+  them off ("Shift" for `Shift+C`); egui sizes the menu to its entries. <!-- difference: ui/light-s-menus-wide-enough-their -->
 - **A panel listed in two layout columns** shows once, in the last column, as
   the original's reparenting leaves it; the layout model still lists it in
   both (`layout::build` matches the C++ data), and `dock::plan` drops the
-  earlier one.
+  earlier one. <!-- difference: ui/panel-listed-two-layout-columns -->
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
