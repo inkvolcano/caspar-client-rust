@@ -1000,6 +1000,13 @@ impl CasparApp {
         self.services.as_ref()
     }
 
+    /// The running client, to change for a test (a stand-in GPI box,
+    /// [`Services::replace_gpi`]).
+    #[doc(hidden)]
+    pub fn services_mut(&mut self) -> Option<&mut Services> {
+        self.services.as_mut()
+    }
+
     /// What the core fired for the window: status bar messages and layout
     /// rebuilds.
     fn window_events(&mut self, ctx: &egui::Context) {
