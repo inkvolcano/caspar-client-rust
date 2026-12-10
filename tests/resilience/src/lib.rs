@@ -70,6 +70,7 @@ struct Shared {
 
 /// See the crate documentation.
 pub struct FakeServer {
+    ip: std::net::IpAddr,
     port: u16,
     shared: Arc<Shared>,
     lines: mpsc::UnboundedReceiver<Line>,
@@ -79,8 +80,19 @@ pub struct FakeServer {
 impl FakeServer {
     /// A server on a free local port. Must be called inside a tokio runtime.
     pub async fn start(behaviour: Behaviour) -> FakeServer {
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-        let port = listener.local_addr().expect("bound").port();
+        Self::start_on(std::net::Ipv4Addr::LOCALHOST.into(), behaviour)
+            .await
+            .expect("bind")
+    }
+
+    /// A server on a free port of `ip` (`::1` for the IPv6 tests). `Err`
+    /// when this machine cannot listen there (no IPv6 on the loopback).
+    pub async fn start_on(
+        ip: std::net::IpAddr,
+        behaviour: Behaviour,
+    ) -> std::io::Result<FakeServer> {
+        let listener = TcpListener::bind((ip, 0)).await?;
+        let port = listener.local_addr()?.port();
         let (lines_tx, lines) = mpsc::unbounded_channel();
         let shared = Arc::new(Shared {
             behaviour: watch::channel(behaviour).0,
@@ -90,12 +102,13 @@ impl FakeServer {
             connections: Mutex::new(Vec::new()),
         });
         let acceptor = Some(tokio::spawn(accept(listener, shared.clone())));
-        FakeServer {
+        Ok(FakeServer {
+            ip,
             port,
             shared,
             lines,
             acceptor,
-        }
+        })
     }
 
     /// The port it listens on (and listens on again after a restart).
@@ -154,7 +167,7 @@ impl FakeServer {
         // polled; give it a moment, then bind until the port is free.
         let started = Instant::now();
         let listener = loop {
-            match TcpListener::bind(("127.0.0.1", self.port)).await {
+            match TcpListener::bind((self.ip, self.port)).await {
                 Ok(listener) => break listener,
                 Err(error) if started.elapsed() < Duration::from_secs(5) => {
                     let _ = error;
@@ -308,5 +321,134 @@ pub async fn eventually(what: &str, limit: Duration, mut check: impl FnMut() -> 
     while !check() {
         assert!(Instant::now() < deadline, "timed out waiting for {what}");
         tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// A port whose handshakes never finish: packets to it vanish, as they do to
+/// a server that is powered off or behind a firewall that drops. Made from
+/// a listener with a backlog of one that is never accepted from, filled by
+/// one connection of its own, so the kernel drops every further SYN (Linux;
+/// other systems may refuse instead).
+pub struct Blackhole {
+    port: u16,
+    _listener: std::net::TcpListener,
+    _held: Vec<std::net::TcpStream>,
+}
+
+impl Blackhole {
+    /// A black hole on a free port of 127.0.0.1.
+    pub fn new() -> Blackhole {
+        let socket = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = socket.local_addr().expect("bound").port();
+        // Listen again with the smallest backlog; std's bind uses 128.
+        let raw = socket2::Socket::from(socket);
+        raw.listen(0).expect("listen");
+        let listener: std::net::TcpListener = raw.into();
+        let mut held = Vec::new();
+        for _ in 0..2 {
+            let address = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+            if let Ok(stream) =
+                std::net::TcpStream::connect_timeout(&address, Duration::from_millis(300))
+            {
+                held.push(stream);
+            }
+        }
+        Blackhole {
+            port,
+            _listener: listener,
+            _held: held,
+        }
+    }
+
+    /// Its port on 127.0.0.1.
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+}
+
+impl Default for Blackhole {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A TCP relay in front of a server on 127.0.0.1: the network path. While
+/// [`Relay::cut`], it passes nothing either way but closes nothing (a cable
+/// out, a Wi-Fi gap: both ends still think they are connected); after
+/// [`Relay::restore`] what was held goes through.
+pub struct Relay {
+    port: u16,
+    open: watch::Sender<bool>,
+    acceptor: JoinHandle<()>,
+}
+
+impl Relay {
+    /// A relay on a free port of 127.0.0.1 to `server_port`.
+    pub async fn start(server_port: u16) -> Relay {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let port = listener.local_addr().expect("bound").port();
+        let open = watch::channel(true).0;
+        let gate = open.clone();
+        let acceptor = tokio::spawn(async move {
+            while let Ok((client, _)) = listener.accept().await {
+                let Ok(server) = TcpStream::connect(("127.0.0.1", server_port)).await else {
+                    continue;
+                };
+                let (client_read, client_write) = client.into_split();
+                let (server_read, server_write) = server.into_split();
+                tokio::spawn(pass(client_read, server_write, gate.subscribe()));
+                tokio::spawn(pass(server_read, client_write, gate.subscribe()));
+            }
+        });
+        Relay {
+            port,
+            open,
+            acceptor,
+        }
+    }
+
+    /// Its port.
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// Stop passing bytes.
+    pub fn cut(&self) {
+        self.open.send_replace(false);
+    }
+
+    /// Pass bytes again, what was held first.
+    pub fn restore(&self) {
+        self.open.send_replace(true);
+    }
+}
+
+impl Drop for Relay {
+    fn drop(&mut self) {
+        self.acceptor.abort();
+    }
+}
+
+async fn pass(
+    mut from: tokio::net::tcp::OwnedReadHalf,
+    mut to: tokio::net::tcp::OwnedWriteHalf,
+    mut open: watch::Receiver<bool>,
+) {
+    use tokio::io::AsyncReadExt;
+    let mut buf = vec![0u8; 16 * 1024];
+    loop {
+        let n = match from.read(&mut buf).await {
+            Ok(0) | Err(_) => {
+                let _ = to.shutdown().await;
+                return;
+            }
+            Ok(n) => n,
+        };
+        if open.wait_for(|on| *on).await.is_err() {
+            return;
+        }
+        if to.write_all(&buf[..n]).await.is_err() {
+            return;
+        }
     }
 }

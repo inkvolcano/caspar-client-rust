@@ -53,3 +53,12 @@ never open a cell editor.
 stretches, as in the original); the Settings Remove buttons are always enabled and do nothing
 without a selected row; rows show `ServerSmall.png` in column 1; all of the key, mouse and header
 behaviour above now comes from the one shared widget, checked step by step against the golden.
+
+**Also matched (deep review of PR #388):** the colour picker is modal like `QColorDialog::getColor`;
+after a dialog the focus goes back where it was (the window's focus return); a press or key on a
+data table starts an Inspector undo step; a key after Delete/Enter/Ctrl+C in the same frame waits
+for the next frame, so each acts on the row current when it was pressed; column widths and order
+survive selecting another item and reloading the Settings lists, which reload only on open, add,
+edit, remove and import; an HTTP row dropped within 3 px of a row's edge goes to the end
+(`QAbstractItemView::dropOn` Above/Below); Ctrl+C on a cell with no text leaves the clipboard.
+

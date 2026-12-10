@@ -289,6 +289,13 @@ fn the_template_table_matches_the_cpp_client() {
                 focus_known = true;
             }
             h.passed.clear();
+            // The window's FocusReturn gives the focus back, after a dialog,
+            // to the widget that had it (a press on the table gave it there).
+            let focus_before = if matches!(p0(step), "click" | "dclick" | "ctrl-click" | "rclick") {
+                Some(id)
+            } else {
+                h.ctx.memory(|m| m.focused())
+            };
             let stored_before = rows_of(&h.host.get(h.item, "templateDataModels"));
             h.host.writes.clear();
             let mut got: Vec<String> = Vec::new();
@@ -404,6 +411,10 @@ fn the_template_table_matches_the_cpp_client() {
                 h.section.reject_dialog();
                 dialog_open = true;
                 h.frame(Vec::new());
+                if let Some(back) = focus_before {
+                    h.ctx.memory_mut(|m| m.request_focus(back));
+                    h.frame(Vec::new());
+                }
             }
             let focus = h.ctx.memory(|m| m.focused()) == Some(id);
             for e in &h.passed {

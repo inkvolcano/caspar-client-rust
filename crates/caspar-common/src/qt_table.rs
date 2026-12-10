@@ -604,8 +604,13 @@ impl ItemView {
             Key::SelectAll => reply.taken = true,
             Key::Copy => {
                 // Copied, and still ignored, so the key goes on up as well.
+                // A cell with no text set (an icon-only column, an unset
+                // number) is an invalid QVariant: the clipboard stays as is.
                 if let Some((row, column)) = self.current {
-                    reply.copy = Some(text(row, column));
+                    let cell = text(row, column);
+                    if !cell.is_empty() {
+                        reply.copy = Some(cell);
+                    }
                 }
             }
             Key::Enter => {
@@ -880,5 +885,24 @@ mod tests {
         v.click(Some((1, 0)), Button::Left, Mods::default());
         assert!(!v.key(Key::Down, Mods::default(), 0, &text).taken);
         assert!(v.key(Key::Up, Mods::default(), 0, &text).taken);
+    }
+
+    #[test]
+    fn copying_a_cell_without_text_leaves_the_clipboard() {
+        let mut v = view(1);
+        let text = |_: usize, c: usize| {
+            if c == 0 {
+                "Main".to_owned()
+            } else {
+                String::new()
+            }
+        };
+        v.click(Some((0, 1)), Button::Left, Mods::default());
+        assert_eq!(v.key(Key::Copy, Mods::default(), 0, &text).copy, None);
+        v.click(Some((0, 0)), Button::Left, Mods::default());
+        assert_eq!(
+            v.key(Key::Copy, Mods::default(), 0, &text).copy.as_deref(),
+            Some("Main")
+        );
     }
 }

@@ -135,7 +135,8 @@ fn view_key(key: egui::Key, m: Modifiers) -> Option<Key> {
 /// `paint(painter, cell)` may draw a cell itself and return true, or leave it
 /// to the table, which draws the text elided. `filter(key, modifiers)` sees
 /// each key first while the table has the focus and returns true for keys
-/// it used.
+/// it used; the keys after a used one wait for the next frame. `observe`
+/// gets the table body's response before any key is used.
 #[allow(clippy::too_many_arguments)]
 pub fn table(
     ui: &mut Ui,
@@ -147,6 +148,7 @@ pub fn table(
     text: &dyn Fn(usize, usize) -> String,
     paint: &mut dyn FnMut(&egui::Painter, &Cell) -> bool,
     filter: &mut dyn FnMut(egui::Key, Modifiers) -> bool,
+    observe: &mut dyn FnMut(&Ui, &egui::Response),
 ) -> TableOutput {
     let mut out = TableOutput::default();
     let (outer, _) = ui.allocate_exact_size(size, Sense::hover());
@@ -343,6 +345,9 @@ pub fn table(
         node.set_role(egui::accesskit::Role::Tree);
         node.set_label(label(""));
     });
+    // The caller sees the press and the frame's keys before the table uses
+    // them up (the Inspector's undo capture probes every field).
+    observe(ui, &response);
     let rows_painter = ui.painter_at(body);
     let left = view.left as f32;
     let page = view.page_rows() + 1;
@@ -555,8 +560,17 @@ pub fn table(
             )
         });
         let now = (ui.input(|i| i.time) * 1000.0) as u64;
-        let events = ui.input(|i| i.events.clone());
+        // Keys left over from the last frame (after a key the filter used:
+        // see below) come first, as Qt handles each key in order.
+        let pending_key = id.with("pending-keys");
+        let pending = ui
+            .data_mut(|d| d.remove_temp::<Vec<Event>>(pending_key))
+            .unwrap_or_default();
+        let fresh = ui.input(|i| i.events.clone());
+        let carried = pending.len();
+        let events: Vec<Event> = pending.into_iter().chain(fresh).collect();
         let mut used: Vec<usize> = Vec::new();
+        let mut later: Vec<Event> = Vec::new();
         // Ctrl+C, Ctrl+V and Ctrl+X can come as both the clipboard event and
         // the key: they count once.
         let mut clipboard_done: Vec<egui::Key> = Vec::new();
@@ -594,7 +608,42 @@ pub fn table(
             }
             if filter(key, m) {
                 used.push(n);
-                continue;
+                // The caller acts on the key after this frame, on the row
+                // current now. Qt handles it before the next key, so the
+                // keys after it wait for the next frame.
+                // Ctrl+C and Copy are one press: its twin is used up too.
+                let mut twin = clipboard_key;
+                for (k, rest) in events.iter().enumerate().skip(n + 1) {
+                    let same_press = match rest {
+                        Event::Copy => key == egui::Key::C,
+                        Event::Paste(_) => key == egui::Key::V,
+                        Event::Cut => key == egui::Key::X,
+                        Event::Key {
+                            key: k2,
+                            pressed: true,
+                            modifiers,
+                            ..
+                        } => *k2 == key && modifiers.command && !matches!(e, Event::Key { .. }),
+                        _ => false,
+                    };
+                    if twin && same_press {
+                        twin = false;
+                        used.push(k);
+                        continue;
+                    }
+                    if matches!(
+                        rest,
+                        Event::Key { .. }
+                            | Event::Text(_)
+                            | Event::Copy
+                            | Event::Paste(_)
+                            | Event::Cut
+                    ) {
+                        later.push(rest.clone());
+                        used.push(k);
+                    }
+                }
+                break;
             }
             let Some(k) = view_key(key, m) else {
                 continue;
@@ -619,14 +668,19 @@ pub fn table(
             merge(&mut out.reply, reply);
         }
         if !used.is_empty() {
+            // Indices past the carried-over keys are this frame's input.
             ui.input_mut(|i| {
-                let mut n = 0;
+                let mut n = carried;
                 i.events.retain(|_| {
                     let keep = !used.contains(&n);
                     n += 1;
                     keep
                 });
             });
+        }
+        if !later.is_empty() {
+            ui.data_mut(|d| d.insert_temp(pending_key, later));
+            ui.ctx().request_repaint();
         }
         if out.reply.current_changed || out.reply.taken {
             ui.ctx().request_repaint();
@@ -747,4 +801,83 @@ pub fn cell_centre(
 /// A header with these titles' sizes, for tests and simple tables.
 pub fn header(sizes: &[i32], min_section: i32) -> Header {
     Header::new(sizes, min_section)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::qt_table::Header;
+
+    fn run(
+        ctx: &egui::Context,
+        view: &mut ItemView,
+        events: Vec<Event>,
+        seen: &mut Vec<(egui::Key, Option<usize>)>,
+    ) {
+        let input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            let current = view.current.map(|(r, _)| r);
+            let mut filter = |key: egui::Key, _: Modifiers| {
+                seen.push((key, current));
+                key == egui::Key::Delete
+            };
+            table(
+                ui,
+                Id::unique("order test"),
+                view,
+                &["Key", "Value"],
+                Vec2::new(300.0, 120.0),
+                &TableLook::default(),
+                &|_, _| String::new(),
+                &mut |_, _| false,
+                &mut filter,
+                &mut |_, _| {},
+            );
+        });
+        out.textures_delta.clear();
+    }
+
+    fn key(key: egui::Key) -> Event {
+        Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    /// Qt handles each key before the next: a key the caller acts on (Delete)
+    /// sees the row current when it was pressed, and a Down pressed after it
+    /// in the same frame moves only on the next frame.
+    #[test]
+    fn keys_after_a_used_key_wait_for_the_next_frame() {
+        let ctx = egui::Context::default();
+        let mut view = ItemView::new(Header::new(&[100, 100], 36), 4, 18);
+        view.set_current_row(Some(1));
+        let mut seen = Vec::new();
+        ctx.memory_mut(|m| m.request_focus(Id::unique("order test")));
+        run(&ctx, &mut view, Vec::new(), &mut seen);
+        run(
+            &ctx,
+            &mut view,
+            vec![key(egui::Key::Delete), key(egui::Key::ArrowDown)],
+            &mut seen,
+        );
+        assert_eq!(seen, [(egui::Key::Delete, Some(1))]);
+        assert_eq!(
+            view.current.map(|(r, _)| r),
+            Some(1),
+            "Down has not moved yet"
+        );
+        run(&ctx, &mut view, Vec::new(), &mut seen);
+        assert_eq!(
+            view.current.map(|(r, _)| r),
+            Some(2),
+            "Down moved on the next frame"
+        );
+    }
 }

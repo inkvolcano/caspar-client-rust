@@ -37,6 +37,10 @@
 //!   the expected-row box reads through the Sheets panel's resolver; all are
 //!   linked once by `HostedPanels::new` ([`InspectorLinks`]).
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{mpsc, Arc, Mutex};
@@ -62,7 +66,7 @@ use caspar_panel_inspector::undo::{
 };
 use caspar_preview::reference_capture::ReferenceCapture;
 use caspar_preview::services::Services as PreviewServices;
-use caspar_rundown::{BasicCommand, ItemId, RundownCommand};
+use caspar_rundown::ItemId;
 use caspar_rundown_tabs::TabId;
 use caspar_sheets::resolver::SheetDataResolver;
 use caspar_sheets::rows::{SheetRow, SheetRowsOrigin};
@@ -103,102 +107,6 @@ impl Inspected for Command {
 
     fn set(&mut self, property: &str, value: &Value) -> bool {
         command_props::set(self, property, value)
-    }
-}
-
-/// The stand-in command the hosted rundown runs on until the real commands
-/// are joined on (see DIFFERENCES.md): the properties it carries. The rest
-/// read as nothing and are not kept.
-impl Inspected for BasicCommand {
-    fn get(&self, property: &str, now: chrono::NaiveTime) -> Value {
-        if let Some(g) = &self.gateway {
-            let value = match property {
-                "gatewayId" => Some(Value::Text(g.gateway_id.clone())),
-                "isExit" => Some(Value::Bool(g.is_exit)),
-                "exitLabel" => Some(Value::Text(g.exit_label.clone())),
-                "selectedExitLabel" => Some(Value::Text(g.selected_exit_label.clone())),
-                "conditionEnabled" => Some(Value::Bool(g.condition_enabled)),
-                "conditionOperator" => Some(Value::Int(g.condition_operator)),
-                "conditionHour" => Some(Value::Int(g.condition_hour)),
-                "conditionMinute" => Some(Value::Int(g.condition_minute)),
-                "conditionSecond" => Some(Value::Int(g.condition_second)),
-                "conditionExitLabel" => Some(Value::Text(g.condition_exit_label.clone())),
-                "effectiveExitLabel" => {
-                    let ms = now.num_seconds_from_midnight() * 1000 + now.nanosecond() / 1_000_000;
-                    Some(Value::Text(g.effective_exit_label(ms).to_string()))
-                }
-                _ => None,
-            };
-            if let Some(value) = value {
-                return value;
-            }
-        }
-        match property {
-            "channel" => Value::Int(RundownCommand::channel(self)),
-            "baseChannel" => Value::Int(self.channel),
-            "videolayer" => Value::Int(self.videolayer),
-            "duration" => Value::Int(self.duration),
-            "allowGpi" => Value::Bool(self.allow_gpi),
-            "disabled" => Value::Bool(self.disabled),
-            "cloneGroupId" => Value::Text(self.clone_group_id.clone()),
-            "triggerBank" => Value::Int(self.trigger_bank),
-            "storyId" => Value::Text(self.story_id.clone()),
-            "autoPlay" => Value::Bool(self.auto_play),
-            "loop" => Value::Bool(self.group_loop),
-            "treatAsDropdown" => Value::Bool(self.treat_as_dropdown),
-            "dropdownIndex" => Value::Int(self.dropdown_index),
-            "note" => Value::Text(self.note.clone()),
-            _ => Value::None,
-        }
-    }
-
-    fn set(&mut self, property: &str, value: &Value) -> bool {
-        if let Some(g) = &mut self.gateway {
-            match property {
-                "gatewayId" => g.gateway_id = value.as_text(),
-                "isExit" => g.is_exit = value.as_bool(),
-                "exitLabel" => g.exit_label = value.as_text(),
-                "selectedExitLabel" => g.selected_exit_label = value.as_text(),
-                "conditionEnabled" => g.condition_enabled = value.as_bool(),
-                "conditionOperator" => g.condition_operator = value.as_int(),
-                "conditionHour" => g.condition_hour = value.as_int(),
-                "conditionMinute" => g.condition_minute = value.as_int(),
-                "conditionSecond" => g.condition_second = value.as_int(),
-                "conditionExitLabel" => g.condition_exit_label = value.as_text(),
-                _ => return self.set_own(property, value),
-            }
-            return true;
-        }
-        self.set_own(property, value)
-    }
-}
-
-trait SetOwn {
-    fn set_own(&mut self, property: &str, value: &Value) -> bool;
-}
-
-impl SetOwn for BasicCommand {
-    fn set_own(&mut self, property: &str, value: &Value) -> bool {
-        match property {
-            // Setting the channel clears a preview override, as setChannel does.
-            "channel" => {
-                self.channel = value.as_int();
-                self.channel_override = 0;
-            }
-            "videolayer" => self.videolayer = value.as_int(),
-            "duration" => self.duration = value.as_int(),
-            "allowGpi" => self.allow_gpi = value.as_bool(),
-            "disabled" => self.disabled = value.as_bool(),
-            "triggerBank" => self.trigger_bank = value.as_int(),
-            "storyId" => self.story_id = value.as_text(),
-            "autoPlay" => self.auto_play = value.as_bool(),
-            "loop" => self.group_loop = value.as_bool(),
-            "treatAsDropdown" => self.treat_as_dropdown = value.as_bool(),
-            "dropdownIndex" => self.dropdown_index = value.as_int(),
-            "note" => self.note = value.as_text(),
-            _ => return false,
-        }
-        true
     }
 }
 
@@ -356,6 +264,21 @@ impl InspectorHosting {
         for name in self.panel.take_template_data_drops() {
             self.template_data_step(&mut undo, &mut bridge, &name, true);
         }
+        self.undo = undo;
+        self.kept = kept;
+    }
+
+    /// The selection sync of [`InspectorHosting::ui`] without drawing. The
+    /// window calls it once at start, right after opening the command line's
+    /// rundown: the original's Inspector hears that open's
+    /// `rundownItemSelected` at once, before `Main.cpp` initialises the
+    /// servers, so its lookups of the row's server find none and say so in
+    /// the log (`No DeviceModel found for name: ...`), as here.
+    pub fn follow_selection(&mut self, vm: &mut CoreRundownVm, shell: &mut ShellHost<'_>) {
+        let mut undo = std::mem::take(&mut self.undo);
+        let mut kept = std::mem::take(&mut self.kept);
+        let mut bridge = Bridge::new(vm, shell, &mut kept, None);
+        self.sync(&mut undo, &mut bridge);
         self.undo = undo;
         self.kept = kept;
     }
@@ -548,14 +471,6 @@ impl InspectorHosting {
         self.sent.selection = Some(now);
         self.sent.at_ms = now_ms;
         self.sent.generation = self.generation;
-        bridge.ids = bridge
-            .vm
-            .rundown()
-            .tree()
-            .all()
-            .into_iter()
-            .map(|id| (id.raw(), id))
-            .collect();
         // `EventManager::fireRundownItemSelectedEvent` times its listeners.
         // The window has no such send: each panel reads the selection in its
         // own host. The Inspector and Simple Mode are timed here, the
@@ -736,6 +651,10 @@ type NdiAnswer = (Vec<String>, String);
 
 /// Runs a scanner fetch off the frame: on the window's runtime, or on a
 /// thread with a runtime of its own when the window has none.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "block_on runs on the fetch's own thread, never the window's"
+)]
 fn spawn_fetch(
     runtime: Option<&tokio::runtime::Handle>,
     task: impl std::future::Future<Output = ()> + Send + 'static,
@@ -776,6 +695,10 @@ const SCANNER_PORT_KEEP_MS: i64 = 60_000;
 
 /// `NdiSourceQuery::ask`: `NDI LIST` on the server's AMCP port, answered with
 /// the sources or why there are none.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "runs on the NDI query's own thread (see choose_ndi_source), never on the frame"
+)]
 pub fn ndi_list(address: &str, port: i32) -> (Vec<String>, String) {
     use std::io::{Read, Write};
     use std::net::{TcpStream, ToSocketAddrs};
@@ -796,14 +719,31 @@ pub fn ndi_list(address: &str, port: i32) -> (Vec<String>, String) {
         Ok(found) => found.collect::<Vec<_>>(),
         Err(_) => return unreachable("Host not found".into()),
     };
-    let Some(target) = addresses.first() else {
+    if addresses.is_empty() {
         return unreachable("Host not found".into());
-    };
+    }
     let left = || deadline.saturating_duration_since(Instant::now());
-    let mut stream = match TcpStream::connect_timeout(target, left()) {
-        Ok(stream) => stream,
-        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return late(),
-        Err(e) => return unreachable(socket_error(&e)),
+    // Every address, then the whole list again, as QTcpSocket::connectToHost
+    // tries them; an error only once all have failed.
+    let mut connected = None;
+    let mut failure = None;
+    for target in qtcompat::socket::connect_order(&addresses) {
+        if left().is_zero() {
+            return late();
+        }
+        match TcpStream::connect_timeout(&target, left()) {
+            Ok(stream) => {
+                connected = Some(stream);
+                break;
+            }
+            Err(e) => failure = Some(e),
+        }
+    }
+    let mut stream = match (connected, failure) {
+        (Some(stream), _) => stream,
+        (None, Some(e)) if e.kind() == std::io::ErrorKind::TimedOut => return late(),
+        (None, Some(e)) => return unreachable(socket_error(&e)),
+        (None, None) => return late(),
     };
     if let Err(e) = stream.write_all(b"NDI LIST\r\n") {
         return unreachable(socket_error(&e));
@@ -850,6 +790,10 @@ pub fn ndi_list(address: &str, port: i32) -> (Vec<String>, String) {
 }
 
 /// `QAbstractSocket::errorString()` for the errors a query meets.
+#[allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "io::ErrorKind is non_exhaustive"
+)]
 fn socket_error(e: &std::io::Error) -> String {
     use std::io::ErrorKind;
     match e.kind() {
@@ -885,9 +829,6 @@ pub struct Bridge<'a, 'b> {
     shell: &'a mut ShellHost<'b>,
     kept: &'a mut Kept,
     ctx: Option<egui::Context>,
-    /// Panel ids to rundown ids. Rows are numbered for the rundown's life,
-    /// so the map is rebuilt only when the rows may have changed.
-    ids: HashMap<u64, ItemId>,
     /// The undo watcher while the panel draws, so a write can first hand
     /// it the field events reported before it ([`Bridge::set`]).
     undo: Option<InspectorUndo>,
@@ -901,28 +842,19 @@ impl<'a, 'b> Bridge<'a, 'b> {
         kept: &'a mut Kept,
         ctx: Option<egui::Context>,
     ) -> Self {
-        let ids = vm
-            .rundown()
-            .tree()
-            .all()
-            .into_iter()
-            .map(|id| (id.raw(), id))
-            .collect();
         Bridge {
             vm,
             shell,
             kept,
             ctx,
-            ids,
             undo: None,
         }
     }
 
     fn id(&self, item: PanelId) -> Option<ItemId> {
-        self.ids
-            .get(&item)
-            .copied()
-            .filter(|&id| self.vm.rundown().tree().contains(id))
+        // No table of every row's number: built each frame, it was 2,000
+        // entries for one lookup.
+        self.vm.rundown().tree().id_from_raw(item)
     }
 
     fn now(&self) -> chrono::NaiveTime {
@@ -1370,9 +1302,15 @@ impl InspectorHost for Bridge<'_, '_> {
             return Pending::Ready(None);
         };
         let now = self.now_millis();
-        let port = self.scanner_port(device);
         let devices = ShellDevices(self.shell.services);
-        let lookup = lock(&client).request(&devices, port, device, name, still, now);
+        let lookup = lock(&client).request_with(
+            &devices,
+            || self.scanner_port(device),
+            device,
+            name,
+            still,
+            now,
+        );
         let request = match lookup {
             Lookup::Done { text, known } => return Pending::Ready(Some(MediaInfo { text, known })),
             Lookup::Fetch(request) => request,
@@ -1411,15 +1349,14 @@ impl InspectorHost for Bridge<'_, '_> {
         ))
     }
 
-    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String> {
-        let mut dialog = rfd::FileDialog::new().set_title(title);
-        if !start.is_empty() {
-            dialog = dialog.set_directory(start);
+    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Pending<Option<String>> {
+        let request = crate::picker::Request::open_file(title)
+            .directory(start)
+            .qt_filter(filter);
+        match crate::picker::ask(&request) {
+            std::task::Poll::Ready(path) => Pending::Ready(path.map(|p| p.display().to_string())),
+            std::task::Poll::Pending => Pending::Waiting,
         }
-        for (name, extensions) in crate::settings_host::qt_filters(filter) {
-            dialog = dialog.add_filter(name, &extensions);
-        }
-        dialog.pick_file().map(|p| p.display().to_string())
     }
 
     fn capture_reference(
@@ -1606,12 +1543,17 @@ fn fresh_database() -> Option<&'static caspar_db::Database> {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
 mod tests {
     use super::*;
     use crate::config::Config;
     use crate::hosted::TimedLocks;
     use crate::shell::Shell;
     use caspar_panel_status::server_status::ServerInfo;
+    use caspar_rundown::RundownCommand;
     use caspar_rundown::{Effect, Place};
     use chrono::TimeZone;
 
@@ -1778,8 +1720,10 @@ mod tests {
             .ops
             .playout
             .push(crate::host::ops::OpsPlayout::Invoke {
-                tab: None,
-                item: template,
+                at: crate::tab_item::TabItem::new(
+                    hosted.rundown.model.active_tab().unwrap(),
+                    template,
+                ),
                 function: "next".into(),
             });
         hosted.ops_playout(None);
@@ -2380,15 +2324,6 @@ mod tests {
             Inspected::get(&gateway, "effectiveExitLabel", noon),
             Value::Text("Exit B".into())
         );
-        let mut basic = BasicCommand::default();
-        assert!(Inspected::set(&mut basic, "loop", &Value::Bool(true)));
-        assert!(basic.group_loop);
-        assert!(!Inspected::set(
-            &mut basic,
-            "transition",
-            &Value::Text("MIX".into())
-        ));
-        assert_eq!(Inspected::get(&basic, "transition", noon), Value::None);
     }
 
     #[test]

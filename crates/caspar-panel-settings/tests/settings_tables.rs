@@ -316,6 +316,16 @@ fn the_settings_tables_match_the_cpp_client() {
             }
             h.passed.clear();
             h.clipboard = None;
+            // The window's FocusReturn gives the focus back, after a dialog,
+            // to the widget that had it (a press on the table gave it there).
+            let focus_before = if matches!(
+                p0(step),
+                "click" | "dclick" | "ctrl-click" | "shift-click" | "rclick"
+            ) {
+                Some(id)
+            } else {
+                h.ctx.memory(|m| m.focused())
+            };
             let mut got: Vec<String> = Vec::new();
             let p: Vec<&str> = step.split(' ').collect();
             let cell = |h: &Harness| -> Pos2 {
@@ -419,6 +429,10 @@ fn the_settings_tables_match_the_cpp_client() {
                 h.dialog.reject_child();
                 dialog_open = true;
                 h.frame(Vec::new());
+                if let Some(back) = focus_before {
+                    h.ctx.memory_mut(|m| m.request_focus(back));
+                    h.frame(Vec::new());
+                }
             }
             for e in &h.passed {
                 if !got.contains(e) {

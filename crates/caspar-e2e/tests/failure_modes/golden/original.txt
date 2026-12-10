@@ -46,3 +46,35 @@ after close: error 4 "No space left on device"
 == qfile-full 40000
 open: true; write(40000 bytes) returned -1
 after close: error 0 "Unknown error"
+== perm db-readonly-file
+(folder there)
+(initialized; Theme is "Flat")
+[C] Failed to execute sql query: UPDATE Configuration SET Value = :Value WHERE Name = :Name, Error: attempt to write a readonly database Unable to fetch row
+(updateConfiguration returned; Theme is "Flat")
+== perm db-readonly-folder
+(folder there)
+(initialized; Theme is "Flat")
+[C] Failed to execute sql query: UPDATE Configuration SET Value = :Value WHERE Name = :Name, Error: attempt to write a readonly database Unable to fetch row
+(updateConfiguration returned; Theme is "Flat")
+== perm db-unreadable
+(folder there)
+[C] Unable to open database
+[W] QSqlDatabasePrivate::database: unable to open database: "unable to open database file Error opening database"
+[W] QSqlDatabasePrivate::database: unable to open database: "unable to open database file Error opening database"
+[W] QSqlQuery::exec: database not open
+[W] QSqlDatabasePrivate::database: unable to open database: "unable to open database file Error opening database"
+[F] Failed to execute sql query: CREATE TABLE BlendMode (Id INTEGER PRIMARY KEY, Value TEXT), Error: 
+(the client stops here)
+== perm home-readonly
+(folder could not be made)
+[C] Unable to open database
+[W] QSqlDatabasePrivate::database: unable to open database: "unable to open database file Error opening database"
+[W] QSqlDatabasePrivate::database: unable to open database: "unable to open database file Error opening database"
+[W] QSqlQuery::exec: database not open
+[W] QSqlDatabasePrivate::database: unable to open database: "unable to open database file Error opening database"
+[F] Failed to execute sql query: CREATE TABLE BlendMode (Id INTEGER PRIMARY KEY, Value TEXT), Error: 
+(the client stops here)
+== perm home-unicode-spaces
+(folder there)
+(initialized; Theme is "Flat")
+(updateConfiguration returned; Theme is "Light")

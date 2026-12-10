@@ -235,9 +235,6 @@ pub struct TemplateSection {
     auto_loop_delay: i32,
     import_values: bool,
     dialog: Option<(KeyValueDialog, bool)>,
-    /// A dialog closed: the keyboard focus goes back to the table, as Qt
-    /// gives it back to the widget that had it before the dialog.
-    refocus_table: bool,
     expected: Expected,
     /// Library stored data dropped on the table, for the host to add as
     /// `AddTemplateDataEvent(name, true)` (one undo step).
@@ -263,7 +260,6 @@ impl Default for TemplateSection {
             auto_loop_delay: DEFAULT_AUTO_LOOP_DELAY,
             import_values: false,
             dialog: None,
-            refocus_table: false,
             expected: Expected::default(),
             dropped: Vec::new(),
         }
@@ -294,7 +290,6 @@ impl TemplateSection {
     /// Closes the open add or edit dialog as Cancel (Esc) does.
     pub fn reject_dialog(&mut self) {
         self.dialog = None;
-        self.refocus_table = true;
     }
 
     /// The number the next new field is named with.
@@ -845,12 +840,10 @@ impl TemplateSection {
             DialogOutcome::Open => {}
             DialogOutcome::Rejected => {
                 self.dialog = None;
-                self.refocus_table = true;
             }
             DialogOutcome::Accepted(result) => {
                 let editing = *editing;
                 self.dialog = None;
-                self.refocus_table = true;
                 if editing {
                     if let Some(row) = self.table.current.and_then(|i| self.table.rows.get_mut(i)) {
                         row.key = result.key;
@@ -901,8 +894,8 @@ impl Section for TemplateSection {
             if (0..NEWLINE_BEHAVIOURS.len() as i32).contains(&newline) {
                 self.newline_behaviour = newline;
             }
-            self.table =
-                KeyValueTable::with_rows(cx.get(item, "templateDataModels").as_key_values());
+            self.table
+                .replace_rows(cx.get(item, "templateDataModels").as_key_values());
             self.tooltips.clear();
             self.field_counter = self.table.rows.len();
         }
@@ -936,9 +929,6 @@ impl Section for TemplateSection {
                 }
             },
         );
-        if std::mem::take(&mut self.refocus_table) {
-            ui.memory_mut(|m| m.request_focus(egui::Id::unique(TABLE_ID)));
-        }
         let table = key_value_table(ui, TABLE_ID, &mut self.table, true, MAXIMUM_VISIBLE_ROWS);
         actions = TableActions {
             add: actions.add || table.add,

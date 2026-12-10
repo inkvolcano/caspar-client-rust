@@ -1,0 +1,396 @@
+== loaded
+page|tools
+filter|
+focus|qt_tabwidget_tabbar
+tools|rows=3|current=-|selected=-|top=Library|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=0
+videos|rows=300|current=-|selected=-|top=hidden|scroll=0
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== page|videos
+page|videos
+filter|
+focus|qt_tabwidget_tabbar
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=0
+videos|rows=300|current=-|selected=-|top=CLIP000|scroll=0
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== top|videos|CLIP100
+page|videos
+filter|
+focus|qt_tabwidget_tabbar
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=0
+videos|rows=300|current=-|selected=-|top=CLIP100|scroll=100
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== click|videos|CLIP105
+page|videos
+filter|
+focus|treeWidgetVideo
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=0
+videos|rows=300|current=CLIP105|selected=CLIP105|top=CLIP100|scroll=100
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== ctrl-click|videos|CLIP110
+page|videos
+filter|
+focus|treeWidgetVideo
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=0
+videos|rows=300|current=CLIP110|selected=CLIP105,CLIP110|top=CLIP100|scroll=100
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== fire|media
+page|videos
+filter|
+focus|treeWidgetVideo
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=0
+videos|rows=300|current=-|selected=-|top=CLIP100|scroll=100
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== top|videos|CLIP100
+page|videos
+filter|
+focus|treeWidgetVideo
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=0
+videos|rows=300|current=-|selected=-|top=CLIP100|scroll=100
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== click|videos|CLIP108
+page|videos
+filter|
+focus|treeWidgetVideo
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=0
+videos|rows=300|current=CLIP108|selected=CLIP108|top=CLIP100|scroll=100
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== fire|media
+page|videos
+filter|
+focus|treeWidgetVideo
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=0
+videos|rows=301|current=-|selected=-|top=CLIP099|scroll=100
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== top|videos|CLIP110
+page|videos
+filter|
+focus|treeWidgetVideo
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=0
+videos|rows=301|current=-|selected=-|top=CLIP110|scroll=111
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== click|videos|CLIP115
+page|videos
+filter|
+focus|treeWidgetVideo
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=0
+videos|rows=301|current=CLIP115|selected=CLIP115|top=CLIP110|scroll=111
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== fire|template
+page|videos
+filter|
+focus|treeWidgetVideo
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=41|current=-|selected=-|top=hidden|scroll=0
+videos|rows=301|current=CLIP115|selected=CLIP115|top=CLIP110|scroll=111
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== page|templates
+page|templates
+filter|
+focus|lineEditFilter
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=41|current=-|selected=-|top=TEMPLATE00|scroll=0
+videos|rows=301|current=CLIP115|selected=CLIP115|top=hidden|scroll=111
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== top|templates|TEMPLATE10
+page|templates
+filter|
+focus|lineEditFilter
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=41|current=-|selected=-|top=TEMPLATE10|scroll=10
+videos|rows=301|current=CLIP115|selected=CLIP115|top=hidden|scroll=111
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== click|templates|TEMPLATE15
+page|templates
+filter|
+focus|treeWidgetTemplate
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=41|current=TEMPLATE15|selected=TEMPLATE15|top=TEMPLATE10|scroll=10
+videos|rows=301|current=CLIP115|selected=CLIP115|top=hidden|scroll=111
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== fire|media
+page|templates
+filter|
+focus|treeWidgetTemplate
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=41|current=TEMPLATE15|selected=TEMPLATE15|top=TEMPLATE10|scroll=10
+videos|rows=302|current=-|selected=-|top=hidden|scroll=111
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== fire|template
+page|templates
+filter|
+focus|treeWidgetTemplate
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=TEMPLATE10|scroll=10
+videos|rows=302|current=-|selected=-|top=hidden|scroll=111
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== page|videos
+page|videos
+filter|
+focus|lineEditFilter
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=302|current=-|selected=-|top=CLIP110|scroll=111
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== filter|CLIP1
+page|videos
+filter|CLIP1
+focus|lineEditFilter
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=0|current=-|selected=-|top=hidden|scroll=0
+templates|rows=0|current=-|selected=-|top=hidden|scroll=10
+videos|rows=100|current=-|selected=-|top=CLIP178|scroll=78
+data|rows=0|current=-|selected=-|top=hidden|scroll=0
+presets|rows=0|current=-|selected=-|top=hidden|scroll=0
+== top|videos|CLIP140
+page|videos
+filter|CLIP1
+focus|lineEditFilter
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=0|current=-|selected=-|top=hidden|scroll=0
+templates|rows=0|current=-|selected=-|top=hidden|scroll=10
+videos|rows=100|current=-|selected=-|top=CLIP140|scroll=40
+data|rows=0|current=-|selected=-|top=hidden|scroll=0
+presets|rows=0|current=-|selected=-|top=hidden|scroll=0
+== click|videos|CLIP145
+page|videos
+filter|CLIP1
+focus|treeWidgetVideo
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=0|current=-|selected=-|top=hidden|scroll=0
+templates|rows=0|current=-|selected=-|top=hidden|scroll=10
+videos|rows=100|current=CLIP145|selected=CLIP145|top=CLIP140|scroll=40
+data|rows=0|current=-|selected=-|top=hidden|scroll=0
+presets|rows=0|current=-|selected=-|top=hidden|scroll=0
+== fire|media
+page|videos
+filter|CLIP1
+focus|treeWidgetVideo
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=0|current=-|selected=-|top=hidden|scroll=0
+templates|rows=0|current=-|selected=-|top=hidden|scroll=10
+videos|rows=99|current=-|selected=-|top=CLIP140|scroll=40
+data|rows=0|current=-|selected=-|top=hidden|scroll=0
+presets|rows=0|current=-|selected=-|top=hidden|scroll=0
+== filter|
+page|videos
+filter|
+focus|treeWidgetVideo
+tools|rows=3|current=-|selected=-|top=hidden|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=301|current=-|selected=-|top=CLIP039|scroll=40
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== page|tools
+page|tools
+filter|
+focus|lineEditFilter
+tools|rows=3|current=-|selected=-|top=Library|scroll=0|collapsed=-
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=301|current=-|selected=-|top=hidden|scroll=40
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== collapse|Mixer
+page|tools
+filter|
+focus|treeWidgetTool
+tools|rows=3|current=Mixer|selected=-|top=Library|scroll=0|collapsed=Mixer
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=301|current=-|selected=-|top=hidden|scroll=40
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== click|tools|Clear Output
+page|tools
+filter|
+focus|treeWidgetTool
+tools|rows=3|current=Clear Output|selected=Clear Output|top=Library|scroll=0|collapsed=Mixer
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=301|current=-|selected=-|top=hidden|scroll=40
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== fire|media|template|data
+page|tools
+filter|
+focus|treeWidgetTool
+tools|rows=3|current=Clear Output|selected=Clear Output|top=Library|scroll=0|collapsed=Mixer
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=301|current=-|selected=-|top=hidden|scroll=40
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== page|videos
+page|videos
+filter|
+focus|lineEditFilter
+tools|rows=3|current=Clear Output|selected=Clear Output|top=hidden|scroll=0|collapsed=Mixer
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=301|current=-|selected=-|top=CLIP039|scroll=40
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== bottom|videos
+page|videos
+filter|
+focus|lineEditFilter
+tools|rows=3|current=Clear Output|selected=Clear Output|top=hidden|scroll=0|collapsed=Mixer
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=301|current=-|selected=-|top=CLIP279|scroll=279
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== fire|media
+page|videos
+filter|
+focus|lineEditFilter
+tools|rows=3|current=Clear Output|selected=Clear Output|top=hidden|scroll=0|collapsed=Mixer
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=298|current=-|selected=-|top=CLIP276|scroll=276
+data|rows=12|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== page|data
+page|data
+filter|
+focus|lineEditFilter
+tools|rows=3|current=Clear Output|selected=Clear Output|top=hidden|scroll=0|collapsed=Mixer
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=298|current=-|selected=-|top=hidden|scroll=276
+data|rows=12|current=-|selected=-|top=DATA00|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== click|data|DATA05
+page|data
+filter|
+focus|treeWidgetData
+tools|rows=3|current=Clear Output|selected=Clear Output|top=hidden|scroll=0|collapsed=Mixer
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=298|current=-|selected=-|top=hidden|scroll=276
+data|rows=12|current=DATA05|selected=DATA05|top=DATA00|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== fire|data
+page|data
+filter|
+focus|treeWidgetData
+tools|rows=3|current=Clear Output|selected=Clear Output|top=hidden|scroll=0|collapsed=Mixer
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=298|current=-|selected=-|top=hidden|scroll=276
+data|rows=13|current=-|selected=-|top=DATA00|scroll=0
+presets|rows=8|current=-|selected=-|top=hidden|scroll=0
+== page|presets
+page|presets
+filter|
+focus|lineEditFilter
+tools|rows=3|current=Clear Output|selected=Clear Output|top=hidden|scroll=0|collapsed=Mixer
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=298|current=-|selected=-|top=hidden|scroll=276
+data|rows=13|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=PRESET0|scroll=0
+== click|presets|PRESET3
+page|presets
+filter|
+focus|treeWidgetPreset
+tools|rows=3|current=Clear Output|selected=Clear Output|top=hidden|scroll=0|collapsed=Mixer
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=298|current=-|selected=-|top=hidden|scroll=276
+data|rows=13|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=PRESET3|selected=PRESET3|top=PRESET0|scroll=0
+== fire|preset
+page|presets
+filter|
+focus|treeWidgetPreset
+tools|rows=3|current=Clear Output|selected=Clear Output|top=hidden|scroll=0|collapsed=Mixer
+audio|rows=0|current=-|selected=-|top=hidden|scroll=0
+images|rows=60|current=-|selected=-|top=hidden|scroll=0
+templates|rows=40|current=-|selected=-|top=hidden|scroll=10
+videos|rows=298|current=-|selected=-|top=hidden|scroll=276
+data|rows=13|current=-|selected=-|top=hidden|scroll=0
+presets|rows=8|current=-|selected=-|top=PRESET0|scroll=0

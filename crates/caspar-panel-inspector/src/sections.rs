@@ -75,6 +75,8 @@ pub struct MetadataSection {
     /// `chooseReference`'s folder, remembered for the session: the next lower
     /// third is usually in the same folder.
     last_folder: String,
+    /// Choose... was pressed for this item and its file dialog is up.
+    choosing: Option<ItemId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -90,14 +92,22 @@ pub const FIRE_AT_TOOLTIP: &str =
 
 impl MetadataSection {
     /// `chooseReference`: a picture file, read and stored as the item's
-    /// reference picture, or a warning when it is not one.
+    /// reference picture, or a warning when it is not one. Asked again each
+    /// frame while the file dialog is up.
     fn choose_reference(&mut self, cx: &mut Ctx, item: ItemId) {
-        let Some(path) =
-            cx.host
+        self.choosing = None;
+        let path =
+            match cx
+                .host
                 .choose_file("Reference Image", &self.last_folder, &reference_filter())
-        else {
-            return;
-        };
+            {
+                Pending::Waiting => {
+                    self.choosing = Some(item);
+                    return;
+                }
+                Pending::Ready(None) => return,
+                Pending::Ready(Some(path)) => path,
+            };
         if path.is_empty() {
             return;
         }
@@ -111,7 +121,7 @@ impl MetadataSection {
             Err(problem) => self.warning = Some(("Reference Image", problem)),
         }
     }
-    fn show_media(&mut self, device: &str, name: &str, kind: &str) {
+    fn show_media(&mut self, cx: &mut Ctx, device: &str, name: &str, kind: &str) {
         if kind != rundown_type::MOVIE && kind != rundown_type::STILL {
             self.hide_media();
             return;
@@ -123,6 +133,28 @@ impl MetadataSection {
             still: kind == rundown_type::STILL,
         });
         self.media_text = Some(("Asking the server's scanner...".into(), false));
+        // Asked now, as `MediaInfoClient::request` is called from the slot:
+        // its server lookup (and the log line when there is no such server)
+        // happens with the selection, not on the next frame.
+        self.poll_media(cx);
+    }
+
+    /// The scanner's answer to the last question, once it is in.
+    fn poll_media(&mut self, cx: &mut Ctx) {
+        if let Some(request) = self.media.clone() {
+            if let Pending::Ready(answer) =
+                cx.host
+                    .media_info(&request.device, &request.name, request.still)
+            {
+                self.media = None;
+                match answer {
+                    Some(MediaInfo { text, known }) if !text.is_empty() => {
+                        self.media_text = Some((text, known))
+                    }
+                    _ => self.hide_media(),
+                }
+            }
+        }
     }
 
     fn hide_media(&mut self) {
@@ -186,6 +218,7 @@ impl Section for MetadataSection {
             .unwrap_or("")
             .to_string();
         self.show_media(
+            cx,
             &sel.library.device_name,
             &sel.library.name,
             &sel.library.r#type,
@@ -219,37 +252,24 @@ impl Section for MetadataSection {
         }
     }
 
-    fn target_changed(&mut self, _cx: &mut Ctx, target: &str) {
+    fn target_changed(&mut self, cx: &mut Ctx, target: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() {
-                self.show_media(&model.device_name, target, &model.r#type);
+                self.show_media(cx, &model.device_name, target, &model.r#type);
             }
         }
     }
 
-    fn device_changed(&mut self, _cx: &mut Ctx, device: &str) {
+    fn device_changed(&mut self, cx: &mut Ctx, device: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() && !device.is_empty() {
-                self.show_media(device, &model.name, &model.r#type);
+                self.show_media(cx, device, &model.name, &model.r#type);
             }
         }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
-        if let Some(request) = self.media.clone() {
-            if let Pending::Ready(answer) =
-                cx.host
-                    .media_info(&request.device, &request.name, request.still)
-            {
-                self.media = None;
-                match answer {
-                    Some(MediaInfo { text, known }) if !text.is_empty() => {
-                        self.media_text = Some((text, known))
-                    }
-                    _ => self.hide_media(),
-                }
-            }
-        }
+        self.poll_media(cx);
         let item = cx.alive(self.item);
         let layout =
             section::FormLayout::new(ui, ["Label", "Media", "Reference", "Notes", "Fire at"], 0.0);
@@ -264,7 +284,8 @@ impl Section for MetadataSection {
             if let Some((text, known)) = &self.media_text {
                 layout.label(ui, "Media", true);
                 let colour = if *known { ui.visuals().text_color() } else { DIM };
-                ui.colored_label(colour, text).on_hover_text("What the server's media scanner found for this file.");
+                // labelMedia: Qt::TextSelectableByMouse.
+                ui.add(egui::Label::new(egui::RichText::new(text).color(colour)).selectable(true)).on_hover_text("What the server's media scanner found for this file.");
                 ui.end_row();
             }
 
@@ -322,6 +343,8 @@ impl Section for MetadataSection {
                     };
                     if sized(ui, &mut |ui| section::button_tip(ui, "Choose...", "Pick a picture file. You can also drop a picture file onto the row in the rundown.", true)) {
                         self.choose_reference(cx, item);
+                    } else if let Some(asked) = self.choosing {
+                        self.choose_reference(cx, asked);
                     }
                     let capture_text = if self.capturing { "Taking..." } else { "From Preview" };
                     let capturing = self.capturing;
@@ -361,9 +384,11 @@ impl Section for MetadataSection {
                     layout.label(ui, "Notes", true).on_hover_text("A note for whoever runs this rundown, shown when you hover the row.");
                 });
                 self.show_note(cx);
+                // textNote->setTabChangesFocus(true): Tab leaves the note.
                 let response = ui.add(
-                    egui::TextEdit::multiline(&mut self.note)
+                    caspar_common::text_field::TextField::multiline(&mut self.note)
                         .hint_text("A note for the operator, e.g. wait for the applause")
+                        .tab_changes_focus(true)
                         .desired_rows(3)
                         .desired_width(layout.field_w - 8.0),
                 );
@@ -377,7 +402,7 @@ impl Section for MetadataSection {
                 let warn = self.fire_at_invalid.then_some(egui::Color32::from_rgb(220, 60, 60));
                 let tip = if self.fire_at_invalid { "Not a time of day - write it as hh:mm:ss or hh:mm, e.g. 19:59:50." } else { FIRE_AT_TOOLTIP };
                 let response = layout.field(ui, |ui| section::line_edit(ui, &mut self.fire_at, true, warn, "hh:mm:ss - plays at that time while time triggers are armed")).on_hover_text(tip);
-                if response.lost_focus() {
+                if caspar_common::text_field::editing_finished(&response) {
                     self.save_fire_at(cx);
                 }
                 ui.end_row();
@@ -1088,7 +1113,7 @@ impl Section for GatewaySection {
                     ui.end_row();
                     ui.label("Exit Label:");
                     let r = section::line_edit(ui, &mut self.exit_label, true, None, "");
-                    if r.lost_focus() {
+                    if caspar_common::text_field::editing_finished(&r) {
                         cx.set(item, "exitLabel", Value::Text(self.exit_label.clone()));
                     }
                     ui.end_row();
@@ -1389,7 +1414,11 @@ impl Section for GroupSection {
         );
         egui::Grid::new("inspector-group").num_columns(2).show(ui, |ui| {
             layout.label(ui, "Notes", true);
-            let r = ui.add(egui::TextEdit::multiline(&mut self.notes).desired_rows(3).desired_width(layout.field_w - 8.0));
+            let r = ui.add(
+                caspar_common::text_field::TextField::multiline(&mut self.notes)
+                    .desired_rows(3)
+                    .desired_width(layout.field_w - 8.0),
+            );
             crate::undo::probe(ui, &r);
             if r.changed() {
                 cx.set(item, "notes", Value::Text(self.notes.clone()));
@@ -1443,12 +1472,12 @@ impl Section for GroupSection {
                 let edit_w = layout.field_w - 22.0 - ui.spacing().item_spacing.x;
                 let r = section::field_of_width(ui, edit_w, |ui| section::line_edit(ui, &mut self.folder, on, None, ""))
                     .on_hover_text("A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too.");
-                if r.lost_focus() {
+                if caspar_common::text_field::editing_finished(&r) {
                     changed = true;
                 }
                 let folders = self.folders.clone();
                 ui.add_enabled_ui(on, |ui| {
-                    ui.menu_button("\u{25be}", |ui| {
+                    let menu = ui.menu_button("\u{25be}", |ui| {
                         for folder in &folders {
                             if ui.button(folder).clicked() {
                                 self.folder = folder.clone();
@@ -1456,9 +1485,10 @@ impl Section for GroupSection {
                                 ui.close();
                             }
                         }
-                    })
-.response
-.accessible_name("Folders the server has");
+                    });
+                    // comboWatchFolder is a QComboBox (item 428).
+                    caspar_common::attention::combo_list_button(ui.ctx(), &menu);
+                    let _ = menu.response.accessible_name("Folders the server has");
                 });
             });
             ui.end_row();
@@ -1623,9 +1653,21 @@ impl KeyValueTable {
         self.current = Some(new_index.min(self.rows.len().saturating_sub(1)));
     }
 
-    /// The view, made for these columns on first use, and brought up to date
-    /// with rows or a current row the code changed since the last frame
-    /// (`setCurrentItem` selects the row it makes current).
+    /// `rundownItemSelected`: the rows of another item, nothing current or
+    /// selected, scrolled to the top. The header (widths and order the
+    /// operator set) stays, as the original's widget lives for the session.
+    pub fn replace_rows(&mut self, rows: Vec<KeyValue>) {
+        let header = self.view.take().map(|v| v.header);
+        *self = Self::with_rows(rows);
+        if let Some(header) = header {
+            self.view = Some(ItemView::new(header, self.rows.len(), 15));
+        }
+    }
+
+    /// The view, made for these columns on first use (`sizes`, the last
+    /// section's own size `last_size`), and brought up to date with rows or a
+    /// current row the code changed since the last frame (`setCurrentItem`
+    /// selects the row it makes current).
     pub fn sync_view(&mut self, sizes: &[i32], last_size: i32) -> &mut ItemView {
         let rows = self.rows.len();
         let current = self.current.filter(|&c| c < rows);
@@ -1687,6 +1729,7 @@ fn library_data_drop(ui: &egui::Ui, response: &egui::Response) -> Option<String>
         return None;
     }
     if !ui.input(|i| i.pointer.any_released()) {
+        caspar_common::cursor::drop_here(ui.ctx(), caspar_common::cursor::QtCursor::DragCopy);
         ui.painter().rect_stroke(
             response.rect,
             0.0,
@@ -1799,6 +1842,7 @@ pub fn key_value_table(
         &text,
         &mut paint,
         &mut filter,
+        &mut |ui, response| crate::undo::probe(ui, response),
     );
     let now = view.current.map(|(r, _)| r);
     table.current = now;
@@ -1819,7 +1863,7 @@ pub fn key_value_table(
         }
     }
     if stepper {
-        colour_dialog(ui, id, &mut actions);
+        colour_dialog(ui, id, &rows, &mut actions);
     }
     let response = out.response.expect("the table's response");
     // The template table drags rows out under its own name, which its drop
@@ -1828,12 +1872,23 @@ pub fn key_value_table(
         if let Some(from) = out.drag_row {
             egui::DragAndDrop::set_payload(ui.ctx(), KeyValueRowDrag(from));
         }
+        if response.dnd_hover_payload::<KeyValueRowDrag>().is_some() {
+            caspar_common::cursor::drop_here(ui.ctx(), caspar_common::cursor::QtCursor::DragMove);
+        }
         if let Some(from) = response.dnd_release_payload::<KeyValueRowDrag>() {
             let onto = ui.input(|i| i.pointer.interact_pos()).and_then(|p| {
-                table
-                    .view
-                    .as_ref()
-                    .and_then(|v| v.row_at((p.y - response.rect.top()) as i32))
+                let y = (p.y - response.rect.top()) as i32;
+                let view = table.view.as_ref()?;
+                let row = view.row_at(y)?;
+                // QAbstractItemView::position: within qBound(2, h / 5.5, 12)
+                // px of a row's top or bottom edge the drop is Above/Below,
+                // which HttpDataTreeBaseWidget::dropMimeData gets as no parent
+                // and appends at the end. Only the middle of a row is OnItem.
+                let h = view.row_height;
+                let margin = ((h as f64 / 5.5).round() as i32).clamp(2, 12);
+                let top = (row as i32 - view.top as i32) * h;
+                let on_item = y >= top + margin && y <= top + h - 1 - margin;
+                on_item.then_some(row)
             });
             if onto != Some(from.0) {
                 table.drop_row(from.0, onto);
@@ -1953,7 +2008,14 @@ fn stepper_press(
             let (r, g, b, _) =
                 crate::widget_values::swatch_colour(&row.value).unwrap_or((255, 255, 255, 255));
             ui.data_mut(|d| {
-                d.insert_temp(egui::Id::unique(id).with("colour"), Some((i, [r, g, b])))
+                d.insert_temp(
+                    egui::Id::unique(id).with("colour"),
+                    Some(ColourPick {
+                        row: i,
+                        key: row.key.clone(),
+                        rgb: [r, g, b],
+                    }),
+                )
             });
         }
         _ => {
@@ -1966,48 +2028,67 @@ fn stepper_press(
     }
 }
 
-/// `QColorDialog::getColor(current, parent, "Select Color")` for a colour row.
-fn colour_dialog(ui: &egui::Ui, id: &str, actions: &mut TableActions) {
+/// An open "Select Color" picker: the row it was opened on (and that row's
+/// key, so an answer for rows that changed meanwhile is dropped) and the
+/// colour being picked.
+#[derive(Clone)]
+struct ColourPick {
+    row: usize,
+    key: String,
+    rgb: [u8; 3],
+}
+
+/// `QColorDialog::getColor(current, parent, "Select Color")` for a colour row:
+/// modal, as `getColor` is, so nothing behind it changes before the answer.
+fn colour_dialog(ui: &egui::Ui, id: &str, rows: &[KeyValue], actions: &mut TableActions) {
     let key = egui::Id::unique(id).with("colour");
-    let Some((row, rgb)) = ui
-        .data(|d| d.get_temp::<Option<(usize, [u8; 3])>>(key))
-        .flatten()
-    else {
+    let Some(mut pick) = ui.data(|d| d.get_temp::<Option<ColourPick>>(key)).flatten() else {
         return;
     };
-    let mut colour = egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
-    let mut close = None;
-    egui::Window::new("Select Color")
+    caspar_common::dialog::mark_exec(ui.ctx());
+    let mut colour = egui::Color32::from_rgb(pick.rgb[0], pick.rgb[1], pick.rgb[2]);
+    let shown = caspar_common::os_window::OsWindow::new("Select Color")
         .id(key.with("window"))
-        .collapsible(false)
+        .modal(true)
         .resizable(false)
+        .fit_content(true)
+        .esc_rejects(true)
         .show(ui.ctx(), |ui| {
             egui::color_picker::color_picker_color32(
                 ui,
                 &mut colour,
                 egui::color_picker::Alpha::Opaque,
             );
+            let mut close = None;
             ui.horizontal(|ui| {
                 if ui.button("OK").clicked() {
                     close = Some(true);
                 }
-                if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                if ui.button("Cancel").clicked() {
                     close = Some(false);
                 }
             });
+            close
         });
+    let close = if shown.close_requested {
+        Some(false)
+    } else {
+        shown.inner
+    };
     match close {
         Some(ok) => {
-            if ok {
+            let same_row = rows.get(pick.row).is_some_and(|r| r.key == pick.key);
+            if ok && same_row {
                 actions.colour = Some((
-                    row,
+                    pick.row,
                     qtcompat::color::Rgba::new(colour.r(), colour.g(), colour.b(), 255).name(),
                 ));
             }
-            ui.data_mut(|d| d.insert_temp::<Option<(usize, [u8; 3])>>(key, None));
+            ui.data_mut(|d| d.insert_temp::<Option<ColourPick>>(key, None));
         }
         None => {
-            ui.data_mut(|d| d.insert_temp(key, Some((row, [colour.r(), colour.g(), colour.b()]))));
+            pick.rgb = [colour.r(), colour.g(), colour.b()];
+            ui.data_mut(|d| d.insert_temp(key, Some(pick)));
         }
     }
 }
@@ -2079,7 +2160,8 @@ impl Section for HttpSection {
         self.item = Some(sel.item);
         self.url = cx.get(sel.item, "url").as_text();
         self.trigger_on_next = cx.get(sel.item, "triggerOnNext").as_bool();
-        self.table = KeyValueTable::with_rows(cx.get(sel.item, "httpDataModels").as_key_values());
+        self.table
+            .replace_rows(cx.get(sel.item, "httpDataModels").as_key_values());
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
@@ -2365,11 +2447,11 @@ impl Section for NdiInputSection {
                 );
                 // A typed name is taken when the field is left or Enter is pressed,
                 // not on every key, so the row is not renamed letter by letter.
-                if r.lost_focus() {
+                if caspar_common::text_field::editing_finished(&r) {
                     self.source_edited(cx);
                 }
                 let sources = self.sources.clone();
-                ui.menu_button("\u{25be}", |ui| {
+                let menu = ui.menu_button("\u{25be}", |ui| {
                     for source in &sources {
                         if ui.button(source).clicked() {
                             self.source = source.clone();
@@ -2377,9 +2459,10 @@ impl Section for NdiInputSection {
                             ui.close();
                         }
                     }
-                })
-.response
-.accessible_name("NDI sources the server found");
+                });
+                // comboSource is a QComboBox (item 428).
+                caspar_common::attention::combo_list_button(ui.ctx(), &menu);
+                let _ = menu.response.accessible_name("NDI sources the server found");
                 if ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).on_hover_text("Ask this item's server which NDI sources it can see").clicked() {
                     self.find_sources(cx);
                 }
@@ -2641,6 +2724,11 @@ mod tests {
     /// Drags the row keyed `from` onto the row keyed `onto` in a table drawn
     /// by [`key_value_table`], and returns the keys in their order after it.
     fn drag_in_table(stepper: bool, from: &str, onto: &str) -> Vec<String> {
+        drag_in_table_at(stepper, from, onto, 0.0)
+    }
+
+    /// As [`drag_in_table`], released `dy` points below the target's centre.
+    fn drag_in_table_at(stepper: bool, from: &str, onto: &str, dy: f32) -> Vec<String> {
         let mut table = KeyValueTable {
             rows: ["a", "b", "c"]
                 .iter()
@@ -2653,7 +2741,8 @@ mod tests {
         let mut at: std::collections::HashMap<String, egui::Pos2> = Default::default();
         for frame in 0..10 {
             let pointer = |key: &str| at.get(key).copied();
-            let events = match (frame, pointer(from), pointer(onto)) {
+            let target = pointer(onto).map(|p| p + egui::vec2(0.0, dy));
+            let events = match (frame, pointer(from), target) {
                 (2, Some(a), _) => vec![egui::Event::PointerMoved(a)],
                 (3, Some(a), _) => vec![egui::Event::PointerButton {
                     pos: a,
@@ -2702,5 +2791,14 @@ mod tests {
         assert_eq!(drag_in_table(false, "a", "c"), ["b", "c", "a"]);
         // The template table (with its stepper column) stays as it was.
         assert_eq!(drag_in_table(true, "a", "c"), ["a", "b", "c"]);
+    }
+
+    /// QAbstractItemView::dropOn: 3 px (15 / 5.5) at a row's top or bottom
+    /// edge is Above/Below, which the HTTP table's dropMimeData appends.
+    #[test]
+    fn an_http_row_dropped_on_a_rows_edge_goes_to_the_end() {
+        assert_eq!(drag_in_table_at(false, "a", "b", 0.0), ["b", "a", "c"]);
+        assert_eq!(drag_in_table_at(false, "a", "b", -6.5), ["b", "c", "a"]);
+        assert_eq!(drag_in_table_at(false, "a", "b", 6.5), ["b", "c", "a"]);
     }
 }

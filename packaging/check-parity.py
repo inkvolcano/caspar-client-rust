@@ -6,7 +6,8 @@
 Compares packaging/ (and the window icon in caspar-ui) with the original's
 src/Packaging.cmake, src/Shell/CMakeLists.txt, src/Shell/Images and resources/:
 
-- the app icon at every size (.ico, .icns, the 200 px .png) is the same file;
+- the app icon at every size (.ico, .icns, the 200 px .png) is the same file,
+  and the window icon is the original's Widgets/Images/CasparCG.png;
 - the Linux desktop entry and its install paths are the same;
 - the macOS Info.plist has the same keys and values, apart from the version
   and minimum-system keys listed in packaging/README.md, and the same
@@ -72,7 +73,9 @@ def main(argv):
     same_bytes(HERE / "windows/CasparCG.ico", images / "CasparCG.ico")
     same_bytes(HERE / "macos/CasparCG.icns", images / "CasparCG.icns")
     same_bytes(HERE / "linux/CasparCG.png", images / "CasparCG.png")
-    same_bytes(ROOT / "crates/caspar-ui/assets/CasparCG.png", images / "CasparCG.png")
+    # MainWindow::setWindowIcon and the About box use :/Graphics/Images/CasparCG.png
+    # from Widgets.qrc (512 px with transparency), not the Shell picture.
+    same_bytes(ROOT / "crates/caspar-ui/assets/CasparCG.png", orig / "src/Widgets/Images/CasparCG.png")
 
     # Linux: the same desktop entry at the same paths.
     same_bytes(HERE / "linux/casparcg-client.desktop", resources / "linux/casparcg-client.desktop")

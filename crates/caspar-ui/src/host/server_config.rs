@@ -11,6 +11,7 @@
 //!
 //! Source: src/Widgets/ServerConfigDialog.cpp (openFor, load, save, restart).
 
+use caspar_common::os_window::OsWindow;
 use std::io::Write as _;
 use std::sync::{Arc, Mutex};
 
@@ -154,12 +155,19 @@ impl ServerHost for ShellServerHost {
 }
 
 /// What the host does with a picked file or folder; the native dialogs are
-/// behind this so tests can answer them.
+/// behind this so tests can answer them. A dialog that is still up answers
+/// [`Poll::Pending`](std::task::Poll::Pending) and is asked again on a
+/// later frame ([`crate::picker`]).
 pub trait Pickers {
     /// `QFileDialog::getOpenFileName`.
-    fn open_file(&mut self, start_folder: &str, title: &str, filter: &str) -> Option<String>;
+    fn open_file(
+        &mut self,
+        start_folder: &str,
+        title: &str,
+        filter: &str,
+    ) -> std::task::Poll<Option<String>>;
     /// `QFileDialog::getExistingDirectory`.
-    fn folder(&mut self, start: &str, title: &str) -> Option<String>;
+    fn folder(&mut self, start: &str, title: &str) -> std::task::Poll<Option<String>>;
     /// `QDesktopServices::openUrl(QUrl::fromLocalFile(folder))`.
     fn open_folder(&mut self, folder: &str);
 }
@@ -186,21 +194,21 @@ pub fn qt_filters(filter: &str) -> Vec<(String, Vec<String>)> {
 }
 
 impl Pickers for NativePickers {
-    fn open_file(&mut self, start_folder: &str, title: &str, filter: &str) -> Option<String> {
-        let mut dialog = rfd::FileDialog::new()
-            .set_title(title)
-            .set_directory(start_folder);
-        for (name, extensions) in qt_filters(filter) {
-            dialog = dialog.add_filter(name, &extensions);
-        }
-        dialog.pick_file().map(|p| p.display().to_string())
+    fn open_file(
+        &mut self,
+        start_folder: &str,
+        title: &str,
+        filter: &str,
+    ) -> std::task::Poll<Option<String>> {
+        let request = crate::picker::Request {
+            filters: qt_filters(filter),
+            ..crate::picker::Request::open_file(title).directory(start_folder)
+        };
+        crate::picker::ask(&request).map(|p| p.map(|p| p.display().to_string()))
     }
-    fn folder(&mut self, start: &str, title: &str) -> Option<String> {
-        rfd::FileDialog::new()
-            .set_title(title)
-            .set_directory(start)
-            .pick_folder()
-            .map(|p| p.display().to_string())
+    fn folder(&mut self, start: &str, title: &str) -> std::task::Poll<Option<String>> {
+        let request = crate::picker::Request::folder(title).directory(start);
+        crate::picker::ask(&request).map(|p| p.map(|p| p.display().to_string()))
     }
     fn open_folder(&mut self, folder: &str) {
         platform::open_folder(folder);
@@ -215,6 +223,8 @@ pub struct ServerConfigWindow {
     pub host: ShellServerHost,
     /// Set when asked to open while already open: the next frame raises it.
     raise: bool,
+    /// A request whose file or folder dialog is up, asked again each frame.
+    picking: Option<Box<Request>>,
 }
 
 impl ServerConfigWindow {
@@ -231,6 +241,7 @@ impl ServerConfigWindow {
             dialog,
             host,
             raise: false,
+            picking: None,
         }
     }
 
@@ -239,9 +250,12 @@ impl ServerConfigWindow {
         self.raise = true;
     }
 
-    /// Carries out what the dialog asked for. Returns whether it closed.
+    /// Carries out what the dialog asked for. Returns whether it closed. A
+    /// request whose dialog is still up is kept and carried out once it
+    /// was answered ([`Self::handle_picking`]).
     pub fn handle(&mut self, request: Request, pickers: &mut dyn Pickers) -> bool {
         let api = CommonServerConfig;
+        let asked = request.clone();
         match request {
             Request::None => {}
             Request::Close => return true,
@@ -249,11 +263,11 @@ impl ServerConfigWindow {
                 start_folder,
                 title,
                 filter,
-            } => {
-                if let Some(path) = pickers.open_file(&start_folder, title, filter) {
-                    self.dialog.load(&api, &self.host, &path);
-                }
-            }
+            } => match pickers.open_file(&start_folder, title, filter) {
+                std::task::Poll::Pending => self.picking = Some(Box::new(asked)),
+                std::task::Poll::Ready(Some(path)) => self.dialog.load(&api, &self.host, &path),
+                std::task::Poll::Ready(None) => {}
+            },
             Request::ChooseFolder {
                 start,
                 owner_path,
@@ -270,11 +284,13 @@ impl ServerConfigWindow {
                 } else {
                     platform::file_path(&platform::absolute_dir(&self.dialog.config_path), text)
                 };
-                if let Some(folder) = pickers.folder(&start, title) {
-                    if !folder.is_empty() {
+                match pickers.folder(&start, title) {
+                    std::task::Poll::Pending => self.picking = Some(Box::new(asked)),
+                    std::task::Poll::Ready(Some(folder)) if !folder.is_empty() => {
                         let folder = platform::from_native_separators(&folder);
                         self.dialog.folder_chosen(&api, &owner_path, &folder);
                     }
+                    std::task::Poll::Ready(_) => {}
                 }
             }
             Request::OpenFolder(folder) => pickers.open_folder(&folder),
@@ -298,26 +314,40 @@ impl ServerConfigWindow {
         let id = egui::Id::unique("server-config-window");
         if std::mem::take(&mut self.raise) {
             ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
+            ctx.send_viewport_cmd_to(
+                caspar_common::os_window::viewport_id(id),
+                egui::ViewportCommand::Focus,
+            );
         }
         let mut open = true;
         let mut request = Request::None;
-        egui::Window::new(self.dialog.window_title())
+        let r = OsWindow::new(self.dialog.window_title())
             .id(id)
-            .collapsible(false)
-            .default_size([1000.0, 760.0])
-            .open(&mut open)
+            .behaviour(&caspar_common::dialog_behaviour::SERVER_CONFIG)
+            .keep_on_close(true)
+            .esc_rejects(true)
             .show(ctx, |ui| {
                 request = self.dialog.ui(ui, &CommonServerConfig, &mut self.host);
             });
+        open &= !r.close_requested;
         if !open && request == Request::None {
             // The title bar's close is the dialog's reject.
             request = self.dialog.press_close();
+        }
+        if request == Request::None {
+            if let Some(picking) = self.picking.take() {
+                request = *picking;
+            }
         }
         self.handle(request, &mut NativePickers)
     }
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
 mod tests {
     use super::*;
     use caspar_updater::host::DeviceModel;
@@ -367,15 +397,28 @@ mod tests {
         file: Option<String>,
         folder: Option<String>,
         asked: Vec<String>,
+        /// The dialog is up and not answered yet.
+        up: bool,
     }
     impl Pickers for Answers {
-        fn open_file(&mut self, start: &str, title: &str, filter: &str) -> Option<String> {
+        fn open_file(
+            &mut self,
+            start: &str,
+            title: &str,
+            filter: &str,
+        ) -> std::task::Poll<Option<String>> {
             self.asked.push(format!("file {start} {title} {filter}"));
-            self.file.clone()
+            if self.up {
+                return std::task::Poll::Pending;
+            }
+            std::task::Poll::Ready(self.file.clone())
         }
-        fn folder(&mut self, start: &str, title: &str) -> Option<String> {
+        fn folder(&mut self, start: &str, title: &str) -> std::task::Poll<Option<String>> {
             self.asked.push(format!("folder {start} {title}"));
-            self.folder.clone()
+            if self.up {
+                return std::task::Poll::Pending;
+            }
+            std::task::Poll::Ready(self.folder.clone())
         }
         fn open_folder(&mut self, folder: &str) {
             self.asked.push(format!("open {folder}"));
@@ -541,6 +584,34 @@ mod tests {
             ]
         );
         assert!(window.handle(Request::Close, &mut answers));
+    }
+
+    #[test]
+    fn a_file_dialog_that_is_up_is_asked_again_until_answered() {
+        let rt = runtime();
+        let (_dir, folder) = server_folder();
+        let other = platform::file_path(&folder, "other.config");
+        std::fs::write(&other, CONFIG).unwrap();
+        let host = ShellServerHost::new(Arc::new(NoProcesses), rt.handle().clone());
+        let mut window = ServerConfigWindow::open("Studio A", &OneServer(folder.clone()), host);
+        let mut answers = Answers {
+            file: Some(other.clone()),
+            up: true,
+            ..Default::default()
+        };
+        let open = Request::OpenFile {
+            start_folder: folder.clone(),
+            title: "Open casparcg.config",
+            filter: "CasparCG config (*.config);;All files (*)",
+        };
+        assert!(!window.handle(open.clone(), &mut answers));
+        assert_ne!(window.dialog.config_path, other);
+        let kept = window.picking.take().expect("kept while the dialog is up");
+        assert_eq!(*kept, open);
+        answers.up = false;
+        window.handle(*kept, &mut answers);
+        assert_eq!(window.dialog.config_path, other);
+        assert!(window.picking.is_none());
     }
 
     // difference: ui/file-folder-pickers-platform-s
