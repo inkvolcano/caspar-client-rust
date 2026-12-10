@@ -205,9 +205,10 @@ pub enum Effect {
     /// widgets read their commands, and `setAutoLoop` there restarts the
     /// countdown of a looping row, so on-air carries running loops across.
     Rebuilt {
-        /// `(old, new)` for every row that is the same row before and after
-        /// (keys carried through the undo step); rows the restore brings back
-        /// or that were not there pair with nothing.
+        /// `(old, new)` for every rebuilt row that was a row before (keys
+        /// carried through the undo step): the row the restore replaced,
+        /// or, for a row the undo brings back, the row that was removed.
+        /// A row with no known key pairs with nothing.
         rows: Vec<(ItemId, ItemId)>,
     },
 

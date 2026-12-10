@@ -1515,3 +1515,71 @@ fn undoing_an_untick_two_steps_back_still_brings_the_loop_back() {
         "B loops again"
     );
 }
+
+/// Two undos reach on-air in one batch (two Ctrl+Z repeats in one frame):
+/// the looping row still loops after both (deep review on #364).
+#[test]
+fn two_undos_in_one_batch_keep_the_loop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(
+        None,
+        movie("a", |c| {
+            c.auto_loop = true;
+            c.auto_loop_delay = 2;
+        }),
+    );
+    let x = stage.add(None, movie("x", |_| {}));
+    stage.press(PlayoutType::PlayNow, a);
+    stage.run_until(500);
+    for label in ["one", "two"] {
+        let rundown = stage.player.rundown_mut();
+        rundown.begin_undo("Rename");
+        rundown.tree_mut().node_mut(x).item.label = label.into();
+        rundown.end_undo();
+    }
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+
+    assert!(stage.player.rundown_mut().undo());
+    assert!(stage.player.rundown_mut().undo());
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    let rows = stage.player.rundown().tree().top_level().to_vec();
+    assert!(
+        stage.player.engine().auto_loop_active(rows[0]),
+        "A loops on"
+    );
+}
+
+/// A looping row deleted by mistake and brought back with Ctrl+Z loops
+/// again, as the C++ row rebuilt with Auto-Loop on does (deep review on
+/// #364).
+#[test]
+fn undoing_the_delete_of_a_looping_row_restarts_its_loop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(
+        None,
+        movie("a", |c| {
+            c.auto_loop = true;
+            c.auto_loop_delay = 2;
+        }),
+    );
+    stage.add(None, movie("x", |_| {}));
+    stage.press(PlayoutType::PlayNow, a);
+    stage.run_until(500);
+
+    stage.player.rundown_mut().select(Some(a), &[a]);
+    stage.player.rundown_mut().remove_selected_items();
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(!stage.player.engine().contains(a));
+
+    assert!(stage.player.rundown_mut().undo());
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    let rows = stage.player.rundown().tree().top_level().to_vec();
+    assert!(
+        stage.player.engine().auto_loop_active(rows[0]),
+        "A loops again"
+    );
+}

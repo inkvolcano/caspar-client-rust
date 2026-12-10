@@ -246,6 +246,16 @@ pub struct Playout {
     /// An Undo that brings the box back restarts the loop, as the C++ row
     /// rebuilt with Auto-Loop on does (see [`Effect::Rebuilt`]).
     unticked_while_running: std::collections::HashSet<ItemId>,
+    /// Rows removed while their loop counted down (Delete, Cut, a drag):
+    /// an Undo that brings the row back restarts it, as the C++ row rebuilt
+    /// with Auto-Loop on does.
+    removed_while_running: std::collections::HashSet<ItemId>,
+    /// What one batch of effects carries from one restore to the next when
+    /// several restores reach on-air together: rows (by the id the earlier
+    /// restore gave them, already gone again) whose loop was running, and
+    /// rows unticked while running. Emptied once the batch is handled.
+    carried_running: std::collections::HashSet<ItemId>,
+    carried_unticked: std::collections::HashSet<ItemId>,
 }
 
 impl Playout {
@@ -492,6 +502,8 @@ impl Playout {
         loop {
             let effects = rundown.take_effects();
             if effects.is_empty() {
+                self.carried_running.clear();
+                self.carried_unticked.clear();
                 return;
             }
             self.effects(rundown, host, env, now_ms, effects, events);
@@ -613,24 +625,32 @@ impl Playout {
                 // `onair/auto-loop-starts-when-item-played`).
                 Effect::Rebuilt { ref rows } => {
                     for &(old, new) in rows {
-                        let was = self.engine.auto_loop_active(old)
-                            || self.unticked_while_running.contains(&old);
-                        let on = rundown
-                            .tree()
-                            .get(new)
-                            .and_then(|node| node.item.command.auto_loop())
-                            .is_some_and(|(on, _)| on);
+                        let running = self.engine.auto_loop_active(old)
+                            || self.carried_running.contains(&old)
+                            || self.removed_while_running.contains(&old);
+                        let unticked = self.unticked_while_running.contains(&old)
+                            || self.carried_unticked.contains(&old);
+                        let Some(node) = rundown.tree().get(new) else {
+                            // Rebuilt again by a later restore in this batch:
+                            // carried to that one.
+                            if running {
+                                self.carried_running.insert(new);
+                            }
+                            if unticked {
+                                self.carried_unticked.insert(new);
+                            }
+                            continue;
+                        };
+                        let on = node.item.command.auto_loop().is_some_and(|(on, _)| on);
                         if !on {
-                            if self.engine.auto_loop_active(old)
-                                || self.unticked_while_running.contains(&old)
-                            {
+                            if running || unticked {
                                 // Redo of an untick: Undo brings it back.
                                 self.unticked_while_running.insert(new);
                             }
                             continue;
                         }
                         let disabled = rundown.tree().command(new).disabled();
-                        if !was || disabled {
+                        if !(running || unticked) || disabled {
                             continue;
                         }
                         if let Some((device, fresh)) = current(rundown, new) {
@@ -642,6 +662,11 @@ impl Playout {
                     events.push(Event::Rundown(effect));
                 }
                 Effect::StructureChanged => {
+                    for id in self.engine.keys().collect::<Vec<_>>() {
+                        if !rundown.tree().contains(id) && self.engine.auto_loop_active(id) {
+                            self.removed_while_running.insert(id);
+                        }
+                    }
                     self.engine.retain(|id| rundown.tree().contains(id));
                     self.unticked_while_running
                         .retain(|&id| rundown.tree().contains(id));

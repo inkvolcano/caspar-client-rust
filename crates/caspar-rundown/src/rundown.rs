@@ -47,6 +47,9 @@ pub struct Rundown<C> {
     /// Each row's identity across Undo/Redo (see [`UndoStep::before_keys`]),
     /// given out when a snapshot is taken.
     row_keys: std::collections::HashMap<ItemId, u64>,
+    /// The last row each key was given to, removed rows included, so an
+    /// undo that brings a removed row back names the row it was.
+    key_rows: std::collections::HashMap<u64, ItemId>,
     next_row_key: u64,
 
     // Playout state: `RundownTreeWidget`'s members.
@@ -101,6 +104,7 @@ impl<C: RundownCommand> Rundown<C> {
             restoring: false,
             edit_capture: None,
             row_keys: std::collections::HashMap::new(),
+            key_rows: std::collections::HashMap::new(),
             next_row_key: 1,
             queues: Vec::new(),
             current_auto_play: None,
@@ -530,6 +534,7 @@ impl<C: RundownCommand> Rundown<C> {
                 *next += 1;
                 *next
             });
+            self.key_rows.insert(key, id);
             keys.push(key);
         }
         keys
@@ -610,12 +615,8 @@ impl<C: RundownCommand> Rundown<C> {
         self.edit_capture = None;
         self.restoring = true;
 
-        let before: std::collections::HashMap<u64, ItemId> = self
-            .tree
-            .all()
-            .into_iter()
-            .filter_map(|id| self.row_keys.get(&id).map(|&key| (key, id)))
-            .collect();
+        // Every row a key was last given to, rows removed since included.
+        let before = self.key_rows.clone();
         self.row_keys.clear();
         let mark = self.effects.len();
 
@@ -652,6 +653,7 @@ impl<C: RundownCommand> Rundown<C> {
         *at += 1;
         if let (Some(id), Some(key)) = (id, key) {
             self.row_keys.insert(id, key);
+            self.key_rows.insert(key, id);
             self.next_row_key = self.next_row_key.max(key);
             if let Some(&old) = before.get(&key) {
                 rows.push((old, id));
