@@ -69,6 +69,11 @@ Bugs these targets found (2026-12-10), each with a regression test:
 - `server_config_xml`: whitespace written as `&#9;`/`&#10;`/`&#13;` in a value
   changed on save, and a config using a namespace prefix was saved unreadable
   (both also in the C++ client: docs/known-issues-in-cpp-client.md #31, #32).
+- `server_config_xml` (again): a name with an empty prefix (`<:a`,
+  `xmlns:=`) was read, then written back without the colon, unreadable (port
+  only). The reader now scans names as Qt's `fastScanName` does (one colon,
+  never last), refuses names past 4 KiB, and resolves namespaces as Qt's
+  `resolveTag` (illegal declarations, clashes by namespace URI).
 - `http_response`: a head ended by LF LF before a CRLF CRLF was split
   differently depending on how the response arrived (port only).
 - `qurl`: an IPv6 zone id could carry a line break into the Host header (port

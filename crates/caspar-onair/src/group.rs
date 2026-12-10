@@ -44,8 +44,10 @@ impl Default for GroupItem {
 pub(crate) const GROUP_PLAY: Effect = Effect::FireAutoPlay;
 
 impl GroupItem {
-    /// `RundownGroupWidget::executeCommand`. The duration counter
-    /// (`DurationChangedEvent`) is the view's and is not here.
+    /// `RundownGroupWidget::executeCommand`, with its
+    /// `DurationChangedEvent`s for the Duration (iNews) panel: Play starts
+    /// the count when the group has a duration, its Stop resets it only
+    /// then, and every clear resets it.
     pub fn execute(&mut self, action: PlayoutType, ctx: &Context) -> Vec<Effect> {
         if self.disabled {
             return Vec::new();
@@ -53,6 +55,11 @@ impl GroupItem {
         match action {
             PlayoutType::Play | PlayoutType::PlayNow => {
                 let mut out = Vec::new();
+                if self.duration > 0 {
+                    out.push(Effect::DurationChanged {
+                        duration: self.duration,
+                    });
+                }
                 if ctx.mark_used_items {
                     out.push(Effect::MarkUsed);
                 }
@@ -67,10 +74,20 @@ impl GroupItem {
                 }
                 out
             }
-            PlayoutType::Stop
-            | PlayoutType::Clear
-            | PlayoutType::ClearVideoLayer
-            | PlayoutType::ClearChannel => vec![Effect::AutoLoopStop],
+            PlayoutType::Stop => {
+                let mut out = vec![Effect::AutoLoopStop];
+                if self.duration > 0 {
+                    out.push(Effect::DurationChanged { duration: 0 });
+                }
+                out
+            }
+            PlayoutType::Clear | PlayoutType::ClearVideoLayer | PlayoutType::ClearChannel => {
+                // "Reset counter."
+                vec![
+                    Effect::AutoLoopStop,
+                    Effect::DurationChanged { duration: 0 },
+                ]
+            }
             _ => Vec::new(),
         }
     }
