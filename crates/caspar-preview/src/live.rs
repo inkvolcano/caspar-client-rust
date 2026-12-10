@@ -6,6 +6,10 @@
 //! handed the port to libVLC; here a [`MediaBackend`] plays it (FFmpeg, see
 //! the README).
 
+// difference: preview/ffmpeg-child-process
+// "Setting VLC_PLUGIN_PATH to: %s" (macOS, LiveWidget.cpp) is never written:
+// there is no libVLC whose plugins need finding.
+
 use crate::media::{AudioTrack, MediaBackend, StreamOptions, StreamPlayer};
 use crate::services::{global, is_panel_collapsed, set_panel_collapsed, Services};
 use crate::widgets::{self, VideoSurface};

@@ -23,6 +23,7 @@
 )]
 #![deny(missing_docs)]
 
+pub mod capture;
 pub mod crash;
 pub mod file;
 pub mod frames;

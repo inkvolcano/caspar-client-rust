@@ -555,6 +555,11 @@ impl InspectorHosting {
             .into_iter()
             .map(|id| (id.raw(), id))
             .collect();
+        // `EventManager::fireRundownItemSelectedEvent` times its listeners.
+        // The window has no such send: each panel reads the selection in its
+        // own host. The Inspector and Simple Mode are timed here, the
+        // listeners that do the most with a selection.
+        let clock = std::time::Instant::now();
         if bridge.vm.rundown().tree().is_empty() {
             self.panel.empty_rundown(bridge);
         } else {
@@ -571,6 +576,10 @@ impl InspectorHosting {
         self.simple.rundown_item_selected(&mut cx);
         for event in out {
             bridge.emit(event);
+        }
+        let took = clock.elapsed().as_millis();
+        if took >= 40 {
+            log::debug!("Selecting a rundown item took {took} ms in its listeners");
         }
     }
 }
@@ -925,8 +934,14 @@ impl<'a, 'b> Bridge<'a, 'b> {
     /// Opens the rundown's edit capture, named after the current row in case
     /// a rundown operation records it before the Inspector does.
     fn open_capture(&mut self) {
+        let clock = std::time::Instant::now();
         let description = step_description(self.current_item_label(TREE));
         self.vm.edit(|r| r.begin_edit_capture(&description));
+        // `InspectorUndo::begin`: only a capture slow enough to be felt.
+        let took = clock.elapsed().as_millis();
+        if took >= 50 {
+            log::debug!("Capturing the rundown for Inspector undo took {took} ms");
+        }
     }
 
     /// The rows a row-widget event is for: the selected rows of the rundown
