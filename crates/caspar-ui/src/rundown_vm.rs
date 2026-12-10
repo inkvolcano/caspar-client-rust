@@ -38,6 +38,8 @@ pub struct CoreRundownVm {
     path: String,
     compact_view: bool,
     hard_out: String,
+    /// Movie rows whose clip is frozen on air (`RundownMovieWidget::frozen`).
+    frozen: std::collections::HashSet<ItemId>,
     settings: DisplaySettings,
     view: RundownView,
     /// Status bar messages for the shell to show, oldest first.
@@ -71,6 +73,7 @@ impl CoreRundownVm {
             path: NEW_RUNDOWN.to_string(),
             compact_view: false,
             hard_out: String::new(),
+            frozen: Default::default(),
             settings: DisplaySettings::default(),
             view: RundownView {
                 panes: Vec::new(),
@@ -272,6 +275,39 @@ impl CoreRundownVm {
         self.selects
     }
 
+    /// `setFrozen(on)`: the row's FROZEN badge. Returns whether it changed.
+    pub fn set_frozen(&mut self, item: ItemId, on: bool) -> bool {
+        let changed = if on {
+            self.frozen.insert(item)
+        } else {
+            self.frozen.remove(&item)
+        };
+        if changed {
+            self.rebuild();
+        }
+        changed
+    }
+
+    /// Frozen rows that are no longer in the rundown, dropped from the set:
+    /// a row deleted while frozen must not stay frozen
+    /// (`FrozenOutputs` forgets a destroyed widget).
+    pub fn take_gone_frozen(&mut self) -> Vec<ItemId> {
+        if self.frozen.is_empty() {
+            return Vec::new();
+        }
+        let tree = self.rundown.tree();
+        let gone: Vec<ItemId> = self
+            .frozen
+            .iter()
+            .copied()
+            .filter(|id| tree.get(*id).is_none())
+            .collect();
+        for id in &gone {
+            self.frozen.remove(id);
+        }
+        gone
+    }
+
     /// The status bar messages since the last call.
     pub fn take_messages(&mut self) -> Vec<crate::shell::StatusMessage> {
         std::mem::take(&mut self.messages)
@@ -310,6 +346,7 @@ impl CoreRundownVm {
         row.trigger_bank = c.trigger_bank;
         row.clone_group_id = c.clone_group_id.clone();
         row.note = c.note.clone();
+        row.frozen = self.frozen.contains(&id);
         row.reference_image = c.reference_image.clone();
         if let Some(color) = self.colors.get(&id) {
             row.color = color.clone();

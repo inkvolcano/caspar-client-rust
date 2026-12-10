@@ -739,3 +739,63 @@ fn a_pending_invoke_override_is_used_once() {
         ])
     );
 }
+
+#[test]
+fn a_playing_clip_whose_time_stands_still_is_frozen() {
+    use caspar_onair::MovieOscMessage as M;
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |_| {}));
+    let time = |stage: &mut Stage, time: f64| {
+        let events = stage.player.movie_osc(
+            &FakeHost,
+            &stage.env,
+            stage.now,
+            a,
+            M::Time { time, total: 60.0 },
+        );
+        stage.record(events);
+    };
+    let frozen = |stage: &Stage| -> Vec<(u64, bool)> {
+        stage
+            .other
+            .iter()
+            .filter_map(|(at, event)| match event {
+                Event::Item(Output::Frozen { on, channel, .. }) => {
+                    assert_eq!(*channel, 1);
+                    Some((*at, *on))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    stage.press(PlayoutType::Play, a);
+    stage.run_until(1000);
+    time(&mut stage, 1.0);
+    stage.run_until(2000);
+    time(&mut stage, 2.0);
+    // The time stops at 2.0: frozen three seconds after it last moved.
+    stage.run_until(4999);
+    assert_eq!(frozen(&stage), []);
+    stage.run_until(5000);
+    assert_eq!(frozen(&stage), [(5000, true)]);
+    // The same time again changes nothing; it moving clears it at once.
+    stage.run_until(6500);
+    time(&mut stage, 2.0);
+    assert_eq!(frozen(&stage), [(5000, true)]);
+    stage.run_until(7000);
+    time(&mut stage, 2.04);
+    assert_eq!(frozen(&stage), [(5000, true), (7000, false)]);
+
+    // Paused: the time standing still is not a freeze.
+    stage.press(PlayoutType::PauseResume, a);
+    stage.run_until(20_000);
+    assert_eq!(frozen(&stage), [(5000, true), (7000, false)]);
+}
+
+#[test]
+fn the_frozen_clip_alarm_time_comes_from_settings() {
+    assert_eq!(caspar_onair::env::frozen_after_ms(""), 3000);
+    assert_eq!(caspar_onair::env::frozen_after_ms("0"), 3000);
+    assert_eq!(caspar_onair::env::frozen_after_ms("7"), 7000);
+    assert_eq!(caspar_onair::env::frozen_after_ms("x"), 3000);
+}

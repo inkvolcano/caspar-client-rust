@@ -392,6 +392,39 @@ impl HostedPanels {
         status
     }
 
+    /// `RundownMovieWidget::setFrozen`: the row's badge, the channel in
+    /// `FrozenOutputs` (the Server Status flash), and when it froze the
+    /// status line to show (8 s, error).
+    pub fn frozen(
+        &mut self,
+        item: caspar_rundown::ItemId,
+        device: &str,
+        channel: i32,
+        on: bool,
+    ) -> Option<Statusbar> {
+        self.rundown.model.set_frozen(item, on);
+        if let Ok(mut outputs) = caspar_preview::frozen_outputs::FrozenOutputs::instance().lock() {
+            outputs.report(item.raw(), device, channel, on);
+        }
+        if !on {
+            return None;
+        }
+        let shown = self.rundown.model.rundown().tree().get(item).map(|node| {
+            if node.item.label.is_empty() {
+                node.item.name.clone()
+            } else {
+                node.item.label.clone()
+            }
+        })?;
+        Some(Statusbar {
+            message: format!(
+                "FROZEN: {shown} on {device} channel {channel} has not moved for three seconds"
+            ),
+            timeout: 8000,
+            is_error: true,
+        })
+    }
+
     /// Moves what the panels produced since the last frame to where it goes:
     /// the rundown's effects to the activity, log and status panels, and the
     /// Library's events back to the Library.
@@ -409,6 +442,13 @@ impl HostedPanels {
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
         self.play(services);
+        for gone in self.rundown.model.take_gone_frozen() {
+            if let Ok(mut outputs) =
+                caspar_preview::frozen_outputs::FrozenOutputs::instance().lock()
+            {
+                outputs.forget(gone.raw());
+            }
+        }
         let events = std::mem::take(&mut self.onair_events);
         while let Ok(response) = self.http_responses.try_recv() {
             self.http_log.log.response(
@@ -440,6 +480,16 @@ impl HostedPanels {
                         },
                         now_ms,
                     )
+                }
+                Event::Item(Output::Frozen {
+                    item,
+                    device,
+                    channel,
+                    on,
+                }) => {
+                    if let Some(event) = self.frozen(item, &device, channel, on) {
+                        self.status_bar.model.message(&event, &time, now_ms);
+                    }
                 }
                 Event::Item(Output::MovieProgress { item, update }) => {
                     let row = self.rundown.model.rundown().tree().get(item).map(|node| {
@@ -953,6 +1003,51 @@ mod tests {
 
     fn shell() -> Shell {
         Shell::new(Config::schema_defaults(), false)
+    }
+
+    #[test]
+    fn a_frozen_clip_shows_its_badge_flashes_its_channel_and_says_so() {
+        use caspar_panel_rundown::RundownViewModel;
+        use caspar_preview::frozen_outputs::FrozenOutputs;
+        let shell = shell();
+        let mut hosted = HostedPanels::new(&shell.config, None, false);
+        hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
+        let first = hosted.rundown.model.rundown().tree().top_level()[0];
+        let label = hosted
+            .rundown
+            .model
+            .rundown()
+            .tree()
+            .item(first)
+            .label
+            .clone();
+        // A server name no other test uses: the table is the process's.
+        let event = hosted.frozen(first, "Frozen Test", 3, true).unwrap();
+        assert_eq!(
+            event.message,
+            format!("FROZEN: {label} on Frozen Test channel 3 has not moved for three seconds")
+        );
+        assert_eq!((event.timeout, event.is_error), (8000, true));
+        assert!(FrozenOutputs::instance()
+            .lock()
+            .unwrap()
+            .is_frozen("Frozen Test", 3));
+        let row = |hosted: &HostedPanels| {
+            let view = hosted.rundown.model.view();
+            view.panes[0].tabs[0]
+                .items
+                .iter()
+                .find(|i| i.id.0 == first.raw())
+                .map(|i| i.frozen)
+        };
+        assert_eq!(row(&hosted), Some(true));
+
+        assert!(hosted.frozen(first, "Frozen Test", 3, false).is_none());
+        assert!(!FrozenOutputs::instance()
+            .lock()
+            .unwrap()
+            .is_frozen("Frozen Test", 3));
+        assert_eq!(row(&hosted), Some(false));
     }
 
     fn host<'a>(shell: &'a mut Shell, timed: &'a mut TimedLocks, ms: i64) -> ShellHost<'a> {
