@@ -66,6 +66,8 @@ pub struct CasparApp {
     had_focus: bool,
     dock: DockState<Tab>,
     status_bar_fit: crate::dock::HeightFit,
+    /// Column minimums, remembering the widths they squeezed (item 248).
+    min_widths: crate::dock::MinWidths,
     data: MockData,
     started: Instant,
     start_commands: Vec<Command>,
@@ -259,6 +261,7 @@ impl CasparApp {
             had_focus: true,
             dock,
             status_bar_fit: crate::dock::HeightFit::default(),
+            min_widths: crate::dock::MinWidths::default(),
             data: MockData::new(),
             started: Instant::now(),
             start_commands: options.start_commands,
@@ -1977,7 +1980,8 @@ impl CasparApp {
                     .show_inside(ui, &mut viewer);
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
-                crate::dock::enforce_min_widths_with(&mut self.dock, clock.dual && !clock.stacked);
+                self.min_widths
+                    .apply(&mut self.dock, clock.dual && !clock.stacked);
                 // The Status Bar grows while its history is open.
                 let status_bar = &viewer.cx.hosted.status_bar;
                 let wanted = status_bar
