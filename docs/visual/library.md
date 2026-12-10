@@ -54,9 +54,10 @@ RUST_ONLY=1 tests/visual/library/run.sh /tmp/casparcg-client   # Rust side only,
 
 ## Accepted differences
 
-- **Dock tab and margin (whole window).** The Rust tab is egui_dock's: a
-  21 px bar with a filled blue tab, where Qt's `QTabWidget` has a 22 px tab
-  with a blue underline; and egui_dock pads every tab body by 6 px, where
+- **Dock tab and margin (whole window).** The Rust tab is `dock::PanelFrame`'s
+  (it was egui_dock's until EL-10): a 21 px bar with a filled blue tab, where
+  Qt's `QTabWidget` has a 22 px tab with a blue underline; and the frame pads
+  every page by 4 px, where
   the Qt panels start at the pane's edge. This is the window chrome of every
   panel (item 188), not the Library's.
 - **CH and L spin boxes** are egui drag values (type, drag or arrow keys)

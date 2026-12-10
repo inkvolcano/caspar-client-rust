@@ -800,6 +800,57 @@ fn stop_kills_a_shell_command_that_is_still_running() {
     panic!("the killed program was never reported");
 }
 
+/// Stop on a program that has ended, while a program it started still holds
+/// the output pipe, kills nothing and says nothing: the C++ kills only while
+/// `state() != NotRunning`.
+#[cfg(unix)]
+#[test]
+fn stop_after_the_program_ended_kills_nothing() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let log = caspar_web::HttpResponseLog::instance().subscribe();
+    let line = "sh -c \"sleep 5 & echo stop-after-end\"";
+    let mut onair = host();
+    let (mut rundown, ids) = rundown(vec![shell_row(line, false)]);
+    onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::PlayNow,
+        ActionSource::KeyPress,
+        Some(ids[0]),
+        false,
+    );
+    // Let the shell end; one frame sees it, before the output grace is over.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    onair.frame(&mut rundown, &outside, Vec::new());
+    let events = onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::Stop,
+        ActionSource::KeyPress,
+        Some(ids[0]),
+        false,
+    );
+    assert!(
+        !events.iter().any(|e| matches!(e,
+        Event::Rundown(caspar_rundown::Effect::Statusbar { message, .. })
+            if message.starts_with("Shell: killed"))),
+        "{events:?}"
+    );
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while std::time::Instant::now() < end {
+        onair.frame(&mut rundown, &outside, Vec::new());
+        if let Some(response) = responses_for(&log, line, std::time::Duration::from_millis(50)) {
+            assert_eq!(
+                (response.status_code, response.body.as_str()),
+                (0, "stop-after-end")
+            );
+            return;
+        }
+    }
+    panic!("the program's end was never reported");
+}
+
 /// A program whose row is gone is killed with it (`~QProcess` when the
 /// widget goes), and its end is not reported; one whose row stays is left
 /// alone. The ending of a running program is found without a frame.

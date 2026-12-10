@@ -94,26 +94,24 @@ they are listed rather than fixed here.
    corner button. Touches every `caspar-panel-*` crate plus caspar-ops,
    caspar-preview and caspar-sheets, so it is best done in one pass rather
    than by each of items 181 to 187.
-2. **Panels whose tabs are their content have an extra title tab.** Audio
-   Levels' header in the C++ client is its channel tabs ("CH 1"), the main
-   column's is the rundown's own tab row ("New Rundown", "smoke"), Simple Mode
-   and the Status Bar have none. The Rust window adds a dock tab ("Audio
-   Levels", "smoke.xml", "Simple Mode", "Status Bar") above each. egui_dock can
-   hide a leaf's tab bar (`set_tab_bar_hidden`), but the header colours of
-   Settings > Appearance are painted on that tab today, so they would have to
-   move into those panels first.
+2. ~~**Panels whose tabs are their content have an extra title tab.**~~
+   Done (borders pass, PR #342): Audio Levels, the rundown column and Simple
+   Mode have no title tab (`dock::has_title_tab`); the Settings > Appearance
+   header colours for them go to their own tab row. The Status Bar is a bare
+   row (item 229).
 3. ~~**Curve and Light frame each panel.**~~ Done (item 225):
    `theme::PaneFrame` reads `QTabWidget::pane` and `QTabBar::tab` from the
    theme's sheet; Curve and Light now box each panel 1 px with 2 px corners
-   and draw the dock tabs boxed with rounded tops and the sheet's 20 px
-   padding either side of the title. The tab fill is the gradient's middle
-   colour (egui_dock fills tabs flat). Flat is unchanged: its pane border is
-   transparent.
+   and draw the title tabs boxed with rounded tops and the sheet's 20 px
+   padding either side of the title (`dock::FrameStyle::pane`,
+   `PanelFrame::paint_pane`). The tab fill is the gradient's middle colour
+   (tabs are filled flat). Flat has no box: its pane border is transparent
+   but for the line under the tabs (`FrameStyle::line_under_tab`).
 4. ~~**Column widths of extra columns.**~~ Done (item 226): the side
    columns keep their requested 200 px (`200 * n` when spanning, more where
    a column's panels need it, two clocks side by side 271 px) and only the
    main column takes up the rest, as `splitterVertical`'s stretch factors do,
-   also when the window is resized (`dock::ColumnFit`). The Library column
+   also when the window is resized (`dock::PanelDock::column_widths`). The Library column
    is 200 px, not 290: MainWindow.ui sets the promoted `widgetLibrary`'s
    200 px minimum after LibraryWidget.ui's own 290 px. Column edges now
    match the C++ pictures within 2 px.
