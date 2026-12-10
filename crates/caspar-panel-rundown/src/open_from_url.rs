@@ -474,7 +474,7 @@ impl OpenRundownFromUrlDialog {
                             } else {
                                 visuals.text_color()
                             };
-                            paint_rundown_icon(ui.painter(), rect, text_color);
+                            paint_rundown_icon(ui.painter(), rect);
                             ui.painter().text(
                                 egui::pos2(rect.left() + ICON_COLUMN_WIDTH + 4.0, rect.center().y),
                                 egui::Align2::LEFT_CENTER,
@@ -514,27 +514,18 @@ impl OpenRundownFromUrlDialog {
 /// Row height of the list.
 const ROW_HEIGHT: f32 = 20.0;
 
-/// The original shows `:/Graphics/Images/Rundown.png` in column 0. Until the
-/// shell's images come across, a page outline is drawn in its place (egui's
-/// fonts have no page glyph).
-fn paint_rundown_icon(painter: &egui::Painter, row: egui::Rect, color: egui::Color32) {
-    let page = egui::Rect::from_center_size(
+/// The original's `:/Graphics/Images/Rundown.png` (16x16) in column 0.
+fn paint_rundown_icon(painter: &egui::Painter, row: egui::Rect) {
+    let icon = egui::Rect::from_center_size(
         egui::pos2(row.left() + ICON_COLUMN_WIDTH / 2.0, row.center().y),
-        egui::vec2(9.0, 12.0),
+        egui::vec2(16.0, 16.0),
     );
-    let stroke = egui::Stroke::new(1.0, color);
-    painter.rect_stroke(page, 0.0, stroke, egui::StrokeKind::Inside);
-    for k in 0..3 {
-        let y = page.top() + 3.5 + k as f32 * 2.5;
-        painter.line_segment(
-            [
-                egui::pos2(page.left() + 2.0, y),
-                egui::pos2(page.right() - 2.0, y),
-            ],
-            stroke,
-        );
-    }
+    caspar_common::images::paint(painter, ROW_ICON, icon);
 }
+
+/// The rows' icon, a file of `caspar_common::images`.
+const ROW_ICON: &str = "Rundown.png";
+
 /// The list's visible height before it is first drawn (the scroll area's
 /// height in the dialog's default size).
 const LIST_VIEWPORT: f32 = DEFAULT_SIZE[1] - 140.0;
@@ -667,26 +658,27 @@ mod tests {
         );
     }
 
-    // difference: panel-rundown/row-icon
     #[test]
-    fn the_row_icon_is_a_drawn_page_outline() {
+    fn the_row_icon_is_the_original_rundown_png() {
         let ctx = egui::Context::default();
         let row = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, ROW_HEIGHT));
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            paint_rundown_icon(ui.painter(), row, egui::Color32::WHITE);
+            paint_rundown_icon(ui.painter(), row);
         });
         output.textures_delta.clear();
-        let shapes: Vec<&egui::Shape> = output.shapes.iter().map(|c| &c.shape).collect();
-        let outlines = shapes
+        let images: Vec<egui::Rect> = output
+            .shapes
             .iter()
-            .filter(|s| matches!(s, egui::Shape::Rect(r) if r.rect.width() == 9.0 && r.rect.height() == 12.0))
-            .count();
-        let lines = shapes
-            .iter()
-            .filter(|s| matches!(s, egui::Shape::LineSegment { .. }))
-            .count();
-        assert_eq!((outlines, lines), (1, 3));
-        // No image: nothing textured.
-        assert!(!shapes.iter().any(|s| matches!(s, egui::Shape::Mesh(_))));
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                    Some(m.calc_bounds())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(images.len(), 1, "{images:?}");
+        assert_eq!(images[0].size(), egui::vec2(16.0, 16.0));
+        assert_eq!(images[0].center().x, ICON_COLUMN_WIDTH / 2.0);
+        assert!(caspar_common::images::bytes(ROW_ICON).is_some());
     }
 }

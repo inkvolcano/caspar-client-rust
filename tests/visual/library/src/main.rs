@@ -18,6 +18,7 @@
 //! dock style, theme colours and tab-bar menu, as `hosted::Library` puts it
 //! in the window; the Action panel is drawn bare, as `HostedAction::below`
 //! does.
+#![deny(missing_docs)]
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};

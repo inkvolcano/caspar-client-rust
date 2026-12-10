@@ -12,6 +12,7 @@ use caspar_common::contrast::readable_text_egui;
 use egui::{pos2, vec2, Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
 
 use crate::animation::{active_color, autostep_color, Flash, AUTOPLAY_HIGHLIGHT};
+use crate::colours::parse_style_color;
 use crate::format::{self, GroupBadge, GroupTypeCounts};
 use crate::icons;
 use crate::keys::{self, Key, KeyCommand, Modifiers};
@@ -22,13 +23,13 @@ use crate::model::{
     RundownView, RundownViewModel, SplitOrientation, TabId, TabRow,
 };
 use crate::palette::{COLORIZE_MENU, DEFAULT_GROUP_COLOR};
-use crate::qt::{parse_style_color, Rgba};
 use crate::rows::{self, StatusIcon, VisibleRow};
 use crate::search::SearchState;
 use crate::tabs::{self, CloseEffect};
 use crate::timing::{self, Timing};
 use caspar_common::drop_rules::{self, Place};
 use caspar_common::page_keys;
+use qtcompat::color::Rgba;
 
 /// The badge's old width in the forms; everything right of it moved by the
 /// difference when the badge grew.
@@ -261,6 +262,8 @@ fn search_bar(
     state: &mut ViewState,
     actions: &mut Vec<RundownAction>,
 ) {
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.ctx().data_mut(|d| d.insert_temp(search_bar_key(), pass));
     let field_id = search_field_id();
     if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
         ui.memory_mut(|m| m.request_focus(field_id));
@@ -422,6 +425,9 @@ pub fn tab_drop(
     })
 }
 
+/// The tab icon of a rundown that allows remote triggering.
+pub const REMOTE_TRIGGERING_ICON: &str = "RemoteTriggeringSmall.png";
+
 fn tab_bar(
     ui: &mut Ui,
     view: &RundownView,
@@ -435,19 +441,20 @@ fn tab_bar(
         for (index, tab) in pane.tabs.iter().enumerate() {
             let title = format::tab_title(&tab.path, tab.locked);
             // The tab icon `allowRemoteTriggering` sets
-            // (RemoteTriggeringSmall.png): a lightning glyph here.
-            let title = if tab.allow_remote_triggering {
-                format!("\u{26a1}{title}")
-            } else {
-                title
-            };
+            // (RemoteTriggeringSmall.png, 12x13), in front of the title.
+            let icon = tab
+                .allow_remote_triggering
+                .then(|| caspar_common::images::image(ui.ctx(), REMOTE_TRIGGERING_ICON))
+                .flatten();
+            let selected = index == pane.current;
             // `setMovable(true)`: a tab is dragged along its bar, and in
             // split view out of it onto the other pane.
+            let button = match icon {
+                Some(icon) => egui::Button::selectable(selected, (icon, title)),
+                None => egui::Button::selectable(selected, title),
+            };
             let response = ui
-                .add(
-                    egui::Button::selectable(index == pane.current, title)
-                        .sense(Sense::click_and_drag()),
-                )
+                .add(button.sense(Sense::click_and_drag()))
                 .on_hover_text(&tab.path);
             if response.drag_started() {
                 response.dnd_set_drag_payload(TabDrag {
@@ -1226,7 +1233,7 @@ fn blend(top: Color32, under: Color32) -> Color32 {
 }
 
 fn rgba(c: Rgba) -> Color32 {
-    crate::qt::to_egui(c)
+    crate::colours::to_egui(c)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1726,7 +1733,7 @@ fn row_ui(
             Sense::hover(),
         );
         if mark.glyph == "\u{1f5bc}" {
-            mark_response.on_hover_ui(|ui| reference_image_tooltip(ui, tab.id, item));
+            mark_response.on_hover_ui(|ui| reference_image_tooltip(ui, item));
         } else if !mark.tooltip.is_empty() {
             mark_response.on_hover_text(mark.tooltip);
         }
@@ -1931,7 +1938,7 @@ fn row_ui(
     if !item.reference_image.is_empty() || !item.note.trim().is_empty() {
         response
             .clone()
-            .on_hover_ui(|ui| reference_image_tooltip(ui, tab.id, item));
+            .on_hover_ui(|ui| reference_image_tooltip(ui, item));
     }
 
     let context_response = response.clone();
@@ -1946,6 +1953,23 @@ fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32)
     let Some(playback) = &item.playback else {
         return;
     };
+    if playback.record_only {
+        // A File Recorder: the time alone at the right, red while it
+        // records (`setRecordOnly`, `setRecording`).
+        let color = if playback.recording {
+            Color32::RED
+        } else {
+            text
+        };
+        painter.text(
+            pos2(r.right() - 4.0, r.top() + 2.0),
+            Align2::RIGHT_TOP,
+            &playback.time_text,
+            FontId::monospace(14.0),
+            color,
+        );
+        return;
+    }
     let color = if playback.paused {
         Color32::from_rgb(255, 190, 60)
     } else {
@@ -2011,9 +2035,9 @@ fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32)
     }
 }
 
-fn reference_image_tooltip(ui: &mut Ui, tab: TabId, item: &RundownItem) {
+fn reference_image_tooltip(ui: &mut Ui, item: &RundownItem) {
     if let Some((mime, bytes)) = decode_data_uri(&item.reference_image) {
-        let uri = reference_image_uri(tab, item, &mime);
+        let uri = reference_image_uri(&item.reference_image, &mime);
         ui.add(egui::Image::from_bytes(uri, bytes).max_size(vec2(320.0, 240.0)));
     }
     let note = item.note.trim();
@@ -2022,18 +2046,18 @@ fn reference_image_tooltip(ui: &mut Ui, tab: TabId, item: &RundownItem) {
     }
 }
 
-/// The name egui keeps a row's decoded reference image under. egui caches
-/// images by this name, so it holds the tab (row ids count from 1 in every
-/// rundown, so another tab's row 1 must not show this one's picture) and the
-/// picture itself (a row given a new picture must not show the old one).
-pub fn reference_image_uri(tab: TabId, item: &RundownItem, extension: &str) -> String {
+/// The name egui keeps a decoded reference image under: the picture's own
+/// hash. egui caches images by name and never lets them go, so naming by
+/// row would show another tab's row 1 its picture (row ids count from 1 in
+/// every rundown) or keep a row's old picture; naming by the picture also
+/// lets a rundown reopened in a new tab, or two rows with the same picture,
+/// share one copy instead of adding another for the rest of the session.
+pub fn reference_image_uri(picture: &str, extension: &str) -> String {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    item.reference_image.hash(&mut hasher);
+    picture.hash(&mut hasher);
     format!(
-        "bytes://rundown-reference-{}-{}-{:016x}.{}",
-        tab.0,
-        item.id.0,
+        "bytes://rundown-reference-{:016x}.{}",
         hasher.finish(),
         extension
     )
@@ -2103,8 +2127,15 @@ fn context_menu(
                 ("Other", menus::TOOLS_OTHER),
             ] {
                 ui.menu_button(title, |ui| {
-                    for (label, item_type) in entries {
-                        pick(ui, actions, true, label, ContextCommand::AddItem(item_type));
+                    for (label, item_type, icon) in entries {
+                        // `addAction(QIcon(...), label)`.
+                        if caspar_common::images::menu_button(ui, true, icon, label).clicked() {
+                            actions.push(RundownAction::ContextMenu {
+                                tab: id,
+                                command: ContextCommand::AddItem(item_type),
+                            });
+                            ui.close();
+                        }
                     }
                 });
             }
@@ -2383,6 +2414,19 @@ fn named_font(ui: &Ui, name: &str, size: f32) -> FontId {
     }
 }
 
+fn search_bar_key() -> Id {
+    Id::NULL.with("caspar-rundown-search-bar-drawn")
+}
+
+/// The search bar was drawn in this pass or the one before: the rundown
+/// panel is in the window (not in Simple Mode), so the search's Esc, a
+/// window shortcut, is live (`RundownWidget`'s `searchBar` is visible).
+pub fn search_bar_shown(ctx: &egui::Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(search_bar_key()))
+        .is_some_and(|drawn| drawn + 1 >= pass)
+}
+
 #[cfg(test)]
 mod tests {
     // difference: panel-rundown/preview-channel-badge-goes-back-soon
@@ -2509,26 +2553,16 @@ mod tests {
 
     use super::*;
 
-    /// Deep review of #148: egui keeps decoded reference images by name, so
-    /// row 1 of two tabs, and a row given a new picture, need names of
-    /// their own, or hovering shows another row's picture.
+    /// Deep reviews of #148 and #251: egui keeps decoded reference images
+    /// by name for good, so the name is the picture's: row 1 of two tabs
+    /// with different pictures, or a row given a new picture, get names of
+    /// their own, and the same picture (a reopened rundown) one name only.
     #[test]
-    fn reference_images_are_cached_per_tab_and_per_picture() {
-        let mut item = RundownItem::new(1, "STILL", "Logo");
-        item.reference_image = "data:image/png;base64,AAAA".into();
-        let a = reference_image_uri(TabId(1), &item, "png");
-        assert_eq!(a, reference_image_uri(TabId(1), &item, "png"), "stable");
-        assert_ne!(
-            a,
-            reference_image_uri(TabId(2), &item, "png"),
-            "another tab"
-        );
-        item.reference_image = "data:image/png;base64,BBBB".into();
-        assert_ne!(
-            a,
-            reference_image_uri(TabId(1), &item, "png"),
-            "another picture"
-        );
+    fn reference_images_are_cached_by_picture() {
+        let a = reference_image_uri("data:image/png;base64,AAAA", "png");
+        assert_eq!(a, reference_image_uri("data:image/png;base64,AAAA", "png"));
+        assert_ne!(a, reference_image_uri("data:image/png;base64,BBBB", "png"));
+        assert!(!a.contains("rundown-reference-1"), "no row id in it: {a}");
     }
 
     // difference: panel-rundown/tabs-dragged-dropped-not-slid
@@ -3038,6 +3072,46 @@ mod tree_keys {
     }
 
     /// The texts the tab bar of a two-tab pane paints, with their centres.
+    fn tab_bar_images() -> Vec<Rect> {
+        let mut first = RundownTab::new(1, "/shows/a.xml");
+        first.allow_remote_triggering = true;
+        let pane = Pane {
+            tabs: vec![first, RundownTab::new(2, "/shows/b.xml")],
+            current: 0,
+        };
+        let view = RundownView {
+            panes: vec![pane.clone()],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 100.0))),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let mut actions = Vec::new();
+            tab_bar(ui, &view, &pane, 0, 2, &mut actions);
+        });
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                    Some(m.calc_bounds())
+                }
+                egui::Shape::Rect(r) if r.fill_texture_id() != egui::TextureId::default() => {
+                    Some(r.rect)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     fn tab_bar_texts() -> Vec<(String, Pos2)> {
         let mut first = RundownTab::new(1, "/shows/a.xml");
         first.allow_remote_triggering = true;
@@ -3112,12 +3186,23 @@ mod tree_keys {
         assert!(top > 400.0 && bottom > 400.0, "right-aligned: {texts:?}");
     }
 
-    // difference: panel-rundown/tabs-dragged-dropped-not-slid
     #[test]
-    fn a_remote_triggering_tab_has_the_lightning_glyph() {
+    fn a_remote_triggering_tab_shows_the_original_icon_before_its_title() {
         let texts = tab_bar_texts();
-        assert!(texts.iter().any(|(t, _)| t == "\u{26a1}a"), "{texts:?}");
+        assert!(texts.iter().any(|(t, _)| t == "a"), "{texts:?}");
         assert!(texts.iter().any(|(t, _)| t == "b"), "{texts:?}");
+        let a = texts.iter().find(|(t, _)| t == "a").unwrap().1;
+        let b = texts.iter().find(|(t, _)| t == "b").unwrap().1;
+        let icons = tab_bar_images();
+        // One image (RemoteTriggeringSmall.png, 12x13) for tab "a" only.
+        assert_eq!(icons.len(), 1, "{icons:?}");
+        let icon = icons[0];
+        assert_eq!(icon.size(), vec2(12.0, 13.0));
+        assert!(
+            icon.max.x <= a.x && a.x - icon.max.x < 20.0,
+            "{icon:?} {a:?}"
+        );
+        assert!(icon.max.x < b.x);
     }
 
     // difference: panel-rundown/hard-out-field-s-none-hint

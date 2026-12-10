@@ -14,6 +14,7 @@ use eframe::egui::{
 };
 
 use super::{Palette, Theme};
+use crate::color::ToColor32;
 
 /// How the menu bar and the menus it opens look.
 #[derive(Clone, Copy, Debug, PartialEq)]

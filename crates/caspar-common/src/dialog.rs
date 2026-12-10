@@ -175,7 +175,25 @@ pub fn window_is_active(ui: &Ui, id: Id) -> bool {
         active = rect.contains(pos);
     }
     ui.data_mut(|d| d.insert_temp(key, active));
+    if active {
+        let pass = ui.ctx().cumulative_pass_nr();
+        ui.data_mut(|d| d.insert_temp(modeless_key(), pass));
+    }
     active
+}
+
+fn modeless_key() -> Id {
+    Id::NULL.with("caspar-common-modeless-active")
+}
+
+/// A modeless dialog (one the original `show()`s) had the keyboard in this
+/// pass or the one before, by [`window_is_active`]. The main window is then
+/// not the active window: its window shortcuts stop, its application
+/// shortcuts (the panic clear) still run.
+pub fn modeless_active(ctx: &Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(modeless_key()))
+        .is_some_and(|marked| marked + 1 >= pass)
 }
 
 /// Forgets a window's active state, so it is active again when it next opens.
@@ -507,12 +525,25 @@ pub fn message_box(ctx: &Context, id: Id, spec: impl FnOnce() -> MessageSpec) ->
     answer
 }
 
-/// Paints a message box icon: a filled disc with its sign, in the colours
-/// Qt's standard icons use (blue information, amber warning, red critical,
-/// blue question).
+/// Paints a message box icon: the client's own picture for the
+/// `setIconPixmap` icons, otherwise a filled disc with its sign, in the
+/// colours Qt's standard icons use (blue information, amber warning, red
+/// critical, blue question).
 pub fn draw_icon(ui: &mut Ui, icon: Icon) {
+    let picture = match icon {
+        Icon::Attention => Some("Attention.png"),
+        Icon::InformationPicture => Some("Information.png"),
+        _ => None,
+    };
+    if let Some(name) = picture {
+        // Both pictures are 32x32, the size of the standard icons' cell.
+        if let Some(image) = crate::images::image(ui.ctx(), name) {
+            ui.add(image);
+        }
+        return;
+    }
     let (fill, sign) = match icon {
-        Icon::None => return,
+        Icon::None | Icon::Attention | Icon::InformationPicture => return,
         Icon::Information => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "i"),
         Icon::Question => (Color32::from_rgb(0x2b, 0x6c, 0xc4), "?"),
         Icon::Warning => (Color32::from_rgb(0xe8, 0xa3, 0x17), "!"),

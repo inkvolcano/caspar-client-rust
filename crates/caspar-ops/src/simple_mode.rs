@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::host::{with_undo, CommandKind, ConfigStore, ItemId, OpsEvent, PlayoutType, Rundown};
-use crate::rules::qt::{last_part, to_int};
+use qtcompat::to_int_or_zero as to_int;
 
 /// A shotbox key holds this many rows.
 pub const SHOTBOX_MAX_ROWS: usize = 4;
@@ -258,7 +258,7 @@ pub fn collect_invoke_buttons(r: &dyn Rundown, item: ItemId) -> Vec<InvokeButton
             let label = t
                 .invoke_labels
                 .get(i)
-                .map(|l| crate::rules::qt::trimmed(l).to_string())
+                .map(|l| qtcompat::string::trimmed(l).to_string())
                 .unwrap_or_default();
             if label.is_empty() {
                 continue;
@@ -376,7 +376,11 @@ impl SimpleMode {
         } else {
             DEFAULT_LABEL_SIZE
         };
-        content += measure.wrapped_height(&last_part(&d.label, '/'), label_size, inner_width);
+        content += measure.wrapped_height(
+            qtcompat::string::section_last(&d.label, '/'),
+            label_size,
+            inner_width,
+        );
         items += 1;
         if dropdown {
             content += SUBLABEL_HEIGHT;
@@ -829,7 +833,7 @@ impl SimpleMode {
     /// The label a key shows: the last part of its label path.
     pub fn key_label(r: &dyn Rundown, item: ItemId) -> String {
         r.item(item)
-            .map(|d| last_part(&d.label, '/'))
+            .map(|d| qtcompat::string::section_last(&d.label, '/').to_string())
             .unwrap_or_default()
     }
 
@@ -841,7 +845,7 @@ impl SimpleMode {
             .enumerate()
             .map(|(i, c)| {
                 r.item(*c)
-                    .map(|d| last_part(&d.label, '/'))
+                    .map(|d| qtcompat::string::section_last(&d.label, '/').to_string())
                     .unwrap_or_else(|| format!("Item {}", i + 1))
             })
             .collect();

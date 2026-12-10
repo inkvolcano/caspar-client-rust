@@ -826,7 +826,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
 fn recovery_spec(offer: &RecoveryOffer) -> caspar_common::button_box::MessageSpec {
     use caspar_common::button_box::{ButtonRole, Icon, MessageSpec};
     let mut spec = MessageSpec::new(offer.title)
-        .icon(Icon::Warning)
+        .icon(Icon::Attention)
         .text(offer.text.as_str())
         .informative(offer.informative);
     let roles = [

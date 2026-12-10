@@ -149,6 +149,35 @@ fn a_shadow_server_never_joins_the_device_filter() {
 }
 
 #[test]
+fn servers_at_start_join_the_filter_as_the_original_announced_them() {
+    // The Device table in getDevice() order (by name). The original adds one
+    // entry per row while its name-keyed map fills, naming the first server
+    // (UTF-16 order) at that row's address (item 366).
+    let mut panel = LibraryPanel::new(view_model());
+    let studio_a = device("Studio", "10.0.0.1");
+    let studio_b = device("Studio", "10.0.0.2");
+    let shadow = DeviceModel {
+        shadow: "Yes".into(),
+        ..device("Mirror", "10.0.0.3")
+    };
+    // U+FF33 sorts before U+1D516 in the table (UTF-8) but after it in the
+    // map (UTF-16): once both are in, the address names the U+1D516 one.
+    let high = device("\u{1D516}erver", "10.0.0.4");
+    let private = device("\u{FF33}tudio", "10.0.0.4");
+    panel.on_devices_at_start(&[shadow, studio_a, studio_b, private, high]);
+    let names: Vec<&str> = panel
+        .device_filter()
+        .items()
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["All", "Studio", "Studio", "\u{FF33}tudio", "\u{1D516}erver"]
+    );
+}
+
+#[test]
 fn media_changed_applies_the_stored_sort_and_drop_frame_notation() {
     let mut vm = view_model();
     vm.configuration

@@ -17,7 +17,7 @@ use crate::ograf;
 use crate::presets;
 use crate::rows::{self, col, Page, Row};
 use crate::tools;
-use crate::view_model::{LibraryModel, LibraryViewModel};
+use crate::view_model::{DeviceModel, LibraryModel, LibraryViewModel};
 
 /// `Output::DEFAULT_CHANNEL` and `Output::DEFAULT_VIDEOLAYER`.
 pub const DEFAULT_CHANNEL: i32 = 1;
@@ -425,6 +425,31 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         self.lock = locked;
     }
 
+    /// The servers as `DeviceManager::initialize` announced them at start-up,
+    /// given the Device table in `getDevice()` order (by name).
+    ///
+    /// The original emits `deviceAdded` for every row while it is still
+    /// filling its name-keyed map, and `deviceAdded` names the first server
+    /// (in the map's UTF-16 name order) with that row's address. So the server
+    /// filter has one entry per row, in the table's order, even when two rows
+    /// share a name (the later row replaces the earlier in the map) or an
+    /// address. Calling [`LibraryPanel::on_device_added`] once per server of
+    /// the finished map, as the window used to, dropped such rows and
+    /// reordered names on both sides of the surrogate range (found by the
+    /// Library differential test, work item 366).
+    pub fn on_devices_at_start(&mut self, devices: &[DeviceModel]) {
+        let mut so_far: std::collections::BTreeMap<qtcompat::Utf16Key, &DeviceModel> =
+            std::collections::BTreeMap::new();
+        for device in devices {
+            so_far.insert(qtcompat::Utf16Key(device.name.clone()), device);
+            let named = so_far
+                .values()
+                .find(|d| d.address == device.address)
+                .copied();
+            self.device_filter.device_added(named);
+        }
+    }
+
     /// `DeviceFilterWidget::deviceAdded`.
     pub fn on_device_added(&mut self, address: &str) {
         let device = self.vm.device_by_address(address);
@@ -525,6 +550,12 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// Sets the filter field's text (the list is refreshed by the caller).
     pub fn set_filter_text(&mut self, text: &str) {
         self.filter = text.to_string();
+    }
+
+    /// Whether the filter field has the orange border (`checkEmptyFilter`):
+    /// set by Enter with text in the field.
+    pub fn filter_highlighted(&self) -> bool {
+        self.filter_highlighted
     }
 
     /// The server filter box.

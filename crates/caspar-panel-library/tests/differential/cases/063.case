@@ -1,0 +1,18 @@
+config|OgrafEnabled|false
+config|LibrarySortBy|
+server|32|x|127.0.0.5|No
+server|4|studio|127.0.0.7|No
+server|18|Backup|127.0.0.5|No
+item|4938| |4|0|19|02:10:09:11|0|20251201120000
+item|4172|AMB|18|4|24|48:01:54:06|0|20251210120000 
+item|774|Éσ١٢1|18|1|49|01:34:12:25|1462105981|20251200120000
+item|3869|CLIPS/SSσ|4|3|9223372036854775807|02:25:17:24|18974544|20140826044018
+item|3984|𝔄/ａ|18|5|\z|00:21:42:23|92914199277|20251200120000
+item|2962|007%|18|1|1|02:15:07:06|257418000119|20251202120000
+preset|1|NEWS/2025/ω|
+preset|52|I😀|<items><item/></items>
+step|server|1
+step|server|0
+step|filter|Σ١
+step|filter|1
+step|filter|S/SS
