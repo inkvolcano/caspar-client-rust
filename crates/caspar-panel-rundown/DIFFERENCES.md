@@ -6,9 +6,6 @@ why.
 
 ## Kept for now, to be closed by other crates
 
-- **Item icons are glyphs**, not the original's PNGs from `:/Graphics/Images`.
-  The images come across with the shell's resources (caspar-ui); `type_glyph`
-  in `panel.rs` is the one place to swap.
 - **Fonts.** The row texts are the original's, with its symbols (⏳ ⏱ ⧉ ⇥ 🔌
   🔗). egui's built-in fonts lack several; the shell must load a font that has
   them (the example loads DejaVu Sans where it is installed).
@@ -46,6 +43,10 @@ why.
   the title, shown for every tab whose rundown allows remote triggering.
 - **Selection and alternating-row colours** come from the egui theme; the
   original's came from the application style sheet, which the shell ports.
+- **Selection and alternating-row colours** are the theme's own rules
+  (`DisplaySettings::tree`, which the shell reads from the stylesheets). The
+  visual comparison with the original is docs/visual/rundown.md; what it
+  accepts as different is listed there.
 
 ## Behaviour that has no counterpart
 
