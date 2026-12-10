@@ -273,6 +273,12 @@ impl<C: RundownCommand> Workspace<C> {
         self.tabs.get(&tab)
     }
 
+    /// Every tab, for changing all rundowns at once (clone groups, remote
+    /// triggers). In no particular order: see [`Workspace::tab_order`].
+    pub fn tabs_mut(&mut self) -> impl Iterator<Item = &mut Tab<C>> {
+        self.tabs.values_mut()
+    }
+
     pub fn tab_mut(&mut self, tab: TabId) -> Option<&mut Tab<C>> {
         self.tabs.get_mut(&tab)
     }
@@ -1203,12 +1209,14 @@ impl<C: RundownCommand> Workspace<C> {
         self.rundown_effects(id, effects);
     }
 
-    /// Effects of a tab's rundown that someone else took from it first (the
-    /// on-air layer, which acts on `Execute` and hands back the rest): the
-    /// workspace answers them as if [`Workspace::pump`] had drained them.
-    /// Cross-tab gateways wait for the next `pump`; the rest comes out of
-    /// [`Workspace::take_out`] as `Out::Rundown`.
+    /// Effects of a tab's rundown that somebody else took off it first (the
+    /// on-air layer takes the playout ones and hands the rest here): the
+    /// workspace answers its own, keeps the cross-tab gateways for
+    /// [`Workspace::pump`] and hands on the others as [`Out::Rundown`].
     pub fn rundown_effects(&mut self, id: TabId, effects: Vec<Effect>) {
+        if !self.tabs.contains_key(&id) {
+            return;
+        }
         for effect in effects {
             match effect {
                 Effect::AllowRemoteTriggering { enabled } => {

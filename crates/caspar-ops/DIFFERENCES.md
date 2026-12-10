@@ -71,8 +71,54 @@ Still open:
 - Watch folders are not polled yet: they need the media listing (`CLS`)
   per server delivered to `WatchFolders::apply`.
 
+## Daylight saving (item 146)
+
+The time triggers compare real instants, as `QDateTime` does; before item
+146 the port compared wall-clock (naive) times. `oracle/locale_time` checks
+them against Qt in seven zones; what is left differs only where Qt's answer
+comes from glibc's `mktime` rather than from Qt:
+
+- A "Fire at" time inside the repeated autumn hour happens twice and fires at
+  each. On Linux the original does the same for every second of that hour
+  but the first (02:00:00 in Amsterdam fired only once in the oracle run), and
+  its countdown in that hour jumps between the two moments; here it always
+  counts to the next one still to come. Windows' C runtime answers
+  differently again, so there is no one original behaviour to copy.
+- Kept as the original does it: a time inside the skipped spring hour is no
+  time that day and waits for tomorrow (it does not fire at 03:00). The one
+  exception, also the original's, is a change at midnight (São Paulo until
+  2019), where `addDays` moves a 00:30 trigger to 01:30 and it fires there.
+
+Item 172 added `oracle/dst_triggers` and `tests/dst_differential.rs`: 150
+random (seeded) cases in Europe/Amsterdam and four southern zones (Sydney,
+Santiago with its midnight change, Auckland, Lord Howe's half hour), around
+both 2026 changes. The trigger cases drive `TimeTriggers` itself with a timer
+that runs late, ticks twice, sleeps for minutes and sees the clock stepped
+back; every badge and fire matches the original byte for byte except where
+Qt asks glibc (the repeated hour, above). There the original fired the first
+repeated second (02:00:00, Santiago's 23:00:00, Lord Howe's 01:30:00) only
+once in all 16 runs that crossed it, and every later second twice, as the
+port does. The as-run writer (file per day, lines across the change) and
+rundown version names (read back, newest first, which a save removes) match
+too; version names in the skipped hour are versions here and not in the
+original (caspar-common DIFFERENCES). The C++ behaviour is in
+`docs/known-issues-in-cpp-client.md` #45-#47.
+
+Fixed in the port, not differences: a 03:00:00 trigger never fired on the
+spring night (the one-hour look was past the one-minute catch-up), and every
+trigger in the repeated autumn hour fired twice even when Qt fired it once.
+The ops host also turned local wall-clock times into epoch milliseconds as if
+they were UTC (Readiness stamps, Activity panel ages); it now passes
+`DateTime<Local>`.
+
 ## Oracle
 
 `oracle/ops/build.sh <casparcg-client checkout>` builds the original
 TemplateInstaller and rules against Qt 6.4 (`qt6-base-dev`) and rewrites
 `tests/golden/ops_oracle.txt`, `ORIGINAL_COMMIT` and `QT_VERSION`.
+
+## Trigger Banks contrast (item 121)
+
+- The unlit B1-B9 labels were grey on grey (100 on 60), invisible on the
+  Light theme. They are light grey now, or white or black where that would
+  fall under WCAG AA on the panel's background.

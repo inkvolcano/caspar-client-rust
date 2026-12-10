@@ -324,8 +324,15 @@ pub struct Database {
 
 impl Database {
     /// Opens (or creates) the database file. Call [`Database::initialize`] next.
+    ///
+    /// On Windows a path near or past `MAX_PATH` (a profile folder deep in a
+    /// share, say) is handed to SQLite in its `\\?\` form, which SQLite
+    /// passes to Windows unchanged and which has no length limit. The C++
+    /// client's Qt SQLite driver could not open such a database at all.
     pub fn open(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
-        Ok(Self::from_connection(Connection::open(path)?))
+        Ok(Self::from_connection(Connection::open(sqlite_path(
+            path.as_ref(),
+        ))?))
     }
 
     /// Wraps a connection that is already open, such as an in-memory one.
@@ -372,6 +379,10 @@ impl Database {
     pub fn initialize(&self) -> Result<(), SqlError> {
         let mut inner = self.lock();
 
+        // QSqlDatabase::tables(): a file that is not a database, is damaged
+        // or is locked by another program answers no tables at all, without a
+        // word, and the client goes on to create the schema in it. That is
+        // where it fails, with the message below (oracle/failure_modes).
         let tables: i64 = inner
             .conn
             .query_row(
@@ -379,11 +390,7 @@ impl Database {
                 [],
                 |row| row.get(0),
             )
-            .map_err(|e| SqlError {
-                query: "tables()".into(),
-                message: sqlite_message(&e),
-                stage: Stage::Step,
-            })?;
+            .unwrap_or(0);
 
         if tables == 0 {
             inner.create_database()?;
@@ -445,9 +452,10 @@ impl Database {
             &[(":Value", &model.value), (":Name", &model.name)],
         );
         let updated = result.is_ok();
-        // numRowsAffected() is sqlite3_changes(), which a failed statement
-        // leaves at the previous statement's count.
-        let affected = inner.conn.changes();
+        // QSqlQuery::numRowsAffected() is -1 once exec() has failed (the
+        // query is not active), so a failed update (a locked database) never
+        // goes on to insert (oracle/failure_modes, db-locked-write).
+        let affected = result.map_or(-1, |changes| changes as i64);
 
         if affected == 0 {
             match exec(
@@ -534,12 +542,13 @@ impl Database {
         let inner = self.lock();
         let conn = &inner.conn;
         transaction(conn);
-        let _ = log_exec(
+        let updated = log_exec(
             conn,
             "UPDATE LayoutPreset SET Data = :Data WHERE Scope = :Scope AND Name = :Name COLLATE NOCASE",
             &[(":Data", &data), (":Scope", &scope), (":Name", &name)],
         );
-        if conn.changes() == 0 {
+        // numRowsAffected() is -1 after a failed exec(): no insert then.
+        if updated == Ok(0) {
             let _ = log_exec(
                 conn,
                 "INSERT INTO LayoutPreset (Name, Scope, Data) VALUES(:Name, :Scope, :Data)",
@@ -574,15 +583,16 @@ impl Database {
     }
 
     /// `insertOpenRecent`: adds a path and drops the oldest past ten. A path
-    /// already in the list is refused by the table's UNIQUE constraint (and
-    /// logged), as it was.
+    /// already in the list stays where it is, as in the original, but
+    /// quietly: the original leaves it to the table's UNIQUE constraint,
+    /// which logs a critical line each time (DIFFERENCES.md).
     pub fn insert_open_recent(&self, path: &str) {
         let inner = self.lock();
         let conn = &inner.conn;
         transaction(conn);
         let _ = log_exec(
             conn,
-            "INSERT INTO OpenRecent (Value) VALUES(:Value)",
+            "INSERT OR IGNORE INTO OpenRecent (Value) VALUES(:Value)",
             &[(":Value", &path)],
         );
         let count = select(conn, "SELECT Count(*) FROM OpenRecent", &[], |row| {
@@ -1667,4 +1677,30 @@ impl Inner {
         }
         commit(conn);
     }
+}
+
+/// The path SQLite is given for `path`: see [`Database::open`].
+#[cfg(windows)]
+fn sqlite_path(path: &Path) -> std::path::PathBuf {
+    // Well under 260: Windows refuses a folder past 248 (MAX_PATH less an
+    // 8.3 name), and SQLite adds "-journal" and "-wal" to the name.
+    if path.as_os_str().len() < 240 {
+        return path.to_path_buf();
+    }
+    let Ok(absolute) = std::path::absolute(path) else {
+        return path.to_path_buf();
+    };
+    let text = absolute.to_string_lossy();
+    if text.starts_with(r"\\?\") || text.starts_with(r"\\.\") {
+        absolute
+    } else if let Some(share) = text.strip_prefix(r"\\") {
+        format!(r"\\?\UNC\{share}").into()
+    } else {
+        format!(r"\\?\{text}").into()
+    }
+}
+
+#[cfg(not(windows))]
+fn sqlite_path(path: &Path) -> std::path::PathBuf {
+    path.to_path_buf()
 }

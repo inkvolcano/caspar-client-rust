@@ -11,6 +11,11 @@
 //! `oracle/`, which compiles the original C++ and prints what it produces.
 
 #![deny(missing_docs)]
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 
 use std::cmp::Ordering;
 

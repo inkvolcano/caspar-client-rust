@@ -35,3 +35,11 @@ Kept on purpose, although odd:
   `ograf_manifest` (no copy here). Their depth and count limits are `i32`, as
   in the original, and are compared against the walk's counters widened to
   `i64`; a manifest name is trimmed with Qt's `trimmed` (Unicode spaces too).
+
+## Large fonts (item 121)
+
+- **Fixed sizes grow with the font size setting.** Tree rows (20 px), tool
+  box headers (22 px), the header and CH/L rows and the CH/L spin boxes
+  (45x22, 50x22) keep the original's sizes at the 12 px default and grow
+  with the text above it (`caspar_common::text_fit`), so rows do not overlap
+  at large font sizes.
