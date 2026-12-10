@@ -6,17 +6,23 @@ use std::collections::BTreeMap;
 /// A colour as `QColor` holds it for the comparisons here: 8 bits a channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Argb {
+    /// Alpha.
     pub a: u8,
+    /// Red.
     pub r: u8,
+    /// Green.
     pub g: u8,
+    /// Blue.
     pub b: u8,
 }
 
 impl Argb {
+    /// An opaque colour.
     pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
         Argb { a: 255, r, g, b }
     }
 
+    /// A colour with alpha.
     pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
         Argb { a, r, g, b }
     }

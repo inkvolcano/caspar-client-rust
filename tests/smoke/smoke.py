@@ -66,10 +66,8 @@ ALLOWED_OUTSIDE = [
 # Errors the C++ client logs as well, on purpose kept by the port. Each is a
 # regular expression over the log line.
 KNOWN_ERRORS = [
-    # insertOpenRecent leaves a path already in the list to the table's UNIQUE
-    # constraint, which logs a critical line every time a recent rundown is
-    # opened again (caspar-db insert_open_recent).
-    r"Failed to execute sql query: INSERT INTO OpenRecent .*UNIQUE constraint failed: OpenRecent\.Value",
+    # None today. (The C++ client's Open Recent UNIQUE error on every reopen
+    # is fixed in the port: C++ known issue 37.)
 ]
 
 ON_ACTIONS = os.environ.get("GITHUB_ACTIONS") == "true"

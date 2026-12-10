@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 
+use caspar_common::contrast::readable_text_egui;
 use egui::{pos2, vec2, Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
 
 use crate::animation::{active_color, autostep_color, Flash, AUTOPLAY_HIGHLIGHT};
@@ -37,7 +38,6 @@ const INDENTATION: f32 = 20.0;
 const TIMING_BAR_HEIGHT: f32 = 24.0;
 const DROP_LINE: Color32 = Color32::from_rgb(45, 140, 255);
 const TEXT: Color32 = Color32::from_rgb(220, 220, 220);
-const DIM_TEXT: Color32 = Color32::from_rgba_premultiplied(180, 180, 180, 200);
 
 /// Per-panel state that is the view's own: what is typed, what is flashing.
 #[derive(Default)]
@@ -46,15 +46,18 @@ struct ViewState {
     hard_out_text: HashMap<TabId, String>,
     flashes: HashMap<ItemId, Flash>,
     play_counts: HashMap<ItemId, u64>,
+    double_tap: keys::DoubleTap,
 }
 
 /// The rundown panel over a model.
 pub struct RundownPanel<M: RundownViewModel> {
+    /// The model.
     pub model: M,
     state: ViewState,
 }
 
 impl<M: RundownViewModel> RundownPanel<M> {
+    /// A panel over `model`.
     pub fn new(model: M) -> Self {
         Self {
             model,
@@ -62,12 +65,16 @@ impl<M: RundownViewModel> RundownPanel<M> {
         }
     }
 
+    /// Draws the panel for one frame and passes what was done to the model.
     pub fn ui(&mut self, ui: &mut Ui) {
         let Self { model, state } = self;
         let mut actions = Vec::new();
         {
             let view = model.view();
             let now = model.now_seconds();
+            if view.split.is_some() && view.panes.len() > 1 {
+                double_tap(ui, view, state, &mut actions);
+            }
             search_bar(ui, view, state, &mut actions);
             match view.split {
                 None => pane_ui(ui, view, 0, state, &mut actions, now),
@@ -93,6 +100,39 @@ impl<M: RundownViewModel> RundownPanel<M> {
         }
         for action in actions {
             model.apply(action);
+        }
+    }
+}
+
+/// `RundownWidget::eventFilter`: in split view a double tap of Left or Right,
+/// anywhere in the window, moves to the other pane; the second tap is eaten.
+fn double_tap(
+    ui: &mut Ui,
+    view: &RundownView,
+    state: &mut ViewState,
+    actions: &mut Vec<RundownAction>,
+) {
+    let (events, now) = ui.input(|i| (i.events.clone(), i.time));
+    for event in events {
+        let egui::Event::Key {
+            key, pressed: true, ..
+        } = event
+        else {
+            continue;
+        };
+        let arrow = match key {
+            egui::Key::ArrowLeft => Some(false),
+            egui::Key::ArrowRight => Some(true),
+            _ => None,
+        };
+        if keys::double_tap_pane(&mut state.double_tap, arrow, now) {
+            let other = if view.focused_pane == 0 { 1 } else { 0 };
+            actions.push(RundownAction::FocusPane(other));
+            ui.input_mut(|i| {
+                i.events.retain(
+                    |e| !matches!(e, egui::Event::Key { key: k, pressed: true, .. } if *k == key),
+                )
+            });
         }
     }
 }
@@ -596,16 +636,16 @@ fn tree_ui(
             if response.clicked() {
                 ui.memory_mut(|m| m.request_focus(tree_id));
             }
-            if let Some(payload) = response.dnd_hover_payload::<DragPayload>() {
+            if let Some(payload) = dnd_hover(ui, &response) {
                 if accepts(tab, &payload) {
                     drop_line = Some(last_row_bottom.unwrap_or(rect.top()));
                 }
             }
-            if let Some(payload) = response.dnd_release_payload::<DragPayload>() {
+            if let Some(payload) = dnd_release(ui, &response) {
                 if accepts(tab, &payload) {
                     actions.push(RundownAction::Drop {
                         tab: tab.id,
-                        payload: (*payload).clone(),
+                        payload: payload.clone(),
                         anchor: None,
                         place: Place::End,
                     });
@@ -628,11 +668,36 @@ fn tree_ui(
     }
 }
 
+/// The drag over this response, ours or the Library's (`Response::dnd_hover_payload`
+/// for both payload types).
+fn dnd_hover(ui: &Ui, response: &egui::Response) -> Option<DragPayload> {
+    if response.contains_pointer() {
+        DragPayload::from_dnd(ui.ctx())
+    } else {
+        None
+    }
+}
+
+/// The drag released on this response (`Response::dnd_release_payload`), ours
+/// or the Library's; the drag ends here.
+fn dnd_release(ui: &Ui, response: &egui::Response) -> Option<DragPayload> {
+    if response.contains_pointer() && ui.input(|i| i.pointer.any_released()) {
+        let payload = DragPayload::from_dnd(ui.ctx());
+        if payload.is_some() {
+            egui::DragAndDrop::clear_payload(ui.ctx());
+        }
+        payload
+    } else {
+        None
+    }
+}
+
 fn accepts(tab: &RundownTab, payload: &DragPayload) -> bool {
     let (library, rundown) = match payload {
         DragPayload::LibraryItem(_) => (true, false),
         DragPayload::RundownItems { .. } => (false, true),
-        DragPayload::ImageFile(_) => (false, false),
+        // The tree takes no stored data; a selected template row does.
+        DragPayload::ImageFile(_) | DragPayload::LibraryData(_) => (false, false),
     };
     drop_rules::accepts(tab.locked, library, rundown)
 }
@@ -650,6 +715,13 @@ struct RowContext<'a> {
 /// A colour faded by the row's opacity effects.
 fn faded(color: Color32, opacity: f32) -> Color32 {
     color.gamma_multiply(opacity)
+}
+
+/// `top` painted over the opaque `under`.
+fn blend(top: Color32, under: Color32) -> Color32 {
+    let [r, g, b, _] =
+        caspar_common::contrast::over(top.to_srgba_unmultiplied(), under.to_srgba_unmultiplied());
+    Color32::from_rgb(r, g, b)
 }
 
 fn rgba(c: Rgba) -> Color32 {
@@ -706,11 +778,8 @@ fn row_ui(
     if index % 2 == 1 {
         painter.rect_filled(full, 0.0, ui.visuals().faint_bg_color);
     }
-    painter.rect_filled(
-        rect,
-        0.0,
-        faded(rgba(parse_style_color(&item.color)), frame_opacity),
-    );
+    let item_fill = rgba(parse_style_color(&item.color));
+    painter.rect_filled(rect, 0.0, faded(item_fill, frame_opacity));
     match item.highlight {
         Highlight::None => {}
         Highlight::AutoPlay => {
@@ -724,14 +793,24 @@ fn row_ui(
             );
         }
     }
-    if selected {
-        let fill = ui
-            .visuals()
+    let selection_fill =
+        ui.visuals()
             .selection
             .bg_fill
             .gamma_multiply(if focused { 0.45 } else { 0.25 });
-        painter.rect_filled(full, 0.0, fill);
+    if selected {
+        painter.rect_filled(full, 0.0, selection_fill);
     }
+    // Text on the row: the theme's text colour as the original's QLabel
+    // has it (the fixed grey was unreadable on the Light theme), switched to
+    // black or white where the row's own colour, or the selection over it,
+    // would drop it below WCAG AA.
+    let mut shown = blend(item_fill, ui.visuals().extreme_bg_color);
+    if selected {
+        shown = blend(selection_fill, shown);
+    }
+    let row_text = readable_text_egui(ui.visuals().text_color(), shown, shown);
+    let dim_text = readable_text_egui(ui.visuals().weak_text_color(), shown, shown);
 
     // The channel badge.
     let badge_rect = Rect::from_min_size(rect.min, vec2(BADGE_WIDTH, height));
@@ -751,10 +830,18 @@ fn row_ui(
         };
         (fill, badge.text(), badge.font_size())
     } else {
+        // While plays go to preview, a selected row of the active rundown
+        // shows the server's preview channel (`updatePreviewChannelBadgeForSelection`).
+        let channel =
+            if selected && item.active && settings.preview_redirect && item.preview_channel > 0 {
+                item.preview_channel
+            } else {
+                item.channel
+            };
         (
-            rgba(colors.channel_color(item.channel)),
+            rgba(colors.channel_color(channel)),
             format::badge_text(
-                item.channel,
+                channel,
                 if rows::form(&item.item_type).videolayer {
                     item.videolayer
                 } else {
@@ -822,10 +909,13 @@ fn row_ui(
     let label_color = if item.disabled {
         Color32::from_rgba_unmultiplied(140, 140, 140, 200)
     } else {
-        TEXT
+        row_text
     };
+    let shell = rows::shell_command_label(item, settings.allow_shell_commands);
     let mut label_job = egui::text::LayoutJob::single_section(
-        rows::label_text(item),
+        shell
+            .as_ref()
+            .map_or_else(|| rows::label_text(item), |(text, _)| text.clone()),
         egui::TextFormat {
             font_id: FontId::proportional(13.0),
             color: faded(label_color, frame_opacity),
@@ -836,7 +926,104 @@ fn row_ui(
     label_job.wrap.max_rows = 1;
     label_job.wrap.max_width = (rect.width() - LABEL_X - ACTIVE_STRIP).max(10.0);
     let galley = ui.fonts_mut(|f| f.layout_job(label_job));
-    painter.galley(at(LABEL_X, 2.0), galley, TEXT);
+    let label_rect = Rect::from_min_size(at(LABEL_X, 2.0), galley.size());
+    painter.galley(at(LABEL_X, 2.0), galley, row_text);
+    if let Some((_, tooltip)) = shell.filter(|(_, tip)| !tip.is_empty()) {
+        ui.interact(
+            label_rect,
+            stable_id(("rundown-label", item.id.0)),
+            Sense::hover(),
+        )
+        .on_hover_text(tooltip);
+    }
+
+    // A movie whose time has stopped while it plays (`RundownMovieWidget::setFrozen`).
+    if item.frozen {
+        let font = FontId::proportional(9.0);
+        let text_width = ui.fonts_mut(|f| {
+            f.layout_no_wrap("FROZEN".to_string(), font.clone(), Color32::WHITE)
+                .size()
+                .x
+        });
+        let r = Rect::from_min_size(at(BADGE_WIDTH + 74.0, 18.0), vec2(text_width + 8.0, 13.0));
+        painter.rect_filled(r, 3.0, Color32::from_rgb(220, 40, 40));
+        painter.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            "FROZEN",
+            font,
+            Color32::WHITE,
+        );
+        ui.interact(r, stable_id(("rundown-frozen", item.id.0)), Sense::hover())
+            .on_hover_text(
+                "The server's time for this clip has not moved for three seconds while it plays.",
+            );
+    }
+
+    // A gateway's buttons under its label (`rebuildExitButtons`).
+    let buttons = rows::exit_buttons(item);
+    if !buttons.is_empty() {
+        use crate::palette::DEFAULT_ITEM_HEIGHT;
+        let (selected_color, normal_color, return_color) =
+            rows::exit_button_colors(&item.item_type);
+        let to_color = |c: [u8; 4]| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
+        let width = (rect.width() - LABEL_X - 8.0).max(40.0);
+        for (n, button) in buttons.iter().enumerate() {
+            let top = DEFAULT_ITEM_HEIGHT
+                + n as f32 * (rows::EXIT_BUTTON_HEIGHT + rows::EXIT_BUTTON_SPACING);
+            let r = Rect::from_min_size(at(LABEL_X, top), vec2(width, rows::EXIT_BUTTON_HEIGHT));
+            let (text, fill, text_color, border) = match button {
+                rows::ExitButton::Return => (
+                    "\u{2190} Return".to_string(),
+                    return_color,
+                    Color32::from_rgba_unmultiplied(200, 200, 200, 220),
+                    30,
+                ),
+                rows::ExitButton::Exit {
+                    label,
+                    selected: true,
+                } => (label.clone(), selected_color, Color32::WHITE, 40),
+                rows::ExitButton::Exit { label, .. } => (
+                    label.clone(),
+                    normal_color,
+                    Color32::from_rgba_unmultiplied(200, 200, 200, 200),
+                    20,
+                ),
+            };
+            painter.rect_filled(r, 0.0, faded(to_color(fill), frame_opacity));
+            painter.rect_stroke(
+                r,
+                0.0,
+                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, border)),
+                StrokeKind::Inside,
+            );
+            painter.text(
+                pos2(r.left() + 6.0, r.center().y),
+                Align2::LEFT_CENTER,
+                text,
+                FontId::proportional(11.0),
+                faded(text_color, frame_opacity),
+            );
+            let clicked = ui
+                .interact(r, stable_id(("rundown-exit", item.id.0, n)), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked();
+            if clicked {
+                let gateway = item.gateway.as_ref().expect("buttons come from a gateway");
+                actions.push(match button {
+                    rows::ExitButton::Return => RundownAction::ReturnToEntrance {
+                        tab: tab.id,
+                        gateway_id: gateway.gateway_id.clone(),
+                    },
+                    rows::ExitButton::Exit { label, .. } => RundownAction::SelectGatewayExit {
+                        tab: tab.id,
+                        item: item.id,
+                        label: label.clone(),
+                    },
+                });
+            }
+        }
+    }
 
     // The second line: the fixed columns, or for a group its type list,
     // length and notes.
@@ -854,7 +1041,7 @@ fn row_ui(
                     Align2::LEFT_CENTER,
                     text,
                     small.clone(),
-                    faded(DIM_TEXT, frame_opacity),
+                    faded(dim_text, frame_opacity),
                 );
             }
         }
@@ -870,7 +1057,7 @@ fn row_ui(
                 Align2::LEFT_TOP,
                 text,
                 small.clone(),
-                faded(DIM_TEXT, frame_opacity),
+                faded(dim_text, frame_opacity),
             );
         }
         let computed = timing.group_lengths.get(&item.id).copied().unwrap_or(0.0);
@@ -881,7 +1068,7 @@ fn row_ui(
                 Align2::LEFT_TOP,
                 length,
                 small.clone(),
-                faded(DIM_TEXT, frame_opacity),
+                faded(dim_text, frame_opacity),
             );
         }
         if !group.notes.is_empty() {
@@ -890,7 +1077,7 @@ fn row_ui(
                 Align2::LEFT_TOP,
                 &group.notes,
                 small.clone(),
-                faded(DIM_TEXT, frame_opacity),
+                faded(dim_text, frame_opacity),
             );
         }
     }
@@ -993,7 +1180,7 @@ fn row_ui(
         x -= w;
         let r = Rect::from_min_size(pos2(x, rect.top() + 2.0), vec2(w, icon.min(height - 4.0)));
         match status {
-            StatusIcon::OscTime => osc_time(&painter, r, item),
+            StatusIcon::OscTime => osc_time(&painter, r, item, row_text),
             StatusIcon::Gpi { connected } => {
                 let color = if connected {
                     Color32::from_rgb(102, 187, 106)
@@ -1014,7 +1201,7 @@ fn row_ui(
                     Align2::CENTER_CENTER,
                     "\u{23ed}",
                     FontId::proportional(icon * 0.5),
-                    TEXT,
+                    row_text,
                 );
             }
             StatusIcon::Loop => {
@@ -1023,7 +1210,7 @@ fn row_ui(
                     Align2::CENTER_CENTER,
                     "\u{1f501}",
                     FontId::proportional(icon * 0.5),
-                    TEXT,
+                    row_text,
                 );
             }
             StatusIcon::Disconnected => {
@@ -1087,7 +1274,21 @@ fn row_ui(
             empty_group,
         )
     };
-    if let Some(payload) = response.dnd_hover_payload::<DragPayload>() {
+    // Stored data dropped on the selected template row goes to the
+    // Inspector's template data (`RundownTemplateWidget::dropEvent`).
+    let template_target = item.item_type == "TEMPLATE" && selected;
+    if template_target && dnd_hover(ui, &response).is_some_and(|p| p.template_data().is_some()) {
+        painter.rect_stroke(full, 0.0, Stroke::new(2.0, DROP_LINE), StrokeKind::Inside);
+    }
+    let released = dnd_release(ui, &response);
+    if let Some(value) = released
+        .as_ref()
+        .filter(|_| template_target)
+        .and_then(|p| p.template_data())
+    {
+        actions.push(RundownAction::AddTemplateData { tab: tab.id, value });
+    }
+    if let Some(payload) = dnd_hover(ui, &response) {
         if accepts(tab, &payload) {
             if let Some(pointer) = ui.input(|i| i.pointer.hover_pos()) {
                 let place = row_place(pointer);
@@ -1099,13 +1300,13 @@ fn row_ui(
             }
         }
     }
-    if let Some(payload) = response.dnd_release_payload::<DragPayload>() {
+    if let Some(payload) = released {
         if accepts(tab, &payload) {
             if let Some(pointer) = ui.input(|i| i.pointer.interact_pos()) {
                 let (anchor, place) = resolve_drop(tab, Some((item, row_place(pointer))), &payload);
                 actions.push(RundownAction::Drop {
                     tab: tab.id,
-                    payload: (*payload).clone(),
+                    payload: payload.clone(),
                     anchor,
                     place,
                 });
@@ -1145,14 +1346,14 @@ fn row_ui(
 }
 
 /// `OscTimeWidget`, as much of it as a row needs until item 18 ports it.
-fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem) {
+fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32) {
     let Some(playback) = &item.playback else {
         return;
     };
     let color = if playback.paused {
         Color32::from_rgb(255, 190, 60)
     } else {
-        TEXT
+        text
     };
     painter.text(
         pos2(r.right() - 4.0, r.top() + 2.0),
@@ -1177,7 +1378,7 @@ fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem) {
             Align2::LEFT_TOP,
             "\u{1f501}",
             FontId::proportional(11.0),
-            TEXT,
+            text,
         );
     }
 }
@@ -1486,7 +1687,9 @@ fn timing_bar(
         let response = ui.add(
             egui::TextEdit::singleline(buffer)
                 .id(edit_id)
-                .hint_text("none")
+                // In the bar's own font: the hint otherwise takes the body
+                // font and, at a large font size, is cut off by the bar.
+                .hint_text(egui::RichText::new("none").font(font.clone()))
                 .desired_width(72.0)
                 .font(font.clone()),
         );

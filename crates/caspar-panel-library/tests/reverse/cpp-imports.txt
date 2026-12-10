@@ -1,0 +1,6 @@
+preset Opener|<?xml version="1.0"?>\u{a}<items>\u{a}    <item>\u{a}        <type>MOVIE</type>\u{a}        <devicename>Main 'A'</devicename>\u{a}        <label>AMB &amp\u{3b} &lt\u{3b}intro&gt\u{3b}</label>\u{a}        <name>AMB</name>\u{a}        <channel>1</channel>\u{a}        <videolayer>10</videolayer>\u{a}    </item>\u{a}</items>\u{a}
+preset B\u{fc}hne & 'Licht'|<items>\u{a}    <item><type>STILL</type><label>\u{dc} \u{d83c}\u{dfac}</label></item>\u{a}</items>\u{a}
+preset two|<items/>
+preset no extension|<items/>\u{a}
+preset tabs and spaces|<items>\u{a}\u{9}<item><label>  a\u{9}b  </label></item>\u{a}</items>
+skipped Empty.xml

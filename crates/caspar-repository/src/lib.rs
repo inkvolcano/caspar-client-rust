@@ -7,6 +7,8 @@
 //! tokio client (`RrupDevice` + `RepositoryDevice`), `model` the change
 //! record (`RepositoryChangeModel`).
 
+#![deny(missing_docs)]
+
 pub mod device;
 pub mod model;
 pub mod protocol;

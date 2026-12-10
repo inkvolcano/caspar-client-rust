@@ -54,6 +54,10 @@ Severity:
 | 30 | Rundown | Minor | A carriage return inside a saved value is lost the next time the file opens | a value containing `&#13;` or a pasted CR |
 | 30 | Server config | Minor | Saving a server config turns tabs and line breaks written as `&#9;`/`&#10;`/`&#13;` in attribute values (and `&#13;` in text) into spaces or line feeds | a hand-edited config |
 | 31 | Server config | Minor | Saving a server config that uses a namespace prefix writes a file that no longer opens | a config with `xmlns:` declarations |
+| 36 | Packaging | Minor | CasparCG Template Push is in no release package, though the docs say it sits beside the client | every release |
+| 33 | DB | On-air | A damaged database, or one another program has locked, closes the client at startup with only a log line, and the next start offers Safe Start, which does not help | a disk error, a copy taken mid-write, two clients started on one file |
+| 34 | Rundown | On-air | On a full disk, File > Save marks the rundown saved and leaves an empty file, and auto-save replaces the last good recovery copy with an empty one | a full disk or quota |
+| 37 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -460,6 +464,85 @@ Severity:
   `xmlns`/`xmlns:prefix` attributes) and keep `reader.qualifiedName()` for
   writing.
 - **Rust:** keeps both; found by the `server_config_xml` fuzz target.
+
+## 36. Packaging: Template Push is in no release package
+
+- **Where:** `src/Push/CMakeLists.txt` has no `install()` rule, so CPack
+  leaves the tool out of the deb, and `tools/build-macos.sh` moves only
+  `casparcg-client.app` into the dmg. On Windows `tools/build-windows.bat` and
+  `tools/publish-build.ps1` zip `build\Release`, while the tool builds to
+  `build\Push\Release`.
+- **Effect:** README, CHANGES and `tools/php/SETUP.md` tell users to open
+  CasparCG Template Push "beside the client", but no download has it; it has
+  to be built from source.
+- **Fix in C++:** an `install(TARGETS templatepush ...)` rule and copying
+  `build\Push\Release\CasparCG Template Push.exe` into the zip folder.
+- **Rust port:** ships it in the Windows zip, the deb and the dmgs, beside the
+  client (`packaging/push/`, `crates/caspar-push/DIFFERENCES.md`).
+## 33. Database: a damaged or locked database closes the client
+
+- **Where:** `src/Core/DatabaseManager.cpp:31` asks `QSqlDatabase::tables()`,
+  which answers an empty list when the file cannot be read, so
+  `createDatabase()` runs and its first statement fails into
+  `qFatal` (`DatabaseManager.cpp:96`).
+- **Effect:** the client closes before the window is up. The log has
+  "Failed to execute sql query: CREATE TABLE BlendMode (Id INTEGER PRIMARY
+  KEY, Value TEXT), Error: file is not a database Unable to execute
+  statement" (or "database disk image is malformed", or after a 5 s wait
+  "database is locked"). The next start offers Safe Start, which still opens
+  the same file and closes again. Locked happens when a second client, a
+  backup tool or a DB browser holds a write transaction on
+  `Database.s3db` at that moment.
+- **Reproduce:** `oracle/failure_modes/build.sh <client>`, cases `db
+  db-garbage`, `db db-truncated`, `db-locked existing`, `db-locked new` in
+  `crates/caspar-e2e/tests/failure_modes/golden/original.txt`.
+- **Fix in C++:** in `loadDatabase`/`initialize`, check
+  `QSqlDatabase::lastError()` after `tables()` and show a message box naming
+  the file and the error instead of creating the schema in it; offer to move
+  the file aside and start fresh.
+- **Rust:** fails with the same message, then opens with default settings and
+  says "Unable to open database: <message>" on the status bar. The file is
+  not touched.
+
+## 34. Rundown: a full disk empties the saved rundown and the recovery copy
+
+- **Where:** `src/Widgets/Rundown/RundownTreeWidget.cpp:1704-1720`
+  (`saveRundown`) and `:1906-1924` (`writeAutoSaveCopy`). Both write with
+  `QFile`, which buffers: `write()` of a rundown under 16 KB returns its full
+  size on a full disk and the error only comes at `close()`, which neither
+  checks.
+- **Effect:** File > Save removes the old file, writes nothing, records the
+  new hash (the tab shows as saved) and adds the file to Open Recent; the file
+  on disk is empty. An auto-save renames the empty `.part` over the last good
+  recovery copy, so a crash after that recovers nothing.
+- **Reproduce:** `oracle/failure_modes/build.sh`, case `qfile-full 200`:
+  `QFile("/dev/full")`, `write()` of 200 bytes returns 200, `close()` leaves
+  "No space left on device".
+- **Fix in C++:** `file.flush()` and check it, or use `QSaveFile` and check
+  `commit()` (the server config editor already does), in both places; on
+  failure keep the hash and say so.
+- **Rust:** writes unbuffered and checks each write: the save says it failed
+  and the tab stays unsaved; the auto-save keeps the old copy
+  (`caspar-e2e/tests/failure_modes/disk_full.rs`).
+
+## 37. Database: reopening a recent rundown logs a critical error
+
+- **Where:** `DatabaseManager::insertOpenRecent` runs a plain
+  `INSERT INTO OpenRecent (Value) VALUES(:Value)`; `OpenRecent.Value` is
+  `UNIQUE`.
+- **Effect:** each time a rundown already in File > Open Recent is opened
+  again (from the menu, the command line or File > Open), the insert fails
+  and the log gets `[C] Failed to execute sql query: INSERT INTO OpenRecent
+  (Value) VALUES(:Value), Error: UNIQUE constraint failed: OpenRecent.Value
+  Unable to fetch row`. Nothing else goes wrong (the list is unchanged and the
+  path keeps its place), but the log fills with critical lines that operators
+  report as faults.
+- **Reproduce:** open a rundown, close the client, open the same rundown
+  again; or `tests/smoke/smoke.py`, whose second start does exactly that.
+- **Fix in C++:** `INSERT OR IGNORE`, or delete the path first and insert it
+  again so it moves to the top of the list.
+- **Rust:** `INSERT OR IGNORE` (caspar-db `DIFFERENCES.md`): same list, no
+  log line.
 
 ## Kept up to date
 

@@ -9,49 +9,93 @@ use crate::xml_writer::XmlWriter;
 /// Every command class. The three gateway item types share `Gateway`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
+    /// A MIXER ANCHOR item.
     Anchor(AnchorCommand),
+    /// An audio clip item.
     Audio(AudioCommand),
+    /// A MIXER BLEND item.
     BlendMode(BlendModeCommand),
+    /// A MIXER BRIGHTNESS item.
     Brightness(BrightnessCommand),
+    /// A MIXER CHROMA (chroma key) item.
     Chroma(ChromaCommand),
+    /// A clear-output item (CLEAR of a layer or channel).
     ClearOutput(ClearOutputCommand),
+    /// A MIXER CLIP item.
     Clip(ClipCommand),
+    /// A MIXER COMMIT item.
     Commit(CommitCommand),
+    /// A MIXER CONTRAST item.
     Contrast(ContrastCommand),
+    /// A MIXER CROP item.
     Crop(CropCommand),
+    /// A custom-command item (free AMCP per action).
     Custom(CustomCommand),
+    /// A DeckLink input item.
     DeckLinkInput(DeckLinkInputCommand),
+    /// A fade-to-black item.
     FadeToBlack(FadeToBlackCommand),
+    /// A file recorder item.
     FileRecorder(FileRecorderCommand),
+    /// A MIXER FILL item.
     Fill(FillCommand),
+    /// A gateway item.
     Gateway(GatewayCommand),
+    /// A GPI output item.
     GpiOutput(GpiOutputCommand),
+    /// A MIXER GRID item.
     Grid(GridCommand),
+    /// A group item.
     Group(GroupCommand),
+    /// An HTML producer item.
     Html(HtmlCommand),
+    /// An HTTP GET item.
     HttpGet(HttpGetCommand),
+    /// An HTTP POST item.
     HttpPost(HttpPostCommand),
+    /// An image scroller item.
     ImageScroller(ImageScrollerCommand),
+    /// A MIXER KEYER item.
     Keyer(KeyerCommand),
+    /// A MIXER LEVELS item.
     Levels(LevelsCommand),
+    /// A movie (video clip) item.
     Movie(MovieCommand),
+    /// An NDI input item.
     NdiInput(NdiInputCommand),
+    /// A MIXER OPACITY item.
     Opacity(OpacityCommand),
+    /// An OSC output item.
     OscOutput(OscOutputCommand),
+    /// A MIXER PERSPECTIVE item.
     Perspective(PerspectiveCommand),
+    /// A playout-command item (an action on other items).
     Playout(PlayoutCommand),
+    /// A print (channel snapshot) item.
     Print(PrintCommand),
+    /// A MIXER CLEAR (reset) item.
     Reset(ResetCommand),
+    /// A MIXER ROTATION item.
     Rotation(RotationCommand),
+    /// A channel route item.
     RouteChannel(RouteChannelCommand),
+    /// A video layer route item.
     RouteVideolayer(RouteVideolayerCommand),
+    /// A MIXER SATURATION item.
     Saturation(SaturationCommand),
+    /// A separator item.
     Separator(SeparatorCommand),
+    /// A shell-command item.
     Shell(ShellCommand),
+    /// A solid colour item.
     SolidColor(SolidColorCommand),
+    /// A still (image) item.
     Still(StillCommand),
+    /// A stop-auto-loops item.
     StopAutoLoops(StopAutoLoopsCommand),
+    /// A template item.
     Template(TemplateCommand),
+    /// A MIXER VOLUME item.
     Volume(VolumeCommand),
 }
 
@@ -162,6 +206,7 @@ impl Command {
         })
     }
 
+    /// The state every command or item shares.
     pub fn base(&self) -> &CommandBase {
         each!(self, c => &c.base)
     }
@@ -183,6 +228,7 @@ impl Command {
         }
     }
 
+    /// The state every command or item shares, for changing.
     pub fn base_mut(&mut self) -> &mut CommandBase {
         each!(self, c => &mut c.base)
     }

@@ -4,6 +4,7 @@ description = "The Library panel: media, template, data, preset and tool lists, 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [features]
@@ -19,6 +20,7 @@ egui = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 rusqlite = { workspace = true }
 eframe = { workspace = true }
 

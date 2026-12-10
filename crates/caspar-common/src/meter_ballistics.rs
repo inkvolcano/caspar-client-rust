@@ -59,6 +59,7 @@ pub fn peak_fall_db_per_second() -> f64 {
     12.0
 }
 
+/// How fast the bar falls, in dB per second.
 pub fn bar_fall_db_per_second() -> f64 {
     30.0
 }
@@ -70,6 +71,7 @@ pub fn stale_after_ms() -> i64 {
     1000
 }
 
+/// One audio meter bar: level, held peak and clip indicator, moved by the ballistics rules.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Meter {
     level_db: f64,
@@ -98,6 +100,7 @@ impl Default for Meter {
 }
 
 impl Meter {
+    /// Creates a `Meter` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -187,10 +190,12 @@ impl Meter {
         }
     }
 
+    /// Level shown, in dB.
     pub fn level(&self) -> f64 {
         self.level_db
     }
 
+    /// Peak held, in dB.
     pub fn peak(&self) -> f64 {
         self.peak_db
     }
@@ -201,6 +206,7 @@ impl Meter {
         self.has_reading && self.peak_db > db_min()
     }
 
+    /// Whether the clip indicator is lit.
     pub fn clipped(&self) -> bool {
         self.is_clipped
     }

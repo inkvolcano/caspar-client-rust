@@ -10,6 +10,9 @@
 #   casparcg-client-v<version>-macos-x86_64.dmg
 #   casparcg-client-v<version>-linux-amd64.deb          (what the updater picks on Linux)
 #   casparcg-client-v<version>-linux-x86_64.AppImage
+#
+# CasparCG Template Push (caspar-push, packaging/push/) ships inside the deb and
+# the dmgs, beside the client. Not in the AppImage, which runs one program.
 name: release-unix
 
 on:
@@ -22,9 +25,11 @@ on:
   pull_request:
     paths:
       - packaging/**
+      - about.toml
       - .github/workflows/release-unix.yml
       - crates/caspar-client/**
       - tests/smoke/**
+      - crates/caspar-push/**
 
 env:
   # Dry runs on a pull request get a version that sorts below every release.
@@ -47,8 +52,30 @@ jobs:
         with:
           key: release-linux
 
+      # The release feature set (caspar-client's `release`: NDI and preview
+      # sound, HTML template preview) needs ALSA and WebKitGTK to build; the
+      # deb's Depends picks up their runtime packages through dpkg-shlibdeps.
+      - name: Install build libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libasound2-dev libwebkit2gtk-4.1-dev
+
       - name: Build
-        run: cargo build --release --locked -p caspar-client
+        run: cargo build --release --locked -p caspar-client --features release
+
+      # CasparCG Template Push, packaged beside the client (packaging/push/).
+      - name: Build Template Push
+        run: cargo build --release --locked -p caspar-push
+
+      # THIRD-PARTY-NOTICES.txt for every package this job makes (packaging/notices).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Third-party notices
+        shell: bash
+        run: |
+          packaging/notices/generate.sh "$VERSION" "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+          echo "THIRD_PARTY_NOTICES=$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt" >> "$GITHUB_ENV"
 
       # appimagetool validates the desktop file and refuses without this.
       - name: Install packaging tools
@@ -58,6 +85,8 @@ jobs:
           desktop-file-validate packaging/linux/casparcg-client.desktop
 
       - name: Package deb
+        env:
+          PUSH_BINARY: target/release/caspar-push
         run: packaging/linux/make-deb.sh "$VERSION" target/release/caspar-client dist
 
       - name: Fetch appimagetool
@@ -77,6 +106,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q xvfb ./dist/*.deb
           /usr/bin/casparcg-client --version
+          test -s /usr/share/doc/casparcg-client/THIRD-PARTY-NOTICES.txt
           set +e
           timeout 10 xvfb-run -a -s "-screen 0 1280x800x24" /usr/bin/casparcg-client
           status=$?
@@ -84,6 +114,16 @@ jobs:
           # 124: still running when timeout stopped it, which is the pass.
           [ "$status" -eq 124 ] || { echo "client exited with $status before 10 s"; exit 1; }
           APPIMAGE_EXTRACT_AND_RUN=1 ./dist/*.AppImage --version
+
+      # Template Push from the installed deb: its window opens and stays open.
+      - name: Smoke test Template Push
+        run: |
+          test -x /usr/bin/casparcg-template-push
+          set +e
+          timeout 10 xvfb-run -a -s "-screen 0 1280x800x24" /usr/bin/casparcg-template-push
+          status=$?
+          set -e
+          [ "$status" -eq 124 ] || { echo "Template Push exited with $status before 10 s"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -114,7 +154,21 @@ jobs:
           key: release-macos-${{ matrix.arch }}
 
       - name: Build
-        run: cargo build --release --locked -p caspar-client --target ${{ matrix.target }}
+        run: cargo build --release --locked -p caspar-client --features release --target ${{ matrix.target }}
+
+      # CasparCG Template Push, packaged beside the client (packaging/push/).
+      - name: Build Template Push
+        run: cargo build --release --locked -p caspar-push --target ${{ matrix.target }}
+
+      # THIRD-PARTY-NOTICES.txt for every package this job makes (packaging/notices).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Third-party notices
+        shell: bash
+        run: |
+          packaging/notices/generate.sh "$VERSION" "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
+          echo "THIRD_PARTY_NOTICES=$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt" >> "$GITHUB_ENV"
 
       # As in the C++ client's macos.yaml: only when the secrets are there.
       - name: Install the Apple certificate
@@ -140,6 +194,7 @@ jobs:
           APPLEID: ${{ secrets.APPLEID }}
           APPLEIDPASS: ${{ secrets.APPLEIDPASS }}
           APPLEIDTEAM: ${{ secrets.APPLEIDTEAM }}
+          PUSH_BINARY: target/${{ matrix.target }}/release/caspar-push
         run: packaging/macos/package.sh ${{ matrix.arch }} "$VERSION" target/${{ matrix.target }}/release/caspar-client dist
 
       - name: Smoke test
@@ -151,6 +206,12 @@ jobs:
           plutil -lint "$APP/Contents/Info.plist"
           lipo "$APP/Contents/MacOS/casparcg-client" -verify_arch ${{ matrix.arch }}
           test -L "$MOUNT/Applications"
+          PUSH="$MOUNT/CasparCG Template Push.app"
+          plutil -lint "$PUSH/Contents/Info.plist"
+          lipo "$PUSH/Contents/MacOS/CasparCG Template Push" -verify_arch ${{ matrix.arch }}
+          test -s "$PUSH/Contents/Resources/THIRD-PARTY-NOTICES.txt"
+          test -s "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
+          test -s "$MOUNT/THIRD-PARTY-NOTICES.txt"
           if [[ "${{ matrix.arch }}" == "arm64" ]]; then
             "$APP/Contents/MacOS/casparcg-client" --version
           fi
@@ -169,6 +230,8 @@ jobs:
   smoke-linux:
     needs: linux
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -213,6 +276,8 @@ jobs:
   smoke-macos:
     needs: macos
     runs-on: macos-latest
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:

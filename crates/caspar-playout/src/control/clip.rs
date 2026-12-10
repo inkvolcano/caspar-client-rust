@@ -7,13 +7,21 @@ use caspar_amcp::commands as c;
 /// The fields `ClipCommand` gives the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClipItem {
+    /// State every command or item shares.
     pub base: ItemBase,
+    /// Left edge.
     pub left: f32,
+    /// Top edge.
     pub top: f32,
+    /// Width.
     pub width: f32,
+    /// Height.
     pub height: f32,
+    /// Transition duration, in frames.
     pub transition_duration: i32,
+    /// Tween (easing curve) of the transition.
     pub tween: String,
+    /// Whether the MIXER change waits for a `MIXER COMMIT`.
     pub defer: bool,
 }
 

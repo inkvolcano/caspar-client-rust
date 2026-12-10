@@ -52,6 +52,7 @@ impl DbViewModel {
         self
     }
 
+    /// The database the view model reads.
     pub fn database(&self) -> &Arc<Database> {
         &self.db
     }

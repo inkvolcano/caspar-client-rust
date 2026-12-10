@@ -55,6 +55,28 @@ why.
   seconds and on selection change; the result is the same and only a visible
   rundown is drawn, as before.
 
+## Found by the method-level audit (item 93)
+
+`tools/method-parity-widgets.py` (report in `docs/method-parity/widgets.md`)
+walks every member, menu entry and key of the original widgets. What it found
+missing here is now drawn; where the port still differs:
+
+- **Gateway exit buttons are drawn from the row's data every frame**
+  (`rows::exit_buttons`, `Gateway::exits`/`selected_exit`). The original
+  rebuilt its QPushButtons on a signature change and re-ran a timer while a
+  time condition was on; the highlighted exit here follows the condition the
+  next time the row is drawn.
+- **The preview channel badge goes back as soon as a row leaves the
+  selection.** The original changed the badge of the rows selected when the
+  Preview Modifier went down or the selection changed, and put back only the
+  rows still selected when it came up, so a row deselected while the key was
+  held kept showing the preview channel.
+- **Library drags reach the rundown.** The rundown reads the Library's own
+  drag payload (`DragPayload::from_dnd`), so it depends on
+  `caspar-panel-library` for that one type.
+- **Stored data dropped on a template row** outlines the row while it hovers;
+  the original gave no sign.
+
 ## Open Rundown from URL (`open_from_url`)
 
 The listing, row names, selected path, rundown download, MD5 and repository
@@ -71,3 +93,14 @@ original dialog against a local server). What differs:
   without a trailing newline loses a rundown), the HTTP status is ignored (an
   error page's lines are listed), and accepting with no row selected gives an
   empty path, so nothing opens.
+
+## Readable row text (item 121)
+
+- **Row text follows the theme and its contrast.** The original's rows take
+  the theme's `QLabel` colour; the port had fixed light grey, unreadable on
+  Light. The label, the second line and the status icons now use the theme's
+  text colour, switched to black or white where the item's colour (or the
+  selection over it) would put it under WCAG AA (`caspar_common::contrast`).
+  Stored item colours are unchanged.
+- The Hard out field's "none" hint is in the bar's own 11 px font, so a large
+  font size setting does not push it out of the bar.
