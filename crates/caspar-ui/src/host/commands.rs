@@ -145,7 +145,7 @@ mod tests {
 
     fn setup() -> (Shell, HostedPanels) {
         let shell = Shell::new(Config::schema_defaults(), false);
-        let mut hosted = HostedPanels::new(&shell.config, None);
+        let mut hosted = HostedPanels::new(&shell.config, None, false);
         hosted.rundown.model = CoreRundownVm::demo();
         (shell, hosted)
     }
@@ -240,7 +240,7 @@ mod tests {
         let services =
             Services::start(&caspar_core::client::DatabaseSource::Memory).expect("database");
         let mut shell = Shell::new(Config::schema_defaults(), false);
-        let mut hosted = HostedPanels::new(&shell.config, Some(&services));
+        let mut hosted = HostedPanels::new(&shell.config, Some(&services), false);
         let mut bus = services.core.events.subscribe();
         shell.run(Command::RefreshLibrary);
         assert!(run(
