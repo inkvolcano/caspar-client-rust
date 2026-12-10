@@ -1,0 +1,15 @@
+[package]
+name = "caspar-cleartype"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "ClearType text through the patched epaint/egui_glow: a real OpenGL window against a CPU model of the blend"
+
+[dependencies]
+eframe = { workspace = true }
+
+[[test]]
+name = "opengl"
+harness = false

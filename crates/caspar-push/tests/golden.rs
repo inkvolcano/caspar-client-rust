@@ -4,8 +4,8 @@
 //! runs the same cases through the port and expects the same text.
 
 use caspar_common::git_blob_sha::git_blob_sha_of as git_blob_sha;
+use caspar_common::qt_json;
 use caspar_push::job::{human_bytes, is_protected};
-use caspar_push::qjson;
 use caspar_push::target::PushTarget;
 
 fn show(text: &str) -> String {
@@ -133,11 +133,11 @@ fn the_port_says_what_the_original_says() {
             ),
             "blob" => say(line, "sha", &git_blob_sha(&unescape_bytes(a[1]))),
             "json" => {
-                let value = qjson::parse(&unescape_bytes(after_second_bar(line))).unwrap();
+                let value = qt_json::document(&unescape_bytes(after_second_bar(line))).unwrap();
                 let text = if a[1] == "indented" {
-                    qjson::indented(&value)
+                    qt_json::to_indented(&value)
                 } else {
-                    qjson::compact(&value)
+                    qt_json::to_compact(&value)
                 };
                 say(line, a[1], &text);
             }

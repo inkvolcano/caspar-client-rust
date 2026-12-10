@@ -26,6 +26,7 @@
 //! in and goes out through [`XmlCodec`]. See `DIFFERENCES.md` beside this
 //! crate's `Cargo.toml` for what is deliberately not as the original, and
 //! for what is left to the file layer and the shell.
+#![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
 pub mod clipboard;
