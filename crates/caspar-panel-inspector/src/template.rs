@@ -1080,4 +1080,87 @@ mod tests {
         );
         assert_eq!(r.status, "1 rows \u{b7} row = x!");
     }
+
+    // difference: panel-inspector/template-s-expected-result-box
+    #[test]
+    fn a_column_twice_answers_with_the_later_and_percent_n_stays() {
+        let connection = SheetConnection {
+            tab: "T".into(),
+            blocks: vec![("pick%1".into(), 1)],
+            ..Default::default()
+        };
+        // A QMap row: the later "ID" replaces the earlier.
+        let rows = vec![row(&[("ID", "1"), ("ID", "7"), ("Name", "50%2 off")])];
+        let columns = vec!["Name".to_string()];
+        let r = render_expected(&connection, &rows, &columns, |_| "7".into()).unwrap();
+        assert_eq!(r.status, "1 rows \u{b7} pick%1 = 7");
+        assert_eq!(
+            r.lines,
+            vec![
+                ExpectedLine::Cell("      Name".into(), "50%2 off".into()),
+                ExpectedLine::Cell("      ID".into(), "7".into())
+            ]
+        );
+    }
+
+    // difference: panel-inspector/pasted-http-or-template-row-not
+    #[test]
+    fn a_pasted_row_is_written_when_the_current_row_changes() {
+        use crate::host::InspectorHost;
+        use crate::section::Section;
+        use crate::sections::TableActions;
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add_template();
+        let selection = host.select(id);
+        host.clipboard = "f9#pasted#0#".into();
+        let mut section = TemplateSection::new();
+        let ctx = egui::Context::default();
+        let run = |section: &mut TemplateSection,
+                   host: &mut crate::mock::MockHost,
+                   actions: TableActions| {
+            let mut out = Vec::new();
+            let mut cx = Ctx {
+                host,
+                selection: Some(&selection),
+                out: &mut out,
+            };
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                section.handle_table(ui, &mut cx, actions.clone())
+            });
+            output.textures_delta.clear();
+        };
+        {
+            let mut out = Vec::new();
+            let mut cx = Ctx {
+                host: &mut host,
+                selection: Some(&selection),
+                out: &mut out,
+            };
+            section.rundown_item_selected(&mut cx);
+        }
+        section.table.current = Some(0);
+        run(
+            &mut section,
+            &mut host,
+            TableActions {
+                paste: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(section.rows().len(), 3);
+        assert_eq!(host.get(id, "templateDataModels").as_key_values().len(), 2);
+
+        section.table.current = Some(1);
+        run(
+            &mut section,
+            &mut host,
+            TableActions {
+                current_changed: true,
+                ..Default::default()
+            },
+        );
+        let written = host.get(id, "templateDataModels").as_key_values();
+        assert_eq!(written.len(), 3);
+        assert_eq!(written[1].key, "f9");
+    }
 }

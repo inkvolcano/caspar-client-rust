@@ -2357,4 +2357,69 @@ mod tests {
         section.set(5, 9999.0);
         assert_eq!(section.values[5].value, 720.0);
     }
+
+    /// Drags the row keyed `from` onto the row keyed `onto` in a table drawn
+    /// by [`key_value_table`], and returns the keys in their order after it.
+    fn drag_in_table(stepper: bool, from: &str, onto: &str) -> Vec<String> {
+        let mut table = KeyValueTable {
+            rows: ["a", "b", "c"]
+                .iter()
+                .map(|k| KeyValue::new(*k, "v"))
+                .collect(),
+            current: None,
+        };
+        let ctx = egui::Context::default();
+        let mut at: std::collections::HashMap<String, egui::Pos2> = Default::default();
+        for frame in 0..10 {
+            let pointer = |key: &str| at.get(key).copied();
+            let events = match (frame, pointer(from), pointer(onto)) {
+                (2, Some(a), _) => vec![egui::Event::PointerMoved(a)],
+                (3, Some(a), _) => vec![egui::Event::PointerButton {
+                    pos: a,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                (4..=6, Some(a), Some(b)) => {
+                    let t = (frame - 3) as f32 / 3.0;
+                    vec![egui::Event::PointerMoved(a + (b - a) * t)]
+                }
+                (7, _, Some(b)) => vec![egui::Event::PointerButton {
+                    pos: b,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                _ => vec![],
+            };
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                key_value_table(ui, "t", &mut table, stepper, 8);
+            });
+            output.textures_delta.clear();
+            if frame < 2 {
+                for c in &output.shapes {
+                    if let egui::Shape::Text(t) = &c.shape {
+                        at.insert(
+                            t.galley.text().to_string(),
+                            t.pos + t.galley.rect.center().to_vec2(),
+                        );
+                    }
+                }
+            }
+        }
+        table.rows.into_iter().map(|r| r.key).collect()
+    }
+
+    // difference: panel-inspector/template-table-does-not-reorder-drag
+    #[test]
+    fn the_template_table_does_not_reorder_by_drag_but_http_tables_do() {
+        // HTTP tables (no stepper column): the row moves after the target.
+        assert_eq!(drag_in_table(false, "a", "c"), ["b", "c", "a"]);
+        // The template table (with its stepper column) stays as it was.
+        assert_eq!(drag_in_table(true, "a", "c"), ["a", "b", "c"]);
+    }
 }

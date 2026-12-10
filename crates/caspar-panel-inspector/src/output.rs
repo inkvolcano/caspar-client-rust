@@ -946,4 +946,61 @@ mod tests {
         assert_eq!(target_kind("TEMPLATE"), Some("TEMPLATE"));
         assert_eq!(target_kind("GPIOUTPUT"), None);
     }
+
+    // difference: panel-inspector/server-lists-come-from-host
+    #[test]
+    fn the_server_list_comes_from_the_host() {
+        let mut host = crate::mock::MockHost::new();
+        host.lists
+            .insert(ListKind::Device, vec!["Backup".into(), "Studio".into()]);
+        let id = host.add(ItemKind::Movie, "MOVIE", "clip", &[]);
+        let selection = host.select(id);
+        let mut section = OutputSection::new();
+        let mut out = Vec::new();
+        let mut cx = Ctx {
+            host: &mut host,
+            selection: Some(&selection),
+            out: &mut out,
+        };
+        section.rundown_item_selected(&mut cx);
+        assert_eq!(section.devices, ["Backup", "Studio"]);
+        assert_eq!(section.device_text(), "Studio");
+
+        // A server added or removed: the host's list again.
+        drop(cx);
+        host.lists.insert(ListKind::Device, vec!["Studio".into()]);
+        let mut out = Vec::new();
+        let cx = Ctx {
+            host: &mut host,
+            selection: Some(&selection),
+            out: &mut out,
+        };
+        section.devices_changed(&cx);
+        assert_eq!(section.devices, ["Studio"]);
+        assert_eq!(section.device_index, 0);
+    }
+
+    // difference: panel-inspector/out-range-channel-lookups-guarded
+    #[test]
+    fn frames_on_a_channel_the_server_lacks_count_at_fifty() {
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(
+            ItemKind::Movie,
+            "MOVIE",
+            "clip",
+            &[("baseChannel", Value::Int(5))],
+        );
+        let selection = host.select(id);
+        let mut section = OutputSection::new();
+        let mut out = Vec::new();
+        let mut cx = Ctx {
+            host: &mut host,
+            selection: Some(&selection),
+            out: &mut out,
+        };
+        section.rundown_item_selected(&mut cx);
+        // Studio has two channels.
+        assert_eq!(section.channel, 5);
+        assert_eq!(section.current_fps(&cx), 50.0);
+    }
 }
