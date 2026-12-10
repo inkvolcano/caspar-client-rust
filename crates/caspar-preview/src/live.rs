@@ -13,14 +13,19 @@ use caspar_common::stream_command;
 use egui::{Sense, Ui, Vec2};
 use std::sync::Arc;
 
+/// The panel's name for `PanelHelper`.
 pub const PANEL_ID: &str = "Live";
 
 /// One entry of the "Connect to" menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StreamEntry {
+    /// The menu text.
     pub label: String,
+    /// The server's name.
     pub device_name: String,
+    /// The channel.
     pub channel: i32,
+    /// The key (alpha) stream rather than fill.
     pub key: bool,
 }
 
@@ -33,6 +38,7 @@ pub struct LiveDialog {
 }
 
 impl LiveDialog {
+    /// A hidden dialog.
     pub fn new() -> Self {
         Self {
             application_fullscreen: false,
@@ -53,19 +59,23 @@ impl LiveDialog {
         self.hidden = false;
     }
 
+    /// Hides the dialog.
     pub fn hide(&mut self) {
         self.hidden = true;
     }
 
+    /// Whether the dialog is hidden.
     pub fn is_hidden(&self) -> bool {
         self.hidden
     }
 
+    /// Whether the dialog is full screen.
     pub fn is_fullscreen(&self) -> bool {
         self.fullscreen
     }
 }
 
+/// The Live panel: a server channel's stream, in the panel or a window (`LiveWidget`).
 pub struct LivePanel {
     services: Services,
     media: Arc<dyn MediaBackend>,
@@ -88,6 +98,7 @@ pub struct LivePanel {
 }
 
 impl LivePanel {
+    /// A panel over `services`, playing streams through `media`.
     pub fn new(services: Services, media: Arc<dyn MediaBackend>) -> Self {
         let collapsed = is_panel_collapsed(services.settings.as_ref(), PANEL_ID);
         let port = services.settings.get("StreamPort");
@@ -115,18 +126,23 @@ impl LivePanel {
         }
     }
 
+    /// Whether the panel is collapsed.
     pub fn is_collapsed(&self) -> bool {
         self.collapsed
     }
+    /// Whether the stream plays in a window rather than the panel.
     pub fn window_mode(&self) -> bool {
         self.window_mode
     }
+    /// Whether the sound is muted.
     pub fn is_muted(&self) -> bool {
         self.muted
     }
+    /// The UDP port the stream arrives on.
     pub fn stream_port(&self) -> i32 {
         self.stream_port
     }
+    /// The window the stream plays in in window mode.
     pub fn dialog(&self) -> &LiveDialog {
         &self.dialog
     }
@@ -135,6 +151,7 @@ impl LivePanel {
         self.device_channel
             .map(|channel| (self.device_name.as_str(), channel, self.use_key))
     }
+    /// Whether pictures are arriving.
     pub fn is_playing(&self) -> bool {
         self.player.as_ref().is_some_and(|p| p.is_playing())
     }
@@ -318,6 +335,7 @@ impl LivePanel {
         self.player_made = false;
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui) {
         if let Some(frame) = self.player.as_mut().and_then(|p| p.take_frame()) {
             self.surface.set_frame(ui.ctx(), &frame, "caspar-live");

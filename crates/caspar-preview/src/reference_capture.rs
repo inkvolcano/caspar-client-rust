@@ -21,8 +21,11 @@ const STILL_POLL_MS: i64 = 200;
 /// none; and, with a picture, how it was taken.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Captured {
+    /// The picture as a `data:` URI, or empty.
     pub picture: String,
+    /// Why there is none, or empty.
     pub problem: String,
+    /// How it was taken.
     pub how: String,
 }
 
@@ -56,6 +59,7 @@ pub fn channel_for(services: &Services, device_name: &str, item_channel: i32) ->
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// What a channel's config says about its NDI output.
 pub struct DeclaredNdi {
     /// The config could be read at all.
     pub config_read: bool,
@@ -140,6 +144,7 @@ enum Stage {
     Done(Option<Captured>),
 }
 
+/// Takes a reference picture of a channel: from its NDI output, else a still the server prints.
 pub struct ReferenceCapture {
     services: Services,
     device_name: String,

@@ -9,15 +9,21 @@ use crate::widgets;
 use egui::Ui;
 use std::sync::Arc;
 
+/// The panel's name for `PanelHelper`.
 pub const PANEL_ID: &str = "AudioLevels";
 const METERS_PER_CHANNEL: i32 = 8;
 
 /// One tab: a server channel.
 pub struct Tab {
+    /// The tab's label.
     pub label: String,
+    /// The server's name.
     pub device_name: String,
+    /// The channel.
     pub channel: i32,
+    /// One meter per audio channel.
     pub meters: Vec<AudioMeter>,
+    /// The loudness readout, when loudness is shown.
     pub readout: Option<LoudnessReadout>,
 }
 
@@ -39,6 +45,7 @@ pub fn tab_labels(models: &[crate::deps::DeviceModel]) -> Vec<(String, String, i
     labels
 }
 
+/// The Audio Levels panel: one tab of meters per server channel (`AudioLevelsWidget`).
 pub struct AudioLevelsPanel {
     services: Services,
     monitors: Arc<LoudnessMonitors>,
@@ -49,6 +56,7 @@ pub struct AudioLevelsPanel {
 }
 
 impl AudioLevelsPanel {
+    /// A panel over `services`, with a tab per channel of every server.
     pub fn new(services: Services, monitors: Arc<LoudnessMonitors>) -> Self {
         let collapsed = is_panel_collapsed(services.settings.as_ref(), PANEL_ID);
         let generation = services.devices.generation();
@@ -64,10 +72,12 @@ impl AudioLevelsPanel {
         panel
     }
 
+    /// The tabs.
     pub fn tabs(&self) -> &[Tab] {
         &self.tabs
     }
 
+    /// Whether the panel is collapsed.
     pub fn is_collapsed(&self) -> bool {
         self.collapsed
     }
@@ -139,6 +149,7 @@ impl AudioLevelsPanel {
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.pump();
 

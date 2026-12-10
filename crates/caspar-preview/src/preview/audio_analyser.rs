@@ -8,6 +8,7 @@ use crate::media::{AudioDecode, AudioDecodeEvent, MediaBackend};
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What the analyser reports.
 pub enum AnalyserEvent {
     /// Fired once, when there is enough decoded to be worth drawing.
     LevelsAvailable,
@@ -16,6 +17,7 @@ pub enum AnalyserEvent {
 }
 
 #[derive(Default)]
+/// Measures a file's audio levels in the background, for the Preview panel's meters.
 pub struct PreviewAudioAnalyser {
     decoder: Option<Box<dyn AudioDecode>>,
     track: AudioLevelTrack,
@@ -24,6 +26,7 @@ pub struct PreviewAudioAnalyser {
 }
 
 impl PreviewAudioAnalyser {
+    /// An analyser with nothing running.
     pub fn new() -> Self {
         Self::default()
     }
@@ -41,16 +44,19 @@ impl PreviewAudioAnalyser {
         self.decoder = Some(backend.decode_audio(file_path));
     }
 
+    /// Abandons the analysis running.
     pub fn stop(&mut self) {
         if let Some(mut decoder) = self.decoder.take() {
             decoder.stop();
         }
     }
 
+    /// Whether any levels have been measured.
     pub fn has_levels(&self) -> bool {
         !self.track.is_empty()
     }
 
+    /// How many audio channels were found.
     pub fn channels(&self) -> usize {
         self.track.channels()
     }

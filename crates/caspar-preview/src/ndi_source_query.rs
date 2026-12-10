@@ -15,7 +15,9 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 /// list (which may itself be empty).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NdiSourceAnswer {
+    /// The sources' names.
     pub sources: Vec<String>,
+    /// Why there is no list, or empty.
     pub problem: String,
 }
 

@@ -11,22 +11,28 @@ const PACKET: usize = 188;
 const SYNC: u8 = 0x47;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// A track in an MPEG transport stream's program map.
 pub struct TsTrack {
+    /// Its packet id.
     pub pid: u16,
+    /// Its stream type.
     pub stream_type: u8,
 }
 
 impl TsTrack {
+    /// Whether it is audio.
     pub fn is_audio(&self) -> bool {
         // MPEG-1/2 audio, AAC (ADTS and LATM), AC-3, E-AC-3.
         matches!(self.stream_type, 0x03 | 0x04 | 0x0f | 0x11 | 0x81 | 0x87)
     }
 
+    /// Whether it is video.
     pub fn is_video(&self) -> bool {
         // MPEG-1/2 video, MPEG-4 part 2, H.264, HEVC.
         matches!(self.stream_type, 0x01 | 0x02 | 0x10 | 0x1b | 0x24)
     }
 
+    /// Its codec, for the Audio Track menu.
     pub fn codec_name(&self) -> &'static str {
         match self.stream_type {
             0x01 | 0x02 => "MPEG video",
@@ -52,14 +58,17 @@ pub struct ProgramScanner {
 }
 
 impl ProgramScanner {
+    /// A scanner that has seen nothing.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The tracks, once the program map has been read.
     pub fn tracks(&self) -> Option<&[TsTrack]> {
         self.tracks.as_deref()
     }
 
+    /// Reads `data`, looking for the program map.
     pub fn feed(&mut self, data: &[u8]) {
         if self.tracks.is_some() {
             return;
