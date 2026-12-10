@@ -215,6 +215,30 @@ impl FormLayout {
         .inner
     }
 
+    /// A label beside a check box: as high as a check box row, so rows of
+    /// them are [`caspar_widgets::CHECK_PITCH`] apart as in the .ui files.
+    pub fn check_label(
+        &self,
+        ui: &mut egui::Ui,
+        text: impl Into<egui::WidgetText>,
+        enabled: bool,
+    ) -> egui::Response {
+        let height = check_row_height(ui);
+        let size = egui::vec2(self.label_w, height);
+        ui.allocate_ui_with_layout(
+            size,
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.set_min_size(size);
+                ui.add_enabled(
+                    enabled,
+                    egui::Label::new(text).wrap_mode(egui::TextWrapMode::Extend),
+                )
+            },
+        )
+        .inner
+    }
+
     /// A field on a row without a unit, over the unit column as well.
     pub fn wide<R>(&self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         field_of_width(ui, self.field_w + self.unit_span, add)
@@ -225,6 +249,12 @@ impl FormLayout {
     pub fn field<R>(&self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         field_of_width(ui, self.field_w, add)
     }
+}
+
+/// The height of a row of check boxes in a grid: the pitch less the grid's
+/// spacing. Pass it to `egui::Grid::min_row_height`.
+pub fn check_row_height(ui: &egui::Ui) -> f32 {
+    caspar_widgets::CHECK_PITCH - ui.spacing().item_spacing.y
 }
 
 /// A field `width` wide: spin boxes, combo boxes and line edits drawn in it
@@ -278,6 +308,19 @@ pub fn combo(
     index: &mut i32,
     enabled: bool,
 ) -> Option<i32> {
+    combo_with_border(ui, id, items, index, enabled, None)
+}
+
+/// [`combo`] with a border colour of its own (`warn`: the firebrick of a
+/// field that needs a value).
+pub fn combo_with_border(
+    ui: &mut egui::Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    items: &[String],
+    index: &mut i32,
+    enabled: bool,
+    warn: Option<egui::Color32>,
+) -> Option<i32> {
     let selected = usize::try_from(*index)
         .ok()
         .and_then(|i| items.get(i))
@@ -286,7 +329,8 @@ pub fn combo(
     let mut picked = None;
     let response = ui
         .add_enabled_ui(enabled, |ui| {
-            egui::ComboBox::from_id_salt(id)
+            caspar_widgets::ComboBox::from_id_salt(id)
+                .border(warn)
                 .selected_text(selected)
                 .width(field_width(ui).unwrap_or(ui.available_width().max(80.0)))
                 .show_ui(ui, |ui| {
@@ -361,9 +405,9 @@ pub fn spin(
 ) -> bool {
     let response = ui.add_enabled(
         enabled,
-        egui::DragValue::new(value)
+        caspar_widgets::SpinBox::new(value)
             .range(min..=max)
-            .suffix(suffix.to_string()),
+            .suffix(suffix),
     );
     probe(ui, &response);
     response.changed()
@@ -380,7 +424,10 @@ pub fn spin_named(
     name: &str,
 ) -> bool {
     let response = ui
-        .add_enabled(enabled, egui::DragValue::new(value).range(min..=max))
+        .add_enabled(
+            enabled,
+            caspar_widgets::SpinBox::new(value).range(min..=max),
+        )
         .accessible_name(name);
     probe(ui, &response);
     response.changed()
@@ -397,9 +444,9 @@ pub fn spin_prefixed(
 ) -> bool {
     let response = ui.add_enabled(
         enabled,
-        egui::DragValue::new(value)
+        caspar_widgets::SpinBox::new(value)
             .range(min..=max)
-            .prefix(prefix.to_string()),
+            .prefix(prefix),
     );
     probe(ui, &response);
     response.changed()
@@ -416,11 +463,11 @@ pub fn double_spin(
     suffix: &str,
 ) -> bool {
     let response = ui.add(
-        egui::DragValue::new(value)
+        caspar_widgets::SpinBox::new(value)
             .range(min..=max)
-            .speed(step)
-            .fixed_decimals(decimals)
-            .suffix(suffix.to_string()),
+            .step(step)
+            .decimals(decimals)
+            .suffix(suffix),
     );
     probe(ui, &response);
     if response.changed() {
@@ -443,7 +490,7 @@ pub fn slider(ui: &mut egui::Ui, value: &mut i32, min: i32, max: i32, enabled: b
 
 /// A tick box that takes part in undo; returns whether it changed.
 pub fn check(ui: &mut egui::Ui, value: &mut bool, text: &str, enabled: bool) -> bool {
-    let response = ui.add_enabled(enabled, egui::Checkbox::new(value, text));
+    let response = ui.add_enabled(enabled, caspar_widgets::CheckBox::new(value, text));
     probe(ui, &response);
     response.changed()
 }

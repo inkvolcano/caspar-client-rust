@@ -463,9 +463,12 @@ impl Section for SimpleModeSection {
         let group = self.kind == Some(ItemKind::Group);
         let layout =
             section::FormLayout::new(ui, ["Button", "Invokes", "Dropdown", "Shotbox"], 0.0);
-        egui::Grid::new("inspector-simple-mode").num_columns(2).show(ui, |ui| {
-            layout.label(ui, "Button", true);
-            let r = ui.add_enabled(any, egui::Checkbox::new(&mut self.show_as_button, "Show as button")).qt_tooltip("Show this item as a button on the Simple Mode grid");
+        egui::Grid::new("inspector-simple-mode")
+            .num_columns(2)
+            .min_row_height(section::check_row_height(ui))
+            .show(ui, |ui| {
+            layout.check_label(ui, "Button", true);
+            let r = ui.add_enabled(any, caspar_widgets::CheckBox::new(&mut self.show_as_button, "Show as button")).qt_tooltip("Show this item as a button on the Simple Mode grid");
             crate::undo::probe(ui, &r);
             if r.changed() {
                 if let Some(item) = item {
@@ -473,8 +476,8 @@ impl Section for SimpleModeSection {
                 }
             }
             ui.end_row();
-            layout.label(ui, "", true);
-            let r = ui.add_enabled(any, egui::Checkbox::new(&mut self.next_button, "Show next button")).qt_tooltip("Add a Next control to this item's button");
+            layout.check_label(ui, "", true);
+            let r = ui.add_enabled(any, caspar_widgets::CheckBox::new(&mut self.next_button, "Show next button")).qt_tooltip("Add a Next control to this item's button");
             crate::undo::probe(ui, &r);
             if r.changed() {
                 if let Some(item) = item {
@@ -482,9 +485,9 @@ impl Section for SimpleModeSection {
                 }
             }
             ui.end_row();
-            layout.label(ui, "Invokes", true);
+            layout.check_label(ui, "Invokes", true);
             let r = ui
-                .add_enabled(any && template, egui::Checkbox::new(&mut self.group_invokes, "Show invokes on group button"))
+                .add_enabled(any && template, caspar_widgets::CheckBox::new(&mut self.group_invokes, "Show invokes on group button"))
                 .qt_tooltip("When this template sits inside a group, show its labeled invokes as sub-buttons on the group's button");
             crate::undo::probe(ui, &r);
             if r.changed() {
@@ -493,9 +496,9 @@ impl Section for SimpleModeSection {
                 }
             }
             ui.end_row();
-            layout.label(ui, "Dropdown", true);
+            layout.check_label(ui, "Dropdown", true);
             let r = ui
-                .add_enabled(any && group, egui::Checkbox::new(&mut self.dropdown, "Treat as dropdown"))
+                .add_enabled(any && group, caspar_widgets::CheckBox::new(&mut self.dropdown, "Treat as dropdown"))
                 .qt_tooltip("Treat this group as a list to choose from: playing the group fires only the selected child");
             crate::undo::probe(ui, &r);
             if r.changed() {
@@ -509,8 +512,8 @@ impl Section for SimpleModeSection {
                 }
             }
             ui.end_row();
-            layout.label(ui, "Shotbox", true);
-            let r = ui.add_enabled(any && group, egui::Checkbox::new(&mut self.shotbox, "Treat as shotbox")).qt_tooltip(
+            layout.check_label(ui, "Shotbox", true);
+            let r = ui.add_enabled(any && group, caspar_widgets::CheckBox::new(&mut self.shotbox, "Treat as shotbox")).qt_tooltip(
                 "Show this group as one key holding a row per child: the child's label on the\nleft, its own controls on the right.\n\n\
                  The group itself never fires. Each row fires its own child, on that child's\nchannel and layer. Put an item in with the Move button on the grid.",
             );
@@ -1452,7 +1455,7 @@ impl Section for GroupSection {
             ui.end_row();
 
             layout.label(ui, "Watch Folder", true);
-            let r = ui.checkbox(&mut self.watch, "Add new files from a media folder").qt_tooltip(
+            let r = caspar_widgets::checkbox(ui, &mut self.watch, "Add new files from a media folder").qt_tooltip(
                 "New clips, stills and audio files in a folder inside the server's media become items at\n\
                  the end of this group. Deleted items are not put back; a file that disappears leaves\n\
                  its item, marked missing.",
@@ -1502,7 +1505,7 @@ impl Section for GroupSection {
             ui.end_row();
             layout.label(ui, "", true);
             let r = ui
-                .add_enabled(on, egui::Checkbox::new(&mut self.existing, "Also add the files already there"))
+                .add_enabled(on, caspar_widgets::CheckBox::new(&mut self.existing, "Also add the files already there"))
                 .qt_tooltip("When the watch starts or its folder changes. Off: only files that arrive from now on.");
             crate::undo::probe(ui, &r);
             ui.end_row();
@@ -2334,7 +2337,7 @@ impl Section for NdiInputSection {
             ui.end_row();
             ui.label("");
             let response = ui
-                .checkbox(&mut self.low_bandwidth, "Low bandwidth")
+                .add(caspar_widgets::CheckBox::new(&mut self.low_bandwidth, "Low bandwidth"))
                 .qt_tooltip("Receive the source's low-bandwidth stream (a smaller picture), for a\nmultiviewer or a busy network. The server's LOW_BANDWIDTH option.");
             crate::undo::probe(ui, &response);
             if response.changed() {

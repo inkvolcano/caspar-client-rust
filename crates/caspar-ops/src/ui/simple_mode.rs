@@ -4,8 +4,8 @@
 use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::tool_tip::QtToolTip;
 use egui::{
-    Align2, Button, Color32, CornerRadius, DragValue, FontId, Key, Rect, RichText, Sense, Stroke,
-    StrokeKind, Ui, UiBuilder, Vec2,
+    Align2, Button, Color32, CornerRadius, FontId, Key, Rect, RichText, Sense, Stroke, StrokeKind,
+    Ui, UiBuilder, Vec2,
 };
 
 use super::simple_icon::{IconChoice, SimpleIconDialog};
@@ -515,7 +515,7 @@ impl SimpleModePanel {
                                     .color(rgba(190, 200, 225, 230)),
                             );
                             let mut index = chosen;
-                            egui::ComboBox::from_id_salt(("dropdown", item))
+                            caspar_widgets::ComboBox::from_id_salt(("dropdown", item))
                                 .width(body.width())
                                 .show_index(ui, &mut index, choices.len(), |i| choices[i].clone())
                                 .qt_tooltip("Choose which item in this group Play/F2 fires");
@@ -564,7 +564,7 @@ impl SimpleModePanel {
                     .color(rgba(170, 170, 170, 200)),
             );
             let c = ui
-                .add(DragValue::new(&mut columns).range(1..=12))
+                .add(caspar_widgets::SpinBox::new(&mut columns).range(1..=12))
                 .qt_tooltip("Columns");
             ui.label(
                 RichText::new("\u{d7}")
@@ -572,7 +572,7 @@ impl SimpleModePanel {
                     .color(rgba(170, 170, 170, 200)),
             );
             let r = ui
-                .add(DragValue::new(&mut rows).range(1..=12))
+                .add(caspar_widgets::SpinBox::new(&mut rows).range(1..=12))
                 .qt_tooltip("Rows");
             if c.changed() || r.changed() {
                 set_grid_size(cx.config, columns, rows);

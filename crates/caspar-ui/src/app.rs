@@ -2643,7 +2643,7 @@ impl CasparApp {
                         .show(ui, |ui| {
                             ui.label("Theme:");
                             let current = self.shell.theme;
-                            egui::ComboBox::from_id_salt("theme")
+                            caspar_widgets::ComboBox::from_id_salt("theme")
                                 .selected_text(current.name())
                                 .show_ui(ui, |ui| {
                                     for t in theme::Theme::ALL {
@@ -2659,7 +2659,11 @@ impl CasparApp {
                             ui.label("Font size:");
                             let mut size = self.shell.font_px as i32;
                             if ui
-                                .add(egui::DragValue::new(&mut size).range(8..=24).suffix(" px"))
+                                .add(
+                                    caspar_widgets::SpinBox::new(&mut size)
+                                        .range(8..=24)
+                                        .suffix(" px"),
+                                )
                                 .changed()
                             {
                                 self.shell.config.set("FontSize", size.to_string());
@@ -2905,7 +2909,7 @@ impl Viewer<'_> {
         let header = own_tab_widget_header(tab, cx);
         let ctx = ui.ctx().clone();
         caspar_common::panel_tabs::with_header(&ctx, header, || {
-            caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
+            caspar_widgets::in_tab(ui, frame.bar, |ui| {
                 guard.show(ui, &key, &name, |ui| match tab {
                     Tab::Panel(id) => match PanelKind::from_id(id) {
                         Some(kind) => panels::draw(kind, ui, cx),

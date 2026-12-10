@@ -467,8 +467,10 @@ impl FindReplaceWindow {
                 });
                 // Match case and Whole words, a stretch, then the scope.
                 ui.horizontal(|ui| {
-                    changed |= ui.checkbox(&mut m.match_case, "Match case").changed();
-                    changed |= ui.checkbox(&mut m.whole_words, "Whole words").changed();
+                    changed |=
+                        caspar_widgets::checkbox(ui, &mut m.match_case, "Match case").changed();
+                    changed |=
+                        caspar_widgets::checkbox(ui, &mut m.whole_words, "Whole words").changed();
                     // Laid out left to right, so Tab meets This rundown
                     // before All open rundowns, as in Qt.
                     caspar_common::dialog::trailing(ui, |ui| {
@@ -492,7 +494,7 @@ impl FindReplaceWindow {
                             for (i, (kind, _, text)) in KIND_BOXES.iter().enumerate() {
                                 let bit = *kind as i32 as u32;
                                 let mut on = m.kinds & bit != 0;
-                                if ui.checkbox(&mut on, *text).changed() {
+                                if caspar_widgets::checkbox(ui, &mut on, *text).changed() {
                                     m.kinds = if on { m.kinds | bit } else { m.kinds & !bit };
                                     changed = true;
                                 }

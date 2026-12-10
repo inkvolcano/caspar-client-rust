@@ -672,18 +672,23 @@ impl DeviceDialog {
             grid.row(ui, 22.0, |r| {
                 r.cell(2, 2, |ui| {
                     let mut on = form.preview;
-                    if ui
-                        .checkbox(&mut on, "Preview on channel (requires restart)")
-                        .changed()
+                    if caspar_widgets::checkbox(
+                        ui,
+                        &mut on,
+                        "Preview on channel (requires restart)",
+                    )
+                    .changed()
                     {
                         form.set_preview(on);
                     }
                 });
                 r.cell(4, 2, |ui| {
                     ui.add_enabled_ui(form.preview, |ui| {
-                        ui.add_sized(
-                            ui.available_size(),
-                            egui::DragValue::new(&mut form.preview_channel).range(1..=99),
+                        let width = ui.available_width();
+                        ui.add(
+                            caspar_widgets::SpinBox::new(&mut form.preview_channel)
+                                .range(1..=99)
+                                .width(width),
                         )
                     });
                 });
@@ -691,21 +696,25 @@ impl DeviceDialog {
             grid.row(ui, 22.0, |r| {
                 r.cell(2, 2, |ui| {
                     let mut on = form.locked;
-                    if ui.checkbox(&mut on, "Locked on channel").changed() {
+                    if caspar_widgets::checkbox(ui, &mut on, "Locked on channel").changed() {
                         form.set_locked(on);
                     }
                 });
                 r.cell(4, 2, |ui| {
                     ui.add_enabled_ui(form.locked, |ui| {
-                        ui.add_sized(
-                            ui.available_size(),
-                            egui::DragValue::new(&mut form.locked_channel).range(1..=99),
+                        let width = ui.available_width();
+                        ui.add(
+                            caspar_widgets::SpinBox::new(&mut form.locked_channel)
+                                .range(1..=99)
+                                .width(width),
                         )
                     });
                 });
             });
             grid.row(ui, 19.0, |r| {
-                r.cell(2, 2, |ui| ui.checkbox(&mut form.shadow, "Shadow server"));
+                r.cell(2, 2, |ui| {
+                    caspar_widgets::checkbox(ui, &mut form.shadow, "Shadow server")
+                });
             });
             // The .ui's lone OK (Qt::NoFocus, Alt+O); Esc rejects. The C++
             // dialog has no Cancel button: the title bar's close box and Esc

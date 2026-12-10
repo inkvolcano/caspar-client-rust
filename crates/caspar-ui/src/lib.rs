@@ -75,6 +75,9 @@ pub mod window;
 pub mod window_chrome;
 
 pub use app::{run, CasparApp, KeyRecording, Options};
+/// The Qt-style controls and the panel menu in the tab bar, styled by
+/// [`theme::apply`].
+pub use caspar_widgets as widgets;
 
 /// Installs the image loaders the shell uses (PNG icons in the panels), for
 /// tools that draw panels outside the window, such as `tests/visual`.

@@ -26,6 +26,7 @@ pub mod channel;
 pub mod chrome;
 pub mod cleartype;
 pub mod contrast;
+pub mod controls;
 pub mod high_contrast;
 pub mod menu_chrome;
 pub mod qss;
@@ -1222,6 +1223,8 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         o.theme_preference = pref;
         o.zoom_with_keyboard = false;
     });
+    // Spin boxes, combo boxes, check boxes and buttons (caspar-widgets).
+    caspar_widgets::set_style(ctx, controls::control_style(theme));
     ctx.set_visuals_of(egui::Theme::Dark, palette.visuals());
     ctx.set_visuals_of(egui::Theme::Light, palette.visuals());
     ctx.all_styles_mut(|style| {

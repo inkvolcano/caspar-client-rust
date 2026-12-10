@@ -1709,9 +1709,11 @@ impl ServerStatusPanel {
                     "Timed Channel Lock",
                     &format!("Lock Ch{channel} for how many minutes?"),
                     |ui| {
-                        ui.add_sized(
-                            [ui.available_width(), 22.0],
-                            egui::DragValue::new(&mut minutes).range(1..=120),
+                        let width = ui.available_width();
+                        ui.add(
+                            caspar_widgets::SpinBox::new(&mut minutes)
+                                .range(1..=120)
+                                .width(width),
                         )
                     },
                 );
