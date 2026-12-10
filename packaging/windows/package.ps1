@@ -52,6 +52,59 @@ function Fail($message) {
     exit 1
 }
 
+# ---- zips that come out the same every time ---------------------------------
+#
+# The same commit packaged twice gives the same bytes (docs/reproducible-builds.md):
+# entries in ordinal name order, forward slashes, and every entry's time
+# SOURCE_DATE_EPOCH (else the commit's time) instead of the file's. Neither
+# Compress-Archive nor 7-Zip can be told the time, so both are gone.
+
+$epoch = $env:SOURCE_DATE_EPOCH
+if (-not $epoch) { $epoch = (& git -C (Join-Path $PSScriptRoot "..\..") log -1 --format=%ct 2>$null) }
+if (-not $epoch) { $epoch = "315532800" }
+# A zip's DOS time starts at 1980 and has two-second steps.
+$zipTime = [DateTimeOffset]::FromUnixTimeSeconds([Math]::Max([int64]$epoch, 315532800))
+$zipTime = $zipTime.AddSeconds(-($zipTime.Second % 2))
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+
+# Zip $Path (a folder, kept as the one folder inside, or a file) into $Destination.
+# -Contents: a folder's files only, relative to it, with no folder entries.
+function New-ReproducibleZip([string] $Path, [string] $Destination, [switch] $Contents) {
+    $item = Get-Item -LiteralPath $Path -Force
+    $entries = [System.Collections.Generic.List[object]]::new()
+    if ($item.PSIsContainer -and $Contents) {
+        $base = $item.FullName
+        foreach ($f in Get-ChildItem -LiteralPath $item.FullName -Recurse -Force -File) {
+            $entries.Add(@{ Name = ($f.FullName.Substring($base.Length).TrimStart('\', '/') -replace '\\', '/'); File = $f.FullName })
+        }
+    } elseif ($item.PSIsContainer) {
+        $base = $item.Parent.FullName
+        $entries.Add(@{ Name = "$($item.Name)/"; File = $null })
+        foreach ($d in Get-ChildItem -LiteralPath $item.FullName -Recurse -Force -Directory) {
+            $entries.Add(@{ Name = ($d.FullName.Substring($base.Length).TrimStart('\', '/') -replace '\\', '/') + "/"; File = $null })
+        }
+        foreach ($f in Get-ChildItem -LiteralPath $item.FullName -Recurse -Force -File) {
+            $entries.Add(@{ Name = ($f.FullName.Substring($base.Length).TrimStart('\', '/') -replace '\\', '/'); File = $f.FullName })
+        }
+    } else {
+        $entries.Add(@{ Name = $item.Name; File = $item.FullName })
+    }
+    $sorted = [System.Linq.Enumerable]::ToArray([System.Linq.Enumerable]::OrderBy($entries, [Func[object, string]] { param($e) $e.Name }, [StringComparer]::Ordinal))
+    $archive = [System.IO.Compression.ZipFile]::Open($Destination, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($e in $sorted) {
+            if ($null -eq $e.File) {
+                $entry = $archive.CreateEntry($e.Name)
+            } else {
+                $entry = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $e.File, $e.Name, [System.IO.Compression.CompressionLevel]::Optimal)
+            }
+            $entry.LastWriteTime = $zipTime
+        }
+    } finally {
+        $archive.Dispose()
+    }
+}
+
 # ---- the version ------------------------------------------------------------
 #
 # The same rules as packaging/version.sh: three dotted numbers first, then only
@@ -133,14 +186,7 @@ try {
 
     $zipPath = Join-Path $OutDir $assetName
     if (Test-Path $zipPath) { Remove-Item $zipPath }
-    $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
-    if (-not $sevenZip -and (Test-Path "C:\Program Files\7-Zip\7z.exe")) { $sevenZip = "C:\Program Files\7-Zip\7z.exe" }
-    if ($sevenZip) {
-        & $sevenZip a -tzip -mx=5 $zipPath $inner | Out-Null
-        if ($LASTEXITCODE -ne 0) { Fail "7-Zip failed with $LASTEXITCODE" }
-    } else {
-        Compress-Archive -Path $inner -DestinationPath $zipPath -CompressionLevel Optimal
-    }
+    New-ReproducibleZip $inner $zipPath
 
     # Read it back the way the updaters will: unpack, expect exactly one folder,
     # expect casparcg-client.exe in it.
@@ -166,7 +212,7 @@ try {
     if ($Pdb -ne "") {
         $symbolsPath = Join-Path $OutDir $symbolsName
         if (Test-Path $symbolsPath) { Remove-Item $symbolsPath }
-        Compress-Archive -Path $Pdb -DestinationPath $symbolsPath -CompressionLevel Optimal
+        New-ReproducibleZip $Pdb $symbolsPath
         $symbolsMb = [math]::Round((Get-Item $symbolsPath).Length / 1MB, 1)
         Write-Host "  $symbolsName  $symbolsMb MB"
     }
@@ -186,17 +232,8 @@ try {
         $phpPath = Join-Path $OutDir "server-php.zip"
         if (Test-Path $phpPath) { Remove-Item $phpPath }
         $phpRoot = (Resolve-Path $Php).Path
-        Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-        $archive = [System.IO.Compression.ZipFile]::Open($phpPath, [System.IO.Compression.ZipArchiveMode]::Create)
-        try {
-            $files = @(Get-ChildItem $phpRoot -Recurse -Force -File)
-            foreach ($file in $files) {
-                $entry = $file.FullName.Substring($phpRoot.Length).TrimStart('\', '/') -replace '\\', '/'
-                [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entry, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
-            }
-        } finally {
-            $archive.Dispose()
-        }
+        $files = @(Get-ChildItem $phpRoot -Recurse -Force -File)
+        if ($files.Count -gt 0) { New-ReproducibleZip $phpRoot $phpPath -Contents }
         if ($files.Count -eq 0) { Fail "$Php is empty, so a release would carry no relay." }
         Write-Host "  server-php.zip  $($files.Count) files"
     }

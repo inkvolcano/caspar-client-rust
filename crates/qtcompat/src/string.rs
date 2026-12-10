@@ -243,6 +243,81 @@ impl std::borrow::Borrow<str> for Utf16Key {
     }
 }
 
+/// `QString::mid(position, n)` counted in UTF-16 units, as Qt counts; `None`
+/// is to the end. A position past the end is empty.
+pub fn mid_utf16(text: &str, position: usize, n: Option<usize>) -> String {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let start = position.min(units.len());
+    let end = match n {
+        Some(n) => start.saturating_add(n).min(units.len()),
+        None => units.len(),
+    };
+    String::from_utf16_lossy(&units[start..end])
+}
+
+/// `QString::section(sep, 0, 0)` for a string separator: everything before
+/// the first `sep`.
+pub fn section_first_str<'a>(text: &'a str, sep: &str) -> &'a str {
+    text.split(sep).next().unwrap_or("")
+}
+
+/// `QString::rightJustified(width, fill)`: padded on the left to `width`
+/// UTF-16 units, never truncated.
+pub fn right_justified(text: &str, width: usize, fill: char) -> String {
+    let len = len_utf16(text);
+    if len >= width {
+        return text.to_string();
+    }
+    let mut out: String = std::iter::repeat_n(fill, width - len).collect();
+    out.push_str(text);
+    out
+}
+
+/// `QString::simplified()`: every run of `QChar::isSpace` characters (which
+/// include U+00A0 and U+2003) becomes one space, and the ends are trimmed.
+pub fn simplified(text: &str) -> String {
+    text.split(crate::qchar::is_space)
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `QStringList::contains(text, Qt::CaseInsensitive)`.
+pub fn list_contains_case_insensitive(list: &[String], text: &str) -> bool {
+    list.iter()
+        .any(|item| compare_case_insensitive(item, text) == Ordering::Equal)
+}
+
+/// `QString::arg(qlonglong a, fieldWidth, base, fillChar)` with a positive
+/// (right-aligned) width: lower-case digits; with a `'0'` fill the zeros go
+/// after the sign (`-005`), any other fill goes before it (`  -5`), as Qt 6.4
+/// pads. Never truncated.
+pub fn arg_int(value: i64, width: usize, base: u32, fill: char) -> String {
+    let digits = {
+        let mut n = value.unsigned_abs();
+        let mut out = Vec::new();
+        loop {
+            out.push(std::char::from_digit((n % u64::from(base)) as u32, base).unwrap_or('0'));
+            n /= u64::from(base);
+            if n == 0 {
+                break;
+            }
+        }
+        out.iter().rev().collect::<String>()
+    };
+    let sign = if value < 0 { "-" } else { "" };
+    let len = sign.len() + digits.len();
+    if len >= width {
+        return format!("{sign}{digits}");
+    }
+    let pad: String = std::iter::repeat_n(fill, width - len).collect();
+    if fill == '0' {
+        format!("{sign}{pad}{digits}")
+    } else {
+        format!("{pad}{sign}{digits}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

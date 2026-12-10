@@ -15,6 +15,7 @@
 //! ```
 //!
 //! `compare` exits with 1 when a gate fails, 2 on a usage or input error.
+#![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;

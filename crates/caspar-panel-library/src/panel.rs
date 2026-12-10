@@ -16,7 +16,7 @@ use crate::ograf;
 use crate::presets;
 use crate::rows::{self, col, Page, Row};
 use crate::tools;
-use crate::view_model::{LibraryModel, LibraryViewModel};
+use crate::view_model::{DeviceModel, LibraryModel, LibraryViewModel};
 
 /// `Output::DEFAULT_CHANNEL` and `Output::DEFAULT_VIDEOLAYER`.
 pub const DEFAULT_CHANNEL: i32 = 1;
@@ -240,6 +240,12 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     media_read: Option<MediaRead>,
     /// Media reads started so far; only the latest one's rows are shown.
     media_reads: u64,
+    /// Each tree's visible height and scroll offset when last drawn: what
+    /// Page Up/Down move by, and where a row is out of view.
+    pub(crate) tree_views: [(f32, f32); 7],
+    /// A row (page, index among the visible rows) the tree must scroll into
+    /// view on its next frame (`scrollTo` after a keyboard move).
+    pub(crate) reveal: Option<(Page, usize)>,
 }
 
 /// A media read on another thread: its number, and where its rows come.
@@ -285,6 +291,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             loaded: false,
             media_read: None,
             media_reads: 0,
+            tree_views: [(0.0, 0.0); 7],
+            reveal: None,
         }
     }
 
@@ -347,6 +355,31 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// read-only (no selection, menus, double clicks or drags).
     pub fn on_repository_rundown(&mut self, locked: bool) {
         self.lock = locked;
+    }
+
+    /// The servers as `DeviceManager::initialize` announced them at start-up,
+    /// given the Device table in `getDevice()` order (by name).
+    ///
+    /// The original emits `deviceAdded` for every row while it is still
+    /// filling its name-keyed map, and `deviceAdded` names the first server
+    /// (in the map's UTF-16 name order) with that row's address. So the server
+    /// filter has one entry per row, in the table's order, even when two rows
+    /// share a name (the later row replaces the earlier in the map) or an
+    /// address. Calling [`LibraryPanel::on_device_added`] once per server of
+    /// the finished map, as the window used to, dropped such rows and
+    /// reordered names on both sides of the surrogate range (found by the
+    /// Library differential test, work item 366).
+    pub fn on_devices_at_start(&mut self, devices: &[DeviceModel]) {
+        let mut so_far: std::collections::BTreeMap<qtcompat::Utf16Key, &DeviceModel> =
+            std::collections::BTreeMap::new();
+        for device in devices {
+            so_far.insert(qtcompat::Utf16Key(device.name.clone()), device);
+            let named = so_far
+                .values()
+                .find(|d| d.address == device.address)
+                .copied();
+            self.device_filter.device_added(named);
+        }
     }
 
     /// `DeviceFilterWidget::deviceAdded`.
@@ -449,6 +482,12 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// Sets the filter field's text (the list is refreshed by the caller).
     pub fn set_filter_text(&mut self, text: &str) {
         self.filter = text.to_string();
+    }
+
+    /// Whether the filter field has the orange border (`checkEmptyFilter`):
+    /// set by Enter with text in the field.
+    pub fn filter_highlighted(&self) -> bool {
+        self.filter_highlighted
     }
 
     /// The server filter box.
@@ -709,6 +748,52 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         if tree.set_current(next) {
             self.current_item_changed(page);
         }
+    }
+
+    /// Page Up (`down` false) or Page Down on `page`'s tree
+    /// (`QTreeView::moveCursor`): the row one visible height away, rows
+    /// `row_height` high, becomes current; with Shift on a tree with
+    /// extended selection the selection reaches it from the anchor, otherwise
+    /// it is the only row selected.
+    pub fn page_step(&mut self, page: Page, down: bool, shift: bool, row_height: f32) {
+        if self.lock {
+            return;
+        }
+        let tree = &self.trees[page.index()];
+        let visible = tree.visible();
+        let at = tree
+            .current
+            .and_then(|c| visible.iter().position(|&r| r == c));
+        let heights = vec![row_height; visible.len()];
+        let viewport = self.tree_views[page.index()].0;
+        let Some(to) = caspar_common::page_keys::target(
+            caspar_common::page_keys::View::Tree,
+            &heights,
+            at,
+            viewport,
+            down,
+        ) else {
+            return;
+        };
+        let next = visible[to];
+        let tree = &mut self.trees[page.index()];
+        let changed = if shift && page.extended_selection() {
+            tree.click(
+                next,
+                Modifiers {
+                    command: false,
+                    shift: true,
+                },
+                true,
+            )
+        } else {
+            tree.select_only(next);
+            tree.set_current(next)
+        };
+        if changed {
+            self.current_item_changed(page);
+        }
+        self.reveal = Some((page, to));
     }
 
     /// `toggleExpandItem`: a click on a category opens or closes it and

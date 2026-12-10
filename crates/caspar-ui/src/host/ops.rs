@@ -801,29 +801,35 @@ fn shown_tab(vm: &CoreRundownVm) -> TabId {
 /// is queued for its own tab.
 pub struct TabTriggers<'a> {
     rundown: &'a Rundown<RowCommand>,
-    extras: &'a TabExtras,
     tab: TabId,
     path: String,
-    /// Each row's id and fields, read the first time the triggers ask for
-    /// a row that has a time: they look at every row of every tab each
-    /// second, and reading all of them cost a ten-tab show 10 ms a second.
-    rows: RowMap,
-    /// What a row without a time reads as: nothing for the triggers.
-    untimed: ItemData,
+    cache: HashMap<u64, ItemData>,
+    ids: HashMap<u64, ItemId>,
     fired: Vec<OpsPlayout>,
 }
 
 impl<'a> TabTriggers<'a> {
-    /// The tab's rows, with its extras.
-    pub fn new(vm: &'a CoreRundownVm, tab: TabId, extras: &'a Extras) -> Option<Self> {
-        static NONE: std::sync::LazyLock<TabExtras> = std::sync::LazyLock::new(TabExtras::new);
+    /// The tab's rows, as much of each as the time triggers read (its
+    /// time, whether it is disabled, its label and name): this runs over
+    /// every open tab each second, so no full copy of the rows.
+    pub fn new(vm: &'a CoreRundownVm, tab: TabId) -> Option<Self> {
         let rundown = vm.rundown_of(tab)?;
-        let extras = extras.get(&tab).unwrap_or(&NONE);
-        let all = rundown.tree().all();
-        let mut rows = RowMap::default();
-        rows.reserve(all.len());
-        for id in all {
-            rows.insert(id.raw(), (id, std::cell::OnceCell::new()));
+        let mut cache = HashMap::new();
+        let mut ids = HashMap::new();
+        for id in rundown.tree().all() {
+            ids.insert(id.raw(), id);
+            let item = &rundown.tree().node(id).item;
+            let base = item.command.base();
+            cache.insert(
+                id.raw(),
+                ItemData {
+                    label: item.label.clone(),
+                    name: item.name.clone(),
+                    fire_at: base.fire_at().to_string(),
+                    disabled: base.disabled(),
+                    ..ItemData::default()
+                },
+            );
         }
         let path = vm
             .workspace()
@@ -832,20 +838,19 @@ impl<'a> TabTriggers<'a> {
             .unwrap_or_default();
         Some(TabTriggers {
             rundown,
-            extras,
             tab,
             path,
-            rows,
-            untimed: ItemData::default(),
+            cache,
+            ids,
             fired: Vec::new(),
         })
     }
 
     /// Every open tab, in tab order (the order `TimeTriggers` numbers them).
-    pub fn all(vm: &'a CoreRundownVm, extras: &'a Extras) -> Vec<Self> {
+    pub fn all(vm: &'a CoreRundownVm) -> Vec<Self> {
         vm.tab_ids()
             .into_iter()
-            .filter_map(|tab| TabTriggers::new(vm, tab, extras))
+            .filter_map(|tab| TabTriggers::new(vm, tab))
             .collect()
     }
 
@@ -865,8 +870,8 @@ impl OpsRundown for TabTriggers<'_> {
     fn children(&self, parent: Option<OpsId>) -> Vec<OpsId> {
         let parent = match parent {
             None => None,
-            Some(raw) => match self.rows.get(&raw) {
-                Some(&(id, _)) => Some(id),
+            Some(raw) => match self.ids.get(&raw) {
+                Some(&id) => Some(id),
                 None => return Vec::new(),
             },
         };
@@ -878,26 +883,11 @@ impl OpsRundown for TabTriggers<'_> {
             .collect()
     }
     fn parent(&self, item: OpsId) -> Option<OpsId> {
-        let (id, _) = *self.rows.get(&item)?;
+        let id = *self.ids.get(&item)?;
         self.rundown.tree().parent(id).map(ItemId::raw)
     }
     fn item(&self, item: OpsId) -> Option<&ItemData> {
-        let (id, cell) = self.rows.get(&item)?;
-        // The time comes from the row's command (`item_data`): a row without
-        // one is all the triggers need to know.
-        if self
-            .rundown
-            .tree()
-            .node(*id)
-            .item
-            .command
-            .base()
-            .fire_at()
-            .is_empty()
-        {
-            return Some(&self.untimed);
-        }
-        Some(cell.get_or_init(|| item_data(self.rundown, self.extras, *id)))
+        self.cache.get(&item)
     }
     /// Read only: the time triggers change no row.
     fn item_mut(&mut self, _item: OpsId) -> Option<&mut ItemData> {
@@ -910,7 +900,7 @@ impl OpsRundown for TabTriggers<'_> {
     fn begin_undo(&mut self, _text: &str) {}
     fn end_undo(&mut self) {}
     fn execute(&mut self, item: OpsId, kind: PlayoutType, allow_preview_redirect: bool) {
-        if let Some(&(item, _)) = self.rows.get(&item) {
+        if let Some(&item) = self.ids.get(&item) {
             self.fired.push(OpsPlayout::Item {
                 tab: Some(self.tab),
                 item,
@@ -937,7 +927,7 @@ fn time_triggers_over_all_tabs(
     vm: &CoreRundownVm,
     f: impl FnOnce(&mut TimeTriggers, &mut [&mut dyn OpsRundown], &mut Vec<OpsEvent>),
 ) {
-    let mut tabs = TabTriggers::all(vm, &ops.extras);
+    let mut tabs = TabTriggers::all(vm);
     let mut views: Vec<&mut dyn OpsRundown> =
         tabs.iter_mut().map(|t| t as &mut dyn OpsRundown).collect();
     f(&mut ops.time_triggers, &mut views, &mut ops.events);
@@ -998,7 +988,7 @@ pub struct OpsHost {
     devices: Option<Subscription<DeviceManagerEvent>>,
     /// Ops-only item fields, by row.
     pub extras: Extras,
-    playout: Vec<OpsPlayout>,
+    pub(crate) playout: Vec<OpsPlayout>,
     events: Vec<OpsEvent>,
 }
 
@@ -1153,6 +1143,8 @@ impl OpsHost {
         config: OpsConfig<'_>,
     ) {
         let mut config = config;
+        let tab = shown_tab(vm);
+        let before = self.events.len();
         let mut rundown = ShellRundown::new(vm, &mut self.extras, &mut self.playout);
         // `SimpleModeWidget::rundownItemSelected`: the grid follows the
         // rundown's current row however it changed (opening a rundown makes
@@ -1168,6 +1160,49 @@ impl OpsHost {
             events: &mut self.events,
         };
         self.simple.ui(ui, &mut cx);
+        drop(rundown);
+        self.resolve_row_events(vm, tab, before);
+    }
+
+    /// The events from `from` on that name a row by its id were posted over
+    /// `tab`: they are carried out on that tab now, while the id still
+    /// means that row. By the pump, another tab may be in front, whose row
+    /// with the same number (ids count from 1 in every rundown) is another
+    /// row altogether.
+    fn resolve_row_events(&mut self, vm: &mut CoreRundownVm, tab: TabId, from: usize) {
+        if from >= self.events.len() {
+            return;
+        }
+        let posted = self.events.split_off(from);
+        for event in posted {
+            match event {
+                OpsEvent::ExecuteItem { kind, item } => {
+                    if let Some(id) = find_id_in(vm, tab, item) {
+                        self.playout.push(OpsPlayout::Item {
+                            tab: Some(tab),
+                            item: id,
+                            kind,
+                            allow_preview_redirect: true,
+                        });
+                    }
+                }
+                OpsEvent::InvokeItem { item, function } => {
+                    if let Some(id) = find_id_in(vm, tab, item) {
+                        self.playout.push(OpsPlayout::Invoke {
+                            tab: Some(tab),
+                            item: id,
+                            function,
+                        });
+                    }
+                }
+                OpsEvent::ItemReselected { item } => {
+                    if let Some(id) = find_id_in(vm, tab, item) {
+                        vm.edit_tab(tab, |r| r.set_current(Some(id)));
+                    }
+                }
+                other => self.events.push(other),
+            }
+        }
     }
 
     /// The menu commands of [`COMMANDS`], after [`Shell::run`] flipped their
@@ -1371,6 +1406,8 @@ impl OpsHost {
         // Find and Replace reads the rundowns only when a button asks: with
         // ten 2,000-item tabs open, copying them every frame would cost more
         // than a frame (item 289).
+        let tab = shown_tab(vm);
+        let before = self.events.len();
         if let Some(window) = self.find.as_mut() {
             let click = window.ui(ctx);
             let open = window.open;
@@ -1386,6 +1423,7 @@ impl OpsHost {
             }
         }
         if self.readiness.is_none() && self.versions.is_none() {
+            self.resolve_row_events(vm, tab, before);
             return;
         }
         let mut rundown = ShellRundown::new(vm, &mut self.extras, &mut self.playout);
@@ -1433,6 +1471,8 @@ impl OpsHost {
             }
         }
         let _ = &mut config;
+        drop(rundown);
+        self.resolve_row_events(vm, tab, before);
     }
 
     /// What runs on the clock, also while the window is hidden
@@ -1601,6 +1641,15 @@ impl OpsHost {
 
 fn find_id(vm: &CoreRundownVm, raw: OpsId) -> Option<ItemId> {
     vm.rundown()
+        .tree()
+        .all()
+        .into_iter()
+        .find(|id| id.raw() == raw)
+}
+
+/// Row `raw` of one tab's rundown.
+fn find_id_in(vm: &CoreRundownVm, tab: TabId, raw: OpsId) -> Option<ItemId> {
+    vm.rundown_of(tab)?
         .tree()
         .all()
         .into_iter()
@@ -1939,7 +1988,6 @@ mod tests {
         );
     }
 
-    // difference: ui/simple-mode-s-invoke-override-dropped
     #[test]
     fn a_simple_mode_invoke_button_leaves_no_override_behind() {
         let (_, mut hosted) = setup();
@@ -2177,5 +2225,46 @@ mod tests {
             lines[0].ends_with(",10.0.0.9:5250,1,10,Play,AMB,\"PLAY 1-10 \"\"AMB\"\" LOOP\""),
             "{text}"
         );
+    }
+
+    /// Deep review of #251: a Simple Mode key plays the row of the tab the
+    /// grid was drawn over, even when another tab (with a row of the same
+    /// number) comes to the front before the pump.
+    #[test]
+    fn a_simple_mode_key_plays_its_own_tabs_row_after_a_tab_switch() {
+        let (mut shell, mut hosted) = setup();
+        let first_tab = hosted.rundown.model.active_tab().unwrap();
+        let row = hosted.rundown.model.rundown().tree().top_level()[0];
+        // The grid's key for the row, pressed over the first tab.
+        let before = hosted.ops.events.len();
+        hosted.ops.events.push(OpsEvent::ExecuteItem {
+            kind: PlayoutType::Play,
+            item: row.raw(),
+        });
+        hosted
+            .ops
+            .resolve_row_events(&mut hosted.rundown.model, first_tab, before);
+        // Then, in the same frame, another rundown with the same row ids
+        // opens in front.
+        let front = second_tab(&mut hosted, &["Weather", "Sports", "News", "Close"]);
+        assert!(hosted
+            .rundown
+            .model
+            .rundown()
+            .tree()
+            .all()
+            .iter()
+            .any(|id| id.raw() == row.raw()));
+        OpsHost::pump(&mut hosted, &mut shell, None, now());
+        assert_eq!(
+            hosted.ops.take_playout(),
+            [OpsPlayout::Item {
+                tab: Some(first_tab),
+                item: row,
+                kind: PlayoutType::Play,
+                allow_preview_redirect: true
+            }]
+        );
+        assert_ne!(front, first_tab);
     }
 }

@@ -10,8 +10,9 @@
 # Then, unless --no-golden, has crates/caspar-onair/tests/timeline_oracle.rs
 # write tests/golden/timeline.cases (its generator, fixed seed) and the
 # oracle's transcript of them, tests/golden/timeline.transcript (and the
-# edit-on-air matrix's tests/golden/edits.{cases,transcript}), and records
-# the original's commit in tests/golden/timeline.ORIGINAL_COMMIT.
+# edit-on-air matrix's tests/golden/edits.{cases,transcript}, and the
+# server-restart cases' tests/golden/restart.*), and records the original's
+# commit in tests/golden/{timeline,restart}.ORIGINAL_COMMIT.
 #
 # Needs (Debian/Ubuntu): cmake ninja-build qt6-base-dev qt6-base-dev-tools
 # qt6-base-private-dev qt6-5compat-dev qt6-multimedia-dev qt6-websockets-dev
@@ -44,4 +45,5 @@ AUTOPLAY_ORACLE="$BUILD/autoplay_oracle" cargo test --manifest-path "$ROOT/Cargo
 GOLDEN="$ROOT/crates/caspar-onair/tests/golden"
 git -C "$CLIENT" rev-parse HEAD > "$GOLDEN/timeline.ORIGINAL_COMMIT" 2> /dev/null \
     || echo unknown > "$GOLDEN/timeline.ORIGINAL_COMMIT"
+cp "$GOLDEN/timeline.ORIGINAL_COMMIT" "$GOLDEN/restart.ORIGINAL_COMMIT"
 echo "timeline golden files written from $(cat "$GOLDEN/timeline.ORIGINAL_COMMIT")"

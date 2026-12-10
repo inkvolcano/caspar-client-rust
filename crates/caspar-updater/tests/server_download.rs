@@ -487,7 +487,6 @@ fn installing_is_refused_off_windows_when_unsupported() {
     );
 }
 
-// difference: updater/exact-decimal-ties-sizes-round-away
 // difference: updater/n-inside-names-not-re-substituted
 #[test]
 fn percent_numbers_in_names_are_shown_as_written() {
@@ -525,4 +524,15 @@ fn sizes_read_as_the_original_writes_them() {
         "1 MB",
         "a half rounds up, as qRound64 does"
     );
+}
+
+/// `QString::number(x, 'f', 1)` rounds an exact tie away from zero, as
+/// `qtcompat::fmt_f` does: 1.25 GB is "1.3 GB", 1.75 GB is "1.8 GB".
+#[test]
+fn sizes_round_exact_ties_away_from_zero_as_qt_does() {
+    use caspar_updater::server_download::size_text;
+    const GB: i64 = 1024 * 1024 * 1024;
+    assert_eq!(size_text(GB + GB / 4), "1.3 GB");
+    assert_eq!(size_text(GB + GB * 3 / 4), "1.8 GB");
+    assert_eq!(size_text(2 * GB + GB / 4), "2.3 GB");
 }
