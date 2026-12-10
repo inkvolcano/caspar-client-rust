@@ -171,6 +171,8 @@ impl<C: RundownCommand> Workspace<C> {
         if let Some(entry) = self.tabs.get_mut(&tab) {
             if entry.rundown.tree().contains(item) {
                 entry.rundown.set_current(Some(item));
+                // `scrollToItem` opens the collapsed groups above the row.
+                entry.rundown.expand_parents(item);
                 self.out.push(Out::Rundown {
                     tab,
                     effect: Effect::ScrollTo { item },

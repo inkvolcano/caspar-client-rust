@@ -669,3 +669,79 @@ fn a_preset_drag_with_nothing_to_select_does_nothing() {
     assert_eq!(panel.start_drag(Page::Data, 3), None);
     assert!(take(&mut panel).is_empty());
 }
+
+/// `QTreeView::keyPressEvent` on the Library trees (work item 395): Shift
+/// extends from the anchor on the media trees (extended selection), Ctrl
+/// moves the current row alone, Ctrl+Space toggles it, Ctrl+A selects every
+/// row shown, and typing jumps to the next row that starts with the text.
+#[test]
+fn media_tree_keys_select_as_qt_does() {
+    use caspar_common::item_view::{Key, Mods};
+    let mut panel = loaded();
+    let page = Page::Movie;
+    assert_eq!(names(&panel, page), ["AMB", "CG1080i50", "GO1080p25"]);
+    panel.click(page, 0, Modifiers::NONE);
+    MockViewModel::deliver(&mut panel);
+    panel.key(page, &Key::Down, Mods::SHIFT, 0.0);
+    assert_eq!(panel.tree(page).selection(), [0, 1]);
+    panel.key(page, &Key::Down, Mods::CTRL, 0.0);
+    assert_eq!(panel.tree(page).current(), Some(2));
+    assert_eq!(panel.tree(page).selection(), [0, 1], "Ctrl moves alone");
+    panel.key(page, &Key::Space, Mods::CTRL, 0.0);
+    assert_eq!(panel.tree(page).selection(), [0, 1, 2]);
+    panel.key(page, &Key::Space, Mods::CTRL, 0.0);
+    assert_eq!(panel.tree(page).selection(), [0, 1]);
+    panel.key(page, &Key::Home, Mods::NONE, 0.0);
+    assert_eq!(panel.tree(page).selection(), [0]);
+    panel.key(page, &Key::SelectAll, Mods::CTRL, 0.0);
+    assert_eq!(panel.tree(page).selection(), [0, 1, 2]);
+    // Type-ahead: "g" from AMB finds GO1080p25; within 400 ms "c" after
+    // "g" is "gc", which nothing starts with; after a pause "c" is new.
+    panel.key(page, &Key::Text("g".into()), Mods::NONE, 10.0);
+    assert_eq!(panel.tree(page).current(), Some(2));
+    assert_eq!(panel.tree(page).selection(), [2]);
+    panel.key(page, &Key::Text("c".into()), Mods::NONE, 10.1);
+    assert_eq!(panel.tree(page).current(), Some(2));
+    panel.key(page, &Key::Text("c".into()), Mods::NONE, 11.0);
+    assert_eq!(panel.tree(page).current(), Some(1));
+    let fired = MockViewModel::deliver(&mut panel);
+    assert!(
+        fired
+            .iter()
+            .any(|e| matches!(e, LibraryEvent::LibraryItemSelected(m) if m.name == "CG1080i50")),
+        "a key that moves the current row selects the item: {fired:?}"
+    );
+}
+
+/// The Tools tree's categories open and close by the keyboard as a
+/// `QTreeWidget`'s top-level items do: Left closes (then goes nowhere), Right
+/// opens and then steps into the first tool, `-` and `+` too; Left on a tool
+/// goes to its category.
+#[test]
+fn tools_categories_open_and_close_by_keys() {
+    use caspar_common::item_view::{Key, Mods};
+    let mut panel = loaded();
+    let page = Page::Tools;
+    panel.focus_in(page);
+    assert_eq!(panel.tree(page).current(), Some(0));
+    assert!(
+        panel.tree(page).selection().is_empty(),
+        "Tab: current, not selected"
+    );
+    assert!(panel.tree(page).is_expanded(0));
+    panel.key(page, &Key::Left, Mods::NONE, 0.0);
+    assert!(!panel.tree(page).is_expanded(0));
+    panel.key(page, &Key::Right, Mods::NONE, 0.0);
+    assert!(panel.tree(page).is_expanded(0));
+    panel.key(page, &Key::Right, Mods::NONE, 0.0);
+    assert_eq!(panel.tree(page).current(), Some(1), "into the first tool");
+    panel.key(page, &Key::Left, Mods::NONE, 0.0);
+    assert_eq!(panel.tree(page).current(), Some(0), "back to the category");
+    panel.key(page, &Key::Text("-".into()), Mods::NONE, 5.0);
+    assert!(!panel.tree(page).is_expanded(0));
+    panel.key(page, &Key::Down, Mods::NONE, 5.0);
+    assert!(
+        !panel.tree(page).is_top_level(1) && panel.tree(page).current() != Some(1),
+        "a closed category's tools are skipped"
+    );
+}
