@@ -278,6 +278,28 @@ pub struct HostedPanels {
     pub inspector: crate::host::inspector::InspectorHosting,
     /// The Live Run Sheet's view of the open rundowns.
     pub live_run_sheet: crate::host::live_run_sheet::LiveRunSheetHost,
+    /// Where items play instead of the window's servers: tests point this at
+    /// a recorder to see the AMCP the window writes. `None` in the client.
+    pub(crate) outside_override: Option<OutsideFactory>,
+}
+
+/// Makes the [`crate::onair_host::Outside`] items play on.
+pub(crate) type OutsideFactory =
+    std::sync::Arc<dyn Fn() -> crate::onair_host::Outside + Send + Sync>;
+
+/// The servers, client and GPI box items play on: the core's, or the
+/// override's when one is set; with the window's preview redirect.
+fn outside_for(
+    hook: &Option<OutsideFactory>,
+    services: Option<&Services>,
+    preview_redirect: bool,
+) -> crate::onair_host::Outside {
+    let mut outside = match hook {
+        Some(make) => make(),
+        None => crate::onair_host::Outside::of(services),
+    };
+    outside.preview_redirect = preview_redirect;
+    outside
 }
 
 fn collapsed(config: &Config, id: &str) -> bool {
@@ -372,6 +394,7 @@ impl HostedPanels {
             )),
             inspector: crate::host::inspector::InspectorHosting::new(),
             live_run_sheet,
+            outside_override: None,
         };
         let links = crate::host::inspector::InspectorLinks {
             media_info: Some(hosted.ops.media_info.clone()),
@@ -420,6 +443,8 @@ impl HostedPanels {
         }
         let tabs = self.rundown.model.tab_ids();
         self.onair.retain(|tab, _| tabs.contains(tab));
+        let hook = self.outside_override.clone();
+        let redirect = self.preview_redirect;
         let mut outside = None;
         for tab in tabs {
             let effects = effects.remove(&tab).unwrap_or_default();
@@ -427,11 +452,7 @@ impl HostedPanels {
             if effects.is_empty() && !onair.due() {
                 continue;
             }
-            let outside = outside.get_or_insert_with(|| {
-                let mut outside = crate::onair_host::Outside::of(services);
-                outside.preview_redirect = self.preview_redirect;
-                outside
-            });
+            let outside = outside.get_or_insert_with(|| outside_for(&hook, services, redirect));
             // A row played again loses its STOPPED badge.
             for effect in &effects {
                 if let caspar_rundown::Effect::Execute { item, .. } = effect {
@@ -448,11 +469,7 @@ impl HostedPanels {
         }
         // The Shotbox's timers.
         if self.shots.due() {
-            let outside = outside.get_or_insert_with(|| {
-                let mut outside = crate::onair_host::Outside::of(services);
-                outside.preview_redirect = self.preview_redirect;
-                outside
-            });
+            let outside = outside.get_or_insert_with(|| outside_for(&hook, services, redirect));
             let events = self.shots.frame(&mut self.no_rundown, outside, Vec::new());
             self.onair_events
                 .extend(events.into_iter().map(|e| (None, e)));
@@ -488,8 +505,7 @@ impl HostedPanels {
     ) {
         // What the rundown reported before this goes first.
         self.play(services);
-        let mut outside = crate::onair_host::Outside::of(services);
-        outside.preview_redirect = self.preview_redirect;
+        let outside = outside_for(&self.outside_override, services, self.preview_redirect);
         // The rundown in front (`RundownWidget` hands the event to its
         // current tab).
         let Some(tab) = self.rundown.model.active_tab() else {
@@ -583,8 +599,8 @@ impl HostedPanels {
                     );
                 }
                 OpsPlayout::Shot { data, kind } => {
-                    let mut outside = crate::onair_host::Outside::of(services);
-                    outside.preview_redirect = self.preview_redirect;
+                    let outside =
+                        outside_for(&self.outside_override, services, self.preview_redirect);
                     if !self.shots.execute_shot(&data, kind, &outside) {
                         status.push(StatusMessage::timed(
                             format!(
