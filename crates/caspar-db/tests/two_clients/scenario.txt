@@ -1,0 +1,58 @@
+# Two clients on one database (work item 291). A and B are two client
+# processes on the same Database.s3db; "hold" is another program holding it.
+# Run by oracle/two_clients_db/scenario.py and by tests/two_clients.rs.
+A open
+B open
+A get Theme
+B get Theme
+
+# B changes a setting. A answers from what it read at start (its cache);
+# the file has B's value.
+B set Theme Light
+A get Theme
+A disk Theme
+
+# Both write other settings: both land.
+A set AutoSaveMinutes 5
+B set ShowLastAction true
+A disk ShowLastAction
+B disk AutoSaveMinutes
+
+# A writes a setting B has read: the file has A's value, B keeps its own.
+A set Theme Curve
+B get Theme
+B disk Theme
+
+# The other client holds the write lock for 2 s: the write waits and lands.
+hold write 2
+A set DelayType Frames
+wait
+A disk DelayType
+
+# Held for 7 s, longer than the 5 s busy timeout: the write fails.
+hold write 7
+A set DelayType Milliseconds
+wait
+A get DelayType
+A disk DelayType
+
+# A long read (a library refresh, say) while A saves: A's change is in, but
+# its COMMIT waits for the reader and gives up after 5 s.
+hold read 7
+A set StoreThumbnailsInDatabase false
+A get StoreThumbnailsInDatabase
+B set MarkUsedItems true
+wait
+B disk StoreThumbnailsInDatabase
+B disk MarkUsedItems
+
+# A writes again.
+A set AutoSaveMinutes 7
+B disk StoreThumbnailsInDatabase
+B disk AutoSaveMinutes
+A disk StoreThumbnailsInDatabase
+
+# Nothing is damaged.
+A quit
+B quit
+integrity

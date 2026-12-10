@@ -13,12 +13,18 @@
 //! Settings again on that section. [`restart_question`] is the question asked
 //! at the end.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
+use caspar_common::mnemonic;
 use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::qt_chrome::QtTip as _;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
 use caspar_common::item_view;
+use caspar_common::os_window::OsWindow;
 use caspar_widgets::SpinBox;
 use egui::{Color32, RichText, ScrollArea, Ui};
 
@@ -563,6 +569,9 @@ pub struct SettingsDialog {
     pub search: String,
     /// Search hits.
     pub hits: Vec<SearchHit>,
+    /// The search results or relay pack list were refilled since they were
+    /// last drawn: their keyboard views start again (`clear()` in C++).
+    lists_refilled: (bool, bool),
     /// The row a search result jumped to, drawn highlighted.
     pub found: Option<String>,
     /// Values written on OK.
@@ -591,6 +600,8 @@ pub struct SettingsDialog {
     prompt: Option<(Prompt, Pending)>,
     /// Where Import looks first (`./CasparCG.xml`); the host may change it.
     pub import_text: Option<String>,
+    /// Import CasparCG Servers was pressed and its file dialog is up.
+    importing: bool,
 }
 
 impl SettingsDialog {
@@ -624,7 +635,15 @@ impl SettingsDialog {
             Kind::Int { min, max, read, .. } => {
                 int_value(&backend.config("FontSize"), min, max, read)
             }
-            _ => 12,
+            Kind::Check { .. }
+            | Kind::Double { .. }
+            | Kind::Text { .. }
+            | Kind::Combo(_)
+            | Kind::Color { .. }
+            | Kind::Slider { .. }
+            | Kind::Group
+            | Kind::Label
+            | Kind::Custom => 12,
         };
         let mut layout_editor = LayoutEditor::new("");
         layout_editor.load(backend, env.panels);
@@ -640,6 +659,7 @@ impl SettingsDialog {
             part: 0,
             search: String::new(),
             hits: Vec::new(),
+            lists_refilled: (true, true),
             found: None,
             ok_fields,
             texts,
@@ -663,6 +683,7 @@ impl SettingsDialog {
             planned_files: Vec::new(),
             prompt: None,
             import_text: None,
+            importing: false,
         };
         dialog.rescan_sheet_projects(env);
         dialog
@@ -701,6 +722,7 @@ impl SettingsDialog {
         } else {
             session::search(text, customize)
         };
+        self.lists_refilled.0 = true;
     }
 
     fn rescan_sheet_projects(&mut self, env: &mut Env) {
@@ -845,6 +867,7 @@ impl SettingsDialog {
                     );
                     self.ok_fields.relay_packs = items;
                     self.ok_fields.relay_packs_line = line;
+                    self.lists_refilled.1 = true;
                 }
                 ServiceEvent::CheckInTested { line, .. } => self.check_in_status = line,
                 ServiceEvent::PublishProgress(line) => self.push_status = line,
@@ -928,12 +951,22 @@ impl SettingsDialog {
             ui.label(RichText::new(self.section_name()).heading());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // "&OK" in the .ui: Qt::NoFocus, so Enter does nothing, and
-                // its mnemonic Alt+O presses it.
-                let alt_o = self.prompt.is_none()
+                // its mnemonic Alt+O presses it (not on macOS, where Qt has
+                // no mnemonics), drawn with the O underlined as Qt does.
+                let answers = self.prompt.is_none()
                     && self.child.is_none()
-                    && self.hotkey_capture.is_none()
-                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::O));
-                if ui.button("OK").clicked() || alt_o {
+                    && self.hotkey_capture.is_none();
+                let ok = mnemonic::text(ui, "&OK", egui::TextStyle::Button, mnemonic::Place::Widget);
+                let response = ui.add(egui::Button::new(ok).sense(egui::Sense::CLICK));
+                let alt_o = answers
+                    && mnemonic::register(
+                        ui,
+                        response.id,
+                        "&OK",
+                        mnemonic::Kind::Button { focusable: false },
+                    )
+                    .is_some();
+                if response.clicked() || alt_o {
                     outcome = self.accept(env);
                 }
                 if ui.button("Cancel").clicked()
@@ -977,13 +1010,25 @@ impl SettingsDialog {
                 ui.set_width(190.0);
                 // The section list scrolls too: eleven sections and the search
                 // box are taller than a short window.
+                // Item 282: `QListWidget` scrolls whole rows, three a notch.
+                // The section rows are drawn with no gap (below).
+                let row = ui.spacing().interact_size.y.max(17.0);
                 ScrollArea::vertical()
                     .id_salt("sections")
                     .max_height(height)
+                    .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                        ui.ctx(),
+                        caspar_common::wheel::per_item_factor(row),
+                    ))
                     .show_qt(ui, |ui| {
                         let mut text = self.search.clone();
                         if ui
-                            .add(egui::TextEdit::singleline(&mut text).hint_text("Search settings"))
+                            .add(
+                                // settingsSearch->setClearButtonEnabled(true)
+                                caspar_common::text_field::TextField::singleline(&mut text)
+                                    .hint_text("Search settings")
+                                    .clear_button(true),
+                            )
                             .accessible_name("Search settings")
                             .changed()
                         {
@@ -991,11 +1036,21 @@ impl SettingsDialog {
                         }
                         if !self.hits.is_empty() {
                             let mut chosen = None;
+                            // Another `QListWidget`: three hits a notch.
+                            let hit_row =
+                                ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
                             ScrollArea::vertical()
                                 .id_salt("hits")
                                 .max_height(height / 2.0)
+                                .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                                    ui.ctx(),
+                                    caspar_common::wheel::per_item_factor(hit_row),
+                                ))
                                 .show_qt(ui, |ui| {
                                     let list_id = egui::Id::unique("settings-search-results");
+                                    if std::mem::take(&mut self.lists_refilled.0) {
+                                        item_view::forget(ui.ctx(), list_id);
+                                    }
                                     let view = item_view::stored(ui.ctx(), list_id);
                                     let mut rows = Vec::with_capacity(self.hits.len());
                                     for (i, hit) in self.hits.iter().enumerate() {
@@ -1117,12 +1172,13 @@ impl SettingsDialog {
             Child::Device(dialog, id) => {
                 let mut open = true;
                 let mut closed = None;
-                egui::Window::new(dialog.form.title())
-                    .collapsible(false)
-                    .open(&mut open)
+                // DeviceDialog.ui: fixed 472x370, `exec()`ed.
+                let r = OsWindow::new(dialog.form.title())
+                    .behaviour(&caspar_common::dialog_behaviour::DEVICE)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui, env.backend, env.services);
                     });
+                open &= !r.close_requested;
                 if closed == Some(Closed::Accepted) {
                     match id {
                         None => {
@@ -1155,12 +1211,13 @@ impl SettingsDialog {
             Child::Osc(dialog, id) => {
                 let mut open = true;
                 let mut closed = None;
-                egui::Window::new(dialog.form.title())
-                    .collapsible(false)
-                    .open(&mut open)
+                // OscOutputDialog.ui: fixed 450x147, `exec()`ed.
+                let r = OsWindow::new(dialog.form.title())
+                    .behaviour(&caspar_common::dialog_behaviour::OSC_OUTPUT)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui, env.backend);
                     });
+                open &= !r.close_requested;
                 if closed == Some(Closed::Accepted) {
                     match id {
                         None => env.backend.insert_osc_output(&dialog.form.model(0)),
@@ -1173,12 +1230,13 @@ impl SettingsDialog {
             Child::Import(dialog) => {
                 let mut open = true;
                 let mut closed = None;
-                egui::Window::new("Import CasparCG Servers")
-                    .collapsible(false)
-                    .open(&mut open)
+                // ImportDeviceDialog.ui: 680x520, `exec()`ed.
+                let r = OsWindow::new("Import CasparCG Servers")
+                    .behaviour(&caspar_common::dialog_behaviour::IMPORT_DEVICE)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui);
                     });
+                open &= !r.close_requested;
                 if closed == Some(Closed::Accepted) {
                     for model in dialog.chosen() {
                         env.backend
@@ -1318,7 +1376,13 @@ impl SettingsDialog {
             {
                 ui.label("");
             }
-            _ => {
+            Kind::Int { .. }
+            | Kind::Double { .. }
+            | Kind::Text { .. }
+            | Kind::Combo(_)
+            | Kind::Color { .. }
+            | Kind::Slider { .. }
+            | Kind::Custom => {
                 let (text, mut tip) = self.styled(env, row, Self::label_text(row));
                 if let Some(own) = catalog::label_tip(row.id) {
                     tip = tip.replacen(&catalog::tip(row), own, 1);
@@ -1447,7 +1511,7 @@ impl SettingsDialog {
                 let placeholder = text_placeholder(env.services, row.id, placeholder);
                 let mut text = self.texts.get(row.id).cloned().unwrap_or_default();
                 let response = ui.add(
-                    egui::TextEdit::singleline(&mut text)
+                    caspar_common::text_field::TextField::singleline(&mut text)
                         .hint_text(placeholder)
                         .desired_width(320.0),
                 );
@@ -1459,7 +1523,9 @@ impl SettingsDialog {
                         self.ok_fields.text.insert("StreamParameters", text.clone());
                     }
                 }
-                if response.lost_focus() && row.id != "StreamParameters" {
+                if caspar_common::text_field::editing_finished(&response)
+                    && row.id != "StreamParameters"
+                {
                     let value = if matches!(
                         row.id,
                         "OscMonitorPort"
@@ -1545,8 +1611,10 @@ impl SettingsDialog {
     fn custom_row(&mut self, ui: &mut Ui, env: &mut Env, row: &'static Row) {
         match row.id {
             "DeleteThumbnails" => {
-                // "&Delete Now!": egui draws no mnemonics.
-                if ui.button("Delete Now!").clicked() {
+                // "&Delete Now!": Alt+D presses it while the Database
+                // section is shown (Qt: a hidden button has no shortcut).
+                let (_, pressed) = mnemonic::button(ui, egui::Button::new, "&Delete Now!", true);
+                if pressed {
                     env.services
                         .status("Deleting thumbnails...", DEFAULT_STATUS_TIMEOUT_MS, false);
                     env.backend.delete_thumbnails();
@@ -1788,14 +1856,18 @@ impl SettingsDialog {
     fn hotkeys_ui(&mut self, ui: &mut Ui, env: &mut Env) {
         if let Some(key) = self.hotkey_capture.clone() {
             let pressed = ui.input(|i| {
-                i.events.iter().find_map(|e| match e {
-                    egui::Event::Key {
+                i.events.iter().find_map(|e| {
+                    if let egui::Event::Key {
                         key,
                         pressed: true,
                         modifiers,
                         ..
-                    } => Some((*key, *modifiers)),
-                    _ => None,
+                    } = e
+                    {
+                        Some((*key, *modifiers))
+                    } else {
+                        None
+                    }
                 })
             });
             if let Some((k, modifiers)) = pressed {
@@ -2003,15 +2075,21 @@ impl SettingsDialog {
                 })
                 .inner;
             if import {
-                if let Some(text) = self
-                    .import_text
-                    .clone()
-                    .or_else(|| import_file_text(env.services))
-                {
+                self.importing = true;
+            }
+        });
+        if self.importing {
+            let text = match self.import_text.clone() {
+                Some(text) => std::task::Poll::Ready(Some(text)),
+                None => import_file_text(env.services),
+            };
+            if let std::task::Poll::Ready(text) = text {
+                self.importing = false;
+                if let Some(text) = text {
                     self.child = Some(Child::Import(ImportDeviceDialog::new(&text)));
                 }
             }
-        });
+        }
     }
 
     fn osc_ui(&mut self, ui: &mut Ui, env: &mut Env) {
@@ -2246,7 +2324,7 @@ impl SettingsDialog {
         let row = catalog::ROWS.iter().find(|r| r.id == key);
         let text = self.ok_fields.text.entry(key).or_default();
         let mut response = ui.add(
-            egui::TextEdit::singleline(text)
+            caspar_common::text_field::TextField::singleline(text)
                 .hint_text(placeholder)
                 .desired_width(340.0),
         );
@@ -2383,7 +2461,7 @@ impl SettingsDialog {
                         "The API key in {}/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load.",
                         project.folder
                     );
-                    if ui.add(egui::TextEdit::singleline(key).hint_text("Google API key")).qt_tip(key_tip).changed() {
+                    if ui.add(caspar_common::text_field::TextField::singleline(key).hint_text("Google API key")).qt_tip(key_tip).changed() {
                         writes.push((i, Some(key.trim().to_string()), None));
                     }
                     let tip = if *found {
@@ -2536,13 +2614,11 @@ impl SettingsDialog {
                                     .enumerate()
                                     .map(|(i, p)| (i, p.text.clone())),
                             );
-                            item_view::focused_rows(
-                                ui,
-                                egui::Id::unique("settings-relay-packs"),
-                                &rows,
-                                &mut model,
-                                &LIST,
-                            );
+                            let list_id = egui::Id::unique("settings-relay-packs");
+                            if std::mem::take(&mut self.lists_refilled.1) {
+                                item_view::forget(ui.ctx(), list_id);
+                            }
+                            item_view::focused_rows(ui, list_id, &rows, &mut model, &LIST);
                         });
                     get_packs = ui
                         .button("Get packs")
@@ -2755,18 +2831,23 @@ fn list_button(ui: &mut Ui, enabled: bool, name: &str, tip: &str) -> bool {
 }
 
 /// `showImportDeviceDialog`: `./CasparCG.xml` when it is there, else the file
-/// the user picks; `None` when the picker is cancelled.
-pub fn import_file_text(services: &mut dyn SettingsServices) -> Option<String> {
+/// the user picks; `None` when the picker is cancelled, pending while it is
+/// up.
+pub fn import_file_text(services: &mut dyn SettingsServices) -> std::task::Poll<Option<String>> {
     let mut path = "./CasparCG.xml".to_string();
     if !std::path::Path::new(&path).exists() {
-        path = services.choose_file("Import CasparCG Servers", "", "CasparCG (*.xml)")?;
+        match services.choose_file("Import CasparCG Servers", "", "CasparCG (*.xml)") {
+            std::task::Poll::Pending => return std::task::Poll::Pending,
+            std::task::Poll::Ready(None) => return std::task::Poll::Ready(None),
+            std::task::Poll::Ready(Some(chosen)) => path = chosen,
+        }
     }
     if path.is_empty() {
-        return None;
+        return std::task::Poll::Ready(None);
     }
-    Some(crate::device_dialog::read_import_file(
+    std::task::Poll::Ready(Some(crate::device_dialog::read_import_file(
         &std::fs::read(&path).unwrap_or_default(),
-    ))
+    )))
 }
 
 /// A colour swatch that opens a picker; `Some` when a colour was chosen.
@@ -2875,6 +2956,10 @@ fn table_keys(
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "tests walk egui's painted shapes, picking the few kinds they check"
+)]
 mod tests {
     use super::*;
     use crate::mock::{MemoryBackend, RecordingServices};
@@ -3080,7 +3165,7 @@ mod tests {
         dialog.write(&mut env, "Theme", "Light");
         match dialog.accept(&mut env) {
             Outcome::Accepted { restart, .. } => assert_eq!(restart, vec!["Theme".to_string()]),
-            other => panic!("{other:?}"),
+            other @ Outcome::Open | other @ Outcome::Cancelled => panic!("{other:?}"),
         }
         assert!(restart_question(&["Theme".into()]).starts_with("These changes take effect"));
     }
@@ -3194,10 +3279,44 @@ mod tests {
         assert_eq!(dialog.found.as_deref(), Some("NdiBandwidth"));
     }
 
+    /// A new search clears the results list (`searchResults->clear()`):
+    /// the row the old results had current is not current among the new.
+    #[test]
+    fn a_new_search_starts_the_results_list_again() {
+        let mut f = Fixture::new();
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "");
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("settings-search-results");
+        let frame = |dialog: &mut SettingsDialog, env: &mut Env| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = dialog.ui(ui, env);
+            });
+            output.textures_delta.clear();
+        };
+        dialog.set_search("o", env.backend);
+        assert!(dialog.hits.len() > 3);
+        frame(&mut dialog, &mut env);
+        let rows = item_view::Rows::list((0..dialog.hits.len()).map(|i| (i, String::new())));
+        let mut view = item_view::stored(&ctx, id);
+        view.set_current(&rows, &LIST, &3);
+        ctx.data_mut(|d| d.insert_temp(id, view));
+        frame(&mut dialog, &mut env);
+        assert_eq!(item_view::stored(&ctx, id).current(), Some(&3));
+        dialog.set_search("os", env.backend);
+        frame(&mut dialog, &mut env);
+        let view = item_view::stored(&ctx, id);
+        assert_eq!(view.current(), None);
+        assert!(view.selected().is_empty());
+    }
+
     #[test]
     fn import_asks_for_a_file_when_there_is_none_here() {
         let mut services = RecordingServices::default();
-        assert_eq!(import_file_text(&mut services), None);
+        assert_eq!(
+            import_file_text(&mut services),
+            std::task::Poll::Ready(None)
+        );
         assert_eq!(
             services.calls,
             vec!["choose file Import CasparCG Servers  CasparCG (*.xml)"]
@@ -3221,6 +3340,33 @@ mod tests {
             services.calls[0],
             "choose directory Select Media Folder /old"
         );
+    }
+
+    #[test]
+    fn browse_waits_while_the_picker_is_up() {
+        let mut services = RecordingServices {
+            picker_up: true,
+            ..RecordingServices::default()
+        };
+        let mut dialog = DeviceDialog::new(DeviceForm::default());
+        dialog.browse = Some(crate::device_dialog::Browse::TemplatePath);
+        dialog.run_browse(&mut services);
+        dialog.run_browse(&mut services);
+        assert!(dialog.browse.is_some());
+        services.picker_up = false;
+        services.chosen_path = Some("/srv/templates".into());
+        dialog.run_browse(&mut services);
+        assert_eq!(dialog.form.template_path, "/srv/templates");
+        assert!(dialog.browse.is_none());
+    }
+
+    #[test]
+    fn import_waits_while_the_picker_is_up() {
+        let mut services = RecordingServices {
+            picker_up: true,
+            ..RecordingServices::default()
+        };
+        assert_eq!(import_file_text(&mut services), std::task::Poll::Pending);
     }
 
     #[test]

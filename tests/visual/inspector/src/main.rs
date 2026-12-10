@@ -119,8 +119,9 @@ struct Viewer<'a> {
 }
 
 impl Viewer<'_> {
-    fn ui(&mut self, ui: &mut egui::Ui) {
-        self.panel.ui(ui, self.host);
+    /// As the shell does: the panel's ≡ goes in the tab bar's corner.
+    fn ui(&mut self, ui: &mut egui::Ui, bar: egui::Rect) {
+        caspar_ui::widgets::in_tab(ui, bar, |ui| self.panel.ui(ui, self.host));
     }
 }
 
@@ -195,10 +196,7 @@ impl eframe::App for App {
                     rect,
                     &frame_style,
                     "Inspector",
-                    |ui, frame| {
-                        // As the shell does: the panel's ≡ goes in the tab bar's corner.
-                        caspar_ui::widgets::in_tab(ui, frame.bar, |ui| viewer.ui(ui))
-                    },
+                    |ui, frame| viewer.ui(ui, frame.bar),
                 );
             });
 

@@ -38,8 +38,9 @@ pub const DEFAULT_SIZE: [f32; 2] = [679.0, 521.0];
 pub const ICON_COLUMN_WIDTH: f32 = 25.0;
 /// `headerDefaultSectionSize` in the .ui file (the Name column).
 pub const NAME_COLUMN_WIDTH: f32 = 350.0;
-/// The OK button's text; `&O` makes Alt+O its shortcut.
-pub const OK_TEXT: &str = "OK";
+/// The OK button's text as the .ui has it: `&O` makes Alt+O its shortcut
+/// (drawn underlined; none on macOS), see caspar_common::mnemonic.
+pub const OK_TEXT: &str = "&OK";
 
 /// One row of the dialog: column 1 (Name) and the hidden column 3 (Url).
 /// Column 2 (Description) is always empty in the original.
@@ -298,13 +299,13 @@ impl OpenRundownFromUrlDialog {
 
     /// A key pressed while the dialog has focus. Arrow keys, Home, End and
     /// Page Up/Down move the selection like `QTreeView::moveCursor` (from no
-    /// current row, any of them goes to the first row); Enter and Alt+O
-    /// accept; Escape rejects.
+    /// current row, any of them goes to the first row); Enter accepts (Alt+O
+    /// is the OK button's mnemonic, answered where it is drawn); Escape
+    /// rejects.
     pub fn key(&mut self, key: egui::Key, modifiers: egui::Modifiers) -> Option<DialogResult> {
         use egui::Key;
         match key {
             Key::Enter => return Some(DialogResult::Accepted),
-            Key::O if modifiers.alt => return Some(DialogResult::Accepted),
             Key::Escape => return Some(DialogResult::Rejected),
             _ => {}
         }
@@ -390,124 +391,136 @@ impl OpenRundownFromUrlDialog {
         }
 
         let mut result = None;
-        self.now = ctx.input(|i| i.time);
-        let typed: Vec<String> = ctx.input(|i| {
-            if i.modifiers.command || i.modifiers.alt || i.modifiers.ctrl {
-                return Vec::new();
-            }
-            i.events
-                .iter()
-                .filter_map(|e| match e {
-                    egui::Event::Text(t) if t != " " => Some(t.clone()),
-                    _ => None,
-                })
-                .collect()
-        });
-        let shift = ctx.input(|i| i.modifiers.shift);
-        for t in &typed {
-            self.type_text(t, shift);
-        }
-        let keys: Vec<(egui::Key, egui::Modifiers)> = ctx.input(|i| {
-            i.events
-                .iter()
-                .filter_map(|e| match e {
-                    egui::Event::Key {
-                        key,
-                        pressed: true,
-                        modifiers,
-                        ..
-                    } => Some((*key, *modifiers)),
-                    _ => None,
-                })
-                .collect()
-        });
-        for (key, modifiers) in keys {
-            if let Some(r) = self.key(key, modifiers) {
-                result = Some(r);
-                break;
-            }
-        }
-
-        egui::Modal::new(egui::Id::unique("open_rundown_from_url_dialog")).show(ctx, |ui| {
-            ui.set_width(DEFAULT_SIZE[0] - 24.0);
-            ui.heading(WINDOW_TITLE);
-            ui.separator();
-            let list_height = DEFAULT_SIZE[1] - 110.0;
-            egui::Frame::group(ui.style()).show(ui, |ui| {
-                ui.set_min_size(egui::vec2(ui.available_width(), list_height));
-                // header: column 0's text is set to "" by the constructor
-                let (header, _) = ui.allocate_exact_size(
-                    egui::vec2(ui.available_width(), ROW_HEIGHT),
-                    egui::Sense::hover(),
-                );
-                ui.painter().text(
-                    egui::pos2(header.left() + ICON_COLUMN_WIDTH + 4.0, header.center().y),
-                    egui::Align2::LEFT_CENTER,
-                    "Name",
-                    egui::TextStyle::Body.resolve(ui.style()),
-                    ui.visuals().strong_text_color(),
-                );
-                ui.separator();
-                let scrolled = egui::ScrollArea::vertical()
-                    .max_height(list_height - 30.0)
-                    .auto_shrink([false, false])
-                    .show_qt(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        for i in 0..self.rows.len() {
-                            let selected = self.view.is_selected(&i);
-                            let (rect, response) = ui.allocate_exact_size(
-                                egui::vec2(ui.available_width(), ROW_HEIGHT),
-                                egui::Sense::click(),
-                            );
-                            let visuals = ui.visuals();
-                            if selected {
-                                ui.painter()
-                                    .rect_filled(rect, 0.0, visuals.selection.bg_fill);
-                            } else if response.hovered() {
-                                ui.painter().rect_filled(
-                                    rect,
-                                    0.0,
-                                    visuals.widgets.hovered.weak_bg_fill,
-                                );
-                            }
-                            let text_color = if selected {
-                                visuals.selection.stroke.color
-                            } else {
-                                visuals.text_color()
-                            };
-                            paint_rundown_icon(ui.painter(), rect);
-                            ui.painter().text(
-                                egui::pos2(rect.left() + ICON_COLUMN_WIDTH + 4.0, rect.center().y),
-                                egui::Align2::LEFT_CENTER,
-                                &self.rows[i].name,
-                                egui::TextStyle::Body.resolve(ui.style()),
-                                text_color,
-                            );
-                            if response.double_clicked() {
-                                self.select(Some(i));
-                                result = Some(DialogResult::Accepted);
-                            } else if response.clicked() {
-                                let modifiers = ui.input(|i| i.modifiers);
-                                let x = response
-                                    .interact_pointer_pos()
-                                    .map_or(0.0, |p| p.x - rect.left());
-                                self.click_at(i, x, modifiers);
-                            }
-                            if selected && self.scroll_to_selected {
-                                response.scroll_to_me(None);
-                            }
-                        }
-                        self.scroll_to_selected = false;
-                    });
-                self.viewport = scrolled.inner_rect.height();
-            });
-            ui.add_space(6.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(OK_TEXT).clicked() {
-                    result = Some(DialogResult::Accepted);
+        // OpenRundownFromUrlDialog.ui: 679x521, `exec()`ed.
+        let window = caspar_common::os_window::OsWindow::new(WINDOW_TITLE)
+            .id(egui::Id::unique("open_rundown_from_url_dialog"))
+            .behaviour(&caspar_common::dialog_behaviour::OPEN_FROM_URL)
+            .show(ctx, |ui| {
+                // Type-ahead on the list (work item 395).
+                self.now = ui.input(|i| i.time);
+                let typed: Vec<String> = ui.input(|i| {
+                    if i.modifiers.command || i.modifiers.alt || i.modifiers.ctrl {
+                        return Vec::new();
+                    }
+                    i.events
+                        .iter()
+                        .filter_map(|e| match e {
+                            egui::Event::Text(t) if t != " " => Some(t.clone()),
+                            _ => None,
+                        })
+                        .collect()
+                });
+                let shift = ui.input(|i| i.modifiers.shift);
+                for t in &typed {
+                    self.type_text(t, shift);
                 }
+                let keys: Vec<(egui::Key, egui::Modifiers)> = ui.input(|i| {
+                    i.events
+                        .iter()
+                        .filter_map(|e| match e {
+                            egui::Event::Key {
+                                key,
+                                pressed: true,
+                                modifiers,
+                                ..
+                            } => Some((*key, *modifiers)),
+                            _ => None,
+                        })
+                        .collect()
+                });
+                for (key, modifiers) in keys {
+                    if let Some(r) = self.key(key, modifiers) {
+                        result = Some(r);
+                        break;
+                    }
+                }
+                if result.is_some() {
+                    return;
+                }
+                let list_height = ui.available_height() - 40.0;
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.set_min_size(egui::vec2(ui.available_width(), list_height));
+                    // header: column 0's text is set to "" by the constructor
+                    let (header, _) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), ROW_HEIGHT),
+                        egui::Sense::hover(),
+                    );
+                    ui.painter().text(
+                        egui::pos2(header.left() + ICON_COLUMN_WIDTH + 4.0, header.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        "Name",
+                        egui::TextStyle::Body.resolve(ui.style()),
+                        ui.visuals().strong_text_color(),
+                    );
+                    ui.separator();
+                    let scrolled = egui::ScrollArea::vertical()
+                        .max_height(list_height - 30.0)
+                        .auto_shrink([false, false])
+                        .show_qt(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            for i in 0..self.rows.len() {
+                                let selected = self.view.is_selected(&i);
+                                let (rect, response) = ui.allocate_exact_size(
+                                    egui::vec2(ui.available_width(), ROW_HEIGHT),
+                                    egui::Sense::click(),
+                                );
+                                let visuals = ui.visuals();
+                                if selected {
+                                    ui.painter()
+                                        .rect_filled(rect, 0.0, visuals.selection.bg_fill);
+                                } else if response.hovered() {
+                                    ui.painter().rect_filled(
+                                        rect,
+                                        0.0,
+                                        visuals.widgets.hovered.weak_bg_fill,
+                                    );
+                                }
+                                let text_color = if selected {
+                                    visuals.selection.stroke.color
+                                } else {
+                                    visuals.text_color()
+                                };
+                                paint_rundown_icon(ui.painter(), rect);
+                                ui.painter().text(
+                                    egui::pos2(
+                                        rect.left() + ICON_COLUMN_WIDTH + 4.0,
+                                        rect.center().y,
+                                    ),
+                                    egui::Align2::LEFT_CENTER,
+                                    &self.rows[i].name,
+                                    egui::TextStyle::Body.resolve(ui.style()),
+                                    text_color,
+                                );
+                                if response.double_clicked() {
+                                    self.select(Some(i));
+                                    result = Some(DialogResult::Accepted);
+                                } else if response.clicked() {
+                                    let modifiers = ui.input(|i| i.modifiers);
+                                    let x = response
+                                        .interact_pointer_pos()
+                                        .map_or(0.0, |p| p.x - rect.left());
+                                    self.click_at(i, x, modifiers);
+                                }
+                                if selected && self.scroll_to_selected {
+                                    response.scroll_to_me(None);
+                                }
+                            }
+                            self.scroll_to_selected = false;
+                        });
+                    self.viewport = scrolled.inner_rect.height();
+                });
+                ui.add_space(6.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // Qt::NoFocus in the .ui.
+                    let ok = |t| egui::Button::new(t).sense(egui::Sense::CLICK);
+                    if caspar_common::mnemonic::button(ui, ok, OK_TEXT, false).1 {
+                        result = Some(DialogResult::Accepted);
+                    }
+                });
             });
-        });
+        if window.close_requested && result.is_none() {
+            result = Some(DialogResult::Rejected);
+        }
         result
     }
 }
@@ -592,10 +605,7 @@ mod tests {
         assert_eq!(d.path(), "");
         d.key(egui::Key::ArrowDown, none);
         assert_eq!(d.path(), "http://h/p/c");
-        assert_eq!(
-            d.key(egui::Key::O, egui::Modifiers::ALT),
-            Some(DialogResult::Accepted)
-        );
+        assert_eq!(d.key(egui::Key::O, egui::Modifiers::ALT), None);
         assert_eq!(d.key(egui::Key::Escape, none), Some(DialogResult::Rejected));
     }
 

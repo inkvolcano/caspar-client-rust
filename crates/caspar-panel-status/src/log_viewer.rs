@@ -2,6 +2,7 @@
 //! in the client. Pick the day, filter to warnings and errors or errors only,
 //! search; today's log is followed as it is written.
 
+use caspar_common::os_window::OsWindow;
 use caspar_common::qt_chrome::QtScrollArea as _;
 use caspar_common::qt_chrome::QtTip as _;
 use std::fs;
@@ -102,6 +103,9 @@ pub struct LogFile {
     pub entries: Vec<Entry>,
     reader: Reader,
     read_to: u64,
+    /// Holds a character the client was half way through writing when the
+    /// file was read, for the next read.
+    decoder: qtcompat::utf8::Utf8Decoder,
 }
 
 impl LogFile {
@@ -133,6 +137,7 @@ impl LogFile {
             self.entries.clear();
             self.reader = Reader::default();
             self.read_to = 0;
+            self.decoder = qtcompat::utf8::Utf8Decoder::new();
         }
         if size == self.read_to {
             return false;
@@ -145,8 +150,12 @@ impl LogFile {
             return false;
         }
         self.read_to += piece.len() as u64;
-        self.entries
-            .extend(self.reader.feed(&String::from_utf8_lossy(&piece)));
+        // difference: panel-status/log-viewer-reads-split-characters-whole
+        // The original decodes each read on its own (`QString::fromUtf8`), so
+        // a character the client was still writing when the viewer read
+        // became U+FFFD, and so did the rest of it on the next read.
+        let text = self.decoder.decode(&piece);
+        self.entries.extend(self.reader.feed(&text));
         if !is_today {
             self.entries.extend(self.reader.flush());
         }
@@ -167,6 +176,12 @@ pub trait LogViewerHost {
     fn today(&self) -> NaiveDate;
     /// Opens the log folder in the file manager.
     fn open_folder(&mut self, folder: &Path);
+}
+
+/// The id of the log viewer's window, to raise it by (`LogViewerDialog::openFor`
+/// raises the one open).
+pub fn window_id() -> egui::Id {
+    egui::Id::unique("caspar-log-viewer")
 }
 
 /// The log viewer window.
@@ -258,10 +273,22 @@ impl LogViewer {
         }
 
         let mut open = self.open;
-        egui::Window::new("Client Log")
-            .open(&mut open)
-            .default_size([980.0, 600.0])
+        let window = OsWindow::new("Client Log")
+            .id(window_id())
+            .behaviour(&caspar_common::dialog_behaviour::LOG_VIEWER)
+            .esc_rejects(true)
             .show(ctx, |ui| {
+                // Qt makes Open Folder, the first auto-default button, the
+                // default: Enter anywhere in the dialog but on Close opens
+                // the folder (Esc is the window's reject). Taken before the
+                // combo boxes and the check box, which do not take Enter in
+                // Qt. The first combo box has the focus when it opens.
+                let close_key = egui::Id::unique("log-viewer-close-button");
+                let close_id = ui.data(|d| d.get_temp::<egui::Id>(close_key));
+                let enter = !ui.ctx().any_popup_open()
+                    && ui.ctx().memory(|m| m.focused()) != close_id
+                    && caspar_common::dialog::window_is_active(ui, egui::Id::unique("Client Log"))
+                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
                 ui.horizontal(|ui| {
                     ui.label("Day");
                     let current = self
@@ -270,13 +297,14 @@ impl LogViewer {
                         .map(|(l, _)| l.clone())
                         .unwrap_or_default();
                     let mut chosen = self.day;
-                    caspar_widgets::ComboBox::from_id_salt("log-day")
+                    let day = caspar_widgets::ComboBox::from_id_salt("log-day")
                         .selected_text(current)
                         .show_ui(ui, |ui| {
                             for (index, (label, _)) in self.days.iter().enumerate() {
                                 ui.selectable_value(&mut chosen, index, label);
                             }
                         });
+                    caspar_common::os_window::focus_on_open(day.response);
                     if chosen != self.day {
                         self.day = chosen;
                         self.load(today);
@@ -306,7 +334,7 @@ impl LogViewer {
                     ui.add_space(12.0);
                     if ui
                         .add(
-                            egui::TextEdit::singleline(&mut self.search)
+                            caspar_common::text_field::TextField::singleline(&mut self.search)
                                 .hint_text("Search")
                                 .desired_width(ui.available_width() - 80.0),
                         )
@@ -319,7 +347,8 @@ impl LogViewer {
                 });
 
                 let bottom = 28.0;
-                egui::ScrollArea::both()
+                // plainTextEditLog: a read-only QPlainTextEdit, one Tab stop.
+                let text = egui::ScrollArea::both()
                     .stick_to_bottom(true)
                     .max_height(ui.available_height() - bottom)
                     .auto_shrink([false, false])
@@ -330,19 +359,31 @@ impl LogViewer {
                                 .extend(),
                         );
                     });
+                caspar_common::focus::tab_stop(
+                    ui,
+                    text.inner_rect,
+                    egui::Id::unique("log-viewer-text"),
+                    "Log",
+                );
 
                 ui.horizontal(|ui| {
                     ui.label(&self.shown.1);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Close").clicked() {
-                            self.open = false;
-                        }
-                        if ui.button("Open Folder").clicked() {
-                            host.open_folder(&self.folder);
-                        }
+                        // Drawn left to right: Tab reaches Open Folder first.
+                        ui.horizontal(|ui| {
+                            if ui.button("Open Folder").clicked() || enter {
+                                host.open_folder(&self.folder);
+                            }
+                            let close = ui.button("Close");
+                            ui.data_mut(|d| d.insert_temp(close_key, close.id));
+                            if close.clicked() {
+                                self.open = false;
+                            }
+                        });
                     });
                 });
             });
+        open &= !window.close_requested;
         self.open = self.open && open;
         if self.open {
             ctx.request_repaint_after(std::time::Duration::from_millis(SEARCH_DELAY_MS as u64));
@@ -499,5 +540,91 @@ mod tests {
         fs::write(&path, "[2026-12-01 09:00:00.000] [1] [I] only\nmore\n").unwrap();
         assert!(!log.follow(day(2026, 12, 10), true));
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // difference: panel-status/log-viewer-reads-split-characters-whole
+    #[test]
+    fn a_character_cut_by_a_read_is_kept_whole() {
+        let dir = temp_folder("split");
+        let today = day(2026, 12, 10);
+        let path = dir.join(file_name_for(today));
+        let line = "[2026-12-10 09:00:00.000] [1] [I] Sent message to 10.0.0.1:5250: PLAY 1-10 \"CAFÉ_ÉTÉ\"\\r\\n\n";
+        let bytes = line.as_bytes();
+        // The client had written up to the middle of the first É.
+        let cut = line.find('É').unwrap() + 1;
+        fs::write(&path, &bytes[..cut]).unwrap();
+        let mut log = LogFile::open(Some(path.clone()));
+        assert!(log.follow(today, true));
+        let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        file.write_all(&bytes[cut..]).unwrap();
+        file.flush().unwrap();
+        assert!(log.follow(today, true));
+        assert_eq!(
+            log.writing().unwrap().text,
+            "Sent message to 10.0.0.1:5250: PLAY 1-10 \"CAFÉ_ÉTÉ\"\\r\\n"
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn at_midnight_yesterdays_log_stops_and_today_is_not_listed_until_reopened() {
+        // LogViewerDialog::follow decides "today" by the clock each time, and
+        // fillDays runs only when the dialog is made: a viewer left open over
+        // midnight keeps showing yesterday's file, no longer followed, and the
+        // new day's file is not in the Day list until Show Log is opened again.
+        let dir = temp_folder("midnight");
+        let yesterday = day(2026, 12, 9);
+        let today = day(2026, 12, 10);
+        let old = dir.join(file_name_for(yesterday));
+        fs::write(&old, "[2026-12-09 23:59:59.000] [1] [I] late\n").unwrap();
+        let mut viewer = LogViewer::new(dir.clone(), yesterday);
+        assert_eq!(viewer.days.len(), 1);
+        assert!(!viewer.file.follow(yesterday, true));
+
+        let mut file = fs::OpenOptions::new().append(true).open(&old).unwrap();
+        file.write_all(b"[2026-12-09 23:59:59.900] [1] [I] last of the day\n")
+            .unwrap();
+        fs::write(
+            dir.join(file_name_for(today)),
+            "[2026-12-10 00:00:00.100] [1] [I] first of the day\n",
+        )
+        .unwrap();
+        assert!(!viewer.file.follow(today, true), "not today's: read once");
+        assert_eq!(viewer.days.len(), 1, "the list is the one made at opening");
+        assert_eq!(
+            LogViewer::new(dir.clone(), today).days[0].0,
+            "Today",
+            "opened again, today's file is listed first"
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    struct Host;
+    impl LogViewerHost for Host {
+        fn now_ms(&self) -> i64 {
+            0
+        }
+        fn today(&self) -> NaiveDate {
+            NaiveDate::from_ymd_opt(2026, 12, 10).unwrap()
+        }
+        fn open_folder(&mut self, _: &Path) {}
+    }
+
+    /// The C++ Client Log's chain (dialog_behaviour.golden): Day, Show,
+    /// Search, Follow, the log, Open Folder, Close.
+    #[test]
+    fn log_viewer_tab_order_is_qts() {
+        let dir = std::env::temp_dir().join("caspar-log-viewer-tab-order");
+        let mut viewer = LogViewer::new(dir, Host.today());
+        let ctx = egui::Context::default();
+        let chain =
+            caspar_common::focus::tab_chain(&ctx, |ui| viewer.show(ui.ctx(), &mut Host), 20);
+        assert_eq!(chain.len(), 7, "{chain:?}");
+        assert_eq!(&chain[3..], ["Follow", "Log", "Open Folder", "Close"]);
     }
 }
