@@ -149,32 +149,55 @@ pub struct ShellDevices<'a>(pub Option<&'a Services>);
 impl Devices for ShellDevices<'_> {
     fn models(&self) -> Vec<DeviceInfo> {
         self.0
-            .map(|s| s.core.devices.device_models())
+            .map(|s| CoreDevices(&s.core).models())
             .unwrap_or_default()
     }
     fn model(&self, name: &str) -> Option<DeviceInfo> {
-        self.0?.core.devices.device_model_by_name(name)
+        CoreDevices(&self.0?.core).model(name)
     }
     fn is_connected(&self, name: &str) -> bool {
         self.0
-            .and_then(|s| s.core.devices.device_by_name(name))
-            .is_some_and(|d| d.is_connected())
+            .is_some_and(|s| CoreDevices(&s.core).is_connected(name))
     }
     fn is_channel_locked(&self, name: &str, channel: i32) -> bool {
         self.0
-            .is_some_and(|s| s.core.devices.is_channel_locked(name, channel))
+            .is_some_and(|s| CoreDevices(&s.core).is_channel_locked(name, channel))
     }
     fn library_names(&self, address: &str) -> Vec<String> {
         self.0
-            .map(|s| {
-                s.core
-                    .database
-                    .get_library_media_by_device_address(address)
-                    .into_iter()
-                    .map(|m| m.name)
-                    .collect()
-            })
+            .map(|s| CoreDevices(&s.core).library_names(address))
             .unwrap_or_default()
+    }
+}
+
+/// The servers and the Library of a running client core: its device
+/// manager (servers, connections, channel locks) and its database.
+#[derive(Clone, Copy)]
+pub struct CoreDevices<'a>(pub &'a caspar_core::ClientCore);
+
+impl Devices for CoreDevices<'_> {
+    fn models(&self) -> Vec<DeviceInfo> {
+        self.0.devices.device_models()
+    }
+    fn model(&self, name: &str) -> Option<DeviceInfo> {
+        self.0.devices.device_model_by_name(name)
+    }
+    fn is_connected(&self, name: &str) -> bool {
+        self.0
+            .devices
+            .device_by_name(name)
+            .is_some_and(|d| d.is_connected())
+    }
+    fn is_channel_locked(&self, name: &str, channel: i32) -> bool {
+        self.0.devices.is_channel_locked(name, channel)
+    }
+    fn library_names(&self, address: &str) -> Vec<String> {
+        self.0
+            .database
+            .get_library_media_by_device_address(address)
+            .into_iter()
+            .map(|m| m.name)
+            .collect()
     }
 }
 
