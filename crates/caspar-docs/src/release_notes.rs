@@ -73,10 +73,78 @@ pub fn base_commit(repo: &Path, version_file: &str, build: u32) -> Option<String
     None
 }
 
+/// The heading of the one section the port added to the C++ client's
+/// changelog when it carried it over (`docs/user/ORIGINAL_COMMIT`).
+pub const RUST_SECTION: &str = "The Rust Client";
+
+/// `LAST_CPP_BUILD` in a version file's text: the C++ client's last build,
+/// where the Rust client's count took over (`docs/releasing.md`).
+pub fn last_cpp_build(text: &str) -> Option<u32> {
+    text.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix("pub const LAST_CPP_BUILD: u32 =")?;
+        rest.trim().trim_end_matches(';').trim().parse().ok()
+    })
+}
+
+/// `changelog` with its `## <heading>` section (up to the next `## `)
+/// taken out.
+pub fn without_section(changelog: &str, heading: &str) -> String {
+    let mut out = Vec::new();
+    let mut skipping = false;
+    for line in changelog.split('\n') {
+        if let Some(h) = line.strip_prefix("## ") {
+            skipping = py_strip(h) == heading;
+        }
+        if !skipping {
+            out.push(line);
+        }
+    }
+    out.join("\n")
+}
+
+/// The notes between two whole changelogs, as [`notes_from_diff`] reads a
+/// diff in which every line of `old` was removed and every line of `new`
+/// added: a line counts as new only if `old` did not have it anywhere, which
+/// is how [`notes_from_diff`] already treats a section that moved.
+pub fn notes_between(old: &str, new: &str) -> String {
+    let mut diff = String::from("@@ -1 +1 @@\n");
+    for line in py_splitlines(old) {
+        diff.push('-');
+        diff.push_str(line);
+        diff.push('\n');
+    }
+    for line in py_splitlines(new) {
+        diff.push('+');
+        diff.push_str(line);
+        diff.push('\n');
+    }
+    notes_from_diff(&diff)
+}
+
 /// The release notes since build `build`: [`notes_from_diff`] of the
 /// changelog's diff from [`base_commit`] to `HEAD`. Empty when the build is
 /// not found or nothing was added.
+///
+/// A C++ build (at or below `LAST_CPP_BUILD` in the version file) was never
+/// built from this repository, so there is no commit to compare from. Its
+/// changelog is this repository's first one without [`RUST_SECTION`], which
+/// is the C++ changelog the port started from; the notes are what `HEAD`'s
+/// changelog has that it did not ([`notes_between`]). For the first Rust
+/// build that is the whole Rust section.
 pub fn notes_since(repo: &Path, version_file: &str, changelog: &str, build: u32) -> String {
+    let head_version = git(repo, &["show", &format!("HEAD:{version_file}")]);
+    if last_cpp_build(&head_version).is_some_and(|last| build <= last) {
+        let added = git(
+            repo,
+            &["log", "--format=%H", "--diff-filter=A", "--", changelog],
+        );
+        let Some(first) = added.split_whitespace().last() else {
+            return String::new();
+        };
+        let old = git(repo, &["show", &format!("{first}:{changelog}")]);
+        let new = git(repo, &["show", &format!("HEAD:{changelog}")]);
+        return notes_between(&without_section(&old, RUST_SECTION), &new);
+    }
     let Some(base) = base_commit(repo, version_file, build) else {
         return String::new();
     };
