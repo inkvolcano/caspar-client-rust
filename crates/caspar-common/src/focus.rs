@@ -72,13 +72,13 @@ pub fn tab_chain(ctx: &Context, mut draw: impl FnMut(&mut Ui), limit: usize) -> 
         out.platform_output
             .events
             .iter()
-            .filter_map(|e| match e {
+            .rev()
+            .find_map(|e| match e {
                 egui::output::OutputEvent::FocusGained(info) => {
                     Some(info.label.clone().unwrap_or_else(|| "?".to_string()))
                 }
                 _ => None,
             })
-            .last()
     };
     let first = run(ctx, egui::RawInput::default(), &mut draw);
     let second = run(ctx, egui::RawInput::default(), &mut draw);

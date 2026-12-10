@@ -242,3 +242,24 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    #[test]
+    fn preset_tab_order_is_qts() {
+        // Only the name: OK is Qt::NoFocus (dialog_behaviour.golden).
+        let mut dialog = PresetDialog::new();
+        dialog.open();
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                dialog.show(ui.ctx());
+            },
+            20,
+        );
+        assert_eq!(chain.len(), 1, "{chain:?}");
+    }
+}

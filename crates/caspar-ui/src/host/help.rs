@@ -813,3 +813,55 @@ mod tests {
         assert!(help.whats_new.is_none());
     }
 }
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    fn chain(help: &mut Help) -> Vec<String> {
+        let ctx = egui::Context::default();
+        caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                help.ui(ui.ctx());
+            },
+            20,
+        )
+    }
+
+    /// The chains the C++ dialogs have (dialog_behaviour.golden). A label
+    /// or text browser with links is one stop in Qt that Tab then walks link
+    /// by link; here each link is a stop, which Tab walks the same way.
+    #[test]
+    fn help_menu_dialogs_tab_order_is_qts() {
+        let ctx = egui::Context::default();
+        let mut shell = Shell::new(crate::config::Config::schema_defaults(), false);
+        let mut help = Help::new(None);
+        help.view_help = true;
+        assert_eq!(chain(&mut help).len(), 1);
+        help.view_help = false;
+        help.about = true;
+        assert_eq!(chain(&mut help), ["LICENSE", "casparcg.com", "ndi.video"]);
+        help.about = false;
+        run(Command::WhatsNew, &mut shell, &mut help, &ctx);
+        assert_eq!(&chain(&mut help)[..2], ["?", "OK"]);
+        help.whats_new = None;
+        help.open_update();
+        assert_eq!(chain(&mut help), ["Check Now", "Close"]);
+        help.update = None;
+        help.open_server_download("Studio A");
+        // The builds tree has the focus on open (its label is not
+        // reported then).
+        assert_eq!(
+            &chain(&mut help)[1..],
+            [
+                "Show pre-releases (release candidates and betas)",
+                "Release notes",
+                "?",
+                "Choose...",
+                "Point 'Studio A' at the new folder when it is installed",
+                "Close"
+            ]
+        );
+    }
+}

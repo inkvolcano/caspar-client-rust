@@ -741,6 +741,8 @@ mod tab_order_tests {
             .filter(|s| *s != "fr-list")
             .collect();
         assert_eq!(chain, expected);
+    }
+}
 
 #[cfg(test)]
 mod tests {

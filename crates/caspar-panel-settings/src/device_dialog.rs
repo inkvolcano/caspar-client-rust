@@ -870,7 +870,9 @@ impl ImportDeviceDialog {
         if let Some(error) = &self.error {
             ui.label(error);
         }
-        egui::ScrollArea::vertical()
+        // treeWidgetDevice is one Tab stop with the focus when the dialog
+        // opens; its rows take clicks, not the focus.
+        let tree = egui::ScrollArea::vertical()
             .max_height(300.0)
             .show(ui, |ui| {
                 egui::Grid::new("import grid")
@@ -883,7 +885,10 @@ impl ImportDeviceDialog {
                         ui.end_row();
                         for (i, model) in self.models.iter().enumerate() {
                             server_icon(ui);
-                            let response = ui.selectable_label(self.selected[i], &model.name);
+                            let response = ui.add(
+                                egui::Button::selectable(self.selected[i], &model.name)
+                                    .sense(egui::Sense::CLICK),
+                            );
                             if response.clicked() {
                                 let extend = ui.input(|input| {
                                     input.modifiers.command || input.modifiers.shift
@@ -901,6 +906,12 @@ impl ImportDeviceDialog {
                         }
                     });
             });
+        caspar_common::os_window::focus_on_open(caspar_common::focus::tab_stop(
+            ui,
+            tree.inner_rect,
+            ui.scope_id().with("import-device-tree"),
+            "Servers",
+        ));
         match ok_row_keys(ui, true) {
             Some(true) => closed = Some(Closed::Accepted),
             Some(false) => closed = Some(Closed::Rejected),
@@ -1239,5 +1250,22 @@ mod tab_order_tests {
         );
         // Name, address, description: the port is Qt::ClickFocus.
         assert_eq!(chain, ["?", "?", "?"]);
+    }
+
+    #[test]
+    fn import_dialog_tab_order_is_qts() {
+        let mut dialog = ImportDeviceDialog::new("<servers></servers>");
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    dialog.ui(ui);
+                });
+            },
+            40,
+        );
+        // The tree only, focused on open; OK is Qt::NoFocus.
+        assert_eq!(chain, ["Servers"]);
     }
 }

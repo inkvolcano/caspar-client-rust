@@ -712,3 +712,27 @@ mod tests {
         assert_eq!(mocks.settings.get("PresenterOutputOn"), "");
     }
 }
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+    use crate::services::mock::Mocks;
+
+    #[test]
+    fn presenter_output_tab_order_is_qts() {
+        // Serve, server, channel, layer, Close (dialog_behaviour.golden).
+        let mocks = Mocks::default();
+        mocks.devices.add("Main", 2, true);
+        let mut dialog = PresenterOutputDialog::new(mocks.services());
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                dialog.show(ui.ctx());
+            },
+            20,
+        );
+        assert_eq!(chain.len(), 5, "{chain:?}");
+        assert_eq!(chain[4], "Close");
+    }
+}

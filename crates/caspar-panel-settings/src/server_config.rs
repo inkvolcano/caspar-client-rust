@@ -1391,7 +1391,8 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             ui.label(&self.file_label);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let before = self.version;
-                egui::ComboBox::from_id_salt("server version")
+                // The version combo box has the focus when the window opens.
+                let combo = egui::ComboBox::from_id_salt("server version")
                     .selected_text(self.version.text())
                     .show_ui(ui, |ui| {
                         for v in Version::ALL {
@@ -1400,6 +1401,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                     })
                     .response
                     .on_hover_text(self.version_tip());
+                caspar_common::os_window::focus_on_open(combo);
                 ui.label("Settings of server version");
                 if before != self.version {
                     self.refresh(api, host);

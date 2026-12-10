@@ -650,6 +650,29 @@ mod tests {
     use super::*;
     use crate::button_box::{MessageSpec, StandardButton};
 
+    /// QInputDialog's chain (dialog_behaviour.golden, input-*): the field,
+    /// then OK and Cancel.
+    #[test]
+    fn input_box_tab_order_is_qts() {
+        let ctx = Context::default();
+        let mut text = String::from("Layout");
+        let chain = crate::focus::tab_chain(
+            &ctx,
+            |ui| {
+                input_box(
+                    ui.ctx(),
+                    Id::NULL.with("tab-input"),
+                    "Save Layout",
+                    "Name this layout:",
+                    |ui| ui.text_edit_singleline(&mut text),
+                );
+            },
+            10,
+        );
+        assert_eq!(chain.len(), 3, "{chain:?}");
+        assert_eq!(&chain[1..], ["OK", "Cancel"]);
+    }
+
     #[test]
     fn an_open_message_box_counts_as_modal() {
         let ctx = Context::default();

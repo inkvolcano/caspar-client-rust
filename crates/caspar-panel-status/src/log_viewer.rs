@@ -331,7 +331,8 @@ impl LogViewer {
                 });
 
                 let bottom = 28.0;
-                egui::ScrollArea::both()
+                // plainTextEditLog: a read-only QPlainTextEdit, one Tab stop.
+                let text = egui::ScrollArea::both()
                     .stick_to_bottom(true)
                     .max_height(ui.available_height() - bottom)
                     .auto_shrink([false, false])
@@ -342,18 +343,27 @@ impl LogViewer {
                                 .extend(),
                         );
                     });
+                caspar_common::focus::tab_stop(
+                    ui,
+                    text.inner_rect,
+                    egui::Id::unique("log-viewer-text"),
+                    "Log",
+                );
 
                 ui.horizontal(|ui| {
                     ui.label(&self.shown.1);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let close = ui.button("Close");
-                        ui.data_mut(|d| d.insert_temp(close_key, close.id));
-                        if close.clicked() {
-                            self.open = false;
-                        }
-                        if ui.button("Open Folder").clicked() || enter {
-                            host.open_folder(&self.folder);
-                        }
+                        // Drawn left to right: Tab reaches Open Folder first.
+                        ui.horizontal(|ui| {
+                            if ui.button("Open Folder").clicked() || enter {
+                                host.open_folder(&self.folder);
+                            }
+                            let close = ui.button("Close");
+                            ui.data_mut(|d| d.insert_temp(close_key, close.id));
+                            if close.clicked() {
+                                self.open = false;
+                            }
+                        });
                     });
                 });
             });
@@ -514,5 +524,34 @@ mod tests {
         fs::write(&path, "[2026-12-01 09:00:00.000] [1] [I] only\nmore\n").unwrap();
         assert!(!log.follow(day(2026, 12, 10), true));
         fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    struct Host;
+    impl LogViewerHost for Host {
+        fn now_ms(&self) -> i64 {
+            0
+        }
+        fn today(&self) -> NaiveDate {
+            NaiveDate::from_ymd_opt(2026, 12, 10).unwrap()
+        }
+        fn open_folder(&mut self, _: &Path) {}
+    }
+
+    /// The C++ Client Log's chain (dialog_behaviour.golden): Day, Show,
+    /// Search, Follow, the log, Open Folder, Close.
+    #[test]
+    fn log_viewer_tab_order_is_qts() {
+        let dir = std::env::temp_dir().join("caspar-log-viewer-tab-order");
+        let mut viewer = LogViewer::new(dir, Host.today());
+        let ctx = egui::Context::default();
+        let chain =
+            caspar_common::focus::tab_chain(&ctx, |ui| viewer.show(ui.ctx(), &mut Host), 20);
+        assert_eq!(chain.len(), 7, "{chain:?}");
+        assert_eq!(&chain[3..], ["Follow", "Log", "Open Folder", "Close"]);
     }
 }

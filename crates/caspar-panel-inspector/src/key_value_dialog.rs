@@ -313,3 +313,23 @@ mod tests {
         assert_eq!(dialog.value(), "x\n");
     }
 }
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    #[test]
+    fn key_value_tab_order_is_qts() {
+        // Key, value, mode, OK; Cancel is Qt::NoFocus (dialog_behaviour.golden).
+        let mut dialog = KeyValueDialog::new("New Template Data");
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                dialog.show(ui.ctx());
+            },
+            20,
+        );
+        assert_eq!(chain, ["?", "?", "?", "OK"]);
+    }
+}

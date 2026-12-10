@@ -94,14 +94,14 @@ widget did. The full Tab chains are in the golden file.
 
 | Dialog | Shown | Opens at | Smallest | Focus on open | Default | Enter | Tab stops | Rust |
 |---|---|---|---|---|---|---|---:|---|
-| about | exec | 541x278 | fixed | QLabel "labelLicense" | none | nothing; open yes | 1 | Same size, fixed. Nothing focused (egui labels take no focus). Esc closes (fixed_row). |
+| about | exec | 541x278 | fixed | QLabel "labelLicense" | none | nothing; open yes | 1 | Same size, fixed. The first link has the focus after Tab (Qt focuses the label holding them). Esc closes (fixed_row). |
 | help | exec | 540x460 | 124x153 | QPlainTextEdit "plainTextEdit" | none | nothing; open yes | 1 | Same size and min. Esc closes. |
 | whats-new | exec | 700x740 | 249x153 | QCheckBox "Don't show on startup" | QPushButton* "OK" | finished accepted, clicked "OK"; open no | 3 | Same size and min. **FIXED**: the check box has the focus on open, Enter is OK (taken before the check box, which does not take Enter in Qt), Esc closes. |
 | update | exec | 600x159 | 600x159 | QPushButton* "Check Now" | QPushButton* "Check Now" | clicked "Check Now"; open yes | 2 | **FIXED**: opens 600x159 (was 600x420) and grows when the release notes appear, as the Qt layout does. Enter is Check Now (ButtonBox default). |
 | settings | exec | 1000x740 | 500x400 | QScrollArea "" | none | nothing; open yes | 8 | Same size and min. Nothing focused; Enter does nothing; Esc cancels (not while a hotkey is being captured). |
 | device | exec | 472x370 | fixed | QLineEdit "lineEditDeviceName" | none | nothing; open yes | 11 | Same size, fixed. **FIXED**: the Name field has the focus on open. Enter does nothing (OK is NoFocus), Esc cancels. |
 | osc-output | exec | 450x147 | fixed | QLineEdit "lineEditDeviceName" | none | nothing; open yes | 3 | Same size, fixed. **FIXED**: Name has the focus on open. Enter does nothing, Esc cancels. |
-| import-device | exec | 680x520 | 124x153 | QTreeWidget "treeWidgetDevice" | none | nothing; open yes | 1 | Same size; **FIXED** smallest size. Esc cancels. |
+| import-device | exec | 680x520 | 124x153 | QTreeWidget "treeWidgetDevice" | none | nothing; open yes | 1 | Same size; **FIXED** smallest size; **FIXED**: the list is one Tab stop with the focus on open. Esc cancels. |
 | live | exec | 1280x720 | 7x17 | none | none | nothing; open yes | 0 | The Live panel's own full-size window: owned by the Live panel work, not in the table. |
 | preset | exec | 290x98 | fixed | QLineEdit "lineEditName" | none | nothing; open yes | 1 | Same size, fixed. **FIXED**: the name takes the focus when it opens only (it was forced back every frame). Enter does nothing. |
 | key-value | exec | 400x400 | 163x209 | QLineEdit "lineEditKey" | QPushButton* "OK" | clicked "OK"; open yes | 4 | Same size; **FIXED** smallest size; **FIXED**: Key has the focus on open (Value when editing, setKey). Enter is OK. |
@@ -113,14 +113,14 @@ widget did. The full Tab chains are in the golden file.
 | readiness | show | 760x420 | 265x176 | QTreeWidget "" | QPushButton* "Show" | nothing; open yes | 3 | Same size; **FIXED** smallest size. Enter does nothing until Show is enabled. |
 | log-viewer | show | 980x600 | 416x181 | QComboBox "" | QPushButton* "Open Folder" | clicked "Open Folder"; open yes | 7 | Same size; **FIXED** smallest size; **FIXED**: Day has the focus on open, Enter opens the folder (Qt's first auto-default button) except on Close, Esc closes (it did nothing). |
 | presenter-output | show | 560x204 | 265x204 | QPushButton* "Serve The Live Run Sheet" | QPushButton* "Serve The Live Run Sheet" | clicked "Serve The Live Run Sheet"; open yes | 5 | **FIXED**: opens 560x204 (was 560x330 fixed), resizable from 265x204; Serve has the focus on open and Enter serves; Esc closes. |
-| server-config | show | 1000x760 | 514x366 | QComboBox "" | QPushButton* "Remove" | nothing; open yes | 8 | Same size; **FIXED** smallest size; **FIXED**: Esc closes (it did nothing). Nothing focused on open (egui combo box: see Tab order). |
+| server-config | show | 1000x760 | 514x366 | QComboBox "" | QPushButton* "Remove" | nothing; open yes | 8 | Same size; **FIXED** smallest size; **FIXED**: Esc closes (it did nothing). **FIXED**: the version combo box has the focus on open. |
 | server-download | show | 760x640 | 523x408 | QTreeWidget "" | QPushButton* "Download and Install" | nothing; open yes | 7 | Same size; **FIXED** smallest size. Esc closes unless a download runs. |
-| input-timed-lock | exec | 207x96 | 207x96, height fixed | QInputDialogSpinBox "Lock Ch1 for how many minutes?" | QPushButton* "OK" | finished accepted, clicked "OK"; open no | 3 | `caspar_common::dialog::input_box` (one for every QInputDialog): sized to its contents, field focused, Enter OK, Esc Cancel. Its width cannot be dragged (Qt lets the width grow, the height is fixed). |
-| input-auto-loop-delay | exec | 200x96 | 182x96, height fixed | QInputDialogSpinBox "Seconds between fires:" | QPushButton* "OK" | finished accepted, clicked "OK"; open no | 3 | `caspar_common::dialog::input_box` (one for every QInputDialog): sized to its contents, field focused, Enter OK, Esc Cancel. Its width cannot be dragged (Qt lets the width grow, the height is fixed). |
-| input-save-layout | exec | 200x96 | 182x96, height fixed | QLineEdit "Name this layout:" | QPushButton* "OK" | finished accepted, clicked "OK"; open no | 3 | `caspar_common::dialog::input_box` (one for every QInputDialog): sized to its contents, field focused, Enter OK, Esc Cancel. Its width cannot be dragged (Qt lets the width grow, the height is fixed). |
-| input-rename-layout | exec | 200x96 | 182x96, height fixed | QLineEdit "New name:" | QPushButton* "OK" | finished accepted, clicked "OK"; open no | 3 | `caspar_common::dialog::input_box` (one for every QInputDialog): sized to its contents, field focused, Enter OK, Esc Cancel. Its width cannot be dragged (Qt lets the width grow, the height is fixed). |
-| input-as-run-day | exec | 200x96 | 182x96, height fixed | QComboBox "Day to export:" | QPushButton* "OK" | finished accepted, clicked "OK"; open no | 3 | `caspar_common::dialog::input_box` (one for every QInputDialog): sized to its contents, field focused, Enter OK, Esc Cancel. Its width cannot be dragged (Qt lets the width grow, the height is fixed). |
-| input-push-message | exec | 223x164 | 223x164, height fixed | QLineEdit "1 file(s) will be committed to source: file Comm" | QPushButton* "OK" | finished accepted, clicked "OK"; open no | 3 | `caspar_common::dialog::input_box` (one for every QInputDialog): sized to its contents, field focused, Enter OK, Esc Cancel. Its width cannot be dragged (Qt lets the width grow, the height is fixed). |
+| input-timed-lock | exec | 207x96 | 207x96, height fixed | QInputDialogSpinBox "Lock Ch1 for how many minutes?" | QPushButton* "OK" | finished accepted, clicked "OK"; open no | 3 | `caspar_common::dialog::input_box` (one for every QInputDialog): sized to its contents, field focused, Enter OK, Esc Cancel. **FIXED**: its width can be dragged wider and its height is fixed, as Qt's; Tab: field, OK, Cancel. |
+| input-auto-loop-delay | exec | 200x96 | 182x96, height fixed | QInputDialogSpinBox "Seconds between fires:" | QPushButton* "OK" | finished accepted, clicked "OK"; open no | 3 | `caspar_common::dialog::input_box` (one for every QInputDialog): sized to its contents, field focused, Enter OK, Esc Cancel. **FIXED**: its width can be dragged wider and its height is fixed, as Qt's; Tab: field, OK, Cancel. |
+| input-save-layout | exec | 200x96 | 182x96, height fixed | QLineEdit "Name this layout:" | QPushButton* "OK" | finished accepted, clicked "OK"; open no | 3 | `caspar_common::dialog::input_box` (one for every QInputDialog): sized to its contents, field focused, Enter OK, Esc Cancel. **FIXED**: its width can be dragged wider and its height is fixed, as Qt's; Tab: field, OK, Cancel. |
+| input-rename-layout | exec | 200x96 | 182x96, height fixed | QLineEdit "New name:" | QPushButton* "OK" | finished accepted, clicked "OK"; open no | 3 | `caspar_common::dialog::input_box` (one for every QInputDialog): sized to its contents, field focused, Enter OK, Esc Cancel. **FIXED**: its width can be dragged wider and its height is fixed, as Qt's; Tab: field, OK, Cancel. |
+| input-as-run-day | exec | 200x96 | 182x96, height fixed | QComboBox "Day to export:" | QPushButton* "OK" | finished accepted, clicked "OK"; open no | 3 | `caspar_common::dialog::input_box` (one for every QInputDialog): sized to its contents, field focused, Enter OK, Esc Cancel. **FIXED**: its width can be dragged wider and its height is fixed, as Qt's; Tab: field, OK, Cancel. |
+| input-push-message | exec | 223x164 | 223x164, height fixed | QLineEdit "1 file(s) will be committed to source: file Comm" | QPushButton* "OK" | finished accepted, clicked "OK"; open no | 3 | `caspar_common::dialog::input_box` (one for every QInputDialog): sized to its contents, field focused, Enter OK, Esc Cancel. **FIXED**: its width can be dragged wider and its height is fixed, as Qt's; Tab: field, OK, Cancel. |
 
 Readiness's and Server Config's defaults are buttons that are disabled when
 the dialog opens (Show, Remove), so Enter does nothing there. Two dialogs
@@ -128,18 +128,30 @@ are not recorded: Rundown Versions needs a saved rundown in a live rundown
 widget (560x380 by `resize()`, modeless, same rules), and Assignments is the
 Push tool's own (760x460 by `resize()`, modal).
 
+## Tab order
+
+**FIXED** for every dialog but two. `caspar_common::focus` gives egui Qt's
+focus policies: `no_focus_button` / `images::no_focus_tool_button` for
+`Qt::NoFocus` buttons (Test Connection, the Browse buttons; the `.ui` OK
+buttons already were), `click_focus` for `Qt::ClickFocus` fields (the
+server's and OSC output's Port, the Edit Action template list button),
+`tab_stop` to make a tree, list or text view one stop as Qt's are (Import,
+Sheets actions, Download Server's builds and notes, the Client Log text),
+with the focus on open where Qt gives it there. Button rows are drawn in
+their visual order, and dialogs draw their bottom rows last, so Tab goes
+the way Qt's layout order does. `focus::tab_chain` presses Tab through a
+dialog; a test per dialog checks the chain against the golden file (Device,
+OSC output, Import, Preset, Key-Value, Edit Action, Sheets actions, Find
+and Replace, Client Log, Presenter Output, the Help menu dialogs, input
+boxes). Find and Replace, Readiness, Versions and Open from URL lists are
+one stop through `caspar_common::item_view` (item 395).
+
+Left: in Qt a label or text browser with links is one stop that Tab then
+walks link by link (About, What's New); here each link is its own stop,
+which Tab walks the same way. Settings and Server Config still have more
+stops than Qt's 8 (their pages' fields are stops; Qt's page scroll area is
+one stop).
+
 ## Still different
 
-- **Tab order.** egui moves the focus in the order widgets are drawn, and
-  every egui button takes the focus, where the client's `.ui` OK and Cancel
-  buttons are `Qt::NoFocus`; egui trees, lists, scroll areas and selectable
-  labels take none, where Qt's `QTreeWidget`, `QListWidget`, `QScrollArea`
-  and the About dialog's text are Tab stops (and have the focus on open in
-  About, Help, Settings, Import, Open from URL, Sheets actions, Readiness and
-  Download Server). So in those dialogs nothing has the focus on open in
-  Rust, and Tab visits the buttons. Enter and Esc still do what Qt's do. A
-  focus chain for egui (Qt's `setTabOrder` and focus policies) belongs with
-  the custom widgets work of `../egui-limits.md`.
-- **Input boxes** cannot be made wider by dragging (Qt: width yes, height
-  no).
 - **Owner windows and application-wide modality**: above, EL-2.
