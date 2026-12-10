@@ -665,7 +665,7 @@ pub fn run(config: &Config) -> Result<Report, String> {
             let mut replies = CasparDevice::subscribe(device.as_ref());
             let mut ticker = tokio::time::interval(every);
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            for n in 1u64.. {
+            for n in 1u64..=u64::MAX {
                 ticker.tick().await;
                 let expected = format!("202 PING soak-{n} OK");
                 // Replies to commands written before this one.

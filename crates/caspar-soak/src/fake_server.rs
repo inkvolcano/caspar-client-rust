@@ -398,7 +398,7 @@ pub fn run(osc_port: u16) -> std::io::Result<()> {
         std::thread::spawn(move || {
             let period = Duration::from_micros(1_000_000 / OSC_HZ);
             let start = Instant::now();
-            for tick in 0u64.. {
+            for tick in 0u64..=u64::MAX {
                 let packet = osc_bundle(&state, tick);
                 let _ = socket.send_to(&packet, ("127.0.0.1", osc_port));
                 let next = start + period * (tick as u32 + 1);
