@@ -64,16 +64,21 @@ mkdir -p "$SCRATCH"
 # Every folder holding a CMakeCache.txt (build-oracle and the like, from
 # earlier runs on the checkout itself) stays behind: its cache names the
 # checkout's paths, and CMake refuses to configure the copy with it.
-tar -C "$CLIENT" --exclude-tag-all=CMakeCache.txt -cf - . | tar -C "$SCRATCH" -xf -
+# --touch: every copied file is newer than any object built from an earlier
+# copy (maybe of another checkout), so make and Ninja rebuild what changed
+# instead of keeping the earlier client's objects; ccache keeps that cheap.
+tar -C "$CLIENT" --exclude-tag-all=CMakeCache.txt -cf - . | tar -C "$SCRATCH" --touch -xf -
 # The CMake oracles that build in this tree keep their folders between runs.
 # One last configured for another source (the checkout itself, before the
 # copy existed) would fail the same way, so it starts again empty. Folders
-# configured on a source inside this tree (clone_factory's own copy,
-# text_render) are kept.
+# configured on the copy, or on a source of their own under oracle/
+# (clone_factory's and inspector_window's copies, text_render, bidi_text,
+# lcd, emoji_fonts) are kept; anything else, including the default checkout
+# at target/oracle/casparcg-client, starts again.
 find "$ROOT/oracle" -name CMakeCache.txt -print 2>/dev/null | while read -r cache; do
     home="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$cache")"
     case "$home" in
-        "$SCRATCH/src"|"$ROOT"/*) ;;
+        "$SCRATCH/src"|"$ROOT"/oracle/*) ;;
         *) echo "oracle build folder $(dirname "$cache") was configured for $home: starting it again"
            rm -rf "$(dirname "$cache")" ;;
     esac
