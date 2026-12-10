@@ -29,6 +29,15 @@
 - **Links read on every theme.** The original painted links in Qt's default
   link blue; here they are the theme's accent, lightened or darkened just
   enough to reach WCAG AA on dialogs (`Palette::link`). <!-- difference: ui/links-read-every-theme -->
+- **egui's own disabled widgets are faded, not restyled.** Qt paints a
+  disabled control with its `:disabled` rules: a transparent fill, the same
+  border and `QWidget:disabled { color }` text. egui fades a disabled widget
+  as a whole, so the port sets the fade (`Palette::disabled_alpha`) so that
+  text on the window comes out at exactly the disabled grey (128 on Flat and
+  Curve, 160 on Light); its fill and border fade a little too. The Qt-style
+  controls (`caspar_widgets`: push buttons, check boxes, combo and spin
+  boxes) take the fade off and paint Qt's disabled look exactly (item 410,
+  `theme/states.rs`). <!-- difference: ui/egui-disabled-widgets-faded -->
 - **The dock tab bar grows with the font size.** 21 px at the 12 px default,
   as the original; taller at larger sizes so the titles are not cut. <!-- difference: ui/dock-tab-bar-grows-font-size -->
 

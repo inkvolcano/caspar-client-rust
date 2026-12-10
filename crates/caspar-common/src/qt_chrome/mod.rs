@@ -67,6 +67,13 @@ pub fn install(ctx: &Context, chrome: Chrome) {
         style.interaction.show_tooltips_only_when_still = true;
     });
     ctx.data_mut(|d| d.insert_temp(chrome_id(), std::sync::Arc::new(chrome)));
+    // The controls' own lists (combo box pop-ups) get the same bars.
+    caspar_widgets::set_scroll_show(
+        ctx,
+        std::sync::Arc::new(|ui, area, add| {
+            area.show_qt(ui, add);
+        }),
+    );
 }
 
 /// The look the theme stored, or Flat's.

@@ -39,6 +39,46 @@ pub use style::{
 };
 pub use tab_menu::{corner_menu, in_tab, menu_button, panel_header};
 
+/// How a control shows a scroll area of its own (a combo box's list): the
+/// shell installs Qt's scroll bars here (`caspar_common::qt_chrome`, which
+/// this crate cannot depend on). The closure must call `add` once.
+pub type ScrollShow =
+    dyn Fn(&mut egui::Ui, egui::ScrollArea, &mut dyn FnMut(&mut egui::Ui)) + Send + Sync;
+
+fn scroll_show_id() -> egui::Id {
+    egui::Id::unique("caspar-widgets/scroll-show")
+}
+
+/// Installs how controls show their scroll areas ([`ScrollShow`]).
+pub fn set_scroll_show(ctx: &egui::Context, show: std::sync::Arc<ScrollShow>) {
+    ctx.data_mut(|d| d.insert_temp(scroll_show_id(), show));
+}
+
+/// Shows `area` with the installed [`ScrollShow`], or egui's own bars.
+pub(crate) fn show_scroll<R>(
+    ui: &mut egui::Ui,
+    area: egui::ScrollArea,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
+    let hook = ui
+        .ctx()
+        .data(|d| d.get_temp::<std::sync::Arc<ScrollShow>>(scroll_show_id()));
+    let mut add = Some(add);
+    let mut out = None;
+    let mut run = |ui: &mut egui::Ui| {
+        if let Some(add) = add.take() {
+            out = Some(add(ui));
+        }
+    };
+    match hook {
+        Some(show) => show(ui, area, &mut run),
+        None => {
+            area.show(ui, run);
+        }
+    }
+    out
+}
+
 /// The height of a spin box or combo box: the style sheets' `min-height:
 /// 20px` plus the 1 px border above and below.
 pub const FIELD_HEIGHT: f32 = 22.0;
