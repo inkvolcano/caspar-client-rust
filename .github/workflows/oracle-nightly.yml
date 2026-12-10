@@ -71,9 +71,10 @@ jobs:
             libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
             libgl1-mesa-dev xvfb \
             qt6-multimedia-dev qt6-websockets-dev libvlc-dev libvlccore-dev \
-            cmake ninja-build
-          # The last line: oracle/clone_factory builds the whole client with
-          # its own CMake.
+            cmake ninja-build qt6-base-private-dev
+          # The last line: oracle/clone_factory and oracle/bus_differential
+          # build the whole client with its own CMake (the second also reads
+          # Qt's private event dispatcher headers for its virtual clock).
 
       - name: Run every oracle
         id: oracles
@@ -120,6 +121,10 @@ jobs:
           # for oracle and port together, so some 10 minutes.
           GPI_ORACLE: ${{ github.workspace }}/oracle/build/gpi/differential_oracle
           GPI_CASES: "400"
+          # Fresh random bus event / server reply cases through the original's
+          # managers (item 350): some 40 cases a second on four cores.
+          BUS_DIFF_ORACLE: ${{ github.workspace }}/oracle/bus_differential/build/bus_oracle
+          BUS_DIFF_CASES: "2000"
         run: xvfb-run -a cargo test --workspace --all-features --no-fail-fast
 
       # One open issue labelled golden-drift tracks what the original changed:
