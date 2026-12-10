@@ -11,11 +11,15 @@ pub mod appearance;
 pub mod color;
 pub mod config;
 pub mod dock;
+pub mod gpi;
 pub mod layout;
 pub mod menu;
 pub mod mock;
 pub mod panels;
+pub mod services;
+pub mod settings_host;
 pub mod shell;
+pub mod shortcuts;
 pub mod theme;
 
 pub use app::{run, CasparApp, Options};

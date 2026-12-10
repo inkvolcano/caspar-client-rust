@@ -1,0 +1,108 @@
+//! Between the panel's [`LibraryEvent`]s and caspar-core's bus.
+//!
+//! The shell subscribes once and then calls [`pump`] every frame:
+//!
+//! ```ignore
+//! let mut bus = events.subscribe();
+//! let mut device_events = devices.subscribe();
+//! // each frame
+//! bridge::pump(&mut panel, &events, &mut bus, &mut device_events);
+//! ```
+//!
+//! [`to_core`], [`deliver`] and [`deliver_device`] are the pieces, for a
+//! shell that routes events itself.
+
+use caspar_core::deps::LibraryModelRef;
+use caspar_core::events::{
+    AddPresetItemEvent, AddRundownItemEvent, AddTemplateDataEvent, DataChangedEvent,
+    ExportPresetMenuEvent, LibraryFilterChangedEvent, LibraryItemSelectedEvent, MediaChangedEvent,
+    PresetChangedEvent, TemplateChangedEvent,
+};
+use caspar_core::{DeviceManagerEvent, Event, EventManager, Subscription};
+
+use crate::db::DbViewModel;
+use crate::deps::LibraryViewModel;
+use crate::events::LibraryEvent;
+use crate::panel::LibraryPanel;
+
+/// The core event the original fires for this one (`EventManager::fire*`).
+/// The `*Changed` events carry the C++ default ids: 0, every server.
+pub fn to_core(event: LibraryEvent) -> Event {
+    match event {
+        LibraryEvent::AddRundownItem(model) => AddRundownItemEvent::new(model).into(),
+        LibraryEvent::AddTemplateData { value, stored_data } => {
+            AddTemplateDataEvent::new(&value, stored_data).into()
+        }
+        LibraryEvent::AddPresetItem(preset) => AddPresetItemEvent::new(preset).into(),
+        LibraryEvent::LibraryItemSelected(model) => {
+            LibraryItemSelectedEvent::new(None, Some(LibraryModelRef::new(model))).into()
+        }
+        LibraryEvent::ExportPresetMenu(enabled) => ExportPresetMenuEvent::new(enabled).into(),
+        LibraryEvent::LibraryFilterChanged(filter) => LibraryFilterChangedEvent::new(filter).into(),
+        LibraryEvent::MediaChanged => MediaChangedEvent::default().into(),
+        LibraryEvent::TemplateChanged => TemplateChangedEvent::default().into(),
+        LibraryEvent::DataChanged => DataChangedEvent::default().into(),
+        LibraryEvent::PresetChanged => PresetChangedEvent::default().into(),
+    }
+}
+
+/// The panel's view of a core event, for the ones
+/// [`LibraryPanel::handle`] listens to.
+pub fn from_core(event: &Event) -> Option<LibraryEvent> {
+    match event {
+        Event::MediaChanged(_) => Some(LibraryEvent::MediaChanged),
+        Event::TemplateChanged(_) => Some(LibraryEvent::TemplateChanged),
+        Event::DataChanged(_) => Some(LibraryEvent::DataChanged),
+        Event::PresetChanged(_) => Some(LibraryEvent::PresetChanged),
+        _ => None,
+    }
+}
+
+/// Everything `LibraryWidget` connects to on `EventManager`: the four lists'
+/// `*Changed` events and `repositoryRundown`.
+pub fn deliver<M: LibraryViewModel>(panel: &mut LibraryPanel<M>, event: &Event) {
+    if let Event::RepositoryRundown(e) = event {
+        panel.on_repository_rundown(e.repository_rundown);
+    } else if let Some(event) = from_core(event) {
+        panel.handle(&event);
+    }
+}
+
+/// `DeviceFilterWidget`'s `DeviceManager` connections.
+pub fn deliver_device<M: LibraryViewModel>(
+    panel: &mut LibraryPanel<M>,
+    event: &DeviceManagerEvent,
+) {
+    match event {
+        DeviceManagerEvent::DeviceAdded(device) => panel.on_device_added(&device.address()),
+        DeviceManagerEvent::DeviceRemoved => panel.on_device_removed(),
+        _ => {}
+    }
+}
+
+/// One frame's worth of traffic: what the panel fired goes on the bus, then
+/// everything waiting for it comes back in, until both sides are quiet (the
+/// panel's `*Changed` events come straight back to it, as in the original).
+pub fn pump(
+    panel: &mut LibraryPanel<DbViewModel>,
+    events: &EventManager,
+    bus: &mut Subscription<Event>,
+    devices: &mut Subscription<DeviceManagerEvent>,
+) {
+    for event in devices.drain() {
+        deliver_device(panel, &event);
+    }
+    loop {
+        let outgoing = panel.view_model_mut().take_events();
+        for event in outgoing {
+            events.fire(to_core(event));
+        }
+        let incoming = bus.drain();
+        if incoming.is_empty() {
+            break;
+        }
+        for event in &incoming {
+            deliver(panel, event);
+        }
+    }
+}

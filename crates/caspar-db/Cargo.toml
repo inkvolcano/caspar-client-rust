@@ -14,3 +14,10 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 [dev-dependencies]
 sha2 = "0.10"
 tempfile = "3"
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+caspar-perf = { path = "../caspar-perf" }
+caspar-common = { path = "../caspar-common" }
+
+[[bench]]
+name = "db"
+harness = false
