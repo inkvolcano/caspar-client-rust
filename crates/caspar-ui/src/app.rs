@@ -13,7 +13,9 @@ use crate::menu::{self, Command, Entry, Menu};
 use crate::mock::MockData;
 use crate::panels::{self, PanelContext, PanelKind, Panels};
 use crate::pending_common::panel_registry;
+use crate::services::{Services, WindowEvent};
 use crate::shell::{Effect, PanicTarget, Shell, StatusMessage};
+use crate::shortcuts::{self, Action, Keyboard, Situation};
 use crate::theme;
 
 /// What the binary hands the window (`CommandLineArgs` and the safe start).
@@ -23,12 +25,17 @@ pub struct Options {
     pub safe_start: bool,
     pub fullscreen: bool,
     pub rundown: Option<String>,
+    /// Where the database is. With one, the window runs the real client
+    /// (servers, library, Settings on the database); without, the mock data.
+    pub database: Option<caspar_core::client::DatabaseSource>,
 }
 
 pub struct CasparApp {
     shell: Shell,
     menus: Vec<Menu>,
-    shortcuts: Vec<(egui::KeyboardShortcut, Command)>,
+    keyboard: Keyboard,
+    last_modifiers: egui::Modifiers,
+    had_focus: bool,
     dock: DockState<Tab>,
     data: MockData,
     started: Instant,
@@ -38,6 +45,7 @@ pub struct CasparApp {
     show_settings: bool,
     styled: Option<(theme::Theme, f32)>,
     fullscreen: bool,
+    services: Option<Services>,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -52,16 +60,34 @@ fn build_dock(config: &Config, height: f32) -> DockState<Tab> {
 impl CasparApp {
     pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
         cc.egui_ctx.set_fonts(theme::fonts());
-        let config = options.config.unwrap_or_else(Config::schema_defaults);
+        let mut opened = None;
+        let mut database_error = None;
+        if let Some(source) = &options.database {
+            match Services::start(source) {
+                Ok(services) => opened = Some(services),
+                Err(error) => database_error = Some(error),
+            }
+        }
+        let config = options.config.unwrap_or_else(|| {
+            opened
+                .as_ref()
+                .map(settings_from)
+                .unwrap_or_else(Config::schema_defaults)
+        });
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
-        let shortcuts = menu::shortcuts(&menus);
+        let keyboard = Keyboard::new(&shell.config, &menus);
         let dock = build_dock(&shell.config, 900.0);
         if options.safe_start {
             shell.status.push(
                 StatusMessage::timed("SAFE START: the sheet cache and the relay are off. Start the client normally to have them back.", 30000)
                     .important(),
             );
+        }
+        if let Some(error) = database_error {
+            shell
+                .status
+                .push(StatusMessage::new(format!("Unable to open database: {error}")).important());
         }
         if let Some(rundown) = options.rundown {
             shell.status.push(StatusMessage::timed(
@@ -72,7 +98,9 @@ impl CasparApp {
         Self {
             shell,
             menus,
-            shortcuts,
+            keyboard,
+            last_modifiers: egui::Modifiers::NONE,
+            had_focus: true,
             dock,
             data: MockData::new(),
             started: Instant::now(),
@@ -82,6 +110,37 @@ impl CasparApp {
             show_settings: false,
             styled: None,
             fullscreen: options.fullscreen,
+            services: opened,
+        }
+    }
+
+    /// The running client, when the window was started with a database.
+    pub fn services(&self) -> Option<&Services> {
+        self.services.as_ref()
+    }
+
+    /// What the core fired for the window: status bar messages and layout
+    /// rebuilds.
+    fn window_events(&mut self, ctx: &egui::Context) {
+        let Some(services) = self.services.as_mut() else {
+            return;
+        };
+        services.pump();
+        for event in services.window_events() {
+            match event {
+                WindowEvent::Status(text, ms, error) => {
+                    let mut message = StatusMessage::new(text);
+                    if ms > 0 {
+                        message.timeout = Some(Duration::from_millis(ms as u64));
+                    }
+                    message.important = error;
+                    self.shell.status.push(message);
+                }
+                WindowEvent::RebuildLayout => {
+                    let height = ctx.content_rect().height();
+                    self.dock = build_dock(&self.shell.config, height);
+                }
+            }
         }
     }
 
@@ -131,44 +190,136 @@ impl CasparApp {
                 self.dock = build_dock(&self.shell.config, height);
             }
             Effect::Restyle => self.shell.reload_appearance(),
-            Effect::ShowSettings => self.show_settings = true,
+            Effect::ShowSettings => match self.services.as_mut() {
+                Some(services) => services.open_settings(""),
+                None => self.show_settings = true,
+            },
             Effect::ShowAbout => self.show_about = true,
         }
     }
 
+    /// Every key through [`shortcuts::Keyboard`], in the order Qt runs it:
+    /// the focused field, the shortcut map, the window's filter, the widget.
+    /// Keys a shortcut took are removed, so no widget sees them as well.
     fn handle_keys(&mut self, ctx: &egui::Context) {
-        // A text field keeps its keys: Shift+C is a capital C there.
-        let typing = ctx.egui_wants_keyboard_input();
-        let mut fired = Vec::new();
-        for (shortcut, command) in &self.shortcuts {
-            let plain = !shortcut.modifiers.command && !shortcut.modifiers.alt;
-            if typing && plain {
-                continue;
-            }
-            if ctx.input_mut(|i| i.consume_shortcut(shortcut)) {
-                fired.push(*command);
+        let focused = ctx.input(|i| i.focused);
+        if self.had_focus && !focused {
+            let effects = self.keyboard.focus_lost();
+            self.apply_key_effects(ctx, effects);
+        }
+        self.had_focus = focused;
+
+        let situation = Situation {
+            context: shortcuts::map::Context {
+                main_window_active: focused
+                    && !self.show_settings
+                    && !self.show_about
+                    && !egui::Popup::is_any_open(ctx),
+                application_active: focused,
+                search_visible: false,
+            },
+            // egui says only that a text field has the keys, not which kind.
+            focus: if ctx.egui_wants_keyboard_input() {
+                shortcuts::field::Focus::LineEdit
+            } else {
+                shortcuts::field::Focus::Other
+            },
+            split_view: false,
+            now_ms: self.started.elapsed().as_millis() as u64,
+        };
+        let events = ctx.input(|i| i.events.clone());
+        let mut taken = vec![false; events.len()];
+        let mut effects = Vec::new();
+        for (index, event) in events.iter().enumerate() {
+            let key_events =
+                shortcuts::key_events(std::slice::from_ref(event), &mut self.last_modifiers);
+            // The last one is the event's own key; any before it are the
+            // modifier presses egui reported only as a change of state.
+            let own = match event {
+                egui::Event::Key { key, modifiers, .. } => {
+                    shortcuts::egui_input::qt_key_with(*key, *modifiers)
+                }
+                _ => None,
+            };
+            let count = key_events.len();
+            for (n, key_event) in key_events.into_iter().enumerate() {
+                let out = self.keyboard.key(key_event, situation);
+                if n + 1 == count
+                    && own == Some(key_event.key)
+                    && !out
+                        .iter()
+                        .any(|e| matches!(e, shortcuts::Effect::ToWidget(_)))
+                {
+                    taken[index] = true;
+                }
+                effects.extend(out);
             }
         }
-        if self.shell.panic_enabled() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            let now = self.started.elapsed().as_millis() as u64;
-            let targets: Vec<PanicTarget> = self
-                .data
-                .servers
-                .iter()
-                .map(|s| PanicTarget {
-                    name: s.name.to_string(),
-                    connected: s.connected,
-                    channels: s.channels,
-                })
-                .collect();
-            for (server, channel) in self.shell.panic(now, &targets) {
-                self.data
-                    .activity
-                    .push(format!("CLEAR {channel} on {server}"));
+        if taken.iter().any(|t| *t) {
+            ctx.input_mut(|i| {
+                let mut index = 0;
+                i.events.retain(|_| {
+                    let keep = !taken.get(index).copied().unwrap_or(false);
+                    index += 1;
+                    keep
+                });
+            });
+        }
+        self.apply_key_effects(ctx, effects);
+    }
+
+    fn apply_key_effects(&mut self, ctx: &egui::Context, effects: Vec<shortcuts::Effect>) {
+        for effect in effects {
+            match effect {
+                shortcuts::Effect::Run {
+                    action: Action::Command(Command::PanicClearAll),
+                    ..
+                } => self.panic(),
+                shortcuts::Effect::Run {
+                    action: Action::Command(command),
+                    ..
+                } => self.execute(ctx, command),
+                shortcuts::Effect::Run { action, .. } => {
+                    self.shell.status.push(StatusMessage::timed(
+                        format!("{action:?}: waits for the part of the client that does it"),
+                        3000,
+                    ))
+                }
+                shortcuts::Effect::PreviewModifierHeld(held) => {
+                    self.shell.preview_modifier_held = held
+                }
+                shortcuts::Effect::Status(text, ms) => {
+                    self.shell.status.push(StatusMessage::timed(text, ms))
+                }
+                shortcuts::Effect::ReleaseHintChanged => {
+                    if let Some(action) = self.keyboard.armed_action() {
+                        self.shell.status.push(StatusMessage::timed(
+                            format!("Holding {action:?}: let go to send it, Esc to cancel"),
+                            1500,
+                        ));
+                    }
+                }
+                shortcuts::Effect::SwitchPane | shortcuts::Effect::ToWidget(_) => {}
             }
         }
-        for command in fired {
-            self.execute(ctx, command);
+    }
+
+    fn panic(&mut self) {
+        let now = self.started.elapsed().as_millis() as u64;
+        let targets: Vec<PanicTarget> = self
+            .data
+            .servers
+            .iter()
+            .map(|s| PanicTarget {
+                name: s.name.to_string(),
+                connected: s.connected,
+                channels: s.channels,
+            })
+            .collect();
+        for (server, channel) in self.shell.panic(now, &targets) {
+            self.data
+                .activity
+                .push(format!("CLEAR {channel} on {server}"));
         }
     }
 
@@ -204,6 +355,26 @@ impl CasparApp {
                     enabled,
                     tooltip,
                 } => {
+                    // The playout entries show their hotkeys as loadHotkeys set them.
+                    let loaded = self
+                        .keyboard
+                        .loaded()
+                        .menu_text(*command)
+                        .map(str::to_string);
+                    let (label, hotkey) = match &loaded {
+                        Some(text) => match text.split_once('\t') {
+                            Some((name, keys)) => (name.to_string(), Some(keys.to_string())),
+                            None => (
+                                text.clone(),
+                                self.keyboard
+                                    .loaded()
+                                    .shortcuts_of(Action::Command(*command))
+                                    .first()
+                                    .map(|s| s.to_portable()),
+                            ),
+                        },
+                        None => (label.to_string(), None),
+                    };
                     let mut button = if *checkable {
                         let mark = if self.shell.is_checked(*command) {
                             "\u{2714} "
@@ -214,7 +385,9 @@ impl CasparApp {
                     } else {
                         egui::Button::new(format!("    {label}"))
                     };
-                    if let Some(s) = shortcut.and_then(menu::parse_shortcut) {
+                    if let Some(keys) = hotkey {
+                        button = button.shortcut_text(keys);
+                    } else if let Some(s) = shortcut.and_then(menu::parse_shortcut) {
                         button = button.shortcut_text(ui.ctx().format_shortcut(&s));
                     }
                     let mut response = ui.add_enabled(*enabled, button);
@@ -293,6 +466,17 @@ impl CasparApp {
     }
 
     fn dialogs(&mut self, ctx: &egui::Context) {
+        let closed = self.services.as_mut().and_then(|s| s.settings_ui(ctx));
+        if let Some(caspar_panel_settings::settings_dialog::Outcome::Accepted { .. }) = closed {
+            // Settings wrote the database: the window follows it, as the
+            // original's style sheet and layout are reloaded after OK.
+            if let Some(services) = &self.services {
+                self.shell.config = settings_from(services);
+                self.shell.reload_appearance();
+                let height = ctx.content_rect().height();
+                self.dock = build_dock(&self.shell.config, height);
+            }
+        }
         if self.show_about {
             egui::Window::new("About CasparCG Client")
                 .collapsible(false)
@@ -445,6 +629,7 @@ impl eframe::App for CasparApp {
         self.restyle(&ctx);
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.shell.title()));
         self.handle_keys(&ctx);
+        self.window_events(&ctx);
 
         let fired = egui::Panel::top("menu-bar")
             .show(ui, |ui| self.menu_bar(ui))
@@ -498,6 +683,16 @@ impl eframe::App for CasparApp {
         // The meters and the clock move.
         ctx.request_repaint_after(Duration::from_millis(50));
     }
+}
+
+/// Every setting in the database, as the window reads them.
+fn settings_from(services: &Services) -> Config {
+    services
+        .core
+        .database
+        .get_all_configurations()
+        .into_iter()
+        .collect()
 }
 
 /// Opens the window and runs until it closes (`main` after the splash).

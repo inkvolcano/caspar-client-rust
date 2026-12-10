@@ -12,6 +12,8 @@
 //! * [`connection`] is the TCP connection itself, with the original's
 //!   five-second reconnect.
 
+#![deny(missing_docs)]
+
 pub mod commands;
 pub mod connection;
 pub mod models;

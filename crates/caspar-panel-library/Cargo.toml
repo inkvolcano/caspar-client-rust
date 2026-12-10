@@ -1,0 +1,27 @@
+[package]
+name = "caspar-panel-library"
+description = "The Library panel: media, template, data, preset and tool lists, filters and the drag source for the rundown"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# The bridge to caspar-core's event bus.
+default = ["core"]
+core = ["dep:caspar-core"]
+
+[dependencies]
+caspar-common = { path = "../caspar-common" }
+caspar-core = { path = "../caspar-core", optional = true }
+caspar-db = { path = "../caspar-db" }
+egui = "0.38"
+qtcompat = { path = "../qtcompat" }
+
+[dev-dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+
+[[test]]
+name = "db"
+required-features = ["core"]

@@ -1,0 +1,108 @@
+//! The Trigger Banks panel: the B1-B9 indicators and a row per assigned bank.
+
+use egui::{Align, Button, Layout, RichText, Sense, Ui, Vec2};
+
+use super::{channel_color, rgba};
+use crate::deps::ConfigStore;
+use crate::trigger_banks::{row_sizes, TriggerBanks, BANK_COUNT, MIN_HEIGHTS};
+
+pub struct TriggerBanksPanel {
+    pub banks: TriggerBanks,
+}
+
+impl TriggerBanksPanel {
+    pub fn new(banks: TriggerBanks) -> Self {
+        Self { banks }
+    }
+
+    pub fn ui(&mut self, ui: &mut Ui, config: &mut dyn ConfigStore) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Trigger Banks").strong());
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.menu_button("\u{2261}", |ui| {
+                    ui.menu_button("Minimum Height", |ui| {
+                        for h in MIN_HEIGHTS {
+                            let text = if h == 0 {
+                                "None".to_string()
+                            } else {
+                                format!("{h} px")
+                            };
+                            if ui.radio(self.banks.min_height == h, text).clicked() {
+                                self.banks.set_min_height(config, h);
+                                ui.close();
+                            }
+                        }
+                    });
+                    ui.separator();
+                    if ui.button(self.banks.collapse_action_text()).clicked() {
+                        self.banks.toggle_collapse();
+                        ui.close();
+                    }
+                });
+            });
+        });
+        if self.banks.collapsed {
+            return;
+        }
+        ui.set_min_height(self.banks.min_height as f32);
+        if self.banks.show_bank_icons {
+            ui.horizontal(|ui| {
+                let width = ((ui.available_width() - 4.0 * (BANK_COUNT - 1) as f32)
+                    / BANK_COUNT as f32)
+                    .max(16.0);
+                for bank in 1..=BANK_COUNT {
+                    let (fill, text) = if self.banks.is_lit(bank) {
+                        (rgba(255, 165, 0, 220), egui::Color32::WHITE)
+                    } else {
+                        (rgba(60, 60, 60, 200), rgba(100, 100, 100, 200))
+                    };
+                    ui.add_sized(
+                        Vec2::new(width, 20.0),
+                        Button::new(
+                            RichText::new(format!("B{bank}"))
+                                .size(10.0)
+                                .strong()
+                                .color(text),
+                        )
+                        .fill(fill)
+                        .sense(Sense::hover()),
+                    );
+                }
+            });
+        }
+        let sizes = row_sizes(self.banks.big_bold);
+        for entry in self.banks.entries.values() {
+            ui.horizontal(|ui| {
+                ui.add_sized(
+                    Vec2::new(sizes.bank_width as f32, sizes.bank_height as f32),
+                    Button::new(
+                        RichText::new(format!("B{}", entry.bank))
+                            .size(sizes.bank_font as f32)
+                            .strong()
+                            .color(egui::Color32::WHITE),
+                    )
+                    .fill(rgba(255, 165, 0, 200))
+                    .sense(Sense::hover()),
+                );
+                ui.label(
+                    RichText::new(&entry.label)
+                        .size(sizes.item_font as f32)
+                        .color(rgba(200, 200, 200, 200)),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.add_sized(
+                        Vec2::new(sizes.channel_size.0 as f32, sizes.channel_size.1 as f32),
+                        Button::new(
+                            RichText::new(&entry.channel_text)
+                                .size(if self.banks.big_bold { 14.0 } else { 10.0 })
+                                .strong()
+                                .color(egui::Color32::WHITE),
+                        )
+                        .fill(channel_color(entry.channel))
+                        .sense(Sense::hover()),
+                    );
+                });
+            });
+        }
+    }
+}

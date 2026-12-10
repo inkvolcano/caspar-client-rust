@@ -8,6 +8,8 @@
 //! The glue to the client's event bus and settings (`Core/GpiManager`) is not
 //! part of this crate.
 
+#![deny(missing_docs)]
+
 pub mod engine;
 pub mod gpi_device;
 pub mod protocol;

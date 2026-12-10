@@ -31,6 +31,7 @@ pub type OpenFuture<'a> = Pin<Box<dyn Future<Output = io::Result<Box<dyn SerialI
 
 /// Opens the serial port each time the device (re)connects.
 pub trait SerialOpener: Send + Sync + 'static {
+    /// Opens `port` (`COM3`, `/dev/ttyUSB0`) at `baud_rate`, 8N1, no flow control.
     fn open<'a>(&'a self, port: &'a str, baud_rate: u32) -> OpenFuture<'a>;
 }
 

@@ -9,3 +9,11 @@ tokio = { version = "1.54.1", features = ["net", "io-util", "time", "sync", "rt"
 tracing = "0.1.44"
 qtcompat = { path = "../qtcompat" }
 caspar-common = { path = "../caspar-common" }
+
+[dev-dependencies]
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+caspar-perf = { path = "../caspar-perf" }
+
+[[bench]]
+name = "amcp"
+harness = false

@@ -24,7 +24,12 @@ pub enum LoadError {
     /// No bundled library and `NDI_RUNTIME_DIR_V6` is not set (Windows).
     RuntimeNotInstalled,
     /// The library was found but would not load.
-    Load { path: PathBuf, message: String },
+    Load {
+        /// The library that was tried.
+        path: PathBuf,
+        /// The system loader's message.
+        message: String,
+    },
     /// The library has no `NDIlib_v5_load`.
     MissingEntryPoint,
     /// `NDIlib_v5_load()` returned NULL.
