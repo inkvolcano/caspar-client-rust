@@ -52,7 +52,9 @@ pub type RowKey = (RundownId, ItemId);
 /// The `caspar-commands` command inside a rundown row, which is what a clone
 /// group sync reads and writes.
 pub trait CloneCommand {
+    /// The row's command.
     fn command(&self) -> &Command;
+    /// The row's command, for changing.
     fn command_mut(&mut self) -> &mut Command;
 }
 
@@ -78,6 +80,7 @@ pub struct CloneSync {
 }
 
 impl CloneSync {
+    /// Creates a `CloneSync` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }

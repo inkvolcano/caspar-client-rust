@@ -26,6 +26,7 @@ thread_local! {
 }
 
 impl Logger {
+    /// Creates a `Logger` from the given parts.
     pub fn new(folder: PathBuf, stderr: bool) -> Self {
         Logger {
             log: Mutex::new(DailyLog::new(folder)),

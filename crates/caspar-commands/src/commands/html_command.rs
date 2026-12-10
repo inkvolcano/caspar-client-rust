@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `HtmlCommand`: the settings of an HTML producer item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HtmlCommand {
     pub(crate) base: CommandBase,
@@ -35,94 +36,113 @@ impl Default for HtmlCommand {
 }
 
 impl HtmlCommand {
+    /// Creates a `HtmlCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The URL.
     pub fn url(&self) -> &str {
         &self.url
     }
 
+    /// The transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub fn transition(&self) -> &str {
         &self.transition
     }
 
+    /// The transition duration, in frames.
     pub fn transition_duration(&self) -> i32 {
         self.transition_duration
     }
 
+    /// The tween (easing curve) of the transition.
     pub fn tween(&self) -> &str {
         &self.tween
     }
 
+    /// The transition direction (`LEFT` or `RIGHT`).
     pub fn direction(&self) -> &str {
         &self.direction
     }
 
+    /// Whether the clip freezes on its first frame when loaded.
     pub fn freeze_on_load(&self) -> bool {
         self.freeze_on_load
     }
 
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn trigger_on_next(&self) -> bool {
         self.trigger_on_next
     }
 
+    /// Whether the clip is loaded with `AUTO`, to play when the current one ends.
     pub fn use_auto(&self) -> bool {
         self.use_auto
     }
 
+    /// Sets the URL.
     pub fn set_url(&mut self, value: &str) {
         self.url = value.to_string();
         self.base.signals.emit("urlChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub fn set_transition(&mut self, value: &str) {
         self.transition = value.to_string();
         self.base.signals.emit("transitionChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition duration, in frames.
     pub fn set_transition_duration(&mut self, value: i32) {
         self.transition_duration = value;
         self.base.signals.emit("transitionDurationChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition direction (`LEFT` or `RIGHT`).
     pub fn set_direction(&mut self, value: &str) {
         self.direction = value.to_string();
         self.base.signals.emit("directionChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the tween (easing curve) of the transition.
     pub fn set_tween(&mut self, value: &str) {
         self.tween = value.to_string();
         self.base.signals.emit("tweenChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the clip freezes on its first frame when loaded.
     pub fn set_freeze_on_load(&mut self, value: bool) {
         self.freeze_on_load = value;
         self.base.signals.emit("freezeOnLoadChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn set_trigger_on_next(&mut self, value: bool) {
         self.trigger_on_next = value;
         self.base.signals.emit("triggerOnNextChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the clip is loaded with `AUTO`, to play when the current one ends.
     pub fn set_use_auto(&mut self, value: bool) {
         self.use_auto = value;
         self.base.signals.emit("useAutoChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// The MIXER transform applied when the item goes to air.
     pub fn transform(&self) -> &TransformData {
         &self.transform
     }
 
+    /// The MIXER transform applied when the item goes to air, for changing.
     pub fn transform_mut(&mut self) -> &mut TransformData {
         &mut self.transform
     }

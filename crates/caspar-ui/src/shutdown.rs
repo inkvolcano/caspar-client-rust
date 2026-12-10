@@ -125,7 +125,7 @@ pub fn kill_children() {
 pub struct ClientParts<'a> {
     /// Preview, Live and Audio Levels.
     pub media: Option<&'a mut crate::host::preview::MediaPanels>,
-    /// The Sheets panel and its cache server.
+    /// The Sheets panel, its cache server and the relay client.
     pub sheets: Option<&'a crate::host::sheets::HostedSheets>,
     /// The database, the servers, the library, OSC and GPI.
     pub services: Option<&'a mut crate::services::Services>,
@@ -146,9 +146,11 @@ impl Stages for ClientParts<'_> {
                     markers.closed();
                 }
             }
-            // The relay client does not run in this build of the shell yet
-            // (item 112 adds it to Services): nothing to stop.
-            Stage::Relay => {}
+            Stage::Relay => {
+                if let Some(sheets) = self.sheets {
+                    sheets.stop_relay();
+                }
+            }
             Stage::SheetCache => {
                 if let Some(sheets) = self.sheets {
                     sheets.stop_cache_server();

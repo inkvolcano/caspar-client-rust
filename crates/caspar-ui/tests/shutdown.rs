@@ -157,7 +157,7 @@ fn quitting_with_everything_running_leaves_nothing_behind() {
     set(&database, "SheetsHostCache", "true");
     set(&database, "SheetsHostCachePort", &cache_port.to_string());
     set(&database, "WebServerAddress", "127.0.0.1");
-    let sheets = HostedSheets::new(Some(&services));
+    let sheets = HostedSheets::new(Some(&services), false);
     wait_until("the cache server", Duration::from_secs(10), || {
         TcpStream::connect(("127.0.0.1", cache_port)).is_ok()
     });

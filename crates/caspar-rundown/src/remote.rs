@@ -12,13 +12,18 @@ use crate::tree::ItemId;
 /// One of the rundown's OSC controls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RundownControl {
+    /// Move the selection up.
     Up,
+    /// Move the selection down.
     Down,
+    /// Move the selection to the top.
     Top,
+    /// Move the selection to the bottom.
     Bottom,
     /// Play Now on the current row, or on the rows of the current group, that
     /// play on the channel given as the argument.
     PlayNowIfChannel,
+    /// Run a playout action on the selected item.
     Command(PlayoutType),
 }
 

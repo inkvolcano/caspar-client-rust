@@ -58,6 +58,13 @@ impl BuildInfo {
 pub const LICENSE_URL: &str = "https://raw.githubusercontent.com/CasparCG/Client/main/LICENSE";
 pub const WEBSITE_URL: &str = "http://casparcg.com/";
 
+/// The trademark line NDI's licence asks for in an application's About box,
+/// with the link to ndi.video it asks for beside it. The original's About box
+/// has neither (DIFFERENCES.md).
+pub const NDI_TRADEMARK: &str = "NDI® is a registered trademark of Vizrt NDI AB.";
+/// Where [`NDI_TRADEMARK`] links to.
+pub const NDI_URL: &str = "https://ndi.video/";
+
 /// The About window's title, for the host's window (`AboutDialog.ui`).
 pub const ABOUT_TITLE: &str = "About";
 
@@ -80,6 +87,13 @@ pub fn about_ui(ui: &mut Ui, info: &BuildInfo) -> bool {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.label("More information is available at ");
         ui.hyperlink_to("casparcg.com", WEBSITE_URL);
+        ui.label(".");
+    });
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.label(format!("{NDI_TRADEMARK} See "));
+        ui.hyperlink_to("ndi.video", NDI_URL);
         ui.label(".");
     });
     ui.add_space(8.0);
@@ -474,6 +488,16 @@ mod tests {
                 "Database revision 262".to_string(),
             ]
         );
+    }
+
+    #[test]
+    fn about_carries_the_ndi_trademark_line() {
+        // The wording NDI's SDK licence prescribes, and the link it asks for.
+        assert_eq!(
+            NDI_TRADEMARK,
+            "NDI\u{ae} is a registered trademark of Vizrt NDI AB."
+        );
+        assert_eq!(NDI_URL, "https://ndi.video/");
     }
 
     #[test]
