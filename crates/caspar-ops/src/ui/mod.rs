@@ -8,46 +8,37 @@ pub mod shotbox;
 pub mod simple_mode;
 pub mod trigger_banks;
 
+use caspar_common::channel_badge;
+use caspar_common::global::channel_color;
 use egui::{Color32, FontId};
 
 use crate::simple_mode::TextMeasure;
 
-/// `ChannelBadge` / `RundownWidgetHelper::channelColor` with the default
-/// hue rotation, saturation and lightness (stand-in for `caspar-common`
-/// batch C, item 3, which owns the configurable version).
+/// `ChannelBadge` / `RundownWidgetHelper::channelColor`: the badge colour
+/// of a channel, with the hue, saturation and lightness the settings give
+/// (`caspar_common::global::channel_color`), as Qt names it.
 pub fn channel_color(channel: i32) -> Color32 {
-    hsl(hue(channel), 0.65, 0.30)
+    hsl(
+        channel_color::hue(channel),
+        channel_color::saturation(),
+        channel_color::lightness(),
+    )
 }
 
 /// The brighter colour of a lit key's tally.
 pub fn active_color(channel: i32) -> Color32 {
     hsl(
-        hue(channel),
-        (0.65f64 + 0.20).min(1.0),
-        (0.30f64 + 0.20).min(0.50),
+        channel_color::hue(channel),
+        (channel_color::saturation() + 0.20).min(1.0),
+        (channel_color::lightness() + 0.20).min(0.50),
     )
 }
 
-fn hue(channel: i32) -> f64 {
-    let h = channel as f64 * 137.508 + 120.0;
-    h - ((h / 360.0) as i64) as f64 * 360.0
-}
-
-fn hsl(h: f64, s: f64, l: f64) -> Color32 {
-    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
-    let hp = h / 60.0;
-    let x = c * (1.0 - (hp % 2.0 - 1.0).abs());
-    let (r, g, b) = match hp as i32 {
-        0 => (c, x, 0.0),
-        1 => (x, c, 0.0),
-        2 => (0.0, c, x),
-        3 => (0.0, x, c),
-        4 => (x, 0.0, c),
-        _ => (c, 0.0, x),
-    };
-    let m = l - c / 2.0;
-    let to = |v: f64| ((v + m) * 255.0).round().clamp(0.0, 255.0) as u8;
-    Color32::from_rgb(to(r), to(g), to(b))
+/// `QColor::fromHslF(h / 360, s, l)` with Qt's rounding
+/// (`caspar_common::channel_badge::hsl_f_name`).
+fn hsl(hue_degrees: f64, s: f64, l: f64) -> Color32 {
+    let name = channel_badge::hsl_f_name(hue_degrees / 360.0, s, l);
+    parse_color(&name).unwrap_or(Color32::BLACK)
 }
 
 /// `RundownWidgetHelper::badgeText`: "1-10", or "1" for a whole channel.
@@ -117,8 +108,16 @@ mod tests {
 
     #[test]
     fn channel_colours_follow_the_golden_angle() {
-        // Channel 1: hue 257.508.
-        assert_eq!(channel_color(1), hsl(257.508, 0.65, 0.30));
+        // The colour Qt names for channel 1 with the default settings.
+        assert_eq!(
+            channel_color(1),
+            parse_color(&channel_badge::hsl_f_name(
+                channel_color::hue(1) / 360.0,
+                channel_color::saturation(),
+                channel_color::lightness()
+            ))
+            .unwrap()
+        );
         assert_ne!(channel_color(1), channel_color(2));
         assert_eq!(badge_text(2, 20), "2-20");
         assert_eq!(badge_text(2, 0), "2");

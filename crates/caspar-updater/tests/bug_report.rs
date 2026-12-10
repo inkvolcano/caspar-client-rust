@@ -56,11 +56,12 @@ fn names_and_folders() {
     assert_eq!(
         rules::log_file_names(NaiveDate::from_ymd_opt(2026, 1, 1).unwrap())[1],
         "Client_2025-12-31.log",
-        "yesterday across a year"
+        "yesterday crosses the year"
     );
     assert_eq!(
         rules::report_folder_name(at(2026, 9, 15, 9, 5)),
-        "casparcg-bugreport-20260915-0905"
+        "casparcg-bugreport-20260915-0905",
+        "the folder is named by the minute"
     );
     assert!(
         rules::is_client_crash_folder("AppCrash_casparcg-client._61fc5d42"),
@@ -89,7 +90,7 @@ fn names_and_folders() {
     assert!(
         !rules::is_client_dump("casparcg.exe.1234.dmp")
             && !rules::is_client_dump("casparcg-client.exe.14952.txt"),
-        "not the server's, and not another file"
+        "not the server's, not another file"
     );
 }
 

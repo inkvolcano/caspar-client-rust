@@ -31,3 +31,7 @@ Kept on purpose, although odd:
   no type, as the original does; the rundown ignores it.
 - Panel move actions (`PanelHelper::addMoveActions`) are not in the panel menu:
   docking is the shell's (egui_dock).
+- The OGraf walk's rules are `caspar_common::ograf_library` and
+  `ograf_manifest` (no copy here). Their depth and count limits are `i32`, as
+  in the original, and are compared against the walk's counters widened to
+  `i64`; a manifest name is trimmed with Qt's `trimmed` (Unicode spaces too).

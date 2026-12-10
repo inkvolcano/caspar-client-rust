@@ -4,8 +4,8 @@
 //! shell. The view reads it through [`RundownViewModel`] as plain data and
 //! answers with [`RundownAction`]s; it never changes a rundown itself.
 
-use crate::deps::channel_color::ChannelColorSettings;
-use crate::deps::drop_rules::Place;
+use crate::palette::channel_color::ChannelColorSettings;
+use caspar_common::drop_rules::Place;
 
 /// A rundown row's identity, stable for the life of the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -131,7 +131,7 @@ impl RundownItem {
             delay: 0,
             duration: 0,
             fps: 0.0,
-            color: crate::deps::palette::DEFAULT_TRANSPARENT_COLOR.to_string(),
+            color: crate::palette::DEFAULT_TRANSPARENT_COLOR.to_string(),
             disabled: false,
             used: false,
             active: false,
