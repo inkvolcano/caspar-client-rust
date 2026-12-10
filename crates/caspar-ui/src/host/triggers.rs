@@ -544,6 +544,8 @@ mod tests {
             caspar_commands::Command::Movie(m) => assert_eq!(m.video_name(), "INCOMING/NEWS"),
             other => panic!("a movie row: {other:?}"),
         }
+        // And the length the server listed, as the C++ row shows and saves.
+        assert_eq!(rundown.tree().node(added).item.timecode, "00:00:10:00");
         assert_eq!(
             seen,
             ["INCOMING/OLD", "INCOMING/NEWS"],

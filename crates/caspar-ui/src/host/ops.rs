@@ -845,6 +845,11 @@ impl OpsRundown for ShellRundown<'_> {
         else {
             return false;
         };
+        // The audio widget keeps the Library model's length too
+        // (`RundownItemFactory`), as `rundown_vm::library_row` does.
+        if entry.item_type == "AUDIO" && item.timecode.is_empty() {
+            item.timecode = entry.timecode.clone();
+        }
         item.command.base_mut().set_channel(channel);
         item.command.base_mut().set_videolayer(layer);
         self.commit();
