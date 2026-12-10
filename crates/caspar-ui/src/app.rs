@@ -115,8 +115,8 @@ pub struct CasparApp {
     /// Events the rundown tabs fired themselves and will hear back on the
     /// bus; they have acted on them already.
     rundown_echo: std::collections::VecDeque<caspar_core::events::Event>,
-    /// Save as Preset...: the name being typed, while the dialog is up.
-    preset_name: Option<String>,
+    /// Save as Preset...: the name dialog.
+    preset_dialog: caspar_panel_library::PresetDialog,
     dialogs: Box<dyn FileDialogs>,
     /// Panels that panicked, shown as errors while playout carries on
     /// ([`crate::panel_guard`]).
@@ -282,7 +282,7 @@ impl CasparApp {
             tab_files: TabFiles::new(),
             rundown_bus: None,
             rundown_echo: std::collections::VecDeque::new(),
-            preset_name: None,
+            preset_dialog: caspar_panel_library::PresetDialog::new(),
             smoke: crate::smoke::Smoke::from_env(),
             menu_labels: BTreeMap::new(),
             guard: crate::panel_guard::PanelGuard::new(),
@@ -403,7 +403,11 @@ impl CasparApp {
                 }
             }
             Command::CloseRundown => {
-                self.with_files(|files, tabs, store, _| files.close_rundown(tabs, store))
+                // `RundownWidget::closeRundown`: the focused pane's only tab
+                // in split view closes the split, not the rundown.
+                if !self.hosted.rundown_vm_mut().close_split_instead() {
+                    self.with_files(|files, tabs, store, _| files.close_rundown(tabs, store))
+                }
             }
             _ => return false,
         }
@@ -673,7 +677,7 @@ impl CasparApp {
         }
 
         if self.hosted.rundown.model.take_preset_dialog().is_some() {
-            self.preset_name = Some(String::new());
+            self.preset_dialog.open();
         }
 
         // At `Rundown::MAX_NUMBER_OF_RUNDONWS` tabs New, Open and Open from
@@ -696,58 +700,26 @@ impl CasparApp {
 
     /// `PresetDialog`: Save as Preset... asks for the preset's name. The
     /// rows are on the clipboard already; OK stores them under the name.
+    /// The dialog is the ported one (caspar-panel-library): "Save Preset",
+    /// a firebrick border while the name is empty, OK refused until then,
+    /// Esc to close.
     fn preset_dialog(&mut self, ctx: &egui::Context) {
-        let Some(name) = self.preset_name.as_mut() else {
+        use caspar_panel_library::PresetDialogResult;
+        let Some(PresetDialogResult::Accepted(name)) = self.preset_dialog.show(ctx) else {
             return;
         };
-        let mut accepted = false;
-        let mut rejected = false;
-        egui::Window::new("New Preset")
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Name:");
-                    let edit = ui.text_edit_singleline(name);
-                    edit.request_focus();
-                    if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        accepted = true;
-                    }
-                });
-                ui.horizontal(|ui| {
-                    // The original's OK is off until a name is typed.
-                    if ui
-                        .add_enabled(!name.is_empty(), egui::Button::new("OK"))
-                        .clicked()
-                    {
-                        accepted = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        rejected = true;
-                    }
-                });
-                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    rejected = true;
-                }
-            });
-        if accepted && !name.is_empty() {
-            let name = self.preset_name.take().unwrap_or_default();
-            match self.services.as_ref() {
-                Some(services) => {
-                    let mut store = services.core.database.clone();
-                    self.hosted
-                        .rundown
-                        .model
-                        .finish_save_as_preset(&name, &mut store);
-                }
-                None => self.shell.status.push(StatusMessage::timed(
-                    "Save as Preset: no database is open",
-                    4000,
-                )),
+        match self.services.as_ref() {
+            Some(services) => {
+                let mut store = services.core.database.clone();
+                self.hosted
+                    .rundown
+                    .model
+                    .finish_save_as_preset(&name, &mut store);
             }
-        } else if rejected {
-            self.preset_name = None;
+            None => self.shell.status.push(StatusMessage::timed(
+                "Save as Preset: no database is open",
+                4000,
+            )),
         }
     }
 
@@ -1145,6 +1117,23 @@ impl CasparApp {
                     action: Action::Command(command),
                     ..
                 } => self.execute(ctx, command),
+                // `RundownWidget`'s tab cycling actions.
+                shortcuts::Effect::Run {
+                    action: Action::NextRundownTab,
+                    ..
+                } => self.hosted.rundown_vm_mut().cycle_tab(true),
+                shortcuts::Effect::Run {
+                    action: Action::PreviousRundownTab,
+                    ..
+                } => self.hosted.rundown_vm_mut().cycle_tab(false),
+                // `RundownWidget::showSearch`: the window took Ctrl+F, so the
+                // rundown's search field is focused from here.
+                shortcuts::Effect::Run {
+                    action: Action::ShowSearch,
+                    ..
+                } => ctx.memory_mut(|m| {
+                    m.request_focus(caspar_panel_rundown::panel::search_field_id())
+                }),
                 shortcuts::Effect::Run { action, .. } => {
                     self.shell.status.push(StatusMessage::timed(
                         format!("{action:?}: waits for the part of the client that does it"),
