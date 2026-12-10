@@ -126,7 +126,7 @@ The review of #280 added rundown XML nested thousands of levels deep (the
 parser recursed per level: now an error past `ptree::MAX_DEPTH`, 256) and an
 OSC Output thread that could not start (now tried again with the next cue,
 and the operator is told in the status bar). C++ counterparts are in
-`docs/known-issues-in-cpp-client.md` 56-58.
+`docs/known-issues-in-cpp-client.md` 60-62.
 
 What stays, each with the reason it cannot be reached:
 

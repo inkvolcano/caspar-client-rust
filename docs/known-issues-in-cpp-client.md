@@ -903,7 +903,7 @@ Severity:
 - **Fix in C++:** start the countdown in `autoLoopChanged` only when the
   item is playing, or not while reading properties.
 - **Rust:** the loop starts on Play (`crates/caspar-onair/DIFFERENCES.md`).
-## 56. Command gateway: an exit followed by its own entrance crashes the client (suspected, unconfirmed)
+## 60. Command gateway: an exit followed by its own entrance crashes the client (suspected, unconfirmed)
 
 - **Status:** suspected from reading the source; the C++ client was not run.
 - **Where:** `RundownTreeWidget::executeCommand` (RundownTreeWidget.cpp:3148-3153)
@@ -918,7 +918,7 @@ Severity:
 - **Rust:** stops with `Gateway "<label>" leads back to itself; stopped` in the
   status bar (caspar-rundown `DIFFERENCES.md`, PR #280).
 
-## 57. Autoplay gateways in a circle freeze the window (suspected, unconfirmed)
+## 61. Autoplay gateways in a circle freeze the window (suspected, unconfirmed)
 
 - **Status:** suspected from the port of the autoplay hand-over; the C++ client
   was not run.
@@ -935,7 +935,7 @@ Severity:
 - **Rust:** skips it, so the chain goes on with the row after it
   (caspar-rundown `DIFFERENCES.md`, PR #280).
 
-## 58. Rundown XML nested thousands of levels deep crashes the client (suspected, unconfirmed)
+## 62. Rundown XML nested thousands of levels deep crashes the client (suspected, unconfirmed)
 
 - **Status:** from reading the parser; the C++ client was not run.
 - **Where:** `boost::property_tree::xml_parser::read_xml` (RapidXML) recurses
@@ -946,7 +946,7 @@ Severity:
 - **Fix in C++:** check nesting depth before parsing, or parse with a limit.
 - **Rust:** XML nested deeper than 256 elements is a parse error
   (caspar-commands `DIFFERENCES.md`, PR #280).
-## 56. Rundown: a row moved while on air loses its Duration STOP
+## 63. Rundown: a row moved while on air loses its Duration STOP
 
 - **Where:** `RundownTreeBaseWidget::moveItemIntoGroup`, `moveItemOutOfGroup`,
   `groupItems` and `ungroupItems` put a copy of the row in its new place

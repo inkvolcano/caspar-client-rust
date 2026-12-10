@@ -73,7 +73,7 @@ timers. See `src/lib.rs` for how the pieces map.
   The port moves the row itself: its timers run on as if it had not moved,
   and nothing is sent. What a move changes in both (an autoplay group that is
   ungrouped stops handing over, a movie moved out of a playing group is
-  played again after it) is the same. C++ known issue 56. Test:
+  played again after it) is the same. C++ known issue 63. Test:
   `golden_edits_match_the_original` (`timeline_oracle/edits.rs`, `KEPT`). <!-- difference: onair/moved-row-keeps-its-timers -->
 - **Paste Item Properties acts on what changed.** Pasting properties onto a
   playing movie reads the copy into its command, whose setters signal even

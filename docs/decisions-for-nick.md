@@ -98,7 +98,7 @@ unless marked otherwise.
 | Failed save | silent, tab renamed | warning, tab stays unsaved | C++ bug | Keep |
 | Recovery copies | same-name rundowns overwrite each other; unreadable copy deleted | `Show 2.xml`; unreadable copy kept | C++ bug | Keep |
 | Auto-Loop timer | ticks up to 50 ms early | exactly 1 s | Qt coarse timer | Keep |
-| Moving/grouping a row on air | its Duration STOP and delay die, Auto-Loop recounts, `CALL ... LOOP` sent (KI 56) | timers run on, nothing sent | C++ bug | Keep |
+| Moving/grouping a row on air | its Duration STOP and delay die, Auto-Loop recounts, `CALL ... LOOP` sent (KI 63) | timers run on, nothing sent | C++ bug | Keep |
 | Paste Item Properties on a playing movie | `CALL ... LOOP` and Auto-Loop recount even when unchanged | only what changed | signal noise | Keep |
 | Undo/Redo while an Auto-Loop runs | loop goes on (re-armed as on open) | loop stops, like every other timer | follows the Auto-Loop-on-open choice | Decide with Auto-Loop on open |
 | Rundown timers | wait for the window | run on their own | a dialog no longer delays a play | Keep |
