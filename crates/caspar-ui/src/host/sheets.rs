@@ -22,12 +22,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use caspar_amcp::commands;
+use caspar_core::events::ChannelActivityEvent as ChannelActivity;
 use caspar_core::DeviceManager;
 use caspar_panel_rundown::model::{RundownItem, RundownTab};
 use caspar_panel_rundown::timing;
 use caspar_panel_rundown::RundownViewModel;
 use caspar_panel_status::activity::ActivityPanel;
-use caspar_core::events::ChannelActivityEvent as ChannelActivity;
 use caspar_panel_status::http_log::HttpLogPanel;
 use caspar_panel_status::performance::SheetsKeyUsage;
 use caspar_sheets::cache_server::{self, CacheContext, SheetCacheServer};
