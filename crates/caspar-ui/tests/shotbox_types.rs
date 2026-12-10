@@ -245,7 +245,7 @@ fn a_still_from_the_shotbox_stops_after_its_duration() {
 /// that too. A Clear Output copy's clear comes out for the rundowns.
 #[test]
 fn a_shotbox_copys_auto_loop_reports_its_countdown_and_a_clear_stops_it() {
-    use caspar_onair::{Event, Output};
+    use caspar_onair::Event;
     let servers = FakeServers::default();
     let outside = outside(&servers);
     let mut onair = host();
@@ -254,20 +254,24 @@ fn a_shotbox_copys_auto_loop_reports_its_countdown_and_a_clear_stops_it() {
     if let caspar_commands::Command::Still(still) = &mut row.command {
         still.set_auto_loop(true);
     }
-    let countdowns = |events: &[Event]| -> Vec<bool> {
-        events
-            .iter()
-            .filter_map(|e| match e {
-                Event::Item(Output::AutoLoopCountdown(c)) => Some(c.active),
+    // The countdowns wait as Shotbox reports for the next frame (only the
+    // latest per layer is kept, #302), which the window gives the Activity
+    // panel.
+    let countdowns = |onair: &mut caspar_ui::onair_host::OnAirHost| -> Vec<bool> {
+        onair
+            .take_shot_reports()
+            .into_iter()
+            .filter_map(|r| match r {
+                caspar_ui::onair_host::ShotReport::AutoLoopCountdown(c) => Some(c.active),
                 _ => None,
             })
             .collect()
     };
-    let mut events = onair.execute_shot(&row, PlayoutType::Play, &outside);
-    events.extend(onair.frame(&mut nothing, &outside, Vec::new()));
-    assert_eq!(countdowns(&events), [true]);
-    let events = onair.shot_channel_cleared(&outside, SERVER, 1, -1);
-    assert_eq!(countdowns(&events), [false]);
+    let _ = onair.execute_shot(&row, PlayoutType::Play, &outside);
+    let _ = onair.frame(&mut nothing, &outside, Vec::new());
+    assert_eq!(countdowns(&mut onair), [true]);
+    let _ = onair.shot_channel_cleared(&outside, SERVER, 1, -1);
+    assert_eq!(countdowns(&mut onair), [false]);
 
     let mut clear = new_row("CLEAROUTPUT");
     if let caspar_commands::Command::ClearOutput(c) = &mut clear.command {
@@ -630,4 +634,32 @@ fn a_shotbox_still_with_auto_loop_reports_its_countdown() {
         countdowns.contains(&("STILL label".to_string(), "STILL".to_string(), true)),
         "{countdowns:?}"
     );
+}
+
+/// A cell deleted from the Shotbox takes its copy's timers with it, as the
+/// hidden widget is destroyed: the still's Duration STOP never goes out,
+/// and nothing is sent for the removal. A cell still there keeps its own.
+#[test]
+fn a_deleted_shotbox_cell_takes_its_timers_with_it() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    let mut gone = new_row("STILL");
+    gone.command.base_mut().set_videolayer(30);
+    let mut kept = new_row("STILL");
+    kept.command.base_mut().set_videolayer(31);
+    onair.sync_shots([&gone, &kept]);
+    onair.execute_shot(&gone, PlayoutType::Play, &outside);
+    onair.execute_shot(&kept, PlayoutType::Play, &outside);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    assert_eq!(servers.take().len(), 2);
+
+    onair.sync_shots([&kept]);
+    onair.advance(1000);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    assert_eq!(servers.take(), ["STOP 1-31"]);
+    onair.advance(10_000);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    assert!(servers.take().is_empty());
 }
