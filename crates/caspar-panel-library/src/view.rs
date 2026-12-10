@@ -844,7 +844,7 @@ mod tests {
                 .collect();
         }
         // The menu is open and holds Collapse alone: Size Mode, Anchor, Move
-        // and Span are the shell's (egui_dock).
+        // and Span are the shell's (caspar_ui::panel_menu).
         assert_eq!(texts, ["\u{2261}", "Collapse"]);
     }
 

@@ -3,7 +3,6 @@
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
-use egui_dock::{DockArea, DockState, TabStyle, TabViewer};
 
 use std::collections::BTreeMap;
 
@@ -67,10 +66,8 @@ pub struct CasparApp {
     keyboard: Keyboard,
     last_modifiers: egui::Modifiers,
     had_focus: bool,
-    dock: DockState<Tab>,
-    /// Keeps each column of panels sized as its QVBoxLayout would.
-    column_fit: crate::dock::ColumnFit,
-    status_bar_fit: crate::dock::HeightFit,
+    /// The panels, laid out as `rebuildLayout` lays them out.
+    dock: dock::PanelDock,
     /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
     layout_menu_rows: crate::panel_menu::LayoutMenuRows,
     data: MockData,
@@ -208,16 +205,12 @@ fn screen_height(screen: &mut crate::window::ScreenClamp) -> i32 {
         .map_or(ASSUMED_SCREEN_HEIGHT, |h| h.round() as i32)
 }
 
-fn build_dock(
-    config: &Config,
-    height: f32,
-    available_height: i32,
-) -> (DockState<Tab>, dock::ColumnFit) {
-    let layout = layout::build(config, &Panels::new(config), available_height);
-    (
-        dock::to_dock_state(&dock::plan(&layout, height)),
-        dock::ColumnFit::new(&layout),
-    )
+fn build_dock(config: &Config, available_height: i32) -> dock::PanelDock {
+    dock::PanelDock::new(layout::build(
+        config,
+        &Panels::new(config),
+        available_height,
+    ))
 }
 
 /// How long after start a different screen height still re-fits the layout
@@ -229,7 +222,13 @@ impl CasparApp {
     /// window's screen, then `constrainToScreen`.
     fn rebuild_dock(&mut self, height: f32) {
         self.fitted_to = screen_height(&mut self.screen);
-        (self.dock, self.column_fit) = build_dock(&self.shell.config, height, self.fitted_to);
+        let _ = height;
+        // What the panels reported about themselves stays: they report it
+        // again only when it changes.
+        let overrides = std::mem::take(&mut self.dock.overrides);
+        self.dock = build_dock(&self.shell.config, self.fitted_to);
+        self.dock.overrides.content = overrides.content;
+        self.dock.overrides.fixed = overrides.fixed;
         self.screen.request();
     }
 
@@ -268,7 +267,7 @@ impl CasparApp {
         let keyboard = Keyboard::new(&shell.config, &menus);
         let mut screen = crate::window::ScreenClamp::default();
         let fitted_to = screen_height(&mut screen);
-        let (dock, column_fit) = build_dock(&shell.config, 900.0, fitted_to);
+        let dock = build_dock(&shell.config, fitted_to);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         if let Some(services) = opened.as_mut() {
             // An OSC trigger takes the next frame now, not the next timed one.
@@ -330,8 +329,6 @@ impl CasparApp {
             last_modifiers: egui::Modifiers::NONE,
             had_focus: true,
             dock,
-            column_fit,
-            status_bar_fit: crate::dock::HeightFit,
             layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
             data: MockData::new(),
             started: Instant::now(),
@@ -988,9 +985,7 @@ impl CasparApp {
         };
         let tabs: Vec<(Tab, String)> = self
             .dock
-            .iter_all_tabs()
-            .map(|(_, tab)| tab.clone())
-            .collect::<Vec<_>>()
+            .tabs()
             .into_iter()
             .map(|tab| {
                 let title = tab_title(&tab, &mut self.hosted);
@@ -1003,11 +998,9 @@ impl CasparApp {
         let Some(name) = self.panel_focus.step(&names, step, focused) else {
             return;
         };
-        if let Some((tab, _)) = tabs.iter().find(|(_, t)| t == name) {
-            if let Some(path) = self.dock.find_tab(tab) {
-                let _ = self.dock.set_active_tab(path);
-            }
-        }
+        // Every panel is its own tab widget's only page, so it is always
+        // in front; the region marker takes the focus.
+        let _ = name;
         ctx.request_repaint();
     }
 
@@ -1929,61 +1922,60 @@ fn menu_shortcut_text(ui: &Ui, text: &str) -> String {
 
 struct Viewer<'a> {
     cx: PanelContext<'a>,
-    /// The dock's style, for where a tab's bar is.
-    dock_style: &'a egui_dock::Style,
+    /// The panels' frames.
+    style: &'a dock::FrameStyle,
     compact: bool,
     guard: &'a mut crate::panel_guard::PanelGuard,
     focus: &'a mut crate::a11y::PanelFocus,
     /// What the panels that size to their content drew this frame
-    /// (`dock::sizes_to_content`): id and body height.
+    /// (`dock::sizes_to_content`): id and page height.
     content_heights: Vec<(String, f32)>,
 }
 
-/// What a dock tab is called: on its tab, and to a screen reader.
+/// What a panel's tab is called: on its tab, and to a screen reader.
 fn tab_title(tab: &Tab, hosted: &mut HostedPanels) -> String {
     match tab {
         Tab::Panel(id) => panel_registry::display_name(id).to_string(),
         Tab::Rundown => rundown_title(hosted),
         Tab::SimpleMode => "Simple Mode".to_string(),
-        Tab::EmptyColumn(_) | Tab::Spacer(_) => String::new(),
     }
 }
 
-impl TabViewer for Viewer<'_> {
-    type Tab = Tab;
-
-    fn id(&mut self, tab: &mut Tab) -> egui::Id {
-        egui::Id::unique(tab.clone())
-    }
-
-    fn title(&mut self, tab: &mut Tab) -> egui::WidgetText {
-        tab_title(tab, self.cx.hosted).into()
-    }
-
-    fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
-        let (key, name) = match tab {
-            Tab::Panel(id) => (id.clone(), panel_registry::display_name(id).to_string()),
-            Tab::Rundown => ("Rundown".to_string(), "Rundown".to_string()),
-            Tab::SimpleMode => ("SimpleMode".to_string(), "Simple Mode".to_string()),
-            Tab::EmptyColumn(_) | Tab::Spacer(_) => return,
+impl Viewer<'_> {
+    /// One panel in its `QTabWidget` frame.
+    fn panel(&mut self, ui: &mut Ui, tab: &Tab, frame: &dock::PanelFrame) {
+        let key = tab.key().to_string();
+        let name = match tab {
+            Tab::Panel(id) => panel_registry::display_name(id).to_string(),
+            Tab::Rundown => "Rundown".to_string(),
+            Tab::SimpleMode => "Simple Mode".to_string(),
         };
         let title = tab_title(tab, self.cx.hosted);
+        let look = self.tab_look(tab);
+        frame.paint(
+            ui,
+            egui::Id::unique(("caspar-panel-tab", key.as_str())),
+            &title,
+            self.style,
+            look,
+        );
+        let mut page = frame.page_ui(ui, egui::Id::unique(("caspar-panel", key.as_str())));
+        let ui = &mut page;
         let Viewer {
             cx,
-            dock_style,
             compact,
             guard,
             focus,
             content_heights,
+            ..
         } = self;
         let content_top = ui.min_rect().top();
-        let bar = panels::tab_bar_above(ui, dock_style);
         // Each panel is a named region; Ctrl+F6 lands here (item 120).
         focus.region(ui, &title);
         let _timed = crate::frame_stats::PanelTimer::start(&key);
         // A panic in a panel is caught here: the panel shows the error and
         // the rest of the client, playout included, carries on (#105).
-        caspar_panel_status::style::in_tab(ui, bar, |ui| {
+        caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
             guard.show(ui, &key, &name, |ui| match tab {
                 Tab::Panel(id) => match PanelKind::from_id(id) {
                     Some(kind) => panels::draw(kind, ui, cx),
@@ -1993,7 +1985,6 @@ impl TabViewer for Viewer<'_> {
                 },
                 Tab::Rundown => panels::rundown(ui, cx, *compact),
                 Tab::SimpleMode => panels::simple_mode(ui, cx),
-                Tab::EmptyColumn(_) | Tab::Spacer(_) => {}
             })
         });
         if crate::dock::sizes_to_content(&key) {
@@ -2001,63 +1992,39 @@ impl TabViewer for Viewer<'_> {
         }
     }
 
-    fn is_closeable(&self, _tab: &Tab) -> bool {
-        // Panels are placed by the layout editor, not closed from their tab.
-        false
-    }
-
-    fn tab_style_override(&self, tab: &Tab, global: &TabStyle) -> Option<TabStyle> {
+    /// The title tab's colours: the theme's, the panel's own tab fill
+    /// (`#tabWidgetClock QTabBar::tab`), the Appearance header colours.
+    fn tab_look(&self, tab: &Tab) -> dock::TabLook {
+        let mut look = self.style.tab;
         let owner = match tab {
             Tab::Panel(id) => HeaderOwner::Panel(id),
             Tab::Rundown => HeaderOwner::Rundown,
-            _ => return None,
+            Tab::SimpleMode => return look,
         };
         let colors = self.cx.host.shell.appearance.header(owner);
-        let id = match tab {
-            Tab::Panel(id) => id.as_str(),
-            _ => "Rundown",
-        };
         // Flat's single-tab panels show their title as plain text over the
         // panel (`#tabWidgetClock QTabBar::tab { transparent }`), not in a
         // blue tab. The high-contrast palette keeps every tab marked.
         let theme = self.cx.host.shell.theme;
-        let own_fill = theme
-            .panel_tab_fill(id)
-            .filter(|_| !theme.effective_palette().high_contrast);
-        if colors == Default::default() && own_fill.is_none() {
-            return None;
-        }
-        let mut style = global.clone();
-        if let Some(fill) = own_fill {
-            for s in [
-                &mut style.active,
-                &mut style.focused,
-                &mut style.active_with_kb_focus,
-                &mut style.focused_with_kb_focus,
-            ] {
-                s.bg_fill = fill.to_color32();
-                if fill.a == 0 {
-                    s.outline_color = Color32::TRANSPARENT;
-                }
+        if let Some(fill) = theme
+            .panel_tab_fill(tab.key())
+            .filter(|_| !theme.effective_palette().high_contrast)
+        {
+            look.fill = fill.to_color32();
+            if fill.a == 0 {
+                look.outline = Color32::TRANSPARENT;
             }
         }
-        for s in [
-            &mut style.active,
-            &mut style.focused,
-            &mut style.active_with_kb_focus,
-            &mut style.focused_with_kb_focus,
-        ] {
-            if let Some(block) = colors.block {
-                s.bg_fill = block.to_color32();
-            }
-            if let Some(text) = colors.text {
-                s.text_color = text.to_color32();
-            }
+        if let Some(block) = colors.block {
+            look.fill = block.to_color32();
+        }
+        if let Some(text) = colors.text {
+            look.text = text.to_color32();
         }
         if let Some(line) = colors.line {
-            style.active.outline_color = line.to_color32();
+            look.outline = line.to_color32();
         }
-        Some(style)
+        look
     }
 }
 
@@ -2191,12 +2158,8 @@ impl CasparApp {
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
-        let dock_style = palette.dock_style(&ctx.global_style());
-        let separator_width = dock_style.separator.width;
-        let chrome = crate::dock::Chrome {
-            tab_bar: dock_style.tab_bar.height,
-            body_margin: dock_style.tab.tab_body.inner_margin.sum().y,
-        };
+        let frame_style = palette.frame_style(&ctx.global_style());
+        let chrome = frame_style.chrome();
         let compact = self.shell.is_checked(Command::CompactView);
         let time = self.started.elapsed().as_secs_f64();
         let servers = self.server_infos();
@@ -2236,49 +2199,55 @@ impl CasparApp {
                         release_outline: release_outline
                             .map(|[r, g, b]| Color32::from_rgb(r, g, b)),
                     },
-                    dock_style: &dock_style,
+                    style: &frame_style,
                     compact,
                     guard: &mut self.guard,
                     focus: &mut self.panel_focus,
                     content_heights: Vec::new(),
                 };
-                // The Status Bar has no title tab in the original.
-                crate::dock::hide_title_tabs(&mut self.dock);
-                DockArea::new(&mut self.dock)
-                    .style(dock_style.clone())
-                    .hidable_tab_bars(true)
-                    // A Qt panel tab has no context menu (no Eject, Close
-                    // or Hide tab bar).
-                    .tab_context_menus(false)
-                    .show_close_buttons(false)
-                    .show_add_buttons(false)
-                    .show_leaf_close_all_buttons(false)
-                    .show_leaf_collapse_buttons(false)
-                    .draggable_tabs(true)
-                    .show_inside(ui, &mut viewer);
-                // Each column's panels at the heights its QVBoxLayout gives them.
-                for (id, height) in std::mem::take(&mut viewer.content_heights) {
-                    self.column_fit.set_content_height(
-                        &id,
-                        height - chrome.over(&id) + chrome.tab_bar + chrome.body_margin,
-                    );
-                }
-                self.column_fit
-                    .apply(&mut self.dock, separator_width, chrome);
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
-                crate::dock::enforce_min_widths_with(&mut self.dock, clock.dual && !clock.stacked);
+                self.dock.clock_side_by_side = clock.dual && !clock.stacked;
                 // The Status Bar is as tall as its row (collapsed) or its
                 // history (open), as its fixed size policy makes it in Qt.
-                let margin = dock_style.tab.tab_body.inner_margin;
-                let wanted = viewer.cx.hosted.status_bar.wanted_height()
-                    + f32::from(margin.top)
-                    + f32::from(margin.bottom);
-                if self
-                    .status_bar_fit
-                    .apply(&mut self.dock, "StatusBar", wanted)
-                {
+                let wanted = viewer.cx.hosted.status_bar.wanted_height();
+                self.dock.set_fixed_height("StatusBar", Some(wanted));
+                let shown = self.dock.show(ui, &frame_style, &mut |ui, tab, frame| {
+                    viewer.panel(ui, tab, frame)
+                });
+                // `PanelResizeHandle::mouseReleaseEvent` stores the height.
+                for (name, value) in &shown.writes {
+                    viewer.cx.host.shell.config.set(name, value);
+                    viewer.cx.host.writes.push((name.clone(), value.clone()));
+                }
+                if shown.moved {
                     ui.ctx().request_repaint();
+                }
+                // A panel that grows with its rows lays its column out again
+                // (`updateGeometry`).
+                for (id, height) in std::mem::take(&mut viewer.content_heights) {
+                    let cpp = height + 2.0 * frame_style.page_margin + frame_style.bar_height
+                        - chrome.over(&id);
+                    if self
+                        .dock
+                        .overrides
+                        .content
+                        .get(&id)
+                        .is_none_or(|h| (h - cpp.round()).abs() >= 1.0)
+                    {
+                        self.dock.set_content_height(&id, cpp.round());
+                        ui.ctx().request_repaint();
+                    }
+                }
+                // CASPAR_LAYOUT_PROBE=<file>: every panel's box, for the
+                // C++ comparison in tests/visual/layouts.
+                static PROBE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+                if let Some(path) = PROBE.get_or_init(|| std::env::var("CASPAR_LAYOUT_PROBE").ok())
+                {
+                    let _ = std::fs::write(
+                        path,
+                        shown.geometry.probe_lines(ui.ctx().content_rect().min),
+                    );
                 }
                 (
                     std::mem::take(&mut viewer.cx.host.writes),

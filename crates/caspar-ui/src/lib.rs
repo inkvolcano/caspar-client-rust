@@ -1,5 +1,6 @@
 //! The client's window, ported from `src/Shell`, `src/Widgets/MainWindow`, the
-//! stylesheets and `AppearanceSettings`, on egui + egui_dock.
+//! stylesheets and `AppearanceSettings`, on egui, with the panels laid out as
+//! the C++ lays them out ([`dock`]).
 //!
 //! Everything that decides something (layout, header colours, themes, menus,
 //! the panic double-Esc) is a plain module with tests; [`app`] only draws

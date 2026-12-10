@@ -11,7 +11,7 @@
 //! `$HOME`), initialised as the client does and then given the fixture's SQL,
 //! so the panels read their settings and servers the way they do in the
 //! window. The rundown opens through File > Open's code. Panels are drawn in
-//! one dock tab with the window's dock style; dialogs are drawn over a magenta
+//! one panel frame with the window's frame style; dialogs are drawn over a magenta
 //! background that the run script trims away.
 
 use std::path::PathBuf;
@@ -31,7 +31,6 @@ use caspar_ui::services::Services;
 use caspar_ui::shell::Shell;
 use caspar_ui::theme;
 use eframe::egui;
-use egui_dock::{DockArea, DockState, TabViewer};
 
 /// The magenta the dialogs are drawn over (trimmed by the run script).
 const BACKDROP: egui::Color32 = egui::Color32::from_rgb(255, 0, 255);
@@ -66,7 +65,7 @@ struct Harness {
     timed_locks: TimedLocks,
     data: MockData,
     selected: Option<usize>,
-    dock: DockState<Tab>,
+    tab: Tab,
     frame: u32,
     asked: bool,
 }
@@ -75,22 +74,8 @@ struct Viewer<'a> {
     cx: PanelContext<'a>,
 }
 
-impl TabViewer for Viewer<'_> {
-    type Tab = Tab;
-
-    fn id(&mut self, tab: &mut Tab) -> egui::Id {
-        egui::Id::unique(format!("{tab:?}"))
-    }
-
-    fn title(&mut self, tab: &mut Tab) -> egui::WidgetText {
-        match tab {
-            Tab::Panel(id) => caspar_common::panel_registry::display_name(id).into(),
-            Tab::SimpleMode => "Simple Mode".into(),
-            _ => "".into(),
-        }
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Tab) {
+impl Viewer<'_> {
+    fn ui(&mut self, ui: &mut egui::Ui, tab: &Tab) {
         match tab {
             Tab::Panel(id) => {
                 if let Some(kind) = PanelKind::from_id(id) {
@@ -98,12 +83,16 @@ impl TabViewer for Viewer<'_> {
                 }
             }
             Tab::SimpleMode => panels::simple_mode(ui, &mut self.cx),
-            _ => {}
+            Tab::Rundown => {}
         }
     }
+}
 
-    fn is_closeable(&self, _tab: &Tab) -> bool {
-        false
+fn title(tab: &Tab) -> String {
+    match tab {
+        Tab::Panel(id) => caspar_common::panel_registry::display_name(id).to_string(),
+        Tab::SimpleMode => "Simple Mode".to_string(),
+        Tab::Rundown => String::new(),
     }
 }
 
@@ -143,7 +132,7 @@ impl Harness {
                 );
             }
             Target::Panel(_) | Target::SimpleMode => {
-                let dock_style = palette.dock_style(&ctx.global_style());
+                let frame_style = palette.frame_style(&ctx.global_style());
                 let host = ShellHost {
                     shell: &mut self.shell,
                     services: Some(&self.services),
@@ -171,13 +160,15 @@ impl Harness {
                 egui::CentralPanel::default()
                     .frame(egui::Frame::new().fill(palette.window.to_color32()))
                     .show(ui, |ui| {
-                        DockArea::new(&mut self.dock)
-                            .style(dock_style)
-                            .show_close_buttons(false)
-                            .show_add_buttons(false)
-                            .show_leaf_close_all_buttons(false)
-                            .show_leaf_collapse_buttons(false)
-                            .show_inside(ui, &mut viewer);
+                        let rect = ui.max_rect();
+                        let tab = self.tab.clone();
+                        caspar_ui::dock::PanelFrame::show(
+                            ui,
+                            rect,
+                            &frame_style,
+                            &title(&tab),
+                            |ui, _| viewer.ui(ui, &tab),
+                        );
                     });
             }
         }
@@ -273,10 +264,10 @@ fn main() {
             rundown,
         );
     }
-    let dock = DockState::new(vec![match target {
+    let tab = match target {
         Target::Panel(kind) => Tab::Panel(kind.id().to_string()),
         _ => Tab::SimpleMode,
-    }]);
+    };
     let harness = Harness {
         target,
         out: PathBuf::from(out),
@@ -287,7 +278,7 @@ fn main() {
         timed_locks: TimedLocks::new(),
         data: MockData::new(),
         selected: None,
-        dock,
+        tab,
         frame: 0,
         asked: false,
     };

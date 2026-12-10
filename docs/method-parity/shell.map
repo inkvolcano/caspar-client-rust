@@ -295,11 +295,11 @@ ServerConfigDialog::reject = crates/caspar-panel-settings/src/server_config.rs :
 ServerConfigFile::scannerPort = crates/caspar-common/src/server_config_file.rs :: scanner_port
 
 # ---------------------------------------------------------------- Shell widgets (caspar-ui)
-PanelResizeHandle::mousePressEvent ! egui_dock's own splitters resize the columns; the original's handle under each fixed-height panel is replaced by dock::enforce_min_widths and the layout heights. caspar-ui/DIFFERENCES.md.
-PanelResizeHandle::mouseMoveEvent ! As mousePressEvent.
-PanelResizeHandle::mouseReleaseEvent ! As mousePressEvent.
-PanelResizeHandle::enterEvent ! As mousePressEvent (the hover cursor is egui_dock's).
-PanelResizeHandle::leaveEvent ! As mousePressEvent.
+PanelResizeHandle::mousePressEvent = crates/caspar-ui/src/dock.rs :: drag_started
+PanelResizeHandle::mouseMoveEvent = crates/caspar-ui/src/dock.rs :: drag_to
+PanelResizeHandle::mouseReleaseEvent = crates/caspar-ui/src/dock.rs :: drag_stopped
+PanelResizeHandle::enterEvent = crates/caspar-ui/src/dock.rs :: ResizeVertical
+PanelResizeHandle::leaveEvent = crates/caspar-ui/src/dock.rs :: ResizeVertical
 WheelGuard::applyToInputs ! Qt-only: stops a scroll wheel from changing a combo or spin box the pointer passes over. egui's ComboBox and DragValue do not take wheel input unless focused, so there is nothing to guard.
 
 # ---------------------------------------------------------------- Inspector, Library (caspar-panel-inspector, caspar-panel-library)

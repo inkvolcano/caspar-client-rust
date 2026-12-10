@@ -66,11 +66,12 @@ How the Rust client works with screen readers and the keyboard (work item
     name, its place ("2 of 8") and, as its description, the list it is in
     and the keys. A hint line shows under the editor while an entry has
     focus. The original's `QListWidget` drag lists had no keyboard move.
-  - **Dock splitters** (between panel columns and stacked panels) come from
-    egui_dock as focusable splitters that the arrow keys (and AccessKit's
-    increment, decrement and set-value actions) move. `a11y::name_splitters`
-    names each after the panels either side, "Between Library and Rundown",
-    from the panels' region markers.
+  - **Splitters** (the handles between panel columns and the
+    `PanelResizeHandle` under a resizable panel, `dock::Handle`) are
+    AccessKit splitters with their orientation; as in the original, they
+    are dragged with the mouse. `a11y::name_splitters` names each after the
+    panels either side, "Between Library and Rundown", from the panels'
+    region markers.
   - **Trigger bank indicators B1-B9** are not Tab stops, as in the original
     (they were `QLabel`s): they show which banks hold an item and do
     nothing when clicked. They read as text, "Bank 1: assigned" or "Bank 1:
