@@ -184,9 +184,46 @@ pub struct CoreRundownVm {
     /// Rows clicked or selected from the panel, counted: a click on the row
     /// that is already current still counts (`itemClicked`).
     selects: u64,
+    /// Frames per second of each server's channels, by server name, channel
+    /// 1 first (`RundownWidgetHelper::getChannelFps`).
+    channel_fps: HashMap<String, Vec<f64>>,
+    /// The servers the rows name that are connected now, and whether the
+    /// GPI box is (`labelDisconnected`, `labelGpiConnected`).
+    connections: Connections,
     /// Stored data dropped on a selected template row
     /// (`RundownTemplateWidget::dropEvent`), for the Inspector.
     template_data: Vec<String>,
+}
+
+/// What the rows' connection icons show.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Connections {
+    /// Connected servers, by name.
+    pub servers: std::collections::BTreeSet<String>,
+    /// The GPI box is connected.
+    pub gpi: bool,
+}
+
+/// What a row reads besides its rundown.
+struct RowEnv<'a> {
+    stopped: Option<&'a HashMap<ItemId, String>>,
+    frozen: Option<&'a std::collections::HashSet<ItemId>>,
+    channel_fps: &'a HashMap<String, Vec<f64>>,
+    connections: &'a Connections,
+}
+
+impl RowEnv<'_> {
+    /// `getChannelFps(deviceName, channel)`: 0 where it is not known.
+    fn fps(&self, device: &str, channel: i32) -> f64 {
+        if device.is_empty() || channel <= 0 {
+            return 0.0;
+        }
+        self.channel_fps
+            .get(device)
+            .and_then(|rates| rates.get(channel as usize - 1))
+            .copied()
+            .unwrap_or(0.0)
+    }
 }
 
 impl Default for CoreRundownVm {
@@ -226,6 +263,8 @@ impl CoreRundownVm {
             focus: None,
             playout: Vec::new(),
             selects: 0,
+            channel_fps: HashMap::new(),
+            connections: Connections::default(),
             library_drop: (1, 10),
             template_data: Vec::new(),
             undo_limit: None,
@@ -542,6 +581,41 @@ impl CoreRundownVm {
         self.settle();
     }
 
+    /// The servers' channel rates: each server's `ChannelFormats` looked up
+    /// in the Format table. Rows on a channel with no known rate count their
+    /// frames at 0 fps, as the original's do.
+    pub fn set_channel_fps(&mut self, table: HashMap<String, Vec<f64>>) {
+        if table != self.channel_fps {
+            self.channel_fps = table;
+            self.rebuild();
+        }
+    }
+
+    /// The server names the rows of every tab use, for
+    /// [`CoreRundownVm::set_connections`].
+    pub fn device_names(&self) -> std::collections::BTreeSet<String> {
+        let mut names = std::collections::BTreeSet::new();
+        for entry in self.workspace.tabs() {
+            let tree = entry.rundown.tree();
+            for row in tree.all() {
+                let name = &tree.node(row).item.device_name;
+                if !name.is_empty() {
+                    names.insert(name.clone());
+                }
+            }
+        }
+        names
+    }
+
+    /// Which servers are connected and whether the GPI box is; the rows are
+    /// drawn again when it changes.
+    pub fn set_connections(&mut self, connections: Connections) {
+        if connections != self.connections {
+            self.connections = connections;
+            self.rebuild();
+        }
+    }
+
     /// Sets the display settings.
     pub fn set_settings(&mut self, settings: DisplaySettings) {
         self.settings = settings;
@@ -757,6 +831,14 @@ impl CoreRundownVm {
         std::mem::take(&mut self.closed)
     }
 
+    /// Gives the active tab's tree the keyboard focus, as `openRundown`
+    /// does after reading a file (`treeWidgetRundown->setFocus()`).
+    pub fn focus_active_tree(&mut self) {
+        if let Some(tab) = self.active_tab() {
+            self.focus = Some(tab);
+        }
+    }
+
     /// The tab whose rows should take the keyboard focus.
     pub fn take_focus(&mut self) -> Option<TabId> {
         self.focus.take()
@@ -820,12 +902,7 @@ impl CoreRundownVm {
             .find(|id| id.raw() == view.0)
     }
 
-    fn row(
-        rundown: &Rundown<Cmd>,
-        id: ItemId,
-        stopped: Option<&HashMap<ItemId, String>>,
-        frozen: Option<&std::collections::HashSet<ItemId>>,
-    ) -> RundownItem {
+    fn row(rundown: &Rundown<Cmd>, id: ItemId, env: &RowEnv<'_>) -> RundownItem {
         let tree = rundown.tree();
         let node = tree.node(id);
         let item = &node.item;
@@ -836,18 +913,36 @@ impl CoreRundownVm {
         row.channel = RundownCommand::channel(c);
         row.videolayer = RundownCommand::videolayer(c);
         row.duration = RundownCommand::duration(c);
+        row.fps = env.fps(&item.device_name, row.channel);
+        // A GPI Output row's "disconnected" icon is the GPI box's
+        // (`RundownGpiOutputWidget`: `GpiManager`'s device).
+        row.device_connected = if item.type_name == "GPIOUTPUT" {
+            env.connections.gpi
+        } else {
+            env.connections.servers.contains(&item.device_name)
+        };
+        row.gpi_connected = env.connections.gpi;
         row.disabled = rundown.effective_disabled(id);
         row.used = node.used;
-        row.stopped_after_error = stopped.and_then(|s| s.get(&id)).cloned();
+        row.stopped_after_error = env.stopped.and_then(|s| s.get(&id)).cloned();
         row.active = node.active;
         row.auto_play = RundownCommand::auto_play(c);
+        // The blue autoplay tint and the purple autostep tint
+        // (`setAutoPlayHighlight`, `setAutostepHighlight`).
+        row.highlight = if rundown.auto_play_highlight() == Some(id) {
+            caspar_panel_rundown::model::Highlight::AutoPlay
+        } else if rundown.autostep_highlight() == Some(id) {
+            caspar_panel_rundown::model::Highlight::Autostep
+        } else {
+            caspar_panel_rundown::model::Highlight::None
+        };
         row.looping = RundownCommand::group_loop(c);
         row.allow_gpi = RundownCommand::allow_gpi(c);
         row.trigger_bank = RundownCommand::trigger_bank(c);
         row.clone_group_id = RundownCommand::clone_group_id(c).to_string();
         row.note = c.base().note().to_string();
         row.reference_image = c.base().reference_image().to_string();
-        row.frozen = frozen.is_some_and(|f| f.contains(&id));
+        row.frozen = env.frozen.is_some_and(|f| f.contains(&id));
         if !item.color.is_empty() {
             row.color = item.color.clone();
         }
@@ -879,7 +974,7 @@ impl CoreRundownVm {
                 children: tree
                     .children(Some(id))
                     .iter()
-                    .map(|&c| Self::row(rundown, c, stopped, frozen))
+                    .map(|&c| Self::row(rundown, c, env))
                     .collect(),
             });
         }
@@ -900,7 +995,15 @@ impl CoreRundownVm {
             .tree()
             .top_level()
             .iter()
-            .map(|&row| Self::row(rundown, row, self.stopped.get(&id), self.frozen.get(&id)))
+            .map(|&row| {
+                let env = RowEnv {
+                    stopped: self.stopped.get(&id),
+                    frozen: self.frozen.get(&id),
+                    channel_fps: &self.channel_fps,
+                    connections: &self.connections,
+                };
+                Self::row(rundown, row, &env)
+            })
             .collect();
         tab.current = rundown.current().map(|row| ViewId(row.raw()));
         tab.selected = rundown

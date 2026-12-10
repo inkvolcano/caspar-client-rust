@@ -1001,6 +1001,7 @@ dependencies = [
  "caspar-web",
  "eframe",
  "egui",
+ "image",
  "md-5",
  "qtcompat",
  "tokio",
