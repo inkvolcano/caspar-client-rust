@@ -35,6 +35,14 @@ static void record(const char* step)
 {
     QApplication::processEvents();
     QTest::qWait(50);
+    // A slow X server and window manager (CI) re-activate the main window
+    // a while after a dialog or menu closed: wait for the focus to land.
+    (void)QTest::qWaitFor(
+        []() {
+            return QApplication::activePopupWidget() == nullptr && QApplication::activeModalWidget() == nullptr
+                && QApplication::focusWidget() != nullptr;
+        },
+        5000);
     std::printf("%s\t%s\n", step, qPrintable(name(QApplication::focusWidget())));
     std::fflush(stdout);
 }

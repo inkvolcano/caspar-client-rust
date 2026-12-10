@@ -6,4 +6,5 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 "$here/build.sh" >/dev/null
-xvfb-run -a sh -c "openbox >/dev/null 2>&1 & sleep 1; '$here/build/focus_oracle' 2>/dev/null"
+# openbox --startup runs once it manages the screen: the oracle waits for it.
+xvfb-run -a sh -c "ready=\$(mktemp -u); openbox --startup \"touch \$ready\" >/dev/null 2>&1 & i=0; while [ ! -f \$ready ] && [ \$i -lt 100 ]; do sleep 0.1; i=\$((i+1)); done; rm -f \$ready; '$here/build/focus_oracle' 2>/dev/null"
