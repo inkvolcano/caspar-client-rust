@@ -45,6 +45,11 @@ pub enum Stage {
     Prepare,
     /// While it was run.
     Step,
+    /// A statement with placeholders that SQLite would not prepare (a table or
+    /// column that is not there). Qt's `prepare()` fails, and `exec()` then
+    /// counts the query's placeholders against a statement that has none and
+    /// reports only "Parameter count mismatch", without SQLite's message.
+    Bind,
 }
 
 impl SqlError {
@@ -53,6 +58,7 @@ impl SqlError {
         let driver = match self.stage {
             Stage::Prepare => "Unable to execute statement",
             Stage::Step => "Unable to fetch row",
+            Stage::Bind => return "Parameter count mismatch".to_string(),
         };
         if self.message.is_empty() {
             driver.to_string()
@@ -100,7 +106,9 @@ fn exec(conn: &Connection, query: &str, params: Params<'_>) -> Result<usize, Sql
         message: sqlite_message(&error),
         stage,
     };
-    let mut statement = conn.prepare(query).map_err(|e| fail(e, Stage::Prepare))?;
+    let mut statement = conn
+        .prepare(query)
+        .map_err(|e| fail(e, prepare_stage(params)))?;
     for (name, value) in params {
         // A parameter the statement does not have is ignored, as Qt ignored a
         // bindValue with no matching placeholder.
@@ -114,6 +122,17 @@ fn exec(conn: &Connection, query: &str, params: Params<'_>) -> Result<usize, Sql
         Ok(_) => Ok(conn.changes() as usize),
         Err(rusqlite::Error::ExecuteReturnedResults) => Ok(0),
         Err(error) => Err(fail(error, Stage::Step)),
+    }
+}
+
+/// How a statement that would not prepare failed in Qt: a query with
+/// placeholders went through `QSqlQuery::prepare`, one without through
+/// `exec(QString)` (checked against Qt 6.4 by oracle/db_differential).
+fn prepare_stage(params: Params<'_>) -> Stage {
+    if params.is_empty() {
+        Stage::Prepare
+    } else {
+        Stage::Bind
     }
 }
 
@@ -147,7 +166,7 @@ fn try_select<T>(
     };
     let mut statement = conn
         .prepare(query)
-        .map_err(|e| (fail(e, Stage::Prepare), Vec::new()))?;
+        .map_err(|e| (fail(e, prepare_stage(params)), Vec::new()))?;
     for (name, value) in params {
         if let Ok(Some(index)) = statement.parameter_index(name) {
             statement
@@ -1346,7 +1365,7 @@ impl Database {
                     ],
                 );
             } else {
-                let _ = log_exec(
+                let inserted = log_exec(
                     conn,
                     "INSERT INTO Thumbnail (Data, Timestamp, Size) VALUES(:Data, :Timestamp, :Size)",
                     &[
@@ -1355,7 +1374,12 @@ impl Database {
                         (":Size", &model.size),
                     ],
                 );
-                let last_insert_id = conn.last_insert_rowid() as i32;
+                // QSqlQuery::lastInsertId() is an invalid QVariant (0) after a
+                // failed exec, not the connection's previous insert.
+                let last_insert_id = match inserted {
+                    Ok(_) => conn.last_insert_rowid() as i32,
+                    Err(_) => 0,
+                };
                 let _ = log_exec(
                     conn,
                     "UPDATE Library SET ThumbnailId = :ThumbnailId WHERE Id = :Id",
