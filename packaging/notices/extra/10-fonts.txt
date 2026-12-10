@@ -1,0 +1,30 @@
+================================================================================
+Fonts
+================================================================================
+
+The client embeds these fonts in its executable (crates/caspar-ui/assets/fonts):
+
+  Open Sans (ten faces), by Steve Matteson.
+    Licensed under the Apache License, Version 2.0; the text is in the
+    "Apache License 2.0" section above.
+
+  CasparSymbols.ttf: the symbol blocks of GNU FreeFont FreeSerif
+  (Debian fonts-freefont-ttf 20211204), Copyright (C) 2002-2012 GNU Freefont
+  contributors.
+    Licensed under the GNU General Public License version 3 or later, with
+    the font exception: "As a special exception, if you create a document
+    which uses this font, and embed this font or unaltered portions of this
+    font into the document, this font does not by itself cause the resulting
+    document to be covered by the GNU General Public License. This exception
+    does not however invalidate any other reasons why the document might be
+    covered by the GNU General Public License."
+    The GPL text is in LICENSE.
+
+  NotoEmoji-Regular.ttf: Noto Emoji 3.002 (monochrome), Copyright 2013 Google
+  LLC (https://github.com/googlefonts/noto-emoji).
+    Licensed under the SIL Open Font License, Version 1.1; the text is in the
+    "SIL Open Font License 1.1" section above.
+
+  Ubuntu Light and egui's icon font, embedded by egui (epaint_default_fonts):
+    see the "SIL Open Font License 1.1" and "Ubuntu Font Licence v1.0"
+    sections above.

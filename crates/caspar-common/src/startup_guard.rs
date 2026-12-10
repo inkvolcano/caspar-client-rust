@@ -18,10 +18,12 @@
 
 use chrono::NaiveDateTime;
 
+/// File name of the marker written while the client starts.
 pub fn starting_name() -> &'static str {
     "starting.marker"
 }
 
+/// File name of the marker written once it is running.
 pub fn running_name() -> &'static str {
     "running.marker"
 }
@@ -29,9 +31,13 @@ pub fn running_name() -> &'static str {
 /// `StartupGuard::Marker`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Marker {
+    /// Whether the marker file exists.
     pub present: bool,
+    /// Process id of the client that wrote it.
     pub pid: u32,
+    /// When it was written.
     pub when: Option<NaiveDateTime>,
+    /// Build of the client that wrote it.
     pub build: String,
 }
 

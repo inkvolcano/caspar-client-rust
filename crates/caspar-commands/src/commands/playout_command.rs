@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `PlayoutCommand`: the settings of a playout-command item (an action on other items) in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayoutCommand {
     pub(crate) base: CommandBase,
@@ -19,14 +20,17 @@ impl Default for PlayoutCommand {
 }
 
 impl PlayoutCommand {
+    /// Creates a `PlayoutCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The playout command.
     pub fn playout_command(&self) -> &str {
         &self.command
     }
 
+    /// Sets the playout command.
     pub fn set_playout_command(&mut self, value: &str) {
         self.command = value.to_string();
         self.base.signals.emit("playoutCommandChanged");

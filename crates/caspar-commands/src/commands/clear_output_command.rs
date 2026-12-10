@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `ClearOutputCommand`: the settings of a clear-output item (CLEAR of a layer or channel) in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClearOutputCommand {
     pub(crate) base: CommandBase,
@@ -21,24 +22,29 @@ impl Default for ClearOutputCommand {
 }
 
 impl ClearOutputCommand {
+    /// Creates a `ClearOutputCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Whether the whole channel is cleared, not only the layer.
     pub fn clear_channel(&self) -> bool {
         self.clear_channel
     }
 
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn trigger_on_next(&self) -> bool {
         self.trigger_on_next
     }
 
+    /// Sets whether the whole channel is cleared, not only the layer.
     pub fn set_clear_channel(&mut self, value: bool) {
         self.clear_channel = value;
         self.base.signals.emit("clearChannelChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn set_trigger_on_next(&mut self, value: bool) {
         self.trigger_on_next = value;
         self.base.signals.emit("triggerOnNextChanged");

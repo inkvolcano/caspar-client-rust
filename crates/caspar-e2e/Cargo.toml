@@ -11,6 +11,7 @@ caspar-amcp = { path = "../caspar-amcp" }
 caspar-commands = { path = "../caspar-commands" }
 caspar-core = { path = "../caspar-core" }
 caspar-db = { path = "../caspar-db" }
+caspar-gpi = { path = "../caspar-gpi" }
 caspar-onair = { path = "../caspar-onair" }
 caspar-playout = { path = "../caspar-playout" }
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }

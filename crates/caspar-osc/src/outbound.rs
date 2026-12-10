@@ -9,9 +9,13 @@ use std::fmt;
 /// oscpack's stream exceptions, with their messages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamError {
+    /// The packet does not fit the buffer.
     OutOfBufferMemory,
+    /// A bundle was closed when none was open.
     BundleNotInProgress,
+    /// A bundle or message was opened or closed while a message was open.
     MessageInProgress,
+    /// A message was closed when none was open.
     MessageNotInProgress,
 }
 
@@ -57,6 +61,7 @@ pub struct OutboundPacketStream {
 }
 
 impl OutboundPacketStream {
+    /// Creates an `OutboundPacketStream` from the given parts.
     pub fn new(capacity: usize) -> Self {
         Self {
             data: vec![0; capacity],
@@ -68,6 +73,7 @@ impl OutboundPacketStream {
         }
     }
 
+    /// The capacity.
     pub fn capacity(&self) -> usize {
         self.data.len()
     }
@@ -87,10 +93,12 @@ impl OutboundPacketStream {
         &self.data[..self.size()]
     }
 
+    /// Whether it is ready.
     pub fn is_ready(&self) -> bool {
         !self.message_in_progress && !self.is_bundle_in_progress()
     }
 
+    /// Whether it is bundle in progress.
     pub fn is_bundle_in_progress(&self) -> bool {
         !self.element_size_slots.is_empty()
     }
@@ -236,18 +244,22 @@ impl OutboundPacketStream {
         self.push_fixed(if value { b'T' } else { b'F' }, &[])
     }
 
+    /// The nil.
     pub fn nil(&mut self) -> Result<(), StreamError> {
         self.push_fixed(b'N', &[])
     }
 
+    /// The infinitum.
     pub fn infinitum(&mut self) -> Result<(), StreamError> {
         self.push_fixed(b'I', &[])
     }
 
+    /// Adds an int32 argument (OSC type `i`) to the open message.
     pub fn int32(&mut self, value: i32) -> Result<(), StreamError> {
         self.push_fixed(b'i', &value.to_be_bytes())
     }
 
+    /// Adds a float32 argument (OSC type `f`) to the open message.
     pub fn float(&mut self, value: f32) -> Result<(), StreamError> {
         self.push_fixed(b'f', &value.to_bits().to_be_bytes())
     }
@@ -257,22 +269,27 @@ impl OutboundPacketStream {
         self.push_fixed(b'c', &i32::from(value).to_be_bytes())
     }
 
+    /// Adds an RGBA colour argument (OSC type `r`) to the open message.
     pub fn rgba_color(&mut self, value: u32) -> Result<(), StreamError> {
         self.push_fixed(b'r', &value.to_be_bytes())
     }
 
+    /// Adds a MIDI message argument (OSC type `m`) to the open message.
     pub fn midi_message(&mut self, value: u32) -> Result<(), StreamError> {
         self.push_fixed(b'm', &value.to_be_bytes())
     }
 
+    /// Adds an int64 argument (OSC type `h`) to the open message.
     pub fn int64(&mut self, value: i64) -> Result<(), StreamError> {
         self.push_fixed(b'h', &value.to_be_bytes())
     }
 
+    /// Adds a time tag argument (OSC type `t`) to the open message.
     pub fn time_tag(&mut self, value: u64) -> Result<(), StreamError> {
         self.push_fixed(b't', &value.to_be_bytes())
     }
 
+    /// Adds a float64 argument (OSC type `d`) to the open message.
     pub fn double(&mut self, value: f64) -> Result<(), StreamError> {
         self.push_fixed(b'd', &value.to_bits().to_be_bytes())
     }
@@ -287,6 +304,7 @@ impl OutboundPacketStream {
         self.push_string(b'S', value)
     }
 
+    /// Adds a blob argument (OSC type `b`) to the open message.
     pub fn blob(&mut self, value: &[u8]) -> Result<(), StreamError> {
         let padded = round_up4(value.len());
         self.check_argument_space(4 + padded)?;
@@ -299,10 +317,12 @@ impl OutboundPacketStream {
         Ok(())
     }
 
+    /// The array begin.
     pub fn array_begin(&mut self) -> Result<(), StreamError> {
         self.push_fixed(b'[', &[])
     }
 
+    /// The array end.
     pub fn array_end(&mut self) -> Result<(), StreamError> {
         self.push_fixed(b']', &[])
     }

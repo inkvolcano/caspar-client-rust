@@ -44,31 +44,46 @@ pub trait Store: Send + Sync {
     /// Every setting, read once.
     fn get_all_configurations(&self) -> BTreeMap<String, String>;
 
+    /// The GPI ports.
     fn get_gpi_ports(&self) -> Vec<GpiPortModel>;
+    /// The GPO ports.
     fn get_gpo_ports(&self) -> Vec<GpoPortModel>;
 
     /// The original's `getDevice()`: every server.
     fn get_devices(&self) -> Vec<DeviceModel>;
+    /// `DatabaseManager::updateDeviceVersion`.
     fn update_device_version(&self, model: &DeviceModel);
+    /// `DatabaseManager::updateDeviceChannels`.
     fn update_device_channels(&self, model: &DeviceModel);
+    /// `DatabaseManager::updateDeviceChannelFormats`.
     fn update_device_channel_formats(&self, model: &DeviceModel);
 
+    /// `DatabaseManager::getLibraryMediaByDeviceAddress`.
     fn get_library_media_by_device_address(&self, address: &str) -> Vec<LibraryModel>;
+    /// `DatabaseManager::getLibraryTemplateByDeviceAddress`.
     fn get_library_template_by_device_address(&self, address: &str) -> Vec<LibraryModel>;
+    /// `DatabaseManager::getLibraryDataByDeviceAddress`.
     fn get_library_data_by_device_address(&self, address: &str) -> Vec<LibraryModel>;
+    /// `DatabaseManager::updateLibraryMedia`: deletes `delete_models` and inserts
+    /// `insert_models` for the server at `address`.
     fn update_library_media(
         &self,
         address: &str,
         delete_models: &[LibraryModel],
         insert_models: &[LibraryModel],
     );
+    /// `DatabaseManager::updateLibraryMediaDetails`.
     fn update_library_media_details(&self, address: &str, models: &[LibraryModel]);
+    /// `DatabaseManager::updateLibraryTemplate`: deletes `delete_models` and
+    /// inserts `insert_models` for the server at `address`.
     fn update_library_template(
         &self,
         address: &str,
         delete_models: &[LibraryModel],
         insert_models: &[LibraryModel],
     );
+    /// `DatabaseManager::updateLibraryData`: deletes `delete_models` and inserts
+    /// `insert_models` for the server at `address`.
     fn update_library_data(
         &self,
         address: &str,
@@ -76,7 +91,9 @@ pub trait Store: Send + Sync {
         insert_models: &[LibraryModel],
     );
 
+    /// `DatabaseManager::getThumbnailByDeviceAddress`.
     fn get_thumbnail_by_device_address(&self, address: &str) -> Vec<ThumbnailModel>;
+    /// `DatabaseManager::updateThumbnail`.
     fn update_thumbnail(&self, model: &ThumbnailModel);
 }
 
@@ -178,8 +195,11 @@ pub use caspar_amcp::{CasparData, CasparMedia, CasparTemplate, CasparThumbnail, 
 /// `CasparDevice` as the managers use it: one server connection.
 /// [`AmcpDevice`](crate::amcp_device::AmcpDevice) is the real one.
 pub trait CasparDevice: Send + Sync {
+    /// The address.
     fn address(&self) -> String;
+    /// The port.
     fn port(&self) -> i32;
+    /// Whether it is connected.
     fn is_connected(&self) -> bool;
 
     /// `AmcpDevice::localAddress()`: this machine's end of the connection,
@@ -195,7 +215,9 @@ pub trait CasparDevice: Send + Sync {
         self.address()
     }
 
+    /// `CasparDevice::connectDevice`: opens the connection.
     fn connect_device(&self);
+    /// `CasparDevice::disconnectDevice`: closes the connection.
     fn disconnect_device(&self);
 
     /// `VERSION SERVER`.
@@ -239,6 +261,7 @@ pub type SharedDevice = Arc<dyn CasparDevice>;
 
 /// `new CasparDevice(address, port)`.
 pub trait DeviceFactory: Send + Sync {
+    /// A device for the server at `address`:`port`.
     fn create(&self, address: &str, port: i32) -> SharedDevice;
 }
 
@@ -260,7 +283,9 @@ where
 pub trait GpiDevice: Send {
     /// Move to another serial port or baud rate. Every port setup is lost.
     fn reset(&mut self, serial_port: &str, baud_rate: u32) -> impl Future<Output = ()> + Send;
+    /// `setupGpiPort`: watch GPI port `gpi` for the given edge.
     fn setup_gpi_port(&mut self, gpi: i32, rising_edge: bool);
+    /// `setupGpoPort`: set GPO port `gpo` up to pulse for `pulse_length_millis`.
     fn setup_gpo_port(&mut self, gpo: i32, pulse_length_millis: u64, rising_edge: bool);
     /// `isConnected`: the box answered on the serial port.
     fn is_connected(&self) -> bool;
@@ -299,30 +324,39 @@ pub use caspar_osc::{OscEvent, OscSender, OscSubscription, OscSubscriptionRegist
 /// `OscMonitorListener`: what the servers report about themselves.
 /// [`UdpMonitorListener`](crate::osc::UdpMonitorListener) is the real one.
 pub trait OscMonitorListener: Send + Sync {
+    /// Starts listening on `port`, batching messages every `batch_interval` ms.
     fn start(&self, port: i32, batch_interval: i32);
 }
 
 /// `OscControlListener`: remote triggering.
 /// [`UdpControlListener`](crate::osc::UdpControlListener) is the real one.
 pub trait OscControlListener: Send + Sync {
+    /// Starts listening on `port`, batching messages every `batch_interval` ms.
     fn start(&self, port: i32, batch_interval: i32);
 }
 
 /// `OscWebSocketListener`: remote triggering over a WebSocket.
 /// [`WebSocketListener`](crate::osc::WebSocketListener) is the real one.
 pub trait OscWebSocketListener: Send + Sync {
+    /// Starts listening on `port`.
     fn start(&self, port: i32);
 }
 
 /// Builds what `OscDeviceManager` owns.
 /// [`OscListeners`](crate::osc::OscListeners) builds the real ones.
 pub trait OscFactory {
+    /// The OSC sender.
     type Sender;
+    /// The listener for what the servers report.
     type Monitor: OscMonitorListener;
+    /// The listener for remote triggering.
     type Control: OscControlListener;
 
+    /// The sender.
     fn sender(&self) -> Arc<Self::Sender>;
+    /// The monitor listener.
     fn monitor_listener(&self) -> Arc<Self::Monitor>;
+    /// The control listener.
     fn control_listener(&self) -> Arc<Self::Control>;
 }
 
@@ -337,6 +371,7 @@ pub trait OscFactory {
 pub struct CommandRef(pub Arc<dyn Any + Send + Sync>);
 
 impl CommandRef {
+    /// Creates a `CommandRef` from the given parts.
     pub fn new<T: Any + Send + Sync>(command: T) -> Self {
         Self(Arc::new(command))
     }
@@ -366,6 +401,7 @@ impl fmt::Debug for CommandRef {
 pub struct LibraryModelRef(pub Arc<Mutex<LibraryModel>>);
 
 impl LibraryModelRef {
+    /// Creates a `LibraryModelRef` from the given parts.
     pub fn new(model: LibraryModel) -> Self {
         Self(Arc::new(Mutex::new(model)))
     }
