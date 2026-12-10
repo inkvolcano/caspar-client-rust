@@ -331,6 +331,22 @@ fn collapsed(config: &Config, id: &str) -> bool {
     config.get(&format!("PanelCollapsed_{id}")) == "true"
 }
 
+/// The Clock's settings from the configuration.
+pub fn clock_settings(config: &Config) -> ClockSettings {
+    ClockSettings::from_config(
+        config.get("ClockTimezone1"),
+        config.get("ClockTimezone2"),
+        config.get("ClockDualMode"),
+        config.get("ClockShowLabels"),
+        config.get("ClockStacked"),
+        [
+            colour(config, "ClockColor1"),
+            colour(config, "ClockColor2"),
+            colour(config, "ClockShadowColor"),
+        ],
+    )
+}
+
 fn colour(config: &Config, name: &str) -> Option<Color32> {
     color::parse(config.get(name)).map(|c| c.to_color32())
 }
@@ -358,21 +374,7 @@ impl HostedPanels {
             config.get("BigBoldMode"),
             config.get("MinHeight_Activity"),
         ));
-        let clock = ClockPanel::new(
-            ClockSettings::from_config(
-                config.get("ClockTimezone1"),
-                config.get("ClockTimezone2"),
-                config.get("ClockDualMode"),
-                config.get("ClockShowLabels"),
-                config.get("ClockStacked"),
-                [
-                    colour(config, "ClockColor1"),
-                    colour(config, "ClockColor2"),
-                    colour(config, "ClockShadowColor"),
-                ],
-            ),
-            collapsed(config, "Clock"),
-        );
+        let clock = ClockPanel::new(clock_settings(config), collapsed(config, "Clock"));
         let drop_frame = config.get("UseDropFrameNotation") == "true";
         let http_log = HttpLogPanel::new(
             HttpLog::from_config(

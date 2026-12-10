@@ -65,6 +65,8 @@ pub struct CasparApp {
     last_modifiers: egui::Modifiers,
     had_focus: bool,
     dock: DockState<Tab>,
+    /// Keeps each column of panels sized as its QVBoxLayout would.
+    column_fit: crate::dock::ColumnFit,
     status_bar_fit: crate::dock::HeightFit,
     data: MockData,
     started: Instant,
@@ -169,9 +171,16 @@ fn screen_height(screen: &mut crate::window::ScreenClamp) -> i32 {
         .map_or(ASSUMED_SCREEN_HEIGHT, |h| h.round() as i32)
 }
 
-fn build_dock(config: &Config, height: f32, available_height: i32) -> DockState<Tab> {
-    let layout = layout::build(config, &Panels, available_height);
-    dock::to_dock_state(&dock::plan(&layout, height))
+fn build_dock(
+    config: &Config,
+    height: f32,
+    available_height: i32,
+) -> (DockState<Tab>, dock::ColumnFit) {
+    let layout = layout::build(config, &Panels::new(config), available_height);
+    (
+        dock::to_dock_state(&dock::plan(&layout, height)),
+        dock::ColumnFit::new(&layout),
+    )
 }
 
 /// How long after start a different screen height still re-fits the layout
@@ -183,7 +192,7 @@ impl CasparApp {
     /// window's screen, then `constrainToScreen`.
     fn rebuild_dock(&mut self, height: f32) {
         self.fitted_to = screen_height(&mut self.screen);
-        self.dock = build_dock(&self.shell.config, height, self.fitted_to);
+        (self.dock, self.column_fit) = build_dock(&self.shell.config, height, self.fitted_to);
         self.screen.request();
     }
 
@@ -220,7 +229,7 @@ impl CasparApp {
         let keyboard = Keyboard::new(&shell.config, &menus);
         let mut screen = crate::window::ScreenClamp::default();
         let fitted_to = screen_height(&mut screen);
-        let dock = build_dock(&shell.config, 900.0, fitted_to);
+        let (dock, column_fit) = build_dock(&shell.config, 900.0, fitted_to);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         let help = crate::host::help::Help::new(opened.as_ref());
         if options.demo {
@@ -261,6 +270,7 @@ impl CasparApp {
             last_modifiers: egui::Modifiers::NONE,
             had_focus: true,
             dock,
+            column_fit,
             status_bar_fit: crate::dock::HeightFit::default(),
             data: MockData::new(),
             started: Instant::now(),
@@ -1719,6 +1729,9 @@ struct Viewer<'a> {
     compact: bool,
     guard: &'a mut crate::panel_guard::PanelGuard,
     focus: &'a mut crate::a11y::PanelFocus,
+    /// What the panels that size to their content drew this frame
+    /// (`dock::sizes_to_content`): id and body height.
+    content_heights: Vec<(String, f32)>,
 }
 
 /// What a dock tab is called: on its tab, and to a screen reader.
@@ -1756,7 +1769,9 @@ impl TabViewer for Viewer<'_> {
             compact,
             guard,
             focus,
+            content_heights,
         } = self;
+        let content_top = ui.min_rect().top();
         let bar = panels::tab_bar_above(ui, dock_style);
         // Each panel is a named region; Ctrl+F6 lands here (item 120).
         focus.region(ui, &title);
@@ -1776,6 +1791,9 @@ impl TabViewer for Viewer<'_> {
                 Tab::EmptyColumn(_) | Tab::Spacer(_) => {}
             })
         });
+        if crate::dock::sizes_to_content(&key) {
+            content_heights.push((key, ui.min_rect().bottom() - content_top));
+        }
     }
 
     fn is_closeable(&self, _tab: &Tab) -> bool {
@@ -1942,6 +1960,11 @@ impl CasparApp {
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
         let dock_style = palette.dock_style(&ctx.global_style());
+        let separator_width = dock_style.separator.width;
+        let chrome = crate::dock::Chrome {
+            tab_bar: dock_style.tab_bar.height,
+            body_margin: dock_style.tab.tab_body.inner_margin.sum().y,
+        };
         let compact = self.shell.is_checked(Command::CompactView);
         let time = self.started.elapsed().as_secs_f64();
         let servers = self.server_infos();
@@ -1984,6 +2007,7 @@ impl CasparApp {
                     compact,
                     guard: &mut self.guard,
                     focus: &mut self.panel_focus,
+                    content_heights: Vec::new(),
                 };
                 DockArea::new(&mut self.dock)
                     .style(dock_style.clone())
@@ -1993,6 +2017,15 @@ impl CasparApp {
                     .show_leaf_collapse_buttons(false)
                     .draggable_tabs(true)
                     .show_inside(ui, &mut viewer);
+                // Each column's panels at the heights its QVBoxLayout gives them.
+                for (id, height) in std::mem::take(&mut viewer.content_heights) {
+                    self.column_fit.set_content_height(
+                        &id,
+                        height - chrome.over(&id) + chrome.tab_bar + chrome.body_margin,
+                    );
+                }
+                self.column_fit
+                    .apply(&mut self.dock, separator_width, chrome);
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
                 crate::dock::enforce_min_widths_with(&mut self.dock, clock.dual && !clock.stacked);
