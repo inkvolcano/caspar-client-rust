@@ -1,0 +1,4 @@
+status 0
+source	string:C:\u{5c}Templates
+targets	stringlist[2]:[{host:plain-string|port:3001}]
+groups
