@@ -1,0 +1,17 @@
+# name [menu=<title>] [item=<menu entry>] [keys=<keys>]
+# One start of each client per theme and scale; the scenes run in this order
+# in that start, each from the plain window (Escape closes what a scene
+# opened). menu= clicks a menu title, item= then an entry of that menu,
+# keys= presses keys together (Ctrl, Shift, Alt, a letter or digit, Comma,
+# F1-F12, Escape). Names and entries are found with UI Automation by name.
+window
+menu-File menu=File
+menu-Edit menu=Edit
+menu-View menu=View
+menu-Library menu=Library
+menu-Rundown menu=Rundown
+menu-Playout menu=Playout
+menu-Other menu=Other
+menu-Help menu=Help
+dialog-Settings keys=Ctrl+Comma
+dialog-About menu=Help item=About CasparCG Client...

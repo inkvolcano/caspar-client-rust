@@ -123,7 +123,13 @@ mod playback {
                     && rate <= c.max_sample_rate()
             })
         };
-        let error = |e| log::warn!("NDI Receiver: Audio output error: {e}");
+        // cpal 0.18 reports every underrun; QAudioSink logged none, so they
+        // stay out of the Client Log.
+        let error = |e: cpal::Error| {
+            if e.kind() != cpal::ErrorKind::Xrun {
+                log::warn!("NDI Receiver: Audio output error: {e}");
+            }
+        };
         if let Some(range) = fits(cpal::SampleFormat::I16) {
             let config = (*range).with_sample_rate(rate).config();
             device

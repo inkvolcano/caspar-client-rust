@@ -11,6 +11,7 @@ description = "Port of src/Web: HTTP GET/POST rundown actions and the HTTP respo
 base64 = { workspace = true }
 flate2 = { workspace = true }
 qtcompat = { path = "../qtcompat", features = ["url"] }
+socket2 = { workspace = true }
 log = { workspace = true }
 rustls = { workspace = true }
 rustls-native-certs = "0.8"

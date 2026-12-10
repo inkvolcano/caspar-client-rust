@@ -11,6 +11,10 @@
 //! "The rundown" below (`rundown()`, `edit()`, `path()`) is the active
 //! one: the current tab of the focused pane.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::HashMap;
 
 use caspar_commands::item_factory::{FactorySettings, LibraryItem};
@@ -21,17 +25,20 @@ use caspar_panel_rundown::keys::KeyCommand;
 use caspar_panel_rundown::menus::{AutoLoop, ContextCommand, RundownCommand as MenuCommand};
 use caspar_panel_rundown::model::{
     AudioTime, DisplaySettings, DragPayload, DropdownEnabled, Gateway, Group, ItemId as ViewId,
-    Pane, RundownAction, RundownItem, RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
+    Pane, RevealSelect, RundownAction, RundownItem, RundownTab, RundownView, SplitOrientation,
+    TabId as ViewTab,
 };
 use caspar_panel_rundown::RundownViewModel;
 use caspar_panel_status::osc_time::OscTime;
+
+use crate::tab_item::TabItem;
 use caspar_rundown::{
     ActionSource, Effect, Host, Item, ItemId, PasteOptions, Place, PlayoutType, Rundown,
     RundownCommand, TriggerBanks,
 };
 use caspar_rundown_tabs::clipboard::MemoryClipboard;
 use caspar_rundown_tabs::{
-    CommandCodec, Orientation, Out, PaneId, SystemClipboard, TabId, Workspace,
+    CommandCodec, Orientation, Out, PaneId, SelectionCommand, SystemClipboard, TabId, Workspace,
 };
 
 /// The path a never saved rundown shows (`Rundown::DEFAULT_NAME`).
@@ -132,6 +139,8 @@ fn group_command() -> Cmd {
 pub(crate) struct ShellClipboard {
     memory: MemoryClipboard,
     system: std::sync::Mutex<Option<arboard::Clipboard>>,
+    /// What the window and the rundowns hand each other (item 281).
+    bridge: std::sync::Arc<crate::os_clipboard::ClipboardBridge>,
 }
 
 impl ShellClipboard {
@@ -151,8 +160,13 @@ impl ShellClipboard {
 
 impl SystemClipboard for ShellClipboard {
     fn text(&self) -> String {
+        // A paste key brings the text the window read for it: on Wayland the
+        // window's own seat, which every compositor serves.
+        if let Some(text) = self.bridge.paste() {
+            return text;
+        }
         match self.with_system(|c| c.get_text()) {
-            Some(Ok(text)) => text,
+            Some(Ok(text)) => crate::os_clipboard::from_os(&text),
             Some(Err(arboard::Error::ContentNotAvailable)) => String::new(),
             _ => self.memory.text(),
         }
@@ -160,8 +174,32 @@ impl SystemClipboard for ShellClipboard {
 
     fn set_text(&mut self, text: &str) {
         self.memory.set_text(text);
-        let _ = self.with_system(|c| c.set_text(text.to_string()));
+        self.bridge.copied(text);
+        let os = crate::os_clipboard::to_os(text);
+        let _ = self.with_system(|c| c.set_text(os));
     }
+}
+
+/// Gives every text field the system clipboard, as Qt's fields use
+/// `QGuiApplication::clipboard()`: Copy and Cut write it, and the context
+/// menu's Paste is enabled while it holds text and pastes from it. One
+/// handle for the life of the window (see [`ShellClipboard`]).
+pub fn install_text_field_clipboard(ctx: &eframe::egui::Context) {
+    static CLIPBOARD: std::sync::OnceLock<std::sync::Mutex<ShellClipboard>> =
+        std::sync::OnceLock::new();
+    let clipboard = || CLIPBOARD.get_or_init(Default::default);
+    caspar_common::text_field::set_clipboard_reader(
+        ctx,
+        std::sync::Arc::new(move || clipboard().lock().ok().map(|c| c.text())),
+    );
+    caspar_common::text_field::set_clipboard_writer(
+        ctx,
+        std::sync::Arc::new(move |text: &str| {
+            if let Ok(mut c) = clipboard().lock() {
+                c.set_text(text);
+            }
+        }),
+    );
 }
 
 /// What of a rundown's rows the on-air engine can change, hashed
@@ -174,9 +212,13 @@ fn row_flags(rundown: &Rundown<Cmd>) -> u64 {
     let mut stack: Vec<ItemId> = tree.top_level().to_vec();
     while let Some(id) = stack.pop() {
         let node = tree.node(id);
-        let flags =
-            u64::from(node.active) | u64::from(node.used) << 1 | u64::from(node.expanded) << 2;
-        hash = (hash.rotate_left(7) ^ (id.raw() << 3 | flags)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let flags = u64::from(node.active)
+            | u64::from(node.used) << 1
+            | u64::from(node.expanded) << 2
+            // The autoplay / autostep tint moves with the engine too.
+            | u64::from(rundown.auto_play_highlight() == Some(id)) << 3
+            | u64::from(rundown.autostep_highlight() == Some(id)) << 4;
+        hash = (hash.rotate_left(7) ^ (id.raw() << 5 | flags)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         stack.extend_from_slice(node.children());
     }
     hash
@@ -185,6 +227,10 @@ fn row_flags(rundown: &Rundown<Cmd>) -> u64 {
 /// The rundown panel's view model over the window's rundown tabs.
 pub struct CoreRundownVm {
     workspace: Workspace<Cmd>,
+    /// The keyboard modifiers held this frame, which every rundown's
+    /// selection reads as Qt's reads `keyboardModifiers()`
+    /// ([`caspar_rundown::selection`]).
+    held: caspar_rundown::Held,
     /// The window's clone groups (`CloneGroupRegistry`): linked clones
     /// follow their source, also from one tab to another.
     clones: caspar_rundown::CloneSync,
@@ -219,7 +265,7 @@ pub struct CoreRundownVm {
     /// The exit each gateway entrance highlights and when that was worked
     /// out: a time condition is checked again only every
     /// `GatewayRecheckSeconds` (`conditionTimer`).
-    gateway_shown: std::cell::RefCell<HashMap<(TabId, ItemId), GatewayShown>>,
+    gateway_shown: std::cell::RefCell<HashMap<TabItem, GatewayShown>>,
     /// The missing-media scan's warning per row (`MissingMediaScanner::mark`),
     /// by tab and row id, until the next scan of that tab.
     missing: HashMap<TabId, HashMap<u64, String>>,
@@ -231,6 +277,9 @@ pub struct CoreRundownVm {
     /// Open Recent entries of the rundown's own menu, by path, for the
     /// window's file host to open.
     recent_opens: Vec<String>,
+    /// The rundown's Open Recent submenu opened: the window reads the list
+    /// from the database again.
+    recent_shown: bool,
     fired: Vec<Event>,
     effects: Vec<(TabId, Effect)>,
     files: Vec<FileRequest>,
@@ -250,18 +299,25 @@ pub struct CoreRundownVm {
     /// that have been given a limit.
     undo_limit: Option<usize>,
     undo_limited: std::collections::BTreeSet<TabId>,
+    /// Shared with the system clipboard ([`ShellClipboard`]), when there is one.
+    clipboard_bridge: Option<std::sync::Arc<crate::os_clipboard::ClipboardBridge>>,
     /// Rows clicked or selected from the panel, counted: a click on the row
     /// that is already current still counts (`itemClicked`).
     selects: u64,
     /// Frames per second of each server's channels, by server name, channel
     /// 1 first (`RundownWidgetHelper::getChannelFps`).
     channel_fps: HashMap<String, Vec<f64>>,
+    /// Each server's preview channel (`DeviceModel::getPreviewChannel`), 0
+    /// for none, for the channel badge while the preview redirect is on.
+    preview_channels: HashMap<String, i32>,
     /// The servers the rows name that are connected now, and whether the
     /// GPI box is (`labelDisconnected`, `labelGpiConnected`).
     connections: Connections,
     /// Stored data dropped on a selected template row
     /// (`RundownTemplateWidget::dropEvent`), for the Inspector.
     template_data: Vec<String>,
+    /// The time triggers' badges (`TimeTriggers::tick`), by tab and row.
+    fire_at: HashMap<TabId, HashMap<ItemId, caspar_panel_rundown::model::FireAt>>,
     /// Tabs whose rows changed since the view was built. Only these are
     /// built again: a large show's other tabs keep their rows, so a frame
     /// does not rebuild 20,000 rows (docs/performance-stress.md).
@@ -295,11 +351,13 @@ struct RowEnv<'a> {
     frozen: Option<&'a std::collections::HashSet<ItemId>>,
     missing: Option<&'a HashMap<u64, String>>,
     channel_fps: &'a HashMap<String, Vec<f64>>,
+    preview_channels: &'a HashMap<String, i32>,
     connections: &'a Connections,
     tab: TabId,
     osc: Option<&'a HashMap<ItemId, OscTime>>,
     audio: Option<&'a HashMap<ItemId, (AudioTime, i64)>>,
-    gateways: &'a std::cell::RefCell<HashMap<(TabId, ItemId), GatewayShown>>,
+    gateways: &'a std::cell::RefCell<HashMap<TabItem, GatewayShown>>,
+    fire_at: Option<&'a HashMap<ItemId, caspar_panel_rundown::model::FireAt>>,
     now: std::time::Instant,
     recheck: std::time::Duration,
 }
@@ -320,7 +378,11 @@ impl RowEnv<'_> {
 
 impl Default for CoreRundownVm {
     fn default() -> Self {
-        Self::with_clipboard(Box::new(ShellClipboard::default()))
+        let clipboard = ShellClipboard::default();
+        let bridge = clipboard.bridge.clone();
+        let mut vm = Self::with_clipboard(Box::new(clipboard));
+        vm.clipboard_bridge = Some(bridge);
+        vm
     }
 }
 
@@ -331,6 +393,7 @@ impl CoreRundownVm {
         let workspace = Workspace::new(Box::new(CommandCodec), clipboard, TriggerBanks::default());
         let mut vm = CoreRundownVm {
             workspace,
+            held: caspar_rundown::Held::NONE,
             clones: Default::default(),
             clones_due: true,
             built_from: Vec::new(),
@@ -356,6 +419,7 @@ impl CoreRundownVm {
             missing_checks: Vec::new(),
             shell_commands: Vec::new(),
             recent_opens: Vec::new(),
+            recent_shown: false,
             fired: Vec::new(),
             effects: Vec::new(),
             files: Vec::new(),
@@ -368,12 +432,15 @@ impl CoreRundownVm {
             playout: Vec::new(),
             selects: 0,
             channel_fps: HashMap::new(),
+            preview_channels: HashMap::new(),
             connections: Connections::default(),
             library_drop: (1, 10),
             factory: FactorySettings::default(),
             template_data: Vec::new(),
             undo_limit: None,
             undo_limited: Default::default(),
+            clipboard_bridge: None,
+            fire_at: HashMap::new(),
             stale: Default::default(),
             stale_all: true,
             gateway_tabs: Default::default(),
@@ -384,6 +451,29 @@ impl CoreRundownVm {
         };
         vm.settle();
         vm
+    }
+
+    /// What the window and the system clipboard pass each other; None for
+    /// rundowns on a memory clipboard.
+    pub fn clipboard_bridge(&self) -> Option<&crate::os_clipboard::ClipboardBridge> {
+        self.clipboard_bridge.as_deref()
+    }
+
+    /// The keyboard modifiers held now (`QGuiApplication::keyboardModifiers()`):
+    /// the window sets them from the keyboard before it handles the frame's
+    /// keys and clicks. A row an operation makes current is selected as Qt
+    /// selects it with those keys held: alone with nothing held, toggled in
+    /// with Ctrl (every rundown shortcut is a Ctrl key), and so on.
+    pub fn set_held(&mut self, held: caspar_rundown::Held) {
+        self.held = held;
+        for tab in self.workspace.tabs_mut() {
+            tab.rundown.set_held(held);
+        }
+    }
+
+    /// What [`Self::set_held`] last set.
+    pub fn held(&self) -> caspar_rundown::Held {
+        self.held
     }
 
     /// Rundowns that never touch the machine's clipboard.
@@ -487,6 +577,13 @@ impl CoreRundownVm {
     /// tab's rows may have changed.
     pub fn tab_rows_generation(&self, tab: TabId) -> u64 {
         self.tab_generations.get(&tab).copied().unwrap_or(0)
+    }
+
+    /// Whether the rows of `tab` were built after its last edit: until they
+    /// are, [`CoreRundownVm::tab_rows_generation`] does not say yet that
+    /// the tab changed.
+    pub fn tab_rows_settled(&self, tab: TabId) -> bool {
+        !self.stale_all && !self.stale.contains(&tab)
     }
 
     /// The tab Edit > Undo and Redo act on: the undo group's active stack
@@ -642,8 +739,24 @@ impl CoreRundownVm {
     /// Panics if the tab is not open.
     pub fn edit_tab<R>(&mut self, tab: TabId, f: impl FnOnce(&mut Rundown<Cmd>) -> R) -> R {
         let r = f(&mut self.workspace.tab_mut(tab).expect("an open tab").rundown);
-        self.settle();
+        // Only this tab's rows: an F2 must not build every tab again.
+        self.stale.insert(tab);
+        self.clones_due = true;
+        self.refresh();
         r
+    }
+
+    /// [`CoreRundownVm::edit_tab`] for every open tab, building the view
+    /// once.
+    pub fn edit_each_tab(&mut self, mut f: impl FnMut(&mut Rundown<Cmd>)) {
+        for tab in self.workspace.tab_order() {
+            if let Some(entry) = self.workspace.tab_mut(tab) {
+                f(&mut entry.rundown);
+            }
+        }
+        self.stale_all = true;
+        self.clones_due = true;
+        self.refresh();
     }
 
     /// `RundownTreeWidget::assignBank` (Settings > Hotkeys "Trigger Bank
@@ -715,12 +828,18 @@ impl CoreRundownVm {
 
     /// The active rundown's file or URL (`activeRundown`).
     pub fn path(&self) -> String {
-        self.active_tab()
-            .and_then(|t| self.workspace.tab(t))
-            .map_or_else(
-                || NEW_RUNDOWN.to_string(),
-                |t| t.active_rundown().to_string(),
-            )
+        match self.active_tab() {
+            Some(tab) => self.path_of(tab),
+            None => NEW_RUNDOWN.to_string(),
+        }
+    }
+
+    /// One tab's file, or the new-rundown name when it has none.
+    pub fn path_of(&self, tab: TabId) -> String {
+        self.workspace.tab(tab).map_or_else(
+            || NEW_RUNDOWN.to_string(),
+            |t| t.active_rundown().to_string(),
+        )
     }
 
     /// The active tab's title (file name, lock and remote marks included).
@@ -730,20 +849,53 @@ impl CoreRundownVm {
             .map_or_else(|| NEW_RUNDOWN.to_string(), |t| t.text().to_string())
     }
 
+    /// The row `at` names, while its tab is open and the row is in it.
+    pub fn item(&self, at: TabItem) -> Option<&caspar_rundown::Item<Cmd>> {
+        Some(&self.rundown_of(at.tab)?.tree().get(at.item)?.item)
+    }
+
+    /// Whether `at` names a row of an open tab.
+    pub fn contains(&self, at: TabItem) -> bool {
+        self.rundown_of(at.tab)
+            .is_some_and(|r| r.tree().contains(at.item))
+    }
+
     /// Marks a row the on-air engine dropped after an error (STOPPED badge).
-    pub fn mark_stopped(&mut self, tab: TabId, id: ItemId, text: String) {
-        if self.rundown_of(tab).is_some_and(|r| r.tree().contains(id)) {
+    pub fn mark_stopped(&mut self, at: TabItem, text: String) {
+        let TabItem { tab, item: id } = at;
+        if self.contains(at) {
             self.stopped.entry(tab).or_default().insert(id, text);
             self.stale.insert(tab);
             self.rebuild();
         }
     }
 
+    /// The time triggers' badges as `TimeTriggers::tick` left them, every
+    /// tab's: a row with a "Fire at" time shows its time and countdown, a
+    /// row whose time was taken away puts its badge away.
+    pub fn set_fire_at_badges(
+        &mut self,
+        badges: HashMap<TabId, HashMap<ItemId, caspar_panel_rundown::model::FireAt>>,
+    ) {
+        if badges != self.fire_at {
+            // Only the tabs whose badges changed are built again.
+            let changed: Vec<TabId> = badges
+                .keys()
+                .chain(self.fire_at.keys())
+                .filter(|tab| badges.get(tab) != self.fire_at.get(tab))
+                .copied()
+                .collect();
+            self.stale.extend(changed);
+            self.fire_at = badges;
+            self.rebuild();
+        }
+    }
+
     /// `setFrozen(on)`: the row's FROZEN badge.
-    pub fn set_frozen(&mut self, tab: TabId, id: ItemId, on: bool) {
+    pub fn set_frozen(&mut self, at: TabItem, on: bool) {
+        let TabItem { tab, item: id } = at;
         let changed = if on {
-            self.rundown_of(tab).is_some_and(|r| r.tree().contains(id))
-                && self.frozen.entry(tab).or_default().insert(id)
+            self.contains(at) && self.frozen.entry(tab).or_default().insert(id)
         } else {
             self.frozen.get_mut(&tab).is_some_and(|f| f.remove(&id))
         };
@@ -759,14 +911,14 @@ impl CoreRundownVm {
     /// Settings > Disable in and out points hides the two points.
     pub fn movie_progress(
         &mut self,
-        tab: TabId,
-        id: ItemId,
+        at: TabItem,
         update: &caspar_onair::MovieOscUpdate,
         now_ms: i64,
     ) {
-        if !self.rundown_of(tab).is_some_and(|r| r.tree().contains(id)) {
+        if !self.contains(at) {
             return;
         }
+        let TabItem { tab, item: id } = at;
         let settings = &self.settings;
         let osc = self
             .osc_times
@@ -1058,7 +1210,7 @@ impl CoreRundownVm {
     /// Frozen rows whose row or tab is gone, dropped from the set: a row
     /// deleted while frozen must not stay frozen (`FrozenOutputs` forgets a
     /// destroyed widget).
-    pub fn take_gone_frozen(&mut self) -> Vec<(TabId, ItemId)> {
+    pub fn take_gone_frozen(&mut self) -> Vec<TabItem> {
         if self.frozen.values().all(|f| f.is_empty()) {
             return Vec::new();
         }
@@ -1067,13 +1219,13 @@ impl CoreRundownVm {
             let rundown = self.workspace.tab(*tab).map(|t| &t.rundown);
             for id in rows {
                 if !rundown.is_some_and(|r| r.tree().contains(*id)) {
-                    gone.push((*tab, *id));
+                    gone.push(TabItem::new(*tab, *id));
                 }
             }
         }
-        for (tab, id) in &gone {
-            if let Some(rows) = self.frozen.get_mut(tab) {
-                rows.remove(id);
+        for at in &gone {
+            if let Some(rows) = self.frozen.get_mut(&at.tab) {
+                rows.remove(&at.item);
             }
         }
         self.frozen.retain(|_, rows| !rows.is_empty());
@@ -1143,6 +1295,15 @@ impl CoreRundownVm {
         }
     }
 
+    /// Each server's preview channel by name, read with the frame rates.
+    pub fn set_preview_channels(&mut self, table: HashMap<String, i32>) {
+        if table != self.preview_channels {
+            self.preview_channels = table;
+            self.stale_all = true;
+            self.rebuild();
+        }
+    }
+
     /// The server names the rows of every tab use, for
     /// [`CoreRundownVm::set_connections`].
     pub fn device_names(&self) -> std::collections::BTreeSet<String> {
@@ -1201,6 +1362,11 @@ impl CoreRundownVm {
         self.factory = factory;
     }
 
+    /// What new rows are built with (`RundownItemFactory`'s settings).
+    pub fn factory_settings(&self) -> FactorySettings {
+        self.factory
+    }
+
     /// The Library panel's channel and layer selectors, which a dropped
     /// Library row takes.
     pub fn set_library_drop(&mut self, channel: i32, videolayer: i32) {
@@ -1210,6 +1376,11 @@ impl CoreRundownVm {
     /// Sets the Open Recent list.
     pub fn set_recent(&mut self, recent: Vec<String>) {
         self.view.recent = recent;
+    }
+
+    /// The Open Recent list the rundown's own menu shows.
+    pub fn recent(&self) -> &[String] {
+        &self.view.recent
     }
 
     // ----- what the shell does for the workspace -----
@@ -1412,7 +1583,9 @@ impl CoreRundownVm {
         // Not `with_rundowns`: a pass that found no changed row changed
         // nothing, and must not have every row of every tab built again.
         let signals = self.each_rundown(|rundowns| clones.pump(rundowns));
-        if !signals.is_empty() {
+        // A sync of rows read from XML (undo, paste, open) rewrites the
+        // siblings with their signals blocked: no signal tells of it.
+        if !signals.is_empty() || clones.synced() {
             self.stale_all = true;
         }
         for warning in clones.take_warnings() {
@@ -1455,6 +1628,24 @@ impl CoreRundownVm {
     /// [`CoreRundownVm::rundown_of_mut`] (or the panel's actions): builds
     /// the rows of just the tabs that were touched.
     pub fn refresh(&mut self) {
+        // A tab opened since holds the same keys as the rest.
+        let held = self.held;
+        let shown: Vec<TabId> = [
+            caspar_rundown_tabs::PaneId::Primary,
+            caspar_rundown_tabs::PaneId::Secondary,
+        ]
+        .into_iter()
+        .filter_map(|pane| self.workspace.current_tab(pane))
+        .collect();
+        for tab in self.workspace.tabs_mut() {
+            if tab.rundown.held() != held {
+                tab.rundown.set_held(held);
+            }
+            let on_screen = shown.contains(&tab.id());
+            if tab.rundown.shown() != on_screen {
+                tab.rundown.set_shown(on_screen);
+            }
+        }
         // A new tab's history takes the limit as its `RundownTreeBaseWidget`
         // constructor reads it.
         if let Some(limit) = self.undo_limit {
@@ -1572,6 +1763,12 @@ impl CoreRundownVm {
         std::mem::take(&mut self.recent_opens)
     }
 
+    /// The rundown's Open Recent submenu opened since the last call
+    /// (`refreshOpenRecent`): the window reads the list again.
+    pub fn take_recent_shown(&mut self) -> bool {
+        std::mem::take(&mut self.recent_shown)
+    }
+
     /// How many times a row was selected from the panel, a click on the
     /// current row included: the Inspector sends the selection again on one
     /// (`RundownTreeWidget::itemClicked`).
@@ -1620,6 +1817,10 @@ impl CoreRundownVm {
             .find(|id| id.raw() == view.0)
     }
 
+    #[allow(
+        clippy::wildcard_enum_match_arm,
+        reason = "command types, not events: only some types have this field"
+    )]
     fn row(rundown: &Rundown<Cmd>, id: ItemId, env: &RowEnv<'_>) -> RundownItem {
         let tree = rundown.tree();
         let node = tree.node(id);
@@ -1631,6 +1832,26 @@ impl CoreRundownVm {
         row.channel = RundownCommand::channel(c);
         row.videolayer = RundownCommand::videolayer(c);
         row.duration = RundownCommand::duration(c);
+        // The second line's Delay and remote trigger id, and the Simple
+        // Mode mark (`labelSimpleModeKey`), from the command as the widget
+        // reads them.
+        let base = c.base();
+        row.delay = base.delay();
+        row.allow_remote_triggering = base.allow_remote_triggering();
+        row.remote_trigger_id = base.remote_trigger_id().to_string();
+        row.show_in_simple_mode = base.show_in_simple_mode();
+        match c {
+            // `RundownGpiOutputWidget`'s port label.
+            Cmd::GpiOutput(gpo) => row.gpi_output_port = Some(gpo.gpo_port()),
+            // `RundownShellCommandWidget` shows the command line.
+            Cmd::Shell(shell) => row.command_line = shell.command_line().to_string(),
+            _ => {}
+        }
+        row.preview_channel = env
+            .preview_channels
+            .get(&item.device_name)
+            .copied()
+            .unwrap_or(0);
         row.fps = env.fps(&item.device_name, row.channel);
         // A movie's length (`model.getTimecode()`, from the Library when the
         // row was made or its target changed, or from the file) with its
@@ -1684,6 +1905,7 @@ impl CoreRundownVm {
         row.missing_media = env.missing.and_then(|m| m.get(&id.raw())).cloned();
         row.playback = env.osc.and_then(|o| o.get(&id)).and_then(playback_of);
         row.audio_time = env.audio.and_then(|a| a.get(&id)).map(|(time, _)| *time);
+        row.fire_at = env.fire_at.and_then(|f| f.get(&id)).cloned();
         if !item.color.is_empty() {
             row.color = item.color.clone();
         }
@@ -1707,7 +1929,7 @@ impl CoreRundownVm {
                 );
                 shown_exit(
                     &mut env.gateways.borrow_mut(),
-                    (env.tab, id),
+                    TabItem::new(env.tab, id),
                     signature,
                     selected_exit,
                     env.now,
@@ -1730,9 +1952,14 @@ impl CoreRundownVm {
             });
         }
         if item.is_group() {
+            // `labelNoteField`: the group's notes, as typed.
+            let notes = match &item.command {
+                Cmd::Group(g) => g.notes().to_string(),
+                _ => String::new(),
+            };
             row.group = Some(Group {
                 expanded: node.expanded,
-                notes: String::new(),
+                notes,
                 children: tree
                     .children(Some(id))
                     .iter()
@@ -1772,11 +1999,13 @@ impl CoreRundownVm {
                         frozen: self.frozen.get(&id),
                         missing: self.missing.get(&id),
                         channel_fps: &self.channel_fps,
+                        preview_channels: &self.preview_channels,
                         connections: &self.connections,
                         tab: id,
                         osc: self.osc_times.get(&id),
                         audio: self.audio_times.get(&id),
                         gateways: &self.gateway_shown,
+                        fire_at: self.fire_at.get(&id),
                         now,
                         recheck,
                     };
@@ -1975,7 +2204,19 @@ impl CoreRundownVm {
                     .push(crate::menu::Command::InsertRepositoryChanges);
                 return;
             }
-            _ => {}
+            // Done on the rundown below.
+            KeyCommand::Remove
+            | KeyCommand::ToggleDisable
+            | KeyCommand::Group
+            | KeyCommand::Ungroup
+            | KeyCommand::MoveUp
+            | KeyCommand::MoveDown
+            | KeyCommand::MoveOutOfGroup
+            | KeyCommand::MoveIntoGroup
+            | KeyCommand::Collapse
+            | KeyCommand::Expand
+            | KeyCommand::GoToTop
+            | KeyCommand::GoToBottom => {}
         }
         let Some(r) = self.rundown_of_mut(tab) else {
             return;
@@ -2002,7 +2243,13 @@ impl CoreRundownVm {
             }
             KeyCommand::GoToTop => r.select_edge_item(false),
             KeyCommand::GoToBottom => r.select_edge_item(true),
-            _ => {}
+            // Done above, before the rundown was borrowed.
+            KeyCommand::ApplyRepositoryChanges
+            | KeyCommand::Duplicate
+            | KeyCommand::Copy
+            | KeyCommand::PasteAsLinkedClones
+            | KeyCommand::Paste
+            | KeyCommand::Cut => {}
         }
     }
 
@@ -2032,7 +2279,21 @@ impl CoreRundownVm {
                 }
                 return;
             }
-            _ => {}
+            // Done on the rundown below.
+            ContextCommand::Ungroup
+            | ContextCommand::MarkAsUsed
+            | ContextCommand::MarkAsUnused
+            | ContextCommand::MarkAllAsUsed
+            | ContextCommand::MarkAllAsUnused
+            | ContextCommand::CreateLinkedClone
+            | ContextCommand::UnlinkClone
+            | ContextCommand::AbsorbTransforms
+            | ContextCommand::ExtractTransforms
+            | ContextCommand::AddGatewayExit
+            | ContextCommand::Colorize(_)
+            | ContextCommand::SetAutoLoop(_)
+            | ContextCommand::SetAutoLoopDelay(_)
+            | ContextCommand::Remove => {}
         }
         let Some(r) = self.rundown_of_mut(tab) else {
             return;
@@ -2085,7 +2346,13 @@ impl CoreRundownVm {
             ContextCommand::SetAutoLoopDelay(seconds) => {
                 r.set_selected_auto_loop_delay(seconds);
             }
-            _ => {}
+            // Done above, before the rundown was borrowed.
+            ContextCommand::AddItem(_)
+            | ContextCommand::Group
+            | ContextCommand::CopyProperties
+            | ContextCommand::PasteProperties
+            | ContextCommand::PastePropertiesNoData
+            | ContextCommand::SaveAsPreset => {}
         }
     }
 
@@ -2102,6 +2369,7 @@ impl CoreRundownVm {
             // index into the list shown here could name another file.
             MenuCommand::OpenRecent(path) => self.recent_opens.push(path),
             MenuCommand::ClearRecent => self.shell_commands.push(Shell::ClearOpenRecent),
+            MenuCommand::RecentShown => self.recent_shown = true,
             MenuCommand::Save => self.shell_commands.push(Shell::Save),
             MenuCommand::SaveAs => self.shell_commands.push(Shell::SaveAs),
             MenuCommand::Reload => self.shell_commands.push(Shell::ReloadRundown),
@@ -2246,8 +2514,55 @@ impl CoreRundownVm {
                 }
                 None => {}
             },
+            DragPayload::OtherClientRows { xml, .. } => {
+                use caspar_rundown_tabs::XmlCodec;
+                // `dndData.contains("<items>")`: anything else is not rows.
+                if !xml.contains("<items>") {
+                    return;
+                }
+                let Ok(document) = CommandCodec.read(&xml) else {
+                    return;
+                };
+                let Some(r) = self.rundown_of_mut(target) else {
+                    return;
+                };
+                let outcome = drag_drop::drop_from_other_program(
+                    r,
+                    &document.items,
+                    document.allow_remote_triggering,
+                    anchor,
+                    place,
+                );
+                if !outcome.notice.is_empty() {
+                    self.messages
+                        .push(crate::shell::StatusMessage::new(outcome.notice));
+                }
+            }
             DragPayload::ImageFile(_) | DragPayload::LibraryData(_) => {}
         }
+    }
+
+    /// `RundownTreeBaseWidget::mouseMoveEvent`: a drag of rows has begun.
+    /// The dragged rows are selected and copied (`copySelectedItems`), so
+    /// the clipboard holds them as it does in the original after any drag,
+    /// and the copied rundown XML is returned: it is what the drag carries
+    /// to other programs (`application/rundown-item`). A C++ rundown that
+    /// takes the drop reads the clipboard, not the drag.
+    pub fn drag_started(&mut self, tab: ViewTab, items: &[ViewId]) -> Option<String> {
+        let tab = self.tab_of(tab);
+        let rows: Vec<ItemId> = items.iter().filter_map(|&i| self.id_of(tab, i)).collect();
+        if rows.is_empty() {
+            return None;
+        }
+        let r = self.rundown_of_mut(tab)?;
+        if r.selected() != rows.as_slice() {
+            r.select(rows.first().copied(), &rows);
+        }
+        if !self.workspace.copy_selected_items(tab) {
+            return None;
+        }
+        self.settle();
+        Some(self.workspace.clipboard_text())
     }
 }
 
@@ -2373,14 +2688,24 @@ impl RundownViewModel for CoreRundownVm {
                     entry.hard_out = hard_out;
                 }
             }
-            RundownAction::Reveal { pane, tab, item } => {
+            RundownAction::Reveal {
+                pane,
+                tab,
+                item,
+                select,
+            } => {
                 // By id, and only while the tab is still in that pane: a
                 // closed or moved tab is skipped, never another rundown.
                 let pane = pane_of(pane);
                 let tab = self.tab_of(tab);
                 if self.workspace.pane_tabs(pane).contains(&tab) {
                     if let Some(id) = self.id_of(tab, item) {
-                        self.workspace.reveal(pane, tab, id);
+                        let command = match select {
+                            RevealSelect::Only => SelectionCommand::ClearAndSelect,
+                            RevealSelect::Toggle => SelectionCommand::Toggle,
+                            RevealSelect::Current => SelectionCommand::SelectCurrent,
+                        };
+                        self.workspace.reveal_with(pane, tab, id, command);
                     }
                 }
             }
@@ -2434,8 +2759,8 @@ struct GatewayShown {
 /// (`RundownCommandGatewayWidget::rebuildExitButtons` and its
 /// `conditionTimer`).
 fn shown_exit(
-    shown: &mut HashMap<(TabId, ItemId), GatewayShown>,
-    key: (TabId, ItemId),
+    shown: &mut HashMap<TabItem, GatewayShown>,
+    key: TabItem,
     signature: String,
     fresh: String,
     now: std::time::Instant,
@@ -2694,6 +3019,7 @@ mod tests {
             pane: 0,
             tab: caspar_panel_rundown::model::TabId(first.0),
             item: logo,
+            select: Default::default(),
         });
         assert_eq!(vm.active_tab(), Some(first));
         let pane = &vm.view().panes[0];
@@ -2842,16 +3168,16 @@ mod tests {
                 .map(|row| row.frozen)
                 .collect()
         };
-        vm.set_frozen(tab, ids[1], true);
+        vm.set_frozen(TabItem::new(tab, ids[1]), true);
         assert_eq!(frozen(&vm), [false, true]);
-        vm.set_frozen(tab, ids[1], false);
+        vm.set_frozen(TabItem::new(tab, ids[1]), false);
         assert_eq!(frozen(&vm), [false, false]);
         assert!(vm.take_gone_frozen().is_empty());
 
-        vm.set_frozen(tab, ids[0], true);
+        vm.set_frozen(TabItem::new(tab, ids[0]), true);
         vm.rundown_of_mut(tab).unwrap().tree_mut().remove(ids[0]);
         vm.settle();
-        assert_eq!(vm.take_gone_frozen(), [(tab, ids[0])]);
+        assert_eq!(vm.take_gone_frozen(), [TabItem::new(tab, ids[0])]);
         assert!(vm.take_gone_frozen().is_empty());
     }
 
@@ -2861,7 +3187,7 @@ mod tests {
         let tab = vm.active_tab().unwrap();
         let ids = vm.rundown().tree().all();
         let (a, b) = (ids[0], ids[1]);
-        vm.mark_stopped(tab, a, "Stopped after an error".into());
+        vm.mark_stopped(TabItem::new(tab, a), "Stopped after an error".into());
         let stopped = |vm: &CoreRundownVm| -> Vec<Option<String>> {
             vm.view().panes[0].tabs[0]
                 .items
@@ -3026,6 +3352,7 @@ mod tests {
             pane: stale.pane,
             tab: stale.tab,
             item: stale.item,
+            select: Default::default(),
         });
         assert_eq!(vm.active_tab(), front, "the closed tab's hit is skipped");
         assert_eq!(vm.rundown_of(third).unwrap().current(), before);
@@ -3037,6 +3364,7 @@ mod tests {
             pane: live.pane,
             tab: live.tab,
             item: live.item,
+            select: Default::default(),
         });
         assert_eq!(vm.active_tab(), Some(third));
     }
@@ -3089,6 +3417,7 @@ mod tests {
     /// (`xvfb-run cargo test -p caspar-ui shell_clipboard`).
     #[test]
     fn shell_clipboard_keeps_serving_what_it_copied() {
+        let _one_at_a_time = SYSTEM_CLIPBOARD.lock();
         let no_display =
             std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none();
         if cfg!(target_os = "linux") && no_display {
@@ -3103,6 +3432,96 @@ mod tests {
             return; // No clipboard here at all.
         }
         assert_eq!(reader.text(), "<items></items>");
+    }
+
+    /// Tests that use the machine's clipboard take turns.
+    static SYSTEM_CLIPBOARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// The Qt clipboard tool (`oracle/clipboard/build.sh`), when the test
+    /// runs where it was built and there is a display.
+    fn qt_clipboard() -> Option<std::path::PathBuf> {
+        let tool = std::env::var_os("CASPAR_QT_CLIPBOARD")?;
+        let display =
+            std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
+        display.then(|| tool.into())
+    }
+
+    /// Qt sets `text` and keeps serving it; returns the running tool.
+    fn qt_sets(tool: &std::path::Path, text: &str) -> std::process::Child {
+        use std::io::BufRead;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("copy.txt");
+        std::fs::write(&file, text).unwrap();
+        let mut child = std::process::Command::new(tool)
+            .arg("set")
+            .arg(&file)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(child.stdout.as_mut().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        assert_eq!(line, "ready\n");
+        child
+    }
+
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "test: the Qt clipboard tool exits at once"
+    )]
+    fn qt_gets(tool: &std::path::Path) -> String {
+        let out = std::process::Command::new(tool)
+            .arg("get")
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    /// Item 281: rundown rows copied in the C++ client (`QClipboard::setText`)
+    /// paste in this one, and rows copied here paste there, through the real
+    /// system clipboard. `xvfb-run` with `CASPAR_QT_CLIPBOARD` set to the
+    /// tool from `oracle/clipboard/build.sh` (the `clipboard` CI job).
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "test: the Qt clipboard tool exits at once"
+    )]
+    #[test]
+    fn rows_cross_the_system_clipboard_to_qt_and_back() {
+        let _one_at_a_time = SYSTEM_CLIPBOARD.lock();
+        let Some(tool) = qt_clipboard() else {
+            return;
+        };
+        // Copied here: Qt reads exactly the rundown XML the copy made.
+        let mut vm = CoreRundownVm::default();
+        add(&mut vm, &["Café «Intro»", "Lower third"]);
+        select(&mut vm, "Café «Intro»");
+        key(&mut vm, KeyCommand::Copy);
+        let copied = ShellClipboard::default().text();
+        assert!(copied.contains("Café «Intro»"), "{copied}");
+        assert_eq!(qt_gets(&tool), copied);
+
+        // Copied in Qt: the paste here makes the rows.
+        let mut qt = qt_sets(&tool, &copied.replace("Café «Intro»", "From Qt"));
+        select(&mut vm, "Lower third");
+        key(&mut vm, KeyCommand::Paste);
+        let _ = qt.kill();
+        let _ = qt.wait();
+        let labels = labels_of(&vm, 0, 0);
+        assert!(labels.contains(&"From Qt".to_string()), "{labels:?}");
+
+        // Plain text with every kind of line end and a tab survives as Qt
+        // gives it (`QClipboard::text()`).
+        let text = "<items>\n\t<item>x</item>\r\n</items>\n";
+        let mut qt = qt_sets(&tool, text);
+        let reader = ShellClipboard::default();
+        let read = reader.text();
+        let _ = qt.kill();
+        let _ = qt.wait();
+        assert_eq!(read, text);
+        let mut copier = ShellClipboard::default();
+        copier.set_text(text);
+        assert_eq!(qt_gets(&tool), text);
     }
 
     #[test]
@@ -3813,7 +4232,7 @@ mod tests {
         let tab = vm.active_tab().unwrap();
         let ids = vm.rundown().tree().all();
         // Settings > Count video progress down is on in a new database.
-        vm.movie_progress(tab, ids[1], &progress(7.0), 1_000);
+        vm.movie_progress(TabItem::new(tab, ids[1]), &progress(7.0), 1_000);
         let shown = playback(&vm);
         assert_eq!(shown[0], None);
         let b = shown[1].clone().expect("B plays");
@@ -3829,7 +4248,7 @@ mod tests {
         vm.set_settings(settings);
         // A display made before the change keeps its points setting, as
         // the original's row reads it once; a new one takes the new value.
-        vm.movie_progress(tab, ids[0], &progress(7.0), 1_000);
+        vm.movie_progress(TabItem::new(tab, ids[0]), &progress(7.0), 1_000);
         let a = playback(&vm)[0].clone().expect("A plays");
         assert_eq!(a.time_text, "00:00:05:00", "time played");
         assert_eq!(a.in_text, "00:00:02:00");
@@ -3841,7 +4260,7 @@ mod tests {
         let mut vm = vm_with(&["A"]);
         let tab = vm.active_tab().unwrap();
         let id = vm.rundown().tree().all()[0];
-        vm.movie_progress(tab, id, &progress(3.0), 1_000);
+        vm.movie_progress(TabItem::new(tab, id), &progress(3.0), 1_000);
         vm.tick_osc_times(1_400);
         assert!(playback(&vm)[0].is_some());
         assert!(vm.has_osc_times());
@@ -3910,7 +4329,7 @@ mod tests {
         use std::time::{Duration, Instant};
         let mut shown = HashMap::new();
         let vm = vm_with(&["Gateway"]);
-        let key = (vm.active_tab().unwrap(), vm.rundown().tree().all()[0]);
+        let key = TabItem::new(vm.active_tab().unwrap(), vm.rundown().tree().all()[0]);
         let t0 = Instant::now();
         let recheck = Duration::from_secs(30);
         let sig = || "Exit A\u{1f}Exit B\u{1e}Exit A\u{1e}true".to_string();

@@ -80,6 +80,10 @@ pub trait RundownTabs {
     /// `RundownTreeWidget::reloadRundown` before the file is read: rows and
     /// play state cleared.
     fn clear_for_reload(&mut self, key: &Self::Key);
+    /// `RundownTreeWidget::reloadRundown` after the file is read: the first
+    /// row is made current once more (`openRundown` already did it once), as
+    /// `setCurrentItem` selects it for the keys held.
+    fn current_first_after_reload(&mut self, _key: &Self::Key) {}
     /// The recent rundowns, newest first, for the menus that list them.
     fn set_recent(&mut self, _recent: &[String]) {}
 }
@@ -127,10 +131,18 @@ impl NativeDialogs {
 }
 
 impl FileDialogs for NativeDialogs {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn open(&mut self, dialog: &FileDialog) -> String {
         Self::answer(Self::dialog(dialog).pick_file())
     }
 
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn save(&mut self, dialog: &FileDialog) -> String {
         Self::answer(Self::dialog(dialog).save_file())
     }
@@ -148,6 +160,7 @@ impl Store for NoStore {
         Vec::new()
     }
     fn insert_open_recent(&self, _path: &str) {}
+    fn delete_open_recent(&self) {}
 }
 
 /// What one call into `caspar_rundown_io` said, applied once it returns.
@@ -234,6 +247,10 @@ pub struct RundownFiles<K> {
     /// Tabs a rundown file was read into (`openRundown` got as far as
     /// `checkMissingMedia()`), oldest first.
     read: Vec<K>,
+    /// This client's claim on the recovery folder, so that another client
+    /// running on the same home leaves its copies alone and it leaves theirs
+    /// (work item 292). Let go when the window goes.
+    _session: Option<caspar_rundown_io::Session>,
     /// An auto-save tick running on another thread.
     auto_save_job: Option<AutoSaveJob<K>>,
     /// Recovery copies a crashed run left that this run has not recovered
@@ -268,8 +285,12 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     /// `real` with a database; `safe_start` leaves the recovery copies for the
     /// next normal start. `now` is when the window came up.
     pub fn new(home: impl Into<String>, real: bool, safe_start: bool, now: Instant) -> Self {
+        let home = home.into();
         RundownFiles {
-            home: home.into(),
+            _session: real
+                .then(|| caspar_rundown_io::Session::claim(&home))
+                .flatten(),
+            home,
             real,
             timer: AutoSaveTimer::new(),
             recovery_at: (real && !safe_start).then(|| now + RECOVERY_AFTER),
@@ -346,6 +367,10 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     pub fn apply_settings(&mut self, store: &dyn Store, now: Instant) {
         // Turned off, the timer clears the copies: not while one is written.
         if let Some(AutoSaveJob::Writing { thread, .. }) = self.auto_save_job.take() {
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "after Settings closes, the auto-save write in flight (one rundown file) ends first"
+            )]
             let _ = thread.join();
         }
         if self.real {
@@ -357,6 +382,13 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     pub fn refresh_recent<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T, store: &dyn Store) {
         self.recent = store.open_recent();
         tabs.set_recent(&self.recent);
+    }
+
+    /// `clearOpenRecent`: the database's list emptied, then read again so
+    /// every menu that lists it is empty too.
+    pub fn clear_recent<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T, store: &dyn Store) {
+        store.delete_open_recent();
+        self.refresh_recent(tabs, store);
     }
 
     fn env_call<T: RundownTabs<Key = K>, R>(
@@ -562,8 +594,9 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         tabs.clear_for_reload(&key);
         let opened = self.env_call(tabs, store, &key, |file, tab, env| file.reload(tab, env));
         if matches!(opened, Some(Some(Opened::Read { .. }))) {
-            self.read.push(key);
+            self.read.push(key.clone());
         }
+        tabs.current_first_after_reload(&key);
         self.status.push(StatusMessage::new(""));
     }
 
@@ -962,6 +995,10 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                     self.auto_save_job = Some(AutoSaveJob::Writing { keys, thread });
                     return;
                 }
+                #[allow(
+                    clippy::disallowed_methods,
+                    reason = "the thread has finished, or the caller asked to wait (quit)"
+                )]
                 let Ok(outcome) = thread.join() else {
                     return;
                 };
@@ -1060,6 +1097,10 @@ fn warning_ui(ctx: &egui::Context, title: &str, text: &str) -> bool {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for the auto-save thread"
+)]
 mod tests {
     use super::*;
     use std::collections::HashMap;
@@ -1187,6 +1228,7 @@ mod tests {
             Vec::new()
         }
         fn insert_open_recent(&self, _path: &str) {}
+        fn delete_open_recent(&self) {}
     }
 
     fn store() -> Config {
@@ -1782,6 +1824,57 @@ mod tests {
         s.files.apply_settings(&s.store, s.now);
         assert_eq!(s.files.timer().interval(), None);
         assert!(autosave::pending(&s.home).is_empty());
+    }
+
+    /// Two windows on one home (work item 292): the second spells it
+    /// `<home>/.`, as a process holds one session per home. A clean quit of
+    /// one leaves the other's recovery copy, and a window starting after the
+    /// other crashed offers only that one's.
+    // difference: rundown-io/two-clients-keep-their-copies
+    #[test]
+    fn two_windows_on_one_home_keep_each_others_recovery_copies() {
+        let mut first = setup(true, false);
+        let other_home = format!("{}/.", first.home);
+        let mut second = Setup {
+            files: RundownFiles::new(other_home.clone(), true, false, first.now),
+            home: other_home,
+            _dir: tempfile::tempdir().unwrap(),
+            tabs: Tabs::new(8),
+            store: store(),
+            answers: Answers::default(),
+            now: first.now,
+        };
+        for s in [&mut first, &mut second] {
+            s.files.apply_settings(&s.store, s.now);
+            s.tabs.edit(1, ROWS);
+            let later = s.now + Duration::from_secs(181);
+            s.files.frame(&mut s.tabs, &s.store, later);
+        }
+        let copies = |home: &str| {
+            let mut names: Vec<String> = std::fs::read_dir(autosave::directory(home))
+                .unwrap()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.ends_with(".xml"))
+                .collect();
+            names.sort();
+            names
+        };
+        // Both windows' rundowns are "New Rundown": two copies, not one.
+        assert_eq!(copies(&first.home), ["Untitled 2.xml", "Untitled.xml"]);
+
+        // The second quits cleanly, abandoning its rundown.
+        assert!(!second.close_requested());
+        assert_eq!(
+            second.answer(Reply::Prompt(Answer::No)),
+            Outcome { close_window: true }
+        );
+        drop(second);
+        assert_eq!(copies(&first.home), ["Untitled.xml"]);
+
+        // A third window starting now offers nothing: the first runs.
+        let third = RundownFiles::<u32>::new(format!("{}/./.", first.home), true, false, first.now);
+        assert!(RecoveryOffer::pending(third.home()).is_none());
     }
 
     // difference: ui/auto-save-recovery-offer-need-database

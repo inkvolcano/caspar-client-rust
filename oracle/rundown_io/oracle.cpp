@@ -680,6 +680,10 @@ static void run(const QString& line)
     }
     else if (command == "original") out("original: " + nullable(RundownWidget::autoSaveOriginalPath(a)));
     else if (command == "clear") RundownWidget::clearAutoSaves();
+    // Another client on the same home (work item 292). The original's recovery
+    // folder functions are static and know nothing of other clients, so a
+    // second client is the same calls on the same folder: nothing to switch.
+    else if (command == "client") {}
     else if (command == "apply") theRundownWidget->applyAutoSaveSettings();
     else if (command == "tick") theRundownWidget->autoSaveTick();
     else if (command == "quit") out(QString("quit: %1").arg(theRundownWidget->checkForSaveBeforeQuit() ? "yes" : "no"));

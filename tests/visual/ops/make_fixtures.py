@@ -58,10 +58,14 @@ def invokes(*pairs):
             + "</invokelabels>")
 
 
-def write(panel, config=None, show=None, extra_files=None):
+def write(panel, config=None, show=None, extra_files=None, find=None):
+    """One fixture folder. `panel` is the target, or `<target>@<state>` for
+    another state of it (item 391: empty, playing, errors...)."""
     folder = HERE / panel
     folder.mkdir(exist_ok=True)
     (folder / "fixture.sql").write_text(sql(config))
+    if find is not None:
+        (folder / "find.txt").write_text(find + "\n")
     if show is not None:
         (folder / "Show.xml").write_text(show)
     for name, text in (extra_files or {}).items():
@@ -109,7 +113,7 @@ write("simple-mode", {"SimpleMode": "true"}, show=rundown([
 
 write("sheets")
 
-write("find-replace", show=rundown([
+FIND_SHOW = rundown([
     item("MOVIE", "Opener with Anna", "OPENER"),
     STRAP,
     item("GROUP", "Interview block", children=[
@@ -117,7 +121,8 @@ write("find-replace", show=rundown([
         item("STILL", "Background", "ANNA_BG", 1, 5),
     ]),
     item("MOVIE", "Closer", "CLOSER", note="Thank Anna at the end"),
-]))
+])
+write("find-replace", show=FIND_SHOW, find="anna")
 
 write("readiness", show=rundown([
     item("MOVIE", "Opener", "OPENER"),
@@ -134,4 +139,30 @@ write("rundown-versions", show=SHOW, extra_files={
     "Show.xml versions/Show 2026-11-30 093000.xml": rundown([]),
     "Show.xml versions/notes.txt": "Not a version: never listed.\n",
 })
+
+# Item 391: the other states of each panel. A `play` file lists the rows
+# whose Play both harnesses press before the picture (the row turns green
+# whether or not the server is there, in both clients).
+write("shotbox@empty")
+write("shotbox@playing", {"ShotboxItems": SHOTBOX}, extra_files={"play": "0 2\n"})
+write("trigger-banks@empty", show=rundown([
+    item("MOVIE", "Not on a bank", "CLIP", 1, 10),
+]))
+write("simple-mode@empty", {"SimpleMode": "true"}, show=rundown([
+    item("MOVIE", "Not in Simple Mode", "HIDDEN"),
+]))
+write("find-replace@no-match", show=FIND_SHOW, find="zebra")
+write("readiness@ready", show=rundown([
+    item("MOVIE", "Opener", "OPENER"),
+    STRAP,
+]))
+write("rundown-versions@empty", show=SHOW)
+# The As-Run export: no log yet (the message box), and three days of logs
+# (the day picker). run.sh writes the day files with today's dates into the
+# fixture's AsRun folder, which `AsRunFolder` points at: fixed dates would be
+# pruned once they are 30 days old.
+write("as-run@empty", {"AsRunFolder": "/tmp/caspar-visual/as-run@empty/AsRun"},
+      extra_files={"AsRun/.keep": ""})
+write("as-run", {"AsRunFolder": "/tmp/caspar-visual/as-run/AsRun"},
+      extra_files={"asrun-days": "3\n"})
 print("fixtures written")
