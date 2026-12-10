@@ -150,7 +150,12 @@ impl<'a> Slider<'a> {
                 response.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_pressed());
             // A press released in the same frame (a tap, a slow frame) never
             // shows as down on the widget: it is still a press to Qt.
-            let tapped = !press_now && !grab.pressed && response.clicked();
+            // Only a real pointer tap: Space/Enter and AccessKit's Click also
+            // report `clicked()`, and QSlider ignores those.
+            let tapped = !press_now
+                && !grab.pressed
+                && response.clicked_by(egui::PointerButton::Primary)
+                && ui.input(|i| i.pointer.primary_released());
             if press_now || tapped {
                 response.request_focus();
                 if let Some(at) =
@@ -264,9 +269,9 @@ impl<'a> Slider<'a> {
                     let mut angle = 0.0f64;
                     for event in &i.events {
                         if let egui::Event::MouseWheel { unit, delta, .. } = event {
-                            // QAbstractSlider::wheelEvent falls back to the x
-                            // delta (macOS turns Shift+wheel into one).
-                            let d = if delta.y != 0.0 { delta.y } else { delta.x } as f64;
+                            // QAbstractSlider::wheelEvent falls back to the
+                            // negated x delta (macOS turns Shift+wheel into one).
+                            let d = if delta.y != 0.0 { delta.y } else { -delta.x } as f64;
                             angle += match unit {
                                 egui::MouseWheelUnit::Line => d * 120.0,
                                 egui::MouseWheelUnit::Page => d * 360.0,
@@ -286,18 +291,24 @@ impl<'a> Slider<'a> {
                         grab.wheel = 0.0;
                         ((offset * page_step as f64) as i32).clamp(-page_step, page_step)
                     } else {
+                        // scrollByDelta drops what is left over when the
+                        // wheel turns the other way.
+                        if grab.wheel != 0.0 && (offset / grab.wheel) < 0.0 {
+                            grab.wheel = 0.0;
+                        }
                         grab.wheel += 3.0 * offset * single_step as f64;
                         let whole = grab.wheel.trunc();
                         grab.wheel -= whole;
-                        whole as i32
+                        (whole as i32).clamp(-page_step.abs(), page_step.abs())
                     };
                     let was = v;
                     v = step(v, steps, min, max);
                     // QAbstractSliderPrivate::scrollByDelta: a wheel that moves
                     // nothing (at an end) is ignored and scrolls the page; less
-                    // than a step is kept for the next notch and taken.
+                    // than a step is kept for the next notch and taken, unless
+                    // the value cannot move that way any more.
                     let taken = if steps == 0 {
-                        grab.wheel != 0.0
+                        (grab.wheel > 0.0 && v < max) || (grab.wheel < 0.0 && v > min)
                     } else {
                         v != was
                     };
@@ -590,6 +601,8 @@ mod tests {
     }
 
     #[test]
+    // difference: widgets/slider-wheel-natural-scrolling-macos (the delta is
+    // taken as egui gives it: up is up, whatever the system setting)
     fn a_focused_slider_keeps_the_whole_notch_and_lets_it_go_at_an_end() {
         let ctx = egui::Context::default();
         let mut v = 50;
@@ -643,5 +656,91 @@ mod tests {
             seen.push(v);
         }
         assert_eq!(seen, [1, 2, 12, 11, 100, 90, 0]);
+    }
+
+    #[test]
+    fn space_and_enter_do_not_page_toward_the_pointer() {
+        let ctx = egui::Context::default();
+        let mut v = 20;
+        let (_, _, rect) = frame(&ctx, vec![], 0.0, &mut v);
+        let g = Geometry::new(rect);
+        let handle = g.handle_rect(20, 0, 100).center();
+        frame(&ctx, vec![egui::Event::PointerMoved(handle)], 0.1, &mut v);
+        frame(&ctx, vec![press(handle, true)], 0.2, &mut v);
+        frame(&ctx, vec![press(handle, false)], 0.3, &mut v);
+        // The pointer rests on the groove right of the handle.
+        let groove = Pos2::new(g.handle_rect(20, 0, 100).right() + 40.0, rect.center().y);
+        frame(&ctx, vec![egui::Event::PointerMoved(groove)], 0.4, &mut v);
+        for (n, k) in [egui::Key::Space, egui::Key::Enter].into_iter().enumerate() {
+            for pressed in [true, false] {
+                let event = egui::Event::Key {
+                    key: k,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                let t = 1.0 + n as f64 + if pressed { 0.0 } else { 0.1 };
+                let (changed, _, _) = frame(&ctx, vec![event], t, &mut v);
+                assert!(!changed, "{k:?}");
+            }
+        }
+        assert_eq!(v, 20);
+    }
+
+    fn wheel(unit: egui::MouseWheelUnit, x: f32, y: f32) -> egui::Event {
+        egui::Event::MouseWheel {
+            unit,
+            delta: egui::vec2(x, y),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// Focuses a slider at `v` and leaves the pointer over its handle.
+    fn focused(ctx: &egui::Context, v: &mut i32) {
+        let (_, _, rect) = frame(ctx, vec![], 0.0, v);
+        let at = Geometry::new(rect).handle_rect(*v, 0, 100).center();
+        frame(ctx, vec![egui::Event::PointerMoved(at)], 0.1, v);
+        frame(ctx, vec![press(at, true)], 0.2, v);
+        frame(ctx, vec![press(at, false)], 0.3, v);
+    }
+
+    #[test]
+    fn a_sideways_wheel_turns_the_other_way_like_qt() {
+        let ctx = egui::Context::default();
+        let mut v = 50;
+        focused(&ctx, &mut v);
+        // QAbstractSlider::wheelEvent negates angleDelta().x().
+        leaked_scroll(
+            &ctx,
+            vec![wheel(egui::MouseWheelUnit::Line, 1.0, 0.0)],
+            1.0,
+            &mut v,
+        );
+        assert_eq!(v, 47);
+    }
+
+    #[test]
+    fn part_of_a_step_is_kept_only_while_the_value_can_move_that_way() {
+        let ctx = egui::Context::default();
+        let mut v = 100;
+        focused(&ctx, &mut v);
+        // A tenth of a step up at the top: the page gets it.
+        let up = wheel(egui::MouseWheelUnit::Point, 0.0, 50.0 / 30.0 / 10.0 * 3.0);
+        assert!(leaked_scroll(&ctx, vec![up.clone()], 1.0, &mut v) > 0.0);
+        assert_eq!(v, 100);
+        // Away from the end it is kept and taken.
+        v = 50;
+        assert_eq!(leaked_scroll(&ctx, vec![up], 2.0, &mut v), 0.0);
+        assert_eq!(v, 50);
+        // Turning the other way drops what was kept: down 0.9 of a step,
+        // then down 0.12, is one step (0.03 up kept would make it 0.99).
+        let down = |f: f32| wheel(egui::MouseWheelUnit::Point, 0.0, -50.0 / 3.0 * f);
+        leaked_scroll(&ctx, vec![down(0.9)], 3.0, &mut v);
+        assert_eq!(v, 50);
+        leaked_scroll(&ctx, vec![down(0.12)], 4.0, &mut v);
+        assert_eq!(v, 49);
     }
 }
