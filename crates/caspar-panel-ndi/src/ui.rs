@@ -387,7 +387,7 @@ fn upload<'a>(
 /// premultiplied).
 pub fn color_image(frame: &VideoFrame) -> egui::ColorImage {
     let mut rgba = Vec::with_capacity(frame.data.len());
-    for px in frame.data.chunks_exact(4) {
+    for px in frame.data.as_chunks::<4>().0 {
         rgba.extend_from_slice(&[px[2], px[1], px[0], px[3]]);
     }
     egui::ColorImage::from_rgba_unmultiplied([frame.width, frame.height], &rgba)
