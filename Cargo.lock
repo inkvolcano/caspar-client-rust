@@ -1060,6 +1060,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-rundown-tabs"
+version = "0.1.0"
+dependencies = [
+ "caspar-common",
+ "caspar-core",
+ "caspar-db",
+ "caspar-panel-rundown",
+ "caspar-rundown",
+ "caspar-web",
+ "qtcompat",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "caspar-settings"
 version = "0.1.0"
 dependencies = [
