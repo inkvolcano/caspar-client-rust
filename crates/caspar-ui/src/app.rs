@@ -1290,10 +1290,7 @@ impl CasparApp {
                 main_window_active: focused
                     && !modal_open
                     && !self.preset_dialog.is_open()
-                    && !self.help.any_open()
-                    && !self.repository.dialog_open()
-                    && !self.as_run_export.is_open()
-                    && !egui::Popup::is_any_open(ctx),
+                    && !self.dialog_open(ctx),
                 application_active: focused && !modal_open,
                 search_visible,
             },
