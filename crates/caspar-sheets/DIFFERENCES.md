@@ -1,0 +1,81 @@
+# caspar-sheets: deliberate differences from the original
+
+Port of SheetDataResolver, SheetCacheServer, SheetsProjectRegistry,
+TemplateSheetConnection, RelayClient, LiveRunSheet, RunSheet,
+SheetsPanelWidget and SheetsActionsDialog, plus `tools/php` (shipped
+unchanged in `php/`) - work item 21.
+
+What goes on a wire or on disk is byte-identical to the original, checked
+by `oracle/sheets/build.sh <casparcg-client checkout>` against the C++
+compiled with Qt 6.4: the cache files, the strain report, `extensions.json`,
+the componentData XML, every cache-server reply (status line, headers and
+body), the relay manifest and check-in bodies. The ported suites
+(test-assign, test-pull, test-github's relay parts, test-server) run against
+the real `relay.php` and `mock-github.php` under `php -S` when PHP is
+installed, and are skipped when it is not.
+
+## Behaviour
+
+- **Error texts from the network.** Where the original showed
+  `QNetworkReply::errorString()` (DNS failure, refused connection, TLS),
+  the port shows reqwest's error text. HTTP errors keep the original's
+  `HTTP <status>: <Google's message>` form. When Google sends no message,
+  the fallback text names the URL with the API key redacted; Qt's own
+  text showed the key.
+- **Ordering where Qt left it to a hash.** The resolver's per-spreadsheet
+  read stamps and external reports were `QHash`es, which Qt iterates in no
+  fixed order. Where that order reaches output (the strain report, quota
+  usage by key) the port keeps them in sorted maps, so it is always sorted.
+  The strain report's JSON keys were sorted by Qt anyway, so no golden file
+  depends on this.
+- **Cache server limits.** The original buffered a request of any announced
+  `Content-Length` and waited for it forever. The port drops a request that
+  announces more than 256 MiB, and a connection that sends nothing for 60
+  seconds, without an answer (as the original does for a header block over
+  64 KB). The server listens on every network, so this is cheap hardening.
+- **Listening on every network** is dual stack on every platform, as Qt's
+  `QHostAddress::Any` is (a plain `::` socket would be IPv6-only on Windows).
+- **The run sheet PDF** is drawn by the port's own small PDF writer
+  (`src/pdf.rs`) in the core Helvetica fonts. The HTML the original handed
+  to `QTextDocument` is built byte for byte (`run_sheet::html`, tested), and
+  the PDF lays out the same table: landscape A4, 12 mm page margins plus the
+  2 cm frame margin `QTextDocument::print` adds, page numbers bottom right,
+  columns at the original's percentages and widened to their longest word as
+  Qt's table layout does. It is not the same bytes as QPdfWriter's output.
+  Text outside Windows-1252 (for example CJK labels) shows as `?`, because
+  the core fonts are not embedded; reference pictures are drawn (scaled to
+  160 x 90, transparency on white).
+- **The live run sheet** knows items by an id the UI gives them (the
+  original used the command's address, and forgot it when the command was
+  destroyed: call `LiveRunSheet::forget`). The rundowns and loudness
+  readings come through the `LiveRundowns` trait instead of walking the
+  widget tree. The page (`src/live_run_sheet_page.html`) is the original's,
+  unchanged.
+- **The Sheets panel** draws its table with an egui grid. Column widths
+  follow the contents as `resizeColumnToContents` did; the scroll position
+  is kept across polls because the grid is not rebuilt (the original kept it
+  by skipping unchanged polls, which the model still does: `generation`).
+  The colour picker is egui's, not `QColorDialog`; the template field is a
+  text field with a pick list beside it rather than an editable combo.
+- **Fetches** run on a tokio runtime handed to `SheetsPanelModel::new` and
+  come back on the next frame (`pump`); with no runtime nothing is fetched,
+  which the example and the tests use.
+
+## Stand-ins to remove at merge
+
+- `src/deps.rs`: `Settings` and `MemorySettings` (swap for caspar-db's
+  configuration store and device list), `TemplatePacks` (implemented by
+  caspar-ops' TemplateInstaller), `complete_base_name` (caspar-common keeps
+  its copy crate-private; belongs in qtcompat), `machine_host_name` and
+  `pretty_product_name`.
+- `src/qjson.rs`: this crate's Qt JSON writer, from before
+  `caspar_common::qt_json` merged. Both are checked against Qt; switch to
+  the common one and keep `tests/golden_json.rs` as the check.
+- The `SheetsHost` trait is what core must implement for the panel: device
+  commands (`CG ADD/UPDATE/STOP`), channel activity and as-run events, the
+  HTTP log and the library's template names.
+
+## Not ported here
+
+- GitHub publishing (`RepoPublisher`, the publish half of test-github)
+  belongs to work item 23.

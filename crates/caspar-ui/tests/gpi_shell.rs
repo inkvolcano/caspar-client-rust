@@ -168,3 +168,38 @@ fn a_gpi_output_item_sends_a_trigger_to_the_box() {
         })
     );
 }
+
+#[test]
+fn the_settings_gpi_tab_reaches_the_box_and_the_bindings() {
+    use caspar_panel_settings::deps::{PlayoutType as SettingsPlayout, SettingsServices};
+    use caspar_ui::settings_host::CoreServices;
+    use std::sync::Arc;
+
+    let mut f = fake();
+    let mut services = CoreServices::new(Arc::new(caspar_core::EventManager::new()), None);
+    services.gpi = Some(f.gpi.handle());
+
+    services.setup_gpi_port(2, false);
+    services.setup_gpo_port(5, 80, true);
+    services.reinitialize_gpi();
+    assert_eq!(
+        f.commands.try_recv(),
+        Ok(GpiCommand::SetupGpiPort {
+            gpi: 2,
+            rising_edge: false
+        })
+    );
+    assert_eq!(
+        f.commands.try_recv(),
+        Ok(GpiCommand::SetupGpoPort {
+            gpo: 5,
+            pulse_length_millis: 80,
+            rising_edge: true
+        })
+    );
+    assert_eq!(f.commands.try_recv(), Ok(GpiCommand::Reinitialize));
+
+    services.gpi_binding_changed(1, SettingsPlayout::Next);
+    assert_eq!(services.gpi_bindings, [(1, PlayoutType::Next)]);
+    assert!(services.pending.poll().is_empty());
+}

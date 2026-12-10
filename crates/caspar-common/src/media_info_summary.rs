@@ -14,8 +14,8 @@
 //! field_order and a format with its duration. There is no frame rate as such,
 //! so it is frames over duration.
 
-use crate::qt_extra::trimmed;
 use crate::qt_json::{self, Json, JsonObject as Object, JsonValue};
+use qtcompat::string::trimmed;
 
 /// ffprobe writes numbers as strings in some fields and as numbers in others.
 fn number(value: Option<&Json>) -> f64 {

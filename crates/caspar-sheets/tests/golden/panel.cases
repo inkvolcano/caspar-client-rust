@@ -1,0 +1,9 @@
+# The Sheets panel: componentData XML from "key=value" pairs, and extensions.json.
+xml|name=Ana,number=7
+xml|name = Ana B. , card=yellow,,=skip,novalue,eq=a=b
+xml|quote="x" & <y> 'z',path=C:\dir\file
+xml|
+xml|unicode=café – ok
+ext|{"tabs":{"LINEUP":{"rowButtons":[{"label":"{NAME}","color":"#ff0000","template":"SEVILLE/card","channel":2,"layer":30,"data":"name={NAME}","action":"toggle"}],"standalone":[{"label":"Clear"}]},"EMPTY":{"rowButtons":[],"standalone":[]},"B":{"standalone":[{"label":"x","channel":"3","layer":1.5,"action":5}]}}}
+ext|{}
+ext|{"tabs":{"Ünï":{"rowButtons":[{"label":"a\nb\t\"c\""}]}}}

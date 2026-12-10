@@ -1,0 +1,30 @@
+[package]
+name = "caspar-sheets"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Google Sheets data for templates: the resolver, the client-hosted sheet cache, the template relay, the live run sheet, and the Sheets panel"
+
+[dependencies]
+caspar-common = { path = "../caspar-common" }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+egui = "0.38.0"
+flate2 = "1.1.11"
+gethostname = "1.1.0"
+hex = "0.4.3"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "bmp"] }
+md-5 = "0.11.0"
+percent-encoding = "2.3.2"
+qtcompat = { path = "../qtcompat" }
+regex = "1.13.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+serde_json = "1.0.157"
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+socket2 = { version = "0.5", features = ["all"] }
+tokio = { version = "1.54.1", features = ["net", "rt", "rt-multi-thread", "time", "sync", "macros", "io-util"] }
+
+[dev-dependencies]
+caspar-updater = { path = "../caspar-updater" }
+eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+tempfile = "3.27.0"

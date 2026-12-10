@@ -19,6 +19,8 @@ pub mod global;
 pub mod hotkey_release;
 pub mod inspector_undo_rules;
 pub mod layout_preset;
+#[cfg(feature = "egui")]
+pub mod line_edit;
 pub mod live_run_sheet_rules;
 pub mod log_lines;
 pub mod log_retention;
@@ -59,7 +61,5 @@ pub mod undo_snapshot;
 pub mod watch_folder_rules;
 pub mod xml;
 
-mod qchar;
-mod qt;
 mod qt_extra;
 mod xml_stream;

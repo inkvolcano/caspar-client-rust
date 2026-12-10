@@ -1,0 +1,77 @@
+# SheetCacheServer driven over a real socket. req lines are raw bytes.
+req|GET /local_server.php?spreadsheetId=S1&sheetNumber=LINEUP HTTP/1.1\r\nHost: x\r\n\r\n
+req|POST /local_server.php?spreadsheetId=S1&sheetNumber=LINEUP HTTP/1.1\r\nContent-Length: <auto>\r\n\r\n[{"ID":"1","NAME":"Ana"}]\n
+cat|cache/S1_LINEUP.json
+req|GET /local_server.php?spreadsheetId=S1&sheetNumber=LINEUP HTTP/1.1\r\n\r\n
+req|GET /anything/else?sheetNumber=LINEUP&spreadsheetId=S1 HTTP/1.1\r\n\r\n
+req|POST /cache?spreadsheetId=../evil&sheetNumber=a/b%20c HTTP/1.1\r\nContent-Length: <auto>\r\n\r\n[]
+cat|cache/.._evil_a_b_c.json
+req|POST /cache?spreadsheetId=S2&sheetNumber=1&via=client HTTP/1.1\r\nContent-Length: <auto>\r\n\r\n{}
+req|PUT /cache?spreadsheetId=S2&sheetNumber=1 HTTP/1.1\r\n\r\n
+req|OPTIONS /cache?spreadsheetId=S2&sheetNumber=1 HTTP/1.1\r\n\r\n
+req|GET /cache?spreadsheetId=S2&sheetNumber=2 HTTP/1.1\r\n\r\n
+req|GET /nothing HTTP/1.1\r\n\r\n
+req|GET /bypass HTTP/1.1\r\n\r\n
+req|GET /bypass?on=1 HTTP/1.1\r\n\r\n
+req|GET /cache?spreadsheetId=S1&sheetNumber=LINEUP HTTP/1.1\r\n\r\n
+req|POST /cache?spreadsheetId=S3&sheetNumber=1 HTTP/1.1\r\nContent-Length: <auto>\r\n\r\n[]
+req|GET /some/prefix/bypass?on=no HTTP/1.1\r\n\r\n
+req|GET /cache?spreadsheetId=S1&sheetNumber=LINEUP HTTP/1.1\r\n\r\n
+req|GET /strain?tick=1 HTTP/1.1\r\n\r\n
+req|GET /strain?tick=1&spreadsheetId=S1&count=3 HTTP/1.1\r\n\r\n
+req|GET /strain?tick=1&spreadsheetId=S1&count=0 HTTP/1.1\r\n\r\n
+req|GET /strain?tick&spreadsheetId=S9&count=5000&source=me HTTP/1.1\r\n\r\n
+req|POST /strain HTTP/1.1\r\nContent-Length: <auto>\r\n\r\nnot json
+req|POST /strain HTTP/1.1\r\nContent-Length: <auto>\r\n\r\n[]
+req|POST /strain HTTP/1.1\r\nContent-Length: <auto>\r\n\r\n{"sheets":[]}
+req|POST /strain HTTP/1.1\r\nContent-Length: <auto>\r\n\r\n{"source":"other","host":"h","sheets":[{"spreadsheetId":"S1","reads":4}]}     
+req|GET /api/strain HTTP/1.1\r\n\r\n
+req|GET /runsheet HTTP/1.1\r\n\r\n
+req|GET /runsheet.json HTTP/1.1\r\n\r\n
+req|GET /templates HTTP/1.1\r\n\r\n
+env|TemplatePushEnabled|true
+req|GET /templates HTTP/1.1\r\n\r\n
+env|TemplatePushToken|tok-en
+req|GET /templates HTTP/1.1\r\nX-Template-Token: wrong\r\n\r\n
+req|GET /templates HTTP/1.1\r\nx-template-token: tok-en\r\n\r\n
+req|PUT /templates/SEVILLE/a.html HTTP/1.1\r\nX-Template-Token: tok-en\r\nContent-Length: <auto>\r\n\r\n<h1>hi</h1>
+req|PUT /templates/SEVILLE/sub/b.css HTTP/1.1\r\nX-Template-Token: tok-en\r\nContent-Length: <auto>\r\nX-Content-SHA1: 0000\r\n\r\nbody{}
+req|PUT /templates/SEVILLE/sub/b.css HTTP/1.1\r\nX-Template-Token: tok-en\r\nContent-Length: <auto>\r\nX-Content-SHA1: A4C0DAC49E47FFE0DBCCA7615F73B72EF6B71543\r\n\r\nbody{}
+req|PUT /templates/SEVILLE/project.js HTTP/1.1\r\nX-Template-Token: tok-en\r\nContent-Length: <auto>\r\n\r\nx
+req|PUT /templates/SEVILLE/../x.html HTTP/1.1\r\nX-Template-Token: tok-en\r\nContent-Length: <auto>\r\n\r\nx
+req|PUT /templates/CON/x.html HTTP/1.1\r\nX-Template-Token: tok-en\r\nContent-Length: <auto>\r\n\r\nx
+req|GET /templates/SEVILLE HTTP/1.1\r\nX-Template-Token: tok-en\r\n\r\n
+req|GET /templates/NOPE HTTP/1.1\r\nX-Template-Token: tok-en\r\n\r\n
+req|POST /templates/SEVILLE HTTP/1.1\r\nX-Template-Token: tok-en\r\n\r\n
+req|POST /templates HTTP/1.1\r\nX-Template-Token: tok-en\r\n\r\n
+req|GET /templates/SEVILLE/a.html HTTP/1.1\r\nX-Template-Token: tok-en\r\n\r\n
+req|GET /templates HTTP/1.1\r\nX-Template-Token: tok-en\r\n\r\n
+cat|templates/SEVILLE/a.html
+req|PUT /templates/SEVILLE/short.html HTTP/1.1\r\nX-Template-Token: tok-en\r\nContent-Length: 5\r\n\r\nHELLOAND MORE
+cat|templates/SEVILLE/short.html
+req|GET /templates HTTP/1.1\r\nX-Template-Token: w1\r\n\r\n
+req|GET /templates HTTP/1.1\r\nX-Template-Token: w2\r\n\r\n
+req|GET /templates HTTP/1.1\r\nX-Template-Token: w3\r\n\r\n
+req|GET /templates HTTP/1.1\r\nX-Template-Token: w4\r\n\r\n
+req|GET /templates HTTP/1.1\r\nX-Template-Token: w5\r\n\r\n
+req|GET /templates HTTP/1.1\r\nX-Template-Token: tok-en\r\n\r\n
+req|GARBAGE\r\n\r\n
+req|GET\r\n\r\n
+req|\r\n\r\n
+req|get /bypass HTTP/1.1\r\n\r\n
+req|GET /cache?spreadsheetId=S1&sheetNumber=LINEUP HTTP/1.1\r\nnonsense\r\n\r\n
+req|GET /cache?spreadsheetId=S%31&sheetNumber=LINE%55P HTTP/1.1\r\n\r\n
+count
+file|cache/notours.json|x
+file|cache/other_file.txt|x
+count
+clear
+count
+bypassrule|127.0.0.1|
+bypassrule|::1|
+bypassrule|::ffff:127.0.0.1|
+bypassrule|192.168.1.20|
+bypassrule|192.168.1.20|wrong
+bypassrule|192.168.1.20|tok-en
+env|TemplatePushToken|
+bypassrule|192.168.1.20|

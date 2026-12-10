@@ -49,3 +49,20 @@ why.
 - The timing bar recomputes every frame it is drawn instead of every two
   seconds and on selection change; the result is the same and only a visible
   rundown is drawn, as before.
+
+## Open Rundown from URL (`open_from_url`)
+
+The listing, row names, selected path, rundown download, MD5 and repository
+subscription match the original byte for byte (oracle/open_from_url runs the
+original dialog against a local server). What differs:
+
+- **The row icon** is a drawn page outline in place of `Rundown.png`, as for
+  the other icons in this crate.
+- **The dialog is an egui modal** sized like the .ui file (679x521); the tree's
+  hidden Description and Url columns are not drawn. Clicking outside it does
+  nothing, as with a Qt dialog; Escape rejects it.
+- **Page Up/Down move 20 rows**, where Qt moves by the visible height.
+- Kept, though odd: the listing's last line is always dropped (a listing
+  without a trailing newline loses a rundown), the HTTP status is ignored (an
+  error page's lines are listed), and accepting with no row selected gives an
+  empty path, so nothing opens.

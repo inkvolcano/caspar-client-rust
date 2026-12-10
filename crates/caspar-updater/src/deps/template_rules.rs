@@ -73,7 +73,7 @@ pub fn pack_of_tree_path(path: &str) -> String {
     pack.to_string()
 }
 
-/// sha1 of "blob <length>\0" and the bytes: how Git names a file's contents.
+/// sha1 of `"blob <length>\0"` and the bytes: how Git names a file's contents.
 pub fn git_blob_sha(content: &[u8]) -> String {
     let mut hash = Sha1::new();
     hash.update(format!("blob {}\0", content.len()).as_bytes());

@@ -247,12 +247,14 @@ pub const LOUDNESS_PRESETS: &[(&str, f64)] = &[
     ("ATSC A/85 (-24 LKFS)", -24.0),
     ("Streaming (-16 LUFS)", -16.0),
     ("Streaming, loud (-14 LUFS)", -14.0),
+    // No value: picking it leaves the target as it is.
+    ("Custom", f64::NAN),
 ];
 
-/// Which loudness standard the target is (the combo's index; the length of
-/// [`LOUDNESS_PRESETS`] is Custom).
+/// Which loudness standard the target is (the combo's index; the last entry
+/// of [`LOUDNESS_PRESETS`] is Custom).
 pub fn loudness_preset_index(target: f64) -> usize {
-    let mut index = LOUDNESS_PRESETS.len();
+    let mut index = LOUDNESS_PRESETS.len() - 1;
     for (i, (_, lufs)) in LOUDNESS_PRESETS.iter().enumerate() {
         if (lufs - target).abs() < 0.05 {
             index = i;
@@ -919,6 +921,8 @@ mod tests {
         assert_eq!(loudness_preset_index(-24.04), 1);
         assert_eq!(loudness_preset_index(-14.0), 3);
         assert_eq!(loudness_preset_index(-20.0), 4);
+        assert_eq!(LOUDNESS_PRESETS[loudness_preset_index(-20.0)].0, "Custom");
+        assert_eq!(loudness_preset_index(f64::NAN), 4);
     }
 
     #[test]

@@ -1,0 +1,3 @@
+[alias]
+# `cargo xtask check`: every check in one command (the port of tools/check-all.py).
+xtask = "run --quiet --package xtask --"
