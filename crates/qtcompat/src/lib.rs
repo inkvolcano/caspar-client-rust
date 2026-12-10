@@ -154,6 +154,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[allow(clippy::approx_constant)] // 3.14159 is a test value, not pi.
     fn g_matches_qt_for_floats() {
         // Every pair is what Qt 6.4 printed for QString("%1").arg(float).
         let cases: &[(f32, &str)] = &[
