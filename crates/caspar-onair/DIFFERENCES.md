@@ -125,3 +125,10 @@ timers. See `src/lib.rs` for how the pieces map.
 `QTimer`s through `tests/golden/timers.cases`. `tests/timer_order.rs` runs
 the same scenarios on the engine with a counted clock. It needs only
 `qt6-base-dev` and takes about half a minute, because the timers are real.
+
+- **Frozen clips follow the item's own file.** `RundownMovieWidget::timeSubscriptionReceived` counts
+  every time message on the item's layer, whatever file is playing there, so a row whose clip was
+  replaced by another file on the same layer is neither flagged nor cleared by its own clip. The
+  engine counts a time only while the layer's last name message names the item's file
+  (`osc::names_file`, the same rule the movie's progress and autoplay use), and another file taking
+  the layer clears the row's FROZEN state.

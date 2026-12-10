@@ -122,12 +122,22 @@ async fn start(enable_cache: bool, extra: &[(&str, &str)]) -> Running {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_server_answers_as_the_original_does() {
+    replay_server("server").await;
+}
+
+/// Random cases from `oracle/sheets/gen_cases.py` (item 176).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_server_answers_as_the_original_does_on_random_cases() {
+    replay_server("random/server").await;
+}
+
+async fn replay_server(mode: &str) {
     let r = start(true, &[]).await;
     assert!(r.server.is_running());
     let fixed = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_323_045); // 2026-01-02T03:04:05Z
     let mut out = String::new();
 
-    for line in cases("server") {
+    for line in cases(mode) {
         let (kind, rest) = line.split_once('|').unwrap_or((line.as_str(), ""));
         out += &format!("case {}\n", shows(&line));
         match kind {
@@ -186,7 +196,7 @@ async fn the_server_answers_as_the_original_does() {
         }
     }
     r.server.stop();
-    assert_golden("server", &out);
+    assert_golden(mode, &out);
 }
 
 // ---- tools/test-server.cpp ----

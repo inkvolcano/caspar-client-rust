@@ -223,6 +223,29 @@ fn takes_target(type_name: &str) -> bool {
     )
 }
 
+/// The theme's colours for the Inspector's sections (`#treeWidgetInspector`
+/// in the theme's stylesheet).
+pub fn inspector_colors(
+    theme: crate::theme::Theme,
+) -> caspar_panel_inspector::panel::InspectorColors {
+    let sheet = theme.stylesheet();
+    let fallback = caspar_panel_inspector::panel::InspectorColors::default();
+    let color = |selector: &str, property: &str, fallback: egui::Color32| {
+        sheet
+            .color(selector, property)
+            .map(crate::theme::color)
+            .unwrap_or(fallback)
+    };
+    caspar_panel_inspector::panel::InspectorColors {
+        background: color(
+            "#treeWidgetInspector",
+            "background-color",
+            fallback.background,
+        ),
+        label: color("#treeWidgetInspector QLabel", "color", fallback.label),
+    }
+}
+
 /// The Inspector panels the shell hosts, and what they keep between frames.
 #[derive(Default)]
 pub struct InspectorHosting {
@@ -237,9 +260,11 @@ pub struct InspectorHosting {
     /// is pointed at something else (a Library row), so the rundown row it
     /// showed before is sent again however soon it is clicked.
     generation: u64,
-    /// The Library's selections and stored data, from the bus (with a
-    /// running client).
+    /// The Library's selections, from the bus (with a running client).
     library: Option<Subscription<Event>>,
+    /// Template data and filter changes from the Library and the rundown,
+    /// for the next frame the Inspector is drawn.
+    from_library: Vec<FromLibrary>,
     /// What the [`Bridge`] works with between frames.
     kept: Kept,
 }
@@ -251,6 +276,19 @@ impl InspectorHosting {
             simple: SimpleInspector::new(),
             ..Self::default()
         }
+    }
+
+    /// `AddTemplateDataEvent`: stored data double clicked in the Library, or
+    /// dropped on the selected template row. The template data table takes
+    /// it the next time the Inspector is drawn.
+    pub fn add_template_data(&mut self, value: String, stored_data: bool) {
+        self.from_library
+            .push(FromLibrary::TemplateData(value, stored_data));
+    }
+
+    /// `LibraryFilterChangedEvent`: Enter in the Library's filter box.
+    pub fn library_filter_changed(&mut self, filter: String) {
+        self.from_library.push(FromLibrary::Filter(filter));
     }
 
     /// Points the Inspector at the media scanner client, the Preview's
@@ -280,6 +318,7 @@ impl InspectorHosting {
 
     /// The Inspector panel, for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui, vm: &mut CoreRundownVm, shell: &mut ShellHost<'_>) {
+        self.panel.set_colors(inspector_colors(shell.shell.theme));
         let ctx = ui.ctx().clone();
         let mut undo = std::mem::take(&mut self.undo);
         let mut kept = std::mem::take(&mut self.kept);
@@ -361,56 +400,35 @@ impl InspectorHosting {
             undo.undo_or_redo_shortcut(bridge);
             bridge.commit_open_capture();
         }
-        let added = self.library_selections(undo, bridge);
+        self.library_selections(undo, bridge);
         self.rundown_selection(undo, bridge);
-        self.template_data(bridge, added);
-    }
-
-    /// `InspectorTemplateWidget::addTemplateData`: stored data dropped on the
-    /// selected template row (`RundownTemplateWidget::dropEvent`) or taken
-    /// from the Library replaces the template table with one `f0` row and
-    /// turns Use Stored Data on. The change is written to the row through the
-    /// rundown's edit capture, so it is one undo step ("Edit <item>").
-    fn template_data(&mut self, bridge: &mut Bridge<'_, '_>, mut added: Vec<(String, bool)>) {
-        added.extend(
-            bridge
-                .vm
-                .take_template_data()
-                .into_iter()
-                .map(|v| (v, true)),
-        );
-        for (value, stored_data) in added {
-            self.panel.add_template_data(bridge, &value, stored_data);
+        for request in std::mem::take(&mut self.from_library) {
+            match request {
+                FromLibrary::TemplateData(value, stored_data) => {
+                    self.panel.add_template_data(bridge, &value, stored_data)
+                }
+                FromLibrary::Filter(filter) => self.panel.library_filter_changed(bridge, &filter),
+            }
         }
     }
 
     /// `libraryItemSelected`: the Inspector shows the Library row, and
-    /// `InspectorUndo` records the gesture in progress first. Returns the
-    /// bus's `AddTemplateDataEvent`s, for after the selection.
-    fn library_selections(
-        &mut self,
-        undo: &mut InspectorUndo,
-        bridge: &mut Bridge<'_, '_>,
-    ) -> Vec<(String, bool)> {
+    /// `InspectorUndo` records the gesture in progress first.
+    fn library_selections(&mut self, undo: &mut InspectorUndo, bridge: &mut Bridge<'_, '_>) {
         if self.library.is_none() {
             self.library = bridge.services().map(|services| {
-                services.core.events.subscribe_where(|e| {
-                    matches!(e, Event::LibraryItemSelected(_) | Event::AddTemplateData(_))
-                })
+                services
+                    .core
+                    .events
+                    .subscribe_where(|e| matches!(e, Event::LibraryItemSelected(_)))
             });
         }
-        let mut added = Vec::new();
         let Some(bus) = self.library.as_mut() else {
-            return added;
+            return;
         };
         for event in bus.drain() {
-            let event = match event {
-                Event::LibraryItemSelected(event) => event,
-                Event::AddTemplateData(event) => {
-                    added.push((event.value, event.stored_data));
-                    continue;
-                }
-                _ => continue,
+            let Event::LibraryItemSelected(event) = event else {
+                continue;
             };
             let Some(model) = event.model else {
                 continue;
@@ -418,7 +436,6 @@ impl InspectorHosting {
             let library = model.0.lock().unwrap_or_else(|p| p.into_inner()).clone();
             self.library_item_selected(undo, bridge, &library);
         }
-        added
     }
 
     /// One Library selection, as both panels and the undo watcher take it.
@@ -532,6 +549,15 @@ pub struct Kept {
     drop_target: Option<(i32, i32)>,
     /// A group's watch was switched on: poll the watch folders now.
     watch_poll: bool,
+}
+
+/// A Library event the Inspector answers.
+#[derive(Debug, Clone, PartialEq)]
+enum FromLibrary {
+    /// `addTemplateData(value, storedData)`.
+    TemplateData(String, bool),
+    /// `libraryFilterChanged(filter)`.
+    Filter(String),
 }
 
 /// The parts of the shell the Inspector asks besides the rundown and the
@@ -1656,6 +1682,7 @@ mod tests {
                 value: "stored/lower-third-1".into(),
             },
         );
+        hosted.library_requests(Vec::new());
         frame(&mut hosted);
         let tree = hosted.rundown.model.rundown().tree();
         let Command::Template(t) = tree.command(template) else {

@@ -136,12 +136,12 @@ pub struct CoreRundownVm {
     settings: DisplaySettings,
     view: RundownView,
     /// Status bar messages for the shell to show, oldest first.
-    messages: Vec<String>,
+    messages: Vec<crate::shell::StatusMessage>,
+    /// Movie rows whose clip is frozen on air, by tab
+    /// (`RundownMovieWidget::frozen`).
+    frozen: HashMap<TabId, std::collections::HashSet<ItemId>>,
     /// Commands the rundown hands to the shell, oldest first.
     shell_commands: Vec<crate::menu::Command>,
-    /// Stored data dropped on a template row, for the Inspector, oldest
-    /// first.
-    template_data: Vec<String>,
     fired: Vec<Event>,
     effects: Vec<(TabId, Effect)>,
     files: Vec<FileRequest>,
@@ -162,6 +162,9 @@ pub struct CoreRundownVm {
     /// Rows clicked or selected from the panel, counted: a click on the row
     /// that is already current still counts (`itemClicked`).
     selects: u64,
+    /// Stored data dropped on a selected template row
+    /// (`RundownTemplateWidget::dropEvent`), for the Inspector.
+    template_data: Vec<String>,
 }
 
 impl Default for CoreRundownVm {
@@ -187,8 +190,8 @@ impl CoreRundownVm {
                 recent: Vec::new(),
             },
             messages: Vec::new(),
+            frozen: HashMap::new(),
             shell_commands: Vec::new(),
-            template_data: Vec::new(),
             fired: Vec::new(),
             effects: Vec::new(),
             files: Vec::new(),
@@ -201,6 +204,7 @@ impl CoreRundownVm {
             playout: Vec::new(),
             selects: 0,
             library_drop: (1, 10),
+            template_data: Vec::new(),
             undo_limit: None,
             undo_limited: Default::default(),
         };
@@ -401,6 +405,44 @@ impl CoreRundownVm {
         }
     }
 
+    /// `setFrozen(on)`: the row's FROZEN badge.
+    pub fn set_frozen(&mut self, tab: TabId, id: ItemId, on: bool) {
+        let changed = if on {
+            self.rundown_of(tab).is_some_and(|r| r.tree().contains(id))
+                && self.frozen.entry(tab).or_default().insert(id)
+        } else {
+            self.frozen.get_mut(&tab).is_some_and(|f| f.remove(&id))
+        };
+        if changed {
+            self.rebuild();
+        }
+    }
+
+    /// Frozen rows whose row or tab is gone, dropped from the set: a row
+    /// deleted while frozen must not stay frozen (`FrozenOutputs` forgets a
+    /// destroyed widget).
+    pub fn take_gone_frozen(&mut self) -> Vec<(TabId, ItemId)> {
+        if self.frozen.values().all(|f| f.is_empty()) {
+            return Vec::new();
+        }
+        let mut gone = Vec::new();
+        for (tab, rows) in &self.frozen {
+            let rundown = self.workspace.tab(*tab).map(|t| &t.rundown);
+            for id in rows {
+                if !rundown.is_some_and(|r| r.tree().contains(*id)) {
+                    gone.push((*tab, *id));
+                }
+            }
+        }
+        for (tab, id) in &gone {
+            if let Some(rows) = self.frozen.get_mut(tab) {
+                rows.remove(id);
+            }
+        }
+        self.frozen.retain(|_, rows| !rows.is_empty());
+        gone
+    }
+
     /// Clears the STOPPED badge of `id` and the rows under it: they are
     /// being played again.
     pub fn clear_stopped(&mut self, tab: TabId, id: ItemId) {
@@ -483,10 +525,45 @@ impl CoreRundownVm {
 
     // ----- what the shell does for the workspace -----
 
-    /// An event somebody else fired on the bus.
+    /// An event somebody else fired on the bus. `AddRudnownItemEvent` (a
+    /// double click or "Add item" in the Library) is answered here, the rest
+    /// by the workspace.
     pub fn handle_event(&mut self, event: &Event) {
+        if let Event::AddRundownItem(e) = event {
+            self.add_library_item(&e.model);
+            return;
+        }
         self.workspace.handle_event(event);
         self.settle();
+    }
+
+    /// `RundownTreeWidget::insertRundownItem` on each active tab: a new row
+    /// for the Library item below the current row, on the Library's channel
+    /// and layer, as one "Add Item" undo step. A gateway type adds its
+    /// entrance and first exit. A type the factory does not know adds
+    /// nothing.
+    pub fn add_library_item(&mut self, model: &caspar_panel_library::LibraryModel) {
+        let (channel, videolayer) = self.library_drop;
+        for tab in self.workspace.active_tabs() {
+            let Some(item) = library_row(model, channel, videolayer) else {
+                return;
+            };
+            let Some(r) = self.rundown_of_mut(tab) else {
+                continue;
+            };
+            if item.kind().is_gateway() {
+                r.insert_gateway_pair(item, Place::AfterCurrent);
+            } else {
+                r.insert_item(item, Place::AfterCurrent);
+            }
+        }
+        self.settle();
+    }
+
+    /// `AddTemplateDataEvent`s from stored data dropped on a template row,
+    /// oldest first. The Inspector takes them.
+    pub fn take_template_data(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.template_data)
     }
 
     /// `openRundown(path)`: a new tab the file is read into
@@ -642,13 +719,6 @@ impl CoreRundownVm {
         std::mem::take(&mut self.shell_commands)
     }
 
-    /// `AddTemplateDataEvent(value, true)` from `RundownTemplateWidget::dropEvent`
-    /// since the last call: stored data dropped on the selected template row,
-    /// for the Inspector's template table.
-    pub fn take_template_data(&mut self) -> Vec<String> {
-        std::mem::take(&mut self.template_data)
-    }
-
     /// Hands a command to the shell, as the rundown's own menus do.
     pub fn push_shell_command(&mut self, command: crate::menu::Command) {
         self.shell_commands.push(command);
@@ -661,7 +731,7 @@ impl CoreRundownVm {
     }
 
     /// The status bar messages since the last call.
-    pub fn take_messages(&mut self) -> Vec<String> {
+    pub fn take_messages(&mut self) -> Vec<crate::shell::StatusMessage> {
         std::mem::take(&mut self.messages)
     }
 
@@ -705,6 +775,7 @@ impl CoreRundownVm {
         rundown: &Rundown<Cmd>,
         id: ItemId,
         stopped: Option<&HashMap<ItemId, String>>,
+        frozen: Option<&std::collections::HashSet<ItemId>>,
     ) -> RundownItem {
         let tree = rundown.tree();
         let node = tree.node(id);
@@ -726,6 +797,8 @@ impl CoreRundownVm {
         row.trigger_bank = RundownCommand::trigger_bank(c);
         row.clone_group_id = RundownCommand::clone_group_id(c).to_string();
         row.note = c.base().note().to_string();
+        row.reference_image = c.base().reference_image().to_string();
+        row.frozen = frozen.is_some_and(|f| f.contains(&id));
         if !item.color.is_empty() {
             row.color = item.color.clone();
         }
@@ -757,7 +830,7 @@ impl CoreRundownVm {
                 children: tree
                     .children(Some(id))
                     .iter()
-                    .map(|&c| Self::row(rundown, c, stopped))
+                    .map(|&c| Self::row(rundown, c, stopped, frozen))
                     .collect(),
             });
         }
@@ -778,7 +851,7 @@ impl CoreRundownVm {
             .tree()
             .top_level()
             .iter()
-            .map(|&row| Self::row(rundown, row, self.stopped.get(&id)))
+            .map(|&row| Self::row(rundown, row, self.stopped.get(&id), self.frozen.get(&id)))
             .collect();
         tab.current = rundown.current().map(|row| ViewId(row.raw()));
         tab.selected = rundown
@@ -830,12 +903,6 @@ impl CoreRundownVm {
     }
 
     // ----- the panel's actions -----
-
-    fn waits(&mut self, what: &str) {
-        self.messages.push(format!(
-            "{what}: waits for the part of the client that does it"
-        ));
-    }
 
     fn select(&mut self, tab: TabId, item: ItemId, toggle: bool, extend: bool) {
         let Some(rundown) = self.rundown_of_mut(tab) else {
@@ -1050,6 +1117,44 @@ impl CoreRundownVm {
         }
     }
 
+    /// `RundownTreeBaseWidget::dropEvent` with a picture file over a row: the
+    /// row's reference image, as one `"Set Reference Image"` undo step. A
+    /// locked rundown ignores the drop.
+    fn set_reference_image(&mut self, tab: TabId, item: ViewId, path: &str) {
+        let Some(id) = self.id_of(tab, item) else {
+            return;
+        };
+        if self.rundown_of(tab).is_none_or(|r| r.is_locked()) {
+            return;
+        }
+        let file = qtcompat::file_info::file_name(path).to_string();
+        let picture = caspar_common::reference_image::from_file(path);
+        if picture.is_empty() {
+            self.messages.push(
+                crate::shell::StatusMessage::timed(
+                    format!("Could not read {file} as a picture"),
+                    4000,
+                )
+                .important(),
+            );
+            return;
+        }
+        if let Some(rundown) = self.rundown_of_mut(tab) {
+            rundown.begin_undo("Set Reference Image");
+            rundown
+                .tree_mut()
+                .command_mut(id)
+                .base_mut()
+                .set_reference_image(&picture);
+            rundown.end_undo();
+        }
+        self.settle();
+        self.messages.push(crate::shell::StatusMessage::timed(
+            format!("Reference image set from {file}"),
+            3000,
+        ));
+    }
+
     /// `dropMimeData` on a tab's rundown: rows dragged inside it, from
     /// another tab or pane, or from the Library.
     fn drop_payload(
@@ -1096,7 +1201,8 @@ impl CoreRundownVm {
                     drag_drop::drop_between(from, to, &rows, anchor, place, linked_clone)
                 };
                 if !outcome.notice.is_empty() {
-                    self.messages.push(outcome.notice.to_string());
+                    self.messages
+                        .push(crate::shell::StatusMessage::new(outcome.notice));
                 }
             }
             DragPayload::LibraryItem(data) => match drag_drop::read_library_item(&data) {
@@ -1204,7 +1310,10 @@ impl RundownViewModel for CoreRundownVm {
                 let anchor = anchor.and_then(|a| self.id_of(tab, a));
                 self.drop_payload(tab, payload, anchor, place);
             }
-            RundownAction::SetReferenceImage { .. } => self.waits("Reference images"),
+            RundownAction::SetReferenceImage { tab, item, path } => {
+                let tab = self.tab_of(tab);
+                self.set_reference_image(tab, item, &path);
+            }
             RundownAction::ContextMenu { tab, command } => self.context(self.tab_of(tab), command),
             RundownAction::Rundown(command) => self.menu(command),
             RundownAction::SetHardOut { tab, hard_out } => {
@@ -1426,6 +1535,90 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_dropped_on_a_row_becomes_its_reference_image() {
+        let mut vm = vm_with(&["A", "B"]);
+        let tab = vm.active_tab().unwrap();
+        let first = vm.rundown().tree().all()[0];
+        let drop = |vm: &mut CoreRundownVm, path: &std::path::Path| {
+            vm.apply(RundownAction::SetReferenceImage {
+                tab: ViewTab(tab.0),
+                item: ViewId(first.raw()),
+                path: path.to_string_lossy().into(),
+            })
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("ref.png");
+        image::RgbImage::from_pixel(4, 3, image::Rgb([200, 10, 10]))
+            .save(&png)
+            .unwrap();
+        vm.take_messages();
+        drop(&mut vm, &png);
+        let picture = vm
+            .rundown()
+            .tree()
+            .item(first)
+            .command
+            .base()
+            .reference_image()
+            .to_string();
+        assert!(picture.starts_with("data:image/"), "{picture}");
+        assert_eq!(
+            vm.rundown().undo_stack().undo_text(),
+            Some("Set Reference Image")
+        );
+        assert_eq!(vm.view().panes[0].tabs[0].items[0].reference_image, picture);
+        assert_eq!(
+            vm.take_messages(),
+            vec![crate::shell::StatusMessage::timed(
+                "Reference image set from ref.png",
+                3000
+            )]
+        );
+
+        // Not a picture: an error line, nothing changed.
+        let text = dir.path().join("notes.txt");
+        std::fs::write(&text, "hello").unwrap();
+        drop(&mut vm, &text);
+        assert_eq!(
+            vm.take_messages(),
+            vec![
+                crate::shell::StatusMessage::timed("Could not read notes.txt as a picture", 4000)
+                    .important()
+            ]
+        );
+
+        // A locked rundown ignores the drop.
+        vm.rundown_of_mut(tab).unwrap().set_locked(true);
+        drop(&mut vm, &text);
+        assert!(vm.take_messages().is_empty());
+    }
+
+    #[test]
+    fn a_frozen_row_shows_its_badge_until_it_moves_or_goes() {
+        let mut vm = vm_with(&["A", "B"]);
+        let tab = vm.active_tab().unwrap();
+        let ids = vm.rundown().tree().all();
+        let frozen = |vm: &CoreRundownVm| -> Vec<bool> {
+            vm.view().panes[0].tabs[0]
+                .items
+                .iter()
+                .map(|row| row.frozen)
+                .collect()
+        };
+        vm.set_frozen(tab, ids[1], true);
+        assert_eq!(frozen(&vm), [false, true]);
+        vm.set_frozen(tab, ids[1], false);
+        assert_eq!(frozen(&vm), [false, false]);
+        assert!(vm.take_gone_frozen().is_empty());
+
+        vm.set_frozen(tab, ids[0], true);
+        vm.rundown_of_mut(tab).unwrap().tree_mut().remove(ids[0]);
+        vm.settle();
+        assert_eq!(vm.take_gone_frozen(), [(tab, ids[0])]);
+        assert!(vm.take_gone_frozen().is_empty());
+    }
+
+    #[test]
     fn a_stopped_row_shows_until_it_is_played_again() {
         let mut vm = vm_with(&["A", "B"]);
         let tab = vm.active_tab().unwrap();
@@ -1578,6 +1771,53 @@ mod tests {
             &presets.0[0].1,
         )));
         assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Logo", "Logo"]);
+    }
+
+    #[test]
+    fn file_save_as_preset_asks_the_active_tab() {
+        let mut vm = vm_with(&["Intro"]);
+        select(&mut vm, "Intro");
+        crate::host::presets::save_as_preset(&mut vm);
+        assert_eq!(vm.take_preset_dialog(), vm.active_tab());
+    }
+
+    /// `AddRudnownItemEvent` from the Library: below the current row of the
+    /// active tab, on the Library's CH/L, one "Add Item" step.
+    #[test]
+    fn a_library_double_click_adds_a_row_below_the_current_one() {
+        let mut vm = vm_with(&["a", "b"]);
+        vm.set_library_drop(3, 40);
+        select(&mut vm, "a");
+        let model = caspar_panel_library::LibraryModel::new(0, "clip", "clip", "", "MOVIE", 0, "");
+        vm.handle_event(&caspar_core::events::AddRundownItemEvent::new(model).into());
+        assert_eq!(labels_of(&vm, 0, 0), ["a", "clip", "b"]);
+        let r = vm.rundown();
+        let clip = r.current().unwrap();
+        let base = r.tree().item(clip).command.base();
+        assert_eq!((base.base_channel(), base.videolayer()), (3, 40));
+        assert_eq!(r.undo_stack().undo_text(), Some("Add Item"));
+    }
+
+    #[test]
+    fn a_library_gateway_adds_its_entrance_and_first_exit_and_unknown_types_nothing() {
+        let mut vm = vm_with(&["a"]);
+        for (label, kind) in [("Gateway", "FOCUSGATEWAY"), ("x", "NOSUCHTYPE")] {
+            let model = caspar_panel_library::LibraryModel::new(0, label, label, "", kind, 0, "");
+            vm.add_library_item(&model);
+        }
+        assert_eq!(labels_of(&vm, 0, 0).len(), 3);
+    }
+
+    #[test]
+    fn stored_data_dropped_on_a_template_row_goes_to_the_inspector() {
+        let mut vm = vm_with(&["a"]);
+        let tab = view_tab(&vm);
+        vm.apply(RundownAction::AddTemplateData {
+            tab,
+            value: "weather".into(),
+        });
+        assert_eq!(vm.take_template_data(), ["weather"]);
+        assert!(vm.take_messages().is_empty(), "no longer a 'waits' message");
     }
 
     #[test]
