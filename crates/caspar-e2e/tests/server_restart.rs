@@ -294,14 +294,30 @@ fn a_server_restart_mid_show_loses_what_was_due_and_replays_nothing() {
 
     // Connected, asked its questions, the media light on.
     let deadline = Instant::now() + Duration::from_secs(10);
-    while !(client.connected() && client.status.media_received(SERVER)) {
+    while !client.connected() {
         assert!(Instant::now() < deadline, "the client never connected");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let connected_at = Instant::now();
+    while !client.status.media_received(SERVER) {
+        assert!(
+            Instant::now() < deadline,
+            "the client never listed the media"
+        );
         client
             .feed
             .pump(&client.core.devices, &mut client.status, 0);
         std::thread::sleep(Duration::from_millis(10));
     }
-    std::thread::sleep(Duration::from_millis(300));
+    // The show starts once the reconnect timer started with the connecting
+    // attempt has run out (it fires while connected and does nothing), so
+    // the drop below is retried one interval after the drop itself. A drop
+    // within that first interval is retried sooner, when the timer runs out
+    // (tests/resilience/tests/reconnect_timer.rs).
+    std::thread::sleep(
+        (connected_at + Duration::from_millis(RECONNECT_MS + 300))
+            .saturating_duration_since(Instant::now()),
+    );
     server.drain();
 
     // The show: the chain, Hold (stops itself after 4 s) and Looper with

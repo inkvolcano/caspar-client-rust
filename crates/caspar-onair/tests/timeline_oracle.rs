@@ -1092,10 +1092,10 @@ fn expected_states(steps: &[(u64, bool)], end: u64) -> Vec<(u64, bool)> {
     loop {
         let next_step = steps.peek().map(|(at, _)| *at);
         match (next_step, timer) {
-            // A step first when both fall on the same millisecond (the
-            // oracle takes its steps after running the timers due by then,
-            // but a refused attempt at that moment is not what a test needs).
-            (Some(at), due) if due.is_none_or(|due| at <= due) => {
+            // The timer first when both fall on the same millisecond: the
+            // oracle runs the timers due by then before it takes its steps,
+            // so an `up` at the moment of an attempt comes too late for it.
+            (Some(at), due) if due.is_none_or(|due| at < due) => {
                 let (_, up) = *steps.next().unwrap();
                 server_up = up;
                 if !up && connected {
@@ -1155,6 +1155,21 @@ fn check_reconnects(case: &Case, transcript: &Transcript) {
             case.name
         );
     }
+}
+
+/// An `up` at the very moment of a retry is too late for it: the original
+/// is back 5 s later (seen in the oracle: down 1000, up 6000, back at
+/// 11000). A second `down` before `up` changes nothing.
+#[test]
+fn an_up_at_the_moment_of_a_retry_waits_for_the_next() {
+    assert_eq!(
+        expected_states(&[(1_000, false), (6_000, true)], 20_000),
+        vec![(1_000, false), (11_000, true)]
+    );
+    assert_eq!(
+        expected_states(&[(1_000, false), (2_000, false), (3_000, true)], 20_000),
+        vec![(1_000, false), (6_000, true)]
+    );
 }
 
 /// The original's reconnect timer (`AmcpDevice::scheduleReconnect`).

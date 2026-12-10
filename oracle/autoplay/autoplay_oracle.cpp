@@ -319,7 +319,9 @@ class Server : public QObject
         // listening (a connection attempt is refused) and what played is gone.
         void down()
         {
-            this->savedPort = this->listener.serverPort();
+            // A second `down` before `up` keeps the port of the first.
+            if (this->listener.isListening())
+                this->savedPort = this->listener.serverPort();
             this->listener.close();
             for (QTcpSocket* socket : this->sockets)
             {

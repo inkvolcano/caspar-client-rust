@@ -5,8 +5,10 @@
 //! what it does is the same:
 //!
 //! * once asked to connect, it keeps trying every five seconds until it is
-//!   told to disconnect, and tries again five seconds after a drop - one retry
-//!   pending at most, however often connect is asked for;
+//!   told to disconnect - one retry pending at most, however often connect is
+//!   asked for. After a drop it tries again when the original's one timer,
+//!   started with the attempt that connected, runs out: five seconds after
+//!   that attempt, or five seconds after the drop if that timer already has;
 //! * a message is written only while connected and while commands are not
 //!   disabled, trimmed and ended with `\r\n`; the untrimmed message is then
 //!   reported as written, which is what the as-run log listens to;
@@ -108,7 +110,9 @@ impl Default for Keepalive {
 /// How a connection connects and reconnects.
 #[derive(Clone)]
 pub struct ConnectOptions {
-    /// Between attempts, and after a drop ([`RECONNECT_INTERVAL`]).
+    /// Between attempt starts, and from the attempt that connected (or from
+    /// the drop, if that is later) to the retry after a drop
+    /// ([`RECONNECT_INTERVAL`]).
     pub interval: Duration,
     /// The longest one attempt may take ([`CONNECT_TIMEOUT`]).
     pub connect_timeout: Duration,
