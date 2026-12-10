@@ -1,5 +1,5 @@
 //! `src/Widgets/MediaInfoClient`: asks a server's media scanner what a file
-//! is, for the Inspector's Media line (`rules::media_info_summary` writes the
+//! is, for the Inspector's Media line (`caspar_common::media_info_summary` writes the
 //! line). The scanner runs beside every CasparCG server on port 8000 and keeps
 //! ffprobe's findings for each file, so the client opens no file itself and a
 //! server on another machine works the same as a local one.
@@ -17,7 +17,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 use crate::deps::Devices;
-use crate::rules::media_info_summary;
+use caspar_common::media_info_summary;
 
 /// The default; a server's own config, or Settings, can say otherwise.
 pub const SCANNER_PORT: u16 = 8000;

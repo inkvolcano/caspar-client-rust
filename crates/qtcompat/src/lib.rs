@@ -10,6 +10,8 @@
 //! Every function in this crate is checked against the real Qt by the oracle in
 //! `oracle/`, which compiles the original C++ and prints what it produces.
 
+#![deny(missing_docs)]
+
 use std::cmp::Ordering;
 
 /// `QString::arg(double)` with its defaults: `%g` with six significant digits.

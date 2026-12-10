@@ -19,3 +19,30 @@
 - **Text is blended linearly** (`FontColorTransferFunction::Off`) on every
   theme, as Qt's raster engine does. egui's dark-mode default draws Open Sans
   visibly heavier than the original.
+
+## Keyboard (`src/shortcuts.rs`)
+
+- **No keypad flag, one Enter.** egui does not say whether a key came from the
+  keypad, and reports Return and the keypad's Enter both as `Enter`. The Rust
+  client sees every key as a main-keyboard key and every Enter as Return.
+  Effects: the Key / Value dialog cannot be accepted with the keypad's Enter
+  (use OK), and a hotkey stored with `Num+` (only possible by editing the
+  database) never matches. Nothing else in the original tells the two apart.
+- **Text fields are treated as one-line fields.** egui says that a text field
+  has the keyboard, not which kind, so the window uses `QLineEdit`'s rules for
+  which keys the field keeps (`shortcuts::field`). A multi-line field also
+  keeps Return, Tab and Up/Down in Qt; panels that host one can pass
+  `Focus::TextEdit` themselves.
+- **Standard key bindings are Qt's generic ones**, as the oracle measured them
+  on Linux: Windows' Alt+Backspace (undo) and Alt+Shift+Backspace (redo) are
+  not among the keys a text field keeps from the shortcuts.
+
+Kept on purpose, though odd (checked against Qt in `map.golden`):
+
+- A key bound twice (two hotkeys, or a hotkey's primary and alt being the same
+  key) is ambiguous: nothing fires, and the key is eaten.
+- With the panic double-Esc on, Esc does nothing while the rundown search bar
+  is open: the panic's Esc and the search box's Esc are both live and Qt calls
+  that ambiguous. Changing it would change which of the two an operator gets.
+- In split view, holding Left or Right switches panes over and over (the
+  double tap does not skip auto-repeat).

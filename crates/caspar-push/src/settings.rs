@@ -14,7 +14,7 @@
 
 use crate::qjson;
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// One row of the clients table, as the operator typed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,7 +121,7 @@ fn default_ini_path() -> PathBuf {
         home.join("Library/Preferences")
     } else {
         match std::env::var_os("XDG_CONFIG_HOME") {
-            Some(dir) if Path::new(&dir).is_absolute() => PathBuf::from(dir),
+            Some(dir) if std::path::Path::new(&dir).is_absolute() => PathBuf::from(dir),
             _ => home.join(".config"),
         }
     };
