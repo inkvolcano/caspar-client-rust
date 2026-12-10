@@ -66,7 +66,9 @@ timers. See `src/lib.rs` for how the pieces map.
   clears the clip's total time after each OSC update, so the frozen check's "not at its end" rule
   never applies and the original raises the FROZEN alarm three seconds after every clip that ends
   holding its last frame (known issue 72). The engine keeps the last reported total
-  (`FrozenWatch::total`), as the rule intends. Found by the status bar show (item 412,
+  (`FrozenWatch::total`) and judges the end against the clip's out point from `file/clip`
+  (`ClipWindow::from(...).out`), so a clip with a Length that stops on its out point does not
+  alarm either. nick decided to fix both clients (2026-12-10). Found by the status bar show (item 412,
   `docs/parity/status-show.md`). <!-- difference: onair/finished-clip-is-not-frozen -->
 - **The frame rate is the server's fraction.** `RundownMovieWidget::fpsSubscriptionReceived` reads
   only the first value of `/channel/N/framerate`, which a 2.x server sends as

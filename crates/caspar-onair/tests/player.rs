@@ -1382,6 +1382,64 @@ fn a_clip_that_ended_on_its_last_frame_is_not_frozen() {
     assert_eq!(frozen, 0);
 }
 
+/// Plays a clip with SEEK 100 LENGTH 250 at 25 fps (in 4 s, out 14 s) in a
+/// 60 s file and has the server report `time` from 1.5 s to 20 s, as 2.5 does
+/// (`file/time` from the file's start, `file/clip` the in point and length).
+fn frozen_alarms_for_trimmed_clip_held_at(time: f64) -> usize {
+    use caspar_onair::MovieOscMessage as M;
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |_| {}));
+    let osc = |stage: &mut Stage, message: M| {
+        let events = stage
+            .player
+            .movie_osc(&FakeHost, &stage.env, stage.now, a, message);
+        stage.record(events);
+    };
+    stage.press(PlayoutType::Play, a);
+    stage.run_until(500);
+    osc(&mut stage, M::Name("a.mov".into()));
+    osc(
+        &mut stage,
+        M::Clip {
+            clip_in: 4.0,
+            length: 10.0,
+        },
+    );
+    osc(
+        &mut stage,
+        M::Time {
+            time: time - 1.0,
+            total: 60.0,
+        },
+    );
+    for at in (1500..20_000).step_by(100) {
+        stage.run_until(at);
+        osc(&mut stage, M::Name("a.mov".into()));
+        osc(
+            &mut stage,
+            M::Clip {
+                clip_in: 4.0,
+                length: 10.0,
+            },
+        );
+        osc(&mut stage, M::Time { time, total: 60.0 });
+    }
+    stage
+        .other
+        .iter()
+        .filter(|(_, event)| matches!(event, Event::Item(Output::Frozen { on: true, .. })))
+        .count()
+}
+
+// difference: onair/finished-clip-is-not-frozen
+#[test]
+fn a_trimmed_clip_that_ended_on_its_out_point_is_not_frozen() {
+    // Held at in + length = 14 s, far from the file's 60 s end.
+    assert_eq!(frozen_alarms_for_trimmed_clip_held_at(14.0), 0);
+    // Stuck half way through the part it plays: still an alarm.
+    assert_eq!(frozen_alarms_for_trimmed_clip_held_at(9.0), 1);
+}
+
 #[test]
 fn the_frozen_clip_alarm_time_comes_from_settings() {
     assert_eq!(caspar_onair::env::frozen_after_ms(""), 3000);
