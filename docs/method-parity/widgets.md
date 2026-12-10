@@ -18,11 +18,11 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | Status | Count |
 |---|---:|
 | Gap | 1 |
-| Being ported elsewhere | 106 |
+| Being ported elsewhere | 103 |
 | Ported, host to call | 11 |
 | Differs (stated) | 13 |
 | Qt only | 396 |
-| Ported | 2786 |
+| Ported | 2789 |
 | **Total** | **3313** |
 
 ## Gap (1)
@@ -31,7 +31,7 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 |---|---|---|
 | `RundownTreeWidget::sendItemSelected` | private | the 500 ms duplicate-selection filter before RundownItemSelectedEvent is not ported; the inspector host must not re-select on an unchanged selection |
 
-## Being ported elsewhere (106)
+## Being ported elsewhere (103)
 
 | C++ | Kind | Rust / reason |
 |---|---|---|
@@ -120,9 +120,6 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `RundownWidget::autoSaveOriginalPath` | public | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
 | `RundownWidget::clearAutoSaves` | public | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
 | `RundownWidget::applyAutoSaveSettings` | public | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
-| `RundownWidget::handleCrossTabGateway` | private slot | cross-tab gateways: answering Effect::CrossTab* across tabs needs the multi-tab host (thread "Port rundown tabs and presets") |
-| `RundownWidget::handleCrossTabGatewayRelay` | private slot | cross-tab gateways: answering Effect::CrossTab* across tabs needs the multi-tab host (thread "Port rundown tabs and presets") |
-| `RundownWidget::handleCrossTabFocusGateway` | private slot | cross-tab gateways: answering Effect::CrossTab* across tabs needs the multi-tab host (thread "Port rundown tabs and presets") |
 | `RundownWidget::autoSaveTick` | private slot | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |
 | `RundownWidget::repositoryRundown` | private slot | repository rundowns in the shell (PR #94, open) |
 | `RundownTreeWidget::Save as Preset...` | menu | menu entry exists (ContextCommand::SaveAsPreset); the preset write (thread "Port rundown tabs and presets") |
@@ -2935,9 +2932,9 @@ found in the sources when this page was generated; the rules are `RULES` in the 
 | `deleteTabFromPane` | private | Ported | `close_effect`, `CloseTab` in caspar-panel-rundown |
 | `moveTabToOtherPane` | private | Ported | `MoveTabToOtherPane` in caspar-panel-rundown |
 | `connectRundownTreeSignals` | private | Qt only | Qt signal wiring between tabs |
-| `handleCrossTabGateway` | private slot | Being ported elsewhere | cross-tab gateways: answering Effect::CrossTab* across tabs needs the multi-tab host (thread "Port rundown tabs and presets") |
-| `handleCrossTabGatewayRelay` | private slot | Being ported elsewhere | cross-tab gateways: answering Effect::CrossTab* across tabs needs the multi-tab host (thread "Port rundown tabs and presets") |
-| `handleCrossTabFocusGateway` | private slot | Being ported elsewhere | cross-tab gateways: answering Effect::CrossTab* across tabs needs the multi-tab host (thread "Port rundown tabs and presets") |
+| `handleCrossTabGateway` | private slot | Ported | `handle_cross_tab_gateway`, `handle_cross_tab_gateway_relay`, `handle_cross_tab_focus_gateway` in caspar-rundown-tabs - Workspace::pump; the window follows them in the same call (HostedPanels::follow_gateways, item 264) |
+| `handleCrossTabGatewayRelay` | private slot | Ported | `handle_cross_tab_gateway`, `handle_cross_tab_gateway_relay`, `handle_cross_tab_focus_gateway` in caspar-rundown-tabs - Workspace::pump; the window follows them in the same call (HostedPanels::follow_gateways, item 264) |
+| `handleCrossTabFocusGateway` | private slot | Ported | `handle_cross_tab_gateway`, `handle_cross_tab_gateway_relay`, `handle_cross_tab_focus_gateway` in caspar-rundown-tabs - Workspace::pump; the window follows them in the same call (HostedPanels::follow_gateways, item 264) |
 | `refreshOpenRecent` | private slot | Ported | `OpenRecent`, `ClearRecent` in caspar-panel-rundown |
 | `openRecentMenuActionTriggered` | private slot | Ported | `OpenRecent`, `ClearRecent` in caspar-panel-rundown |
 | `autoSaveTick` | private slot | Being ported elsewhere | autosave and the quit prompt (prompt drawing is unsaved.rs) (item 49, thread "Port rundown saving, autosave and recovery") |

@@ -18,7 +18,7 @@ path = "src/main.rs"
 base64 = { workspace = true }
 chrono = { workspace = true }
 eframe = { workspace = true }
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-settings = { path = "../caspar-settings" }
 qtcompat = { path = "../qtcompat" }
 rfd = { workspace = true }

@@ -39,15 +39,15 @@ a nested `[a/b]` section Qt had not parsed yet; the key `"/"` reading the
 entry stored under the empty key; two keys that write to the same line
 (`=x` and `\=x`) giving one line; and `@Rect(1 2)x)` style arguments.
 
-## Worked from Qt's source, not run against it
+## Worked from Qt's source, then run against it
 
-The Linux oracle cannot run Qt's registry or CFPreferences backends (the
-differential workflow does, on Windows and macOS runners). The registry
-encoding (`qsettings_win.cpp`) and plist mapping (`qsettings_mac.cpp`)
-are ported line by line and tested against expectations worked from that
-source (`tests/native_formats.rs`). The Windows and macOS backends compile in
-CI-less cross checks (`cargo check --target x86_64-pc-windows-msvc` and
-`x86_64-apple-darwin`) but have not been run on those systems yet.
+The Linux oracle cannot run Qt's registry or CFPreferences backends. The
+registry encoding (`qsettings_win.cpp`) and plist mapping
+(`qsettings_mac.cpp`) are ported line by line and tested against
+expectations worked from that source (`tests/native_formats.rs`). On Windows
+and macOS runners the CI job runs those tests, the settings differential
+workflow (`random_trees_match_qt_native`) compares random trees with real
+Qt, and the reverse native workflow has Qt read what the Rust client wrote.
 
 ## Differences
 
