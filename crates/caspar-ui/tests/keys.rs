@@ -1096,6 +1096,89 @@ fn rundown_tab_mnemonic_selects_the_tab() {
     );
 }
 
+/// A playout hotkey on a tab's mnemonic key (Play on "A", preview modifier
+/// Alt, so Alt+A is Play's preview twin; tab "Q&A Show"): Qt's shortcut map
+/// finds both, so the press is ambiguous and cycles. The hotkey was set at
+/// start, before the tab got its name, so it has the first turn and ignores
+/// it (an ambiguous `QAction` does nothing), then the tab is selected, then
+/// the hotkey again. The mnemonics oracle's `tabs hotkey-first` case is this.
+/// macOS has no mnemonics: Alt+A plays every time.
+#[test]
+fn hotkey_and_tab_mnemonic_on_one_key_take_turns() {
+    let mac = cfg!(target_os = "macos");
+    let mut w = Window::open_named_with(
+        RUNDOWN,
+        "Q&A Show.xml",
+        &[("HotkeyPlay", "A"), ("PreviewModifier", "Alt")],
+    );
+    let first = w.active_tab();
+    w.press("Ctrl+N");
+    w.frames(3);
+    let second = w.active_tab();
+    assert_ne!(first, second, "a new tab is in front");
+    w.app.record_keys(KeyRecording::RecordOnly);
+    let play = Action::Command(Command::Play);
+    w.press("Alt+A");
+    w.frames(3);
+    if mac {
+        assert_eq!(w.ran(), [play], "macOS: Alt+A is Play's preview twin");
+        return;
+    }
+    assert_eq!(
+        w.ran(),
+        [],
+        "the hotkey's turn: an ambiguous action does nothing"
+    );
+    assert_eq!(
+        w.active_tab(),
+        second,
+        "nothing selected on the first press"
+    );
+    w.press("Alt+A");
+    w.frames(3);
+    assert_eq!(w.ran(), []);
+    assert_eq!(w.active_tab(), first, "the second press selects Q&A Show");
+    w.press("Alt+A");
+    w.frames(3);
+    assert_eq!(w.ran(), [], "the third is the hotkey's turn again");
+    assert_eq!(w.active_tab(), first);
+}
+
+/// A dialog with the keyboard puts the main window's mnemonics out of
+/// context (Qt fires a `WindowShortcut` only in the active window), even
+/// when it has no `&` of its own: with Find and Replace active, Alt+A does
+/// not select the "Q&A Show" tab behind it. Back in the main window, the
+/// open but inactive dialog takes no Alt+letter, and the tab answers.
+#[test]
+fn a_dialog_with_the_keys_hides_the_tab_mnemonics() {
+    let mac = cfg!(target_os = "macos");
+    let mut w = Window::open_named(RUNDOWN, "Q&A Show.xml");
+    let first = w.active_tab();
+    w.press("Ctrl+N");
+    w.frames(3);
+    let second = w.active_tab();
+    assert_ne!(first, second, "a new tab is in front");
+    w.press("Ctrl+Shift+F");
+    w.frames(3);
+    assert!(
+        caspar_common::dialog::modeless_active(w.ctx()),
+        "Find and Replace has the keys"
+    );
+    w.press("Alt+A");
+    w.frames(3);
+    assert_eq!(w.active_tab(), second, "the tab behind the dialog stays");
+    w.click_text("Filter the Library", |_| true);
+    w.frames(3);
+    assert!(!caspar_common::dialog::modeless_active(w.ctx()));
+    w.press("Alt+A");
+    w.frames(3);
+    assert_eq!(
+        w.active_tab() == first,
+        !mac,
+        "the main window has the keys: Alt+A selects Q&A Show"
+    );
+}
+
 /// Open Rundown from repository: the listing from the repository, a row
 /// picked with the arrow keys, Return opens it.
 #[test]
@@ -1564,8 +1647,13 @@ mod harness {
 
         /// [`Window::open`] with the rundown saved under this file name.
         pub fn open_named(rundown: &str, file_name: &str) -> Self {
+            Self::open_named_with(rundown, file_name, &[])
+        }
+
+        /// [`Window::open_named`] with these settings.
+        pub fn open_named_with(rundown: &str, file_name: &str, settings: &[(&str, &str)]) -> Self {
             FILE_NAME.with(|n| *n.borrow_mut() = Some(file_name.to_string()));
-            Self::start(rundown, &[], None, |_| {})
+            Self::start(rundown, settings, None, |_| {})
         }
 
         /// [`Window::open`] with more put in the database first.

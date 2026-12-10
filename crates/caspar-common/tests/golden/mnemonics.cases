@@ -32,6 +32,12 @@ win clash edit ; button &Do ; button &Delete | Alt+D Alt+D Alt+D Alt+D
 win clash-nofocus edit ; button &OK! ; button &Open! | Alt+O Alt+O
 win clash-one-disabled edit ; button &Do- ; button &Delete | Alt+D Alt+D
 win clash-three edit ; button &Apply ; button &Abort ; button &All | Alt+A Alt+A Alt+A Alt+A
+# A window action (a playout hotkey, or its Alt+ preview twin) on the same
+# key as a mnemonic: one QShortcutMap, so the press is ambiguous; the
+# action ignores an ambiguous press, the button takes the focus.
+win hotkey-first action Alt+A ; edit ; button Q&A | Alt+A Alt+A Alt+A
+win hotkey-last edit ; button Q&A ; action Alt+A | Alt+A Alt+A Alt+A
+win hotkey-alone edit ; button &OK! ; action Alt+A | Alt+A
 # Label buddies (no buddies in the C++ client; Qt's rule for the record).
 win buddy label &Name>2 ; edit ; edit | Alt+N
 win buddy-clash label &Name>2 ; edit ; edit ; button &Next | Alt+N Alt+N Alt+N
@@ -56,4 +62,6 @@ bar amp &File ; &Edit ; &View | Alt+E
 bar amp-tap &File ; &Edit ; &View | Alt E
 # Tabs: rundown tabs take the file name as text.
 tabs rundown (Untitled) ; A&B Show.xml ; Rock & Roll.xml | Alt+B Alt+Space Alt+U
+tabs hotkey-first action Alt+A ; (Untitled) ; Q&A Show.xml | Alt+A Alt+A Alt+A
+tabs hotkey-last (Untitled) ; Q&A Show.xml ; action Alt+A | Alt+A Alt+A Alt+A
 tabs rundown-clash &Morning ; &Midday ; Evening | Alt+M Alt+M Alt+M

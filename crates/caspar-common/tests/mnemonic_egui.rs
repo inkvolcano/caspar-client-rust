@@ -220,3 +220,53 @@ fn underline_follows_the_platform() {
     }
     assert_eq!(seen, [(false, false), (true, true), (true, false)]);
 }
+
+/// A window hotkey on a tab's mnemonic key: the press is ambiguous, the
+/// hotkey's turn comes first (it does nothing), then the tab's, as the oracle's
+/// `tabs hotkey-first` case. The port always gives the hotkey the first turn.
+// difference: common/mnemonic-hotkey-turn-order
+#[test]
+fn a_hotkey_on_a_tab_key_takes_the_first_turn() {
+    let ctx = Context::default();
+    mnemonic::set_os(&ctx, Os::Linux);
+    mnemonic::set_window_actions(&ctx, vec![('A', false)]);
+    let tab = |ctx: &Context, events: Vec<Event>| {
+        let mut selected = false;
+        let alt = !events.is_empty();
+        run(ctx, input(events, alt), |ui| {
+            mnemonic::begin_pass(ui.ctx());
+            let id = egui::Id::unique("tab");
+            selected = mnemonic::tab(ui, id, "Q&A Show");
+        });
+        selected
+    };
+    assert!(!tab(&ctx, vec![]), "drawn once so the key is known");
+    let turns: Vec<bool> = (0..3)
+        .map(|_| tab(&ctx, key(Key::A, Modifiers::ALT)))
+        .collect();
+    assert_eq!(turns, [false, true, false]);
+}
+
+/// `ButtonBox::keys(false)` (a modeless dialog that lost the keyboard) leaves
+/// its buttons' Alt+letter keys out too: GNOME's "&Close" does not close it.
+#[test]
+fn an_inactive_button_box_takes_no_alt_letters() {
+    use caspar_common::button_box::{ButtonBoxSpec, ButtonLayout, StandardButton};
+    use caspar_common::dialog::ButtonBox;
+    let spec = ButtonBoxSpec::with_layout(&[StandardButton::Close], ButtonLayout::Gnome);
+    let ctx = Context::default();
+    mnemonic::set_os(&ctx, Os::Linux);
+    let frame = |ctx: &Context, keys: bool, events: Vec<Event>| {
+        let mut clicked = None;
+        let alt = !events.is_empty();
+        run(ctx, input(events, alt), |ui| {
+            mnemonic::begin_pass(ui.ctx());
+            clicked = ButtonBox::new(&spec).keys(keys).show(ui).clicked;
+        });
+        clicked
+    };
+    frame(&ctx, false, vec![]);
+    assert_eq!(frame(&ctx, false, key(Key::C, Modifiers::ALT)), None);
+    frame(&ctx, true, vec![]);
+    assert_eq!(frame(&ctx, true, key(Key::C, Modifiers::ALT)), Some(0));
+}

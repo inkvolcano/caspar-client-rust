@@ -44,6 +44,7 @@ fn run_win(items: &[&str], keys: &[&str], os: Os) -> String {
         Edit,
         Button(usize, String, bool, bool, bool),
         Label(String, usize),
+        Action(char),
     }
     let mut widgets = Vec::new();
     let (mut edits, mut buttons) = (0, 0);
@@ -63,15 +64,25 @@ fn run_win(items: &[&str], keys: &[&str], os: Os) -> String {
             }
             buttons += 1;
             widgets.push(W::Button(buttons, t, !nofocus, disabled, hidden));
+        } else if let Some(k) = item.strip_prefix("action ") {
+            let (_, _, c) = key_parts(k);
+            widgets.push(W::Action(c.unwrap()));
         } else if let Some(t) = item.strip_prefix("label ") {
             let (text, buddy) = t.split_once('>').unwrap();
             widgets.push(W::Label(text.into(), buddy.parse().unwrap()));
         }
     }
-    // Qt orders identical shortcuts by when they were made: buttons as
-    // created, buddies when setBuddy ran (after every widget).
+    // Qt orders identical shortcuts by when they were made: buttons and
+    // actions as created, buddies when setBuddy ran (after every widget).
     let mut entries = Vec::new();
     for w in &widgets {
+        if let W::Action(k) = w {
+            entries.push(Entry {
+                target: "action".to_string(),
+                key: *k,
+                kind: Kind::Action,
+            });
+        }
         if let W::Button(n, t, focusable, disabled, hidden) = w {
             if let (Some(k), false, false) = (key(t, os), *disabled, *hidden) {
                 entries.push(Entry {
@@ -233,28 +244,44 @@ fn run_bar(titles: &[&str], keys: &[&str], os: Os) -> String {
 }
 
 fn run_tabs(titles: &[&str], keys: &[&str], os: Os) -> String {
-    let entries: Vec<Entry<usize>> = titles
-        .iter()
-        .enumerate()
-        .filter_map(|(i, t)| {
-            key(t.trim(), os).map(|k| Entry {
-                target: i,
+    // Tabs and the window action in the order they were made; the action
+    // is no tab, so it takes no index.
+    let mut entries: Vec<Entry<Option<usize>>> = Vec::new();
+    let mut index = 0;
+    for t in titles {
+        let t = t.trim();
+        if let Some(k) = t.strip_prefix("action ") {
+            let (_, _, c) = key_parts(k);
+            entries.push(Entry {
+                target: None,
+                key: c.unwrap(),
+                kind: Kind::Action,
+            });
+            continue;
+        }
+        if let Some(k) = key(t, os) {
+            entries.push(Entry {
+                target: Some(index),
                 key: k,
                 kind: Kind::Tab,
-            })
-        })
-        .collect();
+            });
+        }
+        index += 1;
+    }
     let mut map = ShortcutMap::default();
     let mut current = 0;
     let mut out = Vec::new();
     for k in keys {
         let (alt, _, c) = key_parts(k);
+        let mut fired = "";
         if alt {
-            if let Some((i, Fire::Select)) = c.and_then(|c| map.press(&entries, c)) {
-                current = i;
+            match c.and_then(|c| map.press(&entries, c)) {
+                Some((Some(i), Fire::Select)) => current = i,
+                Some((None, Fire::Click)) => fired = " fired=action",
+                _ => {}
             }
         }
-        out.push(format!("{k}: current={current}"));
+        out.push(format!("{k}: current={current}{fired}"));
     }
     out.join(" | ")
 }

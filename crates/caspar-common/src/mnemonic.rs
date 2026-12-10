@@ -165,6 +165,10 @@ pub enum Kind {
     Buddy,
     /// A tab of a tab bar: it is selected.
     Tab,
+    /// A window `QAction` on the same key (a playout hotkey, or its Alt+
+    /// preview twin): it runs when it alone has the key, and ignores an
+    /// ambiguous press ("Ambiguous shortcut overload").
+    Action,
 }
 
 /// What a fired mnemonic does to its widget.
@@ -218,6 +222,8 @@ impl ShortcutMap {
         let ambiguous = n > 1;
         let fire = match entry.kind {
             Kind::Tab => Fire::Select,
+            Kind::Action if !ambiguous => Fire::Click,
+            Kind::Action => return None,
             Kind::Buddy => Fire::Focus,
             Kind::Button { .. } if !ambiguous => Fire::Click,
             Kind::Button { focusable: true } => Fire::Focus,
@@ -415,6 +421,12 @@ mod egui_glue {
         menu_key: Option<(char, bool)>,
         /// The pass on which a menu last read letters ([`menu_letters`]).
         letter_menu: Option<u64>,
+        /// The window's own Alt+letter shortcuts: (key, works in every
+        /// window, not only the main one).
+        actions: Vec<(char, bool)>,
+        /// Whether the main window has the keyboard, as the window last
+        /// said ([`set_main_window_keys`]); `None` when it never said.
+        main_keys: Option<bool>,
     }
 
     fn state_id(ctx: &Context) -> Id {
@@ -447,17 +459,43 @@ mod egui_glue {
         with(ctx, |s| s.menu_bar_keys = on);
     }
 
+    /// The window's own shortcuts that are Alt+one key (enabled ones, upper
+    /// case), with whether each works in every window (`ApplicationShortcut`)
+    /// or only the main one. Qt keeps them in the same `QShortcutMap` as the
+    /// mnemonics, so a mnemonic on the same key makes the press ambiguous:
+    /// the action ignores its turn and the widget gets the focus (or the tab
+    /// is selected) on the next. Call it before [`begin_pass`] when the keys
+    /// change. The actions are taken as registered first (the C++ client sets
+    /// its hotkeys at start, before a rundown tab gets its file name).
+    pub fn set_window_actions(ctx: &Context, actions: Vec<(char, bool)>) {
+        with(ctx, |s| s.actions = actions);
+    }
+
+    /// Whether the main window has the keyboard: no dialog is the active
+    /// window (modal, `exec()`'d or a modeless one with the keys) and no menu
+    /// is open. When it does not, the mnemonics drawn in the main window
+    /// (the background layer: the panels, the rundown tabs) are out of
+    /// context, as a Qt `WindowShortcut` of an inactive window is, even if
+    /// the dialog in front registers none of its own. Call it before
+    /// [`begin_pass`]; a host that never calls it gets the topmost layer.
+    pub fn set_main_window_keys(ctx: &Context, active: bool) {
+        with(ctx, |s| s.main_keys = Some(active));
+    }
+
     /// The layer whose mnemonics answer: a modal dialog, else the topmost
-    /// layer that drew any (Qt: the active window's shortcuts only).
+    /// layer that drew any (Qt: the active window's shortcuts only); never
+    /// the main window's while it does not have the keyboard.
     fn scope(ctx: &Context, regs: &[Reg]) -> Option<LayerId> {
+        let main_keys = with(ctx, |s| s.main_keys);
+        let allowed = |l: &LayerId| main_keys != Some(false) || l.order != egui::Order::Background;
         ctx.memory(|m| {
             if let Some(modal) = m.top_modal_layer() {
                 return Some(modal);
             }
             m.layer_ids()
-                .filter(|l| regs.iter().any(|r| r.layer == *l))
+                .filter(|l| allowed(l) && regs.iter().any(|r| r.layer == *l))
                 .last()
-                .or_else(|| regs.last().map(|r| r.layer))
+                .or_else(|| regs.iter().rev().map(|r| r.layer).find(|l| allowed(l)))
         })
     }
 
@@ -494,6 +532,7 @@ mod egui_glue {
         });
         let regs = with(ctx, |s| s.prev.clone());
         let scope = scope(ctx, &regs);
+        let modal = ctx.memory(|m| m.top_modal_layer().is_some());
         with(ctx, |s| {
             // A layer that drew nothing last pass was closed: Qt forgets
             // the Alt it saw when the window closes.
@@ -529,32 +568,48 @@ mod egui_glue {
                 continue;
             }
             let Some(c) = text_key else { continue };
-            let entries: Vec<Entry<Id>> = regs
-                .iter()
-                .filter(|r| Some(r.layer) == scope)
-                .map(|r| Entry {
-                    target: r.id,
-                    key: r.key,
-                    kind: r.kind,
-                })
-                .collect();
+            let matched = regs.iter().any(|r| Some(r.layer) == scope && r.key == c);
+            if !matched {
+                // The window's own shortcuts have the key to themselves.
+                continue;
+            }
+            let main_window = with(ctx, |s| s.main_keys).unwrap_or_else(|| {
+                !modal && scope.is_none_or(|l| l.order == egui::Order::Background)
+            });
+            let mut entries: Vec<Entry<Id>> = with(ctx, |s| {
+                s.actions
+                    .iter()
+                    .filter(|(k, everywhere)| *k == c && (*everywhere || main_window))
+                    .map(|(k, _)| Entry {
+                        target: Id::NULL,
+                        key: *k,
+                        kind: Kind::Action,
+                    })
+                    .collect()
+            });
+            entries.extend(
+                regs.iter()
+                    .filter(|r| Some(r.layer) == scope)
+                    .map(|r| Entry {
+                        target: r.id,
+                        key: r.key,
+                        kind: r.kind,
+                    }),
+            );
             let hit = with(ctx, |s| s.map.press(&entries, c));
-            let matched = entries.iter().any(|e| e.key == c);
             if let Some(fired) = hit {
                 with(ctx, |s| s.fired = Some(fired));
             }
-            if matched {
-                consumed.push(n);
-                // Some platforms send the letter as text too: it must not
-                // reach a focused field.
-                if let Some(t) = events.iter().skip(n + 1).position(|e| {
-                    matches!(e, Event::Text(t) if t.chars().count() == 1
-                        && t.chars().next().map(super::to_upper) == Some(c))
-                }) {
-                    consumed.push(n + 1 + t);
-                }
-                ctx.request_repaint();
+            consumed.push(n);
+            // Some platforms send the letter as text too: it must not
+            // reach a focused field.
+            if let Some(t) = events.iter().skip(n + 1).position(|e| {
+                matches!(e, Event::Text(t) if t.chars().count() == 1
+                    && t.chars().next().map(super::to_upper) == Some(c))
+            }) {
+                consumed.push(n + 1 + t);
             }
+            ctx.request_repaint();
         }
         // Windows and Linux: Space in an open menu is not "activate"
         // (SH_Menu_SpaceActivatesItem is false); it only answers a ' '

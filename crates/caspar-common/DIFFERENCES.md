@@ -144,3 +144,10 @@ Checked by `oracle/mnemonics/build.sh` (Qt 6.4.2, mnemonics on and off);
 - **A disabled menu entry takes no part in menu letters.** Qt highlights a
   disabled entry whose mnemonic is typed (it cannot trigger it); no C++ menu
   has a disabled entry with an `&`. <!-- difference: common/menu-letters-skip-disabled-entries -->
+- **A window hotkey on a mnemonic's key always takes the first turn.** Qt
+  orders identical shortcuts by when they were registered. The C++ client
+  loads its hotkeys at start, before a rundown tab gets its file name, so the
+  hotkey's turn comes first there too (oracle cases `hotkey-first`); but after
+  Settings changes a hotkey, the C++ registers it again, after the open tabs,
+  and the tab then gets the first turn until the tab is renamed or reopened.
+  The port always gives the hotkey the first turn. <!-- difference: common/mnemonic-hotkey-turn-order -->

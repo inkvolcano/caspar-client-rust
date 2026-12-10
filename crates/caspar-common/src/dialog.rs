@@ -301,13 +301,15 @@ impl<'a> ButtonBox<'a> {
         let keys = self.settled_keys();
         let enabled = |i: usize| self.enabled.get(i).copied().unwrap_or(true);
         let slots = self.spec.slots();
-        let row = button_row_sized(
+        // An inactive dialog (`keys(false)`) has no Alt+letter keys either.
+        let row = button_row_keys(
             ui,
             &self.spec.buttons,
             &slots,
             keys.default,
             &enabled,
             self.min_size,
+            self.keys,
         );
         let mut clicked = row.clicked;
         let mut rejected = false;

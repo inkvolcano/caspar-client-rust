@@ -11,8 +11,10 @@
 // style). Reads mnemonics.cases on stdin; runs on the offscreen platform.
 #include <QtCore/QTextStream>
 #include <QtGui/QKeySequence>
+#include <QtGui/QShortcut>
 #include <QtGui/QTextLayout>
 #include <QtTest/QTest>
+#include <QtGui/QAction>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QLabel>
@@ -103,6 +105,17 @@ static QWidget* keyTarget(QWidget* fallback)
     return fallback;
 }
 
+
+// QShortcutMap remembers the last ambiguous key across windows (ambigCount,
+// prevSequence): dispatch another shortcut first so every case starts fresh.
+static void resetAmbiguity(QWidget* window)
+{
+    QShortcut reset(QKeySequence(Qt::CTRL | Qt::Key_F11), window);
+    QApplication::processEvents();
+    press(keyTarget(window), "Ctrl+F11");
+    QApplication::processEvents();
+}
+
 // win: widgets of one dialog, top to bottom.
 //   edit            a QLineEdit (named edit1, edit2, ... in order)
 //   button TEXT     a QPushButton; suffix ! = Qt::NoFocus, - = disabled, ~ = hidden
@@ -147,6 +160,14 @@ static QString runWin(const QStringList& widgets, const QStringList& keys)
                 b->hide();
             QObject::connect(b, &QPushButton::clicked, [&clicked, b]() { clicked << b->objectName(); });
         }
+        else if (w.startsWith("action "))
+        {
+            // A window QAction with this shortcut (a playout hotkey).
+            auto* a = new QAction(&d);
+            a->setShortcut(QKeySequence::fromString(w.mid(7), QKeySequence::PortableText));
+            d.addAction(a);
+            QObject::connect(a, &QAction::triggered, [&clicked]() { clicked << "action"; });
+        }
         else if (w.startsWith("label "))
         {
             const QString t = w.mid(6).section('>', 0, 0);
@@ -162,6 +183,7 @@ static QString runWin(const QStringList& widgets, const QStringList& keys)
     if (!edits.isEmpty())
         edits.first()->setFocus();
     QApplication::processEvents();
+    resetAmbiguity(&d);
     QStringList out;
     for (const QString& k : keys)
     {
@@ -246,8 +268,17 @@ static QString runBar(const QStringList& titles, const QStringList& keys)
 static QString runTabs(const QStringList& titles, const QStringList& keys)
 {
     QTabWidget tabs;
+    QStringList fired;
     for (const QString& t : titles)
     {
+        if (t.trimmed().startsWith("action "))
+        {
+            auto* a = new QAction(&tabs);
+            a->setShortcut(QKeySequence::fromString(t.trimmed().mid(7), QKeySequence::PortableText));
+            tabs.addAction(a);
+            QObject::connect(a, &QAction::triggered, [&fired]() { fired << "action"; });
+            continue;
+        }
         auto* e = new QLineEdit;
         tabs.addTab(e, t.trimmed());
     }
@@ -255,12 +286,14 @@ static QString runTabs(const QStringList& titles, const QStringList& keys)
     QApplication::setActiveWindow(&tabs);
     tabs.currentWidget()->setFocus();
     QApplication::processEvents();
+    resetAmbiguity(&tabs);
     QStringList out;
     for (const QString& k : keys)
     {
         press(keyTarget(&tabs), k);
         QApplication::processEvents();
-        out << QString("%1: current=%2").arg(k).arg(tabs.currentIndex());
+        out << QString("%1: current=%2%3").arg(k).arg(tabs.currentIndex()).arg(fired.isEmpty() ? "" : " fired=" + fired.join(","));
+        fired.clear();
     }
     return out.join(" | ");
 }

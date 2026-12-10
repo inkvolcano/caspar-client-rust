@@ -2422,6 +2422,23 @@ impl CasparApp {
         // before the window's own shortcuts see them, as Qt's shortcut map
         // does; Windows draws their underlines once Alt was pressed.
         mnemonic::set_always_underline(&ctx, crate::theme::high_contrast::keyboard_cues());
+        if ctx.input(|i| {
+            i.events.iter().any(
+                |e| matches!(e, egui::Event::Key { pressed: true, modifiers, .. } if modifiers.alt),
+            )
+        }) {
+            // A playout hotkey (or its Alt preview twin) on a mnemonic's key
+            // takes its turn in the same ambiguity cycle.
+            mnemonic::set_window_actions(&ctx, self.keyboard.alt_letters());
+        }
+        // A dialog with the keyboard (or an open menu) puts the main
+        // window's mnemonics (the rundown tabs) out of context, even when it
+        // has none of its own (Settings capturing a hotkey).
+        let main_keys = !self.modal_open(&ctx)
+            && !caspar_common::dialog::modeless_active(&ctx)
+            && !egui::Popup::is_any_open(&ctx)
+            && !self.menu_keys.active();
+        mnemonic::set_main_window_keys(&ctx, main_keys);
         mnemonic::begin_pass(&ctx);
         self.handle_keys(&ctx);
         self.panel_keys(&ctx);
