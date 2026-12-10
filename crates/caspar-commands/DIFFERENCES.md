@@ -53,6 +53,14 @@ Kept on purpose, though they look like bugs:
   the original does.
 - `-0` and other negative zeros read as `0` (the original's `get<float>`
   never gives a negative zero).
+- `<grid>` out of `int` range (or NaN) reads as `INT_MIN`. This matches the
+  x86-64 builds of the original. The original casts a float to `int`, which is
+  undefined out of range: x86-64 (`cvttss2si`) gives `INT_MIN`, while its
+  arm64 builds (macOS Apple Silicon, Windows ARM64) saturate to
+  `INT_MAX`/`INT_MIN` by sign and give 0 for NaN. So the original writes
+  different files on Intel and Apple Silicon; the port follows x86-64 on every
+  platform, where most venues run. The `rundown_diff` oracle golden is
+  written only on x86-64 (item 166).
 
 ## Method parity
 
