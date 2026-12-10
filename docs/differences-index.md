@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-498 entries: 4 of 450 behaviour entries have a test, 0 cannot be tested in CI, 48 are not behaviour.
+499 entries: 5 of 451 behaviour entries have a test, 0 cannot be tested in CI, 48 are not behaviour.
 
 ## caspar-amcp
 
@@ -517,19 +517,20 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `sheets/error-texts-from-network` [Error texts from the network.](../crates/caspar-sheets/DIFFERENCES.md#L40) | **missing** |
 | `sheets/ordering-where-qt-left-hash` [Ordering where Qt left it to a hash.](../crates/caspar-sheets/DIFFERENCES.md#L46) | **missing** |
 | `sheets/cache-server-limits` [Cache server limits.](../crates/caspar-sheets/DIFFERENCES.md#L52) | **missing** |
-| `sheets/bypass-from-web-page-needs-token` [Bypass from a web page needs the token, and guesses are throttled.](../crates/caspar-sheets/DIFFERENCES.md#L57) | [`the_push_lockout_never_stops_this_machine_changing_bypass`](../crates/caspar-sheets/tests/golden_server.rs#L538) |
-| `sheets/cors-allows-template-token` [CORS preflights allow `X-Template-Token`.](../crates/caspar-sheets/DIFFERENCES.md#L70) | [`cors_preflight_allows_the_template_token`](../crates/caspar-sheets/tests/golden_server.rs#L587) |
-| `sheets/listening-every-network` [Listening on every network](../crates/caspar-sheets/DIFFERENCES.md#L76) | **missing** |
-| `sheets/run-sheet-pdf` [The run sheet PDF](../crates/caspar-sheets/DIFFERENCES.md#L78) | **missing** |
-| `sheets/live-run-sheet` [The live run sheet](../crates/caspar-sheets/DIFFERENCES.md#L88) | **missing** |
-| `sheets/sheets-panel` [The Sheets panel](../crates/caspar-sheets/DIFFERENCES.md#L94) | **missing** |
-| `sheets/fetches` [Fetches](../crates/caspar-sheets/DIFFERENCES.md#L100) | **missing** |
-| `sheets/settings-src-settings-rs-implemented-caspar` [`Settings` (`src/settings.rs`) is implemented by `caspar_db::Database`, the client's configuration and devi...](../crates/caspar-sheets/DIFFERENCES.md#L106) | **missing** |
-| `sheets/templatepacks-src-template-packs-rs-implemented` [`TemplatePacks` (`src/template_packs.rs`) is implemented by `InstallerPacks`, over `caspar_ops::template_in...](../crates/caspar-sheets/DIFFERENCES.md#L109) | **missing** |
-| `sheets/complete-base-name-qtcompat-file-info` [`complete_base_name` is `qtcompat::file_info::complete_base_name`, which takes the platform's separators as...](../crates/caspar-sheets/DIFFERENCES.md#L112) | **missing** |
-| `sheets/src-qjson-rs-crate-s-qt` [`src/qjson.rs`: this crate's Qt JSON writer, from before `caspar_common::qt_json` merged.](../crates/caspar-sheets/DIFFERENCES.md#L115) | **missing** |
-| `sheets/sheetshost-trait-implemented-window-caspar-ui` [The `SheetsHost` trait is implemented by the window (`caspar-ui/src/host/sheets.rs`): `CG ADD/UPDATE/STOP` ...](../crates/caspar-sheets/DIFFERENCES.md#L118) | **missing** |
-| `sheets/github-publishing-repopublisher-publish-half-test` [GitHub publishing (`RepoPublisher`, the publish half of test-github) belongs to work item 23.](../crates/caspar-sheets/DIFFERENCES.md#L125) | not behaviour (Not ported here) |
+| `sheets/bypass-from-web-page-needs-token` [Bypass from a web page needs the token, and guesses are throttled.](../crates/caspar-sheets/DIFFERENCES.md#L57) | [`the_push_lockout_never_stops_this_machine_changing_bypass`](../crates/caspar-sheets/tests/golden_server.rs#L541) |
+| `sheets/cors-allows-template-token` [CORS preflights allow `X-Template-Token`.](../crates/caspar-sheets/DIFFERENCES.md#L70) | [`cors_preflight_allows_the_template_token`](../crates/caspar-sheets/tests/golden_server.rs#L597) |
+| `sheets/page-guesses-lock-out-pages-only` [A web page's wrong tokens lock out web pages only.](../crates/caspar-sheets/DIFFERENCES.md#L76) | [`a_web_page_cannot_lock_the_push_tool_out`](../crates/caspar-sheets/tests/golden_server.rs#L627) |
+| `sheets/listening-every-network` [Listening on every network](../crates/caspar-sheets/DIFFERENCES.md#L83) | **missing** |
+| `sheets/run-sheet-pdf` [The run sheet PDF](../crates/caspar-sheets/DIFFERENCES.md#L85) | **missing** |
+| `sheets/live-run-sheet` [The live run sheet](../crates/caspar-sheets/DIFFERENCES.md#L95) | **missing** |
+| `sheets/sheets-panel` [The Sheets panel](../crates/caspar-sheets/DIFFERENCES.md#L101) | **missing** |
+| `sheets/fetches` [Fetches](../crates/caspar-sheets/DIFFERENCES.md#L107) | **missing** |
+| `sheets/settings-src-settings-rs-implemented-caspar` [`Settings` (`src/settings.rs`) is implemented by `caspar_db::Database`, the client's configuration and devi...](../crates/caspar-sheets/DIFFERENCES.md#L113) | **missing** |
+| `sheets/templatepacks-src-template-packs-rs-implemented` [`TemplatePacks` (`src/template_packs.rs`) is implemented by `InstallerPacks`, over `caspar_ops::template_in...](../crates/caspar-sheets/DIFFERENCES.md#L116) | **missing** |
+| `sheets/complete-base-name-qtcompat-file-info` [`complete_base_name` is `qtcompat::file_info::complete_base_name`, which takes the platform's separators as...](../crates/caspar-sheets/DIFFERENCES.md#L119) | **missing** |
+| `sheets/src-qjson-rs-crate-s-qt` [`src/qjson.rs`: this crate's Qt JSON writer, from before `caspar_common::qt_json` merged.](../crates/caspar-sheets/DIFFERENCES.md#L122) | **missing** |
+| `sheets/sheetshost-trait-implemented-window-caspar-ui` [The `SheetsHost` trait is implemented by the window (`caspar-ui/src/host/sheets.rs`): `CG ADD/UPDATE/STOP` ...](../crates/caspar-sheets/DIFFERENCES.md#L125) | **missing** |
+| `sheets/github-publishing-repopublisher-publish-half-test` [GitHub publishing (`RepoPublisher`, the publish half of test-github) belongs to work item 23.](../crates/caspar-sheets/DIFFERENCES.md#L132) | not behaviour (Not ported here) |
 
 ## caspar-ui
 

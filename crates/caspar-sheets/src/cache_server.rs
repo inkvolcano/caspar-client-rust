@@ -434,6 +434,25 @@ impl Query {
     }
 }
 
+/// Whether a web page started the request (script, `<img>`, prefetch, link):
+/// an `Origin` header, or `Sec-Fetch-Site` other than absent (a tool) or
+/// `none` (a typed URL or a bookmark).
+fn started_by_a_page(request: &Request) -> bool {
+    !request.origin.is_empty() || !matches!(request.sec_fetch_site.as_str(), "" | "none")
+}
+
+/// Who wrong tokens are counted against. A page in this machine's browser
+/// arrives from the same address as the operator's Push tool, so pages are
+/// counted apart: a page's guesses lock out pages, never the tool
+/// (DIFFERENCES.md).
+fn lockout_key(peer: IpAddr, request: &Request) -> String {
+    if started_by_a_page(request) {
+        format!("{peer} (web page)")
+    } else {
+        peer.to_string()
+    }
+}
+
 /// Answer one request. `peer` is who sent it.
 pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
     let settings = &*ctx.settings;
@@ -516,10 +535,8 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
             // request no page started counts as this machine: no Origin, and
             // Sec-Fetch-Site absent (a tool) or "none" (a typed URL or a
             // bookmark). Anything else needs the token (DIFFERENCES.md).
-            let from = peer.to_string();
-            let started_by_a_page = !request.origin.is_empty()
-                || !matches!(request.sec_fetch_site.as_str(), "" | "none");
-            let peer = if started_by_a_page {
+            let from = lockout_key(peer, request);
+            let peer = if started_by_a_page(request) {
                 IpAddr::from([0, 0, 0, 0])
             } else {
                 peer
@@ -609,7 +626,7 @@ fn templates(
             r#"{"error":"Template push is switched off on this client"}"#,
         );
     }
-    let peer = peer.to_string();
+    let peer = lockout_key(peer, request);
     if packs.is_throttled(&peer) {
         return Response::json(
             429,
