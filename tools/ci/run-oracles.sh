@@ -13,8 +13,9 @@
 # Needs what each oracle needs (see oracle/README.md); on Ubuntu 24.04:
 #   g++ pkg-config git python3 qt6-base-dev qt6-base-dev-tools qt6-5compat-dev
 #   libqt6sql6-sqlite libboost-dev libboost-thread-dev libboost-chrono-dev
-# oracle/suites (the original's own test suites) is left out: it has its own
-# workflow, oracle.yml.
+# oracle/suites (the original's own test suites, see oracle.yml) and oracle/perf
+# (timings, not golden files) are left out. oracle/db needs the checkout's full
+# history.
 set -uo pipefail
 
 CLIENT="$(cd "${1:?usage: tools/ci/run-oracles.sh /path/to/casparcg-client [summary.md]}" && pwd)"
@@ -46,13 +47,19 @@ run amcp+ndi env ORACLE_ROOT_ONLY=1 "$ROOT/oracle/build.sh" "$CLIENT"
 
 for script in "$ROOT"/oracle/*/build.sh; do
     name="$(basename "$(dirname "$script")")"
-    [ "$name" = suites ] && continue
+    case "$name" in
+        # The original's own test suites: their own workflow, oracle.yml.
+        suites) continue ;;
+        # Timings of the C++ on this machine, not a golden file: run it by hand
+        # (docs/performance.md).
+        perf) continue ;;
+    esac
     run "$name" "$script" "$CLIENT"
 done
 
 # The oracles that predate the oracle/<name>/build.sh convention.
 run common_rules "$ROOT/oracle/common_rules/run.sh"
-run db "$ROOT/oracle/db_oracle.sh" "$CLIENT"
+run db_oracle "$ROOT/oracle/db_oracle.sh" "$CLIENT"
 run gpi sh -c '"$1" "$2" > "$3"' sh "$ROOT/oracle/gpi/run.sh" "$CLIENT" "$ROOT/oracle/gpi/golden.txt"
 
 {

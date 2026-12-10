@@ -47,6 +47,7 @@ jobs:
           ref: ${{ env.ORIGINAL_REF }}
           path: target/oracle/casparcg-client
           submodules: true
+          fetch-depth: 0
           # As in oracle.yml: a read token for the original when it is private.
           token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
 

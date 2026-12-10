@@ -110,10 +110,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      # Build output belongs in target/ or oracle/*/build/, never in git.
+      # Build output belongs in target/ or oracle/*/build/, never in git;
+      # that includes Python's __pycache__.
       - name: No compiled binaries in the repository
         run: |
-          found=$(git ls-files -z | xargs -0 file --mime-type | grep -E ': *application/(x-executable|x-pie-executable|x-sharedlib|x-object|x-mach-binary|x-dosexec|vnd\.microsoft\.portable-executable|x-archive)$' || true)
+          found=$(git ls-files -z | xargs -0 file --mime-type | grep -E ': *application/(x-executable|x-pie-executable|x-sharedlib|x-object|x-mach-binary|x-dosexec|vnd\.microsoft\.portable-executable|x-archive|x-bytecode\.python)$' || true)
           if [ -n "$found" ]; then
             echo "::error::Compiled binaries are tracked:"
             echo "$found"
