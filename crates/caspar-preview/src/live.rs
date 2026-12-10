@@ -396,6 +396,7 @@ impl LivePanel {
         // `#tabWidgetLive QTabBar::tab` is transparent, selected or not.
         TabBar::new(&["Live".to_string()], 0)
             .plain_selected()
+            .live_button()
             .show(ui, |ui| {
                 caspar_common::panel_layout_menu::ui::entries(ui, "Live");
                 ui.menu_button("Connect to", |ui| {
