@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use crate::qt_extra::trimmed;
+use qtcompat::string::trimmed;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Media {

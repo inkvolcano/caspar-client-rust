@@ -1,0 +1,48 @@
+2|f0=Hello|f1=World
+  [<templateData><componentData id=\\"f0\\"><data id=\\"text\\" value=\\"Hello\\"/></componentData><componentData id=\\"f1\\"><data id=\\"text\\" value=\\"World\\"/></componentData></templateData>]
+2|f0=a<b>&c"d'e
+  [<templateData><componentData id=\\"f0\\"><data id=\\"text\\" value=\\"a&lt;b&gt;&amp;c&quot;d&apos;e\\"/></componentData></templateData>]
+2|f0=line one\nline two
+  [<templateData><componentData id=\\"f0\\"><data id=\\"text\\" value=\\"line one&lt;br&gt;line two\\"/></componentData></templateData>]
+2|f0=line one\r\nline two\rthree
+  [<templateData><componentData id=\\"f0\\"><data id=\\"text\\" value=\\"line one&lt;br&gt;line two&lt;br&gt;three\\"/></componentData></templateData>]
+0|f0=line one\nline two\r\nthree
+  [<templateData><componentData id=\\"f0\\"><data id=\\"text\\" value=\\"line oneline twothree\\"/></componentData></templateData>]
+1|f0=line one\nline two\r\nthree\ttab
+  [<templateData><componentData id=\\"f0\\"><data id=\\"text\\" value=\\"line one&#10;line two&#13;&#10;three&#9;tab\\"/></componentData></templateData>]
+2u|f0=straße|f1=hello
+  [<templateData><componentData id=\\"f0\\"><data id=\\"text\\" value=\\"STRASSE\\"/></componentData><componentData id=\\"f1\\"><data id=\\"text\\" value=\\"HELLO\\"/></componentData></templateData>]
+2|f0=back\\slash
+  [<templateData><componentData id=\\"f0\\"><data id=\\"text\\" value=\\"back\\\\slash\\"/></componentData></templateData>]
+j|f0=Hello|f1=Wo"rld
+  [{\\"f0\\":\\"Hello\\",\\"f1\\":\\"Wo\\\\"rld\\"}]
+ju|f0=Hello|f1=world
+  [{\\"f0\\":\\"HELLO\\",\\"f1\\":\\"WORLD\\"}]
+j|f0=a\nb|f1=back\\slash
+  [{\\"f0\\":\\"a\\nb\\",\\"f1\\":\\"back\\\\slash\\"}]
+j|f1=one|f0=two
+  [{\\"f0\\":\\"two\\",\\"f1\\":\\"one\\"}]
+j|f0=x|f0=y
+  [{\\"f0\\":\\"y\\"}]
+j
+  [{}]
+2
+  [<templateData></templateData>]
+s|f0=<templateData>raw</templateData>|f1=ignored
+  [<templateData>raw</templateData>]
+s
+  []
+su|f0=lower
+  [lower]
+2|f0=
+  [<templateData><componentData id=\\"f0\\"><data id=\\"text\\" value=\\"\\"/></componentData></templateData>]
+2|f0=é ü 日本
+  [<templateData><componentData id=\\"f0\\"><data id=\\"text\\" value=\\"é ü 日本\\"/></componentData></templateData>]
+j|f0=é ü 日本|f1=\x01
+  [{\\"f0\\":\\"é ü 日本\\",\\"f1\\":\\"\\u0001\\"}]
+j|f0=\x1f\x7f\x08\x0c|f1=\xE2\x80\xA8
+  [{\\"f0\\":\\"\\u001f\\b\\f\\",\\"f1\\":\\" \\"}]
+j|b=1|a=2|B=3|é=4|Z=5
+  [{\\"B\\":\\"3\\",\\"Z\\":\\"5\\",\\"a\\":\\"2\\",\\"b\\":\\"1\\",\\"é\\":\\"4\\"}]
+2|#VALUE=x|k=#KEY
+  [<templateData><componentData id=\\"x\\"><data id=\\"text\\" value=\\"x\\"/></componentData><componentData id=\\"k\\"><data id=\\"text\\" value=\\"#KEY\\"/></componentData></templateData>]

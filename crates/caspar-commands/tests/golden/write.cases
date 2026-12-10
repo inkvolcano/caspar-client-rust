@@ -1,0 +1,22 @@
+# One text per line, escapes \r \n \t \\ \xNN. Written with writeTextElement.
+
+plain
+a<b>c&d
+"quoted" 'single'
+]]>
+line\nbreak
+carriage\rreturn
+crlf\r\nend
+tab\there
+  leading and trailing  
+é ü 日本 🎬
+control\x01char
+control\x1fchar
+&amp; already
+#FF000000
+vertical\x0btab
+form\x0cfeed
+delete\x7fchar
+nonchar\xEF\xBF\xBEfffe
+nonchar\xEF\xBF\xBFffff
+nel\xC2\x85char

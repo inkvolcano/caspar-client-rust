@@ -11,7 +11,7 @@ use std::task::{Context, Poll};
 
 use tokio::sync::mpsc;
 
-use crate::qt::lock;
+use crate::sync::lock;
 
 type Filter<T> = Box<dyn Fn(&T) -> bool + Send + Sync>;
 

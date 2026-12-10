@@ -12,7 +12,7 @@
 //!   never connected to anything would otherwise flag every single row, which
 //!   teaches the operator to ignore the warning.
 
-use crate::qt_extra::trimmed;
+use qtcompat::string::trimmed;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {

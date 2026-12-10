@@ -1,0 +1,2042 @@
+//! The sections with logic of their own: metadata, simple mode, embedded
+//! transform, gateway, group, HTTP GET/POST and NDI input.
+
+use crate::deps::{
+    rundown_type, watch_folder_rules, InspectorEvent, ItemId, ItemKind, KeyValue, LibraryItem,
+    ListKind, MediaInfo, Pending, TransformData, TransformEntrance, TransformFill, Value,
+};
+use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
+use crate::qt::bound;
+use crate::section::{self, Ctx, Section, DIM, FIREBRICK};
+
+// ---------------------------------------------------------------------------
+// Metadata
+// ---------------------------------------------------------------------------
+
+/// `InspectorMetadataWidget`: label, what the media scanner found, reference
+/// picture, operator note and fire-at time.
+#[derive(Default)]
+pub struct MetadataSection {
+    model: Option<LibraryItem>,
+    item: Option<ItemId>,
+    label: String,
+    label_enabled: bool,
+    media: Option<MediaRequest>,
+    media_text: Option<(String, bool)>,
+    note: String,
+    fire_at: String,
+    fire_at_invalid: bool,
+    reference: Option<String>,
+    reference_texture: Option<egui::TextureHandle>,
+    capturing: bool,
+    warning: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct MediaRequest {
+    device: String,
+    name: String,
+    still: bool,
+}
+
+pub const FIRE_AT_TOOLTIP: &str =
+    "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on.";
+
+impl MetadataSection {
+    fn show_media(&mut self, device: &str, name: &str, kind: &str) {
+        if kind != rundown_type::MOVIE && kind != rundown_type::STILL {
+            self.hide_media();
+            return;
+        }
+        // Answers can arrive after another item is selected; only the last asked is shown.
+        self.media = Some(MediaRequest {
+            device: device.into(),
+            name: name.into(),
+            still: kind == rundown_type::STILL,
+        });
+        self.media_text = Some(("Asking the server's scanner...".into(), false));
+    }
+
+    fn hide_media(&mut self) {
+        self.media = None;
+        self.media_text = None;
+    }
+
+    fn media_visible(&self) -> bool {
+        self.media_text.is_some()
+    }
+
+    fn show_note(&mut self, cx: &Ctx) {
+        if let Some(item) = cx.alive(self.item) {
+            self.fire_at_invalid = false;
+            self.fire_at = cx.get(item, "fireAt").as_text();
+            let note = cx.get(item, "note").as_text();
+            // Set only when it differs, so typing is never interrupted by its own echo.
+            if self.note != note {
+                self.note = note;
+            }
+        }
+    }
+
+    fn save_fire_at(&mut self, cx: &mut Ctx) {
+        let Some(item) = cx.alive(self.item) else {
+            return;
+        };
+        let typed = self.fire_at.trim().to_string();
+        let time = cx.host.normalise_time(&typed);
+        if !typed.is_empty() && time.is_empty() {
+            // Not saved: a time the client cannot read would never fire.
+            self.fire_at_invalid = true;
+            return;
+        }
+        self.fire_at_invalid = false;
+        cx.set(item, "fireAt", Value::Text(time.clone()));
+        if self.fire_at != time {
+            self.fire_at = time;
+        }
+    }
+}
+
+impl Section for MetadataSection {
+    fn rundown_item_selected(&mut self, cx: &mut Ctx) {
+        let Some(sel) = cx.selection.cloned() else {
+            return;
+        };
+        self.model = Some(sel.library.clone());
+        self.label_enabled = true;
+        self.label = sel
+            .library
+            .label
+            .rsplit('/')
+            .next()
+            .unwrap_or("")
+            .to_string();
+        self.show_media(
+            &sel.library.device_name,
+            &sel.library.name,
+            &sel.library.kind,
+        );
+        self.item = Some(sel.item);
+        self.reference = None;
+        self.note.clear();
+        self.show_note(cx);
+    }
+
+    fn library_item_selected(&mut self, _cx: &mut Ctx, library: &LibraryItem) {
+        self.item = None;
+        self.model = Some(library.clone());
+        self.label_enabled = false;
+        self.label.clear();
+        self.hide_media();
+    }
+
+    fn empty_rundown(&mut self, _cx: &mut Ctx) {
+        self.item = None;
+        self.hide_media();
+        self.label_enabled = false;
+        self.label.clear();
+    }
+
+    fn label_changed(&mut self, _cx: &mut Ctx, label: &str) {
+        // A label set elsewhere in the Inspector shows here too, without a second change.
+        if self.label != label {
+            self.label = label.to_string();
+        }
+    }
+
+    fn target_changed(&mut self, _cx: &mut Ctx, target: &str) {
+        if let Some(model) = self.model.clone() {
+            if self.media_visible() {
+                self.show_media(&model.device_name, target, &model.kind);
+            }
+        }
+    }
+
+    fn device_changed(&mut self, _cx: &mut Ctx, device: &str) {
+        if let Some(model) = self.model.clone() {
+            if self.media_visible() && !device.is_empty() {
+                self.show_media(device, &model.name, &model.kind);
+            }
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
+        if let Some(request) = self.media.clone() {
+            if let Pending::Ready(answer) =
+                cx.host
+                    .media_info(&request.device, &request.name, request.still)
+            {
+                self.media = None;
+                match answer {
+                    Some(MediaInfo { text, known }) if !text.is_empty() => {
+                        self.media_text = Some((text, known))
+                    }
+                    _ => self.hide_media(),
+                }
+            }
+        }
+        let item = cx.alive(self.item);
+        egui::Grid::new("inspector-metadata").num_columns(2).show(ui, |ui| {
+            ui.label("Label");
+            let response = section::line_edit(ui, &mut self.label, self.label_enabled, None, "");
+            if response.changed() {
+                cx.fire(InspectorEvent::LabelChanged(self.label.clone()));
+            }
+            ui.end_row();
+
+            if let Some((text, known)) = &self.media_text {
+                ui.label("Media");
+                let colour = if *known { ui.visuals().text_color() } else { DIM };
+                ui.colored_label(colour, text).on_hover_text("What the server's media scanner found for this file.");
+                ui.end_row();
+            }
+
+            if let Some(item) = item {
+                ui.label("Reference").on_hover_text("A picture of what this item puts on air, shown when you hover its row in the rundown.");
+                ui.horizontal(|ui| {
+                    let picture = cx.get(item, "referenceImage").as_text();
+                    if self.reference.as_deref() != Some(picture.as_str()) {
+                        self.reference = Some(picture.clone());
+                        self.reference_texture =
+                            cx.host.reference_preview(&picture).map(|image| ui.ctx().load_texture("inspector-reference", image, egui::TextureOptions::LINEAR));
+                    }
+                    let size = egui::vec2(128.0, 72.0);
+                    match &self.reference_texture {
+                        Some(texture) => {
+                            let tip = cx.host.reference_tooltip(&picture);
+                            ui.add(egui::Image::new(texture).fit_to_exact_size(size - egui::vec2(2.0, 2.0))).on_hover_text(tip);
+                        }
+                        None => {
+                            ui.add_sized(size, egui::Label::new("No picture"))
+                                .on_hover_text("Choose a picture, or drop a picture file onto the row in the rundown.");
+                        }
+                    }
+                    if section::button(ui, "Choose...", true) {
+                        match cx.host.choose_reference() {
+                            Some(Ok(picture)) => cx.set(item, "referenceImage", Value::Text(picture)),
+                            Some(Err(problem)) => self.warning = Some(problem),
+                            None => {}
+                        }
+                    }
+                    let capture_text = if self.capturing { "Taking..." } else { "From Preview" };
+                    if section::button(ui, capture_text, !self.capturing) {
+                        self.capturing = true;
+                    }
+                    if section::button(ui, "Clear", self.reference_texture.is_some()) {
+                        cx.set(item, "referenceImage", Value::Text(String::new()));
+                    }
+                });
+                ui.end_row();
+
+                if self.capturing {
+                    let device = self.model.as_ref().map(|m| m.device_name.clone()).unwrap_or_default();
+                    let channel = cx.get(item, "channel").as_int();
+                    if let Pending::Ready((picture, problem, how)) = cx.host.capture_reference(&device, channel) {
+                        self.capturing = false;
+                        if picture.is_empty() {
+                            self.warning = Some(problem);
+                        } else {
+                            cx.set(item, "referenceImage", Value::Text(picture));
+                            cx.fire(InspectorEvent::Statusbar(format!("Reference picture taken from {how}"), 4000));
+                        }
+                    }
+                }
+
+                ui.label("Notes").on_hover_text("A note for whoever runs this rundown, shown when you hover the row.");
+                self.show_note(cx);
+                let response = ui.add(
+                    egui::TextEdit::multiline(&mut self.note)
+                        .hint_text("A note for the operator, e.g. wait for the applause")
+                        .desired_rows(3)
+                        .desired_width(f32::INFINITY),
+                );
+                crate::undo::probe(ui, &response);
+                if response.changed() {
+                    cx.set(item, "note", Value::Text(self.note.clone()));
+                }
+                ui.end_row();
+
+                ui.label("Fire at").on_hover_text(FIRE_AT_TOOLTIP);
+                let warn = self.fire_at_invalid.then_some(egui::Color32::from_rgb(220, 60, 60));
+                let tip = if self.fire_at_invalid { "Not a time of day - write it as hh:mm:ss or hh:mm, e.g. 19:59:50." } else { FIRE_AT_TOOLTIP };
+                let response = section::line_edit(ui, &mut self.fire_at, true, warn, "hh:mm:ss - plays at that time while time triggers are armed").on_hover_text(tip);
+                if response.lost_focus() {
+                    self.save_fire_at(cx);
+                }
+                ui.end_row();
+            }
+        });
+        if let Some(warning) = self.warning.clone() {
+            let mut open = true;
+            egui::Window::new("Reference Picture")
+                .collapsible(false)
+                .open(&mut open)
+                .show(ui.ctx(), |ui| {
+                    ui.label(&warning);
+                });
+            if !open {
+                self.warning = None;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Simple mode
+// ---------------------------------------------------------------------------
+
+/// `InspectorSimpleModeWidget`: how an item shows on the Simple Mode grid.
+#[derive(Default)]
+pub struct SimpleModeSection {
+    item: Option<ItemId>,
+    kind: Option<ItemKind>,
+    show_as_button: bool,
+    next_button: bool,
+    group_invokes: bool,
+    dropdown: bool,
+    shotbox: bool,
+}
+
+impl Section for SimpleModeSection {
+    fn rundown_item_selected(&mut self, cx: &mut Ctx) {
+        *self = Self::default();
+        let Some(sel) = cx.selection.cloned() else {
+            return;
+        };
+        self.item = Some(sel.item);
+        self.kind = Some(sel.kind);
+        self.show_as_button = cx.get(sel.item, "showInSimpleMode").as_bool();
+        self.next_button = cx.get(sel.item, "simpleModeNextButton").as_bool();
+        let template = sel.kind == ItemKind::Template;
+        self.group_invokes = template && cx.get(sel.item, "simpleModeGroupInvokes").as_bool();
+        let group = sel.kind == ItemKind::Group;
+        self.dropdown = group && cx.get(sel.item, "treatAsDropdown").as_bool();
+        self.shotbox = group && cx.get(sel.item, "treatAsShotbox").as_bool();
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
+        let item = cx.alive(self.item);
+        let any = item.is_some();
+        let template = self.kind == Some(ItemKind::Template);
+        let group = self.kind == Some(ItemKind::Group);
+        egui::Grid::new("inspector-simple-mode").num_columns(2).show(ui, |ui| {
+            ui.label("Button");
+            let r = ui.add_enabled(any, egui::Checkbox::new(&mut self.show_as_button, "Show as button")).on_hover_text("Show this item as a button on the Simple Mode grid");
+            crate::undo::probe(ui, &r);
+            if r.changed() {
+                if let Some(item) = item {
+                    cx.set(item, "showInSimpleMode", Value::Bool(self.show_as_button));
+                }
+            }
+            ui.end_row();
+            ui.label("");
+            let r = ui.add_enabled(any, egui::Checkbox::new(&mut self.next_button, "Show next button")).on_hover_text("Add a Next control to this item's button");
+            crate::undo::probe(ui, &r);
+            if r.changed() {
+                if let Some(item) = item {
+                    cx.set(item, "simpleModeNextButton", Value::Bool(self.next_button));
+                }
+            }
+            ui.end_row();
+            ui.label("Invokes");
+            let r = ui
+                .add_enabled(any && template, egui::Checkbox::new(&mut self.group_invokes, "Show invokes on group button"))
+                .on_hover_text("When this template sits inside a group, show its labeled invokes as sub-buttons on the group's button");
+            crate::undo::probe(ui, &r);
+            if r.changed() {
+                if let Some(item) = item {
+                    cx.set(item, "simpleModeGroupInvokes", Value::Bool(self.group_invokes));
+                }
+            }
+            ui.end_row();
+            ui.label("Dropdown");
+            let r = ui
+                .add_enabled(any && group, egui::Checkbox::new(&mut self.dropdown, "Treat as dropdown"))
+                .on_hover_text("Treat this group as a list to choose from: playing the group fires only the selected child");
+            crate::undo::probe(ui, &r);
+            if r.changed() {
+                if let Some(item) = item.filter(|_| group) {
+                    cx.set(item, "treatAsDropdown", Value::Bool(self.dropdown));
+                    // The two are exclusive; the other box is seen to untick itself.
+                    if self.dropdown {
+                        cx.set(item, "treatAsShotbox", Value::Bool(false));
+                        self.shotbox = false;
+                    }
+                }
+            }
+            ui.end_row();
+            ui.label("Shotbox");
+            let r = ui.add_enabled(any && group, egui::Checkbox::new(&mut self.shotbox, "Treat as shotbox")).on_hover_text(
+                "Show this group as one key holding a row per child: the child's label on the\nleft, its own controls on the right.\n\n\
+                 The group itself never fires. Each row fires its own child, on that child's\nchannel and layer. Put an item in with the Move button on the grid.",
+            );
+            crate::undo::probe(ui, &r);
+            if r.changed() {
+                if let Some(item) = item.filter(|_| group) {
+                    // The command's own setter clears the dropdown; this keeps the box in step.
+                    cx.set(item, "treatAsShotbox", Value::Bool(self.shotbox));
+                    if self.shotbox {
+                        self.dropdown = false;
+                    }
+                }
+            }
+            ui.end_row();
+        });
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Embedded transform
+// ---------------------------------------------------------------------------
+
+/// The tweens the entrance animation offers (fixed, not from the database).
+pub const ENTRANCE_TWEENS: [&str; 42] = [
+    "Linear",
+    "EaseNone",
+    "EaseInQuad",
+    "EaseOutQuad",
+    "EaseInOutQuad",
+    "EaseOutInQuad",
+    "EaseInCubic",
+    "EaseOutCubic",
+    "EaseInOutCubic",
+    "EaseOutInCubic",
+    "EaseInQuart",
+    "EaseOutQuart",
+    "EaseInOutQuart",
+    "EaseOutInQuart",
+    "EaseInQuint",
+    "EaseOutQuint",
+    "EaseInOutQuint",
+    "EaseOutInQuint",
+    "EaseInSine",
+    "EaseOutSine",
+    "EaseInOutSine",
+    "EaseOutInSine",
+    "EaseInExponential",
+    "EaseOutExponential",
+    "EaseInOutExponential",
+    "EaseOutInExponential",
+    "EaseInCirc",
+    "EaseOutCirc",
+    "EaseInOutCirc",
+    "EaseOutInCirc",
+    "EaseInElastic",
+    "EaseOutElastic",
+    "EaseInOutElastic",
+    "EaseOutInElastic",
+    "EaseInBack",
+    "EaseOutBack",
+    "EaseInOutBack",
+    "EaseOutInBack",
+    "EaseInBounce",
+    "EaseOutBounce",
+    "EaseInOutBounce",
+    "EaseOutInBounce",
+];
+
+pub const ENTRANCE_PROPERTIES: [&str; 6] = [
+    "opacity",
+    "rotation",
+    "brightness",
+    "contrast",
+    "saturation",
+    "volume",
+];
+
+/// A slider-and-spin pair of the transform section: (initial, min, max).
+#[derive(Clone, Copy, Debug)]
+struct Norm {
+    value: f64,
+    min: f64,
+    max: f64,
+}
+
+impl Norm {
+    const fn new(value: f64, min: f64, max: f64) -> Self {
+        Self { value, min, max }
+    }
+}
+
+/// `InspectorTransformWidget`: the transform a content item carries with it.
+pub struct TransformSection {
+    item: Option<ItemId>,
+    checks: [bool; 11],
+    // fill x, y, w, h, opacity, rotation, anchor x, y, crop l, t, r, b, clip x, y, w, h, bright, contrast, sat, volume
+    values: [Norm; 20],
+    entrance_property: usize,
+    entrance_from: f64,
+    entrance_to: f64,
+    entrance_duration: i32,
+    entrance_tween: usize,
+}
+
+const CHECK_NAMES: [&str; 11] = [
+    "Fill", "Opacity", "Rotation", "Anchor", "Crop", "Clip", "Bright", "Contrast", "Saturat.",
+    "Volume", "Entrance",
+];
+
+impl Default for TransformSection {
+    fn default() -> Self {
+        Self {
+            item: None,
+            checks: [false; 11],
+            values: [
+                Norm::new(0.0, -2.0, 2.0),
+                Norm::new(0.0, -2.0, 2.0),
+                Norm::new(1.0, 0.0, 20.0),
+                Norm::new(1.0, 0.0, 20.0),
+                Norm::new(1.0, 0.0, 1.0),
+                Norm::new(0.0, -720.0, 720.0),
+                Norm::new(0.5, 0.0, 1.0),
+                Norm::new(0.5, 0.0, 1.0),
+                Norm::new(0.0, 0.0, 1.0),
+                Norm::new(0.0, 0.0, 1.0),
+                Norm::new(1.0, 0.0, 1.0),
+                Norm::new(1.0, 0.0, 1.0),
+                Norm::new(0.0, -2.0, 2.0),
+                Norm::new(0.0, -2.0, 2.0),
+                Norm::new(1.0, 0.0, 2.0),
+                Norm::new(1.0, 0.0, 2.0),
+                Norm::new(1.0, 0.0, 4.0),
+                Norm::new(1.0, 0.0, 4.0),
+                Norm::new(1.0, 0.0, 4.0),
+                Norm::new(1.0, 0.0, 4.0),
+            ],
+            entrance_property: 0,
+            entrance_from: 0.0,
+            entrance_to: 1.0,
+            entrance_duration: 0,
+            entrance_tween: 0,
+        }
+    }
+}
+
+/// The content items that carry an embedded transform.
+pub fn has_transform(kind: ItemKind) -> bool {
+    matches!(
+        kind,
+        ItemKind::Template
+            | ItemKind::Movie
+            | ItemKind::Still
+            | ItemKind::Audio
+            | ItemKind::Html
+            | ItemKind::ImageScroller
+    )
+}
+
+impl TransformSection {
+    fn set(&mut self, i: usize, v: f64) {
+        let n = &mut self.values[i];
+        n.value = crate::qt::round_decimals(v.clamp(n.min, n.max), 3);
+    }
+
+    fn load(&mut self, data: &TransformData) {
+        self.checks = [
+            data.fill.is_some(),
+            data.opacity.is_some(),
+            data.rotation.is_some(),
+            data.anchor.is_some(),
+            data.crop.is_some(),
+            data.clip.is_some(),
+            data.brightness.is_some(),
+            data.contrast.is_some(),
+            data.saturation.is_some(),
+            data.volume.is_some(),
+            data.entrance.is_some(),
+        ];
+        if let Some(f) = &data.fill {
+            for (i, v) in [f.x, f.y, f.scale_x, f.scale_y].into_iter().enumerate() {
+                self.set(i, v as f64);
+            }
+        }
+        if let Some(v) = data.opacity {
+            self.set(4, v as f64);
+        }
+        if let Some(v) = data.rotation {
+            self.set(5, v as f64);
+        }
+        if let Some((x, y)) = data.anchor {
+            self.set(6, x as f64);
+            self.set(7, y as f64);
+        }
+        if let Some(c) = data.crop {
+            for (i, v) in c.into_iter().enumerate() {
+                self.set(8 + i, v as f64);
+            }
+        }
+        if let Some(c) = data.clip {
+            for (i, v) in c.into_iter().enumerate() {
+                self.set(12 + i, v as f64);
+            }
+        }
+        for (i, v) in [data.brightness, data.contrast, data.saturation, data.volume]
+            .into_iter()
+            .enumerate()
+        {
+            if let Some(v) = v {
+                self.set(16 + i, v as f64);
+            }
+        }
+        if let Some(e) = &data.entrance {
+            if let Some(i) = ENTRANCE_PROPERTIES.iter().position(|p| *p == e.property) {
+                self.entrance_property = i;
+            }
+            self.entrance_from = crate::qt::round_decimals((e.from as f64).clamp(-360.0, 360.0), 3);
+            self.entrance_to = crate::qt::round_decimals((e.to as f64).clamp(-360.0, 360.0), 3);
+            self.entrance_duration = bound(0, e.duration, 9999);
+            if let Some(i) = ENTRANCE_TWEENS.iter().position(|t| *t == e.tween) {
+                self.entrance_tween = i;
+            }
+        }
+    }
+
+    /// `syncToData`: the checked parts from the boxes, the rest cleared.
+    pub fn data(&self) -> TransformData {
+        let v = |i: usize| self.values[i].value as f32;
+        let on = |i: usize| self.checks[i];
+        TransformData {
+            fill: on(0).then(|| TransformFill {
+                x: v(0),
+                y: v(1),
+                scale_x: v(2),
+                scale_y: v(3),
+                flag: false,
+            }),
+            opacity: on(1).then(|| v(4)),
+            rotation: on(2).then(|| v(5)),
+            anchor: on(3).then(|| (v(6), v(7))),
+            crop: on(4).then(|| [v(8), v(9), v(10), v(11)]),
+            clip: on(5).then(|| [v(12), v(13), v(14), v(15)]),
+            brightness: on(6).then(|| v(16)),
+            contrast: on(7).then(|| v(17)),
+            saturation: on(8).then(|| v(18)),
+            volume: on(9).then(|| v(19)),
+            entrance: on(10).then(|| TransformEntrance {
+                property: ENTRANCE_PROPERTIES[self.entrance_property].to_string(),
+                from: self.entrance_from as f32,
+                to: self.entrance_to as f32,
+                duration: self.entrance_duration,
+                tween: ENTRANCE_TWEENS[self.entrance_tween].to_string(),
+            }),
+        }
+    }
+
+    fn pair(&mut self, ui: &mut egui::Ui, i: usize, suffix: &str) -> bool {
+        const STEPS: i32 = 1000;
+        let n = self.values[i];
+        let mut slider = ((n.value - n.min) / (n.max - n.min) * STEPS as f64) as i32;
+        let mut changed = false;
+        ui.horizontal(|ui| {
+            if section::slider(ui, &mut slider, 0, STEPS, true) {
+                let v = n.min + (n.max - n.min) * slider as f64 / STEPS as f64;
+                self.set(i, v);
+                changed = true;
+            }
+            let mut value = self.values[i].value;
+            if section::double_spin(ui, &mut value, n.min, n.max, 3, 0.01, suffix) {
+                self.values[i].value = value;
+                changed = true;
+            }
+        });
+        changed
+    }
+}
+
+impl Section for TransformSection {
+    fn rundown_item_selected(&mut self, cx: &mut Ctx) {
+        self.item = None;
+        let Some(sel) = cx.selection.cloned() else {
+            return;
+        };
+        if has_transform(sel.kind) {
+            self.item = Some(sel.item);
+            if let Value::Transform(data) = cx.get(sel.item, "transform") {
+                self.load(&data);
+                return;
+            }
+        }
+        self.checks = [false; 11];
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
+        let mut changed = false;
+        egui::Grid::new("inspector-transform")
+            .num_columns(3)
+            .show(ui, |ui| {
+                let rows: [(usize, &[(usize, &str)]); 10] = [
+                    (0, &[(0, "X"), (1, "Y"), (2, "W"), (3, "H")]),
+                    (1, &[(4, "")]),
+                    (2, &[(5, "")]),
+                    (3, &[(6, "X"), (7, "Y")]),
+                    (4, &[(8, "L"), (9, "T"), (10, "R"), (11, "B")]),
+                    (5, &[(12, "X"), (13, "Y"), (14, "W"), (15, "H")]),
+                    (6, &[(16, "")]),
+                    (7, &[(17, "")]),
+                    (8, &[(18, "")]),
+                    (9, &[(19, "")]),
+                ];
+                for (check, pairs) in rows {
+                    let mut on = self.checks[check];
+                    if section::check(ui, &mut on, CHECK_NAMES[check], true) {
+                        self.checks[check] = on;
+                        // Rotation needs a pivot: ticking it ticks Anchor too.
+                        if check == 2 && on && !self.checks[3] {
+                            self.checks[3] = true;
+                        }
+                        changed = true;
+                    }
+                    ui.vertical(|ui| {
+                        for (i, name) in pairs.iter() {
+                            ui.horizontal(|ui| {
+                                ui.label(*name);
+                                let suffix = if *i == 5 { "\u{b0}" } else { "" };
+                                changed |= self.pair(ui, *i, suffix);
+                            });
+                        }
+                    });
+                    ui.end_row();
+                }
+                let mut on = self.checks[10];
+                if section::check(ui, &mut on, CHECK_NAMES[10], true) {
+                    self.checks[10] = on;
+                    changed = true;
+                }
+                ui.vertical(|ui| {
+                    let props: Vec<String> =
+                        ENTRANCE_PROPERTIES.iter().map(|s| s.to_string()).collect();
+                    let mut index = self.entrance_property as i32;
+                    if section::combo(ui, "entrance-property", &props, &mut index, true).is_some() {
+                        self.entrance_property = index as usize;
+                        changed = true;
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label("From");
+                        changed |= section::double_spin(
+                            ui,
+                            &mut self.entrance_from,
+                            -360.0,
+                            360.0,
+                            3,
+                            0.01,
+                            "",
+                        );
+                        ui.label("To");
+                        changed |= section::double_spin(
+                            ui,
+                            &mut self.entrance_to,
+                            -360.0,
+                            360.0,
+                            3,
+                            0.01,
+                            "",
+                        );
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Dur");
+                        changed |=
+                            section::spin(ui, &mut self.entrance_duration, 0, 9999, " fr", true);
+                        let tweens: Vec<String> =
+                            ENTRANCE_TWEENS.iter().map(|s| s.to_string()).collect();
+                        let mut index = self.entrance_tween as i32;
+                        if section::combo(ui, "entrance-tween", &tweens, &mut index, true).is_some()
+                        {
+                            self.entrance_tween = index as usize;
+                            changed = true;
+                        }
+                    });
+                });
+                ui.end_row();
+            });
+        if changed {
+            if let Some(item) = cx.alive(self.item) {
+                cx.set(item, "transform", Value::Transform(Box::new(self.data())));
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Gateway
+// ---------------------------------------------------------------------------
+
+pub const CONDITION_OPERATORS: [&str; 5] = [
+    "is after",
+    "is before",
+    "is at or after",
+    "is at or before",
+    "equals",
+];
+
+/// `InspectorGatewayWidget`: an exit's label and link, or an entrance's exit and time condition.
+#[derive(Default)]
+pub struct GatewaySection {
+    item: Option<ItemId>,
+    item_type: String,
+    is_exit: bool,
+    links: Vec<(String, String)>,
+    link_index: i32,
+    exit_label: String,
+    exits: Vec<String>,
+    selected_exit: i32,
+    condition_enabled: bool,
+    operator: i32,
+    hour: i32,
+    minute: i32,
+    second: i32,
+    condition_exit: i32,
+    condition_else: i32,
+}
+
+impl GatewaySection {
+    fn is_gateway_entrance(&self) -> bool {
+        self.item.is_some()
+            && !self.is_exit
+            && [
+                rundown_type::AUTOPLAYGATEWAY,
+                rundown_type::COMMANDGATEWAY,
+                rundown_type::FOCUSGATEWAY,
+            ]
+            .contains(&self.item_type.as_str())
+    }
+}
+
+impl Section for GatewaySection {
+    fn rundown_item_selected(&mut self, cx: &mut Ctx) {
+        self.item = None;
+        let Some(sel) = cx.selection.cloned() else {
+            return;
+        };
+        if sel.kind != ItemKind::Gateway {
+            return;
+        }
+        let item = sel.item;
+        self.item = Some(item);
+        self.item_type = sel.library.kind.clone();
+        self.is_exit = cx.get(item, "isExit").as_bool();
+        let find =
+            |list: &[String], text: &str| list.iter().position(|t| t == text).map(|i| i as i32);
+        if self.is_exit {
+            self.exit_label = cx.get(item, "exitLabel").as_text();
+            self.links = vec![(String::new(), "(Unlinked)".to_string())];
+            self.links
+                .extend(cx.host.gateway_entrances(&self.item_type));
+            self.link_index = 0;
+            let current = cx.get(item, "gatewayId").as_text();
+            if !current.is_empty() {
+                if let Some(i) = self.links.iter().position(|(id, _)| *id == current) {
+                    self.link_index = i as i32;
+                }
+            }
+        } else {
+            let mut exits = cx
+                .host
+                .gateway_exit_labels(&cx.get(item, "gatewayId").as_text());
+            let selected = cx.get(item, "selectedExitLabel").as_text();
+            if exits.is_empty() {
+                exits.push(selected.clone());
+            }
+            self.exits = exits;
+            self.selected_exit =
+                find(&self.exits, &selected).unwrap_or(if self.exits.is_empty() { -1 } else { 0 });
+            self.condition_enabled = cx.get(item, "conditionEnabled").as_bool();
+            self.operator = bound(0, cx.get(item, "conditionOperator").as_int(), 4);
+            self.hour = bound(0, cx.get(item, "conditionHour").as_int(), 23);
+            self.minute = bound(0, cx.get(item, "conditionMinute").as_int(), 59);
+            self.second = bound(0, cx.get(item, "conditionSecond").as_int(), 59);
+            self.condition_exit =
+                find(&self.exits, &cx.get(item, "conditionExitLabel").as_text()).unwrap_or(0);
+            self.condition_else = find(&self.exits, &selected).unwrap_or(0);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
+        let Some(item) = cx.alive(self.item) else {
+            return;
+        };
+        let exits = self.exits.clone();
+        let text_at = |list: &[String], i: i32| {
+            usize::try_from(i)
+                .ok()
+                .and_then(|i| list.get(i))
+                .cloned()
+                .unwrap_or_default()
+        };
+        egui::Grid::new("inspector-gateway")
+            .num_columns(2)
+            .show(ui, |ui| {
+                if self.is_exit {
+                    ui.label("Link to Gateway:");
+                    let labels: Vec<String> = self.links.iter().map(|(_, l)| l.clone()).collect();
+                    if let Some(i) =
+                        section::combo(ui, "gateway-link", &labels, &mut self.link_index, true)
+                    {
+                        cx.set(
+                            item,
+                            "gatewayId",
+                            Value::Text(self.links[i as usize].0.clone()),
+                        );
+                    }
+                    ui.end_row();
+                    ui.label("Exit Label:");
+                    let r = section::line_edit(ui, &mut self.exit_label, true, None, "");
+                    if r.lost_focus() {
+                        cx.set(item, "exitLabel", Value::Text(self.exit_label.clone()));
+                    }
+                    ui.end_row();
+                    return;
+                }
+                let gateway_entrance = self.is_gateway_entrance();
+                let condition_on = gateway_entrance && cx.get(item, "conditionEnabled").as_bool();
+                if !condition_on {
+                    ui.label("Selected Exit:");
+                    if section::combo(
+                        ui,
+                        "gateway-selected",
+                        &exits,
+                        &mut self.selected_exit,
+                        true,
+                    )
+                    .is_some()
+                    {
+                        let text = text_at(&exits, self.selected_exit);
+                        if !text.is_empty() {
+                            cx.set(item, "selectedExitLabel", Value::Text(text));
+                        }
+                    }
+                    ui.end_row();
+                }
+                if gateway_entrance {
+                    ui.separator();
+                    ui.end_row();
+                    if section::check(
+                        ui,
+                        &mut self.condition_enabled,
+                        "Enable time condition",
+                        true,
+                    ) {
+                        cx.set(
+                            item,
+                            "conditionEnabled",
+                            Value::Bool(self.condition_enabled),
+                        );
+                    }
+                    ui.end_row();
+                }
+                if condition_on {
+                    ui.label("If time at gateway");
+                    ui.end_row();
+                    let operators: Vec<String> =
+                        CONDITION_OPERATORS.iter().map(|s| s.to_string()).collect();
+                    if section::combo(ui, "gateway-operator", &operators, &mut self.operator, true)
+                        .is_some()
+                    {
+                        cx.set(item, "conditionOperator", Value::Int(self.operator));
+                    }
+                    ui.end_row();
+                    ui.label("this time");
+                    ui.horizontal(|ui| {
+                        if section::spin(ui, &mut self.hour, 0, 23, "", true) {
+                            cx.set(item, "conditionHour", Value::Int(self.hour));
+                        }
+                        ui.label(":");
+                        if section::spin(ui, &mut self.minute, 0, 59, "", true) {
+                            cx.set(item, "conditionMinute", Value::Int(self.minute));
+                        }
+                        ui.label(":");
+                        if section::spin(ui, &mut self.second, 0, 59, "", true) {
+                            cx.set(item, "conditionSecond", Value::Int(self.second));
+                        }
+                    });
+                    ui.end_row();
+                    // The exit in effect is in bold; the other is greyed.
+                    let effective = cx.get(item, "effectiveExitLabel").as_text();
+                    let condition_exit = cx.get(item, "conditionExitLabel").as_text();
+                    let met = !condition_exit.is_empty() && effective == condition_exit;
+                    let grey = egui::Color32::from_rgba_unmultiplied(150, 150, 150, 200);
+                    let then_label = egui::RichText::new("Then use:");
+                    let else_label = egui::RichText::new("Else use:");
+                    ui.label(if met {
+                        then_label.strong()
+                    } else {
+                        then_label.color(grey)
+                    });
+                    if section::combo(ui, "gateway-then", &exits, &mut self.condition_exit, true)
+                        .is_some()
+                    {
+                        let text = text_at(&exits, self.condition_exit);
+                        if !text.is_empty() {
+                            cx.set(item, "conditionExitLabel", Value::Text(text));
+                        }
+                    }
+                    ui.end_row();
+                    ui.label(if met {
+                        else_label.color(grey)
+                    } else {
+                        else_label.strong()
+                    });
+                    if section::combo(ui, "gateway-else", &exits, &mut self.condition_else, true)
+                        .is_some()
+                    {
+                        let text = text_at(&exits, self.condition_else);
+                        if !text.is_empty() {
+                            // "Else use:" is the default exit when the condition is false.
+                            cx.set(item, "selectedExitLabel", Value::Text(text));
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Group
+// ---------------------------------------------------------------------------
+
+pub const AUTO_LOOP_DEFAULT_DELAY: i32 = 5;
+
+/// `InspectorGroupWidget`: notes, auto play, loop, auto-loop and the watch folder.
+pub struct GroupSection {
+    item: Option<ItemId>,
+    notes: String,
+    osc: bool,
+    auto_play: bool,
+    looping: bool,
+    auto_loop: bool,
+    auto_loop_delay: i32,
+    watch: bool,
+    servers: Vec<String>,
+    server: i32,
+    folders: Vec<String>,
+    folder: String,
+    channel: i32,
+    layer: i32,
+    existing: bool,
+}
+
+impl Default for GroupSection {
+    fn default() -> Self {
+        Self {
+            item: None,
+            notes: String::new(),
+            osc: false,
+            auto_play: false,
+            looping: false,
+            auto_loop: false,
+            auto_loop_delay: AUTO_LOOP_DEFAULT_DELAY,
+            watch: false,
+            servers: Vec::new(),
+            server: -1,
+            folders: Vec::new(),
+            folder: String::new(),
+            channel: 1,
+            layer: 0,
+            existing: false,
+        }
+    }
+}
+
+impl GroupSection {
+    fn server_text(&self) -> String {
+        usize::try_from(self.server)
+            .ok()
+            .and_then(|i| self.servers.get(i))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn fill_folders(&mut self, cx: &Ctx) {
+        self.folders =
+            watch_folder_rules::folders_of(&cx.host.watch_library_names(&self.server_text()));
+    }
+
+    fn load_watch(&mut self, cx: &Ctx, item: ItemId) {
+        self.servers = cx.host.list(ListKind::Device);
+        let server = cx.get(item, "watchServer").as_text();
+        if !server.is_empty() {
+            if !self.servers.contains(&server) {
+                self.servers.push(server.clone());
+            }
+            self.server = self
+                .servers
+                .iter()
+                .position(|s| *s == server)
+                .map(|i| i as i32)
+                .unwrap_or(-1);
+        } else {
+            self.server = if self.servers.is_empty() { -1 } else { 0 };
+        }
+        self.folder = cx.get(item, "watchFolder").as_text();
+        self.fill_folders(cx);
+        self.watch = cx.get(item, "watchEnabled").as_bool();
+        self.channel = bound(
+            1,
+            if self.watch {
+                cx.get(item, "watchChannel").as_int()
+            } else {
+                cx.host.drop_channel()
+            },
+            99,
+        );
+        self.layer = bound(
+            0,
+            if self.watch {
+                cx.get(item, "watchLayer").as_int()
+            } else {
+                cx.host.drop_videolayer()
+            },
+            9999,
+        );
+        self.existing = false;
+    }
+
+    /// `watchChanged`: writes the watch settings, and on a start (or a new
+    /// place) marks what is already there as had, unless asked to add it.
+    fn watch_changed(&mut self, cx: &mut Ctx) {
+        let Some(item) = cx.alive(self.item) else {
+            return;
+        };
+        let server = self.server_text();
+        let folder = watch_folder_rules::normalise_folder(&self.folder);
+        let on = self.watch;
+        let starting = on
+            && (!cx.get(item, "watchEnabled").as_bool()
+                || server != cx.get(item, "watchServer").as_text()
+                || folder != cx.get(item, "watchFolder").as_text());
+        if starting && !self.existing {
+            let mut seen = cx.get(item, "watchSeen").as_text_list();
+            for name in cx.host.watch_library_names(&server) {
+                let upper = name.to_uppercase();
+                if watch_folder_rules::in_folder(&name, &folder) && !seen.contains(&upper) {
+                    seen.push(upper);
+                }
+            }
+            cx.set(item, "watchSeen", Value::TextList(seen));
+        }
+        cx.set(item, "watchServer", Value::Text(server));
+        cx.set(item, "watchFolder", Value::Text(folder));
+        cx.set(item, "watchChannel", Value::Int(self.channel));
+        cx.set(item, "watchLayer", Value::Int(self.layer));
+        cx.set(item, "watchEnabled", Value::Bool(on));
+        if starting {
+            cx.host.watch_poll();
+        }
+    }
+
+    fn watch_status(&self, cx: &Ctx, item: ItemId) -> String {
+        if !self.watch {
+            return "Off.".into();
+        }
+        let folder = cx.get(item, "watchFolder").as_text();
+        if folder.is_empty() {
+            return "Choose or type a folder.".into();
+        }
+        format!(
+            "Looking at {folder} on {} every {} s. {} file(s) handled so far.",
+            cx.get(item, "watchServer").as_text(),
+            cx.host.watch_interval_seconds(),
+            cx.get(item, "watchSeen").as_text_list().len()
+        )
+    }
+}
+
+impl Section for GroupSection {
+    fn rundown_item_selected(&mut self, cx: &mut Ctx) {
+        self.osc = cx.config_is_true("EnableOscInputControl");
+        self.item = None;
+        let Some(sel) = cx.selection.cloned() else {
+            return;
+        };
+        if sel.kind != ItemKind::Group {
+            return;
+        }
+        let item = sel.item;
+        self.item = Some(item);
+        self.notes = cx.get(item, "notes").as_text();
+        self.auto_play = self.osc && cx.get(item, "autoPlay").as_bool();
+        self.looping = self.osc && cx.get(item, "loop").as_bool();
+        self.auto_loop = cx.get(item, "autoLoop").as_bool();
+        self.auto_loop_delay = bound(1, cx.get(item, "autoLoopDelay").as_int(), 3600);
+        self.load_watch(cx, item);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
+        let Some(item) = cx.alive(self.item) else {
+            return;
+        };
+        egui::Grid::new("inspector-group").num_columns(2).show(ui, |ui| {
+            ui.label("Notes");
+            let r = ui.add(egui::TextEdit::multiline(&mut self.notes).desired_rows(3).desired_width(f32::INFINITY));
+            crate::undo::probe(ui, &r);
+            if r.changed() {
+                cx.set(item, "notes", Value::Text(self.notes.clone()));
+            }
+            ui.end_row();
+            if self.osc {
+                ui.label("Auto play");
+                if section::check(ui, &mut self.auto_play, "", true) {
+                    cx.set(item, "autoPlay", Value::Bool(self.auto_play));
+                    cx.fire(InspectorEvent::AutoPlayChanged(self.auto_play));
+                }
+                ui.end_row();
+                ui.label("Loop");
+                if section::check(ui, &mut self.looping, "", true) {
+                    cx.set(item, "loop", Value::Bool(self.looping));
+                }
+                ui.end_row();
+            }
+            ui.label("Auto-Loop");
+            ui.horizontal(|ui| {
+                if section::check(ui, &mut self.auto_loop, "", true) {
+                    cx.set(item, "autoLoop", Value::Bool(self.auto_loop));
+                }
+                if section::spin(ui, &mut self.auto_loop_delay, 1, 3600, " sec", true) {
+                    cx.set(item, "autoLoopDelay", Value::Int(self.auto_loop_delay));
+                }
+            });
+            ui.end_row();
+
+            ui.label("Watch Folder");
+            let r = ui.checkbox(&mut self.watch, "Add new files from a media folder").on_hover_text(
+                "New clips, stills and audio files in a folder inside the server's media become items at\n\
+                 the end of this group. Deleted items are not put back; a file that disappears leaves\n\
+                 its item, marked missing.",
+            );
+            crate::undo::probe(ui, &r);
+            let mut changed = r.changed();
+            ui.end_row();
+            let on = self.watch;
+            ui.label("Server");
+            let servers = self.servers.clone();
+            if section::combo(ui, "group-watch-server", &servers, &mut self.server, on).is_some() {
+                self.fill_folders(cx);
+                changed = true;
+            }
+            ui.end_row();
+            ui.label("Folder");
+            ui.horizontal(|ui| {
+                let r = section::line_edit(ui, &mut self.folder, on, None, "")
+                    .on_hover_text("A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too.");
+                if r.lost_focus() {
+                    changed = true;
+                }
+                let folders = self.folders.clone();
+                ui.add_enabled_ui(on, |ui| {
+                    ui.menu_button("\u{25be}", |ui| {
+                        for folder in &folders {
+                            if ui.button(folder).clicked() {
+                                self.folder = folder.clone();
+                                changed = true;
+                                ui.close();
+                            }
+                        }
+                    });
+                });
+            });
+            ui.end_row();
+            ui.label("New items on");
+            ui.horizontal(|ui| {
+                changed |= section::spin(ui, &mut self.channel, 1, 99, "", on);
+                changed |= section::spin(ui, &mut self.layer, 0, 9999, "", on);
+            });
+            ui.end_row();
+            ui.label("");
+            let r = ui
+                .add_enabled(on, egui::Checkbox::new(&mut self.existing, "Also add the files already there"))
+                .on_hover_text("When the watch starts or its folder changes. Off: only files that arrive from now on.");
+            crate::undo::probe(ui, &r);
+            ui.end_row();
+            if changed {
+                self.watch_changed(cx);
+            }
+            ui.label("");
+            ui.colored_label(egui::Color32::from_rgba_unmultiplied(160, 160, 160, 220), self.watch_status(cx, item));
+            ui.end_row();
+        });
+    }
+}
+
+// ---------------------------------------------------------------------------
+// HTTP GET / POST
+// ---------------------------------------------------------------------------
+
+/// A table of key/value rows with the keyboard and clipboard behaviour the
+/// HTTP and template tables share: Delete removes, Enter adds, Shift+Enter
+/// edits, Ctrl+D duplicates, Ctrl+C / Ctrl+V copy and paste as `key#value`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct KeyValueTable {
+    pub rows: Vec<KeyValue>,
+    pub current: Option<usize>,
+}
+
+impl KeyValueTable {
+    /// Inserts after the current row, or at the top with none.
+    pub fn insert_after_current(&mut self, row: KeyValue) -> usize {
+        let at = self
+            .current
+            .map(|c| c + 1)
+            .unwrap_or(0)
+            .min(self.rows.len());
+        self.rows.insert(at, row);
+        at
+    }
+
+    pub fn remove_current(&mut self) -> bool {
+        match self.current {
+            Some(i) if i < self.rows.len() => {
+                self.rows.remove(i);
+                self.current = if self.rows.is_empty() {
+                    None
+                } else {
+                    Some(i.min(self.rows.len() - 1))
+                };
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// `copySelectedItem` of the HTTP tables: `key#value`.
+    pub fn copy_text(&self, with_mode: bool) -> Option<String> {
+        let row = self.rows.get(self.current?)?;
+        Some(if with_mode {
+            format!(
+                "{}#{}#{}#{}",
+                row.key, row.value, row.mode, row.cycle_values
+            )
+        } else {
+            format!("{}#{}", row.key, row.value)
+        })
+    }
+
+    /// `pasteSelectedItem`: a row from `key#value[#mode[#cycle]]`; nothing
+    /// for text without a `#`. Inserted after the current row; the current row
+    /// does not move.
+    pub fn paste(&mut self, text: &str, with_mode: bool) -> bool {
+        if text.is_empty() {
+            return false;
+        }
+        let parts: Vec<&str> = text.split('#').collect();
+        if parts.len() < 2 {
+            return false;
+        }
+        let mut row = KeyValue::new(parts[0], parts[1]);
+        if with_mode {
+            if parts.len() >= 3 {
+                row.mode = qtcompat::to_int(parts[2]).unwrap_or(0);
+            }
+            if parts.len() >= 4 {
+                row.cycle_values = parts[3].to_string();
+            }
+        }
+        self.insert_after_current(row);
+        true
+    }
+
+    /// A drop of row `from` onto row `onto` (`None`: the empty area): the row
+    /// moves to just after the target, or to the end.
+    pub fn drop_row(&mut self, from: usize, onto: Option<usize>) {
+        if from >= self.rows.len() {
+            return;
+        }
+        let row = self.rows[from].clone();
+        let at = match onto {
+            None => self.rows.len(),
+            Some(target) => target + 1,
+        };
+        self.rows.insert(at.min(self.rows.len()), row);
+        let removed = if at <= from { from + 1 } else { from };
+        self.rows.remove(removed);
+        let new_index = if at <= from { at } else { at - 1 };
+        self.current = Some(new_index.min(self.rows.len().saturating_sub(1)));
+    }
+}
+
+/// What a table frame asked for.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TableActions {
+    pub add: bool,
+    pub edit: bool,
+    pub remove: bool,
+    pub duplicate: bool,
+    pub copy: bool,
+    pub paste: bool,
+    pub current_changed: bool,
+    pub moved: bool,
+    /// (row, up) for a click on the stepper column.
+    pub step: Option<(usize, bool)>,
+    pub colour: Option<(usize, String)>,
+}
+
+/// Draws a key/value table. `stepper`: the third column of the template table.
+pub fn key_value_table(
+    ui: &mut egui::Ui,
+    id: &str,
+    table: &mut KeyValueTable,
+    stepper: bool,
+    max_rows: usize,
+) -> TableActions {
+    let mut actions = TableActions::default();
+    let row_height = 20.0;
+    let visible = (table.rows.len() + 1).min(max_rows);
+    let frame = egui::Frame::group(ui.style());
+    let response = frame
+        .show(ui, |ui| {
+            ui.set_min_height(row_height * visible as f32);
+            egui::ScrollArea::vertical()
+                .id_salt(id)
+                .max_height(row_height * max_rows as f32)
+                .show(ui, |ui| {
+                    egui::Grid::new(id)
+                        .num_columns(if stepper { 3 } else { 2 })
+                        .striped(true)
+                        .show(ui, |ui| {
+                            for i in 0..table.rows.len() {
+                                let selected = table.current == Some(i);
+                                let key = ui.add(
+                                    egui::Button::selectable(selected, table.rows[i].key.clone())
+                                        .sense(egui::Sense::click_and_drag()),
+                                );
+                                let value = ui.add(
+                                    egui::Button::selectable(selected, table.rows[i].value.clone())
+                                        .sense(egui::Sense::click_and_drag()),
+                                );
+                                for r in [&key, &value] {
+                                    crate::undo::probe(ui, r);
+                                    if r.clicked() || r.drag_started() {
+                                        if table.current != Some(i) {
+                                            table.current = Some(i);
+                                            actions.current_changed = true;
+                                        }
+                                        r.request_focus();
+                                    }
+                                    if r.double_clicked() {
+                                        actions.edit = true;
+                                    }
+                                    // The template table drags rows out under its own name, which
+                                    // its drop handler does not accept: only the HTTP tables reorder.
+                                    if !stepper {
+                                        r.dnd_set_drag_payload(i);
+                                        if let Some(from) = r.dnd_release_payload::<usize>() {
+                                            if *from != i {
+                                                table.drop_row(*from, Some(i));
+                                                actions.moved = true;
+                                                actions.current_changed = true;
+                                            }
+                                        }
+                                    }
+                                }
+                                if stepper {
+                                    stepper_cell(ui, i, &table.rows[i], &mut actions);
+                                }
+                                ui.end_row();
+                            }
+                        });
+                });
+        })
+        .response;
+    if let Some(from) = response.dnd_release_payload::<usize>().filter(|_| !stepper) {
+        if !actions.moved {
+            table.drop_row(*from, None);
+            actions.moved = true;
+            actions.current_changed = true;
+        }
+    }
+    let focused = ui
+        .memory(|m| m.focused())
+        .map(|f| f.with(()) != f)
+        .is_some()
+        && response.contains_pointer();
+    if focused || response.hovered() {
+        ui.input(|i| {
+            let ctrl = i.modifiers.command;
+            if i.key_pressed(egui::Key::Delete) {
+                actions.remove = true;
+            } else if i.key_pressed(egui::Key::Enter) && i.modifiers.shift {
+                actions.edit = true;
+            } else if i.key_pressed(egui::Key::Enter) {
+                actions.add = true;
+            } else if ctrl && i.key_pressed(egui::Key::D) {
+                actions.duplicate = true;
+            }
+            for event in &i.events {
+                match event {
+                    egui::Event::Copy => actions.copy = true,
+                    egui::Event::Paste(_) => actions.paste = true,
+                    _ => {}
+                }
+            }
+        });
+    }
+    actions
+}
+
+fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut TableActions) {
+    use crate::template_logic::{is_numeric, is_true, mode};
+    let size = egui::vec2(20.0, 18.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    crate::undo::probe(ui, &response);
+    let painter = ui.painter_at(rect);
+    let background = egui::Color32::from_rgb(60, 60, 60);
+    match row.mode {
+        mode::TEXT => {}
+        mode::BOOLEAN => {
+            painter.rect_filled(rect, 2.0, background);
+            let on = is_true(&row.value);
+            let colour = if on {
+                egui::Color32::from_rgb(80, 200, 120)
+            } else {
+                egui::Color32::from_rgb(90, 90, 90)
+            };
+            painter.rect_filled(
+                egui::Rect::from_center_size(rect.center(), egui::vec2(12.0, 12.0)),
+                2.0,
+                colour,
+            );
+            if response.clicked() {
+                actions.step = Some((i, true));
+            }
+        }
+        mode::COLOR => {
+            painter.rect_filled(rect, 2.0, background);
+            let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(14.0, 14.0));
+            match crate::qt::parse_qcolor(&row.value) {
+                Some((r, g, b, a)) => {
+                    painter.rect_filled(
+                        swatch,
+                        1.0,
+                        egui::Color32::from_rgba_unmultiplied(r, g, b, a),
+                    );
+                }
+                None => {
+                    painter.rect_filled(swatch, 1.0, egui::Color32::from_rgb(90, 90, 90));
+                    painter.line_segment(
+                        [swatch.left_bottom(), swatch.right_top()],
+                        egui::Stroke::new(1.0, egui::Color32::from_rgb(140, 140, 140)),
+                    );
+                }
+            }
+            let (r, g, b, _) = crate::qt::parse_qcolor(&row.value).unwrap_or((255, 255, 255, 255));
+            let mut colour = egui::Color32::from_rgb(r, g, b);
+            let popup = egui::Popup::from_toggle_button_response(&response);
+            popup.show(|ui| {
+                if egui::color_picker::color_picker_color32(
+                    ui,
+                    &mut colour,
+                    egui::color_picker::Alpha::Opaque,
+                ) {
+                    actions.colour =
+                        Some((i, crate::qt::color_name(colour.r(), colour.g(), colour.b())));
+                }
+            });
+        }
+        _ => {
+            if (row.mode == mode::INTEGER || row.mode == mode::DECIMAL) && !is_numeric(&row.value) {
+                return;
+            }
+            painter.rect_filled(rect, 2.0, background);
+            let grey = egui::Color32::from_rgb(180, 180, 180);
+            let up = rect.center() - egui::vec2(0.0, rect.height() / 4.0);
+            let down = rect.center() + egui::vec2(0.0, rect.height() / 4.0);
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    up + egui::vec2(0.0, -3.0),
+                    up + egui::vec2(-4.0, 2.0),
+                    up + egui::vec2(4.0, 2.0),
+                ],
+                grey,
+                egui::Stroke::NONE,
+            ));
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    down + egui::vec2(0.0, 3.0),
+                    down + egui::vec2(4.0, -2.0),
+                    down + egui::vec2(-4.0, -2.0),
+                ],
+                grey,
+                egui::Stroke::NONE,
+            ));
+            if response.clicked() {
+                let y = response
+                    .interact_pointer_pos()
+                    .map(|p| p.y)
+                    .unwrap_or(rect.center().y);
+                // The upper half is up: height / 2 rows, the rest down.
+                let up = y < rect.top() + (rect.height() / 2.0).floor();
+                actions.step = Some((i, up));
+            }
+        }
+    }
+}
+
+/// `InspectorHttpGetWidget` and `InspectorHttpPostWidget`, which are the same
+/// widget apart from their names.
+pub struct HttpSection {
+    kind: ItemKind,
+    item: Option<ItemId>,
+    url: String,
+    trigger_on_next: bool,
+    table: KeyValueTable,
+    dialog: Option<(KeyValueDialog, bool)>,
+}
+
+impl HttpSection {
+    pub fn new(kind: ItemKind) -> Self {
+        Self {
+            kind,
+            item: None,
+            url: String::new(),
+            trigger_on_next: false,
+            table: KeyValueTable::default(),
+            dialog: None,
+        }
+    }
+
+    fn method(&self) -> &'static str {
+        if self.kind == ItemKind::HttpPost {
+            "POST"
+        } else {
+            "GET"
+        }
+    }
+
+    fn update_models(&self, cx: &mut Ctx) {
+        // The table can outlive the selected item; never touch a gone one.
+        if let Some(item) = cx.alive(self.item) {
+            let rows = self
+                .table
+                .rows
+                .iter()
+                .map(|r| KeyValue::new(&r.key, &r.value))
+                .collect();
+            cx.set(item, "httpDataModels", Value::KeyValues(rows));
+        }
+    }
+
+    /// `showAddHttp...DataDialog`: the rundown's request to add a row, from its menu.
+    pub fn show_add_dialog(&mut self) {
+        self.table.current = self.table.rows.len().checked_sub(1);
+        self.dialog = Some((
+            KeyValueDialog::new(&format!("New HTTP {} Data", self.method())),
+            false,
+        ));
+    }
+}
+
+impl Section for HttpSection {
+    fn rundown_item_selected(&mut self, cx: &mut Ctx) {
+        self.item = None;
+        let Some(sel) = cx.selection.cloned() else {
+            return;
+        };
+        if sel.kind != self.kind {
+            return;
+        }
+        self.item = Some(sel.item);
+        self.url = cx.get(sel.item, "url").as_text();
+        self.trigger_on_next = cx.get(sel.item, "triggerOnNext").as_bool();
+        self.table = KeyValueTable {
+            rows: cx.get(sel.item, "httpDataModels").as_key_values(),
+            current: None,
+        };
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
+        let item = cx.alive(self.item);
+        let mut actions = TableActions::default();
+        egui::Grid::new(("inspector-http", self.kind))
+            .num_columns(2)
+            .show(ui, |ui| {
+                ui.label("URL");
+                let warn = self.url.is_empty().then_some(FIREBRICK);
+                if section::line_edit(ui, &mut self.url, true, warn, "").changed() {
+                    if let Some(item) = item {
+                        cx.set(item, "url", Value::Text(self.url.clone()));
+                    }
+                }
+                ui.end_row();
+                ui.vertical(|ui| {
+                    if section::button(ui, "+", true).then_some(()).is_some() {
+                        actions.add = true;
+                    }
+                    if section::button(ui, "-", true) {
+                        actions.remove = true;
+                    }
+                });
+                let table = key_value_table(
+                    ui,
+                    &format!("http-data-{:?}", self.kind),
+                    &mut self.table,
+                    false,
+                    8,
+                );
+                actions = TableActions {
+                    add: actions.add || table.add,
+                    remove: actions.remove || table.remove,
+                    ..table
+                };
+                ui.end_row();
+                ui.label("Trigger on next");
+                if section::check(ui, &mut self.trigger_on_next, "", true) {
+                    if let Some(item) = item {
+                        cx.set(item, "triggerOnNext", Value::Bool(self.trigger_on_next));
+                    }
+                }
+                ui.end_row();
+            });
+
+        if actions.current_changed && self.table.current.is_some() {
+            self.update_models(cx);
+        }
+        if actions.add {
+            self.dialog = Some((
+                KeyValueDialog::new(&format!("New HTTP {} Data", self.method()))
+                    .near_cursor(ui.ctx()),
+                false,
+            ));
+        }
+        if actions.edit {
+            if let Some(row) = self
+                .table
+                .current
+                .and_then(|i| self.table.rows.get(i))
+                .cloned()
+            {
+                let mut dialog = KeyValueDialog::new(&format!("Edit HTTP {} Data", self.method()))
+                    .near_cursor(ui.ctx());
+                dialog.set_key(&row.key);
+                dialog.set_value(&row.value);
+                self.dialog = Some((dialog, true));
+            }
+        }
+        if actions.remove && self.table.remove_current() {
+            self.update_models(cx);
+        }
+        if actions.copy || actions.duplicate {
+            if let Some(text) = self.table.copy_text(false) {
+                cx.host.set_clipboard_text(&text);
+            }
+        }
+        if actions.paste || actions.duplicate {
+            let text = cx.host.clipboard_text();
+            // The pasted row is not written until the current row changes, as in the C++.
+            self.table.paste(&text, false);
+        }
+        if let Some((dialog, editing)) = &mut self.dialog {
+            match dialog.show(ui.ctx()) {
+                DialogOutcome::Open => {}
+                DialogOutcome::Rejected => self.dialog = None,
+                DialogOutcome::Accepted(result) => {
+                    if *editing {
+                        if let Some(row) =
+                            self.table.current.and_then(|i| self.table.rows.get_mut(i))
+                        {
+                            row.key = result.key;
+                            row.value = result.value;
+                        }
+                    } else {
+                        let at = self
+                            .table
+                            .insert_after_current(KeyValue::new(&result.key, &result.value));
+                        self.table.current = Some(at);
+                    }
+                    self.dialog = None;
+                    self.update_models(cx);
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// NDI input
+// ---------------------------------------------------------------------------
+
+/// The label a new NDI item gets from the Library.
+pub const NDI_DEFAULT_LABEL: &str = "NDI Input";
+
+/// Whether choosing `source` should rename the row: while nobody has given it
+/// a name of its own (the default, empty, or the previous source's name).
+pub fn ndi_renames_row(label: &str, source: &str, previous: &str) -> bool {
+    !source.is_empty()
+        && (label == NDI_DEFAULT_LABEL
+            || label.is_empty()
+            || (!previous.is_empty() && label == previous))
+}
+
+/// `InspectorNdiInputWidget`.
+#[derive(Default)]
+pub struct NdiInputSection {
+    item: Option<ItemId>,
+    model: Option<LibraryItem>,
+    listed: std::collections::HashMap<String, Vec<String>>,
+    sources: Vec<String>,
+    source: String,
+    status: String,
+    asking: Option<(String, String, i32)>,
+    low_bandwidth: bool,
+    transitions: Vec<String>,
+    tweens: Vec<String>,
+    directions: Vec<String>,
+    transition: i32,
+    duration: i32,
+    tween: i32,
+    direction: i32,
+}
+
+impl NdiInputSection {
+    fn find_sources(&mut self, cx: &Ctx) {
+        let Some(model) = &self.model else {
+            return;
+        };
+        if self.asking.is_some() {
+            return;
+        }
+        let server = model.device_name.clone();
+        if server.is_empty() {
+            self.status = "Choose a server under Output to list its NDI sources.".into();
+            return;
+        }
+        let device = cx.host.device(&server).unwrap_or_default();
+        if device.address.is_empty() {
+            self.status = format!("{server} is not in Settings > Servers.");
+            return;
+        }
+        self.status = format!("Asking {server} for its NDI sources...");
+        self.asking = Some((server, device.address, device.port));
+    }
+
+    fn source_edited(&mut self, cx: &mut Ctx) {
+        let Some(item) = cx.alive(self.item) else {
+            return;
+        };
+        let source = self.source.trim().to_string();
+        let previous = cx.get(item, "source").as_text();
+        if source == previous {
+            return;
+        }
+        cx.set(item, "source", Value::Text(source.clone()));
+        if let Some(model) = &self.model {
+            if ndi_renames_row(&model.label, &source, &previous) {
+                cx.fire(InspectorEvent::LabelChanged(source));
+            }
+        }
+    }
+}
+
+impl Section for NdiInputSection {
+    fn rundown_item_selected(&mut self, cx: &mut Ctx) {
+        if self.transitions.is_empty() {
+            self.transitions = cx.host.list(ListKind::Transition);
+            self.tweens = cx.host.list(ListKind::Tween);
+            self.directions = cx.host.list(ListKind::Direction);
+        }
+        let Some(sel) = cx.selection.cloned() else {
+            return;
+        };
+        self.model = Some(sel.library.clone());
+        if sel.kind != ItemKind::NdiInput {
+            return;
+        }
+        let item = sel.item;
+        self.item = Some(item);
+        let server = sel.library.device_name.clone();
+        self.sources = self.listed.get(&server).cloned().unwrap_or_default();
+        self.source = cx.get(item, "source").as_text();
+        self.low_bandwidth = cx.get(item, "lowBandwidth").as_bool();
+        let find = |list: &[String], text: String| {
+            list.iter()
+                .position(|t| *t == text)
+                .map(|i| i as i32)
+                .unwrap_or(-1)
+        };
+        self.transition = find(&self.transitions, cx.get(item, "transition").as_text());
+        self.duration = bound(0, cx.get(item, "transitionDuration").as_int(), 999);
+        self.tween = find(&self.tweens, cx.get(item, "tween").as_text());
+        self.direction = find(&self.directions, cx.get(item, "direction").as_text());
+        if server.is_empty() {
+            self.status = "Choose a server under Output to list its NDI sources.".into();
+        } else if !self.listed.contains_key(&server) {
+            self.find_sources(cx);
+        } else {
+            self.status = format!(
+                "{} source(s) on {server}. Find asks again.",
+                self.listed[&server].len()
+            );
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
+        if let Some((server, address, port)) = self.asking.clone() {
+            if let Pending::Ready((sources, problem)) = cx.host.ndi_sources(&address, port) {
+                self.asking = None;
+                if !problem.is_empty() {
+                    self.status = problem;
+                } else {
+                    self.listed.insert(server.clone(), sources.clone());
+                    if self
+                        .model
+                        .as_ref()
+                        .map(|m| m.device_name == server)
+                        .unwrap_or(false)
+                    {
+                        self.sources = sources.clone();
+                    }
+                    self.status = if sources.is_empty() {
+                        format!("{server} sees no NDI sources. A name can still be typed.")
+                    } else {
+                        format!("{} source(s) on {server}.", sources.len())
+                    };
+                }
+            }
+        }
+        let item = cx.alive(self.item);
+        egui::Grid::new("inspector-ndi").num_columns(3).show(ui, |ui| {
+            ui.label("Source");
+            ui.horizontal(|ui| {
+                let r = section::line_edit(ui, &mut self.source, true, None, "MACHINE (Source)").on_hover_text(
+                    "The NDI source to play, as the server lists it: MACHINE (Source).\nPick one the server found, or type a name for a source that is not up yet.",
+                );
+                // A typed name is taken when the field is left or Enter is pressed,
+                // not on every key, so the row is not renamed letter by letter.
+                if r.lost_focus() {
+                    self.source_edited(cx);
+                }
+                let sources = self.sources.clone();
+                ui.menu_button("\u{25be}", |ui| {
+                    for source in &sources {
+                        if ui.button(source).clicked() {
+                            self.source = source.clone();
+                            self.source_edited(cx);
+                            ui.close();
+                        }
+                    }
+                });
+                if ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).on_hover_text("Ask this item's server which NDI sources it can see").clicked() {
+                    self.find_sources(cx);
+                }
+            });
+            ui.label("");
+            ui.end_row();
+            ui.label("");
+            ui.colored_label(egui::Color32::from_rgb(0x9a, 0x9a, 0x9a), &self.status);
+            ui.end_row();
+            ui.label("");
+            if section::check(ui, &mut self.low_bandwidth, "Low bandwidth", true) {
+                if let Some(item) = item {
+                    cx.set(item, "lowBandwidth", Value::Bool(self.low_bandwidth));
+                }
+            }
+            ui.end_row();
+            let rows: [(&str, &str, Vec<String>, i32); 3] = [
+                ("Transition", "transition", self.transitions.clone(), self.transition),
+                ("Tween", "tween", self.tweens.clone(), self.tween),
+                ("Direction", "direction", self.directions.clone(), self.direction),
+            ];
+            for (n, (label, prop, items, mut index)) in rows.into_iter().enumerate() {
+                if n == 1 {
+                    ui.label("Duration");
+                    if section::spin(ui, &mut self.duration, 0, 999, "", true) {
+                        if let Some(item) = item {
+                            cx.set(item, "transitionDuration", Value::Int(self.duration));
+                        }
+                    }
+                    ui.label("frm");
+                    ui.end_row();
+                }
+                ui.label(label);
+                if let Some(i) = section::combo(ui, ("ndi", prop), &items, &mut index, true) {
+                    if let Some(item) = item {
+                        cx.set(item, prop, Value::Text(items[i as usize].clone()));
+                    }
+                }
+                match n {
+                    0 => self.transition = index,
+                    1 => self.tween = index,
+                    _ => self.direction = index,
+                }
+                ui.end_row();
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ndi_naming_rule() {
+        assert!(ndi_renames_row("NDI Input", "CAM1 (A)", ""));
+        assert!(ndi_renames_row("", "CAM1 (A)", ""));
+        assert!(ndi_renames_row("CAM1 (A)", "CAM2 (B)", "CAM1 (A)"));
+        assert!(!ndi_renames_row("Studio wide", "CAM2 (B)", "CAM1 (A)"));
+        assert!(!ndi_renames_row("NDI Input", "", ""));
+    }
+
+    #[test]
+    fn table_paste_needs_a_hash() {
+        let mut table = KeyValueTable::default();
+        assert!(!table.paste("", false));
+        assert!(!table.paste("nohash", false));
+        assert!(table.paste("a#1", false));
+        table.current = Some(0);
+        assert!(table.paste("b#2#3#x|y", true));
+        assert_eq!(
+            table.rows,
+            vec![
+                KeyValue::new("a", "1"),
+                KeyValue::with_mode("b", "2", 3, "x|y")
+            ]
+        );
+        assert_eq!(table.copy_text(false).as_deref(), Some("a#1"));
+        table.current = Some(1);
+        assert_eq!(table.copy_text(true).as_deref(), Some("b#2#3#x|y"));
+    }
+
+    #[test]
+    fn table_drop_moves_after_the_target() {
+        let mut table = KeyValueTable {
+            rows: ["a", "b", "c", "d"]
+                .iter()
+                .map(|k| KeyValue::new(*k, ""))
+                .collect(),
+            current: Some(0),
+        };
+        table.drop_row(0, Some(2));
+        let keys: Vec<&str> = table.rows.iter().map(|r| r.key.as_str()).collect();
+        assert_eq!(keys, ["b", "c", "a", "d"]);
+        assert_eq!(table.current, Some(2));
+        table.drop_row(3, Some(0));
+        let keys: Vec<&str> = table.rows.iter().map(|r| r.key.as_str()).collect();
+        assert_eq!(keys, ["b", "d", "c", "a"]);
+        table.drop_row(0, None);
+        let keys: Vec<&str> = table.rows.iter().map(|r| r.key.as_str()).collect();
+        assert_eq!(keys, ["d", "c", "a", "b"]);
+    }
+
+    #[test]
+    fn transform_data_holds_only_ticked_parts() {
+        let mut section = TransformSection::default();
+        assert_eq!(section.data(), TransformData::default());
+        section.checks[1] = true;
+        section.checks[3] = true;
+        let data = section.data();
+        assert_eq!(data.opacity, Some(1.0));
+        assert_eq!(data.anchor, Some((0.5, 0.5)));
+        assert!(data.fill.is_none());
+        let mut loaded = TransformSection::default();
+        loaded.load(&data);
+        assert_eq!(loaded.data(), data);
+    }
+
+    #[test]
+    fn transform_values_round_to_three_decimals() {
+        let mut section = TransformSection::default();
+        section.set(5, 12.34567);
+        assert_eq!(section.values[5].value, 12.346);
+        section.set(5, 9999.0);
+        assert_eq!(section.values[5].value, 720.0);
+    }
+}

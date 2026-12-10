@@ -14,7 +14,9 @@ use caspar_panel_settings::mock::{FixedPanels, SimpleLayoutRules};
 use caspar_panel_settings::settings_dialog::{Env, Outcome, SettingsDialog};
 use eframe::egui;
 
+use crate::gpi::ShellGpi;
 use crate::settings_host::{CoreServices, DbBackend};
+use caspar_core::GpiUpdate;
 
 /// What the window has to act on, from the core's event bus.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +35,12 @@ pub struct Services {
     rules: SimpleLayoutRules,
     panels: FixedPanels,
     settings: Option<SettingsDialog>,
+    /// The GPI box (`GpiManager`), when the core has a runtime.
+    gpi: Option<ShellGpi>,
+    /// What the box reported on the last [`Services::pump`]: GPI pulses for
+    /// the open rundowns ([`ShellGpi::deliver`]) and connection changes for
+    /// the GPI icons. Kept for one frame only.
+    gpi_updates: Vec<GpiUpdate>,
 }
 
 impl Services {
@@ -41,13 +49,23 @@ impl Services {
     /// start connecting.
     pub fn start(source: &DatabaseSource) -> Result<Self, String> {
         let database = open_database(source)?;
+        // The client's own logs kept this many days (Settings, 30 unless
+        // set), and today's pruning done now that the number is known.
+        let log_days = database.get_configuration_by_name("LogDays").value;
+        caspar_log::set_keep_days(log_days.trim().parse().unwrap_or(0));
         let mut core = ClientCore::open(database).map_err(|e| e.to_string())?;
         let window_events = core
             .events
             .subscribe_where(|e| matches!(e, Event::Statusbar(_) | Event::RebuildLayout));
         let backend = DbBackend::new(core.database.clone());
-        let settings_services = CoreServices::new(core.events.clone(), core.handle());
+        let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
         core.start();
+        // Main.cpp: GpiManager::getInstance().initialize(), after the
+        // database and before the main window.
+        let gpi = core
+            .handle()
+            .map(|runtime| ShellGpi::start(&runtime, core.database.clone()));
+        settings_services.gpi = gpi.as_ref().map(ShellGpi::handle);
         Ok(Self {
             core,
             window_events,
@@ -56,6 +74,8 @@ impl Services {
             rules: SimpleLayoutRules,
             panels: FixedPanels,
             settings: None,
+            gpi,
+            gpi_updates: Vec::new(),
         })
     }
 
@@ -73,8 +93,28 @@ impl Services {
     }
 
     /// Once a frame, before anything reads from here. Work that has to happen
-    /// on the window's thread goes here (the GPI runtime's pump, for one).
-    pub fn pump(&mut self) {}
+    /// on the window's thread goes here.
+    pub fn pump(&mut self) {
+        self.gpi_updates.clear();
+        if let Some(gpi) = self.gpi.as_mut() {
+            // SettingsDialog::gpiBindingChanged -> RundownWidget::gpiBindingChanged.
+            for (port, action) in self.settings_services.gpi_bindings.drain(..) {
+                gpi.binding_changed(port, action);
+            }
+            self.gpi_updates = gpi.pump();
+        }
+    }
+
+    /// The GPI box, when the client runs one: `is_connected` for the GPI
+    /// icons, `execute_output` / `poll_outputs` for GPI Output items.
+    pub fn gpi(&mut self) -> Option<&mut ShellGpi> {
+        self.gpi.as_mut()
+    }
+
+    /// What the GPI box reported on this frame's [`pump`](Self::pump).
+    pub fn gpi_updates(&self) -> &[GpiUpdate] {
+        &self.gpi_updates
+    }
 
     /// What arrived for the window since the last frame.
     pub fn window_events(&mut self) -> Vec<WindowEvent> {

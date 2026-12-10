@@ -48,7 +48,14 @@ fn a_new_database_answers_the_settings_the_managers_read() {
         all.get("RefreshLibraryInterval").map(String::as_str),
         Some("60")
     );
-    assert!(store.get_devices().is_empty());
+    // A new database on Windows starts with a "Localhost" server, as the
+    // C++ client's did; elsewhere it has none.
+    let devices: Vec<String> = store.get_devices().into_iter().map(|d| d.name).collect();
+    if cfg!(windows) {
+        assert_eq!(devices, ["Localhost"]);
+    } else {
+        assert!(devices.is_empty());
+    }
 }
 
 #[tokio::test]

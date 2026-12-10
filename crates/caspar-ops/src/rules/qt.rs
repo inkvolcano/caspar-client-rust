@@ -1,42 +1,14 @@
-//! Qt string behaviour these rules depend on that `qtcompat` does not have yet.
-//! To move into `qtcompat` at merge (PORTING.md: shared code goes through its
-//! owner).
+//! The Qt string behaviour these rules depend on, mostly from `qtcompat`
+//! under the names the rules use.
 
-use unicode_general_category::{get_general_category, GeneralCategory as G};
-
-/// `QChar::isLetterOrNumber()`: general category L* or N*, judged per UTF-16
-/// unit. A character outside the basic plane is two surrogates to Qt, and a
-/// surrogate is neither.
+/// `QChar::isLetterOrNumber()` judged per UTF-16 unit: a character outside
+/// the basic plane is two surrogates to Qt, and a surrogate is neither.
 pub fn is_letter_or_number(c: char) -> bool {
-    if (c as u32) > 0xFFFF {
-        return false;
-    }
-    matches!(
-        get_general_category(c),
-        G::UppercaseLetter
-            | G::LowercaseLetter
-            | G::TitlecaseLetter
-            | G::ModifierLetter
-            | G::OtherLetter
-            | G::DecimalNumber
-            | G::LetterNumber
-            | G::OtherNumber
-    )
+    (c as u32) <= 0xFFFF && qtcompat::qchar::is_letter_or_number(c)
 }
 
-/// `QChar::isSpace()`: categories Zs, Zl, Zp, plus U+0009..U+000D and U+0085.
-pub fn is_space(c: char) -> bool {
-    matches!(c, '\u{9}'..='\u{d}' | '\u{85}')
-        || matches!(
-            get_general_category(c),
-            G::SpaceSeparator | G::LineSeparator | G::ParagraphSeparator
-        )
-}
-
-/// `QString::trimmed()`: `is_space` off both ends.
-pub fn trimmed(s: &str) -> &str {
-    s.trim_matches(is_space)
-}
+pub use qtcompat::qchar::is_space;
+pub use qtcompat::string::trimmed;
 
 /// `QString::toUpper()`.
 pub fn to_upper(s: &str) -> String {
@@ -45,12 +17,12 @@ pub fn to_upper(s: &str) -> String {
 
 /// `QString::toInt()` with the `ok` ignored: 0 when it does not read.
 pub fn to_int(s: &str) -> i32 {
-    qtcompat::to_int(s).unwrap_or(0)
+    qtcompat::to_int_or_zero(s)
 }
 
 /// The length Qt would give: UTF-16 units.
 pub fn len16(s: &str) -> usize {
-    s.encode_utf16().count()
+    qtcompat::string::len_utf16(s)
 }
 
 /// `QString::mid(from, n)` on UTF-16 units; `n = None` is to the end.

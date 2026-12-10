@@ -1,0 +1,437 @@
+//! `InspectorInvokeWidget`: the CG INVOKE rows of a template item.
+
+use crate::deps::{
+    InspectorEvent, ItemId, ItemKind, LibraryItem, PlayoutType, TemplateScanRead, Value,
+};
+use crate::section::{Ctx, Section};
+use crate::template::dir_file_path;
+use crate::template_logic::discover_functions;
+
+/// One invoke row: the function, and the operator label Simple Mode shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InvokeRow {
+    pub function: String,
+    pub label: String,
+}
+
+/// The rows and the F7 choice, without any drawing, so the rules can be tested.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InvokeRows {
+    pub rows: Vec<InvokeRow>,
+    /// The checked F7 button; `None` only while there are no rows.
+    pub hotkey: Option<usize>,
+}
+
+impl InvokeRows {
+    /// `addInvokeRow`: the first row ever added is the F7 default.
+    pub fn add(&mut self, function: &str, label: &str) {
+        self.rows.push(InvokeRow {
+            function: function.to_string(),
+            label: label.to_string(),
+        });
+        if self.rows.len() == 1 {
+            self.hotkey = Some(0);
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.rows.clear();
+        self.hotkey = None;
+    }
+
+    /// `removeInvokeRow`: the last row goes, but never the only one. When it
+    /// held F7, the first row takes it. `false` when nothing was removed.
+    pub fn remove_last(&mut self) -> bool {
+        if self.rows.len() <= 1 {
+            return false;
+        }
+        let last = self.rows.len() - 1;
+        self.rows.pop();
+        if self.hotkey == Some(last) {
+            self.hotkey = Some(0);
+        }
+        true
+    }
+
+    /// `moveInvokeRow`: the same row keeps F7 wherever it lands.
+    pub fn move_row(&mut self, from: usize, to: usize) -> bool {
+        if from == to || from >= self.rows.len() || to >= self.rows.len() {
+            return false;
+        }
+        let row = self.rows.remove(from);
+        self.rows.insert(to, row);
+        if let Some(h) = self.hotkey {
+            self.hotkey = Some(if h == from {
+                to
+            } else if from < h && h <= to {
+                h - 1
+            } else if to <= h && h < from {
+                h + 1
+            } else {
+                h
+            });
+        }
+        true
+    }
+
+    /// What `syncInvokesToCommand` writes: invokes, labels, hotkey index.
+    pub fn to_command(&self) -> (Vec<String>, Vec<String>, i32) {
+        (
+            self.rows.iter().map(|r| r.function.clone()).collect(),
+            self.rows.iter().map(|r| r.label.clone()).collect(),
+            self.hotkey.map(|h| h as i32).unwrap_or(0),
+        )
+    }
+}
+
+/// `InspectorInvokeWidget`.
+#[derive(Default)]
+pub struct InvokeSection {
+    item: Option<ItemId>,
+    library: Option<LibraryItem>,
+    lock: bool,
+    discovered: Vec<String>,
+    rows: InvokeRows,
+    skipped_bytes: i64,
+    dragging: Option<usize>,
+}
+
+impl InvokeSection {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn rows(&self) -> &InvokeRows {
+        &self.rows
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.lock
+    }
+
+    /// `scanTemplateFunctions`: the template's own function names, and the
+    /// file they were looked for in (empty when the path could not be made).
+    fn scan(&mut self, cx: &mut Ctx, force: bool) -> (Vec<String>, String) {
+        self.skipped_bytes = 0;
+        let (Some(item), Some(library)) = (cx.alive(self.item), self.library.clone()) else {
+            return (Vec::new(), String::new());
+        };
+        if library.device_name.is_empty() {
+            return (Vec::new(), String::new());
+        }
+        let template_path = cx
+            .host
+            .device(&library.device_name)
+            .map(|d| d.template_path)
+            .unwrap_or_default();
+        if template_path.is_empty() {
+            return (Vec::new(), String::new());
+        }
+        let template_name = cx.get(item, "templateName").as_text();
+        if template_name.is_empty() {
+            return (Vec::new(), String::new());
+        }
+        let file_path = dir_file_path(&template_path, &format!("{template_name}.html"));
+        let functions = match cx.host.read_template_scannable(&file_path, force) {
+            TemplateScanRead::Missing => Vec::new(),
+            TemplateScanRead::Skipped(bytes) => {
+                self.skipped_bytes = bytes;
+                Vec::new()
+            }
+            TemplateScanRead::Cached(functions) => functions,
+            TemplateScanRead::Text(content) => {
+                let functions = discover_functions(&content);
+                cx.host.remember_template_functions(&file_path, &functions);
+                functions
+            }
+        };
+        (functions, file_path)
+    }
+
+    /// `importInvokes`: Discover Functions.
+    pub fn import_invokes(&mut self, cx: &mut Ctx) {
+        if cx.alive(self.item).is_none() || self.library.is_none() {
+            return;
+        }
+        let (discovered, file_path) = self.scan(cx, true);
+        if discovered.is_empty() {
+            let text = if file_path.is_empty() {
+                "Discover functions: no device/template path set for this item".to_string()
+            } else {
+                format!("No functions found in: {file_path}")
+            };
+            cx.fire(InspectorEvent::Statusbar(text, 3000));
+            return;
+        }
+        let count = discovered.len();
+        self.discovered = discovered;
+        cx.fire(InspectorEvent::Statusbar(
+            format!("Discovered {count} functions in: {file_path} \u{2014} pick them from the Function dropdowns"),
+            3000,
+        ));
+    }
+
+    fn sync(&self, cx: &mut Ctx) {
+        let Some(item) = cx.alive(self.item) else {
+            return;
+        };
+        let (invokes, labels, hotkey) = self.rows.to_command();
+        cx.set(item, "invokes", Value::TextList(invokes));
+        cx.set(item, "invokeLabels", Value::TextList(labels));
+        cx.set(item, "invokeHotkeyIndex", Value::Int(hotkey));
+    }
+
+    fn small_button(
+        ui: &mut egui::Ui,
+        text: &str,
+        size: egui::Vec2,
+        selected: bool,
+    ) -> egui::Response {
+        let (fill, colour) = if selected {
+            (
+                egui::Color32::from_rgba_unmultiplied(100, 100, 100, 200),
+                egui::Color32::WHITE,
+            )
+        } else {
+            (
+                egui::Color32::from_rgba_unmultiplied(50, 50, 50, 200),
+                egui::Color32::from_rgb(140, 140, 140),
+            )
+        };
+        let response = ui.add_sized(
+            size,
+            egui::Button::new(egui::RichText::new(text).size(11.0).strong().color(colour))
+                .fill(fill),
+        );
+        crate::undo::probe(ui, &response);
+        response
+    }
+}
+
+impl Section for InvokeSection {
+    fn rundown_item_selected(&mut self, cx: &mut Ctx) {
+        self.item = None;
+        self.library = cx.selection.map(|s| s.library.clone());
+        let Some(sel) = cx
+            .selection
+            .cloned()
+            .filter(|s| s.kind == ItemKind::Template)
+        else {
+            return;
+        };
+        let item = sel.item;
+        self.item = Some(item);
+        // This item's functions only: nothing leaks from the one before.
+        self.discovered = self.scan(cx, false).0;
+        if self.skipped_bytes > 0 {
+            let notice = cx.host.template_skipped_notice(self.skipped_bytes);
+            cx.fire(InspectorEvent::Statusbar(notice, 3000));
+        }
+        self.rows.clear();
+        let invokes = cx.get(item, "invokes").as_text_list();
+        let labels = cx.get(item, "invokeLabels").as_text_list();
+        for (i, invoke) in invokes.iter().enumerate() {
+            self.rows
+                .add(invoke, labels.get(i).map(String::as_str).unwrap_or(""));
+        }
+        if !self.rows.rows.is_empty() {
+            let index = cx.get(item, "invokeHotkeyIndex").as_int();
+            self.rows.hotkey =
+                Some(crate::qt::bound(0, index, self.rows.rows.len() as i32 - 1) as usize);
+        }
+    }
+
+    fn repository_rundown(&mut self, _cx: &mut Ctx, repository: bool) {
+        self.lock = repository;
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
+        let mut changed = false;
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if Self::small_button(ui, "-", egui::vec2(40.0, 20.0), false).on_hover_text("Remove last invoke row").clicked()
+                    && self.rows.remove_last()
+                {
+                    changed = true;
+                }
+                if Self::small_button(ui, "+", egui::vec2(40.0, 20.0), false).on_hover_text("Add invoke row").clicked() {
+                    // Not written to the item until a row's text changes, as in the C++.
+                    self.rows.add("", "");
+                }
+                let discover = Self::small_button(ui, "Discover Functions", egui::vec2(0.0, 20.0), false).on_hover_text(
+                    "Scan the template HTML for its functions and offer them as dropdown choices in the Function column",
+                );
+                if discover.clicked() {
+                    self.import_invokes(cx);
+                }
+            });
+        });
+        if self.rows.rows.is_empty() {
+            return;
+        }
+
+        let mut rects = Vec::with_capacity(self.rows.rows.len());
+        let mut play = None;
+        let mut hotkey = None;
+        egui::Grid::new("inspector-invokes").num_columns(5).spacing([2.0, 2.0]).show(ui, |ui| {
+            for header in ["", "Function", "Label", "Call", "Key"] {
+                ui.label(egui::RichText::new(header).strong());
+            }
+            ui.end_row();
+            for i in 0..self.rows.rows.len() {
+                let handle = ui
+                    .add(egui::Label::new(egui::RichText::new("\u{283f}").size(13.0).color(egui::Color32::from_rgb(130, 130, 130))).sense(egui::Sense::drag()))
+                    .on_hover_text("Drag to reorder this invoke")
+                    .on_hover_cursor(egui::CursorIcon::Grab);
+                if handle.drag_started() {
+                    self.dragging = Some(i);
+                }
+                if handle.drag_stopped() {
+                    self.dragging = None;
+                }
+                let mut row_rect = handle.rect;
+                ui.horizontal(|ui| {
+                    let row = &mut self.rows.rows[i];
+                    let edit = ui.add(egui::TextEdit::singleline(&mut row.function).desired_width(110.0));
+                    crate::undo::probe(ui, &edit);
+                    changed |= edit.changed();
+                    if !self.discovered.is_empty() {
+                        let popup_id = ui.make_persistent_id(("invoke-functions", i));
+                        let arrow = ui.small_button("\u{25be}");
+                        crate::undo::probe(ui, &arrow);
+                        egui::Popup::menu(&arrow).id(popup_id).show(|ui| {
+                            for function in &self.discovered {
+                                if ui.selectable_label(*function == row.function, function).clicked() {
+                                    row.function = function.clone();
+                                    changed = true;
+                                }
+                            }
+                        });
+                    }
+                    row_rect = row_rect.union(ui.min_rect());
+                });
+                let label = ui
+                    .add(egui::TextEdit::singleline(&mut self.rows.rows[i].label).hint_text("Label").desired_width(110.0))
+                    .on_hover_text("Operator label shown on Simple Mode buttons (invokes without a label are hidden there)");
+                crate::undo::probe(ui, &label);
+                changed |= label.changed();
+                if Self::small_button(ui, "\u{25b6}", egui::vec2(33.0, 25.0), false).on_hover_text("Invoke this label").clicked() {
+                    play = Some(i);
+                }
+                let radio = Self::small_button(ui, "F7", egui::vec2(33.0, 25.0), self.rows.hotkey == Some(i))
+                    .on_hover_text("Set as default for F7 hotkey and OSC invoke");
+                if radio.clicked() {
+                    hotkey = Some(i);
+                }
+                row_rect = row_rect.union(radio.rect);
+                rects.push(row_rect);
+                ui.end_row();
+            }
+        });
+
+        // Live reorder while a grip is dragged: rows swap as the cursor passes.
+        if let (Some(from), Some(pointer)) = (self.dragging, ui.input(|i| i.pointer.interact_pos()))
+        {
+            let mut to = rects
+                .iter()
+                .position(|r| pointer.y >= r.top() && pointer.y < r.bottom());
+            if to.is_none() {
+                if rects.first().is_some_and(|r| pointer.y < r.top()) {
+                    to = Some(0);
+                } else if rects.last().is_some_and(|r| pointer.y >= r.bottom()) {
+                    to = Some(rects.len() - 1);
+                }
+            }
+            if let Some(to) = to {
+                if self.rows.move_row(from, to) {
+                    self.dragging = Some(to);
+                    changed = true;
+                }
+            }
+        }
+        if !ui.input(|i| i.pointer.any_down()) {
+            self.dragging = None;
+        }
+
+        if let Some(i) = hotkey {
+            self.rows.hotkey = Some(i);
+            if let Some(item) = cx.alive(self.item) {
+                cx.set(item, "invokeHotkeyIndex", Value::Int(i as i32));
+            }
+        }
+        if changed {
+            self.sync(cx);
+        }
+        if let (Some(i), Some(item)) = (play, cx.alive(self.item)) {
+            let function = self.rows.rows[i].function.clone();
+            cx.set(item, "pendingInvokeOverride", Value::Text(function));
+            cx.fire(InspectorEvent::ExecutePlayout(PlayoutType::Invoke));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rows(n: usize) -> InvokeRows {
+        let mut r = InvokeRows::default();
+        for i in 0..n {
+            r.add(&format!("fn{i}"), "");
+        }
+        r
+    }
+
+    #[test]
+    fn the_first_row_holds_f7() {
+        let r = rows(3);
+        assert_eq!(r.hotkey, Some(0));
+    }
+
+    #[test]
+    fn the_last_row_is_never_removed() {
+        let mut r = rows(1);
+        assert!(!r.remove_last());
+        assert_eq!(r.rows.len(), 1);
+    }
+
+    #[test]
+    fn removing_the_f7_row_gives_f7_to_the_first() {
+        let mut r = rows(3);
+        r.hotkey = Some(2);
+        assert!(r.remove_last());
+        assert_eq!(r.hotkey, Some(0));
+        r.hotkey = Some(1);
+        r.add("x", "");
+        r.remove_last();
+        assert_eq!(r.hotkey, Some(1));
+    }
+
+    #[test]
+    fn a_moved_row_keeps_f7() {
+        let mut r = rows(4);
+        r.hotkey = Some(1);
+        assert!(r.move_row(1, 3));
+        assert_eq!(r.rows[3].function, "fn1");
+        assert_eq!(r.hotkey, Some(3));
+        r.hotkey = Some(2);
+        r.move_row(0, 3);
+        assert_eq!(r.hotkey, Some(1));
+        r.move_row(3, 0);
+        assert_eq!(r.hotkey, Some(2));
+        assert!(!r.move_row(0, 4));
+    }
+
+    #[test]
+    fn the_command_gets_all_three() {
+        let mut r = InvokeRows::default();
+        r.add("a", "A");
+        r.add("b", "");
+        r.hotkey = Some(1);
+        assert_eq!(
+            r.to_command(),
+            (vec!["a".into(), "b".into()], vec!["A".into(), "".into()], 1)
+        );
+        assert_eq!(InvokeRows::default().to_command().2, 0);
+    }
+}

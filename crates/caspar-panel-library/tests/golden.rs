@@ -15,8 +15,8 @@ use caspar_panel_library::deps::LibraryModel;
 use caspar_panel_library::drag;
 use caspar_panel_library::ograf::rules;
 use caspar_panel_library::presets;
-use caspar_panel_library::qt::contains_case_insensitive;
 use caspar_panel_library::rows::{apply_sort, drop_frame_timecode, to_int, Row};
+use qtcompat::string::contains_case_insensitive;
 
 fn golden_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
