@@ -1,11 +1,24 @@
 [package]
 name = "caspar-ui"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "The client's window: egui + egui_dock shell, theme, layout and panels"
 
+[features]
+default = []
+# What the release builds turn on (caspar-client's `release` feature), so a
+# release does everything the C++ client's releases do. Each needs system
+# libraries on Linux; see docs/releasing.md.
+# NDI viewers play their source's sound (QAudioSink). libasound2-dev.
+playback = ["caspar-panel-ndi/playback"]
+# HTML template and OGraf preview (Qt WebEngine). libwebkit2gtk-4.1-dev.
+webview = ["caspar-preview/webview"]
+# The Live stream's and a previewed clip's sound. libasound2-dev.
+audio-out = ["caspar-preview/audio-out"]
+
 [dependencies]
+caspar-preview = { path = "../caspar-preview" }
 caspar-common = { path = "../caspar-common" }
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 egui_dock = "0.23"

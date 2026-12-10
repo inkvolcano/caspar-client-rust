@@ -1,6 +1,6 @@
 [package]
 name = "caspar-gpi"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Serial GPI/GPO boxes (Arduino, IoCore), ported from src/Gpi of the C++ client"

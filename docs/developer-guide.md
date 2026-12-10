@@ -312,6 +312,11 @@ Build the docs locally with
 cargo doc --workspace --no-deps --open
 ```
 
+## Releases
+
+Version numbers, the build number (which continues the C++ client's) and the
+release feature set are in [releasing.md](releasing.md).
+
 ## Before you push
 
 ```

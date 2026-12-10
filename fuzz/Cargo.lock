@@ -76,7 +76,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "caspar-amcp"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "qtcompat",
@@ -86,7 +86,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-common"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "base64",
  "chrono",
@@ -96,7 +96,6 @@ dependencies = [
  "regex",
  "serde_json",
  "sha1_smol",
- "unicode-general-category",
 ]
 
 [[package]]
@@ -418,7 +417,7 @@ checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 
 [[package]]
 name = "qtcompat"
-version = "0.1.0"
+version = "2.3.1"
 
 [[package]]
 name = "quote"
@@ -624,12 +623,6 @@ checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 dependencies = [
  "once_cell",
 ]
-
-[[package]]
-name = "unicode-general-category"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b993bddc193ae5bd0d623b49ec06ac3e9312875fdae725a975c51db1cc1677f"
 
 [[package]]
 name = "unicode-ident"

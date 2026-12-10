@@ -13,6 +13,7 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - The database (devices, settings, layouts, library) is used as it is; nothing is converted
 - Every AMCP command, OSC message and HTTP request is the same text
 - Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load
+- Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards
 
 ### Runs on macOS and Linux as well
 - The client builds and runs on Windows, macOS and Linux from the same code
