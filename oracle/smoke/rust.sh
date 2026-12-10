@@ -6,9 +6,10 @@
 #
 # Builds target/release/caspar-client and needs xvfb, xdotool and python3.
 # Exits 1 and prints the difference when the Rust window sends other
-# commands than fixtures/smoke.transcript. Until the shell plays rundowns,
-# the playout lines are all missing; crates/caspar-e2e/tests/onair_smoke.rs
-# checks the same show through the crates meanwhile.
+# commands than fixtures/smoke.transcript. The oracle nightly runs it right
+# after oracle/smoke/build.sh (tools/ci/run-oracles.sh, smoke_rust);
+# crates/caspar-e2e/tests/onair_smoke.rs checks the same show through the
+# crates on every PR.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"

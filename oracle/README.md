@@ -22,6 +22,11 @@ reproduces the committed golden file. To move the pin, run with
 `ORIGINAL_COMMIT=main` (or any commit) and commit the new golden file together
 with the updated `ORIGINAL_COMMIT` file.
 
+The oracle nightly (`.github/workflows/oracle-nightly.yml`) runs all of them
+through `tools/ci/run-oracles.sh`. Every test that needs an oracle, and the
+workflow that runs it, is listed in `docs/testing/oracle-tests.md`; add a row
+there with a new one.
+
 | Program | Drives | Golden files |
 |---|---|---|
 | `repository/differential_oracle` (`oracle/repository/build.sh`) | `Repository/RrupDevice` and `RepositoryDevice` on the random RRUP streams `crates/caspar-repository/tests/differential.rs` writes, read by read through a scripted socket; set `RRUP_ORACLE` to its path to test fresh seeds (the nightly run does, 5000 cases) | `crates/caspar-repository/tests/data/differential.golden` |

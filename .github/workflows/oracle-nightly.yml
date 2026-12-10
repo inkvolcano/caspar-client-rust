@@ -38,7 +38,9 @@ env:
 jobs:
   oracles:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # The CMake builds of the whole client (smoke, visual_*, *_window) and
+    # the release build of the Rust client (smoke_rust) are most of it.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -65,13 +67,39 @@ jobs:
             fonts-dejavu-core \
             libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev \
             libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
-            libgl1-mesa-dev xvfb
+            libgl1-mesa-dev xvfb \
+            sqlite3 tzdata cmake ninja-build ccache \
+            qt6-multimedia-dev qt6-websockets-dev \
+            libvlc-dev libvlccore-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            xdotool imagemagick faketime
+
+      # The oracles call cargo (the differential and reverse ones, smoke_rust),
+      # so the toolchain and cache come first.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci
+          save-if: false
+
+      # Six oracles build the whole original client with CMake, each in its own
+      # folder with its own hook; ccache compiles each source file once.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: oracle-ccache-${{ github.run_id }}
+          restore-keys: oracle-ccache-
 
       - name: Run every oracle
         id: oracles
         continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_NOHASHDIR: "1"
+          CCACHE_MAXSIZE: 2G
         run: tools/ci/run-oracles.sh target/oracle/casparcg-client "$GITHUB_STEP_SUMMARY"
 
       - name: Golden files changed by the original
@@ -92,12 +120,6 @@ jobs:
             fi
             echo
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: ci
-          save-if: false
 
       # Against the regenerated golden files: does the port still match?
       - name: Rust tests against the new golden files
