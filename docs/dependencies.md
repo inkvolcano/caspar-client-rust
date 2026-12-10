@@ -100,6 +100,8 @@ features.
 |---|---|---|---|---|
 | qtcompat | `url` | no | QUrl, QUrlQuery, IDNA (pulls in `idna`) | core, web, repository, panel-rundown |
 | qtcompat | `net` | no | QTcpServer::listen on tokio (socket2, libc) | osc, sheets |
+| qtcompat | `tls` | no | rustls on the system's trust store, refusals and socket failures in Qt's `errorString()` words (rustls, rustls-platform-verifier) | updater, push |
+| qtcompat | `tls-testing` | no | the servers of `oracle/network/cases.txt` (tests only) | updater, push (dev) |
 | caspar-common | `egui` | no | egui stand-ins for Qt widget behaviour (QLineEdit clear button) | panel-library, panel-rundown |
 | caspar-ndi | `playback` | no | play receiver audio with cpal; Linux needs libasound2-dev | panel-ndi `playback`, preview `audio-out` |
 | caspar-panel-ndi | `playback` | no | viewers play their source's audio | nothing yet |

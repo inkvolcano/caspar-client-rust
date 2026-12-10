@@ -52,6 +52,7 @@ regex = "1.13.2"
 # tests/real_server reads the server's XML replies (item 140).
 roxmltree = "0.21.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+rustls-platform-verifier = "0.7"
 rfd = "0.18"
 # aws-lc-rs, the provider reqwest builds in too, so the client carries one
 # crypto provider and not two (ring is deprecated in rustls: no post-quantum

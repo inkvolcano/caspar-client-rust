@@ -6,7 +6,11 @@
 //! - an HTTP status of 400 or more is an error, with Qt's wording
 //!   (`"Error transferring <url> - server replied: <reason>"`);
 //! - a transfer timeout is an inactivity limit, not a total one, and ends the
-//!   request as "Operation canceled" the way Qt's does.
+//!   request as "Operation canceled" the way Qt's does;
+//! - certificates are checked against what the system trusts, and redirects
+//!   follow Qt 6's `NoLessSafeRedirectPolicy` (50 at most, never `https` to
+//!   `http`); transport failures read as `QNetworkReply::errorString()` does
+//!   (`qtcompat::network`).
 
 use std::time::Duration;
 
@@ -66,6 +70,8 @@ pub struct Response {
     pub reason: String,
     /// The `Content-Length`, when given.
     pub content_length: Option<u64>,
+    /// The URL that answered, after redirects; `None` for the one requested.
+    pub url: Option<String>,
     /// The body.
     pub body: Body,
 }
@@ -94,7 +100,7 @@ pub fn qt_http_error(url: &str, reason: &str) -> String {
 }
 
 /// Qt's error text for a cancelled request.
-pub const OPERATION_CANCELED: &str = "Operation canceled";
+pub const OPERATION_CANCELED: &str = qtcompat::network::OPERATION_CANCELED;
 
 /// Waits for the next chunk within the inactivity limit.
 pub async fn next_chunk(
@@ -153,6 +159,8 @@ pub async fn fetch(http: &dyn Http, request: Request) -> Reply {
         }
     }
 
+    // Qt names the request that failed, after any redirects.
+    let url = response.url.take().unwrap_or(url);
     let error = (response.status >= 400).then(|| qt_http_error(&url, &response.reason));
     Reply {
         status: response.status,
@@ -188,17 +196,56 @@ impl Default for ReqwestHttp {
 }
 
 impl ReqwestHttp {
-    /// A client using the system's proxy settings.
+    /// A client using the system's proxy settings and trusted certificates.
     pub fn new() -> Self {
+        // A machine without a certificate store still starts, as Qt does;
+        // only an https request then fails, naming the certificate.
+        Self::with_tls(qtcompat::network::client_config_or_untrusting().0)
+    }
+
+    /// [`ReqwestHttp::new`] with its own TLS configuration (tests trust a test CA).
+    pub fn with_tls(tls: qtcompat::network::ClientConfig) -> Self {
         ReqwestHttp {
             // reqwest sets no User-Agent of its own; every request here names one.
             client: qnam_sockets(reqwest::Client::builder())
                 .proxy(qt_system_proxy())
+                .tls_backend_preconfigured(tls)
+                .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                    // previous() holds the first URL and every redirect so far.
+                    let followed = attempt.previous().len() - 1;
+                    let from = attempt.previous().last().map(|u| u.scheme().to_string());
+                    // parseRedirectResponse: only an http or https target is followed.
+                    if !matches!(attempt.url().scheme(), "http" | "https") {
+                        return attempt.error(RedirectRefused(
+                            qtcompat::network::UNKNOWN_PROTOCOL_SPECIFIED,
+                        ));
+                    }
+                    match qtcompat::network::redirect_refused(
+                        followed,
+                        from.as_deref().unwrap_or(""),
+                        attempt.url().scheme(),
+                    ) {
+                        Some(text) => attempt.error(RedirectRefused(text)),
+                        None => attempt.follow(),
+                    }
+                }))
                 .build()
                 .expect("a client with default settings"),
         }
     }
 }
+
+/// A redirect Qt would not follow, worded as Qt words it.
+#[derive(Debug)]
+struct RedirectRefused(&'static str);
+
+impl std::fmt::Display for RedirectRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for RedirectRefused {}
 
 impl Http for ReqwestHttp {
     fn send(&self, request: Request) -> BoxFuture<'static, Result<Response, String>> {
@@ -215,10 +262,17 @@ impl Http for ReqwestHttp {
             }
             let response = builder.send().await.map_err(describe_error)?;
             let status = response.status();
+            // A redirect that comes back unfollowed had no Location reqwest
+            // could resolve: Qt fails it rather than handing the 3xx back.
+            // (reqwest never follows 305; Qt does, so that one is left.)
+            if qtcompat::network::is_redirect_status(status.as_u16()) && status.as_u16() != 305 {
+                return Err(qtcompat::network::UNKNOWN_PROTOCOL_SPECIFIED.to_string());
+            }
             Ok(Response {
                 status: status.as_u16(),
                 reason: status.canonical_reason().unwrap_or("").to_string(),
                 content_length: response.content_length(),
+                url: Some(response.url().as_str().to_string()),
                 body: response
                     .bytes_stream()
                     .map(|chunk| chunk.map(|b| b.to_vec()).map_err(describe_error))
@@ -255,6 +309,16 @@ fn describe_error(error: reqwest::Error) -> String {
     if error.is_timeout() {
         return OPERATION_CANCELED.to_string();
     }
+    let mut next: Option<&(dyn std::error::Error + 'static)> = Some(&error);
+    while let Some(current) = next {
+        if let Some(RedirectRefused(text)) = current.downcast_ref() {
+            return text.to_string();
+        }
+        next = current.source();
+    }
+    if let Some(text) = qtcompat::network::error_string(&error) {
+        return text;
+    }
     if error.is_connect() {
         let text = format!("{error:?}");
         if text.contains("dns") || text.contains("resolve") || text.contains("lookup") {
@@ -262,9 +326,20 @@ fn describe_error(error: reqwest::Error) -> String {
                 .url()
                 .and_then(|u| u.host_str().map(str::to_string))
                 .unwrap_or_default();
-            return format!("Host {host} not found");
+            return qtcompat::network::host_not_found(&host);
         }
-        return "Connection refused".to_string();
+        return qtcompat::network::CONNECTION_REFUSED.to_string();
+    }
+    if error.is_builder() {
+        if let Some(url) = error.url() {
+            if !matches!(url.scheme(), "http" | "https") {
+                return qtcompat::network::protocol_unknown(url.scheme());
+            }
+        }
+    }
+    // An answer that is not HTTP, or a body cut short.
+    if error.is_request() || error.is_body() || error.is_decode() {
+        return qtcompat::network::CONNECTION_CLOSED.to_string();
     }
     error.to_string()
 }
@@ -358,6 +433,7 @@ pub mod scripted {
                     status: route.status,
                     reason: reason(route.status).to_string(),
                     content_length: Some(route.body.len() as u64),
+                    url: None,
                     body: futures_util::stream::iter(chunks).boxed(),
                 })
             })

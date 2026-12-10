@@ -78,8 +78,10 @@ managers hold, and `db ...` the Device and Library rows (or `db same`).
 The generator keeps one Settings row per address: two connections writing
 the library rows of one address race each other in the original, and which
 reply is handled first is not the managers' doing. `Timecode` and
-`ChannelFormats` are compared with NULL read as `''` (kept differences
-`db/kept-timecode-clip-without-length-c`, `core/kept-channel-formats-null-when-no-channels`).
+`ChannelFormats` are compared with NULL read as `''` (`ChannelFormats` is the
+kept difference `core/kept-channel-formats-null-when-no-channels`; `Timecode`
+now stores NULL as the original does, so reading it as `''` only keeps older
+goldens comparable).
 
 ## Findings
 
