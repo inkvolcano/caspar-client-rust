@@ -47,6 +47,23 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             return;
         }
 
+        // The tab widget's pane round the page: its sides and bottom border.
+        let full = ui.available_rect_before_wrap();
+        let page = crate::style::paint_pane(ui.painter(), full, &self.style);
+        let mut page_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(page)
+                .layout(Layout::top_down(Align::Min)),
+        );
+        self.page_ui(&mut page_ui);
+        ui.allocate_rect(full, Sense::hover());
+    }
+
+    /// The tab page: channel row, tool box and filter row.
+    fn page_ui(&mut self, ui: &mut Ui) {
+        // tabLayout: a QVBoxLayout with spacing 0 (LibraryWidget.cpp).
+        ui.spacing_mut().item_spacing.y = 0.0;
+
         // Keyboard order follows LibraryWidget.ui's <tabstops> (Tools tree,
         // filter, then the other trees), then the device filter, then what
         // the constructor adds in its order: the CH and L spin boxes and the
@@ -206,41 +223,76 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     }
 
     fn toolbox_ui(&mut self, ui: &mut Ui) {
-        // QToolBox: page headers 24 px with a 1 px line under each (none
-        // under the last), no gaps, on the tool box's background.
+        // QToolBox: a 1 px frame (rounded in Curve and Light) round page
+        // buttons 25 px tall with their borders inside them: a bottom border
+        // under every one but the last (and under the open one), a top border
+        // over every one but the first where the theme sets one. The open
+        // page's tree takes the rest.
         let style = self.style;
-        let header = header_height(ui);
-        let headers = Page::ALL.len() as f32 * (header + 1.0) - 1.0;
-        let content_height = (ui.available_height() - headers).max(row_height(ui, Page::Tools));
-        ui.painter().rect_filled(
-            ui.available_rect_before_wrap(),
-            0.0,
+        let outer = ui.available_rect_before_wrap();
+        crate::style::paint_frame(
+            ui.painter(),
+            outer,
             style.toolbox_background,
+            style.toolbox_border,
+            style.toolbox_radius,
         );
+        let inner = outer.shrink(1.0);
+        let tab_height = header_height(ui) + 1.0;
+        let tabs = Page::ALL.len() as f32 * tab_height;
+        let content_height = (inner.height() - tabs).max(row_height(ui, Page::Tools));
+        ui.allocate_rect(outer, Sense::hover());
+        let mut ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(inner)
+                .layout(Layout::top_down(Align::Min)),
+        );
+        let ui = &mut ui;
         ui.spacing_mut().item_spacing.y = 0.0;
 
         for (index, page) in Page::ALL.into_iter().enumerate() {
             let open = self.page == page;
+            let first = index == 0;
             let last = index + 1 == Page::ALL.len();
-            let line = if last { 0.0 } else { 1.0 };
             let (rect, response) = ui.allocate_exact_size(
-                Vec2::new(ui.available_width(), header + line),
+                Vec2::new(ui.available_width(), tab_height),
                 // QToolBoxButton is Qt::NoFocus: not a Tab stop.
                 Sense::CLICK,
             );
-            let button = Rect::from_min_size(rect.min, Vec2::new(rect.width(), header));
+            let top_border = !first && style.tab_top_border;
+            let bottom_border = !last || open;
+            let fill = Rect::from_min_max(
+                egui::pos2(rect.left(), rect.top() + if top_border { 1.0 } else { 0.0 }),
+                egui::pos2(
+                    rect.right(),
+                    rect.bottom() - if bottom_border { 1.0 } else { 0.0 },
+                ),
+            );
             if let Some((top, bottom)) = style.tab_fill {
-                crate::style::paint_vertical(ui.painter(), button, top, bottom);
+                caspar_common::panel_tabs::Gradient { top, bottom }.paint_part(
+                    ui.painter(),
+                    rect,
+                    fill,
+                );
             }
-            if !last || open {
+            if top_border {
+                ui.painter().hline(
+                    rect.x_range(),
+                    rect.top() + 0.5,
+                    Stroke::new(1.0, style.tab_line),
+                );
+            }
+            if bottom_border {
                 let colour = if open {
                     style.tab_line_selected
                 } else {
                     style.tab_line
                 };
-                let y = button.bottom() + 0.5;
-                ui.painter()
-                    .hline(rect.x_range(), y, Stroke::new(1.0, colour));
+                ui.painter().hline(
+                    rect.x_range(),
+                    rect.bottom() - 0.5,
+                    Stroke::new(1.0, colour),
+                );
             }
             let text = if open {
                 style.tab_text_selected
@@ -249,9 +301,13 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             } else {
                 style.tab_text
             };
+            // Qt centres the 17 px line in the button's contents (inside the
+            // borders); egui's 16 px galley sits 2 px lower to share the
+            // baseline.
+            let top = fill.top() + ((fill.height() - 17.0) / 2.0).floor() + 2.0;
             ui.painter().text(
-                egui::pos2(button.left() + style.tab_text_x, button.center().y),
-                egui::Align2::LEFT_CENTER,
+                egui::pos2(rect.left() + style.tab_text_x, top),
+                egui::Align2::LEFT_TOP,
                 self.title(page),
                 egui::TextStyle::Button.resolve(ui.style()),
                 text,
@@ -442,17 +498,18 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         // column), other trees' icons at 6 and their text 22 px later.
         let mut x = rect.left() + if page == Page::Tools { 26.0 } else { 6.0 };
         if category {
-            let arrow = if tree.is_expanded(row) {
-                "\u{25BE}"
+            // `QTreeWidget::branch:open/closed:has-children { image }`: the
+            // original's pictures, centred in the branch column.
+            let (arrow, size, left) = if tree.is_expanded(row) {
+                ("ArrowDown.png", Vec2::new(8.0, 5.0), 3.0)
             } else {
-                "\u{25B8}"
+                ("ArrowRight.png", Vec2::new(5.0, 8.0), 4.0)
             };
-            painter.text(
-                egui::pos2(rect.left() + 3.0, rect.center().y),
-                egui::Align2::LEFT_CENTER,
+            let top = (rect.top() + (rect.height() - size.y) / 2.0).floor();
+            caspar_common::images::paint(
+                &painter,
                 arrow,
-                egui::TextStyle::Small.resolve(ui.style()),
-                text_color,
+                Rect::from_min_size(egui::pos2(rect.left() + left, top), size),
             );
             x = rect.left() + 15.0;
         }
