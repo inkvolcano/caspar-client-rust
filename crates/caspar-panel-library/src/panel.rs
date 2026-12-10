@@ -317,9 +317,9 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     pub(crate) sort_combo_id: Option<egui::Id>,
     /// Colours from the host's theme.
     pub(crate) style: crate::style::LibraryStyle,
-    /// Whether the panel draws its own "Library ≡" header row. The shell
-    /// turns it off and puts the ≡ menu in its dock tab bar, where the
-    /// original's `QTabWidget` corner widget is.
+    /// Whether the panel draws its own `tabWidgetLibrary` tab bar, with
+    /// the ≡ menu in its corner like the original's `QTabWidget`. The shell
+    /// leaves it on; a host that draws the bar itself turns it off.
     pub(crate) own_header: bool,
     loaded: bool,
     /// The media read running on another thread, if any.
