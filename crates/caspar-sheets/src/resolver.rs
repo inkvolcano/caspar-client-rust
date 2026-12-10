@@ -633,7 +633,7 @@ impl SheetDataResolver {
             state: Arc::new(Mutex::new(ResolverState::new())),
             settings,
             registry,
-            http: reqwest::Client::builder()
+            http: crate::qnam_sockets(reqwest::Client::builder())
                 .user_agent("CasparCG-Client")
                 .build()
                 .expect("an HTTP client"),

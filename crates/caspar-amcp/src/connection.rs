@@ -304,15 +304,18 @@ fn log_received(shared: &Shared, first_line: &str) {
     );
 }
 
-/// One attempt: look the address up and try each answer in turn, as
-/// `QTcpSocket::connectToHost` does, all within `options.connect_timeout`.
+/// One attempt: look the address up and try each answer in turn, the whole
+/// list twice, as `QTcpSocket::connectToHost` does
+/// ([`qtcompat::socket::connect_order`]), all within
+/// `options.connect_timeout`. A refused server sees two SYNs per attempt
+/// from both clients (oracle/wire).
 async fn attempt(shared: &Shared, options: &ConnectOptions) -> Option<TcpStream> {
     let lookup = options.lookup.clone();
     let host = shared.address.clone();
     let port = shared.port;
     let attempt = async move {
         let addresses = lookup(host, port).await.ok()?;
-        for address in addresses {
+        for address in qtcompat::socket::connect_order(&addresses) {
             if let Ok(stream) = TcpStream::connect(address).await {
                 return Some(stream);
             }
@@ -409,7 +412,8 @@ async fn run(
             continue;
         };
 
-        let _ = stream.set_nodelay(true);
+        // Nagle stays on, as on the original's QTcpSocket (no LowDelayOption):
+        // the commands of a burst leave in the same segments (oracle/wire).
         if let Some(keepalive) = &options.keepalive {
             set_keepalive(&stream, keepalive);
         }

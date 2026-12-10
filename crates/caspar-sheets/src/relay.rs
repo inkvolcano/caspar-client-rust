@@ -417,7 +417,7 @@ impl RelayClient {
         Self {
             settings,
             packs,
-            http: reqwest::Client::builder()
+            http: crate::qnam_sockets(reqwest::Client::builder())
                 .read_timeout(Duration::from_millis(TIMEOUT_MS))
                 .build()
                 .expect("an HTTP client"),

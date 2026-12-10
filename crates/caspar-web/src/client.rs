@@ -629,7 +629,9 @@ impl Client {
 
     async fn connect(key: &PoolKey) -> std::io::Result<Connection> {
         let tcp = TcpStream::connect((key.host.as_str(), key.port)).await?;
-        tcp.set_nodelay(true).ok();
+        // QHttpNetworkConnectionChannel::_q_connected: keepalive on with the
+        // system's timings, LowDelayOption left off (commented out in Qt).
+        socket2::SockRef::from(&tcp).set_keepalive(true).ok();
         if !key.tls {
             return Ok(Connection {
                 stream: Box::new(tcp),

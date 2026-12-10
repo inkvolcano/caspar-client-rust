@@ -183,9 +183,9 @@ impl Actor {
         }
         if self.connecting.is_none() {
             let target = (self.address.clone(), self.port);
-            self.connecting = Some(tokio::spawn(
-                async move { TcpStream::connect(target).await },
-            ));
+            self.connecting = Some(tokio::spawn(async move {
+                connect_twice(&target.0, target.1).await
+            }));
         }
         self.schedule_reconnect();
     }
@@ -240,7 +240,7 @@ impl Actor {
                 Step::Connected(result) => {
                     self.connecting = None;
                     if let Some(stream) = result {
-                        stream.set_nodelay(true).ok();
+                        // Nagle stays on, as on the original's QTcpSocket.
                         // a message cut off by the previous connection's loss
                         // must not run into the first one on this connection
                         self.parser.clear();
@@ -277,4 +277,20 @@ enum Step {
     Connected(Option<TcpStream>),
     Read(usize),
     Lost,
+}
+
+/// `QTcpSocket::connectToHost`: every address the name resolves to, in
+/// order, and then the whole list once more
+/// ([`qtcompat::socket::connect_order`]), so a refused attempt is two SYNs
+/// per address.
+async fn connect_twice(host: &str, port: u16) -> std::io::Result<TcpStream> {
+    let addresses: Vec<_> = tokio::net::lookup_host((host, port)).await?.collect();
+    let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "host not found");
+    for address in qtcompat::socket::connect_order(&addresses) {
+        match TcpStream::connect(address).await {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
 }

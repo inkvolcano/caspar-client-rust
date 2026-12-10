@@ -32,6 +32,7 @@ pub mod percent;
 pub mod qchar;
 mod qchar_tables;
 pub mod size;
+pub mod socket;
 pub mod string;
 #[cfg(feature = "url")]
 pub mod url;
