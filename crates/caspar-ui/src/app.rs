@@ -125,6 +125,8 @@ pub struct CasparApp {
     /// `ClientRestart::restart` after Settings: the window is closing so the
     /// client can start again.
     restarting: bool,
+    /// Ctrl+F6 between panels (item 120).
+    panel_focus: crate::a11y::PanelFocus,
 }
 
 /// What a window message box is for.
@@ -276,6 +278,7 @@ impl CasparApp {
             as_run_export: Default::default(),
             window_prompt: None,
             restarting: false,
+            panel_focus: Default::default(),
             dialogs: Box::new(NativeDialogs),
         };
         app.with_files(|files, tabs, store, _| {
@@ -789,6 +792,37 @@ impl CasparApp {
             ctx.request_repaint_after(next - up);
         }
         self.notices = later;
+    }
+
+    /// Ctrl+F6 / Ctrl+Shift+F6: focus the next or previous panel, bringing
+    /// its tab to the front.
+    fn panel_keys(&mut self, ctx: &egui::Context) {
+        let Some(step) = crate::a11y::PanelFocus::step_from_keys(ctx) else {
+            return;
+        };
+        let tabs: Vec<(Tab, String)> = self
+            .dock
+            .iter_all_tabs()
+            .map(|(_, tab)| tab.clone())
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|tab| {
+                let title = tab_title(&tab, &mut self.hosted);
+                (tab, title)
+            })
+            .filter(|(_, title)| !title.is_empty())
+            .collect();
+        let names: Vec<String> = tabs.iter().map(|(_, t)| t.clone()).collect();
+        let focused = ctx.memory(|m| m.focused()).is_some();
+        let Some(name) = self.panel_focus.step(&names, step, focused) else {
+            return;
+        };
+        if let Some((tab, _)) = tabs.iter().find(|(_, t)| t == name) {
+            if let Some(path) = self.dock.find_tab(tab) {
+                let _ = self.dock.set_active_tab(path);
+            }
+        }
+        ctx.request_repaint();
     }
 
     /// The running client, when the window was started with a database.
@@ -1491,6 +1525,17 @@ struct Viewer<'a> {
     cx: PanelContext<'a>,
     compact: bool,
     guard: &'a mut crate::panel_guard::PanelGuard,
+    focus: &'a mut crate::a11y::PanelFocus,
+}
+
+/// What a dock tab is called: on its tab, and to a screen reader.
+fn tab_title(tab: &Tab, hosted: &mut HostedPanels) -> String {
+    match tab {
+        Tab::Panel(id) => panel_registry::display_name(id).to_string(),
+        Tab::Rundown => rundown_title(hosted),
+        Tab::SimpleMode => "Simple Mode".to_string(),
+        Tab::EmptyColumn(_) | Tab::Spacer(_) => String::new(),
+    }
 }
 
 impl TabViewer for Viewer<'_> {
@@ -1501,12 +1546,7 @@ impl TabViewer for Viewer<'_> {
     }
 
     fn title(&mut self, tab: &mut Tab) -> egui::WidgetText {
-        match tab {
-            Tab::Panel(id) => panel_registry::display_name(id).into(),
-            Tab::Rundown => rundown_title(self.cx.hosted).into(),
-            Tab::SimpleMode => "Simple Mode".into(),
-            Tab::EmptyColumn(_) | Tab::Spacer(_) => "".into(),
-        }
+        tab_title(tab, self.cx.hosted).into()
     }
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
@@ -1516,7 +1556,15 @@ impl TabViewer for Viewer<'_> {
             Tab::SimpleMode => ("SimpleMode".to_string(), "Simple Mode".to_string()),
             Tab::EmptyColumn(_) | Tab::Spacer(_) => return,
         };
-        let Viewer { cx, compact, guard } = self;
+        let title = tab_title(tab, self.cx.hosted);
+        let Viewer {
+            cx,
+            compact,
+            guard,
+            focus,
+        } = self;
+        // Each panel is a named region; Ctrl+F6 lands here (item 120).
+        focus.region(ui, &title);
         // A panic in a panel is caught here: the panel shows the error and
         // the rest of the client, playout included, carries on (#105).
         guard.show(ui, &key, &name, |ui| match tab {
@@ -1629,6 +1677,7 @@ impl CasparApp {
             self.rebuild_dock(ctx.content_rect().height());
         }
         self.handle_keys(&ctx);
+        self.panel_keys(&ctx);
         self.startup_timers(&ctx);
         self.rundown_files(&ctx);
         self.window_events(&ctx);
@@ -1693,6 +1742,7 @@ impl CasparApp {
                     },
                     compact,
                     guard: &mut self.guard,
+                    focus: &mut self.panel_focus,
                 };
                 DockArea::new(&mut self.dock)
                     .style(dock_style)
@@ -1785,6 +1835,9 @@ impl CasparApp {
         for command in self.hosted.rundown_vm_mut().take_shell_commands() {
             self.execute(&ctx, command);
         }
+        // A field with a label just left of it is read out by that label's
+        // text, as Qt's form layouts name their fields.
+        caspar_common::accessible::name_from_neighbours(&ctx);
         // The meters and the clock move.
         ctx.request_repaint_after(Duration::from_millis(50));
         // An item timer due sooner (a Delay, a Duration, an auto-loop).

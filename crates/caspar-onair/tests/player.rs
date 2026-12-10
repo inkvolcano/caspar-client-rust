@@ -519,6 +519,48 @@ fn an_auto_loop_plays_the_item_again_every_delay_until_it_is_stopped() {
     assert_eq!(stage.player.next_deadline(), None);
 }
 
+/// The rundown's context menu: Enable Auto-Loop on a row that is not
+/// playing starts its countdown at once (`autoLoopChanged` ->
+/// `restartCountdown`); a new delay is taken at the next restart; switching
+/// it off stops the countdown.
+#[test]
+fn the_context_menus_auto_loop_entries_reach_the_rows_loop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |c| c.auto_loop_delay = 2));
+    stage.player.rundown_mut().select(Some(a), &[a]);
+
+    stage.player.rundown_mut().set_selected_auto_loop(true);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(stage.player.engine().auto_loop_active(a));
+    stage.run_until(2500);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(2000, &format!("main: {PLAY_A}"))])
+    );
+
+    // Every 5 seconds: the running count goes on, the next one is 5 s.
+    stage.player.rundown_mut().set_selected_auto_loop_delay(5);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    stage.run_until(9500);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[
+            (4000, &format!("main: {PLAY_A}")),
+            (9000, &format!("main: {PLAY_A}")),
+        ])
+    );
+
+    stage.player.rundown_mut().set_selected_auto_loop(false);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(!stage.player.engine().auto_loop_active(a));
+    stage.run_until(30_000);
+    assert_eq!(stage.take_sent(), []);
+    assert_eq!(stage.countdowns().last(), Some(&(9500, 0, false)));
+}
+
 #[test]
 fn a_duration_stop_does_not_end_the_loop() {
     let mut stage = Stage::new(FakeEnv::new());

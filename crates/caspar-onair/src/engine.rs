@@ -454,6 +454,15 @@ impl<K: Copy + Ord> Engine<K> {
         out
     }
 
+    /// `autoLoopDelayChanged`: the item's `AutoLoopController` takes the new
+    /// delay (`setDelaySeconds`, at least 1). A countdown already running
+    /// keeps its count; the next restart uses the new delay.
+    pub fn set_auto_loop_delay(&mut self, key: K, seconds: i32) {
+        if let Some(slot) = self.slots.get_mut(&key) {
+            slot.auto_loop.set_delay_seconds(seconds);
+        }
+    }
+
     /// `setRundownDisabled` on a group: disabling stops its loop.
     pub fn group_disabled(
         &mut self,

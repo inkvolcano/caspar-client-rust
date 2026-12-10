@@ -24,6 +24,7 @@ with the updated `ORIGINAL_COMMIT` file.
 
 | Program | Drives | Golden files |
 |---|---|---|
+| `repository/differential_oracle` (`oracle/repository/build.sh`) | `Repository/RrupDevice` and `RepositoryDevice` on the random RRUP streams `crates/caspar-repository/tests/differential.rs` writes, read by read through a scripted socket; set `RRUP_ORACLE` to its path to test fresh seeds (the nightly run does, 5000 cases) | `crates/caspar-repository/tests/data/differential.golden` |
 | `amcp_oracle` | `Caspar/AmcpDevice`, `Caspar/CasparDevice` (commands, replies, and `readMessage` framing through Qt's UTF-8 decoder) | `crates/caspar-amcp/tests/golden/` |
 | `shortcuts/` (`shortcuts_oracle`, `map_oracle`) | Qt's `QKeySequence` text, `QLineEdit`/`QTextEdit` shortcut overrides and `QShortcutMap` (offscreen), and `Common/HotkeyRelease.h` on a scripted trace; also runs `tools/test-hotkeyrelease` | `crates/caspar-ui/tests/golden/shortcuts/` |
 | `locale_time/` (`locale_time_oracle`) | `Common/TimeTriggerRules.h` across DST changes and every local-time stamp the client writes or reads, per zone (`TZ=`), under eight locales that must agree; see `docs/locale-time.md` | `crates/caspar-ui/tests/golden/locale_time/` |

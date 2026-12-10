@@ -17,7 +17,7 @@ use caspar_commands::Command as Cmd;
 use caspar_common::drop_rules::Place as DropPlace;
 use caspar_core::events::Event;
 use caspar_panel_rundown::keys::KeyCommand;
-use caspar_panel_rundown::menus::{ContextCommand, RundownCommand as MenuCommand};
+use caspar_panel_rundown::menus::{AutoLoop, ContextCommand, RundownCommand as MenuCommand};
 use caspar_panel_rundown::model::{
     DisplaySettings, DragPayload, Gateway, Group, ItemId as ViewId, Pane, RundownAction,
     RundownItem, RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
@@ -813,6 +813,15 @@ impl CoreRundownVm {
             .iter()
             .map(|row| ViewId(row.raw()))
             .collect();
+        // The context menu's Auto-Loop submenu reads the selected rows'.
+        tab.auto_loops = rundown
+            .auto_loop_targets()
+            .into_iter()
+            .filter_map(|row| {
+                let (enabled, delay) = rundown.tree().command(row).auto_loop()?;
+                Some((ViewId(row.raw()), AutoLoop { enabled, delay }))
+            })
+            .collect();
         Some(tab)
     }
 
@@ -959,10 +968,6 @@ impl CoreRundownVm {
                 return;
             }
             ContextCommand::SaveAsPreset => return self.workspace.save_as_preset(tab),
-            ContextCommand::AddGatewayExit
-            | ContextCommand::SetAutoLoop(_)
-            | ContextCommand::SetAutoLoopDelay(_)
-            | ContextCommand::CustomAutoLoopDelay => return self.waits(&format!("{command:?}")),
             _ => {}
         }
         let Some(r) = self.rundown_of_mut(tab) else {
@@ -1003,6 +1008,23 @@ impl CoreRundownVm {
             }
             ContextCommand::ExtractTransforms => {
                 r.extract_transforms();
+            }
+            // `addGatewayExit`: a new command of the gateway's type, as
+            // `RundownItemFactory::createWidget` makes it; the rundown fills
+            // in the gateway id and the next exit label.
+            ContextCommand::AddGatewayExit => {
+                let type_name = r.current().map(|id| r.tree().item(id).type_name.clone());
+                if let Some(exit) = type_name.and_then(|t| new_item(&t, &t, "", "")) {
+                    r.add_gateway_exit(exit.command);
+                }
+            }
+            // The Auto-Loop submenu: the on-air layer hears the change
+            // through the rundown's effects and starts or stops the loops.
+            ContextCommand::SetAutoLoop(on) => {
+                r.set_selected_auto_loop(on);
+            }
+            ContextCommand::SetAutoLoopDelay(seconds) => {
+                r.set_selected_auto_loop_delay(seconds);
             }
             _ => {}
         }
