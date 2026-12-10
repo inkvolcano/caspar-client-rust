@@ -65,7 +65,8 @@ case <name>
 units <DelayType> <DurationUnit>      Frames or Milliseconds
 xml <the rundown file, one line>
 at <ms> <action> <row>                play, stop, next, playnow, load, pause,
-                                      clear, clearvideolayer, clearchannel, update
+                                      clear, clearvideolayer, clearchannel, update,
+                                      autoloop, autoloopoff (the row menu's switch)
 end <ms>
 ```
 
@@ -85,4 +86,31 @@ end <name>
 
 Times are milliseconds from the start of the case. The rundown is opened and
 given a second of the clock (the rows subscribe their OSC addresses from
-zero timers) before the case starts.
+zero timers) before the case starts. `AUTOPLAY_ORACLE_TRACE=1` adds `trace`
+lines (each autoplay event the rundown handles), which the test skips.
+
+Each case runs in its own oracle process (four at a time), so nothing a case
+left running (a timer, a queued autoplay) reaches the next one.
+
+## What the comparison allows
+
+- **Rows saved with Auto-Loop on.** The original arms them while it reads the
+  file, so the rundown starts playing as it opens; the port does not
+  (`opening_a_rundown_with_auto_loop_rows`). The generator writes every row
+  with Auto-Loop off and switches it on with an `autoloop` step instead.
+- **Reports of an earlier run** (issue #194). Where the server reports a
+  file on a layer as further on than the time since its last command allows,
+  the original takes it as the new run's and the port deliberately does not.
+  A case that parts from the original after such a report is counted apart
+  and listed, not failed; at most a fifth of a batch may be (about 5 % are).
+
+## C++ behaviour this found
+
+Kept in the port on purpose (`crates/caspar-onair/DIFFERENCES.md`):
+
+- A looping group whose only child is a still stops that still on its
+  second round; one whose only child is a movie restarts it once and then
+  stops looping. The item widget writes its autoplay flags after the
+  rundown's handler has set them.
+- A movie row collects OSC from the moment the rundown opens, so its end of
+  clip is seen one report (200 ms) after a fresh row would see it.

@@ -743,7 +743,87 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
 
 /// The first difference between the original's and the port's timeline of
 /// one case, as a report; `None` when they are the same.
-fn compare(case: &Case, transcript: &Transcript) -> Option<String> {
+/// How a case parted from the original.
+enum Parted {
+    /// A difference: the report to print.
+    Differs(String),
+    /// The original took a report of an earlier run of a file as the new
+    /// run's before the first difference (issue #194), which the port
+    /// deliberately does not.
+    EarlierRun,
+}
+
+/// Whether, by `until_ms`, the server reported a movie layer as further
+/// into its file than the time since the file's last LOADBG, LOAD or PLAY
+/// allows (`osc::from_this_run`): a report of an earlier run of the same
+/// file, which the original acts on and the port deliberately ignores
+/// (issue #194). The command's time stands for the run's start; with a
+/// delay the run started earlier, so this errs on the side of excusing.
+fn stale_run_report(transcript: &Transcript, until_ms: u64) -> bool {
+    let sent = transcript.amcp.get(MAIN).cloned().unwrap_or_default();
+    // Per layer: the file it names, and its last time with the file named
+    // when it came. A set completes on whichever message comes last, so a
+    // name can complete one with a time of the run before.
+    let mut names: BTreeMap<String, String> = BTreeMap::new();
+    let mut times: BTreeMap<String, (f32, Option<String>)> = BTreeMap::new();
+    let stale = |at: u64, layer: &str, name: &str, time: f32| {
+        let target = format!("1-{layer}");
+        let started = sent.iter().rev().find(|(sent_at, command)| {
+            let mut words = command.split_whitespace();
+            *sent_at <= at
+                && matches!(words.next(), Some("PLAY" | "LOADBG" | "LOAD"))
+                && words.next() == Some(target.as_str())
+                && words
+                    .next()
+                    .is_some_and(|file| file.trim_matches('"').eq_ignore_ascii_case(name))
+        });
+        started.is_some_and(|(started, _)| {
+            !caspar_onair::osc::from_this_run(f64::from(time), at - started)
+        })
+    };
+    for line in &transcript.lines {
+        let Line::Osc { at, path, args } = line else {
+            continue;
+        };
+        if *at > until_ms {
+            break;
+        }
+        let Some(rest) = path.split("/stage/layer/").nth(1) else {
+            continue;
+        };
+        let Some((layer, field)) = rest.split_once('/') else {
+            continue;
+        };
+        match (field, args.first()) {
+            ("foreground/file/name", Some(Arg::S(name))) => {
+                let stem = name
+                    .rsplit_once('.')
+                    .map_or(name.as_str(), |(stem, _)| stem);
+                names.insert(layer.to_string(), stem.to_string());
+                // A time of another file makes a mixed set, which the port
+                // takes as the original does.
+                if let Some((time, Some(of))) = times.get(layer) {
+                    if of.eq_ignore_ascii_case(stem) && stale(*at, layer, stem, *time) {
+                        return true;
+                    }
+                }
+            }
+            ("foreground/file/time", Some(Arg::F(time))) => {
+                let name = names.get(layer).cloned();
+                if let Some(name) = &name {
+                    if stale(*at, layer, name, *time) {
+                        return true;
+                    }
+                }
+                times.insert(layer.to_string(), (*time, name));
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn compare(case: &Case, transcript: &Transcript) -> Option<Parted> {
     let mut report = String::new();
     if !transcript.pre.is_empty() {
         let _ = writeln!(
@@ -764,6 +844,17 @@ fn compare(case: &Case, transcript: &Transcript) -> Option<String> {
             .zip(&actual)
             .position(|(a, b)| a != b)
             .unwrap_or(expected.len().min(actual.len()));
+        let first_ms = [expected.get(first), actual.get(first)]
+            .into_iter()
+            .flatten()
+            .map(|(at, _)| *at)
+            .min()
+            .unwrap_or(u64::MAX);
+        if report.is_empty() && stale_run_report(transcript, first_ms) {
+            // The deliberate difference of issue #194: past this point the
+            // two are expected to part.
+            return Some(Parted::EarlierRun);
+        }
         let _ = writeln!(report, "{server}: first difference at command {first}");
         let from = first.saturating_sub(3);
         let show = |list: &[(u64, String)]| {
@@ -782,27 +873,42 @@ fn compare(case: &Case, transcript: &Transcript) -> Option<String> {
     } else {
         let mut case_text = String::new();
         case.write(&mut case_text);
-        Some(format!("case {}:\n{report}\n{case_text}", case.name))
+        Some(Parted::Differs(format!(
+            "case {}:\n{report}\n{case_text}",
+            case.name
+        )))
     }
 }
 
 /// Checks every case against its transcript; panics with the differences.
 fn check_all(cases: &[Case], transcripts: &BTreeMap<String, Transcript>, seed: Option<u64>) {
     let mut failures = Vec::new();
+    let mut earlier_run = Vec::new();
     let mut commands = 0;
     for case in cases {
         let transcript = transcripts
             .get(&case.name)
             .unwrap_or_else(|| panic!("no transcript for case {}", case.name));
         commands += transcript.amcp.values().map(Vec::len).sum::<usize>();
-        if let Some(report) = compare(case, transcript) {
-            failures.push(report);
+        match compare(case, transcript) {
+            Some(Parted::Differs(report)) => failures.push(report),
+            Some(Parted::EarlierRun) => earlier_run.push(case.name.as_str()),
+            None => {}
         }
     }
     eprintln!(
-        "{} cases, {commands} commands from the original, {} differ",
+        "{} cases, {commands} commands from the original, {} differ; \
+         {} part where the original takes a report of an earlier run (issue #194): {earlier_run:?}",
         cases.len(),
-        failures.len()
+        failures.len(),
+        earlier_run.len()
+    );
+    // Excused cases still have to be few, or the comparison proves little.
+    assert!(
+        cases.len() < 20 || earlier_run.len() * 5 <= cases.len(),
+        "{} of {} cases parted on a report of an earlier run",
+        earlier_run.len(),
+        cases.len()
     );
     if !failures.is_empty() {
         let seed = seed
@@ -896,6 +1002,9 @@ fn random_cases(seed: u64, count: usize) -> Vec<Case> {
 const GOLDEN_SEED: u64 = 205;
 const GOLDEN_CASES: usize = 60;
 
+// difference: onair/movie-osc-followed-from-open
+// difference: onair/autoplay-flags-written-after-handler
+// difference: onair/slot-runs-to-end-before-next-timer
 #[test]
 fn golden_timelines_match_the_original() {
     let cases = parse_cases(&std::fs::read_to_string(golden("timeline.cases")).unwrap());
@@ -954,7 +1063,7 @@ fn random_timelines_match_the_oracle() {
 /// `readProperties`), so opening a rundown that was saved with Auto-Loop on
 /// starts playing those rows with nobody pressing anything. The port opens
 /// it quietly; the operator switches Auto-Loop on, or plays the row.
-// difference: onair-autoloop-on-open
+// difference: onair/autoloop-on-open
 #[test]
 fn opening_a_rundown_with_auto_loop_rows() {
     let movie = "<item><type>MOVIE</type><devicename>Studio A</devicename><label>Movie 1</label>\

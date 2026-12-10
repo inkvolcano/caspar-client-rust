@@ -32,6 +32,14 @@ timers. See `src/lib.rs` for how the pieces map.
   had been pressed on the rest. Tests: `tests/recovery.rs`,
   `tests/recovery_onair.rs`. <!-- difference: onair/panic-engine-does-not-stop-rundown -->
 
+- **Opening a rundown does not start Auto-Loop rows.** The original arms
+  a row's Auto-Loop while it reads the row from the file (`autoLoopChanged`
+  is emitted from `readProperties`), so a rundown saved with Auto-Loop on
+  starts playing those rows as soon as it is opened. The port opens it
+  quietly; Auto-Loop runs once the operator switches it on or plays the
+  row. Test: `opening_a_rundown_with_auto_loop_rows` in
+  `tests/timeline_oracle.rs`. <!-- difference: onair/autoloop-on-open -->
+
 ## Original behaviour kept on purpose
 
 - **A delay of 0 is not "now".** Play on an item with no delay starts a
@@ -74,6 +82,24 @@ timers. See `src/lib.rs` for how the pieces map.
 - **A removed row sends no "loop ended" event.** Destroying an item widget
   whose Auto-Loop is running leaves its row in the Activity panel showing
   the last countdown; `Engine::remove` sends nothing either. <!-- difference: onair/removed-row-sends-no-loop-ended -->
+
+- **A movie row follows its OSC from the moment the rundown is open**, not
+  from its first play: the widget stores time, clip and frame rate for any
+  file on its layer, and which report completes a set depends on that
+  history, so the end of a clip is seen one report (200 ms) later than a
+  fresh start would see it. `Playout::movie_osc` takes the row on before
+  the first message. Test: `tests/timeline_oracle.rs`. <!-- difference: onair/movie-osc-followed-from-open -->
+- **An item writes its own autoplay flags after the rundown's handler.**
+  The widget sets them once the handler returns (`AfterAutoPlay`), overwriting what the handler set
+  for the same item. So a looping group whose only child is a still stops
+  that still on its second round, and one whose only child is a movie
+  restarts it once and then stops looping; both happen in the original.
+  Test: `tests/timeline_oracle.rs`. <!-- difference: onair/autoplay-flags-written-after-handler -->
+- **A timer's slot runs to its end before the next timer of the same pass**:
+  a group's Auto-Loop tick plays its children, which restarts their own
+  Auto-Loop timers, so a child tick due at the same millisecond does not
+  fire. `Playout::poll` acts on each timer's outputs before taking the next
+  (`Engine::fire_one`). Test: `tests/timeline_oracle.rs`. <!-- difference: onair/slot-runs-to-end-before-next-timer -->
 
 ## Gateways across tabs
 
@@ -126,9 +152,12 @@ timers. See `src/lib.rs` for how the pieces map.
   played longer than it has been since then, with half a second and 1 % of slack
   (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
   the start of the file: `file/clip`'s in point, or the item's Seek before the run's first
-  `file/clip` and from a server that sends none. Such a set still shows as progress. A new run also starts the
-  half-collected set afresh, where the widget's `FileModel` kept the last run's values.
-  `tests/autoplay_handover.rs` pins it.
+  `file/clip` and from a server that sends none. Such a set still shows as progress. The half-collected set is kept across runs, as the
+  widget's `FileModel` keeps it, so reports fire in the same batch as in the original. A set
+  whose time came while the layer named another file (the clip before, until this file's name
+  arrives in the same batch) is not of an earlier run of this file and moves the chain as in
+  the original. `tests/autoplay_handover.rs` pins it; `tests/timeline_oracle.rs` excuses a
+  case that parts from the original after such a report, and only then.
 
 ## The oracle
 

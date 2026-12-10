@@ -104,6 +104,9 @@ struct Slot {
     frozen: FrozenWatch,
     /// A movie's current run: its `Movie::runs` count and when it started.
     run: Option<MovieRun>,
+    /// The last time message came while the layer named another file, so
+    /// a set it completes mixes that file's time with this one's name.
+    foreign_time: bool,
 }
 
 /// When a movie's run started, so that reports of an earlier run of the
@@ -193,6 +196,7 @@ impl<K: Copy + Ord> Engine<K> {
                         auto_loop: AutoLoop::new(),
                         osc: MovieOsc::default(),
                         run: None,
+                        foreign_time: false,
                         frozen: FrozenWatch::default(),
                     },
                 );
@@ -606,11 +610,15 @@ impl<K: Copy + Ord> Engine<K> {
             item: PlayItem::Movie(movie),
             device,
             frozen: watch,
+            foreign_time,
             ..
         }) = self.slots.get_mut(&key)
         else {
             return out;
         };
+        if let crate::osc::MovieOscMessage::Time { .. } = &message {
+            *foreign_time = watch.own_file == Some(false);
+        }
         // `timeSubscriptionReceived`: the time message on its own, counted
         // while the layer names this item's file (`osc::names_file`).
         if let crate::osc::MovieOscMessage::Name(name) = &message {
@@ -662,6 +670,7 @@ impl<K: Copy + Ord> Engine<K> {
             item: PlayItem::Movie(movie),
             osc,
             run,
+            foreign_time,
             ..
         }) = self.slots.get_mut(&key)
         else {
@@ -680,9 +689,16 @@ impl<K: Copy + Ord> Engine<K> {
             let seek = f64::from(movie.command.seek) / update.frames_per_second;
             (update.time - seek).max(0.0)
         };
-        let this_run = run.is_none_or(|run| {
-            crate::osc::from_this_run(played, now_ms.saturating_sub(run.started_ms))
-        });
+        // A set whose time came while the layer named another file (the
+        // clip before this one, until this file's name arrives in the same
+        // batch) is not of an earlier run of this file: the original takes
+        // it as this file's start, and so does the port, so that a clip that
+        // follows a longer one on its layer reports its start in the same
+        // batch as in the original.
+        let this_run = *foreign_time
+            || run.is_none_or(|run| {
+                crate::osc::from_this_run(played, now_ms.saturating_sub(run.started_ms))
+            });
         if !this_run {
             out.push(Output::MovieProgress { item: key, update });
             return out;
@@ -776,13 +792,16 @@ impl<K: Copy + Ord> Engine<K> {
         };
         if let PlayItem::Movie(movie) = &slot.item {
             if movie.runs > 0 && slot.run.map(|run| run.count) != Some(movie.runs) {
-                // A new run: what the server said of the last one, and any
-                // set of values half collected, is of no use to it.
+                // A new run: sets that say the clip has played longer than
+                // this are of the last one. The half-collected set is kept,
+                // as the widget's `FileModel` keeps it: which message
+                // completes a set decides the batch a report fires in, and
+                // the timeline oracle (tests/timeline_oracle.rs) shows the
+                // original's timing only with it kept.
                 slot.run = Some(MovieRun {
                     count: movie.runs,
                     started_ms: now_ms,
                 });
-                slot.osc = MovieOsc::default();
             }
         }
         let units = ScheduleUnits::new(&settings.delay_type, &settings.duration_unit);

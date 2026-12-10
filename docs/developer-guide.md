@@ -449,7 +449,7 @@ crate's `tests/`.
 | `caspar-commands` | `commands/`, `item_factory/`, `rundown/` |
 | `caspar-rundown` | `clone_sync/`, `rundown_transforms/` |
 | `caspar-playout` | `playout/`, `playout-control/` |
-| `caspar-onair` | `caspar-onair/` |
+| `caspar-onair` | `caspar-onair/`, `autoplay/` (timelines vs the C++ rundown widgets) |
 | `caspar-rundown-io` | `rundown_io/` |
 | `caspar-ops`, `caspar-sheets`, `caspar-updater`, `caspar-preview`, `caspar-push` | `ops/`, `sheets/`, `caspar-updater/`, `preview/`, `push/` |
 | `caspar-panel-*` | `library/`, `panel_action/`, `panel_rundown/`, `open_from_url/`, `status_panels/` |
