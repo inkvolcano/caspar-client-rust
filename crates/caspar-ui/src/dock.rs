@@ -31,10 +31,13 @@ pub enum Tab {
 /// A layout as nested weighted splits.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Plan {
+    /// One panel.
     Leaf(Tab),
     /// `horizontal`: side by side; otherwise stacked top to bottom.
     Split {
+        /// Side by side (true) or stacked.
         horizontal: bool,
+        /// The parts and their weights.
         parts: Vec<(f32, Plan)>,
     },
 }
@@ -256,6 +259,7 @@ fn place(state: &mut DockState<Tab>, node: NodeIndex, plan: &Plan) {
     }
 }
 
+/// The egui_dock state for `plan`.
 pub fn to_dock_state(plan: &Plan) -> DockState<Tab> {
     let mut state = DockState::new(vec![first_tab(plan)]);
     place(&mut state, NodeIndex::root(), plan);

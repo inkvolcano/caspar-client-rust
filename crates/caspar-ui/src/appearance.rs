@@ -10,9 +10,13 @@ use crate::config::Config;
 
 /// `Global.h`, namespace `ChannelColor`: the defaults of the channel hue wheel.
 pub mod channel_color {
+    /// Golden angle between channel hues, in degrees.
     pub const DEFAULT_ANGLE: f64 = 137.508;
+    /// Hue of channel 0, in degrees.
     pub const DEFAULT_OFFSET: f64 = 120.0;
+    /// Badge saturation.
     pub const DEFAULT_SATURATION: f64 = 0.65;
+    /// Badge lightness.
     pub const DEFAULT_LIGHTNESS: f64 = 0.30;
 }
 
@@ -36,8 +40,11 @@ pub const HEADER_PANELS: [&str; 11] = [
 /// Line, block and text of one panel's header, as stored (`#AARRGGBB` or empty).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HeaderStrings {
+    /// The line under the tab bar.
     pub line: String,
+    /// The selected tab's fill.
     pub block: String,
+    /// The selected tab's text.
     pub text: String,
 }
 
@@ -62,27 +69,44 @@ pub enum HeaderOwner<'a> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+/// Settings > Appearance, as stored (`AppearanceSettings`).
 pub struct Appearance {
+    /// The PVW button's colour.
     pub pvw_button: String,
+    /// The STEP button's colour.
     pub step_button: String,
+    /// The preview border's colour.
     pub preview_border: String,
+    /// The autostep highlight's colour.
     pub autostep_highlight: String,
+    /// The active indicator's colour.
     pub active_indicator: String,
+    /// The Library's section line colour.
     pub library_section_line: String,
 
+    /// Every panel header's colours.
     pub master: HeaderStrings,
+    /// The rundown tabs' header colours.
     pub rundown: HeaderStrings,
+    /// Whether panels have their own header colours.
     pub customize_headers: bool,
     /// Per panel, in [`HEADER_PANELS`] order.
     pub overrides: Vec<(String, HeaderStrings)>,
 
+    /// The first clock's colour.
     pub clock_color1: String,
+    /// The second clock's colour.
     pub clock_color2: String,
+    /// The clocks' shadow colour.
     pub clock_shadow: String,
 
+    /// Degrees between channel hues.
     pub channel_angle: f64,
+    /// Hue of channel 0.
     pub channel_offset: f64,
+    /// Channel badge saturation.
     pub channel_saturation: f64,
+    /// Channel badge lightness.
     pub channel_lightness: f64,
 }
 

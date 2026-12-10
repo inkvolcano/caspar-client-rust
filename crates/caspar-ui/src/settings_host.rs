@@ -139,6 +139,7 @@ fn found<T>(model: T, name: &str) -> Option<T> {
 
 /// `DatabaseManager` for the settings dialogs.
 pub struct DbBackend {
+    /// The database.
     pub database: Arc<caspar_db::Database>,
     /// Layout presets are written in `LayoutPreset.h`'s JSON, which comes
     /// with caspar-common batch C. Until then the dialog's layout rules are a
@@ -148,6 +149,7 @@ pub struct DbBackend {
 }
 
 impl DbBackend {
+    /// A backend over `database`, with layout preset writes refused.
     pub fn new(database: Arc<caspar_db::Database>) -> Self {
         Self {
             database,
@@ -345,6 +347,7 @@ pub struct CoreServices {
 }
 
 impl CoreServices {
+    /// Services firing on `events`, running work on `runtime`.
     pub fn new(events: Arc<EventManager>, runtime: Option<tokio::runtime::Handle>) -> Self {
         Self {
             events,

@@ -27,6 +27,7 @@ pub const TAB: TabId = TabId(1);
 /// The path a never saved rundown shows (`Rundown::DEFAULT_NAME`).
 pub const NEW_RUNDOWN: &str = "New Rundown";
 
+/// The rundown panel's view model over a `caspar_rundown::Rundown` of basic commands.
 pub struct CoreRundownVm {
     rundown: Rundown<BasicCommand>,
     /// The row colours. The real commands carry their colour; BasicCommand
@@ -49,6 +50,7 @@ impl Default for CoreRundownVm {
 }
 
 impl CoreRundownVm {
+    /// A view model over `rundown`.
     pub fn new(rundown: Rundown<BasicCommand>) -> Self {
         let mut vm = CoreRundownVm {
             rundown,
@@ -120,6 +122,7 @@ impl CoreRundownVm {
         vm
     }
 
+    /// The rundown.
     pub fn rundown(&self) -> &Rundown<BasicCommand> {
         &self.rundown
     }
@@ -131,21 +134,25 @@ impl CoreRundownVm {
         r
     }
 
+    /// Sets a row's colour.
     pub fn set_color(&mut self, id: ItemId, color: &str) {
         self.colors.insert(id, color.to_string());
         self.rebuild();
     }
 
+    /// Turns compact view on or off.
     pub fn set_compact_view(&mut self, on: bool) {
         self.compact_view = on;
         self.rebuild();
     }
 
+    /// Sets the display settings.
     pub fn set_settings(&mut self, settings: DisplaySettings) {
         self.settings = settings;
         self.rebuild();
     }
 
+    /// Sets the Open Recent list.
     pub fn set_recent(&mut self, recent: Vec<String>) {
         self.view.recent = recent;
     }
