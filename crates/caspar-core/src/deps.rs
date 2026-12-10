@@ -285,6 +285,10 @@ pub trait GpiDevice: Send {
     fn reset(&mut self, serial_port: &str, baud_rate: u32) -> impl Future<Output = ()> + Send;
     fn setup_gpi_port(&mut self, gpi: i32, rising_edge: bool);
     fn setup_gpo_port(&mut self, gpo: i32, pulse_length_millis: u64, rising_edge: bool);
+    /// `isConnected`: the box answered on the serial port.
+    fn is_connected(&self) -> bool;
+    /// `trigger`: pulse a GPO port set up with `setup_gpo_port`.
+    fn trigger(&self, gpo: i32) -> Result<(), caspar_gpi::TriggerError>;
 }
 
 impl GpiDevice for caspar_gpi::GpiDevice {
@@ -298,6 +302,14 @@ impl GpiDevice for caspar_gpi::GpiDevice {
 
     fn setup_gpo_port(&mut self, gpo: i32, pulse_length_millis: u64, rising_edge: bool) {
         caspar_gpi::GpiDevice::setup_gpo_port(self, gpo, pulse_length_millis, rising_edge);
+    }
+
+    fn is_connected(&self) -> bool {
+        caspar_gpi::GpiDevice::is_connected(self)
+    }
+
+    fn trigger(&self, gpo: i32) -> Result<(), caspar_gpi::TriggerError> {
+        caspar_gpi::GpiDevice::trigger(self, gpo)
     }
 }
 

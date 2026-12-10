@@ -72,6 +72,22 @@ Ported from `src/Core` at inkvolcano/casparcg-client `073ece65`: `EventManager`,
 - `"true"` is the only value that switches a setting on; a port or rate that is not a
   number is 0, not the default.
 
+## GPI glue (gpi_runtime.rs, gpi_output.rs)
+
+- The GPI box is driven by one worker task (`gpi_runtime::run_worker`) that takes
+  `GpiCommand`s in order. The original called `GpiDevice` directly from the GUI thread; the
+  order of setup, reinitialize and trigger calls is the same, but nothing on the UI thread
+  waits for the serial port.
+- `GpiDevice::trigger` on a GPO port that was never set up threw `std::runtime_error("GPO not
+  setup for port")` out of a Qt slot. The port logs it (`tracing::error!`) and carries on.
+- `gpiBindings[port]` on a port with no GpiPort row inserted a zero `PlayoutType`, which no
+  item acts on. `GpiBindings::get` returns `None` and no pulse is delivered; same visible result.
+- `isConnected()` is read from the last `ConnectionStateChanged` the UI has pumped, at most one
+  frame behind the device's own flag.
+- A GPI Output item's delay goes through `schedulePlayAndStop(delay, 0, ...)` without a frame
+  rate, so with `DelayType` = Frames the pulse fires at once (and the original logs "When delay
+  type is frames, fps must be specified"). Kept.
+
 ## Fidelity checks
 
 Nothing in this crate writes to a wire or to disk except through caspar-amcp and caspar-db,
