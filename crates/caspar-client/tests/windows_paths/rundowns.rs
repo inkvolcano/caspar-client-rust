@@ -219,6 +219,7 @@ fn recovery_copies_round_trip() {
 /// A file name as long as the file system allows: the rundown saves, and
 /// its recovery copy and version (whose names are longer still) do not
 /// stop that.
+// difference: rundown-io/rundown-very-long-name-gets-recovery
 #[test]
 fn longest_file_name() {
     places::each(|_place, folder| {

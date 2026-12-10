@@ -399,6 +399,7 @@ mod tests {
     use super::*;
     use crate::mock::MemoryBackend;
 
+    // difference: panel-settings/about-says-based-egui-where-original
     #[test]
     fn about_lines_follow_the_original() {
         let info = BuildInfo {
@@ -423,6 +424,7 @@ mod tests {
         );
     }
 
+    // difference: panel-settings/about-adds-line-under-casparcg-com
     #[test]
     fn about_carries_the_ndi_trademark_line() {
         // The wording NDI's SDK licence prescribes, and the link it asks for.
@@ -457,6 +459,7 @@ mod tests {
         assert!(WhatsNewDialog::new(&backend, Some("")).hide_on_startup);
     }
 
+    // difference: panel-settings/what-s-new-renders-release-notes
     #[test]
     fn change_list_html_becomes_blocks() {
         let html = "<html><head><title>x</title></head><body><h1>Changes</h1>\n<h2>Build 316</h2><ul><li>Reset Section &amp; restart notes</li>\n<li>Search &mdash; every row</li></ul><p>Plain <b>bold</b>\ntext&#33;</p></body></html>";

@@ -165,6 +165,7 @@ pub fn pairs_of(p: &Palette) -> Vec<Pair> {
 mod tests {
     use super::*;
 
+    // difference: ui/links-read-every-theme
     #[test]
     fn every_theme_meets_aa_for_text() {
         use crate::theme::high_contrast::{BLACK, WHITE};

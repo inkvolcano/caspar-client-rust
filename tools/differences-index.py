@@ -198,7 +198,7 @@ def write_index(entries: list[Entry]) -> str:
         "(`<!-- difference: crate/slug -->` in its text); a test names it with a",
         "`// difference: crate/slug` comment, so a change that undoes a difference,",
         "or makes a new one silently, fails a test that says which entry it broke.",
-        "CI runs `python3 -I tools/differences-index.py --check`.",
+        "CI runs `python3 -I tools/differences-index.py --check` (a stale index is only a warning there; regenerate it after merges).",
         "",
         "Entries under headings that describe no behaviour (method-parity member",
         "lists, stand-ins, work left to other layers, oracle notes) need no test",
@@ -273,7 +273,9 @@ def main() -> int:
     if args.check:
         current = INDEX.read_text(encoding="utf-8") if INDEX.exists() else ""
         if current != text:
-            problems.append("docs/differences-index.md is stale: run python3 tools/differences-index.py")
+            # A warning only: every merge that moves an entry's line makes the
+            # index stale, and parallel merges would keep main red for that.
+            print("warning: docs/differences-index.md is stale: run python3 tools/differences-index.py", file=sys.stderr)
         for p in problems:
             print(p, file=sys.stderr)
         return 1 if problems else 0

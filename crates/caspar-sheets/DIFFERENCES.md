@@ -63,8 +63,16 @@ installed, and are skipped when it is not.
   absent (curl, tools) or `none` (a typed URL or a bookmark). Any other
   request is treated like one from the network. Wrong tokens sent to `/bypass` now count towards the same
   five-tries lockout as `/templates`, so it is no quicker way to guess the
-  token. A typed URL, curl or a tool on this machine still needs no token.
+  token. A typed URL, curl or a tool on this machine still needs no token,
+  and the lockout never applies to it: a page's wrong guesses from loopback
+  lock out pages, not the operator.
   See docs/security.md. <!-- difference: sheets/bypass-from-web-page-needs-token -->
+- **CORS preflights allow `X-Template-Token`.** Every answer's
+  `Access-Control-Allow-Headers` ends `, X-Template-Token`; the original's
+  stops at `Origin`, so a browser refused to send the push token from a page
+  on another origin and no web page could push templates. Otherwise the
+  answers are the original's bytes (`tests/golden_server.rs` compares them
+  with that one header put back). <!-- difference: sheets/cors-allows-template-token -->
 - **Listening on every network** is dual stack on every platform, as Qt's
   `QHostAddress::Any` is (a plain `::` socket would be IPv6-only on Windows). <!-- difference: sheets/listening-every-network -->
 - **The run sheet PDF** is drawn by the port's own small PDF writer

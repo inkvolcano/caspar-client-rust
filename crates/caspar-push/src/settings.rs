@@ -328,6 +328,7 @@ mod tests {
     /// caspar-settings, for one client and a relay.
     const LEGACY: &str = "[General]\nsource=/Users/op/templates\ntargets=\"@ByteArray([{\\\"host\\\":\\\"10.0.0.5\\\",\\\"name\\\":\\\"Gallery\\\",\\\"port\\\":3000,\\\"send\\\":true,\\\"token\\\":\\\"t\\\"},{\\\"host\\\":\\\"https://example.com/relay.php\\\",\\\"name\\\":\\\"\\\",\\\"port\\\":3000,\\\"send\\\":false,\\\"token\\\":\\\"\\\"}])\"\n";
 
+    // difference: push/settings-left-earlier-builds-port-macos
     #[test]
     fn the_old_mac_file_moves_into_the_native_settings_once() {
         let dir = temp_dir("import");
@@ -364,6 +365,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    // difference: push/settings-left-earlier-builds-port-macos
     #[test]
     fn what_the_cpp_tool_saved_wins_over_the_old_file() {
         let dir = temp_dir("kept");

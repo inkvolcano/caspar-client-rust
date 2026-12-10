@@ -447,6 +447,9 @@ fn explained(case: &[Value], ours: &Value, theirs: &Value) -> Option<&'static st
     }
 }
 
+// difference: ops/readiness-n-names
+// difference: ops/cut-surrogate-pairs
+// difference: ops/shotbox-s-stored-document-wrote-items
 #[test]
 fn ops_rules_match_the_original_on_random_inputs() {
     let cases = jsonl(&gunzip(include_bytes!(

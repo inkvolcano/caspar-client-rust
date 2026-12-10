@@ -13,10 +13,14 @@ why.
   🔗). egui's built-in fonts lack several; the window bundles fonts that have
   them (caspar-ui `assets/fonts`), and the example loads DejaVu Sans where it
   is installed. <!-- difference: panel-rundown/fonts -->
-- **The playing clip's time display** is a minimal stand-in for
-  `OscTimeWidget` (time text, progress bar, paused colour, loop mark). Item 18
-  ported the whole widget as `caspar_panel_status::osc_time`; the row does not
-  draw with it yet. <!-- difference: panel-rundown/playing-clip-s-time-display -->
+- **The playing clip's time display** draws what `OscTimeWidget` shows
+  (time, in and out points, progress bar, paused colour, loop mark) in the
+  row's status strip rather than in its own 220x31 widget layout. The values
+  come from caspar-panel-status's `OscTime` port, fed by the shell
+  (`CoreRundownVm::movie_progress`): Settings > Count video progress down
+  (`ReverseOscTime`) and Disable in and out points (`DisableInAndOutPoints`)
+  apply as in the original. Before a clip plays, the row shows no start time
+  (the original shows the Library timecode there). <!-- difference: panel-rundown/playing-clip-s-time-display -->
 - **Reference image hover** decodes the stored data URI and shows it with
   `egui::Image`, which needs the app to install egui's image loaders
   (`egui_extras::install_image_loaders`). The original's tooltip is HTML; here
@@ -45,13 +49,10 @@ why.
   it live; dragged onto the other split pane it moves there, as in the
   original. The remote triggering icon on a tab is a ⚡ glyph in front of
   the title, shown for every tab whose rundown allows remote triggering. <!-- difference: panel-rundown/tabs-dragged-dropped-not-slid -->
-- **Selection and alternating-row colours** come from the egui theme; the
-  original's came from the application style sheet, which the shell ports. <!-- difference: panel-rundown/selection-alternating-row-colours-2 -->
 - **Selection and alternating-row colours** are the theme's own rules
   (`DisplaySettings::tree`, which the shell reads from the stylesheets). The
   visual comparison with the original is docs/visual/rundown.md; what it
-  accepts as different is listed there.
-  original's came from the application style sheet, which the shell ports. <!-- difference: panel-rundown/selection-alternating-row-colours -->
+  accepts as different is listed there. <!-- difference: panel-rundown/selection-alternating-row-colours -->
 
 ## Behaviour that has no counterpart
 

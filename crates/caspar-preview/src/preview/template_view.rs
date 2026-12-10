@@ -66,6 +66,25 @@ mod wry_view {
         }
     }
 
+    /// `QWebEngineSettings::ShowScrollBars` off, which wry has no setting
+    /// for: a style sheet, put in before the page's own, that hides every
+    /// scroll bar (the page, and boxes of the template that scroll their own
+    /// content). The page still scrolls; only the bars are gone, as in Qt.
+    /// WebKitGTK otherwise draws an overlay bar on a template's crawl box.
+    pub(super) const NO_SCROLL_BARS: &str = "(function () {\
+        var style = document.createElement('style');\
+        style.id = 'casparcg-preview-no-scroll-bars';\
+        style.textContent = '::-webkit-scrollbar { display: none !important; } \
+            * { scrollbar-width: none !important; }';\
+        var root = document.head || document.documentElement;\
+        if (root) { root.appendChild(style); return; }\
+        new MutationObserver(function (changes, observer) {\
+            if (!document.documentElement) return;\
+            observer.disconnect();\
+            (document.head || document.documentElement).appendChild(style);\
+        }).observe(document, { childList: true });\
+    })();";
+
     impl WryTemplateView {
         /// Make the view inside `window`. On Linux this needs an X11 window
         /// and GTK, which is initialised here.
@@ -85,6 +104,7 @@ mod wry_view {
             let view = wry::WebViewBuilder::new_with_web_context(&mut context)
                 .with_background_color((0, 0, 0, 255))
                 .with_visible(false)
+                .with_initialization_script(NO_SCROLL_BARS)
                 .with_on_page_load_handler(move |event, url| {
                     if matches!(event, wry::PageLoadEvent::Finished) {
                         let _ = sender.send(url);
@@ -99,7 +119,20 @@ mod wry_view {
             })
         }
 
-        fn pump(&self) {
+        /// `page()->runJavaScript(script, callback)`: the script's result, as
+        /// JSON text, is handed to `callback` once the page has run it.
+        /// Only the template preview parity harness reads results back.
+        pub fn run_script_with_result(
+            &self,
+            script: &str,
+            callback: impl Fn(String) + Send + 'static,
+        ) {
+            let _ = self.view.evaluate_script_with_callback(script, callback);
+        }
+
+        /// Run the system web view's event loop once (GTK on Linux; nothing
+        /// elsewhere).
+        pub fn pump(&self) {
             #[cfg(target_os = "linux")]
             while gtk::events_pending() {
                 gtk::main_iteration_do(false);

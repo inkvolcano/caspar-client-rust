@@ -372,7 +372,9 @@ impl Response {
         out.extend_from_slice(b"Access-Control-Allow-Origin: *\r\n");
         out.extend_from_slice(b"Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
         out.extend_from_slice(
-            b"Access-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\n",
+            // X-Template-Token added: a page that pushes templates must be
+            // allowed to send it after the preflight (DIFFERENCES.md).
+            b"Access-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin, X-Template-Token\r\n",
         );
         out.extend_from_slice(b"Cache-Control: no-store\r\n");
         if let Some(at) = self.cached_at {
@@ -522,14 +524,18 @@ pub fn handle(ctx: &CacheContext, request: &Request, peer: IpAddr) -> Response {
             } else {
                 peer
             };
-            if ctx.packs.is_throttled(&from) {
+            // This machine itself needs no token, so neither the lockout nor
+            // a token it happens to send applies: a page that guessed wrong
+            // five times from loopback must not lock the operator out.
+            let this_machine = may_change_bypass(peer, "", "");
+            if !this_machine && ctx.packs.is_throttled(&from) {
                 return Response::json(
                     429,
                     r#"{"error":"Too many wrong tokens from this address; try later"}"#,
                 );
             }
             let expected = ctx.packs.token();
-            if !may_change_bypass(peer, &request.push_token, &expected) {
+            if !this_machine && !may_change_bypass(peer, &request.push_token, &expected) {
                 // Guesses count towards the template push lockout, so this
                 // route is no quicker way to try tokens than /templates.
                 if !request.push_token.is_empty() {
@@ -775,6 +781,7 @@ pub fn join(base: &str, name: &str) -> String {
 mod bind_tests {
     use super::*;
 
+    // difference: sheets/listening-every-network
     #[tokio::test]
     async fn every_network_takes_ipv4_too() {
         let listener = qtcompat::net::listen_any(0).unwrap();

@@ -678,6 +678,7 @@ mod tests {
         assert!(!services.take_hotkeys_changed());
     }
 
+    // difference: ui/settings-caspar-panel-settings-dialog-real
     #[test]
     fn devices_round_trip_through_the_real_database() {
         let mut b = backend();
@@ -717,6 +718,7 @@ mod tests {
         assert!(b.schema_sql().contains("CREATE TABLE"));
     }
 
+    // difference: ui/file-folder-pickers-platform-s
     #[test]
     fn qt_filters_become_name_and_extensions() {
         assert_eq!(
@@ -757,6 +759,7 @@ mod tests {
         assert!(b.layout_presets("panel").iter().all(|p| p.name != "Show"));
     }
 
+    // difference: ui/settings-caspar-panel-settings-dialog-real
     #[test]
     fn services_fire_on_the_event_bus() {
         let events = Arc::new(EventManager::new());

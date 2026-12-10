@@ -66,7 +66,7 @@ What a peer can do through them:
   | `POST ?spreadsheetId&sheetNumber` | **Anyone** (writes cached rows, S4) |
   | `GET/POST /strain` | Anyone (read counters, report reads) |
   | `GET /bypass` | Anyone (read state and the cache folder path) |
-  | `GET /bypass?on=` | This machine without a token, when no web page started the request (no `Origin`; `Sec-Fetch-Site` absent or `none`: a tool, a typed URL, a bookmark). A page's script, `<img>`, prefetch or link, or any other address, needs the template push token (S5) |
+  | `GET /bypass?on=` | This machine without a token, when no web page started the request (no `Origin`; `Sec-Fetch-Site` absent or `none`: a tool, a typed URL, a bookmark). A page's script, `<img>`, prefetch or link, or any other address, needs the template push token (S5). The wrong-token lockout applies only to requests that need the token, so it never stops this machine |
   | `/templates/...` | Only when template push is on, and only with `X-Template-Token`; five wrong tokens block the address for a while |
   | `/runsheet`, `/runsheet.json` | Anyone when `LiveRunSheetToken` is empty, otherwise `?token=` |
 
@@ -283,5 +283,5 @@ to run* off unless the show needs it.
 | Change | Where | Test |
 |---|---|---|
 | Random push tokens | caspar-ops `template_installer::new_token`, caspar-ui `settings_host.rs` | `new_tokens_are_random_uuids` |
-| Bypass: a request a web page started (`Origin`, or `Sec-Fetch-Site` other than `none`) needs the token; wrong tokens count towards the lockout | caspar-sheets `cache_server::handle`, DIFFERENCES.md | `bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled` |
+| Bypass: a request a web page started (`Origin`, or `Sec-Fetch-Site` other than `none`) needs the token; wrong tokens count towards the lockout | caspar-sheets `cache_server::handle`, DIFFERENCES.md | `bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled`, `the_push_lockout_never_stops_this_machine_changing_bypass` |
 | HTTP item URLs logged without the password | caspar-web `request::without_password`, DIFFERENCES.md | `passwords_are_not_logged`, `http_oracle.rs` |
