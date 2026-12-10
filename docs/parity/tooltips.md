@@ -16,7 +16,7 @@ and writes `crates/caspar-common/tests/golden/qt_tooltips.golden`, which
 | `WA_TransparentForMouseEvents` widget | never shows its own tip | no tip on that widget (Shotbox row label) |
 | Action tooltip in a `QMenu` | never shown (`toolTipsVisible` is off; the client never turns it on) | menu entries carry no tooltip |
 | Status tips | the client sets no `statusTip`, and `MainWindow` hides `QStatusBar` | nothing to show |
-| Wake-up / fall-asleep | 700 ms / 2000 ms; expiry 10 s + 40 ms per char over 100 | wake-up and awake 20 ms in `tool_tip::show` (the place is pinned only then); expiry is PR #368's |
+| Wake-up / fall-asleep | 700 ms / 2000 ms; expiry 10 s + 40 ms per char over 100 | one timer: the window's gate (`caspar_ui::qt_timing` over `TooltipClock`) decides when a tip comes, lingers and expires; `tool_tip` places it where the pointer was when the gate showed it. `tool_tip`'s own wake-up wait runs only in a bare context with no gate (unit tests) |
 | Place | where the pointer is when the wake-up timer fires, + (2, cursor height): 16 px offscreen, 32 on Windows; stays put; flips left/up at the screen edge | `tool_tip::place`, but flipped at the window's edge (common/tooltips-stay-inside-their-window) |
 | Plain text | not wrapped | not wrapped |
 | Plain or rich | `Qt::mightBeRichText` on the first line | `tool_tip::might_be_rich_text` (Find/Replace hits) |

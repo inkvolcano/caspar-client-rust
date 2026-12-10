@@ -440,6 +440,39 @@ mod tests {
     }
 
     #[test]
+    fn a_tip_comes_where_the_pointer_rested_not_where_it_paused() {
+        // One timer: the gate's. The tip is drawn at the pointer of the pass
+        // the gate shows it in, then stays.
+        let mut w = Window::new();
+        let b = w.button;
+        w.frame(vec![Event::PointerMoved(
+            b.left_center() + egui::vec2(3.0, 0.0),
+        )]);
+        for _ in 0..12 {
+            w.frame(vec![]);
+        }
+        let rest = b.center().round();
+        w.frame(vec![Event::PointerMoved(rest)]);
+        let waited = w.wait_for_tip(2.0).expect("a tooltip");
+        assert!((0.69..0.72).contains(&waited), "after {waited} s");
+        let layer = w.ctx.memory(|m| {
+            m.layer_ids()
+                .find(|l| l.order == Order::Tooltip && m.areas().visible_last_frame(l))
+        });
+        let rect = egui::AreaState::load(&w.ctx, layer.expect("tip layer").id)
+            .expect("tip area")
+            .rect();
+        assert_eq!(rect.min, rest + caspar_common::tool_tip::CURSOR_OFFSET);
+        // Moving inside the widget keeps it there.
+        w.frame(vec![Event::PointerMoved(rest + egui::vec2(10.0, 0.0))]);
+        w.frame(vec![]);
+        let again = egui::AreaState::load(&w.ctx, layer.unwrap().id)
+            .unwrap()
+            .rect();
+        assert_eq!(again.min, rect.min);
+    }
+
+    #[test]
     fn a_long_tip_stays_up_its_qt_time() {
         // 150 characters: 10 s + 40 ms x 50 = 12 s.
         let mut w = Window::new();
