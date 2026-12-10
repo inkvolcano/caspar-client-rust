@@ -398,7 +398,9 @@ fn a_movie_row_hears_its_server() {
     assert!(sent[0].starts_with("PLAY 1-10 \"AMB\""), "{sent:?}");
     let filters = caspar_onair::osc::filters("127.0.0.1", 1, 10);
     assert_eq!(onair.movie_addresses(), {
+        // The four of a set, and `foreground/loop` (`loopSubscription`).
         let mut f = filters.to_vec();
+        f.push(caspar_onair::osc::loop_filter("127.0.0.1", 1, 10));
         f.sort();
         f
     });

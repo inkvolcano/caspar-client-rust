@@ -682,12 +682,15 @@ impl<K: Copy + Ord> Engine<K> {
         // `file/time` counts from the start of the file, not from the in
         // point. `elapsed` is measured from `file/clip`'s in point; before
         // the first `file/clip` of a run (or from a server that sends none)
-        // the in point is the item's Seek.
+        // the in point is the Seek the server was sent with the file (not
+        // the item's Seek now, which may have been edited since the LOADBG).
+        // A negative Seek from a hand-edited rundown is taken as 0: the
+        // server cannot start before the first frame, and a negative in
+        // point would make every set look older than the run.
         let played = if update.total_clip > 0.0 {
             update.elapsed
         } else {
-            let seek = f64::from(movie.command.seek) / update.frames_per_second;
-            (update.time - seek).max(0.0)
+            crate::osc::played_from_seek(update.time, movie.sent_seek, update.frames_per_second)
         };
         // A set whose time came while the layer named another file (the
         // clip before this one, until this file's name arrives in the same

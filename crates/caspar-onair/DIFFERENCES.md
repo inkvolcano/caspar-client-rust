@@ -39,7 +39,7 @@ timers. See `src/lib.rs` for how the pieces map.
   by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
   played longer than it has been since then, with half a second and 1 % of slack
   (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
-  the start of the file: `file/clip`'s in point, or the item's Seek before the run's first
+  the start of the file: `file/clip`'s in point, or the Seek sent with the file (`Movie::sent_seek`; a negative Seek counts as 0) before the run's first
   `file/clip` and from a server that sends none. Such a set still shows as progress. A new run also starts the
   half-collected set afresh, where the widget's `FileModel` kept the last run's values.
   `tests/autoplay_handover.rs` pins it. <!-- difference: onair/report-earlier-run-does-not-move -->
@@ -186,7 +186,7 @@ What this crate hands on, and where it is done now.
   by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
   played longer than it has been since then, with half a second and 1 % of slack
   (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
-  the start of the file: `file/clip`'s in point, or the item's Seek before the run's first
+  the start of the file: `file/clip`'s in point, or the Seek sent with the file (`Movie::sent_seek`; a negative Seek counts as 0) before the run's first
   `file/clip` and from a server that sends none. Such a set still shows as progress. The half-collected set is kept across runs, as the
   widget's `FileModel` keeps it, so reports fire in the same batch as in the original. A set
   whose time came while the layer named another file (the clip before, until this file's name

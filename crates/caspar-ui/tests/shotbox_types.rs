@@ -397,18 +397,22 @@ fn a_shotbox_movie_hears_its_server_and_reports_progress_and_a_freeze() {
     onair.sync_shots([&row, &still]);
     onair.frame(&mut nothing, &outside, Vec::new());
     let filters = caspar_onair::osc::filters("127.0.0.1", 1, 10);
+    let looping = caspar_onair::osc::loop_filter("127.0.0.1", 1, 10);
     let mut listening = onair.movie_addresses();
     listening.sort();
     let mut want = filters.to_vec();
+    want.push(looping.clone());
     want.sort();
     assert_eq!(listening, want);
 
-    // Played from anywhere: what the layer reports is its progress.
+    // Played from anywhere: what the layer reports is its progress. The
+    // clip was cut 4 s into its file and the server loops it.
     let [time, clip, fps, name] = &filters;
+    registry.dispatch(&looping, &[OscValue::Bool(true)]);
     registry.dispatch(fps, &[OscValue::Double(25.0)]);
-    registry.dispatch(clip, &[OscValue::Double(0.0), OscValue::Double(10.0)]);
+    registry.dispatch(clip, &[OscValue::Double(4.0), OscValue::Double(6.0)]);
     registry.dispatch(name, &[OscValue::String("CLIP.mov".into())]);
-    registry.dispatch(time, &[OscValue::Double(2.0), OscValue::Double(10.0)]);
+    registry.dispatch(time, &[OscValue::Double(6.0), OscValue::Double(10.0)]);
     onair.frame(&mut nothing, &outside, Vec::new());
     let reports = onair.take_shot_reports();
     let progress = reports.iter().find_map(|r| match r {
@@ -417,10 +421,22 @@ fn a_shotbox_movie_hears_its_server_and_reports_progress_and_a_freeze() {
             videolayer,
             shown,
             update,
-        } => Some((*channel, *videolayer, shown.clone(), update.total_time)),
+        } => Some((
+            *channel,
+            *videolayer,
+            shown.clone(),
+            update.total_time,
+            update.progress_time(),
+            update.looping,
+        )),
         _ => None,
     });
-    assert_eq!(progress, Some((1, 10, "MOVIE label".to_string(), 10.0)));
+    // `PlaybackProgressEvent`'s time is `getTime() - getClip()`: 2 s
+    // played of the 6 s that play, not 6 s.
+    assert_eq!(
+        progress,
+        Some((1, 10, "MOVIE label".to_string(), 10.0, 2.0, true))
+    );
 
     // The time stops moving: three seconds on, it is frozen.
     onair.advance(3000);
@@ -442,4 +458,38 @@ fn a_shotbox_movie_hears_its_server_and_reports_progress_and_a_freeze() {
     onair.frame(&mut nothing, &outside, Vec::new());
     assert!(onair.movie_addresses().is_empty());
     assert_eq!(onair.take_gone_shots(), [0]);
+}
+
+/// The hidden widget's `AutoLoopController` fires `AutoLoopCountdownEvent`
+/// for a Shotbox copy as for a rundown row, so the Activity panel shows its
+/// countdown.
+#[test]
+fn a_shotbox_still_with_auto_loop_reports_its_countdown() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    let mut row = new_row("STILL");
+    if let caspar_commands::Command::Still(still) = &mut row.command {
+        still.set_auto_loop(true);
+        still.set_auto_loop_delay(5);
+    }
+    row.command.take_signals();
+    onair.sync_shots([&row]);
+    onair.execute_shot(&row, PlayoutType::Play, &outside);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    onair.advance(1000);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    let countdowns: Vec<_> = onair
+        .take_shot_reports()
+        .into_iter()
+        .filter_map(|report| match report {
+            ShotReport::AutoLoopCountdown(c) => Some((c.label, c.item_type, c.active)),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        countdowns.contains(&("STILL label".to_string(), "STILL".to_string(), true)),
+        "{countdowns:?}"
+    );
 }

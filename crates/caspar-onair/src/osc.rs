@@ -22,6 +22,9 @@ pub enum MovieOscMessage {
     FramesPerSecond(f64),
     /// `.../foreground/file/name`.
     Name(String),
+    /// `.../foreground/loop` (`loopSubscriptionReceived`): whether the
+    /// server loops the clip. It completes no set; it is kept for the next.
+    Loop(bool),
 }
 
 /// A complete set of values: one run of `updateOscWidget`.
@@ -36,6 +39,28 @@ pub struct MovieOscUpdate {
     pub elapsed: f64,
     pub remaining: f64,
     pub length: f64,
+    /// The last `foreground/loop` value (`oscLoop`), kept across sets.
+    pub looping: bool,
+}
+
+impl MovieOscUpdate {
+    /// The time `PlaybackProgressEvent` carries: `file/time` less
+    /// `file/clip`'s in point (`getTime() - getClip()`), so a seeked clip
+    /// counts from its in point and the Activity panel's time left is
+    /// measured against the length that plays.
+    pub fn progress_time(&self) -> f64 {
+        self.time - self.clip
+    }
+}
+
+/// How long a clip has played, from `file/time` and the Seek (in frames)
+/// it was started with, for a set with no `file/clip`. A negative Seek
+/// counts as 0.
+pub fn played_from_seek(time: f64, seek: i32, frames_per_second: f64) -> f64 {
+    if frames_per_second <= 0.0 {
+        return time.max(0.0);
+    }
+    (time - f64::from(seek.max(0)) / frames_per_second).max(0.0)
 }
 
 /// The widget's `FileModel`.
@@ -47,6 +72,7 @@ pub struct MovieOsc {
     total_clip: f64,
     frames_per_second: f64,
     name: String,
+    looping: bool,
 }
 
 /// Whether the file a layer reports (`.../foreground/file/name`) is the
@@ -100,6 +126,10 @@ impl MovieOsc {
                 }
                 self.name = name;
             }
+            MovieOscMessage::Loop(looping) => {
+                self.looping = looping;
+                return None;
+            }
         }
         if !(self.time > 0.0
             && self.total_time > 0.0
@@ -118,6 +148,7 @@ impl MovieOsc {
             elapsed: window.elapsed,
             remaining: window.remaining,
             length: window.length,
+            looping: self.looping,
         };
         // The clip values stay; the rest waits for the next set.
         self.name.clear();
@@ -159,8 +190,51 @@ pub fn filters(ip_address: &str, channel: i32, videolayer: i32) -> [String; 4] {
     ]
 }
 
+/// `VIDEOLAYER_LOOP_FILTER` for a channel and layer: where the widget
+/// hears whether the server loops the clip (`oscLoop`). It is kept apart
+/// from [`filters`], whose four values make up a set.
+pub fn loop_filter(ip_address: &str, channel: i32, videolayer: i32) -> String {
+    osc::VIDEOLAYER_LOOP_FILTER
+        .replace("#IPADDRESS#", ip_address)
+        .replace("#CHANNEL#", &channel.to_string())
+        .replace("#VIDEOLAYER#", &videolayer.to_string())
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_loop_flag_completes_no_set_and_is_kept_across_sets() {
+        let mut osc = MovieOsc::default();
+        assert_eq!(osc.receive(MovieOscMessage::Loop(true), "AMB"), None);
+        let first = feed(&mut osc, 2.0).expect("a set");
+        assert!(first.looping);
+        let second = feed(&mut osc, 3.0).expect("a set");
+        assert!(second.looping, "oscLoop is a member, not cleared per set");
+        osc.receive(MovieOscMessage::Loop(false), "AMB");
+        assert!(!feed(&mut osc, 4.0).expect("a set").looping);
+    }
+
+    #[test]
+    fn progress_time_counts_from_the_in_point() {
+        let mut osc = MovieOsc::default();
+        osc.receive(
+            MovieOscMessage::Clip {
+                clip_in: 4.0,
+                length: 6.0,
+            },
+            "AMB",
+        );
+        let update = feed(&mut osc, 6.5).expect("a set");
+        assert_eq!(update.progress_time(), 2.5);
+    }
+
+    #[test]
+    fn played_from_seek_takes_a_negative_seek_as_zero() {
+        assert_eq!(played_from_seek(30.5, 1_500, 50.0), 0.5);
+        assert_eq!(played_from_seek(0.5, -100, 50.0), 0.5);
+        assert_eq!(played_from_seek(10.0, 1_500, 50.0), 0.0);
+    }
     use super::*;
 
     fn feed(osc: &mut MovieOsc, time: f64) -> Option<MovieOscUpdate> {

@@ -218,6 +218,9 @@ pub enum ShotReport {
         /// What the server said.
         update: caspar_onair::osc::MovieOscUpdate,
     },
+    /// The hidden widget's `AutoLoopController` tick
+    /// (`AutoLoopCountdownEvent`), for the Activity panel.
+    AutoLoopCountdown(caspar_rundown::autoloop::AutoLoopCountdown),
     /// `setFrozen(on)`.
     Frozen {
         /// The copy's key, unique among the Shotbox's copies.
@@ -635,6 +638,10 @@ impl OnAirHost {
                         message,
                     });
                 }
+                Output::AutoLoopCountdown(countdown) => {
+                    self.shot_reports
+                        .push(ShotReport::AutoLoopCountdown(countdown));
+                }
                 Output::MovieProgress { item, update } => {
                     if let Some(info) = self.shot_info.get(&item) {
                         self.shot_reports.push(ShotReport::Progress {
@@ -1021,13 +1028,15 @@ struct MovieOsc {
 /// The rows (and Shotbox copies) listening on one address.
 type Listeners = Arc<Mutex<Vec<Owner>>>;
 
-/// Which of the four addresses: the order of `osc::filters`.
+/// Which address: the four of `osc::filters`, in their order, and
+/// `osc::loop_filter`.
 #[derive(Clone, Copy)]
 enum Part {
     Time,
     Clip,
     Fps,
     Name,
+    Loop,
 }
 
 /// The message a widget's slot reads from the arguments, `None` when there
@@ -1048,6 +1057,7 @@ fn message(part: Part, arguments: &[OscValue]) -> Option<MovieOscMessage> {
             at(1).map(|divisor| divisor.to_double()),
         )),
         Part::Name => MovieOscMessage::Name(at(0)?.to_qstring()),
+        Part::Loop => MovieOscMessage::Loop(at(0)?.to_bool()),
     })
 }
 
@@ -1081,7 +1091,8 @@ impl MovieOsc {
     /// Follows the rows: every movie row whose server the device manager
     /// has (`getDeviceByName(...) == NULL` subscribes nothing) listens on
     /// its four addresses, with the server's resolved address. So does
-    /// every Shotbox movie in `shots`.
+    /// every Shotbox movie in `shots`. Each also listens on its layer's
+    /// `foreground/loop` (`loopSubscription`).
     fn sync<C: PlayoutSource>(
         &mut self,
         rundown: &Rundown<C>,
@@ -1095,11 +1106,14 @@ impl MovieOsc {
             };
             let ip = caspar_repository::resolve::resolve_ip_address(&address);
             let filters = caspar_onair::osc::filters(&ip, channel, videolayer);
-            for (path, part) in
-                filters
-                    .into_iter()
-                    .zip([Part::Time, Part::Clip, Part::Fps, Part::Name])
-            {
+            let paths = filters
+                .into_iter()
+                .zip([Part::Time, Part::Clip, Part::Fps, Part::Name])
+                .chain([(
+                    caspar_onair::osc::loop_filter(&ip, channel, videolayer),
+                    Part::Loop,
+                )]);
+            for (path, part) in paths {
                 wanted
                     .entry(path)
                     .or_insert((part, Vec::new()))
@@ -1197,5 +1211,18 @@ mod movie_osc_tests {
         assert_eq!(fps(&[OscValue::Int(50), OscValue::Int(1)]), 50.0);
         assert_eq!(fps(&[OscValue::Int(25)]), 25.0);
         assert_eq!(message(Part::Fps, &[]), None);
+    }
+
+    #[test]
+    fn the_loop_flag_is_read_as_a_qvariant_bool() {
+        assert_eq!(
+            message(Part::Loop, &[OscValue::Bool(true)]),
+            Some(MovieOscMessage::Loop(true))
+        );
+        assert_eq!(
+            message(Part::Loop, &[OscValue::Int(0)]),
+            Some(MovieOscMessage::Loop(false))
+        );
+        assert_eq!(message(Part::Loop, &[]), None);
     }
 }

@@ -3132,6 +3132,7 @@ mod tests {
             elapsed: window.elapsed,
             remaining: window.remaining,
             length: window.length,
+            looping: false,
         }
     }
 

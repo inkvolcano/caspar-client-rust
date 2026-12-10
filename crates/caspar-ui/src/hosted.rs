@@ -899,16 +899,20 @@ impl HostedPanels {
                         videolayer,
                         label: shown,
                         item_type: "MOVIE".into(),
-                        time: update.time,
+                        time: update.progress_time(),
                         total_time: update.total_time,
                         clip: update.clip,
                         total_clip: update.total_clip,
                         fps: update.frames_per_second,
                         paused: false,
-                        looping: false,
+                        looping: update.looping,
                     },
                     now_ms,
                 ),
+                ShotReport::AutoLoopCountdown(countdown) => self
+                    .activity
+                    .model
+                    .auto_loop_countdown(&auto_loop_countdown_event(countdown), now_ms),
                 ShotReport::Frozen {
                     key,
                     shown,
@@ -1049,20 +1053,10 @@ impl HostedPanels {
                 Event::Rundown(effect) => effects.push(effect),
                 // Written already.
                 Event::Send { .. } => {}
-                Event::Item(Output::AutoLoopCountdown(countdown)) => {
-                    self.activity.model.auto_loop_countdown(
-                        &caspar_core::events::AutoLoopCountdownEvent {
-                            channel: countdown.channel,
-                            videolayer: countdown.videolayer,
-                            label: countdown.label,
-                            item_type: countdown.item_type,
-                            remaining_seconds: countdown.remaining,
-                            total_seconds: countdown.delay_seconds,
-                            active: countdown.active,
-                        },
-                        now_ms,
-                    )
-                }
+                Event::Item(Output::AutoLoopCountdown(countdown)) => self
+                    .activity
+                    .model
+                    .auto_loop_countdown(&auto_loop_countdown_event(countdown), now_ms),
                 Event::Item(Output::Frozen {
                     item,
                     device,
@@ -1099,13 +1093,13 @@ impl HostedPanels {
                                 videolayer,
                                 label,
                                 item_type,
-                                time: update.time,
+                                time: update.progress_time(),
                                 total_time: update.total_time,
                                 clip: update.clip,
                                 total_clip: update.total_clip,
                                 fps: update.frames_per_second,
                                 paused: false,
-                                looping: false,
+                                looping: update.looping,
                             },
                             now_ms,
                         );
@@ -1598,6 +1592,22 @@ impl PerformanceHost for PerformanceHostOf<'_, '_> {
 
 /// A Shotbox copy's key in `FrozenOutputs`: the top bit set, so it never
 /// meets a rundown row's.
+/// `AutoLoopController`'s `AutoLoopCountdownEvent`, from a rundown row or
+/// a Shotbox copy alike.
+fn auto_loop_countdown_event(
+    countdown: caspar_rundown::autoloop::AutoLoopCountdown,
+) -> caspar_core::events::AutoLoopCountdownEvent {
+    caspar_core::events::AutoLoopCountdownEvent {
+        channel: countdown.channel,
+        videolayer: countdown.videolayer,
+        label: countdown.label,
+        item_type: countdown.item_type,
+        remaining_seconds: countdown.remaining,
+        total_seconds: countdown.delay_seconds,
+        active: countdown.active,
+    }
+}
+
 fn shot_frozen_source(key: u64) -> u64 {
     (1 << 63) | key
 }
