@@ -36,6 +36,10 @@
 //!
 //! Everything else comes back as [`Event`]s for the panels.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -597,6 +601,33 @@ impl OnAirHost {
         self.shot_outputs(outside, outputs)
     }
 
+    /// `EventManager::channelCleared` fired by another rundown (or the
+    /// Shotbox), as this rundown's widgets hear it: the auto-loops on that
+    /// channel (or layer) stop.
+    pub fn channel_cleared<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        outside: &Outside,
+        device: &str,
+        channel: i32,
+        videolayer: i32,
+    ) -> Vec<Event> {
+        let events = self.playout.channel_cleared(device, channel, videolayer);
+        self.finish(rundown, outside, events)
+    }
+
+    /// `EventManager::channelCleared` as the Shotbox's hidden widgets hear it.
+    pub fn shot_channel_cleared(
+        &mut self,
+        outside: &Outside,
+        device: &str,
+        channel: i32,
+        videolayer: i32,
+    ) -> Vec<Event> {
+        let outputs = self.shots.channel_cleared(device, channel, videolayer);
+        self.shot_outputs(outside, outputs)
+    }
+
     /// `EventManager::stopAllAutoLoops` as this rundown's widgets hear it.
     pub fn stop_all_auto_loops<C: PlayoutSource>(
         &mut self,
@@ -625,7 +656,14 @@ impl OnAirHost {
                     ControlEffect::ExecutePlayoutCommand(_)
                     | ControlEffect::RundownGoTo { .. }
                     | ControlEffect::StopAllAutoLoops => self.shot_requests.push(effect),
-                    effect => {
+                    effect @ ControlEffect::GpoTrigger { .. }
+                    | effect @ ControlEffect::Osc(_)
+                    | effect @ ControlEffect::HttpGet { .. }
+                    | effect @ ControlEffect::HttpPost { .. }
+                    | effect @ ControlEffect::ShellRun(_)
+                    | effect @ ControlEffect::ShellKill
+                    | effect @ ControlEffect::Statusbar(_)
+                    | effect @ ControlEffect::LogResponse { .. } => {
                         events.extend(self.local_control(Owner::Shot(item), outside, &effect))
                     }
                 },
@@ -664,7 +702,18 @@ impl OnAirHost {
                         on,
                     });
                 }
-                _ => {}
+                // The hidden widget's `AutoLoopCountdownEvent` goes through
+                // the `EventManager` like a rundown row's, so the Activity
+                // panel shows a looping shot's countdown too.
+                Output::AutoLoopCountdown(countdown) => {
+                    events.push(Event::Item(Output::AutoLoopCountdown(countdown)))
+                }
+                // Ignored: the row's own displays and the autoplay hand-over
+                // belong to a rundown the copy is not in.
+                Output::AutoPlay { .. }
+                | Output::GroupPlay { .. }
+                | Output::MarkUsed { .. }
+                | Output::Progress { .. } => {}
             }
         }
         events
@@ -708,7 +757,8 @@ impl OnAirHost {
                         }
                     }
                 }
-                _ => {}
+                // Passed on to the window as they are.
+                Event::Rundown(_) | Event::Item(_) | Event::Fault { .. } => {}
             }
             out.push(event);
         }
@@ -755,7 +805,16 @@ impl OnAirHost {
                 // F10, F11, F12).
                 Control::PassOnThen(events)
             }
-            effect => Control::Done(self.local_control(Owner::Row(item), outside, effect)),
+            effect @ ControlEffect::GpoTrigger { .. }
+            | effect @ ControlEffect::Osc(_)
+            | effect @ ControlEffect::HttpGet { .. }
+            | effect @ ControlEffect::HttpPost { .. }
+            | effect @ ControlEffect::ShellRun(_)
+            | effect @ ControlEffect::ShellKill
+            | effect @ ControlEffect::Statusbar(_)
+            | effect @ ControlEffect::LogResponse { .. } => {
+                Control::Done(self.local_control(Owner::Row(item), outside, effect))
+            }
         }
     }
 
@@ -811,9 +870,10 @@ impl OnAirHost {
                 let _inside = runtime.enter();
                 // The reply is logged by the request itself; its handle is
                 // not needed.
-                drop(match effect {
-                    ControlEffect::HttpGet { .. } => request.send_get(url, &query),
-                    _ => request.send_post(url, &query),
+                drop(if matches!(effect, ControlEffect::HttpGet { .. }) {
+                    request.send_get(url, &query)
+                } else {
+                    request.send_post(url, &query)
                 });
                 Vec::new()
             }
@@ -996,7 +1056,19 @@ fn playout_events(item: ItemId, effects: Vec<caspar_playout::Effect>) -> Vec<Eve
             caspar_playout::Effect::Control(effect) => {
                 Some(Event::Item(Output::Control { item, effect }))
             }
-            _ => None,
+            // Ignored: a program's end reports only control effects (its
+            // status line and HTTP log entry); the item's timers and sends
+            // are the engine's, which made them already.
+            caspar_playout::Effect::Send(_)
+            | caspar_playout::Effect::Cancel(_)
+            | caspar_playout::Effect::SchedulePlayAndStop { .. }
+            | caspar_playout::Effect::ScheduleUpdate { .. }
+            | caspar_playout::Effect::AutoLoopRestart { .. }
+            | caspar_playout::Effect::AutoLoopStop
+            | caspar_playout::Effect::FireAutoPlay
+            | caspar_playout::Effect::MarkUsed
+            | caspar_playout::Effect::StartProgress { .. }
+            | caspar_playout::Effect::StopProgress => None,
         })
         .collect()
 }

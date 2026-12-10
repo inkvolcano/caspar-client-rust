@@ -443,3 +443,44 @@ fn a_shotbox_movie_hears_its_server_and_reports_progress_and_a_freeze() {
     assert!(onair.movie_addresses().is_empty());
     assert_eq!(onair.take_gone_shots(), [0]);
 }
+
+/// Item 321: a looping Shotbox still's countdown reaches the Activity panel
+/// (the hidden widget's `AutoLoopCountdownEvent` goes through the
+/// `EventManager`), and a channel cleared elsewhere (F12 in a rundown) stops
+/// the shot's loop as it stops a row's. The window dropped both.
+#[test]
+fn a_looping_shot_counts_down_and_stops_when_its_channel_is_cleared() {
+    use caspar_onair::{Event, Output};
+    let countdowns = |events: Vec<Event>| -> Vec<bool> {
+        events
+            .into_iter()
+            .filter_map(|e| {
+                if let Event::Item(Output::AutoLoopCountdown(c)) = e {
+                    Some(c.active)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    };
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut row = new_row("STILL");
+    row.command.base_mut().set_videolayer(30);
+    if let caspar_commands::Command::Still(still) = &mut row.command {
+        still.set_auto_loop(true);
+    }
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    let mut events = onair.execute_shot(&row, PlayoutType::Play, &outside);
+    for _ in 0..20 {
+        onair.advance(100);
+        events.extend(onair.frame(&mut nothing, &outside, Vec::new()));
+    }
+    assert!(countdowns(events).contains(&true));
+    // Another server's channel: nothing stops.
+    let other = onair.shot_channel_cleared(&outside, "other", 1, -1);
+    assert!(countdowns(other).is_empty());
+    let cleared = onair.shot_channel_cleared(&outside, SERVER, 1, -1);
+    assert_eq!(countdowns(cleared), [false]);
+}

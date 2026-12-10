@@ -1,5 +1,9 @@
 //! The window: menu bar, docked panels, overlays (`MainWindow`).
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
@@ -416,6 +420,10 @@ impl CasparApp {
     /// The File and Rundown menu entries that are about the rundown's file.
     /// File > Import Preset..., Export Preset... and Save as Preset...
     /// (`crate::host::presets`).
+    #[allow(
+        clippy::wildcard_enum_match_arm,
+        reason = "menu commands: each part of the window handles its own; the menu sweep test (menu_hotkey_sweep) checks every command has a handler"
+    )]
     fn preset_command(&mut self, command: Command) -> bool {
         use crate::host::presets::{self, PresetHost};
         match command {
@@ -435,6 +443,10 @@ impl CasparApp {
         true
     }
 
+    #[allow(
+        clippy::wildcard_enum_match_arm,
+        reason = "menu commands: each part of the window handles its own; the menu sweep test (menu_hotkey_sweep) checks every command has a handler"
+    )]
     fn file_command(&mut self, command: Command) -> bool {
         match command {
             Command::NewRundown => {
@@ -694,7 +706,92 @@ impl CasparApp {
                     }),
                     Event::CloseRundown(_) => file_commands.push(Command::CloseRundown),
                     Event::ReloadRundown(_) => file_commands.push(Command::ReloadRundown),
-                    _ => self.hosted.rundown.model.handle_event(&event),
+                    // Passed on: the rundown view model hears the rest itself.
+                    Event::CurrentItemChanged(_)
+                    | Event::DurationChanged(_)
+                    | Event::RemoveItemFromAutoPlayQueue(_)
+                    | Event::ClearCurrentPlayingItem(_)
+                    | Event::ExecutePlayoutCommand(_)
+                    | Event::DeleteRundown(_)
+                    | Event::OpenRundown(_)
+                    | Event::OpenRundownMenu(_)
+                    | Event::OpenRundownFromUrl(_)
+                    | Event::AddTemplateData(_)
+                    | Event::OscOutputChanged(_)
+                    | Event::ActiveRundownChanged(_)
+                    | Event::RundownItemSelected(_)
+                    | Event::LibraryItemSelected(_)
+                    | Event::Statusbar(_)
+                    | Event::NewRundownMenu(_)
+                    | Event::OpenRundownFromUrlMenu(_)
+                    | Event::DataChanged(_)
+                    | Event::MediaChanged(_)
+                    | Event::TemplateChanged(_)
+                    | Event::AllowRemoteTriggeringMenu(_)
+                    | Event::ImportPreset(_)
+                    | Event::ExportPreset(_)
+                    | Event::EmptyRundown(_)
+                    | Event::PresetChanged(_)
+                    | Event::RefreshLibrary(_)
+                    | Event::AutoRefreshLibrary(_)
+                    | Event::Preview(_)
+                    | Event::ChannelChanged(_)
+                    | Event::VideolayerChanged(_)
+                    | Event::LabelChanged(_)
+                    | Event::TargetChanged(_)
+                    | Event::DeviceChanged(_)
+                    | Event::SaveAsPreset(_)
+                    | Event::AddPresetItem(_)
+                    | Event::AddRundownItem(_)
+                    | Event::CompactView(_)
+                    | Event::ExecuteRundownItem(_)
+                    | Event::AllowRemoteTriggering(_)
+                    | Event::LockRundown(_)
+                    | Event::AutoPlayRundownItem(_)
+                    | Event::AutoPlayChanged(_)
+                    | Event::AutoPlayNextRundownItem(_)
+                    | Event::ShowAddTemplateDataDialog(_)
+                    | Event::MarkItemAsUsed(_)
+                    | Event::MarkItemAsUnused(_)
+                    | Event::MarkAllItemsAsUsed(_)
+                    | Event::MarkAllItemsAsUnused(_)
+                    | Event::CloseApplication(_)
+                    | Event::CopyItemProperties(_)
+                    | Event::PasteItemProperties(_)
+                    | Event::LibraryFilterChanged(_)
+                    | Event::ExportPresetMenu(_)
+                    | Event::SaveAsPresetMenu(_)
+                    | Event::ToggleFullscreen(_)
+                    | Event::SaveMenu(_)
+                    | Event::SaveAsMenu(_)
+                    | Event::RepositoryRundown(_)
+                    | Event::InsertRepositoryChanges(_)
+                    | Event::ReloadRundownMenu(_)
+                    | Event::ShowAddHttpGetDataDialog(_)
+                    | Event::ShowAddHttpPostDataDialog(_)
+                    | Event::BankAssignmentChanged(_)
+                    | Event::AssignBank(_)
+                    | Event::PlaybackProgress(_)
+                    | Event::ChannelActivity(_)
+                    | Event::AutoLoopCountdown(_)
+                    | Event::ClearDelayedCommands
+                    | Event::RundownGoTo { .. }
+                    | Event::MuteAudio { .. }
+                    | Event::DisconnectStream
+                    | Event::PlayoutAction { .. }
+                    | Event::ChannelCleared { .. }
+                    | Event::StopAllAutoLoops
+                    | Event::RundownStructureChanged
+                    | Event::RundownItemFired { .. }
+                    | Event::RundownItemStopped { .. }
+                    | Event::PreviewModeChanged { .. }
+                    | Event::PreviewModifierHeld { .. }
+                    | Event::AutostepModeChanged { .. }
+                    | Event::BigBoldModeChanged { .. }
+                    | Event::GatewayExitsChanged { .. }
+                    | Event::UndoLimitChanged { .. }
+                    | Event::UnitSettingsChanged
+                    | Event::RebuildLayout => self.hosted.rundown.model.handle_event(&event),
                 }
             }
             for command in file_commands {
@@ -1271,11 +1368,10 @@ impl CasparApp {
                 shortcuts::key_events(std::slice::from_ref(event), &mut self.last_modifiers);
             // The last one is the event's own key; any before it are the
             // modifier presses egui reported only as a change of state.
-            let own = match event {
-                egui::Event::Key { key, modifiers, .. } => {
-                    shortcuts::egui_input::qt_key_with(*key, *modifiers)
-                }
-                _ => None,
+            let own = if let egui::Event::Key { key, modifiers, .. } = event {
+                shortcuts::egui_input::qt_key_with(*key, *modifiers)
+            } else {
+                None
             };
             let count = key_events.len();
             for (n, key_event) in key_events.into_iter().enumerate() {
@@ -1916,12 +2012,12 @@ impl TabViewer for Viewer<'_> {
         let owner = match tab {
             Tab::Panel(id) => HeaderOwner::Panel(id),
             Tab::Rundown => HeaderOwner::Rundown,
-            _ => return None,
+            Tab::SimpleMode | Tab::EmptyColumn(_) | Tab::Spacer(_) => return None,
         };
         let colors = self.cx.host.shell.appearance.header(owner);
         let id = match tab {
             Tab::Panel(id) => id.as_str(),
-            _ => "Rundown",
+            Tab::Rundown | Tab::SimpleMode | Tab::EmptyColumn(_) | Tab::Spacer(_) => "Rundown",
         };
         // Flat's single-tab panels show their title as plain text over the
         // panel (`#tabWidgetClock QTabBar::tab { transparent }`), not in a
@@ -2521,7 +2617,7 @@ mod sweep_tests {
                 }
                 // Run by `apply_key_effects` itself.
                 Action::NextRundownTab | Action::PreviousRundownTab | Action::ShowSearch => {}
-                other => {
+                other @ Action::AssignBank(_) | other @ Action::HideSearch => {
                     if !crate::host::commands::run_action(other, &mut app.hosted, &ctx) {
                         unhandled.push(other);
                     }

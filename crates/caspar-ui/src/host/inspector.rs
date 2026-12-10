@@ -37,6 +37,10 @@
 //!   the expected-row box reads through the Sheets panel's resolver; all are
 //!   linked once by `HostedPanels::new` ([`InspectorLinks`]).
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{mpsc, Arc, Mutex};
@@ -741,6 +745,10 @@ pub fn ndi_list(address: &str, port: i32) -> (Vec<String>, String) {
 }
 
 /// `QAbstractSocket::errorString()` for the errors a query meets.
+#[allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "io::ErrorKind is non_exhaustive"
+)]
 fn socket_error(e: &std::io::Error) -> String {
     use std::io::ErrorKind;
     match e.kind() {

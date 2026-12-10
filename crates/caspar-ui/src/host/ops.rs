@@ -27,6 +27,10 @@
 //! trigger) are queued as [`OpsPlayout`]; `HostedPanels::ops_playout` takes
 //! them with [`OpsHost::take_playout`] and plays them.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
@@ -804,6 +808,31 @@ pub struct OpsHost {
     pub extras: Extras,
     playout: Vec<OpsPlayout>,
     events: Vec<OpsEvent>,
+    /// What the active rundown fired and stopped since the last pump, for
+    /// the Simple Mode keys' tally.
+    tallies: Vec<Tally>,
+}
+
+/// `RundownItemFiredEvent` / `RundownItemStoppedEvent` as the Simple Mode
+/// grid hears them: the row is the active rundown's.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Tally {
+    /// The row went to air on a channel.
+    Fired {
+        /// The row.
+        item: ItemId,
+        /// Its channel.
+        channel: i32,
+    },
+    /// The row stopped, or its channel (or layer) was cleared.
+    Stopped {
+        /// The row.
+        item: ItemId,
+        /// Its channel.
+        channel: i32,
+        /// Whether the whole channel was cleared.
+        whole_channel: bool,
+    },
 }
 
 /// The Shotbox panel, its Play / Stop / Next sized as the theme's
@@ -835,6 +864,12 @@ fn simple_mode_panel(config: &Config) -> SimpleModePanel {
 }
 
 impl OpsHost {
+    /// The active rundown fired or stopped a row: the Simple Mode keys'
+    /// tally follows on the next pump.
+    pub fn tally(&mut self, tally: Tally) {
+        self.tallies.push(tally);
+    }
+
     /// At start-up: Safe Start and Keep Awake take effect, the Shotbox is read
     /// back from the settings, and with a database the host listens for
     /// Library refreshes and the commands written to each server.
@@ -860,6 +895,7 @@ impl OpsHost {
             extras: Extras::new(),
             playout: Vec::new(),
             events: Vec::new(),
+            tallies: Vec::new(),
         };
         if let Some(services) = services {
             let core = &services.core;
@@ -904,7 +940,13 @@ impl OpsHost {
                 paths.push(path.clone());
                 false
             }
-            _ => true,
+            // Kept for the pump.
+            OpsEvent::Status { .. }
+            | OpsEvent::ExecuteItem { .. }
+            | OpsEvent::PlayoutAction { .. }
+            | OpsEvent::ChannelActivity { .. }
+            | OpsEvent::InvokeItem { .. }
+            | OpsEvent::ItemReselected { .. } => true,
         });
         paths
     }
@@ -974,6 +1016,10 @@ impl OpsHost {
 
     /// The menu commands of [`COMMANDS`], after [`Shell::run`] flipped their
     /// check marks. Returns whether it ran.
+    #[allow(
+        clippy::wildcard_enum_match_arm,
+        reason = "menu commands: each part of the window handles its own; the menu sweep test (menu_hotkey_sweep) checks every command has a handler"
+    )]
     pub fn run(
         command: Command,
         shell: &mut Shell,
@@ -1122,7 +1168,11 @@ impl OpsHost {
                 .into_iter()
                 .filter_map(|e| match e {
                     DeviceManagerEvent::DeviceAdded(device) => Some(device),
-                    _ => None,
+                    // Ignored: a removed server's subscription ends with it; locks are
+                    // not the as-run log's.
+                    DeviceManagerEvent::DeviceRemoved
+                    | DeviceManagerEvent::ChannelLockChanged { .. }
+                    | DeviceManagerEvent::TimedLockTick { .. } => None,
                 })
                 .collect();
             for device in added {
@@ -1161,6 +1211,20 @@ impl OpsHost {
                     triggers.tick(now, rundowns, events);
                 }
             });
+        }
+        // SimpleModeWidget's rundownItemFired / rundownItemStopped slots.
+        for tally in std::mem::take(&mut hosted.ops.tallies) {
+            let grid = &mut hosted.ops.simple.grid;
+            match tally {
+                Tally::Fired { item, channel } => {
+                    grid.item_fired(item.raw(), channel, &shell.config);
+                }
+                Tally::Stopped {
+                    item,
+                    channel,
+                    whole_channel,
+                } => grid.item_stopped(item.raw(), channel, whole_channel),
+            }
         }
         let events = std::mem::take(&mut hosted.ops.events);
         let now_ms = now.timestamp_millis();
@@ -1287,6 +1351,73 @@ mod tests {
         hosted.rundown.model.edit(|r| r.set_current(Some(second)));
         frame(&mut hosted, &mut shell);
         assert_eq!(hosted.ops.simple.grid.selected, Some(second.raw()));
+    }
+
+    /// Item 321: `SimpleModeWidget` hears `rundownItemFired` and
+    /// `rundownItemStopped`, so a key lights while its row is on air and goes
+    /// dark when it stops. The window dropped both effects, so no key ever
+    /// lit. Rows of another tab (whose ids can equal the active tab's) light
+    /// nothing.
+    #[test]
+    fn simple_mode_keys_light_while_their_row_is_on_air() {
+        let (mut shell, mut hosted) = setup();
+        let first = hosted.rundown.model.rundown().tree().top_level()[0];
+        let channel = {
+            use caspar_rundown::RundownCommand;
+            hosted
+                .rundown
+                .model
+                .rundown()
+                .tree()
+                .item(first)
+                .command
+                .channel()
+        };
+        let run = |hosted: &mut HostedPanels, shell: &mut Shell, kind: PlayoutType| {
+            hosted.execute_playout(
+                None,
+                kind,
+                caspar_rundown::ActionSource::KeyPress,
+                Some(first),
+                false,
+            );
+            hosted.play(None);
+            let _ = hosted.pump(now(), None);
+            OpsHost::pump(hosted, shell, None, now());
+        };
+        run(&mut hosted, &mut shell, PlayoutType::Play);
+        assert!(hosted.ops.simple.grid.is_lit(first.raw(), channel));
+        run(&mut hosted, &mut shell, PlayoutType::Stop);
+        assert!(!hosted.ops.simple.grid.is_lit(first.raw(), channel));
+
+        // A second tab, not the active one, plays a row with the same id.
+        let active = hosted.rundown.model.active_tab();
+        hosted
+            .rundown
+            .model
+            .handle_event(&caspar_core::events::Event::from(
+                caspar_core::events::NewRundownEvent,
+            ));
+        let other_tab = hosted.rundown.model.active_tab();
+        let other = hosted.rundown.model.edit(|r| {
+            let item = crate::rundown_vm::new_item("STILL", "Other", "x", "").unwrap();
+            r.insert_item(item, caspar_rundown::Place::AfterCurrent)
+        });
+        hosted.rundown.model.cycle_tab(false);
+        assert_eq!(hosted.rundown.model.active_tab(), active);
+        hosted.execute_playout_in(
+            None,
+            other_tab,
+            PlayoutType::Play,
+            caspar_rundown::ActionSource::KeyPress,
+            Some(other),
+            false,
+        );
+        hosted.play(None);
+        let _ = hosted.pump(now(), None);
+        OpsHost::pump(&mut hosted, &mut shell, None, now());
+        assert!(!hosted.ops.simple.grid.is_lit(other.raw(), channel));
+        assert!(!hosted.ops.simple.grid.is_lit(first.raw(), channel));
     }
 
     /// Item 187: the Flat theme's `QPushButton { min-width: 55px;

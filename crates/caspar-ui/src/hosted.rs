@@ -10,6 +10,10 @@
 //! Panel crates that land later add a field here and an arm in
 //! `panels::draw`; nothing else in the window needs to change.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::BTreeMap;
 
 use caspar_core::events::{
@@ -95,7 +99,92 @@ impl LibraryRequest {
                 stored_data: e.stored_data,
             },
             Event::LibraryFilterChanged(e) => LibraryRequest::FilterChanged(e.filter.clone()),
-            _ => return None,
+            // Ignored: not a request to the Library.
+            Event::CurrentItemChanged(_)
+            | Event::DurationChanged(_)
+            | Event::RemoveItemFromAutoPlayQueue(_)
+            | Event::ClearCurrentPlayingItem(_)
+            | Event::ExecutePlayoutCommand(_)
+            | Event::DeleteRundown(_)
+            | Event::ReloadRundown(_)
+            | Event::OpenRundown(_)
+            | Event::OpenRundownMenu(_)
+            | Event::OpenRundownFromUrl(_)
+            | Event::SaveRundown(_)
+            | Event::OscOutputChanged(_)
+            | Event::CloseRundown(_)
+            | Event::ActiveRundownChanged(_)
+            | Event::RundownItemSelected(_)
+            | Event::LibraryItemSelected(_)
+            | Event::Statusbar(_)
+            | Event::NewRundown(_)
+            | Event::NewRundownMenu(_)
+            | Event::OpenRundownFromUrlMenu(_)
+            | Event::DataChanged(_)
+            | Event::MediaChanged(_)
+            | Event::TemplateChanged(_)
+            | Event::AllowRemoteTriggeringMenu(_)
+            | Event::ImportPreset(_)
+            | Event::ExportPreset(_)
+            | Event::EmptyRundown(_)
+            | Event::PresetChanged(_)
+            | Event::RefreshLibrary(_)
+            | Event::AutoRefreshLibrary(_)
+            | Event::Preview(_)
+            | Event::ChannelChanged(_)
+            | Event::VideolayerChanged(_)
+            | Event::LabelChanged(_)
+            | Event::TargetChanged(_)
+            | Event::DeviceChanged(_)
+            | Event::SaveAsPreset(_)
+            | Event::CompactView(_)
+            | Event::ExecuteRundownItem(_)
+            | Event::AllowRemoteTriggering(_)
+            | Event::LockRundown(_)
+            | Event::AutoPlayRundownItem(_)
+            | Event::AutoPlayChanged(_)
+            | Event::AutoPlayNextRundownItem(_)
+            | Event::ShowAddTemplateDataDialog(_)
+            | Event::MarkItemAsUsed(_)
+            | Event::MarkItemAsUnused(_)
+            | Event::MarkAllItemsAsUsed(_)
+            | Event::MarkAllItemsAsUnused(_)
+            | Event::CloseApplication(_)
+            | Event::CopyItemProperties(_)
+            | Event::PasteItemProperties(_)
+            | Event::ExportPresetMenu(_)
+            | Event::SaveAsPresetMenu(_)
+            | Event::ToggleFullscreen(_)
+            | Event::SaveMenu(_)
+            | Event::SaveAsMenu(_)
+            | Event::RepositoryRundown(_)
+            | Event::InsertRepositoryChanges(_)
+            | Event::ReloadRundownMenu(_)
+            | Event::ShowAddHttpGetDataDialog(_)
+            | Event::ShowAddHttpPostDataDialog(_)
+            | Event::BankAssignmentChanged(_)
+            | Event::AssignBank(_)
+            | Event::PlaybackProgress(_)
+            | Event::ChannelActivity(_)
+            | Event::AutoLoopCountdown(_)
+            | Event::ClearDelayedCommands
+            | Event::RundownGoTo { .. }
+            | Event::MuteAudio { .. }
+            | Event::DisconnectStream
+            | Event::PlayoutAction { .. }
+            | Event::ChannelCleared { .. }
+            | Event::StopAllAutoLoops
+            | Event::RundownStructureChanged
+            | Event::RundownItemFired { .. }
+            | Event::RundownItemStopped { .. }
+            | Event::PreviewModeChanged { .. }
+            | Event::PreviewModifierHeld { .. }
+            | Event::AutostepModeChanged { .. }
+            | Event::BigBoldModeChanged { .. }
+            | Event::GatewayExitsChanged { .. }
+            | Event::UndoLimitChanged { .. }
+            | Event::UnitSettingsChanged
+            | Event::RebuildLayout => return None,
         })
     }
 
@@ -679,7 +768,12 @@ impl HostedPanels {
                     | E::AllowRemoteTriggering { .. }
                     | E::RepositoryRundown { .. }),
                 ) => for_tabs.push(effect),
-                event => self.onair_events.push((Some(tab), event)),
+                event @ caspar_onair::Event::Send { .. }
+                | event @ caspar_onair::Event::Rundown(_)
+                | event @ caspar_onair::Event::Item(_)
+                | event @ caspar_onair::Event::Fault { .. } => {
+                    self.onair_events.push((Some(tab), event))
+                }
             }
         }
         // A pass with nothing to report (the movie subscriptions being
@@ -689,7 +783,30 @@ impl HostedPanels {
             E::CrossTabGateway { gateway_id, .. }
             | E::CrossTabGatewayRelay { gateway_id, .. }
             | E::CrossTabFocusGateway { gateway_id, .. } => Some(gateway_id.clone()),
-            _ => None,
+            // Ignored: only a gateway crossing moves the focus to a tab.
+            E::Execute { .. }
+            | E::ExecutePlay { .. }
+            | E::RequestEndOfClip { .. }
+            | E::ClearVideolayer { .. }
+            | E::Statusbar { .. }
+            | E::ChannelActivity { .. }
+            | E::PlayoutAction { .. }
+            | E::ChannelCleared { .. }
+            | E::TemplatePlayed { .. }
+            | E::ItemFired { .. }
+            | E::ItemStopped { .. }
+            | E::Executed { .. }
+            | E::CurrentItemChanged { .. }
+            | E::ScrollTo { .. }
+            | E::GatewayExitsChanged { .. }
+            | E::AllowRemoteTriggering { .. }
+            | E::RepositoryRundown { .. }
+            | E::StructureChanged
+            | E::ItemsChanged
+            | E::BankAssignmentChanged { .. }
+            | E::AutoLoopChanged { .. }
+            | E::AutoLoopDelayChanged { .. }
+            | E::DurationChanged { .. } => None,
         });
         let vm = &mut self.rundown.model;
         if !for_tabs.is_empty() {
@@ -839,7 +956,16 @@ impl HostedPanels {
                     }
                 }
                 ControlEffect::StopAllAutoLoops => self.stop_all_auto_loops(services),
-                _ => {}
+                // Ignored: the on-air host did these for the shot already
+                // (`local_control`); only the rundown-wide ones come here.
+                ControlEffect::GpoTrigger { .. }
+                | ControlEffect::Osc(_)
+                | ControlEffect::HttpGet { .. }
+                | ControlEffect::HttpPost { .. }
+                | ControlEffect::ShellRun(_)
+                | ControlEffect::ShellKill
+                | ControlEffect::Statusbar(_)
+                | ControlEffect::LogResponse { .. } => {}
             }
         }
     }
@@ -859,6 +985,37 @@ impl HostedPanels {
                 .extend(events.into_iter().map(|e| (Some(tab), e)));
         }
         let events = self.shots.stop_shot_auto_loops(&outside);
+        self.onair_events
+            .extend(events.into_iter().map(|e| (None, e)));
+    }
+
+    /// `EventManager::channelCleared` as every rundown but `from` and the
+    /// Shotbox hear it: their auto-loops on that channel (or layer) stop.
+    /// What they report is shown on the next frame.
+    fn channel_cleared_elsewhere(
+        &mut self,
+        from: Option<caspar_rundown_tabs::TabId>,
+        device: &str,
+        channel: i32,
+        videolayer: i32,
+        services: Option<&Services>,
+    ) {
+        let outside = outside_for(&self.outside_override, services, self.preview_redirect);
+        for tab in self.rundown.model.tab_ids() {
+            if Some(tab) == from {
+                continue;
+            }
+            let onair = self.onair.entry(tab).or_default();
+            let Some(rundown) = self.rundown.model.rundown_of_mut(tab) else {
+                continue;
+            };
+            let events = onair.channel_cleared(rundown, &outside, device, channel, videolayer);
+            self.onair_events
+                .extend(events.into_iter().map(|e| (Some(tab), e)));
+        }
+        let events = self
+            .shots
+            .shot_channel_cleared(&outside, device, channel, videolayer);
         self.onair_events
             .extend(events.into_iter().map(|e| (None, e)));
     }
@@ -1027,6 +1184,7 @@ impl HostedPanels {
         status.extend(messages);
         status.extend(missing);
         let mut effects = Vec::new();
+        let mut cleared = Vec::new();
         for (tab, event) in events {
             use caspar_onair::{Event, Output};
             match event {
@@ -1046,7 +1204,22 @@ impl HostedPanels {
                             .rundown_effects(tab, vec![effect]);
                     }
                 }
-                Event::Rundown(effect) => effects.push(effect),
+                // `EventManager::fireChannelClearedEvent` (F10-F12, the
+                // Playout menu's clears): the clearing rundown's own player
+                // stopped its loops; every other rundown and the Shotbox
+                // hear it too.
+                Event::Rundown(effect @ caspar_rundown::Effect::ChannelCleared { .. }) => {
+                    if let caspar_rundown::Effect::ChannelCleared {
+                        device,
+                        channel,
+                        videolayer,
+                    } = &effect
+                    {
+                        cleared.push((tab, device.clone(), *channel, *videolayer));
+                    }
+                    effects.push((tab, effect));
+                }
+                Event::Rundown(effect) => effects.push((tab, effect)),
                 // Written already.
                 Event::Send { .. } => {}
                 Event::Item(Output::AutoLoopCountdown(countdown)) => {
@@ -1124,9 +1297,32 @@ impl HostedPanels {
                         self.duration.reset();
                     }
                 }
-                // The row's progress bar and used mark are the rundown
-                // panel's; the used mark is already on the row.
-                Event::Item(_) => {}
+                // Ignored: the row's progress bar and used mark are the
+                // rundown panel's (the used mark is already on the row),
+                // the other control effects were done by the on-air host,
+                // and the player itself acted on the rest.
+                Event::Item(
+                    Output::Send { .. }
+                    | Output::AutoPlay { .. }
+                    | Output::GroupPlay { .. }
+                    | Output::MarkUsed { .. }
+                    | Output::Progress { .. }
+                    | Output::TimerFailed { .. },
+                ) => {}
+                Event::Item(Output::Control {
+                    effect:
+                        caspar_playout::control::ControlEffect::GpoTrigger { .. }
+                        | caspar_playout::control::ControlEffect::Osc(_)
+                        | caspar_playout::control::ControlEffect::HttpGet { .. }
+                        | caspar_playout::control::ControlEffect::HttpPost { .. }
+                        | caspar_playout::control::ControlEffect::ShellRun(_)
+                        | caspar_playout::control::ControlEffect::ShellKill
+                        | caspar_playout::control::ControlEffect::Statusbar(_)
+                        | caspar_playout::control::ControlEffect::LogResponse { .. }
+                        | caspar_playout::control::ControlEffect::RundownGoTo { .. }
+                        | caspar_playout::control::ControlEffect::StopAllAutoLoops,
+                    ..
+                }) => {}
                 // A panic in the on-air engine, caught; the rest of the
                 // rundown plays on. The report is in the client log.
                 Event::Fault { item, message } => {
@@ -1143,7 +1339,11 @@ impl HostedPanels {
                 }
             }
         }
-        for effect in effects {
+        for (from, device, channel, videolayer) in cleared {
+            self.channel_cleared_elsewhere(from, &device, channel, videolayer, services);
+        }
+        let active = self.rundown.model.active_tab();
+        for (tab, effect) in effects {
             use caspar_rundown::Effect as E;
             match effect {
                 E::Statusbar {
@@ -1187,8 +1387,68 @@ impl HostedPanels {
                 E::DurationChanged { duration } => self
                     .duration
                     .duration_changed(DurationChanged { duration }, now_ms),
-                // Playout over a device was the tab's player's.
-                _ => {}
+                // SimpleModeWidget's rundownItemFired / rundownItemStopped:
+                // the grid shows the active rundown, so only its rows light.
+                E::ItemFired { item, channel } => {
+                    if tab.is_some() && tab == active {
+                        self.ops
+                            .tally(crate::host::ops::Tally::Fired { item, channel });
+                    }
+                }
+                E::ItemStopped {
+                    item,
+                    channel,
+                    whole_channel,
+                } => {
+                    if tab.is_some() && tab == active {
+                        self.ops.tally(crate::host::ops::Tally::Stopped {
+                            item,
+                            channel,
+                            whole_channel,
+                        });
+                    }
+                }
+                // RundownTemplateWidget::executePlay:
+                // `SheetDataResolver::noteTemplatePlayed`, so the template's
+                // sheet is read ahead for its next play.
+                E::TemplatePlayed { item } => {
+                    let rundown = tab.and_then(|tab| self.rundown.model.rundown_of(tab));
+                    let played = rundown.and_then(|r| played_template(r, item));
+                    if let Some((device, template)) = played {
+                        self.sheets.note_template_played(&device, &template);
+                    }
+                }
+                // Ignored: playout over a device was the tab's player's, and
+                // it passed the other rundowns the clear above.
+                E::Execute { .. }
+                | E::ExecutePlay { .. }
+                | E::RequestEndOfClip { .. }
+                | E::ClearVideolayer { .. }
+                | E::ChannelCleared { .. }
+                | E::AutoLoopChanged { .. }
+                | E::AutoLoopDelayChanged { .. } => {}
+                // Ignored: the live run sheet takes what ran from the
+                // player (`take_executed`, below).
+                E::Executed { .. } => {}
+                // Ignored: the rundown panel scrolls to the current row and
+                // the Inspector follows it whenever it changes, read from
+                // the view each frame; the gateway badges recompute when
+                // their exits change; the Trigger Banks are rebuilt from the
+                // rows each frame; the tab's unsaved mark and the Simple
+                // Mode grid follow the tree's changes themselves.
+                E::CurrentItemChanged { .. }
+                | E::ScrollTo { .. }
+                | E::GatewayExitsChanged { .. }
+                | E::BankAssignmentChanged { .. }
+                | E::StructureChanged
+                | E::ItemsChanged => {}
+                // Ignored: the workspace answered these before the pump
+                // (cross-tab gateways, the Rundown menu's switches).
+                E::CrossTabGateway { .. }
+                | E::CrossTabGatewayRelay { .. }
+                | E::CrossTabFocusGateway { .. }
+                | E::AllowRemoteTriggering { .. }
+                | E::RepositoryRundown { .. } => {}
             }
         }
         // What went on and off air, for the live run sheet.
@@ -1214,6 +1474,21 @@ impl HostedPanels {
     /// The rundown's view model.
     pub fn rundown_vm_mut(&mut self) -> &mut CoreRundownVm {
         &mut self.rundown.model
+    }
+}
+
+/// The server and template a played template row names, for
+/// `SheetDataResolver::noteTemplatePlayed`; `None` for a row that is gone or
+/// not a template.
+fn played_template(
+    rundown: &caspar_rundown::Rundown<caspar_commands::Command>,
+    item: caspar_rundown::ItemId,
+) -> Option<(String, String)> {
+    let node = rundown.tree().get(item)?;
+    if let caspar_commands::Command::Template(t) = &node.item.command {
+        Some((node.item.device_name.clone(), t.template_name().to_string()))
+    } else {
+        None
     }
 }
 
@@ -2065,7 +2340,9 @@ mod stop_all_tests {
             .into_iter()
             .filter_map(|(tab, event)| match event {
                 Event::Item(Output::AutoLoopCountdown(c)) if !c.active => Some((tab, c.label)),
-                _ => None,
+                Event::Send { .. } | Event::Rundown(_) | Event::Item(_) | Event::Fault { .. } => {
+                    None
+                }
             })
             .collect()
     }
@@ -2081,6 +2358,106 @@ mod stop_all_tests {
         for _ in 0..3 {
             hosted.play(None);
         }
+    }
+
+    /// Two tabs, each with a looping still on the same channel, both
+    /// playing; the first tab is the active one again. The recorder sees
+    /// what was sent.
+    fn two_looping_tabs() -> (
+        crate::hosted::HostedPanels,
+        Recorder,
+        [caspar_rundown_tabs::TabId; 2],
+        caspar_rundown::ItemId,
+    ) {
+        let config = Config::schema_defaults();
+        let mut hosted = crate::hosted::HostedPanels::new(&config, None, false);
+        let mut vm = CoreRundownVm::default();
+        let first = vm.edit(|r| r.insert_item(looping_still("First"), Place::AfterCurrent));
+        let first_tab = vm.active_tab().unwrap();
+        vm.handle_event(&caspar_core::events::Event::from(
+            caspar_core::events::NewRundownEvent,
+        ));
+        let second_tab = vm.active_tab().unwrap();
+        let second = vm.edit(|r| r.insert_item(looping_still("Second"), Place::AfterCurrent));
+        let _ = vm.take_effects();
+        hosted.rundown.model = vm;
+        let recorder = Recorder::default();
+        let make = recorder.clone();
+        hosted.outside_override = Some(Arc::new(move || crate::onair_host::Outside {
+            servers: Box::new(make.clone()),
+            host: Box::new(crate::onair_host::Offline),
+            gpo: None,
+            preview_redirect: false,
+            runtime: None,
+        }));
+        play(&mut hosted, second);
+        hosted.rundown.model.cycle_tab(false);
+        assert_eq!(hosted.rundown.model.active_tab(), Some(first_tab));
+        play(&mut hosted, first);
+        assert!(removed(&mut hosted).is_empty());
+        (hosted, recorder, [first_tab, second_tab], first)
+    }
+
+    /// Item 321: F12 (Clear Channel) in one tab fires
+    /// `EventManager::channelCleared`, which every rundown widget hears: the
+    /// other tab's loop on that channel stops too. The window used to drop
+    /// the effect in `HostedPanels::pump`, so only the clearing tab's loop
+    /// stopped.
+    #[test]
+    fn clearing_a_channel_stops_the_loops_of_the_other_tabs_on_it() {
+        let (mut hosted, _recorder, [first_tab, second_tab], first) = two_looping_tabs();
+        hosted.execute_playout(
+            None,
+            PlayoutType::ClearChannel,
+            ActionSource::KeyPress,
+            Some(first),
+            false,
+        );
+        hosted.play(None);
+        let stopped: Vec<_> = hosted
+            .onair_events
+            .iter()
+            .filter_map(|(tab, event)| match event {
+                Event::Item(Output::AutoLoopCountdown(c)) if !c.active => {
+                    Some((*tab, c.label.clone()))
+                }
+                Event::Send { .. } | Event::Rundown(_) | Event::Item(_) | Event::Fault { .. } => {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(stopped, vec![(Some(first_tab), "First".to_string())]);
+        // The window's pump passes the clear on; the other tab's player
+        // answers, shown on the next frame.
+        let _ = hosted.pump(chrono::Local::now(), None);
+        assert_eq!(
+            removed(&mut hosted),
+            vec![(Some(second_tab), "Second".to_string())]
+        );
+    }
+
+    /// Item 321: a template row's play reaches the Sheets resolver
+    /// (`noteTemplatePlayed`) with its server and template; the window used
+    /// to drop the effect.
+    #[test]
+    fn a_played_template_row_names_its_server_and_template() {
+        let mut vm = CoreRundownVm::default();
+        let (template, still) = vm.edit(|r| {
+            let mut item =
+                crate::rundown_vm::new_item("TEMPLATE", "Lower third", "", "Studio A").unwrap();
+            if let Command::Template(t) = &mut item.command {
+                t.set_template_name("sheets/lower-third");
+            }
+            let template = r.insert_item(item, Place::AfterCurrent);
+            let still = r.insert_item(looping_still("Still"), Place::AfterCurrent);
+            (template, still)
+        });
+        let rundown = vm.rundown();
+        assert_eq!(
+            super::played_template(rundown, template),
+            Some(("Studio A".to_string(), "sheets/lower-third".to_string()))
+        );
+        assert_eq!(super::played_template(rundown, still), None);
     }
 
     /// `RundownStopAutoLoopsWidget` fires `stopAllAutoLoops`, which every

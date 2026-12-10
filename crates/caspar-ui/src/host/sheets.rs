@@ -423,6 +423,15 @@ impl HostedSheets {
         }
     }
 
+    /// A template row played (`SheetDataResolver::noteTemplatePlayed`): a
+    /// sheet template's tab is read ahead for its next play.
+    pub fn note_template_played(&self, device: &str, template: &str) {
+        self.panel
+            .model
+            .resolver
+            .note_template_played(device, template);
+    }
+
     /// Sheets reads by key for the Performance panel, and the per-minute
     /// limit.
     pub fn usage(&self) -> (Vec<SheetsKeyUsage>, i32) {

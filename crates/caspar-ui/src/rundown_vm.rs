@@ -11,6 +11,10 @@
 //! "The rundown" below (`rundown()`, `edit()`, `path()`) is the active
 //! one: the current tab of the focused pane.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::HashMap;
 
 use caspar_commands::item_factory::{FactorySettings, LibraryItem};
@@ -1225,6 +1229,10 @@ impl CoreRundownVm {
             .find(|id| id.raw() == view.0)
     }
 
+    #[allow(
+        clippy::wildcard_enum_match_arm,
+        reason = "command types, not events: only some types have this field"
+    )]
     fn row(rundown: &Rundown<Cmd>, id: ItemId, env: &RowEnv<'_>) -> RundownItem {
         let tree = rundown.tree();
         let node = tree.node(id);
@@ -1514,7 +1522,19 @@ impl CoreRundownVm {
                     .push(crate::menu::Command::InsertRepositoryChanges);
                 return;
             }
-            _ => {}
+            // Done on the rundown below.
+            KeyCommand::Remove
+            | KeyCommand::ToggleDisable
+            | KeyCommand::Group
+            | KeyCommand::Ungroup
+            | KeyCommand::MoveUp
+            | KeyCommand::MoveDown
+            | KeyCommand::MoveOutOfGroup
+            | KeyCommand::MoveIntoGroup
+            | KeyCommand::Collapse
+            | KeyCommand::Expand
+            | KeyCommand::GoToTop
+            | KeyCommand::GoToBottom => {}
         }
         let Some(r) = self.rundown_of_mut(tab) else {
             return;
@@ -1541,7 +1561,13 @@ impl CoreRundownVm {
             }
             KeyCommand::GoToTop => r.select_edge_item(false),
             KeyCommand::GoToBottom => r.select_edge_item(true),
-            _ => {}
+            // Done above, before the rundown was borrowed.
+            KeyCommand::ApplyRepositoryChanges
+            | KeyCommand::Duplicate
+            | KeyCommand::Copy
+            | KeyCommand::PasteAsLinkedClones
+            | KeyCommand::Paste
+            | KeyCommand::Cut => {}
         }
     }
 
@@ -1571,7 +1597,21 @@ impl CoreRundownVm {
                 }
                 return;
             }
-            _ => {}
+            // Done on the rundown below.
+            ContextCommand::Ungroup
+            | ContextCommand::MarkAsUsed
+            | ContextCommand::MarkAsUnused
+            | ContextCommand::MarkAllAsUsed
+            | ContextCommand::MarkAllAsUnused
+            | ContextCommand::CreateLinkedClone
+            | ContextCommand::UnlinkClone
+            | ContextCommand::AbsorbTransforms
+            | ContextCommand::ExtractTransforms
+            | ContextCommand::AddGatewayExit
+            | ContextCommand::Colorize(_)
+            | ContextCommand::SetAutoLoop(_)
+            | ContextCommand::SetAutoLoopDelay(_)
+            | ContextCommand::Remove => {}
         }
         let Some(r) = self.rundown_of_mut(tab) else {
             return;
@@ -1624,7 +1664,13 @@ impl CoreRundownVm {
             ContextCommand::SetAutoLoopDelay(seconds) => {
                 r.set_selected_auto_loop_delay(seconds);
             }
-            _ => {}
+            // Done above, before the rundown was borrowed.
+            ContextCommand::AddItem(_)
+            | ContextCommand::Group
+            | ContextCommand::CopyProperties
+            | ContextCommand::PasteProperties
+            | ContextCommand::PastePropertiesNoData
+            | ContextCommand::SaveAsPreset => {}
         }
     }
 
