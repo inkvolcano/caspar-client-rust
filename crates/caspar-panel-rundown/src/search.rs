@@ -1,0 +1,156 @@
+//! The search bar over every open rundown (`RundownWidget::searchTextChanged`,
+//! `searchNext`, `searchPrev`).
+
+use crate::model::{ItemId, Pane, RundownItem};
+
+/// A row that matches, and where it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SearchHit {
+    pub pane: usize,
+    pub tab_index: usize,
+    pub item: ItemId,
+}
+
+/// Every row whose label or name contains the text, ignoring case: the first
+/// pane's tabs, then the second's, each rundown top to bottom with a group's
+/// rows after it.
+pub fn find(panes: &[Pane], text: &str) -> Vec<SearchHit> {
+    let mut hits = Vec::new();
+    if text.is_empty() {
+        return hits;
+    }
+    let needle = text.to_lowercase();
+
+    fn collect(items: &[RundownItem], needle: &str, pane: usize, tab_index: usize, out: &mut Vec<SearchHit>) {
+        for item in items {
+            if item.label.to_lowercase().contains(needle) || item.name.to_lowercase().contains(needle) {
+                out.push(SearchHit {
+                    pane,
+                    tab_index,
+                    item: item.id,
+                });
+            }
+            collect(item.children(), needle, pane, tab_index, out);
+        }
+    }
+
+    for (pane_index, pane) in panes.iter().enumerate() {
+        for (tab_index, tab) in pane.tabs.iter().enumerate() {
+            collect(&tab.items, &needle, pane_index, tab_index, &mut hits);
+        }
+    }
+    hits
+}
+
+/// The search bar's state between keystrokes.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SearchState {
+    pub text: String,
+    pub hits: Vec<SearchHit>,
+    pub current: Option<usize>,
+}
+
+impl SearchState {
+    /// The text changed: search again and land on the first hit.
+    pub fn update(&mut self, panes: &[Pane]) -> Option<SearchHit> {
+        self.hits = find(panes, &self.text);
+        self.current = if self.hits.is_empty() { None } else { Some(0) };
+        self.current.map(|i| self.hits[i])
+    }
+
+    pub fn next(&mut self) -> Option<SearchHit> {
+        if self.hits.is_empty() {
+            return None;
+        }
+        let i = self.current.map_or(0, |c| (c + 1) % self.hits.len());
+        self.current = Some(i);
+        Some(self.hits[i])
+    }
+
+    pub fn prev(&mut self) -> Option<SearchHit> {
+        if self.hits.is_empty() {
+            return None;
+        }
+        let n = self.hits.len();
+        let i = self.current.map_or(n - 1, |c| (c + n - 1) % n);
+        self.current = Some(i);
+        Some(self.hits[i])
+    }
+
+    /// Escape: empty the field and forget the hits.
+    pub fn clear(&mut self) {
+        *self = SearchState::default();
+    }
+
+    /// "2 of 5", "0 of 0", or nothing with an empty field.
+    pub fn count_label(&self) -> String {
+        if self.text.is_empty() {
+            return String::new();
+        }
+        match self.current {
+            Some(i) => format!("{} of {}", i + 1, self.hits.len()),
+            None => "0 of 0".to_string(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Group, RundownTab};
+
+    fn panes() -> Vec<Pane> {
+        let mut a = RundownTab::new(1, "");
+        let mut group = RundownItem::new(10, "GROUP", "Opening");
+        group.group = Some(Group {
+            expanded: false,
+            notes: String::new(),
+            children: vec![RundownItem::new(11, "MOVIE", "intro_LOOP")],
+        });
+        a.items = vec![RundownItem::new(1, "STILL", "Logo"), group];
+        let mut b = RundownTab::new(2, "");
+        let mut named = RundownItem::new(2, "MOVIE", "Clip");
+        named.name = "loop_bg".into();
+        b.items = vec![named];
+        vec![
+            Pane {
+                tabs: vec![a],
+                current: 0,
+            },
+            Pane {
+                tabs: vec![b],
+                current: 0,
+            },
+        ]
+    }
+
+    #[test]
+    fn finds_labels_and_names_in_every_pane() {
+        let hits = find(&panes(), "LoOp");
+        assert_eq!(
+            hits.iter().map(|h| (h.pane, h.item.0)).collect::<Vec<_>>(),
+            [(0, 11), (1, 2)]
+        );
+        assert!(find(&panes(), "").is_empty());
+    }
+
+    #[test]
+    fn next_and_prev_wrap() {
+        let mut s = SearchState {
+            text: "o".into(),
+            ..Default::default()
+        };
+        let first = s.update(&panes()).unwrap();
+        assert_eq!(first.item, ItemId(1));
+        assert_eq!(s.count_label(), "1 of 4");
+        assert_eq!(s.prev().unwrap().item, ItemId(2));
+        assert_eq!(s.count_label(), "4 of 4");
+        assert_eq!(s.next().unwrap().item, ItemId(1));
+
+        s.text = "nothing".into();
+        assert_eq!(s.update(&panes()), None);
+        assert_eq!(s.count_label(), "0 of 0");
+        s.clear();
+        assert_eq!(s.count_label(), "");
+    }
+}

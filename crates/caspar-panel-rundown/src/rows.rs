@@ -1,0 +1,403 @@
+//! How a row is laid out: which labels each item type's form has, the
+//! second line's fixed columns (`setupBottomRow`), the status icons at the
+//! right, and which rows are on screen.
+
+use crate::format;
+use crate::model::{DisplaySettings, ItemId, RundownItem, RundownTab};
+
+/// The second-line labels an item type's `.ui` form has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Form {
+    pub device: bool,
+    pub videolayer: bool,
+    pub delay: bool,
+    pub duration: bool,
+    pub remote_trigger: bool,
+    pub gpi_icon: bool,
+    pub disconnected_icon: bool,
+    pub auto_play_icon: bool,
+    pub loop_overlay: bool,
+    pub osc_time: bool,
+}
+
+/// Read off the original's forms, type by type.
+pub fn form(item_type: &str) -> Form {
+    let all_mixer = Form {
+        device: true,
+        videolayer: true,
+        delay: true,
+        remote_trigger: true,
+        gpi_icon: true,
+        disconnected_icon: true,
+        ..Form::default()
+    };
+    let no_layer = Form {
+        videolayer: false,
+        ..all_mixer
+    };
+    let no_device = Form {
+        device: false,
+        ..no_layer
+    };
+    match item_type {
+        "MOVIE" => Form {
+            duration: true,
+            auto_play_icon: true,
+            loop_overlay: true,
+            osc_time: true,
+            ..all_mixer
+        },
+        "AUDIO" => Form {
+            duration: true,
+            loop_overlay: true,
+            ..all_mixer
+        },
+        "STILL" => Form {
+            duration: true,
+            auto_play_icon: true,
+            ..all_mixer
+        },
+        "TEMPLATE" => Form {
+            duration: true,
+            ..all_mixer
+        },
+        "COMMIT" | "CUSTOMCOMMAND" | "PRINT" | "RESET" => no_layer,
+        "FILERECORDER" => Form {
+            osc_time: true,
+            ..no_layer
+        },
+        "GPIOUTPUT" | "HTTPGET" | "HTTPPOST" | "OSCOUTPUT" | "SHELLCOMMAND" => no_device,
+        "PLAYOUTCOMMAND" => Form {
+            disconnected_icon: false,
+            ..no_device
+        },
+        "GROUP" => Form {
+            remote_trigger: true,
+            gpi_icon: true,
+            auto_play_icon: true,
+            ..Form::default()
+        },
+        "SEPARATOR" | "AUTOPLAYGATEWAY" | "FOCUSGATEWAY" | "COMMANDGATEWAY" | "STOPAUTOLOOPS" => {
+            Form::default()
+        }
+        _ => all_mixer,
+    }
+}
+
+/// `setupBottomRow`: five columns, device, layer, delay, duration and remote
+/// trigger, so values line up down the rundown whatever the type. A label of
+/// the type's own (the GPI output port) takes the first empty column. With
+/// fewer than two labels there are no fixed columns and the label simply
+/// starts the line.
+pub fn bottom_columns(item: &RundownItem, settings: &DisplaySettings) -> Vec<Option<String>> {
+    let f = form(&item.item_type);
+    let mut columns: [Option<String>; 5] = Default::default();
+    if f.device {
+        columns[0] = Some(item.device.clone());
+    }
+    if f.videolayer {
+        columns[1] = Some(format::videolayer_label(item.videolayer));
+    }
+    if f.delay {
+        columns[2] = Some(format::format_delay(
+            item.delay,
+            &settings.delay_unit,
+            &settings.duration_format,
+            item.fps,
+        ));
+    }
+    if f.duration {
+        columns[3] = Some(duration_text(item, settings));
+    }
+    if f.remote_trigger {
+        columns[4] = Some(format::remote_trigger_label(
+            &item.remote_trigger_id,
+            item.allow_remote_triggering,
+        ));
+    }
+    if let Some(port) = item.gpi_output_port {
+        if let Some(slot) = columns.iter_mut().find(|c| c.is_none()) {
+            *slot = Some(format::gpi_output_port_label(port));
+        }
+    }
+    let present = columns.iter().filter(|c| c.is_some()).count();
+    if present >= 2 {
+        columns.to_vec()
+    } else {
+        columns.into_iter().flatten().map(Some).collect()
+    }
+}
+
+/// The duration column: a clip's own length (the length that plays, once the
+/// server reports it), anything else its Duration setting.
+pub fn duration_text(item: &RundownItem, settings: &DisplaySettings) -> String {
+    if item.item_type == "MOVIE" || item.item_type == "AUDIO" {
+        if let Some(playback) = &item.playback {
+            if item.item_type == "MOVIE" {
+                return format::duration_label(format::format_seconds(
+                    playback.length_seconds,
+                    &settings.duration_format,
+                ));
+            }
+        }
+        let timecode = item.clip.as_ref().map_or("", |c| c.timecode.as_str());
+        return format::clip_duration_label(timecode, &settings.duration_format);
+    }
+    format::format_duration(
+        item.duration,
+        &settings.duration_unit,
+        &settings.duration_format,
+        item.fps,
+    )
+}
+
+/// The status icons at the right of a row, left to right as the form orders
+/// them. The active strip always ends the row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusIcon {
+    OscTime,
+    Gpi { connected: bool },
+    AutoPlay,
+    Loop,
+    Disconnected,
+}
+
+pub fn status_icons(item: &RundownItem) -> Vec<StatusIcon> {
+    let f = form(&item.item_type);
+    let mut icons = Vec::new();
+    if f.osc_time && item.playback.is_some() {
+        icons.push(StatusIcon::OscTime);
+    }
+    if f.gpi_icon && item.allow_gpi {
+        icons.push(StatusIcon::Gpi {
+            connected: item.gpi_connected,
+        });
+    }
+    if f.auto_play_icon && item.auto_play {
+        icons.push(StatusIcon::AutoPlay);
+    }
+    if item.is_group() && item.looping {
+        icons.push(StatusIcon::Loop);
+    }
+    if f.disconnected_icon && !item.device_connected {
+        icons.push(StatusIcon::Disconnected);
+    }
+    icons
+}
+
+/// The row's main label: a movie shows the last part of its Library path, a
+/// gateway exit names its gateway.
+pub fn label_text(item: &RundownItem) -> String {
+    if let Some(gateway) = &item.gateway {
+        if gateway.is_exit && !gateway.exit_label.is_empty() {
+            return format!("{}: {}", gateway.exit_label, item.label);
+        }
+    }
+    if item.item_type == "MOVIE" {
+        return format::movie_label(&item.label);
+    }
+    item.label.clone()
+}
+
+/// A row on screen: the item, how deep it sits, and whether it is inside a
+/// group (the original's `inGroup`, which draws the group stripe).
+#[derive(Debug, Clone, Copy)]
+pub struct VisibleRow<'a> {
+    pub item: &'a RundownItem,
+    pub depth: usize,
+    pub parent: Option<ItemId>,
+}
+
+/// The rows a closed group hides are not drawn.
+pub fn visible_rows(tab: &RundownTab) -> Vec<VisibleRow<'_>> {
+    fn go<'a>(items: &'a [RundownItem], depth: usize, parent: Option<ItemId>, out: &mut Vec<VisibleRow<'a>>) {
+        for item in items {
+            out.push(VisibleRow {
+                item,
+                depth,
+                parent,
+            });
+            if item.is_expanded() {
+                go(item.children(), depth + 1, Some(item.id), out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    go(&tab.items, 0, None, &mut out);
+    out
+}
+
+/// `selectItemAbove` and `selectItemBelow`: from a group, the next top-level
+/// row; from anything else, the next row on screen. With nothing selected,
+/// Up picks the first row and Down the last.
+pub fn neighbour(tab: &RundownTab, below: bool) -> Option<ItemId> {
+    let Some(current) = tab.current else {
+        return if below {
+            tab.items.last().map(|i| i.id)
+        } else {
+            tab.items.first().map(|i| i.id)
+        };
+    };
+    let (item, depth) = tab.find(current)?;
+    if item.is_group() {
+        // `invisibleRootItem()->child(currentIndex().row() ± 1)`: the row
+        // number is within the group's own parent, but the lookup is at the
+        // top level.
+        let row = if depth == 0 {
+            tab.items.iter().position(|i| i.id == current)?
+        } else {
+            let parent = *tab.ancestors(current).last()?;
+            let (parent_item, _) = tab.find(parent)?;
+            parent_item.children().iter().position(|i| i.id == current)?
+        };
+        let target = if below { row.checked_add(1)? } else { row.checked_sub(1)? };
+        return tab.items.get(target).map(|i| i.id);
+    }
+    let rows = visible_rows(tab);
+    let at = rows.iter().position(|r| r.item.id == current)?;
+    let target = if below { at.checked_add(1)? } else { at.checked_sub(1)? };
+    rows.get(target).map(|r| r.item.id)
+}
+
+/// The row's height, from the compact setting and, for a group, its type list.
+pub fn row_height(item: &RundownItem, compact_view: bool) -> f32 {
+    use crate::deps::palette::{COMPACT_ITEM_HEIGHT, DEFAULT_ITEM_HEIGHT};
+    if let Some(group) = &item.group {
+        let mut counts = format::GroupTypeCounts::default();
+        for child in &group.children {
+            counts.add(&child.item_type);
+        }
+        return format::group_row_height(counts.lines().len(), compact_view);
+    }
+    if compact_view {
+        COMPACT_ITEM_HEIGHT
+    } else {
+        DEFAULT_ITEM_HEIGHT
+    }
+}
+
+/// `ReferenceImage::isImageFile`: a picture the rundown takes as a row's
+/// reference image (stands in for `caspar_common::reference_image`, item 2).
+pub fn is_image_file(path: &str) -> bool {
+    let file = path.rsplit(['/', '\\']).next().unwrap_or("");
+    let Some((_, suffix)) = file.rsplit_once('.') else {
+        return false;
+    };
+    matches!(
+        suffix.to_lowercase().as_str(),
+        "png" | "jpg" | "jpeg" | "bmp" | "gif"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Gateway, Group};
+
+    #[test]
+    fn columns_line_up_across_types() {
+        let settings = DisplaySettings::default();
+        let mut movie = RundownItem::new(1, "MOVIE", "m");
+        movie.device = "Server".into();
+        let cols = bottom_columns(&movie, &settings);
+        assert_eq!(cols.len(), 5);
+        assert_eq!(cols[0].as_deref(), Some("Server"));
+        assert_eq!(cols[1].as_deref(), Some("⧉ 10"));
+        assert_eq!(cols[2].as_deref(), Some("⏳ 0"));
+        assert_eq!(cols[3].as_deref(), Some("⏱ -"));
+
+        let mut gpo = RundownItem::new(2, "GPIOUTPUT", "g");
+        gpo.gpi_output_port = Some(1);
+        let cols = bottom_columns(&gpo, &settings);
+        assert_eq!(cols[0].as_deref(), Some("🔌 2"), "the port takes the first free column");
+        assert_eq!(cols[1], None);
+        assert_eq!(cols[2].as_deref(), Some("⏳ 0"));
+
+        let group = RundownItem::new(3, "GROUP", "g");
+        assert_eq!(bottom_columns(&group, &settings), vec![Some(String::new())], "one label, no columns");
+    }
+
+    #[test]
+    fn status_icons_follow_the_form() {
+        let mut movie = RundownItem::new(1, "MOVIE", "m");
+        movie.allow_gpi = true;
+        movie.auto_play = true;
+        movie.device_connected = false;
+        assert_eq!(
+            status_icons(&movie),
+            [
+                StatusIcon::Gpi { connected: false },
+                StatusIcon::AutoPlay,
+                StatusIcon::Disconnected
+            ]
+        );
+        let mut separator = RundownItem::new(2, "SEPARATOR", "s");
+        separator.device_connected = false;
+        assert!(status_icons(&separator).is_empty());
+    }
+
+    #[test]
+    fn labels() {
+        let movie = RundownItem::new(1, "MOVIE", "folder/clip");
+        assert_eq!(label_text(&movie), "clip");
+        let mut exit = RundownItem::new(2, "AUTOPLAYGATEWAY", "Exit");
+        exit.gateway = Some(Gateway {
+            is_exit: true,
+            badge_color: "#336699".into(),
+            exit_label: "Block A".into(),
+        });
+        assert_eq!(label_text(&exit), "Block A: Exit");
+    }
+
+    fn tab() -> RundownTab {
+        let mut tab = RundownTab::new(1, "");
+        let mut g = RundownItem::new(10, "GROUP", "g");
+        g.group = Some(Group {
+            expanded: true,
+            notes: String::new(),
+            children: vec![RundownItem::new(11, "STILL", "a"), RundownItem::new(12, "STILL", "b")],
+        });
+        tab.items = vec![RundownItem::new(1, "MOVIE", "m"), g, RundownItem::new(2, "MOVIE", "n")];
+        tab
+    }
+
+    #[test]
+    fn closed_groups_hide_their_rows() {
+        let mut t = tab();
+        assert_eq!(visible_rows(&t).len(), 5);
+        t.items[1].group.as_mut().unwrap().expanded = false;
+        assert_eq!(visible_rows(&t).len(), 3);
+    }
+
+    #[test]
+    fn up_and_down() {
+        let mut t = tab();
+        assert_eq!(neighbour(&t, true), Some(ItemId(2)), "nothing selected: Down picks the last");
+        assert_eq!(neighbour(&t, false), Some(ItemId(1)));
+        t.current = Some(ItemId(10));
+        assert_eq!(neighbour(&t, true), Some(ItemId(2)), "a group steps over its rows");
+        t.current = Some(ItemId(1));
+        assert_eq!(neighbour(&t, true), Some(ItemId(10)));
+        t.current = Some(ItemId(12));
+        assert_eq!(neighbour(&t, true), Some(ItemId(2)));
+        assert_eq!(neighbour(&t, false), Some(ItemId(11)));
+        t.current = Some(ItemId(2));
+        assert_eq!(neighbour(&t, true), None);
+    }
+
+    #[test]
+    fn heights() {
+        let t = tab();
+        assert_eq!(row_height(&t.items[0], false), 36.0);
+        assert_eq!(row_height(&t.items[0], true), 21.0);
+        assert_eq!(row_height(&t.items[1], false), 41.0, "one type line");
+    }
+
+    #[test]
+    fn image_files() {
+        assert!(is_image_file("C:\\pics\\Cue.JPG"));
+        assert!(is_image_file("/tmp/a.png"));
+        assert!(!is_image_file("/tmp/a.webp"));
+        assert!(!is_image_file("/tmp/png"));
+    }
+}
