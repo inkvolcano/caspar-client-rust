@@ -141,15 +141,7 @@ pub async fn list_builds(http: &dyn Http, releases_url: &str, nightlies_url: &st
 /// `QUrl::toPercentEncoding` with its defaults: everything but unreserved
 /// characters (A-Z a-z 0-9 - . _ ~) is encoded.
 pub fn percent_encode(text: &str) -> String {
-    let mut out = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            out.push(byte as char);
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
+    qtcompat::percent::to_percent_encoding_str(text)
 }
 
 /// What Download and Install is about to do, for the question.

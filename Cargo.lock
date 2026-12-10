@@ -881,6 +881,7 @@ dependencies = [
  "criterion",
  "libloading",
  "log",
+ "qtcompat",
 ]
 
 [[package]]

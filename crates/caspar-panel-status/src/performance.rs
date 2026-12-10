@@ -288,7 +288,7 @@ impl SheetsStrain {
                 0.0
             };
             let name = if u.project.is_empty() {
-                crate::qt::left_utf16(&u.key_id, 10).to_string()
+                qtcompat::string::left_utf16(&u.key_id, 10).to_string()
             } else {
                 u.project.clone()
             };
