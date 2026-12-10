@@ -580,7 +580,6 @@ fn stop_kills_a_shell_command_that_is_still_running() {
         Some(ids[0]),
         false,
     );
-    assert!(onair.due(), "a running program is looked at every frame");
     let events = onair.execute(
         &mut rundown,
         &outside,
@@ -589,12 +588,15 @@ fn stop_kills_a_shell_command_that_is_still_running() {
         Some(ids[0]),
         false,
     );
-    assert!(
-        events.iter().any(|e| matches!(e,
+    let killed = events
+        .iter()
+        .filter(|e| {
+            matches!(e,
         Event::Rundown(caspar_rundown::Effect::Statusbar { message, .. })
-            if message == "Shell: killed \"sleep 30\"")),
-        "{events:?}"
-    );
+            if message == "Shell: killed \"sleep 30\"")
+        })
+        .count();
+    assert_eq!(killed, 1, "said once: {events:?}");
     // Its finished handler reports the kill.
     let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while std::time::Instant::now() < end {
@@ -605,6 +607,50 @@ fn stop_kills_a_shell_command_that_is_still_running() {
         }
     }
     panic!("the killed program was never reported");
+}
+
+/// A program whose row is gone is killed with it (`~QProcess` when the
+/// widget goes), and its end is not reported; one whose row stays is left
+/// alone. The ending of a running program is found without a frame.
+#[cfg(unix)]
+#[test]
+fn a_program_goes_with_its_row() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let log = caspar_web::HttpResponseLog::instance().subscribe();
+    let mark = std::env::temp_dir().join(format!("caspar-gone-row-{}", std::process::id()));
+    let _ = std::fs::remove_file(&mark);
+    let gone_line = format!("sh -c \"sleep 1; touch {}\"", mark.display());
+    let mut onair = host();
+    let (mut rundown, ids) = rundown(vec![
+        shell_row(&gone_line, false),
+        shell_row("sleep 0", false),
+    ]);
+    for id in &ids {
+        onair.execute(
+            &mut rundown,
+            &outside,
+            PlayoutType::PlayNow,
+            ActionSource::KeyPress,
+            Some(*id),
+            false,
+        );
+    }
+    // `sleep 0` ends: polling finds it and asks for a frame.
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        onair.poll_programs();
+        if onair.due() {
+            break;
+        }
+        assert!(std::time::Instant::now() < end, "the end was never found");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    rundown.tree_mut().remove(ids[0]);
+    onair.frame(&mut rundown, &outside, Vec::new());
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    assert!(!mark.exists(), "the deleted row's program was killed");
+    assert!(responses_for(&log, &gone_line, std::time::Duration::from_millis(100)).is_none());
 }
 
 #[test]

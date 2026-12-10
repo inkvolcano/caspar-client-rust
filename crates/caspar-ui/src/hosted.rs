@@ -449,6 +449,7 @@ impl HostedPanels {
         for tab in tabs {
             let effects = effects.remove(&tab).unwrap_or_default();
             let onair = self.onair.entry(tab).or_default();
+            onair.poll_programs();
             if effects.is_empty() && !onair.due() {
                 continue;
             }
@@ -468,6 +469,7 @@ impl HostedPanels {
             self.rundown.model.settle();
         }
         // The Shotbox's timers.
+        self.shots.poll_programs();
         if self.shots.due() {
             let outside = outside.get_or_insert_with(|| outside_for(&hook, services, redirect));
             let events = self.shots.frame(&mut self.no_rundown, outside, Vec::new());

@@ -224,6 +224,12 @@ pub struct OnAirHost {
     /// Programs a newer run of their item replaced: still reported when
     /// they end, as their `finished` handlers still run.
     orphans: Vec<(Owner, ShellProcess)>,
+    /// What programs that ended reported, found outside a frame by
+    /// [`poll_programs`](OnAirHost::poll_programs), for the next frame.
+    ended: Vec<Event>,
+    /// The rundown the rows belong to: another one (the tab's file was
+    /// opened again) has rows of its own, so the old rows' programs go.
+    rundown: Option<caspar_rundown::RundownId>,
 }
 
 impl Default for OnAirHost {
@@ -265,6 +271,8 @@ impl OnAirHost {
             http: BTreeMap::new(),
             shells: BTreeMap::new(),
             orphans: Vec::new(),
+            ended: Vec::new(),
+            rundown: None,
         }
     }
 
@@ -303,6 +311,7 @@ impl OnAirHost {
         item: Option<ItemId>,
         preview_active: bool,
     ) -> Vec<Event> {
+        self.follow_rows(rundown);
         let now = self.now_ms();
         let events = self.playout.execute(
             rundown,
@@ -340,7 +349,9 @@ impl OnAirHost {
                     .movie_osc(rundown, host, env, now, item, message),
             );
         }
+        events.append(&mut self.ended);
         events.extend(self.finished_programs());
+        self.follow_rows(rundown);
         let shot_outputs = self.shots.poll(env, now);
         let mut events = self.finish(rundown, outside, events);
         events.extend(self.shot_outputs(outside, shot_outputs));
@@ -359,11 +370,39 @@ impl OnAirHost {
     pub fn due(&self) -> bool {
         self.next_deadline().is_some_and(|due| due <= self.now_ms())
             || self.movies.waiting()
-            || !self.shells.is_empty()
-            || !self.orphans.is_empty()
+            || !self.ended.is_empty()
             || self
                 .movies_synced
                 .is_none_or(|at| at.elapsed() >= MOVIE_RESYNC)
+    }
+
+    /// Looks whether a program a Shell Command started has ended, without
+    /// touching the rundown; what it reported waits for the next
+    /// [`frame`](Self::frame), which [`due`](Self::due) then asks for.
+    pub fn poll_programs(&mut self) {
+        if self.shells.is_empty() && self.orphans.is_empty() {
+            return;
+        }
+        let ended = self.finished_programs();
+        self.ended.extend(ended);
+    }
+
+    /// `~QProcess` for rows that are gone: a row deleted, rebuilt by undo
+    /// or redo (its id changes), or a rundown opened in its place. Its
+    /// running program is killed and its end not reported, as the widget
+    /// that owned the `QProcess` is destroyed; its HTTP client goes too.
+    fn follow_rows<C: caspar_rundown::RundownCommand>(&mut self, rundown: &Rundown<C>) {
+        let same = self
+            .rundown
+            .replace(rundown.id())
+            .is_none_or(|old| old == rundown.id());
+        let alive = |owner: &Owner| match owner {
+            Owner::Row(id) => same && rundown.tree().contains(*id),
+            Owner::Shot(_) => true,
+        };
+        self.shells.retain(|owner, _| alive(owner));
+        self.orphans.retain(|(owner, _)| alive(owner));
+        self.http.retain(|owner, _| alive(owner));
     }
 
     /// How long until the next timer of any item, to ask for a repaint then.
@@ -634,7 +673,7 @@ impl OnAirHost {
             }
             // executeStop on an item whose program is still going kills it.
             ControlEffect::ShellKill => {
-                let Some((command_line, process)) = self.shells.get_mut(&owner) else {
+                let Some((_, process)) = self.shells.get_mut(&owner) else {
                     return Vec::new();
                 };
                 // Already ended: its `finished` handler runs, nothing is
@@ -644,12 +683,10 @@ impl OnAirHost {
                     self.set_shell_running(owner, false);
                     return self.owner_events(owner, effects);
                 }
+                // The item's own Statusbar effect, right after this one,
+                // says "Shell: killed".
                 process.kill();
-                vec![Event::Rundown(Effect::Statusbar {
-                    message: format!("Shell: killed \"{command_line}\""),
-                    timeout_ms: 0,
-                    error: false,
-                })]
+                Vec::new()
             }
             // HttpResponseLog::getInstance().logResponse(...): the HTTP log
             // panel shows it.
