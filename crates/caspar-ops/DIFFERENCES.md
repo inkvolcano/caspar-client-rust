@@ -32,8 +32,6 @@ MediaInfoClient and TemplateInstaller (work item 22).
 - **Simple mode icon picker** is a text field. The original's
   `SimpleIconDialog` is ported (`caspar_panel_settings::info_dialogs`, item
   19), but Simple Mode's Set Icon... does not open it yet. <!-- difference: ops/simple-mode-icon-picker -->
-- **Channel badge colours** use the default HSL parameters; the configurable
-  ones belong to caspar-common batch C. <!-- difference: ops/channel-badge-colours -->
 - **KeepAwake** calls `SetThreadExecutionState` on Windows and does nothing
   elsewhere, like the original. `pretty_product_name` (as-run header) is an
   approximation on Windows and macOS. <!-- difference: ops/keepawake -->
