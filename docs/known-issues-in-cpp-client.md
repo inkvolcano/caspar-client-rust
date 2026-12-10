@@ -67,6 +67,7 @@ Severity:
 | 51 | Activity | Minor | "No Activity" stays on screen above the rows that are playing | playing anything after a start or a clear |
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
+| 55 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -861,6 +862,29 @@ Severity:
   keep the tab, or return `false` from `checkForSaveBeforeQuit`, when not.
 - **Rust:** the tab stays, the quit stops (caspar-ui
   `ui/unsaved-yes-not-saved-stays-open`).
+## 55. Database: a new install has no DurationUnit, so durations read in frames
+
+- **Where:** `src/Core/Sql/Schema.sql` says version 239 (line 211) but has no
+  `DurationUnit` row; `ChangeScript-232.sql` adds it, and a new database
+  never runs scripts at or below the version it starts at (see also 3).
+  `RundownWidgetHelper::formatDuration` (`RundownWidgetHelper.h:668`) counts
+  anything other than `Milliseconds` as frames, while
+  `ItemScheduler::schedulePlayAndStop` (`ItemScheduler.cpp:50`) counts
+  anything other than `Frames` as milliseconds, and the Inspector's unit
+  button (`InspectorOutputWidget.cpp:106`) says "ms".
+- **Effect:** on a new install a row given a Duration of 700 in the Inspector
+  (which says "ms") shows "⏱ 14s" (700 frames at 50 fps) and is taken off
+  after 0.7 s. Group totals and the Duration column disagree with what plays
+  until the unit is chosen in Settings ("Duration in:") or with the
+  Inspector's unit button, either of which writes the row.
+- **Reproduce:** delete the client database, start the client, drop an image
+  into a rundown, set its Duration to 700: the row reads 14s. Found by the
+  operator tests (`crates/caspar-client/tests/e2e/group_autoplay.rs`).
+- **Fix in C++:** add `INSERT INTO Configuration (Name, Value)
+  VALUES('DurationUnit', 'Milliseconds');` to `Schema.sql`, or have
+  `formatDuration` treat an empty unit as milliseconds as the scheduler does.
+- **Rust:** kept, to match the C++ database and display (rule 3); the
+  operator tests save "Milliseconds" first.
 
 ## Kept up to date
 

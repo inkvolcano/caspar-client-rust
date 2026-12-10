@@ -2657,6 +2657,54 @@ mod tree_keys {
         assert_eq!(selected(&end), [ItemId(3)], "End: the last row");
     }
 
+    #[test]
+    fn a_click_on_a_row_gives_the_tree_the_keyboard() {
+        // A click on a row itself, not under the rows: egui used to take the
+        // focus back in the same frame, so Ctrl+G, Delete and the other tree
+        // keys did nothing after a click (also caught by caspar-client's
+        // tests/e2e/group_autoplay.rs).
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![
+            RundownItem::new(1, "MOVIE", "a"),
+            RundownItem::new(2, "MOVIE", "b"),
+        ];
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        frame(&ctx, &tab, &mut state, Vec::new());
+        let row = pos2(200.0, 20.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: row,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(row)]);
+        frame(&ctx, &tab, &mut state, vec![button(true)]);
+        let click = frame(&ctx, &tab, &mut state, vec![button(false)]);
+        assert_eq!(selected(&click), [ItemId(1)]);
+        frame(&ctx, &tab, &mut state, Vec::new());
+        assert!(ctx.memory(|m| m.has_focus(stable_id(("rundown-tree", tab.id.0)))));
+        let group = frame(
+            &ctx,
+            &tab,
+            &mut state,
+            vec![egui::Event::Key {
+                key: egui::Key::G,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            }],
+        );
+        assert!(group.iter().any(|a| matches!(
+            a,
+            RundownAction::Key {
+                command: KeyCommand::Group,
+                ..
+            }
+        )));
+    }
+
     /// The texts the tab bar of a two-tab pane paints, with their centres.
     fn tab_bar_texts() -> Vec<(String, Pos2)> {
         let mut first = RundownTab::new(1, "/shows/a.xml");

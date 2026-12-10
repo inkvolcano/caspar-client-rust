@@ -77,6 +77,15 @@ jobs:
       - name: cargo test (under Xvfb)
         if: runner.os == 'Linux'
         run: xvfb-run -a cargo test --workspace --no-fail-fast ${{ matrix.features }}
+      # Item 134: pictures the operator tests (crates/caspar-client/tests/e2e)
+      # drew differently from their snapshots, with a diff of each.
+      - name: Upload e2e snapshot differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-snapshots-${{ matrix.os }}
+          path: target/tmp/e2e-snapshots/
+          if-no-files-found: ignore
       # Item 132: rundowns, recovery, the database and the update scripts in
       # non-ASCII, long, UNC, OneDrive and read-only folders, run by name so
       # a failure here is easy to find (docs/windows-paths.md).
