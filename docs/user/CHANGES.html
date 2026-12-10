@@ -266,7 +266,7 @@ hr {
 <li>Web requests (HTTP items, Check for Updates, bug reports, sheets, the scanner&#8217;s media details) go through the computer&#8217;s proxy settings as before: on Linux <code>http_proxy</code>, <code>https_proxy</code> and <code>no_proxy</code>, on Windows the Internet Options proxy, on macOS the network&#8217;s proxy settings</li>
 <li>Odd behaviour that a show may depend on is kept, for example a still item never sends AUTO on Load</li>
 <li>Moving over, running both clients side by side and going back are described step by step in the <a href="https://github.com/inkvolcano/caspar-client-rust/blob/main/docs/user/migrating.md">migration guide</a></li>
-<li>Rundown rows and Library entries drag between the previous client and this one, both ways, on Windows, macOS and Linux (X11), as between two windows of the previous client</li>
+<li>Rundown rows and Library entries drag between the previous client and this one, both ways, on Windows, macOS and Linux (X11 and Wayland), as between two windows of the previous client</li>
 <li>Build numbers carry on from the previous client: the first Rust build is build 322, so Check for Updates offers it to a machine on build 321 and can put that build back afterwards</li>
 <li>Check for Updates looks for new builds in both places they are published, so updates keep arriving if releases move; an update source the previous client stored is accepted without a warning</li>
 </ul>
@@ -282,7 +282,6 @@ hr {
 <li>Install and Put Back are by hand on macOS and Linux</li>
 <li>On a new database, where no duration unit has been chosen yet, a row shows its Duration in frames but plays it in milliseconds (700 shows as 14s at 50 fps and is taken off after 0.7 s), as the previous client does. Choosing the unit once in Settings or the Inspector ends it. Whether to change this is still open (Q12 in <code>docs/decisions-for-nick.md</code>)</li>
 <li>Keypad Enter cannot be used as a hotkey, and HTTP items send no cookies and use Basic authentication only</li>
-<li>Under Wayland, rows and Library entries cannot yet be dragged from one client window to another</li>
 <li>The list is kept up to date in <code>docs/user/migrating.md</code>, under <i>Known gaps in the first release</i>. A few choices about how this build behaves are still open; each is listed, with what the build does today, in <code>docs/decisions-for-nick.md</code></li>
 </ul>
 
@@ -325,6 +324,8 @@ hr {
 <li><b>Percent signs in names.</b> A clip, template or file named like <code>50%2.mov</code> is sent with its name as typed; it used to be mangled</li>
 <li><b>Check Before Going Live.</b> An item labelled with a percent sign, such as <code>100% %1</code>, is now named correctly in the locked-channel warning</li>
 <li><b>GPI boxes.</b> Unplugging a GPI box that had already connected no longer closes the client, and a serial error in the first half second after opening no longer stops the box from connecting until a restart</li>
+<li><b>Library thumbnails with many clips.</b> Each refresh read every stored thumbnail picture of a server just to see which were missing: with tens of thousands of clips that was gigabytes of memory, every refresh. It now reads only their names, dates and sizes. A server whose connection came back during a refresh no longer has its thumbnails fetched twice, with one picture stored under two clip names</li>
+<li><b>Show Log while the client writes.</b> A clip or item name with accented or non-Latin letters could show as <code>�</code> marks in Help &gt; Show Log when the log was read half way through writing it. It is now shown whole</li>
 <li><b>Database.</b> A GPI port whose action this version does not know is skipped and logged instead of closing the client at startup, and a server address containing a quote no longer empties the Library</li>
 <li><b>Layout.</b> A spanning panel listed in two columns no longer stops the window from opening, and a span running into the main column is laid out as intended</li>
 <li><b>Open Recent Rundown.</b> A rundown whose path contains the word "Clear" is listed again</li>
@@ -352,6 +353,7 @@ hr {
 <li><b>A slow network share freezes the window.</b> With the as-run log folder or a server&rsquo;s media folder on a share that answered slowly, every PLAY (which writes an as-run line) and every rundown opened (which checks the media is there) held the whole window, and with it GPI and OSC triggers, until the share answered. Both now happen in the background: the as-run lines and the missing-media marks are the same, they just no longer make the window wait. Stopping a Live stream or an NDI source, and starting a clip&rsquo;s sound in the Preview, no longer pause the window either</li>
 <li><b>Recover Rundowns with ten rundowns open.</b> After a crash with all ten tabs in use, Open read the tenth recovered rundown over the ninth and then deleted every recovery copy, so one rundown was lost. All ten come back now</li>
 <li><b>Auto-save no longer freezes the window.</b> Every auto-save serialised every open rundown in the window's own time (about half a second with nine 2,000-item rundowns, at every auto-save even when nothing had changed); it is now written in the background</li>
+<li><b>The Clock changes on the second.</b> The clocks used to tick once a second from whenever the panel was opened, so they could show the time up to a second late and now and then skip or repeat a second. The digits now turn over on the second</li>
 </ul>
 
 <hr>

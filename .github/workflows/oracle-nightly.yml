@@ -76,7 +76,8 @@ jobs:
             qt6-multimedia-dev qt6-websockets-dev \
             libvlc-dev libvlccore-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-            xdotool imagemagick faketime qt6-base-private-dev
+            xdotool imagemagick faketime qt6-base-private-dev \
+            tcpdump strace
 
       # The oracles call cargo (the differential and reverse ones, smoke_rust),
       # so the toolchain and cache come first.

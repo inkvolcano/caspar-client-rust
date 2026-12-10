@@ -153,13 +153,12 @@ impl SimpleIconDialog {
             });
         ui.horizontal(|ui| {
             ui.label("Custom:");
-            let before = self.custom.clone();
-            if ui
-                .add(egui::TextEdit::singleline(&mut self.custom).hint_text("text or emoji"))
-                .changed()
-            {
-                self.custom = limit_insert(&before, &self.custom, CUSTOM_MAX_LENGTH);
-            }
+            // setMaxLength(4): typing past it is refused, a paste is cut.
+            ui.add(
+                caspar_common::text_field::TextField::singleline(&mut self.custom)
+                    .hint_text("text or emoji")
+                    .max_length(CUSTOM_MAX_LENGTH),
+            );
             if ui.button("No Icon").clicked() {
                 self.custom.clear();
                 choice = Some(IconChoice::Chosen(String::new()));

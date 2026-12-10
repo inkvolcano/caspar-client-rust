@@ -36,6 +36,10 @@
 //!
 //! Everything else comes back as [`Event`]s for the panels.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -61,6 +65,15 @@ pub trait Servers: Env {
     fn address_of(&self, _name: &str) -> Option<String> {
         None
     }
+
+    /// `CasparDevice::resolveIpAddress()` on the server of that name: the
+    /// address its OSC comes from. `None` when there is no such server, or
+    /// while its name is still being looked up: this is asked on the
+    /// window's thread every pass, so it must never wait for DNS.
+    fn osc_address_of(&self, name: &str) -> Option<String> {
+        self.address_of(name)
+            .map(|address| caspar_repository::resolve::resolve_ip_address(&address))
+    }
 }
 
 impl Servers for CoreEnv {
@@ -72,6 +85,14 @@ impl Servers for CoreEnv {
         self.devices
             .device_by_name(name)
             .map(|device| device.address())
+    }
+
+    /// The device's own cached resolver (`caspar_amcp::resolve`), asked
+    /// without waiting.
+    fn osc_address_of(&self, name: &str) -> Option<String> {
+        self.devices
+            .device_by_name(name)
+            .and_then(|device| device.try_resolve_ip_address())
     }
 }
 
@@ -291,6 +312,10 @@ enum Listens {
 
 impl Listens {
     /// What `item` listens for, if anything.
+    #[allow(
+        clippy::wildcard_enum_match_arm,
+        reason = "item types, not events: only movie, audio and recorder rows listen"
+    )]
     fn of(item: &caspar_onair::PlayItem) -> Option<Listens> {
         match item {
             caspar_onair::PlayItem::Movie(_) => Some(Listens::Movie),
@@ -740,6 +765,43 @@ impl OnAirHost {
         self.finish(rundown, outside, events)
     }
 
+    /// Keeps a report for the window. The reports wait until the window
+    /// next draws, and the on-air work also runs while it is minimized, so
+    /// a movie, audio or recorder progress report, or a countdown, replaces
+    /// the waiting one of its kind for the same layer (a recorder's: the
+    /// same channel): the Activity panel shows only the latest state of each, and
+    /// the queue stays one report per layer however long the window is
+    /// away. (The C++ widgets fire straight into the panel; nothing waits.)
+    fn push_shot_report(&mut self, report: ShotReport) {
+        let layer = |r: &ShotReport| match r {
+            ShotReport::Progress {
+                channel,
+                videolayer,
+                ..
+            } => Some((0, *channel, *videolayer)),
+            ShotReport::AudioProgress {
+                channel,
+                videolayer,
+                ..
+            } => Some((1, *channel, *videolayer)),
+            // A recorder reports for its whole channel (layer 0).
+            ShotReport::RecorderProgress { channel, .. } => Some((2, *channel, 0)),
+            ShotReport::AutoLoopCountdown(c) => Some((3, c.channel, c.videolayer)),
+            ShotReport::Frozen { .. } => None,
+        };
+        if let Some(key) = layer(&report) {
+            if let Some(waiting) = self
+                .shot_reports
+                .iter_mut()
+                .find(|waiting| layer(waiting) == Some(key))
+            {
+                *waiting = report;
+                return;
+            }
+        }
+        self.shot_reports.push(report);
+    }
+
     /// Writes a Shotbox item's commands, does what its control effects ask
     /// and keeps a movie's progress and freeze for the window
     /// ([`take_shot_reports`](Self::take_shot_reports)). The rest of the
@@ -758,9 +820,19 @@ impl OnAirHost {
                     ControlEffect::ExecutePlayoutCommand(_)
                     | ControlEffect::RundownGoTo { .. }
                     | ControlEffect::StopAllAutoLoops => self.shot_requests.push(effect),
-                    effect => {
+                    effect @ ControlEffect::GpoTrigger { .. }
+                    | effect @ ControlEffect::Osc(_)
+                    | effect @ ControlEffect::HttpGet { .. }
+                    | effect @ ControlEffect::HttpPost { .. }
+                    | effect @ ControlEffect::ShellRun(_)
+                    | effect @ ControlEffect::ShellKill
+                    | effect @ ControlEffect::Statusbar(_)
+                    | effect @ ControlEffect::LogResponse { .. } => {
                         events.extend(self.local_control(Owner::Shot(item), outside, &effect))
                     }
+                    // Ignored: the engine turns it into
+                    // `Output::ChannelCleared` (below).
+                    ControlEffect::ChannelCleared { .. } => {}
                 },
                 Output::TimerFailed { message, .. } => {
                     events.push(Event::Fault {
@@ -769,12 +841,11 @@ impl OnAirHost {
                     });
                 }
                 Output::AutoLoopCountdown(countdown) => {
-                    self.shot_reports
-                        .push(ShotReport::AutoLoopCountdown(countdown));
+                    self.push_shot_report(ShotReport::AutoLoopCountdown(countdown));
                 }
                 Output::MovieProgress { item, update } => {
                     if let Some(info) = self.shot_info.get(&item) {
-                        self.shot_reports.push(ShotReport::Progress {
+                        self.push_shot_report(ShotReport::Progress {
                             channel: info.channel,
                             videolayer: info.videolayer,
                             shown: info.shown.clone(),
@@ -793,9 +864,14 @@ impl OnAirHost {
                     channel,
                     videolayer,
                 })),
+                // `fireDurationChangedEvent` goes through the EventManager,
+                // so a Shotbox copy's group reaches the Duration panel too.
+                Output::DurationChanged { duration } => {
+                    events.push(Event::Rundown(Effect::DurationChanged { duration }))
+                }
                 Output::AudioProgress { item, update, .. } => {
                     if let Some(info) = self.shot_info.get(&item) {
-                        self.shot_reports.push(ShotReport::AudioProgress {
+                        self.push_shot_report(ShotReport::AudioProgress {
                             channel: info.channel,
                             videolayer: info.videolayer,
                             shown: info.shown.clone(),
@@ -805,7 +881,7 @@ impl OnAirHost {
                 }
                 Output::RecorderProgress { item, update } => {
                     if let Some(info) = self.shot_info.get(&item) {
-                        self.shot_reports.push(ShotReport::RecorderProgress {
+                        self.push_shot_report(ShotReport::RecorderProgress {
                             channel: info.channel,
                             shown: info.shown.clone(),
                             update,
@@ -831,7 +907,13 @@ impl OnAirHost {
                         on,
                     });
                 }
-                _ => {}
+                // Ignored: the row's own displays and the autoplay hand-over
+                // belong to a rundown the copy is not in.
+                Output::AutoPlay { .. }
+                | Output::GroupPlay { .. }
+                | Output::MarkUsed { .. }
+                | Output::Progress { .. }
+                | Output::Recording { .. } => {}
             }
         }
         events
@@ -875,7 +957,8 @@ impl OnAirHost {
                         }
                     }
                 }
-                _ => {}
+                // Passed on to the window as they are.
+                Event::Rundown(_) | Event::Item(_) | Event::Fault { .. } => {}
             }
             out.push(event);
         }
@@ -922,12 +1005,28 @@ impl OnAirHost {
                 // F10, F11, F12).
                 Control::PassOnThen(events)
             }
-            effect => Control::Done(self.local_control(Owner::Row(item), outside, effect)),
+            effect @ ControlEffect::GpoTrigger { .. }
+            | effect @ ControlEffect::Osc(_)
+            | effect @ ControlEffect::HttpGet { .. }
+            | effect @ ControlEffect::HttpPost { .. }
+            | effect @ ControlEffect::ShellRun(_)
+            | effect @ ControlEffect::ShellKill
+            | effect @ ControlEffect::Statusbar(_)
+            | effect @ ControlEffect::LogResponse { .. } => {
+                Control::Done(self.local_control(Owner::Row(item), outside, effect))
+            }
+            // The engine turns it into `Output::ChannelCleared`; it never
+            // comes out as a control effect.
+            ControlEffect::ChannelCleared { .. } => Control::Done(Vec::new()),
         }
     }
 
     /// The control effects that need no rundown: GPO, OSC, HTTP, programs,
     /// status lines and the HTTP log, for a row or a Shotbox copy.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a Shell Command row with Wait for finish blocks the window on purpose, as the original blocks its GUI thread; without it the program runs on and is polled"
+    )]
     fn local_control(
         &mut self,
         owner: Owner,
@@ -997,9 +1096,10 @@ impl OnAirHost {
                 let _inside = runtime.enter();
                 // The reply is logged by the request itself; its handle is
                 // not needed.
-                drop(match effect {
-                    ControlEffect::HttpGet { .. } => request.send_get(url, &query),
-                    _ => request.send_post(url, &query),
+                drop(if matches!(effect, ControlEffect::HttpGet { .. }) {
+                    request.send_get(url, &query)
+                } else {
+                    request.send_post(url, &query)
                 });
                 Vec::new()
             }
@@ -1260,7 +1360,20 @@ fn playout_events(item: ItemId, effects: Vec<caspar_playout::Effect>) -> Vec<Eve
             caspar_playout::Effect::Control(effect) => {
                 Some(Event::Item(Output::Control { item, effect }))
             }
-            _ => None,
+            // Ignored: a program's end reports only control effects (its
+            // status line and HTTP log entry); the item's timers and sends
+            // are the engine's, which made them already.
+            caspar_playout::Effect::Send(_)
+            | caspar_playout::Effect::Cancel(_)
+            | caspar_playout::Effect::SchedulePlayAndStop { .. }
+            | caspar_playout::Effect::ScheduleUpdate { .. }
+            | caspar_playout::Effect::AutoLoopRestart { .. }
+            | caspar_playout::Effect::AutoLoopStop
+            | caspar_playout::Effect::FireAutoPlay
+            | caspar_playout::Effect::MarkUsed
+            | caspar_playout::Effect::StartProgress { .. }
+            | caspar_playout::Effect::StopProgress
+            | caspar_playout::Effect::DurationChanged { .. } => None,
         })
         .collect()
 }
@@ -1286,6 +1399,11 @@ struct MovieOsc {
     /// so the twice-a-second resync does not walk every row of a large
     /// rundown when none changed.
     rows: Option<(u64, Vec<ListeningRow>)>,
+    /// What the subscriptions were last made from: the rows' generation,
+    /// the Shotbox movies and each server's address. A resync that finds
+    /// the same leaves them as they are (making every address again cost
+    /// thousands of allocations twice a second with a large show).
+    made_from: Option<(u64, Vec<ShotMovie>, Addresses)>,
 }
 
 /// One message a row heard: on its layer (a movie's or an audio row's), or
@@ -1295,6 +1413,9 @@ enum Heard {
     Layer(MovieOscMessage),
     Recorder(caspar_onair::RecorderOscMessage),
 }
+
+/// Each server's name and address, as the subscriptions were made with.
+type Addresses = Vec<(String, Option<String>)>;
 
 /// A listening row's row, server, channel, layer and what it hears.
 type ListeningRow = (ItemId, String, i32, i32, Listens);
@@ -1332,7 +1453,9 @@ fn message(part: Part, arguments: &[OscValue]) -> Option<Heard> {
         // `toDouble()` of the first value: the consumer sends one.
         Part::RecorderFps => R::FramesPerSecond(at(0)?.to_double()),
         Part::RecorderPath => R::Path(at(0)?.to_qstring()),
-        layer => return layer_message(layer, arguments).map(Heard::Layer),
+        layer @ (Part::Time | Part::Clip | Part::Fps | Part::Name | Part::Loop | Part::Paused) => {
+            return layer_message(layer, arguments).map(Heard::Layer)
+        }
     }))
 }
 
@@ -1372,6 +1495,7 @@ impl MovieOsc {
             subscriptions: BTreeMap::new(),
             queue: Arc::default(),
             rows: None,
+            made_from: None,
         }
     }
 
@@ -1424,6 +1548,30 @@ impl MovieOsc {
             // Without a generation the rows are walked again next time.
             self.rows = Some((generation.unwrap_or(u64::MAX), rows));
         }
+        // The servers the rows and Shotbox movies play on, and where each is.
+        let mut addresses: Addresses = Vec::new();
+        let devices = self
+            .rows
+            .iter()
+            .flat_map(|(_, rows)| rows.iter().map(|row| row.1.as_str()))
+            .chain(shots.iter().map(|shot| shot.device.as_str()));
+        for device in devices {
+            if !addresses.iter().any(|(name, _)| name == device) {
+                addresses.push((device.to_string(), outside.servers.address_of(device)));
+            }
+        }
+        let at = self.rows.as_ref().map_or(u64::MAX, |(at, _)| *at);
+        if at != u64::MAX
+            && self
+                .made_from
+                .as_ref()
+                .is_some_and(|(made_at, made_shots, made_addresses)| {
+                    *made_at == at && made_shots == shots && *made_addresses == addresses
+                })
+        {
+            return;
+        }
+        self.made_from = Some((at, shots.to_vec(), addresses));
         let mut wanted: BTreeMap<String, (Part, Vec<Owner>)> = BTreeMap::new();
         let mut ips: HashMap<String, Option<String>> = HashMap::new();
         // Many rows share a server, channel, layer and kind: their addresses
@@ -1443,14 +1591,13 @@ impl MovieOsc {
                     }
                     return;
                 }
-                // Each server is resolved once a sync (the address may be a
-                // name to look up), and many rows share a server.
-                let ip = ips.entry(device.to_string()).or_insert_with(|| {
-                    outside
-                        .servers
-                        .address_of(device)
-                        .map(|address| caspar_repository::resolve::resolve_ip_address(&address))
-                });
+                // Each server is asked once a sync, and many rows share a
+                // server. A name still being looked up subscribes once it
+                // resolved (a later sync); the lookup never holds up the
+                // window.
+                let ip = ips
+                    .entry(device.to_string())
+                    .or_insert_with(|| outside.servers.osc_address_of(device));
                 let Some(ip) = ip.clone() else {
                     return;
                 };

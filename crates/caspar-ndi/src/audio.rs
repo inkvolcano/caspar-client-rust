@@ -65,9 +65,9 @@ mod playback {
     /// `QAudioSink::start()`.
     pub(super) fn open_default(sample_rate: i32, channels: i32) -> Option<Box<dyn AudioOutput>> {
         let channels = u16::try_from(channels).ok()?;
-        let rate = cpal::SampleRate(u32::try_from(sample_rate).ok()?);
+        let rate: cpal::SampleRate = u32::try_from(sample_rate).ok()?;
         let queue = Arc::new(Mutex::new(VecDeque::new()));
-        let capacity = rate.0 as usize * channels as usize * BUFFER_MILLISECONDS / 1000;
+        let capacity = rate as usize * channels as usize * BUFFER_MILLISECONDS / 1000;
 
         let (ready_tx, ready_rx) = std::sync::mpsc::channel();
         let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
@@ -123,12 +123,18 @@ mod playback {
                     && rate <= c.max_sample_rate()
             })
         };
-        let error = |e| log::warn!("NDI Receiver: Audio output error: {e}");
+        // cpal 0.18 reports every underrun; QAudioSink logged none, so they
+        // stay out of the Client Log.
+        let error = |e: cpal::Error| {
+            if e.kind() != cpal::ErrorKind::Xrun {
+                log::warn!("NDI Receiver: Audio output error: {e}");
+            }
+        };
         if let Some(range) = fits(cpal::SampleFormat::I16) {
             let config = (*range).with_sample_rate(rate).config();
             device
                 .build_output_stream(
-                    &config,
+                    config,
                     move |out: &mut [i16], _| {
                         let mut q = queue.lock().unwrap();
                         for s in out.iter_mut() {
@@ -143,7 +149,7 @@ mod playback {
             let config = (*range).with_sample_rate(rate).config();
             device
                 .build_output_stream(
-                    &config,
+                    config,
                     move |out: &mut [f32], _| {
                         let mut q = queue.lock().unwrap();
                         for s in out.iter_mut() {

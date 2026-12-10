@@ -39,6 +39,7 @@ last quarter is held against the first.
 | AMCP latency | the last quarter's typical p99 is more than twice the first's, and more than 5 ms over it |
 | AMCP worst case | any probe took more than a second |
 | AMCP answers | fewer than 99% of the probes were answered |
+| Log growth | the client's log (`Client_<day>.log`, written by the client's own logger, not to stderr) took more than 1.5 times as many bytes per AMCP command late in the run as early, or would pass 4 GiB in a day at the run's rate. Skipped when another logger was installed first |
 | Rundown loops, OSC delivered, GPI pulses, Library refreshes, AMCP commands | it stopped (none in the last quarter where three were due), or ran at less than half its early rate |
 
 Memory, threads and handles are read from `/proc/self`, so they are measured
@@ -54,10 +55,57 @@ each failing, and a one-off step in memory passing.
 `samples.csv` has one row per sample: elapsed seconds, RSS (KiB), threads,
 handles, the window's probe p50/p99/max (ms), then running totals of probes
 sent and answered, loops, OSC messages delivered, GPI pulses, Library
-refreshes and AMCP commands written. Plot RSS against elapsed time to see the
+refreshes and AMCP commands written, and the bytes in the log folder. Plot RSS against elapsed time to see the
 trend the verdict judged.
+
+## The whole window
+
+`caspar-soak window` runs the real `caspar-client` window instead of the core
+alone (work item 345):
+
+```sh
+sudo apt install xvfb socat libxkbcommon-x11-0 libgl1-mesa-dri
+cargo build --release -p caspar-client -p caspar-soak
+xvfb-run -a -s "-screen 0 1920x1080x24" target/release/caspar-soak window \
+    --client target/release/caspar-client --duration 12h --out window-soak
+```
+
+It starts three fake servers (`caspar-soak fake-server`, AMCP plus OSC at
+50 Hz for what plays), a GPI box on a `socat` pty pair that moves an input
+every 10 s, and the client in a home of its own with auto-save every minute
+and a rundown (`window-soak.xml`) that has an autoplay chain, two Auto-Loop
+groups, two groups that fire at a time and a "Tick" still for every minute
+of the run (Rundown > Arm Time Triggers is run at start through
+`CASPAR_SMOKE_COMMANDS`). Every minute it samples the client's RSS, threads,
+handles, frame times (`CASPARCG_FRAME_STATS`), log folder and AutoSave
+folder sizes, time triggers fired (from the log) and the servers' command
+counts, into `samples.csv`. At the end it asks the client to save and quit
+(`CASPAR_SMOKE_QUIT_FILE`) and writes `summary.md`.
+
+After a 10-minute warm-up the run fails when RSS grows more than 8 MiB an
+hour (past 4 MiB), threads by more than 2, handles by more than 4, the
+frame p99 doubles (and by 10 ms), a frame takes over 2 s, more than 1 % of
+frames are over 50 ms, the log grows more than 32 MiB an hour or speeds up,
+the AutoSave folder passes 4 MiB, anything stops happening (frames, AMCP
+commands, plays, time triggers, GPI traffic) or the client does not quit
+cleanly. The budgets are `WindowLimits` in `src/window.rs`.
+
+`.github/workflows/window-soak.yml` runs it weekly for 5 h 30 min (GitHub's
+job limit is 6 h); run the 12-hour one on a machine of your own.
+
+The first run (40 min, 4-core container, Xvfb with llvmpipe, 2026-12-10)
+passed: RSS 145-148 MiB after the warm-up (+2 MiB in 30 min, mostly
+allocator settling), 13 threads and 21 handles throughout, frame p50
+6-9 ms and p99 10-27 ms, slowest frame 55 ms, 2 of 68,623 frames over
+50 ms, log 1.2 MiB an hour, AutoSave folder 49 KiB, about 94 AMCP commands
+and 90 plays a minute, a time trigger every minute, 24 GPI box exchanges a
+minute, and a clean quit.
+The log folder (`caspar-soak-<pid>-logs` in the temp folder) is kept after
+the run so a failed run's log can be read; the next run removes the folders
+earlier runs left, unless one was written in the last ten minutes (a soak
+still running).
 
 ## Not covered
 
-The window itself (egui, the panels and their per-frame allocation). The
-frame loop here does what `app.rs` does for the rundown, minus drawing.
+The core soak above leaves out the window; the window soak leaves out a
+real GPU (Xvfb draws in software) and real CasparCG servers.

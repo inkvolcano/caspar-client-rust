@@ -1,0 +1,69 @@
+# Clock and Duration sweep: three themes at 100 % and 250 %
+
+Written by `tests/visual/clocks/run.sh` (work item 429; see
+[clocks.md](clocks.md)). Each row is one fixture drawn by the C++
+client's own widgets and by the Rust panels. *Differing* counts the pixels
+that differ by more than 10 %. The pictures are C++, Rust, difference.
+
+| Fixture | Theme | Scale | Differing | Side by side |
+|---|---|---|---|---|
+| clock-narrow | Flat | 100 % | 8.2 % | [picture](clocks/clock-narrow-Flat-1.png) |
+| clock-narrow | Flat | 250 % | 7.6 % | [picture](clocks/clock-narrow-Flat-2.5.png) |
+| clock-narrow | Curve | 100 % | 2.5 % | [picture](clocks/clock-narrow-Curve-1.png) |
+| clock-narrow | Curve | 250 % | 1.5 % | [picture](clocks/clock-narrow-Curve-2.5.png) |
+| clock-narrow | Light | 100 % | 9.8 % | [picture](clocks/clock-narrow-Light-1.png) |
+| clock-narrow | Light | 250 % | 9.9 % | [picture](clocks/clock-narrow-Light-2.5.png) |
+| clock-single | Flat | 100 % | 6.5 % | [picture](clocks/clock-single-Flat-1.png) |
+| clock-single | Flat | 250 % | 6.1 % | [picture](clocks/clock-single-Flat-2.5.png) |
+| clock-single | Curve | 100 % | 3.4 % | [picture](clocks/clock-single-Curve-1.png) |
+| clock-single | Curve | 250 % | 2.9 % | [picture](clocks/clock-single-Curve-2.5.png) |
+| clock-single | Light | 100 % | 6.9 % | [picture](clocks/clock-single-Light-1.png) |
+| clock-single | Light | 250 % | 7.1 % | [picture](clocks/clock-single-Light-2.5.png) |
+| clock-stacked | Flat | 100 % | 3.4 % | [picture](clocks/clock-stacked-Flat-1.png) |
+| clock-stacked | Flat | 250 % | 3.2 % | [picture](clocks/clock-stacked-Flat-2.5.png) |
+| clock-stacked | Curve | 100 % | 2.1 % | [picture](clocks/clock-stacked-Curve-1.png) |
+| clock-stacked | Curve | 250 % | 1.9 % | [picture](clocks/clock-stacked-Curve-2.5.png) |
+| clock-stacked | Light | 100 % | 5.1 % | [picture](clocks/clock-stacked-Light-1.png) |
+| clock-stacked | Light | 250 % | 5.2 % | [picture](clocks/clock-stacked-Light-2.5.png) |
+| clock-wide | Flat | 100 % | 4.3 % | [picture](clocks/clock-wide-Flat-1.png) |
+| clock-wide | Flat | 250 % | 3.9 % | [picture](clocks/clock-wide-Flat-2.5.png) |
+| clock-wide | Curve | 100 % | 0.8 % | [picture](clocks/clock-wide-Curve-1.png) |
+| clock-wide | Curve | 250 % | 0.5 % | [picture](clocks/clock-wide-Curve-2.5.png) |
+| clock-wide | Light | 100 % | 4.8 % | [picture](clocks/clock-wide-Light-1.png) |
+| clock-wide | Light | 250 % | 5.2 % | [picture](clocks/clock-wide-Light-2.5.png) |
+| clock | Flat | 100 % | 5.8 % | [picture](clocks/clock-Flat-1.png) |
+| clock | Flat | 250 % | 5.5 % | [picture](clocks/clock-Flat-2.5.png) |
+| clock | Curve | 100 % | 1.3 % | [picture](clocks/clock-Curve-1.png) |
+| clock | Curve | 250 % | 0.9 % | [picture](clocks/clock-Curve-2.5.png) |
+| clock | Light | 100 % | 7.6 % | [picture](clocks/clock-Light-1.png) |
+| clock | Light | 250 % | 8.1 % | [picture](clocks/clock-Light-2.5.png) |
+| duration-counting | Flat | 100 % | 1.3 % | [picture](clocks/duration-counting-Flat-1.png) |
+| duration-counting | Flat | 250 % | 1.1 % | [picture](clocks/duration-counting-Flat-2.5.png) |
+| duration-counting | Curve | 100 % | 1.2 % | [picture](clocks/duration-counting-Curve-1.png) |
+| duration-counting | Curve | 250 % | 1.1 % | [picture](clocks/duration-counting-Curve-2.5.png) |
+| duration-counting | Light | 100 % | 1.3 % | [picture](clocks/duration-counting-Light-1.png) |
+| duration-counting | Light | 250 % | 1.1 % | [picture](clocks/duration-counting-Light-2.5.png) |
+| duration-idle | Flat | 100 % | 0.4 % | [picture](clocks/duration-idle-Flat-1.png) |
+| duration-idle | Flat | 250 % | 0.4 % | [picture](clocks/duration-idle-Flat-2.5.png) |
+| duration-idle | Curve | 100 % | 0.3 % | [picture](clocks/duration-idle-Curve-1.png) |
+| duration-idle | Curve | 250 % | 0.3 % | [picture](clocks/duration-idle-Curve-2.5.png) |
+| duration-idle | Light | 100 % | 0.4 % | [picture](clocks/duration-idle-Light-1.png) |
+| duration-idle | Light | 250 % | 0.4 % | [picture](clocks/duration-idle-Light-2.5.png) |
+| duration-narrow | Flat | 100 % | 0.6 % | [picture](clocks/duration-narrow-Flat-1.png) |
+| duration-narrow | Flat | 250 % | 0.5 % | [picture](clocks/duration-narrow-Flat-2.5.png) |
+| duration-narrow | Curve | 100 % | 0.6 % | [picture](clocks/duration-narrow-Curve-1.png) |
+| duration-narrow | Curve | 250 % | 0.5 % | [picture](clocks/duration-narrow-Curve-2.5.png) |
+| duration-narrow | Light | 100 % | 0.6 % | [picture](clocks/duration-narrow-Light-1.png) |
+| duration-narrow | Light | 250 % | 0.5 % | [picture](clocks/duration-narrow-Light-2.5.png) |
+| duration-wide | Flat | 100 % | 1.6 % | [picture](clocks/duration-wide-Flat-1.png) |
+| duration-wide | Flat | 250 % | 1.3 % | [picture](clocks/duration-wide-Flat-2.5.png) |
+| duration-wide | Curve | 100 % | 1.8 % | [picture](clocks/duration-wide-Curve-1.png) |
+| duration-wide | Curve | 250 % | 1.5 % | [picture](clocks/duration-wide-Curve-2.5.png) |
+| duration-wide | Light | 100 % | 1.2 % | [picture](clocks/duration-wide-Light-1.png) |
+| duration-wide | Light | 250 % | 1.4 % | [picture](clocks/duration-wide-Light-2.5.png) |
+| duration | Flat | 100 % | 8.2 % | [picture](clocks/duration-Flat-1.png) |
+| duration | Flat | 250 % | 8.2 % | [picture](clocks/duration-Flat-2.5.png) |
+| duration | Curve | 100 % | 8.2 % | [picture](clocks/duration-Curve-1.png) |
+| duration | Curve | 250 % | 8.2 % | [picture](clocks/duration-Curve-2.5.png) |
+| duration | Light | 100 % | 8.4 % | [picture](clocks/duration-Light-1.png) |
+| duration | Light | 250 % | 8.4 % | [picture](clocks/duration-Light-2.5.png) |

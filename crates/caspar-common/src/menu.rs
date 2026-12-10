@@ -73,13 +73,27 @@ pub fn key_context_menu<R>(
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> Option<egui::InnerResponse<R>> {
     let id = response.id.with("key-context-menu");
+    let back = id.with("return-focus");
     if open {
-        ui.ctx().memory_mut(|m| m.surrender_focus(focused));
+        ui.ctx().memory_mut(|m| {
+            m.surrender_focus(focused);
+            m.data.insert_temp(back, Some(focused));
+        });
         egui::Popup::open_id(ui.ctx(), id);
     }
-    egui::Popup::menu(response)
+    let shown = egui::Popup::menu(response)
         .id(id)
         .open_memory(None)
         .align(egui::RectAlign::BOTTOM_START)
-        .show(add_contents)
+        .show(add_contents);
+    // The menu closed (Esc, an entry chosen, a click away): the widget that
+    // had the keyboard gets it back, as QApplication::closePopup does.
+    if shown.is_none() && !egui::Popup::is_id_open(ui.ctx(), id) {
+        ui.ctx().memory_mut(|m| {
+            if let Some(Some(widget)) = m.data.remove_temp::<Option<egui::Id>>(back) {
+                m.request_focus(widget);
+            }
+        });
+    }
+    shown
 }

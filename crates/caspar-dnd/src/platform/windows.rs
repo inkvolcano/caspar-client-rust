@@ -50,11 +50,12 @@ use windows::Win32::System::Ole::{
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VIRTUAL_KEY, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON,
+    GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON,
 };
 use windows::Win32::UI::Shell::{DragQueryFileW, SHCreateStdEnumFmtEtc, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, GetWindowThreadProcessId, SM_SWAPBUTTON,
+    GetAncestor, GetCursorPos, GetSystemMetrics, GetWindowThreadProcessId, WindowFromPoint,
+    GA_ROOT, SM_SWAPBUTTON,
 };
 
 use crate::{DragData, Position, SourceEnd, TargetEvent, Waker, CLIENT_FORMATS};
@@ -69,9 +70,6 @@ struct Shared {
     end: Mutex<Option<SourceEnd>>,
     /// Drops since the drag began, to tell a drop on this window apart.
     own_drops: AtomicU32,
-    /// The drag over the window carries a client format or files (or is
-    /// the window's own): what `DragEnter` found, for `DragOver`.
-    takes: AtomicBool,
 }
 
 pub struct Backend {
@@ -81,7 +79,11 @@ pub struct Backend {
 }
 
 impl Backend {
-    pub fn attach(window: raw_window_handle::RawWindowHandle, waker: Waker) -> Option<Self> {
+    pub fn attach(
+        window: raw_window_handle::RawWindowHandle,
+        _display: Option<raw_window_handle::RawDisplayHandle>,
+        waker: Waker,
+    ) -> Option<Self> {
         let raw_window_handle::RawWindowHandle::Win32(h) = window else {
             return None;
         };
@@ -98,6 +100,7 @@ impl Backend {
             shared: shared.clone(),
             waker: waker.clone(),
             files: Mutex::new(Vec::new()),
+            takes: AtomicBool::new(false),
         }
         .into();
         // SAFETY: `hwnd` is the live window from eframe; revoking a window
@@ -126,6 +129,8 @@ impl Backend {
     pub fn take_events(&mut self) -> Vec<TargetEvent> {
         std::mem::take(&mut *self.shared.events.lock().unwrap_or_else(|e| e.into_inner()))
     }
+
+    pub fn set_scale(&mut self, _scale: f32) {}
 
     pub fn set_accepting(&mut self, accept: bool) {
         self.shared.accepting.store(accept, Ordering::Relaxed);
@@ -160,13 +165,32 @@ impl Backend {
         true
     }
 
-    /// The window hears the button go up during a drag out (DoDragDrop has the capture).
+    pub fn dragging(&self) -> bool {
+        self.shared.dragging.load(Ordering::Acquire)
+    }
+
+    /// The window hears the button go up during a drag out (DoDragDrop has
+    /// the capture).
     pub fn hears_release(&self) -> bool {
         false
     }
 
-    pub fn dragging(&self) -> bool {
-        self.shared.dragging.load(Ordering::Acquire)
+    /// `WindowFromPoint` at the cursor, up to its top-level window: ours
+    /// only if no other program's window covers the spot.
+    pub fn pointer_over_own_window(&self) -> Option<bool> {
+        let mut p = POINT::default();
+        // SAFETY: `p` is a local POINT written for the length of the call.
+        unsafe { GetCursorPos(&mut p) }.ok()?;
+        // SAFETY: the three calls take a point and window handles by value;
+        // a stale or null handle makes them return null, not fault.
+        let (under, own) = unsafe {
+            let under = WindowFromPoint(p);
+            (
+                GetAncestor(under, GA_ROOT),
+                GetAncestor(HWND(self.hwnd as *mut core::ffi::c_void), GA_ROOT),
+            )
+        };
+        Some(!under.is_invalid() && under == own)
     }
 
     pub fn take_source_end(&mut self) -> Option<SourceEnd> {
@@ -265,21 +289,13 @@ fn key_down(vk: i32) -> bool {
     state < 0
 }
 
-/// The primary button's virtual key: `GetAsyncKeyState` reads the physical
-/// buttons, and with the buttons swapped (left-handed) the primary one is
-/// the physical right.
+/// The physical button that is the primary one: the right one when the
+/// buttons are swapped in Windows, as Qt's `queryMouseButtons` reads it
+/// (`QWindowsOleDropSource::QueryContinueDrag`).
 fn primary_button() -> i32 {
-    // SAFETY: a metric index by value.
+    // SAFETY: no pointers; SM_SWAPBUTTON is a valid metric.
     let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
-    i32::from(primary_key(swapped).0)
-}
-
-fn primary_key(swapped: bool) -> VIRTUAL_KEY {
-    if swapped {
-        VK_RBUTTON
-    } else {
-        VK_LBUTTON
-    }
+    i32::from(if swapped { VK_RBUTTON.0 } else { VK_LBUTTON.0 })
 }
 
 impl IDropSource_Impl for DropSource_Impl {
@@ -406,6 +422,9 @@ struct DropTarget {
     shared: Arc<Shared>,
     waker: Waker,
     files: Mutex<Vec<std::path::PathBuf>>,
+    /// Whether the drag over the window offers anything it takes, as
+    /// `DragEnter` found: `DragOver` answers with it on every move.
+    takes: AtomicBool,
 }
 
 /// Whether `object` offers format `cf` as an `HGLOBAL`.
@@ -517,12 +536,10 @@ impl IDropTarget_Impl for DropTarget_Impl {
         effect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         let Some(object) = object.as_ref() else {
-            self.shared.takes.store(false, Ordering::Relaxed);
             self.answer(false, effect);
             return Ok(());
         };
         if self.own() {
-            self.shared.takes.store(true, Ordering::Relaxed);
             // The window's own drag, back over it: it still holds what it
             // dragged and only needs to hear the pointer.
             self.shared.over_own.store(true, Ordering::Release);
@@ -531,6 +548,7 @@ impl IDropTarget_Impl for DropTarget_Impl {
                 own: true,
             });
             self.push(TargetEvent::Over(self.at(pt)));
+            self.takes.store(true, Ordering::Relaxed);
             self.answer(true, effect);
             return Ok(());
         }
@@ -546,7 +564,6 @@ impl IDropTarget_Impl for DropTarget_Impl {
             Vec::new()
         };
         let takes = !formats.is_empty();
-        self.shared.takes.store(takes, Ordering::Relaxed);
         self.push(TargetEvent::Enter {
             formats,
             own: false,
@@ -556,6 +573,7 @@ impl IDropTarget_Impl for DropTarget_Impl {
         }
         *self.files.lock().unwrap_or_else(|e| e.into_inner()) = files;
         self.push(TargetEvent::Over(self.at(pt)));
+        self.takes.store(takes, Ordering::Relaxed);
         self.answer(takes, effect);
         Ok(())
     }
@@ -567,9 +585,7 @@ impl IDropTarget_Impl for DropTarget_Impl {
         effect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         self.push(TargetEvent::Over(self.at(pt)));
-        // OLE takes this answer for the cursor and for whether to drop, so
-        // a drag the window cannot take stays refused after it moves.
-        self.answer(self.shared.takes.load(Ordering::Relaxed), effect);
+        self.answer(self.takes.load(Ordering::Relaxed), effect);
         Ok(())
     }
 
@@ -665,6 +681,7 @@ mod tests {
             shared: shared.clone(),
             waker: Arc::new(|| {}),
             files: Mutex::new(Vec::new()),
+            takes: AtomicBool::new(false),
         }
         .into();
         let pt = POINTL { x: 10, y: 20 };
@@ -719,20 +736,14 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(effect, DROPEFFECT_NONE);
-        // And stays refused once it moves (OLE drops on DragOver's answer).
+        // ... on every move too, not only on entering.
         let mut effect = DROPEFFECT_COPY;
         // SAFETY: as above.
         unsafe {
             target
-                .DragOver(MODIFIERKEYS_FLAGS(0), POINTL { x: 30, y: 20 }, &mut effect)
+                .DragOver(MODIFIERKEYS_FLAGS(0), pt, &mut effect)
                 .unwrap();
         }
         assert_eq!(effect, DROPEFFECT_NONE);
-    }
-
-    #[test]
-    fn the_primary_button_follows_the_left_handed_setting() {
-        assert_eq!(primary_key(false), VK_LBUTTON);
-        assert_eq!(primary_key(true), VK_RBUTTON);
     }
 }

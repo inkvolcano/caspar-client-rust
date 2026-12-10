@@ -13,6 +13,11 @@ the crate docs for how each OS is done, and `DIFFERENCES.md`.
   real X server, the pointer driven with XTest (runs under `xvfb-run` in CI).
 - `src/platform/windows.rs` `ole_round_trip`: the data object and drop target
   through COM (Windows CI).
+- Wayland: `tools/wayland/dnd.py` (the linux-desktop job) runs two clients
+  on a headless sway with a virtual mouse and a GTK stand-in for a file
+  manager, and checks rows between windows, out and back, Library entries and
+  a picture onto a row; with the C++ binary it adds C++ <-> Rust and
+  C++ <-> C++ (`docs/parity/wayland.md`).
 - `src/qt_mac.rs`: Qt's macOS pasteboard type names.
 - `src/platform/macos.rs` `pasteboard_round_trip`: the drag layout through a
   real `NSPasteboard` (macOS CI).

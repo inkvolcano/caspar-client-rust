@@ -52,6 +52,7 @@ uses (`>> $GITHUB_ENV` in the workflows; `build-release.sh` evals it):
 | `-Clink-arg=-Wl,-oso_prefix,<checkout>/` (macOS) | With `split-debuginfo=unpacked` ld64 records every object file's full path for dsymutil. Relative instead; `symbols.sh` runs dsymutil from the checkout. |
 | `SOURCE_DATE_EPOCH` | The commit's time (`git log -1 --format=%ct`). Every time a package records is this one, not the time of the build. |
 | `TZ=UTC`, `LC_ALL=C` | Any tool that formats a date or sorts names. |
+| `CARGO_PROFILE_RELEASE_LTO=fat`, `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1` | Not for reproducibility: the release size settings ([binary-size.md](binary-size.md)). They live here so the release jobs and `check-reproducible.sh` build exactly the same configuration; with one codegen unit the build is, if anything, more deterministic. |
 
 And in the packaging scripts:
 

@@ -35,7 +35,7 @@ use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, ProtocolObject, Se
 use objc2::{msg_send, sel, AnyThread, MainThreadMarker, Message};
 use objc2_app_kit::{
     NSDragOperation, NSDraggingContext, NSDraggingInfo, NSDraggingItem, NSDraggingSession, NSEvent,
-    NSImage, NSPasteboard, NSPasteboardItem, NSView,
+    NSImage, NSPasteboard, NSPasteboardItem, NSView, NSWindow,
 };
 use objc2_foundation::{NSArray, NSData, NSPoint, NSRect, NSSize, NSString};
 
@@ -89,7 +89,11 @@ pub struct Backend {
 }
 
 impl Backend {
-    pub fn attach(window: raw_window_handle::RawWindowHandle, waker: Waker) -> Option<Self> {
+    pub fn attach(
+        window: raw_window_handle::RawWindowHandle,
+        _display: Option<raw_window_handle::RawDisplayHandle>,
+        waker: Waker,
+    ) -> Option<Self> {
         let raw_window_handle::RawWindowHandle::AppKit(h) = window else {
             return None;
         };
@@ -143,6 +147,8 @@ impl Backend {
     pub fn take_events(&mut self) -> Vec<TargetEvent> {
         std::mem::take(&mut *self.shared.events.lock().unwrap_or_else(|e| e.into_inner()))
     }
+
+    pub fn set_scale(&mut self, _scale: f32) {}
 
     pub fn set_accepting(&mut self, accept: bool) {
         self.shared.accepting.store(accept, Ordering::Relaxed);
@@ -216,6 +222,19 @@ impl Backend {
 
     pub fn dragging(&self) -> bool {
         self.shared.dragging.load(Ordering::Acquire)
+    }
+
+    /// The window under the mouse (`windowNumberAtPoint`, the top one at
+    /// that spot) is this view's: another program's window on top of ours
+    /// answers no.
+    pub fn pointer_over_own_window(&self) -> Option<bool> {
+        let mtm = MainThreadMarker::new()?;
+        // SAFETY: as in `begin_session`: the view outlives the backend.
+        let view: &NSView = unsafe { &*(self.view as *const NSView) };
+        let ours = view.window()?.windowNumber();
+        let at = NSEvent::mouseLocation();
+        let under = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(at, 0, mtm);
+        Some(under == ours)
     }
 
     pub fn take_source_end(&mut self) -> Option<SourceEnd> {

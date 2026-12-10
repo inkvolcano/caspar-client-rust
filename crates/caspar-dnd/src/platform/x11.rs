@@ -54,6 +54,8 @@ const DATA_WAIT: Duration = Duration::from_secs(3);
 
 pub struct Backend {
     conn: Arc<RustConnection>,
+    root: Window,
+    window: Window,
     proxy: Window,
     wake: u32,
     shared: Arc<Shared>,
@@ -173,6 +175,8 @@ impl Backend {
         );
         Some(Self {
             conn,
+            root,
+            window,
             proxy,
             wake,
             shared,
@@ -208,13 +212,26 @@ impl Backend {
         true
     }
 
-    /// The window hears the button go up during a drag out (winit keeps the implicit grab).
-    pub fn hears_release(&self) -> bool {
-        true
-    }
-
     pub fn dragging(&self) -> bool {
         self.shared.dragging.load(Ordering::Acquire)
+    }
+
+    /// Follows the pointer's children down from the root: the window is
+    /// under the pointer only if the path reaches it (another program's
+    /// window on top of ours ends the path elsewhere).
+    pub fn pointer_over_own_window(&self) -> Option<bool> {
+        let mut at = self.root;
+        for _ in 0..16 {
+            if at == self.window {
+                return Some(true);
+            }
+            let child = self.conn.query_pointer(at).ok()?.reply().ok()?.child;
+            if child == NONE {
+                return Some(false);
+            }
+            at = child;
+        }
+        Some(false)
     }
 
     pub fn take_source_end(&mut self) -> Option<SourceEnd> {
@@ -576,7 +593,7 @@ impl Worker {
                 .conn
                 .get_property(true, self.proxy, files, AtomEnum::ANY, 0, u32::MAX / 4)?
                 .reply()?;
-            let paths = uri_list_paths(&reply.value);
+            let paths = crate::uri_list_paths(&reply.value);
             if !paths.is_empty() {
                 self.push(TargetEvent::Files(paths));
             }
@@ -663,7 +680,10 @@ impl Worker {
             return Ok(());
         };
         let mut data = reading.data;
-        let files = data.get(URI_LIST).map(uri_list_paths).unwrap_or_default();
+        let files = data
+            .get(URI_LIST)
+            .map(crate::uri_list_paths)
+            .unwrap_or_default();
         data.formats.retain(|(m, _)| m != URI_LIST);
         let accepted = !data.formats.is_empty() || !files.is_empty();
         if !files.is_empty() {
@@ -955,25 +975,6 @@ impl Worker {
     }
 }
 
-/// The local files in a `text/uri-list` (`QUrl::toLocalFile` of each line
-/// that is a `file:` URL; `#` lines are comments).
-fn uri_list_paths(data: &[u8]) -> Vec<std::path::PathBuf> {
-    String::from_utf8_lossy(crate::trim_nul(data))
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .filter_map(|l| l.strip_prefix("file://"))
-        .map(|rest| {
-            // file://host/path: the host is dropped (localhost or empty).
-            let path = match rest.find('/') {
-                Some(i) => &rest[i..],
-                None => rest,
-            };
-            std::path::PathBuf::from(percent_decode(path))
-        })
-        .collect()
-}
-
 /// An X protocol error (`BadWindow`, `BadAtom`, ...) rather than a broken
 /// connection.
 fn protocol_error(e: &(dyn std::error::Error + 'static)) -> bool {
@@ -981,50 +982,4 @@ fn protocol_error(e: &(dyn std::error::Error + 'static)) -> bool {
         e.downcast_ref::<x11rb::errors::ReplyError>(),
         Some(x11rb::errors::ReplyError::X11Error(_))
     )
-}
-
-fn percent_decode(s: &str) -> String {
-    fn hex(b: u8) -> Option<u8> {
-        char::from(b)
-            .to_digit(16)
-            .and_then(|d| u8::try_from(d).ok())
-    }
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(hi), Some(lo)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
-                out.push(hi * 16 + lo);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn uri_lists_become_local_paths() {
-        let list = b"# from nautilus\r\nfile:///home/op/My%20Pictures/logo.png\r\nfile://localhost/tmp/a.jpg\r\nhttps://example.com/x.png\r\n";
-        assert_eq!(
-            uri_list_paths(list),
-            vec![
-                std::path::PathBuf::from("/home/op/My Pictures/logo.png"),
-                std::path::PathBuf::from("/tmp/a.jpg"),
-            ]
-        );
-        assert_eq!(percent_decode("a%2"), "a%2");
-        assert_eq!(percent_decode("%41%"), "A%");
-        // Not hex, and a slice by bytes would end inside the character.
-        assert_eq!(percent_decode("/media/50%Aé.png"), "/media/50%Aé.png");
-        assert_eq!(percent_decode("/100%中.png"), "/100%中.png");
-        assert_eq!(percent_decode("%e4%b8%ad"), "中");
-    }
 }
