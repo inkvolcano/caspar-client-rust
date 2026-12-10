@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-484 entries: 24 of 437 behaviour entries have a test, 1 cannot be tested in CI, 46 are not behaviour.
+484 entries: 34 of 437 behaviour entries have a test, 1 cannot be tested in CI, 46 are not behaviour.
 
 ## caspar-amcp
 
@@ -57,16 +57,16 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `common/reference-images-encoded-image-crate-not` [Reference images are encoded by the `image` crate, not Qt's codecs](../crates/caspar-common/DIFFERENCES.md#L5) | **missing** |
-| `common/lone-utf-16-surrogate-json-reads` [A lone UTF-16 surrogate in JSON reads as U+FFFD](../crates/caspar-common/DIFFERENCES.md#L12) | **missing** |
-| `common/n-inside-names-not-re-substituted` [`%N` inside names is not re-substituted](../crates/caspar-common/DIFFERENCES.md#L17) | **missing** |
-| `common/n-inside-fields-not-re-substituted` [`%N` inside fields is not re-substituted](../crates/caspar-common/DIFFERENCES.md#L29) | **missing** |
-| `common/equal-keys-keep-their-input-order` [Equal keys keep their input order](../crates/caspar-common/DIFFERENCES.md#L34) | **missing** |
-| `common/half-surrogate-pair-becomes-u-fffd` [Half a surrogate pair becomes U+FFFD](../crates/caspar-common/DIFFERENCES.md#L38) | **missing** |
-| `common/config-reader-re-implementation-qxmlstreamreader-not` [**The config reader is a re-implementation of `QXmlStreamReader`, not a port of its generated parser** (`xm...](../crates/caspar-common/DIFFERENCES.md#L42) | **missing** |
-| `common/server-config-whitespace-values-survives-save` [Server config whitespace in values survives a save](../crates/caspar-common/DIFFERENCES.md#L50) | **missing** |
-| `common/server-config-namespaces-survive-save` [Server config namespaces survive a save](../crates/caspar-common/DIFFERENCES.md#L60) | **missing** |
-| `common/invalid-qdatetime-none` [An invalid `QDateTime` is `None`](../crates/caspar-common/DIFFERENCES.md#L70) | **missing** |
+| `common/reference-images-encoded-image-crate-not` [Reference images are encoded by the `image` crate, not Qt's codecs](../crates/caspar-common/DIFFERENCES.md#L5) | [`storing_and_reading_back`](../crates/caspar-common/src/reference_image/tests.rs#L37) |
+| `common/lone-utf-16-surrogate-json-reads` [A lone UTF-16 surrogate in JSON reads as U+FFFD](../crates/caspar-common/DIFFERENCES.md#L12) | [`a_lone_surrogate_in_json_reads_as_the_replacement_character`](../crates/caspar-common/tests/differences.rs#L13) |
+| `common/n-inside-names-not-re-substituted` [`%N` inside names is not re-substituted](../crates/caspar-common/DIFFERENCES.md#L17) | [`a_percent_in_an_ndi_source_or_transition_is_sent_as_written`](../crates/caspar-common/tests/differences.rs#L26) |
+| `common/n-inside-fields-not-re-substituted` [`%N` inside fields is not re-substituted](../crates/caspar-common/DIFFERENCES.md#L29) | [`a_percent_in_a_field_is_written_as_it_is`](../crates/caspar-common/src/client_release.rs#L1051) |
+| `common/equal-keys-keep-their-input-order` [Equal keys keep their input order](../crates/caspar-common/DIFFERENCES.md#L34) | [`dumps_with_the_same_time_keep_their_order`](../crates/caspar-common/tests/differences.rs#L46) |
+| `common/half-surrogate-pair-becomes-u-fffd` [Half a surrogate pair becomes U+FFFD](../crates/caspar-common/DIFFERENCES.md#L38) | [`a_name_cut_inside_an_emoji_ends_in_the_replacement_character`](../crates/caspar-common/tests/differences.rs#L69) |
+| `common/config-reader-re-implementation-qxmlstreamreader-not` [**The config reader is a re-implementation of `QXmlStreamReader`, not a port of its generated parser** (`xm...](../crates/caspar-common/DIFFERENCES.md#L42) | [`an_entity_from_the_internal_subset_is_text_not_markup`](../crates/caspar-common/tests/differences.rs#L79) |
+| `common/server-config-whitespace-values-survives-save` [Server config whitespace in values survives a save](../crates/caspar-common/DIFFERENCES.md#L50) | [`character_references_survive_write`](../crates/caspar-common/src/server_config_xml.rs#L505) |
+| `common/server-config-namespaces-survive-save` [Server config namespaces survive a save](../crates/caspar-common/DIFFERENCES.md#L60) | [`namespaces_survive_write`](../crates/caspar-common/src/server_config_xml.rs#L527) |
+| `common/invalid-qdatetime-none` [An invalid `QDateTime` is `None`](../crates/caspar-common/DIFFERENCES.md#L70) | [`an_unreadable_date_is_none`](../crates/caspar-common/tests/differences.rs#L91) |
 
 ## caspar-core
 
