@@ -3,7 +3,9 @@
 # regenerating the golden files in place. Unlike oracle/build.sh, it keeps going
 # when an oracle fails and reports which ones did, so one broken oracle does
 # not hide what the others say. Used by the nightly workflow
-# (.github/workflows/oracle-nightly.yml); runs the same on a workstation.
+# (.github/workflows/oracle-nightly.yml); runs the same on a workstation. The
+# checkout given is not changed: the oracles build a copy of it in
+# target/oracle-client with nick's decided fixes applied (oracle/README.md).
 #
 #   tools/ci/run-oracles.sh /path/to/casparcg-client [summary.md]
 #
@@ -29,15 +31,45 @@ SUMMARY="${2:-/dev/null}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOGS="$ROOT/target/oracle-logs"
 mkdir -p "$LOGS"
-export CASPARCG_CLIENT="$CLIENT"
-
-# nick's "fix both" decisions (docs/decisions-for-nick.md): the golden files
-# describe the C++ client with those fixes, so they go in before any build.
-# Idempotent, and a no-op once the C++ client has them upstream.
-python3 "$ROOT/oracle/decided_fixes/apply.py" "$CLIENT" || exit 1
 
 failed=()
 rows=()
+
+# The summary table and failed.txt (which golden-drift-issue.py reads); also
+# written when the run stops early, so a stop is reported and not taken for
+# "nothing drifted".
+write_summary() {
+    {
+        echo "### Oracles against casparcg-client $(git -C "$CLIENT" rev-parse --short HEAD 2>/dev/null || echo '(unknown commit)')"
+        echo
+        echo "| Oracle | Result | Time |"
+        echo "|---|---|---|"
+        printf '%s\n' "${rows[@]}"
+        echo
+    } > "$LOGS/summary.md"
+    cat "$LOGS/summary.md" >> "$SUMMARY"
+    # One failed oracle name per line; empty when all ran.
+    : > "$LOGS/failed.txt"
+    for name in "${failed[@]}"; do echo "$name" >> "$LOGS/failed.txt"; done
+}
+
+# nick's "fix both" decisions (docs/decisions-for-nick.md): the golden files
+# describe the C++ client with those fixes, so they go into a scratch copy of
+# the checkout before any build. Idempotent, and a no-op once the C++ client
+# has them upstream. When an edit no longer fits the C++ source, nothing is
+# built: the goldens would describe the wrong client.
+SCRATCH="$ROOT/target/oracle-client"
+rm -rf "$SCRATCH"
+cp -a "$CLIENT" "$SCRATCH"
+if ! python3 "$ROOT/oracle/decided_fixes/apply.py" "$SCRATCH" > >(tee "$LOGS/decided_fixes.log") 2>&1; then
+    rows+=("| \`decided_fixes\` | **failed** | 0 s |")
+    failed+=("decided_fixes")
+    echo "::error title=oracle decided_fixes failed::see $LOGS/decided_fixes.log"
+    write_summary
+    exit 1
+fi
+CLIENT="$SCRATCH"
+export CASPARCG_CLIENT="$CLIENT"
 
 run() {
     local name="$1"; shift
@@ -89,18 +121,7 @@ run osc_differential env CASPAR_OSC_DIFF_CASES="${OSC_DIFF_CASES:-5000}" \
 # transcript oracle/smoke/build.sh just captured from the C++ one.
 run smoke_rust "$ROOT/oracle/smoke/rust.sh"
 
-{
-    echo "### Oracles against casparcg-client $(git -C "$CLIENT" rev-parse --short HEAD 2>/dev/null || echo '(unknown commit)')"
-    echo
-    echo "| Oracle | Result | Time |"
-    echo "|---|---|---|"
-    printf '%s\n' "${rows[@]}"
-    echo
-} > "$LOGS/summary.md"
-cat "$LOGS/summary.md" >> "$SUMMARY"
-# One failed oracle name per line; empty when all ran.
-: > "$LOGS/failed.txt"
-for name in "${failed[@]}"; do echo "$name" >> "$LOGS/failed.txt"; done
+write_summary
 
 if [ ${#failed[@]} -gt 0 ]; then
     echo "oracles failed: ${failed[*]}" >&2

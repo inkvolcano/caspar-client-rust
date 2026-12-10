@@ -32,10 +32,11 @@
 //! id before the properties that come after it). Setting the id alone, as
 //! Create Linked Clone, Ctrl+drag and Unlink Clone do, is not a change.
 //!
-//! Because a sync reads the source's XML into each sibling as a file is read,
-//! template data and HTTP key/value rows are appended to the rows a sibling
-//! already has (docs/known-issues-in-cpp-client.md #29). That is kept, as is
-//! every other result of the original; `tests/clone_sync_golden.rs` checks
+//! A sync reads the source's XML into each sibling as a file is read, which
+//! replaces the sibling's template data and HTTP key/value rows (nick's
+//! decision Q2a, difference `commands/reading-template-http-rows-replaces-rows-there`;
+//! the original appended them, docs/known-issues-in-cpp-client.md #29). Every
+//! other result of the original is kept; `tests/clone_sync_golden.rs` checks
 //! the port against the compiled original, and
 //! `tests/clone_factory_differential.rs` against the original's own rundowns
 //! on random scripts (oracle/clone_factory).

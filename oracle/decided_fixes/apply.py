@@ -32,17 +32,23 @@ def edit(path, old, new, count=None, question=""):
     # Some of the C++ files have Windows line ends; keep whichever they have.
     crlf = "\r\n" in raw
     text = raw.replace("\r\n", "\n")
-    if new in text:
-        print(f"has it {path} ({question})")
-    elif old in text:
-        n = text.count(old)
+    # The fixed text can be in the file already for other reasons (Q4a's new
+    # line is what the item's own server is sent), and the original text can
+    # be part of the fixed one (Q2a): so the original counts only where it is
+    # not inside a fixed occurrence.
+    mark = "\0decided-fix\0"
+    masked = text.replace(new, mark)
+    n = masked.count(old)
+    if n:
         if count is not None and n != count:
             sys.exit(f"{path}: expected {count} of {old!r}, found {n} ({question})")
-        text = text.replace(old, new)
+        text = masked.replace(old, new).replace(mark, new)
         if crlf:
             text = text.replace("\n", "\r\n")
         file.write_bytes(text.encode("utf-8"))
         print(f"fixed  {path} ({question})")
+    elif new in text:
+        print(f"has it {path} ({question})")
     else:
         sys.exit(f"{path}: neither the original nor the fixed text was found ({question})")
 
@@ -61,6 +67,43 @@ for name, element in [
         count=1,
         question="Q2a",
     )
+
+# Q2a, with it: Paste Item Properties (No Data) keeps an HTTP item's own
+# key/value rows as it keeps a template's data, now that reading replaces them.
+edit(
+    "Widgets/Rundown/RundownTreeBaseWidget.cpp",
+    """                widget->getCommand()->readProperties(parentValue.second);
+
+                // Restore template data models so variables are preserved.
+                if (templateCmd != nullptr)
+                    templateCmd->setTemplateDataModels(savedModels);""",
+    """                HttpGetCommand* httpGetCmd = dynamic_cast<HttpGetCommand*>(widget->getCommand());
+                HttpPostCommand* httpPostCmd = dynamic_cast<HttpPostCommand*>(widget->getCommand());
+                QList<KeyValueModel> savedHttpModels;
+                if (httpGetCmd != nullptr)
+                    savedHttpModels = httpGetCmd->getHttpDataModels();
+                if (httpPostCmd != nullptr)
+                    savedHttpModels = httpPostCmd->getHttpDataModels();
+
+                widget->getCommand()->readProperties(parentValue.second);
+
+                // Restore template data models so variables are preserved.
+                if (templateCmd != nullptr)
+                    templateCmd->setTemplateDataModels(savedModels);
+                if (httpGetCmd != nullptr)
+                    httpGetCmd->setHttpDataModels(savedHttpModels);
+                if (httpPostCmd != nullptr)
+                    httpPostCmd->setHttpDataModels(savedHttpModels);""",
+    count=1,
+    question="Q2a",
+)
+edit(
+    "Widgets/Rundown/RundownTreeBaseWidget.cpp",
+    '#include "Commands/TemplateCommand.h"\n',
+    '#include "Commands/TemplateCommand.h"\n#include "Commands/HttpGetCommand.h"\n#include "Commands/HttpPostCommand.h"\n',
+    count=1,
+    question="Q2a",
+)
 
 # Q4a (known issue 17): Clip and Crop send shadows the transition duration.
 for name in ["RundownClipWidget.cpp", "RundownCropWidget.cpp"]:

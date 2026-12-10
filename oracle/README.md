@@ -16,8 +16,10 @@ oracle/build.sh /tmp/casparcg-client
 and the C++ client is to be fixed the same way. Until that is on the C++
 client's main branch, `oracle/decided_fixes/apply.py` makes those edits in the
 checkout (in place: use a scratch clone), so the golden files describe the
-fixed C++ client. `tools/ci/run-oracles.sh` runs it first; run it by hand
-before any single `build.sh`. It is idempotent, stops when a C++ file changed
+fixed C++ client. `tools/ci/run-oracles.sh` copies the checkout it is given
+to `target/oracle-client` and applies them there, leaving yours alone, and
+reports a failed apply as the `decided_fixes` row without building anything;
+run it by hand on a scratch clone before any single `build.sh`. It is idempotent, stops when a C++ file changed
 so that neither the original nor the fixed text is there, and its edits are
 the reference for the C++ fix itself. So far: Q2a (template/HTTP rows
 replaced on read), Q4 a/b/c (shadows), Q7 (skipped spring hour), Q12

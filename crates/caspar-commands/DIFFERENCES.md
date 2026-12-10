@@ -50,7 +50,11 @@ colours).
   appends to them, so every clone-group sync (an edit to a linked clone,
   opening a rundown with linked clones) added another copy of the siblings'
   rows (known issue 29). nick decided to fix both clients (decision Q2a). A
-  rundown already saved with duplicate rows keeps them until it is edited. <!-- difference: commands/reading-template-http-rows-replaces-rows-there -->
+  rundown already saved with duplicate rows keeps them until it is edited.
+  Paste Item Properties reads the same way: with data, the target gets the
+  source's rows instead of both; No Data keeps a template's and now also an
+  HTTP item's own rows (the original kept HTTP rows only because it
+  appended). <!-- difference: commands/reading-template-http-rows-replaces-rows-there -->
 
 Kept on purpose, though they look like bugs:
 
