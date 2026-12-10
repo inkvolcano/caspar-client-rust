@@ -1607,9 +1607,7 @@ impl CasparApp {
                 shortcuts::Effect::Run {
                     action: Action::ShowSearch,
                     ..
-                } => ctx.memory_mut(|m| {
-                    m.request_focus(caspar_panel_rundown::panel::search_field_id())
-                }),
+                } => caspar_panel_rundown::panel::show_search(ctx),
                 shortcuts::Effect::Run { action, .. } => {
                     crate::host::commands::run_action(action, &mut self.hosted, ctx);
                 }
