@@ -605,8 +605,8 @@ Severity:
   but the same for every second and every OS.
 - **Rust:** fires at each moment the clock shows the time, every second of the
   hour alike, on every OS (`caspar_common::time_trigger_rules`;
-  `crates/caspar-ops/DIFFERENCES.md`, "Daylight saving"). Asked nick whether
-  to fire once instead.
+  `crates/caspar-ops/DIFFERENCES.md`, "Daylight saving"). nick decided
+  (2026-12-10) to keep firing at both moments.
 
 ## 46. Time triggers: the skipped spring hour waits a day (kept)
 
