@@ -17,6 +17,7 @@ mod golden;
 mod logs;
 mod media;
 mod ndi;
+mod permissions;
 mod rundown;
 mod server_config;
 

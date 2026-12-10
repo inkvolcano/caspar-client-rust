@@ -284,11 +284,17 @@ pub fn show(
     // The mouse: the handle drags, a page click moves a page towards the
     // pointer (`QAbstractSlider::SliderPageStep*`).
     let handle_response = ui.interact(handle, id.with("handle"), Sense::drag());
+    handle_response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::ScrollBar, true, "Scroll bar handle")
+    });
     if handle_response.dragged() {
         let dy = handle_response.drag_delta().y;
         input.offset = Some(offset_for(length, size, content, viewport, at + dy));
     }
     let page_response = ui.interact(inner, id.with("page"), Sense::click());
+    page_response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::ScrollBar, true, "Vertical scroll bar")
+    });
     if page_response.clicked() && !handle_response.hovered() {
         if let Some(pointer) = page_response.interact_pointer_pos() {
             let page = viewport.max(1.0);
