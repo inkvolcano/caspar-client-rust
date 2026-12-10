@@ -23,8 +23,8 @@ pub fn response_entry(
     let mut entry = format!("[{timestamp}] {method} {url} \u{2192} {status_code}");
     if !body.is_empty() {
         entry.push('\n');
-        entry.push_str(crate::qt::left_utf16(body, BODY_SHOWN));
-        if crate::qt::len_utf16(body) > BODY_SHOWN {
+        entry.push_str(qtcompat::string::left_utf16(body, BODY_SHOWN));
+        if qtcompat::string::len_utf16(body) > BODY_SHOWN {
             entry.push_str("...");
         }
     }

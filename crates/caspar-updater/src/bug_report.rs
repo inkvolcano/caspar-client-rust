@@ -258,7 +258,7 @@ pub fn about_text(
         let _ = writeln!(
             out,
             "  {} MB  {}",
-            crate::qt::fmt_f(*size as f64 / (1024.0 * 1024.0), 1),
+            qtcompat::fmt_f(*size as f64 / (1024.0 * 1024.0), 1),
             path
         );
     }
