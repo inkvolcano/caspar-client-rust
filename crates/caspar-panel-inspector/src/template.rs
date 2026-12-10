@@ -234,6 +234,9 @@ pub struct TemplateSection {
     import_values: bool,
     dialog: Option<(KeyValueDialog, bool)>,
     expected: Expected,
+    /// Library stored data dropped on the table, for the host to add as
+    /// `AddTemplateDataEvent(name, true)` (one undo step).
+    dropped: Vec<String>,
 }
 
 impl Default for TemplateSection {
@@ -256,6 +259,7 @@ impl Default for TemplateSection {
             import_values: false,
             dialog: None,
             expected: Expected::default(),
+            dropped: Vec::new(),
         }
     }
 }
@@ -319,6 +323,12 @@ impl TemplateSection {
         }
         self.table.current = self.table.rows.len().checked_sub(1);
         self.dialog = Some((self.new_row_dialog(None), false));
+    }
+
+    /// Library stored data dropped on the table since the last call, oldest
+    /// first.
+    pub fn take_dropped(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.dropped)
     }
 
     /// `addTemplateData`: a value dropped from elsewhere replaces the table
@@ -912,6 +922,12 @@ impl Section for TemplateSection {
             remove: actions.remove || table.remove,
             ..table
         };
+        // `dropMimeData` fires `AddTemplateDataEvent`, which comes back to
+        // `addTemplateData`: the host applies it as one undo step.
+        if let Some(name) = actions.library_data.take() {
+            self.dropped.push(name);
+            ui.ctx().request_repaint();
+        }
         ui.horizontal(|ui| {
             let update = egui::Button::new(egui::RichText::new("Update").size(10.0).strong().color(egui::Color32::WHITE))
                 .fill(egui::Color32::from_rgba_unmultiplied(50, 80, 120, 220));

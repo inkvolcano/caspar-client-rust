@@ -958,6 +958,7 @@ dependencies = [
  "caspar-common",
  "caspar-db",
  "caspar-panel-inspector",
+ "caspar-panel-library",
  "caspar-sheets",
  "eframe",
  "egui",
