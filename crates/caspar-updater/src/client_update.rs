@@ -20,12 +20,12 @@ use std::sync::Arc;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::deps::client_release::{self as cr, Direction, Version};
-use crate::deps::server_releases::{json_array, json_bool, json_str};
 use crate::deps::Settings;
 use crate::http::{self, Http, Request};
+use crate::json::{json_array, json_bool, json_str};
 use crate::platform;
 use crate::scripts::{self, ScriptPaths};
+use caspar_common::client_release::{self as cr, Direction, Version};
 
 /// Enough to show every build a venue could plausibly want back.
 pub const RELEASES_LISTED: u32 = 50;
@@ -179,7 +179,7 @@ pub fn source(settings: &dyn Settings) -> String {
     if !stored.is_empty() && cr::is_allowed_source(&stored) {
         return cr::normalise_source(&stored);
     }
-    cr::default_source()
+    cr::default_source().to_string()
 }
 
 /// Whether a stored source is being ignored for not being on the allowlist.
@@ -276,7 +276,8 @@ impl DownloadJob {
             return DownloadOutcome::Problem(format!("Could not fetch the checksums: {error}"));
         }
 
-        let expected = cr::sha256_for(&self.asset_name, &String::from_utf8_lossy(&sums.body));
+        let expected = cr::sha256_for(&self.asset_name, &String::from_utf8_lossy(&sums.body))
+            .unwrap_or_default();
         if expected.is_empty() {
             return DownloadOutcome::Problem(format!(
                 "The checksums file has no usable entry for {}, so there is nothing to verify against.",
@@ -648,11 +649,10 @@ impl ClientUpdater {
                 .iter()
                 .map(|a| json_str(a, "name").to_string())
                 .collect();
-            let wanted = cr::asset_for(&self.env.platform, &names);
-            if wanted.is_empty() {
+            let Some(wanted) = cr::asset_for(&self.env.platform, &names) else {
                 without_package += 1;
                 continue;
-            }
+            };
 
             let mut offer = Offer {
                 tag,

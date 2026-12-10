@@ -79,6 +79,24 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **File and folder pickers are the platform's** (rfd), with the original's titles and Qt
   filters turned into the platform's (`qt_filters`).
 
+## Repository rundowns (`src/host/repository.rs`)
+
+- **A repository rundown opens into the rundown tab.** The original adds a
+  new tab for it. The hosted rundown has one tab until rundown tabs are
+  ported, so the tab is emptied and takes the URL as its path; the host keeps
+  one `RepositorySource` for it. With tabs, keep one source per tab.
+- **Rows carry the shared command fields only.** Until the rundown runs on
+  `caspar_commands::Command`, the rundown and the stories are read with
+  `caspar_commands::rundown_xml::read_items` into `BasicCommand` (channel,
+  layer, duration, GPI, disabled, clone group, trigger bank, story id, note).
+  Swap `StoryItems` for the real command type when the rundown takes it.
+- **The rundown limit is not checked.** `RundownWidget` turns New/Open/Open
+  from repository off at `Rundown::MAX_NUMBER_OF_RUNDONWS` tabs; that belongs
+  with the tabs.
+- **A rundown that is not rundown data says so in the status bar.** The
+  original's `pasteXml` returns false and the URL open ignores it, leaving an
+  empty tab without a word.
+
 ## Rundown and Library menu commands (`src/host/commands.rs`)
 
 - Rundown > Lock Rundown shows the focused rundown's lock every frame. The
@@ -108,3 +126,22 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Item OSC triggers execute through the rundown's effects.** A row's own control makes an
   `Effect::Execute` and a "Play (OSC)" log line; the device calls behind `Effect::Execute` wait
   for the commands port, as the rundown's own playout does.
+
+## Help menu and server tools (`src/host/help.rs`)
+
+- **The Help windows are not modal.** Check for Updates, Download CasparCG
+  Server, the bug report and What's New are egui windows over the main window
+  rather than modal `QDialog`s. The main window's shortcuts stand aside while
+  one is open, as they do for a modal dialog, but the panels stay clickable.
+  One Download window per server can be open at a time.
+- **What's New reads the change list built into the binary**
+  (`docs/user/CHANGES.html`), as the original reads its Qt resource. It is not
+  shown on startup from here: `Help::whats_new_on_startup` is for the startup
+  sequence to call.
+- **The bug report's about.txt reads the client's facts from Settings**
+  (preview, OGraf, relay, template push and master flags). The relay's last
+  poll says "never" until the relay runs in the shell, and the toolkit line
+  names egui instead of Qt.
+- **Server start and stop are offered only for the real client's servers.**
+  Without a database (the examples), the Server Status panel gets no process
+  control, so pretend servers never start anything on this machine.

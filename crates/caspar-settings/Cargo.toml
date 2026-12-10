@@ -8,7 +8,6 @@ description = "Where the C++ client and its Push tool keep their settings, read 
 [dependencies]
 caspar-common = { path = "../caspar-common" }
 qtcompat = { path = "../qtcompat" }
-serde_json = "1"
 plist = "1"
 
 [target.'cfg(windows)'.dependencies]
