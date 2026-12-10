@@ -1,0 +1,74 @@
+== play on A
+S1#1| PLAY 1-10 "on A" CUT 1 Linear RIGHT
+log| Play | on A | A 1-10
+connections| A 127.0.0.1 up, B 127.0.0.2 up
+icons| A connected, B connected, C disconnected
+== play on B
+S2#1| PLAY 1-10 "on B" CUT 1 Linear RIGHT
+log| Play | on B | B 1-10
+connections| A 127.0.0.1 up, B 127.0.0.2 up
+icons| A connected, B connected, C disconnected
+== play on C
+log| Play | on C | C 1-10
+connections| A 127.0.0.1 up, B 127.0.0.2 up
+icons| A connected, B connected, C disconnected
+== play held on A
+S1#1| PLAY 1-10 "held on A" CUT 1 Linear RIGHT
+log| Play | held on A | A 1-10
+connections| A 127.0.0.1 up, B 127.0.0.2 up
+icons| A connected, B connected, C disconnected
+== rename A C
+connections| A 127.0.0.1 up, B 127.0.0.2 up, C 127.0.0.1 up
+icons| A connected, B connected, C connected
+== play on A
+S1#1| PLAY 1-10 "on A" CUT 1 Linear RIGHT
+log| Play | on A | A 1-10
+connections| A 127.0.0.1 up, B 127.0.0.2 up, C 127.0.0.1 up
+icons| A connected, B connected, C connected
+== play on C
+S1#2| PLAY 1-10 "on C" CUT 1 Linear RIGHT
+log| Play | on C | C 1-10
+connections| A 127.0.0.1 up, B 127.0.0.2 up, C 127.0.0.1 up
+icons| A connected, B connected, C connected
+== wait 3200
+S1#1| STOP 1-10
+connections| A 127.0.0.1 up, B 127.0.0.2 up, C 127.0.0.1 up
+icons| A connected, B connected, C connected
+== delete B
+S2#1| (closed)
+connections| A 127.0.0.1 up, C 127.0.0.1 up
+icons| A connected, B disconnected, C connected
+== play on B
+log| Play | on B | B 1-10
+connections| A 127.0.0.1 up, C 127.0.0.1 up
+icons| A connected, B disconnected, C connected
+== add B 127.0.0.2
+connections| A 127.0.0.1 up, B 127.0.0.2 up, C 127.0.0.1 up
+icons| A connected, B connected, C connected
+== play on B
+S2#2| PLAY 1-10 "on B" CUT 1 Linear RIGHT
+log| Play | on B | B 1-10
+connections| A 127.0.0.1 up, B 127.0.0.2 up, C 127.0.0.1 up
+icons| A connected, B connected, C connected
+== play held on A
+S1#1| PLAY 1-10 "held on A" CUT 1 Linear RIGHT
+log| Play | held on A | A 1-10
+connections| A 127.0.0.1 up, B 127.0.0.2 up, C 127.0.0.1 up
+icons| A connected, B connected, C connected
+== delete C
+S1#1| (closed)
+S1#2| (closed)
+connections| B 127.0.0.2 up
+icons| A disconnected, B connected, C disconnected
+== stop held on A
+log| Stop | held on A | A 1-10
+connections| B 127.0.0.2 up
+icons| A disconnected, B connected, C disconnected
+== play on A
+log| Play | on A | A 1-10
+connections| B 127.0.0.2 up
+icons| A disconnected, B connected, C disconnected
+== play on C
+log| Play | on C | C 1-10
+connections| B 127.0.0.2 up
+icons| A disconnected, B connected, C disconnected

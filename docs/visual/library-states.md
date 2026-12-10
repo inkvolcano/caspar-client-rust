@@ -31,14 +31,19 @@ RUST_ONLY=1 THEMES=Curve SCALES=1 STATES="tools presets" tests/visual/library/ru
   (`QTreeWidget::branch:open/closed:has-children`), placed as Qt centres
   them, instead of text triangles; pixel for pixel the same now.
 
+* **Title tab and page (item 418)**: the Library draws `tabWidgetLibrary`
+  itself (`caspar_common::panel_tabs::TabBar`, flush with the panel's top:
+  Flat's transparent 22 px tab over the blue pane line, Curve's and Light's
+  boxed tab, 3 px under the title, the ≡ corner button) and the window's
+  dock gives it a bare box, without its generic title tab or 4 px page
+  margins. The page used to sit 4-5 px right and lower, under a filled blue
+  tab. In the window the Library column is 200 px wide, as the C++ one
+  (MainWindow.ui's minimum replaces LibraryWidget.ui's 290), and Audio Levels
+  above it lost its extra "Audio Levels" dock tab, so the Library starts at
+  the C++ height too (tests/visual/sweep `window`).
+
 ## Left, with where it belongs
 
-* **Panel title tab and the dock's 4 px body margin** (shell, PR #342 and
-  #281): Rust draws the "Library" title with egui_dock's tab (blue selected
-  tab; the C++ `#tabWidgetLibrary` tab is transparent with the pane line
-  under it) and egui_dock leaves 4 px round every panel body. The whole page
-  therefore sits about 5 px right and 4 px lower, and is 8 px shorter, which
-  is most of the score below. Inside the page the layout matches.
 * **CH/L spin boxes, sort and device combo boxes**: egui controls until PR
   #272 (`caspar-widgets` QSpinBox/QComboBox).
 * **Trees' vertical scroll bar**: Qt always shows it when the list is longer
@@ -51,16 +56,16 @@ RUST_ONLY=1 THEMES=Curve SCALES=1 STATES="tools presets" tests/visual/library/ru
 
 | State | Flat | Curve | Light | Flat 250 % | Curve 250 % | Light 250 % |
 |---|---|---|---|---|---|---|
-| tools | [10.0%](library/compare/Flat-tools.png) | [10.0%](library/compare/Curve-tools.png) | [16.3%](library/compare/Light-tools.png) | 8.9% | 8.6% | 14.5% |
-| audio | [5.1%](library/compare/Flat-audio.png) | [6.0%](library/compare/Curve-audio.png) | [11.9%](library/compare/Light-audio.png) | 4.4% | 5.0% | 10.3% |
-| images | [6.0%](library/compare/Flat-images.png) | [6.8%](library/compare/Curve-images.png) | [12.7%](library/compare/Light-images.png) | 5.2% | 5.8% | 10.9% |
-| templates | [5.3%](library/compare/Flat-templates.png) | [6.2%](library/compare/Curve-templates.png) | [12.1%](library/compare/Light-templates.png) | 4.6% | 5.3% | 10.4% |
-| videos | [8.9%](library/compare/Flat-videos.png) | [9.5%](library/compare/Curve-videos.png) | [15.5%](library/compare/Light-videos.png) | 7.6% | 8.2% | 13.1% |
-| data | [4.6%](library/compare/Flat-data.png) | [5.6%](library/compare/Curve-data.png) | [11.4%](library/compare/Light-data.png) | 4.1% | 4.9% | 9.8% |
-| presets | [4.7%](library/compare/Flat-presets.png) | [5.6%](library/compare/Curve-presets.png) | [11.9%](library/compare/Light-presets.png) | 4.2% | 5.1% | 10.2% |
-| filter | [5.9%](library/compare/Flat-filter.png) | [6.8%](library/compare/Curve-filter.png) | [12.5%](library/compare/Light-filter.png) | 5.2% | 5.9% | 10.7% |
-| filter-none | [4.0%](library/compare/Flat-filter-none.png) | [5.0%](library/compare/Curve-filter-none.png) | [10.7%](library/compare/Light-filter-none.png) | 3.6% | 4.4% | 9.1% |
-| device | [5.3%](library/compare/Flat-device.png) | [6.2%](library/compare/Curve-device.png) | [11.9%](library/compare/Light-device.png) | 4.6% | 5.4% | 10.2% |
-| selected | [10.3%](library/compare/Flat-selected.png) | [9.8%](library/compare/Curve-selected.png) | [16.6%](library/compare/Light-selected.png) | 9.1% | 8.6% | 14.3% |
+| tools | [6.1%](library/compare/Flat-tools.png) | [5.6%](library/compare/Curve-tools.png) | [6.8%](library/compare/Light-tools.png) | 6.5% | 5.5% | 6.9% |
+| audio | [2.3%](library/compare/Flat-audio.png) | [2.6%](library/compare/Curve-audio.png) | [2.7%](library/compare/Light-audio.png) | 2.7% | 2.5% | 3.1% |
+| images | [3.0%](library/compare/Flat-images.png) | [3.2%](library/compare/Curve-images.png) | [3.4%](library/compare/Light-images.png) | 3.3% | 3.1% | 3.6% |
+| templates | [2.4%](library/compare/Flat-templates.png) | [2.7%](library/compare/Curve-templates.png) | [2.8%](library/compare/Light-templates.png) | 2.8% | 2.6% | 3.2% |
+| videos | [5.4%](library/compare/Flat-videos.png) | [5.5%](library/compare/Curve-videos.png) | [5.7%](library/compare/Light-videos.png) | 5.4% | 5.1% | 5.5% |
+| data | [1.9%](library/compare/Flat-data.png) | [2.2%](library/compare/Curve-data.png) | [2.3%](library/compare/Light-data.png) | 2.3% | 2.2% | 2.8% |
+| presets | [1.8%](library/compare/Flat-presets.png) | [2.2%](library/compare/Curve-presets.png) | [2.4%](library/compare/Light-presets.png) | 2.4% | 2.2% | 2.8% |
+| filter | [3.1%](library/compare/Flat-filter.png) | [3.3%](library/compare/Curve-filter.png) | [3.5%](library/compare/Light-filter.png) | 3.4% | 3.2% | 3.7% |
+| filter-none | [1.5%](library/compare/Flat-filter-none.png) | [1.8%](library/compare/Curve-filter-none.png) | [2.0%](library/compare/Light-filter-none.png) | 2.0% | 1.8% | 2.4% |
+| device | [2.6%](library/compare/Flat-device.png) | [2.9%](library/compare/Curve-device.png) | [3.0%](library/compare/Light-device.png) | 2.9% | 2.7% | 3.2% |
+| selected | [5.8%](library/compare/Flat-selected.png) | [5.9%](library/compare/Curve-selected.png) | [6.1%](library/compare/Light-selected.png) | 5.8% | 5.5% | 5.9% |
 | action-empty | [0.0%](library/compare/Flat-action-empty.png) | [0.1%](library/compare/Curve-action-empty.png) | [0.1%](library/compare/Light-action-empty.png) | 0.1% | 0.1% | 0.1% |
 | action-tiles | [2.4%](library/compare/Flat-action-tiles.png) | [2.4%](library/compare/Curve-action-tiles.png) | [2.4%](library/compare/Light-action-tiles.png) | 1.1% | 1.1% | 1.5% |

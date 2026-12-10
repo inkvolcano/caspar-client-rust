@@ -579,7 +579,7 @@ impl ServerDownloadDialog {
         ui.add_enabled_ui(!busy, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Install into");
-                ui.text_edit_singleline(&mut self.download.parent_folder)
+                ui.add(caspar_common::text_field::TextField::singleline(&mut self.download.parent_folder))
                     .on_hover_text("Each build gets a new folder of its own inside this one. Nothing in it is replaced.");
             });
             let has_config = self.download.has_config();
@@ -706,6 +706,7 @@ impl ServerDownloadDialog {
 /// it went with a button that opens the folder.
 pub struct BugReportDialog {
     result: Arc<Mutex<Option<Shown>>>,
+    sounded: bool,
 }
 
 impl BugReportDialog {
@@ -726,7 +727,10 @@ impl BugReportDialog {
             *slot.lock().unwrap() = Some(bug_report::shown(&collected));
             ctx.request_repaint();
         });
-        BugReportDialog { result }
+        BugReportDialog {
+            result,
+            sounded: false,
+        }
     }
 
     /// Draws the dialog for one frame.
@@ -736,6 +740,19 @@ impl BugReportDialog {
             ui.add(egui::ProgressBar::new(0.0).animate(true));
             return Action::None;
         };
+        if !std::mem::replace(&mut self.sounded, true) {
+            // The result is a QMessageBox (Warning or Information): Qt plays
+            // its system sound as it appears (item 428).
+            use caspar_common::button_box::Icon;
+            let icon = if shown.warning {
+                Icon::Warning
+            } else {
+                Icon::Information
+            };
+            caspar_common::attention::message_box_shown(ui.ctx(), icon);
+        }
+        // The result is a QMessageBox: an alert to screen readers.
+        caspar_common::attention::alert_window(ui);
         let text = RichText::new(&shown.text);
         ui.label(if shown.warning {
             text.color(PROBLEM)

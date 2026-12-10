@@ -5,6 +5,10 @@
 //! [`ServerStatusModel`] holds the panel's own state and every text and rule;
 //! [`ServerStatusPanel`] draws it over a [`ServerStatusHost`].
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Color32, RichText};

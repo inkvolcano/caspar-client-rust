@@ -1,6 +1,11 @@
 //! Settings → Update This Client and the server release rows, end to end:
 //! the real dialog on the real database, then what `caspar-updater` reads.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::sync::Arc;
 
 use caspar_common::{client_release, server_releases};

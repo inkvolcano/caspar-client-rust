@@ -56,6 +56,7 @@ the C++.
 | `oracle/osc/differential.sh` | fresh OSC packets vs oscpack and OscSender | oracle nightly (`osc_differential`) |
 | `oracle/preview/differential.sh` | preview rules, loudness and meters vs the C++ | oracle nightly (from `oracle/preview/build.sh`) |
 | `oracle/smoke/rust.sh` | the smoke show on the Rust window vs the C++ capture | oracle nightly (`smoke_rust`) |
+| `oracle/wire/build.sh` | wire traffic on connect, 10 min idle, auto refresh, a server drop and a late server, C++ and Rust recorded live side by side (no golden file); docs/parity/wire-traffic.md | oracle nightly (`wire`) |
 | `oracle/visual_status/build.sh` | C++ status panel pictures and texts (`tests/visual/status/golden`) | oracle nightly; the Rust side is `tests/visual/status/run.sh`, by hand |
 | `oracle/gpi/differential.sh`, `oracle/common_rules/run.sh`, `oracle/db_oracle.sh`, `oracle/gpi/run.sh` | see `tools/ci/run-oracles.sh` | oracle nightly |
 | `oracle/suites/build.sh` | the original's own test suites | `oracle.yml` |
