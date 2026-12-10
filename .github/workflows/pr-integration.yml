@@ -5,9 +5,20 @@
 # together. Every night (and by hand) this merges all open pull requests into
 # a throwaway branch from main in order, with the main thread's merge rules
 # (Markdown conflicts as a union, Cargo.lock rebuilt), runs clippy and the
-# tests, finds the pull request or the pair behind each conflict and failure,
-# and keeps one issue labelled `pr-integration` up to date
-# (tools/ci/integrate-open-prs.py). Nothing is pushed.
+# tests as ci.yml does, finds the pull request or the pair behind each conflict
+# and failure, and keeps one issue labelled `pr-integration` up to date
+# (tools/ci/integrate-open-prs.py, docs/testing/ci-speed.md). Nothing is pushed.
+#
+# Security: this runs pull requests' code (build scripts, proc macros, tests)
+# in main's context. So:
+# - only pull requests whose branch is in this repository are built, never a
+#   fork's (their authors can push here already);
+# - the job that builds them has a read-only token, which is used for the
+#   fetch step alone and is never stored in .git/config or passed to cargo;
+#   it saves no cache;
+# - the issue is written by a second job that checks out main afresh and runs
+#   main's copy of the script on the report, so no pull request decides what
+#   runs with the issues: write token.
 
 name: PR integration
 
@@ -26,26 +37,31 @@ on:
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: read
 
+# One run per pull request, the newer push cancelling the older; a schedule or
+# a dispatch never cancels another run.
 concurrency:
-  group: pr-integration-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: pr-integration-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   integrate:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Install Linux system dependencies
         run: |
           sudo apt-get update
@@ -54,39 +70,69 @@ jobs:
             libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
             libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
             libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
-            xvfb
+            xvfb fonts-dejavu-core fonts-noto-color-emoji
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      # Restores main's ci cache; never saves (the merged tree is throwaway).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      # Restores main's ci cache; never saves one (the merged tree is
+      # throwaway, and it runs code main has not reviewed).
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci
           save-if: false
-      - name: Merge, build and test
+      # The only step with a token: lists the open pull requests and fetches
+      # their heads, sending the token as a header for these calls only.
+      - name: List and fetch the open pull requests
         env:
           GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/ci/integrate-open-prs.py fetch
+      # No token and no network needed from here on.
+      - name: Merge, build and test
         run: |
           git config user.name "pr-integration"
           git config user.email "pr-integration@users.noreply.github.com"
           # On a pull request that changes this workflow: a short run over the
           # three oldest open pull requests, to prove the plumbing.
           limit=""; [ "${{ github.event_name }}" = pull_request ] && limit="--limit 3"
-          python3 -I tools/ci/integrate-open-prs.py run $limit \
+          xvfb-run -a python3 -I tools/ci/integrate-open-prs.py run $limit \
             --probe-limit "${{ inputs.probe_limit || '12' }}" \
-            --check "cargo clippy --workspace --all-targets --all-features -- -D warnings" \
-            --check "xvfb-run -a cargo test --workspace --no-fail-fast --all-features" \
-            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-      - name: Open, update or close the issue
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 -I tools/ci/integrate-open-prs.py issue \
             --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pr-integration
-          path: target/integration/
+          path: |
+            target/integration/report.json
+            target/integration/report.md
+            target/integration/prs.json
+            target/integration/logs/
           if-no-files-found: ignore
+
+  issue:
+    needs: integrate
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # Main's copy of the script, whatever was merged in the other job.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr-integration
+          path: target/integration
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I tools/ci/integrate-open-prs.py issue \
+            --report target/integration/report.json \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

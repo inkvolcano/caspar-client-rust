@@ -10,11 +10,11 @@ use caspar_common::global::{color, rundown};
 /// `ChannelColor` and `ColorCache`'s channel settings: how a channel number
 /// becomes a colour.
 pub mod channel_color {
-    use crate::qt::{from_hsl_f, Rgba};
     use caspar_common::global::channel_color::hue_with;
     pub use caspar_common::global::channel_color::{
         DEFAULT_ANGLE, DEFAULT_LIGHTNESS, DEFAULT_OFFSET, DEFAULT_SATURATION,
     };
+    use qtcompat::color::{from_hsl_f, Rgba};
 
     /// The four Settings values the original caches in statics. The view keeps
     /// its own copy so a frame paints with one consistent set.
@@ -176,23 +176,26 @@ pub const DEFAULT_NAME: &str = rundown::DEFAULT_NAME;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TreeColors {
     /// Even rows: `#treeWidgetRundown { background-color }`.
-    pub base: crate::qt::Rgba,
+    pub base: qtcompat::color::Rgba,
     /// Odd rows: `QWidget { alternate-background-color }`.
-    pub alternate: crate::qt::Rgba,
+    pub alternate: qtcompat::color::Rgba,
     /// `#treeWidgetRundown::item:selected { background-color }`.
-    pub selection: crate::qt::Rgba,
+    pub selection: qtcompat::color::Rgba,
     /// `#treeWidgetRundown::item:selected { border-color }`, 1 px round a
     /// selected row.
-    pub selection_border: crate::qt::Rgba,
+    pub selection_border: qtcompat::color::Rgba,
     /// `#labelDevice { color }`: the second line's texts.
-    pub detail_text: crate::qt::Rgba,
+    pub detail_text: qtcompat::color::Rgba,
     /// `#labelDevice { font-style: italic }`: Flat only.
     pub detail_italic: bool,
+    /// `QScrollBar:vertical` and its parts, and `QToolButton` for the
+    /// go-to buttons in it.
+    pub scroll_bar: crate::scroll_bar::ScrollBarStyle,
 }
 
 impl Default for TreeColors {
     fn default() -> Self {
-        use crate::qt::Rgba;
+        use qtcompat::color::Rgba;
         Self {
             base: Rgba::new(28, 28, 28, 255),
             alternate: Rgba::new(45, 45, 45, 255),
@@ -200,6 +203,7 @@ impl Default for TreeColors {
             selection_border: Rgba::new(0, 255, 0, 255),
             detail_text: Rgba::new(190, 190, 190, 255),
             detail_italic: true,
+            scroll_bar: crate::scroll_bar::ScrollBarStyle::default(),
         }
     }
 }
@@ -207,4 +211,4 @@ impl Default for TreeColors {
 /// `RundownWidgetHelper::setSelectionHighlight`: the current row of the
 /// focused pane, when it is not playing, shows this green on its active
 /// strip and down the left of its badge.
-pub const CURRENT_HIGHLIGHT: crate::qt::Rgba = crate::qt::Rgba::new(0, 255, 0, 255);
+pub const CURRENT_HIGHLIGHT: qtcompat::color::Rgba = qtcompat::color::Rgba::new(0, 255, 0, 255);

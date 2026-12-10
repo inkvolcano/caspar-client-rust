@@ -19,6 +19,7 @@ on:
       - .github/workflows/symbols.yml
       - .github/workflows/release-unix.yml
       - .github/workflows/release-windows.yml
+      - packaging/reproducible-env.sh
   push:
     branches: [main]
     paths:
@@ -26,18 +27,18 @@ on:
       - xtask/**
       - packaging/symbols.sh
       - .github/workflows/symbols.yml
+      - packaging/reproducible-env.sh
   workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
 
 # A newer push to the same pull request cancels the run it replaces, so the
-# runner queue only holds runs of current code. Pushes to main share one group
-# and are never cancelled once running, but a newer merge replaces one still
-# waiting for a runner: main always gets a result for its latest commit.
-# Schedules and dispatches are never cancelled (docs/testing/ci-speed.md).
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
 concurrency:
-  group: symbols-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}
+  group: symbols-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -61,6 +62,13 @@ jobs:
           # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
           save-if: ${{ github.event_name != 'pull_request' }}
           key: symbols
+
+      # The release size settings (fat LTO, one codegen unit) from the one
+      # place the release jobs take them, so what is checked here is what
+      # ships (docs/binary-size.md).
+      - name: Release size settings
+        shell: bash
+        run: packaging/reproducible-env.sh | grep '^CARGO_PROFILE_RELEASE_' >> "$GITHUB_ENV"
 
       - name: Build (Linux, macOS)
         if: runner.os != 'Windows'

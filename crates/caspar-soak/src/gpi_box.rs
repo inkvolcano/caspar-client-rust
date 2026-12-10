@@ -22,6 +22,7 @@ pub struct GpiBox {
 }
 
 impl GpiBox {
+    /// A box with no port opened yet.
     pub fn new() -> Self {
         Self::default()
     }

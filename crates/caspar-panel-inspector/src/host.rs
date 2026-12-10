@@ -512,9 +512,16 @@ pub trait InspectorHost {
         None
     }
     /// `QFileDialog::getOpenFileName` with this caption, start folder and Qt
-    /// filter (`"Pictures (*.png *.jpg)"`): `None` when cancelled.
-    fn choose_file(&mut self, _title: &str, _start: &str, _filter: &str) -> Option<String> {
-        None
+    /// filter (`"Pictures (*.png *.jpg)"`): `None` when cancelled. Waiting
+    /// while the dialog is up (the window does not stop behind it); polled
+    /// with the same arguments until ready.
+    fn choose_file(
+        &mut self,
+        _title: &str,
+        _start: &str,
+        _filter: &str,
+    ) -> Pending<Option<String>> {
+        Pending::Ready(None)
     }
     /// `ReferenceCapture::capture`; polled until ready: picture, problem, how.
     fn capture_reference(

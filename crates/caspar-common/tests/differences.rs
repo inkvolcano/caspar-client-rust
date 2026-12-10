@@ -21,6 +21,17 @@ fn a_lone_surrogate_in_json_reads_as_the_replacement_character() {
     assert_eq!(values[1], Json::String("a\u{FFFD}b".into()));
     // A whole pair is still one character.
     assert_eq!(values[2], Json::String("😀".into()));
+
+    // Read as QString::toUtf8 hands it on, the half is a question mark.
+    let parsed = qt_json::parse_as_utf8(br#"["\ud800", "a\udc00b", "\ud83d\ude00"]"#).unwrap();
+    assert_eq!(
+        parsed,
+        Json::Array(vec![
+            Json::String("?".into()),
+            Json::String("a?b".into()),
+            Json::String("😀".into()),
+        ])
+    );
 }
 
 // difference: common/n-inside-names-not-re-substituted

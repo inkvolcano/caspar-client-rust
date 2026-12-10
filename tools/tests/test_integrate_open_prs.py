@@ -171,7 +171,71 @@ class Integrate(unittest.TestCase):
         self.assertEqual(fp, integrate.fingerprint(integrate.Report(**__import__("dataclasses").asdict(report))))
 
 
+    def test_a_red_main_hides_no_clash(self):
+        # Main already fails test "old"; PRs 1 and 2 together add "new".
+        self.repo.write({"crates/a/main_is_red": ""})
+        self.repo.commit("main goes red")
+        p1 = self.repo.pr(1, {"crates/a/flag1": ""})
+        p2 = self.repo.pr(2, {"crates/b/flag2": ""})
+        check = ("s=0; [ -e crates/a/main_is_red ] && { echo '        FAIL [   0.1s] (1/2) a::t old'; s=1; }; "
+                 "[ -e crates/a/flag1 ] && [ -e crates/b/flag2 ] && { echo '        FAIL [   0.1s] (2/2) a::t new'; s=1; }; exit $s")
+        report = self.run_integration([p1, p2], check)
+        (f,) = report.failures
+        self.assertFalse(f["passes_on_main"])
+        self.assertEqual(f["new_failures"], ["test a::t new"])
+        self.assertEqual(f["culprits"], [[1, 2]])
+        body = integrate.render(report, None, None)
+        self.assertIn("only the failures main does not have", body)
+        self.assertIn("Fails only with #1 (PR 1) + #2 (PR 2) together", body)
+
+    def test_failures_main_has_too_blame_nobody(self):
+        self.repo.write({"crates/a/main_is_red": ""})
+        self.repo.commit("main goes red")
+        p1 = self.repo.pr(1, {"crates/a/x": ""})
+        check = "[ -e crates/a/main_is_red ] && { echo '        FAIL [   0.1s] (1/1) a::t old'; exit 1; }; exit 0"
+        report = self.run_integration([p1], check)
+        (f,) = report.failures
+        self.assertEqual(f["new_failures"], [])
+        self.assertEqual(f["culprits"], [])
+        self.assertIn("fails on main alone too, so no pull request is to blame", integrate.render(report, None, None))
+
+    def test_every_check_runs_after_a_failure(self):
+        p1 = self.repo.pr(1, {"crates/a/x": ""})
+        integ = integrate.Integrator(self.repo.path, "main", ["false", "true"], self.out, 2, members=dict(MEMBERS))
+        integrate.rebuild_lock = lambda repo: False
+        report = integ.integrate([p1])
+        self.assertEqual([c["ok"] for c in report.checks], [False, True])
+
+
 class Parsing(unittest.TestCase):
+    def test_failures_of(self):
+        log = """
+     Running tests/keys.rs (target/debug/deps/keys-0123)
+test some::case ... FAILED
+        FAIL [  35.834s] ( 777/3076) caspar-client::startup markers_and_exit_code
+     SIGSEGV [   1.000s] caspar-ui::dialogs crashes
+error[E0425]: cannot find value `x` in this scope
+  --> crates/b/src/lib.rs:3:5
+error: could not compile `b` (lib) due to 1 previous error
+end to end: 7 passed, 1 failed
+"""
+        self.assertEqual(integrate.failures_of(log), {
+            "test tests/keys.rs some::case",
+            "test caspar-client::startup markers_and_exit_code",
+            "test caspar-ui::dialogs crashes",
+            "error crates/b/src/lib.rs: cannot find value `x` in this scope",
+            "test end to end (1 failed)",
+        })
+        self.assertEqual(integrate.failures_of("error: could not compile `b` (lib)"), {"could not compile b"})
+
+    def test_only_pull_requests_from_this_repository(self):
+        own = {"head": {"repo": {"full_name": "inkvolcano/caspar-client-rust"}}}
+        fork = {"head": {"repo": {"full_name": "someone/caspar-client-rust"}}}
+        gone = {"head": {"repo": None}}
+        self.assertTrue(integrate.same_repo(own, "inkvolcano/caspar-client-rust"))
+        self.assertFalse(integrate.same_repo(fork, "inkvolcano/caspar-client-rust"))
+        self.assertFalse(integrate.same_repo(gone, "inkvolcano/caspar-client-rust"))
+
     def test_failing_crates(self):
         log = """
 error[E0425]: cannot find value `x`

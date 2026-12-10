@@ -28,12 +28,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same pull request cancels the run it replaces. Pushes to
-# main share one group: a running main run finishes, a newer merge replaces one
-# still waiting. Schedules and dispatches are never cancelled
-# (docs/testing/ci-speed.md).
+# A newer push to the same pull request cancels the run it replaces. Runs on
+# main (one group per commit, so every merge gets a result), schedules and
+# dispatches are never cancelled (docs/testing/flakes.md).
 concurrency:
-  group: shortcuts-oracle-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}
+  group: shortcuts-oracle-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

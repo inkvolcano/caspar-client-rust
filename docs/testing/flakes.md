@@ -44,10 +44,7 @@ concurrency:
 ```
 
 A newer push to a pull request cancels that pull request's older run; runs on
-main, schedules and dispatches are never cancelled. (Since item 360, pushes to
-main share one group per workflow, so a newer merge replaces a main run that is
-still waiting for a runner; a running one still finishes. See
-[ci-speed.md](ci-speed.md).) `release-unix` and
+main, schedules and dispatches are never cancelled. `release-unix` and
 `release-windows` are also called by other workflows, so their group adds
 `${{ github.workflow }}` (the caller's name): with the caller's group and the
 called workflow's group the same, the two would wait on (or cancel) each
@@ -64,6 +61,7 @@ closed pull requests can be cancelled with
 | --- | --- | --- | --- | --- |
 | `stopping_a_listener_frees_its_port` (caspar-osc `tests/network.rs`) | Windows | 1 of 61 runs | Two things. The run that failed predates 9f6b3f5: binding `[::]` on Windows then fell back on IPv4 when the port was taken, so a second listener "bound" a port the first one held (fixed in `qtcompat::net::listen_any` since). Left over: `stop()` only aborts the listener's task, and the socket closes when the runtime next polls it; the test gave that a fixed 50 ms. | The test waits up to 5 s for the port to come free. |
 | `release-unix` macOS "Smoke test": `hdiutil: couldn't unmount "disk6" - Resource busy` | macOS arm64 | 1 of 26 | The app on the dmg had just run (`--version`), and Spotlight/XProtect still held the volume. | `packaging/macos/detach.sh` retries the detach five times, three seconds apart, then forces it. Used by every step that mounts a dmg (release-unix, release). |
+| `a_window_on_top_is_not_its_own` (caspar-dnd `tests/x11_xdnd.rs`) | Linux | every run on main | Not a flake: its windows sit at x = 1600..1900, off xvfb-run's default 640x480 screen. | Runs on a 1920x1080 display of its own (item 360). |
 
 ## Flakes: already fixed on main
 
@@ -85,6 +83,7 @@ easy to mistake for flakes.
 | `a_new_database_answers_the_settings_the_managers_read` (caspar-core `real_crates`) | Windows | 13 | Same database state | Fixed 05:48. |
 | `every_answer_is_the_originals` (caspar-common oracle) | Windows | 12 | `\` and `C:` in Linux-made golden answers | Fixed 05:18 (`on_windows` answers). |
 | `every_file_in_the_corpus_round_trips_as_in_the_original` (caspar-commands `compat`) | Windows | 8 | The same as the line above, in the rundown corpus: `autosave/copy-2.xml`'s original path `C:\Users\Operator\Rundowns\Late show 100%.xml` gives the stem `Late show 100_` on Windows (Qt on Windows reads `\` as a separator) but the corpus was written on Linux. Red on every Windows run of every branch that had the corpus; green on Linux and macOS of the same commit, which made it look like a flake. | **Fixed here**: the test takes Qt-on-Windows' answer on Windows, as the oracle test does. |
+| `rundowns::read_only_folder` (caspar-client `windows_paths`) | Linux, not root (Coverage) | every non-root run | The test expected a save into a 0555 folder to fail, but its rundown was writable: the save's remove fails, and opening the path for writing then overwrites the file in place, as the C++ `saveRundown` does (`QFile::remove` unchecked, then `QFile::open(WriteOnly)`). As root (most containers) the test returns early, so it only went red on runners. | **Fixed** (the test): a read-only rundown there fails and is left alone; a writable one is overwritten in place. Checked as a non-root user: red before, green after. |
 | Windows/macOS/Linux clippy | all | 58 | New lints on one branch at a time | Fixed on each branch. |
 | release-windows "NDI runtime" (`AccessDenied` from cdn.ndi.tv) | Windows | 18 | The old download URL (`/Runtime/...`) | Fixed 06:39 (`/SDK/NDI_SDK/...` URL, and the installer is cached). |
 | release-windows "Updater end to end" `cpp_install_to_rust_and_back` with the real package | Windows | 12 of 12 since it was added at 06:39 | `timed out waiting for the Rust client to be put in place`: the install script never replaced the exe. | **Open.** No Windows run of this step has finished since 06:58 (queue), so whether later commits (b2e47e8, 631c5de) fixed it is unknown. The install script's console is not captured; when this goes red again, the next step is to log `apply-update.cmd`'s output and the staging folder on timeout. A `pause` in the script's failure branches would hang without a console, which fits a timeout. |

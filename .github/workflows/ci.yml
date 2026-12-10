@@ -9,12 +9,10 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run it replaces. Pushes to main
-# share one group: a running main run always finishes, but a newer merge
-# replaces one still waiting for a runner, so main gets a result for its latest
-# commit instead of a queue of every merge (docs/testing/ci-speed.md).
+# A new push to a pull request cancels the run it replaces. Runs on main all
+# finish, so every merge commit gets a result.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -60,7 +58,7 @@ jobs:
             libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
             libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
             libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
-            xvfb
+            xvfb fonts-dejavu-core fonts-noto-color-emoji
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -82,10 +80,10 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets ${{ matrix.features }} -- -D warnings
       # cargo-nextest runs every test binary at once, each test in a process
-      # of its own: the Linux suite takes about 3 minutes instead of 8, and
+      # of its own: the Linux suite takes about 4 minutes instead of 8, and
       # tests that each start GTK or a window no longer share a process
-      # (docs/testing/ci-speed.md, .config/nextest.toml). It runs neither
-      # doctests nor the harness = false end_to_end test; the steps after it do.
+      # (docs/testing/ci-speed.md). It runs no doctests, and
+      # .config/nextest.toml leaves out the targets the step after it runs.
       - name: cargo nextest
         if: runner.os != 'Linux'
         run: cargo nextest run --profile ci --workspace ${{ matrix.features }}
@@ -95,9 +93,23 @@ jobs:
       - name: Doctests
         if: ${{ !cancelled() }}
         run: cargo test --workspace --doc ${{ matrix.features }}
-      - name: Updater end to end (harness = false)
-        if: ${{ !cancelled() }}
-        run: cargo test --workspace ${{ matrix.features }} --test end_to_end
+      # What .config/nextest.toml leaves out (keep the two lists the same):
+      # the `harness = false` targets (updater end to end, ClearType OpenGL
+      # check, macOS menu bar) and the XTest drag-and-drop tests, which need
+      # the pointer of a display no other test draws on.
+      - name: Tests outside nextest
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        run: cargo test --workspace ${{ matrix.features }} --test end_to_end --test opengl --test mac_menu_bar --test x11_xdnd
+      - name: Tests outside nextest (each on a display of its own)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          cargo test --workspace ${{ matrix.features }} --no-run --test end_to_end --test opengl --test mac_menu_bar --test x11_xdnd
+          for t in end_to_end opengl mac_menu_bar x11_xdnd; do
+            # 1920x1080: x11_xdnd puts windows at x = 1600..1900, off
+            # xvfb-run's default 640x480 screen (it failed there on main).
+            xvfb-run -a -s "-screen 0 1920x1080x24" cargo test --workspace ${{ matrix.features }} --test $t || failed="$failed $t"
+          done
+          if [ -n "$failed" ]; then echo "::error::Failed:$failed"; exit 1; fi
       # Item 134: pictures the operator tests (crates/caspar-client/tests/e2e)
       # drew differently from their snapshots, with a diff of each.
       - name: Upload e2e snapshot differences
@@ -120,6 +132,37 @@ jobs:
         env:
           CASPAR_UPDATE_SOURCE: inkvolcano/casparcg-builds,example/second-source
         run: cargo test -p caspar-updater --test end_to_end --test client_update && cargo test -p caspar-common --lib client_release
+
+  # Items 281 and 283: the real system clipboard between Qt and the Rust
+  # window (X11), and Qt's focus after dialogs and menus recorded again and
+  # compared with the golden file the window test reads
+  # (docs/parity/clipboard.md, docs/parity/pointer-and-focus.md).
+  platform-habits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
+            xvfb openbox qt6-base-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci
+          save-if: false
+      - name: Qt's focus after dialogs and menus matches the golden file
+        run: oracle/focus/run.sh | grep -v QStandardPaths | diff - crates/caspar-ui/tests/golden/focus.golden
+      - name: Rundown rows across the X11 clipboard to Qt and back
+        run: |
+          oracle/clipboard/build.sh
+          CASPAR_QT_CLIPBOARD=$PWD/oracle/clipboard/build/qt_clipboard \
+            xvfb-run -a cargo test -p caspar-ui --lib -- rows_cross shell_clipboard --test-threads 1
 
   # Broken intra-doc links and `<name>` placeholders read as HTML tags keep
   # arriving with new crates; rustdoc's warnings are errors here.
@@ -183,13 +226,14 @@ jobs:
           if [ -n "$missing" ]; then echo "Add rust-version.workspace = true to: $missing"; exit 1; fi
       - run: cargo check --workspace --all-targets --locked
 
-  # The quick checks that need no Rust build, in one job: each used to be a
-  # job of its own, and every job waits for a runner of its own in a queue
-  # that has held hundreds of runs (docs/testing/ci-speed.md). Every check is
-  # still its own step, so a red one is named in the run (text-audits too).
+  # The checks that need no Rust build, in one job: each used to be a job of
+  # its own, and every job waits for a runner of its own in a queue that has
+  # held hundreds of runs (docs/testing/ci-speed.md). Each check is still a
+  # step of its own with `if: !cancelled()`, so one red step hides no other.
+  # Add a new no-build check here as a step, not as a job.
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       # Build output belongs in target/ or oracle/*/build/, never in git;
@@ -203,6 +247,12 @@ jobs:
             echo "$found"
             exit 1
           fi
+      # caspar_common::qt_json is the one Qt JSON implementation: no crate
+      # keeps its own qjson.rs, and serde_json stays out of the source of
+      # crates whose JSON is Qt's unless listed with a reason (item 314).
+      - name: One Qt JSON implementation
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/qt-json-check.py
       # Licences, bans and sources must hold.
       - name: cargo deny (bans licenses sources)
         if: ${{ !cancelled() }}
@@ -210,7 +260,7 @@ jobs:
         with:
           command: check bans licenses sources
       # Advisories change without a commit here, so they may go red on their
-      # own without failing the job (the step shows as failed in the run).
+      # own without failing the job (the step still shows red in the run).
       - name: cargo deny (advisories)
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -233,6 +283,24 @@ jobs:
       - name: Differences index
         if: ${{ !cancelled() }}
         run: python3 -I tools/differences-index.py --check --allow-gaps
+      # Items 321 and 323: the checks that keep the reviews' recurring bugs out.
+      # Every window module that matches on an event or effect enum denies `_`
+      # arms (clippy::wildcard_enum_match_arm); every UI crate carries the same
+      # clippy.toml refusing blocking calls (enforced by the clippy step of the
+      # test job); every allow of either lint says why. docs/review-checks.md.
+      - name: Exhaustive event matches
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/exhaustive-matches.py --list
+      - name: No blocking calls on the UI thread
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/ui-thread-calls.py
+      # No new stand-in (a "stand-in" / "move it at merge" / "until ... lands"
+      # note, or a crate-local qt.rs, qjson.rs or deps.rs) without an entry in
+      # tools/ci/stand-ins-allow.json naming why and which item removes it, and
+      # no entry for one that is gone (item 315).
+      - name: Stand-ins
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/stand-ins.py --check
       # docs/strings.md and docs/log-messages.md against the pinned original
       # (docs/text-audits.ORIGINAL_COMMIT): fails when a user-visible string or a
       # log line that was ported goes missing again (item 255).
@@ -251,6 +319,11 @@ jobs:
       - name: Text audits
         if: ${{ !cancelled() }}
         run: python3 -I tools/ci/text-audits.py target/text-audits/casparcg-client --summary "$GITHUB_STEP_SUMMARY"
+      # docs/user/MANUAL.html, CHANGES.html and CHANGES.md say what the C++
+      # copies say, apart from the marked Rust notes (item 416).
+      - name: Manual parity
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/manual-parity.py target/text-audits/casparcg-client
       # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
       # built into the client has an accepted licence and a licence text, and
       # about.toml accepts the same licences as deny.toml. Without this a new
@@ -286,6 +359,7 @@ jobs:
       - run: cargo miri setup
       - run: cargo miri test -p caspar-ndi --lib --test fake_runtime
       - run: "cargo miri test -p caspar-log --lib line::"
+      - run: "cargo miri test -p caspar-perf --lib counting_alloc::"
 
   # Memory and handle growth (tests/leaks): rundowns, tabs, every dialog, the
   # Live stream on real ffmpeg and server reconnects, each opened and closed

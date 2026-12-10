@@ -1,6 +1,24 @@
 # cargo-nextest settings (docs/testing/ci-speed.md). Locally `cargo nextest run`
 # uses the default profile; CI uses `--profile ci`.
 
+[profile.default]
+# Left out of nextest (binary-level filter: not even listed), and run by
+# `cargo test` in a CI step of their own, "Tests outside nextest" (ci.yml);
+# keep that step's list and this one the same:
+# - `harness = false` targets, which do not answer nextest's `--list`;
+# - tests that drive the X pointer and keyboard with XTest. nextest runs tests
+#   as separate processes at once, so a `static Mutex` no longer makes them
+#   take turns, and every other test's window on the same Xvfb display can sit
+#   under the pointer. They get a display of their own in that step.
+default-filter = """
+not (
+    (package(caspar-updater) & binary(end_to_end))
+  | (package(caspar-cleartype) & binary(opengl))
+  | (package(caspar-ui) & binary(mac_menu_bar))
+  | (package(caspar-dnd) & binary(x11_xdnd))
+)
+"""
+
 [profile.ci]
 # Run every test even after a failure, as `cargo test --no-fail-fast` did.
 fail-fast = false

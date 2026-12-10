@@ -86,16 +86,33 @@ pub fn query(address: &str, port: u16, timeout: Duration) -> NdiSourceAnswer {
         Ok(targets) => targets.collect::<Vec<_>>(),
         Err(_) => return NdiSourceAnswer::problem("Could not reach the server: Host not found"),
     };
-    let Some(target) = targets.first() else {
+    if targets.is_empty() {
         return NdiSourceAnswer::problem("Could not reach the server: Host not found");
-    };
+    }
 
-    let mut socket = match TcpStream::connect_timeout(target, timeout) {
-        Ok(socket) => socket,
-        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {
+    // Every address, then the whole list again, as QTcpSocket::connectToHost
+    // tries them; an error only once all have failed.
+    let mut connected = None;
+    let mut failure = None;
+    for target in qtcompat::socket::connect_order(&targets) {
+        let Some(remaining) = left(started) else {
+            return NdiSourceAnswer::problem(NO_ANSWER);
+        };
+        match TcpStream::connect_timeout(&target, remaining) {
+            Ok(socket) => {
+                connected = Some(socket);
+                break;
+            }
+            Err(e) => failure = Some(e),
+        }
+    }
+    let mut socket = match (connected, failure) {
+        (Some(socket), _) => socket,
+        (None, Some(e)) if e.kind() == std::io::ErrorKind::TimedOut => {
             return NdiSourceAnswer::problem(NO_ANSWER)
         }
-        Err(e) => return unreachable(&e),
+        (None, Some(e)) => return unreachable(&e),
+        (None, None) => return NdiSourceAnswer::problem(NO_ANSWER),
     };
     if let Err(e) = socket.write_all(b"NDI LIST\r\n") {
         return unreachable(&e);

@@ -11,7 +11,7 @@ on:
     paths-ignore: ["**/*.md"]
   pull_request:
     # A change to Markdown only (docs, DIFFERENCES.md) builds and runs nothing
-    # this workflow measures (docs/testing/ci-speed.md).
+    # this workflow checks (docs/testing/ci-speed.md).
     paths-ignore: ["**/*.md"]
   schedule:
     - cron: "41 2 * * *"
@@ -25,16 +25,15 @@ permissions:
   contents: read
 
 # A newer push to the same pull request cancels the run it replaces, so the
-# runner queue only holds runs of current code. Pushes to main share one group
-# and are never cancelled once running, but a newer merge replaces one still
-# waiting for a runner: main always gets a result for its latest commit.
-# Schedules and dispatches are never cancelled (docs/testing/ci-speed.md).
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
 concurrency:
-  group: fuzz-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}
+  group: fuzz-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Nightly and by hand: one job per target, each saving its corpus.
+  # Nightly and by hand: one job per target, each saving its own corpus.
   fuzz:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -53,6 +52,19 @@ jobs:
           - http_response
           - qurl
           - rundown_reader
+          - sheet_cache_request
+          - osc_listeners
+          - osc_websocket_stream
+          - qt_json
+          - xml_stream
+          - ptree_xml
+          - settings_ini
+          - settings_plist
+          - sheets
+          - gpi_box
+          - preset_import
+          - command_line
+          - qt_numbers
     env:
       SECONDS_PER_TARGET: ${{ inputs.seconds || (github.event_name == 'schedule' && '1200') || '60' }}
     steps:
@@ -63,9 +75,9 @@ jobs:
           tool: cargo-fuzz
       - uses: Swatinem/rust-cache@v2
         with:
+          workspaces: fuzz
           # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
           save-if: ${{ github.event_name != 'pull_request' }}
-          workspaces: fuzz
 
       - uses: actions/cache@v4
         with:
@@ -76,10 +88,13 @@ jobs:
       - name: Fuzz ${{ matrix.target }}
         # The prebuilt cargo-fuzz is a musl binary and would default to building
         # for musl, which the sanitizers do not support: name the target.
-        # A target may bring a dictionary (fuzz/dict/<target>.dict) and seed
-        # inputs (fuzz/seeds/<target>, a list of directories to read from).
+        # A target may bring a dictionary (fuzz/dict/<target>.dict), seed
+        # inputs (fuzz/seeds/<target>, a list of directories to read from) and
+        # seeds fuzz/make_seeds.py cuts from golden files.
         run: |
           mkdir -p fuzz/corpus/${{ matrix.target }}
+          # Seeds cut from golden files (lines or fields, not files of their own).
+          python3 fuzz/make_seeds.py --if-known ${{ matrix.target }}
           DICT=""; [ -f fuzz/dict/${{ matrix.target }}.dict ] && DICT="-dict=dict/${{ matrix.target }}.dict"
           SEEDS=""; [ -f fuzz/seeds/${{ matrix.target }} ] && SEEDS="$(sed 's#^#../#' fuzz/seeds/${{ matrix.target }} | tr '\n' ' ')"
           cd fuzz
@@ -92,12 +107,48 @@ jobs:
           name: fuzz-crash-${{ matrix.target }}
           path: fuzz/artifacts/${{ matrix.target }}/
 
-  # Pull requests and main: every target for 60 s, in two jobs of half the
-  # targets each instead of one job per target. Each job built the same fuzz
-  # workspace for about a minute to fuzz for one, and took a runner of its own
-  # in the queue (docs/testing/ci-speed.md). The corpora come from the nightly
-  # run and are not saved back. Targets are read from fuzz/Cargo.toml, so a
-  # new one is fuzzed here without listing it; list it above for the nightly.
+      # For the corpus bundle below.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fuzz-corpus-${{ matrix.target }}
+          path: fuzz/corpus/${{ matrix.target }}/
+          retention-days: 2
+          if-no-files-found: ignore
+
+  # Nightly: every target's corpus in one cache entry, so the short runs below
+  # restore them all in one step (a cache entry holds a fixed set of paths).
+  corpus-bundle:
+    needs: fuzz
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fuzz-corpus-*
+          path: corpus-artifacts
+      - name: Lay the corpora out as fuzz/corpus/<target>
+        run: |
+          mkdir -p fuzz/corpus
+          for d in corpus-artifacts/fuzz-corpus-*; do
+            [ -d "$d" ] || continue
+            mv "$d" "fuzz/corpus/${d#corpus-artifacts/fuzz-corpus-}"
+          done
+          du -sh fuzz/corpus; ls fuzz/corpus
+      - uses: actions/cache/save@v4
+        with:
+          path: fuzz/corpus
+          key: fuzz-corpus-all-${{ github.run_id }}
+
+  # Pull requests and main: every target for 60 s, in three jobs of a third of
+  # the targets each instead of one job per target, each of which built the
+  # same fuzz workspace for about a minute to fuzz for one and took a runner of
+  # its own in the queue (docs/testing/ci-speed.md). Targets are read from
+  # fuzz/Cargo.toml, so a new one is fuzzed here without listing it (list it
+  # above for the nightly). Each gets the nightly's corpus (the bundle above),
+  # the seeds fuzz/make_seeds.py cuts from golden files, its fuzz/seeds list
+  # and its dictionary, as in the nightly. Corpora are not saved back.
   fuzz-short:
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -105,10 +156,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2]
     env:
       SECONDS_PER_TARGET: "60"
-      SHARDS: "2"
+      SHARDS: "3"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly
@@ -119,76 +170,28 @@ jobs:
         with:
           workspaces: fuzz
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # One restore per nightly corpus (a cache entry holds one path).
       - uses: actions/cache/restore@v4
         with:
-          path: fuzz/corpus/amcp_reply
-          key: fuzz-corpus-amcp_reply-none
-          restore-keys: fuzz-corpus-amcp_reply-
-      - uses: actions/cache/restore@v4
-        with:
-          path: fuzz/corpus/media_listing
-          key: fuzz-corpus-media_listing-none
-          restore-keys: fuzz-corpus-media_listing-
-      - uses: actions/cache/restore@v4
-        with:
-          path: fuzz/corpus/rundown_xml
-          key: fuzz-corpus-rundown_xml-none
-          restore-keys: fuzz-corpus-rundown_xml-
-      - uses: actions/cache/restore@v4
-        with:
-          path: fuzz/corpus/osc_packet
-          key: fuzz-corpus-osc_packet-none
-          restore-keys: fuzz-corpus-osc_packet-
-      - uses: actions/cache/restore@v4
-        with:
-          path: fuzz/corpus/osc_websocket
-          key: fuzz-corpus-osc_websocket-none
-          restore-keys: fuzz-corpus-osc_websocket-
-      - uses: actions/cache/restore@v4
-        with:
-          path: fuzz/corpus/server_config_xml
-          key: fuzz-corpus-server_config_xml-none
-          restore-keys: fuzz-corpus-server_config_xml-
-      - uses: actions/cache/restore@v4
-        with:
-          path: fuzz/corpus/rrup
-          key: fuzz-corpus-rrup-none
-          restore-keys: fuzz-corpus-rrup-
-      - uses: actions/cache/restore@v4
-        with:
-          path: fuzz/corpus/http_response
-          key: fuzz-corpus-http_response-none
-          restore-keys: fuzz-corpus-http_response-
-      - uses: actions/cache/restore@v4
-        with:
-          path: fuzz/corpus/qurl
-          key: fuzz-corpus-qurl-none
-          restore-keys: fuzz-corpus-qurl-
-      - uses: actions/cache/restore@v4
-        with:
-          path: fuzz/corpus/rundown_reader
-          key: fuzz-corpus-rundown_reader-none
-          restore-keys: fuzz-corpus-rundown_reader-
-
+          path: fuzz/corpus
+          key: fuzz-corpus-all-none
+          restore-keys: fuzz-corpus-all-
       - name: Fuzz this shard's targets
         run: |
-          cd fuzz
-          targets=$(cargo fuzz list | awk -v s=${{ matrix.shard }} -v n=$SHARDS 'NR % n == s')
+          targets=$(cd fuzz && cargo fuzz list | awk -v s=${{ matrix.shard }} -v n=$SHARDS '(NR - 1) % n == s')
           echo "Targets: $targets"
-          cargo fuzz build -O --target x86_64-unknown-linux-gnu
+          (cd fuzz && cargo fuzz build -O --target x86_64-unknown-linux-gnu)
           failed=""
           for t in $targets; do
-            mkdir -p corpus/$t
-            DICT=""; [ -f dict/$t.dict ] && DICT="-dict=dict/$t.dict"
-            SEEDS=""; [ -f seeds/$t ] && SEEDS="$(sed 's#^#../#' seeds/$t | tr '\n' ' ')"
             echo "::group::$t"
-            cargo fuzz run -O --target x86_64-unknown-linux-gnu $t corpus/$t $SEEDS -- \
-              -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 -rss_limit_mb=2048 $DICT || failed="$failed $t"
+            mkdir -p fuzz/corpus/$t
+            python3 fuzz/make_seeds.py --if-known $t
+            DICT=""; [ -f fuzz/dict/$t.dict ] && DICT="-dict=dict/$t.dict"
+            SEEDS=""; [ -f fuzz/seeds/$t ] && SEEDS="$(sed 's#^#../#' fuzz/seeds/$t | tr '\n' ' ')"
+            (cd fuzz && cargo fuzz run -O --target x86_64-unknown-linux-gnu $t corpus/$t $SEEDS -- \
+              -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 -rss_limit_mb=2048 $DICT) || failed="$failed $t"
             echo "::endgroup::"
           done
           if [ -n "$failed" ]; then echo "::error::Fuzz targets crashed:$failed"; exit 1; fi
-
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

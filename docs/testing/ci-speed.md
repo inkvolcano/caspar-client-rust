@@ -10,10 +10,13 @@ jobs at once, so what matters is how many *jobs* each push queues:
 
 | Per push to a pull request | Before | After |
 |---|---|---|
-| `ci` jobs | 17 (3 test, doc, hygiene, 2 deny, windows-cross, msrv, release-scripts, tools, differences, text-audits, notices, unsafe, leaks) | 9 (3 test, doc, windows-cross, msrv, checks, unsafe, leaks) |
-| `Fuzz` jobs | 10 (one per target, ~1 min build + 1 min fuzzing each) | 2 (half the targets each) |
+| `ci` jobs | 19 (3 test, platform-habits, doc, hygiene, 2 deny, windows-cross, msrv, release-scripts, tools, differences, review-checks, stand-ins, text-audits, notices, unsafe, leaks) | 10 (3 test, platform-habits, doc, windows-cross, msrv, checks, unsafe, leaks) |
+| `Fuzz` jobs | 23 (one per target, ~1 min build + 1 min fuzzing each) | 3 (a third of the targets each) |
 | `Coverage`, `Perf gates`, `Latency` | 3 | 3, none for a Markdown-only change |
-| Total | 30 | 14 |
+| Total | 45 | 16 |
+
+(Counts as of main 56708ec4; the first version of this page, at 01a91686,
+had 30 before and 14 after.)
 
 Main pushes queued one run per merge and every one had to finish, so with a
 merge every few minutes main's runs only grew; each waited behind the last.
@@ -41,39 +44,63 @@ The three failures `cargo test` had and nextest did not were
 two different threads" (two window tests in one process each create a wry
 web view). nextest runs each test in its own process. The failure both had,
 `caspar-client::startup markers_and_exit_code_of_a_normal_session` ("the
-client did not close"), passes alone: it sends one `WM_DELETE_WINDOW` and waits
-30 s, and under load the message can arrive before the window handles it.
-That is a flake to fix in the test, listed here so it is not mistaken for a
-nextest problem.
+client did not close"), passes alone and fails in every full run with either
+runner, so it is not nextest's doing. Its log shows "Unable to listen on port
+4250" (another test's client holds the OSC port) and a dialog opening about
+11 s after start, after which the window no longer closes within 30 s.
+Sending the close request again every 2 s did not help. Not fixed here; it
+needs its own look (the client's fixed OSC ports in tests, and what that
+dialog is).
 
 ## What changed
 
 - **nextest** (`.config/nextest.toml`, profile `ci`): fail-fast off, no
   retries (a flake must show), slow after 60 s, killed after 10 min. All three
-  OSes. Doctests and `caspar-updater`'s `harness = false` `end_to_end` test run
-  in steps of their own after it, so nothing `cargo test` ran is dropped.
+  OSes. Doctests run in a step of their own (nextest runs none).
+- **What nextest leaves out**, by a binary filter in `.config/nextest.toml`
+  (not even listed), runs with `cargo test` in the step "Tests outside
+  nextest", each target on an Xvfb display of its own on Linux:
+  - `harness = false` targets, which do not answer nextest's `--list`
+    (nextest would fail at "creating test list"): `caspar-updater`
+    `end_to_end`, `caspar-cleartype` `opengl`, `caspar-ui` `mac_menu_bar`;
+  - tests that drive the X pointer and keyboard with XTest (`caspar-dnd`
+    `x11_xdnd`): nextest runs tests as separate processes at once, so their
+    `static Mutex` no longer makes them take turns, and any other test's
+    window on the shared display can sit under the pointer. Their display is
+    1920x1080: the tests put windows at x = 1600..1900, so on xvfb-run's
+    default 640x480 screen `a_window_on_top_is_not_its_own` failed on every
+    run on main as well.
+
+  **A new `harness = false` or XTest test goes in both lists** (the
+  `default-filter` and that step).
+- Process state that a `static Mutex` guarded (`HOME`, the meter clip level,
+  the fake NDI runtime) is now each test's own, so those locks still hold.
 - **Line tables instead of full debug info** in `ci.yml` and `coverage.yml`
   (`CARGO_PROFILE_DEV_DEBUG=line-tables-only`). Backtraces and panic messages
   keep file and line; the build fits the runner's disk and links faster.
   Developers keep full debug info locally.
 - **One `checks` job** for the steps that need no Rust build (binaries in git,
-  cargo-deny, release scripts, Python tool tests, differences index,
-  third-party notices, text audits). Each is still its own step with
+  one Qt JSON, cargo-deny, release scripts, Python tool tests, differences
+  index, review checks, stand-ins, text audits, manual parity, third-party
+  notices). **Add a new no-build check there as a step, not as a job.** Each
+  is still its own step with
   `if: ${{ !cancelled() }}`, so one red step does not hide the others; cargo-deny
   advisories keep `continue-on-error`.
 - **Fuzz**: one job per target only nightly and by hand (unchanged there,
-  corpora saved). Pull requests and main run every target for 60 s in two
-  `fuzz-short` jobs that read the target list from `fuzz/Cargo.toml` and
-  restore the nightly corpora without saving.
-- **Concurrency**: pushes to main share one group per workflow. A main run
-  that has started always finishes; a newer merge replaces a main run still
-  waiting, so main gets a result for its latest commit instead of a queue
-  of every merge. Pull requests still cancel their older run; schedules,
-  dispatches and releases are never cancelled. `latency.yml`,
-  `autoplay-timeline.yml`, `real-server.yml` and `oracle-qt.yml` grouped by
-  `github.ref` with cancel-in-progress, so a merge cancelled the nightly and the
-  main run before it (the bug `flakes.md` describes for ci); they follow the
-  rule now, and `shortcuts-oracle.yml` has it too.
+  corpora saved per target). A `corpus-bundle` job then saves all of them as
+  one cache entry. Pull requests and main run every target for 60 s in three
+  `fuzz-short` jobs that read the target list from `fuzz/Cargo.toml`, restore
+  that bundle, and cut `fuzz/make_seeds.py` seeds and read seed lists and
+  dictionaries as the nightly does; they save no corpus.
+- **Concurrency**: unchanged for main. A first version put main's pushes in
+  one group per workflow, but GitHub keeps one pending run per group and
+  cancels the older pending one, so most merges would have ended cancelled
+  and a merge that broke main would only show red on a later one. Main stays
+  one group per commit: every merge gets a result. `latency.yml`,
+  `real-server.yml` and `oracle-qt.yml` grouped by `github.ref` with
+  cancel-in-progress, so a merge cancelled the nightly and the main run
+  before it (the bug `flakes.md` describes for ci); they follow the rule now,
+  and `shortcuts-oracle.yml`, which had no group, has it too.
 - **Caches**: only main (and schedules, dispatches, tags) save a rust-cache.
   `windows-cross`, `msrv`, `unsafe`, `leaks`, `coverage`, the fuzz,
   perf, latency, release, settings-differential, symbols and soak caches were
@@ -94,6 +121,8 @@ nextest problem.
   whole dependency tree). Merging each crate's `tests/*.rs` into one binary
   would cut link time and `target/` size further but touches every crate that
   parallel threads are editing; worth doing once they settle.
+- **Replacing queued main runs**: see Concurrency above; the job count is
+  what shortens the queue instead.
 - **Cancelling the stale queue**: the runs already queued are not touched by
   these rules; cancelling them is nick's call (see `flakes.md`).
 
@@ -102,31 +131,41 @@ nextest problem.
 `.github/workflows/pr-integration.yml` runs `tools/ci/integrate-open-prs.py`
 at 01:23 UTC and by hand (Actions, "PR integration", Run workflow):
 
-1. Every open pull request (oldest first, drafts included; label one
-   `no-integration` to leave it out) is merged onto main in a throwaway branch,
-   with the main thread's rules: a conflict in a Markdown file is resolved as a
-   union of both sides, a conflict in `Cargo.lock` keeps the merged side and the
+1. `fetch` lists the open pull requests to main whose branch is in this
+   repository (oldest first, drafts included; label one `no-integration` to
+   leave it out) and fetches them. **Pull requests from forks are never
+   built**: the job runs their build scripts and tests in main's context.
+   This is the only step with a token (read-only), sent as a header for the
+   fetches and never written to `.git/config`.
+2. `run`, with no token, merges them onto main in a throwaway branch with the
+   main thread's rules: a conflict in a Markdown file is resolved as a union
+   of both sides, a conflict in `Cargo.lock` keeps the merged side and the
    lockfile is rebuilt at the end. Any other conflict skips that pull request;
    `git merge-tree` then finds which earlier pull request it clashes with, or
    that it conflicts with main itself (it needs a rebase).
-2. `cargo clippy -D warnings` and the tests run on the merged tree.
-3. When one fails, the pull requests that touch the failing crates are merged
-   onto main one at a time, then in pairs, and the command is run again
+3. It runs what ci.yml's Linux test job runs: clippy `-D warnings`, `cargo
+   nextest run --profile ci`, doctests and the `harness = false` tests, every
+   one even after another fails.
+4. For a check that fails, it reads which tests and compile errors failed,
+   runs the check on main alone and keeps only what main does not fail too, so
+   a red main hides no clash. The pull requests touching those crates are then
+   merged onto main one at a time, then in pairs, and the check is run again
    (at most 12 extra runs, `probe_limit` input): "fails with #a alone" or
    "fails only with #a + #b together".
-4. One issue labelled `pr-integration` lists conflicts and failures by pull
-   request pair; it is rewritten when the findings change and closed when every
-   open pull request merges and passes together. The run's `pr-integration`
-   artifact has `report.json`, `report.md` and every log. Nothing is pushed.
+5. A second job with `issues: write` checks out main afresh and runs main's
+   copy of the script on the report (never the merged tree's), keeping one
+   issue labelled `pr-integration`: rewritten when the findings change,
+   closed when every open pull request merges and passes together. The run's
+   `pr-integration` artifact has `report.json`, `report.md` and every log.
+   Nothing is pushed and no pull request is commented on.
 
 Run it locally in a separate clone (it checks out branches with `-f`):
 
 ```sh
 git clone https://github.com/inkvolcano/caspar-client-rust /tmp/integ && cd /tmp/integ
-python3 -I tools/ci/integrate-open-prs.py run --repo inkvolcano/caspar-client-rust \
-    --check "cargo clippy --workspace --all-targets --all-features -- -D warnings" \
-    --check "xvfb-run -a cargo nextest run --workspace --all-features"
-python3 -I tools/ci/integrate-open-prs.py issue --dry-run
+python3 -I tools/ci/integrate-open-prs.py fetch --repo inkvolcano/caspar-client-rust
+xvfb-run -a python3 -I tools/ci/integrate-open-prs.py run
+python3 -I tools/ci/integrate-open-prs.py issue --repo inkvolcano/caspar-client-rust --dry-run
 ```
 
 First run, 2026-12-10 11:30 UTC (merging only, 62 s): of 57 open pull

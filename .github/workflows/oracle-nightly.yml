@@ -27,12 +27,11 @@ permissions:
   issues: write
 
 # A newer push to the same pull request cancels the run it replaces, so the
-# runner queue only holds runs of current code. Pushes to main share one group
-# and are never cancelled once running, but a newer merge replaces one still
-# waiting for a runner: main always gets a result for its latest commit.
-# Schedules and dispatches are never cancelled (docs/testing/ci-speed.md).
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
 concurrency:
-  group: oracle-nightly-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}
+  group: oracle-nightly-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -67,7 +66,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             g++ pkg-config git python3 \
-            qt6-base-dev qt6-base-dev-tools qt6-5compat-dev libqt6sql6-sqlite \
+            qt6-base-dev qt6-base-dev-tools qt6-base-private-dev qt6-5compat-dev libqt6sql6-sqlite \
             libboost-dev libboost-thread-dev libboost-chrono-dev \
             fonts-dejavu-core \
             libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev \
@@ -77,7 +76,8 @@ jobs:
             qt6-multimedia-dev qt6-websockets-dev \
             libvlc-dev libvlccore-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-            xdotool imagemagick faketime
+            xdotool imagemagick faketime qt6-base-private-dev \
+            tcpdump strace
 
       # The oracles call cargo (the differential and reverse ones, smoke_rust),
       # so the toolchain and cache come first.
@@ -139,6 +139,14 @@ jobs:
           # for oracle and port together, so some 10 minutes.
           GPI_ORACLE: ${{ github.workspace }}/oracle/build/gpi/differential_oracle
           GPI_CASES: "400"
+          # Fresh random bus event / server reply cases through the original's
+          # managers (item 350): some 40 cases a second on four cores.
+          BUS_DIFF_ORACLE: ${{ github.workspace }}/oracle/bus_differential/build/bus_oracle
+          BUS_DIFF_CASES: "2000"
+          # Fresh random Library contents and searches against the original
+          # LibraryWidget (item 366): some 0.05 s a case on 4 cores.
+          LIBRARY_ORACLE: ${{ github.workspace }}/oracle/build/library_differential/harness
+          LIBRARY_DIFF_CASES: "2000"
         run: xvfb-run -a cargo test --workspace --all-features --no-fail-fast
 
       # One open issue labelled golden-drift tracks what the original changed:

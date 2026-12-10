@@ -1,0 +1,51 @@
+== loaded
+servers|All|0|All=1|Backup=0
+filter||0
+sort|largest
+page|Audio (1)
+row|ﬀ|3359|ﬀ|Backup|AUDIO|38|01:47:29.14
+page|Images (1)
+row|clips/Ⅻ|2240|clips/Ⅻ|Backup|STILL|35|00:41:47.09
+page|Templates (4)
+row|ss|4013|ss|Backup|TEMPLATE|0|90:41:01:27
+row|Ǆ|3927|Ǆ|Backup|TEMPLATE|34|02:28:40:02
+row|b２Σ|1408|b２Σ|Backup|TEMPLATE|45|01:56:50:19
+row|２ß|4991|２ß|Backup|TEMPLATE|9|01:57:24:25
+page|Videos (0)
+page|Stored Data (2)
+row|_/OPENERZ|705|_/OPENERZ|Backup|DATA|19|00:26:07:11
+row|Ａ |308|Ａ |Backup|DATA|-7|02:22:58:23
+page|Presets (3)
+row|ж_|30|<items><item/></items>
+row|ǅ|82|<items/>
+row|10ⅻ😀|96|
+== filter\p.
+servers|All|0|All=1|Backup=0
+filter|.|1
+sort|largest
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (0)
+== sort\pnewest
+servers|All|0|All=1|Backup=0
+filter|.|1
+sort|newest
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (0)
+== sort\plongest
+servers|All|0|All=1|Backup=0
+filter|.|1
+sort|longest
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (0)

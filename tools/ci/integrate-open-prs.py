@@ -6,15 +6,22 @@ Parallel threads each open a pull request from main. Each one is green on its
 own, but two of them can conflict, or merge cleanly and still break the build
 or a test together. This finds that before the main thread merges them.
 
-    tools/ci/integrate-open-prs.py run --repo inkvolcano/caspar-client-rust \\
-        --out target/integration
+    tools/ci/integrate-open-prs.py fetch --repo inkvolcano/caspar-client-rust
+    tools/ci/integrate-open-prs.py run --out target/integration
     tools/ci/integrate-open-prs.py issue --repo inkvolcano/caspar-client-rust \\
         --report target/integration/report.json --run-url https://...
 
-`run`:
+`fetch` (needs GH_TOKEN) lists the open pull requests to the base branch whose
+head branch is in this repository (oldest first; drafts too; one labelled
+`no-integration` is left out), fetches their heads and the base, and writes
+target/integration/prs.json. Pull requests from forks are never built: the
+nightly would run anyone's build scripts and tests in main's context. The
+token goes to git as a header for these fetches only, never into .git/config.
 
-1. Lists the open pull requests (oldest first; drafts too; a pull request
-   labelled `no-integration` is left out) and fetches their heads.
+`run` needs no token and no network (keep it that way: it runs the open pull
+requests' code):
+
+1. Reads prs.json.
 2. Starts the branch `integration` from origin/main and merges them in order,
    with the main thread's merge rules: a conflict in a Markdown file is
    resolved as a union of both sides, a conflict in Cargo.lock keeps the side
@@ -22,16 +29,19 @@ or a test together. This finds that before the main thread merges them.
    skips that pull request, and the pull requests it clashes with are found by
    merging it onto main with each earlier one alone (`git merge-tree`, no
    checkout). One that conflicts with main by itself is reported as that.
-3. Runs the build and test commands (`--check`, repeatable, in order; stops at
-   the first that fails) on the merged tree.
-4. When a command fails, finds the cause by pairs: the pull requests that
-   touch the failing crates are merged onto main one at a time, then two at a
-   time, and the command is run again on each (`--probe-limit` runs at most).
-   "Fails with #a alone" is the pull request's own failure; "fails only with
-   #a + #b" is a clash.
+3. Runs every build and test command (`--check`, repeatable, in order) on
+   the merged tree.
+4. When a command fails, it reads which tests and compile errors failed, runs
+   the command on main alone and keeps only the failures main does not have
+   (a red main hides nothing). Then the pull requests that touch the failing
+   crates are merged onto main one at a time, then two at a time, and the
+   command is run again on each (`--probe-limit` runs at most); a probe counts
+   as failing when it has one of those new failures. "Fails with #a alone" is
+   the pull request's own failure; "fails only with #a + #b" is a clash.
 5. Writes report.json and report.md to `--out`.
 
-`issue` keeps one open issue labelled `pr-integration` in step with the
+`issue` (needs GH_TOKEN with issues: write; run it from main's copy of this
+script, never from the merged tree) keeps one open issue labelled `pr-integration` in step with the
 report: opened or rewritten when the findings change, closed when every open
 pull request merges and passes together.
 
@@ -66,7 +76,11 @@ LOG_TAIL = 60
 
 DEFAULT_CHECKS = [
     "cargo clippy --workspace --all-targets --all-features -- -D warnings",
-    "cargo test --workspace --no-fail-fast --all-features",
+    "cargo nextest run --profile ci --workspace --all-features",
+    "cargo test --workspace --doc --all-features",
+    # What .config/nextest.toml leaves out; the XTest one on a display of its own.
+    "cargo test --workspace --all-features --test end_to_end --test opengl --test mac_menu_bar",
+    "xvfb-run -a -s '-screen 0 1920x1080x24' cargo test --workspace --all-features --test x11_xdnd",
 ]
 
 
@@ -208,6 +222,9 @@ class CheckFailure:
     # Each culprit: [pr] = fails with that PR alone on main, [a, b] = only together.
     culprits: list[list[int]] = field(default_factory=list)
     passes_on_main: bool | None = None
+    # What failed on the merged tree and not on main (tests, compile errors).
+    new_failures: list[str] = field(default_factory=list)
+    failures_on_main: int = 0
     unexplained: bool = False
     probes_run: int = 0
 
@@ -222,6 +239,7 @@ class Report:
     failures: list[dict] = field(default_factory=list)
     checks: list[dict] = field(default_factory=list)  # {command, ok, seconds}
     lock_rebuilt: bool = False
+    forks: list[int] = field(default_factory=list)  # left out: head branch in a fork
 
     @property
     def clean(self) -> bool:
@@ -232,6 +250,35 @@ CRATE_PATH = re.compile(r"(?:^|[\s(\"'])((?:crates|tests|xtask)/[^\s:\"']+?\.rs)
 FAILED_BIN = re.compile(r"error: test failed, to rerun pass `(?:-p (\S+) )?(--[a-z]+(?: \S+)?)?`")
 COMPILE_CRATE = re.compile(r"error: could not compile `([^`]+)`")
 RUNNING = re.compile(r"Running (?:unittests )?(\S+\.rs) \(")
+
+
+NEXTEST_FAIL = re.compile(r"^\s*(?:FAIL|TIMEOUT|SIGSEGV|SIGABRT|SIGKILL|SIGBUS|ABORT|LEAK-FAIL)\s+\[[^\]]*\]\s+(?:\(\s*\d+/\d+\)\s+)?(\S+)\s+(\S+)", re.M)
+LIBTEST_FAIL = re.compile(r"^test (\S+) \.\.\. FAILED$", re.M)
+CUSTOM_FAIL = re.compile(r"^(\S[^:\n]*): (\d+) passed, (\d+) failed$", re.M)
+COMPILE_ERROR = re.compile(r"^error(?:\[(E\d+)\])?: (.+)\n(?:.*\n)??\s*--> ([^:\n]+):", re.M)
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def failures_of(text: str, command: str = "") -> set[str]:
+    """What failed in a cargo command's output, without line numbers (which
+    move between trees): nextest and libtest test names, located compile and
+    lint errors, crates that did not compile, harness=false summaries."""
+    text = ANSI.sub("", text)
+    found = {f"test {b} {n}" for b, n in NEXTEST_FAIL.findall(text)}
+    binary = ""
+    for line in text.splitlines():
+        m = RUNNING.search(line)
+        if m:
+            binary = m.group(1)
+        m = LIBTEST_FAIL.match(line)
+        if m:
+            found.add(f"test {binary} {m.group(1)}")
+    found |= {f"test {name} ({failed} failed)" for name, _, failed in CUSTOM_FAIL.findall(text) if failed != "0"}
+    located = COMPILE_ERROR.findall(text)
+    found |= {f"error {path}: {msg}" for _, msg, path in located}
+    if not located:
+        found |= {f"could not compile {c}" for c in COMPILE_CRATE.findall(text)}
+    return found
 
 
 def crate_of(path: str, members: dict[str, str]) -> str | None:
@@ -299,7 +346,8 @@ def fingerprint(report: Report) -> str:
     for c in report.conflicts:
         h.update(f"C {c['pr']} {sorted(c['with_prs'])} {c['with_main']} {sorted(c['paths'])}\n".encode())
     for f in report.failures:
-        h.update(f"F {f['command']} {f['crates']} {sorted(sorted(x) for x in f['culprits'])} {f['passes_on_main']}\n".encode())
+        h.update(f"F {f['command']} {f['crates']} {sorted(sorted(x) for x in f['culprits'])} {f['passes_on_main']} "
+                 f"{sorted(f.get('new_failures', []))}\n".encode())
     for c in report.checks:
         h.update(f"K {c['command']} {c['ok']}\n".encode())
     return h.hexdigest()
@@ -328,6 +376,9 @@ def render(report: Report, run_url: str | None, repo: str | None) -> str:
         f"- Open pull requests: {len(report.prs)}; merged together: {len(report.merged)}; "
         f"skipped for conflicts: {len(report.skipped)}",
     ]
+    if report.forks:
+        out.append("- Left out (branch in a fork, never built here): "
+                   + ", ".join(f"#{n}" for n in report.forks))
     if run_url:
         out.append(f"- Run: {run_url} (artifact `pr-integration` has every log)")
     out.append("")
@@ -354,8 +405,16 @@ def render(report: Report, run_url: str | None, repo: str | None) -> str:
         out += [f"### `{f['command']}` failed", ""]
         if f["crates"]:
             out.append("Crates: " + ", ".join(f"`{c}`" for c in f["crates"]))
-        if f["passes_on_main"] is False:
-            out.append("- It fails on main alone too, so no pull request is to blame.")
+        if f["passes_on_main"] is False and not f.get("new_failures"):
+            out.append("- Everything that fails here fails on main alone too, so no pull request is to blame.")
+        elif f["passes_on_main"] is False:
+            out.append(f"- Main alone fails this too ({f.get('failures_on_main', 0)} failures); "
+                       "only the failures main does not have are followed below.")
+        if f.get("new_failures"):
+            shown = f["new_failures"][:20]
+            more = len(f["new_failures"]) - len(shown)
+            out.append("- New on the merged tree: " + ", ".join(f"`{x}`" for x in shown)
+                       + (f" and {more} more" if more > 0 else ""))
         for culprit in f["culprits"]:
             if len(culprit) == 1:
                 out.append(f"- Fails with {ref(culprit[0])} alone on main.")
@@ -395,6 +454,25 @@ def open_prs(repo: str, base: str) -> list[dict]:
         if len(batch) < 100:
             return prs
         page += 1
+
+
+def same_repo(pr: dict, repo: str) -> bool:
+    """Only pull requests whose branch is in this repository are built: their
+    authors can push here already. A fork's head repository differs (or is
+    gone, null)."""
+    head = (pr.get("head") or {}).get("repo") or {}
+    return head.get("full_name", "").lower() == repo.lower()
+
+
+def token_header() -> list[str]:
+    """git -c options that send GH_TOKEN for one command, so it never lands
+    in .git/config where the code being built could read it."""
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if not token:
+        return []
+    import base64
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    return ["-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}"]
 
 
 def run_check(command: str, cwd: Path, log: Path) -> tuple[bool, str, float]:
@@ -469,7 +547,8 @@ class Integrator:
             print(f"{'ok' if ok else 'FAILED'} ({secs:.0f} s): {command}", file=sys.stderr)
             if not ok:
                 report.failures.append(asdict(self.explain_failure(command, text, merged)))
-                break
+                # Back to the merged tree for the next command.
+                self.git("checkout", "-q", "-f", integrated)
         self.git("checkout", "-q", "-f", integrated)
         return report
 
@@ -486,34 +565,52 @@ class Integrator:
         c.with_several = not c.with_prs
         return c
 
-    def probe(self, command: str, prs: list[Pr], tag: str) -> bool | None:
-        """Run `command` on base + prs. None when the probe budget is spent
-        or the PRs do not merge on their own."""
+    def probe(self, command: str, prs: list[Pr], tag: str) -> tuple[bool, set[str]] | None:
+        """Run `command` on base + prs: (passed, failures). None when the
+        probe budget is spent or the PRs do not merge on their own."""
         if self.probes >= self.probe_limit:
             return None
         self.probes += 1
         merged = self.checkout(PROBE_BRANCH, prs)
         if len(merged) != len(prs):
             return None
-        ok, _, secs = run_check(command, self.repo, self.out / "logs" / f"probe-{self.probes}-{tag}.log")
+        ok, text, secs = run_check(command, self.repo, self.out / "logs" / f"probe-{self.probes}-{tag}.log")
         print(f"probe {tag}: {'ok' if ok else 'FAILED'} ({secs:.0f} s)", file=sys.stderr)
-        return ok
+        return ok, (set() if ok else failures_of(text, command) or {f"exit status of {command}"})
+
+    def broke(self, command: str, prs: list[Pr], tag: str, new: set[str]) -> bool | None:
+        """Whether base + prs has one of the `new` failures."""
+        got = self.probe(command, prs, tag)
+        if got is None:
+            return None
+        ok, failures = got
+        return not ok and bool(failures & new)
 
     def explain_failure(self, command: str, text: str, merged: list[Pr]) -> CheckFailure:
         crates = failing_crates(text, self.members or {})
         f = CheckFailure(command=command, crates=crates, log_tail=tail(text))
         start = self.probes
-        f.passes_on_main = self.probe(command, [], "main")
-        if f.passes_on_main is False:
+        new = failures_of(text, command) or {f"exit status of {command}"}
+        on_main = self.probe(command, [], "main")
+        if on_main is not None:
+            f.passes_on_main = on_main[0]
+            if not on_main[0]:
+                f.failures_on_main = len(on_main[1])
+                new -= on_main[1]
+        f.new_failures = sorted(new)
+        if not new:
             f.probes_run = self.probes - start
             return f
+        new_crates = failing_crates("\n".join(new), self.members or {})
+        if new_crates:
+            crates = new_crates
         suspects = touching(merged, crates, self.members or {})
         alone_ok = []
         for p in suspects:
-            ok = self.probe(command, [p], f"pr{p.number}")
-            if ok is False:
+            broke = self.broke(command, [p], f"pr{p.number}", new)
+            if broke is True:
                 f.culprits.append([p.number])
-            elif ok is True:
+            elif broke is False:
                 alone_ok.append(p)
         # Pairs: a PR that touches a failing crate with any other merged PR.
         if not f.culprits:
@@ -525,40 +622,57 @@ class Integrator:
                         continue
                     seen.add(key)
                     pair = sorted((a, b), key=lambda x: x.number)
-                    ok = self.probe(command, pair, f"pr{key[0]}-pr{key[1]}")
-                    if ok is False:
+                    broke = self.broke(command, pair, f"pr{key[0]}-pr{key[1]}", new)
+                    if broke is True:
                         f.culprits.append(list(key))
-                    if ok is None and self.probes >= self.probe_limit:
+                    if broke is None and self.probes >= self.probe_limit:
                         break
         f.probes_run = self.probes - start
         f.unexplained = not f.culprits
         return f
 
 
-def cmd_run(args: argparse.Namespace) -> int:
+def cmd_fetch(args: argparse.Namespace) -> int:
     repo = args.repo_dir.resolve()
     git = Git(repo)
-    git("fetch", "-q", "origin", f"+refs/heads/{args.base}:refs/remotes/origin/{args.base}")
-    prs = []
+    auth = token_header()
+    git(*auth, "fetch", "-q", "origin", f"+refs/heads/{args.base}:refs/remotes/origin/{args.base}")
+    prs, forks = [], []
     for p in open_prs(args.repo, args.base):
         if any(l["name"] == SKIP_LABEL for l in p.get("labels", [])):
             continue
+        if not same_repo(p, args.repo):
+            forks.append(p["number"])
+            continue
         ref = f"refs/integration/pr-{p['number']}"
-        git("fetch", "-q", "origin", f"+refs/pull/{p['number']}/head:{ref}")
-        prs.append(Pr(number=p["number"], title=p["title"], ref=ref, sha=git("rev-parse", ref).strip(),
-                      url=p["html_url"]))
+        git(*auth, "fetch", "-q", "origin", f"+refs/pull/{p['number']}/head:{ref}")
+        prs.append(asdict(Pr(number=p["number"], title=p["title"], ref=ref,
+                             sha=git("rev-parse", ref).strip(), url=p["html_url"])))
+    if forks:
+        print(f"left out, from forks: {', '.join(f'#{n}' for n in forks)}", file=sys.stderr)
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "prs.json").write_text(json.dumps({"base": f"origin/{args.base}", "prs": prs, "forks": forks},
+                                                  indent=2) + "\n")
+    print(f"{len(prs)} open pull requests", file=sys.stderr)
+    return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    repo = args.repo_dir.resolve()
+    data = json.loads((args.prs or args.out / "prs.json").read_text())
+    prs = [Pr(**p) for p in data["prs"]]
     if args.limit:
         prs = prs[:args.limit]
-    print(f"{len(prs)} open pull requests", file=sys.stderr)
-    integ = Integrator(repo, f"origin/{args.base}", args.check or DEFAULT_CHECKS, args.out, args.probe_limit)
+    integ = Integrator(repo, data["base"], args.check or DEFAULT_CHECKS, args.out, args.probe_limit)
     report = integ.integrate(prs)
+    report.forks = data.get("forks", [])
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "report.json").write_text(json.dumps(asdict(report), indent=2) + "\n")
-    (args.out / "report.md").write_text(render(report, args.run_url, args.repo) + "\n")
+    (args.out / "report.md").write_text(render(report, args.run_url, None) + "\n")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a") as fh:
-            fh.write("## Open pull requests merged together\n\n" + render(report, args.run_url, args.repo) + "\n")
+            fh.write("## Open pull requests merged together\n\n" + render(report, args.run_url, None) + "\n")
     print("clean" if report.clean else "clashes found", file=sys.stderr)
     return 0
 
@@ -612,10 +726,15 @@ def cmd_issue(args: argparse.Namespace) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("run", help="merge, build, test and write the report")
-    r.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"), required=not os.environ.get("GITHUB_REPOSITORY"))
+    fe = sub.add_parser("fetch", help="list same-repository open PRs, fetch them, write prs.json (needs GH_TOKEN)")
+    fe.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"), required=not os.environ.get("GITHUB_REPOSITORY"))
+    fe.add_argument("--repo-dir", type=Path, default=Path.cwd())
+    fe.add_argument("--base", default="main")
+    fe.add_argument("--out", type=Path, default=Path("target/integration"))
+    fe.set_defaults(func=cmd_fetch)
+    r = sub.add_parser("run", help="merge, build, test and write the report (no token, no network)")
     r.add_argument("--repo-dir", type=Path, default=Path.cwd())
-    r.add_argument("--base", default="main")
+    r.add_argument("--prs", type=Path, help="what fetch wrote (default: <out>/prs.json)")
     r.add_argument("--check", action="append", metavar="COMMAND",
                    help=f"build/test command (repeatable; default: {' ; '.join(DEFAULT_CHECKS)})")
     r.add_argument("--probe-limit", type=int, default=12, help="most extra runs to find the PRs behind a failure")

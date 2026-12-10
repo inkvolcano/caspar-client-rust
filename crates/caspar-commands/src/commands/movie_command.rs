@@ -246,20 +246,17 @@ impl MovieCommand {
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
         writer.write_text_element("transition", &self.transition);
-        writer.write_text_element(
-            "transitionDuration",
-            &qt::number_i32(self.transition_duration),
-        );
+        writer.write_text_element("transitionDuration", &self.transition_duration.to_string());
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("direction", &self.direction);
-        writer.write_text_element("seek", &qt::number_i32(self.seek));
-        writer.write_text_element("length", &qt::number_i32(self.length));
-        writer.write_text_element("loop", qt::bool_text(self.looping));
-        writer.write_text_element("freezeonload", qt::bool_text(self.freeze_on_load));
-        writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
-        writer.write_text_element("autoplay", qt::bool_text(self.auto_play));
-        writer.write_text_element("autoloop", qt::bool_text(self.auto_loop));
-        writer.write_text_element("autoloopdelay", &qt::number_i32(self.auto_loop_delay));
+        writer.write_text_element("seek", &self.seek.to_string());
+        writer.write_text_element("length", &self.length.to_string());
+        writer.write_text_element("loop", text::bool_text(self.looping));
+        writer.write_text_element("freezeonload", text::bool_text(self.freeze_on_load));
+        writer.write_text_element("triggeronnext", text::bool_text(self.trigger_on_next));
+        writer.write_text_element("autoplay", text::bool_text(self.auto_play));
+        writer.write_text_element("autoloop", text::bool_text(self.auto_loop));
+        writer.write_text_element("autoloopdelay", &self.auto_loop_delay.to_string());
         self.transform.write_properties(writer);
     }
 }

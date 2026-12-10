@@ -55,16 +55,6 @@ port's tests state the behaviour chosen here.
   so Ctrl+Z after Absorb undid whatever came before it and the absorbed rows
   were gone for good. <!-- difference: rundown/absorb-extract-transforms-undo-steps -->
 
-- **An Auto-Loop switch or delay set to the value it has is not reported.**
-  The C++ command's `setAutoLoop`/`setAutoLoopDelay` emit their signal on
-  every call, and the row's widget answers `autoLoopChanged(true)` with
-  `restartCountdown`. The Inspector box never calls them with an unchanged
-  value, but Enable Auto-Loop over a selection where some rows are already on
-  and a multi-row Inspector edit do: in the C++ those rows' running loops
-  started their countdown again, so their next fire moved. Here
-  `set_item_auto_loop`/`set_item_auto_loop_delay` report an `AutoLoopChanged`/
-  `AutoLoopDelayChanged` effect only for a row whose value changed, and the
-  on-air engine never restarts a countdown that is already running. <!-- difference: rundown/auto-loop-unchanged-not-reported -->
 - **A command gateway that leads back to itself stops.** When the row after
   the exit is the entrance itself, or another command gateway whose exit
   leads back, `RundownTreeWidget::executeCommand` calls itself on that row
@@ -78,6 +68,14 @@ port's tests state the behaviour chosen here.
   between them in turn, the hand-over loops for ever on the UI thread. The port
   steps over an entrance met a second time in one hand-over, so the chain goes
   on with the row after it (`entrances_that_lead_round_in_a_circle_do_not_freeze_the_hand_over`). <!-- difference: rundown/autoplay-gateway-circle-skipped -->
+
+- **An auto-play chain started on preview stays on preview.** With the
+  preview redirect (PVW) the original sets the channel override on the
+  chain's first row only, so the rows it hands over to play on program while
+  Stop stops them on preview (C++ known issue 73, on air). The queue
+  remembers the redirect (`AutoPlayQueue::preview`) and every row it hands
+  over to, or starts a loop with, plays on the preview channel; a chain
+  started on program clears an override left from an earlier preview. <!-- difference: rundown/pvw-auto-play-chain-stays-on-preview -->
 
 ## Kept on purpose
 
