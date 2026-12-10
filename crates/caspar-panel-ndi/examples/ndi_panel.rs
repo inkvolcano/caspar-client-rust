@@ -7,6 +7,11 @@
 //! cargo run -p caspar-panel-ndi --example ndi_panel -- --real     # the real runtime
 //! ```
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};

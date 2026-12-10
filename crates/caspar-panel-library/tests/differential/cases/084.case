@@ -1,0 +1,11 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|true
+config|LibrarySortBy|newest
+server|30|S 1|127.0.0.6|yes
+preset|3|Ⅻ|
+preset|28||
+preset|84|10-|<items/>
+preset|62|a b/Жﬀ_|
+step|filter|%
+step|filter|i
+step|sort|newest

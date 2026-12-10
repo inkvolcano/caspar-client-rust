@@ -7,6 +7,7 @@
 //! crash records (`caspar-log`), the startup guard and its safe start prompt,
 //! and the library, device, OSC and GPI managers (`caspar_core::ClientCore`,
 //! `caspar_ui::services`).
+#![deny(missing_docs)]
 #![deny(
     unsafe_code,
     unsafe_op_in_unsafe_fn,
@@ -195,6 +196,7 @@ fn main() -> ExitCode {
         did_not_close: last == Last::DidNotClose,
         start_commands: Vec::new(),
         started_at: Some(started_at),
+        no_system_emoji: false,
     };
     let result = caspar_ui::run(options);
     // The window and the QProcess children it owned are gone with
@@ -210,10 +212,11 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => {
-            // In the log too: a Windows GUI program has no console to show
-            // stderr in.
+            // In the log, and on screen: a Windows GUI program has no
+            // console, so without one this is a message box (as Qt shows
+            // its command-line errors), else stderr.
             log::error!("{error}");
-            eprintln!("{error}");
+            command_line::show_message(&format!("{error}\n"), false);
             ExitCode::FAILURE
         }
     }

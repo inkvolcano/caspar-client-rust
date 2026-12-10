@@ -12,6 +12,11 @@
 //! with no CJK font at all (a bare CI image) shows boxes, as Qt does; the
 //! test says so and checks the rest.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "a test asks fontconfig for fonts; no window runs here"
+)]
+
 use std::sync::Arc;
 
 use eframe::egui::{self, FontFamily, FontId};

@@ -414,8 +414,7 @@ impl eframe::App for App {
             self.duration.ui(
                 ui,
                 now,
-                egui::Color32::from_rgb(220, 220, 220),
-                egui::Color32::from_gray(55),
+                &caspar_panel_status::duration::DurationStyle::default(),
             );
             ui.separator();
             ui.strong("OSC time (a rundown row's)");

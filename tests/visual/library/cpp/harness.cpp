@@ -10,7 +10,7 @@
 //
 // Each shot is <name>:<state>, state one of: tools audio images templates
 // videos data presets (open that tool box page), filter (Videos with "clip"
-// in the filter, applied), device (Videos with only Backup in the device
+// in the filter, applied), filter-none (Videos, "zzz" matching nothing), device (Videos with only Backup in the device
 // filter), selected (Videos with its 2nd row selected), action-empty,
 // action-tiles (the Action panel, empty / with the original's commented-out
 // sample of thirteen "123456789" tiles).
@@ -172,9 +172,9 @@ int main(int argc, char* argv[])
                 page = pageIndex("videos");
             toolBox->setCurrentIndex(page);
 
-            if (state == "filter")
+            if (state == "filter" || state == "filter-none")
             {
-                filter->setText("clip");
+                filter->setText(state == "filter" ? "clip" : "zzz");
                 emit filter->returnPressed();
             }
             else if (state == "device")

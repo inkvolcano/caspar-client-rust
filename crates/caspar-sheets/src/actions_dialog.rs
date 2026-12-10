@@ -211,6 +211,8 @@ impl SheetsActionsDialog {
 
     /// Draws the dialog as a window; `Some` once it is saved or cancelled.
     pub fn show(&mut self, ctx: &egui::Context) -> Option<DialogResult> {
+        // `exec()`'d in the original: the window's shortcuts stop behind it.
+        caspar_common::dialog::mark_exec(ctx);
         let mut result = None;
         let mut open = true;
         egui::Window::new(self.title())
@@ -314,6 +316,7 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
         let Some(form) = self.form.as_mut() else {
             return;
         };
+        caspar_common::dialog::mark_exec(ctx);
         egui::Window::new("Edit Action")
             .collapsible(false)
             .resizable(false)
@@ -322,7 +325,9 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                     .num_columns(2)
                     .show(ui, |ui| {
                         ui.label("Label:");
-                        ui.text_edit_singleline(&mut form.label);
+                        ui.add(caspar_common::text_field::TextField::singleline(
+                            &mut form.label,
+                        ));
                         ui.end_row();
 
                         ui.label("Color:");
@@ -347,8 +352,10 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                         ui.label("Template:");
                         ui.horizontal(|ui| {
                             ui.add(
-                                egui::TextEdit::singleline(&mut form.template_name)
-                                    .hint_text("e.g. SEVILLE/card"),
+                                caspar_common::text_field::TextField::singleline(
+                                    &mut form.template_name,
+                                )
+                                .hint_text("e.g. SEVILLE/card"),
                             );
                             egui::ComboBox::from_id_salt("sheets-template-pick")
                                 .selected_text("")
@@ -376,7 +383,7 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
 
                         ui.label("Data:");
                         ui.add(
-                            egui::TextEdit::singleline(&mut form.data)
+                            caspar_common::text_field::TextField::singleline(&mut form.data)
                                 .hint_text("name={NAME},number={NUMBER},card=yellow"),
                         );
                         ui.end_row();
@@ -453,6 +460,34 @@ pub fn parse_color(name: &str) -> Option<Color32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `exec()`'d in the original: the dialog and its Edit Action window
+    /// tell the window that a modal dialog is up.
+    #[test]
+    fn the_dialog_and_its_form_count_as_modal() {
+        fn run(ctx: &egui::Context, mut f: impl FnMut(&egui::Context)) {
+            let mut out = ctx.run_ui(Default::default(), |ui| f(ui.ctx()));
+            out.textures_delta.clear();
+        }
+        let mut dialog = SheetsActionsDialog::new(
+            "LINEUP",
+            vec!["NAME".into()],
+            vec![],
+            SheetsTabActions::default(),
+        );
+        let ctx = egui::Context::default();
+        run(&ctx, |_| {});
+        run(&ctx, |_| {});
+        assert!(!caspar_common::dialog::exec_open(&ctx));
+        run(&ctx, |ctx| {
+            dialog.show(ctx);
+        });
+        assert!(caspar_common::dialog::exec_open(&ctx));
+        dialog.add_row_button();
+        let ctx = egui::Context::default();
+        run(&ctx, |ctx| dialog.form_window(ctx));
+        assert!(caspar_common::dialog::exec_open(&ctx));
+    }
 
     #[test]
     fn add_edit_remove() {

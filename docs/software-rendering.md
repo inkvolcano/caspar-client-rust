@@ -42,7 +42,7 @@ change the visual parity pictures.
 | OpenGL works | `[I] Drawing the window with OpenGL (glow)` |
 | OpenGL fails, a GPU through wgpu | `[W] OpenGL cannot draw the window (<why>): falling back to wgpu`, `[I] Drawing with wgpu on <adapter> (<API>, <kind>, <driver>)`, `[I] Drawing the window with wgpu` |
 | Only software | as above, with `[W] No graphics card can draw the window: drawing in software on <adapter> ..., which uses more CPU` |
-| Nothing works | `[C] the window could not be opened: OpenGL: <why>; wgpu: <why>` and exit code 1 |
+| Nothing works | `[C] the window could not be opened: OpenGL: <why>; wgpu: <why>` and exit code 1. The same text is shown on screen: a message box on Windows when there is no console (stderr otherwise). Template Push, which keeps no log, shows it in a message dialog |
 
 eframe writes its own `Exiting because of error: ...` for the OpenGL attempt;
 `caspar-log` writes that one line as a warning, not an error, since the

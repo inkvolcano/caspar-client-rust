@@ -121,12 +121,9 @@ impl NdiInputCommand {
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
         writer.write_text_element("ndisource", &self.source);
-        writer.write_text_element("lowbandwidth", qt::bool_text(self.low_bandwidth));
+        writer.write_text_element("lowbandwidth", text::bool_text(self.low_bandwidth));
         writer.write_text_element("transition", &self.transition);
-        writer.write_text_element(
-            "transitionDuration",
-            &qt::number_i32(self.transition_duration),
-        );
+        writer.write_text_element("transitionDuration", &self.transition_duration.to_string());
         writer.write_text_element("tween", &self.tween);
         writer.write_text_element("direction", &self.direction);
     }

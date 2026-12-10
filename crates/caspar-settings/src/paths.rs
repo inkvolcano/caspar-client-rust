@@ -14,32 +14,14 @@ use std::path::PathBuf;
 /// `QDir::homePath()`, with `/` separators as Qt gives it.
 ///
 /// Unix: `$HOME` cleaned (`QDir::cleanPath`: no `//`, `.` or `..`, no
-/// trailing `/`), or `/` when it is empty or unset. Windows: Qt asks for the
-/// user profile directory, which is what `%USERPROFILE%` holds; failing that
-/// `%HOMEDRIVE%%HOMEPATH%`, then `%HOME%`, then the root of the system drive.
+/// trailing `/`), or `/` when it is empty or unset. Windows: see
+/// [`windows_home`].
 pub fn home_path() -> String {
     #[cfg(windows)]
     {
-        let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
-        let home = var("USERPROFILE")
-            .or_else(|| match (var("HOMEDRIVE"), var("HOMEPATH")) {
-                (Some(d), Some(p)) => Some(format!("{d}{p}")),
-                _ => None,
-            })
-            .or_else(|| var("HOME"))
-            .unwrap_or_else(|| {
-                format!(
-                    "{}/",
-                    var("SystemDrive").unwrap_or_else(|| "C:".to_string())
-                )
-            });
-        let home = home.replace('\\', "/");
-        // QDir::cleanPath drops a trailing separator except at a drive root.
-        if home.len() > 3 && home.ends_with('/') {
-            home.trim_end_matches('/').to_string()
-        } else {
-            home
-        }
+        let var = |name: &str| std::env::var(name).ok();
+        let profile = dirs::home_dir().map(|p| p.to_string_lossy().into_owned());
+        windows_home(profile, var, |p| std::path::Path::new(p).exists())
     }
     #[cfg(not(windows))]
     {
@@ -50,6 +32,50 @@ pub fn home_path() -> String {
             Some(h) if !h.is_empty() => qtcompat::file_info::clean_path(&h.to_string_lossy()),
             _ => "/".to_string(),
         }
+    }
+}
+
+/// `QFileSystemEngine::homePath()` on Windows (`qfilesystemengine_win.cpp`),
+/// given what the system says: `profile` is the user's profile folder
+/// (`GetUserProfileDirectory`; here `SHGetKnownFolderPath(FOLDERID_Profile)`,
+/// the same folder), `var` reads an environment variable and `exists` is
+/// `QFile::exists`.
+///
+/// Each candidate is taken only when it is set and the folder exists, in
+/// Qt's order: the profile folder, `%USERPROFILE%`, `%HOMEDRIVE%%HOMEPATH%`,
+/// `%HOME%`, and last `QDir::rootPath()` (`%SystemDrive%/`, or `c:/`).
+/// So a `%USERPROFILE%` changed to a folder that does not exist does not
+/// move the client's data, as in the C++ client.
+pub fn windows_home(
+    profile: Option<String>,
+    var: impl Fn(&str) -> Option<String>,
+    exists: impl Fn(&str) -> bool,
+) -> String {
+    let usable = |p: &Option<String>| p.as_deref().is_some_and(|p| !p.is_empty() && exists(p));
+    let mut home = profile;
+    if !usable(&home) {
+        home = var("USERPROFILE");
+    }
+    if !usable(&home) {
+        let drive = var("HOMEDRIVE").unwrap_or_default();
+        let path = var("HOMEPATH").unwrap_or_default();
+        home = Some(format!("{drive}{path}"));
+    }
+    if !usable(&home) {
+        home = var("HOME");
+    }
+    let home = if usable(&home) {
+        home.unwrap_or_default()
+    } else {
+        let drive = var("SystemDrive").filter(|d| !d.is_empty());
+        format!("{}/", drive.unwrap_or_else(|| "c:".to_string()))
+    };
+    let home = home.replace('\\', "/");
+    // QDir::cleanPath drops a trailing separator except at a drive root.
+    if home.len() > 3 && home.ends_with('/') {
+        home.trim_end_matches('/').to_string()
+    } else {
+        home
     }
 }
 

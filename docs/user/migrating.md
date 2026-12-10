@@ -9,7 +9,9 @@ The short version: it is the same client. It uses the same database and the
 same rundown files, sends servers the same commands character for character,
 and keeps the same keys. Install it over the C++ client, open last night's
 rundown and carry on. If something is wrong, put the C++ build back the same
-way; nothing needs converting in either direction.
+way; nothing needs converting in either direction. You can also try it next
+to the C++ client on the same machine first; read
+[Running both side by side](#running-both-side-by-side) before you do.
 
 The faults the rewrite fixed are listed in [CHANGES.md](CHANGES.md) under
 *The Rust Client*. They are not repeated here.
@@ -37,11 +39,11 @@ the same places.
 
 | What | Where | Notes |
 |---|---|---|
-| Servers, settings, hotkeys, panel layout, layout presets, Library, Open Recent | `~/.CasparCG/Client/Database.s3db` | Same schema and version. `--dbmemory` and `--sqlitepath` work as before. |
-| Rundown files | wherever you keep them | Same XML. A rundown saved by either client opens in the other. |
+| Servers, settings, hotkeys, panel layout, named layouts, Library, Open Recent | `~/.CasparCG/Client/Database.s3db` | Same schema and version. `--dbmemory` and `--sqlitepath` work as before. A database from any release since 2015 (database version 209 on) opens and upgrades the same in both. |
+| Rundown files and exported presets | wherever you keep them | Same XML. A rundown saved by either client opens in the other, and so does one saved by any older build: every build since the fork and the official CasparCG client it started from were checked, item type by item type. |
 | Rundown versions | `<rundown> versions/` beside the file | Same names and the same number kept. |
-| Auto-save and crash recovery | `~/.CasparCG/Client/AutoSave/` | Either client offers to recover the other's copies. |
-| Logs | `~/.CasparCG/Client/Logs/Client_<date>.log` | Same line format, same retention (`LogDays`). |
+| Auto-save and crash recovery | `~/.CasparCG/Client/AutoSave/` | After a crash, the next client to start offers to recover the copies, whichever client wrote them. |
+| Logs | `~/.CasparCG/Client/Logs/Client_<date>.log` | Same file, same line format, same retention (`LogDays`). The Rust client's log lines say the same things. |
 | As-run logs | `~/.CasparCG/Client/AsRun/`, or the folder set in Settings | Same CSV format. |
 | Template Push settings | registry (Windows), plist (macOS), INI (Linux) | Same keys as `QSettings("CasparCG", "TemplatePush")`. |
 | Repository, OSC, GPI, Sheets, relay, web server | settings in the database | Same ports and addresses; remote controllers need no change. |
@@ -65,6 +67,22 @@ the client it belongs to, for anyone who needs the detail.
   you chose does, as before.
 - **Item icons and menu symbols are drawn** (▶ ⏸ ■ ≡ 🔒 ⏱ and so on) rather than
   the old pictures. They mean the same things.
+- **Light theme:** C++ release builds left the Light stylesheets out, so
+  Theme = Light showed the plain Qt look there. The Rust client draws the real
+  Light theme, so it will look new to anyone who uses Light.
+- **Dialogs** open as windows inside the client, with their own title bar,
+  rather than as separate windows of the operating system.
+- **Number boxes, tick boxes and drop-downs** look different: a number can be
+  typed, dragged sideways or stepped with the arrow keys, and the unit is
+  shown inside the box. Settings pages use labelled buttons and sections that
+  fold away where Qt had tabs and +/- buttons.
+- **Panel tabs** are a little shorter and filled, with a small margin around
+  the panel. The ≡ menu is in the tab bar, as before.
+- **Text** is drawn by the new toolkit and can sit a pixel or two away from
+  where Qt put it.
+- **Windows high contrast** is followed. Links and the unlit lights of Trigger
+  Banks use colours that are easier to read, and the Library's Tools labels
+  in the Light theme can be read (they were white on white).
 - In the rundown, **Go to top / Go to bottom** sit at the right of the tab bar
   instead of at the ends of the scroll bar, and are always shown. A tab's close
   button is a small × after its title.
@@ -74,6 +92,11 @@ the client it belongs to, for anyone who needs the detail.
   shown as written.
 - Release notes in Check for Updates are plain text rather than formatted
   Markdown. What's New shows headings, paragraphs and lists only.
+- **Changing the channel colours** in Settings recolours every row at once.
+  The C++ client recoloured only new rows; rows already in a rundown kept
+  their colour until it was opened again. A changed **theme** still shows
+  after a restart, as before; font size and header colours change at once,
+  as before.
 
 ### Keyboard
 
@@ -103,6 +126,12 @@ the client it belongs to, for anyone who needs the detail.
 
 - **Library:** the sort control is visible. It was hidden by a bug, although
   the stored sort was applied.
+- **Activity:** "No Activity" is hidden while rows play; it stayed above them.
+- **Rundown badges** (gateway, group, separator) keep what they first showed;
+  the C++ client sometimes overwrote one a moment later.
+- **Dragging a rundown tab** moves it when you let go, instead of sliding live.
+- **Simple Mode** opens on the rundown's current row, not always the first
+  key.
 - **Inspector:** Simple Inspector values are edited in the Value column; double
   click the key to change it. The invoke Function column is a text box with a
   dropdown of the functions found. Colour names Qt knew but the client does
@@ -120,6 +149,13 @@ the client it belongs to, for anyone who needs the detail.
 - **Unknown clock time zones** show UTC instead of nothing.
 - **Open Rundown from URL:** Page Up and Page Down move 20 rows.
 - **NDI** works on macOS and Linux when the NDI Runtime is installed.
+- **Help > Show Log** shows accented and non-Latin names whole while it
+  follows today's log; the C++ viewer could show them as `�` marks.
+- **Library thumbnails** are fetched once per server even when its connection
+  drops and comes back during a refresh; the C++ client could ask twice and
+  store one picture under two clip names. Comparing a server's thumbnail list
+  no longer reads every stored picture, which with tens of thousands of clips
+  took gigabytes of memory at each refresh.
 
 ### Rundown editing
 
@@ -144,6 +180,24 @@ the client it belongs to, for anyone who needs the detail.
   (`Show.xml`, `Show 2.xml`). Before, they overwrote each other.
 - A recovery copy that cannot be opened is kept and offered again at the next
   start, instead of being deleted.
+- **A change that could not be saved to the database** (another program
+  holding it for more than five seconds) is said on the status bar. The C++
+  client only wrote it to the log.
+
+### Still to be decided
+
+A few behaviours are the same in both clients today and are waiting on a
+decision that may change them in a later build. Until then nothing changes:
+
+- A double Esc for Panic does nothing while the rundown's search bar is open.
+- Editing a linked Template or HTTP clone (and opening a rundown with linked
+  clones) adds another copy of the siblings' data rows.
+- Shadow servers get a few odd commands for Clip, Crop, Grid and Commit
+  items.
+- A Fire at time in the hour the clock repeats in autumn can fire twice, and
+  one in the hour it skips in spring does not fire.
+- On a new database a Duration is shown in frames but played in milliseconds
+  until the unit is chosen once in Settings.
 
 ### Playout and timing
 
@@ -158,6 +212,8 @@ number, every command goes to every shadow).
   play. The order of commands is unchanged.
 - A negative OSC refresh rate still delivers timecode and audio levels; it used
   to silence them until a restart.
+- **`%1` to `%99` in a media name** are sent as written. The C++ client
+  replaced them with other text from the command.
 
 ### Live, Preview and audio
 
@@ -185,6 +241,9 @@ number, every command goes to every shadow).
   Negotiate are not. `file:` and `data:` URLs are refused. HTTPS uses HTTP/1.1.
 - Error texts from the network (DNS, TLS, refused connections) are worded
   differently. HTTP errors keep the original wording.
+- A password in an HTTP item's URL is written to the log as `***`.
+- Reopening a recent rundown no longer writes a critical database error to the
+  log each time.
 - The Sheets run sheet PDF has the same table and page layout, set in
   Helvetica.
 - **A server that vanished is noticed.** When a server is switched off or
@@ -192,6 +251,48 @@ number, every command goes to every shadow).
   after about 20 seconds and reconnects when it is back. The C++ client kept
   showing it connected for about fifteen minutes. A server that is only slow
   to answer is never disconnected for it, as before.
+
+## Running both side by side
+
+Nothing stops the two clients, or two copies of one, from running at the same
+time, and they share everything under `~/.CasparCG/Client`. That is fine for
+trying the Rust client next to the C++ one, with these things in mind:
+
+- **Do not run a show on both at once.** Both connect to the same servers and
+  either can play to them. Both listen on the same OSC port, and an incoming
+  OSC trigger reaches only one of them, which one being up to the operating
+  system. Give the GPI box to one client only (leave it unset in the other).
+- **Settings are read once, at start.** A setting changed in one client is not
+  seen by the other until it restarts. Whichever client saves a setting last
+  wins; nothing else is lost. Cancel in the C++ Settings window puts back
+  every setting that changed while it was open, including one the other
+  client changed meanwhile: make settings changes in one client at a time.
+- **The database is shared safely.** It cannot be damaged by the two clients
+  (unless it is on a network share, which SQLite does not support for this).
+  When one client is busy with it, the other waits up to five seconds. If it
+  has to give up, the change is not saved: the Rust client says so on the
+  status bar, the C++ client only in its log. In one rare case (the C++ client
+  giving up just as it finishes a save) the C++ client then keeps the
+  database locked until its next change, and the other client cannot read or
+  save anything until then. If the Rust client says it could not save, change
+  any setting in the C++ client, or close it.
+- **Recovery copies.** Each running Rust client keeps its own auto-save copies:
+  quitting one, or a second one starting, never removes or overwrites the
+  other's. When one crashes, the one still running keeps the crashed one's
+  copies, also when it quits, and the next Rust client to start offers only
+  the crashed client's copies, not those of a client still running. A
+  C++ client does not know about this: when a C++ client quits normally it
+  removes every copy in the folder, the Rust client's too, and a C++ client
+  starting while a Rust one runs offers the Rust client's copies as if they
+  came from a crash (choose Not Now). So save your rundowns before closing the
+  C++ client.
+- **Open Recent** is one list for both, and **Template Push** keeps one set of
+  settings; the last client to save them wins.
+- **The log file** is shared: both write to the day's `Client_<date>.log`, and
+  their lines are mixed together in time order. Send it with a bug report as
+  usual, and say that two clients were running.
+- **The "did not close" notice** can be wrong while two clients run: whichever
+  closes first clears the marker the other relies on.
 
 ## Going back to the C++ client
 
@@ -238,14 +339,20 @@ Joined to the window since the first version of this list, and tested there:
 - ~~**Server Status** process control and release checks.~~
 - ~~**Layout presets** saved from Settings.~~
 - ~~GPI box and keep-awake from Settings.~~
+- ~~**Watch folders** are polled.~~
 
 Still open:
 
-- **Watch folders** are not polled.
 - **Stored data dragged onto the Inspector's template data** is not taken
   yet; double click it in the Library, or drop it on the selected template
   row in the rundown, instead.
 - **Install and Put Back on macOS and Linux** are by hand, as above.
+- **Dragging rows between two client windows** (the C++ client and this
+  one, or two of either) works on Windows and on Linux under X11, not yet on
+  macOS or under Wayland. Rows dropped into the C++ client also make it
+  delete the rows that were selected in the rundown they land in (a C++ bug,
+  KI 100 in [known-issues-in-cpp-client.md](../known-issues-in-cpp-client.md));
+  one Ctrl+Z there undoes the whole drop.
 - **Durations on a new database.** Until a duration unit is chosen once (in
   Settings or the Inspector), a row shows its Duration in frames but plays it
   in milliseconds, as the C++ client does (KI 59). Whether to change this is

@@ -1,0 +1,144 @@
+# Known cargo-mutants survivors in the core crates (items 351-353).
+# One per line, without line:column, under the reason it is left.
+# tools/mutants/check-missed.py fails the weekly job on any survivor not here.
+# Remove a line when a test kills it. See docs/mutants.md.
+
+# Equivalent: the reconnect loop compares against the same interval either way; tests/connection.rs pins the timing.
+crates/caspar-amcp/src/connection.rs: replace < with <= in run
+crates/caspar-amcp/src/connection.rs: replace == with != in run
+
+# Equivalent: an unknown clip length is reported as 0 either way.
+crates/caspar-amcp/src/notify.rs: replace > with >= in interpret
+
+# Equivalent: skip steps over text whose position is found again by the next search, the fast/pure character paths fall back to the full path, DEL (127) is in no RapidXML class, and | vs ^ on bits that are already clear; valid_float_text is a second check behind extract_float.
+crates/caspar-commands/src/ptree.rs: replace != with == in is_attribute_value_pure
+crates/caspar-commands/src/ptree.rs: replace && with || in Parser::parse_node
+crates/caspar-commands/src/ptree.rs: replace += with *= in Parser::parse_attributes
+crates/caspar-commands/src/ptree.rs: replace += with *= in Parser::parse_node
+crates/caspar-commands/src/ptree.rs: replace += with -= in Parser::parse_node
+crates/caspar-commands/src/ptree.rs: replace > with >= in class
+crates/caspar-commands/src/ptree.rs: replace is_attribute_value_pure -> bool with false
+crates/caspar-commands/src/ptree.rs: replace is_text_pure -> bool with false
+crates/caspar-commands/src/ptree.rs: replace valid_float_text -> bool with true
+crates/caspar-commands/src/ptree.rs: replace | with ^ in Parser::insert_coded
+
+# Equivalent: the Template type is always seeded, so the -1 fallback is never used; a failed UPDATE never inserts.
+crates/caspar-db/src/manager.rs: delete - in Database::update_configuration
+crates/caspar-db/src/manager.rs: delete - in Database::update_library_template
+
+# Equivalent: only "any failure" matters, and the refused-delete trigger fails both deletes together.
+crates/caspar-db/src/manager.rs: replace += with *= in Inner::refresh_library
+crates/caspar-db/src/manager.rs: replace += with -= in Inner::refresh_library
+
+# Equivalent: the change script for the current version is a no-op.
+crates/caspar-db/src/manager.rs: replace < with <= in Inner::upgrade_database
+
+# Windows only (#[cfg(windows)]): not compiled on the Linux runner where mutants run.
+crates/caspar-db/src/manager.rs: replace < with <= in sqlite_path
+crates/caspar-db/src/manager.rs: replace < with == in sqlite_path
+crates/caspar-db/src/manager.rs: replace < with > in sqlite_path
+crates/caspar-db/src/manager.rs: replace sqlite_path -> std::path::PathBuf with Default::default()
+crates/caspar-db/src/manager.rs: replace || with && in sqlite_path
+
+# Equivalent at present: create/upgrade run at open, before any cache is filled.
+crates/caspar-db/src/manager.rs: replace Inner::clear_caches with ()
+
+# Equivalent: the other operand already decides the result for every state the engine can reach.
+crates/caspar-gpi/src/engine.rs: replace && with || in Engine::device_connected
+crates/caspar-gpi/src/engine.rs: replace && with || in GpoEntry::idle
+
+# Hardware path: needs a real serial port (the pty tests cannot reach it); Drop is redundant because dropping the sender stops the thread.
+crates/caspar-gpi/src/serial.rs: replace += with *= in Driver::perform
+crates/caspar-gpi/src/serial.rs: replace <impl Drop for SerialPortDevice>::drop with ()
+crates/caspar-gpi/src/serial.rs: replace || with && in Conn::spawn
+
+# Not called: a disabled group is checked when its loop fires (GroupItem::auto_loop_fired, tested).
+crates/caspar-onair/src/engine.rs: delete match arm PlayItem::Group(group) in Engine<K>::group_disabled
+
+# Redundant: a template's TemplateStopped and Nothing lead to the same window update.
+crates/caspar-onair/src/engine.rs: delete match arm Some(PlayItem::Template(_)) in Engine<K>::apply
+
+# Covered by tests/timeline_oracle.rs, which needs the C++ build and is not run under mutants.
+crates/caspar-onair/src/engine.rs: replace && with || in Engine<K>::movie_osc
+crates/caspar-onair/src/engine.rs: replace / with * in Engine<K>::movie_osc
+crates/caspar-onair/src/engine.rs: replace > with < in Engine<K>::movie_osc
+crates/caspar-onair/src/engine.rs: replace > with >= in Engine<K>::movie_osc
+crates/caspar-onair/src/player.rs: delete ! in Playout::movie_osc
+
+# Only gates the on-air task's sleep; an always-idle engine still runs its timers on poll.
+crates/caspar-onair/src/engine.rs: replace Engine<K>::is_idle -> bool with true
+
+# Caught by caspar-e2e/tests/gateways.rs (another package; cargo-mutants only runs the mutated package's tests).
+crates/caspar-onair/src/gateway.rs: replace == with != in TabsPlayout::run
+crates/caspar-onair/src/gateway.rs: replace > with < in TabsPlayout::poll
+crates/caspar-onair/src/gateway.rs: replace > with == in TabsPlayout::poll
+crates/caspar-onair/src/gateway.rs: replace > with >= in TabsPlayout::poll
+crates/caspar-onair/src/gateway.rs: replace TabsPlayout::execute -> Vec<WindowEvent> with vec![]
+crates/caspar-onair/src/gateway.rs: replace TabsPlayout::next_deadline -> Option<u64> with Some(0)
+crates/caspar-onair/src/gateway.rs: replace TabsPlayout::next_deadline -> Option<u64> with Some(1)
+crates/caspar-onair/src/gateway.rs: replace TabsPlayout::playout -> Option<&Playout> with None
+crates/caspar-onair/src/gateway.rs: replace TabsPlayout::poll -> Vec<WindowEvent> with vec![]
+crates/caspar-onair/src/gateway.rs: replace for_workspace -> bool with true
+crates/caspar-onair/src/gateway.rs: replace match guard *last == tab with false in TabsPlayout::run
+crates/caspar-onair/src/gateway.rs: replace match guard *last == tab with true in TabsPlayout::run
+crates/caspar-onair/src/gateway.rs: replace match guard for_workspace(&effect) with true in TabsPlayout::run
+
+# Redundant: the group's children are cleared one by one by the rundown.
+crates/caspar-onair/src/group.rs: replace GroupItem::clear_delayed_commands -> Vec<Effect> with vec![]
+
+# Log text only.
+crates/caspar-osc/src/listener.rs: replace + with - in bind_monitor
+crates/caspar-osc/src/websocket.rs: replace peer_string -> String with "xyzzy".into()
+crates/caspar-osc/src/websocket.rs: replace peer_string -> String with String::new()
+
+# Equivalent: oscpack's bound and alignment checks are repeated by the later length checks (fuzzed by osc_packet).
+crates/caspar-osc/src/packet.rs: replace + with - in bundle_elements
+crates/caspar-osc/src/packet.rs: replace + with - in parse_message
+crates/caspar-osc/src/packet.rs: replace < with <= in parse_message
+crates/caspar-osc/src/packet.rs: replace > with == in bundle_elements
+crates/caspar-osc/src/packet.rs: replace > with == in parse_message
+crates/caspar-osc/src/packet.rs: replace > with == in process_packet
+crates/caspar-osc/src/packet.rs: replace > with >= in bundle_elements
+crates/caspar-osc/src/packet.rs: replace > with >= in parse_message
+crates/caspar-osc/src/packet.rs: replace > with >= in process_packet
+
+# Equivalent for every value OSC can carry.
+crates/caspar-osc/src/value.rs: replace || with && in to_long_long
+
+# Defensive: the previous copy is always in the folder, so the folder check never decides.
+crates/caspar-rundown-io/src/autosave.rs: replace && with || in tick
+
+# Equivalent: 60 is returned either way.
+crates/caspar-rundown-io/src/autosave.rs: replace > with >= in minutes
+
+# Windows only (drive letters, hidden attribute): not compiled the same way on the Linux runner.
+crates/caspar-rundown-io/src/qt.rs: replace != with == in is_hidden
+crates/caspar-rundown-io/src/qt.rs: replace & with ^ in is_hidden
+crates/caspar-rundown-io/src/qt.rs: replace & with | in is_hidden
+crates/caspar-rundown-io/src/qt.rs: replace && with || in is_absolute
+crates/caspar-rundown-io/src/qt.rs: replace == with != in is_absolute
+crates/caspar-rundown-io/src/qt.rs: replace >= with < in is_absolute
+crates/caspar-rundown-io/src/qt.rs: replace is_hidden -> bool with false
+crates/caspar-rundown-io/src/qt.rs: replace is_hidden -> bool with true
+crates/caspar-rundown-io/src/qt.rs: replace match guard clean[..at].ends_with(':') with false in absolute_path
+
+# Equivalent: the offset is 0 or 1 where it is used.
+crates/caspar-rundown/src/gateway.rs: replace + with * in Rundown<C>::start_auto_play_from_gateway_exit
+
+# Survives caspar-rundown's own tests: equivalent or caught by caspar-onair/caspar-e2e scenarios. Review when touching playout_engine.rs.
+crates/caspar-rundown/src/playout_engine.rs: delete ! in Rundown<C>::restart_loop
+crates/caspar-rundown/src/playout_engine.rs: replace && with || in Rundown<C>::chain_to_next_top_level_item
+crates/caspar-rundown/src/playout_engine.rs: replace && with || in Rundown<C>::execute_command
+crates/caspar-rundown/src/playout_engine.rs: replace + with * in Rundown<C>::chain_to_next_top_level_item
+crates/caspar-rundown/src/playout_engine.rs: replace + with * in Rundown<C>::pass_gateways
+crates/caspar-rundown/src/playout_engine.rs: replace + with - in Rundown<C>::chain_to_next_top_level_item
+crates/caspar-rundown/src/playout_engine.rs: replace < with <= in Rundown<C>::pass_gateways
+crates/caspar-rundown/src/playout_engine.rs: replace == with != in Rundown<C>::chain_to_next_top_level_item
+crates/caspar-rundown/src/playout_engine.rs: replace == with != in Rundown<C>::forget
+crates/caspar-rundown/src/playout_engine.rs: replace > with >= in Rundown<C>::fire_activity
+crates/caspar-rundown/src/playout_engine.rs: replace > with >= in Rundown<C>::lock_channel
+crates/caspar-rundown/src/playout_engine.rs: replace match guard with_templates && trigger.is_none() && self.queueable(child) with false in Rundown<C>::trigger_child
+crates/caspar-rundown/src/playout_engine.rs: replace || with && in Rundown<C>::bank_triggered
+
+# Display-only timing walk; the result is the same for every rundown the tests build.
+crates/caspar-rundown/src/timing.rs: replace > with < in Rundown<C>::walk_timing

@@ -14,7 +14,7 @@ fn settings(args: &[&str]) -> ChannelColorSettings {
     }
 }
 
-fn rgba(c: caspar_panel_rundown::qt::Rgba) -> String {
+fn rgba(c: qtcompat::color::Rgba) -> String {
     format!("{},{},{},{}", c.r, c.g, c.b, c.a)
 }
 

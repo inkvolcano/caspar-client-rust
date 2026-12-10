@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use caspar_core::client::DatabaseSource;
+use caspar_panel_library::PresetDialog;
 use caspar_panel_settings::catalog::SECTIONS;
 use caspar_panel_settings::device_dialog::{
     DeviceDialog, DeviceForm, OscOutputDialog, OscOutputForm,
@@ -33,6 +34,7 @@ enum View {
     OscNew,
     OscEdit,
     ServerConfig,
+    Preset,
 }
 
 fn slug(text: &str) -> String {
@@ -56,6 +58,7 @@ fn views() -> Vec<(String, View)> {
     out.push(("osc-output-new".into(), View::OscNew));
     out.push(("osc-output-edit".into(), View::OscEdit));
     out.push(("server-config".into(), View::ServerConfig));
+    out.push(("preset".into(), View::Preset));
     out
 }
 
@@ -73,6 +76,7 @@ enum Child {
     Device(DeviceDialog),
     Osc(OscOutputDialog),
     Config(ServerConfigWindow, DbDevices),
+    Preset(PresetDialog),
 }
 
 struct Capture {
@@ -135,6 +139,12 @@ impl Capture {
                 self.window_id = egui::Id::unique("server-config-window");
                 self.child = Some(Child::Config(window, devices));
             }
+            View::Preset => {
+                let mut dialog = PresetDialog::new();
+                dialog.open();
+                self.window_id = egui::Id::unique(Some("Save Preset"));
+                self.child = Some(Child::Preset(dialog));
+            }
         }
     }
 
@@ -161,6 +171,9 @@ impl Capture {
                 }
                 Some(Child::Config(window, devices)) => {
                     window.ui(ctx, devices);
+                }
+                Some(Child::Preset(dialog)) => {
+                    let _ = dialog.show(ctx);
                 }
                 None => {}
             }

@@ -13,9 +13,15 @@
 //! Settings again on that section. [`restart_question`] is the question asked
 //! at the end.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
+use caspar_common::mnemonic;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use caspar_common::item_view;
 use egui::{Color32, ComboBox, DragValue, RichText, ScrollArea, Ui};
 
 use crate::appearance::ChannelColor;
@@ -23,6 +29,7 @@ use crate::catalog::{self, IntRead, Kind, Read, Row, SECTIONS};
 use crate::device_dialog::{
     Closed, DeviceDialog, DeviceForm, ImportDeviceDialog, OscOutputDialog, OscOutputForm,
 };
+use crate::dialog_rules;
 use crate::host::{
     GpiPortModel, GpoPortModel, LayoutRules, PanelCatalog, PlayoutType, ServiceEvent,
     SettingsBackend, SettingsServices, SheetsProject, DEFAULT_STATUS_TIMEOUT_MS, SCOPE_PANEL,
@@ -30,8 +37,8 @@ use crate::host::{
 };
 use crate::layout_editor::{LayoutEditor, LayoutPresetBar};
 use crate::modal::{Answer, Buttons, Prompt};
-use crate::qt::{self, Argb};
 use crate::session::{self, PackItem, SearchHit, Session};
+use qtcompat::color::Rgba;
 
 /// The colour of a row whose setting differs from a new installation
 /// (`*[settingChanged="true"] { color: rgb(110, 170, 255); }`).
@@ -183,8 +190,8 @@ pub fn combo_index(items: &[(&str, &str)], stored: &str, default: Option<&str>) 
 }
 
 /// A colour row's colour.
-pub fn color_value(stored: &str, default: Argb) -> Argb {
-    qt::parse_hex_color(stored).unwrap_or(default)
+pub fn color_value(stored: &str, default: Rgba) -> Rgba {
+    dialog_rules::parse_hex_color(stored).unwrap_or(default)
 }
 
 /// A slider row's position: the stored value times the divisor, or the
@@ -207,7 +214,7 @@ pub fn slider_text(position: i32, divisor: f64) -> String {
 
 /// What a channel colour slider writes: `QString::number(v / divisor)`.
 pub fn slider_stored(position: i32, divisor: f64) -> String {
-    qt::number(position as f64 / divisor)
+    qtcompat::fmt_g(position as f64 / divisor)
 }
 
 /// `updateGpiDevice`'s `qDebug() <<` line: QDebug puts a space between the
@@ -558,11 +565,17 @@ pub struct SettingsDialog {
     pub search: String,
     /// Search hits.
     pub hits: Vec<SearchHit>,
+    /// The search results or relay pack list were refilled since they were
+    /// last drawn: their keyboard views start again (`clear()` in C++).
+    lists_refilled: (bool, bool),
     /// The row a search result jumped to, drawn highlighted.
     pub found: Option<String>,
     /// Values written on OK.
     pub ok_fields: OkFields,
     texts: BTreeMap<String, String>,
+    /// Live Stream > Try: the preset shown (`comboBoxStreamPreset`'s current
+    /// index, the first one when the dialog opens).
+    stream_preset: usize,
     font_size: i32,
     sliders: BTreeMap<&'static str, i32>,
     hotkey_capture: Option<String>,
@@ -616,7 +629,15 @@ impl SettingsDialog {
             Kind::Int { min, max, read, .. } => {
                 int_value(&backend.config("FontSize"), min, max, read)
             }
-            _ => 12,
+            Kind::Check { .. }
+            | Kind::Double { .. }
+            | Kind::Text { .. }
+            | Kind::Combo(_)
+            | Kind::Color { .. }
+            | Kind::Slider { .. }
+            | Kind::Group
+            | Kind::Label
+            | Kind::Custom => 12,
         };
         let mut layout_editor = LayoutEditor::new("");
         layout_editor.load(backend, env.panels);
@@ -632,9 +653,11 @@ impl SettingsDialog {
             part: 0,
             search: String::new(),
             hits: Vec::new(),
+            lists_refilled: (true, true),
             found: None,
             ok_fields,
             texts,
+            stream_preset: 0,
             font_size,
             sliders,
             hotkey_capture: None,
@@ -692,6 +715,7 @@ impl SettingsDialog {
         } else {
             session::search(text, customize)
         };
+        self.lists_refilled.0 = true;
     }
 
     fn rescan_sheet_projects(&mut self, env: &mut Env) {
@@ -836,6 +860,7 @@ impl SettingsDialog {
                     );
                     self.ok_fields.relay_packs = items;
                     self.ok_fields.relay_packs_line = line;
+                    self.lists_refilled.1 = true;
                 }
                 ServiceEvent::CheckInTested { line, .. } => self.check_in_status = line,
                 ServiceEvent::PublishProgress(line) => self.push_status = line,
@@ -919,12 +944,22 @@ impl SettingsDialog {
             ui.label(RichText::new(self.section_name()).heading());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // "&OK" in the .ui: Qt::NoFocus, so Enter does nothing, and
-                // its mnemonic Alt+O presses it.
-                let alt_o = self.prompt.is_none()
+                // its mnemonic Alt+O presses it (not on macOS, where Qt has
+                // no mnemonics), drawn with the O underlined as Qt does.
+                let answers = self.prompt.is_none()
                     && self.child.is_none()
-                    && self.hotkey_capture.is_none()
-                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::O));
-                if ui.button("OK").clicked() || alt_o {
+                    && self.hotkey_capture.is_none();
+                let ok = mnemonic::text(ui, "&OK", egui::TextStyle::Button, mnemonic::Place::Widget);
+                let response = ui.add(egui::Button::new(ok).sense(egui::Sense::CLICK));
+                let alt_o = answers
+                    && mnemonic::register(
+                        ui,
+                        response.id,
+                        "&OK",
+                        mnemonic::Kind::Button { focusable: false },
+                    )
+                    .is_some();
+                if response.clicked() || alt_o {
                     outcome = self.accept(env);
                 }
                 if ui.button("Cancel").clicked()
@@ -969,13 +1004,25 @@ impl SettingsDialog {
                 ui.set_width(190.0);
                 // The section list scrolls too: eleven sections and the search
                 // box are taller than a short window.
+                // Item 282: `QListWidget` scrolls whole rows, three a notch.
+                // The section rows are drawn with no gap (below).
+                let row = ui.spacing().interact_size.y.max(17.0);
                 ScrollArea::vertical()
                     .id_salt("sections")
                     .max_height(height)
+                    .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                        ui.ctx(),
+                        caspar_common::wheel::per_item_factor(row),
+                    ))
                     .show(ui, |ui| {
                         let mut text = self.search.clone();
                         if ui
-                            .add(egui::TextEdit::singleline(&mut text).hint_text("Search settings"))
+                            .add(
+                                // settingsSearch->setClearButtonEnabled(true)
+                                caspar_common::text_field::TextField::singleline(&mut text)
+                                    .hint_text("Search settings")
+                                    .clear_button(true),
+                            )
                             .accessible_name("Search settings")
                             .changed()
                         {
@@ -983,17 +1030,47 @@ impl SettingsDialog {
                         }
                         if !self.hits.is_empty() {
                             let mut chosen = None;
+                            // Another `QListWidget`: three hits a notch.
+                            let hit_row =
+                                ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
                             ScrollArea::vertical()
                                 .id_salt("hits")
                                 .max_height(height / 2.0)
+                                .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                                    ui.ctx(),
+                                    caspar_common::wheel::per_item_factor(hit_row),
+                                ))
                                 .show(ui, |ui| {
-                                    for hit in &self.hits {
-                                        if ui
-                                            .selectable_label(false, &hit.line)
-                                            .on_hover_text(&hit.line)
-                                            .clicked()
-                                        {
+                                    let list_id = egui::Id::unique("settings-search-results");
+                                    if std::mem::take(&mut self.lists_refilled.0) {
+                                        item_view::forget(ui.ctx(), list_id);
+                                    }
+                                    let view = item_view::stored(ui.ctx(), list_id);
+                                    let mut rows = Vec::with_capacity(self.hits.len());
+                                    for (i, hit) in self.hits.iter().enumerate() {
+                                        let row = ui
+                                            .selectable_label(view.is_selected(&i), &hit.line)
+                                            .on_hover_text(&hit.line);
+                                        if row.clicked() {
                                             chosen = Some(hit.clone());
+                                        }
+                                        rows.push(row);
+                                    }
+                                    // A QListWidget: the keys move the current
+                                    // row (and type ahead); the jump is on a
+                                    // click or Enter (`itemClicked`,
+                                    // `itemActivated`).
+                                    let mut model = item_view::Rows::list(
+                                        self.hits
+                                            .iter()
+                                            .enumerate()
+                                            .map(|(i, h)| (i, h.line.clone())),
+                                    );
+                                    if let Some((_, out)) = item_view::focused_rows(
+                                        ui, list_id, &rows, &mut model, &LIST,
+                                    ) {
+                                        if let Some(i) = out.activated {
+                                            chosen = self.hits.get(i).cloned();
                                         }
                                     }
                                 });
@@ -1008,10 +1085,38 @@ impl SettingsDialog {
                         }
                         // A QListWidget's rows: full width, no gap between them.
                         ui.spacing_mut().item_spacing.y = 0.0;
+                        let list_id = egui::Id::unique("settings-section-list");
+                        let mut rows = Vec::with_capacity(SECTIONS.len());
                         for (i, (name, _)) in SECTIONS.iter().enumerate() {
                             let item = egui::Button::selectable(self.section == i, *name)
                                 .min_size(egui::vec2(ui.available_width(), 17.0));
-                            if ui.add(item).clicked() {
+                            let row = ui.add(item);
+                            if row.clicked() {
+                                self.section = i;
+                                self.part = 0;
+                                self.found = None;
+                            }
+                            rows.push(row);
+                        }
+                        // A QListWidget: the keys move the current row (and
+                        // type ahead); the new current row shows its page
+                        // (`currentRowChanged`).
+                        let mut model = item_view::Rows::list(
+                            SECTIONS
+                                .iter()
+                                .enumerate()
+                                .map(|(i, (name, _))| (i, name.to_string())),
+                        );
+                        // `setCurrentRow`: the view follows the page shown.
+                        let mut view = item_view::stored(ui.ctx(), list_id);
+                        if view.current() != Some(&self.section) {
+                            view.set_current(&model, &LIST, &self.section);
+                            ui.data_mut(|d| d.insert_temp(list_id, view));
+                        }
+                        if let Some((Some(i), out)) =
+                            item_view::focused_rows(ui, list_id, &rows, &mut model, &LIST)
+                        {
+                            if out.current_changed && i != self.section {
                                 self.section = i;
                                 self.part = 0;
                                 self.found = None;
@@ -1155,7 +1260,12 @@ impl SettingsDialog {
     // ── Pages drawn from the catalogue ──────────────────────
 
     fn rows_ui(&mut self, ui: &mut Ui, env: &mut Env, part: &str) {
-        let rows: Vec<&'static Row> = catalog::ROWS.iter().filter(|r| r.part == part).collect();
+        // The OSC output list's Add/Remove rows are the picture buttons under
+        // the list (`osc_ui`), not rows of their own.
+        let rows: Vec<&'static Row> = catalog::ROWS
+            .iter()
+            .filter(|r| r.part == part && !matches!(r.id, "o.add" | "o.remove"))
+            .collect();
         let legacy = env.backend.config("PreviewLegacyMode") != "false";
         egui::Grid::new(("rows", part))
             .num_columns(2)
@@ -1257,7 +1367,13 @@ impl SettingsDialog {
             {
                 ui.label("");
             }
-            _ => {
+            Kind::Int { .. }
+            | Kind::Double { .. }
+            | Kind::Text { .. }
+            | Kind::Combo(_)
+            | Kind::Color { .. }
+            | Kind::Slider { .. }
+            | Kind::Custom => {
                 let (text, mut tip) = self.styled(env, row, Self::label_text(row));
                 if let Some(own) = catalog::label_tip(row.id) {
                     tip = tip.replacen(&catalog::tip(row), own, 1);
@@ -1376,7 +1492,7 @@ impl SettingsDialog {
                 let placeholder = text_placeholder(env.services, row.id, placeholder);
                 let mut text = self.texts.get(row.id).cloned().unwrap_or_default();
                 let response = ui.add(
-                    egui::TextEdit::singleline(&mut text)
+                    caspar_common::text_field::TextField::singleline(&mut text)
                         .hint_text(placeholder)
                         .desired_width(320.0),
                 );
@@ -1388,7 +1504,9 @@ impl SettingsDialog {
                         self.ok_fields.text.insert("StreamParameters", text.clone());
                     }
                 }
-                if response.lost_focus() && row.id != "StreamParameters" {
+                if caspar_common::text_field::editing_finished(&response)
+                    && row.id != "StreamParameters"
+                {
                     let value = if matches!(
                         row.id,
                         "OscMonitorPort"
@@ -1428,7 +1546,7 @@ impl SettingsDialog {
             Kind::Color { alpha, default } => {
                 let color = color_value(&env.backend.config(row.id), default);
                 if let Some(chosen) = color_button(ui, color, alpha) {
-                    self.write(env, row.id, &chosen.name_argb());
+                    self.write(env, row.id, &chosen.name_hex_argb());
                 }
             }
             Kind::Slider {
@@ -1474,14 +1592,16 @@ impl SettingsDialog {
     fn custom_row(&mut self, ui: &mut Ui, env: &mut Env, row: &'static Row) {
         match row.id {
             "DeleteThumbnails" => {
-                // "&Delete Now!": egui draws no mnemonics.
-                if ui.button("Delete Now!").clicked() {
+                // "&Delete Now!": Alt+D presses it while the Database
+                // section is shown (Qt: a hidden button has no shortcut).
+                let (_, pressed) = mnemonic::button(ui, egui::Button::new, "&Delete Now!", true);
+                if pressed {
                     env.services
                         .status("Deleting thumbnails...", DEFAULT_STATUS_TIMEOUT_MS, false);
                     env.backend.delete_thumbnails();
                     env.services.status("", DEFAULT_STATUS_TIMEOUT_MS, false);
                     self.prompt = Some((
-                        Prompt::info(
+                        Prompt::information_picture(
                             "Database",
                             "Successfully deleted all thumbnails from the database.",
                         ),
@@ -1632,7 +1752,7 @@ impl SettingsDialog {
                                 ui.label(name);
                                 let color = color_value(&env.backend.config(key), def);
                                 if let Some(chosen) = color_button(ui, color, false) {
-                                    self.write(env, key, &chosen.name_argb());
+                                    self.write(env, key, &chosen.name_hex_argb());
                                 }
                             }
                         });
@@ -1652,16 +1772,23 @@ impl SettingsDialog {
             "t.try" => {
                 let presets = env.services.stream_presets();
                 let mut chosen = None;
+                // A QComboBox shows its current item: the first preset
+                // ("Default") until another is picked.
+                let shown = presets
+                    .get(self.stream_preset)
+                    .map(|(name, _, _)| name.clone())
+                    .unwrap_or_default();
                 ComboBox::from_id_salt("stream preset")
-                    .selected_text("")
+                    .selected_text(shown)
                     .width(300.0)
                     .show_ui(ui, |ui| {
-                        for (name, parameters, note) in &presets {
+                        for (index, (name, parameters, note)) in presets.iter().enumerate() {
                             if ui
-                                .selectable_label(false, name)
+                                .selectable_label(index == self.stream_preset, name)
                                 .on_hover_text(note)
                                 .clicked()
                             {
+                                self.stream_preset = index;
                                 chosen = Some(parameters.clone());
                             }
                         }
@@ -1707,14 +1834,18 @@ impl SettingsDialog {
     fn hotkeys_ui(&mut self, ui: &mut Ui, env: &mut Env) {
         if let Some(key) = self.hotkey_capture.clone() {
             let pressed = ui.input(|i| {
-                i.events.iter().find_map(|e| match e {
-                    egui::Event::Key {
+                i.events.iter().find_map(|e| {
+                    if let egui::Event::Key {
                         key,
                         pressed: true,
                         modifiers,
                         ..
-                    } => Some((*key, *modifiers)),
-                    _ => None,
+                    } = e
+                    {
+                        Some((*key, *modifiers))
+                    } else {
+                        None
+                    }
                 })
             });
             if let Some((k, modifiers)) = pressed {
@@ -1831,21 +1962,27 @@ impl SettingsDialog {
         ui.label(RichText::new("CasparCG").strong());
         let devices = env.backend.devices();
         let mut open = None;
+        let mut device_rows = Vec::with_capacity(devices.len());
         ScrollArea::horizontal().id_salt("devices").show(ui, |ui| {
             egui::Grid::new("device list")
                 .striped(true)
-                .num_columns(DEVICE_COLUMNS.len())
+                .num_columns(DEVICE_COLUMNS.len() + 1)
                 .show(ui, |ui| {
+                    // Column 1 of the original's tree: no header text, 25 px,
+                    // `ServerSmall.png` on every row.
+                    ui.label("");
                     for column in DEVICE_COLUMNS {
                         ui.label(RichText::new(*column).strong());
                     }
                     ui.end_row();
                     for d in &devices {
+                        crate::device_dialog::server_icon(ui);
                         let selected = self.device_selected == Some(d.id);
                         let response = ui.selectable_label(selected, &d.name);
                         if response.clicked() {
                             self.device_selected = Some(d.id);
                         }
+                        device_rows.push(response.clone());
                         if response.double_clicked() {
                             open = Some(d.clone());
                         }
@@ -1876,6 +2013,11 @@ impl SettingsDialog {
                     }
                 });
         });
+        // A QTreeWidget: the keys move the current row (and type ahead).
+        let names: Vec<&str> = devices.iter().map(|d| d.name.as_str()).collect();
+        if let Some((Some(i), _)) = table_keys(ui, "settings-devices", &device_rows, &names) {
+            self.device_selected = Some(devices[i].id);
+        }
         if let Some(model) = open {
             self.child = Some(Child::Device(
                 DeviceDialog::new(DeviceForm::edit(&model)),
@@ -1883,22 +2025,25 @@ impl SettingsDialog {
             ));
         }
         ui.horizontal(|ui| {
-            if ui.button("Add CasparCG Server").clicked() {
+            // toolButtonAddDevice / RemoveDevice / ImportDevice: 33x22
+            // pictures from the style sheet, the tool tip is the name.
+            if list_button(ui, true, "Add", "Add CasparCG Server") {
                 self.child = Some(Child::Device(
                     DeviceDialog::new(DeviceForm::default()),
                     None,
                 ));
             }
-            if ui
-                .add_enabled(
-                    self.device_selected.is_some(),
-                    egui::Button::new("Remove CasparCG Server"),
-                )
-                .clicked()
-            {
+            let can_remove = self.device_selected.is_some();
+            if list_button(ui, can_remove, "Remove", "Remove CasparCG Server") {
                 self.remove_device(env);
             }
-            if ui.button("Import CasparCG Servers").clicked() {
+            // Import sits at the page's right edge (x 612 of 655).
+            let import = ui
+                .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    list_button(ui, true, "Import", "Import CasparCG Servers")
+                })
+                .inner;
+            if import {
                 if let Some(text) = self
                     .import_text
                     .clone()
@@ -1914,19 +2059,24 @@ impl SettingsDialog {
         self.rows_ui(ui, env, "OSC");
         let outputs = env.backend.osc_outputs();
         let mut open = None;
+        let mut output_rows = Vec::with_capacity(outputs.len());
         egui::Grid::new("osc outputs")
             .striped(true)
-            .num_columns(4)
+            .num_columns(5)
             .show(ui, |ui| {
+                // As for the servers: an icon column first.
+                ui.label("");
                 for column in OSC_OUTPUT_COLUMNS {
                     ui.label(RichText::new(*column).strong());
                 }
                 ui.end_row();
                 for o in &outputs {
+                    crate::device_dialog::server_icon(ui);
                     let response = ui.selectable_label(self.osc_selected == Some(o.id), &o.name);
                     if response.clicked() {
                         self.osc_selected = Some(o.id);
                     }
+                    output_rows.push(response.clone());
                     if response.double_clicked() {
                         open = Some(o.clone());
                     }
@@ -1936,6 +2086,10 @@ impl SettingsDialog {
                     ui.end_row();
                 }
             });
+        let names: Vec<&str> = outputs.iter().map(|o| o.name.as_str()).collect();
+        if let Some((Some(i), _)) = table_keys(ui, "settings-osc-outputs", &output_rows, &names) {
+            self.osc_selected = Some(outputs[i].id);
+        }
         if let Some(model) = open {
             // The original looks the row up again by address.
             let model = env
@@ -1948,19 +2102,14 @@ impl SettingsDialog {
             ));
         }
         ui.horizontal(|ui| {
-            if ui.button("Add OSC Output").clicked() {
+            if list_button(ui, true, "Add", "Add OSC Output") {
                 self.child = Some(Child::Osc(
                     OscOutputDialog::new(OscOutputForm::default()),
                     None,
                 ));
             }
-            if ui
-                .add_enabled(
-                    self.osc_selected.is_some(),
-                    egui::Button::new("Remove OSC Output"),
-                )
-                .clicked()
-            {
+            let can_remove = self.osc_selected.is_some();
+            if list_button(ui, can_remove, "Remove", "Remove OSC Output") {
                 self.remove_osc_output(env);
             }
         });
@@ -2135,7 +2284,7 @@ impl SettingsDialog {
         let row = catalog::ROWS.iter().find(|r| r.id == key);
         let text = self.ok_fields.text.entry(key).or_default();
         let mut response = ui.add(
-            egui::TextEdit::singleline(text)
+            caspar_common::text_field::TextField::singleline(text)
                 .hint_text(placeholder)
                 .desired_width(340.0),
         );
@@ -2273,7 +2422,7 @@ impl SettingsDialog {
                         "The API key in {}/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load.",
                         project.folder
                     );
-                    if ui.add(egui::TextEdit::singleline(key).hint_text("Google API key")).on_hover_text(key_tip).changed() {
+                    if ui.add(caspar_common::text_field::TextField::singleline(key).hint_text("Google API key")).on_hover_text(key_tip).changed() {
                         writes.push((i, Some(key.trim().to_string()), None));
                     }
                     let tip = if *found {
@@ -2347,7 +2496,9 @@ impl SettingsDialog {
     }
 
     fn templates_ui(&mut self, ui: &mut Ui, env: &mut Env) {
-        ui.label(RichText::new(strip_tags(catalog::row("x.intro").label)).color(HELP_COLOR));
+        ui.add(
+            egui::Label::new(bold_runs_job(ui, catalog::row("x.intro").label, HELP_COLOR)).wrap(),
+        );
         let root = env.services.templates_root();
         let mut generate = false;
         Self::group(ui, "Accept Template Pushes", |ui| {
@@ -2406,9 +2557,27 @@ impl SettingsDialog {
                         .id_salt("packs")
                         .max_height(120.0)
                         .show(ui, |ui| {
-                            for item in self.ok_fields.relay_packs.iter_mut() {
-                                ui.checkbox(&mut item.ticked, &item.text);
+                            let rows: Vec<egui::Response> = self
+                                .ok_fields
+                                .relay_packs
+                                .iter_mut()
+                                .map(|item| ui.checkbox(&mut item.ticked, &item.text))
+                                .collect();
+                            // A QListWidget of checkable rows: the keys move
+                            // the current row (and type ahead); Space ticks,
+                            // which the focused check box does itself.
+                            let mut model = item_view::Rows::list(
+                                self.ok_fields
+                                    .relay_packs
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(i, p)| (i, p.text.clone())),
+                            );
+                            let list_id = egui::Id::unique("settings-relay-packs");
+                            if std::mem::take(&mut self.lists_refilled.1) {
+                                item_view::forget(ui.ctx(), list_id);
                             }
+                            item_view::focused_rows(ui, list_id, &rows, &mut model, &LIST);
                         });
                     get_packs = ui
                         .button("Get packs")
@@ -2613,6 +2782,23 @@ fn heartbeat_text(minutes: i32) -> String {
     }
 }
 
+/// The server and OSC output lists' `QToolButton`s (33x22): the style
+/// sheet's `image: url(<name>.png)` and `:hover` `<name>Hover.png`, no text.
+/// `tip` is the tool tip and the name screen readers (and tests) find it by.
+fn list_button(ui: &mut Ui, enabled: bool, name: &str, tip: &str) -> bool {
+    let look = caspar_common::images::ToolButtonLook::from_visuals(ui.visuals());
+    caspar_common::images::tool_button(
+        ui,
+        enabled,
+        egui::vec2(33.0, 22.0),
+        &format!("{name}.png"),
+        &format!("{name}Hover.png"),
+        tip,
+        look,
+    )
+    .clicked()
+}
+
 /// `showImportDeviceDialog`: `./CasparCG.xml` when it is there, else the file
 /// the user picks; `None` when the picker is cancelled.
 pub fn import_file_text(services: &mut dyn SettingsServices) -> Option<String> {
@@ -2623,11 +2809,13 @@ pub fn import_file_text(services: &mut dyn SettingsServices) -> Option<String> {
     if path.is_empty() {
         return None;
     }
-    Some(std::fs::read_to_string(&path).unwrap_or_default())
+    Some(crate::device_dialog::read_import_file(
+        &std::fs::read(&path).unwrap_or_default(),
+    ))
 }
 
 /// A colour swatch that opens a picker; `Some` when a colour was chosen.
-fn color_button(ui: &mut Ui, color: Argb, alpha: bool) -> Option<Argb> {
+fn color_button(ui: &mut Ui, color: Rgba, alpha: bool) -> Option<Rgba> {
     let mut rgba = Color32::from_rgba_unmultiplied(
         color.r,
         color.g,
@@ -2642,29 +2830,100 @@ fn color_button(ui: &mut Ui, color: Argb, alpha: bool) -> Option<Argb> {
     let response = egui::color_picker::color_edit_button_srgba(ui, &mut rgba, alpha_mode);
     if response.changed() {
         let [r, g, b, a] = rgba.to_srgba_unmultiplied();
-        Some(Argb::rgba(r, g, b, if alpha { a } else { 255 }))
+        Some(Rgba::new(r, g, b, if alpha { a } else { 255 }))
     } else {
         None
     }
 }
 
 /// The intro's rich text as plain lines: tags dropped, `<br>` kept as breaks.
-pub fn strip_tags(html: &str) -> String {
-    let html = html.replace("<br>", "\n").replace("&mdash;", "\u{2014}");
-    let mut out = String::new();
-    let mut in_tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => out.push(c),
+/// The intro's rich text as the `QLabel` shows it: runs of plain and
+/// `<b>` text, `<br>` as a line break, `&mdash;` as the dash.
+pub fn bold_runs(html: &str) -> Vec<(String, bool)> {
+    let mut runs: Vec<(String, bool)> = Vec::new();
+    let mut bold = false;
+    let mut rest = html;
+    while !rest.is_empty() {
+        let (text, after) = match rest.find('<') {
+            Some(at) => (&rest[..at], Some(&rest[at..])),
+            None => (rest, None),
+        };
+        if !text.is_empty() {
+            let text = text.replace("&mdash;", "\u{2014}");
+            match runs.last_mut() {
+                Some((t, b)) if *b == bold => t.push_str(&text),
+                _ => runs.push((text, bold)),
+            }
+        }
+        let Some(after) = after else { break };
+        let end = after.find('>').map_or(after.len(), |e| e + 1);
+        match after[..end].to_ascii_lowercase().as_str() {
+            "<b>" => bold = true,
+            "</b>" => bold = false,
+            "<br>" => match runs.last_mut() {
+                Some((t, b)) if *b == bold => t.push('\n'),
+                _ => runs.push(("\n".into(), bold)),
+            },
             _ => {}
         }
+        rest = &after[end..];
     }
-    out
+    runs
+}
+
+/// [`bold_runs`] laid out in the body font, bold runs in the window's bold
+/// face, all in `colour`.
+fn bold_runs_job(ui: &Ui, html: &str, colour: egui::Color32) -> egui::text::LayoutJob {
+    let plain = egui::TextStyle::Body.resolve(ui.style());
+    let bold = caspar_common::panel_tabs::bold_font(ui, plain.size);
+    let mut job = egui::text::LayoutJob::default();
+    for (text, is_bold) in bold_runs(html) {
+        let font = if is_bold { bold.clone() } else { plain.clone() };
+        job.append(&text, 0.0, egui::TextFormat::simple(font, colour));
+    }
+    job
+}
+
+/// A `QListWidget`, single selection.
+const LIST: item_view::Config = item_view::Config::list(item_view::Mode::Single);
+
+/// The server and OSC output tables' keys (`QTreeWidget`, single
+/// selection). Column 0 (the id) is hidden and column 1 holds only the
+/// icon, so from the keyboard alone the current column is the icon's and
+/// type-ahead finds nothing; once a click on a name made the name column
+/// current, typing searches the names (as Qt does with the C++ dialog).
+fn table_keys(
+    ui: &Ui,
+    salt: &str,
+    rows: &[egui::Response],
+    names: &[&str],
+) -> Option<(Option<usize>, item_view::Outcome<usize>)> {
+    let id = egui::Id::unique(salt);
+    let clicked_id = id.with("name-column");
+    let mut on_names: bool = ui.data(|d| d.get_temp(clicked_id).unwrap_or(false));
+    if rows.iter().any(|r| r.clicked()) {
+        on_names = true;
+        ui.data_mut(|d| d.insert_temp(clicked_id, true));
+    }
+    let mut model = item_view::Rows::list(names.iter().enumerate().map(|(i, n)| {
+        (
+            i,
+            if on_names {
+                n.to_string()
+            } else {
+                String::new()
+            },
+        )
+    }));
+    let tree = item_view::Config::tree(item_view::Mode::Single);
+    item_view::focused_rows(ui, id, rows, &mut model, &tree)
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "tests walk egui's painted shapes, picking the few kinds they check"
+)]
 mod tests {
     use super::*;
     use crate::mock::{MemoryBackend, RecordingServices};
@@ -2870,7 +3129,7 @@ mod tests {
         dialog.write(&mut env, "Theme", "Light");
         match dialog.accept(&mut env) {
             Outcome::Accepted { restart, .. } => assert_eq!(restart, vec!["Theme".to_string()]),
-            other => panic!("{other:?}"),
+            other @ Outcome::Open | other @ Outcome::Cancelled => panic!("{other:?}"),
         }
         assert!(restart_question(&["Theme".into()]).starts_with("These changes take effect"));
     }
@@ -2984,6 +3243,37 @@ mod tests {
         assert_eq!(dialog.found.as_deref(), Some("NdiBandwidth"));
     }
 
+    /// A new search clears the results list (`searchResults->clear()`):
+    /// the row the old results had current is not current among the new.
+    #[test]
+    fn a_new_search_starts_the_results_list_again() {
+        let mut f = Fixture::new();
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "");
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("settings-search-results");
+        let frame = |dialog: &mut SettingsDialog, env: &mut Env| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = dialog.ui(ui, env);
+            });
+            output.textures_delta.clear();
+        };
+        dialog.set_search("o", env.backend);
+        assert!(dialog.hits.len() > 3);
+        frame(&mut dialog, &mut env);
+        let rows = item_view::Rows::list((0..dialog.hits.len()).map(|i| (i, String::new())));
+        let mut view = item_view::stored(&ctx, id);
+        view.set_current(&rows, &LIST, &3);
+        ctx.data_mut(|d| d.insert_temp(id, view));
+        frame(&mut dialog, &mut env);
+        assert_eq!(item_view::stored(&ctx, id).current(), Some(&3));
+        dialog.set_search("os", env.backend);
+        frame(&mut dialog, &mut env);
+        let view = item_view::stored(&ctx, id);
+        assert_eq!(view.current(), None);
+        assert!(view.selected().is_empty());
+    }
+
     #[test]
     fn import_asks_for_a_file_when_there_is_none_here() {
         let mut services = RecordingServices::default();
@@ -3013,12 +3303,56 @@ mod tests {
         );
     }
 
-    // difference: panel-settings/templates-intro-shown-without-bold-markup
     #[test]
-    fn the_intro_loses_its_tags() {
+    fn the_intro_keeps_its_bold_runs() {
         assert_eq!(
-            strip_tags("<b>push</b> is &mdash; x<br>y"),
-            "push is \u{2014} x\ny"
+            bold_runs("<b>Getting</b> is &mdash; <b>push</b>, x<br><br><b>Up</b> y"),
+            [
+                ("Getting".to_string(), true),
+                (" is \u{2014} ".to_string(), false),
+                ("push".to_string(), true),
+                (", x\n\n".to_string(), false),
+                ("Up".to_string(), true),
+                (" y".to_string(), false),
+            ]
+        );
+        let runs = bold_runs(catalog::row("x.intro").label);
+        let bold: Vec<&str> = runs.iter().filter(|r| r.1).map(|r| r.0.as_str()).collect();
+        assert_eq!(
+            bold,
+            [
+                "Getting templates here",
+                "push",
+                "pull",
+                "Updating the client itself"
+            ]
+        );
+        // Drawn in the window's bold face when the theme has loaded it.
+        let ctx = egui::Context::default();
+        let mut fonts = egui::FontDefinitions::default();
+        let regular = fonts.families[&egui::FontFamily::Proportional].clone();
+        fonts
+            .families
+            .insert(egui::FontFamily::Name("OpenSans-Bold".into()), regular);
+        ctx.set_fonts(fonts);
+        let mut families = Vec::new();
+        for _ in 0..2 {
+            let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let job = bold_runs_job(ui, "<b>a</b>b", HELP_COLOR);
+                families = job
+                    .sections
+                    .iter()
+                    .map(|s| s.format.font_id.family.clone())
+                    .collect();
+            });
+            out.drop_without_applying_deltas();
+        }
+        assert_eq!(
+            families,
+            [
+                egui::FontFamily::Name("OpenSans-Bold".into()),
+                egui::FontFamily::Proportional
+            ]
         );
     }
 
@@ -3096,6 +3430,102 @@ mod tests {
         );
     }
 
+    /// Item 362: the server and OSC output lists' Add/Remove/Import buttons
+    /// are the original's pictures (Add.png, Remove.png, Import.png), no
+    /// text, named by their tool tips.
+    #[test]
+    fn list_buttons_are_pictures_named_by_their_tips() {
+        let mut f = Fixture::new();
+        for (section, s, p, names) in [
+            (
+                "Servers",
+                7,
+                0,
+                &[
+                    "Add CasparCG Server",
+                    "Remove CasparCG Server",
+                    "Import CasparCG Servers",
+                ][..],
+            ),
+            (
+                "Control",
+                8,
+                0,
+                &["Add OSC Output", "Remove OSC Output"][..],
+            ),
+        ] {
+            assert_eq!(SECTIONS[s].0, section);
+            let mut dialog = SettingsDialog::open(&mut f.env(), section);
+            dialog.section = s;
+            dialog.part = p;
+            let mut env = f.env();
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 740.0));
+            let mut last = None;
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    let _ = dialog.ui(ui, &mut env);
+                });
+                output.textures_delta.clear();
+                last = Some(output);
+            }
+            let output = last.unwrap();
+            let tree = output
+                .platform_output
+                .accesskit_update
+                .expect("AccessKit is on");
+            let buttons: Vec<(String, egui::Rect)> = tree
+                .nodes
+                .iter()
+                .filter(|(_, n)| n.role() == egui::accesskit::Role::Button)
+                .filter_map(|(_, n)| {
+                    let b = n.bounds()?;
+                    Some((
+                        n.label()?.to_string(),
+                        egui::Rect::from_min_max(
+                            egui::pos2(b.x0 as f32, b.y0 as f32),
+                            egui::pos2(b.x1 as f32, b.y1 as f32),
+                        ),
+                    ))
+                })
+                .collect();
+            let mut texts = Vec::new();
+            let mut pictures = Vec::new();
+            for clipped in &output.shapes {
+                match &clipped.shape {
+                    egui::Shape::Text(t) => texts.push(t.galley.text().to_string()),
+                    egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                        pictures.push(m.calc_bounds())
+                    }
+                    _ => {}
+                }
+            }
+            for name in names {
+                let (_, rect) = buttons
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .unwrap_or_else(|| panic!("no button named {name:?}: {buttons:?}"));
+                assert_eq!(rect.size(), egui::vec2(33.0, 22.0), "{name}");
+                assert!(
+                    pictures
+                        .iter()
+                        .any(|p| (p.center() - rect.center()).length() < 1.0
+                            && p.size() == egui::vec2(16.0, 16.0)),
+                    "{name} has no centred 16x16 picture"
+                );
+                assert!(
+                    !texts.iter().any(|t| t == name),
+                    "{name} is painted as text"
+                );
+            }
+        }
+    }
+
     #[test]
     fn every_settings_page_scrolls_in_a_short_window() {
         const HEIGHT: f32 = 320.0;
@@ -3126,5 +3556,171 @@ mod tests {
             overflowing.len() >= 5,
             "only {overflowing:?} are taller than the test window: make it shorter"
         );
+    }
+
+    /// The section list (a QListWidget) takes Page Up/Down like
+    /// `QListView::moveCursor`: by its visible height, here at two window
+    /// heights, and the new current row's page shows.
+    #[test]
+    fn page_keys_move_the_section_list_by_its_height() {
+        fn texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+            match shape {
+                egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, out)),
+                egui::Shape::Text(t) => out.push((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                _ => {}
+            }
+        }
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut after_one_page = Vec::new();
+        for height in [150.0, 700.0] {
+            let mut f = Fixture::new();
+            let mut dialog = SettingsDialog::open(&mut f.env(), "");
+            let mut env = f.env();
+            let ctx = egui::Context::default();
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, height));
+            let mut frame = |dialog: &mut SettingsDialog, events: Vec<egui::Event>| {
+                let input = egui::RawInput {
+                    screen_rect: Some(screen),
+                    events,
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    let _ = dialog.ui(ui, &mut env);
+                });
+                output.textures_delta.clear();
+                let mut out = Vec::new();
+                for clipped in &output.shapes {
+                    texts(&clipped.shape, &mut out);
+                }
+                out
+            };
+            let drawn = frame(&mut dialog, Vec::new());
+            let first = SECTIONS[0].0;
+            let (_, rect) = drawn
+                .iter()
+                // The list's row, not the page's title of the same name.
+                .filter(|(t, r)| t == first && r.left() < 190.0)
+                .max_by(|a, b| a.1.top().total_cmp(&b.1.top()))
+                .expect("the first section is drawn")
+                .clone();
+            let at = rect.center();
+            frame(&mut dialog, vec![egui::Event::PointerMoved(at)]);
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(&mut dialog, vec![press(true), press(false)]);
+            frame(&mut dialog, Vec::new());
+            assert_eq!(dialog.section, 0);
+            frame(&mut dialog, vec![key(egui::Key::PageDown)]);
+            let one = dialog.section;
+            frame(&mut dialog, Vec::new());
+            frame(&mut dialog, vec![key(egui::Key::PageDown)]);
+            let two = dialog.section;
+            assert!(
+                one > 0 && (two > one || two == SECTIONS.len() - 1),
+                "{height}: {one} {two}"
+            );
+            frame(&mut dialog, Vec::new());
+            frame(&mut dialog, vec![key(egui::Key::PageUp)]);
+            assert!(dialog.section < two || two == 0, "{height}");
+            after_one_page.push(one);
+        }
+        // The short list moves fewer rows than the tall one, which shows
+        // every section and so goes to the last.
+        assert!(after_one_page[0] < after_one_page[1], "{after_one_page:?}");
+        assert_eq!(after_one_page[1], SECTIONS.len() - 1);
+    }
+
+    /// The section list takes a QListWidget's keys (work item 395): arrows,
+    /// Home/End, and type-ahead, where a repeated letter searches the whole
+    /// input (`QAbstractItemView::keyboardSearch`; only trees step through
+    /// rows by a repeated letter).
+    #[test]
+    fn the_section_list_takes_arrows_and_type_ahead() {
+        fn texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+            match shape {
+                egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, out)),
+                egui::Shape::Text(t) => out.push((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                _ => {}
+            }
+        }
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut f = Fixture::new();
+        let mut dialog = SettingsDialog::open(&mut f.env(), "");
+        let mut env = f.env();
+        let ctx = egui::Context::default();
+        let mut time = 0.0;
+        let mut frame = |dialog: &mut SettingsDialog, events: Vec<egui::Event>| {
+            time += 1.0;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1000.0, 700.0),
+                )),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let _ = dialog.ui(ui, &mut env);
+            });
+            output.textures_delta.clear();
+            let mut out = Vec::new();
+            for clipped in &output.shapes {
+                texts(&clipped.shape, &mut out);
+            }
+            out
+        };
+        let drawn = frame(&mut dialog, Vec::new());
+        let (_, rect) = drawn
+            .iter()
+            .filter(|(t, r)| t == SECTIONS[0].0 && r.left() < 190.0)
+            .max_by(|a, b| a.1.top().total_cmp(&b.1.top()))
+            .expect("the first section is drawn")
+            .clone();
+        let at = rect.center();
+        frame(&mut dialog, vec![egui::Event::PointerMoved(at)]);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&mut dialog, vec![press(true), press(false)]);
+        frame(&mut dialog, Vec::new());
+        frame(&mut dialog, vec![key(egui::Key::ArrowDown)]);
+        assert_eq!(dialog.section, 1, "Down");
+        frame(&mut dialog, vec![key(egui::Key::End)]);
+        assert_eq!(dialog.section, SECTIONS.len() - 1, "End");
+        frame(&mut dialog, vec![key(egui::Key::Home)]);
+        assert_eq!(dialog.section, 0, "Home");
+        frame(&mut dialog, vec![egui::Event::Text("s".into())]);
+        assert_eq!(SECTIONS[dialog.section].0, "Servers");
+        // A pause, then "s" again: the next row starting with it.
+        frame(&mut dialog, vec![egui::Event::Text("s".into())]);
+        assert_eq!(SECTIONS[dialog.section].0, "Sharing");
+        frame(&mut dialog, vec![egui::Event::Text("s".into())]);
+        assert_eq!(SECTIONS[dialog.section].0, "Simple Mode");
     }
 }

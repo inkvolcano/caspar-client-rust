@@ -19,6 +19,9 @@ drift shows too.
 |---|---|---:|---|
 | `startup_first_frame_ms` | Start of the process to the first frame, database already made, no rundown | 1,000 ms | the C++ logs it (P22b, build 271) but has no figure; about 8x the port today |
 | `startup_rundown_2000_ms` | The same with a 2,000-item rundown on the command line | 1,000 ms | about 4x the port today |
+| `coldstart_first_frame_ms` | Cold start of the stress show (`caspar_perf::stress`): eight servers listing 50,000 clips, all of them already in the database from an earlier start, ten 2,000-item rundowns in Open Recent; start to first frame | 1,000 ms | the C++ client on the same show: 2.0-2.4 s to its first window; the port 220-400 ms (item 287) |
+| `coldstart_servers_ms` | The same start: until every server is connected | 2,000 ms | the C++ connects after its window, 2-3 s in |
+| `coldstart_library_ms` | The same start: until the Library lists all 50,000 clips | 3,000 ms | the C++ client's last Library reload comes about 5 s after launch |
 | `rundown_open_2000_ms` | File > Open of the 2,000-item rundown: read, decode, rows built, hard out read | 150 ms | the C++ logs "Building N rundown items took M ms" from 150 ms (build 269) |
 | `library_load_10k_ms` | The real core (DeviceManager, AmcpDevice, LibraryManager, SQLite) connecting to a server with 10,000 clips, until the Library is stored | 401 ms | the C++ on the same machine: CLS to list 254 + DB write 143 + compare 4 ms (P5) |
 | `library_read_10k_ms` | The 10,000 rows read back for the Library panel | 53 ms | the C++ `get_library_media_10k`, 53.2 ms (P2: 26-29 ms) |
@@ -28,12 +31,20 @@ drift shows too.
 | `idle_rss_mb` | Its resident memory at the end | 400 MB | about 2x the port today |
 | `idle_rss_growth_mb` | Its memory growth over the idle period | 16 MB | no leaks (PERFORMANCE.md); same budget for the hour-long nightly run |
 | `idle_long_frames` | Frames over 50 ms the window's frame watchdog wrote in the idle period | 3 | nothing may block the window's thread (item 268, [ui-thread.md](ui-thread.md)); a busy runner may preempt the odd frame |
+| `frame_allocs_idle` | Heap allocations per frame: the real window (headless) with the 2,000-item rundown and three servers, left alone | 6,000 | about 1.2x the port's 5,000; see "Allocations per frame" below |
+| `frame_allocs_scroll` | The same while the mouse wheel scrolls the rundown | 6,500 | about 1.2x the port's 5,500 |
+| `frame_allocs_osc` | The same with 36 clips playing and their OSC at 50 Hz | 9,000 | about 1.3x the port's 7,000 |
 
 The workloads are `caspar_perf`'s, the ones the Criterion benches and the C++
 timing oracle use. The window figures come from the built `caspar-client`,
 started in a home folder of its own; it reports its first frame through
 `CASPAR_PERF_FIRST_FRAME_FILE` (caspar-ui `src/perf.rs`, which also logs the
-C++ client's "Starting the client took N ms" line).
+C++ client's "Starting the client took N ms" line). The cold start also
+reads `CASPAR_PERF_MILESTONES_FILE`, where the window notes the frame at
+which every server is connected and the one at which the Library lists
+`CASPAR_PERF_LIBRARY_CLIPS` clips; its eight fake servers each listen on
+their own loopback address (127.0.0.2-9), since the client tells servers
+apart by address.
 
 ## How a pull request is judged
 
@@ -75,9 +86,10 @@ target/release/perf-gates run --out quick.json --only rundown,library,osc   # no
 target/release/perf-gates compare --head mine.json [--base main.json]
 ```
 
-`--only` takes `rundown`, `library`, `osc`, `startup` and `idle`;
+`--only` takes `rundown`, `library`, `osc`, `startup`, `idle` and `alloc`;
 `--rounds`, `--quick-rounds`, `--osc-seconds` and `--idle-seconds` change
-how long each runs. A whole PR run, both sides:
+how long each runs; `--alloc-rounds` (2) how many times the allocation
+workload runs. A whole PR run, both sides:
 `xvfb-run -a tools/perf/pr-gates.sh <pr-bin-dir> <main-bin-dir> out/`.
 
 ## Changing a gate
@@ -109,3 +121,32 @@ The runner has no GPU: under Xvfb every frame is drawn in software
 drawing the frames the window still asks for (clock, timers). A GPU draws
 the same frames for far less. The budget leaves room for that; the margin
 against main is what catches a new redraw loop.
+
+## Allocations per frame
+
+`perf-gates` counts every heap allocation of the thread that calls it
+(`caspar_perf::counting_alloc`, its global allocator). The `alloc` workload
+starts `perf-gates alloc-window` as a child: the real `CasparApp`, drawn
+headless (no GPU, no X server) at 25 frames a second for 1600x1000 points,
+with three fake servers of 10,000 clips and the 2,000-item rundown open.
+After 250 warm-up frames it counts the UI thread's allocations over 100
+frames each: idle, the wheel scrolling the rundown, and 36 clips playing
+with their OSC (`/channel/n/stage/layer/n/file/...`) sent at 50 Hz to the
+window's OSC monitor port. Allocations of other threads (the AMCP devices,
+the OSC listener) are not counted: they do not hold the frame.
+
+What is left (about 5,000 a frame) is mostly egui's own: tessellation,
+`LayoutJob`s for each label, `Ui::new_child`. To see where a frame's
+allocations come from:
+
+```
+target/release/perf-gates alloc-window --sample 200   # every 200th allocation's stack, grouped
+PERF_ALLOC_SITE=1 target/release/perf-gates alloc-window --sample 2000   # three whole stacks
+```
+
+When the gate was added, an idle frame made 15,400 allocations (3.3 MB)
+and a frame with OSC 140,000 (25 MB): every OSC progress update rebuilt
+the whole rundown view, the movie OSC subscriptions were worked out again
+every 500 ms, the time triggers rebuilt every row's data each second, two
+database queries ran every frame for the channel frame rates, and the
+rundown's timing walked each row's parents.

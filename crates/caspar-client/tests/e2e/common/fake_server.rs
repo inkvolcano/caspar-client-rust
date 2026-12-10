@@ -40,6 +40,7 @@ impl Clip {
 pub struct FakeServer {
     port: u16,
     lines: Arc<Mutex<Vec<String>>>,
+    fail: Arc<Mutex<Option<u16>>>,
 }
 
 impl FakeServer {
@@ -48,17 +49,27 @@ impl FakeServer {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a free local port");
         let port = listener.local_addr().unwrap().port();
         let lines = Arc::new(Mutex::new(Vec::new()));
+        let fail = Arc::new(Mutex::new(None));
         let clips = Arc::new(clips);
         let seen = Arc::clone(&lines);
+        let failing = Arc::clone(&fail);
         thread::spawn(move || {
             for socket in listener.incoming() {
                 let Ok(socket) = socket else { break };
                 let seen = Arc::clone(&seen);
                 let clips = Arc::clone(&clips);
-                thread::spawn(move || serve(socket, &seen, &clips));
+                let failing = Arc::clone(&failing);
+                thread::spawn(move || serve(socket, &seen, &clips, &failing));
             }
         });
-        FakeServer { port, lines }
+        FakeServer { port, lines, fail }
+    }
+
+    /// From now on, every command that is not polling is refused with
+    /// `code`, worded as a CasparCG server words it (`404 PLAY ERROR`,
+    /// `400 ERROR` and the command, ...); `None` answers normally again.
+    pub fn refuse_commands(&self, code: Option<u16>) {
+        *self.fail.lock().unwrap() = code;
     }
 
     /// The port the client must connect to.
@@ -102,7 +113,7 @@ pub fn is_polling(line: &str) -> bool {
     POLLS.iter().any(|poll| line.starts_with(poll))
 }
 
-fn serve(socket: TcpStream, seen: &Mutex<Vec<String>>, clips: &[Clip]) {
+fn serve(socket: TcpStream, seen: &Mutex<Vec<String>>, clips: &[Clip], fail: &Mutex<Option<u16>>) {
     let Ok(mut writer) = socket.try_clone() else {
         return;
     };
@@ -115,7 +126,10 @@ fn serve(socket: TcpStream, seen: &Mutex<Vec<String>>, clips: &[Clip]) {
             Ok(_) => {}
         }
         let command = line.trim_end_matches(['\r', '\n']).to_string();
-        let reply = answer(&command, clips);
+        let reply = match *fail.lock().unwrap() {
+            Some(code) if !is_polling(&command) => refusal(code, &command),
+            _ => answer(&command, clips),
+        };
         seen.lock().unwrap().push(command);
         if writer.write_all(reply.as_bytes()).is_err() {
             return;
@@ -146,5 +160,21 @@ fn answer(command: &str, clips: &[Clip]) -> String {
             let verb = other.split_whitespace().next().unwrap_or("");
             format!("202 {verb} OK\r\n")
         }
+    }
+}
+
+/// What a CasparCG server writes when `command` fails with `code`.
+fn refusal(code: u16, command: &str) -> String {
+    let words: Vec<&str> = command.split_whitespace().collect();
+    let name = match words.as_slice() {
+        ["CG", _, sub, ..] => format!("CG {sub}"),
+        [verb, ..] => verb.to_string(),
+        [] => String::new(),
+    };
+    match code {
+        400 => format!("400 ERROR\r\n{command}\r\n"),
+        500 => "500 FAILED\r\n".into(),
+        401 | 403 | 404 => format!("{code} {name} ERROR\r\n"),
+        _ => format!("{code} {name} FAILED\r\n"),
     }
 }

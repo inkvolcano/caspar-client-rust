@@ -6,65 +6,88 @@
 use crate::model::{ItemId, RundownTab};
 
 /// The Tools menu: Library, Mixer and Other, each entry with the item type it
-/// adds. Labels and order are the original's.
-pub const TOOLS_LIBRARY: &[(&str, &str)] = &[
-    ("Audio", "AUDIO"),
-    ("Image", "STILL"),
-    ("Image Scroller", "IMAGESCROLLER"),
-    ("Template", "TEMPLATE"),
-    ("Video", "MOVIE"),
+/// adds and its icon (a file of `caspar_common::images`). Labels, order and
+/// icons are the original's, including its reuse of `SeparatorSmall.png` for
+/// the gateways, `SolidColorSmall.png` for Fade Out and `HttpGetSmall.png`
+/// for HTTP POST.
+pub const TOOLS_LIBRARY: &[(&str, &str, &str)] = &[
+    ("Audio", "AUDIO", "AudioSmall.png"),
+    ("Image", "STILL", "StillSmall.png"),
+    ("Image Scroller", "IMAGESCROLLER", "ImageScrollerSmall.png"),
+    ("Template", "TEMPLATE", "TemplateSmall.png"),
+    ("Video", "MOVIE", "MovieSmall.png"),
 ];
 
-/// The Tools > Mixer submenu: label and item type.
-pub const TOOLS_MIXER: &[(&str, &str)] = &[
-    ("Anchor Point", "ANCHOR"),
-    ("Blend Mode", "BLENDMODE"),
-    ("Brightness", "BRIGHTNESS"),
-    ("Chroma Key", "CHROMAKEY"),
-    ("Clipping", "CLIP"),
-    ("Commit", "COMMIT"),
-    ("Contrast", "CONTRAST"),
-    ("Crop", "CROP"),
-    ("Distort", "PERSPECTIVE"),
-    ("Grid", "GRID"),
-    ("Levels", "LEVELS"),
-    ("Mask", "KEYER"),
-    ("Opacity", "OPACITY"),
-    ("Reset", "RESET"),
-    ("Rotation", "ROTATION"),
-    ("Saturation", "SATURATION"),
-    ("Transform", "FILL"),
-    ("Volume", "VOLUME"),
+/// The Tools > Mixer submenu: label, item type and icon.
+pub const TOOLS_MIXER: &[(&str, &str, &str)] = &[
+    ("Anchor Point", "ANCHOR", "AnchorSmall.png"),
+    ("Blend Mode", "BLENDMODE", "BlendModeSmall.png"),
+    ("Brightness", "BRIGHTNESS", "BrightnessSmall.png"),
+    ("Chroma Key", "CHROMAKEY", "ChromaSmall.png"),
+    ("Clipping", "CLIP", "ClipSmall.png"),
+    ("Commit", "COMMIT", "CommitSmall.png"),
+    ("Contrast", "CONTRAST", "ContrastSmall.png"),
+    ("Crop", "CROP", "CropSmall.png"),
+    ("Distort", "PERSPECTIVE", "PerspectiveSmall.png"),
+    ("Grid", "GRID", "GridSmall.png"),
+    ("Levels", "LEVELS", "LevelsSmall.png"),
+    ("Mask", "KEYER", "KeyerSmall.png"),
+    ("Opacity", "OPACITY", "OpacitySmall.png"),
+    ("Reset", "RESET", "ResetSmall.png"),
+    ("Rotation", "ROTATION", "RotationSmall.png"),
+    ("Saturation", "SATURATION", "SaturationSmall.png"),
+    ("Transform", "FILL", "FillSmall.png"),
+    ("Volume", "VOLUME", "VolumeSmall.png"),
 ];
 
 /// Gateway exits are not types of their own: they are the gateway type with
 /// an exit flag, named here with an `_EXIT` suffix.
-pub const TOOLS_OTHER: &[(&str, &str)] = &[
-    ("Autoplay Gateway", "AUTOPLAYGATEWAY"),
-    ("Autoplay Gateway Exit", "AUTOPLAYGATEWAY_EXIT"),
-    ("Command Gateway", "COMMANDGATEWAY"),
-    ("Command Gateway Exit", "COMMANDGATEWAY_EXIT"),
-    ("Gateway", "FOCUSGATEWAY"),
-    ("Gateway Exit", "FOCUSGATEWAY_EXIT"),
-    ("Channel Snapshot", "PRINT"),
-    ("Clear Output", "CLEAROUTPUT"),
-    ("Custom Command", "CUSTOMCOMMAND"),
-    ("DeckLink Input", "DECKLINKINPUT"),
-    ("NDI Input", "NDIINPUT"),
-    ("Fade Out", "FADETOBLACK"),
-    ("File Recorder", "FILERECORDER"),
-    ("GPI Output", "GPIOUTPUT"),
-    ("HTML Page", "HTML"),
-    ("HTTP GET Request", "HTTPGET"),
-    ("HTTP POST Request", "HTTPPOST"),
-    ("Shell Command", "SHELLCOMMAND"),
-    ("OSC Output", "OSCOUTPUT"),
-    ("Playout Command", "PLAYOUTCOMMAND"),
-    ("Route Channel", "ROUTECHANNEL"),
-    ("Route Video Layer", "ROUTEVIDEOLAYER"),
-    ("Separator", "SEPARATOR"),
-    ("Stop All Auto-Loops", "STOPAUTOLOOPS"),
-    ("Solid Color", "SOLIDCOLOR"),
+pub const TOOLS_OTHER: &[(&str, &str, &str)] = &[
+    ("Autoplay Gateway", "AUTOPLAYGATEWAY", "SeparatorSmall.png"),
+    (
+        "Autoplay Gateway Exit",
+        "AUTOPLAYGATEWAY_EXIT",
+        "SeparatorSmall.png",
+    ),
+    ("Command Gateway", "COMMANDGATEWAY", "SeparatorSmall.png"),
+    (
+        "Command Gateway Exit",
+        "COMMANDGATEWAY_EXIT",
+        "SeparatorSmall.png",
+    ),
+    ("Gateway", "FOCUSGATEWAY", "SeparatorSmall.png"),
+    ("Gateway Exit", "FOCUSGATEWAY_EXIT", "SeparatorSmall.png"),
+    ("Channel Snapshot", "PRINT", "SnapshotSmall.png"),
+    ("Clear Output", "CLEAROUTPUT", "ClearSmall.png"),
+    ("Custom Command", "CUSTOMCOMMAND", "CustomCommandSmall.png"),
+    (
+        "DeckLink Input",
+        "DECKLINKINPUT",
+        "DeckLinkProducerSmall.png",
+    ),
+    ("NDI Input", "NDIINPUT", "NdiInputSmall.png"),
+    ("Fade Out", "FADETOBLACK", "SolidColorSmall.png"),
+    ("File Recorder", "FILERECORDER", "FileRecorderSmall.png"),
+    ("GPI Output", "GPIOUTPUT", "GpiOutputSmall.png"),
+    ("HTML Page", "HTML", "HtmlSmall.png"),
+    ("HTTP GET Request", "HTTPGET", "HttpGetSmall.png"),
+    ("HTTP POST Request", "HTTPPOST", "HttpGetSmall.png"),
+    ("Shell Command", "SHELLCOMMAND", "CustomCommandSmall.png"),
+    ("OSC Output", "OSCOUTPUT", "OscOutputSmall.png"),
+    (
+        "Playout Command",
+        "PLAYOUTCOMMAND",
+        "PlayoutCommandSmall.png",
+    ),
+    ("Route Channel", "ROUTECHANNEL", "RouteChannelSmall.png"),
+    (
+        "Route Video Layer",
+        "ROUTEVIDEOLAYER",
+        "RouteVideolayerSmall.png",
+    ),
+    ("Separator", "SEPARATOR", "SeparatorSmall.png"),
+    ("Stop All Auto-Loops", "STOPAUTOLOOPS", "ClearSmall.png"),
+    ("Solid Color", "SOLIDCOLOR", "SolidColorSmall.png"),
 ];
 
 /// What the row context menu asks for.
@@ -366,6 +389,9 @@ pub enum RundownCommand {
     OpenRecent(String),
     /// Open Recent > Clear.
     ClearRecent,
+    /// The Open Recent submenu opened (`refreshOpenRecent` on
+    /// `aboutToShow`): the list is read from the database again.
+    RecentShown,
     /// Save.
     Save,
     /// Save As.
@@ -524,6 +550,26 @@ mod tests {
         assert!(s.auto_loop_visible);
         assert!(s.auto_loop_enabled);
         assert_eq!(s.auto_loop_delay, 30);
+    }
+
+    #[test]
+    fn every_tools_entry_has_its_original_icon_embedded() {
+        for (label, _, icon) in TOOLS_LIBRARY.iter().chain(TOOLS_MIXER).chain(TOOLS_OTHER) {
+            assert!(
+                caspar_common::images::bytes(icon).is_some(),
+                "{label}: {icon}"
+            );
+        }
+        // The original's reuses, kept.
+        let icon = |l: &str| {
+            TOOLS_OTHER
+                .iter()
+                .find(|(label, ..)| *label == l)
+                .map(|e| e.2)
+        };
+        assert_eq!(icon("Gateway Exit"), Some("SeparatorSmall.png"));
+        assert_eq!(icon("Fade Out"), Some("SolidColorSmall.png"));
+        assert_eq!(icon("HTTP POST Request"), Some("HttpGetSmall.png"));
     }
 
     #[test]

@@ -31,7 +31,10 @@ order the work happens in, and states the rules the port follows.
    plain defect (for example `%N` in a clip name being substituted by Qt's
    chained `arg()`), the port fixes it and lists it under *Deliberate
    differences* below.
-6. **UI is egui + egui_dock** (chosen 2026-12-10). Everything below the UI is
+6. **UI is egui** (chosen 2026-12-10). The panels are laid out by
+   `caspar_ui::dock`, our own port of `MainWindow::rebuildLayout` (splitters,
+   box and grid layouts, `PanelResizeHandle`), which replaced egui_dock
+   (EL-10). Everything below the UI is
    UI-independent and testable without a window.
 
 ## Module map
@@ -55,7 +58,7 @@ order the work happens in, and states the rules the port follows.
 | `Widgets/Utils/ItemScheduler`, `AutoLoopController`, the item widgets' device and shadow calls | 250 + in the widgets | `caspar-onair` | joins `caspar-rundown`, `caspar-playout` and `caspar-core`: timers in Qt's order, auto-loop, shadows, autoplay hand-over |
 | `Widgets/Rundown/RundownWidget` (tabs, split panes, cross-tab gateways, find in all rundowns), clipboard copy/paste, Save as Preset | 1,918 | `caspar-rundown-tabs` | every open rundown at once, without widgets; XML through `XmlCodec`. Oracle: `oracle/rundown_tabs/build.sh` |
 | `Widgets/Inspector` | 11,103 | `caspar-ui` | |
-| `Widgets/Library`, other panels and dialogs | ~50,000 | `caspar-ui` | egui_dock panels |
+| `Widgets/Library`, other panels and dialogs | ~50,000 | `caspar-ui` | panels in `caspar_ui::dock` frames |
 | `MainWindow::constrainToScreen`, `QScreen` | - | `caspar-screens` | screens, work areas and scale factors from the OS (Windows, macOS, X11; none on Wayland); placement rules. Used by `caspar-ui::window::ScreenClamp` |
 | (none: Qt Widgets paint in software) | - | `caspar-renderer` | opens eframe windows with OpenGL, or with wgpu down to a software adapter (WARP, lavapipe) over Remote Desktop, in VMs and on basic drivers; `CASPARCG_RENDERER`. See docs/software-rendering.md |
 | `Shell/` | 607 | `caspar-client` (bin) | application entry; window shell, layout, themes in `caspar-ui` |
@@ -183,9 +186,14 @@ colliding:
   already has `QChar` classes and case folding, UTF-16 `left`/`size`,
   case-insensitive `contains`/`startsWith`/`endsWith`/`compare` (Qt folds,
   it does not lower-case), `fromUtf8` and the streaming decoder, `QFileInfo`
-  names, `cleanPath`, percent encoding, `QColor(QString)`/`fromHslF` and
-  `QUrl`. Use them rather than `to_lowercase`, `from_utf8_lossy` or `trim`
-  where Qt's answer matters.
+  names, `cleanPath`, `absolutePath`, percent encoding,
+  `QColor(QString)`/`fromHslF`, `qRound`/`qBound`, `mid`/`section`/
+  `simplified`/`rightJustified`/`arg(int, width, base, fill)`, `toInt(&ok,
+  base)`, `QDir::entryList`, text-mode reading, MD5 hex and `QUrl`. Use them
+  rather than `to_lowercase`, `from_utf8_lossy` or `trim` where Qt's answer
+  matters. All JSON goes through `caspar_common::qt_json` (Qt's parser and
+  writer); CI (`tools/ci/qt-json-check.py`) refuses a crate's own `qjson.rs`
+  and serde_json in a crate whose JSON is Qt's.
 - **Port the tests with the code.** Every check in the matching
   `tools/test-*.cpp` and `src/Tests/*Test.cpp` becomes a Rust test with the
   same wording. Name the source file at the top of each test module.

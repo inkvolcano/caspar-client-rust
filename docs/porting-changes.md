@@ -129,6 +129,13 @@ checked: `oracle/reverse/build.sh` (the C++ client reading what Rust wrote) and 
   `CHANGES.html` (newest at the top, as the original does) and move `docs/user/ORIGINAL_COMMIT`.
   Manual sections the change touched go into `docs/user/MANUAL.html`. `cargo test -p
   caspar-docs` checks both changelog files list every feature.
+  The three files must stay the C++ copies byte for byte apart from the Rust notes, which
+  are marked `<!--rust-->...<!--/rust-->` (with `<!--cpp:...-->` before a note that
+  replaces C++ words) in the HTML, and are the `## The Rust Client` section in
+  `CHANGES.md`: copy the C++ text in unchanged, keep the notes, and run
+  `python3 -I tools/ci/manual-parity.py /tmp/casparcg-client` (the CI `text-audits` job
+  runs it, so move `docs/text-audits.ORIGINAL_COMMIT` with `docs/user/ORIGINAL_COMMIT`).
+  A new Rust difference that the manual's words would get wrong gets a note there too.
 
 ## 6. Re-run the audits
 
