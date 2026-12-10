@@ -155,6 +155,10 @@ impl Stages for ClientParts<'_> {
                 if let Some(sheets) = self.sheets {
                     sheets.stop_cache_server();
                 }
+                // The sheet resolver's timers go with the cache.
+                if let Some(services) = self.services.as_deref_mut() {
+                    services.shutdown_stage(stage);
+                }
             }
             Stage::Children => kill_children(),
             _ => {

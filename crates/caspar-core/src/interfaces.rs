@@ -218,6 +218,11 @@ pub trait CasparDevice: Send + Sync {
     fn connect_device(&self);
     /// `CasparDevice::disconnectDevice`: closes the connection.
     fn disconnect_device(&self);
+    /// [`disconnect_device`](Self::disconnect_device) for good, on quit: the
+    /// connection's task ends once it has closed.
+    fn close_device(&self) {
+        self.disconnect_device();
+    }
 
     /// `VERSION SERVER`.
     fn refresh_server_version(&self);

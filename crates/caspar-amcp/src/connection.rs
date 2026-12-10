@@ -162,6 +162,9 @@ pub enum ConnectionEvent {
 enum Control {
     Connect,
     Disconnect,
+    /// [`Control::Disconnect`], then the task ends: nothing will connect
+    /// again (quit).
+    Close,
     Write(String),
 }
 
@@ -231,6 +234,14 @@ impl AmcpConnection {
     /// `disconnectDevice`: close the connection and cancel any reconnect.
     pub fn disconnect(&self) {
         let _ = self.control.send(Control::Disconnect);
+    }
+
+    /// [`disconnect`](Self::disconnect) for good, on quit: the connection
+    /// writes what it holds and closes as a disconnect does, and then its
+    /// task ends, though handles on it remain (the device manager keeps its
+    /// devices, as the original's does). Later calls do nothing.
+    pub fn close(&self) {
+        let _ = self.control.send(Control::Close);
     }
 
     /// `writeMessage`. Dropped, as in the original, while not connected or
@@ -365,6 +376,10 @@ async fn run(
                 // The original reports a disconnect whether or not it was
                 // connected, so a panel asking to disconnect always hears back.
                 Some(Control::Disconnect) => report_down(&events),
+                Some(Control::Close) => {
+                    report_down(&events);
+                    return;
+                }
                 Some(Control::Write(_)) => {}
             }
             continue;
@@ -385,6 +400,10 @@ async fn run(
                         wanted = false;
                         report_down(&events);
                         continue 'outer;
+                    }
+                    Some(Control::Close) => {
+                        report_down(&events);
+                        return;
                     }
                     Some(_) => {}
                 },
@@ -424,6 +443,7 @@ async fn run(
         // that stops reading cannot stall replies, Disconnect, or the caller.
         let mut outgoing: Vec<u8> = Vec::new();
         let mut sent = 0usize;
+        let mut closing = false;
 
         let dropped_by_server = loop {
             let pending = sent < outgoing.len();
@@ -456,7 +476,8 @@ async fn run(
                 }
                 Woke::Control(None) => return,
                 Woke::Control(Some(Control::Connect)) => {}
-                Woke::Control(Some(Control::Disconnect)) => {
+                Woke::Control(Some(message @ (Control::Disconnect | Control::Close))) => {
+                    closing = matches!(message, Control::Close);
                     // `disconnectFromHost` writes what is still buffered
                     // before it closes, so a write made just before the
                     // Disconnect (the Live panel's REMOVE on quit) reaches
@@ -510,6 +531,9 @@ async fn run(
         let _ = events.send(ConnectionEvent::Device(
             DeviceEvent::ConnectionStateChanged { connected: false },
         ));
+        if closing {
+            return;
+        }
 
         if dropped_by_server
             && !wait_until(
@@ -550,6 +574,11 @@ async fn wait_until(
                     *wanted = false;
                     report_down(events);
                     return true;
+                }
+                // The caller ends the task, as it does when the handle is gone.
+                Some(Control::Close) => {
+                    report_down(events);
+                    return false;
                 }
                 Some(Control::Connect) | Some(Control::Write(_)) => {}
             },

@@ -30,6 +30,9 @@ use caspar_osc::OscSubscriptionRegistry;
 /// How long quitting waits for the server connections to close (each has
 /// `caspar_amcp`'s flush budget, and they close side by side).
 const DISCONNECT_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+/// How long shutdown waits for stopped tasks to end before the runtime
+/// cancels what is left.
+const TASK_END_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// The user's home folder, as `QDir::homePath` gives it.
 pub fn home_dir() -> PathBuf {
@@ -132,6 +135,8 @@ pub struct ClientCore {
     library_task: Option<tokio::task::JoinHandle<()>>,
     /// [`ClientCore::shutdown_devices`] has run.
     devices_down: bool,
+    /// [`ClientCore::tasks_left_at_shutdown`].
+    tasks_left: Option<usize>,
     osc: Option<Osc>,
     started: bool,
 }
@@ -186,6 +191,7 @@ impl ClientCore {
             library: Some(library),
             library_task: None,
             devices_down: false,
+            tasks_left: None,
             osc: None,
             started: false,
         })
@@ -286,6 +292,20 @@ impl ClientCore {
         }
     }
 
+    /// How many tasks the managers' runtime still has; `None` once it is
+    /// gone. A task still alive when the runtime shuts down is one that
+    /// nothing ended (see [`ClientCore::tasks_left_at_shutdown`]).
+    pub fn alive_tasks(&self) -> Option<usize> {
+        self.runtime.as_ref().map(|r| r.metrics().num_alive_tasks())
+    }
+
+    /// How many tasks were still alive when [`shutdown_library`](Self::shutdown_library)
+    /// let the runtime go, after the library task was stopped and the
+    /// others had a moment to end. 0 when every part ended its own tasks.
+    pub fn tasks_left_at_shutdown(&self) -> Option<usize> {
+        self.tasks_left
+    }
+
     /// The device manager's `refresh`: follow Settings now rather than with
     /// the next library refresh.
     pub fn refresh_devices(&self) {
@@ -329,7 +349,8 @@ impl ClientCore {
         self.devices_down = true;
         let _guard = self.runtime.as_ref().map(|r| r.enter());
         if self.runtime.is_some() {
-            self.devices.uninitialize();
+            // `DeviceManager::uninitialize`, and the connections' tasks end.
+            self.devices.close();
             // The connections close on the runtime, which the next stage
             // shuts down, cancelling every task it still has. Wait for them
             // (each writes what it still holds first, the Live panel's
@@ -349,6 +370,18 @@ impl ClientCore {
             if let Some(task) = self.library_task.take() {
                 task.abort();
             }
+            // Every part has stopped its tasks by now; an aborted task ends
+            // at its next poll. What is still alive after a moment is a
+            // task nothing ended: logged, and cancelled below.
+            let end = std::time::Instant::now() + TASK_END_WAIT;
+            while runtime.metrics().num_alive_tasks() > 0 && std::time::Instant::now() < end {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            let left = runtime.metrics().num_alive_tasks();
+            if left > 0 {
+                tracing::warn!("{left} task(s) still running at shutdown");
+            }
+            self.tasks_left = Some(left);
             runtime.shutdown_timeout(std::time::Duration::from_millis(500));
         }
     }

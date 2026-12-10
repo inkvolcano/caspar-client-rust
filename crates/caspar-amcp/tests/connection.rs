@@ -158,3 +158,53 @@ async fn a_disconnect_cancels_the_pending_reconnect() {
     );
     assert!(events.try_recv().is_err());
 }
+
+/// Quit (item 355): `close` writes what is still buffered, closes like a
+/// disconnect, and the task ends although the handle is still held, so the
+/// runtime has nothing of it left to cancel. In every state of the task.
+#[tokio::test]
+async fn close_ends_the_task_in_every_state() {
+    async fn ended(events: &mut UnboundedReceiver<ConnectionEvent>) {
+        assert_eq!(next(events).await, up(false));
+        let end = timeout(Duration::from_secs(5), events.recv()).await;
+        assert_eq!(end.expect("the task ends in time"), None);
+    }
+
+    // Idle.
+    let (connection, mut events) = AmcpConnection::spawn("127.0.0.1", 1);
+    connection.close();
+    ended(&mut events).await;
+
+    // Between attempts, with nothing listening.
+    let port = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let (connection, mut events) = AmcpConnection::spawn("127.0.0.1", port);
+    connection.connect();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    connection.close();
+    ended(&mut events).await;
+
+    // Connected, with a write just before the close: it still goes out.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (connection, mut events) = AmcpConnection::spawn("127.0.0.1", port);
+    connection.connect();
+    let (socket, _) = listener.accept().await.unwrap();
+    assert_eq!(next(&mut events).await, up(true));
+    connection.write("REMOVE 1 STREAM");
+    connection.close();
+    assert_eq!(
+        next(&mut events).await,
+        ConnectionEvent::MessageWritten("REMOVE 1 STREAM".into())
+    );
+    ended(&mut events).await;
+    let mut line = String::new();
+    BufReader::new(socket).read_line(&mut line).await.unwrap();
+    assert_eq!(line, "REMOVE 1 STREAM\r\n");
+    assert!(!connection.is_connected());
+    // Later calls on the handle do nothing.
+    connection.connect();
+    connection.write("PLAY 1");
+}
