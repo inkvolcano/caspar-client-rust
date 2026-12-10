@@ -28,6 +28,7 @@ pub mod services;
 pub mod settings_host;
 pub mod shell;
 pub mod shortcuts;
+pub mod shutdown;
 pub mod startup;
 pub mod theme;
 pub mod window;

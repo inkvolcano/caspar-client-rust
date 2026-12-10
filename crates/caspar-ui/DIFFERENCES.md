@@ -154,3 +154,26 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine.
+
+## Quitting (`src/shutdown.rs`)
+
+The order is `Main.cpp`'s (`CloseApplicationEvent`, the markers, then the
+managers, then the window's children), and nothing is stopped or cleared on
+the servers. What differs:
+
+- **The preview's decoders are programs, and they are killed on quit.** The
+  C++ client linked libVLC in, so it had no decoder processes; the Rust
+  client runs `ffmpeg`, and a decoder held by a reader thread would outlive
+  the client (a Rust `Child` is not killed when dropped, and threads are not
+  unwound when `main` returns). Every program the client starts and owns goes
+  through `caspar_common::child_process::TrackedChild`, and the last step of
+  the quit kills what still runs, as `~QProcess` does for Shell Command
+  items (with Qt's "Destroyed while process" warning for those only).
+  Detached programs (servers, the scanner, update scripts) are left running,
+  as in the original.
+- **The GPI box closes when its worker's last handle is let go**, rather than
+  by a call: same moment in the order, same result.
+- **The relay client step does nothing yet**: the relay does not run in the
+  shell until item 112 lands; its `stop` belongs in `ClientParts::run` at
+  `Stage::Relay`.
+- **The time it took is logged** (`Closing the client took N ms`, debug).

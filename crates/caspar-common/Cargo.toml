@@ -10,6 +10,7 @@ egui = { workspace = true, optional = true }
 chrono = { workspace = true }
 flate2 = { workspace = true }
 image = { workspace = true }
+log = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 regex = { workspace = true }
 serde_json = { workspace = true }

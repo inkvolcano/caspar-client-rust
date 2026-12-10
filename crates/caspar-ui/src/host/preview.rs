@@ -568,6 +568,14 @@ impl MediaPanels {
         }
     }
 
+    /// `CloseApplicationEvent`, as the window closes: the Live panel stops
+    /// its stream (the server is told to remove the stream consumer) and lets
+    /// its decoder go. Called straight from the quit, as Qt's direct
+    /// connection runs it inside `closeEvent`.
+    pub fn close_application(&mut self) {
+        self.live.close_application();
+    }
+
     /// `rundownItemSelected`: the rundown's current item, when it changed.
     pub fn follow_rundown(&mut self, rundown: &CoreRundownVm) {
         let selection = rundown_selection(rundown);

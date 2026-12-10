@@ -465,6 +465,7 @@ dependencies = [
  "egui",
  "flate2",
  "image",
+ "log",
  "qtcompat",
  "regex",
  "serde_json",

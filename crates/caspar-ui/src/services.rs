@@ -104,6 +104,30 @@ impl Services {
         self.core.disconnect(name);
     }
 
+    /// The core's part of the quit ([`crate::shutdown`]): the managers
+    /// uninitialized in `Main.cpp`'s order. Stages that are not the core's
+    /// do nothing here.
+    pub fn shutdown_stage(&mut self, stage: crate::shutdown::Stage) {
+        use crate::shutdown::Stage;
+        match stage {
+            Stage::Events => self.core.events.uninitialize(),
+            // The database closes when the last handle goes, after the
+            // managers that still hold it.
+            Stage::Database => {}
+            Stage::Gpi => {
+                // The worker ends, and the port closes, once no handle to
+                // it is left.
+                self.settings_services.gpi = None;
+                self.gpi = None;
+            }
+            // Both OSC managers go together: the WebSocket one first.
+            Stage::OscWebSocket => self.core.shutdown_osc(),
+            Stage::Devices => self.core.shutdown_devices(),
+            Stage::Library => self.core.shutdown_library(),
+            _ => {}
+        }
+    }
+
     /// Once a frame, before anything reads from here. Work that has to happen
     /// on the window's thread goes here.
     pub fn pump(&mut self) {

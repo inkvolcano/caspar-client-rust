@@ -272,6 +272,11 @@ impl HostedSheets {
         });
     }
 
+    /// `SheetCacheServer::stop`, on the way out: the port is let go.
+    pub fn stop_cache_server(&self) {
+        self.cache_server.stop();
+    }
+
     /// The port the cache server listens on, 0 when it does not run.
     pub fn cache_port(&self) -> u16 {
         self.cache_server.listening_port()
