@@ -237,10 +237,16 @@ impl Shell {
         self.show_preview_border = v.is_empty() || v == "true";
     }
 
+    /// `shouldPreviewRedirect()` (and the Shotbox's `previewRequested()`):
+    /// the PVW toggle is on, or the configured preview modifier is held.
+    pub fn preview_redirect(&self) -> bool {
+        self.preview_mode || self.preview_modifier_held
+    }
+
     /// `updatePreviewBorder`: the colour of the border round the window while
     /// preview mode is on (or its modifier held), if it is drawn.
     pub fn preview_border(&self) -> Option<Rgba> {
-        ((self.preview_mode || self.preview_modifier_held) && self.show_preview_border)
+        (self.preview_redirect() && self.show_preview_border)
             .then(|| self.appearance.preview_border_color())
     }
 
@@ -278,6 +284,12 @@ impl Shell {
     /// Esc with Settings > Hotkeys > double Esc on (`PanicDoubleEsc`).
     pub fn panic_enabled(&self) -> bool {
         self.config.get("PanicDoubleEsc") == "true"
+    }
+
+    /// The first Esc of the panic clear was pressed and the second is
+    /// awaited (the window may have run out since).
+    pub fn panic_is_armed(&self) -> bool {
+        self.panic_armed_at.is_some()
     }
 
     /// `panicClearAll`, at `now_ms`. The first Esc arms it; a second within the

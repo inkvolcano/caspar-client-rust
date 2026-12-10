@@ -172,11 +172,11 @@ impl RundownViewModel for Mock {
                 self.view.panes.truncate(1);
                 self.view.focused_pane = 0;
             }
-            RundownAction::Reveal {
-                pane,
-                tab_index,
-                item,
-            } => {
+            RundownAction::Reveal { pane, tab, item } => {
+                let Some(tab_index) = self.view.panes[pane].tabs.iter().position(|t| t.id == tab)
+                else {
+                    return;
+                };
                 self.view.panes[pane].current = tab_index;
                 let t = &mut self.view.panes[pane].tabs[tab_index];
                 t.current = Some(item);

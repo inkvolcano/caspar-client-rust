@@ -110,6 +110,15 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   (AsRunLogWriter.cpp:69); the oracle also calls `csvLine` with the
   half-filled entry a refusal leaves. <!-- difference: common/as-run-line-refused-command-not-compared -->
 
+## Programs the client owns (`child_process.rs`)
+
+- **Letting go of a running program waits 20 ms at most.** `~QProcess` kills
+  the program and waits up to 30 s for it on the thread that deletes it,
+  which for a Shell Command row or the preview is the GUI thread.
+  `TrackedChild` kills it, waits `DROP_WAIT` (20 ms), and leaves the rest of
+  the wait to a `child-reaper` thread; the program stays tracked, so the
+  quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->
+
 ## Release notes Markdown (`markdown`, item 328)
 
 Checked by `oracle/markdown/build.sh`, which runs Qt's own

@@ -31,6 +31,7 @@ pub mod menu;
 pub mod ndi;
 pub mod onair_host;
 pub mod panel_guard;
+pub mod panel_menu;
 pub mod panels;
 pub mod panic;
 pub mod perf;

@@ -67,7 +67,12 @@ different, and why.
   step. <!-- difference: updater/scripts-wait-by-image-name-restore-on-copy-failure -->
 - Close in Check for Updates stops a download in progress and throws away the
   `.part` file, nothing recorded, as closing the original's dialog destroys
-  its `QNetworkAccessManager` and aborts the reply. <!-- difference: updater/close-cancels-download -->
+  its `QNetworkAccessManager` and aborts the reply. The cancel is raced
+  against the request and each chunk, so a stalled server does not hold it.
+  Each download writes its own part file, `<package>.<pid>-<n>.part` (the
+  original's is `<package>.part`), so a canceled job still cleaning up never
+  removes the next download's file. Opening the window still removes every
+  `*.part`, as the original does. <!-- difference: updater/close-cancels-download -->
 
 ## Found in the original
 

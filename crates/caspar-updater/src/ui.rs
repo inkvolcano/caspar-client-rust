@@ -273,6 +273,13 @@ impl UpdateDialog {
         } else {
             (None, None)
         };
+        if let (Some(install), Some(previous)) = (b_install, b_previous) {
+            spec.set_tooltip(
+                install,
+                "Close the client, copy the downloaded build over this installation, and start it again.\n\nOnly available once a download has been verified against the checksum the\nrelease published. The build you are running is kept so it can be put back.",
+            );
+            spec.set_tooltip(previous, self.updater.previous_tooltip());
+        }
         let b_reveal = spec.add_button("Show Download", ButtonRole::Action);
         let enabled = |i: usize| match i {
             i if i == b_check => buttons.check,

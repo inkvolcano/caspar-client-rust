@@ -1248,6 +1248,7 @@ impl ServerStatusPanel {
         }
 
         style::panel_header(ui, "Server", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "ServerStatus");
             if ui
                 .button(if self.model.collapsed {
                     "Expand"

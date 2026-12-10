@@ -155,6 +155,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// the title in its own tab bar (see [`LibraryPanel::set_own_header`]).
     pub fn menu_button(&mut self, ui: &mut Ui) -> egui::Response {
         ui.menu_button("\u{2261}", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "Library");
             let text = if self.collapsed { "Expand" } else { "Collapse" };
             if ui.button(text).clicked() {
                 self.toggle_collapsed();

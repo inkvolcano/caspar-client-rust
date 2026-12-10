@@ -32,6 +32,15 @@ done
 "$OUT/map_oracle" < "$GOLDEN/map.cases" > "$GOLDEN/map.golden"
 "$OUT/shortcuts_oracle" names < /dev/null > "$GOLDEN/names.golden"
 
+# How Qt names the modifiers on this OS. Only Linux's file is written here;
+# platform-macos.golden comes from the same program on a Mac (the
+# shortcuts-oracle workflow builds and diffs both).
+g++ -std=c++17 -fPIC -O1 -w $(pkg-config --cflags Qt6Gui) \
+    -o "$OUT/platform_oracle" "$HERE/platform_oracle.cpp" $(pkg-config --libs Qt6Gui)
+if [ "$(uname -s)" = Linux ]; then
+    "$OUT/platform_oracle" > "$GOLDEN/platform-linux.golden"
+fi
+
 # The original's own test, unchanged.
 g++ -std=c++17 -fPIC -O1 -w $(pkg-config --cflags Qt6Core) \
     -o "$OUT/test-hotkeyrelease" "$CLIENT/tools/test-hotkeyrelease.cpp" $(pkg-config --libs Qt6Core)
