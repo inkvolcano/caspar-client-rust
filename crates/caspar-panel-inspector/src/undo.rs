@@ -288,6 +288,7 @@ mod tests {
         }
     }
 
+    // difference: panel-inspector/undo-finds-field-probes-not-event
     #[test]
     fn one_step_per_field() {
         let mut target = rundown();
@@ -329,6 +330,7 @@ mod tests {
         assert!(!undo.is_pending());
     }
 
+    // difference: panel-inspector/undo-finds-field-probes-not-event
     #[test]
     fn presses_in_an_open_popup_belong_to_the_field_that_opened_it() {
         let mut target = rundown();
@@ -345,6 +347,7 @@ mod tests {
         assert!(target.steps.is_empty());
     }
 
+    // difference: panel-inspector/rundown-keeps-undo-capture-not-watcher
     #[test]
     fn undo_records_the_gesture_first() {
         let mut target = rundown();

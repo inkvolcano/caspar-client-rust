@@ -1627,4 +1627,151 @@ mod tests {
         assert!(text.contains("\n\nRundown Control\n/control/up\n/control/down\n"));
         assert!(text.ends_with("/control/playnowifchannel"));
     }
+
+    fn fill_section() -> FormSection {
+        FormSection::new(
+            specs()
+                .into_iter()
+                .find(|s| s.kind == ItemKind::Fill)
+                .unwrap(),
+        )
+    }
+
+    /// Runs `f` with a context for `selection` on `host`.
+    fn with_cx<R>(
+        host: &mut crate::mock::MockHost,
+        selection: &crate::section::Selection,
+        f: impl FnOnce(&mut Ctx) -> R,
+    ) -> R {
+        let mut out = Vec::new();
+        let mut cx = Ctx {
+            host,
+            selection: Some(selection),
+            out: &mut out,
+        };
+        f(&mut cx)
+    }
+
+    // difference: panel-inspector/out-range-channel-lookups-guarded
+    #[test]
+    fn a_channel_past_the_servers_formats_is_no_format() {
+        let mut host = crate::mock::MockHost::new();
+        // Studio has two channels; the item is on channel 5.
+        let id = host.add(
+            ItemKind::Fill,
+            "FILL",
+            "f",
+            &[
+                ("channel", Value::Int(5)),
+                ("positionX", Value::Float(0.25)),
+            ],
+        );
+        let selection = host.select(id);
+        let mut section = fill_section();
+        with_cx(&mut host, &selection, |cx| {
+            assert_eq!(FormSection::resolution(cx, "Studio", 5), Some(None));
+            assert_eq!(FormSection::resolution(cx, "Studio", 0), Some(None));
+            assert_eq!(FormSection::resolution(cx, "Nowhere", 1), None);
+            section.rundown_item_selected(cx);
+            section.device_changed(cx, "Studio");
+        });
+        // No format: the rows are not measured.
+        assert_eq!((section.width, section.height), (0, 0));
+    }
+
+    // difference: panel-inspector/devicechanged-no-longer-leaves-signals-blocked
+    #[test]
+    fn an_unknown_server_does_not_leave_the_section_dead() {
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(
+            ItemKind::Fill,
+            "FILL",
+            "f",
+            &[("useMipmap", Value::Bool(true))],
+        );
+        host.devices[1].channel_formats = "720p5000".into();
+        let selection = host.select(id);
+        let mut section = fill_section();
+        with_cx(&mut host, &selection, |cx| {
+            section.rundown_item_selected(cx);
+            assert_eq!((section.width, section.height), (1920, 1080));
+            cx.set(id, "useMipmap", Value::Bool(false));
+            section.device_changed(cx, "Nowhere");
+            // The other rows still reloaded.
+            let mipmap = section
+                .spec
+                .rows
+                .iter()
+                .position(|r| r.label() == "Use Mipmapping")
+                .unwrap();
+            assert!(!section.state[mipmap].on);
+            // And the section still follows the next change.
+            section.device_changed(cx, "Backup");
+            assert_eq!((section.width, section.height), (1280, 720));
+        });
+    }
+
+    // difference: panel-inspector/resolution-0-writes-inf-into-width
+    #[test]
+    fn a_resolution_of_zero_writes_inf() {
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(ItemKind::Fill, "FILL", "f", &[("channel", Value::Int(9))]);
+        let selection = host.select(id);
+        let mut section = fill_section();
+        with_cx(&mut host, &selection, |cx| {
+            section.rundown_item_selected(cx);
+            assert_eq!(section.width, 0);
+            section.state[0].int = 100;
+            section.write(cx, 0);
+        });
+        use crate::host::InspectorHost;
+        assert_eq!(host.get(id, "positionX"), Value::Float(f32::INFINITY));
+    }
+
+    // difference: panel-inspector/solidcolor-fadetoblack-never-load-use-auto
+    #[test]
+    fn solid_colour_and_fade_to_black_never_load_use_auto() {
+        for kind in [ItemKind::SolidColor, ItemKind::FadeToBlack] {
+            let mut host = crate::mock::MockHost::new();
+            let id = host.add(kind, "", "x", &[("useAuto", Value::Bool(true))]);
+            let selection = host.select(id);
+            let mut section =
+                FormSection::new(specs().into_iter().find(|s| s.kind == kind).unwrap());
+            let row = section
+                .spec
+                .rows
+                .iter()
+                .position(|r| r.label() == "Use auto")
+                .unwrap();
+            with_cx(&mut host, &selection, |cx| {
+                section.rundown_item_selected(cx)
+            });
+            assert!(!section.state[row].on, "{kind:?}");
+        }
+        // Other kinds load it.
+        let mut host = crate::mock::MockHost::new();
+        let id = host.add(
+            ItemKind::Still,
+            "STILL",
+            "x",
+            &[("useAuto", Value::Bool(true))],
+        );
+        let selection = host.select(id);
+        let mut section = FormSection::new(
+            specs()
+                .into_iter()
+                .find(|s| s.kind == ItemKind::Still)
+                .unwrap(),
+        );
+        let row = section
+            .spec
+            .rows
+            .iter()
+            .position(|r| r.label() == "Use auto")
+            .unwrap();
+        with_cx(&mut host, &selection, |cx| {
+            section.rundown_item_selected(cx)
+        });
+        assert!(section.state[row].on);
+    }
 }

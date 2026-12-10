@@ -6,8 +6,12 @@
 //! what they decide. The panels are placeholders fed by [`mock`] until the
 //! core crates land.
 // `deny`, not `forbid`: the Windows high-contrast query (theme::high_contrast,
-// two user32 calls) is the one module allowed unsafe code.
-#![deny(unsafe_code)]
+// two user32 calls) is the one module allowed unsafe code. See docs/unsafe.md.
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 #![deny(missing_docs)]
 
 pub mod a11y;
@@ -17,6 +21,8 @@ pub mod color;
 pub mod config;
 pub mod dock;
 pub mod frame_stats;
+#[cfg(test)]
+mod gateway_parity;
 pub mod gpi;
 pub mod host;
 pub mod hosted;
@@ -46,7 +52,7 @@ pub mod startup;
 pub mod theme;
 pub mod window;
 
-pub use app::{run, CasparApp, Options};
+pub use app::{run, CasparApp, KeyRecording, Options};
 /// The Qt-style controls and the panel menu in the tab bar, styled by
 /// [`theme::apply`].
 pub use caspar_widgets as widgets;

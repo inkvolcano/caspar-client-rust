@@ -199,3 +199,42 @@ fn text_edit(combo: Combo) -> bool {
         ],
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // difference: ui/standard-key-bindings-qt-s-generic
+    #[test]
+    fn the_standard_keys_are_qts_generic_ones() {
+        let alt = Mods::ALT;
+        let alt_shift = Mods(Mods::ALT.0 | Mods::SHIFT.0);
+        // Windows' Alt+Backspace (undo) and Alt+Shift+Backspace (redo) are
+        // not kept from the shortcuts.
+        assert!(!claims(Focus::LineEdit, Combo::new(alt, key::BACKSPACE)));
+        assert!(!claims(
+            Focus::LineEdit,
+            Combo::new(alt_shift, key::BACKSPACE)
+        ));
+        assert!(!claims(Focus::TextEdit, Combo::new(alt, key::BACKSPACE)));
+        // The generic ones are.
+        assert!(claims(Focus::LineEdit, Combo::new(Mods::CTRL, key::Z)));
+        assert!(claims(Focus::LineEdit, Combo::new(Mods::CTRL, key::Y)));
+        assert!(claims(
+            Focus::LineEdit,
+            Combo::new(Mods(Mods::CTRL.0 | Mods::SHIFT.0), key::Z)
+        ));
+    }
+
+    // difference: ui/text-fields-treated-one-line-fields
+    #[test]
+    fn a_one_line_field_lets_return_tab_and_up_down_go() {
+        for k in [key::RETURN, key::TAB, key::UP, key::DOWN] {
+            assert!(!claims(Focus::LineEdit, Combo::plain(k)), "{k:#x}");
+            // A panel hosting a multi-line field says so and keeps them.
+            assert!(claims(Focus::TextEdit, Combo::plain(k)), "{k:#x}");
+        }
+        assert!(claims(Focus::LineEdit, Combo::plain(key::LEFT)));
+        assert!(!claims(Focus::Other, Combo::plain(key::LEFT)));
+    }
+}

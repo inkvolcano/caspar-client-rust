@@ -727,84 +727,42 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     }
 }
 
-/// "Recover Rundowns": the attention icon, the text, the smaller informative
-/// text, and Open (default, Enter), Delete, Not Now (Escape); no button
-/// takes keyboard focus.
+/// "Recover Rundowns": the attention icon, the text, the informative text,
+/// and Open (accept role, the default), Delete (destructive) and Not Now
+/// (reject, the escape button), every button `Qt::NoFocus`, in the
+/// platform's order (macOS: Delete, a gap, Not Now, Open).
+fn recovery_spec(offer: &RecoveryOffer) -> caspar_common::button_box::MessageSpec {
+    use caspar_common::button_box::{ButtonRole, Icon, MessageSpec};
+    let mut spec = MessageSpec::new(offer.title)
+        .icon(Icon::Warning)
+        .text(offer.text.as_str())
+        .informative(offer.informative);
+    let roles = [
+        ButtonRole::Accept,
+        ButtonRole::Destructive,
+        ButtonRole::Reject,
+    ];
+    for ((label, _), role) in caspar_rundown_io::recovery::BUTTONS.iter().zip(roles) {
+        spec.add_button(*label, role);
+    }
+    spec.default = Some(0);
+    spec.escape = Some(2);
+    spec.no_focus()
+}
+
 fn recovery_ui(ctx: &egui::Context, offer: &RecoveryOffer) -> Option<RecoveryChoice> {
-    let mut choice = ctx.input(|i| {
-        if i.key_pressed(egui::Key::Escape) {
-            Some(RecoveryChoice::NotNow)
-        } else if i.key_pressed(egui::Key::Enter) {
-            Some(RecoveryChoice::Open)
-        } else {
-            None
-        }
-    });
-    egui::Window::new(offer.title)
-        .id(egui::Id::NULL.with("caspar-recover-rundowns"))
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-        .order(egui::Order::Foreground)
-        .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("\u{26a0}").size(28.0));
-                ui.vertical(|ui| {
-                    ui.add(egui::Label::new(offer.text.as_str()).wrap());
-                    ui.add_space(6.0);
-                    ui.add(egui::Label::new(egui::RichText::new(offer.informative).small()).wrap());
-                });
-            });
-            ui.add_space(8.0);
-            egui::Sides::new().show(
-                ui,
-                |_| {},
-                |ui| {
-                    // Right to left, so they read Open, Delete, Not Now.
-                    for (label, value) in caspar_rundown_io::recovery::BUTTONS.iter().rev() {
-                        let button = egui::Button::new(*label).min_size(egui::vec2(75.0, 0.0));
-                        let response = ui.add(button);
-                        if response.clicked() {
-                            choice = Some(*value);
-                        }
-                        response.surrender_focus();
-                    }
-                },
-            );
-        });
-    choice
+    let id = egui::Id::NULL.with("caspar-recover-rundowns");
+    let answer = caspar_common::dialog::message_box(ctx, id, || recovery_spec(offer))?;
+    Some(caspar_rundown_io::recovery::BUTTONS[answer.index].1)
 }
 
 /// `QMessageBox::warning`: the text and OK. True once dismissed.
 fn warning_ui(ctx: &egui::Context, title: &str, text: &str) -> bool {
-    let mut done =
-        ctx.input(|i| i.key_pressed(egui::Key::Escape) || i.key_pressed(egui::Key::Enter));
-    egui::Window::new(title)
-        .id(egui::Id::NULL.with(("caspar-rundown-warning", title)))
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-        .order(egui::Order::Foreground)
-        .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("\u{26a0}").size(28.0));
-                ui.add(egui::Label::new(text).wrap());
-            });
-            ui.add_space(8.0);
-            egui::Sides::new().show(
-                ui,
-                |_| {},
-                |ui| {
-                    if ui
-                        .add(egui::Button::new("OK").min_size(egui::vec2(75.0, 0.0)))
-                        .clicked()
-                    {
-                        done = true;
-                    }
-                },
-            );
-        });
-    done
+    let id = egui::Id::NULL.with(("caspar-rundown-warning", title));
+    caspar_common::dialog::message_box(ctx, id, || {
+        caspar_common::button_box::MessageSpec::warning(title, text)
+    })
+    .is_some()
 }
 
 #[cfg(test)]
@@ -1084,6 +1042,7 @@ mod tests {
         assert_eq!(texts.last().map(String::as_str), Some(""));
     }
 
+    // difference: ui/prompts-do-not-block
     #[test]
     fn a_rundown_read_from_a_file_asks_for_the_missing_media_scan() {
         let mut s = setup(false, false);
@@ -1185,6 +1144,8 @@ mod tests {
         assert_eq!(s.tabs.path(1), path);
     }
 
+    // difference: ui/close-box-during-quit-prompts
+    // difference: ui/prompts-do-not-block
     #[test]
     fn quitting_asks_about_each_unsaved_rundown_in_turn() {
         let mut s = setup(true, false);
@@ -1272,6 +1233,7 @@ mod tests {
         assert!(autosave::pending(&s.home).is_empty());
     }
 
+    // difference: ui/auto-save-recovery-offer-need-database
     #[test]
     fn the_mock_shell_never_auto_saves_or_offers_recovery() {
         let mut s = setup(false, false);

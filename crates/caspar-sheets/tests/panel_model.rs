@@ -210,6 +210,7 @@ fn hidden_columns_and_settings() {
     assert_eq!(model.settings.get("PanelCollapsed_Sheets"), "true");
 }
 
+// difference: sheets/sheets-panel
 #[test]
 fn an_unchanged_poll_is_not_drawn_again() {
     let (mut model, _host, _dir) = model(true);
@@ -230,4 +231,25 @@ fn an_unchanged_poll_is_not_drawn_again() {
         result: Err("HTTP 403: nope".into()),
     });
     assert_eq!(model.status, "Fetch failed \u{2014} HTTP 403: nope");
+}
+
+// difference: sheets/fetches
+#[test]
+fn with_no_runtime_nothing_is_fetched() {
+    let (mut model, host, _dir) = model(true);
+    let generation = model.generation;
+    model.refresh();
+    for _ in 0..3 {
+        model.pump();
+    }
+    assert_eq!(
+        model.rows,
+        vec![vec!["Ana".to_string()], vec!["Mia".to_string()]]
+    );
+    assert_eq!(
+        model.status, "Fetching tabs...",
+        "asked for, and nothing ever comes back"
+    );
+    assert_eq!(model.generation, generation);
+    assert!(host.take().is_empty());
 }

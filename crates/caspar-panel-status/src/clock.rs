@@ -354,6 +354,7 @@ mod tests {
         }
     }
 
+    // difference: panel-status/unknown-stored-time-zones
     #[test]
     fn stored_zones() {
         assert_eq!(Zone::clock1(""), Zone::Local);

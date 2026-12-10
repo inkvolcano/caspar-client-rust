@@ -200,6 +200,19 @@ fn legacy_shows_the_thumbnail_and_opens_nothing() {
     assert!(rig.panel.content().image().is_none());
 }
 
+// difference: preview/selection-opened-when-panel-next-drawn
+#[test]
+fn a_selection_opens_when_the_panel_is_next_drawn() {
+    let mut rig = rig(&[]);
+    add_thumbnail(&rig, "AMB");
+    rig.panel.library_item_selected(item("STILL", "AMB"));
+    assert!(rig.panel.selection_pending());
+    assert!(rig.panel.content().image().is_none(), "nothing opened yet");
+    rig.panel.show();
+    assert!(!rig.panel.selection_pending());
+    assert!(rig.panel.content().image().is_some());
+}
+
 #[test]
 fn no_selection_clears_nothing_and_opens_nothing() {
     let mut rig = rig(&[]);
@@ -527,6 +540,7 @@ fn templates_switched_off_show_nothing() {
     assert_eq!(rig.panel.content().placeholder(), "");
 }
 
+// difference: preview/web-view-system-s-wry-not
 #[test]
 fn without_a_web_view_the_panel_says_so_plainly() {
     let mut rig = rig(TEMPLATES);

@@ -21,6 +21,17 @@ MediaInfoClient and TemplateInstaller (work item 22).
   (rundown index, item id) instead of by widget pointer. <!-- difference: ops/time-trigger-badges-watch-folder-gone -->
 - **Simple mode icon picker** is a text field until the icon dialog
   (work item 19) lands. <!-- difference: ops/simple-mode-icon-picker -->
+- **Simple Mode draws one grid.** In the window-chrome pictures (item 188)
+  the C++ client shows a second, small 4x3 grid and the "No items flagged"
+  hint over the top-left cells of the real grid: what looks like the grid
+  as first built, before the panel had its size, still on screen after the
+  rebuild at full size (`clearGrid` only `deleteLater`s the old cells). It
+  is a painting fault with nothing relying on it, so the port draws only the
+  current grid. Both put the grid at the top left of a scroll area that
+  fills the panel, scroll bars at the panel's edges. <!-- difference: ops/simple-mode-draws-one-grid (no test: a C++ painting artefact, nothing to call) -->
+- **Simple mode icon picker** is a text field. The original's
+  `SimpleIconDialog` is ported (`caspar_panel_settings::info_dialogs`, item
+  19), but Simple Mode's Set Icon... does not open it yet. <!-- difference: ops/simple-mode-icon-picker -->
 - **Channel badge colours** use the default HSL parameters; the configurable
   ones belong to caspar-common batch C. <!-- difference: ops/channel-badge-colours -->
 - **KeepAwake** calls `SetThreadExecutionState` on Windows and does nothing
@@ -33,43 +44,39 @@ Removed (item 77): servers are `caspar_db::DeviceModel`, template fields
 `caspar_db::KeyValueModel`, actions `caspar_common::playout::PlayoutType`,
 `ConfigStore` is implemented for `caspar_db::Database`, and channel badge
 colours come from the configurable `caspar_common::global::channel_color`
-through `channel_badge::hsl_f_name` (Qt's rounding). The `Rundown`,
+through `channel_badge::hsl_f_name` (Qt's rounding). Since the window's
+rundown holds `caspar_commands::Command`, `ItemData` is read from the row's
+command and written back to it (`caspar-ui/src/host/ops.rs`), the Shotbox
+builds its copies with `CommandFactory`, and `MissingMedia` is the
+rundown's own scan (`ReadinessScan`). The `Rundown`,
 `Devices`, `TriggerBankSource`, `MissingMedia` and `Sheets` traits stay as
 the narrow views these features need; caspar-ui implements them in
 `host/ops.rs`.
 
 Still open:
 
-- `ItemData` is built by the shell from the rundown row plus a side table
-  for what `caspar_rundown::BasicCommand` does not carry (template data,
-  custom commands, watch settings, Simple Mode properties, fire-at). Those
-  side-table fields are not in the rundown's undo snapshots. Both go when
-  the shell's rundown switches to `caspar_commands::Command`. <!-- difference: ops/itemdata-built-shell-from-rundown-row -->
-- `MissingMedia` and `Sheets` are off in the shell (the readiness check
-  skips those rows) until the rundown's missing-media markers and Sheets
-  are hosted. <!-- difference: ops/missingmedia-sheets-off-shell-readiness-check -->
-- `ItemFactory` is `PlainFactory` in the shell; `caspar_commands::item_factory`
-  should replace it. <!-- difference: ops/itemfactory-plainfactory-shell-caspar-commands-item -->
+- `Sheets` is off in the shell (`NoSheets`: the readiness check skips the
+  sheet rows) until Sheets is hosted for caspar-ops. <!-- difference: ops/missingmedia-sheets-off-shell-readiness-check -->
 - `src/rules/qt.rs` (mostly re-exports of qtcompat; `mid16`, `first_section`
   and `last_part` are still local). <!-- difference: ops/src-rules-qt-rs-mostly-re -->
 - `as_run_writer::home()` uses `std::env::home_dir()`. Switch to
-  `caspar_settings::paths` (the `QDir::homePath()` port) when it lands, so
-  the AsRun, Logs and AutoSave folders resolve through one function. <!-- difference: ops/run-writer-home-uses-std-env -->
-- `media_info_client::fetch` is a blocking std HTTP GET; swap for the shared
-  HTTP client once caspar-web is wired in. <!-- difference: ops/media-info-client-fetch-blocking-std -->
+  `caspar_settings::paths::home_path` (the `QDir::homePath()` port, now on
+  main) so the AsRun, Logs and AutoSave folders resolve through one function. <!-- difference: ops/run-writer-home-uses-std-env -->
+- `media_info_client::fetch` is a blocking std HTTP GET. caspar-web now
+  runs in the window (the HTTP items use it); this fetch has not moved to it. <!-- difference: ops/media-info-client-fetch-blocking-std -->
 
 ## In the shell (item 77)
 
 - Items fired by Simple Mode, the Shotbox and the time triggers are queued
-  (`OpsHost::take_playout`) for the playout wiring; until it drains them
-  they are logged in the HTTP log and the Activity panel but not sent. <!-- difference: ops/items-fired-simple-mode-shotbox-time -->
+  (`OpsHost::take_playout`) and played by
+  `HostedPanels::ops_playout` through the window's on-air engine. <!-- difference: ops/items-fired-simple-mode-shotbox-time -->
 - The as-run writer hears every command through
   `CasparDevice::subscribe_written` (the untrimmed `messageWritten` text). <!-- difference: ops/run-writer-hears-every-command-through -->
 - `MediaInfoClient::forget` runs on every `RefreshLibraryEvent` on the bus,
   as `MediaInfoClient.cpp` connects it; `AutoRefreshLibraryEvent` does not
   clear it, as in the original. <!-- difference: ops/mediainfoclient-forget-runs-every-refreshlibraryevent-bus -->
 - Watch folders are not polled yet: they need the media listing (`CLS`)
-  per server delivered to `WatchFolders::apply`. <!-- difference: ops/watch-folders-not-polled-yet-they -->
+  per server delivered to `WatchFolders::apply`. <!-- difference: ops/watch-folders-not-polled-yet-they (no test: wiring not done yet, nothing runs to assert on) -->
 
 ## Daylight saving (item 146)
 

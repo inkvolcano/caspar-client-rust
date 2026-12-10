@@ -273,18 +273,9 @@ ALIASES = {
 }
 
 # Members that have a Rust counterpart but are not yet reachable in the running client. Too large to
-# fix inside the audit; each is a work item for the main thread.
-FOLLOW_UPS = [
-    (
-        "CloneGroupRegistry::registerCommand, CloneGroupRegistry::syncFromSource",
-        "caspar_commands::clone_group::CloneGroupRegistry is ported and tested, but no rundown or shell "
-        "code holds one. In the original, AbstractCommand::setCloneGroupId registers every command with "
-        "a clone group id, and RundownWidgetHelper.h:571 calls syncFromSource when an item's properties "
-        "change, so editing one clone updates its siblings. The Rust client copies clone group ids on "
-        "paste (caspar-rundown clipboard.rs) but never syncs them. Owner: the rundown host "
-        "(caspar-ui rundown_host / CoreRundownVm) or caspar-rundown.",
-    ),
-]
+# fix inside the audit; each is a work item for the main thread. Empty since the window keeps its
+# linked clones in step (caspar_rundown::CloneSync in caspar-ui's CoreRundownVm, PR #197).
+FOLLOW_UPS = []
 
 RUST_KEYWORDS = {
     "loop": "looping",
@@ -592,10 +583,13 @@ def main(argv):
     w("")
     w("## Follow-ups")
     w("")
-    w("Ported, but not reachable in the running client yet:")
-    w("")
-    for members, text in FOLLOW_UPS:
-        w("- `%s`: %s" % (members.replace(", ", "`, `"), text))
+    if FOLLOW_UPS:
+        w("Ported, but not reachable in the running client yet:")
+        w("")
+        for members, text in FOLLOW_UPS:
+            w("- `%s`: %s" % (members.replace(", ", "`, `"), text))
+    else:
+        w("None: every ported member is reachable in the running client.")
     w("")
     w("## Every member")
     w("")

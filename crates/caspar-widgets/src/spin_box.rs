@@ -440,7 +440,14 @@ impl Widget for SpinBox<'_> {
             for (steps, ctrl) in keys {
                 stepped |= editing.edit.key_step(&config, &locale, steps, ctrl);
             }
-            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+            // QAbstractSpinBox ignores Enter after interpreting it, so a
+            // dialog's default button still takes it: it is not consumed.
+            if ui.input(|i| {
+                i.events.iter().any(|e| {
+                    matches!(e, egui::Event::Key { key: Key::Enter, pressed: true, modifiers, .. }
+                        if modifiers.is_none())
+                })
+            }) {
                 editing.edit.enter(&config, &locale);
                 select_number(&mut editing);
                 entered = true;

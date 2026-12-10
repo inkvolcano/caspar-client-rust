@@ -241,6 +241,17 @@ impl<C: RundownCommand> Workspace<C> {
         std::mem::take(&mut self.out)
     }
 
+    /// The clipboard the rundowns copy to and paste from
+    /// (`QApplication::clipboard()`), for the window's other panels.
+    pub fn clipboard(&mut self) -> &mut dyn SystemClipboard {
+        self.clipboard.as_mut()
+    }
+
+    /// The text on [`Workspace::clipboard`].
+    pub fn clipboard_text(&self) -> String {
+        self.clipboard.text()
+    }
+
     /// The tabs of a pane, in tab order. Empty for a pane that is not there.
     pub fn pane_tabs(&self, pane: PaneId) -> &[TabId] {
         self.bar(pane).map(TabBar::tabs).unwrap_or(&[])
@@ -829,6 +840,13 @@ impl<C: RundownCommand> Workspace<C> {
             return;
         };
         self.remove_tab(pane, index);
+        // A pane is never left empty: the original closes the split instead
+        // of a pane's last tab (`closeRundown`, `tabCloseRequested`), and a
+        // close that reaches here some other way (a prompt answered for that
+        // tab) ends the split the same way.
+        if self.is_split() && self.bar(pane).map_or(0, TabBar::count) == 0 {
+            self.close_split_view();
+        }
         if let Some(mut closed) = self.tabs.remove(&tab) {
             // The rows go with the widget: their trigger banks are free again.
             closed.rundown.remove_all_items();

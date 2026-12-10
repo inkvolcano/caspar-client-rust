@@ -81,6 +81,7 @@ impl World {
     }
 }
 
+// difference: rundown-io/opening-file-cannot-read-does-nothing
 #[test]
 fn save_then_open_then_save_again_keeps_a_version_and_the_recent_list() {
     let mut world = World::new();
@@ -156,6 +157,7 @@ fn save_then_open_then_save_again_keeps_a_version_and_the_recent_list() {
     assert!(world.seen.warnings.is_empty());
 }
 
+// difference: rundown-io/save-cannot-written-says-so
 #[test]
 fn a_save_that_fails_says_so_and_keeps_the_rundown_where_it_was() {
     let mut world = World::new();
@@ -174,6 +176,8 @@ fn a_save_that_fails_says_so_and_keeps_the_rundown_where_it_was() {
     assert!(caspar_rundown_io::Store::open_recent(&world.database).is_empty());
 }
 
+// difference: rundown-io/two-rundowns-one-name-each-get
+// difference: rundown-io/recovered-rundown-never-had-file-listed
 #[test]
 fn unsaved_rundowns_are_copied_offered_and_recovered() {
     let mut world = World::new();
@@ -305,6 +309,7 @@ fn unsaved_rundowns_are_copied_offered_and_recovered() {
     assert!(RecoveryOffer::pending(&world.home).is_none());
 }
 
+// difference: rundown-io/recovery-copy-cannot-opened-kept
 #[test]
 fn a_copy_that_cannot_be_opened_is_kept() {
     let mut world = World::new();
@@ -345,4 +350,65 @@ fn settings_come_from_the_database() {
     let world = World::new();
     assert!(autosave::enabled(&world.database));
     assert_eq!(autosave::minutes(&world.database), 3);
+}
+
+// difference: rundown-io/save-removes-file-before-writing-new
+#[cfg(unix)]
+#[test]
+fn a_save_removes_the_old_file_and_writes_a_new_one() {
+    // Written in place, a hard link to the old file would see the new rows
+    // too; removed first, the link keeps the old bytes.
+    let mut world = World::new();
+    let path = format!("{}/shows/Show.xml", world.home);
+    let link = format!("{}/shows/Link.xml", world.home);
+    fs::write(&path, "<items><item>old</item></items>").unwrap();
+    fs::hard_link(&path, &link).unwrap();
+    let mut file = RundownFile::new();
+    let rows = Rows(b"<items><item>new</item></items>".to_vec());
+    assert_eq!(
+        file.save_to(&path, &rows, &mut world.env()),
+        SaveOutcome::Saved(path.clone())
+    );
+    assert_eq!(fs::read(&path).unwrap(), rows.0);
+    assert_eq!(fs::read(&link).unwrap(), b"<items><item>old</item></items>");
+}
+
+// difference: rundown-io/recovery-copy-stays-folder-after-rundown
+// difference: rundown-io/yes-quit-prompt-rundown-without-file
+#[test]
+fn a_saved_rundowns_copy_stays_until_a_clean_quit() {
+    use caspar_rundown_io::{Answer, QuitCheck, QuitStep};
+    let mut world = World::new();
+    let mut file = RundownFile::new();
+    let rows = Rows(b"<items><item>one</item></items>".to_vec());
+    assert_eq!(
+        autosave::tick(&mut world.env(), [(&mut file, &rows as &dyn Tab)]),
+        1
+    );
+    let path = format!("{}/shows/Saved.xml", world.home);
+    file.save_to(&path, &rows, &mut world.env());
+    assert!(!file.check_for_save(&rows));
+    // Saved, but its copy is still offered after a crash.
+    assert_eq!(autosave::pending(&world.home).len(), 1);
+
+    // Quit with a rundown that never had a file: Yes asks where to save it,
+    // and cancelling that dialog still quits (and clears the copies).
+    let mut untitled = RundownFile::new();
+    let untitled_rows = Rows(b"<items><item>new</item></items>".to_vec());
+    let mut check = QuitCheck::new([0]);
+    let home = world.home.clone();
+    let unsaved = |_: &i32| Some((untitled.check_for_save(&untitled_rows), "New".to_string()));
+    assert!(matches!(check.next(&home, unsaved), QuitStep::Ask(0, _)));
+    assert!(matches!(check.answer(Answer::Yes), Some(QuitStep::Save(0))));
+    assert!(matches!(
+        untitled.save_request(false, &untitled_rows, &world.env()),
+        SaveRequest::Ask(_)
+    ));
+    assert_eq!(
+        untitled.save_to("", &untitled_rows, &mut world.env()),
+        SaveOutcome::Cancelled
+    );
+    let unsaved = |_: &i32| Some((untitled.check_for_save(&untitled_rows), "New".to_string()));
+    assert!(matches!(check.next(&home, unsaved), QuitStep::Quit));
+    assert!(autosave::pending(&world.home).is_empty());
 }

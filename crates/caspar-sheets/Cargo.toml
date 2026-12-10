@@ -9,7 +9,7 @@ description = "Google Sheets data for templates: the resolver, the client-hosted
 
 [dependencies]
 caspar-widgets = { path = "../caspar-widgets" }
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-db = { path = "../caspar-db" }
 caspar-ops = { path = "../caspar-ops", default-features = false }
 chrono = { workspace = true }
