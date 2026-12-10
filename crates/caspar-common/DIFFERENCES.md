@@ -67,3 +67,15 @@ and every output matches.
   docs/known-issues-in-cpp-client.md #32.
 - **An invalid `QDateTime` is `None`** (`startup_guard`, `server_releases`):
   same decisions, different representation.
+
+## Stamps in the skipped hour (item 146)
+
+`rundown_versions::version_time`, `media_listing::date_from` and
+`startup_guard::parse_marker` return the wall time a stamp names as a
+`NaiveDateTime`. When that wall time falls in the local spring-forward gap,
+`QDateTime::fromString` is invalid, so the original drops the rundown version
+from the list, shows no date for the media file, and reads the start marker
+as undated. The port keeps the wall time. The client's own clock never writes
+such a stamp; only a file from another time zone (or a server whose clock is
+in one) can carry it. `crates/caspar-ui/tests/locale_time.rs` checks that
+these are the only stamps where the two differ.

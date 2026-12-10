@@ -155,6 +155,8 @@ fn movie(name: &str) -> Item<TestCommand> {
 #[derive(Clone, Default)]
 struct FakeServers {
     sent: Rc<RefCell<Vec<(String, String)>>>,
+    /// Where the OSC output "out" points.
+    osc_port: i32,
 }
 
 impl FakeServers {
@@ -179,12 +181,24 @@ impl Env for FakeServers {
         Settings {
             delay_type: "Milliseconds".into(),
             duration_unit: "Milliseconds".into(),
+            allow_shell_commands: true,
             ..Settings::default()
         }
     }
 
     fn gpi_connected(&self) -> bool {
         true
+    }
+
+    fn osc_output(&self, name: &str) -> caspar_playout::control::osc_output::OscOutputTarget {
+        caspar_playout::control::osc_output::OscOutputTarget {
+            address: if name == "out" {
+                "127.0.0.1".into()
+            } else {
+                String::new()
+            },
+            port: self.osc_port,
+        }
     }
 }
 
@@ -206,6 +220,7 @@ fn outside(servers: &FakeServers, gpo: Option<Arc<dyn Fn(i32) + Send + Sync>>) -
         host: Box::new(Offline),
         gpo,
         preview_redirect: false,
+        runtime: None,
     }
 }
 
@@ -445,4 +460,243 @@ fn a_shotbox_item_plays_on_its_own_and_stops_again() {
         ..shot
     };
     assert!(!onair.execute_shot(&template, PlayoutType::Play, &outside));
+}
+
+/// Every response logged from now on whose request is `request`.
+fn responses_for(
+    log: &std::sync::mpsc::Receiver<caspar_web::HttpResponse>,
+    request: &str,
+    within: std::time::Duration,
+) -> Option<caspar_web::HttpResponse> {
+    let end = std::time::Instant::now() + within;
+    while std::time::Instant::now() < end {
+        if let Ok(response) = log.recv_timeout(std::time::Duration::from_millis(20)) {
+            if response.url == request {
+                return Some(response);
+            }
+        }
+    }
+    None
+}
+
+#[test]
+fn an_http_get_item_sends_its_query_and_the_reply_is_logged() {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut first = String::new();
+        reader.read_line(&mut first).unwrap();
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if line == "\r\n" || line.is_empty() {
+                break;
+            }
+        }
+        let mut stream = stream;
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+            .unwrap();
+        first
+    });
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let servers = FakeServers::default();
+    let mut outside = outside(&servers, None);
+    outside.runtime = Some(runtime.handle().clone());
+    let log = caspar_web::HttpResponseLog::instance().subscribe();
+    let url = format!("http://127.0.0.1:{port}/cue");
+    let get = caspar_playout::control::http::HttpItem {
+        method: caspar_playout::control::http::Method::Get,
+        base: ItemBase::default(),
+        url: url.clone(),
+        http_data: vec![
+            ("scene".into(), "two words".into()),
+            ("go".into(), "1".into()),
+        ],
+        trigger_on_next: false,
+    };
+    let mut onair = host();
+    let (mut rundown, ids) = rundown(vec![row("HTTPGET", "Cue", 1, 10, get.into())]);
+    onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::PlayNow,
+        ActionSource::KeyPress,
+        Some(ids[0]),
+        false,
+    );
+    let request_line = server.join().unwrap();
+    assert_eq!(request_line, "GET /cue?scene=two%20words&go=1 HTTP/1.1\r\n");
+    let sent = format!("{url}?scene=two words&go=1");
+    let response = responses_for(&log, &sent, std::time::Duration::from_secs(5))
+        .expect("the reply reaches HttpResponseLog");
+    assert_eq!(
+        (
+            response.method.as_str(),
+            response.status_code,
+            response.body.as_str()
+        ),
+        ("GET", 200, "ok")
+    );
+}
+
+#[cfg(unix)]
+fn shell_row(command_line: &str, wait: bool) -> Item<TestCommand> {
+    let shell = caspar_playout::control::shell_command::ShellCommandItem {
+        base: ItemBase::default(),
+        command_line: command_line.into(),
+        working_directory: String::new(),
+        wait_for_finish: wait,
+        timeout: 5,
+        trigger_on_next: false,
+    };
+    row("SHELLCOMMAND", "Shell", 1, 10, shell.into())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_shell_command_runs_and_its_end_is_logged() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let log = caspar_web::HttpResponseLog::instance().subscribe();
+    let line = "sh -c \"echo ran-$0; exit 3\" probe";
+    let mut onair = host();
+    let (mut rundown, ids) = rundown(vec![shell_row(line, true)]);
+    let events = onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::PlayNow,
+        ActionSource::KeyPress,
+        Some(ids[0]),
+        false,
+    );
+    // Waited for: done when execute returns.
+    let response = responses_for(&log, line, std::time::Duration::from_secs(2)).expect("logged");
+    assert_eq!(
+        (
+            response.method.as_str(),
+            response.status_code,
+            response.body.as_str()
+        ),
+        ("SHELL", 3, "ran-probe")
+    );
+    assert!(
+        events.iter().any(|e| matches!(e,
+        Event::Rundown(caspar_rundown::Effect::Statusbar { message, .. })
+            if message == &format!("Shell: \"{line}\" exited 3"))),
+        "{events:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn stop_kills_a_shell_command_that_is_still_running() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let log = caspar_web::HttpResponseLog::instance().subscribe();
+    let line = "sleep 30";
+    let mut onair = host();
+    let (mut rundown, ids) = rundown(vec![shell_row(line, false)]);
+    onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::PlayNow,
+        ActionSource::KeyPress,
+        Some(ids[0]),
+        false,
+    );
+    assert!(onair.due(), "a running program is looked at every frame");
+    let events = onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::Stop,
+        ActionSource::KeyPress,
+        Some(ids[0]),
+        false,
+    );
+    assert!(
+        events.iter().any(|e| matches!(e,
+        Event::Rundown(caspar_rundown::Effect::Statusbar { message, .. })
+            if message == "Shell: killed \"sleep 30\"")),
+        "{events:?}"
+    );
+    // Its finished handler reports the kill.
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < end {
+        onair.frame(&mut rundown, &outside, Vec::new());
+        if let Some(response) = responses_for(&log, line, std::time::Duration::from_millis(50)) {
+            assert_eq!(response.body, "The program was killed or crashed.");
+            return;
+        }
+    }
+    panic!("the killed program was never reported");
+}
+
+#[test]
+fn a_print_item_adds_an_image_consumer() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers, None);
+    let print =
+        caspar_playout::media::print::Print::new(caspar_playout::media::print::PrintCommand {
+            channel: 2,
+            output: "Shot".into(),
+            ..Default::default()
+        });
+    let mut onair = host();
+    let (mut rundown, ids) = rundown(vec![row("PRINT", "Print", 2, 0, print.into())]);
+    onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::PlayNow,
+        ActionSource::KeyPress,
+        Some(ids[0]),
+        false,
+    );
+    onair.frame(&mut rundown, &outside, Vec::new());
+    let sent = servers.take();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(sent[0].starts_with("ADD 2 IMAGE"), "{sent:?}");
+}
+
+#[test]
+fn an_osc_output_item_sends_off_the_window_thread() {
+    let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    socket
+        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
+    let servers = FakeServers {
+        osc_port: i32::from(socket.local_addr().unwrap().port()),
+        ..FakeServers::default()
+    };
+    let outside = outside(&servers, None);
+    let item = caspar_playout::control::osc_output::OscOutputItem {
+        base: ItemBase::default(),
+        output: "out".into(),
+        path: "/cue/go".into(),
+        message: "7".into(),
+        message_type: "Integer".into(),
+        use_bundle: false,
+        trigger_on_next: false,
+    };
+    let mut onair = host();
+    let (mut rundown, ids) = rundown(vec![row("OSCOUTPUT", "Go", 1, 10, item.into())]);
+    onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::PlayNow,
+        ActionSource::KeyPress,
+        Some(ids[0]),
+        false,
+    );
+    let mut packet = [0u8; 64];
+    let size = socket.recv(&mut packet).expect("the OSC message arrives");
+    // "/cue/go" padded, ",i" padded, then 7 big-endian.
+    assert_eq!(&packet[..size], b"/cue/go\0,i\0\0\0\0\0\x07");
 }
