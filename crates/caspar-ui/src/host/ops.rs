@@ -689,7 +689,10 @@ impl OpsHost {
                 let rundown = ShellRundown::new(vm, &mut ops.extras, &mut ops.playout);
                 match RundownVersions::open_for(&rundown, &shell.config) {
                     Some(model) => ops.versions = Some(RundownVersionsWindow::new(model)),
-                    None => shell.status.push(StatusMessage::timed(NOT_SAVED, 5000)),
+                    // `QMessageBox::information(parent, "Rundown Versions", ...)`.
+                    None => shell
+                        .notices
+                        .push(("Rundown Versions".to_string(), NOT_SAVED.to_string())),
                 }
             }
             Command::CheckBeforeGoingLive => {
@@ -1042,7 +1045,10 @@ mod tests {
         let (mut shell, mut hosted) = setup();
         assert!(menu(&mut shell, &mut hosted, Command::RundownVersions));
         assert!(hosted.ops.versions.is_none());
-        assert!(shell.status.iter().any(|m| m.text == NOT_SAVED));
+        assert_eq!(
+            shell.notices,
+            vec![("Rundown Versions".to_string(), NOT_SAVED.to_string())]
+        );
     }
 
     #[test]
