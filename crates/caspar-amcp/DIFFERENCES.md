@@ -7,6 +7,14 @@ caspar-repository's.
 
 ## Deliberate
 
+- **The reply parser resets after every reply, failed ones included.** The
+  original returns early for codes 400 and up and skips `resetDevice()`
+  (`CasparDevice.cpp:681-692`; C++ known issues 1 and 2). After a `400` it
+  hears nothing more from that server until restarted, so the Server Status
+  line keeps the `400 ERROR` and the Library stops refreshing; after any
+  one-line failure every later reply is logged, and every later refusal is
+  shown, with the first failure's line, until a listing comes in. Here each
+  reply is logged and shown as itself (docs/parity/server-errors.md). <!-- difference: amcp/parser-resets-after-failed-reply -->
 - **Disconnect cancels a pending reconnect.** The original's five-second
   timer kept running after `disconnectDevice()`, so a device disconnected
   within five seconds of a Connect (or while retrying) connected again by
@@ -55,7 +63,12 @@ caspar-repository's.
 - Commands written while a server is disconnected are dropped, not kept for
   the next connection. <!-- difference: amcp/commands-written-while-server-disconnected-dropped -->
 - After a drop the next attempt is five seconds later; Connect pressed again
-  while retrying does not start a second chain. <!-- difference: amcp/after-drop-next-attempt-five-seconds -->
+  while retrying does not start a second chain. "Five seconds later" is the
+  original's one reconnect timer, started with each attempt and not
+  restarted while it runs: when a server drops the client less than five
+  seconds after the attempt that connected, the next attempt comes five
+  seconds after that attempt, not five seconds after the drop (seen by the
+  autoplay oracle's restart cases, work item 325). <!-- difference: amcp/after-drop-next-attempt-five-seconds -->
 
 - `resolveIpAddress()` returns anything `QHostAddress` accepts as it was
   written (`127.1`, ` 10.0.0.5 `, `fe80::1%eth0`) without a lookup, and

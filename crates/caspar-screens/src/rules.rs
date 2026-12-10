@@ -66,6 +66,24 @@ pub fn bring_back(frame: Rect, screens: &Screens) -> Option<Point> {
     ))
 }
 
+/// Where to put a window whose frame runs past the right or bottom edge of
+/// `available` so that all of it is inside: moved left and up as far as it
+/// has to, but never past the left or top edge (a frame larger than the
+/// work area keeps its top-left corner there). `None` when it fits already.
+///
+/// For a window that has just opened or whose screen just changed: Windows
+/// opens a window at its default cascade spot (e.g. 488,488 at 250%) without
+/// checking that it fits, and Qt centres a new window that fits. Not used
+/// after a layout rebuild, where the original moves only up and left.
+pub fn fit_inside(frame: Rect, available: Rect) -> Option<Point> {
+    let fit = |pos: i32, len: i32, start: i32, room: i32| pos.min(start + room - len).max(start);
+    let to = Point::new(
+        fit(frame.x, frame.width, available.x, available.width),
+        fit(frame.y, frame.height, available.y, available.height),
+    );
+    (to != frame.top_left()).then_some(to)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,5 +206,28 @@ mod tests {
         assert!(Rect::new(0, 0, 10, 10)
             .intersected(&Rect::new(10, 0, 10, 10))
             .is_empty());
+    }
+
+    #[test]
+    fn fit_inside_pulls_a_frame_back_from_the_right_and_bottom() {
+        // 3840x2400 at 250% with a 120 px task bar; the window at Windows'
+        // default spot.
+        let available = Rect::new(0, 0, 3840, 2280);
+        assert_eq!(
+            fit_inside(Rect::new(488, 488, 3682, 2280), available),
+            Some(Point::new(158, 0))
+        );
+        assert_eq!(fit_inside(Rect::new(10, 10, 800, 600), available), None);
+        // Larger than the work area: its corner stays at the work area's.
+        assert_eq!(
+            fit_inside(Rect::new(300, 300, 4000, 2500), available),
+            Some(Point::new(0, 0))
+        );
+        // On a second screen, within that screen.
+        let right = Rect::new(3840, 0, 1920, 1040);
+        assert_eq!(
+            fit_inside(Rect::new(5000, 100, 1460, 950), right),
+            Some(Point::new(4300, 90))
+        );
     }
 }

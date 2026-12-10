@@ -18,7 +18,6 @@ caspar-common = { path = "../../../crates/caspar-common" }
 caspar-rundown-tabs = { path = "../../../crates/caspar-rundown-tabs" }
 caspar-settings = { path = "../../../crates/caspar-settings" }
 eframe = { workspace = true }
-egui_dock = "0.23"
 image = { workspace = true }
 rusqlite = { workspace = true }
 chrono = { workspace = true }
