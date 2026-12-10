@@ -237,10 +237,16 @@ impl Shell {
         self.show_preview_border = v.is_empty() || v == "true";
     }
 
+    /// `shouldPreviewRedirect()` (and the Shotbox's `previewRequested()`):
+    /// the PVW toggle is on, or the configured preview modifier is held.
+    pub fn preview_redirect(&self) -> bool {
+        self.preview_mode || self.preview_modifier_held
+    }
+
     /// `updatePreviewBorder`: the colour of the border round the window while
     /// preview mode is on (or its modifier held), if it is drawn.
     pub fn preview_border(&self) -> Option<Rgba> {
-        ((self.preview_mode || self.preview_modifier_held) && self.show_preview_border)
+        (self.preview_redirect() && self.show_preview_border)
             .then(|| self.appearance.preview_border_color())
     }
 

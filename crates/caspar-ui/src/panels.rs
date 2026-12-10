@@ -250,7 +250,9 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
         }
         PanelKind::Shotbox => {
             let host = &mut cx.host;
-            let preview = host.shell.preview_mode;
+            // `previewRequested()`: the PVW toggle, or the preview
+            // modifier held as the button is pressed.
+            let preview = host.shell.preview_redirect();
             cx.hosted.ops.shotbox_ui(
                 ui,
                 crate::host::ops::OpsConfig {

@@ -781,7 +781,9 @@ impl CasparApp {
     /// before each frame and, while hidden, whenever a repaint is asked for;
     /// asks for one when the next item timer is due.
     fn playout(&mut self, ctx: &egui::Context) {
-        self.hosted.preview_redirect = self.shell.preview_mode || self.shell.preview_modifier_held;
+        self.hosted.preview_redirect = self.shell.preview_redirect();
+        self.hosted
+            .autostep_mode(self.shell.autostep, self.services.as_ref());
         if let Some(services) = self.services.as_mut() {
             services.pump();
             let pulses = services
@@ -793,7 +795,7 @@ impl CasparApp {
                     core: &services.core,
                     config: &self.shell.config,
                 };
-                let preview = self.shell.preview_mode || self.shell.preview_modifier_held;
+                let preview = self.shell.preview_redirect();
                 let updates = services.gpi_updates();
                 // Every tab's rundown hears the box, as every
                 // `RundownTreeWidget` connects to `gpiTriggered`.

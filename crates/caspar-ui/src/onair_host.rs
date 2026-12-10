@@ -379,6 +379,7 @@ impl OnAirHost {
     ) -> Vec<Event> {
         self.drop_programs_of_gone_rows(rundown);
         let now = self.now_ms();
+        self.playout.set_preview_redirect(outside.preview_redirect);
         let events = self.playout.execute(
             rundown,
             outside.host.as_ref(),
@@ -403,6 +404,7 @@ impl OnAirHost {
         effects: Vec<Effect>,
     ) -> Vec<Event> {
         let now = self.now_ms();
+        self.playout.set_preview_redirect(outside.preview_redirect);
         let (host, env) = (outside.host.as_ref(), outside.servers.as_ref());
         if !effects.is_empty() {
             self.movies_synced = None;
@@ -597,6 +599,33 @@ impl OnAirHost {
         self.shot_outputs(outside, outputs)
     }
 
+    /// `EventManager::channelCleared` as the Shotbox's hidden widgets hear
+    /// it, fired by a rundown.
+    pub fn shot_channel_cleared(
+        &mut self,
+        outside: &Outside,
+        device: &str,
+        channel: i32,
+        videolayer: i32,
+    ) -> Vec<Event> {
+        let outputs = self.shots.channel_cleared(device, channel, videolayer);
+        self.shot_outputs(outside, outputs)
+    }
+
+    /// `EventManager::channelCleared` as this rundown's widgets hear it,
+    /// fired by another rundown or the Shotbox.
+    pub fn channel_cleared<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        outside: &Outside,
+        device: &str,
+        channel: i32,
+        videolayer: i32,
+    ) -> Vec<Event> {
+        let events = self.playout.channel_cleared(device, channel, videolayer);
+        self.finish(rundown, outside, events)
+    }
+
     /// `EventManager::stopAllAutoLoops` as this rundown's widgets hear it.
     pub fn stop_all_auto_loops<C: PlayoutSource>(
         &mut self,
@@ -645,6 +674,17 @@ impl OnAirHost {
                         });
                     }
                 }
+                // A Shotbox Clear Output's `fireChannelClearedEvent`: the
+                // copies' own loops stopped; the rundowns hear it too.
+                Output::ChannelCleared {
+                    device,
+                    channel,
+                    videolayer,
+                } => events.push(Event::Rundown(Effect::ChannelCleared {
+                    device,
+                    channel,
+                    videolayer,
+                })),
                 Output::Frozen {
                     item,
                     device,
@@ -868,6 +908,9 @@ impl OnAirHost {
             ControlEffect::StopAllAutoLoops
             | ControlEffect::RundownGoTo { .. }
             | ControlEffect::ExecutePlayoutCommand(_) => Vec::new(),
+            // The engine turns it into `Output::ChannelCleared`; it never
+            // comes out as a control effect.
+            ControlEffect::ChannelCleared { .. } => Vec::new(),
         }
     }
 

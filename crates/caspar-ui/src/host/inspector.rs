@@ -960,13 +960,18 @@ impl InspectorHost for Bridge<'_, '_> {
         };
         self.begin_change();
         self.vm.edit(|r| {
-            // The Auto-Loop box and delay: the row's widget hears
-            // `autoLoopChanged`/`autoLoopDelayChanged` and starts, stops or
-            // retimes its loop, so the on-air layer is told through the
-            // rundown's effects.
+            // The Auto-Loop box and delay, and the Disabled box: the row's
+            // widget hears `autoLoopChanged`/`autoLoopDelayChanged`/
+            // `disabledChanged` and starts, stops or retimes its loop, so
+            // the on-air layer is told through the rundown's effects.
             let told = match property {
                 "autoLoop" => r.set_item_auto_loop(id, value.as_bool()),
                 "autoLoopDelay" => r.set_item_auto_loop_delay(id, value.as_int()),
+                // `disabledChanged`: a disabled row stops its loop.
+                "disabled" => {
+                    r.set_item_disabled(id, value.as_bool());
+                    true
+                }
                 _ => false,
             };
             if !told {
@@ -1900,6 +1905,29 @@ mod tests {
         let movie = r.tree().top_level()[0];
         assert_eq!(r.tree().command(movie).base().channel(), 1);
         assert_eq!(r.tree().command(movie).base().videolayer(), 10);
+    }
+
+    /// The Disabled box reaches the row's widget as `disabledChanged`, so
+    /// a disabled row's loop stops on air, as Ctrl+D's does.
+    #[test]
+    fn the_disabled_box_tells_the_on_air_layer() {
+        let (mut vm, ids) = rundown();
+        vm.take_effects();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut h = host(&mut shell, &mut timed);
+        let mut kept = Kept::default();
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+        InspectorHost::set(&mut bridge, ids[2].raw(), "disabled", Value::Bool(true));
+        assert_eq!(
+            InspectorHost::get(&bridge, ids[2].raw(), "disabled"),
+            Value::Bool(true)
+        );
+        let effects: Vec<Effect> = vm.take_effects().into_iter().map(|(_, e)| e).collect();
+        assert!(effects.contains(&Effect::DisabledChanged {
+            item: ids[2],
+            disabled: true
+        }));
     }
 
     /// The Auto-Loop box and delay reach the row's loop on air: they come
