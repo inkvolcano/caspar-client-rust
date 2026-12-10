@@ -110,10 +110,19 @@ impl PresetDialog {
             .resizable(false)
             .modal(true)
             .show(ctx, |ui| {
+                // PresetDialog.ui's grid: the 48 px Preset picture, "Name" and
+                // the field on the first row, OK under the field on the right.
+                ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
                 ui.horizontal(|ui| {
+                    ui.set_height(48.0);
+                    if let Some(picture) = crate::icons::source(":/Graphics/Images/Preset.png") {
+                        ui.add(egui::Image::new(picture).fit_to_exact_size(egui::vec2(48.0, 48.0)));
+                    }
                     ui.label("Name");
-                    let response =
-                        ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(220.0));
+                    let response = ui.add(
+                        egui::TextEdit::singleline(&mut self.name)
+                            .desired_width(ui.available_width()),
+                    );
                     if self.name.is_empty() {
                         ui.painter().rect_stroke(
                             response.rect,

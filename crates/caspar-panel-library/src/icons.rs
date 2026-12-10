@@ -38,6 +38,7 @@ pub fn source(resource: &str) -> Option<egui::ImageSource<'static>> {
         "PerspectiveSmall.png" => include_bytes!("../assets/images/PerspectiveSmall.png"),
         "PlayoutCommandSmall.png" => include_bytes!("../assets/images/PlayoutCommandSmall.png"),
         "PresetSmall.png" => include_bytes!("../assets/images/PresetSmall.png"),
+        "Preset.png" => include_bytes!("../assets/images/Preset.png"),
         "ResetSmall.png" => include_bytes!("../assets/images/ResetSmall.png"),
         "RotationSmall.png" => include_bytes!("../assets/images/RotationSmall.png"),
         "RouteChannelSmall.png" => include_bytes!("../assets/images/RouteChannelSmall.png"),

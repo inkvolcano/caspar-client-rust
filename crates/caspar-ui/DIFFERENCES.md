@@ -237,11 +237,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 ## Help menu and server tools (`src/host/help.rs`)
 
-- **The Help windows are not modal.** Check for Updates, Download CasparCG
-  Server, the bug report and What's New are egui windows over the main window
-  rather than modal `QDialog`s. The main window's shortcuts stand aside while
-  one is open, as they do for a modal dialog, but the panels stay clickable.
-  One Download window per server can be open at a time. <!-- difference: ui/help-windows-not-modal -->
 - **What's New reads the change list built into the binary**
   (`docs/user/CHANGES.html`), as the original reads its Qt resource. The window
   calls `Help::whats_new_on_startup` ten seconds after it is up, as
@@ -333,9 +328,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   after a change of tab. It changes the menu only and puts nothing on the bus. <!-- difference: ui/save-preset-also-follows-rundown-front -->
 - **Sheet Cache Bypass is greyed from the setting every frame**, not only as the Other menu
   opens (`aboutToShow`): egui draws an open menu every frame, so the two cannot be told apart. <!-- difference: ui/sheet-cache-bypass-greyed-from-setting -->
-- **The Export As-Run Log boxes are egui windows**, not modal `QInputDialog`/`QMessageBox`. The
-  window's shortcuts stand aside while one is up, as for a modal dialog. The save box is the
-  system's (`rfd`), as `QFileDialog::getSaveFileName` is. <!-- difference: ui/export-run-log-boxes-egui-windows -->
 - **The cache row's port is the configured one** (`SheetCacheServer::configuredPort`), as the
   original shows it, also while another program holds that port. <!-- difference: ui/cache-row-s-port-configured-one -->
 ## Screens (`src/window.rs`, `caspar-screens`)
