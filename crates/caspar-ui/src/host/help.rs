@@ -89,6 +89,8 @@ pub struct Help {
     pub view_help: bool,
     /// Help > About is open.
     pub about: bool,
+    /// The theme in use, for the About box's `#labelApplicationVersion`.
+    pub theme: crate::theme::Theme,
     /// Check for Updates, when open.
     pub update: Option<UpdateDialog>,
     /// The log viewer, when open.
@@ -169,6 +171,7 @@ impl Help {
             whats_new: None,
             view_help: false,
             about: false,
+            theme: crate::theme::Theme::Flat,
             update: None,
             log: None,
             bug_report: None,
@@ -324,10 +327,13 @@ impl Help {
             let mut open = true;
             let mut ok = false;
             let info = about_info();
+            let about_style = self.theme.about_style(ctx);
             let r = OsWindow::new(info_dialogs::ABOUT_TITLE)
                 .behaviour(&caspar_common::dialog_behaviour::ABOUT)
                 .margin(0)
-                .show(ctx, |ui| ok = info_dialogs::about_ui(ui, &info));
+                .show(ctx, |ui| {
+                    ok = info_dialogs::about_ui(ui, &info, about_style)
+                });
             open &= !r.close_requested;
             self.about = open && !ok;
         }
@@ -736,6 +742,61 @@ impl ProcessControl for SystemProcesses {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The About box drawn as the window draws it: the theme's fonts and
+    /// style. Returns every text shape: its text, top left and row count.
+    fn about_texts(theme: crate::theme::Theme) -> Vec<(String, egui::Pos2, usize)> {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(crate::theme::fonts());
+        crate::theme::apply(&ctx, theme, 12.0);
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let style = theme.about_style(ui.ctx());
+                let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(541.0, 278.0));
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+                info_dialogs::about_ui(&mut child, &about_info(), style);
+            });
+            out.textures_delta.clear();
+            texts = out
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Text(t) => {
+                        Some((t.galley.text().to_string(), t.pos, t.galley.rows.len()))
+                    }
+                    _ => None,
+                })
+                .collect();
+        }
+        texts
+    }
+
+    // Item 404: the licence label wraps where Qt's does (three lines, the
+    // empty paragraph, two lines) at 17 px a line, from (233, 119).
+    #[test]
+    fn the_about_licence_wraps_like_the_cpp_label() {
+        let texts = about_texts(crate::theme::Theme::Flat);
+        let (_, pos, rows) = texts
+            .iter()
+            .find(|(t, _, _)| t.starts_with("CasparCG Client is distributed"))
+            .expect("licence");
+        assert_eq!(*rows, 6, "{texts:?}");
+        assert_eq!(*pos, egui::pos2(233.0, 119.0));
+    }
+
+    // `#labelApplicationVersion { font-size }`: 14 px in Flat on Linux,
+    // 13 px in the themes' Extended.css.
+    #[test]
+    fn the_about_version_line_takes_the_themes_size() {
+        let flat = crate::theme::Theme::Flat.stylesheet_for("Linux");
+        assert_eq!(flat.px("#labelApplicationVersion", "font-size"), Some(14.0));
+        let curve = crate::theme::Theme::Curve.stylesheet_for("Windows");
+        assert_eq!(
+            curve.px("#labelApplicationVersion", "font-size"),
+            Some(13.0)
+        );
+    }
 
     /// The tag a release of this build gets (release.yml checks it), the
     /// last C++ build's tag, and what each client makes of the other.

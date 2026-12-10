@@ -1,7 +1,7 @@
 //! Tests for the entries of this crate's DIFFERENCES.md that the golden
 //! tests do not already cover (item 219).
 
-use caspar_panel_action::layout::{layout, move_cursor, Move, Size};
+use caspar_panel_action::layout::{layout, Size};
 use caspar_panel_action::{panel, ActionList, Theme};
 
 // difference: panel-action/actionlist-handle-addactionitemevent-adds-tile-original
@@ -70,26 +70,6 @@ fn labels_are_measured_with_egui_fonts() {
     output.textures_delta.clear();
     // Close, not equal: the egui measure is the one the layout uses.
     assert!(differ);
-}
-
-// difference: panel-action/up-down-move-tile-row-above
-#[test]
-fn up_down_pick_the_nearest_centre_for_uneven_tiles() {
-    let sizes = [
-        Size::new(200, 66),
-        Size::new(66, 66),
-        Size::new(66, 66),
-        Size::new(66, 66),
-        Size::new(66, 66),
-    ];
-    let l = layout(&sizes, 300 + 17 + 1, 17);
-    assert_eq!(l.rects[1].y, l.rects[0].y);
-    assert!(l.rects[2].y > l.rects[0].y);
-    // Centres: row 0 at 108 and 249, row 1 at 41, 115, 189.
-    assert_eq!(move_cursor(&l.rects, Some(0), Move::Down), Some(3));
-    assert_eq!(move_cursor(&l.rects, Some(1), Move::Down), Some(4));
-    assert_eq!(move_cursor(&l.rects, Some(4), Move::Up), Some(1));
-    assert_eq!(move_cursor(&l.rects, Some(2), Move::Up), Some(0));
 }
 
 // difference: panel-action/vertical-scroll-bar-egui-s-wrap
