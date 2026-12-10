@@ -32,8 +32,6 @@ env:
   # Where packaging/ffmpeg/build.sh puts the ffmpeg and ffprobe every package
   # ships beside the client, built from the release pinned in ffmpeg.lock.
   FFMPEG_DIR: ${{ github.workspace }}/target/ffmpeg
-  # TEMPORARY, for the first dry run only: prints the hashes to pin.
-  FFMPEG_ALLOW_UNPINNED: "1"
   # Where the build's Check for Updates looks (ClientRelease::allowedSources,
   # fixed at compile time): the repository the release is published to.
   CASPAR_UPDATE_SOURCE: ${{ vars.RELEASE_REPO || github.repository }}

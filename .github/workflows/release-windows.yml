@@ -42,8 +42,6 @@ jobs:
   # release and build script.
   ffmpeg:
     runs-on: ubuntu-22.04
-    env:
-      FFMPEG_ALLOW_UNPINNED: "1" # TEMPORARY, for the first dry run only
     steps:
       - uses: actions/checkout@v4
       - name: FFmpeg cache
