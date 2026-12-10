@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-484 entries: 92 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
+484 entries: 100 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
 
 ## caspar-amcp
 
@@ -638,12 +638,12 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `qtcompat/double-returns-none-overflow` [`to_double` returns `None` on overflow.](../crates/qtcompat/DIFFERENCES.md#L6) | **missing** |
-| `qtcompat/qurl-resolved-whole-or-path` [`QUrl::resolved` with a whole "./" or "../" path.](../crates/qtcompat/DIFFERENCES.md#L9) | **missing** |
-| `qtcompat/georgian-capitals-unassigned-code-points-host` [Georgian capitals and unassigned code points in a host name.](../crates/qtcompat/DIFFERENCES.md#L15) | **missing** |
-| `qtcompat/toint-tolonglong-skip-only-ascii-whitespace` [`toInt`/`toLongLong` skip only ASCII whitespace (C `isspace`), and stop at a NUL: "5\0x" is 5.](../crates/qtcompat/DIFFERENCES.md#L23) | **missing** |
-| `qtcompat/qhostaddress-url-s-ipv4-host-reject` [`QHostAddress` and a URL's IPv4 host reject non-ASCII text after an embedded NUL as Qt does.](../crates/qtcompat/DIFFERENCES.md#L26) | **missing** |
-| `qtcompat/ipvfuture-host-qt-cannot-parse-leaves` [An IPvFuture host Qt cannot parse leaves what it parsed so far in `host()`.](../crates/qtcompat/DIFFERENCES.md#L27) | **missing** |
-| `qtcompat/qurl-fromencoded-reads-bad-utf-8` [`QUrl::fromEncoded` reads bad UTF-8 as `QString::fromUtf8` does (one U+FFFD per byte).](../crates/qtcompat/DIFFERENCES.md#L28) | **missing** |
-| `qtcompat/qurl-toace-forbids-leading-dot-non` [`QUrl::toAce` forbids a leading dot, and for non-ASCII names only maps, normalises and punycode-encodes: it...](../crates/qtcompat/DIFFERENCES.md#L29) | **missing** |
+| `qtcompat/double-returns-none-overflow` [`to_double` returns `None` on overflow.](../crates/qtcompat/DIFFERENCES.md#L6) | [`to_double_is_none_on_overflow_and_or_zero_gives_qts_value`](../crates/qtcompat/tests/differences.rs#L5) |
+| `qtcompat/qurl-resolved-whole-or-path` [`QUrl::resolved` with a whole "./" or "../" path.](../crates/qtcompat/DIFFERENCES.md#L9) | [`resolving_a_whole_dot_path_stops_at_the_end`](../crates/qtcompat/tests/differences.rs#L13) |
+| `qtcompat/georgian-capitals-unassigned-code-points-host` [Georgian capitals and unassigned code points in a host name.](../crates/qtcompat/DIFFERENCES.md#L15) | [`a_georgian_capital_in_a_host_is_mapped_not_refused`](../crates/qtcompat/tests/differences.rs#L23) |
+| `qtcompat/toint-tolonglong-skip-only-ascii-whitespace` [`toInt`/`toLongLong` skip only ASCII whitespace (C `isspace`), and stop at a NUL: "5\0x" is 5.](../crates/qtcompat/DIFFERENCES.md#L23) | [`regressions`](../crates/qtcompat/tests/differential.rs#L1098) |
+| `qtcompat/qhostaddress-url-s-ipv4-host-reject` [`QHostAddress` and a URL's IPv4 host reject non-ASCII text after an embedded NUL as Qt does.](../crates/qtcompat/DIFFERENCES.md#L26) | [`regressions`](../crates/qtcompat/tests/differential.rs#L1099) |
+| `qtcompat/ipvfuture-host-qt-cannot-parse-leaves` [An IPvFuture host Qt cannot parse leaves what it parsed so far in `host()`.](../crates/qtcompat/DIFFERENCES.md#L27) | [`regressions`](../crates/qtcompat/tests/differential.rs#L1100) |
+| `qtcompat/qurl-fromencoded-reads-bad-utf-8` [`QUrl::fromEncoded` reads bad UTF-8 as `QString::fromUtf8` does (one U+FFFD per byte).](../crates/qtcompat/DIFFERENCES.md#L28) | [`regressions`](../crates/qtcompat/tests/differential.rs#L1101) |
+| `qtcompat/qurl-toace-forbids-leading-dot-non` [`QUrl::toAce` forbids a leading dot, and for non-ASCII names only maps, normalises and punycode-encodes: it...](../crates/qtcompat/DIFFERENCES.md#L29) | [`regressions`](../crates/qtcompat/tests/differential.rs#L1102) |
 

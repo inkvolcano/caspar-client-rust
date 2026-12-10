@@ -1095,6 +1095,11 @@ fn matches_qt_on_fresh_random_inputs() {
     );
 }
 
+// difference: qtcompat/toint-tolonglong-skip-only-ascii-whitespace
+// difference: qtcompat/qhostaddress-url-s-ipv4-host-reject
+// difference: qtcompat/ipvfuture-host-qt-cannot-parse-leaves
+// difference: qtcompat/qurl-fromencoded-reads-bad-utf-8
+// difference: qtcompat/qurl-toace-forbids-leading-dot-non
 /// One case for each difference the random runs found and the port now
 /// matches (Qt 6.4.2's answers).
 #[test]
