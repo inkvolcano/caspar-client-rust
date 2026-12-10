@@ -114,3 +114,30 @@ and OpenGL libraries the window opens at run time, which no linker sees.
 It is built on Ubuntu 22.04 so it runs on 22.04 and later. The C++ client
 published one deb per Ubuntu release because it linked that release's Qt; the
 Rust binary links only libc, so one deb serves both.
+
+## Shortcuts, icons, uninstall and file types
+
+What each package puts on a machine is what the C++ package put there, and
+`packaging/check-parity.py` checks it against the original (the Oracle suites
+workflow runs it on every change to `packaging/` and weekly):
+
+```
+python3 -I packaging/check-parity.py /path/to/casparcg-client
+```
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| Shortcuts | none: the release is a zip, as in C++ (its CPack NSIS installer is commented out of `Packaging.cmake`) | the app in `/Applications`, from the dmg | `casparcg-client.desktop` in `/usr/share/applications`, byte for byte the C++ one |
+| Icon | `CasparCG.ico` (16 to 256 px) in the exe's resource | `CasparCG.icns` in `Contents/Resources` | `CasparCG.png` (200 px) at `/usr/share/icons/casparcg-client/`, named by absolute path in the desktop file; no `hicolor` theme sizes, as in C++ |
+| Window icon | the same `CasparCG.png` (`caspar-ui/assets`), as `MainWindow::setWindowIcon` | | |
+| Uninstall | delete the folder | drag the app to the Bin | `apt remove casparcg-client` |
+| File types | none registered | none (`CFBundleDocumentTypes` absent) | none (no `MimeType=`) |
+
+All icon files are the C++ client's own `src/Shell/Images` files, unchanged.
+The Info.plist differs only in the version and minimum-system keys listed under
+macOS above; `NSHighResolutionCapable` and `NSSupportsAutomaticGraphicsSwitching`
+are kept, and App Nap is turned off at run time (`caspar-client/src/app_nap.rs`,
+the port of `Mac/AppNap.mm`), not by a plist key, as in C++. The AppImage adds
+`Categories=` to its copy of the desktop file because `appimagetool` requires
+one; the deb's copy is unchanged. Settings, the database and logs stay behind
+on uninstall on every platform, as they did with the C++ client.
