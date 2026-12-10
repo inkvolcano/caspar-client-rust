@@ -71,7 +71,7 @@ WIRED_BY = {
 # can't reach. None: this client has no such place yet; the step says so.
 PROFILES = {
     'cpp': {'rundown_empty': (700, 760), 'inspector_label': (1345, 835)},
-    'rust': {'rundown_empty': (840, 760), 'inspector_label': (1350, 806)},
+    'rust': {'rundown_empty': (840, 760), 'inspector_label': (1350, 898)},
 }
 
 

@@ -120,6 +120,12 @@ impl<C: RundownCommand> Workspace<C> {
         tracing::warn!(
             "Cross-tab gateways keep leading into each other; chain cut at gateway \"{last}\""
         );
+        // The last round's answers left the next hand-over on a rundown;
+        // taken now and dropped, or the next pump would carry the chain on
+        // (and cut it again, every frame). Their other effects still go out.
+        for tab in self.tab_order() {
+            self.drain_effects(tab);
+        }
         self.cross_tab.clear();
         self.deferred.clear();
     }

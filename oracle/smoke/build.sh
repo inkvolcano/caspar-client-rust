@@ -3,6 +3,10 @@
 # write it to crates/caspar-e2e/tests/fixtures/smoke.transcript.
 #
 #   oracle/smoke/build.sh /path/to/casparcg-client
+#   SHOW=gateways oracle/smoke/build.sh /path/to/casparcg-client
+#
+# SHOW picks fixtures/<SHOW>.{xml,scenario} and writes <SHOW>.transcript
+# (default smoke; gateways is the gateway and group show of item 221).
 #
 # Builds the whole client (Shell/casparcg-client) with CMake, then runs it
 # under Xvfb against fake_server.py with fixtures/smoke.xml open and plays
@@ -23,6 +27,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 FIXTURES="$ROOT/crates/caspar-e2e/tests/fixtures"
 BUILD="${BUILD:-$HERE/build}"
+SHOW="${SHOW:-smoke}"
+
 
 mkdir -p "$BUILD"
 cmake -S "$CLIENT/src" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-w > "$BUILD/cmake.log"
@@ -35,15 +41,15 @@ XVFB=$!
 trap 'kill $XVFB 2> /dev/null || true' EXIT
 sleep 1
 
-DISPLAY="$DISPLAY_NUMBER" python3 "$HERE/capture.py" "$BINARY" "$BUILD/first.transcript"
-DISPLAY="$DISPLAY_NUMBER" python3 "$HERE/capture.py" "$BINARY" "$BUILD/second.transcript"
+DISPLAY="$DISPLAY_NUMBER" python3 "$HERE/capture.py" "$BINARY" "$BUILD/first.transcript" --name "$SHOW"
+DISPLAY="$DISPLAY_NUMBER" python3 "$HERE/capture.py" "$BINARY" "$BUILD/second.transcript" --name "$SHOW"
 if ! cmp -s "$BUILD/first.transcript" "$BUILD/second.transcript"; then
     diff "$BUILD/first.transcript" "$BUILD/second.transcript" >&2 || true
     echo "the two captures differ: not writing the transcript" >&2
     exit 1
 fi
 
-cp "$BUILD/first.transcript" "$FIXTURES/smoke.transcript"
-git -C "$CLIENT" rev-parse HEAD > "$FIXTURES/smoke.ORIGINAL_COMMIT" 2> /dev/null \
-    || echo unknown > "$FIXTURES/smoke.ORIGINAL_COMMIT"
-echo "smoke.transcript captured from $(cat "$FIXTURES/smoke.ORIGINAL_COMMIT")"
+cp "$BUILD/first.transcript" "$FIXTURES/$SHOW.transcript"
+git -C "$CLIENT" rev-parse HEAD > "$FIXTURES/$SHOW.ORIGINAL_COMMIT" 2> /dev/null \
+    || echo unknown > "$FIXTURES/$SHOW.ORIGINAL_COMMIT"
+echo "$SHOW.transcript captured from $(cat "$FIXTURES/$SHOW.ORIGINAL_COMMIT")"
