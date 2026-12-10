@@ -963,7 +963,9 @@ impl CasparApp {
                 search_visible: false,
             },
             // egui says only that a text field has the keys, not which kind.
-            focus: if ctx.egui_wants_keyboard_input() {
+            // A text field has the keys; the rundown tree, which also takes
+            // focus, is not one.
+            focus: if ctx.text_edit_focused() {
                 shortcuts::field::Focus::LineEdit
             } else {
                 shortcuts::field::Focus::Other
