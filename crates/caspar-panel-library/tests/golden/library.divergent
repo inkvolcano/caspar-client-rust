@@ -1,0 +1,5 @@
+# Cases where the port deliberately differs from the original, with what the
+# port produces instead. See PORTING.md, "Deliberate differences": chained
+# QString::arg re-substitutes %1..%99 found inside a name.
+dragItems|treeWidgetVideo|50%2 off|1|50%2 off|Server|MOVIE|0| => [<treeWidgetVideo>,,50%2 off,,1,,50%2 off,,Server,,MOVIE,,0,,]
+dragPreset|100%1|5|<x>%3</x> => [<treeWidgetPreset>,,100%1,,5,,<x>%3</x>]

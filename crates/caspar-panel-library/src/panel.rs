@@ -1,0 +1,776 @@
+//! `LibraryWidget`'s state and behaviour, without drawing.
+//!
+//! Every slot of the original is a method here, so tests drive the panel the
+//! way an operator does (click, double click, a context menu action, Enter in
+//! the filter) and check what reaches the event bus. [`crate::view`] draws it.
+
+use std::io;
+use std::path::Path;
+
+use caspar_common::media_listing::SortBy;
+
+use crate::deps::{LibraryModel, LibraryViewModel};
+use crate::device_filter::DeviceFilter;
+use crate::drag::{self, LibraryDrag};
+use crate::events::LibraryEvent;
+use crate::ograf;
+use crate::presets;
+use crate::rows::{self, col, Page, Row};
+use crate::tools;
+
+/// `Output::DEFAULT_CHANNEL` and `Output::DEFAULT_VIDEOLAYER`.
+pub const DEFAULT_CHANNEL: i32 = 1;
+pub const DEFAULT_VIDEOLAYER: i32 = 10;
+
+/// The panel's name for `PanelHelper`.
+pub const PANEL_NAME: &str = "Library";
+
+/// Modifier keys held during a click.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Modifiers {
+    /// Ctrl on Windows and Linux, Cmd on macOS.
+    pub command: bool,
+    pub shift: bool,
+}
+
+impl Modifiers {
+    pub const NONE: Modifiers = Modifiers {
+        command: false,
+        shift: false,
+    };
+}
+
+/// One context menu entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuAction {
+    /// "Add item" on Tools, Audio, Templates, Videos and Presets.
+    AddItem,
+    /// "Add image" on Images.
+    AddImage,
+    /// "Add as image scroller" on Images.
+    AddAsImageScroller,
+    /// "Add stored data" on Stored Data.
+    AddStoredData,
+    /// "Delete" on Presets.
+    Delete,
+}
+
+impl MenuAction {
+    pub fn text(self) -> &'static str {
+        match self {
+            MenuAction::AddItem => "Add item",
+            MenuAction::AddImage => "Add image",
+            MenuAction::AddAsImageScroller => "Add as image scroller",
+            MenuAction::AddStoredData => "Add stored data",
+            MenuAction::Delete => "Delete",
+        }
+    }
+}
+
+/// A menu entry or the separator the Presets menu has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuEntry {
+    Action(MenuAction),
+    Separator,
+}
+
+/// One tree: its rows, which are selected (in the order they were selected,
+/// as `selectedItems()` returns them), the current row and the anchor for
+/// shift-click.
+#[derive(Debug, Clone, Default)]
+pub struct Tree {
+    pub rows: Vec<Row>,
+    /// For the Tools tree: each row's category row. Empty for flat lists.
+    parents: Vec<Option<usize>>,
+    /// For the Tools tree: whether each category row is expanded.
+    expanded: Vec<bool>,
+    selection: Vec<usize>,
+    current: Option<usize>,
+    anchor: Option<usize>,
+}
+
+impl Tree {
+    /// The Tools tree as `setupTools` leaves it: every category expanded.
+    fn tools() -> Tree {
+        let mut tree = Tree::default();
+        for category in 0..tools::CATEGORIES.len() {
+            let parent = tree.rows.len();
+            tree.rows.push(tools::category_row(category));
+            tree.parents.push(None);
+            tree.expanded.push(true);
+            for tool in tools::tools_in(category) {
+                tree.rows.push(tool.row());
+                tree.parents.push(Some(parent));
+                tree.expanded.push(false);
+            }
+        }
+        tree
+    }
+
+    /// `clear()`: rows, selection and current item go.
+    fn replace(&mut self, rows: Vec<Row>) {
+        self.rows = rows;
+        self.parents.clear();
+        self.expanded.clear();
+        self.selection.clear();
+        self.current = None;
+        self.anchor = None;
+    }
+
+    pub fn is_top_level(&self, row: usize) -> bool {
+        self.parents.get(row).copied().flatten().is_none()
+    }
+
+    pub fn has_children(&self, row: usize) -> bool {
+        self.parents.contains(&Some(row))
+    }
+
+    pub fn is_expanded(&self, row: usize) -> bool {
+        self.expanded.get(row).copied().unwrap_or(false)
+    }
+
+    /// The rows shown, in order: children of collapsed categories are hidden.
+    pub fn visible(&self) -> Vec<usize> {
+        (0..self.rows.len())
+            .filter(|&i| match self.parents.get(i).copied().flatten() {
+                Some(parent) => self.is_expanded(parent),
+                None => true,
+            })
+            .collect()
+    }
+
+    pub fn selection(&self) -> &[usize] {
+        &self.selection
+    }
+
+    pub fn is_selected(&self, row: usize) -> bool {
+        self.selection.contains(&row)
+    }
+
+    pub fn current(&self) -> Option<usize> {
+        self.current
+    }
+
+    pub fn selected_rows(&self) -> Vec<&Row> {
+        self.selection.iter().map(|&i| &self.rows[i]).collect()
+    }
+
+    fn select_only(&mut self, row: usize) {
+        self.selection = vec![row];
+        self.anchor = Some(row);
+    }
+
+    /// Applies a click's selection change. Returns whether the current row changed.
+    fn click(&mut self, row: usize, modifiers: Modifiers, extended: bool) -> bool {
+        if extended && modifiers.shift {
+            let anchor = self.anchor.unwrap_or(row);
+            let visible = self.visible();
+            let from = visible.iter().position(|&r| r == anchor);
+            let to = visible.iter().position(|&r| r == row);
+            if let (Some(from), Some(to)) = (from, to) {
+                let (low, high) = if from <= to { (from, to) } else { (to, from) };
+                self.selection = visible[low..=high].to_vec();
+            } else {
+                self.select_only(row);
+            }
+        } else if extended && modifiers.command {
+            if let Some(at) = self.selection.iter().position(|&r| r == row) {
+                self.selection.remove(at);
+            } else {
+                self.selection.push(row);
+            }
+            self.anchor = Some(row);
+        } else {
+            self.select_only(row);
+        }
+        self.set_current(row)
+    }
+
+    fn set_current(&mut self, row: usize) -> bool {
+        let changed = self.current != Some(row);
+        self.current = Some(row);
+        changed
+    }
+}
+
+/// The Library panel.
+pub struct LibraryPanel<V: LibraryViewModel> {
+    pub(crate) vm: V,
+    pub(crate) filter: String,
+    /// The filter box's orange border (`checkEmptyFilter`), set when Enter applies it.
+    pub(crate) filter_highlighted: bool,
+    pub(crate) device_filter: DeviceFilter,
+    pub(crate) sort_by: SortBy,
+    use_drop_frame_notation: bool,
+    pub(crate) lock: bool,
+    pub(crate) collapsed: bool,
+    pub(crate) drop_channel: i32,
+    pub(crate) drop_videolayer: i32,
+    pub(crate) page: Page,
+    titles: [String; 7],
+    trees: [Tree; 7],
+    /// The tree that has keyboard focus.
+    pub(crate) focus: Option<Page>,
+    loaded: bool,
+}
+
+impl<V: LibraryViewModel> LibraryPanel<V> {
+    pub fn new(vm: V) -> Self {
+        let use_drop_frame_notation = vm.configuration("UseDropFrameNotation") == "true";
+        let sort_by = SortBy::from_key(&vm.configuration("LibrarySortBy"));
+        let collapsed = vm.is_panel_collapsed(PANEL_NAME);
+
+        LibraryPanel {
+            vm,
+            filter: String::new(),
+            filter_highlighted: false,
+            device_filter: DeviceFilter::new(),
+            sort_by,
+            use_drop_frame_notation,
+            lock: false,
+            collapsed,
+            drop_channel: DEFAULT_CHANNEL,
+            drop_videolayer: DEFAULT_VIDEOLAYER,
+            page: Page::Tools,
+            titles: Page::ALL.map(|p| p.initial_title().to_string()),
+            trees: [
+                Tree::tools(),
+                Tree::default(),
+                Tree::default(),
+                Tree::default(),
+                Tree::default(),
+                Tree::default(),
+                Tree::default(),
+            ],
+            focus: None,
+            loaded: false,
+        }
+    }
+
+    pub fn view_model(&self) -> &V {
+        &self.vm
+    }
+
+    pub fn view_model_mut(&mut self) -> &mut V {
+        &mut self.vm
+    }
+
+    // ------------------------------------------------------------ inputs --
+
+    /// Delivers a bus event. The four `*Changed` events refresh their lists;
+    /// everything else is ignored.
+    pub fn handle(&mut self, event: &LibraryEvent) {
+        match event {
+            LibraryEvent::MediaChanged => self.media_changed(),
+            LibraryEvent::TemplateChanged => self.template_changed(),
+            LibraryEvent::DataChanged => self.data_changed(),
+            LibraryEvent::PresetChanged => self.preset_changed(),
+            _ => {}
+        }
+    }
+
+    /// `loadLibrary`: asks the bus for all four lists. Runs once by itself on
+    /// the first frame, as the original's zero-delay timer did.
+    pub fn load_library(&mut self) {
+        self.loaded = true;
+        self.fire_all_changed();
+    }
+
+    pub(crate) fn load_once(&mut self) {
+        if !self.loaded {
+            self.load_library();
+        }
+    }
+
+    /// `repositoryRundown`: while a repository rundown is open the Library is
+    /// read-only (no selection, menus, double clicks or drags).
+    pub fn on_repository_rundown(&mut self, locked: bool) {
+        self.lock = locked;
+    }
+
+    /// `DeviceFilterWidget::deviceAdded`.
+    pub fn on_device_added(&mut self, address: &str) {
+        let device = self.vm.device_by_address(address);
+        self.device_filter.device_added(device.as_ref());
+    }
+
+    /// `DeviceFilterWidget::deviceRemoved`.
+    pub fn on_device_removed(&mut self) {
+        let devices = self.vm.device_models();
+        self.device_filter.device_removed(&devices);
+    }
+
+    /// `importPreset`, once the shell's file dialog has a path.
+    pub fn import_preset(&mut self, path: &Path) -> io::Result<()> {
+        if let Some((name, data)) = presets::read_preset_file(path)? {
+            self.vm.insert_preset(crate::deps::PresetModel {
+                id: 0,
+                name,
+                value: data,
+            });
+            self.vm.fire(LibraryEvent::PresetChanged);
+        }
+        Ok(())
+    }
+
+    /// The name the export dialog suggests: the current preset's name, or
+    /// `None` when nothing is selected and there is nothing to export.
+    pub fn export_preset_name(&self) -> Option<String> {
+        let tree = self.tree(Page::Preset);
+        if tree.selection.is_empty() {
+            return None;
+        }
+        tree.current
+            .map(|row| tree.rows[row].text(col::NAME).to_string())
+    }
+
+    /// `exportPreset`, once the shell's file dialog has a path. Writes the
+    /// current preset's XML; does nothing when no preset is selected.
+    pub fn export_preset(&mut self, path: &Path) -> io::Result<()> {
+        let tree = self.tree(Page::Preset);
+        if tree.selection.is_empty() {
+            return Ok(());
+        }
+        let Some(row) = tree.current else {
+            return Ok(());
+        };
+        presets::write_preset_file(path, tree.rows[row].text(col::PRESET_VALUE))
+    }
+
+    /// The channel and layer a drop onto the rundown defaults to
+    /// (`LibraryWidget::dropChannel`, `dropVideolayer`).
+    pub fn drop_channel(&self) -> i32 {
+        self.drop_channel
+    }
+
+    pub fn drop_videolayer(&self) -> i32 {
+        self.drop_videolayer
+    }
+
+    pub fn set_drop_channel(&mut self, channel: i32) {
+        self.drop_channel = channel.clamp(1, 99);
+    }
+
+    pub fn set_drop_videolayer(&mut self, layer: i32) {
+        self.drop_videolayer = layer.clamp(1, 999);
+    }
+
+    // ----------------------------------------------------------- reading --
+
+    pub fn page(&self) -> Page {
+        self.page
+    }
+
+    pub fn set_page(&mut self, page: Page) {
+        self.page = page;
+    }
+
+    pub fn title(&self, page: Page) -> &str {
+        &self.titles[page.index()]
+    }
+
+    pub fn tree(&self, page: Page) -> &Tree {
+        &self.trees[page.index()]
+    }
+
+    pub fn filter_text(&self) -> &str {
+        &self.filter
+    }
+
+    pub fn set_filter_text(&mut self, text: &str) {
+        self.filter = text.to_string();
+    }
+
+    pub fn device_filter(&self) -> &DeviceFilter {
+        &self.device_filter
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.lock
+    }
+
+    pub fn is_collapsed(&self) -> bool {
+        self.collapsed
+    }
+
+    pub fn sort_by(&self) -> SortBy {
+        self.sort_by
+    }
+
+    // ---------------------------------------------------------- refreshes --
+
+    fn device_addresses(&self) -> Vec<String> {
+        self.device_filter
+            .device_filter(|name| self.vm.device_by_name(name))
+    }
+
+    fn fire_all_changed(&mut self) {
+        self.vm.fire(LibraryEvent::MediaChanged);
+        self.vm.fire(LibraryEvent::TemplateChanged);
+        self.vm.fire(LibraryEvent::DataChanged);
+        self.vm.fire(LibraryEvent::PresetChanged);
+    }
+
+    fn set_title(&mut self, page: Page) {
+        let count = self.tree(page).rows.len();
+        self.titles[page.index()] = page.title_with_count(count);
+    }
+
+    /// `mediaChanged`: Audio, Images and Videos rebuilt.
+    pub fn media_changed(&mut self) {
+        let devices = self.device_addresses();
+        let mut models = if self.filter.is_empty() && devices.is_empty() {
+            self.vm.library_media()
+        } else {
+            self.vm.library_media_by_filter(&self.filter, &devices)
+        };
+
+        rows::apply_sort(
+            &mut models,
+            SortBy::from_key(&self.vm.configuration("LibrarySortBy")),
+        );
+
+        let media = rows::media_rows(&models, self.use_drop_frame_notation);
+        self.trees[Page::Audio.index()].replace(media.audio);
+        self.trees[Page::Still.index()].replace(media.still);
+        self.trees[Page::Movie.index()].replace(media.movie);
+
+        self.set_title(Page::Audio);
+        self.set_title(Page::Still);
+        self.set_title(Page::Movie);
+    }
+
+    /// `templateChanged`: Templates rebuilt, OGraf graphics appended.
+    pub fn template_changed(&mut self) {
+        let devices = self.device_addresses();
+        let models = if self.filter.is_empty() && devices.is_empty() {
+            self.vm.library_template()
+        } else {
+            self.vm.library_template_by_filter(&self.filter, &devices)
+        };
+
+        let mut list: Vec<Row> = models
+            .iter()
+            .map(|m| rows::library_row(m, rows::TEMPLATE_ICON, &m.timecode))
+            .collect();
+
+        if ograf::rules::is_enabled_in(&self.vm.configuration("OgrafEnabled")) {
+            let devices = self.vm.device_models();
+            let vm = &self.vm;
+            list.extend(ograf::ograf_rows(&devices, &self.filter, |path| {
+                vm.load_ograf_manifest(path)
+            }));
+        }
+
+        self.trees[Page::Template.index()].replace(list);
+        self.set_title(Page::Template);
+    }
+
+    /// `dataChanged`: Stored Data rebuilt.
+    pub fn data_changed(&mut self) {
+        let devices = self.device_addresses();
+        let models = if self.filter.is_empty() && devices.is_empty() {
+            self.vm.library_data()
+        } else {
+            self.vm.library_data_by_filter(&self.filter, &devices)
+        };
+
+        let list = models
+            .iter()
+            .map(|m| rows::library_row(m, rows::DATA_ICON, &m.timecode))
+            .collect();
+        self.trees[Page::Data.index()].replace(list);
+        self.set_title(Page::Data);
+    }
+
+    /// `presetChanged`: Presets rebuilt. The device filter does not apply.
+    pub fn preset_changed(&mut self) {
+        self.vm.fire(LibraryEvent::ExportPresetMenu(false));
+
+        let models = if self.filter.is_empty() {
+            self.vm.presets()
+        } else {
+            self.vm.presets_by_filter(&self.filter)
+        };
+
+        let list = models.iter().map(rows::preset_row).collect();
+        self.trees[Page::Preset.index()].replace(list);
+        self.set_title(Page::Preset);
+    }
+
+    // ------------------------------------------------------------ actions --
+
+    /// Enter in the filter box (`filterLibrary`).
+    pub fn filter_library(&mut self) {
+        self.filter_highlighted = !self.filter.is_empty();
+        self.vm
+            .fire(LibraryEvent::LibraryFilterChanged(self.filter.clone()));
+        self.fire_all_changed();
+    }
+
+    /// A pick in the device filter (`DeviceFilterWidget::itemPressed`).
+    pub fn press_device(&mut self, index: usize) {
+        self.device_filter.press(index);
+        self.fire_all_changed();
+    }
+
+    /// The sort control: stored, then the media lists rebuilt directly.
+    pub fn set_sort(&mut self, sort_by: SortBy) {
+        self.sort_by = sort_by;
+        self.vm
+            .update_configuration("LibrarySortBy", sort_by.to_key());
+        self.media_changed();
+    }
+
+    /// `toggleExpandCollapse` from the panel menu.
+    pub fn toggle_collapsed(&mut self) {
+        self.collapsed = !self.collapsed;
+        self.vm.set_panel_collapsed(PANEL_NAME, self.collapsed);
+    }
+
+    /// A left click on a row of the current page.
+    pub fn click(&mut self, page: Page, row: usize, modifiers: Modifiers) {
+        if self.lock || row >= self.tree(page).rows.len() {
+            return;
+        }
+        self.focus = Some(page);
+        let changed = self.trees[page.index()].click(row, modifiers, page.extended_selection());
+        if changed {
+            self.current_item_changed(page);
+        }
+        if page == Page::Tools {
+            self.toggle_expand_item(row);
+        }
+    }
+
+    /// Up or down in the focused tree: the next visible row becomes current
+    /// and the only selection.
+    pub fn step(&mut self, page: Page, down: bool) {
+        if self.lock {
+            return;
+        }
+        let tree = &self.trees[page.index()];
+        let visible = tree.visible();
+        if visible.is_empty() {
+            return;
+        }
+        let at = tree
+            .current
+            .and_then(|c| visible.iter().position(|&r| r == c));
+        let next = match (at, down) {
+            (None, _) => visible[0],
+            (Some(i), true) => visible[(i + 1).min(visible.len() - 1)],
+            (Some(i), false) => visible[i.saturating_sub(1)],
+        };
+        let tree = &mut self.trees[page.index()];
+        tree.select_only(next);
+        if tree.set_current(next) {
+            self.current_item_changed(page);
+        }
+    }
+
+    /// `toggleExpandItem`: a click on a category opens or closes it and
+    /// clears the Tools selection.
+    fn toggle_expand_item(&mut self, row: usize) {
+        let tree = &mut self.trees[Page::Tools.index()];
+        if !tree.is_top_level(row) {
+            return;
+        }
+        if let Some(expanded) = tree.expanded.get_mut(row) {
+            *expanded = !*expanded;
+        }
+        tree.selection.clear();
+    }
+
+    /// `currentItemChanged`.
+    fn current_item_changed(&mut self, page: Page) {
+        let tree = self.tree(page);
+        let Some(current) = tree.current else { return };
+
+        if page == Page::Preset {
+            self.vm.fire(LibraryEvent::ExportPresetMenu(true));
+            return;
+        }
+
+        let model = tree.rows[current].to_model();
+        if page == Page::Data {
+            return;
+        }
+        self.vm.fire(LibraryEvent::LibraryItemSelected(model));
+    }
+
+    /// `itemDoubleClicked`.
+    pub fn double_click(&mut self, page: Page, row: usize) {
+        if self.lock {
+            return;
+        }
+        let Some(item) = self.tree(page).rows.get(row) else {
+            return;
+        };
+        let event = match page {
+            Page::Data => LibraryEvent::AddTemplateData {
+                value: item.text(col::NAME).to_string(),
+                stored_data: true,
+            },
+            Page::Preset => LibraryEvent::AddPresetItem(item.text(col::PRESET_VALUE).to_string()),
+            _ => LibraryEvent::AddRundownItem(item.to_model()),
+        };
+        self.vm.fire(event);
+    }
+
+    /// A right click on a row: an unselected row becomes the selection first,
+    /// as a right press does in Qt.
+    pub fn secondary_click(&mut self, page: Page, row: usize) {
+        if self.lock || row >= self.tree(page).rows.len() {
+            return;
+        }
+        self.focus = Some(page);
+        if !self.tree(page).is_selected(row) {
+            let tree = &mut self.trees[page.index()];
+            tree.select_only(row);
+            if tree.set_current(row) {
+                self.current_item_changed(page);
+            }
+        }
+    }
+
+    /// The context menu for the current page, or `None` when the original
+    /// would show none: nothing selected, or a category selected on Tools.
+    pub fn context_menu(&self, page: Page) -> Option<Vec<MenuEntry>> {
+        if self.lock {
+            return None;
+        }
+        let tree = self.tree(page);
+        if tree.selection.is_empty() {
+            return None;
+        }
+        use MenuAction::*;
+        let entries = match page {
+            Page::Tools => {
+                if tree.selection.iter().any(|&r| tree.is_top_level(r)) {
+                    return None;
+                }
+                vec![MenuEntry::Action(AddItem)]
+            }
+            Page::Audio | Page::Template | Page::Movie => vec![MenuEntry::Action(AddItem)],
+            Page::Still => vec![
+                MenuEntry::Action(AddImage),
+                MenuEntry::Action(AddAsImageScroller),
+            ],
+            Page::Data => vec![MenuEntry::Action(AddStoredData)],
+            Page::Preset => vec![
+                MenuEntry::Action(AddItem),
+                MenuEntry::Separator,
+                MenuEntry::Action(Delete),
+            ],
+        };
+        Some(entries)
+    }
+
+    /// A context menu entry chosen (`contextMenu*Triggered`).
+    pub fn menu_action(&mut self, page: Page, action: MenuAction) {
+        let tree = self.tree(page);
+        let selected: Vec<Row> = tree.selected_rows().into_iter().cloned().collect();
+        let mut events = Vec::new();
+
+        match (page, action) {
+            (Page::Tools | Page::Audio | Page::Template | Page::Movie, MenuAction::AddItem) => {
+                events.extend(
+                    selected
+                        .iter()
+                        .map(|r| LibraryEvent::AddRundownItem(r.to_model())),
+                );
+            }
+            (Page::Still, MenuAction::AddImage) => {
+                events.extend(
+                    selected
+                        .iter()
+                        .map(|r| LibraryEvent::AddRundownItem(r.to_model())),
+                );
+            }
+            (Page::Still, MenuAction::AddAsImageScroller) => {
+                events.extend(selected.iter().map(|r| {
+                    LibraryEvent::AddRundownItem(LibraryModel {
+                        kind: "IMAGESCROLLER".to_string(),
+                        ..r.to_model()
+                    })
+                }));
+            }
+            (Page::Data, MenuAction::AddStoredData) => {
+                events.extend(selected.iter().map(|r| LibraryEvent::AddTemplateData {
+                    value: r.text(col::NAME).to_string(),
+                    stored_data: true,
+                }));
+            }
+            (Page::Preset, MenuAction::AddItem) => {
+                events.extend(
+                    selected.iter().map(|r| {
+                        LibraryEvent::AddPresetItem(r.text(col::PRESET_VALUE).to_string())
+                    }),
+                );
+            }
+            (Page::Preset, MenuAction::Delete) => {
+                self.remove_selected_presets();
+            }
+            _ => {}
+        }
+
+        for event in events {
+            self.vm.fire(event);
+        }
+    }
+
+    /// `PresetTreeBaseWidget::removeSelectedPresets`, from the menu or the
+    /// Delete key.
+    pub fn remove_selected_presets(&mut self) {
+        let ids: Vec<i32> = self
+            .tree(Page::Preset)
+            .selected_rows()
+            .iter()
+            .map(|r| rows::to_int(r.text(col::ID)))
+            .collect();
+        for id in ids {
+            self.vm.delete_preset(id);
+        }
+        self.vm.fire(LibraryEvent::PresetChanged);
+    }
+
+    /// The Delete key in a tree. Only Presets act on it.
+    pub fn delete_key(&mut self, page: Page) {
+        if self.lock || page != Page::Preset {
+            return;
+        }
+        self.remove_selected_presets();
+    }
+
+    /// What a drag starting on `row` carries. An unselected row becomes the
+    /// selection first, as the press that starts a drag selects it in Qt.
+    /// `None` while locked or when there is nothing to drag.
+    pub fn start_drag(&mut self, page: Page, row: usize) -> Option<LibraryDrag> {
+        if self.lock || row >= self.tree(page).rows.len() {
+            return None;
+        }
+        if !self.tree(page).is_selected(row) {
+            // The press, without the click that follows only a release.
+            self.focus = Some(page);
+            let tree = &mut self.trees[page.index()];
+            tree.select_only(row);
+            if tree.set_current(row) {
+                self.current_item_changed(page);
+            }
+        }
+        let tree = self.tree(page);
+        let selected = tree.selected_rows();
+        match page {
+            Page::Preset => selected.first().map(|r| drag::preset_item(r)),
+            Page::Data => selected.first().map(|r| drag::data_item(r)),
+            _ => {
+                if selected.is_empty() {
+                    None
+                } else {
+                    Some(drag::library_items(page.tree_name(), &selected))
+                }
+            }
+        }
+    }
+}

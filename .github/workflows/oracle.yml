@@ -1,0 +1,120 @@
+# Builds and runs the original C++ client's own test suites (tools/test-*.cpp and
+# src/Tests) as a reference for the port. Nothing from the original is ported or
+# linked into the Rust crates: this only records what the original does today.
+# See oracle/suites/README.md.
+
+name: Oracle suites
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "oracle/suites/**"
+      - ".github/workflows/oracle.yml"
+  pull_request:
+    paths:
+      - "oracle/suites/**"
+      - ".github/workflows/oracle.yml"
+  schedule:
+    # Weekly, so a change in the original shows up even when nothing here changes.
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      original_ref:
+        description: "Branch, tag or commit of inkvolcano/casparcg-client to test"
+        default: main
+
+permissions:
+  contents: read
+
+env:
+  ORIGINAL_REF: ${{ inputs.original_ref || 'main' }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the original client
+        uses: actions/checkout@v4
+        with:
+          repository: inkvolcano/casparcg-client
+          ref: ${{ env.ORIGINAL_REF }}
+          path: original
+          submodules: true
+          # The original's repository may be private: give the job a read token
+          # for it as the ORACLE_SOURCE_TOKEN secret. The default token covers it
+          # when it is public.
+          token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
+
+      - name: Install Qt 6 and the client's build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++ cmake pkg-config php-cli \
+            qt6-base-dev qt6-base-dev-tools qt6-5compat-dev libqt6sql6-sqlite \
+            qt6-multimedia-dev qt6-websockets-dev libgl1-mesa-dev \
+            libboost-thread-dev libboost-chrono-dev libasio-dev libvlc-dev libvlccore-dev
+
+      - name: Build and run the suites
+        run: python3 -I oracle/suites/run.py original --out oracle/suites/build
+
+      - name: Summary
+        if: always()
+        run: cat oracle/suites/build/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oracle-suites-linux
+          path: |
+            oracle/suites/build/results.json
+            oracle/suites/build/summary.md
+            oracle/suites/build/logs/
+          if-no-files-found: warn
+
+  # test-updater and test-bootstrap run the client's install-update.cmd with
+  # cmd.exe against a throwaway installation, so they only mean anything on Windows.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the original client
+        uses: actions/checkout@v4
+        with:
+          repository: inkvolcano/casparcg-client
+          ref: ${{ env.ORIGINAL_REF }}
+          path: original
+          token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # From cmd, as check-all.py runs them on a venue machine. Under the default
+      # pwsh shell, the PowerShell 7 PSModulePath is inherited by the Windows
+      # PowerShell that install-update.cmd starts, and Expand-Archive fails to load.
+      - name: Run the cmd.exe suites
+        shell: cmd
+        run: python -I oracle/suites/run.py original --windows --out oracle/suites/build
+
+      - name: Summary
+        if: always()
+        shell: bash
+        run: cat oracle/suites/build/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oracle-suites-windows
+          path: |
+            oracle/suites/build/results.json
+            oracle/suites/build/summary.md
+            oracle/suites/build/logs/
+          if-no-files-found: warn
