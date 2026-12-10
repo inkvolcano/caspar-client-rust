@@ -1662,13 +1662,16 @@ impl CasparApp {
         theme::set_font_hinting(ctx, theme::font_hinting(high_dpi));
         // Qt on Windows lays text out with GDI (whole-pixel advances) until then.
         theme::set_whole_pixel_advances(theme::whole_pixel_advances(high_dpi));
-        let library = (
-            self.shell.theme,
-            self.shell.appearance.library_section_line.clone(),
-        );
-        if self.library_styled.as_ref() != Some(&library) {
-            self.hosted.library.set_theme(library.0, &library.1);
-            self.library_styled = Some(library);
+        // Compared by reference: the section line is cloned only when it
+        // changed, not every frame.
+        let line = &self.shell.appearance.library_section_line;
+        let styled = self
+            .library_styled
+            .as_ref()
+            .is_some_and(|(theme, styled_line)| *theme == self.shell.theme && styled_line == line);
+        if !styled {
+            self.hosted.library.set_theme(self.shell.theme, line);
+            self.library_styled = Some((self.shell.theme, line.clone()));
         }
     }
 

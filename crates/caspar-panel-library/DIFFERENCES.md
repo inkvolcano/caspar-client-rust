@@ -57,8 +57,8 @@ Checked against Qt renders of the original in `docs/visual/library.md`.
 
 ## Large fonts (item 121)
 
-- **Fixed sizes grow with the font size setting.** Tree rows (20 px), tool
-  box headers (22 px), the header and CH/L rows and the CH/L spin boxes
+- **Fixed sizes grow with the font size setting.** Tree rows (17 px tools,
+  19 px media), tool box headers (24 px), the header and CH/L rows and the CH/L spin boxes
   (45x22, 50x22) keep the original's sizes at the 12 px default and grow
   with the text above it (`caspar_common::text_fit`), so rows do not overlap
   at large font sizes. <!-- difference: panel-library/fixed-sizes-grow-font-size-setting -->
