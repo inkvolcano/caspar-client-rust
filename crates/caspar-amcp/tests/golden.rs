@@ -423,6 +423,8 @@ fn describe(event: &DeviceEvent) -> Vec<String> {
         DeviceEvent::InfoSystemChanged(l) => vec![format!("infoSystem {}", list(l))],
         DeviceEvent::VersionChanged(v) => vec![format!("version {}", show(v))],
         DeviceEvent::ResponseChanged(r) => vec![format!("response {}", show(r))],
+        // The log line's cue, not one of the original's signals.
+        DeviceEvent::Received(_) => Vec::new(),
         DeviceEvent::CommandFailed { code, line } => vec![format!("failed {code} {}", show(line))],
         DeviceEvent::ThumbnailRetrieveChanged(d) => vec![format!("thumbnailRetrieve {}", show(d))],
         DeviceEvent::MediaChanged(items) => std::iter::once(format!("media {}", items.len()))

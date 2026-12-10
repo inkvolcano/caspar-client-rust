@@ -286,6 +286,8 @@ pub fn font_tweak_ui(ui: &mut Ui, tweak: &mut FontTweak, axes: &[FontVariationAx
                 thin_space_width,
                 tab_size,
                 subpixel_binning,
+                // Patch (CasparCG client): colour emoji where Qt draws them (item 421).
+                ..
             } = tweak;
 
             ui.label("Scale");
