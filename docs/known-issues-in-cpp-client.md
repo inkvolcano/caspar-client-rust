@@ -588,6 +588,21 @@ Severity:
 - **Rust:** `INSERT OR IGNORE` (caspar-db `DIFFERENCES.md`): same list, no
   log line.
 
+## 39. Repository: a byte order mark after a reconnect hides a message
+
+- **Where:** `RrupDevice` creates its UTF-8 `QTextDecoder` once and keeps it
+  across reconnects; the decoder drops a byte order mark only as the very
+  first character it ever decodes.
+- **Effect:** a repository server that starts every connection with a BOM has
+  the first message of each later connection read as `\uFEFFADD` (or
+  `\uFEFFREMOVE`), which is not a command, so that story change is lost.
+- **Reproduce:** `oracle/repository/differential_oracle` on a case that sends
+  `REMOVE`, reconnects, and sends `EF BB BF REMOVE`: the second is `ignored`.
+- **Fix in C++:** create a new decoder (and clear `fragments`) in
+  `setConnected`.
+- **Rust:** each connection gets a new decoder (caspar-repository
+  `DIFFERENCES.md`). Found by the differential test (item 177).
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its
