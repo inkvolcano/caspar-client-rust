@@ -101,15 +101,6 @@ timers. See `src/lib.rs` for how the pieces map.
   the countdown. Test:
   `golden_edits_match_the_original` (`edit-loop-paste-props`). <!-- difference: onair/paste-properties-acts-on-changes -->
 
-- **A running Auto-Loop is not started over by switching it on again.**
-  Enable Auto-Loop over a selection, or a multi-row Inspector tick, sets
-  the switch of every row, and the C++ widget answers each `autoLoopChanged(true)`
-  with `restartCountdown`, so a row whose loop was already counting down had
-  its next fire pushed back by up to a whole delay. Here `Player` leaves a
-  countdown that is running alone; a row whose box is ticked but whose loop
-  is stopped (after Stop, Clear, or opened from a file) starts it, as in the
-  C++. `Engine::set_auto_loop` itself restarts like the original (the
-  `timer_order` golden). <!-- difference: onair/running-auto-loop-not-restarted -->
 
 ## Original behaviour kept on purpose
 

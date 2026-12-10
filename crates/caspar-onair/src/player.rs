@@ -643,15 +643,6 @@ impl Playout {
                     if let Some((device, fresh)) = current(rundown, item) {
                         self.engine.set_item(item, &device, fresh);
                     }
-                    // Switched on while its loop already counts down (Enable
-                    // Auto-Loop over rows that are on, a multi-row Inspector
-                    // tick): the countdown is left alone. The C++ widget's
-                    // `restartCountdown` starts it over, pushing the next fire
-                    // back (DIFFERENCES.md `onair/running-auto-loop-not-restarted`).
-                    // A row whose loop is stopped starts it, as in the C++.
-                    if auto_loop && self.engine.auto_loop_active(item) {
-                        continue;
-                    }
                     let outputs = self.engine.set_auto_loop(item, auto_loop, env, now_ms);
                     self.handle(rundown, outputs, host, env, now_ms, events);
                 }
