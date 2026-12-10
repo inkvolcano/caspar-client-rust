@@ -50,6 +50,7 @@ Qt 6.4 with the client's stylesheets (`QMenu`, `QMenu::item`,
 | Text start | `padding-left` (20 px; 0 for `#menuView`, `#menuRundown`, `#menuOther`) plus a 26 px check column when any action of that menu is checkable; every entry of such a menu moves |
 | Check mark | a tick 12 px wide at 7 px from the menu's left edge, whatever the padding; exclusive groups (`QActionGroup`) draw the same tick |
 | Shortcuts | left-aligned in one column that starts `padding-right` (19 px) plus the widest shortcut from the right edge; an entry with a shortcut is 12 px wider than its text (`QCommonStyle`), so a menu is its widest entry plus that column |
+| Icons | 16 px at 8 px from the menu's edge; a menu with icons moves every entry's text 19 px right (Tools submenus: text at 39 px) |
 | Submenu arrow | a thin chevron against the right edge |
 | Separators | Flat one 45 grey row, Curve two (40 over 69), Light 195 over white |
 | Mnemonics | `&x` shows `x` underlined, also where it was not meant: Activity's "Big & Bold Mode" shows "Big _Bold Mode" (an underlined space) |

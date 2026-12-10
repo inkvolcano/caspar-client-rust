@@ -7,6 +7,7 @@ Flat-menu-Rundown Flat menu=Rundown
 Flat-menu-Rundown-mark Flat menu=Rundown hover=rundown_mark
 Flat-menu-Help-bug Flat menu=Help hover=help_bug
 Flat-row Flat click=rundown_row rclick=rundown_row
+Flat-row-tools Flat click=rundown_row rclick=rundown_row hover=row_tools hover=row_tools_library
 Flat-row-colorize Flat click=rundown_row rclick=rundown_row hover=row_colorize
 Flat-tab Flat rclick=rundown_tab
 Flat-rundown-panel Flat click=rundown_menu

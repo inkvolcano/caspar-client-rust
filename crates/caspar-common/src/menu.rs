@@ -37,6 +37,12 @@ use egui::{
 pub const CHECK_COLUMN: f32 = 26.0;
 /// Left edge of a check mark, from the menu's edge.
 pub const CHECK_LEFT: f32 = 7.0;
+/// Where an action's 16 px icon sits, from the menu's left edge, and how far
+/// a menu with icons moves every entry's text (measured: the Tools submenus
+/// of the rundown's right-click menu, text 39 px in, icon at 8 px).
+pub const ICON_LEFT: f32 = 8.0;
+/// See [`ICON_LEFT`].
+pub const ICON_COLUMN: f32 = 19.0;
 /// `QCommonStyle` adds this to an entry whose text holds a `\t` shortcut.
 pub const SHORTCUT_GAP: f32 = 12.0;
 
@@ -229,6 +235,7 @@ pub fn button_menu<'a, R>(
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Columns {
     checkable: bool,
+    icon: bool,
     shortcut: f32,
 }
 
@@ -236,6 +243,7 @@ impl Columns {
     fn union(self, other: Columns) -> Columns {
         Columns {
             checkable: self.checkable || other.checkable,
+            icon: self.icon || other.icon,
             shortcut: self.shortcut.max(other.shortcut),
         }
     }
@@ -282,6 +290,7 @@ fn columns(ui: &Ui, entry: Columns) -> (Columns, bool) {
 /// One menu entry (`QAction`).
 #[derive(Clone, Debug)]
 pub struct Item<'a> {
+    icon: Option<egui::Image<'a>>,
     text: &'a str,
     shortcut: Option<&'a str>,
     enabled: bool,
@@ -293,6 +302,7 @@ impl<'a> Item<'a> {
     /// A plain entry.
     pub fn new(text: &'a str) -> Self {
         Item {
+            icon: None,
             text,
             shortcut: None,
             enabled: true,
@@ -304,6 +314,12 @@ impl<'a> Item<'a> {
     /// The shortcut text shown in the shortcut column.
     pub fn shortcut(mut self, shortcut: Option<&'a str>) -> Self {
         self.shortcut = shortcut.filter(|s| !s.is_empty());
+        self
+    }
+
+    /// The action's icon (`addAction(QIcon(..), text)`), drawn 16 px.
+    pub fn icon(mut self, icon: Option<egui::Image<'a>>) -> Self {
+        self.icon = icon;
         self
     }
 
@@ -347,10 +363,12 @@ impl<'a> Item<'a> {
             ui,
             Columns {
                 checkable: self.checked.is_some(),
+                icon: self.icon.is_some(),
                 shortcut: shortcut.as_ref().map_or(0.0, |g| g.size().x),
             },
         );
-        let check = if cols.checkable { CHECK_COLUMN } else { 0.0 };
+        let check = if cols.checkable { CHECK_COLUMN } else { 0.0 }
+            + if cols.icon { ICON_COLUMN } else { 0.0 };
         let gap = if shortcut.is_some() {
             SHORTCUT_GAP
         } else {
@@ -409,6 +427,18 @@ impl<'a> Item<'a> {
         if let Some(sc) = shortcut {
             let x = rect.right() - look.padding_right - cols.shortcut;
             painter.galley(egui::pos2(x, (cy - sc.size().y / 2.0).floor()), sc, ink);
+        }
+        if let Some(icon) = self.icon.take() {
+            let r = Rect::from_min_size(
+                egui::pos2(rect.left() + ICON_LEFT, (cy - 8.0).round()),
+                Vec2::splat(16.0),
+            );
+            let tint = if self.enabled {
+                Color32::WHITE
+            } else {
+                Color32::from_white_alpha(128)
+            };
+            icon.tint(tint).paint_at(ui, r);
         }
         if let Some(checked) = self.checked {
             paint_check(ui, &look, rect, checked, ink);
