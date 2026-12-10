@@ -380,6 +380,7 @@ impl OnAirHost {
         item: Option<ItemId>,
         preview_active: bool,
     ) -> Vec<Event> {
+        self.drop_programs_of_gone_rows(rundown);
         let now = self.now_ms();
         let events = self.playout.execute(
             rundown,
@@ -410,7 +411,11 @@ impl OnAirHost {
             self.movies_synced = None;
         }
         let mut events = self.playout.settle(rundown, host, env, now, effects);
-        events.extend(self.playout.poll(rundown, host, env, now));
+        self.drop_programs_of_gone_rows(rundown);
+        // What the servers said while the window was held up (a file
+        // dialog, a program waited for) is heard before the timers run, as
+        // Qt delivers posted events before timers: otherwise every playing
+        // clip's frozen check would find its time standing still.
         let mut shot_outputs = Vec::new();
         for (owner, message) in self.movies.take() {
             match owner {
@@ -423,6 +428,7 @@ impl OnAirHost {
                 }
             }
         }
+        events.extend(self.playout.poll(rundown, host, env, now));
         events.extend(self.finished_programs());
         shot_outputs.extend(self.shots.poll(env, now));
         let mut events = self.finish(rundown, outside, events);
@@ -874,6 +880,23 @@ impl OnAirHost {
             | ControlEffect::RundownGoTo { .. }
             | ControlEffect::ExecutePlayoutCommand(_) => Vec::new(),
         }
+    }
+
+    /// A row that is gone (deleted, or rebuilt by Undo, Redo or Reload
+    /// Rundown, which make every row new) takes its programs with it: the
+    /// widget's `QProcess` children are destroyed with it, killed with
+    /// Qt's "Destroyed while process" warning, and their `finished`
+    /// handlers never run. Kept, they would run on with no row left whose
+    /// Stop reaches them.
+    fn drop_programs_of_gone_rows<C: PlayoutSource>(&mut self, rundown: &Rundown<C>) {
+        let gone =
+            |owner: &Owner| matches!(owner, Owner::Row(item) if !rundown.tree().contains(*item));
+        let dropped: Vec<Owner> = self.shells.keys().copied().filter(gone).collect();
+        for owner in dropped {
+            self.shells.remove(&owner);
+            self.set_shell_running(owner, false);
+        }
+        self.orphans.retain(|(owner, _)| !gone(owner));
     }
 
     fn set_shell_running(&mut self, owner: Owner, running: bool) {

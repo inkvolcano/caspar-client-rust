@@ -54,7 +54,7 @@ C++ at `073ece65` built Release with g++ 13.
 | Client | CPU, OSC only | CPU, arrow keys | Memory | Arrow key to pixels (median / p95 / max) | Keys over 1 s | Tabs | Opening a 2,000-item rundown |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | C++ | 103 % | 107 % | 11,681 MB | 216 / 359 / 422 ms | 14 of 60 | 9 files beside the empty tab (its limit is ten tabs) | 17 s for the first, 41 s median over nine |
-| Rust | 144 % | 158 % | 322 MB | 99 / 139 / 168 ms | 0 of 60 | 10 files (the empty tab closed first, same limit) | 3.1 s for all ten, one a frame through File > Open |
+| Rust | 125 % | 151 % | 325 MB | 83 / 119 / 133 ms | 1 of 60 | 10 files (the empty tab closed first, same limit) | 3.0 s for all ten, one a frame through File > Open |
 
 * **Memory** is the largest difference: the original builds a widget per
   row, about 1.27 GB per 2,000-item rundown, so nine tabs take 11.7 GB. The
@@ -78,26 +78,32 @@ window as it was on `main` when this work started; "after" is this branch.
 
 | Phase | Window ui ms, before (med / p95) | After (med / p95) | Input latency ms, before (med / p95) | After (med / p95) | Budget (ui p95 / latency p95) |
 |---|---:|---:|---:|---:|---:|
-| OSC only | 245 / 314 | 4.4 / 12.9 | - | - | 16.7 / - |
-| Down arrow every 120 ms | 334 / 403 (the row moved 21 times for 64 keys) | 4.4 / 18.3 | 532 / 728 | 16.7 / 34.6 | 33.3 / 50 |
-| Library filter (Enter) every 400 ms | 429 / 518 | 4.6 / 76.5 | 661 / 895 | 77 / 109 | 250 / 250 |
-| Next rundown tab every 400 ms | 283 / 341 | 4.2 / 12.9 | 453 / 551 | 16.6 / 42.3 | 33.3 / 50 |
-| Groups collapsed and expanded every 200 ms | 283 / 335 | 4.9 / 15.9 | 452 / 618 | 19.5 / 39.5 | 33.3 / 50 |
+| OSC only | 245 / 314 | 4.0 / 13.5 | - | - | 16.7 / - |
+| Down arrow every 120 ms | 334 / 403 (the row moved 21 times for 64 keys) | 3.7 / 16.3 | 532 / 728 | 16.2 / 35.6 | 33.3 / 50 |
+| Library filter (Enter) every 400 ms | 429 / 518 | 4.1 / 78.9 | 661 / 895 | 80 / 93 | 250 / 250 |
+| Next rundown tab every 400 ms | 283 / 341 | 2.9 / 16.2 | 453 / 551 | 14.5 / 26.7 | 33.3 / 50 |
+| Groups collapsed and expanded every 200 ms | 283 / 335 | 3.4 / 17.5 | 452 / 618 | 23.8 / 35.8 | 33.3 / 50 |
 
 All 50,000 clips are listed, and the ten rundowns open, about three seconds
 after the window opens; memory stays at 320-345 MB throughout.
 
 ## What the stress found, and this PR fixed
 
-* **Every row of every tab was rebuilt for the panel on every frame.** The
+* **Every row of every tab was rebuilt for the panel on every frame.**
+  (`main` has since made a frame at rest skip the rebuild when nothing
+  changed, by a fingerprint of each tab; this goes further, because any
+  change, a selection included, still rebuilt every tab: 250 ms a key.) The
   rundown view model (`caspar-ui` `CoreRundownVm`) turned all 20,000 rows
   into view rows each frame, because the window's per-frame pump settled the
   workspace unconditionally: 250 ms a frame with ten tabs. The view model now
   keeps each tab's rows until something touches that tab (its rundown
   borrowed mutably, a panel action on it, an effect it raised, a cross-tab
-  gateway, the rundown menu); a selection changes no row and rebuilds
-  nothing. Tabs with gateway rows are rebuilt once a second for the clock
-  in their exit buttons.
+  gateway, the rundown menu, a fingerprint that moved in row count or undo
+  history); a selection changes no row and rebuilds none. Tabs with
+  gateway rows are rebuilt once a second for the clock in their exit
+  buttons. The cross-tab linked-clone pass (a walk of every row) runs after
+  an edit, not after a selection or a fold, and rebuilds the tabs only when
+  it found a changed row.
 * **Bus events rebuilt every row of every tab.** Each event on the bus
   settled the whole workspace, though most (the Library's filter alone
   fires six a keypress: filter, media, template, data, preset changed)

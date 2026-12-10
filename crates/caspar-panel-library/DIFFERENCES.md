@@ -43,12 +43,12 @@ Checked against Qt renders of the original in `docs/visual/library.md`.
 - **One header in the window.** The panel's own "Library ≡" row is drawn
   only when the host asks for it (`set_own_header`); the shell turns it off
   because its dock tab already reads "Library", and draws
-  `menu_button` in the tab bar instead, as Qt's tab widget corner.
+  `menu_button` in the tab bar instead, as Qt's tab widget corner. <!-- difference: panel-library/one-header-window -->
 - **Light's Tools category rows** use the theme's text colour. The original
   sets them white in `LibraryWidget.ui` while Light's
   `QTreeView::item:has-children` paints them white, so its "Library" and
-  "Mixer" labels cannot be read.
-- **Icons** are the original's `*Small.png` files, embedded (`icons.rs`).
+  "Mixer" labels cannot be read. <!-- difference: panel-library/light-s-tools-category-rows -->
+- **Icons** are the original's `*Small.png` files, embedded (`icons.rs`). <!-- difference: panel-library/icons -->
 
 ## Large fonts (item 121)
 

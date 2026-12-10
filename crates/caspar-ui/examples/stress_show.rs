@@ -666,13 +666,26 @@ impl Stress {
             Phase::Collapse => {
                 self.collapsed = !self.collapsed;
                 let expanded = !self.collapsed;
-                self.app.hosted().rundown.model.edit(|r| {
-                    for i in [0usize, 3, 50] {
-                        if let Some(&id) = r.tree().top_level().get(i) {
-                            r.set_expanded(id, expanded);
-                        }
-                    }
-                });
+                // As the panel hands on a click on the groups' arrows.
+                use caspar_panel_rundown::model::{
+                    ItemId as ViewId, RundownAction, TabId as ViewTab,
+                };
+                use caspar_panel_rundown::RundownViewModel;
+                let model = &mut self.app.hosted().rundown.model;
+                let Some(tab) = model.active_tab() else {
+                    return;
+                };
+                let groups: Vec<u64> = [0usize, 3, 50]
+                    .iter()
+                    .filter_map(|&i| model.rundown().tree().top_level().get(i).map(|id| id.raw()))
+                    .collect();
+                for item in groups {
+                    model.apply(RundownAction::SetExpanded {
+                        tab: ViewTab(tab.0),
+                        item: ViewId(item),
+                        expanded,
+                    });
+                }
             }
             _ => {}
         }

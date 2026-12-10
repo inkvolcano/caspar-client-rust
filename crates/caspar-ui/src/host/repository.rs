@@ -118,6 +118,8 @@ pub struct RepositorySource {
     link: RepositoryLink,
     download: Option<oneshot::Receiver<RemoteRundown>>,
     hex_hash: Option<String>,
+    /// Whether the link reported anything since the host last asked.
+    touched: bool,
 }
 
 impl RepositorySource {
@@ -145,6 +147,7 @@ impl RepositorySource {
             link,
             download: Some(rx),
             hex_hash: None,
+            touched: false,
         }
     }
 
@@ -209,6 +212,7 @@ impl RepositorySource {
                 connected: self.link.is_connected(),
             });
         }
+        self.touched |= update.connection_changed || !update.changes.is_empty();
         for change in &update.changes {
             // addRepositoryChange, then applyRepositoryChanges at once.
             rundown.add_repository_change(change_rows(change));
@@ -471,13 +475,18 @@ impl RepositoryHost {
                 );
             }
         }
+        let mut changed = false;
         for (&tab, source) in self.sources.iter_mut() {
             if let Some(rundown) = vm.rundown_of_mut(tab) {
                 source.pump_changes(rundown);
+                changed |= std::mem::take(&mut source.touched);
             }
         }
-        // Only the repository tabs were touched.
-        vm.refresh();
+        // Only when a repository said something: settling builds the
+        // panel's view again, which a frame at rest must not pay for.
+        if changed {
+            vm.settle();
+        }
         messages
     }
 

@@ -291,6 +291,7 @@ impl CasparApp {
             notices,
             menu_enabled: BTreeMap::new(),
             frame_stats: crate::frame_stats::FrameStats::new(building.elapsed()),
+            remote_synced: None,
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
             window_title: None,
             waker,
@@ -298,7 +299,6 @@ impl CasparApp {
             tab_files: TabFiles::new(),
             rundown_bus: None,
             rundown_echo: std::collections::VecDeque::new(),
-            remote_synced: None,
             device_names: None,
             preset_dialog: caspar_panel_library::PresetDialog::new(),
             smoke: crate::smoke::Smoke::from_env(),
@@ -566,6 +566,8 @@ impl CasparApp {
         let vm = self.hosted.rundown_vm_mut();
         let remote = services.remote_triggers();
         // Every open rundown listens, in front or not.
+        // Only when some tab's rows changed: at rest this walked every row
+        // of every tab on every frame.
         if self.remote_synced != Some(vm.rows_generation()) {
             self.remote_synced = Some(vm.rows_generation());
             remote.sync(
