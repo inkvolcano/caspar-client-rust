@@ -232,6 +232,12 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 
 ## Help menu and server tools (`src/host/help.rs`)
 
+- **The splash screen is the original's picture in grayscale.** It is
+  `SplashScreen.png` from the C++ client, shown at the same moment (after the
+  startup guard, while the database and the window are made), the same size
+  (512 x 512), centred on the screen, frameless and see-through round the
+  picture, and gone once the window is up, but drawn in grayscale so a Rust
+  build is told apart from a C++ one at a glance. <!-- difference: ui/splash-in-grayscale -->
 - **What's New reads the change list built into the binary**
   (`docs/user/CHANGES.html`), as the original reads its Qt resource. The window
   calls `Help::whats_new_on_startup` ten seconds after it is up, as

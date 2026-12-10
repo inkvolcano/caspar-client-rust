@@ -344,6 +344,8 @@ impl Help {
             let r = OsWindow::new("What's New")
                 .behaviour(&caspar_common::dialog_behaviour::WHATS_NEW)
                 .esc_rejects(true)
+                // The dialog lays out its own 11 px margins (Qt's).
+                .margin(0)
                 .show(ctx, |ui| ok = dialog.ui(ui, backend));
             open &= !r.close_requested;
             // The title bar's close is Qt's reject: the tick is not saved.
@@ -874,9 +876,9 @@ mod tests {
     fn changes_html_is_built_in_and_shown() {
         let dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(CHANGES_HTML));
         assert!(
-            dialog.blocks.len() > 3,
+            dialog.doc.blocks.len() > 3,
             "CHANGES.html gave {:?}",
-            dialog.blocks
+            dialog.doc.blocks
         );
     }
 
