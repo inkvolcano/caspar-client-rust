@@ -584,6 +584,11 @@ pub const ROWS: &[Row] = &[
     check("AutoRefreshLibrary", G, "Library", "Refresh library automatically", "", Read::IsOn, Some("false")),
     int("RefreshLibraryInterval", G, "Library", "Interval:", "", 5, 99, 1, " seconds", IntRead::Clamp(0), Some("60")),
     check("ShowThumbnailTooltip", G, "Library", "Show thumbnail tooltip", "", Read::IsOn, Some("true")),
+    // Not in the C++ client (item 214): off by default, so the window does
+    // what the C++ does unless it is turned on.
+    check("RescanAfterLibraryRefresh", G, "Library", "Rescan after refreshing the library",
+        "After Refresh Library, look for Sheets projects again and, once the lists have arrived,\nmark missing media in the open rundowns again (when that setting is on).",
+        Read::IsOn, Some("false")),
     group("g.database", G, "Database"),
     check("StoreThumbnailsInDatabase", G, "Database", "Store thumbnails in database", "", Read::IsOn, Some("true")),
     custom("DeleteThumbnails", G, "Database", "Delete thumbnails:", ""),
@@ -935,6 +940,7 @@ mod tests {
         }
     }
 
+    // difference: panel-settings/rescan-after-library-refresh-row
     #[test]
     fn tagged_defaults_match_the_original() {
         let tags = tagged();
@@ -955,8 +961,10 @@ mod tests {
         assert_eq!(get("SheetsCacheUrl"), None);
         assert_eq!(get("HotkeyStop"), None);
         assert_eq!(get("PreviewModifier"), None);
-        // 60 in buildNavigation, 34 from the shared helpers, 48 swatches.
-        assert_eq!(tags.len(), 142);
+        // 60 in buildNavigation, 34 from the shared helpers, 48 swatches,
+        // and the Rust-only RescanAfterLibraryRefresh (item 214).
+        assert_eq!(get("RescanAfterLibraryRefresh").as_deref(), Some("false"));
+        assert_eq!(tags.len(), 143);
     }
 
     #[test]

@@ -7,6 +7,12 @@ Where the port does not do exactly what `SettingsDialog`, `DeviceDialog`,
 
 ## Behaviour
 
+- **General > Library has "Rescan after refreshing the library"**
+  (`RescanAfterLibraryRefresh`, item 214), a row the C++ dialog does not
+  have. It is off by default and in Reset to defaults, so the window does what
+  the C++ does until it is turned on; the C++ client never reads the row.
+  What it rescans: caspar-ui `src/host/rescan.rs`. <!-- difference: panel-settings/rescan-after-library-refresh-row -->
+
 - **Name fields filter `,` and `:` however the text arrives.** The original's
   validator only filters typing; a pasted name could carry them. Both
   characters break the device and OSC output lists that are stored joined. <!-- difference: panel-settings/name-fields-filter-however-text-arrives -->

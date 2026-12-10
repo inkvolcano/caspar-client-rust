@@ -787,21 +787,44 @@ impl CoreRundownVm {
     /// entrance and first exit. A type the factory does not know adds
     /// nothing.
     pub fn add_library_item(&mut self, model: &caspar_panel_library::LibraryModel) {
-        let (channel, videolayer) = self.library_drop;
         for tab in self.workspace.active_tabs() {
-            let Some(item) = library_row(model, channel, videolayer) else {
+            if !self.insert_library_row(tab, model) {
                 return;
-            };
-            let Some(r) = self.rundown_of_mut(tab) else {
-                continue;
-            };
+            }
+        }
+        self.settle();
+    }
+
+    /// One `insertRundownItem` on `tab`: the row below the current one on
+    /// the Library's CH/L (a gateway type: its entrance and first exit).
+    /// False when the factory does not know the type.
+    fn insert_library_row(
+        &mut self,
+        tab: TabId,
+        model: &caspar_panel_library::LibraryModel,
+    ) -> bool {
+        let (channel, videolayer) = self.library_drop;
+        let Some(item) = library_row(model, channel, videolayer) else {
+            return false;
+        };
+        if let Some(r) = self.rundown_of_mut(tab) {
             if item.kind().is_gateway() {
                 r.insert_gateway_pair(item, Place::AfterCurrent);
             } else {
                 r.insert_item(item, Place::AfterCurrent);
             }
         }
-        self.settle();
+        true
+    }
+
+    /// `checkMissingMedia` on every open rundown: asked for after a Library
+    /// refresh when `RescanAfterLibraryRefresh` is on
+    /// ([`crate::host::rescan`]). The missing-media host sweeps them on the
+    /// next frame, as when a rundown opens.
+    pub fn check_missing_media_everywhere(&mut self) {
+        for tab in self.workspace.tab_order() {
+            self.check_missing_media_later(tab);
+        }
     }
 
     /// `AddTemplateDataEvent`s from stored data dropped on a template row,
@@ -1370,27 +1393,28 @@ impl CoreRundownVm {
                 return;
             }
             ContextCommand::SaveAsPreset => return self.workspace.save_as_preset(tab),
+            ContextCommand::AddItem(type_name) => {
+                // `EventManager::fireAddRudnownItemEvent`: a type it does not
+                // list adds nothing; the row gets that label and no name.
+                // Then `insertRundownItem`, as for a Library double click:
+                // the row takes the Library panel's CH/L.
+                let label = caspar_core::event_manager::NEW_ITEM_LABELS
+                    .iter()
+                    .find(|(known, _)| *known == type_name)
+                    .map(|(_, label)| *label);
+                if let Some(label) = label {
+                    let model =
+                        caspar_panel_library::LibraryModel::new(0, label, "", "", type_name, 0, "");
+                    self.insert_library_row(tab, &model);
+                }
+                return;
+            }
             _ => {}
         }
         let Some(r) = self.rundown_of_mut(tab) else {
             return;
         };
         match command {
-            ContextCommand::AddItem(type_name) => {
-                // `EventManager::fireAddRudnownItemEvent`: a type it does not
-                // list adds nothing; the row gets that label and no name.
-                let label = caspar_core::event_manager::NEW_ITEM_LABELS
-                    .iter()
-                    .find(|(known, _)| *known == type_name)
-                    .map(|(_, label)| *label);
-                if let Some(item) = label.and_then(|label| new_item(type_name, label, "", "")) {
-                    if item.command.gateway().is_some() {
-                        r.insert_gateway_pair(item, Place::AfterCurrent);
-                    } else {
-                        r.insert_item(item, Place::AfterCurrent);
-                    }
-                }
-            }
             ContextCommand::Ungroup => r.ungroup_items(),
             ContextCommand::MarkAsUsed => r.set_used(true),
             ContextCommand::MarkAsUnused => r.set_used(false),
@@ -2576,6 +2600,36 @@ mod tests {
             command: ContextCommand::AddItem("AUTOPLAYGATEWAY"),
         });
         assert_eq!(labels_of(&vm, 0, 0).len(), 4, "{:?}", labels_of(&vm, 0, 0));
+    }
+
+    /// `insertRundownItem` behind the Add menu sets the Library panel's
+    /// channel/layer selectors on the new row (item 216), as a Library
+    /// double click does; a gateway pair keeps its defaults.
+    #[test]
+    fn the_add_menu_uses_the_librarys_channel_and_layer() {
+        let mut vm = vm_with(&["a"]);
+        vm.set_library_drop(3, 40);
+        select(&mut vm, "a");
+        let tab = view_tab(&vm);
+        vm.apply(RundownAction::ContextMenu {
+            tab,
+            command: ContextCommand::AddItem("BLENDMODE"),
+        });
+        assert_eq!(labels_of(&vm, 0, 0), ["a", "Blend Mode"]);
+        let r = vm.rundown();
+        let row = r.current().unwrap();
+        let base = r.tree().item(row).command.base();
+        assert_eq!((base.base_channel(), base.videolayer()), (3, 40));
+        assert_eq!(r.undo_stack().undo_text(), Some("Add Item"));
+
+        vm.apply(RundownAction::ContextMenu {
+            tab,
+            command: ContextCommand::AddItem("AUTOPLAYGATEWAY"),
+        });
+        let r = vm.rundown();
+        let exit = r.current().unwrap();
+        let base = r.tree().item(exit).command.base();
+        assert_ne!((base.base_channel(), base.videolayer()), (3, 40));
     }
 
     #[test]

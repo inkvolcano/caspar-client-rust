@@ -300,6 +300,9 @@ pub struct HostedPanels {
     pub inspector: crate::host::inspector::InspectorHosting,
     /// The Live Run Sheet's view of the open rundowns.
     pub live_run_sheet: crate::host::live_run_sheet::LiveRunSheetHost,
+    /// Rescans after a Library refresh, when `RescanAfterLibraryRefresh` is
+    /// on (off by default, as the C++ has none).
+    pub rescan: crate::host::rescan::RescanAfterRefresh,
     /// Where items play instead of the window's servers: tests point this at
     /// a recorder to see the AMCP the window writes. `None` in the client.
     pub(crate) outside_override: Option<OutsideFactory>,
@@ -416,6 +419,7 @@ impl HostedPanels {
             )),
             inspector: crate::host::inspector::InspectorHosting::new(),
             live_run_sheet,
+            rescan: crate::host::rescan::RescanAfterRefresh::new(),
             outside_override: None,
         };
         let links = crate::host::inspector::InspectorLinks {
@@ -875,6 +879,17 @@ impl HostedPanels {
         })
     }
 
+    /// Runs the rescans due after a Library refresh
+    /// ([`crate::host::rescan`]).
+    pub fn rescan(&mut self, due: crate::host::rescan::Rescan) {
+        if due.sheets_projects {
+            self.sheets.panel.model.discover_projects();
+        }
+        if due.missing_media {
+            self.rundown.model.check_missing_media_everywhere();
+        }
+    }
+
     /// Moves what the panels produced since the last frame to where it goes:
     /// the rundown's effects to the activity, log and status panels, and the
     /// Library's events back to the Library.
@@ -890,6 +905,10 @@ impl HostedPanels {
         let (channel, videolayer) = self.library.drop_target();
         self.rundown.model.set_library_drop(channel, videolayer);
         self.library_requests(requests);
+        if let Some(services) = services {
+            let due = self.rescan.pump(services, now_ms);
+            self.rescan(due);
+        }
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
         let missing = crate::host::missing_media::pump(&mut self.rundown.model, services);

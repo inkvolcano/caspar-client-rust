@@ -67,6 +67,33 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   the rundown's current row (`HostedPanels::ops_playout`). A new target
   changes the row's name and media property but not its duration or
   thumbnail (the Library lookup the row widgets do). <!-- difference: ui/stored-data-drop-template-row-one-undo -->
+- **The rundown's own playout keys, reference images and drops from the
+  Library** still say in the status bar that they wait for the part of the
+  client that does them (`rundown_vm.rs`). Tabs, split view, the clipboard,
+  presets and files are hosted: the model holds a
+  `caspar_rundown_tabs::Workspace` of rundowns whose rows are
+  `caspar_commands::Command`. <!-- difference: ui/rundown-s-own-playout-keys-reference -->
+- **The hosted rundown runs on `caspar_rundown::BasicCommand`** until the
+  real command types (caspar-commands) are joined on. Row colours, which the
+  original keeps on each command, are kept beside the rundown by item
+  (`rundown_vm.rs`). One rundown tab only for now; tabs, split view, file
+  I/O, reference images and drops from the Library say in the status bar
+  that they wait for their port instead of doing nothing. <!-- difference: ui/hosted-rundown-runs-caspar-rundown-basiccommand -->
+- **The Inspector edits what `BasicCommand` carries** while the hosted
+  rundown runs on it: channel, layer, duration, GPI, disabled, bank, auto
+  play, loop, dropdown, note and the gateway fields. Other properties read
+  as unset and are not kept. The same host runs every property once the rows
+  hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
+  for both). The Inspector's Invoke and Update play on the rundown's current
+  row (`HostedPanels::ops_playout`). A new target changes the row's name and media property but
+  not yet its duration or thumbnail (the Library lookup the row widgets do).
+  Without a running client there is no event bus, so a Library selection
+  does not reach the Inspector in that mode. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
+- **Stored data added from the Library is one undo step of its own**
+  ("Edit <item>"), recorded at once: a double click, a drop on a template row,
+  or a drop on the Inspector's template data table. The C++ `InspectorUndo`
+  only sees presses and keys in the Inspector, so there the change joined the
+  field edit in progress, or was not undoable at all. <!-- difference: ui/stored-data-from-library-one-undo-step -->
 - **Inspector network answers.** The Media line, NDI LIST and the
   expected-row box answer on worker threads and the panel polls them each
   frame; the original's callbacks arrive on the GUI thread instead, with the
@@ -207,6 +234,17 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine. <!-- difference: ui/server-start-stop-offered-only-real -->
+
+## Rescan after a Library refresh (`src/host/rescan.rs`)
+
+- **An option the C++ client lacks, off by default.** With
+  `RescanAfterLibraryRefresh` on (Settings > General > Library), a Library
+  refresh also rediscovers the Sheets projects at once, and asks for a
+  missing-media sweep of every open rundown once the refreshed lists have
+  settled (`CoreRundownVm::check_missing_media_everywhere`, which
+  `host/missing_media.rs` sweeps on the next frame). Off, or with no row in the database, a refresh does what the C++ does:
+  re-reads the lists only. Template lists need nothing: they follow
+  `TemplateChangedEvent` as in the C++. <!-- difference: ui/rescan-after-library-refresh-option -->
 
 ## Drag and drop (`src/host/drag_drop.rs`)
 
