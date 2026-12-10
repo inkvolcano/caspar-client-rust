@@ -46,6 +46,26 @@ use caspar_ui::{CasparApp, Options};
 use eframe::egui;
 
 const AMCP_PORT: u16 = 5250;
+/// Typed into the Library's filter box.
+const FILTER_WORD: &str = "OPENER";
+/// Typed into the rundown's "Find in all rundowns..." field.
+const SEARCH_WORD: &str = "opener 00";
+/// Find and Replace: found, and replaced with the other.
+const FIND_WORD: &str = "OPENER";
+const REPLACE_WORD: &str = "OPENR";
+
+/// Changes the label of the first row of `tab`, as an operator's edit
+/// in the Inspector does: the tab has unsaved changes.
+fn edit_first_label(app: &mut CasparApp, tab: caspar_rundown_tabs::TabId, n: usize) {
+    let model = &mut app.hosted().rundown.model;
+    if let Some(rundown) = model.rundown_of_mut(tab) {
+        if let Some(&first) = rundown.tree().top_level().first() {
+            let item = &mut rundown.tree_mut().node_mut(first).item;
+            let base = item.label.split(" (edit ").next().unwrap_or("").to_string();
+            item.label = format!("{base} (edit {n})");
+        }
+    }
+}
 
 fn main() {
     let mut seconds = 12.0f64;
@@ -53,6 +73,10 @@ fn main() {
     let mut serve: Option<String> = None;
     let mut hold = false;
     let mut budget = false;
+    let mut phases: Vec<String> = Vec::new();
+    let mut probe: Option<String> = None;
+    let mut crash: Option<String> = None;
+    let mut recover: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -61,6 +85,18 @@ fn main() {
             "--serve" => serve = args.next(),
             "--hold" => hold = true,
             "--budget" => budget = true,
+            "--probe" => probe = args.next(),
+            "--crash" => crash = args.next(),
+            "--recover" => recover = args.next(),
+            "--phases" => {
+                phases = args
+                    .next()
+                    .unwrap_or_default()
+                    .split(',')
+                    .filter(|p| !p.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            }
             _ => eprintln!("unknown argument {arg}"),
         }
     }
@@ -70,8 +106,19 @@ fn main() {
         None => std::env::var("HOME").unwrap_or_default(),
     };
     let db_path = std::path::Path::new(&home).join("stress.s3db");
-    let _ = std::fs::remove_file(&db_path);
-    let osc_port = prepare_database(&db_path);
+    // `--recover` starts again on the database (and the recovery copies) the
+    // `--crash` run left in the same home.
+    let osc_port = if recover.is_some() {
+        open_database(&DatabaseSource::File(db_path.clone()))
+            .expect("database")
+            .get_configuration_by_name("OscMonitorPort")
+            .value
+            .parse()
+            .unwrap_or(6250)
+    } else {
+        let _ = std::fs::remove_file(&db_path);
+        prepare_database(&db_path)
+    };
 
     // The servers and their OSC, on a runtime of their own.
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -136,7 +183,17 @@ fn main() {
                     ..Default::default()
                 },
             );
+            if let Some(dir) = recover.clone() {
+                return Ok(Box::new(CrashCheck::new(
+                    app,
+                    Opener::new(Vec::new()),
+                    Check::Recover(dir),
+                )));
+            }
             let opener = Opener::new(paths);
+            if let Some(dir) = crash.clone() {
+                return Ok(Box::new(CrashCheck::new(app, opener, Check::Crash(dir))));
+            }
             if hold {
                 // `--hold`: the show and nothing else, for an outside probe
                 // (tools/perf/stress-compare.py) to drive with real X input.
@@ -146,6 +203,8 @@ fn main() {
             stress.opener = opener;
             stress.out = out.clone();
             stress.budget = budget;
+            stress.only = phases.clone();
+            stress.probe = probe.clone();
             Ok(Box::new(stress))
         }),
     )
@@ -274,6 +333,166 @@ impl eframe::App for Held {
     }
 }
 
+// --- kill -9 and recovery (item 288) -----------------------------------------
+
+enum Check {
+    /// Edit every tab, let the auto-save write its copies, write what each
+    /// tab holds to `<dir>/expected-<n>.xml`, then `kill -9` this process.
+    Crash(String),
+    /// Start again in the same home, answer Open in "Recover Rundowns", and
+    /// compare what the recovered tabs hold with those files.
+    Recover(String),
+}
+
+struct CrashCheck {
+    app: CasparApp,
+    opener: Opener,
+    check: Check,
+    stage: u8,
+    frames: u32,
+    started: Instant,
+}
+
+impl CrashCheck {
+    fn new(app: CasparApp, opener: Opener, check: Check) -> Self {
+        Self {
+            app,
+            opener,
+            check,
+            stage: 0,
+            frames: 0,
+            started: Instant::now(),
+        }
+    }
+
+    /// Every tab's rows as the rundown file would hold them, in tab order.
+    fn tabs_xml(&mut self) -> Vec<Vec<u8>> {
+        let model = &self.app.hosted().rundown.model;
+        model
+            .tab_ids()
+            .into_iter()
+            .filter_map(|tab| model.rundown_of(tab))
+            .map(|rundown| rundown.save_xml(false, ""))
+            .filter(|xml| !xml.is_empty())
+            .collect()
+    }
+
+    fn fail(&self, why: &str) -> ! {
+        eprintln!("RECOVERY FAILED: {why}");
+        std::process::exit(1);
+    }
+
+    fn step(&mut self, ctx: &egui::Context) {
+        ctx.request_repaint();
+        self.frames += 1;
+        if self.started.elapsed() > Duration::from_secs(180) {
+            self.fail("timed out");
+        }
+        match (&self.check, self.stage) {
+            (Check::Crash(_), 0) if self.opener.took.is_some() => {
+                // Every tab changed: a label at the top and one at the end.
+                for (n, tab) in self
+                    .app
+                    .hosted()
+                    .rundown
+                    .model
+                    .tab_ids()
+                    .into_iter()
+                    .enumerate()
+                {
+                    edit_first_label(&mut self.app, tab, 7000 + n);
+                    let model = &mut self.app.hosted().rundown.model;
+                    if let Some(rundown) = model.rundown_of_mut(tab) {
+                        if let Some(&last) = rundown.tree().top_level().last() {
+                            rundown.tree_mut().node_mut(last).item.label =
+                                format!("crash check {n}");
+                        }
+                    }
+                }
+                self.app.hosted().rundown.model.settle();
+                self.stage = 1;
+                self.frames = 0;
+            }
+            (Check::Crash(_), 1) if self.frames > 2 => {
+                self.app.auto_save_soon();
+                self.stage = 2;
+                self.frames = 0;
+            }
+            (Check::Crash(dir), 2) if self.frames > 2 && !self.app.auto_save_busy() => {
+                let dir = dir.clone();
+                let expected = self.tabs_xml();
+                std::fs::create_dir_all(&dir).expect("check dir");
+                for (n, xml) in expected.iter().enumerate() {
+                    std::fs::write(
+                        std::path::Path::new(&dir).join(format!("expected-{n}.xml")),
+                        xml,
+                    )
+                    .expect("expected file");
+                }
+                eprintln!("{} tabs auto-saved; kill -9", expected.len());
+                let _ = std::process::Command::new("kill")
+                    .args(["-9", &std::process::id().to_string()])
+                    .status();
+                std::thread::sleep(Duration::from_secs(5));
+                self.fail("kill -9 did not end the process");
+            }
+            (Check::Recover(_), 0) if self.app.recovery_offered() => {
+                self.app.recover_auto_saves();
+                self.stage = 1;
+                self.frames = 0;
+            }
+            (Check::Recover(dir), 1) if self.frames > 10 => {
+                let dir = dir.clone();
+                let mut expected: Vec<Vec<u8>> = (0..)
+                    .map(|n| std::path::Path::new(&dir).join(format!("expected-{n}.xml")))
+                    .map_while(|path| std::fs::read(path).ok())
+                    .collect();
+                if expected.is_empty() {
+                    self.fail("no expected-<n>.xml from the --crash run");
+                }
+                let mut recovered = self.tabs_xml();
+                if recovered.len() < expected.len() {
+                    // Still opening: more frames.
+                    if self.frames < 600 {
+                        return;
+                    }
+                }
+                let in_order = recovered == expected;
+                expected.sort();
+                recovered.sort();
+                if recovered != expected {
+                    let same = recovered.iter().filter(|r| expected.contains(r)).count();
+                    self.fail(&format!(
+                        "{} tabs recovered, {same} of the {} the crash left match exactly",
+                        recovered.len(),
+                        expected.len()
+                    ));
+                }
+                println!(
+                    "RECOVERED: all {} tabs restored exactly{} after kill -9",
+                    expected.len(),
+                    if in_order {
+                        ", in order"
+                    } else {
+                        " (in another order)"
+                    }
+                );
+                std::process::exit(0);
+            }
+            _ => {}
+        }
+    }
+}
+
+impl eframe::App for CrashCheck {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.opener.step(&mut self.app, &ctx);
+        self.app.ui(ui, frame);
+        self.step(&ctx);
+    }
+}
+
 // --- the fake servers ---------------------------------------------------------
 
 async fn fake_server(server: usize) {
@@ -338,9 +557,14 @@ enum Phase {
     Library,
     Osc,
     Keys,
+    Typing,
     Filter,
+    Search,
     Tabs,
     Collapse,
+    Find,
+    Replace,
+    Autosave,
     Done,
 }
 
@@ -350,9 +574,14 @@ impl Phase {
             Phase::Library => "library",
             Phase::Osc => "osc",
             Phase::Keys => "keys",
+            Phase::Typing => "typing",
             Phase::Filter => "filter",
+            Phase::Search => "search",
             Phase::Tabs => "tabs",
             Phase::Collapse => "collapse",
+            Phase::Find => "find",
+            Phase::Replace => "replace",
+            Phase::Autosave => "autosave",
             Phase::Done => "done",
         }
     }
@@ -361,10 +590,15 @@ impl Phase {
         match self {
             Phase::Library => Phase::Osc,
             Phase::Osc => Phase::Keys,
-            Phase::Keys => Phase::Filter,
-            Phase::Filter => Phase::Tabs,
+            Phase::Keys => Phase::Typing,
+            Phase::Typing => Phase::Filter,
+            Phase::Filter => Phase::Search,
+            Phase::Search => Phase::Tabs,
             Phase::Tabs => Phase::Collapse,
-            Phase::Collapse | Phase::Done => Phase::Done,
+            Phase::Collapse => Phase::Find,
+            Phase::Find => Phase::Replace,
+            Phase::Replace => Phase::Autosave,
+            Phase::Autosave | Phase::Done => Phase::Done,
         }
     }
 
@@ -372,8 +606,12 @@ impl Phase {
     fn input_every(self) -> Option<Duration> {
         match self {
             Phase::Keys => Some(Duration::from_millis(120)),
+            // A fast typist: a key every 150 ms.
+            Phase::Typing | Phase::Search => Some(Duration::from_millis(150)),
             Phase::Filter | Phase::Tabs => Some(Duration::from_millis(400)),
             Phase::Collapse => Some(Duration::from_millis(200)),
+            Phase::Find | Phase::Replace => Some(Duration::from_millis(1000)),
+            Phase::Autosave => Some(Duration::from_millis(2000)),
             _ => None,
         }
     }
@@ -391,6 +629,8 @@ struct Measured {
     /// How often the rundown's current row moved, and the last one seen.
     moves: usize,
     current: Option<u64>,
+    /// Most rows a rundown search matched.
+    search_hits: usize,
 }
 
 struct Stress {
@@ -408,6 +648,12 @@ struct Stress {
     over: Vec<String>,
     /// `--out` and `--budget`.
     out: Option<String>,
+    /// `--phases a,b`: only these (after the library phase).
+    only: Vec<String>,
+    /// `--probe <file>`: once the show is up, the same searches, Find and
+    /// Replace and Library filter as oracle/stress_probe runs in the C++
+    /// client, written in its format; then the window closes.
+    probe: Option<String>,
     budget: bool,
     /// Inputs that have "arrived" and not been handled: when they arrived.
     arrived: Arc<Mutex<VecDeque<Instant>>>,
@@ -418,6 +664,19 @@ struct Stress {
     filter_on: bool,
     collapsed: bool,
     rss_peak: f64,
+    /// Characters typed of the current word (Library filter, rundown search).
+    typed: usize,
+    /// Find and Replace runs so far.
+    finds: usize,
+    /// Auto-save ticks asked for so far.
+    saves: usize,
+    /// Time spent in this frame's input delivery (a Find All, a filter):
+    /// work the frame does for its input, added to its ui time.
+    delivered: Duration,
+    /// The auto-save timer fires in the next frame.
+    tick_after: u8,
+    /// Find All and Replace All, each click timed alone (µs).
+    clicks: (Vec<u64>, Vec<u64>),
 }
 
 impl Stress {
@@ -438,6 +697,8 @@ impl Stress {
             rows: Vec::new(),
             over: Vec::new(),
             out: None,
+            only: Vec::new(),
+            probe: None,
             budget: false,
             arrived: Arc::new(Mutex::new(VecDeque::new())),
             in_frame: Vec::new(),
@@ -446,6 +707,12 @@ impl Stress {
             filter_on: false,
             collapsed: false,
             rss_peak: 0.0,
+            typed: 0,
+            finds: 0,
+            saves: 0,
+            delivered: Duration::ZERO,
+            tick_after: 0,
+            clicks: Default::default(),
         }
     }
 
@@ -507,6 +774,12 @@ impl Stress {
         let (ui_budget, latency_budget) = match self.phase {
             Phase::Filter => (250.0, 250.0),
             Phase::Osc => (16.7, 50.0),
+            // A button that walks every row of ten 2,000-item tabs: well
+            // under the C++ client's figure for the same (see
+            // docs/performance-stress.md), and a person waits for it.
+            Phase::Find | Phase::Replace => (250.0, 250.0),
+            // The tick must not stall the window: two frames.
+            Phase::Autosave => (33.3, 50.0),
             _ => (33.3, 50.0),
         };
         if self.phase != Phase::Library {
@@ -527,6 +800,10 @@ impl Stress {
             if self.phase == Phase::Keys && m.moves == 0 {
                 self.over
                     .push("keys: the Down arrows did not move the current row".into());
+            }
+            if self.phase == Phase::Search && m.search_hits == 0 {
+                self.over
+                    .push("search: no row matched the search text".into());
             }
         } else if !m.note.starts_with("all") {
             self.over.push(format!("library: {}", m.note));
@@ -563,6 +840,7 @@ impl Stress {
         );
         eprintln!("{row}");
         self.rows.push(row);
+        self.clicks = Default::default();
         self.measured = Measured {
             started: Some(Instant::now()),
             cpu_ticks: cpu_ticks(),
@@ -594,14 +872,56 @@ impl Stress {
         if !done {
             return;
         }
+        if self.phase == Phase::Library {
+            if let Some(path) = self.probe.take() {
+                let text = probe(&mut self.app);
+                std::fs::write(&path, text).expect("probe output");
+                eprintln!("probe written to {path}");
+                std::process::exit(0);
+            }
+        }
         self.stop_pacer();
         self.finish_phase();
         self.phase = self.phase.next();
+        // `--phases`: the others are skipped (the library phase always runs).
+        while self.phase != Phase::Done
+            && !self.only.is_empty()
+            && !self.only.iter().any(|p| p == self.phase.name())
+        {
+            self.phase = self.phase.next();
+        }
         self.phase_started = Instant::now();
         if self.phase == Phase::Keys {
             if let Some(tab) = self.app.hosted().rundown.model.active_tab() {
                 ctx.memory_mut(|m| m.request_focus(egui::Id::NULL.with(("rundown-tree", tab.0))));
             }
+        }
+        if matches!(self.phase, Phase::Search | Phase::Typing) {
+            self.typed = 0;
+        }
+        if self.phase == Phase::Filter {
+            use caspar_ui::hosted::Library;
+            if let Library::Db { panel, .. } = &mut self.app.hosted().library {
+                panel.set_filter_text("");
+            }
+        }
+        if self.phase == Phase::Autosave {
+            // Find and Replace closed; every tab edited once, so all ten are
+            // unsaved and each tick serialises and writes ten rundowns. Not
+            // measured: the phase starts after this frame.
+            self.app.hosted().ops.find = None;
+            for (n, tab) in self
+                .app
+                .hosted()
+                .rundown
+                .model
+                .tab_ids()
+                .into_iter()
+                .enumerate()
+            {
+                edit_first_label(&mut self.app, tab, 1000 + n);
+            }
+            self.app.hosted().rundown.model.settle();
         }
         if let Some(every) = self.phase.input_every() {
             self.start_pacer(ctx, every);
@@ -624,12 +944,116 @@ impl Stress {
     }
 
     /// What arrived since the last frame goes into this one.
-    fn deliver(&mut self, raw: &mut egui::RawInput) {
+    fn deliver(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         let arrived: Vec<Instant> = self.arrived.lock().unwrap().drain(..).collect();
         if arrived.is_empty() {
             return;
         }
+        let started = Instant::now();
         match self.phase {
+            Phase::Typing => {
+                // Keystrokes in the Library's filter box: the text changes,
+                // nothing is filtered until Enter (`returnPressed`).
+                use caspar_ui::hosted::Library;
+                for _ in &arrived {
+                    self.typed = (self.typed + 1) % (FILTER_WORD.len() + 1);
+                }
+                let text = &FILTER_WORD[..self.typed];
+                if let Library::Db { panel, .. } = &mut self.app.hosted().library {
+                    panel.set_filter_text(text);
+                }
+            }
+            Phase::Search => {
+                // Keystrokes in "Find in all rundowns...": every one searches
+                // every row of every tab (`searchTextChanged`), then Escape.
+                for _ in &arrived {
+                    if self.typed == 0 {
+                        ctx.memory_mut(|m| {
+                            m.request_focus(caspar_panel_rundown::panel::search_field_id())
+                        });
+                    }
+                    if self.typed < SEARCH_WORD.len() {
+                        let c = &SEARCH_WORD[self.typed..self.typed + 1];
+                        raw.events.push(egui::Event::Text(c.to_string()));
+                        self.typed += 1;
+                    } else {
+                        for pressed in [true, false] {
+                            raw.events.push(egui::Event::Key {
+                                key: egui::Key::Escape,
+                                physical_key: Some(egui::Key::Escape),
+                                pressed,
+                                repeat: false,
+                                modifiers: egui::Modifiers::NONE,
+                            });
+                        }
+                        self.typed = 0;
+                    }
+                }
+            }
+            Phase::Find | Phase::Replace => {
+                // Edit > Find and Replace, "All open rundowns": Find All, or
+                // Find All then Replace All, as the buttons run them.
+                let replace = self.phase == Phase::Replace;
+                let (find, with) = if self.finds.is_multiple_of(2) {
+                    (FIND_WORD, REPLACE_WORD)
+                } else if replace {
+                    (REPLACE_WORD, FIND_WORD)
+                } else {
+                    ("lower third", "")
+                };
+                self.finds += 1;
+                let hosted = self.app.hosted();
+                let window = hosted
+                    .ops
+                    .find
+                    .get_or_insert_with(caspar_ops::ui::dialogs::FindReplaceWindow::default);
+                window.model.find = find.to_string();
+                window.model.replace = with.to_string();
+                window.model.all_rundowns = true;
+                window.model.settings_changed();
+                let started = Instant::now();
+                hosted.ops.find_all(&mut hosted.rundown.model);
+                self.clicks.0.push(started.elapsed().as_micros() as u64);
+                if replace {
+                    let started = Instant::now();
+                    hosted.ops.replace_all(&mut hosted.rundown.model);
+                    self.clicks.1.push(started.elapsed().as_micros() as u64);
+                }
+                let summary = hosted
+                    .ops
+                    .find
+                    .as_ref()
+                    .map(|w| w.model.summary.clone())
+                    .unwrap_or_default();
+                let ms = |v: &Vec<u64>| {
+                    let mut v = v.clone();
+                    v.sort_unstable();
+                    v.get(v.len() / 2).map_or(0.0, |&us| us as f64 / 1000.0)
+                };
+                let clicks = if replace {
+                    format!(
+                        "Find All {:.0} ms, Replace All {:.0} ms (median)",
+                        ms(&self.clicks.0),
+                        ms(&self.clicks.1)
+                    )
+                } else {
+                    format!("Find All {:.0} ms (median)", ms(&self.clicks.0))
+                };
+                self.measured.note = format!("{clicks}; {find:?}: {summary}");
+            }
+            Phase::Autosave => {
+                // An edit in one tab, then the auto-save timer's tick: every
+                // tab is serialised, the changed ones written.
+                let tabs = self.app.hosted().rundown.model.tab_ids();
+                if let Some(&tab) = tabs.get(self.saves % tabs.len().max(1)) {
+                    edit_first_label(&mut self.app, tab, self.saves);
+                }
+                self.saves += 1;
+                // The tick runs on the next frame, timed on its own: the
+                // edit's own cost (its tab's rows built again) is not the
+                // auto-save's.
+                self.tick_after = 2;
+            }
             Phase::Keys => {
                 for _ in &arrived {
                     for pressed in [true, false] {
@@ -689,6 +1113,10 @@ impl Stress {
             }
             _ => {}
         }
+        self.delivered += started.elapsed();
+        if self.phase == Phase::Autosave {
+            return;
+        }
         self.in_frame.extend(arrived);
     }
 
@@ -728,16 +1156,25 @@ impl Stress {
 }
 
 impl eframe::App for Stress {
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
-        self.deliver(raw);
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.deliver(ctx, raw);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.opener.step(&mut self.app, &ctx);
+        if self.tick_after > 0 {
+            self.tick_after -= 1;
+            if self.tick_after == 0 {
+                self.app.auto_save_soon();
+                self.in_frame.push(Instant::now());
+            } else {
+                ctx.request_repaint();
+            }
+        }
         let start = Instant::now();
         self.app.ui(ui, frame);
-        let ui_time = start.elapsed();
+        let ui_time = start.elapsed() + std::mem::take(&mut self.delivered);
         let end = Instant::now();
         for arrived in self.in_frame.drain(..) {
             self.measured
@@ -763,6 +1200,17 @@ impl eframe::App for Stress {
         self.measured.current = current;
         if self.measured.frames.is_multiple_of(50) {
             self.rss_peak = self.rss_peak.max(rss_mb());
+        }
+        if self.phase == Phase::Search {
+            let label = self.app.hosted().rundown.search_count_label();
+            if !label.is_empty() {
+                let hits = self.app.hosted().rundown.search_hits().len();
+                self.measured.search_hits = self.measured.search_hits.max(hits);
+                if hits >= self.measured.search_hits {
+                    self.measured.note =
+                        format!("{hits} rows match {:?} (most)", &SEARCH_WORD[..self.typed]);
+                }
+            }
         }
         self.advance(&ctx);
     }
@@ -807,4 +1255,132 @@ fn rss_mb() -> f64 {
 
 fn rss_peak_mb() -> f64 {
     status_kb("VmHWM:") / 1024.0
+}
+
+/// `--probe`: what oracle/stress_probe/StressProbe.cpp writes for the C++
+/// client, from the same calls the window makes (the search bar's
+/// `search::find`, Find All / Replace All, the Library filter). Times are of
+/// the call alone; the phases time whole frames.
+fn probe(app: &mut CasparApp) -> String {
+    use caspar_panel_rundown::RundownViewModel;
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    let ms = |since: Instant| since.elapsed().as_secs_f64() * 1000.0;
+    let tab_name = |path: &str| {
+        std::path::Path::new(path)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let model = &app.hosted().rundown.model;
+    let _ = writeln!(out, "tabs {}", model.view().panes[0].tabs.len());
+    for word in ["opener 3.00", "Café", "über", "ロッ", "final v2 7", "0042"] {
+        let view = app.hosted().rundown.model.view();
+        let mut keys = Vec::new();
+        let mut hits = Vec::new();
+        let chars: Vec<char> = word.chars().collect();
+        for typed in 1..=chars.len() {
+            let text: String = chars[..typed].iter().collect();
+            let started = Instant::now();
+            hits = caspar_panel_rundown::search::find(&view.panes, &text);
+            keys.push(ms(started));
+        }
+        keys.sort_by(f64::total_cmp);
+        let _ = writeln!(
+            out,
+            "search {word}: {} hits, key median {:.1} ms, max {:.1} ms",
+            hits.len(),
+            keys[keys.len() / 2],
+            keys[keys.len() - 1]
+        );
+        for hit in &hits {
+            let Some(tab) = view.panes[hit.pane].tabs.iter().find(|t| t.id == hit.tab) else {
+                continue;
+            };
+            let label = tab
+                .walk()
+                .into_iter()
+                .find(|(row, _)| row.id == hit.item)
+                .map(|(row, _)| row.label.clone())
+                .unwrap_or_default();
+            let _ = writeln!(out, "  {}\t{label}", tab_name(&tab.path));
+        }
+    }
+    for (find, with, replace) in [
+        ("lower third", "", false),
+        (FIND_WORD, REPLACE_WORD, true),
+        (REPLACE_WORD, FIND_WORD, true),
+    ] {
+        let hosted = app.hosted();
+        let window = hosted
+            .ops
+            .find
+            .get_or_insert_with(caspar_ops::ui::dialogs::FindReplaceWindow::default);
+        window.model.find = find.to_string();
+        window.model.replace = with.to_string();
+        window.model.all_rundowns = true;
+        window.model.settings_changed();
+        let started = Instant::now();
+        hosted.ops.find_all(&mut hosted.rundown.model);
+        let found = ms(started);
+        let model = &hosted.ops.find.as_ref().unwrap().model;
+        let _ = writeln!(
+            out,
+            "find {find}: {} (Find All {found:.0} ms)",
+            model.summary
+        );
+        for row in &model.rows {
+            let _ = writeln!(
+                out,
+                "  {}\t{}\t{}\t{}",
+                row.rundown, row.item, row.location, row.text
+            );
+        }
+        if replace {
+            let started = Instant::now();
+            hosted.ops.replace_all(&mut hosted.rundown.model);
+            let replaced = ms(started);
+            let summary = &hosted.ops.find.as_ref().unwrap().model.summary;
+            let _ = writeln!(
+                out,
+                "replace {find} -> {with}: {summary} (Replace All {replaced:.0} ms)"
+            );
+        }
+    }
+    for text in ["OPENER", ""] {
+        use caspar_ui::hosted::Library;
+        let events = app.services().map(|s| s.core.events.clone());
+        let started = Instant::now();
+        if let (
+            Library::Db {
+                panel,
+                bus,
+                devices,
+                ..
+            },
+            Some(events),
+        ) = (&mut app.hosted().library, &events)
+        {
+            panel.set_filter_text(text);
+            panel.filter_library();
+            // As the frames after Return do: the bus, then the read.
+            caspar_panel_library::bridge::pump(panel, events, bus, devices);
+            while panel.media_pending() {
+                std::thread::sleep(Duration::from_millis(1));
+                panel.poll_media();
+            }
+        }
+        let took = ms(started);
+        let clips = app.hosted().library.listed_clips();
+        // The C++ probe counts the video list (its treeWidgetVideo).
+        let movies = match &app.hosted().library {
+            Library::Db { panel, .. } => panel.tree(caspar_panel_library::Page::Movie).rows.len(),
+            Library::Mock(_) => 0,
+        };
+        let _ = writeln!(
+            out,
+            "filter {text}: {movies} clips ({took:.0} ms; {clips} with stills and audio)"
+        );
+    }
+    out
 }

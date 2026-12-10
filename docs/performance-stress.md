@@ -152,10 +152,110 @@ after the window opens; memory stays at 320-345 MB throughout.
   just over its 50 ms latency budget (52-57 ms): each collapse builds its
   tab again, which also starts the on-air row caches afresh.
 
+## Start, auto-save, recovery and search at this size (items 287-289)
+
+### How to run these
+
+* **Cold start** is a CI performance gate (`caspar-perf-gates`, workload
+  `coldstart`, `docs/performance-gates.md`): a home with the eight stress
+  servers in its database (each listing 6,250 clips, 50,000 in all) and ten
+  Open Recent rundowns. The window writes when it reached each point to
+  `CASPAR_PERF_MILESTONES_FILE` (`caspar-ui` `perf::Milestones`).
+* **Search, Find All, Replace All and the Library filter**:
+  `stress_show --phases search,find,replace` times them as the operator
+  meets them (input to the end of the frame), inside the run's budgets;
+  `stress_show --probe <file>` lists what each one finds, for comparing.
+  The C++ client lists the same with `oracle/stress_probe` (built into the
+  client by `patch_client.py`, then run against `stress_show --serve <dir>`
+  with `CASPAR_PROBE_DIR=<dir>/probe CASPAR_PROBE_OUT=<file>`), and
+  `python3 tools/perf/stress-probe-compare.py cpp.txt rust.txt` checks that
+  both found the same rows in the same order.
+* **Auto-save** is the `autosave` phase: every tab is edited and the timer
+  fires two frames later, so every tab is written while the frames are
+  timed.
+* **Recovery after a crash**: `stress_show --crash <dir>` opens the ten
+  rundowns, edits the first and last row of each, waits for the auto-save
+  and kills itself with SIGKILL; `stress_show --recover <dir>` starts on the
+  same home, recovers and compares every tab with what it saved before the
+  crash. The nightly `Stress` workflow runs both.
+
+### Results
+
+Same machine as above. C++ figures are its own timings of the same calls,
+from the call to the end of the paint after it; it holds nine of the
+rundowns (ten need more than the container's 16 GB).
+
+| | C++ | Rust |
+|---|---:|---:|
+| Window up (first frame) | 2.0 s | 0.22 s |
+| All eight servers connected | 2.8 s | 0.21 s |
+| Library listing all 50,000 clips | 4.4 s | 0.32 s |
+| Rundown search, one key (median) | 150-320 ms (up to 2.2 s) | 2-3 ms |
+| Find All, all open rundowns | 280-410 ms | 55-57 ms |
+| Replace All, 1,145 / 1,258 rows | 1.1-1.3 s | 90-105 ms |
+| Library filter "OPENER" (2,176 videos) | 405-570 ms | 27 ms, on another thread |
+| Library filter cleared (34,752 videos) | 650-790 ms | 75 ms |
+| Auto-save tick, nothing changed | 430 ms, window held | none on the window |
+| Auto-save tick, every tab written | 500 ms, window held | frames 33 ms p95, input 11 ms p95 |
+| Recovery after kill -9, ten tabs open | nine back, one lost (known issue 66) | all ten, row for row |
+
+* **The same rows, in the same order.** Every rundown search lists the same
+  hits in both clients, the Library filter the same videos, and Find All
+  the same rows within each rundown.
+  The rundowns themselves come in another order: the C++ dialog lists the
+  rundowns in `QObject` child order, which `raise()` changes each time a
+  tab is brought forward, so its "All open rundowns" order depends on which
+  tabs were looked at (here 0, 1, 2, 4, 5, 6, 8, 3, 7). Rust lists them in
+  the order the tabs were made, with the one on screen first, which is what
+  the C++ dialog shows before any tab is switched to.
+* **Startup** reads only the server list and settings before the first
+  frame; the Library is read from the database on a "library-read" thread
+  once it holds 5,000 rows or more
+  (`panel-library/big-library-read-on-another-thread`).
+
+### What these found, and this PR fixed
+
+* **Find and Replace "All open rundowns" looked only in the tab on screen.**
+  It now goes through every tab (`OpsHost::with_find_rundowns`), reads each
+  row's fields only when something asks for them (half of Find All's time
+  was reading every command up front), and rebuilds only the tabs Replace
+  All changed.
+* **A search key rebuilt every tab's rows** (17 ms a key): showing a hit in
+  another tab marked every tab changed. Showing a row is now a selection.
+  The search folds its needle once per key instead of once per row, with a
+  byte-wise path for ASCII text (`qtcompat::CaseInsensitiveNeedle`).
+* **The Find and Replace list laid out every row**; it now lays out only
+  the rows in view.
+* **Auto-save serialised every tab on the window's thread.** It now copies
+  two tabs a frame, without marking them changed, and serialises, compares
+  and writes on an "auto-save" thread (`ui/auto-save-on-another-thread`).
+* **Recovery with a full window lost a rundown**, as in the C++ client: the
+  empty start tab is now used for a copy when no tab can be added
+  (`ui/recovery-fills-the-empty-tab`).
+* **A Library of 50,000 rows was read on the window's thread** at start and
+  on every change: now on a "library-read" thread with its own database
+  connection.
+* **The time triggers read every row of every tab once a second** (all
+  20,000 rows' fields, 10 ms): they now read only the rows that have a
+  time.
+* **A playing clip's time display rebuilt its tab's rows** at every OSC
+  time message (12 ms for a 2,000-item tab, 50 times a second): the
+  display is now put into the built row in place.
+
 ## Not fixed here (follow-ups)
 
 * **Filtering the Library** takes 77 ms at p95 with 50,000 clips (inside
   its 250 ms budget), mostly rebuilding the Library tree.
+* **Every movie row now hears its layer's OSC** from the moment its rundown
+  is open, as the original's row widgets do (item 205, merged after this
+  stress was first measured). With ten 2,000-item rundowns that is most of
+  a frame every few frames: the OSC-only phase went from 13.5 to about
+  25 ms window time at p95, over its 16.7 ms budget. Coalescing a row's
+  messages per frame, or handing each layer's messages to the rows once
+  rather than once per row, would bring it back.
+* **Replace All keeps an undo step per rundown** holding the rundown as it
+  was: about 47 MB more for each Replace All over ten 2,000-item rundowns,
+  until the undo limit drops old steps.
 * **Selecting a group reads the whole Library from the database.** The
   Inspector's `GroupSection::fill_folders` asks the host for the library's
   names (`watch_library_names` -> `Database::get_library_by_device_id`) on

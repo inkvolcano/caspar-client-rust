@@ -2,7 +2,9 @@
 # ten 2,000-item rundowns, 50,000 Library clips on eight fake servers, OSC from
 # every server at 50 Hz. Fails when a phase goes over its budget (window ui
 # p95 over a 60 Hz frame, input latency p95 over 50 ms, 250 ms for the
-# Library filter). Nightly and by hand; the numbers are on the job summary.
+# Library filter). Then kill -9 with all ten tabs changed and auto-saved, and
+# a restart that must recover every tab exactly (item 288). Nightly and by
+# hand; the numbers are on the job summary.
 
 name: Stress
 
@@ -45,9 +47,24 @@ jobs:
             target/release/examples/stress_show \
             --seconds "${{ inputs.seconds || '12' }}" --out stress/report.md --budget
 
+      - name: Recover all ten tabs after kill -9
+        if: always()
+        run: |
+          export HOME="$(mktemp -d)"
+          # The first run edits every tab, waits for the auto-save, writes
+          # what each tab holds and kills itself with SIGKILL.
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            target/release/examples/stress_show --crash stress/crash || true
+          ls stress/crash/expected-9.xml
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            target/release/examples/stress_show --recover stress/crash | tee stress/recovery.txt
+          grep -q '^RECOVERED' stress/recovery.txt
+
       - name: Job summary
         if: always()
-        run: cat stress/report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: |
+          cat stress/report.md >> "$GITHUB_STEP_SUMMARY" || true
+          cat stress/recovery.txt >> "$GITHUB_STEP_SUMMARY" || true
 
       - uses: actions/upload-artifact@v4
         if: always()
