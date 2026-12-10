@@ -21,3 +21,12 @@ counterpart, and why:
   database once and shares it as `Arc<Database>`.
 - `DatabaseManager::uninitialize`: an empty function in the original. The connection closes
   when the last `Database` is dropped.
+
+## Open Recent
+
+- **Reopening a recent rundown logs nothing.** `insertOpenRecent` inserts the
+  path and leaves a path already in the list to the table's UNIQUE
+  constraint, so every reopen of a recent rundown logs `[C] Failed to execute
+  sql query: INSERT INTO OpenRecent ... UNIQUE constraint failed` (C++ known
+  issue 37). The port uses `INSERT OR IGNORE`: the list is the same (the path
+  keeps its place), without the critical line venues report as a fault.

@@ -60,6 +60,7 @@ Severity:
 | 36 | Packaging | Minor | CasparCG Template Push is in no release package, though the docs say it sits beside the client | every release |
 | 33 | DB | On-air | A damaged database, or one another program has locked, closes the client at startup with only a log line, and the next start offers Safe Start, which does not help | a disk error, a copy taken mid-write, two clients started on one file |
 | 34 | Rundown | On-air | On a full disk, File > Save marks the rundown saved and leaves an empty file, and auto-save replaces the last good recovery copy with an empty one | a full disk or quota |
+| 37 | DB | Minor | Reopening a rundown already in Open Recent logs a critical SQL error every time | daily use: any recent rundown opened again |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -567,6 +568,25 @@ Severity:
 - **Rust:** writes unbuffered and checks each write: the save says it failed
   and the tab stays unsaved; the auto-save keeps the old copy
   (`caspar-e2e/tests/failure_modes/disk_full.rs`).
+
+## 37. Database: reopening a recent rundown logs a critical error
+
+- **Where:** `DatabaseManager::insertOpenRecent` runs a plain
+  `INSERT INTO OpenRecent (Value) VALUES(:Value)`; `OpenRecent.Value` is
+  `UNIQUE`.
+- **Effect:** each time a rundown already in File > Open Recent is opened
+  again (from the menu, the command line or File > Open), the insert fails
+  and the log gets `[C] Failed to execute sql query: INSERT INTO OpenRecent
+  (Value) VALUES(:Value), Error: UNIQUE constraint failed: OpenRecent.Value
+  Unable to fetch row`. Nothing else goes wrong (the list is unchanged and the
+  path keeps its place), but the log fills with critical lines that operators
+  report as faults.
+- **Reproduce:** open a rundown, close the client, open the same rundown
+  again; or `tests/smoke/smoke.py`, whose second start does exactly that.
+- **Fix in C++:** `INSERT OR IGNORE`, or delete the path first and insert it
+  again so it moves to the top of the list.
+- **Rust:** `INSERT OR IGNORE` (caspar-db `DIFFERENCES.md`): same list, no
+  log line.
 
 ## Kept up to date
 
