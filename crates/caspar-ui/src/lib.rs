@@ -29,6 +29,7 @@ pub mod host;
 pub mod hosted;
 pub mod layout;
 pub mod menu;
+pub mod menu_keys;
 pub mod mock;
 pub mod ndi;
 pub mod onair_host;

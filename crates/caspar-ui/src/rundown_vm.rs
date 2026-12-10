@@ -1243,6 +1243,11 @@ impl CoreRundownVm {
                 return;
             }
         }
+        // `if (this->active) treeWidgetRundown->setFocus()`: the tree has
+        // the keyboard after an add, so F2 plays the new row (found by the
+        // keyboard-only show, work item 358: the focus stayed in the
+        // Library).
+        self.focus_active_tree();
         self.settle();
     }
 
@@ -3614,6 +3619,11 @@ mod tests {
         let base = r.tree().item(clip).command.base();
         assert_eq!((base.base_channel(), base.videolayer()), (3, 40));
         assert_eq!(r.undo_stack().undo_text(), Some("Add Item"));
+        // `treeWidgetRundown->setFocus()`: F2 plays the new row next
+        // (the keyboard-only show, work item 358).
+        let active = vm.active_tab();
+        assert!(active.is_some());
+        assert_eq!(vm.take_focus(), active);
     }
 
     /// `RundownItemFactory`: the movie widget puts the Library item's name
