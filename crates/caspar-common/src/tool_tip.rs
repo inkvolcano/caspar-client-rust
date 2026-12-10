@@ -303,8 +303,11 @@ struct Gate {
     revealed: Option<Id>,
 }
 
-fn gate_id() -> Id {
-    Id::unique("caspar_common::tool_tip::gate")
+/// One gate per window: dialogs in their own OS windows and the Live
+/// window are viewports drawn inside the main window's pass, each with its
+/// own gate.
+fn gate_id(ctx: &Context) -> Id {
+    Id::unique("caspar_common::tool_tip::gate").with(ctx.viewport_id())
 }
 
 fn chars_id(layer: Id) -> Id {
@@ -317,7 +320,8 @@ fn chars_id(layer: Id) -> Id {
 /// where the pointer was when it came; without one (bare contexts in tests)
 /// this module waits Qt's wake-up delay itself.
 pub fn set_gate(ctx: &Context, revealed: Option<Id>) {
-    ctx.data_mut(|d| d.insert_temp(gate_id(), Gate { revealed }));
+    let id = gate_id(ctx);
+    ctx.data_mut(|d| d.insert_temp(id, Gate { revealed }));
 }
 
 /// The length in UTF-16 units of the text the C++ sets on the tooltip in
@@ -352,7 +356,8 @@ fn show(response: &Response, chars: usize, add_contents: impl FnOnce(&mut Ui)) {
         return;
     }
     let layer = Tooltip::tooltip_id(response.id, 0);
-    let gate: Option<Gate> = ctx.data(|d| d.get_temp(gate_id()));
+    let gate_key = gate_id(ctx);
+    let gate: Option<Gate> = ctx.data(|d| d.get_temp(gate_key));
     let tip = if let Some(gate) = gate {
         // The gate reveals the tip at the end of a pass; it was drawn at the
         // pointer of that pass, and stays there while it is shown. While it

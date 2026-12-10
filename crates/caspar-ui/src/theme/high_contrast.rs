@@ -91,6 +91,7 @@ impl SystemColors {
             flat_tabs: false,
             high_contrast: true,
             tabs: super::TabGeometry::FLAT,
+            panel_tabs: [super::TabGeometry::FLAT; super::PANEL_TAB_WIDGETS.len()],
         }
     }
 }
