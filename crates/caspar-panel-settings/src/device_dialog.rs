@@ -469,6 +469,7 @@ impl DeviceDialog {
         backend: &dyn SettingsBackend,
         services: &mut dyn SettingsServices,
     ) -> Option<Closed> {
+        self.run_browse(services);
         if let Some(prompt) = self.prompt.as_mut() {
             if prompt
                 .show(ui.ctx(), ui.scope_id().with("device prompt"))
@@ -618,6 +619,29 @@ impl DeviceDialog {
     }
 
     /// What the host's folder or file picker chose.
+    /// The Browse buttons (`browseTemplatePath` and the others): the picker
+    /// starts at what is typed, and a cancelled picker changes nothing.
+    pub fn run_browse(&mut self, services: &mut dyn SettingsServices) {
+        let chosen = match self.browse {
+            None => return,
+            Some(Browse::TemplatePath) => {
+                services.choose_directory("Select Template Folder", &self.form.template_path)
+            }
+            Some(Browse::MediaPath) => {
+                services.choose_directory("Select Media Folder", &self.form.media_path)
+            }
+            Some(Browse::ServerPath) => services.choose_file(
+                "Select CasparCG Server Executable",
+                &self.form.server_path,
+                "Executables (*.exe);;All Files (*)",
+            ),
+        };
+        match chosen {
+            Some(path) if !path.is_empty() => self.browsed(path),
+            _ => self.browse = None,
+        }
+    }
+
     pub fn browsed(&mut self, path: String) {
         match self.browse.take() {
             Some(Browse::TemplatePath) => self.form.template_path = path,

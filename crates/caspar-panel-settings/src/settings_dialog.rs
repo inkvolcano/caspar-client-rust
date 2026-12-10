@@ -1711,12 +1711,13 @@ impl SettingsDialog {
                 self.remove_device(env);
             }
             if ui.button("Import CasparCG Servers").clicked() {
-                let text = self
+                if let Some(text) = self
                     .import_text
                     .clone()
-                    .or_else(|| std::fs::read_to_string("./CasparCG.xml").ok())
-                    .unwrap_or_default();
-                self.child = Some(Child::Import(ImportDeviceDialog::new(&text)));
+                    .or_else(|| import_file_text(env.services))
+                {
+                    self.child = Some(Child::Import(ImportDeviceDialog::new(&text)));
+                }
             }
         });
     }
@@ -2335,6 +2336,19 @@ impl SettingsDialog {
     }
 }
 
+/// `showImportDeviceDialog`: `./CasparCG.xml` when it is there, else the file
+/// the user picks; `None` when the picker is cancelled.
+pub fn import_file_text(services: &mut dyn SettingsServices) -> Option<String> {
+    let mut path = "./CasparCG.xml".to_string();
+    if !std::path::Path::new(&path).exists() {
+        path = services.choose_file("Import CasparCG Servers", "", "CasparCG (*.xml)")?;
+    }
+    if path.is_empty() {
+        return None;
+    }
+    Some(std::fs::read_to_string(&path).unwrap_or_default())
+}
+
 /// A colour swatch that opens a picker; `Some` when a colour was chosen.
 fn color_button(ui: &mut Ui, color: Argb, alpha: bool) -> Option<Argb> {
     let mut rgba = Color32::from_rgba_unmultiplied(
@@ -2624,6 +2638,35 @@ mod tests {
         assert_eq!(dialog.section_name(), "Panels");
         assert_eq!(dialog.part_name(), "Panels");
         assert_eq!(dialog.found.as_deref(), Some("NdiBandwidth"));
+    }
+
+    #[test]
+    fn import_asks_for_a_file_when_there_is_none_here() {
+        let mut services = RecordingServices::default();
+        assert_eq!(import_file_text(&mut services), None);
+        assert_eq!(
+            services.calls,
+            vec!["choose file Import CasparCG Servers  CasparCG (*.xml)"]
+        );
+    }
+
+    #[test]
+    fn browse_fills_the_field_and_cancel_leaves_it() {
+        let mut services = RecordingServices::default();
+        let mut dialog = DeviceDialog::new(DeviceForm::default());
+        dialog.form.media_path = "/old".into();
+        dialog.browse = Some(crate::device_dialog::Browse::MediaPath);
+        dialog.run_browse(&mut services);
+        assert_eq!(dialog.form.media_path, "/old");
+        assert!(dialog.browse.is_none());
+        services.chosen_path = Some("/srv/media".into());
+        dialog.browse = Some(crate::device_dialog::Browse::MediaPath);
+        dialog.run_browse(&mut services);
+        assert_eq!(dialog.form.media_path, "/srv/media");
+        assert_eq!(
+            services.calls[0],
+            "choose directory Select Media Folder /old"
+        );
     }
 
     #[test]
