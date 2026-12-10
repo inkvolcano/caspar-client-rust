@@ -38,6 +38,7 @@ pub mod live_run_sheet_rules;
 pub mod log_lines;
 pub mod log_retention;
 pub mod loudness_meter;
+pub mod markdown;
 pub mod media_check;
 pub mod media_info_summary;
 pub mod media_listing;

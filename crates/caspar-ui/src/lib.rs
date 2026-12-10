@@ -4,8 +4,8 @@
 //!
 //! Everything that decides something (layout, header colours, themes, menus,
 //! the panic double-Esc) is a plain module with tests; [`app`] only draws
-//! what they decide. The panels are placeholders fed by [`mock`] until the
-//! core crates land.
+//! what they decide. The panels show the running client's own data
+//! ([`hosted`]), from the database and the servers.
 // `deny`, not `forbid`: the Windows high-contrast query (theme::high_contrast,
 // two user32 calls) is the one module allowed unsafe code. See docs/unsafe.md.
 #![deny(
@@ -33,7 +33,6 @@ pub mod key_order;
 pub mod layout;
 pub mod menu;
 pub mod menu_keys;
-pub mod mock;
 pub mod ndi;
 pub mod onair_host;
 pub mod panel_guard;

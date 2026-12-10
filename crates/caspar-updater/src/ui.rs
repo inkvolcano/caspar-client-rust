@@ -4,8 +4,8 @@
 //! handle and reports back through a queue the next frame reads, so the
 //! window keeps drawing while a 300 MB download arrives.
 //!
-//! Release notes are Markdown in the original (QTextEdit::setMarkdown); here
-//! they are shown as text until a Markdown view lands in caspar-ui.
+//! Release notes are Markdown, read as the original's
+//! `QTextEdit::setMarkdown` reads them ([`caspar_common::markdown`]).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -110,6 +110,8 @@ pub struct UpdateDialog {
     confirm: Option<(Confirm, bool)>,
     /// The download in flight, stopped when the dialog closes.
     download_cancel: Option<Arc<AtomicBool>>,
+    /// The notes, parsed once per text.
+    notes_doc: caspar_common::markdown::Cached,
 }
 
 impl Drop for UpdateDialog {
@@ -130,6 +132,7 @@ impl UpdateDialog {
             events: Arc::default(),
             confirm: None,
             download_cancel: None,
+            notes_doc: Default::default(),
         }
     }
 
@@ -239,11 +242,10 @@ impl UpdateDialog {
         said(ui, &self.updater.said);
 
         if let Some(notes) = &self.updater.notes {
+            let doc = self.notes_doc.get(notes);
             egui::ScrollArea::vertical()
                 .max_height(220.0)
-                .show(ui, |ui| {
-                    ui.label(notes);
-                });
+                .show(ui, |ui| caspar_common::markdown::show(ui, doc));
         }
 
         if self.updater.busy {
@@ -362,6 +364,8 @@ pub struct ServerDownloadDialog {
     processes: Arc<dyn Processes>,
     events: Queue<ServerEvent>,
     notes: String,
+    /// The notes, parsed once per text.
+    notes_doc: caspar_common::markdown::Cached,
     percent: Option<u8>,
     ask_install: Option<String>,
     ask_switch: Option<(String, String)>,
@@ -382,6 +386,7 @@ impl ServerDownloadDialog {
             processes,
             events: Arc::default(),
             notes: String::new(),
+            notes_doc: Default::default(),
             percent: None,
             ask_install: None,
             ask_switch: None,
@@ -560,12 +565,11 @@ impl ServerDownloadDialog {
             self.notes = self.download.choose(self.download.chosen);
         }
 
+        let doc = self.notes_doc.get(&self.notes);
         egui::ScrollArea::vertical()
             .id_salt("server-notes")
             .max_height(160.0)
-            .show(ui, |ui| {
-                ui.label(&self.notes);
-            });
+            .show(ui, |ui| caspar_common::markdown::show(ui, doc));
 
         ui.add_enabled_ui(!busy, |ui| {
             ui.horizontal(|ui| {
