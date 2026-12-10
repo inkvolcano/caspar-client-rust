@@ -52,6 +52,10 @@ struct ViewState {
     flashes: HashMap<TabRow, Flash>,
     /// The play count each row had when last drawn, by tab and row.
     play_counts: HashMap<TabRow, u64>,
+    /// Each gateway row's exit buttons as last built: the exits and the
+    /// buttons' width, which `rebuildExitButtons` fixes when it builds them
+    /// (see [`exit_buttons_width`]).
+    exit_buttons: HashMap<TabRow, (crate::model::Gateway, f32)>,
     /// The tab each pane drew last frame: a tab coming into view starts
     /// from what its rows are now, as a hidden `RundownTreeWidget` ran its
     /// own flashes out of sight.
@@ -1315,6 +1319,9 @@ fn tree_ui(
     // rows: a click on a row or under them asks for the focus after this,
     // and a focusable widget that is not hovered gives its focus up on a
     // press, which would undo that request in the same frame.
+    // Before the stop is registered: a press on the scroll bar beside the
+    // rows takes the focus from it there (given back after the bar).
+    let had_focus = ui.memory(|m| m.has_focus(tree_id));
     let stop = ui.interact(ui.available_rect_before_wrap(), tree_id, Sense::FOCUSABLE);
     stop.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, "Rundown"));
     note_drag_enter(ui, stop.rect, tab, state);
@@ -1645,6 +1652,13 @@ fn tree_ui(
     state.scroll.insert(tab.id, (content, viewport, offset));
     if strip_width > 0.0 {
         let strip = Rect::from_min_max(pos2(list_rect.right(), full.top()), full.max);
+        // A press on the bar leaves the keyboard focus in the tree, as
+        // QAbstractScrollArea's scroll bars and the go-to tool buttons take
+        // none; egui takes it from the tree on any press elsewhere.
+        let pressed_on_bar = ui.input(|i| {
+            (i.pointer.any_pressed() || i.pointer.any_click())
+                && i.pointer.interact_pos().is_some_and(|p| strip.contains(p))
+        });
         let input = crate::scroll_bar::show(
             ui,
             stable_id(("rundown-scroll-bar", tab.id.0)),
@@ -1654,6 +1668,9 @@ fn tree_ui(
             viewport,
             offset,
         );
+        if pressed_on_bar && had_focus {
+            ui.memory_mut(|m| m.request_focus(tree_id));
+        }
         if let Some(offset) = input.offset {
             state.scroll_to.insert(tab.id, offset);
             ui.ctx().request_repaint();
@@ -1856,6 +1873,7 @@ fn forget_closed_tabs(view: &RundownView, state: &mut ViewState) {
     let tabs = &state.open_tabs;
     state.flashes.retain(|key, _| tabs.contains(&key.tab));
     state.play_counts.retain(|key, _| tabs.contains(&key.tab));
+    state.exit_buttons.retain(|key, _| tabs.contains(&key.tab));
     state.viewports.retain(|tab, _| tabs.contains(tab));
     state.drag_scroll.retain(|tab, _| tabs.contains(tab));
     state.scroll_geometry.retain(|tab, _| tabs.contains(tab));
@@ -1938,6 +1956,36 @@ fn blend(top: Color32, under: Color32) -> Color32 {
 
 fn rgba(c: Rgba) -> Color32 {
     crate::colours::to_egui(c)
+}
+
+/// How wide a gateway row's exit buttons are. `rebuildExitButtons` sets
+/// their box to `frameItem->width() - 70` when it builds them: first while
+/// the widget is made, when the frame still has the form's width (678, so
+/// 608), then each time the exits change or one is clicked, at the row's
+/// width then. The buttons keep that width when the row is resized later.
+fn exit_buttons_width(
+    state: &mut ViewState,
+    key: TabRow,
+    item: &RundownItem,
+    row_width: f32,
+) -> f32 {
+    let Some(gateway) = &item.gateway else {
+        return rows::EXIT_BUTTONS_FIRST_WIDTH;
+    };
+    match state.exit_buttons.get(&key) {
+        None => {
+            let width = rows::EXIT_BUTTONS_FIRST_WIDTH;
+            state.exit_buttons.insert(key, (gateway.clone(), width));
+            width
+        }
+        // The same exits, selection and exit label: not built again.
+        Some((built, width)) if built == gateway => *width,
+        Some(_) => {
+            let width = (row_width - rows::EXIT_BUTTONS_RIGHT).max(0.0);
+            state.exit_buttons.insert(key, (gateway.clone(), width));
+            width
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2307,11 +2355,14 @@ fn row_ui(
         let (selected_color, normal_color, return_color) =
             rows::exit_button_colors(&item.item_type);
         let to_color = |c: [u8; 4]| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
-        let width = (rect.width() - LABEL_X - 8.0).max(40.0);
+        let width = exit_buttons_width(state, TabRow::new(tab.id, item.id), item, rect.width());
         for (n, button) in buttons.iter().enumerate() {
             let top = DEFAULT_ITEM_HEIGHT
                 + n as f32 * (rows::EXIT_BUTTON_HEIGHT + rows::EXIT_BUTTON_SPACING);
-            let r = Rect::from_min_size(at(LABEL_X, top), vec2(width, rows::EXIT_BUTTON_HEIGHT));
+            let r = Rect::from_min_size(
+                at(rows::EXIT_BUTTONS_X, top),
+                vec2(width, rows::EXIT_BUTTON_HEIGHT),
+            );
             let (text, fill, text_color, border) = match button {
                 rows::ExitButton::Return => (
                     "\u{2190} Return".to_string(),
@@ -4346,6 +4397,87 @@ mod tree_keys {
         );
     }
 
+    /// `buttonContainer->setGeometry(62, ...)`: the exit buttons start at x
+    /// 62 of the row, under the icon, where the label moved right with the
+    /// wider badge.
+    #[test]
+    fn exit_buttons_start_under_the_icon() {
+        let mut tab = RundownTab::new(1, "/shows/a.xml");
+        let mut row = RundownItem::new(1, "AUTOPLAYGATEWAY", "Gate");
+        row.gateway = Some(crate::model::Gateway {
+            exits: vec!["Exit A".into()],
+            selected_exit: "Exit A".into(),
+            ..Default::default()
+        });
+        tab.items = vec![row];
+        let view = RundownView {
+            panes: vec![Pane {
+                tabs: vec![tab],
+                current: 0,
+            }],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let mut panel = RundownPanel::new(OneTab(view));
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 400.0))),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| panel.ui(ui));
+        output.textures_delta.clear();
+        let x_of = |text: &str| {
+            output
+                .shapes
+                .iter()
+                .find_map(|c| {
+                    if let egui::Shape::Text(t) = &c.shape {
+                        (t.galley.text() == text).then(|| t.pos.x + t.galley.rect.min.x)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or_else(|| panic!("{text} drawn"))
+        };
+        let label = x_of("Gate");
+        let button = x_of("Exit A");
+        // The label at 62 + the badge's growth, the button's text 6 px into
+        // a button at 62.
+        assert!(
+            (label - button - (BADGE_SHIFT - 6.0)).abs() < 1.0,
+            "label {label}, button text {button}"
+        );
+    }
+
+    /// `rebuildExitButtons` fixes the buttons' width when it builds them:
+    /// the form's 678 less 70 at first, then the row's width less 70 each
+    /// time the exits or the selection change; a resize alone keeps it.
+    #[test]
+    fn exit_buttons_keep_the_width_they_were_built_at() {
+        let mut state = ViewState::default();
+        let key = TabRow::new(TabId(1), ItemId(1));
+        let mut row = RundownItem::new(1, "FOCUSGATEWAY", "Gate");
+        row.gateway = Some(crate::model::Gateway {
+            exits: vec!["A".into(), "B".into()],
+            selected_exit: "A".into(),
+            ..Default::default()
+        });
+        assert_eq!(exit_buttons_width(&mut state, key, &row, 1200.0), 608.0);
+        assert_eq!(exit_buttons_width(&mut state, key, &row, 900.0), 608.0);
+        if let Some(g) = row.gateway.as_mut() {
+            g.selected_exit = "B".into();
+        }
+        assert_eq!(exit_buttons_width(&mut state, key, &row, 900.0), 830.0);
+        assert_eq!(exit_buttons_width(&mut state, key, &row, 1400.0), 830.0);
+        if let Some(g) = row.gateway.as_mut() {
+            g.exits.push("C".into());
+        }
+        assert_eq!(exit_buttons_width(&mut state, key, &row, 1400.0), 1330.0);
+    }
+
     /// Gateways have no clone support in the original: no 🔗, even with a
     /// clone group id read from a file.
     #[test]
@@ -4400,6 +4532,114 @@ mod tree_keys {
             1,
             "only the tab that allows remote triggering"
         );
+    }
+
+    /// Review of #422: the bar behaves as `QScrollBar` beside a tree. A
+    /// press on it leaves the keyboard focus in the tree, the wheel over it
+    /// scrolls, and a press on the handle grabs it (it paged before).
+    #[test]
+    fn the_scroll_bar_keeps_the_focus_takes_the_wheel_and_drags_its_handle() {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = (1..=40)
+            .map(|i| RundownItem::new(i, "MOVIE", &format!("row {i}")))
+            .collect();
+        let view = RundownView {
+            panes: Vec::new(),
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let mut run = |state: &mut ViewState, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0))),
+                events,
+                ..Default::default()
+            };
+            let mut actions = Vec::new();
+            let mut output = ctx.run_ui(input, |ui| {
+                tree_ui(
+                    ui,
+                    &view,
+                    &tab,
+                    &Timing::default(),
+                    state,
+                    &mut actions,
+                    true,
+                    0,
+                );
+            });
+            output.textures_delta.clear();
+        };
+        let tree_id = tree_focus_id(TabId(1));
+        run(&mut state, Vec::new());
+        ctx.memory_mut(|m| m.request_focus(tree_id));
+        run(&mut state, Vec::new());
+        let (content, viewport, _) = state.scroll[&TabId(1)];
+        assert!(content > viewport * 2.0, "{content} {viewport}");
+        let strip = crate::scroll_bar::ScrollBarStyle::default().strip_width();
+        let x = 600.0 - strip / 2.0;
+        let press = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+
+        // A page click below the handle: a page down, the tree keeps focus.
+        let page = pos2(x, 300.0);
+        run(&mut state, vec![egui::Event::PointerMoved(page)]);
+        run(&mut state, vec![press(page, true)]);
+        assert!(ctx.memory(|m| m.has_focus(tree_id)), "focus after the press");
+        run(&mut state, vec![press(page, false)]);
+        assert!(ctx.memory(|m| m.has_focus(tree_id)), "focus after the click");
+        let paged = *state.scroll_to.get(&TabId(1)).expect("a page step");
+        assert!((paged - viewport).abs() < 1.0, "{paged} {viewport}");
+        run(&mut state, Vec::new());
+        run(&mut state, Vec::new());
+
+        // The wheel over the bar scrolls on from there.
+        run(&mut state, vec![egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, -30.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+        }]);
+        let mut wheeled = None;
+        for _ in 0..30 {
+            if let Some(o) = state.scroll_to.get(&TabId(1)) {
+                wheeled = Some(*o);
+            }
+            run(&mut state, Vec::new());
+        }
+        let wheeled = wheeled.expect("the wheel over the bar scrolls");
+        assert!(wheeled > paged, "{wheeled} after {paged}");
+        assert!(ctx.memory(|m| m.has_focus(tree_id)));
+
+        // A press on the handle grabs it: dragging 10 px moves the view by
+        // 10 px of track, not by a page.
+        let (_, _, offset) = state.scroll[&TabId(1)];
+        let track = 400.0 - 2.0 * 16.0;
+        let (at, size) =
+            crate::scroll_bar::handle_span(track, 0.0, content, viewport, offset);
+        let grab = pos2(x, 16.0 + at + size / 2.0);
+        run(&mut state, vec![egui::Event::PointerMoved(grab)]);
+        run(&mut state, vec![press(grab, true)]);
+        let to = grab + vec2(0.0, 10.0);
+        run(&mut state, vec![egui::Event::PointerMoved(grab + vec2(0.0, 5.0))]);
+        run(&mut state, vec![egui::Event::PointerMoved(to)]);
+        run(&mut state, vec![press(to, false)]);
+        let (_, _, dragged) = state.scroll[&TabId(1)];
+        let per_px = (content - viewport) / (track - size);
+        assert!(
+            dragged > offset && dragged - offset < viewport * 0.9,
+            "{offset} -> {dragged} ({per_px} per px, page {viewport})"
+        );
+        assert!(ctx.memory(|m| m.has_focus(tree_id)));
     }
 
     #[test]

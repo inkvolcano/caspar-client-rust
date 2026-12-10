@@ -207,6 +207,12 @@ pub fn startup(config: &Config, hosted: &mut HostedPanels) {
     }
     load_globals(config);
     refresh_rundown(config, hosted);
+    // At start the rows take the stored theme's colours: only a Theme
+    // changed while running waits for the restart.
+    let vm = hosted.rundown_vm_mut();
+    let mut settings = vm.view().settings.clone();
+    settings.tree = display_settings(config).tree;
+    vm.set_settings(settings);
 }
 
 /// Puts what Settings changed into the window. `shell.config` must already
@@ -237,6 +243,23 @@ pub fn unit_settings_changed(config: &Config, hosted: &mut HostedPanels) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_rows_start_in_the_stored_themes_colours() {
+        for theme in ["Flat", "Curve", "Light"] {
+            let mut config = Config::schema_defaults();
+            config.set("Theme", theme);
+            let hosted = crate::hosted::HostedPanels::new(&config, None, false);
+            let tree = caspar_panel_rundown::RundownViewModel::view(&hosted.rundown.model)
+                .settings
+                .tree;
+            assert_eq!(
+                tree,
+                crate::theme::Theme::from_config(theme).rundown_tree_colors(),
+                "{theme}"
+            );
+        }
+    }
 
     #[test]
     fn rows_read_the_playback_and_gateway_settings_as_stored() {

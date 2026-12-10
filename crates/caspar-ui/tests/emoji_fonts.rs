@@ -114,9 +114,17 @@ fn colour_emoji_are_the_ones_qt_draws_in_colour() {
 }
 
 fn compare() {
-    let font = emoji_font::find().expect("Noto Color Emoji under oracle/emoji_fonts/fonts.conf");
+    // The window's fonts: fontconfig's fallback chain when `fc-match` runs
+    // (`emoji_font::install`), else the colour font in front of the bundled
+    // symbols.
+    let fonts = match emoji_font::fontconfig_fallbacks() {
+        Some(chain) => theme::fonts_with_fallbacks(chain),
+        None => theme::fonts_with_colour_emoji(
+            emoji_font::find().expect("Noto Color Emoji under oracle/emoji_fonts/fonts.conf"),
+        ),
+    };
     let ctx = egui::Context::default();
-    ctx.set_fonts(theme::fonts_with_colour_emoji(font));
+    ctx.set_fonts(fonts);
     let mut out = ctx.run_ui(Default::default(), |_ui| {});
     out.textures_delta.clear();
     let mut errors = Vec::new();

@@ -1,0 +1,48 @@
+f 2192 Inter
+f 21BA Inter
+f 21C4 DejaVu Sans
+f 21C5 DejaVu Sans
+f 21E5 Inter
+f 2261 DejaVu Sans
+f 2399 FreeSerif
+f 23ED FreeSans
+f 23F1 FreeSerif
+f 23F3 FreeSerif
+f 23F8 FreeSans
+f 23FA FreeSans
+f 25A0 Inter
+f 25A3 DejaVu Sans
+f 25A4 DejaVu Sans
+f 25B2 Inter
+f 25B6 Inter
+f 25B8 DejaVu Sans
+f 25BC Inter
+f 25BE DejaVu Sans
+f 2610 DejaVu Sans
+f 2611 DejaVu Sans
+f 266A DejaVu Sans
+f 2699 DejaVu Sans
+f 26A0 Inter
+f 26A1 DejaVu Sans
+f 270E DejaVu Sans
+f 2714 DejaVu Sans
+f 2715 DejaVu Sans
+f 2716 DejaVu Sans
+f 279C DejaVu Sans
+f 27F3 DejaVu Sans
+f 2912 FreeSerif
+f 2913 Inter
+f 29C9 FreeSerif
+f 1F4F7 Unifont Upper
+f 1F501 Unifont Upper
+f 1F50A FreeSerif
+f 1F50C Unifont Upper
+f 1F512 FreeSerif
+f 1F513 FreeSerif
+f 1F517 Unifont Upper
+f 1F5BC Unifont Upper
+f 1F7E2 Unifont Upper
+f 1F7E5 Unifont Upper
+f 1F9E4 Unifont Upper
+f 1F6AB Unifont Upper
+f 2190 Inter

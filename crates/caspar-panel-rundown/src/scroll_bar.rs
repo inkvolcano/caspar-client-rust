@@ -282,8 +282,16 @@ pub fn show(
     }
 
     // The mouse: the handle drags, a page click moves a page towards the
-    // pointer (`QAbstractSlider::SliderPageStep*`).
-    let handle_response = ui.interact(handle, id.with("handle"), Sense::drag());
+    // pointer (`QAbstractSlider::SliderPageStep*`). The page is registered
+    // first so the handle, drawn over it, is the part under the pointer
+    // (egui hands the pointer to the last widget registered at a point):
+    // a press on the handle grabs it, as `QScrollBar::mousePressEvent` does.
+    // Neither takes the keyboard focus: the tree keeps it (no FOCUSABLE).
+    let page_response = ui.interact(inner, id.with("page"), Sense::CLICK);
+    page_response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::ScrollBar, true, "Vertical scroll bar")
+    });
+    let handle_response = ui.interact(handle, id.with("handle"), Sense::DRAG);
     handle_response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::Role::ScrollBar, true, "Scroll bar handle")
     });
@@ -291,11 +299,7 @@ pub fn show(
         let dy = handle_response.drag_delta().y;
         input.offset = Some(offset_for(length, size, content, viewport, at + dy));
     }
-    let page_response = ui.interact(inner, id.with("page"), Sense::click());
-    page_response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::ScrollBar, true, "Vertical scroll bar")
-    });
-    if page_response.clicked() && !handle_response.hovered() {
+    if page_response.clicked() {
         if let Some(pointer) = page_response.interact_pointer_pos() {
             let page = viewport.max(1.0);
             let range = (content - viewport).max(0.0);
@@ -307,11 +311,21 @@ pub fn show(
             input.offset = Some(next.clamp(0.0, range));
         }
     }
+    // The wheel over the bar scrolls the view as over the rows
+    // (`QScrollBar::wheelEvent` steps the same slider).
+    if ui.rect_contains_pointer(strip) {
+        let dy = ui.input(|i| i.smooth_scroll_delta.y);
+        if dy != 0.0 {
+            ui.input_mut(|i| i.smooth_scroll_delta.y = 0.0);
+            let range = (content - viewport).max(0.0);
+            input.offset = Some((input.offset.unwrap_or(offset) - dy).clamp(0.0, range));
+        }
+    }
 
     // The go-to buttons (`QToolButton`, `setAutoRaise(true)`, no focus).
     for (rect, bottom) in [(top_button, false), (bottom_button, true)] {
         let response = ui
-            .interact(rect, id.with(("edge", bottom)), Sense::click())
+            .interact(rect, id.with(("edge", bottom)), Sense::CLICK)
             .on_hover_text(if bottom {
                 "Go to the bottom: select the last item (Ctrl+End)"
             } else {

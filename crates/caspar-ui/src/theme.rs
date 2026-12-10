@@ -923,6 +923,26 @@ pub fn fonts_with_colour_emoji_at(font: FontData, before_symbols: bool) -> FontD
     fonts
 }
 
+/// [`fonts`] with Qt's fallback fonts (`crate::emoji_font::fontconfig_fallbacks`,
+/// Linux) between the faces and the bundled symbols in every family, in
+/// fontconfig's order, so each symbol the faces lack comes from the font Qt
+/// takes it from. The bundled symbols stay behind them for what no system
+/// font has.
+pub fn fonts_with_fallbacks(chain: Vec<(String, FontData)>) -> FontDefinitions {
+    let mut fonts = fonts();
+    let names: Vec<String> = chain.iter().map(|(name, _)| name.clone()).collect();
+    for (name, data) in chain {
+        fonts.font_data.insert(name, Arc::new(data));
+    }
+    let before = SYMBOL_FONTS[0].0;
+    for family in fonts.families.values_mut() {
+        if let Some(at) = family.iter().position(|font| font == before) {
+            family.splice(at..at, names.iter().cloned());
+        }
+    }
+    fonts
+}
+
 /// `loadFonts`: every face, the body face first in the proportional family.
 /// egui's own fonts stay behind them for symbols Open Sans lacks.
 pub fn fonts() -> FontDefinitions {

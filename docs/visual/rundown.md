@@ -135,6 +135,9 @@ What the first shots showed, and what the Rust panel does now:
 | A long label was elided with "…" | Cut at the row's edge: `labelLabel` is 5,000 px wide in every row widget |
 | The loop picture sat at the icon's corner, and only groups showed it | `labelLoopOverlay`: 16 px, centred on the 32 px icon, on every movie and audio row with Loop on |
 | A ⚡ glyph for Allow Remote Triggering and a × for closing a tab | The original's `RemoteTriggeringSmall.png` (12 x 13, centred in the 16 px icon box) and `Close.png` / `CloseHover.png` |
+| Symbols Open Sans lacks (`⚠`, `🔒`, `🔌`, `🚫`, `⧉`, `⏳`) came from the bundled fonts: outline shapes where Qt drew filled ones | On Linux every one comes from the font Qt's fontconfig fallback takes it from (`fc-match -s "Open Sans"` order, `theme::fonts_with_fallbacks`; checked against Qt for 48 symbols in `crates/caspar-ui/tests/fallback_fonts.rs`, see docs/emoji.md) |
+| GPI Output rows had no port on the second line | "🔌 1" in the first free column (item 411), its plug from Unifont Upper as in Qt |
+| Gateway exit buttons started under the label and filled the row | At x 62 under the icon, as wide as `rebuildExitButtons` built them (608 when the row is made, the row's width less 70 after the exits or the selection change) |
 | Tab titles were always white: unreadable in Light, unselected ones too bright in Flat and Curve | The theme's tab text colours |
 | The second Shift+Down did nothing | Shift+arrows extend from the selection's anchor while the current row moves (`QAbstractItemView`'s selection start) |
 | The Tools menu had no icons; Open Rundown from URL drew a page outline | Each Tools entry's `*Small.png` (with the original's reuses), `Rundown.png` on the dialog's rows (item 339) |
@@ -164,10 +167,6 @@ What the first shots showed, and what the Rust panel does now:
   once a second after its 3 s, often marked the row after the shot.
   `shoot.py` now holds it for 8 s, and the C++ client then marks it (checked
   in Curve at 250 %).
-- **Symbol glyphs from the system fonts.** The missing-media ⚠ and the 🔒 in a
-  locked tab's title are text in both clients, drawn from whichever font has
-  the character: Qt finds a filled one here, egui's fallback an outline one.
-  On Windows both come from Segoe UI Symbol/Emoji.
 - **No inline label editing.** Neither client edits a label in the row: the
   label is edited in the Inspector, so there is no scene for it.
 - **Channel locks** have no mark on the row in either client (they block the
@@ -181,11 +180,6 @@ What the first shots showed, and what the Rust panel does now:
   after opening and "1-10" a little later (compare **opened** and
   **middle**). Both come from `updateChannelBadge` running on later
   signals. The Rust badges keep what the original shows on opening.
-- **Gateway exit buttons** start under the label and fill the row; the C++
-  buttons start under the icon (x 62, not moved with the badge) and are as
-  wide as the row was when they were built.
-- **GPI Output's port** ("⇶ 1" on the second line) is not shown yet: the
-  shell does not pass the row's port to the panel (`RundownItem::gpi_output_port`).
 - **The NDI input row** shows its icon; the C++ client shows none there.
 - **Text placement** differs by a pixel or two: Qt and egui hint and place
   glyphs differently.
