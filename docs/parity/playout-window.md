@@ -32,6 +32,8 @@ audit ran (below).
 | Problem in the Rust window | C++ | Fix |
 |---|---|---|
 | Several arrow keys arriving in one frame (fast presses, a remote keyboard, a key held down) all moved from the same row, so three Downs moved one row and Home then Down landed one below the old row | Qt handles one key event at a time, each from where the last left the current row | the tree walks a cursor through the frame's keys (`rows::cursor_step_from`); test `several_arrow_keys_in_one_frame_each_move_on_from_the_last` |
+| Down and F2 in one frame played the row Down left: the window runs its shortcuts before the tree reads its arrow keys (found in review) | Qt delivers Down, which moves the row, before F2 is looked at | after a key that moves the current row, every later key press, key release (hotkeys on release) and Cut/Copy/Paste of the frame waits for the next one, with its modifiers (`caspar_ui::key_order`); test `down_then_f2_in_one_frame_plays_the_row_below` (`tests/keys.rs`) |
+| Ctrl+Home (or End) then Down in one frame moved from the old row | each key moves from where the last left the row | Go to top/bottom set the frame's cursor too; test `several_arrow_keys_in_one_frame_each_move_on_from_the_last` |
 
 Found while the audit ran and fixed on `main` meanwhile by other items, so not changed here: the
 shell's rundown held `BasicCommand`s, which play nothing, so no command was sent from the window at
@@ -66,35 +68,84 @@ the Auto-Loop timing to the nearest 500 ms.
 | | |
 |---|---|
 | Rundown | `fixtures/playout_window_more.xml`, written by `oracle/playout_window/make_more.py`: a still, a movie and a template; a movie with Auto Play, a second movie and a still (duration 50 frames) after it, both Auto Play; a movie with its own Auto-Loop every 1 s; GPI Output on port 2; OSC Output as a string and as an integer in a bundle; HTTP GET; HTTP POST with data; Shell Command |
-| Server | the fake server with two channels and `PreviewChannel` 2; a second fake server as a shadow (`Shadow` = Yes), its lines as `shadow:` |
+| Server | the fake server with a 25 fps channel 1 and a 59.94 fps channel 2 (`INFO` lists them, and both clients store what it lists), `PreviewChannel` 2; a second fake server as a shadow (`Shadow` = Yes) on an address of its own (127.0.0.2) with one channel, its lines as `shadow:` |
 | Server OSC | `movie CH LAYER FILE TIME TOTAL IN LENGTH FPS` sends one frame of what CasparCG sends for a playing layer (`/channel/N/framerate`, `file/clip`, `file/name`, `file/time`) to the client's monitor port |
 | Side channels | the GPI box records what the client writes to it (`gpo: 21`, `gpo: 20`); an OSC Output row in the database points at a UDP port of the driver (`osc:`); the HTTP rows at an HTTP server of the driver (`http:`); the Shell Command appends to a file the driver reads (`shell:`), with `AllowShellCommands` on |
 | Actions | every action on every row except the Auto Play and Auto-Loop rows (those are timed); Play Now from GPI input 2; then Shift held around F2, Shift held around F3 (the preview redirect), and F2 |
 | C++ / Rust | `oracle/playout_window/build.sh <casparcg-client> playout_window_more` (captured twice, identical; about 2 minutes) and `oracle/playout_window/rust.sh playout_window_more` |
 
-What it shows about the original, all matched by the Rust window:
+What it shows about the original, all matched by the Rust window except where a bullet says:
 
 - Preview (F8) plays on the preview channel (`PLAY 2-10 ...`) and is not sent to the shadow server;
   Shift+F3 (Load with the preview modifier) loads on the preview channel and is sent to the shadow.
-- With the preview modifier Shift (the default), Shift+F2 is both Play Now and Play's modifier twin,
-  so neither runs: it sends nothing. The C++ client reads the modifiers when it handles the key
+- Shift+F2 with Shift really held is Play with the preview redirect: `PLAY 2-10 ...` to the server and
+  the shadow. The C++ client reads the modifiers when it handles the key
   (`QApplication::queryKeyboardModifiers`), so `xdotool key shift+F2`, which lets go of Shift at once,
   is a Play Now without the redirect; the main matrix's Shift+F2 column is that.
-- Taking a previewed row to program clears its own preview layer (`CLEAR 2-16`) only for rows the
-  activity bookkeeping counts: side-channel rows, and media rows whose file is in the library (the
-  fake server's files are not, so stills and movies clear nothing).
+- Taking a previewed row to program (Play Now from GPI after F8, or F2 after Shift+F3) clears its own
+  preview layer first (`CLEAR 2-10`), on the item's server only.
+- After Shift+F3 (Load on the preview channel), F2 sends a bare `PLAY 1-10`, which plays nothing on
+  channel 1 because nothing was loaded there (C++ known issue 67). The Rust port sends the full
+  `PLAY 1-10 "CG1080I50" ...` (`playout/play-after-load-on-another-channel-sends-full-play`); a
+  template's `CG 1-12 PLAY 1` is left as the C++ sends it.
+- The first version of this scenario gave the server one channel format. A redirected action then
+  sent nothing (the widgets look up `channelFormats[channel - 1]` and stop past the end), which
+  looked like Shift+F2 being ambiguous and like stills never clearing their preview layer. The server
+  now lists both channels, as a real one with a preview channel does.
 - A movie in an Auto Play chain hands over when it is within two frames of its end (time 1.96 of 2
   at 25 fps), to the next movie or to the still; the shadow gets each `PLAY`. The Rust client also
   takes a movie's OSC only when the clip has not got further than the clock since its `PLAY`
   (issue #194), so the scenario's clips are 2 s long and their frames come late enough.
-- A movie with Auto-Loop starts looping when the rundown is opened (the scenario clears its channel
-  first and drops that set-up), and replays every second after Play until Stop.
+- In the C++ client a movie with Auto-Loop starts looping when the rundown is opened; the Rust window
+  starts it on Play only (deliberate difference `onair/auto-loop-starts-when-item-played`, waiting
+  for nick). The scenario clears that channel and drops the set-up, so only the loop after Play is
+  compared: it replays every second until Stop in both.
 - GPI Output, OSC Output, HTTP GET/POST and Shell Command fire on Play, Update and Play Now, and not on
   Load, Next, Invoke, Preview or the clears. HTTP GET sends the URL without its query (`/get` for
   `/get?x=1`) when the row has no data. OSC Output with a bundle sends a bundle.
 
 Left out: the Playout menu by mouse (see "Menu" above: the same function as the keys on both sides),
 and several primary servers at once.
+
+## The matrix again with the preview redirect on (PVW)
+
+The same 46 rows, 12 actions and three sources, and the timing rows, with PVW switched on (Ctrl+P,
+`HotkeyTogglePreview`) so every action goes through the preview redirect (`shouldPreviewRedirect`,
+the channel override). **Result: the C++ client, captured twice (identical), and the Rust window send
+the same bytes in all 1,656 cells and the timing rows**, apart from the C++ bugs the port fixes on purpose (below).
+
+| | |
+|---|---|
+| Rundown | `fixtures/playout_window_pvw.xml` (`make_fixture.py --pvw`): the rows of `playout_window.xml`; the timing rows in frames (Settings `DelayType` = Frames), counted for 59.94 fps: a 36-frame delay is 600 ms on the preview channel and 1,440 ms on channel 1 |
+| Server | channel 1 1080i5000 (25 fps), channel 2 720p5994 (59.94 fps) as `INFO` lists them, `PreviewChannel` 2; a shadow on 127.0.0.2 with one 1080i5000 channel |
+| C++ / Rust | `oracle/playout_window/build.sh <casparcg-client> playout_window_pvw` and `oracle/playout_window/rust.sh playout_window_pvw` (about 20 minutes each); `report.py` works on these transcripts too |
+
+What it shows about the original, all matched by the Rust window:
+
+- With PVW on, the keys, the GPI box and the rundown's OSC `/control/<action>` all play on the
+  preview channel (`PLAY 2-<layer>`), and the shadow server gets the same lines, channel 2 included.
+- Delays and durations in frames are counted at the preview channel's frame rate (the override
+  changes `getChannel()`, and the widgets look up `channelFormats[channel - 1]`).
+- In an auto-play group only the first child is redirected; the next ones play on their own channel
+  (`PLAY 1-72`), and Stop then stops all of them on the preview channel (C++ known issue 66). The
+  Rust port keeps the whole chain on the preview channel
+  (`rundown/pvw-auto-play-chain-stays-on-preview`), so its delays count at 59.94 fps there too:
+  Chain 2 and 3 play at +300 ms instead of +500 and +600 (the durations count as milliseconds in
+  both clients here).
+- A looping auto-play group's stills replay at their duration taken as milliseconds, whatever
+  `DelayType` says (400 frames replay every 400 ms).
+- `INFO` replies set the stored channel formats of every device with that address
+  (`LibraryManager` -> `updateDeviceChannelFormats` by address), so a shadow on the same address as
+  its primary overwrites the primary's formats; this is why the shadow has an address of its own.
+- Route Video Layer, Play after Load, sends the shadow servers `PLAY <layer>-<layer>` (C++ known
+  issue 65), which plays on the wrong channel of a backup server. The Rust port sends the shadows the
+  item's channel (`playout/route-videolayer-shadow-play-after-load`).
+
+The bugs the port fixes on purpose (issues 65 and 66 here, 67 in the scenario below) make the Rust
+window send other lines than the C++ client there. `rust.sh` therefore compares the Rust window with
+`oracle/playout_window/expected.py NAME < fixtures/NAME.transcript`: the C++ capture with each fixed
+line rewritten as the port sends it, one rule per difference id. A rule that changes nothing is an
+error, so it cannot outlive the behaviour. With that, the Rust window matches byte for byte.
 
 ## Matrix
 

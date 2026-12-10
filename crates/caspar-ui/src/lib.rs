@@ -29,6 +29,7 @@ pub mod geometry_dump;
 pub mod gpi;
 pub mod host;
 pub mod hosted;
+pub mod key_order;
 pub mod layout;
 pub mod menu;
 pub mod menu_keys;

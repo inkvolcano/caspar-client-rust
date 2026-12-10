@@ -74,6 +74,9 @@ Severity:
 | 55 | Auto-Loop | On-air | An item with Auto-Loop on starts looping to air as soon as the rundown is opened, before Play | opening any rundown with an Auto-Loop movie, still, template or group |
 | 68 | AMCP | Degraded | A refused `VERSION` makes the client save the server with two channels, channel 1's format `INFO` | a server that refuses `VERSION` |
 | 69 | AMCP | Minor | A refused listing turns the next listing's header into an item (a `CLS` refusal adds a template named `200 TLS OK`), and a refused `DATA LIST` never shows on the Server Status line | a server with a stale `_media` cache, or one refusing a listing |
+| 65 | Shadow | On-air | Route Video Layer sends shadow servers `PLAY <layer>-<layer>` on Play after Load | any loaded Route Video Layer row with a shadow server |
+| 66 | Preview | On-air | With PVW on, an auto-play group plays its later rows on program, and Stop leaves them there | F2 on an auto-play group in preview mode |
+| 67 | Preview | On-air | Load on the preview channel, then Play, sends a bare `PLAY` to an empty program layer | Shift+F3 then F2 on a media row |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -1123,6 +1126,57 @@ Severity:
   passed to `isFrozen` instead of `fileModel.getTotalTime()`).
 - **Rust:** keeps the last reported total (`FrozenWatch::total`), so a
   finished clip does not alarm (`onair/finished-clip-is-not-frozen`).
+## 65. Shadow servers: Route Video Layer plays the wrong channel after a Load
+
+- **Where:** `RundownRouteVideolayerWidget::executePlay`
+  (`RundownRouteVideolayerWidget.cpp:340`) sends each shadow server
+  `deviceShadow->play(getVideolayer(), getVideolayer())`: the video layer
+  where the channel belongs. The item's own server gets
+  `play(getChannel(), getVideolayer())`.
+- **Effect:** a Route Video Layer row that was loaded (F3) and then played
+  (F2) plays layer 49 of channel 2 on the main server but sends the backup
+  `PLAY 49-49`, which a server with fewer channels refuses and one with
+  enough channels plays on the wrong one. Route Channel does not have it.
+- **Reproduce:** a shadow server, a Route Video Layer row on layer 49; Load,
+  then Play. `oracle/playout_window/build.sh <client> playout_window_pvw`
+  records it (`shadow: PLAY 49-49`).
+- **Fix in C++:** `deviceShadow->play(this->command.getChannel(), this->command.getVideolayer())`.
+- **Rust:** fixed: every server gets `PLAY <channel>-<layer>`
+  (`playout/route-videolayer-shadow-play-after-load`). Found by item 160.
+
+## 66. Preview mode: an auto-play group plays all but its first row on program
+
+- **Where:** `RundownTreeWidget::executeCommand` sets the channel override
+  (`applyPreviewOverride`) on the row it plays; `autoPlayRundownItem` hands
+  over to the next row without it.
+- **Effect:** with PVW on (Ctrl+P), F2 on an auto-play group of three stills
+  plays the first on the preview channel (`PLAY 2-71`) and the next two on
+  program (`PLAY 1-72`, `PLAY 1-73`): a check on preview goes to air. F1
+  then stops all three on the preview channel (`STOP 2-71..2-73`), so the two
+  on air stay. A looping group's second row likewise plays on program every
+  round.
+- **Reproduce:** `oracle/playout_window/build.sh <client> playout_window_pvw`,
+  the "Auto-play group" and "Looping auto-play group" timing rows.
+- **Fix in C++:** apply the override to each row `autoPlayRundownItem` plays
+  when the chain was started with the redirect.
+- **Rust:** fixed (`rundown/pvw-auto-play-chain-stays-on-preview`). Found by
+  item 160.
+
+## 67. Preview mode: Load on preview, then Play, plays nothing
+
+- **Where:** the media widgets (`RundownStillWidget::executePlay` and the
+  others with a `loaded` flag) remember that they were loaded, not on which
+  channel.
+- **Effect:** Shift+F3 (Load with the preview modifier) sends
+  `LOADBG 2-10 "IMAGE"`; F2 then clears the preview layer (`CLEAR 2-10`) and
+  sends a bare `PLAY 1-10` to program, where nothing was loaded: the take
+  shows nothing, on the main server and the backup.
+- **Reproduce:** `oracle/playout_window/build.sh <client> playout_window_more`,
+  any media row's `keyheld shift F3` then `key F2`.
+- **Fix in C++:** remember the channel of the Load, and send the full `PLAY`
+  when the Play goes to another channel.
+- **Rust:** fixed (`playout/play-after-load-on-another-channel-sends-full-play`).
+  Found by item 160.
 
 ## Kept up to date
 

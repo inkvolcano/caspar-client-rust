@@ -65,6 +65,8 @@ pub struct CasparApp {
     shell: Shell,
     menus: Vec<Menu>,
     keyboard: Keyboard,
+    /// Keys after a row move wait a frame ([`crate::key_order`]).
+    key_order: crate::key_order::KeyOrder,
     last_modifiers: egui::Modifiers,
     had_focus: bool,
     /// The panels, laid out as `rebuildLayout` lays them out.
@@ -354,6 +356,7 @@ impl CasparApp {
             shell,
             menus,
             keyboard,
+            key_order: Default::default(),
             last_modifiers: egui::Modifiers::NONE,
             had_focus: true,
             dock,
@@ -2331,6 +2334,7 @@ impl CasparApp {
         {
             self.rebuild_dock(ctx.content_rect().height());
         }
+        self.key_order.apply(&ctx);
         self.handle_keys(&ctx);
         self.panel_keys(&ctx);
         self.startup_timers(&ctx);

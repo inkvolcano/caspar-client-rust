@@ -69,6 +69,14 @@ port's tests state the behaviour chosen here.
   steps over an entrance met a second time in one hand-over, so the chain goes
   on with the row after it (`entrances_that_lead_round_in_a_circle_do_not_freeze_the_hand_over`). <!-- difference: rundown/autoplay-gateway-circle-skipped -->
 
+- **An auto-play chain started on preview stays on preview.** With the
+  preview redirect (PVW) the original sets the channel override on the
+  chain's first row only, so the rows it hands over to play on program while
+  Stop stops them on preview (C++ known issue 66, on air). The queue
+  remembers the redirect (`AutoPlayQueue::preview`) and every row it hands
+  over to, or starts a loop with, plays on the preview channel; a chain
+  started on program clears an override left from an earlier preview. <!-- difference: rundown/pvw-auto-play-chain-stays-on-preview -->
+
 ## Kept on purpose
 
 Odd, but something may rely on it; each has a test or a comment at the code.
