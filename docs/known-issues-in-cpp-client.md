@@ -1122,8 +1122,16 @@ Severity:
   row from the second onto the first.
 - **Fix in C++:** when `dragSourceWidget` is null, paste and stop (a copy
   from another program), as the cross-tree branch does for a locked source.
+- **Under Wayland nothing lands at all** (item 419, `tools/wayland/dnd.py`
+  with sway 1.9 and Qt 6.4.2, from the Rust client and from a second C++
+  client alike): Wayland tells a program what is on the clipboard only while
+  it has the keyboard, and the window a drag is dropped on does not, so the
+  paste finds no rows and the drop stops before the delete. The rows were in
+  the drag's own `application/rundown-item` data all along; reading those
+  instead of the clipboard fixes this too.
 - **Rust:** rows from another program land as a copy and nothing of the
-  target's is removed (`ui/rows-from-another-program-land-copy`).
+  target's is removed (`ui/rows-from-another-program-land-copy`), under
+  Wayland too: it reads the drag's data.
 
 ## 72. Ctrl-drop from another program clones the target's own selection
 

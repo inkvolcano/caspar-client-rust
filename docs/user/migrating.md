@@ -247,11 +247,13 @@ Still open:
   row in the rundown, instead.
 - **Install and Put Back on macOS and Linux** are by hand, as above.
 - **Dragging rows between two client windows** (the C++ client and this
-  one, or two of either) works on Windows and on Linux under X11, not yet on
-  macOS or under Wayland. Rows dropped into the C++ client also make it
+  one, or two of either) works on Windows and on Linux under X11 and
+  Wayland, not yet on macOS. Rows dropped into the C++ client also make it
   delete the rows that were selected in the rundown they land in (a C++ bug,
   KI 71 in [known-issues-in-cpp-client.md](../known-issues-in-cpp-client.md));
-  one Ctrl+Z there undoes the whole drop.
+  one Ctrl+Z there undoes the whole drop. Under Wayland rows dropped into the
+  C++ client do not land at all, from this client or from another C++ one
+  (the same bug); Library entries do.
 - **Durations on a new database.** Until a duration unit is chosen once (in
   Settings or the Inspector), a row shows its Duration in frames but plays it
   in milliseconds, as the C++ client does (KI 59). Whether to change this is
