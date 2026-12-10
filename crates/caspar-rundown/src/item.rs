@@ -18,6 +18,29 @@ pub mod types {
     pub const AUTOPLAYGATEWAY: &str = "AUTOPLAYGATEWAY";
     pub const FOCUSGATEWAY: &str = "FOCUSGATEWAY";
     pub const COMMANDGATEWAY: &str = "COMMANDGATEWAY";
+
+    /// The mixer rows that connect `EventManager::preview` (the Inspector
+    /// fires it on every mixer value it changes) to their `preview` slot:
+    /// `Rundown{Anchor,BlendMode,Brightness,Chroma,Clip,Contrast,Crop,Fill,
+    /// Grid,Levels,Opacity,Perspective,Rotation,Saturation,Volume}Widget`.
+    /// Commit, Keyer and Reset do not listen.
+    pub const ANSWER_PREVIEW_EVENT: [&str; 15] = [
+        "ANCHOR",
+        "BLENDMODE",
+        "BRIGHTNESS",
+        "CHROMAKEY",
+        "CLIP",
+        "CONTRAST",
+        "CROP",
+        "FILL",
+        "GRID",
+        "LEVELS",
+        "OPACITY",
+        "PERSPECTIVE",
+        "ROTATION",
+        "SATURATION",
+        "VOLUME",
+    ];
 }
 
 /// The item types rundown logic treats differently. Everything else is

@@ -52,7 +52,7 @@ fn round_digits(digits: &[u8], point: i32, keep: i32) -> (Vec<u8>, i32) {
 /// notation, an exact tie rounded away from zero, a negative number keeping
 /// its sign even when it rounds to zero (`-0.04` is `-0.0`), negative zero
 /// written without one.
-pub(crate) fn fmt_f(d: f64, decimals: usize) -> String {
+pub fn fmt_f(d: f64, decimals: usize) -> String {
     if !d.is_finite() {
         return qtcompat::fmt_g(d);
     }
@@ -90,7 +90,7 @@ pub(crate) fn fmt_f(d: f64, decimals: usize) -> String {
 
 /// `QString::number(d, 'g', precision)` and `arg(d)` (precision 6): `%g`
 /// with an exact tie rounded away from zero, and negative zero as `0`.
-pub(crate) fn fmt_g_precision(d: f64, precision: usize) -> String {
+pub fn fmt_g_precision(d: f64, precision: usize) -> String {
     if !d.is_finite() || d == 0.0 {
         return qtcompat::fmt_g(d);
     }
@@ -123,7 +123,7 @@ pub(crate) fn fmt_g_precision(d: f64, precision: usize) -> String {
 }
 
 /// `QString::number(d)` and `QString("%1").arg(d)`.
-pub(crate) fn fmt_g(d: f64) -> String {
+pub fn fmt_g(d: f64) -> String {
     fmt_g_precision(d, 6)
 }
 
