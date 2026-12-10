@@ -162,6 +162,9 @@ pub struct CoreRundownVm {
     /// Rows clicked or selected from the panel, counted: a click on the row
     /// that is already current still counts (`itemClicked`).
     selects: u64,
+    /// Stored data dropped on a selected template row
+    /// (`RundownTemplateWidget::dropEvent`), for the Inspector.
+    template_data: Vec<String>,
 }
 
 impl Default for CoreRundownVm {
@@ -201,6 +204,7 @@ impl CoreRundownVm {
             playout: Vec::new(),
             selects: 0,
             library_drop: (1, 10),
+            template_data: Vec::new(),
             undo_limit: None,
             undo_limited: Default::default(),
         };
@@ -521,10 +525,45 @@ impl CoreRundownVm {
 
     // ----- what the shell does for the workspace -----
 
-    /// An event somebody else fired on the bus.
+    /// An event somebody else fired on the bus. `AddRudnownItemEvent` (a
+    /// double click or "Add item" in the Library) is answered here, the rest
+    /// by the workspace.
     pub fn handle_event(&mut self, event: &Event) {
+        if let Event::AddRundownItem(e) = event {
+            self.add_library_item(&e.model);
+            return;
+        }
         self.workspace.handle_event(event);
         self.settle();
+    }
+
+    /// `RundownTreeWidget::insertRundownItem` on each active tab: a new row
+    /// for the Library item below the current row, on the Library's channel
+    /// and layer, as one "Add Item" undo step. A gateway type adds its
+    /// entrance and first exit. A type the factory does not know adds
+    /// nothing.
+    pub fn add_library_item(&mut self, model: &caspar_panel_library::LibraryModel) {
+        let (channel, videolayer) = self.library_drop;
+        for tab in self.workspace.active_tabs() {
+            let Some(item) = library_row(model, channel, videolayer) else {
+                return;
+            };
+            let Some(r) = self.rundown_of_mut(tab) else {
+                continue;
+            };
+            if item.kind().is_gateway() {
+                r.insert_gateway_pair(item, Place::AfterCurrent);
+            } else {
+                r.insert_item(item, Place::AfterCurrent);
+            }
+        }
+        self.settle();
+    }
+
+    /// `AddTemplateDataEvent`s from stored data dropped on a template row,
+    /// oldest first. The Inspector takes them.
+    pub fn take_template_data(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.template_data)
     }
 
     /// `openRundown(path)`: a new tab the file is read into
@@ -1313,7 +1352,7 @@ impl RundownViewModel for CoreRundownVm {
                     r.focus_jump_to_entrance(&gateway_id);
                 }
             }
-            RundownAction::AddTemplateData { .. } => self.waits("Stored data on a template row"),
+            RundownAction::AddTemplateData { value, .. } => self.template_data.push(value),
             RundownAction::SelectTab { pane, index } => {
                 self.workspace.set_focused_pane(pane_of(pane));
                 self.workspace.select_tab_index(pane_of(pane), index);
@@ -1738,6 +1777,53 @@ mod tests {
             &presets.0[0].1,
         )));
         assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Logo", "Logo"]);
+    }
+
+    #[test]
+    fn file_save_as_preset_asks_the_active_tab() {
+        let mut vm = vm_with(&["Intro"]);
+        select(&mut vm, "Intro");
+        crate::host::presets::save_as_preset(&mut vm);
+        assert_eq!(vm.take_preset_dialog(), vm.active_tab());
+    }
+
+    /// `AddRudnownItemEvent` from the Library: below the current row of the
+    /// active tab, on the Library's CH/L, one "Add Item" step.
+    #[test]
+    fn a_library_double_click_adds_a_row_below_the_current_one() {
+        let mut vm = vm_with(&["a", "b"]);
+        vm.set_library_drop(3, 40);
+        select(&mut vm, "a");
+        let model = caspar_panel_library::LibraryModel::new(0, "clip", "clip", "", "MOVIE", 0, "");
+        vm.handle_event(&caspar_core::events::AddRundownItemEvent::new(model).into());
+        assert_eq!(labels_of(&vm, 0, 0), ["a", "clip", "b"]);
+        let r = vm.rundown();
+        let clip = r.current().unwrap();
+        let base = r.tree().item(clip).command.base();
+        assert_eq!((base.base_channel(), base.videolayer()), (3, 40));
+        assert_eq!(r.undo_stack().undo_text(), Some("Add Item"));
+    }
+
+    #[test]
+    fn a_library_gateway_adds_its_entrance_and_first_exit_and_unknown_types_nothing() {
+        let mut vm = vm_with(&["a"]);
+        for (label, kind) in [("Gateway", "FOCUSGATEWAY"), ("x", "NOSUCHTYPE")] {
+            let model = caspar_panel_library::LibraryModel::new(0, label, label, "", kind, 0, "");
+            vm.add_library_item(&model);
+        }
+        assert_eq!(labels_of(&vm, 0, 0).len(), 3);
+    }
+
+    #[test]
+    fn stored_data_dropped_on_a_template_row_goes_to_the_inspector() {
+        let mut vm = vm_with(&["a"]);
+        let tab = view_tab(&vm);
+        vm.apply(RundownAction::AddTemplateData {
+            tab,
+            value: "weather".into(),
+        });
+        assert_eq!(vm.take_template_data(), ["weather"]);
+        assert!(vm.take_messages().is_empty(), "no longer a 'waits' message");
     }
 
     #[test]

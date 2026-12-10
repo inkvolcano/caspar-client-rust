@@ -237,6 +237,9 @@ pub struct InspectorHosting {
     generation: u64,
     /// The Library's selections, from the bus (with a running client).
     library: Option<Subscription<Event>>,
+    /// Template data and filter changes from the Library and the rundown,
+    /// for the next frame the Inspector is drawn.
+    from_library: Vec<FromLibrary>,
     /// What the [`Bridge`] works with between frames.
     kept: Kept,
 }
@@ -248,6 +251,19 @@ impl InspectorHosting {
             simple: SimpleInspector::new(),
             ..Self::default()
         }
+    }
+
+    /// `AddTemplateDataEvent`: stored data double clicked in the Library, or
+    /// dropped on the selected template row. The template data table takes
+    /// it the next time the Inspector is drawn.
+    pub fn add_template_data(&mut self, value: String, stored_data: bool) {
+        self.from_library
+            .push(FromLibrary::TemplateData(value, stored_data));
+    }
+
+    /// `LibraryFilterChangedEvent`: Enter in the Library's filter box.
+    pub fn library_filter_changed(&mut self, filter: String) {
+        self.from_library.push(FromLibrary::Filter(filter));
     }
 
     /// Points the Inspector at the media scanner client, the Preview's
@@ -377,6 +393,14 @@ impl InspectorHosting {
         }
         self.library_selections(undo, bridge);
         self.rundown_selection(undo, bridge);
+        for request in std::mem::take(&mut self.from_library) {
+            match request {
+                FromLibrary::TemplateData(value, stored_data) => {
+                    self.panel.add_template_data(bridge, &value, stored_data)
+                }
+                FromLibrary::Filter(filter) => self.panel.library_filter_changed(bridge, &filter),
+            }
+        }
     }
 
     /// `libraryItemSelected`: the Inspector shows the Library row, and
@@ -516,6 +540,15 @@ pub struct Kept {
     drop_target: Option<(i32, i32)>,
     /// A group's watch was switched on: poll the watch folders now.
     watch_poll: bool,
+}
+
+/// A Library event the Inspector answers.
+#[derive(Debug, Clone, PartialEq)]
+enum FromLibrary {
+    /// `addTemplateData(value, storedData)`.
+    TemplateData(String, bool),
+    /// `libraryFilterChanged(filter)`.
+    Filter(String),
 }
 
 /// The parts of the shell the Inspector asks besides the rundown and the

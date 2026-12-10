@@ -101,10 +101,16 @@ impl NativeDialogs {
             .split_whitespace()
             .map(|p| p.trim_start_matches("*."))
             .collect();
-        rfd::FileDialog::new()
+        let native = rfd::FileDialog::new()
             .set_title(dialog.title)
-            .set_directory(&dialog.directory)
-            .add_filter(name, &extensions)
+            .add_filter(name, &extensions);
+        // Qt takes a file name in place of the folder as the name the save
+        // dialog starts on (Export Preset passes the preset's name).
+        if dialog.directory.is_empty() || std::path::Path::new(&dialog.directory).is_dir() {
+            native.set_directory(&dialog.directory)
+        } else {
+            native.set_file_name(&dialog.directory)
+        }
     }
 
     fn answer(path: Option<std::path::PathBuf>) -> String {

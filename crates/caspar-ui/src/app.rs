@@ -329,6 +329,27 @@ impl CasparApp {
     }
 
     /// The File and Rundown menu entries that are about the rundown's file.
+    /// File > Import Preset..., Export Preset... and Save as Preset...
+    /// (`crate::host::presets`).
+    fn preset_command(&mut self, command: Command) -> bool {
+        use crate::host::presets::{self, PresetHost};
+        match command {
+            Command::ImportPreset => {
+                // QDir::homePath(), with forward slashes.
+                let home = std::env::home_dir()
+                    .map(|h| h.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or_default();
+                PresetHost.import(&mut self.hosted.library, self.dialogs.as_mut(), &home);
+            }
+            Command::ExportPreset => {
+                PresetHost.export(&mut self.hosted.library, self.dialogs.as_mut());
+            }
+            Command::SaveAsPreset => presets::save_as_preset(self.hosted.rundown_vm_mut()),
+            _ => return false,
+        }
+        true
+    }
+
     fn file_command(&mut self, command: Command) -> bool {
         match command {
             Command::NewRundown => {
@@ -958,6 +979,9 @@ impl CasparApp {
             // `exportAsRunLog`: the folder as the writer uses it.
             let folder = caspar_ops::as_run_writer::folder(&self.shell.config);
             self.as_run_export.start(&folder);
+            return;
+        }
+        if self.preset_command(command) {
             return;
         }
         if self.file_command(command) {

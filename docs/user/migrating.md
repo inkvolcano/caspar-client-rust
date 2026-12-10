@@ -229,6 +229,9 @@ the window. Until each is, do not use the Rust client for a show that needs it.
 - **Live, Preview, audio meters and loudness.** (Item 103.)
 - **Server configuration** from Server Status says "not ported yet". (Item 104.)
 - **Watch folders** are not polled.
+- **Stored data dragged onto the Inspector's template data** is not taken
+  yet; double click it in the Library, or drop it on the selected template
+  row in the rundown, instead.
 - **Layout presets** can be used but not saved from Settings.
 - **Server Status** process control and release checks are empty. (The sheet
   cache and relay rows work.)
