@@ -234,6 +234,12 @@ impl OnAirHost {
         }
     }
 
+    /// The playout actions items ran since the last call
+    /// ([`Playout::take_executed`]): the live run sheet's on-air feed.
+    pub fn take_executed(&mut self) -> Vec<(ItemId, PlayoutType)> {
+        self.playout.take_executed()
+    }
+
     /// The milliseconds the timers run on.
     pub fn now_ms(&self) -> u64 {
         self.started.elapsed().as_millis() as u64 + self.offset_ms
