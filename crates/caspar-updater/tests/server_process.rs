@@ -114,9 +114,15 @@ fn a_real_process_is_found_by_its_path_and_stopped() {
         "{}/System32/PING.EXE",
         std::env::var("SystemRoot").unwrap_or("C:/Windows".into())
     );
-    std::fs::copy(&ping, &fake).unwrap();
-    std::fs::copy(&ping, &elsewhere).unwrap();
+    assert!(
+        std::fs::copy(&ping, &fake).is_ok() && std::fs::copy(&ping, &elsewhere).is_ok(),
+        "a stand-in server is in place"
+    );
 
+    assert!(
+        same_path(&server_executable_for(&root), &fake),
+        "a folder means the casparcg.exe in it"
+    );
     assert!(
         running_from(&fake).is_empty(),
         "before starting, nothing runs from that path"
@@ -133,40 +139,57 @@ fn a_real_process_is_found_by_its_path_and_stopped() {
 
     let mut pids = Vec::new();
     for _ in 0..50 {
-        std::thread::sleep(Duration::from_millis(100));
-        pids = running_from(&fake);
         if !pids.is_empty() {
             break;
         }
+        std::thread::sleep(Duration::from_millis(100));
+        pids = running_from(&fake);
     }
-    assert_eq!(pids.len(), 1, "it is found by its path");
-    assert!(is_running(pids[0]), "and is running");
+    assert!(
+        pids.len() == 1,
+        "it is found by its path: {} process",
+        pids.len()
+    );
+    assert!(!pids.is_empty() && is_running(pids[0]), "and is running");
     assert!(
         running_named("casparcg.exe").len() >= 2,
         "both copies are found by name"
     );
     let other = running_from(&elsewhere);
     assert!(
-        other.len() == 1 && other[0] != pids[0],
+        other.len() == 1 && (pids.is_empty() || other[0] != pids[0]),
         "the other folder's copy is a different process"
     );
 
-    assert!(terminate(pids[0]), "it is stopped");
+    assert!(!pids.is_empty() && terminate(pids[0]), "it is stopped");
+    let mut gone = false;
     for _ in 0..50 {
-        if !is_running(pids[0]) {
+        if gone {
             break;
         }
         std::thread::sleep(Duration::from_millis(100));
+        gone = pids.is_empty() || !is_running(pids[0]);
     }
-    assert!(running_from(&fake).is_empty(), "and is gone");
+    assert!(gone && running_from(&fake).is_empty(), "and is gone");
     assert_eq!(
         running_from(&elsewhere).len(),
         1,
         "while the copy in the other folder is untouched"
     );
+
     for pid in running_from(&elsewhere) {
         terminate(pid);
     }
+    for _ in 0..50 {
+        if running_from(&elsewhere).is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(
+        running_from(&elsewhere).is_empty(),
+        "the other copy is cleaned up"
+    );
 }
 
 #[derive(Default)]
