@@ -306,6 +306,9 @@ pub struct HostedPanels {
     /// Where items play instead of the window's servers: tests point this at
     /// a recorder to see the AMCP the window writes. `None` in the client.
     pub(crate) outside_override: Option<OutsideFactory>,
+    /// Missing-media scans looking at the media folders off the window's
+    /// thread.
+    pub missing_media: crate::host::missing_media::MissingMediaScans,
 }
 
 /// Makes the [`crate::onair_host::Outside`] items play on.
@@ -423,6 +426,7 @@ impl HostedPanels {
             live_run_sheet,
             rescan: crate::host::rescan::RescanAfterRefresh::new(),
             outside_override: None,
+            missing_media: Default::default(),
         };
         let links = crate::host::inspector::InspectorLinks {
             media_info: Some(hosted.ops.media_info.clone()),
@@ -913,7 +917,7 @@ impl HostedPanels {
         }
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
-        let missing = crate::host::missing_media::pump(&mut self.rundown.model, services);
+        let missing = self.missing_media.pump(&mut self.rundown.model, services);
         self.play(services);
         for (tab, gone) in self.rundown.model.take_gone_frozen() {
             if let Ok(mut outputs) =

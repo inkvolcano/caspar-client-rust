@@ -133,6 +133,104 @@ impl AsRunWriter {
     }
 }
 
+/// One line for the [`AsRunThread`]: where it goes and what it says.
+struct Job {
+    dir: PathBuf,
+    keep: i64,
+    line: String,
+    today: NaiveDate,
+}
+
+/// [`AsRunWriter`] on a thread of its own (`as-run-log`), for the window.
+///
+/// The original wrote each line on the GUI thread, flushing it, and opened
+/// the day's file and pruned old ones there at midnight. The folder may be
+/// a NAS or a traffic system's drop folder, which can take seconds to answer
+/// or stop answering, and every PLAY would then hold the window. Here the
+/// caller only decides whether a command counts and builds its line (the
+/// time is the moment it was sent, as before); the file work happens on the
+/// thread, in order. Dropping it waits for the lines still queued.
+#[derive(Default)]
+pub struct AsRunThread {
+    queue: Option<std::sync::mpsc::Sender<Job>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl std::fmt::Debug for AsRunThread {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AsRunThread")
+            .field("started", &self.thread.is_some())
+            .finish()
+    }
+}
+
+impl AsRunThread {
+    /// A writer whose thread starts with the first line.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// [`AsRunWriter::command_sent`], written on the thread.
+    pub fn command_sent(
+        &mut self,
+        config: &dyn ConfigStore,
+        server: &str,
+        message: &str,
+        now: NaiveDateTime,
+    ) {
+        let Some(entry) = as_run::from_command(message) else {
+            return;
+        };
+        let job = Job {
+            dir: folder(config),
+            keep: keep_days(config),
+            line: as_run::csv_line(now, server, &entry, message),
+            today: now.date(),
+        };
+        let job = match self.sender() {
+            Some(queue) => match queue.send(job) {
+                Ok(()) => return,
+                Err(std::sync::mpsc::SendError(job)) => job,
+            },
+            None => job,
+        };
+        // No thread to be had: write it here, as the original did.
+        AsRunWriter::new().write(&job.dir, job.keep, &job.line, job.today);
+    }
+
+    fn sender(&mut self) -> Option<&std::sync::mpsc::Sender<Job>> {
+        if self.queue.is_none() {
+            let (queue, jobs) = std::sync::mpsc::channel::<Job>();
+            let thread = std::thread::Builder::new()
+                .name("as-run-log".into())
+                .spawn(move || {
+                    let mut writer = AsRunWriter::new();
+                    for job in jobs {
+                        writer.write(&job.dir, job.keep, &job.line, job.today);
+                    }
+                })
+                .ok()?;
+            self.queue = Some(queue);
+            self.thread = Some(thread);
+        }
+        self.queue.as_ref()
+    }
+
+    /// Waits until every line sent so far is written (tests, quitting).
+    pub fn flush(&mut self) {
+        self.queue = None;
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Drop for AsRunThread {
+    fn drop(&mut self) {
+        self.flush();
+    }
+}
+
 /// `AsRun_*.csv`, case-insensitive where the file system is.
 fn matches_glob(name: &str) -> bool {
     if cfg!(windows) {
@@ -217,5 +315,36 @@ mod tests {
         assert_eq!(keep_days(&config), 7);
         config.set("AsRunDays", "-1");
         assert_eq!(keep_days(&config), 30);
+    }
+
+    // difference: ui/as-run-log-written-off-window-thread
+    #[test]
+    fn the_thread_writes_what_the_writer_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = MemoryConfig::default();
+        config.set("AsRunFolder", &dir.path().display().to_string());
+        let mut thread = AsRunThread::new();
+        thread.command_sent(&config, "Main", "PLAY 1-10 \"AMB\"", at(10, 9, 0, 0, 0));
+        thread.command_sent(&config, "Main", "CLS", at(10, 9, 0, 1, 0));
+        thread.command_sent(&config, "Main", "STOP 1-10", at(10, 9, 0, 2, 0));
+        thread.flush();
+
+        let other = tempfile::tempdir().unwrap();
+        let mut config2 = MemoryConfig::default();
+        config2.set("AsRunFolder", &other.path().display().to_string());
+        let mut writer = AsRunWriter::new();
+        writer.command_sent(&config2, "Main", "PLAY 1-10 \"AMB\"", at(10, 9, 0, 0, 0));
+        writer.command_sent(&config2, "Main", "CLS", at(10, 9, 0, 1, 0));
+        writer.command_sent(&config2, "Main", "STOP 1-10", at(10, 9, 0, 2, 0));
+
+        let name = as_run::file_name(at(10, 9, 0, 0, 0).date());
+        let threaded = fs::read(dir.path().join(&name)).unwrap();
+        let direct = fs::read(other.path().join(&name)).unwrap();
+        assert_eq!(threaded, direct);
+        assert_eq!(
+            String::from_utf8_lossy(&threaded).lines().count(),
+            3,
+            "header + 2"
+        );
     }
 }

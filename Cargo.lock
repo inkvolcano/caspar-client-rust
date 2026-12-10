@@ -1246,6 +1246,7 @@ dependencies = [
  "caspar-core",
  "caspar-db",
  "caspar-gpi",
+ "caspar-log",
  "caspar-onair",
  "caspar-osc",
  "caspar-rundown",

@@ -24,6 +24,7 @@ pub mod git_blob_sha;
 pub mod global;
 pub mod hotkey_release;
 pub mod inspector_undo_rules;
+pub mod join_later;
 pub mod layout_preset;
 #[cfg(feature = "egui")]
 pub mod line_edit;

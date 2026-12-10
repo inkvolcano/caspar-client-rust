@@ -393,8 +393,10 @@ impl StreamPlayer for FfmpegStreamPlayer {
             .pictures
             .cancelled
             .store(true, Ordering::Relaxed);
+        // The reader looks at `stop` every 100 ms (its socket's read
+        // timeout); the window does not wait for that.
         if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+            caspar_common::join_later::join_later(thread, "LiveStream");
         }
     }
 }
@@ -856,7 +858,9 @@ impl FfmpegFilePlayer {
     }
 
     fn start_audio(&self, seconds: &str, pictures: &Arc<Pictures>) -> Option<Process> {
-        let sink = audio_out::open_default()?;
+        if !audio_out::available() {
+            return None;
+        }
         let mut c = command(&self.backend.ffmpeg);
         c.args([
             "-hide_banner",
@@ -878,7 +882,14 @@ impl FfmpegFilePlayer {
         let (cancel, clock) = (pictures.clone(), self.clock.clone());
         std::thread::Builder::new()
             .name("PreviewAudio".to_string())
-            .spawn(move || play_file_audio(stdout, sink, &cancel, &clock))
+            .spawn(move || {
+                // Opening the sound device can take a few hundred
+                // milliseconds; it is done here, not on the window's thread.
+                // With no device the decoder's output is let go and it ends.
+                if let Some(sink) = audio_out::open_default() {
+                    play_file_audio(stdout, sink, &cancel, &clock);
+                }
+            })
             .ok()?;
         Some(process)
     }

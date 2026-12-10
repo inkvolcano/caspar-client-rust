@@ -784,6 +784,7 @@ impl CasparApp {
         self.hosted.preview_redirect = self.shell.preview_mode || self.shell.preview_modifier_held;
         if let Some(services) = self.services.as_mut() {
             services.pump();
+            crate::frame_stats::section("core-pump");
             let pulses = services
                 .gpi_updates()
                 .iter()
@@ -830,6 +831,7 @@ impl CasparApp {
         if let Some(tab) = self.hosted.rundown_vm_mut().take_focus() {
             caspar_panel_rundown::panel::focus_tree(ctx, caspar_panel_rundown::model::TabId(tab.0));
         }
+        crate::frame_stats::section("gpi-connections");
         self.hosted.play(self.services.as_ref());
         if let Some(due) = self.hosted.next_due() {
             ctx.request_repaint_after(due);
@@ -1858,12 +1860,17 @@ impl TabViewer for Viewer<'_> {
 
 impl eframe::App for CasparApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        crate::frame_stats::watchdog_begin();
         self.screen.apply(ctx);
+        crate::frame_stats::section("screen");
         self.playout(ctx);
+        crate::frame_stats::section("on-air");
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let began = Instant::now();
+        // When the frame had no `logic` call first.
+        crate::frame_stats::watchdog_begin();
         self.waker.frame_began();
         self.frame_stats.begin();
         let ctx = ui.ctx().clone();
@@ -1878,6 +1885,7 @@ impl eframe::App for CasparApp {
         self.guard.window_banner(&ctx);
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
+        crate::frame_stats::watchdog_end();
     }
 
     /// The window has closed: `main` after `application.exec()`.
@@ -1931,10 +1939,13 @@ impl CasparApp {
         self.handle_keys(&ctx);
         self.panel_keys(&ctx);
         self.startup_timers(&ctx);
+        crate::frame_stats::section("keys");
         self.rundown_files(&ctx);
+        crate::frame_stats::section("rundown-files");
         self.window_events(&ctx);
         self.smoke_test(&ctx);
         self.repository_host();
+        crate::frame_stats::section("repository");
         self.follow_menus();
         crate::frame_stats::mark("pre");
 
