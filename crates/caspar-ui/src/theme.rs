@@ -705,6 +705,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_dock_split_lets_a_panel_be_as_short_as_its_tab_bar() {
+        // egui_dock's default floor (175 px each side of a split) evened out
+        // the side columns, hiding the Inspector's Label field.
+        for theme in Theme::ALL {
+            let dock = theme.palette().dock_style(&egui::Style::default());
+            assert_eq!(
+                dock.separator.extra,
+                dock.tab_bar.height,
+                "{}",
+                theme.name()
+            );
+        }
+    }
+
+    #[test]
     fn theme_names_round_trip() {
         for theme in Theme::ALL {
             assert_eq!(Theme::from_config(theme.name()), theme);
