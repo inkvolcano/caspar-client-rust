@@ -16,7 +16,8 @@
 //! | `ConfigStore` | [`OpsConfig`] (the shell's settings, written to the database) |
 //! | `Devices` | [`ShellDevices`], over `caspar_core::DeviceManager` and the Library tables |
 //! | `TriggerBankSource` | [`ShellBanks`], over `caspar_rundown::TriggerBanks` |
-//! | `MissingMedia`, `Sheets` | off until the rundown markers and Sheets are hosted |
+//! | `MissingMedia` | [`ReadinessScan`]: the rundown's own scan of the active tab |
+//! | `Sheets` | off until Sheets is hosted |
 //!
 //! Menu commands: Edit > Find and Replace, File > Rundown Versions, Rundown >
 //! Arm Time Triggers and Check Before Going Live, View > Simple Mode and
@@ -36,8 +37,8 @@ use caspar_core::events::Event;
 use caspar_core::{DeviceManagerEvent, Subscription};
 use caspar_ops::host::{
     CommandKind, ConfigStore, DeviceInfo, Devices, GroupData, ItemData, ItemId as OpsId,
-    LibraryEntry, MissingMedia, OpsEvent, PlayoutType, Rundown as OpsRundown, SheetConnection,
-    Sheets, SheetsProject, TriggerBankSource,
+    LibraryEntry, OpsEvent, PlayoutType, Rundown as OpsRundown, SheetConnection, Sheets,
+    SheetsProject, SimpleModeProps, TemplateData, TriggerBankSource,
 };
 use caspar_ops::media_info_client::MediaInfoClient;
 use caspar_ops::rundown_versions::{RundownVersions, NOT_SAVED};
@@ -54,6 +55,7 @@ use chrono::{DateTime, Local};
 use eframe::egui;
 
 use crate::config::Config;
+use crate::host::missing_media::ReadinessScan;
 use crate::hosted::HostedPanels;
 use crate::menu::Command;
 use crate::rundown_vm::CoreRundownVm;
@@ -176,19 +178,6 @@ impl Devices for ShellDevices<'_> {
     }
 }
 
-/// Missing media is reported by the rundown's own markers; the readiness
-/// check does not ask a second scanner yet.
-pub struct NoMissingMedia;
-
-impl MissingMedia for NoMissingMedia {
-    fn is_enabled(&self) -> bool {
-        false
-    }
-    fn scan(&self, _: &dyn OpsRundown) -> Vec<(OpsId, String)> {
-        Vec::new()
-    }
-}
-
 /// Sheets is not hosted in the shell yet: no template declares a sheet.
 pub struct NoSheets;
 
@@ -242,6 +231,29 @@ pub fn item_data(vm: &CoreRundownVm, extras: &Extras, id: ItemId) -> ItemData {
     data.note = command.base().note().to_string();
     data.auto_play = RundownCommand::auto_play(command);
     data.color = item.color.clone();
+    // What the rundown file says about the row's Simple Mode key, its time
+    // trigger and its template, so a rundown opened from disk shows its keys
+    // and Find and Replace reaches its field values (item 187).
+    let base = command.base();
+    data.fire_at = base.fire_at().to_string();
+    data.simple = SimpleModeProps {
+        show: base.show_in_simple_mode(),
+        slot: base.simple_mode_slot(),
+        width: base.simple_mode_width(),
+        height: base.simple_mode_height(),
+        label_size: base.simple_mode_label_size(),
+        icon: base.simple_mode_icon().to_string(),
+        next_button: base.simple_mode_next_button(),
+        group_invokes: base.simple_mode_group_invokes(),
+    };
+    if let RowCommand::Template(t) = command {
+        data.template = Some(TemplateData {
+            template_name: t.template_name().to_string(),
+            fields: t.template_data_models().iter().map(ops_field).collect(),
+            invokes: t.invokes().to_vec(),
+            invoke_labels: t.invoke_labels().to_vec(),
+        });
+    }
     if item.is_group() {
         let group = data.group.get_or_insert_with(GroupData::default);
         group.treat_as_dropdown = RundownCommand::treat_as_dropdown(command);
@@ -250,6 +262,68 @@ pub fn item_data(vm: &CoreRundownVm, extras: &Extras, id: ItemId) -> ItemData {
         data.group = None;
     }
     data
+}
+
+/// A template field as caspar-ops holds it.
+fn ops_field(field: &caspar_commands::KeyValueModel) -> caspar_ops::host::KeyValue {
+    caspar_ops::host::KeyValue {
+        key: field.key().to_string(),
+        value: field.value().to_string(),
+        mode: field.mode(),
+        cycle_values: field.cycle_values().to_string(),
+    }
+}
+
+/// A template field as the command holds it.
+fn command_field(field: &caspar_ops::host::KeyValue) -> caspar_commands::KeyValueModel {
+    caspar_commands::KeyValueModel::with_mode(
+        &field.key,
+        &field.value,
+        field.mode,
+        &field.cycle_values,
+    )
+}
+
+/// Writes back what caspar-ops changes beyond the row's basics: the Simple
+/// Mode key (moved or removed in the grid), the time trigger, and template
+/// field values (Replace All). Only what differs is set, so an unchanged row
+/// stays unmodified.
+fn write_ops_fields(command: &mut RowCommand, data: &ItemData) {
+    let base = command.base_mut();
+    let simple = &data.simple;
+    if base.show_in_simple_mode() != simple.show {
+        base.set_show_in_simple_mode(simple.show);
+    }
+    if base.simple_mode_slot() != simple.slot {
+        base.set_simple_mode_slot(simple.slot);
+    }
+    if base.simple_mode_width() != simple.width {
+        base.set_simple_mode_width(simple.width);
+    }
+    if base.simple_mode_height() != simple.height {
+        base.set_simple_mode_height(simple.height);
+    }
+    if base.simple_mode_label_size() != simple.label_size {
+        base.set_simple_mode_label_size(simple.label_size);
+    }
+    if base.simple_mode_icon() != simple.icon {
+        base.set_simple_mode_icon(&simple.icon);
+    }
+    if base.simple_mode_next_button() != simple.next_button {
+        base.set_simple_mode_next_button(simple.next_button);
+    }
+    if base.simple_mode_group_invokes() != simple.group_invokes {
+        base.set_simple_mode_group_invokes(simple.group_invokes);
+    }
+    if base.fire_at() != data.fire_at {
+        base.set_fire_at(&data.fire_at);
+    }
+    if let (Some(template), RowCommand::Template(t)) = (&data.template, command) {
+        let now: Vec<_> = t.template_data_models().iter().map(ops_field).collect();
+        if now != template.fields {
+            t.set_template_data_models(template.fields.iter().map(command_field).collect());
+        }
+    }
 }
 
 /// The shell's rundown as caspar-ops walks and changes it. Changes to a row
@@ -343,6 +417,7 @@ impl<'a> ShellRundown<'a> {
                 if RundownCommand::auto_play(command) != data.auto_play {
                     command.set_auto_play(data.auto_play);
                 }
+                write_ops_fields(command, data);
                 if let (Some(group), RowCommand::Group(g)) = (&data.group, &mut *command) {
                     if g.treat_as_dropdown() != group.treat_as_dropdown {
                         g.set_treat_as_dropdown(group.treat_as_dropdown);
@@ -380,6 +455,13 @@ impl OpsRundown for ShellRundown<'_> {
     fn reload(&mut self) {
         self.vm
             .push_shell_command(crate::menu::Command::ReloadRundown);
+    }
+    /// `rundown->checkMissingMedia()` (a watch folder's missing files
+    /// changed): scanned on the next frame ([`crate::host::missing_media`]).
+    fn check_missing_media(&mut self) {
+        if let Some(tab) = self.vm.active_tab() {
+            self.vm.check_missing_media_later(tab);
+        }
     }
     fn is_locked(&self) -> bool {
         self.vm.rundown().is_locked()
@@ -549,6 +631,34 @@ pub struct OpsHost {
     events: Vec<OpsEvent>,
 }
 
+/// The Shotbox panel, its Play / Stop / Next sized as the theme's
+/// `QPushButton` rule makes them (`caspar_ops::ui::shotbox::button_size`).
+fn shotbox_panel(config: &Config, shotbox: Shotbox, collapsed: bool) -> ShotboxPanel {
+    let sheet = crate::theme::Theme::from_config(config.get("Theme")).stylesheet();
+    let mut panel = ShotboxPanel::new(shotbox, collapsed);
+    panel.button_size = caspar_ops::ui::shotbox::button_size(
+        sheet.px("QPushButton", "min-width"),
+        sheet.px("QPushButton", "max-height"),
+    );
+    panel
+}
+
+/// The Simple Mode panel, its key buttons as high as the theme's
+/// `QPushButton` rule lets them be.
+fn simple_mode_panel(config: &Config) -> SimpleModePanel {
+    let sheet = crate::theme::Theme::from_config(config.get("Theme")).stylesheet();
+    let mut panel = SimpleModePanel::new();
+    panel.button_height = match (
+        sheet.px("QPushButton", "min-height"),
+        sheet.px("QPushButton", "max-height"),
+    ) {
+        // A 1 px border round the content box.
+        (Some(min), Some(max)) if min == max => Some(max + 2.0),
+        _ => None,
+    };
+    panel
+}
+
 impl OpsHost {
     /// At start-up: Safe Start and Keep Awake take effect, the Shotbox is read
     /// back from the settings, and with a database the host listens for
@@ -559,9 +669,9 @@ impl OpsHost {
         let shotbox = Shotbox::load(config, &CommandFactory::from_config(config));
         let collapsed = config.get("PanelCollapsed_Shotbox") == "true";
         let mut host = OpsHost {
-            shotbox: ShotboxPanel::new(shotbox, collapsed),
+            shotbox: shotbox_panel(config, shotbox, collapsed),
             banks: TriggerBanksPanel::new(TriggerBanks::new(config)),
-            simple: SimpleModePanel::new(),
+            simple: simple_mode_panel(config),
             find: None,
             readiness: None,
             versions: None,
@@ -671,6 +781,14 @@ impl OpsHost {
     ) {
         let mut config = config;
         let mut rundown = ShellRundown::new(vm, &mut self.extras, &mut self.playout);
+        // `SimpleModeWidget::rundownItemSelected`: the grid follows the
+        // rundown's current row however it changed (opening a rundown makes
+        // the first row current). The rundown does not put
+        // `RundownItemSelectedEvent` on the bus, so it is read each frame.
+        let current = caspar_ops::host::Rundown::current(&rundown);
+        if current != self.simple.grid.selected {
+            self.simple.grid.item_selected(current);
+        }
         let mut cx = SimpleModeContext {
             rundown: Some(&mut rundown),
             config: &mut config,
@@ -714,11 +832,12 @@ impl OpsHost {
             }
             Command::CheckBeforeGoingLive => {
                 let mut window = ReadinessWindow::default();
+                let missing = ReadinessScan::of(vm, services);
                 let rundown = ShellRundown::new(vm, &mut ops.extras, &mut ops.playout);
                 window.run(
                     Some(&rundown),
                     &ShellDevices(services),
-                    &NoMissingMedia,
+                    &missing,
                     &mut NoSheets,
                     now.timestamp_millis(),
                 );
@@ -774,10 +893,12 @@ impl OpsHost {
                 self.simple.grid.item_selected(Some(item));
             }
             if again {
+                rundown.commit();
+                let missing = ReadinessScan::of(rundown.vm, services);
                 window.run(
                     Some(&rundown),
                     &ShellDevices(services),
-                    &NoMissingMedia,
+                    &missing,
                     &mut NoSheets,
                     now.timestamp_millis(),
                 );
@@ -959,6 +1080,57 @@ mod tests {
         (shell, hosted)
     }
 
+    /// `SimpleModeWidget::rundownItemSelected`: the grid's selection follows
+    /// the rundown's current row however it changed, so the key of the row a
+    /// freshly opened rundown makes current shows selected, as in the C++.
+    #[test]
+    fn the_simple_mode_grid_follows_the_rundown_current_row() {
+        let (mut shell, mut hosted) = setup();
+        let top = hosted.rundown.model.rundown().tree().top_level();
+        let (first, second) = (top[0], top[1]);
+        hosted.rundown.model.edit(|r| r.set_current(Some(first)));
+        let ctx = egui::Context::default();
+        let frame = |hosted: &mut HostedPanels, shell: &mut Shell| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let mut writes = Vec::new();
+                let config = OpsConfig {
+                    config: &mut shell.config,
+                    writes: &mut writes,
+                };
+                hosted
+                    .ops
+                    .simple_mode_ui(ui, &mut hosted.rundown.model, config);
+            });
+            out.textures_delta.clear();
+        };
+        frame(&mut hosted, &mut shell);
+        assert_eq!(hosted.ops.simple.grid.selected, Some(first.raw()));
+        hosted.rundown.model.edit(|r| r.set_current(Some(second)));
+        frame(&mut hosted, &mut shell);
+        assert_eq!(hosted.ops.simple.grid.selected, Some(second.raw()));
+    }
+
+    /// Item 187: the Flat theme's `QPushButton { min-width: 55px;
+    /// max-height: 14px }` makes the C++ Shotbox's buttons 57 x 16 (measured
+    /// in docs/visual/shotbox); Curve sets neither and keeps 30 x 24.
+    #[test]
+    fn shotbox_buttons_take_the_theme_sizes() {
+        let size = |theme: &str| {
+            let mut config = Config::schema_defaults();
+            config.set("Theme", theme);
+            shotbox_panel(&config, Shotbox::default(), false).button_size
+        };
+        assert_eq!(size("Flat"), egui::vec2(57.0, 16.0));
+        assert_eq!(size("Curve"), egui::vec2(30.0, 24.0));
+        let keys = |theme: &str| {
+            let mut config = Config::schema_defaults();
+            config.set("Theme", theme);
+            simple_mode_panel(&config).button_height
+        };
+        assert_eq!(keys("Flat"), Some(16.0));
+        assert_eq!(keys("Curve"), None);
+    }
+
     fn now() -> DateTime<Local> {
         use chrono::TimeZone;
         Local
@@ -1052,6 +1224,60 @@ mod tests {
         assert_eq!(vm.rundown().undo_stack().count(), steps + 1);
     }
 
+    /// Item 187: a rundown read from a file carries its Simple Mode keys and
+    /// template fields on the commands; caspar-ops sees them, and what it
+    /// changes goes back onto the command for the next save.
+    #[test]
+    fn simple_mode_and_template_fields_come_from_the_command() {
+        let (_, mut hosted) = setup();
+        let vm = &mut hosted.rundown.model;
+        let tree = vm.rundown().tree();
+        let template = tree
+            .all()
+            .into_iter()
+            .find(|&id| tree.item(id).type_name == "TEMPLATE")
+            .unwrap();
+        vm.edit(|r| {
+            let command = &mut r.tree_mut().get_mut(template).unwrap().item.command;
+            let base = command.base_mut();
+            base.set_show_in_simple_mode(true);
+            base.set_simple_mode_slot(3);
+            base.set_simple_mode_width(2);
+            base.set_simple_mode_icon("star");
+            if let RowCommand::Template(t) = command {
+                t.set_template_data_models(vec![caspar_commands::KeyValueModel::new(
+                    "f0",
+                    "Anna Smith",
+                )]);
+                t.set_invokes(vec!["out()".into()]);
+            }
+        });
+        let data = item_data(vm, &Extras::new(), template);
+        assert!(data.simple.show);
+        assert_eq!((data.simple.slot, data.simple.width), (3, 2));
+        assert_eq!(data.simple.icon, "star");
+        let fields = &data.template.as_ref().unwrap().fields;
+        assert_eq!(fields[0].value, "Anna Smith");
+        assert_eq!(data.template.as_ref().unwrap().invokes, ["out()"]);
+
+        let mut playout = Vec::new();
+        let mut extras = Extras::new();
+        {
+            let mut rundown = ShellRundown::new(vm, &mut extras, &mut playout);
+            caspar_ops::host::with_undo(&mut rundown, "Replace", |r| {
+                let data = r.item_mut(template.raw()).unwrap();
+                data.simple.slot = 5;
+                data.template.as_mut().unwrap().fields[0].value = "Ben Jones".into();
+            });
+        }
+        let command = &vm.rundown().tree().node(template).item.command;
+        assert_eq!(command.base().simple_mode_slot(), 5);
+        let RowCommand::Template(t) = command else {
+            panic!("not a template");
+        };
+        assert_eq!(t.template_data_models()[0].value(), "Ben Jones");
+    }
+
     #[test]
     fn find_and_replace_and_readiness_open_their_windows() {
         let (mut shell, mut hosted) = setup();
@@ -1078,13 +1304,10 @@ mod tests {
     fn arming_time_triggers_says_so_and_fires_due_rows() {
         let (mut shell, mut hosted) = setup();
         let first = hosted.rundown.model.rundown().tree().top_level()[0];
-        hosted.ops.extras.insert(
-            first.raw(),
-            ItemData {
-                fire_at: "12:00:01".into(),
-                ..ItemData::default()
-            },
-        );
+        hosted.rundown.model.edit(|r| {
+            let node = r.tree_mut().get_mut(first).unwrap();
+            node.item.command.base_mut().set_fire_at("12:00:01");
+        });
         assert!(menu(&mut shell, &mut hosted, Command::ArmTimeTriggers));
         assert!(hosted.ops.time_triggers.is_armed());
         OpsHost::pump(&mut hosted, &mut shell, None, now());

@@ -376,8 +376,14 @@ impl AudioMeter {
             at(0.0, 85.0, 32.0, 15.0).center(),
             egui::Align2::CENTER_CENTER,
             &self.label,
-            egui::FontId::proportional(11.0),
-            ui.visuals().text_color(),
+            // `#labelAudioMeterChannel`: 9 px (Linux.css), grey; Light's is
+            // lighter.
+            egui::FontId::proportional(9.0),
+            if ui.visuals().dark_mode {
+                rgb(128, 128, 128)
+            } else {
+                rgb(160, 160, 160)
+            },
         );
     }
 }

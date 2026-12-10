@@ -36,6 +36,20 @@ Kept on purpose, although odd:
   in the original, and are compared against the walk's counters widened to
   `i64`; a manifest name is trimmed with Qt's `trimmed` (Unicode spaces too). <!-- difference: panel-library/ograf-walk-s-rules-caspar-common -->
 
+## Visual parity (item 183)
+
+Checked against Qt renders of the original in `docs/visual/library.md`.
+
+- **One header in the window.** The panel's own "Library ≡" row is drawn
+  only when the host asks for it (`set_own_header`); the shell turns it off
+  because its dock tab already reads "Library", and draws
+  `menu_button` in the tab bar instead, as Qt's tab widget corner.
+- **Light's Tools category rows** use the theme's text colour. The original
+  sets them white in `LibraryWidget.ui` while Light's
+  `QTreeView::item:has-children` paints them white, so its "Library" and
+  "Mixer" labels cannot be read.
+- **Icons** are the original's `*Small.png` files, embedded (`icons.rs`).
+
 ## Large fonts (item 121)
 
 - **Fixed sizes grow with the font size setting.** Tree rows (20 px), tool
