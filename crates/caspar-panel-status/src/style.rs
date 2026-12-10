@@ -109,9 +109,11 @@ pub fn panel_header<R>(
 ) -> egui::Response {
     match ui.ctx().data(|d| d.get_temp::<egui::Rect>(tab_bar_id())) {
         Some(bar) => {
-            // The corner widget is 22x22, right-aligned and centred on the bar.
+            // The corner widget is 22x22, right-aligned, centred on the bar
+            // and a pixel lower (the C++ ≡ is at y 28 on a 27..49 bar in
+            // Flat, 29 on Curve's 27..51; tools/visual/geometry, item 407).
             let rect = egui::Rect::from_min_size(
-                egui::pos2(bar.right() - 22.0, bar.center().y - 11.0),
+                egui::pos2(bar.right() - 22.0, bar.center().y - 10.0),
                 egui::vec2(22.0, 22.0),
             );
             let mut corner = ui.new_child(
