@@ -1,0 +1,14 @@
+# Lines oracle/server_errors/compare.py does not count as differences, with
+# the reason. <id> cpp-only|rust-only <regular expression>.
+#
+# Start-up lines from the platform or the start itself, not from any reply:
+# the same on a start where every reply is OK.
+startup cpp-only ^log: \[W\] (PulseAudioService|QStandardPaths: XDG_RUNTIME_DIR|Warning: "Failed to connect: Connection refused")
+startup cpp-only ^log: \[W\] No DeviceModel found for name: Server$
+startup cpp-only ^log: \[C\] Failed to execute sql query: INSERT INTO OpenRecent
+startup rust-only ^log: \[W\] (XRandR reported|error setting XSETTINGS)
+startup rust-only ^log: \[W\] The last session did not close normally$
+startup cpp-only ^log: \[W\] The last session did not close normally$
+# C++ issue 13: half a line read before a drop is glued to the first line
+# after the reconnect, so the VERSION reply's second line is read as a reply.
+cpp-issue-13 cpp-only ^log: \[D\] Received message from [^ ]+: 2\.3\.3 LTS\\r\\n$
