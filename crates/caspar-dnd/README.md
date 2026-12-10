@@ -18,7 +18,8 @@ the crate docs for how each OS is done, and `DIFFERENCES.md`.
   real `NSPasteboard` (macOS CI).
 - `tests/macos_qt.rs`: real drags between a Qt 6.5.3 window
   (`oracle/dnd_mac`, `dnd_peer`) and a window with the macOS backend, both
-  ways, rows and Library entries, and out and back into its own window, the
+  ways, rows and Library entries, out and back into its own window, and a
+  file that must still reach the window's own (winit's) file drop, the
   mouse driven with posted Quartz events; and the general pasteboard read
   and written by Qt's own code. `.github/workflows/macos-dnd.yml` runs it:
 

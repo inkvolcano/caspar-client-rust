@@ -10,6 +10,7 @@
 //
 // Commands on stdin, one per line, answered on stdout:
 //   drag MIME HEX [MIME HEX ...]  what the next drag carries     -> ok
+//   dragfile PATH                 the next drag is that file      -> ok
 //   put MIME HEX [MIME HEX ...]   QClipboard::setMimeData         -> ok
 //   get MIME                      clipboard data as hex           -> data HEX
 //   formats                       clipboard formats               -> formats A B ...
@@ -28,6 +29,7 @@
 #include <QSocketNotifier>
 #include <QTextStream>
 #include <QTimer>
+#include <QUrl>
 #include <QWidget>
 
 #include <cstdio>
@@ -83,7 +85,14 @@ protected:
         if ((e->position().toPoint() - pressAt).manhattanLength() < QApplication::startDragDistance())
             return;
         auto *drag = new QDrag(this);
-        drag->setMimeData(mimeFrom(next));
+        if (next[0] == "dragfile") {
+            // A file, as a file manager offers one.
+            auto *md = new QMimeData;
+            md->setUrls({QUrl::fromLocalFile(next.value(1))});
+            drag->setMimeData(md);
+        } else {
+            drag->setMimeData(mimeFrom(next));
+        }
         next.clear();
         const Qt::DropAction action = drag->exec(Qt::CopyAction);
         say(QString("dragged %1").arg(int(action)));
@@ -110,7 +119,7 @@ int main(int argc, char **argv)
     QByteArray pending;
     auto handle = [&](const QStringList &args) {
         const QString cmd = args[0];
-        if (cmd == "drag") {
+        if (cmd == "drag" || cmd == "dragfile") {
             peer.next = args;
             say("ok");
         } else if (cmd == "put") {

@@ -33,12 +33,16 @@ mod mac {
         LIBRARY_ITEM, RUNDOWN_CLONE, RUNDOWN_ITEM,
     };
     use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
     use objc2::{define_class, msg_send, MainThreadMarker, MainThreadOnly};
     use objc2_app_kit::{
-        NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSEventMask, NSScreen,
-        NSView, NSWindow, NSWindowStyleMask,
+        NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSEventMask,
+        NSPasteboard, NSScreen, NSView, NSWindow, NSWindowDelegate, NSWindowStyleMask,
     };
-    use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize};
+    use objc2_foundation::{
+        NSArray, NSDate, NSDefaultRunLoopMode, NSObject, NSPoint, NSRect, NSSize, NSString,
+        NSUInteger,
+    };
 
     // Quartz event services, for the mouse.
     #[repr(C)]
@@ -108,6 +112,46 @@ mod mac {
             #[unsafe(method(isFlipped))]
             fn is_flipped(&self) -> bool {
                 true
+            }
+        }
+    );
+
+    /// The file a drop on the window itself (not the view) carried, as
+    /// winit's window delegate reads file drops.
+    static FILE_DROPPED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+    define_class!(
+        // What winit does for files: the window, not the view, is registered
+        // for them, and its delegate answers.
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "CasparDndTestWindowDelegate"]
+        struct FileDelegate;
+
+        unsafe impl NSObjectProtocol for FileDelegate {}
+        unsafe impl NSWindowDelegate for FileDelegate {}
+
+        impl FileDelegate {
+            #[unsafe(method(draggingEntered:))]
+            fn dragging_entered(&self, _sender: &AnyObject) -> NSUInteger {
+                1
+            }
+
+            #[unsafe(method(prepareForDragOperation:))]
+            fn prepare(&self, _sender: &AnyObject) -> bool {
+                true
+            }
+
+            #[unsafe(method(performDragOperation:))]
+            fn perform(&self, sender: &AnyObject) -> bool {
+                // SAFETY: AppKit passes an `NSDraggingInfo`.
+                let pasteboard: Retained<NSPasteboard> =
+                    unsafe { msg_send![sender, draggingPasteboard] };
+                let url = pasteboard
+                    .stringForType(&NSString::from_str("public.file-url"))
+                    .map(|s| s.to_string());
+                *FILE_DROPPED.lock().unwrap() = url.clone();
+                url.is_some()
             }
         }
     );
@@ -350,6 +394,13 @@ mod mac {
         unsafe { window.setReleasedWhenClosed(false) };
         let view: Retained<TestView> = unsafe { msg_send![TestView::alloc(mtm), init] };
         window.setContentView(Some(&view));
+        // SAFETY: `init` on a fresh `NSObject` subclass.
+        let delegate: Retained<FileDelegate> = unsafe { msg_send![FileDelegate::alloc(mtm), init] };
+        window.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+        window.registerForDraggedTypes(&NSArray::from_retained_slice(&[
+            NSString::from_str("public.file-url"),
+            NSString::from_str("NSFilenamesPboardType"),
+        ]));
         window.makeKeyAndOrderFront(None);
         #[allow(deprecated)]
         app.activateIgnoringOtherApps(true);
@@ -507,6 +558,31 @@ mod mac {
             peer.wait(&mut ui, "drop", Duration::from_millis(500)),
             None,
         );
+
+        // 6. A file from another program still goes to the window (winit's
+        // file drops), not to the backend's view.
+        let file = std::env::temp_dir().join("caspar-dnd-file.png");
+        std::fs::write(&file, b"png").unwrap();
+        *FILE_DROPPED.lock().unwrap() = None;
+        let _ = peer.ask(&mut ui, &format!("dragfile {}", file.display()), "ok");
+        ui.run(drag_out_of_qt);
+        checks.eq(
+            "a file drop reaches the window's own file handling",
+            FILE_DROPPED
+                .lock()
+                .unwrap()
+                .clone()
+                .is_some_and(|u| u.contains("caspar-dnd-file.png")),
+            true,
+        );
+        checks.eq(
+            "and not the backend",
+            ui.events
+                .iter()
+                .any(|e| matches!(e, TargetEvent::Enter { .. } | TargetEvent::Drop { .. })),
+            false,
+        );
+        let _ = peer.wait(&mut ui, "dragged", Duration::from_secs(3));
 
         peer.send("quit");
         let _ = peer.child.wait();
