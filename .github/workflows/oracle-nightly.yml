@@ -103,6 +103,10 @@ jobs:
       - name: Rust tests against the new golden files
         id: tests
         continue-on-error: true
+        # Fresh random RRUP streams each night (seed printed in the log).
+        env:
+          RRUP_ORACLE: ${{ github.workspace }}/oracle/build/repository/differential_oracle
+          RRUP_CASES: "5000"
         run: xvfb-run -a cargo test --workspace --all-features --no-fail-fast
 
       # One open issue labelled golden-drift tracks what the original changed:

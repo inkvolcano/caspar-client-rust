@@ -1,0 +1,8 @@
+ lead/General=invalid
+01/a,b/b=rect:-2129163968,-442,729373197,245651357
+1/dot.ted=string:1690711222
+General/[br]semi\u{3b}colon=string:false
+\u{20ac}=string:false
+groups: lead|01|1|General
+keys:\u{20ac}
+status:ok

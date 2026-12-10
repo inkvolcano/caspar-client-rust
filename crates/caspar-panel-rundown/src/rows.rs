@@ -214,6 +214,37 @@ pub fn status_icons(item: &RundownItem) -> Vec<StatusIcon> {
     icons
 }
 
+/// What a screen reader reads for a row: its label, type, where it plays
+/// and the states the row's colours and icons show.
+pub fn accessible_text(item: &RundownItem) -> String {
+    let mut text = label_text(item);
+    if !item.item_type.is_empty() {
+        text.push_str(&format!(", {}", item.item_type.to_lowercase()));
+    }
+    if !item.device.is_empty() {
+        text.push_str(&format!(", {}", item.device));
+    }
+    if item.channel > 0 {
+        text.push_str(&format!(", channel {}", item.channel));
+    }
+    if item.videolayer > 0 {
+        text.push_str(&format!(", layer {}", item.videolayer));
+    }
+    for (on, state) in [
+        (item.active, "on air"),
+        (item.disabled, "disabled"),
+        (item.used, "used"),
+        (item.auto_play, "autoplay"),
+        (item.looping, "loop"),
+    ] {
+        if on {
+            text.push_str(", ");
+            text.push_str(state);
+        }
+    }
+    text
+}
+
 /// The row's main label: a movie shows the last part of its Library path, a
 /// gateway exit names its exit ("Exit" when it has no label).
 pub fn label_text(item: &RundownItem) -> String {
@@ -385,16 +416,19 @@ pub fn neighbour(tab: &RundownTab, below: bool) -> Option<ItemId> {
     rows.get(target).map(|r| r.item.id)
 }
 
-/// Up and Down in the tree (`QTreeWidget::keyPressEvent`): the row above or
-/// below on screen, into and out of open groups. [`neighbour`] is the
-/// rundown's own `selectItemAbove`/`selectItemBelow`, which steps over a
-/// group's rows. With nothing current, as [`neighbour`].
-pub fn row_on_screen(tab: &RundownTab, below: bool) -> Option<ItemId> {
-    let Some(current) = tab.current else {
-        return neighbour(tab, below);
-    };
+/// Up and Down pressed in the tree (`QTreeView::moveCursor` with `MoveUp`
+/// and `MoveDown`; `RundownTreeBaseWidget::keyPressEvent` passes them on):
+/// the row above or below on screen, into an open group as into any other
+/// rows. With nothing current, the first row. `None` past either end.
+/// [`neighbour`] is the different rule of the OSC up and down controls.
+pub fn cursor_step(tab: &RundownTab, below: bool) -> Option<ItemId> {
     let rows = visible_rows(tab);
-    let at = rows.iter().position(|r| r.item.id == current)?;
+    let Some(at) = tab
+        .current
+        .and_then(|current| rows.iter().position(|r| r.item.id == current))
+    else {
+        return rows.first().map(|r| r.item.id);
+    };
     let target = if below {
         at.checked_add(1)?
     } else {
@@ -616,14 +650,21 @@ mod tests {
     }
 
     #[test]
-    fn the_arrow_keys_go_into_an_open_group() {
+    fn keyboard_up_and_down_walk_the_rows_on_screen() {
         let mut t = tab();
+        assert_eq!(cursor_step(&t, true), Some(ItemId(1)), "nothing current");
+        assert_eq!(cursor_step(&t, false), Some(ItemId(1)));
         t.current = Some(ItemId(10));
-        assert_eq!(row_on_screen(&t, true), Some(ItemId(11)));
-        assert_eq!(neighbour(&t, true), Some(ItemId(2)));
-        assert_eq!(row_on_screen(&t, false), Some(ItemId(1)));
-        t.current = Some(ItemId(12));
-        assert_eq!(row_on_screen(&t, true), Some(ItemId(2)));
+        assert_eq!(
+            cursor_step(&t, true),
+            Some(ItemId(11)),
+            "into an open group, as the C++ tree does"
+        );
+        t.current = Some(ItemId(2));
+        assert_eq!(cursor_step(&t, false), Some(ItemId(12)));
+        assert_eq!(cursor_step(&t, true), None);
+        t.items[1].group.as_mut().unwrap().expanded = false;
+        assert_eq!(cursor_step(&t, false), Some(ItemId(10)));
     }
 
     #[test]

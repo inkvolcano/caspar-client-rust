@@ -46,23 +46,19 @@ What the first shots showed, and what the Rust panel does now:
 | Rows did not alternate | Even rows `#treeWidgetRundown` (28), odd rows `alternate-background-color` (45 in Flat); per theme |
 | The second line (server, channel, layer, delay, duration) was upright and grey | Italic in Flat and `#labelDevice`'s colour, as each theme sets it |
 | Badge text was regular weight | Open Sans ExtraBold (the original asks for `QFont::Black`), bank badges bold |
-| The arrow keys did nothing after the first press, and nothing at all after opening a rundown | The tree keeps the keyboard focus (egui dropped the focus of a widget id nothing used each frame, and moved it on arrow keys); opening a rundown gives it the focus, as `openRundown` does |
-| Down on an open group jumped over its rows | Up and Down go to the row above or below on screen, into open groups, as `QTreeWidget` does (the rundown's own `selectItemBelow` still steps over groups where the original uses it) |
+| The arrow keys did nothing after opening a rundown until the rows were clicked | Opening a rundown (command line, File > Open, Open Recent) gives the tree the keyboard focus, as `openRundown` does; the workspace's own focus requests (pane switches, opening from a URL) now reach the panel too (`take_focus` had no caller) |
 | The view did not follow the current row | A new current row is scrolled into view (`scrollTo`) |
-| No Auto Play arrows | Auto Play is read from the file for movies, stills, templates and groups, and a group's Loop |
 | The playing autoplay row kept its own colour | The blue autoplay tint replaces the row's colour, as `setAutoPlayHighlight` does |
 | A template's Duration of 125 frames read 2s, the timing bar 0:00 | Rows know their channel's frame rate (the server's channel formats from the database): 5s, and Total 0:05 |
 | No disconnected icon on a row whose server is missing or down, nor on a GPI Output row without a GPI box | Shown, and the GPI icons follow the box |
 | The separator's badge read "1"; the File Recorder's and the control rows' "1" | "0" on the separator; channel-layer on every other row |
-| Gateway rows had no exit buttons | The gateway's settings are read from the file, so its buttons show |
 | A group's status icons sat at the top of its row | Centred in the row |
 
 ## Accepted, with a note
 
-- **Window chrome around the panel.** The search bar, the tab bar (the C++
-  client opens `--rundown` in a second tab beside "New Rundown"; the Rust
-  client has one tab) and the go-to-top/bottom buttons are the shell's and
-  the tabs item's (174, 188). The panel itself starts at the first row.
+- **Window chrome around the panel.** The search bar, the tab close buttons
+  and the go-to-top/bottom buttons are the shell's and the tabs item's (174,
+  188). The comparison starts at the first row.
 - **Gateway badge.** The Rust row shows the gateway badge the original sets
   up (`setupGatewayBadge`: "➜0" on the gateway's colour). The C++ client
   shows "1-10" on the channel colour, because the channel signal fired while
@@ -75,10 +71,8 @@ What the first shots showed, and what the Rust panel does now:
 - **Gateway exit buttons** start under the label and fill the row; the C++
   buttons start under the icon (x 62, not moved with the badge) and are as
   wide as the row was when they were built.
-- **GPI Output's port** ("⇶ 1" on the second line) and the movie and audio
-  Loop overlay are not shown yet: the shell's rundown still runs on
-  `BasicCommand`, which carries neither. They come with the real command
-  types in the shell (see `crates/caspar-ui/src/rundown_vm.rs`).
+- **GPI Output's port** ("⇶ 1" on the second line) is not shown yet: the
+  shell does not pass the row's port to the panel (`RundownItem::gpi_output_port`).
 - **The NDI input row** shows its icon; the C++ client shows none there.
 - **Text placement** differs by a pixel or two: Qt and egui hint and place
   glyphs differently.

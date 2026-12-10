@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
-description = "cargo xtask check: every check in one command (port of tools/check-all.py)"
+description = "cargo xtask check (every check in one command, port of tools/check-all.py) and cargo xtask symbolicate (crash reports)"
 
 # std only, so `cargo xtask` starts without building anything else first.
 [dependencies]

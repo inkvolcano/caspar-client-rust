@@ -62,7 +62,10 @@ pub trait ShotPlayout {
     fn clear_delayed_commands(&mut self, _item: &mut ShotItem) {}
 }
 
-/// `QXmlStreamWriter` text escaping, as Qt 6 writes element text.
+/// `QXmlStreamWriter` text escaping, as Qt 6.4 writes element text. A
+/// character XML 1.0 cannot hold (a control other than tab, line feed and
+/// carriage return, or U+FFFE/U+FFFF) is left out, as Qt leaves it out (it
+/// also flags an error, which the panel never reads).
 fn escape_text(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -71,6 +74,8 @@ fn escape_text(s: &str) -> String {
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
+            '\t' | '\n' | '\r' => out.push(c),
+            c if (c as u32) < 0x20 || c == '\u{fffe}' || c == '\u{ffff}' => {}
             c => out.push(c),
         }
     }
@@ -79,9 +84,18 @@ fn escape_text(s: &str) -> String {
 
 /// The stored document, byte for byte as `QXmlStreamWriter` writes it to a
 /// `QString` (checked against Qt 6.4 in `oracle/ops`).
+/// An element with nothing in it is closed in its start tag (`<item/>`), as
+/// `QXmlStreamWriter` closes one; a text element is never empty that way.
 pub fn write_items_envelope(items: &[ItemXml]) -> String {
+    if items.is_empty() {
+        return String::from("<?xml version=\"1.0\"?><items/>\n");
+    }
     let mut xml = String::from("<?xml version=\"1.0\"?><items>");
     for item in items {
+        if item.is_empty() {
+            xml.push_str("<item/>");
+            continue;
+        }
         xml.push_str("<item>");
         for (name, value) in item {
             xml.push_str(&format!("<{name}>{}</{name}>", escape_text(value)));
@@ -650,10 +664,7 @@ mod tests {
         assert!(s.clear_question().is_some());
         s.clear(&mut rec, &mut config, &PlainFactory);
         assert!(s.rows.is_empty() && s.clear_question().is_none());
-        assert_eq!(
-            config.get(SETTING),
-            "<?xml version=\"1.0\"?><items></items>\n"
-        );
+        assert_eq!(config.get(SETTING), "<?xml version=\"1.0\"?><items/>\n");
     }
 
     #[test]

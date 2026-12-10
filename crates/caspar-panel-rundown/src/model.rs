@@ -260,10 +260,10 @@ pub struct RundownTab {
     pub selected: Vec<ItemId>,
     /// Repository changes are waiting: Insert Repository Changes is enabled.
     pub repository_changes_pending: bool,
-    /// Raised by one each time the tree should take the keyboard focus, as
-    /// `openRundown` does (`treeWidgetRundown->setFocus()`); the panel acts
-    /// when it sees a new value.
-    pub focus_request: u64,
+    /// The Auto-Loop settings of the rows that have them (movie, still,
+    /// template, group), for the context menu's Auto-Loop submenu. A row
+    /// missing here shows the defaults (off, 5 seconds).
+    pub auto_loops: std::collections::HashMap<ItemId, crate::menus::AutoLoop>,
 }
 
 impl RundownTab {
@@ -281,7 +281,7 @@ impl RundownTab {
             current: None,
             selected: Vec::new(),
             repository_changes_pending: false,
-            focus_request: 0,
+            auto_loops: std::collections::HashMap::new(),
         }
     }
 

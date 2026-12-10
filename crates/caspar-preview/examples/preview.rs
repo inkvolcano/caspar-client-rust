@@ -176,7 +176,7 @@ impl eframe::App for Example {
         #[cfg(feature = "webview")]
         if !self.view_tried {
             self.view_tried = true;
-            match caspar_preview::preview::template_view::WryTemplateView::new(_frame) {
+            match caspar_preview::preview::template_view::WryTemplateView::new(_frame, None) {
                 Ok(view) => self.preview.set_template_view(Box::new(view)),
                 Err(error) => eprintln!("no web view: {error}"),
             }

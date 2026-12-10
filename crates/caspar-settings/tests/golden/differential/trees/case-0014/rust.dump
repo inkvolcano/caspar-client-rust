@@ -1,0 +1,7 @@
+ lead=string:-4.579999923706055
+%25/_=string:0
+GENERAL=string:291325328102
+\u{dbff}\u{dfff}/\u{d83c}\u{dfac}=string:\u{a0}%09
+groups:%25|\u{dbff}\u{dfff}
+keys: lead|GENERAL
+status:ok
