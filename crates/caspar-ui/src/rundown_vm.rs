@@ -170,6 +170,9 @@ pub struct CoreRundownVm {
     missing_checks: Vec<TabId>,
     /// Commands the rundown hands to the shell, oldest first.
     shell_commands: Vec<crate::menu::Command>,
+    /// Open Recent entries of the rundown's own menu, by path, for the
+    /// window's file host to open.
+    recent_opens: Vec<String>,
     fired: Vec<Event>,
     effects: Vec<(TabId, Effect)>,
     files: Vec<FileRequest>,
@@ -261,6 +264,7 @@ impl CoreRundownVm {
             missing: HashMap::new(),
             missing_checks: Vec::new(),
             shell_commands: Vec::new(),
+            recent_opens: Vec::new(),
             fired: Vec::new(),
             effects: Vec::new(),
             files: Vec::new(),
@@ -437,6 +441,14 @@ impl CoreRundownVm {
             .or_else(|| self.workspace.tab_order().first().copied())
             .expect("a rundown tab");
         let r = f(&mut self.workspace.tab_mut(tab).expect("the tab").rundown);
+        self.settle();
+        r
+    }
+
+    /// Changes one tab's rundown, in front or not; the view follows.
+    /// Panics if the tab is not open.
+    pub fn edit_tab<R>(&mut self, tab: TabId, f: impl FnOnce(&mut Rundown<Cmd>) -> R) -> R {
+        let r = f(&mut self.workspace.tab_mut(tab).expect("an open tab").rundown);
         self.settle();
         r
     }
@@ -931,6 +943,13 @@ impl CoreRundownVm {
     pub fn push_shell_command(&mut self, command: crate::menu::Command) {
         self.shell_commands.push(command);
     }
+
+    /// The paths chosen under Open Recent in the rundown's own menu, oldest
+    /// first, for the file host to open as File > Open Recent does.
+    pub fn take_recent_opens(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.recent_opens)
+    }
+
     /// How many times a row was selected from the panel, a click on the
     /// current row included: the Inspector sends the selection again on one
     /// (`RundownTreeWidget::itemClicked`).
@@ -1330,12 +1349,10 @@ impl CoreRundownVm {
             // file host runs them, with its prompts and dialogs.
             MenuCommand::New => self.shell_commands.push(Shell::NewRundown),
             MenuCommand::Open => self.shell_commands.push(Shell::OpenRundown),
-            MenuCommand::OpenRecent(path) => {
-                match self.view.recent.iter().position(|p| *p == path) {
-                    Some(index) => self.shell_commands.push(Shell::OpenRecent(index)),
-                    None => w.open_rundown(&path),
-                }
-            }
+            // By path: the File menu's list (which `Shell::OpenRecent`
+            // counts in) is read again only when that submenu opens, so an
+            // index into the list shown here could name another file.
+            MenuCommand::OpenRecent(path) => self.recent_opens.push(path),
             MenuCommand::ClearRecent => self.shell_commands.push(Shell::ClearOpenRecent),
             MenuCommand::Save => self.shell_commands.push(Shell::Save),
             MenuCommand::SaveAs => self.shell_commands.push(Shell::SaveAs),
@@ -2475,10 +2492,6 @@ mod tests {
             (MenuCommand::Reload, crate::menu::Command::ReloadRundown),
             (MenuCommand::Close, crate::menu::Command::CloseRundown),
             (
-                MenuCommand::OpenRecent("/shows/b.xml".into()),
-                crate::menu::Command::OpenRecent(1),
-            ),
-            (
                 MenuCommand::ClearRecent,
                 crate::menu::Command::ClearOpenRecent,
             ),
@@ -2488,6 +2501,22 @@ mod tests {
         }
         assert!(vm.take_file_requests().is_empty());
         assert_eq!(vm.tab_ids().len(), 1);
+    }
+
+    /// Deep review of #148, finding 5: Open Recent in the rundown's own menu
+    /// hands the window the path itself, never an index into the File
+    /// menu's list (which may be an older or another list), whether or not
+    /// the path is in the list this menu showed.
+    #[test]
+    fn open_recent_in_the_rundown_menu_hands_over_the_path() {
+        let mut vm = CoreRundownVm::in_memory();
+        vm.set_recent(vec!["/shows/a.xml".into(), "/shows/b.xml".into()]);
+        menu(&mut vm, MenuCommand::OpenRecent("/shows/b.xml".into()));
+        menu(&mut vm, MenuCommand::OpenRecent("/elsewhere/c.xml".into()));
+        assert_eq!(vm.take_recent_opens(), ["/shows/b.xml", "/elsewhere/c.xml"]);
+        assert!(vm.take_recent_opens().is_empty());
+        assert!(vm.take_shell_commands().is_empty());
+        assert_eq!(vm.tab_ids().len(), 1, "the file host opens it");
     }
 
     fn bank_of(vm: &CoreRundownVm, tab: usize, label: &str) -> i32 {

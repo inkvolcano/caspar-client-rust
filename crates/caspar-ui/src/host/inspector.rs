@@ -62,6 +62,7 @@ use caspar_panel_inspector::undo::{
 use caspar_preview::reference_capture::ReferenceCapture;
 use caspar_preview::services::Services as PreviewServices;
 use caspar_rundown::{BasicCommand, ItemId, RundownCommand};
+use caspar_rundown_tabs::TabId;
 use caspar_sheets::resolver::SheetDataResolver;
 use caspar_sheets::rows::{SheetRow, SheetRowsOrigin};
 use chrono::Timelike;
@@ -393,6 +394,7 @@ impl InspectorHosting {
     /// (a rundown operation or an undo took it), the gesture in progress is
     /// over.
     fn sync(&mut self, undo: &mut InspectorUndo, bridge: &mut Bridge<'_, '_>) {
+        crate::host::undo::commit_inspector_edits_behind(bridge.vm);
         if undo.is_pending() && !bridge.vm.rundown().has_edit_capture() {
             undo.commit(bridge);
         }
@@ -465,7 +467,11 @@ impl InspectorHosting {
     /// slots: a new selection, or a click on the current row, reaches both
     /// panels, except the same selection again within [`RESEND_MS`].
     fn rundown_selection(&mut self, undo: &mut InspectorUndo, bridge: &mut Bridge<'_, '_>) {
+        // The tab too: row ids count from 1 in every rundown, so another
+        // tab's current row can have the same id (`currentChanged` on the
+        // tab widget sends the new tab's selection in the original).
         let now = (
+            bridge.vm.active_tab(),
             bridge.vm.rundown().current(),
             bridge.vm.rundown().selected().to_vec(),
         );
@@ -523,8 +529,9 @@ impl InspectorHosting {
 /// `RundownTreeWidget::lastSelection`.
 #[derive(Default)]
 struct Sent {
-    /// Current row, selected rows; `None` before the first send.
-    selection: Option<(Option<ItemId>, Vec<ItemId>)>,
+    /// Tab in front, current row, selected rows; `None` before the first
+    /// send.
+    selection: Option<(Option<TabId>, Option<ItemId>, Vec<ItemId>)>,
     /// [`CoreRundownVm::select_count`] when last looked at.
     selects: u64,
     at_ms: i64,
@@ -1937,6 +1944,67 @@ mod tests {
             toggle: false,
             extend: false,
         });
+    }
+
+    /// Deep review of #148, finding 3: switching to a tab whose current row
+    /// has the same id (ids count from 1 in every rundown) shows that tab's
+    /// row, so an edit never lands on a row the operator cannot see.
+    #[test]
+    fn a_tab_switch_to_the_same_row_id_shows_the_new_tabs_row() {
+        let (mut vm, ids) = rundown();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut hosting = InspectorHosting::new();
+        let ctx = egui::Context::default();
+        let mut frame = |vm: &mut CoreRundownVm, hosting: &mut InspectorHosting, ms: i64| {
+            run(&ctx, |ui| {
+                let mut h = host_at(&mut shell, &mut timed, ms);
+                hosting.ui(ui, vm, &mut h);
+            });
+        };
+        frame(&mut vm, &mut hosting, 10_000);
+        let kind = |h: &InspectorHosting| h.panel.selection().map(|s| s.kind);
+        assert_eq!(kind(&hosting), Some(ItemKind::Movie));
+        // An edit in progress on the movie when the tab changes.
+        let first_tab = vm.active_tab().unwrap();
+        let steps = vm.rundown().undo_stack().count();
+        {
+            let mut shell = Shell::new(Config::schema_defaults(), false);
+            let mut timed = TimedLocks::new();
+            let mut h = host_at(&mut shell, &mut timed, 10_050);
+            let mut kept = std::mem::take(&mut hosting.kept);
+            let mut bridge = Bridge::new(&mut vm, &mut h, &mut kept, None);
+            InspectorHost::set(&mut bridge, ids[0].raw(), "duration", Value::Int(250));
+            hosting.kept = kept;
+        }
+
+        // A second tab of stills, its current row the movie's id.
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        vm.edit(|r| {
+            let stills: Vec<ItemId> = ["One", "Two", "Three"]
+                .iter()
+                .map(|label| {
+                    r.insert_item(
+                        crate::rundown_vm::new_item("STILL", label, label, "Studio A").unwrap(),
+                        Place::AfterCurrent,
+                    )
+                })
+                .collect();
+            let same = *stills.iter().find(|id| id.raw() == ids[0].raw()).unwrap();
+            r.select(Some(same), &[same]);
+        });
+        assert_eq!(vm.rundown().current().map(ItemId::raw), Some(ids[0].raw()));
+        frame(&mut vm, &mut hosting, 10_100);
+        assert_eq!(kind(&hosting), Some(ItemKind::Still), "the new tab's row");
+        // The movie's edit is one step in its own rundown.
+        let first = vm.rundown_of(first_tab).unwrap();
+        assert!(!first.has_edit_capture());
+        assert_eq!(first.undo_stack().count(), steps + 1);
+        assert_eq!(
+            vm.rundown().undo_stack().count(),
+            3,
+            "the new tab's three inserts only"
+        );
     }
 
     #[test]
