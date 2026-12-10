@@ -144,6 +144,8 @@ pub struct OpenRundownFromUrlDialog {
     pending: Option<oneshot::Receiver<Reply>>,
     /// Set by keyboard moves so the list scrolls to the new selection.
     scroll_to_selected: bool,
+    /// The list's visible height when last drawn: what Page Up/Down move by.
+    viewport: f32,
 }
 
 impl OpenRundownFromUrlDialog {
@@ -157,6 +159,7 @@ impl OpenRundownFromUrlDialog {
             current: None,
             pending: None,
             scroll_to_selected: false,
+            viewport: LIST_VIEWPORT,
         }
     }
 
@@ -273,8 +276,18 @@ impl OpenRundownFromUrlDialog {
             (Some(c), Key::ArrowDown) => (c + 1).min(last),
             (Some(_), Key::Home) => 0,
             (Some(_), Key::End) => last,
-            (Some(c), Key::PageUp) => c.saturating_sub(PAGE_ROWS),
-            (Some(c), Key::PageDown) => (c + PAGE_ROWS).min(last),
+            // `QTreeViewPrivate::pageUp`/`pageDown`: a visible height away.
+            (Some(_), Key::PageUp | Key::PageDown) => {
+                let heights = vec![ROW_HEIGHT; self.rows.len()];
+                caspar_common::page_keys::target(
+                    caspar_common::page_keys::View::Tree,
+                    &heights,
+                    self.current,
+                    self.viewport,
+                    key == Key::PageDown,
+                )
+                .unwrap_or(0)
+            }
             _ => return None,
         };
         self.select(Some(target));
@@ -346,7 +359,7 @@ impl OpenRundownFromUrlDialog {
                     ui.visuals().strong_text_color(),
                 );
                 ui.separator();
-                egui::ScrollArea::vertical()
+                let scrolled = egui::ScrollArea::vertical()
                     .max_height(list_height - 30.0)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
@@ -373,7 +386,7 @@ impl OpenRundownFromUrlDialog {
                             } else {
                                 visuals.text_color()
                             };
-                            paint_rundown_icon(ui.painter(), rect, text_color);
+                            paint_rundown_icon(ui.painter(), rect);
                             ui.painter().text(
                                 egui::pos2(rect.left() + ICON_COLUMN_WIDTH + 4.0, rect.center().y),
                                 egui::Align2::LEFT_CENTER,
@@ -394,6 +407,7 @@ impl OpenRundownFromUrlDialog {
                         }
                         self.scroll_to_selected = false;
                     });
+                self.viewport = scrolled.inner_rect.height();
             });
             ui.add_space(6.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -409,29 +423,21 @@ impl OpenRundownFromUrlDialog {
 /// Row height of the list.
 const ROW_HEIGHT: f32 = 20.0;
 
-/// The original shows `:/Graphics/Images/Rundown.png` in column 0. Until the
-/// shell's images come across, a page outline is drawn in its place (egui's
-/// fonts have no page glyph).
-fn paint_rundown_icon(painter: &egui::Painter, row: egui::Rect, color: egui::Color32) {
-    let page = egui::Rect::from_center_size(
+/// The original's `:/Graphics/Images/Rundown.png` (16x16) in column 0.
+fn paint_rundown_icon(painter: &egui::Painter, row: egui::Rect) {
+    let icon = egui::Rect::from_center_size(
         egui::pos2(row.left() + ICON_COLUMN_WIDTH / 2.0, row.center().y),
-        egui::vec2(9.0, 12.0),
+        egui::vec2(16.0, 16.0),
     );
-    let stroke = egui::Stroke::new(1.0, color);
-    painter.rect_stroke(page, 0.0, stroke, egui::StrokeKind::Inside);
-    for k in 0..3 {
-        let y = page.top() + 3.5 + k as f32 * 2.5;
-        painter.line_segment(
-            [
-                egui::pos2(page.left() + 2.0, y),
-                egui::pos2(page.right() - 2.0, y),
-            ],
-            stroke,
-        );
-    }
+    caspar_common::images::paint(painter, ROW_ICON, icon);
 }
-/// Rows moved by Page Up/Down (Qt moves by the visible height).
-const PAGE_ROWS: usize = 20;
+
+/// The rows' icon, a file of `caspar_common::images`.
+const ROW_ICON: &str = "Rundown.png";
+
+/// The list's visible height before it is first drawn (the scroll area's
+/// height in the dialog's default size).
+const LIST_VIEWPORT: f32 = DEFAULT_SIZE[1] - 140.0;
 
 #[cfg(test)]
 mod tests {
@@ -501,21 +507,31 @@ mod tests {
         assert_eq!(d.key(egui::Key::Escape, none), Some(DialogResult::Rejected));
     }
 
-    // difference: panel-rundown/page-up-down-move-20-rows
+    /// Page Up/Down move by the list's visible height, as a QTreeWidget
+    /// does, here at two heights (the dialog's own, and a taller one).
     #[test]
-    fn page_up_and_down_move_twenty_rows() {
-        let mut d = OpenRundownFromUrlDialog::new("");
-        let listing: String = (0..30).map(|i| format!("http://h/p/r{i}.xml\n")).collect();
-        d.finished(&listing);
-        let none = egui::Modifiers::NONE;
-        d.key(egui::Key::Home, none);
-        assert_eq!(d.path(), "http://h/p/r0.xml");
-        d.key(egui::Key::PageDown, none);
-        assert_eq!(d.path(), "http://h/p/r20.xml");
-        d.key(egui::Key::PageDown, none);
-        assert_eq!(d.path(), "http://h/p/r29.xml");
-        d.key(egui::Key::PageUp, none);
-        assert_eq!(d.path(), "http://h/p/r9.xml");
+    fn page_up_and_down_move_by_the_visible_height() {
+        for (viewport, page) in [(LIST_VIEWPORT, 19), (500.0, 25)] {
+            let mut d = OpenRundownFromUrlDialog::new("");
+            let listing: String = (0..60).map(|i| format!("http://h/p/r{i}.xml\n")).collect();
+            d.finished(&listing);
+            d.viewport = viewport;
+            let none = egui::Modifiers::NONE;
+            // From no current row: the first.
+            d.key(egui::Key::PageDown, none);
+            assert_eq!(d.path(), "http://h/p/r0.xml");
+            d.key(egui::Key::PageDown, none);
+            assert_eq!(d.path(), format!("http://h/p/r{page}.xml"));
+            d.key(egui::Key::PageDown, egui::Modifiers::SHIFT);
+            assert_eq!(d.path(), format!("http://h/p/r{}.xml", 2 * page));
+            d.key(egui::Key::PageDown, none);
+            d.key(egui::Key::PageDown, none);
+            assert_eq!(d.path(), "http://h/p/r59.xml");
+            d.key(egui::Key::PageUp, none);
+            // ceil: a partly shown row counts on the way up.
+            let up = 59 - (viewport / ROW_HEIGHT).ceil() as usize;
+            assert_eq!(d.path(), format!("http://h/p/r{up}.xml"));
+        }
     }
 
     // difference: panel-rundown/dialog-egui-modal
@@ -529,26 +545,27 @@ mod tests {
         );
     }
 
-    // difference: panel-rundown/row-icon
     #[test]
-    fn the_row_icon_is_a_drawn_page_outline() {
+    fn the_row_icon_is_the_original_rundown_png() {
         let ctx = egui::Context::default();
         let row = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, ROW_HEIGHT));
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            paint_rundown_icon(ui.painter(), row, egui::Color32::WHITE);
+            paint_rundown_icon(ui.painter(), row);
         });
         output.textures_delta.clear();
-        let shapes: Vec<&egui::Shape> = output.shapes.iter().map(|c| &c.shape).collect();
-        let outlines = shapes
+        let images: Vec<egui::Rect> = output
+            .shapes
             .iter()
-            .filter(|s| matches!(s, egui::Shape::Rect(r) if r.rect.width() == 9.0 && r.rect.height() == 12.0))
-            .count();
-        let lines = shapes
-            .iter()
-            .filter(|s| matches!(s, egui::Shape::LineSegment { .. }))
-            .count();
-        assert_eq!((outlines, lines), (1, 3));
-        // No image: nothing textured.
-        assert!(!shapes.iter().any(|s| matches!(s, egui::Shape::Mesh(_))));
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                    Some(m.calc_bounds())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(images.len(), 1, "{images:?}");
+        assert_eq!(images[0].size(), egui::vec2(16.0, 16.0));
+        assert_eq!(images[0].center().x, ICON_COLUMN_WIDTH / 2.0);
+        assert!(caspar_common::images::bytes(ROW_ICON).is_some());
     }
 }

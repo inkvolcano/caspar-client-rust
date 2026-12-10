@@ -544,4 +544,55 @@ mod tests {
         assert!(again.ok, "{}", again.error);
         assert_eq!(write(&again), written);
     }
+
+    /// Fuzz finding (server_config_xml, crash-745f8944): `<:: xmlns:="…">`
+    /// once parsed to an element with an empty name, written as `< xmlns:=…`
+    /// and read back as `<:`, so every save changed the file. Qt's reader
+    /// (6.4, checked) refuses it, as it refuses every name with an empty
+    /// prefix or local part; the reader now scans qualified names with Qt's
+    /// one-colon rule, and the messages below are Qt's.
+    #[test]
+    fn names_with_empty_parts_are_refused_like_qt() {
+        let crash = String::from_utf8_lossy(b"<:: xmlns:=\x22\xf6\xee\x22\x0d\xcb\xcb\xcb\xcb\xcbQrsion\x0a=\x0a\x0d\x0a\x0d\x0a\x0d\x0d'\x00\x00\x0a\x0d\x09\x09\x09\x09\x09\x09\x09\x09\x09\x09:\xcb\xcb\x89=\x22\xf6\xeeio\xee\x22\x0d/>\x00\x00\x00\x00'\x0a\x0d\x0a \x0a\x0d\x0d\x0d\x0a\x0a \x0a\x0d\x09\x09\x09\x09\x09\x09\x09\x09\x09\x09:\xcb\xcb\x89=\x22\xf6\xeeio\xee\x22\x0d/>");
+        let document = parse(&crash);
+        assert!(!document.ok);
+        assert_eq!(
+            document.error,
+            "Expected '?', '!', or '[a-zA-Z]', but got ':'."
+        );
+
+        for (xml, error) in [
+            ("<:a/>", "Expected '?', '!', or '[a-zA-Z]', but got ':'."),
+            ("<a:/>", "Expected '>' or '/', but got ':'."),
+            ("<a:b:c/>", "Expected '>' or '/', but got ':'."),
+            (
+                r#"<a xmlns:p="u"><p:/></a>"#,
+                "Expected '>' or '/', but got ':'.",
+            ),
+            (r#"<a :x="1"/>"#, "Expected '>' or '/', but got ':'."),
+            (r#"<a xmlns:="u"/>"#, "Expected '=', but got ':'."),
+            (r#"<a xmlns:="" :x="1"/>"#, "Expected '=', but got ':'."),
+            (r#"<a x:="1"/>"#, "Expected '=', but got ':'."),
+            (r#"<a b::c="1"/>"#, "Expected '=', but got ':'."),
+            (r#"<a x:y:z="1"/>"#, "Expected '=', but got ':'."),
+            (r#"<a xmlns:p="u" p:="1"/>"#, "Expected '=', but got ':'."),
+            ("<a></a:>", "Expected '>', but got ':'."),
+            ("<a></a::b>", "Expected '>', but got ':'."),
+            ("<?a:b x?><r/>", "Expected ' ' or '?', but got ':'."),
+        ] {
+            let document = parse(xml);
+            assert!(!document.ok, "{xml} parsed");
+            assert_eq!(document.error, error, "{xml}");
+        }
+
+        for xml in [
+            r#"<a:b xmlns:a="u"></a:b>"#,
+            r#"<a xmlns:p="u" p:x="1"><p:b/></a>"#,
+        ] {
+            let document = parse(xml);
+            assert!(document.ok, "{xml}: {}", document.error);
+            let written = write(&document);
+            assert_eq!(write(&parse(&written)), written, "{xml}");
+        }
+    }
 }
