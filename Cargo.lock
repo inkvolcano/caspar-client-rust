@@ -420,7 +420,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-amcp"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-perf",
@@ -432,7 +432,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-client"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-core",
@@ -448,7 +448,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-commands"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "qtcompat",
@@ -456,7 +456,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-common"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "base64 0.23.1",
  "caspar-perf",
@@ -473,7 +473,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-core"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-amcp",
  "caspar-common",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-db"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-perf",
@@ -506,7 +506,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-docs"
-version = "0.1.0"
+version = "2.3.1"
 
 [[package]]
 name = "caspar-e2e"
@@ -516,17 +516,19 @@ dependencies = [
  "caspar-commands",
  "caspar-core",
  "caspar-db",
+ "caspar-gpi",
  "caspar-onair",
  "caspar-playout",
  "caspar-rundown",
  "caspar-rundown-tabs",
+ "caspar-ui",
  "tempfile",
  "tokio",
 ]
 
 [[package]]
 name = "caspar-gpi"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "libc",
  "tokio",
@@ -535,7 +537,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-log"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "chrono",
@@ -549,7 +551,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-ndi"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-perf",
  "cpal",
@@ -561,7 +563,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-onair"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-amcp",
  "caspar-commands",
@@ -579,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-ops"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-db",
@@ -599,7 +601,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-osc"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "futures-util",
  "log",
@@ -611,7 +613,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-panel-action"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "eframe",
  "egui",
@@ -619,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-panel-inspector"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-commands",
  "caspar-common",
@@ -633,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-panel-library"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-core",
@@ -646,7 +648,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-panel-ndi"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-db",
@@ -659,9 +661,10 @@ dependencies = [
 
 [[package]]
 name = "caspar-panel-rundown"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
+ "caspar-panel-library",
  "caspar-web",
  "eframe",
  "egui",
@@ -672,7 +675,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-panel-settings"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-db",
@@ -686,7 +689,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-panel-status"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-core",
@@ -701,11 +704,11 @@ dependencies = [
 
 [[package]]
 name = "caspar-perf"
-version = "0.1.0"
+version = "2.3.1"
 
 [[package]]
 name = "caspar-playout"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-amcp",
  "caspar-commands",
@@ -715,7 +718,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-preview"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "base64 0.23.1",
  "caspar-common",
@@ -737,7 +740,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-push"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "base64 0.23.1",
  "caspar-common",
@@ -752,7 +755,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-repository"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "log",
  "qtcompat",
@@ -761,7 +764,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-rundown"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-commands",
  "caspar-common",
@@ -771,7 +774,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-rundown-io"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-db",
@@ -785,7 +788,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-rundown-tabs"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-core",
@@ -800,8 +803,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "caspar-settings"
+name = "caspar-screens"
 version = "0.1.0"
+dependencies = [
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "windows-sys 0.61.2",
+ "x11rb",
+]
+
+[[package]]
+name = "caspar-settings"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "core-foundation 0.10.1",
@@ -814,7 +828,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-sheets"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "caspar-db",
@@ -839,9 +853,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "caspar-ui"
+name = "caspar-soak"
 version = "0.1.0"
 dependencies = [
+ "caspar-amcp",
+ "caspar-common",
+ "caspar-core",
+ "caspar-db",
+ "caspar-gpi",
+ "caspar-osc",
+ "caspar-rundown",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "caspar-ui"
+version = "2.3.1"
+dependencies = [
+ "base64 0.22.1",
  "caspar-amcp",
  "caspar-commands",
  "caspar-common",
@@ -863,6 +893,7 @@ dependencies = [
  "caspar-preview",
  "caspar-repository",
  "caspar-rundown",
+ "caspar-screens",
  "caspar-sheets",
  "caspar-updater",
  "caspar-web",
@@ -870,19 +901,24 @@ dependencies = [
  "eframe",
  "egui_dock",
  "egui_extras",
+ "futures-util",
+ "hex",
  "image",
  "log",
  "qtcompat",
  "raw-window-handle",
  "read-fonts",
+ "reqwest",
  "rfd",
+ "serde_json",
+ "sha1",
  "tempfile",
  "tokio",
 ]
 
 [[package]]
 name = "caspar-updater"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "base64 0.23.1",
  "caspar-common",
@@ -907,7 +943,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-web"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -4147,7 +4183,7 @@ checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 
 [[package]]
 name = "qtcompat"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-perf",
  "criterion",
@@ -6728,7 +6764,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "2.3.1"
 
 [[package]]
 name = "yoke"
