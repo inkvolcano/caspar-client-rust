@@ -36,7 +36,7 @@
 //!
 //! Everything else comes back as [`Event`]s for the panels.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -295,7 +295,7 @@ struct ShotMovie {
 }
 
 /// Which addresses a row listens on, by its type.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Listens {
     /// `RundownMovieWidget`: time, clip, frame rate, name and loop.
     Movie,
@@ -327,6 +327,8 @@ pub struct OnAirHost {
     /// Added to the clock by [`advance`](OnAirHost::advance).
     offset_ms: u64,
     movies: MovieOsc,
+    /// See [`OnAirHost::set_rows_generation`].
+    rows_generation: Option<u64>,
     /// The Shotbox's items: not rundown rows, so on an engine of their own,
     /// keyed by server, channel, layer and name.
     shots: caspar_onair::Engine<u64>,
@@ -402,6 +404,7 @@ impl OnAirHost {
             started: Instant::now(),
             offset_ms: 0,
             movies: MovieOsc::new(registry),
+            rows_generation: None,
             shots: caspar_onair::Engine::new(),
             shot_keys: BTreeMap::new(),
             shot_requests: Vec::new(),
@@ -520,10 +523,18 @@ impl OnAirHost {
             .movies_synced
             .is_none_or(|at| at.elapsed() >= MOVIE_RESYNC);
         if stale {
-            self.movies.sync(rundown, outside, &self.shot_movies);
+            self.movies
+                .sync(rundown, outside, &self.shot_movies, self.rows_generation);
             self.movies_synced = Some(Instant::now());
         }
         events
+    }
+
+    /// The rundown's [`CoreRundownVm::tab_rows_generation`](crate::rundown_vm::CoreRundownVm::tab_rows_generation)
+    /// before a [`frame`](Self::frame): the same number as last time means
+    /// the movie rows have not changed. Not set, every resync walks the rows.
+    pub fn set_rows_generation(&mut self, generation: u64) {
+        self.rows_generation = Some(generation);
     }
 
     /// Whether [`frame`](Self::frame) has work now with no effects given:
@@ -1018,20 +1029,16 @@ impl OnAirHost {
                 self.owner_events(owner, effects)
             }
             // executeStop on an item whose program is still going kills it.
+            // Its status line is the item's own Statusbar effect, right
+            // after this one. A program already seen to end (its output
+            // still being read) is not killed: its `finished` handler is
+            // reported when the output is in.
             ControlEffect::ShellKill => {
-                let Some((_, process)) = self.shells.get_mut(&owner) else {
-                    return Vec::new();
-                };
-                // Already ended: its `finished` handler runs, nothing is
-                // killed.
-                if let Some(effects) = process.try_finish() {
-                    self.shells.remove(&owner);
-                    self.set_shell_running(owner, false);
-                    return self.owner_events(owner, effects);
+                if let Some((_, process)) = self.shells.get_mut(&owner) {
+                    if !process.has_ended() {
+                        process.kill();
+                    }
                 }
-                // The item's own Statusbar effect, right after this one,
-                // says "Shell: killed".
-                process.kill();
                 Vec::new()
             }
             // HttpResponseLog::getInstance().logResponse(...): the HTTP log
@@ -1110,16 +1117,25 @@ impl OnAirHost {
     /// found.
     fn finished_programs(&mut self) -> Vec<Event> {
         let mut finished = Vec::new();
+        let mut stopped = Vec::new();
         let ended: Vec<Owner> = self
             .shells
             .iter_mut()
             .filter_map(|(&owner, (_, process))| {
+                // Seen to end: no longer running for Stop
+                // (`state() == NotRunning`), even while its output is read.
+                if process.has_ended() {
+                    stopped.push(owner);
+                }
                 process.try_finish().map(|effects| {
                     finished.push((owner, effects));
                     owner
                 })
             })
             .collect();
+        for owner in stopped {
+            self.set_shell_running(owner, false);
+        }
         for owner in ended {
             self.shells.remove(&owner);
             self.set_shell_running(owner, false);
@@ -1273,6 +1289,12 @@ struct MovieOsc {
     /// Address -> the subscription and the rows listening on it.
     subscriptions: BTreeMap<String, (OscSubscription, Listeners)>,
     queue: Arc<Mutex<Vec<(Owner, Heard)>>>,
+    /// The listening rows (row, server, channel, layer, what it hears) as
+    /// of a
+    /// [`CoreRundownVm::tab_rows_generation`](crate::rundown_vm::CoreRundownVm::tab_rows_generation),
+    /// so the twice-a-second resync does not walk every row of a large
+    /// rundown when none changed.
+    rows: Option<(u64, Vec<ListeningRow>)>,
 }
 
 /// One message a row heard: on its layer (a movie's or an audio row's), or
@@ -1282,6 +1304,12 @@ enum Heard {
     Layer(MovieOscMessage),
     Recorder(caspar_onair::RecorderOscMessage),
 }
+
+/// A listening row's row, server, channel, layer and what it hears.
+type ListeningRow = (ItemId, String, i32, i32, Listens);
+
+/// The addresses one kind of row listens on, and which part each is.
+type Paths = Vec<(String, Part)>;
 
 /// The rows (and Shotbox copies) listening on one address.
 type Listeners = Arc<Mutex<Vec<Owner>>>;
@@ -1352,6 +1380,7 @@ impl MovieOsc {
             registry,
             subscriptions: BTreeMap::new(),
             queue: Arc::default(),
+            rows: None,
         }
     }
 
@@ -1377,13 +1406,60 @@ impl MovieOsc {
         rundown: &Rundown<C>,
         outside: &Outside,
         shots: &[ShotMovie],
+        generation: Option<u64>,
     ) {
+        // The movie rows are walked again only when the tab's rows changed.
+        let known = matches!(
+            (&self.rows, generation),
+            (Some((at, _)), Some(now)) if *at == now && now != u64::MAX
+        );
+        if !known {
+            let tree = rundown.tree();
+            let rows = tree
+                .all()
+                .into_iter()
+                .filter_map(|id| {
+                    let item = tree.item(id);
+                    let listens = C::play_item(item).as_ref().and_then(Listens::of)?;
+                    Some((
+                        id,
+                        item.device_name.clone(),
+                        item.command.channel(),
+                        item.command.videolayer(),
+                        listens,
+                    ))
+                })
+                .collect();
+            // Without a generation the rows are walked again next time.
+            self.rows = Some((generation.unwrap_or(u64::MAX), rows));
+        }
         let mut wanted: BTreeMap<String, (Part, Vec<Owner>)> = BTreeMap::new();
+        let mut ips: HashMap<String, Option<String>> = HashMap::new();
+        // Many rows share a server, channel, layer and kind: their addresses
+        // are made once a sync.
+        let mut made: HashMap<(String, i32, i32, Listens), Paths> = HashMap::new();
         let mut listen =
             |owner: Owner, device: &str, channel: i32, videolayer: i32, listens: &Listens| {
-                // A name still being looked up subscribes once it resolved
-                // (the next sync); the lookup never holds up the window.
-                let Some(ip) = outside.servers.osc_address_of(device) else {
+                let key = (device.to_string(), channel, videolayer, listens.clone());
+                if let Some(paths) = made.get(&key) {
+                    for (path, part) in paths {
+                        match wanted.get_mut(path) {
+                            Some((_, owners)) => owners.push(owner),
+                            None => {
+                                wanted.insert(path.clone(), (*part, vec![owner]));
+                            }
+                        }
+                    }
+                    return;
+                }
+                // Each server is asked once a sync, and many rows share a
+                // server. A name still being looked up subscribes once it
+                // resolved (a later sync); the lookup never holds up the
+                // window.
+                let ip = ips
+                    .entry(device.to_string())
+                    .or_insert_with(|| outside.servers.osc_address_of(device));
+                let Some(ip) = ip.clone() else {
                     return;
                 };
                 let paths: Vec<(String, Part)> = match listens {
@@ -1412,27 +1488,19 @@ impl MovieOsc {
                             .collect()
                     }
                 };
-                for (path, part) in paths {
+                for (path, part) in &paths {
                     wanted
-                        .entry(path)
-                        .or_insert((part, Vec::new()))
+                        .entry(path.clone())
+                        .or_insert((*part, Vec::new()))
                         .1
                         .push(owner);
                 }
+                made.insert(key, paths);
             };
-        let tree = rundown.tree();
-        for id in tree.all() {
-            let item = tree.item(id);
-            let Some(listens) = C::play_item(item).as_ref().and_then(Listens::of) else {
-                continue;
-            };
-            listen(
-                Owner::Row(id),
-                &item.device_name,
-                item.command.channel(),
-                item.command.videolayer(),
-                &listens,
-            );
+        for (id, device, channel, videolayer, listens) in
+            self.rows.iter().flat_map(|(_, rows)| rows)
+        {
+            listen(Owner::Row(*id), device, *channel, *videolayer, listens);
         }
         for shot in shots {
             listen(
