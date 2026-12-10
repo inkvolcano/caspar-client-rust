@@ -545,6 +545,157 @@ fn the_right_click_menu_is_qts_and_its_entries_work() {
     assert_eq!(m.text, "hello");
 }
 
+/// A field drawn with [`TextField::show`], recording `editingFinished`.
+struct Keyed {
+    ctx: egui::Context,
+    text: String,
+    time: f64,
+    finished: usize,
+}
+
+impl Keyed {
+    fn new(text: &str) -> Self {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        set_key_scheme(&ctx, Scheme::X11);
+        caspar_common::context_key::set_platform(&ctx, caspar_common::context_key::Platform::Linux);
+        ctx.add_plugin(caspar_common::context_key::ContextMenus::new(String::new));
+        let mut k = Keyed {
+            ctx,
+            text: text.into(),
+            time: 0.0,
+            finished: 0,
+        };
+        k.frame(vec![]);
+        k.ctx
+            .memory_mut(|m| m.request_focus(egui::Id::NULL.with(FIELD)));
+        k.frame(vec![]);
+        k.frame(vec![]);
+        k
+    }
+
+    fn frame(&mut self, events: Vec<Event>) -> egui::FullOutput {
+        self.time += 0.05;
+        let input = RawInput {
+            events,
+            time: Some(self.time),
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 400.0),
+            )),
+            ..Default::default()
+        };
+        let text = &mut self.text;
+        let mut finished = false;
+        let mut out = self.ctx.run_ui(input, |ui| {
+            let out = TextField::singleline(text)
+                .id(egui::Id::NULL.with(FIELD))
+                .desired_width(400.0)
+                .show(ui);
+            finished = out.editing_finished();
+        });
+        out.textures_delta.clear();
+        self.finished += usize::from(finished);
+        out
+    }
+
+    fn key(&mut self, key: Key) -> egui::FullOutput {
+        let m = Modifiers::NONE;
+        let press = |pressed| Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: m,
+        };
+        self.frame(vec![press(true), press(false)])
+    }
+
+    fn focused(&self) -> bool {
+        self.ctx.memory(|m| m.has_focus(egui::Id::NULL.with(FIELD)))
+    }
+
+    fn selection(&self) -> (usize, usize) {
+        let s = egui::TextEdit::load_state(&self.ctx, egui::Id::NULL.with(FIELD)).unwrap();
+        let r = s.cursor.char_range().unwrap();
+        (r.secondary.index.0, r.primary.index.0)
+    }
+
+    fn select(&mut self, from: usize, to: usize) {
+        let shift = Modifiers {
+            shift: true,
+            ..Default::default()
+        };
+        self.key(Key::Home);
+        for _ in 0..from {
+            self.key(Key::ArrowRight);
+        }
+        for _ in from..to {
+            self.frame(vec![key_event(Key::ArrowRight, shift)]);
+        }
+        assert_eq!(self.selection(), (from, to));
+    }
+}
+
+/// Item 423: the Menu key opens the field's own Qt menu at the cursor. While
+/// it is up the field is still being edited (Qt's popup focus-out emits no
+/// `editingFinished`), Esc gives the keyboard back with the selection.
+#[test]
+fn the_menu_key_opens_the_fields_menu_and_esc_keeps_the_edit() {
+    let mut k = Keyed::new("hello world");
+    k.select(6, 11);
+    let out = k.key(Key::Menu);
+    let out = if menu_entries(&out).is_empty() {
+        k.frame(vec![])
+    } else {
+        out
+    };
+    let names: Vec<String> = menu_entries(&out).into_iter().map(|e| e.0).collect();
+    assert!(names.iter().any(|n| n.starts_with("Cut")), "{names:?}");
+    assert!(!k.focused(), "the menu has the keyboard");
+    k.frame(vec![]);
+    assert_eq!(k.finished, 0, "no editingFinished for the field's own menu");
+    k.key(Key::Escape);
+    k.frame(vec![]);
+    k.frame(vec![]);
+    assert!(k.focused(), "the field has the keyboard again");
+    assert_eq!(k.selection(), (6, 11), "and its selection");
+    assert_eq!(k.finished, 0);
+    assert!(menu_entries(&k.frame(vec![])).is_empty(), "the menu closed");
+}
+
+/// Return on an entry runs it and the field gets the keyboard back; `t` runs
+/// Cu&t at once; Tab moves in the menu (QMenu: Tab is Down) instead of
+/// leaving it, and Left keeps the menu.
+#[test]
+fn menu_entries_from_the_keyboard_run_and_give_the_field_back() {
+    let mut k = Keyed::new("hello world");
+    k.select(0, 5);
+    k.key(Key::Menu);
+    k.frame(vec![]);
+    k.key(Key::ArrowLeft);
+    assert!(!k.focused(), "Left does not give the field the keyboard");
+    assert!(!menu_entries(&k.frame(vec![])).is_empty(), "the menu stays");
+    k.key(Key::Tab);
+    assert!(!k.focused(), "Tab stays in the menu");
+    assert!(!menu_entries(&k.frame(vec![])).is_empty(), "the menu stays");
+    k.frame(vec![Event::Text("t".into())]);
+    k.frame(vec![]);
+    k.frame(vec![]);
+    assert_eq!(k.text, " world", "Cu&t cut the selection");
+    assert!(k.focused());
+    // Down: the first enabled entry (Undo, the cut can be undone); Return.
+    k.key(Key::Menu);
+    k.frame(vec![]);
+    k.key(Key::ArrowDown);
+    k.key(Key::Enter);
+    k.frame(vec![]);
+    k.frame(vec![]);
+    assert_eq!(k.text, "hello world", "Undo");
+    assert!(k.focused(), "the field has the keyboard after Return");
+    assert_eq!(k.finished, 0);
+}
+
 // ── Deep review batch 12 ──────────────────────────────────────────
 
 fn line_window(text: &str) -> Window {
