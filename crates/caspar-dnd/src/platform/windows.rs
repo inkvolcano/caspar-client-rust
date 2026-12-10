@@ -54,7 +54,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Shell::{DragQueryFileW, SHCreateStdEnumFmtEtc, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, GetWindowThreadProcessId, SM_SWAPBUTTON,
+    GetAncestor, GetCursorPos, GetSystemMetrics, GetWindowThreadProcessId, WindowFromPoint,
+    GA_ROOT, SM_SWAPBUTTON,
 };
 
 use crate::{DragData, Position, SourceEnd, TargetEvent, Waker, CLIENT_FORMATS};
@@ -166,6 +167,24 @@ impl Backend {
 
     pub fn dragging(&self) -> bool {
         self.shared.dragging.load(Ordering::Acquire)
+    }
+
+    /// `WindowFromPoint` at the cursor, up to its top-level window: ours
+    /// only if no other program's window covers the spot.
+    pub fn pointer_over_own_window(&self) -> Option<bool> {
+        let mut p = POINT::default();
+        // SAFETY: `p` is a local POINT written for the length of the call.
+        unsafe { GetCursorPos(&mut p) }.ok()?;
+        // SAFETY: the three calls take a point and window handles by value;
+        // a stale or null handle makes them return null, not fault.
+        let (under, own) = unsafe {
+            let under = WindowFromPoint(p);
+            (
+                GetAncestor(under, GA_ROOT),
+                GetAncestor(HWND(self.hwnd as *mut core::ffi::c_void), GA_ROOT),
+            )
+        };
+        Some(!under.is_invalid() && under == own)
     }
 
     pub fn take_source_end(&mut self) -> Option<SourceEnd> {

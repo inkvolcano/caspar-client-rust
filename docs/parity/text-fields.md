@@ -54,6 +54,14 @@ key scheme, `windows.golden`) and on xcb under Xvfb (X11 scheme,
   cursor) and Tab leaves it; in an editable one Tab and Backtab insert a tab
   unless `tabChangesFocus` is set (the Inspector note and the key/value
   dialog set it, as the C++ does).
+- Focus that arrives by Tab or Backtab selects all of a line edit's text,
+  unless part of it is selected already (`QLineEdit::focusInEvent`).
+- An input method's text goes in only when it is committed, as one insert;
+  the composition in progress never reaches the field's text or the item
+  behind it. It is drawn at the cursor, underlined, as Qt's preedit area.
+  Starting a composition over a selection removes the selection: a line
+  edit undoes that and the commit as one step, a plain text edit as two
+  (Qt 6.4.2, probed with `QInputMethodEvent`).
 - Typing with Ctrl or Ctrl+Shift held inserts nothing
   (`QInputControl::isAcceptableInput`).
 - Enter keeps the focus in a line edit (`returnPressed`); `editingFinished`
