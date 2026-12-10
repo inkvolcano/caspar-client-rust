@@ -995,6 +995,8 @@ dependencies = [
 name = "caspar-panel-settings"
 version = "0.1.0"
 dependencies = [
+ "caspar-common",
+ "caspar-db",
  "chrono",
  "chrono-tz",
  "eframe",
@@ -1008,6 +1010,8 @@ name = "caspar-panel-status"
 version = "0.1.0"
 dependencies = [
  "caspar-common",
+ "caspar-core",
+ "caspar-updater",
  "chrono",
  "chrono-tz",
  "eframe",

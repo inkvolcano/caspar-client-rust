@@ -12,21 +12,25 @@
 
 use std::collections::BTreeMap;
 
+use caspar_core::events::{
+    ChannelActivityEvent as ChannelActivity, DurationChangedEvent as DurationChanged,
+    StatusbarEvent as Statusbar,
+};
 use caspar_core::{DeviceManagerEvent, Event, Subscription};
 use caspar_panel_library::mock::MockViewModel;
 use caspar_panel_library::{DbViewModel, LibraryPanel};
 use caspar_panel_rundown::RundownPanel;
 use caspar_panel_status::activity::{ActivityHost, ActivityPanel, ActivitySettings};
 use caspar_panel_status::clock::{ClockHost, ClockPanel, ClockSettings};
-use caspar_panel_status::deps::events::{ChannelActivity, DurationChanged, Statusbar};
-use caspar_panel_status::deps::process_control::{ProcessControl, Running};
 use caspar_panel_status::duration::Duration;
 use caspar_panel_status::http_log::{HttpLog, HttpLogHost, HttpLogPanel};
 use caspar_panel_status::performance::{PerformanceHost, PerformancePanel, SheetsKeyUsage};
+use caspar_panel_status::server_status::ProcessControl;
 use caspar_panel_status::server_status::{
     CacheStatus, RelayStatus, ServerInfo, ServerStatusHost, ServerStatusPanel, ServerStatusSettings,
 };
 use caspar_panel_status::status_bar::StatusBar;
+use caspar_updater::process_control::Running;
 use eframe::egui::Color32;
 
 use crate::color;

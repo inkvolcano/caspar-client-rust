@@ -1,133 +1,25 @@
-//! Interfaces this crate needs from crates that are not merged yet.
+//! What the dialogs need from the rest of the client, as traits the host
+//! implements (`caspar-ui`'s `settings_host`). They are kept small on
+//! purpose: only what the dialogs call.
 //!
-//! Each item names the crate it stands in for. They are kept small on purpose:
-//! only what the dialogs call. Reconciled with the real crates at merge.
-//!
-//! - [`SettingsBackend`]: `caspar-db` (`DatabaseManager`, `Core/Models`).
-//! - [`LayoutRules`], [`PanelCatalog`]: `caspar-common` batch C
-//!   (`LayoutPreset.h`, `PanelRegistry.h`, `PanelPlacement.h`).
+//! - [`SettingsBackend`]: `caspar-db` (`DatabaseManager`); the models are
+//!   `caspar-db`'s own.
+//! - [`LayoutRules`], [`PanelCatalog`]: `caspar-common`'s `LayoutPreset.h`,
+//!   `PanelRegistry.h` and `PanelPlacement.h`, implemented in [`crate::rules`].
 //! - [`SettingsServices`]: `caspar-core` and friends (EventManager, RelayClient,
 //!   RepoPublisher, SheetCacheServer, SheetsProjectRegistry, TemplateInstaller,
 //!   KeepAwake, LiveRunSheet, ReferenceCapture, ServerReleaseWatcher,
 //!   GpiManager, UpdateDialog, ClientRelease).
-//! - The server config trait, [`crate::server_config::ServerConfigApi`], stands in for `caspar-common`
-//!   (`ServerConfigSchema.h`, `ServerConfigXml.h`) and `ServerProcessControl`.
+//! - The server config trait, [`crate::server_config::ServerConfigApi`], is
+//!   `caspar-common`'s `ServerConfigSchema.h` and `ServerConfigXml.h`,
+//!   implemented in [`crate::rules::CommonServerConfig`].
 
 use std::collections::BTreeMap;
 
-/// `Models/DeviceModel`: one CasparCG server.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct DeviceModel {
-    pub id: i32,
-    pub name: String,
-    pub address: String,
-    pub port: i32,
-    pub username: String,
-    pub password: String,
-    pub description: String,
-    pub version: String,
-    /// "Yes" or "No", as stored.
-    pub shadow: String,
-    pub channels: i32,
-    pub channel_formats: String,
-    pub preview_channel: i32,
-    pub locked_channel: i32,
-    pub template_path: String,
-    pub media_path: String,
-    pub server_path: String,
-}
-
-/// `Models/OscOutputModel`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct OscOutputModel {
-    pub id: i32,
-    pub name: String,
-    pub address: String,
-    pub port: i32,
-    pub description: String,
-}
-
-/// `Playout::PlayoutType`, in `Playout::enumConstants()` order, which is the
-/// order of the GPI action combo.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PlayoutType {
-    Stop,
-    Play,
-    PlayNow,
-    PauseResume,
-    Load,
-    Next,
-    Update,
-    Invoke,
-    Preview,
-    Clear,
-    ClearVideoLayer,
-    ClearChannel,
-}
-
-impl PlayoutType {
-    pub const ALL: [PlayoutType; 12] = [
-        PlayoutType::Stop,
-        PlayoutType::Play,
-        PlayoutType::PlayNow,
-        PlayoutType::PauseResume,
-        PlayoutType::Load,
-        PlayoutType::Next,
-        PlayoutType::Update,
-        PlayoutType::Invoke,
-        PlayoutType::Preview,
-        PlayoutType::Clear,
-        PlayoutType::ClearVideoLayer,
-        PlayoutType::ClearChannel,
-    ];
-
-    /// `Playout::toString`.
-    pub fn text(self) -> &'static str {
-        match self {
-            PlayoutType::Stop => "Stop",
-            PlayoutType::Play => "Play",
-            PlayoutType::PlayNow => "Play Now",
-            PlayoutType::PauseResume => "Pause / Resume",
-            PlayoutType::Load => "Load",
-            PlayoutType::Next => "Next",
-            PlayoutType::Update => "Update",
-            PlayoutType::Invoke => "Invoke",
-            PlayoutType::Preview => "Preview",
-            PlayoutType::Clear => "Clear",
-            PlayoutType::ClearVideoLayer => "Clear Video Layer",
-            PlayoutType::ClearChannel => "Clear Channel",
-        }
-    }
-
-    pub fn index(self) -> usize {
-        Self::ALL.iter().position(|p| *p == self).unwrap_or(0)
-    }
-}
-
-/// `Models/GpiPortModel`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GpiPortModel {
-    pub port: i32,
-    pub rising_edge: bool,
-    pub action: PlayoutType,
-}
-
-/// `Models/GpoPortModel`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GpoPortModel {
-    pub port: i32,
-    pub rising_edge: bool,
-    pub pulse_length_millis: i32,
-}
-
-/// `Models/LayoutPresetModel`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct LayoutPresetModel {
-    pub id: i32,
-    pub name: String,
-    pub scope: String,
-    pub data: String,
-}
+pub use caspar_common::playout::PlayoutType;
+/// The models the dialogs read and write are `caspar-db`'s (`Core/Models`),
+/// and the GPI actions `caspar-common`'s `Playout::PlayoutType`.
+pub use caspar_db::{DeviceModel, GpiPortModel, GpoPortModel, LayoutPresetModel, OscOutputModel};
 
 /// The database, as far as the settings dialogs use it (`DatabaseManager`).
 pub trait SettingsBackend {
@@ -262,6 +154,11 @@ pub trait SettingsServices {
     fn fire_undo_limit_changed(&mut self, limit: i32);
     /// `SettingsDialog::hotkeyChanged`.
     fn hotkeys_changed(&mut self);
+    /// A captured key press as `QKeySequence::toString()` (portable) text, the
+    /// form hotkeys are stored in: `caspar_ui`'s `shortcuts`, so what is stored
+    /// is what the hotkey matcher reads back. Empty for a key Qt has no code
+    /// for.
+    fn key_sequence_text(&self, modifiers: egui::Modifiers, key: egui::Key) -> String;
     /// `SettingsDialog::gpiBindingChanged`, after the GPI device was told.
     fn gpi_binding_changed(&mut self, gpi: i32, action: PlayoutType);
     /// The appearance settings changed: reload them (`AppearanceSettings::load`,
