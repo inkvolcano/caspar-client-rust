@@ -853,7 +853,7 @@ Severity:
   play: 95th percentile 39 ms (F2) and 22 ms (OSC) on the same machine.
   Found by item 190.
 
-## 102. Inspector: an edit after Undo writes into a deleted item
+## 104. Inspector: an edit after Undo writes into a deleted item
 
 - **Where:** `RundownTreeBaseWidget::restoreFromSnapshot`
   (`src/Widgets/Rundown/RundownTreeBaseWidget.cpp:133-252`) deletes every row
@@ -881,7 +881,7 @@ Severity:
   random sequence test (item 349) clicks the row after each undo so that the
   C++ side can go on. Found by item 349.
 
-## 103. Inspector: selecting a Crop item can move its Left crop by a pixel
+## 105. Inspector: selecting a Crop item can move its Left crop by a pixel
 
 - **Where:** `InspectorCropWidget::blockAllSignals`
   (`src/Widgets/Inspector/InspectorCropWidget.cpp:114-129`) blocks

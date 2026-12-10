@@ -23,7 +23,7 @@ they copy.
 - **Selecting a Crop row never writes it.** The original's
   `blockAllSignals` leaves the Left spin box unblocked and `setPositionValues`
   truncates, so selecting a Crop row whose Left was read back from a file or
-  an undo snapshot stores one pixel less (C++ known issue 103). <!-- difference: panel-inspector/crop-selection-never-writes-left -->
+  an undo snapshot stores one pixel less (C++ known issue 105). <!-- difference: panel-inspector/crop-selection-never-writes-left -->
 
 ## Different because of the toolkit
 
