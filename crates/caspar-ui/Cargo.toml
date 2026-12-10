@@ -11,6 +11,11 @@ eframe = { version = "0.38", default-features = false, features = ["default_font
 egui_dock = "0.23"
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
+egui_extras = { version = "0.38", default-features = false, features = ["image"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif"] }
+caspar-panel-library = { path = "../caspar-panel-library" }
+caspar-panel-rundown = { path = "../caspar-panel-rundown" }
+caspar-panel-status = { path = "../caspar-panel-status" }
 caspar-core = { path = "../caspar-core" }
 caspar-log = { path = "../caspar-log" }
 caspar-db = { path = "../caspar-db" }
@@ -22,6 +27,7 @@ caspar-rundown = { path = "../caspar-rundown" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 
 [dev-dependencies]
+read-fonts = "0.46"
 tokio = { version = "1.54.1", features = ["rt", "sync"] }
 # Only to check the pending_common stand-in against the real registry.
 caspar-common = { path = "../caspar-common" }
