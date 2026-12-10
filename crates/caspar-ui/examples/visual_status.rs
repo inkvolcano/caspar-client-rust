@@ -18,7 +18,6 @@ use caspar_panel_status::server_status::ServerInfo;
 use caspar_ui::color::ToColor32;
 use caspar_ui::config::Config;
 use caspar_ui::hosted::{HostedPanels, ShellHost, TimedLocks};
-use caspar_ui::mock::MockData;
 use caspar_ui::panels::{self, PanelContext, PanelKind};
 use caspar_ui::shell::Shell;
 use caspar_ui::theme;
@@ -112,8 +111,6 @@ struct Visual {
     shell: Shell,
     hosted: HostedPanels,
     osc: OscTime,
-    data: MockData,
-    selected: Option<usize>,
     timed_locks: TimedLocks,
     out: String,
     frames: u32,
@@ -193,8 +190,6 @@ impl Visual {
             shell,
             hosted,
             osc,
-            data: MockData::new(),
-            selected: None,
             timed_locks: TimedLocks::new(),
             out,
             frames: 0,
@@ -260,10 +255,8 @@ impl eframe::App for Visual {
                 };
                 let mut viewer = Viewer {
                     cx: PanelContext {
-                        data: &self.data,
                         palette: &palette,
                         time: 0.0,
-                        selected: &mut self.selected,
                         hosted: &mut self.hosted,
                         host,
                         rebuild_layout: false,

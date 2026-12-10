@@ -5,6 +5,7 @@
 
 pub mod dialogs;
 pub mod shotbox;
+pub mod simple_icon;
 pub mod simple_mode;
 pub mod trigger_banks;
 
