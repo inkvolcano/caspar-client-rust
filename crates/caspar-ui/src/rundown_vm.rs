@@ -10,7 +10,7 @@
 //! The command type is `caspar_rundown::BasicCommand` until the real command
 //! types (caspar-commands) are joined on; see DIFFERENCES.md.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use caspar_common::drop_rules::Place as DropPlace;
 use caspar_panel_rundown::keys::KeyCommand;
@@ -53,7 +53,17 @@ pub struct CoreRundownVm {
     /// Rows clicked or selected from the panel, counted: a click on the row
     /// that is already current still counts (`itemClicked`).
     selects: u64,
+    /// Rows a preset put in since the shell last asked: the top rows that
+    /// landed and the XML rows they were read from, so the window's file
+    /// keeps what the preset carried (`OneRundown::absorb_pasted`).
+    pasted: Vec<Pasted>,
+    /// Stored data dropped on a selected template row
+    /// (`RundownTemplateWidget::dropEvent`), for the Inspector.
+    template_data: Vec<String>,
 }
+
+/// The top rows one preset put in, and the rows of the preset they came from.
+pub type Pasted = (Vec<ItemId>, Vec<caspar_commands::rundown_xml::ItemData>);
 
 impl Default for CoreRundownVm {
     fn default() -> Self {
@@ -84,6 +94,8 @@ impl CoreRundownVm {
             shell_commands: Vec::new(),
             repository: (false, false),
             library_drop: (1, 10),
+            pasted: Vec::new(),
+            template_data: Vec::new(),
         };
         vm.rebuild();
         vm
@@ -379,6 +391,97 @@ impl CoreRundownVm {
         };
     }
 
+    /// `RundownTreeWidget::insertRundownItem`, for `AddRudnownItemEvent`
+    /// (a double click or "Add item" in the Library): a new row for the
+    /// Library item below the current row, on the Library's channel and
+    /// layer, as one "Add Item" undo step. A gateway type adds its entrance
+    /// and first exit. A type the factory does not know adds nothing.
+    pub fn add_library_item(&mut self, model: &caspar_panel_library::LibraryModel) {
+        let (channel, videolayer) = self.library_drop;
+        let Some(item) = library_row(model, channel, videolayer) else {
+            return;
+        };
+        if item.kind().is_gateway() {
+            self.rundown.insert_gateway_pair(item, Place::AfterCurrent);
+        } else {
+            self.rundown.insert_item(item, Place::AfterCurrent);
+        }
+        self.rebuild();
+    }
+
+    /// `RundownTreeWidget::insertPresetItem`, for `AddPresetItemEvent` (a
+    /// double click or "Add item" on a preset): the preset's rows are pasted
+    /// below the current row, as one undo step, and the row below the
+    /// current one becomes current.
+    pub fn add_preset(&mut self, xml: &str) {
+        let (rows, read, options) = self.preset_rows(xml);
+        let before = self.all_rows();
+        self.rundown.paste(&rows, Place::AfterCurrent, options);
+        self.rundown.select_item_below();
+        self.note_pasted(&before, read);
+        self.rebuild();
+    }
+
+    /// What presets put in since the last call, for the window's file.
+    pub fn take_pasted(&mut self) -> Vec<Pasted> {
+        std::mem::take(&mut self.pasted)
+    }
+
+    /// `AddTemplateDataEvent`s from stored data dropped on a template row,
+    /// oldest first. The Inspector takes them.
+    pub fn take_template_data(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.template_data)
+    }
+
+    /// A preset's XML read into rows (`pasteXml(preset, repositoryRundown)`:
+    /// clone links cleared, the tab's repository flag passed on).
+    fn preset_rows(
+        &self,
+        xml: &str,
+    ) -> (
+        Vec<caspar_rundown::ItemData<BasicCommand>>,
+        Vec<caspar_commands::rundown_xml::ItemData>,
+        caspar_rundown::PasteOptions,
+    ) {
+        let read = caspar_commands::rundown_xml::read_items(xml);
+        let rows = read
+            .items
+            .iter()
+            .map(crate::host::repository::basic_row)
+            .collect();
+        let options = caspar_rundown::PasteOptions {
+            repository_rundown: self.repository.0,
+            preserve_clone_links: false,
+            allow_remote_triggering: read.allow_remote_triggering,
+        };
+        (rows, read.items, options)
+    }
+
+    fn all_rows(&self) -> HashSet<ItemId> {
+        self.rundown.tree().all().into_iter().collect()
+    }
+
+    /// Records the top rows that are new since `before` against the preset
+    /// rows they were read from. When the paste skipped a row (a group that
+    /// may not go where it was dropped) the two no longer pair up, and the
+    /// new rows are left as the shell made them.
+    fn note_pasted(
+        &mut self,
+        before: &HashSet<ItemId>,
+        read: Vec<caspar_commands::rundown_xml::ItemData>,
+    ) {
+        let tree = self.rundown.tree();
+        let all = tree.all();
+        let new: HashSet<ItemId> = all.iter().copied().filter(|id| !before.contains(id)).collect();
+        let roots: Vec<ItemId> = all
+            .into_iter()
+            .filter(|id| new.contains(id) && tree.parent(*id).is_none_or(|p| !new.contains(&p)))
+            .collect();
+        if !roots.is_empty() && roots.len() == read.len() {
+            self.pasted.push((roots, read));
+        }
+    }
+
     fn waits(&mut self, what: &str) {
         self.messages.push(format!(
             "{what}: waits for the part of the client that does it"
@@ -505,8 +608,11 @@ impl CoreRundownVm {
             ContextCommand::AddGatewayExit
             | ContextCommand::SetAutoLoop(_)
             | ContextCommand::SetAutoLoopDelay(_)
-            | ContextCommand::CustomAutoLoopDelay
-            | ContextCommand::SaveAsPreset => self.waits(&format!("{command:?}")),
+            | ContextCommand::CustomAutoLoopDelay => self.waits(&format!("{command:?}")),
+            // `saveAsPreset()`: the window's File > Save as Preset...
+            ContextCommand::SaveAsPreset => self
+                .shell_commands
+                .push(crate::menu::Command::SaveAsPreset),
         }
     }
 
@@ -599,7 +705,14 @@ impl CoreRundownVm {
                         |model| library_row(model, channel, videolayer),
                     );
                 }
-                Some(LibraryDropped::Preset(_)) => self.waits("Dropping presets"),
+                Some(LibraryDropped::Preset(xml)) => {
+                    // `presetItemDropped`: `insertPresetItem` where the
+                    // cursor aimed.
+                    let (rows, read, options) = self.preset_rows(&xml);
+                    let before = self.all_rows();
+                    drag_drop::drop_preset(&mut self.rundown, &rows, anchor, place, options);
+                    self.note_pasted(&before, read);
+                }
                 None => {}
             },
             DragPayload::ImageFile(_) | DragPayload::LibraryData(_) => {}
@@ -707,7 +820,7 @@ impl RundownViewModel for CoreRundownVm {
             RundownAction::ReturnToEntrance { gateway_id, .. } => {
                 self.rundown.focus_jump_to_entrance(&gateway_id);
             }
-            RundownAction::AddTemplateData { .. } => self.waits("Stored data on a template row"),
+            RundownAction::AddTemplateData { value, .. } => self.template_data.push(value),
             RundownAction::SelectTab { .. } | RundownAction::FocusPane(_) => {}
             RundownAction::CloseTab { .. }
             | RundownAction::MoveTab { .. }

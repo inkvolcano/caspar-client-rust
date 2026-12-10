@@ -11,6 +11,7 @@ pub mod inspector;
 pub mod main_menu;
 pub mod one_rundown;
 pub mod ops;
+pub mod presets;
 pub mod preview;
 pub mod repository;
 pub mod rundown_file;

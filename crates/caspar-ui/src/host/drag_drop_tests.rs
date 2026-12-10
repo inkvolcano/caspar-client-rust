@@ -539,3 +539,105 @@ fn the_windows_rundown_moves_rows_into_a_group() {
     });
     assert_eq!(outline(vm.rundown()), "G[a b] c");
 }
+
+// --- Library requests in the window (item 164) -------------------------------
+
+const PRESET: &str = "<items><item><type>MOVIE</type><label>p1</label><name>AMB</name>\
+                      <channel>2</channel><color>Sienna</color></item>\
+                      <item><type>STILL</type><label>p2</label></item></items>";
+
+#[test]
+fn the_windows_rundown_takes_a_preset_drop_at_the_cursor() {
+    let mut vm = CoreRundownVm::new(build("a b"));
+    let preset = Row {
+        cols: vec!["Opener".into(), "1".into(), PRESET.into()],
+        icon: "",
+        tooltip: None,
+    };
+    let drag = preset_item(&preset);
+    let anchor = vm_ids(&vm, "b");
+    vm.apply(RundownAction::Drop {
+        tab: TAB,
+        payload: DragPayload::LibraryItem(drag.data),
+        anchor: Some(anchor),
+        place: DropPlace::Before,
+    });
+    assert_eq!(outline(vm.rundown()), "a p1 p2 b");
+    // One undo step takes the whole drop back.
+    vm.edit(|r| r.undo());
+    assert_eq!(outline(vm.rundown()), "a b");
+}
+
+#[test]
+fn a_preset_remembers_what_its_rows_were_read_as() {
+    let mut vm = CoreRundownVm::new(build("a b"));
+    vm.add_preset(PRESET);
+    let pasted = vm.take_pasted();
+    assert_eq!(pasted.len(), 1);
+    let (ids, read) = &pasted[0];
+    assert_eq!(ids.len(), 2);
+    assert_eq!(read[0].label, "p1");
+    assert_eq!(vm.rundown().tree().item(ids[0]).label, "p1");
+    assert!(vm.take_pasted().is_empty());
+}
+
+#[test]
+fn add_preset_lands_below_the_current_row_and_moves_the_selection_down() {
+    let mut vm = CoreRundownVm::new(build("a b"));
+    let a = id(vm.rundown(), "a");
+    vm.edit(|r| r.select(Some(a), &[a]));
+    vm.add_preset(PRESET);
+    assert_eq!(outline(vm.rundown()), "a p1 p2 b");
+    // The paste leaves the current row where it was; `selectItemBelow`
+    // then moves it onto the first pasted row.
+    let current = vm.rundown().current().unwrap();
+    assert_eq!(vm.rundown().tree().item(current).label, "p1");
+    // The preset's channel came with it, clone links did not.
+    let p1 = vm.rundown().tree().item(id(vm.rundown(), "p1"));
+    assert_eq!(p1.command.channel, 2);
+}
+
+#[test]
+fn a_library_double_click_adds_a_row_below_the_current_one() {
+    let mut vm = CoreRundownVm::new(build("a b"));
+    vm.set_library_drop(3, 40);
+    let a = id(vm.rundown(), "a");
+    vm.edit(|r| r.select(Some(a), &[a]));
+    vm.add_library_item(&model("clip", "MOVIE"));
+    assert_eq!(outline(vm.rundown()), "a clip b");
+    let clip = id(vm.rundown(), "clip");
+    assert_eq!(vm.rundown().current(), Some(clip));
+    let row = vm.rundown().tree().item(clip);
+    assert_eq!((row.command.channel, row.command.videolayer), (3, 40));
+    // One "Add Item" step.
+    assert_eq!(
+        vm.rundown().undo_stack().undo_text(),
+        Some("Add Item")
+    );
+}
+
+#[test]
+fn a_library_double_click_with_nothing_current_adds_at_the_end() {
+    let mut vm = CoreRundownVm::new(build("a b"));
+    vm.add_library_item(&model("clip", "MOVIE"));
+    vm.add_library_item(&model("NOSUCHTYPE", "NOSUCHTYPE"));
+    assert_eq!(outline(vm.rundown()), "a b clip");
+}
+
+#[test]
+fn a_library_gateway_adds_its_entrance_and_first_exit() {
+    let mut vm = CoreRundownVm::new(build("a"));
+    vm.add_library_item(&model("Gateway", "FOCUSGATEWAY"));
+    assert_eq!(vm.rundown().tree().top_level().len(), 3);
+}
+
+#[test]
+fn stored_data_dropped_on_a_template_row_goes_to_the_inspector() {
+    let mut vm = CoreRundownVm::new(build("a"));
+    vm.apply(RundownAction::AddTemplateData {
+        tab: TAB,
+        value: "weather".into(),
+    });
+    assert_eq!(vm.take_template_data(), ["weather"]);
+    assert!(vm.take_messages().is_empty(), "no longer a 'waits' message");
+}

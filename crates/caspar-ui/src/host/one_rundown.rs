@@ -72,6 +72,36 @@ impl<'a> OneTab<'a> {
     }
 }
 
+impl OneRundown {
+    /// Keeps what each row a preset put in was read as
+    /// ([`CoreRundownVm::take_pasted`]), so saving writes the preset's
+    /// settings and not the type's defaults. Call once a frame.
+    pub fn absorb_pasted(&mut self, vm: &mut CoreRundownVm) {
+        for (ids, read) in vm.take_pasted() {
+            OneTabRows {
+                vm: &mut *vm,
+                rows: &mut self.rows,
+            }
+            .remember(&ids, &read);
+        }
+    }
+
+    /// `copySelectedItems`: the selected rows as the text the original puts
+    /// on the clipboard, each row as it was read with the shell's changes
+    /// laid over it. Nothing selected is an empty `<items>` document, as in
+    /// the original.
+    pub fn copy_selected_xml(&mut self, vm: &mut CoreRundownVm) -> String {
+        self.absorb_pasted(vm);
+        let selected = vm.rundown().selected().to_vec();
+        let tab = OneTabRows {
+            vm,
+            rows: &mut self.rows,
+        };
+        let items: Vec<ItemData> = selected.iter().filter_map(|&id| tab.row(id)).collect();
+        rundown_xml::copy_items(&items)
+    }
+}
+
 /// `RundownWidget::activeRundownChanged`'s tab text: the file's base name,
 /// the last part of a URL, the lock mark in front of a locked rundown.
 pub fn tab_text(path: &str, locked: bool) -> String {

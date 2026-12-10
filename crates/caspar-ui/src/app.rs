@@ -112,6 +112,8 @@ pub struct CasparApp {
     selection_menu: crate::host::main_menu::SelectionFollower,
     /// File > Export As-Run Log... while its boxes are up.
     as_run_export: crate::host::as_run_export::AsRunExport,
+    /// File > Import Preset..., Export Preset... and Save as Preset...
+    presets: crate::host::presets::PresetHost,
 }
 
 /// The screen height the layout fits panels to when the OS does not say
@@ -242,6 +244,7 @@ impl CasparApp {
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
             as_run_export: Default::default(),
+            presets: Default::default(),
             files,
             one: OneRundown::default(),
             dialogs: Box::new(NativeDialogs),
@@ -270,6 +273,7 @@ impl CasparApp {
             &mut dyn FileDialogs,
         ) -> R,
     ) -> R {
+        self.one.absorb_pasted(&mut self.hosted.rundown.model);
         let repository = self.repository.source().is_some();
         let store: &dyn caspar_rundown_io::Store = match &self.services {
             Some(services) => &*services.core.database,
@@ -285,6 +289,34 @@ impl CasparApp {
         let status = self.files.take_status();
         self.shell.status.extend(status);
         result
+    }
+
+    /// File > Import Preset..., Export Preset... and Save as Preset...
+    /// (`crate::host::presets`).
+    fn preset_command(&mut self, ctx: &egui::Context, command: Command) -> bool {
+        match command {
+            Command::ImportPreset => {
+                // QDir::homePath(), with forward slashes.
+                let home = std::env::home_dir()
+                    .map(|h| h.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or_default();
+                self.presets
+                    .import(&mut self.hosted.library, self.dialogs.as_mut(), &home);
+            }
+            Command::ExportPreset => {
+                self.presets
+                    .export(&mut self.hosted.library, self.dialogs.as_mut());
+            }
+            Command::SaveAsPreset => {
+                // `copySelectedItems` leaves the rows on the clipboard.
+                let xml = self
+                    .presets
+                    .save_as(&mut self.one, &mut self.hosted.rundown.model);
+                ctx.copy_text(xml);
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// The File and Rundown menu entries that are about the rundown's file.
@@ -586,6 +618,9 @@ impl CasparApp {
             self.as_run_export.start(&folder);
             return;
         }
+        if self.preset_command(ctx, command) {
+            return;
+        }
         if self.file_command(command) {
             return;
         }
@@ -680,6 +715,7 @@ impl CasparApp {
                     && !self.repository.dialog_open()
                     && !self.files.dialog_open()
                     && !self.as_run_export.is_open()
+                    && !self.presets.is_open()
                     && !egui::Popup::is_any_open(ctx),
                 application_active: focused,
                 search_visible: false,
@@ -1042,6 +1078,7 @@ impl CasparApp {
             self.with_files(|files, _, store, _| files.apply_settings(store, Instant::now()));
         }
         self.hosted.sheets.dialogs(ctx);
+        self.presets.ui(ctx, &mut self.hosted.library);
         if let Some(day) = self.as_run_export.ui(ctx) {
             let home = std::env::home_dir().unwrap_or_default();
             let saved = self.as_run_export.save(&day, &home, |suggested| {
@@ -1425,6 +1462,7 @@ impl CasparApp {
         self.remote_triggers();
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         self.shell.status.extend(produced);
+        self.one.absorb_pasted(&mut self.hosted.rundown.model);
         crate::host::ops::OpsHost::pump(
             &mut self.hosted,
             &mut self.shell,
