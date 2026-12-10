@@ -688,6 +688,39 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         style.spacing.item_spacing = egui::vec2(4.0, 4.0);
         style.spacing.button_padding = egui::vec2(10.0, 3.0);
     });
+    caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
+}
+
+/// The colours of a side panel's own tab bar and tab page (Live, Preview,
+/// Audio Levels, NDI): `QTabBar::tab`, `QTabWidget::pane`,
+/// `#tabWidgetLive::pane` and the corner `QToolButton`.
+pub fn tab_bar_colors(theme: Theme) -> caspar_common::panel_tabs::TabBarColors {
+    let palette = theme.effective_palette();
+    let sheet = theme.stylesheet();
+    let c = |c: Rgba| c.to_color32();
+    let or = |selectors: &[&str], property: &str, fallback: Rgba| {
+        if palette.high_contrast {
+            return c(fallback);
+        }
+        c(mid(sheet, selectors, property).unwrap_or(fallback))
+    };
+    caspar_common::panel_tabs::TabBarColors {
+        window: c(palette.window),
+        tab_selected: c(palette.tab_selected),
+        pane_line: c(palette.pane_line),
+        pane: or(&["#tabWidgetLive::pane"], "background-color", palette.base),
+        pane_bottom: or(
+            &["#tabWidgetLive::pane"],
+            "border-bottom-color",
+            palette.window,
+        ),
+        selected_text: c(palette.selected_text),
+        text_dim: c(palette.text_dim),
+        button_border: or(&["QToolButton"], "border-color", palette.border),
+        button_hover_border: or(&["QToolButton:hover"], "border-color", palette.accent),
+        button_fill: or(&["QToolButton"], "background-color", palette.base),
+        button_text: c(palette.text_dim),
+    }
 }
 
 /// A theme's colour as egui wants it; for panels that paint by hand.

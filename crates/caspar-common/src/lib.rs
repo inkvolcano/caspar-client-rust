@@ -41,6 +41,8 @@ pub mod ograf_manifest;
 pub mod panel_fit;
 pub mod panel_placement;
 pub mod panel_registry;
+#[cfg(feature = "egui")]
+pub mod panel_tabs;
 pub mod playout;
 pub mod presenter_output_rules;
 pub mod qt_json;
