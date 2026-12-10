@@ -1,0 +1,5 @@
+# Rows played: the first row (current) played with F2, the next one loaded
+# with F3, so the rundown shows its on-air and loaded colours.
+key F2 Down F3
+wait 1
+shot window

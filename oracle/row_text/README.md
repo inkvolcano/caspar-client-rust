@@ -55,6 +55,6 @@ business (`tests/visual/rundown`).
 `crates/caspar-ui/tests/golden/row_text.known` lists the rows that differ on
 purpose, as the exact texts only one side shows; a rule that excuses nothing
 fails the test. All are C++ display bugs the port does not copy
-(`docs/known-issues-in-cpp-client.md` 85-87): the movie time display laid
+(`docs/known-issues-in-cpp-client.md` 75-77): the movie time display laid
 out at zero width, badges that read "1-10" until a row is deselected, and
 linked clones that keep showing their pre-sync notes and bank.
