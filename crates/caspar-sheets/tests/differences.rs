@@ -41,3 +41,33 @@ fn the_clients_database_is_the_settings() {
     assert_eq!(db.device_by_name("Main").template_path, "/srv/templates");
     assert_eq!(db.device_by_name("Gone").name, "");
 }
+
+/// Anything on the network can report reads of any spreadsheet id to the
+/// sheet cache (`/strain?tick=1&count=1000`). The counts stay bounded:
+/// ids read longest ago are forgotten, and one id keeps at most
+/// `MAXIMUM_READS_PER_MINUTE` stamps.
+// difference: sheets/strain-counts-bounded
+#[test]
+fn strain_counts_from_the_network_are_bounded() {
+    use caspar_sheets::resolver::{
+        ResolverState, MAXIMUM_COUNTED_SPREADSHEETS, MAXIMUM_READS_PER_MINUTE,
+    };
+    let mut state = ResolverState::default();
+    state.note_template_read("real", 1_000);
+    for i in 0..MAXIMUM_COUNTED_SPREADSHEETS * 2 {
+        state.note_template_read(&format!("junk{i}"), 70_000 + i as i64);
+    }
+    assert!(state.template_read_stamps.len() <= MAXIMUM_COUNTED_SPREADSHEETS);
+    // The newest ids are the ones kept.
+    let last = format!("junk{}", MAXIMUM_COUNTED_SPREADSHEETS * 2 - 1);
+    assert!(state.template_read_stamps.contains_key(&last));
+    assert!(!state.template_read_stamps.contains_key("real"));
+
+    for _ in 0..MAXIMUM_READS_PER_MINUTE + 10 {
+        state.note_template_read("busy", 200_000);
+    }
+    assert_eq!(
+        state.template_read_stamps["busy"].len(),
+        MAXIMUM_READS_PER_MINUTE
+    );
+}

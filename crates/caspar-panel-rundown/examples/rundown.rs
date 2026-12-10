@@ -71,6 +71,7 @@ impl RundownViewModel for Mock {
             RundownAction::Key {
                 tab,
                 command: KeyCommand::Copy,
+                ..
             } => {
                 if let Some(t) = self.tab_mut(tab) {
                     let ids: Vec<ItemId> = t.walk().iter().map(|(i, _)| i.id).collect();
@@ -101,6 +102,7 @@ impl RundownViewModel for Mock {
             RundownAction::Key {
                 tab,
                 command: KeyCommand::ToggleDisable,
+                ..
             } => {
                 if let Some(t) = self.tab_mut(tab) {
                     for id in t.selected.clone() {

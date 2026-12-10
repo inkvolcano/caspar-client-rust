@@ -794,6 +794,8 @@ impl Section for OutputSection {
                         if pressed && menu.response.is_pointer_button_down_on() {
                             self.target_previous = self.target_text.clone();
                         }
+                        // TargetComboBaseWidget is a QComboBox (item 428).
+                        caspar_common::attention::combo_list_button(ui.ctx(), &menu);
                         let _ = menu.response.clone().accessible_name("Targets");
                         crate::undo::probe(ui, &menu.response);
                     });

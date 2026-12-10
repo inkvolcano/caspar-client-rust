@@ -181,7 +181,7 @@ impl Section for SimpleInspector {
                 ui.label("Label:");
                 let response = section::line_edit(ui, &mut self.label, enabled, None, "");
                 // editingFinished: Enter, or focus leaving the field.
-                if response.lost_focus() && enabled {
+                if caspar_common::text_field::editing_finished(&response) && enabled {
                     cx.fire(InspectorEvent::LabelChanged(self.label.clone()));
                 }
                 ui.end_row();
@@ -263,8 +263,10 @@ impl Section for SimpleInspector {
                                     edit = true;
                                 }
                                 let value = ui.add(
-                                    egui::TextEdit::singleline(&mut self.rows[i].value)
-                                        .desired_width(f32::INFINITY),
+                                    caspar_common::text_field::TextField::singleline(
+                                        &mut self.rows[i].value,
+                                    )
+                                    .desired_width(f32::INFINITY),
                                 );
                                 if value.gained_focus() {
                                     self.current = Some(i);

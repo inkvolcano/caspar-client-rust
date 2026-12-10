@@ -44,6 +44,19 @@ use egui::{
 /// The tooltip is placed where the pointer rested that long.
 pub const REST_S: f32 = 0.02;
 
+/// How long the pointer rests before the first tooltip shows
+/// (`QApplication::toolTipWakeUpDelay`, 700 ms).
+pub const WAKE_UP_S: f32 = 0.7;
+
+/// How long tooltips stay awake after one was shown
+/// (`toolTipFallAsleepDelay`, 2000 ms): while awake the next one shows after
+/// [`REST_S`].
+pub const FALL_ASLEEP_S: f64 = 2.0;
+
+fn last_shown_id() -> Id {
+    Id::unique("caspar_common::tool_tip::last_shown")
+}
+
 /// The tooltip's offset from the pointer: 2 px right, one cursor height down.
 pub const CURSOR_OFFSET: Vec2 = if cfg!(windows) {
     Vec2::new(2.0, 32.0)
@@ -284,20 +297,39 @@ fn show(response: &Response, add_contents: impl FnOnce(&mut Ui)) {
     let Some(pointer) = ctx.pointer_hover_pos() else {
         return;
     };
-    let still_for = ctx.input(|i| i.pointer.time_since_last_movement());
+    // Qt sends the tooltip event to the visible widget under the pointer
+    // only. For a disabled widget egui tests the whole, unclipped rect, so a
+    // row scrolled out of view would still own the strip beside its scroll
+    // area: test the clipped rect too.
+    if !response.interact_rect.contains(pointer) {
+        if state.is_some() {
+            ctx.data_mut(|d| d.remove::<TipState>(id));
+        }
+        return;
+    }
+    // The wake-up timer: the tip shows, where the pointer is, once it has
+    // rested 700 ms (20 ms while tooltips are awake). Until then it follows
+    // the pointer, so a brief pause on the way does not pin it.
+    let (now, still_for) = ctx.input(|i| (i.time, i.pointer.time_since_last_movement()));
+    let awake = ctx
+        .data(|d| d.get_temp::<f64>(last_shown_id()))
+        .is_some_and(|t| now - t <= FALL_ASLEEP_S);
+    let delay = if awake { REST_S } else { WAKE_UP_S };
     let tip = match state {
         Some(tip) if tip.rested => tip,
         _ => TipState {
             at: pointer,
-            rested: still_for >= REST_S,
+            rested: still_for >= delay,
         },
     };
-    if !tip.rested {
-        ctx.request_repaint_after_secs(REST_S);
-    }
     if state != Some(tip) {
         ctx.data_mut(|d| d.insert_temp(id, tip));
     }
+    if !tip.rested {
+        ctx.request_repaint_after_secs((delay - still_for).max(0.0));
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(last_shown_id(), now));
 
     let look = look(ctx);
     let pos = place(ctx, response.id, tip.at);
@@ -322,6 +354,125 @@ fn show(response: &Response, add_contents: impl FnOnce(&mut Ui)) {
         add_contents(ui);
     });
 }
+
+/// `Qt::mightBeRichText` (Qt 6.4): whether a tooltip's text is shown as rich
+/// text. Only the first line counts: a leading `<!doctype`, an `&lt;`
+/// before the first tag, or a first tag Qt's HTML parser knows.
+pub fn might_be_rich_text(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    let mut start = 0;
+    while start < chars.len() && chars[start].is_whitespace() {
+        start += 1;
+    }
+    let from = |i: usize, n: usize| -> String { chars.iter().skip(i).take(n).collect() };
+    if from(start, 5) == "<?xml" {
+        while start < chars.len() {
+            if chars[start] == '?' && chars.get(start + 1) == Some(&'>') {
+                start += 2;
+                break;
+            }
+            start += 1;
+        }
+        while start < chars.len() && chars[start].is_whitespace() {
+            start += 1;
+        }
+    }
+    if from(start, 5).to_lowercase() == "<!doc" {
+        return true;
+    }
+    let mut open = start;
+    while open < chars.len() && chars[open] != '<' && chars[open] != '\n' {
+        if chars[open] == '&' && from(open + 1, 3) == "lt;" {
+            return true;
+        }
+        open += 1;
+    }
+    if open < chars.len() && chars[open] == '<' {
+        let Some(close) = chars[open..]
+            .iter()
+            .position(|&c| c == '>')
+            .map(|p| p + open)
+        else {
+            return false;
+        };
+        let mut tag = String::new();
+        for (i, &c) in chars.iter().enumerate().take(close).skip(open + 1) {
+            if c.is_alphanumeric() {
+                tag.push(c);
+            } else if !tag.is_empty() && (c.is_whitespace() || (c == '/' && i + 1 == close)) {
+                break;
+            } else if !c.is_whitespace() && (!tag.is_empty() || c != '!') {
+                return false;
+            }
+        }
+        return HTML_ELEMENTS.contains(&tag.to_lowercase().as_str());
+    }
+    false
+}
+
+/// The element names `QTextHtmlParser::lookupElement` knows (Qt 6.4
+/// qtexthtmlparser.cpp `elements[]`).
+const HTML_ELEMENTS: &[&str] = &[
+    "a",
+    "address",
+    "b",
+    "big",
+    "blockquote",
+    "body",
+    "br",
+    "caption",
+    "center",
+    "cite",
+    "code",
+    "dd",
+    "dfn",
+    "div",
+    "dl",
+    "dt",
+    "em",
+    "font",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "head",
+    "hr",
+    "html",
+    "i",
+    "img",
+    "kbd",
+    "li",
+    "link",
+    "meta",
+    "nobr",
+    "ol",
+    "p",
+    "pre",
+    "qt",
+    "s",
+    "samp",
+    "script",
+    "small",
+    "span",
+    "strong",
+    "style",
+    "sub",
+    "sup",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "title",
+    "tr",
+    "tt",
+    "u",
+    "ul",
+    "var",
+];
 
 /// `QTipLabel::placeTip`: the pointer plus the cursor offset, flipped to the
 /// pointer's left or above it when the tooltip would leave the window (its

@@ -14,10 +14,11 @@
 //! `action-empty`, `action-tiles` (the Action panel, empty / with the
 //! original's thirteen commented-out "123456789" tiles).
 //!
-//! The Library is drawn inside a panel frame (`caspar_ui::dock::PanelFrame`)
-//! with the shell's frame style, theme colours and tab-bar menu, as `hosted::Library` puts it
-//! in the window; the Action panel is drawn bare, as `HostedAction::below`
-//! does.
+//! The Library is drawn in the box the window's dock gives it
+//! (`caspar_ui::dock::PanelFrame` for a panel that draws its own tab widget:
+//! no dock tab, no margins) with the theme's colours, as `hosted::Library`
+//! puts it in the window; the Action panel is drawn bare, as
+//! `HostedAction::below` does.
 #![deny(missing_docs)]
 
 use std::path::PathBuf;
@@ -42,11 +43,7 @@ struct Viewer<'a> {
 impl Viewer<'_> {
     fn ui(&mut self, ui: &mut egui::Ui) {
         // As `hosted::Library::ui` draws it in the window.
-        self.library.set_own_header(false);
         self.library.ui(ui);
-        caspar_ui::dock::tab_bar_corner(ui, ui.scope_id().with("library-menu"), |ui| {
-            self.library.menu_button(ui);
-        });
     }
 }
 
@@ -164,9 +161,21 @@ impl eframe::App for App {
                         library: &mut self.library,
                     };
                     let rect = ui.max_rect();
-                    caspar_ui::dock::PanelFrame::show(ui, rect, &style, "Library", |ui, _| {
-                        viewer.ui(ui)
-                    });
+                    let library = caspar_ui::dock::Tab::Panel("Library".into());
+                    let frame = caspar_ui::dock::PanelFrame::new(
+                        rect,
+                        caspar_ui::dock::has_title_tab(&library),
+                        &style,
+                    );
+                    frame.paint(
+                        ui,
+                        egui::Id::unique("library-tab"),
+                        "Library",
+                        &style,
+                        style.tab,
+                    );
+                    let mut page = frame.page_ui(ui, egui::Id::unique("library"));
+                    viewer.ui(&mut page);
                 }
             });
 

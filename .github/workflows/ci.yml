@@ -100,6 +100,37 @@ jobs:
           CASPAR_UPDATE_SOURCE: inkvolcano/casparcg-builds,example/second-source
         run: cargo test -p caspar-updater --test end_to_end --test client_update && cargo test -p caspar-common --lib client_release
 
+  # Items 281 and 283: the real system clipboard between Qt and the Rust
+  # window (X11), and Qt's focus after dialogs and menus recorded again and
+  # compared with the golden file the window test reads
+  # (docs/parity/clipboard.md, docs/parity/pointer-and-focus.md).
+  platform-habits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
+            xvfb openbox qt6-base-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci
+          save-if: false
+      - name: Qt's focus after dialogs and menus matches the golden file
+        run: oracle/focus/run.sh | grep -v QStandardPaths | diff - crates/caspar-ui/tests/golden/focus.golden
+      - name: Rundown rows across the X11 clipboard to Qt and back
+        run: |
+          oracle/clipboard/build.sh
+          CASPAR_QT_CLIPBOARD=$PWD/oracle/clipboard/build/qt_clipboard \
+            xvfb-run -a cargo test -p caspar-ui --lib -- rows_cross shell_clipboard --test-threads 1
+
   # Broken intra-doc links and `<name>` placeholders read as HTML tags keep
   # arriving with new crates; rustdoc's warnings are errors here.
   doc:
@@ -220,6 +251,18 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 -I tools/differences-index.py --check --allow-gaps
 
+  # Items 321 and 323: the checks that keep the reviews' recurring bugs out.
+  # Every window module that matches on an event or effect enum denies `_`
+  # arms (clippy::wildcard_enum_match_arm); every UI crate carries the same
+  # clippy.toml refusing blocking calls (enforced by the clippy step of the
+  # test job); every allow of either lint says why. docs/review-checks.md.
+  review-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I tools/ci/exhaustive-matches.py --list
+      - run: python3 -I tools/ci/ui-thread-calls.py
+
   # No new stand-in (a "stand-in" / "move it at merge" / "until ... lands"
   # note, or a crate-local qt.rs, qjson.rs or deps.rs) without an entry in
   # tools/ci/stand-ins-allow.json naming why and which item removes it, and
@@ -287,6 +330,7 @@ jobs:
       - run: cargo miri setup
       - run: cargo miri test -p caspar-ndi --lib --test fake_runtime
       - run: "cargo miri test -p caspar-log --lib line::"
+      - run: "cargo miri test -p caspar-perf --lib counting_alloc::"
 
   # Memory and handle growth (tests/leaks): rundowns, tabs, every dialog, the
   # Live stream on real ffmpeg and server reconnects, each opened and closed

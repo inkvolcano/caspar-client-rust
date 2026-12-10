@@ -2,6 +2,11 @@
 //! the shell's repository host: a fake repository serves the listing and the
 //! rundown over HTTP and pushes story changes over RRUP.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::sync::mpsc as std_mpsc;
 use std::time::{Duration, Instant};
 
@@ -246,6 +251,7 @@ fn open_from_repository_then_apply_and_insert_changes() {
     vm.apply(RundownAction::Key {
         tab: caspar_panel_rundown::model::TabId(news.0),
         command: caspar_panel_rundown::keys::KeyCommand::ApplyRepositoryChanges,
+        held: None,
     });
     assert_eq!(vm.take_shell_commands(), [Command::InsertRepositoryChanges]);
     let handled = host.run(Command::InsertRepositoryChanges, &config, &mut vm);

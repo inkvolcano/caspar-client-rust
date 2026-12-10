@@ -4,6 +4,7 @@
 use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, FixedRow, MessageSpec, StandardButton};
 use caspar_common::dialog::{ButtonBox, MessageBox};
 use caspar_common::item_view;
+use caspar_common::os_window::OsWindow;
 use caspar_common::tool_tip::QtToolTip;
 use chrono::NaiveDateTime;
 use egui::{Color32, Context, RichText, Ui};
@@ -206,6 +207,19 @@ fn list_view(
         // a thousand rows and more, which cost every frame 20 ms while the
         // window was open (item 289).
         .show_rows(&mut child, ROW_HEIGHT, rows.len(), |ui, in_view| {
+            // The top of the first row laid out: rows are ROW_HEIGHT apart.
+            let first_top = ui.cursor().top();
+            // A key that moved to a row not laid out this frame (End, Page
+            // Down past the drawn rows) scrolls to where it is, as
+            // `QAbstractItemView::scrollTo` does on every current change.
+            if let Some(r) = moved_to.filter(|r| !in_view.contains(r)) {
+                let top = first_top + (r as f32 - in_view.start as f32) * ROW_HEIGHT;
+                let target = egui::Rect::from_min_size(
+                    egui::pos2(body.left(), top),
+                    egui::vec2(body.width(), ROW_HEIGHT),
+                );
+                ui.scroll_to_rect(target, None);
+            }
             for (r, cells) in rows
                 .iter()
                 .enumerate()
@@ -292,6 +306,17 @@ fn list_view(
     clicked
 }
 
+/// The tooltip Qt shows for `text`: `QTipLabel` reads it as rich text only
+/// when `Qt::mightBeRichText` says so, else it shows the string as it is,
+/// entities and all.
+fn qt_tip(text: &str) -> Tip<'_> {
+    if caspar_common::tool_tip::might_be_rich_text(text) {
+        Tip::Rich(rich_shown(text))
+    } else {
+        Tip::Plain(text)
+    }
+}
+
 /// What Qt shows for an escaped rich-text string: `<br/>` breaks the line,
 /// the four entities `toHtmlEscaped` writes are characters again.
 fn rich_shown(html: &str) -> String {
@@ -302,18 +327,26 @@ fn rich_shown(html: &str) -> String {
         .replace("&amp;", "&")
 }
 
-/// A dialog's bottom row of buttons, below the rest of the window (the
-/// `QDialogButtonBox` or button row every dialog ends with).
-fn button_row<R>(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
-    egui::Panel::bottom(salt)
-        .frame(egui::Frame::new().inner_margin(egui::Margin {
-            top: 6,
-            ..Default::default()
-        }))
-        .show_separator_line(false)
-        .resizable(false)
-        .show(ui, |ui| ui.horizontal(add).inner)
-        .inner
+/// Reserves a dialog's bottom row of buttons (the `QDialogButtonBox` or
+/// button row every dialog ends with) below the rest of the window, to be
+/// drawn with [`button_row_at`] after the rest: its buttons then come last
+/// when Tab moves the focus, as they do in the Qt dialog's focus chain.
+fn reserve_button_row(ui: &mut Ui) -> egui::Rect {
+    let height = ui.spacing().interact_size.y + 6.0;
+    let room = ui.available_rect_before_wrap();
+    let bottom = egui::Rect::from_min_max(egui::pos2(room.min.x, room.max.y - height), room.max);
+    ui.set_max_height((room.height() - height).max(0.0));
+    bottom
+}
+
+/// Draws a dialog's bottom row into the room [`reserve_button_row`] kept.
+fn button_row_at<R>(ui: &mut Ui, bottom: egui::Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(bottom.with_min_y(bottom.min.y + 6.0))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    add(&mut row)
 }
 
 /// The height left for a dialog's list, above whatever is still to come.
@@ -393,9 +426,8 @@ impl FindReplaceWindow {
         let mut show = None;
         let mut click = FindReplaceClick::None;
         let mut close = false;
-        egui::Window::new("Find and Replace")
-            .open(&mut open)
-            .default_size([780.0, 520.0])
+        let window = OsWindow::new("Find and Replace")
+            .behaviour(&caspar_common::dialog_behaviour::FIND_REPLACE)
             .show(ctx, |ui| {
                 let m = &mut self.model;
                 let mut changed = false;
@@ -409,34 +441,20 @@ impl FindReplaceWindow {
                 let spec = spec.with_default(b_find);
                 let keys =
                     caspar_common::dialog::window_is_active(ui, egui::Id::unique("find-replace"));
-                let r = button_row(ui, "fr-buttons", |ui| {
-                    ButtonBox::new(&spec)
-                        .enabled(b_replace, m.can_replace)
-                        .enabled(b_show, self.selected.is_some())
-                        .field_first(true)
-                        .keys(keys)
-                        .show(ui)
-                });
-                if r.rejected {
-                    close = true;
-                } else if r.clicked == Some(b_replace) {
-                    click = FindReplaceClick::ReplaceAll;
-                    self.selected = None;
-                } else if r.clicked == Some(b_find) {
-                    click = FindReplaceClick::FindAll;
-                    self.selected = None;
-                } else if r.clicked == Some(b_show) {
-                    show = self.selected.and_then(|i| m.target_of_row(i));
-                }
+                let bottom = reserve_button_row(ui);
                 // QFormLayout: the fields take the width beside their labels.
                 egui::Grid::new("fr-form").num_columns(2).show(ui, |ui| {
                     ui.label("Find");
                     let width = ui.available_width();
-                    changed |=
+                    let find =
                         caspar_common::line_edit::line_edit_with_clear(ui, &mut m.find, |e| {
                             e.desired_width(width)
-                        })
-                        .changed();
+                        });
+                    // editFind->setFocus(): the Find field has the focus.
+                    if caspar_common::os_window::opening(ui.ctx()) {
+                        find.response.request_focus();
+                    }
+                    changed |= find.changed();
                     ui.end_row();
                     ui.label("Replace with");
                     caspar_common::line_edit::line_edit_with_clear(ui, &mut m.replace, |e| {
@@ -449,12 +467,14 @@ impl FindReplaceWindow {
                 ui.horizontal(|ui| {
                     changed |= ui.checkbox(&mut m.match_case, "Match case").changed();
                     changed |= ui.checkbox(&mut m.whole_words, "Whole words").changed();
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        changed |= ui
-                            .radio_value(&mut m.all_rundowns, true, "All open rundowns")
-                            .changed();
+                    // Laid out left to right, so Tab meets This rundown
+                    // before All open rundowns, as in Qt.
+                    caspar_common::dialog::trailing(ui, |ui| {
                         changed |= ui
                             .radio_value(&mut m.all_rundowns, false, "This rundown")
+                            .changed();
+                        changed |= ui
+                            .radio_value(&mut m.all_rundowns, true, "All open rundowns")
                             .changed();
                     });
                 });
@@ -494,11 +514,7 @@ impl FindReplaceWindow {
                     .collect();
                 // The full text (`hit.text.toHtmlEscaped().replace("\n", "<br/>")`),
                 // on the Text cell only.
-                let tips: Vec<Tip> = m
-                    .rows
-                    .iter()
-                    .map(|r| Tip::Rich(rich_shown(&r.tooltip)))
-                    .collect();
+                let tips: Vec<Tip> = m.rows.iter().map(|r| qt_tip(&r.tooltip)).collect();
                 let columns = [
                     Column("Rundown", Col::Fixed(140.0), false),
                     Column("Item", Col::Fixed(180.0), false),
@@ -522,7 +538,28 @@ impl FindReplaceWindow {
                 if !m.summary.is_empty() {
                     ui.add(egui::Label::new(&m.summary).wrap());
                 }
+                // Drawn last, so its buttons end the Tab order as in Qt.
+                let r = button_row_at(ui, bottom, |ui| {
+                    ButtonBox::new(&spec)
+                        .enabled(b_replace, m.can_replace)
+                        .enabled(b_show, self.selected.is_some())
+                        .field_first(true)
+                        .keys(keys)
+                        .show(ui)
+                });
+                if r.rejected {
+                    close = true;
+                } else if r.clicked == Some(b_replace) {
+                    click = FindReplaceClick::ReplaceAll;
+                    self.selected = None;
+                } else if r.clicked == Some(b_find) {
+                    click = FindReplaceClick::FindAll;
+                    self.selected = None;
+                } else if r.clicked == Some(b_show) {
+                    show = self.selected.and_then(|i| m.target_of_row(i));
+                }
             });
+        open &= !window.close_requested;
         if close {
             open = false;
         }
@@ -554,6 +591,12 @@ impl Default for ReadinessWindow {
 }
 
 impl ReadinessWindow {
+    /// The id the window's keyboard state is kept under
+    /// (`caspar_common::dialog::window_is_active`).
+    pub fn window_id() -> egui::Id {
+        egui::Id::unique("readiness")
+    }
+
     /// Draws the window; `check_again` is true when the operator pressed
     /// Check Again (the shell then calls `model.run_checks`). Returns the row
     /// Show asks for.
@@ -566,9 +609,8 @@ impl ReadinessWindow {
         let mut open = self.open;
         let mut show = None;
         let mut close = false;
-        egui::Window::new("Check Before Going Live")
-            .open(&mut open)
-            .default_size([760.0, 420.0])
+        let window = OsWindow::new("Check Before Going Live")
+            .behaviour(&caspar_common::dialog_behaviour::READINESS)
             .show(ctx, |ui| {
                 let rows = self.model.rows();
                 // Plain QPushButtons: Show and Check Again on the left, Close
@@ -585,22 +627,8 @@ impl ReadinessWindow {
                     .stretch()
                     .button("Close");
                 let keys =
-                    caspar_common::dialog::window_is_active(ui, egui::Id::unique("readiness"));
-                let r = button_row(ui, "ready-buttons", |ui| {
-                    caspar_common::dialog::fixed_row(ui, &row, &|i| i != 0 || can_show, keys, false)
-                });
-                match r.clicked {
-                    Some(0) => {
-                        let id = rows[self.selected.unwrap()].id;
-                        show = rundown.and_then(|rd| self.model.item_to_show(id, rd));
-                    }
-                    Some(1) => {
-                        *check_again = true;
-                        self.selected = None;
-                    }
-                    Some(_) => close = true,
-                    None => close |= r.rejected,
-                }
+                    caspar_common::dialog::window_is_active(ui, ReadinessWindow::window_id());
+                let bottom = reserve_button_row(ui);
                 let colour = if self.model.summary_is_ready() {
                     Color32::from_rgb(110, 200, 120)
                 } else {
@@ -636,7 +664,24 @@ impl ReadinessWindow {
                         show = rundown.and_then(|rd| self.model.item_to_show(rows[c.row].id, rd));
                     }
                 }
+                // Drawn last, so its buttons end the Tab order as in Qt.
+                let r = button_row_at(ui, bottom, |ui| {
+                    caspar_common::dialog::fixed_row(ui, &row, &|i| i != 0 || can_show, keys, false)
+                });
+                match r.clicked {
+                    Some(0) => {
+                        let id = rows[self.selected.unwrap()].id;
+                        show = rundown.and_then(|rd| self.model.item_to_show(id, rd));
+                    }
+                    Some(1) => {
+                        *check_again = true;
+                        self.selected = None;
+                    }
+                    Some(_) => close = true,
+                    None => close |= r.rejected,
+                }
             });
+        open &= !window.close_requested;
         if close {
             open = false;
         }
@@ -696,8 +741,7 @@ impl RundownVersionsWindow {
         let mut open = self.open;
         let mut folder = None;
         let mut close = false;
-        egui::Window::new(self.model.title.clone())
-            .open(&mut open)
+        let window = OsWindow::new(self.model.title.clone())
             .default_size([560.0, 380.0])
             .show(ctx, |ui| {
                 // Plain QPushButtons: Open in a New Tab, Put Back..., a stretch,
@@ -717,16 +761,7 @@ impl RundownVersionsWindow {
                         ui,
                         egui::Id::unique("rundown-versions"),
                     );
-                let r = button_row(ui, "versions-buttons", |ui| {
-                    caspar_common::dialog::fixed_row(ui, &row, &|i| i > 1 || chosen, keys, false)
-                });
-                match r.clicked {
-                    Some(0) => self.model.open_chosen(events),
-                    Some(1) => self.confirm = self.model.put_back_question(),
-                    Some(2) => folder = Some(self.model.folder_to_open()),
-                    Some(_) => close = true,
-                    None => close |= r.rejected,
-                }
+                let bottom = reserve_button_row(ui);
                 ui.add(egui::Label::new(&self.model.info).wrap());
                 let height = list_height(ui, 0.0);
                 let rows: Vec<Vec<&str>> = self
@@ -753,7 +788,19 @@ impl RundownVersionsWindow {
                 ) {
                     self.model.chosen = Some(c.row);
                 }
+                // Drawn last, so its buttons end the Tab order as in Qt.
+                let r = button_row_at(ui, bottom, |ui| {
+                    caspar_common::dialog::fixed_row(ui, &row, &|i| i > 1 || chosen, keys, false)
+                });
+                match r.clicked {
+                    Some(0) => self.model.open_chosen(events),
+                    Some(1) => self.confirm = self.model.put_back_question(),
+                    Some(2) => folder = Some(self.model.folder_to_open()),
+                    Some(_) => close = true,
+                    None => close |= r.rejected,
+                }
             });
+        open &= !window.close_requested;
         if close {
             open = false;
         }
@@ -791,6 +838,47 @@ impl RundownVersionsWindow {
         }
         self.open = open;
         folder
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    /// FindReplaceDialog's focus chain (dialog_behaviour.golden): the
+    /// fields, the scope, the six kinds, the list, then the enabled buttons
+    /// (Show and Replace All are disabled when it opens).
+    #[test]
+    fn find_and_replace_tab_order_is_qts() {
+        let ctx = Context::default();
+        let mut window = FindReplaceWindow::default();
+        let mut events = Vec::new();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                let mut rundowns: [&mut dyn Rundown; 0] = [];
+                window.show(ui.ctx(), &mut rundowns, None, &mut events);
+            },
+            40,
+        );
+        let mut expected = vec![
+            "?",
+            "?",
+            "Match case",
+            "Whole words",
+            "This rundown",
+            "All open rundowns",
+        ];
+        expected.extend(KIND_BOXES.iter().map(|(_, _, text)| *text));
+        expected.extend(["Find All", "Close"]);
+        // The list is one stop there (item 395's caspar_common::item_view);
+        // an empty list here has no row to stop on.
+        let chain: Vec<&str> = chain
+            .iter()
+            .map(String::as_str)
+            .filter(|s| *s != "fr-list")
+            .collect();
+        assert_eq!(chain, expected);
     }
 }
 
@@ -938,5 +1026,37 @@ mod tests {
                 Some(99)
             );
         }
+    }
+
+    /// End (and Page Down) to a row the list did not lay out scrolls to it,
+    /// as `QAbstractItemView::scrollTo` does: a click at the bottom of the
+    /// list then lands on the last rows, not on row 8 (deep review of #374).
+    #[test]
+    fn a_key_to_a_row_out_of_view_scrolls_to_it() {
+        let none = egui::Modifiers::NONE;
+        let height = 200.0;
+        let ctx = egui::Context::default();
+        // Qt's scrollTo jumps; egui's would animate over frames.
+        ctx.all_styles_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+        frame(&ctx, None, height, Vec::new());
+        ctx.memory_mut(|m| m.request_focus(egui::Id::unique(("list-view-keys", "fr-list"))));
+        frame(&ctx, None, height, Vec::new());
+        assert_eq!(
+            frame(&ctx, Some(0), height, vec![key(egui::Key::End, none)]),
+            Some(99)
+        );
+        for _ in 0..3 {
+            frame(&ctx, Some(99), height, Vec::new());
+        }
+        let at = egui::pos2(100.0, height - 4.0);
+        let click = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: none,
+        };
+        frame(&ctx, Some(99), height, vec![egui::Event::PointerMoved(at)]);
+        let clicked = frame(&ctx, Some(99), height, vec![click(true), click(false)]);
+        assert!(clicked.is_some_and(|row| row >= 95), "{clicked:?}");
     }
 }

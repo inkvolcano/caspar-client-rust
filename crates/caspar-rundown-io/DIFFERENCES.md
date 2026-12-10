@@ -93,7 +93,7 @@ Each of these is a section of `tests/scenario.txt` whose output is pinned in
   inside values; saving writes exactly the serialised bytes. <!-- difference: rundown-io/opening-file-drops-every-carriage-return -->
 - Opening a file that cannot be read does nothing and says nothing. <!-- difference: rundown-io/opening-file-cannot-read-does-nothing -->
 
-## Stand-ins to remove at merge
+## Left to caspar-ops
 
 - `caspar_ops::rundown_versions::keep_version` is used as it is; its
   `versions_kept` takes caspar-ops' own `ConfigStore`, so the setting is read

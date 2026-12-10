@@ -316,6 +316,7 @@ pub fn tick_detached(
             Vec::new()
         }
         fn insert_open_recent(&self, _: &str) {}
+        fn delete_open_recent(&self) {}
     }
     #[derive(Default)]
     struct Said(Vec<String>);
@@ -480,6 +481,7 @@ mod tests {
             Vec::new()
         }
         fn insert_open_recent(&self, _path: &str) {}
+        fn delete_open_recent(&self) {}
     }
 
     /// `writeAutoSaveFile` of the original test: a file shaped like a real
@@ -594,6 +596,7 @@ mod tests {
             start,
         );
         assert_eq!(timer.interval(), Some(Duration::from_secs(120)));
+        assert_eq!(timer.next(), Some(start + Duration::from_secs(120)));
         assert!(!timer.due(start + Duration::from_secs(119)));
         assert!(timer.due(start + Duration::from_secs(120)));
         // Started over from when it fired.

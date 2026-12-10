@@ -452,6 +452,8 @@ impl SimpleModePanel {
                                         .corner_radius(4.0)
                                         .min_size(Vec2::new(0.0, shown)),
                                     )
+                                    // makeControl(glyph, css, toolTip).
+                                    .qt_tooltip(control_tip(kind))
                                     .clicked()
                                 {
                                     acts.push(Act::Fire(item, kind));
@@ -669,12 +671,13 @@ impl SimpleModePanel {
             return;
         };
         let mut done = None;
-        let modal = egui::Modal::new(egui::Id::unique("simple-icon")).show(ui.ctx(), |ui| {
-            ui.heading(SimpleIconDialog::TITLE);
-            done = dialog.ui(ui);
-        });
-        // Esc or a click outside is the dialog's reject().
-        if done.is_none() && modal.should_close() {
+        // SimpleIconDialog: "Select Icon", `exec()`ed, a window of its own.
+        let window = caspar_common::os_window::OsWindow::new(SimpleIconDialog::TITLE)
+            .id(egui::Id::unique("simple-icon"))
+            .behaviour(&caspar_common::dialog_behaviour::SIMPLE_ICON)
+            .show(ui.ctx(), |ui| done = dialog.ui(ui));
+        // The title bar's close is the dialog's reject().
+        if done.is_none() && window.close_requested {
             done = Some(IconChoice::Cancelled);
         }
         match done {
@@ -694,5 +697,17 @@ fn rd<'s>(o: &'s mut Option<&mut dyn Rundown>) -> Option<&'s mut dyn Rundown> {
     match o {
         Some(r) => Some(&mut **r),
         None => None,
+    }
+}
+
+/// The tooltip `SimpleModeWidget` gives a key's control button
+/// (`makeControl(..., "Play")` and the others).
+fn control_tip(kind: PlayoutType) -> &'static str {
+    match kind {
+        PlayoutType::Play => "Play",
+        PlayoutType::Stop => "Stop",
+        PlayoutType::Preview => "Preview",
+        PlayoutType::Next => "Next",
+        _ => "",
     }
 }

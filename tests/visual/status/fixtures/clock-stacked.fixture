@@ -1,0 +1,12 @@
+# Clock: two clocks stacked, with labels, custom colours.
+panel | Clock
+size | 300 | 159
+now | 2026-12-10T23:59:59Z
+config | ClockDualMode | true
+config | ClockStacked | true
+config | ClockShowLabels | true
+config | ClockTimezone1 | UTC
+config | ClockTimezone2 | UTC+05:00
+config | ClockColor1 | rgba(255, 170, 0, 255)
+config | ClockColor2 | rgba(120, 220, 120, 255)
+config | ClockShadowColor | rgba(70, 40, 40, 255)

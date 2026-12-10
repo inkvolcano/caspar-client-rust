@@ -34,13 +34,15 @@ caspar-repository's.
   server that never read them, the socket stayed in its closing state and,
   because `connectDevice` only connects an idle socket, never connected
   again. Here Disconnect closes at once and the next Connect works. <!-- difference: amcp/disconnect-drops-what-stalled-server-has -->
-- **One attempt is given up after five seconds** (`CONNECT_TIMEOUT`). The
-  original had no limit, so a server whose packets vanish (powered off,
-  unplugged, a firewall that drops) or a DNS server that stopped answering
-  held each attempt for the system's connect timeout (up to two minutes on
-  Linux) before the five-second retry could try again. Attempts still start
-  five seconds apart, counted from the start of the last one, as the
-  original's timer is. <!-- difference: amcp/one-attempt-given-up-after-five -->
+- **Each try of an address is given up after five seconds**
+  (`CONNECT_TIMEOUT`, which also bounds the name lookup). Qt gives each try
+  30 s (`QT_CONNECT_TIMEOUT`), so a server whose packets vanish (powered off,
+  unplugged, a firewall that drops) held each attempt for a minute (one
+  address, tried twice) before the five-second retry could try again. Here a
+  one-address server holds an attempt for 10 s (two tries of 5 s), a
+  two-address name for 20 s. The next attempt starts five seconds after the
+  start of the last one, as the original's timer does, or at once when the
+  last one took longer. <!-- difference: amcp/one-attempt-given-up-after-five -->
 - **Each address of a name gets the attempt limit, then the next is tried**
   (item 297). Qt tries the addresses a name resolves to in order and gives
   one up after `QT_CONNECT_TIMEOUT` (30 s); the port gives each five seconds.

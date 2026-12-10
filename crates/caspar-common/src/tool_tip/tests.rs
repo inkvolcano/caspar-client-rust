@@ -133,6 +133,7 @@ fn sits_below_right_of_where_the_pointer_rested_and_stays_there() {
 
 #[test]
 fn stays_inside_the_window() {
+    // difference: common/tooltips-stay-inside-their-window
     let ctx = Context::default();
     let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
     let mut output = ctx.run_ui(
@@ -227,4 +228,101 @@ fn qt_facts_from_the_oracle() {
             "{theme}: {look}"
         );
     }
+}
+
+#[test]
+fn might_be_rich_text_like_qt() {
+    // Qt 6.4 Qt::mightBeRichText, printed by a probe against QtGui.
+    for (rich, text) in [
+        (false, "plain"),
+        (true, "a &lt; b"),
+        (true, "x<br/>y"),
+        (false, "a & b &amp; c"),
+        (false, "line\n<b>x</b>"),
+        (true, "  <!DOCTYPE html>"),
+        (true, "<?xml v?> <p>x"),
+        (true, "<b >x"),
+        (true, "<b/>"),
+        (true, "< b>"),
+        (false, "<!-- c -->x"),
+        (true, "a<b>c"),
+        (false, "<x>"),
+        (false, "<section>"),
+        (false, "<strike>"),
+        (true, "<SPAN>"),
+    ] {
+        assert_eq!(might_be_rich_text(text), rich, "{text:?}");
+    }
+}
+
+#[test]
+fn a_brief_pause_does_not_pin_the_tip() {
+    // Review finding: the tip goes where the pointer rested for the wake-up
+    // delay, not where it paused for a moment on the way.
+    let mut w = Window::new();
+    let r = w.rects[0];
+    w.move_to(r.left_center() + egui::vec2(2.0, 0.0));
+    w.wait(100);
+    let rest = r.center().round();
+    w.move_to(rest);
+    w.wait(900);
+    assert!(w.shown(0));
+    let tip = w.tip_rect(0);
+    assert_eq!(tip.min, rest + CURSOR_OFFSET, "{tip:?}");
+}
+
+#[test]
+fn no_tip_before_the_wake_up_delay() {
+    let mut w = Window::new();
+    w.hover(1);
+    w.wait(600);
+    assert!(!w.shown(1));
+    w.wait(200);
+    assert!(w.shown(1));
+}
+
+#[test]
+fn a_disabled_widget_clipped_away_shows_no_tip() {
+    // A disabled button scrolled below a short scroll area: resting on the
+    // strip under the area shows nothing (Qt only asks visible widgets).
+    let ctx = Context::default();
+    install(&ctx, 12.0);
+    let mut time = 0.0;
+    let mut ids = (Id::NULL, Id::NULL);
+    let frame = |events: Vec<Event>, time: f64, ids: &mut (Id, Id)| {
+        let mut out = ctx.run_ui(
+            RawInput {
+                time: Some(time),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 400.0))),
+                events,
+                ..RawInput::default()
+            },
+            |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(100.0)
+                    .show(ui, |ui| {
+                        ui.add_space(150.0);
+                        ids.0 = ui
+                            .add_enabled(false, egui::Button::new("hidden"))
+                            .qt_tooltip("ghost")
+                            .id;
+                    });
+                ids.1 = ui.label("below").id;
+            },
+        );
+        out.textures_delta.clear();
+    };
+    frame(Vec::new(), time, &mut ids);
+    time += 0.01;
+    // Just under the 100 px area, where the hidden button's rect would be.
+    frame(
+        vec![Event::PointerMoved(Pos2::new(20.0, 165.0))],
+        time,
+        &mut ids,
+    );
+    for _ in 0..20 {
+        time += 0.05;
+        frame(Vec::new(), time, &mut ids);
+    }
+    assert!(!Tooltip::was_tooltip_open_last_frame(&ctx, ids.0));
 }
