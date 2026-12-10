@@ -10,7 +10,7 @@
 //! into `MainWindow::closeEvent` -> `checkForSaveBeforeQuit`.
 //!
 //! The tabs are behind [`RundownTabs`], so the same flow runs over one tab
-//! (the shell today, [`OneTab`](super::one_rundown::OneTab)) and over the panes of the tab port.
+//! (the shell today, [`WorkspaceTabs`](super::workspace_files::WorkspaceTabs)) and over the panes of the tab port.
 //!
 //! A `QMessageBox::exec()` blocks; an egui frame cannot. So a prompt is a
 //! [`Dialog`] this module draws each frame, and the step after it waits in

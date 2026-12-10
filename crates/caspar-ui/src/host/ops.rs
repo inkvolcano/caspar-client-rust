@@ -16,7 +16,7 @@
 //! | `ConfigStore` | [`OpsConfig`] (the shell's settings, written to the database) |
 //! | `Devices` | [`ShellDevices`], over `caspar_core::DeviceManager` and the Library tables |
 //! | `TriggerBankSource` | [`ShellBanks`], over `caspar_rundown::TriggerBanks` |
-//! | `MissingMedia` | [`ReadinessScan`](crate::host::missing_media::ReadinessScan): the rundown's own scan of the active tab |
+//! | `MissingMedia` | [`ReadinessScan`]: the rundown's own scan of the active tab |
 //! | `Sheets` | off until Sheets is hosted |
 //!
 //! Menu commands: Edit > Find and Replace, File > Rundown Versions, Rundown >
