@@ -137,6 +137,11 @@ pub fn install_with(folder: Option<PathBuf>) {
             Seen::First => {
                 let backtrace = std::backtrace::Backtrace::force_capture().to_string();
                 let mut text = panic_text(thread.name(), location.clone(), &message, &backtrace);
+                // Where each frame was, as module+offset: a release build's
+                // backtrace names no file or line (its symbols are a release
+                // asset), and `cargo xtask symbolicate` reads these instead.
+                text.push('\n');
+                text.push_str(&crate::frames::block(&crate::frames::capture()));
                 if let Some(context) = &context {
                     text.push_str(&caught_note(context));
                 }
@@ -378,16 +383,33 @@ mod windows {
         if let Some(Some(folder)) = super::FOLDER.get() {
             let written = super::write_dump(folder, Some(pointers as *const c_void));
             let place = match code {
-                Some((code, address)) => format!("exception 0x{code:08X} at 0x{address:x}"),
+                Some((code, address)) => match crate::frames::module_of(address) {
+                    Some(m) => format!(
+                        "exception 0x{code:08X} at 0x{address:x} ({}+0x{:x})",
+                        m.name,
+                        address - m.base
+                    ),
+                    None => format!("exception 0x{code:08X} at 0x{address:x}"),
+                },
                 None => "exception".to_string(),
             };
-            let line = match written {
+            let mut line = match written {
                 Some(path) => format!(
                     "Unhandled {place}; crash dump written to {}",
                     path.display()
                 ),
                 None => format!("Unhandled {place}"),
             };
+            // The faulting frame first, then this thread's stack, which
+            // still holds the frames below the fault. One past the fault,
+            // since symbolicate looks up the byte before each return address.
+            let mut addresses = Vec::new();
+            if let Some((_, address)) = code {
+                addresses.push(address + 1);
+            }
+            addresses.extend(crate::frames::capture());
+            line.push('\n');
+            line.push_str(&crate::frames::block(&addresses));
             logger::write(Level::Fatal, &line);
         }
         // EXCEPTION_CONTINUE_SEARCH: Windows Error Reporting goes on to

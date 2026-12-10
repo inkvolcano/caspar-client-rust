@@ -12,13 +12,15 @@ described in [docs/releasing.md](../docs/releasing.md).
 | Asset | Built by | Picked by the updater on |
 |---|---|---|
 | `casparcg-client-<tag>-windows.zip` | `packaging/windows/package.ps1` | Windows |
-| `casparcg-client-<tag>-symbols.zip` | `packaging/windows/package.ps1` | nothing (the .pdb, for crash dumps) |
+| `casparcg-client-<tag>-symbols.zip` | `packaging/windows/package.ps1` | nothing (the .pdb, for crash reports and dumps) |
 | `install-update.cmd` | copied from `packaging/windows/` | nothing (run by hand on clients before build 210) |
 | `server-php.zip` | `package.ps1 -Php`, from the C++ client's `tools/php` | nothing (the relay, for a web host) |
 | `casparcg-client-<tag>-macos-arm64.dmg` | `packaging/macos/package.sh` | Apple silicon |
 | `casparcg-client-<tag>-macos-x86_64.dmg` | `packaging/macos/package.sh` | Intel Macs |
 | `casparcg-client-<tag>-linux-amd64.deb` | `packaging/linux/make-deb.sh` | Linux |
 | `casparcg-client-<tag>-linux-x86_64.AppImage` | `packaging/linux/make-appimage.sh` | nothing (for non-Debian machines) |
+| `casparcg-client-<tag>-linux-x86_64-symbols.tar.xz` | `packaging/symbols.sh` | nothing (the Linux build's debug info, for crash reports) |
+| `casparcg-client-<tag>-macos-<arch>-symbols.tar.xz` | `packaging/symbols.sh` | nothing (the dSYM, for crash reports) |
 | `SHA256SUMS.txt` | release.yml, over all of the above | verifying each download |
 
 `<tag>` is the release tag, `v2.3.1-321` style: three numbers, then optionally

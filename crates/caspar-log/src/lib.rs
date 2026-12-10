@@ -21,6 +21,7 @@
 
 pub mod crash;
 pub mod file;
+pub mod frames;
 pub mod line;
 pub mod logger;
 

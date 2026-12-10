@@ -201,6 +201,15 @@ fn main() -> ExitCode {
     // panic hook and crash dumps (caspar-log).
     caspar_log::init(&home_dir());
     caspar_log::crash::install();
+    // The release tag a crash report's frames are read against
+    // (`cargo xtask symbolicate`; docs/crash-reports.md).
+    caspar_log::frames::set_release(&format!(
+        "v{}.{}.{}-{}",
+        version::MAJOR,
+        version::MINOR,
+        version::REVISION,
+        version::DEV_BUILD_ID
+    ));
 
     log::debug!("Starting {APPLICATION_NAME} {}", application_version());
 

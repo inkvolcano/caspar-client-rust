@@ -10,6 +10,10 @@
 #   casparcg-client-v<version>-macos-x86_64.dmg
 #   casparcg-client-v<version>-linux-amd64.deb          (what the updater picks on Linux)
 #   casparcg-client-v<version>-linux-x86_64.AppImage
+# and, for reading crash reports (packaging/symbols.sh, docs/crash-reports.md):
+#   casparcg-client-v<version>-linux-x86_64-symbols.tar.xz
+#   casparcg-client-v<version>-macos-arm64-symbols.tar.xz
+#   casparcg-client-v<version>-macos-x86_64-symbols.tar.xz
 name: release-unix
 
 on:
@@ -25,6 +29,7 @@ on:
       - about.toml
       - .github/workflows/release-unix.yml
       - crates/caspar-client/**
+      - crates/caspar-log/**
 
 env:
   # Dry runs on a pull request get a version that sorts below every release.
@@ -55,8 +60,17 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q libasound2-dev libwebkit2gtk-4.1-dev
 
+      # Line tables (function, file and line; no locals), split off by the
+      # Symbols step: the packages ship without them.
       - name: Build
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
         run: cargo build --release --locked -p caspar-client --features release
+
+      # Before packaging: this takes the debug info out of the binary that
+      # make-deb.sh and make-appimage.sh then package.
+      - name: Symbols
+        run: packaging/symbols.sh linux-x86_64 "$VERSION" target/release/caspar-client dist
 
       # THIRD-PARTY-NOTICES.txt for every package this job makes (packaging/notices).
       - uses: taiki-e/install-action@v2
@@ -132,8 +146,16 @@ jobs:
         with:
           key: release-macos-${{ matrix.arch }}
 
+      # Line tables left in the object files (unpacked), which the Symbols
+      # step gathers into a dSYM with dsymutil.
       - name: Build
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
+          CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: unpacked
         run: cargo build --release --locked -p caspar-client --features release --target ${{ matrix.target }}
+
+      - name: Symbols
+        run: packaging/symbols.sh macos-${{ matrix.arch }} "$VERSION" target/${{ matrix.target }}/release/caspar-client dist
 
       # THIRD-PARTY-NOTICES.txt for every package this job makes (packaging/notices).
       - uses: taiki-e/install-action@v2
@@ -190,5 +212,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: release-macos-${{ matrix.arch }}
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/*-symbols.tar.xz
           if-no-files-found: error
