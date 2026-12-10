@@ -701,13 +701,15 @@ impl BugReportDialog {
         // The C++ shows this as a QMessageBox: Open Folder (action role) and
         // Close, in the platform's order; Esc presses Close.
         use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, StandardButton};
-        let mut spec = ButtonBoxSpec::new(&[StandardButton::Close]);
+        // Nothing collected: a warning box with the OK Qt adds itself.
+        let close = if shown.warning { StandardButton::Ok } else { StandardButton::Close };
+        let mut spec = ButtonBoxSpec::new(&[close]);
         let open = (!shown.folder.is_empty()).then(|| spec.add_button("Open Folder", ButtonRole::Action));
         let r = caspar_common::dialog::ButtonBox::new(&spec).show(ui);
         if r.clicked.is_some() && r.clicked == open {
             platform::open_folder(&shown.folder);
         }
-        if r.rejected {
+        if r.rejected || r.accepted {
             action = Action::Close;
         }
         action

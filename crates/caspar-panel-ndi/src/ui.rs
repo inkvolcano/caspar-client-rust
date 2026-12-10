@@ -320,25 +320,21 @@ impl NdiPanelView {
                     ui.add_enabled(false, egui::Button::new(NO_SOURCES_FOUND));
                 }
                 for entry in &entries {
-                    let clicked = if entry.checked {
-                        ui.radio(true, &entry.source.name).clicked()
-                    } else {
-                        ui.button(&entry.source.name).clicked()
-                    };
+                    // Only the connected source is checkable (and checked).
+                    let clicked = caspar_common::menu::check_entry(ui, true, entry.checked, &entry.source.name).clicked();
                     if clicked {
                         actions.push(Action::Connect(index, entry.source.clone()));
                         ui.close();
                     }
                 }
             });
-            if ui.button("Disconnect").clicked() {
+            if caspar_common::menu::entry_in_checked_menu(ui, true, "Disconnect").clicked() {
                 actions.push(Action::Disconnect(index));
                 ui.close();
             }
             ui.separator();
-            let mut on = muted;
-            if ui.checkbox(&mut on, "Mute").clicked() {
-                actions.push(Action::Mute(index, on));
+            if caspar_common::menu::check_entry(ui, true, muted, "Mute").clicked() {
+                actions.push(Action::Mute(index, !muted));
                 ui.close();
             }
         });

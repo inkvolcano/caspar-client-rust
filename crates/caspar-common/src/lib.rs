@@ -37,6 +37,8 @@ pub mod loudness_meter;
 pub mod media_check;
 pub mod media_info_summary;
 pub mod media_listing;
+#[cfg(feature = "egui")]
+pub mod menu;
 pub mod meter_ballistics;
 pub mod ndi_input_rules;
 pub mod ograf_library;

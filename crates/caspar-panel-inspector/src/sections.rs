@@ -374,14 +374,13 @@ impl Section for MetadataSection {
             }
         });
         if let Some((title, warning)) = self.warning.clone() {
-            let mut open = true;
-            egui::Window::new(title)
-                .collapsible(false)
-                .open(&mut open)
-                .show(ui.ctx(), |ui| {
-                    ui.label(&warning);
-                });
-            if !open {
+            // QMessageBox::warning(title, problem): OK, Enter and Esc close it.
+            let id = egui::Id::unique("inspector-reference-warning").with(title);
+            if caspar_common::dialog::message_box(ui.ctx(), id, || {
+                caspar_common::button_box::MessageSpec::warning(title, warning)
+            })
+            .is_some()
+            {
                 self.warning = None;
             }
         }
