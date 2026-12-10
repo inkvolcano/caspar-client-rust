@@ -93,7 +93,13 @@ they are listed rather than fixed here.
    corner button. Touches every `caspar-panel-*` crate plus caspar-ops,
    caspar-preview and caspar-sheets, so it is best done in one pass rather
    than by each of items 181 to 187.
-2. **Panels whose tabs are their content have an extra title tab.** Audio
+2. **Panels whose tabs are their content have an extra title tab.**
+   Library and Audio Levels: done (item 418). They draw their own tab
+   widget and the dock gives them a bare box (`dock::OWN_TAB_WIDGET`); the
+   Appearance header colours reach their bars through
+   `caspar_common::panel_tabs::with_header`. Live, Preview and NDI draw their
+   own bar too and can join that list once checked against C++; the rundown
+   is item 406. What it was: Audio
    Levels' header in the C++ client is its channel tabs ("CH 1"), the main
    column's is the rundown's own tab row ("New Rundown", "smoke"), Simple Mode
    and the Status Bar have none. The Rust window adds a dock tab ("Audio

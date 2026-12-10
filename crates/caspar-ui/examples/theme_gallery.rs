@@ -99,7 +99,10 @@ impl eframe::App for Gallery {
                         }
                     });
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.filter).desired_width(250.0));
+                    ui.add(
+                        caspar_common::text_field::TextField::singleline(&mut self.filter)
+                            .desired_width(250.0),
+                    );
                     let _ = ui.button("Refresh");
                 });
                 ui.label("Open Sans 12px: The quick brown fox 0123456789");

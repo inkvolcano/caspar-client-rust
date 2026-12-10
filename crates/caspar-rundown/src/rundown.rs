@@ -36,6 +36,11 @@ pub struct Rundown<C> {
     pub(crate) selection_order: Vec<ItemId>,
     /// The selection as `QItemSelectionModel` keeps it ([`crate::selection`]).
     qt: QtSelection,
+    /// The tree's [`Tree::structure_changes`] when [`Self::qt`] last
+    /// finalized: rows put in, taken out or moved since then finalize it
+    /// before its next command, as `rowsAboutToBeInserted`/`Removed` would
+    /// have.
+    qt_changes: u64,
     /// The keyboard modifiers held while the rundown is changed.
     held: Held,
     shown: bool,
@@ -92,6 +97,7 @@ impl<C: RundownCommand> Rundown<C> {
             selected: Vec::new(),
             selection_order: Vec::new(),
             qt: QtSelection::default(),
+            qt_changes: 0,
             held: Held::NONE,
             shown: false,
             locked: false,
@@ -243,6 +249,7 @@ impl<C: RundownCommand> Rundown<C> {
     /// nothing held nothing selected.
     pub fn set_current(&mut self, item: Option<ItemId>) {
         let item = item.filter(|&id| self.tree.contains(id));
+        self.finalize_after_structure_change();
         self.qt.select_current(item, self.held);
         let before = self.current;
         self.current = item;
@@ -286,7 +293,7 @@ impl<C: RundownCommand> Rundown<C> {
     pub fn select(&mut self, current: Option<ItemId>, selected: &[ItemId]) {
         let before = self.current;
         self.current = current.filter(|&id| self.tree.contains(id));
-        self.qt.clear();
+        self.clear_qt();
         for &id in selected {
             if self.tree.contains(id) {
                 self.qt
@@ -301,6 +308,25 @@ impl<C: RundownCommand> Rundown<C> {
     fn sync_selection_without(&mut self, gone: &[ItemId]) {
         self.selected.retain(|row| !gone.contains(row));
         self.selection_order.retain(|row| !gone.contains(row));
+    }
+
+    /// Qt's selection model finalizes its current selection when rows are
+    /// put in or taken out (`rowsAboutToBeInserted`/`rowsAboutToBeRemoved`).
+    /// Done here, before the model's next command, when the tree changed
+    /// since: the same as at the change, as nothing reads the model between.
+    fn finalize_after_structure_change(&mut self) {
+        let changes = self.tree.structure_changes();
+        if changes != self.qt_changes {
+            self.qt.finalize();
+            self.qt_changes = changes;
+        }
+    }
+
+    /// `clearSelection()`: nothing is left for a pending finalize to merge,
+    /// so the model is level with the tree again.
+    fn clear_qt(&mut self) {
+        self.qt.clear();
+        self.qt_changes = self.tree.structure_changes();
     }
 
     /// The document-order and pick-order lists from the selection model.
@@ -332,6 +358,7 @@ impl<C: RundownCommand> Rundown<C> {
     /// groups above it, see [`Self::set_shown`]).
     pub(crate) fn unselect_rebuilt(&mut self, id: ItemId) {
         let gone = self.tree.subtree(id);
+        self.finalize_after_structure_change();
         self.qt.remove(&gone);
         self.sync_selection_without(&gone);
         if self.current.is_some_and(|current| gone.contains(&current)) {
@@ -349,6 +376,7 @@ impl<C: RundownCommand> Rundown<C> {
     /// `oracle/clone_factory` showed the original taking the row above.)
     pub(crate) fn deselect_before_removal(&mut self, id: ItemId) {
         let gone = self.tree.subtree(id);
+        self.finalize_after_structure_change();
         self.qt.remove(&gone);
         self.sync_selection_without(&gone);
         let Some(current) = self.current else { return };
@@ -530,7 +558,7 @@ impl<C: RundownCommand> Rundown<C> {
             self.destroy(id);
         }
         self.current = None;
-        self.qt.clear();
+        self.clear_qt();
         self.selected.clear();
         self.selection_order.clear();
         self.effects.push(Effect::StructureChanged);

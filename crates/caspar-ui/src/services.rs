@@ -3,9 +3,13 @@
 //! dialog over them.
 //!
 //! The window holds one of these when it was started with a database (the
-//! binary always does; examples and screenshots run without one, on the mock
-//! data). Panels read the servers from here: [`Services::servers`],
+//! binary always does; examples and screenshots run without one, and then
+//! show no servers, Library entries or recent rundowns). Panels read the servers from here: [`Services::servers`],
 //! [`Services::connect`] and [`Services::disconnect`].
+
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
 
 use caspar_common::os_window::OsWindow;
 use caspar_core::client::{home_dir, open_database_in, DatabaseSource};
@@ -187,7 +191,13 @@ impl Services {
             Stage::OscWebSocket => self.core.shutdown_osc(),
             Stage::Devices => self.core.shutdown_devices(),
             Stage::Library => self.core.shutdown_library(),
-            _ => {}
+            // Ignored: the window's own stages (see shutdown.rs).
+            Stage::CloseApplication
+            | Stage::Markers
+            | Stage::Relay
+            | Stage::SheetCache
+            | Stage::OscDevices
+            | Stage::Children => {}
         }
     }
 
@@ -237,10 +247,98 @@ impl Services {
                 Event::RebuildLayout => vec![WindowEvent::RebuildLayout],
                 Event::UndoLimitChanged { limit } => vec![WindowEvent::UndoLimit(limit)],
                 Event::UnitSettingsChanged => vec![WindowEvent::UnitSettingsChanged],
-                other => crate::host::main_menu::changes_for(&other)
-                    .into_iter()
-                    .map(|(command, on)| WindowEvent::MenuEnabled(command, on))
-                    .collect(),
+                // Passed on: the menu enabling events come out as menu changes;
+                // the rest change no menu (`changes_for` names them).
+                other @ Event::CurrentItemChanged(_)
+                | other @ Event::DurationChanged(_)
+                | other @ Event::RemoveItemFromAutoPlayQueue(_)
+                | other @ Event::ClearCurrentPlayingItem(_)
+                | other @ Event::ExecutePlayoutCommand(_)
+                | other @ Event::DeleteRundown(_)
+                | other @ Event::ReloadRundown(_)
+                | other @ Event::OpenRundown(_)
+                | other @ Event::OpenRundownMenu(_)
+                | other @ Event::OpenRundownFromUrl(_)
+                | other @ Event::AddTemplateData(_)
+                | other @ Event::SaveRundown(_)
+                | other @ Event::OscOutputChanged(_)
+                | other @ Event::CloseRundown(_)
+                | other @ Event::ActiveRundownChanged(_)
+                | other @ Event::RundownItemSelected(_)
+                | other @ Event::LibraryItemSelected(_)
+                | other @ Event::NewRundown(_)
+                | other @ Event::NewRundownMenu(_)
+                | other @ Event::OpenRundownFromUrlMenu(_)
+                | other @ Event::DataChanged(_)
+                | other @ Event::MediaChanged(_)
+                | other @ Event::TemplateChanged(_)
+                | other @ Event::AllowRemoteTriggeringMenu(_)
+                | other @ Event::ImportPreset(_)
+                | other @ Event::ExportPreset(_)
+                | other @ Event::EmptyRundown(_)
+                | other @ Event::PresetChanged(_)
+                | other @ Event::RefreshLibrary(_)
+                | other @ Event::AutoRefreshLibrary(_)
+                | other @ Event::Preview(_)
+                | other @ Event::ChannelChanged(_)
+                | other @ Event::VideolayerChanged(_)
+                | other @ Event::LabelChanged(_)
+                | other @ Event::TargetChanged(_)
+                | other @ Event::DeviceChanged(_)
+                | other @ Event::SaveAsPreset(_)
+                | other @ Event::AddPresetItem(_)
+                | other @ Event::AddRundownItem(_)
+                | other @ Event::CompactView(_)
+                | other @ Event::ExecuteRundownItem(_)
+                | other @ Event::AllowRemoteTriggering(_)
+                | other @ Event::LockRundown(_)
+                | other @ Event::AutoPlayRundownItem(_)
+                | other @ Event::AutoPlayChanged(_)
+                | other @ Event::AutoPlayNextRundownItem(_)
+                | other @ Event::ShowAddTemplateDataDialog(_)
+                | other @ Event::MarkItemAsUsed(_)
+                | other @ Event::MarkItemAsUnused(_)
+                | other @ Event::MarkAllItemsAsUsed(_)
+                | other @ Event::MarkAllItemsAsUnused(_)
+                | other @ Event::CloseApplication(_)
+                | other @ Event::CopyItemProperties(_)
+                | other @ Event::PasteItemProperties(_)
+                | other @ Event::LibraryFilterChanged(_)
+                | other @ Event::ExportPresetMenu(_)
+                | other @ Event::SaveAsPresetMenu(_)
+                | other @ Event::ToggleFullscreen(_)
+                | other @ Event::SaveMenu(_)
+                | other @ Event::SaveAsMenu(_)
+                | other @ Event::RepositoryRundown(_)
+                | other @ Event::InsertRepositoryChanges(_)
+                | other @ Event::ReloadRundownMenu(_)
+                | other @ Event::ShowAddHttpGetDataDialog(_)
+                | other @ Event::ShowAddHttpPostDataDialog(_)
+                | other @ Event::BankAssignmentChanged(_)
+                | other @ Event::AssignBank(_)
+                | other @ Event::PlaybackProgress(_)
+                | other @ Event::ChannelActivity(_)
+                | other @ Event::AutoLoopCountdown(_)
+                | other @ Event::ClearDelayedCommands
+                | other @ Event::RundownGoTo { .. }
+                | other @ Event::MuteAudio { .. }
+                | other @ Event::DisconnectStream
+                | other @ Event::PlayoutAction { .. }
+                | other @ Event::ChannelCleared { .. }
+                | other @ Event::StopAllAutoLoops
+                | other @ Event::RundownStructureChanged
+                | other @ Event::RundownItemFired { .. }
+                | other @ Event::RundownItemStopped { .. }
+                | other @ Event::PreviewModeChanged { .. }
+                | other @ Event::PreviewModifierHeld { .. }
+                | other @ Event::AutostepModeChanged { .. }
+                | other @ Event::BigBoldModeChanged { .. }
+                | other @ Event::GatewayExitsChanged { .. } => {
+                    crate::host::main_menu::changes_for(&other)
+                        .into_iter()
+                        .map(|(command, on)| WindowEvent::MenuEnabled(command, on))
+                        .collect()
+                }
             })
             .collect()
     }
@@ -321,9 +419,7 @@ impl Services {
         let r = OsWindow::new("Settings")
             // The original's `resize(1000, 740)` and `setMinimumSize(500, 400)`;
             // `exec()`ed.
-            .default_size([1000.0, 740.0])
-            .min_size([500.0, 400.0])
-            .modal(true)
+            .behaviour(&caspar_common::dialog_behaviour::SETTINGS)
             .show(ctx, |ui| {
                 outcome = dialog.ui(ui, &mut env);
             });
@@ -332,6 +428,11 @@ impl Services {
             // The title bar's close: Qt's closeEvent is reject(), so the
             // edits are thrown away as Cancel does.
             outcome = dialog.cancel(&mut env);
+        }
+        if let Some(window) = &r.window {
+            // Drawn inside the main window (no system windows): read as a
+            // QDialog and keep the focus in it.
+            crate::a11y::modal_dialog(ctx, window, "Settings", Some("Search settings"));
         }
         if self.settings_services.testing() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));

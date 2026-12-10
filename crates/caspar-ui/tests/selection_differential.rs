@@ -55,11 +55,11 @@ fn read_gz(name: &str) -> String {
 struct SaveTo(String);
 
 impl FileDialogs for SaveTo {
-    fn open(&mut self, _: &FileDialog) -> String {
-        String::new()
+    fn open(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+        std::task::Poll::Ready(String::new())
     }
-    fn save(&mut self, _: &FileDialog) -> String {
-        self.0.clone()
+    fn save(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+        std::task::Poll::Ready(self.0.clone())
     }
 }
 
@@ -91,13 +91,29 @@ impl Script {
 
     /// The selected rows dragged in pick order and dropped at `place`.
     fn drop_selected(&mut self, anchor: Option<ItemId>, place: DropPlace) {
-        let items: Vec<ViewId> = self
-            .rundown()
-            .selected_in_pick_order()
-            .into_iter()
-            .map(|id| ViewId(id.raw()))
-            .collect();
+        // The payload the panel builds on a drag: the view's selected rows
+        // (panel.rs, `tab.selected`), which must be in pick order.
         let tab = self.tab();
+        self.vm.settle();
+        let items: Vec<ViewId> = self
+            .vm
+            .view()
+            .panes
+            .iter()
+            .flat_map(|pane| &pane.tabs)
+            .find(|t| t.id == tab)
+            .expect("the active tab is in the view")
+            .selected
+            .clone();
+        assert_eq!(
+            items,
+            self.rundown()
+                .selected_in_pick_order()
+                .into_iter()
+                .map(|id| ViewId(id.raw()))
+                .collect::<Vec<_>>(),
+            "the view lists the selection in pick order"
+        );
         self.vm.apply(RundownAction::Drop {
             tab,
             payload: DragPayload::RundownItems {
@@ -216,7 +232,11 @@ impl Script {
 
     fn key(&mut self, command: KeyCommand) {
         let tab = self.tab();
-        self.vm.apply(RundownAction::Key { tab, command });
+        self.vm.apply(RundownAction::Key {
+            tab,
+            command,
+            held: None,
+        });
     }
 
     /// The key itself, with [`Self::held_for`] held.
