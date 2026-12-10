@@ -195,9 +195,16 @@ pub struct HostedSheets {
     runtime: Option<tokio::runtime::Handle>,
     /// Export Run Sheet could not write: the warning's text, until closed.
     pub warning: Option<String>,
+    /// `SheetsProjectRegistry::getInstance()`: what the resolver reads.
+    projects: Arc<RwLock<SheetsProjectRegistry>>,
 }
 
 impl HostedSheets {
+    /// The Sheets projects the resolver reads, shared with Settings.
+    pub fn projects(&self) -> Arc<RwLock<SheetsProjectRegistry>> {
+        self.projects.clone()
+    }
+
     /// The panel over the running client when there is one, otherwise over
     /// settings in memory with nothing fetched.
     pub fn new(services: Option<&Services>) -> Self {
@@ -232,7 +239,7 @@ impl HostedSheets {
         effects: Arc<Mutex<Vec<SheetsEffect>>>,
     ) -> Self {
         let registry = Arc::new(RwLock::new(SheetsProjectRegistry::new()));
-        let resolver = SheetDataResolver::new(settings.clone(), registry);
+        let resolver = SheetDataResolver::new(settings.clone(), registry.clone());
         let cache_server = Arc::new(SheetCacheServer::new());
         if let Some(runtime) = &runtime {
             let _entered = runtime.enter();
@@ -246,6 +253,7 @@ impl HostedSheets {
             cache_server,
             runtime,
             warning: None,
+            projects: registry,
         };
         hosted.start_cache_server();
         hosted

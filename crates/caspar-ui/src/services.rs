@@ -66,6 +66,8 @@ impl Services {
             .subscribe_where(|e| matches!(e, Event::Statusbar(_) | Event::RebuildLayout));
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        settings_services.misc =
+            crate::settings_services::misc::MiscServices::for_database(core.database.clone());
         // The panel is built before any server connects, so it hears every
         // server's first signals.
         let server_status = ServerStatusFeed::new(&core.devices);
@@ -157,6 +159,21 @@ impl Services {
             panels: &self.panels,
         };
         self.settings = Some(SettingsDialog::open(&mut env, section));
+    }
+
+    /// Whether the Preview panel can render templates, which Settings shows
+    /// (`PreviewWidget::templateRenderingAvailable`).
+    pub fn set_template_rendering(&mut self, available: bool) {
+        self.settings_services.misc.template_rendering = available;
+    }
+
+    /// The Sheets projects the Sheets panel resolves with, so a `local` flag
+    /// changed in Settings reaches it (`SheetsProjectRegistry::getInstance()`).
+    pub fn share_sheet_projects(
+        &mut self,
+        projects: std::sync::Arc<std::sync::RwLock<caspar_sheets::project::SheetsProjectRegistry>>,
+    ) {
+        self.settings_services.misc.projects = projects;
     }
 
     /// Settings changed a hotkey since the last call (`hotkeyChanged()`).

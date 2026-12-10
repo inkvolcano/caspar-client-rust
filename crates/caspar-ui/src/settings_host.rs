@@ -8,6 +8,7 @@
 //! Test Connection on a live `AmcpDevice`); the services whose crates have
 //! not merged yet (relay, sheets, template push, updater, web server)
 //! are answered by the settings crate's recording stand-in until they land.
+//! Each ported group lives in [`crate::settings_services`].
 //!
 //! With this the Servers section does what the original's does end to end:
 //! add, edit, remove and import write the `Device` table, then a
@@ -29,6 +30,8 @@ use caspar_panel_settings::deps::{
     ServiceEvent, SettingsBackend, SettingsServices, SheetsProject,
 };
 use caspar_panel_settings::mock::RecordingServices;
+
+use crate::settings_services::misc::MiscServices;
 
 /// The original's lookups return an empty model when nothing matches.
 fn found<T>(model: T, name: &str) -> Option<T> {
@@ -185,6 +188,9 @@ pub struct CoreServices {
     /// Check for Updates... was pressed and the window has not opened the
     /// update dialog yet.
     update_requested: bool,
+    /// Keep Awake, the reference source, stream presets, addresses and the
+    /// rest ([`crate::settings_services::misc`]).
+    pub misc: MiscServices,
     /// The services not ported yet.
     pub pending: RecordingServices,
 }
@@ -199,6 +205,7 @@ impl CoreServices {
             gpi_bindings: Vec::new(),
             hotkeys_changed: false,
             update_requested: false,
+            misc: MiscServices::default(),
             pending: RecordingServices::default(),
         }
     }
@@ -282,10 +289,10 @@ impl SettingsServices for CoreServices {
     }
 
     fn gpi_binding_changed(&mut self, gpi: i32, action: PlayoutType) {
+        // Without a box nothing listens for GPI pulses, so the rundowns'
+        // bindings have nothing to follow.
         if self.gpi.is_some() {
-            self.gpi_bindings.push((gpi, (action)));
-        } else {
-            self.pending.gpi_binding_changed(gpi, action);
+            self.gpi_bindings.push((gpi, action));
         }
     }
 
@@ -306,34 +313,32 @@ impl SettingsServices for CoreServices {
     }
 
     fn setup_gpi_port(&mut self, gpi: i32, rising_edge: bool) {
-        match &self.gpi {
-            Some(box_) => box_.setup_gpi_port(gpi, rising_edge),
-            None => self.pending.setup_gpi_port(gpi, rising_edge),
+        // Without a box (no runtime) there is no port to set up; the
+        // Configuration rows are already written and the box reads them
+        // when it starts.
+        if let Some(box_) = &self.gpi {
+            box_.setup_gpi_port(gpi, rising_edge);
         }
     }
 
     fn setup_gpo_port(&mut self, gpo: i32, pulse_length_millis: i32, rising_edge: bool) {
-        match &self.gpi {
-            Some(box_) => box_.setup_gpo_port(gpo, pulse_length_millis, rising_edge),
-            None => self
-                .pending
-                .setup_gpo_port(gpo, pulse_length_millis, rising_edge),
+        if let Some(box_) = &self.gpi {
+            box_.setup_gpo_port(gpo, pulse_length_millis, rising_edge);
         }
     }
 
     fn reinitialize_gpi(&mut self) {
-        match &self.gpi {
-            Some(box_) => box_.reinitialize(),
-            None => self.pending.reinitialize_gpi(),
+        if let Some(box_) = &self.gpi {
+            box_.reinitialize();
         }
     }
 
     fn keep_awake_enabled(&self) -> bool {
-        self.pending.keep_awake_enabled()
+        self.misc.keep_awake_enabled()
     }
 
     fn set_keep_awake(&mut self, on: bool) {
-        self.pending.set_keep_awake(on);
+        self.misc.set_keep_awake(on);
     }
 
     fn live_run_sheet_enabled(&self) -> bool {
@@ -353,23 +358,23 @@ impl SettingsServices for CoreServices {
     }
 
     fn reference_source(&self) -> String {
-        self.pending.reference_source()
+        self.misc.reference_source()
     }
 
     fn set_reference_source(&mut self, text: &str) {
-        self.pending.set_reference_source(text);
+        self.misc.set_reference_source(text);
     }
 
     fn template_rendering_available(&self) -> bool {
-        self.pending.template_rendering_available()
+        self.misc.template_rendering_available()
     }
 
     fn local_ipv4_addresses(&self) -> Vec<String> {
-        self.pending.local_ipv4_addresses()
+        self.misc.local_ipv4_addresses()
     }
 
     fn stream_presets(&self) -> Vec<(String, String, String)> {
-        self.pending.stream_presets()
+        self.misc.stream_presets()
     }
 
     fn sheet_cache_port(&self) -> i32 {
@@ -397,10 +402,7 @@ impl SettingsServices for CoreServices {
     }
 
     fn application_dir(&self) -> String {
-        std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent().map(|dir| dir.display().to_string()))
-            .unwrap_or_else(|| self.pending.application_dir())
+        self.misc.application_dir()
     }
 
     fn discover_sheet_projects(&mut self) -> Vec<SheetsProject> {
@@ -408,11 +410,11 @@ impl SettingsServices for CoreServices {
     }
 
     fn read_local_flag(&self, folder: &str) -> (bool, bool) {
-        self.pending.read_local_flag(folder)
+        self.misc.read_local_flag(folder)
     }
 
     fn write_local_flag(&mut self, folder: &str, local: bool) -> Result<(), String> {
-        self.pending.write_local_flag(folder, local)
+        self.misc.write_local_flag(folder, local)
     }
 
     fn read_api_key(&self, folder: &str) -> String {
@@ -436,7 +438,7 @@ impl SettingsServices for CoreServices {
     }
 
     fn new_token(&mut self) -> String {
-        self.pending.new_token()
+        self.misc.new_token()
     }
 
     fn relay_enabled(&self) -> bool {

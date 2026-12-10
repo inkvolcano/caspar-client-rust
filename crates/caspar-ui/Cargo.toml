@@ -46,6 +46,8 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 caspar-preview = { path = "../caspar-preview" }
 raw-window-handle = { version = "0.6", optional = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
+if-addrs = "0.16"
+uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
