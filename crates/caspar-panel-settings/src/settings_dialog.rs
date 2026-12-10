@@ -945,9 +945,14 @@ impl SettingsDialog {
                 ui.set_width(190.0);
                 // The section list scrolls too: eleven sections and the search
                 // box are taller than a short window.
+                // Item 282: `QListWidget` scrolls whole rows, three a notch.
+                let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
                 ScrollArea::vertical()
                     .id_salt("sections")
                     .max_height(height)
+                    .wheel_scroll_multiplier(egui::Vec2::splat(
+                        caspar_common::wheel::per_item_factor(row),
+                    ))
                     .show(ui, |ui| {
                         let mut text = self.search.clone();
                         if ui

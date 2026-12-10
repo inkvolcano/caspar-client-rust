@@ -35,6 +35,8 @@ image = { version = "0.25.10", default-features = false, features = ["bmp", "gif
 libc = "0.2"
 log = "0.4"
 md-5 = "0.10"
+# The native macOS menu bar (item 280). macOS only; no default features (no GTK).
+muda = { version = "0.17", default-features = false }
 proptest = { version = "1.9", default-features = false, features = ["std"] }
 raw-window-handle = "0.6"
 regex = "1.13.2"
