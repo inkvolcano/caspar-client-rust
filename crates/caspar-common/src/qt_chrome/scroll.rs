@@ -18,9 +18,7 @@
 //! * no part changes on hover or press: none of the sheets has a `:hover`
 //!   or `:pressed` scroll bar rule.
 
-use egui::{
-    emath::GuiRounding as _, pos2, Color32, Id, Pos2, Rect, Response, Sense, Shape, Ui, Vec2,
-};
+use egui::{emath::GuiRounding as _, pos2, Color32, Id, Pos2, Rect, Response, Sense, Shape, Ui};
 
 use super::raster::{QtBox, Rgba};
 use super::{chrome, Chrome};
@@ -75,6 +73,22 @@ impl BarLook {
             Orientation::Vertical => (l, r, t, b),
             Orientation::Horizontal => (t, b, l, r),
         }
+    }
+
+    /// A cheap fingerprint of the look, for caching what it paints.
+    pub fn key(&self) -> i64 {
+        let mut h: i64 = 1469598103934665603;
+        let mut mix = |v: i64| {
+            h ^= v;
+            h = h.wrapping_mul(1099511628211);
+        };
+        mix((self.extent * 16.0) as i64);
+        mix((self.arrow * 16.0) as i64);
+        mix((self.handle_min * 16.0) as i64);
+        for b in [&self.bar, &self.page, &self.handle] {
+            b.fingerprint(&mut mix);
+        }
+        h
     }
 
     /// Qt's layout of a bar `length` long showing `0..=max` with a page of
@@ -260,50 +274,64 @@ struct Drag {
     click_offset: i32,
     /// when the next repeat is due
     next_repeat: f64,
-    /// the pointer's last position along the bar, for page repeats that
-    /// stop when the handle reaches it
-    pointer: i32,
 }
 
-#[derive(Clone, Default)]
+/// The widget that had keyboard focus when a bar was pressed, and how many
+/// more frames to hand it back if egui's surrender-on-click took it away.
+#[derive(Clone, Copy, Debug)]
+struct KeepFocus {
+    id: Id,
+    frames: u8,
+}
+
+impl Default for KeepFocus {
+    fn default() -> Self {
+        KeepFocus {
+            id: Id::NULL,
+            frames: 0,
+        }
+    }
+}
+
+/// A bar's painted mesh, built where the bar is and reused while nothing
+/// about it changes.
 struct Cache {
-    key: Vec<i64>,
-    shapes: Vec<Shape>,
+    key: [i64; 9],
+    mesh: std::sync::Arc<egui::Mesh>,
 }
 
 /// Draws Qt's scroll bars over the ones a [`egui::ScrollArea`] laid out and
 /// takes over their mouse handling. Call it with the output of an area
 /// built with [`super::QtScrollArea`] (which turns egui's own bar handling
-/// off), from the `ui` the area was shown in.
-pub fn paint_bars<R>(
-    ui: &mut Ui,
-    out: &mut egui::scroll_area::ScrollAreaOutput<R>,
-    content_id: Option<Id>,
-) {
+/// off), from the `ui` the area was shown in. A move is stored in the
+/// area's own state (`out.id`), so it moves that area and no other.
+pub fn paint_bars<R>(ui: &mut Ui, out: &mut egui::scroll_area::ScrollAreaOutput<R>) {
     let enabled = shown_bars(&out.state);
+    if !enabled[0] && !enabled[1] {
+        return;
+    }
     let chrome = chrome(ui.ctx());
     let inner = out.inner_rect;
     let content = out.content_size;
     let start = out.state.clamped_offset();
     let mut offset = start;
-    let mut changed = false;
     let clip = ui.clip_rect();
+    let reserved = ui.spacing().scroll.bar_width;
     for d in [1usize, 0usize] {
         if !enabled[d] {
             continue;
         }
-        let o = if d == 1 {
-            Orientation::Vertical
+        let (o, look) = if d == 1 {
+            (Orientation::Vertical, &chrome.scroll_v)
         } else {
-            Orientation::Horizontal
+            (Orientation::Horizontal, &chrome.scroll_h)
         };
-        let look = match o {
-            Orientation::Vertical => &chrome.scroll_v,
-            Orientation::Horizontal => &chrome.scroll_h,
-        };
-        let viewport = inner.size()[d];
-        let extent = ui.spacing().scroll.bar_width.max(look.extent);
-        let bar = if d == 1 {
+        // In the room egui left for its own (solid) bar beside the view.
+        let extent = reserved.min(look.extent).max(0.0);
+        if extent <= 0.0 {
+            continue;
+        }
+        let rect = if d == 1 {
             Rect::from_min_max(
                 pos2(inner.max.x, inner.min.y),
                 pos2(inner.max.x + extent, inner.max.y),
@@ -314,49 +342,100 @@ pub fn paint_bars<R>(
                 pos2(inner.max.x, inner.max.y + extent),
             )
         };
-        let bar = bar.round_to_pixels(ui.pixels_per_point());
-        if !bar.intersects(clip) {
+        let rect = rect.round_to_pixels(ui.pixels_per_point());
+        if !rect.intersects(clip) {
             continue;
         }
-        let max = (content[d] - viewport).round().max(0.0) as i32;
-        let page = viewport.round() as i32;
-        let length = bar.size()[d].round() as i32;
-        let value = offset[d].round() as i32;
-        let g = look.geometry(o, length, max, page, value);
-        let (_, _, s0, _) = look.borders(o);
-        let bar_id = out.id.with(("qt_bar", d));
-        // not focusable: a QScrollBar is Qt::NoFocus
-        let response = ui.interact(bar, bar_id, Sense::CLICK | Sense::DRAG);
-        let new_value = interact(
-            ui, &response, look, o, &g, bar, s0, max, page, value, bar_id,
-        );
-        if let Some(v) = new_value {
-            if v != value {
-                offset[d] = v as f32;
-                changed = true;
-            }
+        if let Some(v) = bar(
+            ui,
+            out.id.with(("qt_bar", d)),
+            look,
+            o,
+            rect,
+            content[d],
+            inner.size()[d],
+            offset[d],
+        ) {
+            offset[d] = v;
         }
-        let g = look.geometry(o, length, max, page, offset[d].round() as i32);
-        paint(ui, look, o, bar, &g, bar_id);
-        context_menu(
-            &response,
-            max,
-            page,
-            value,
-            &mut offset[d],
-            &mut changed,
-            bar,
-            s0,
-            d,
-        );
     }
-    if changed {
-        if let Some(id) = content_id {
-            // egui has no setter for the offset: the area applies it from
-            // inside its contents next frame ([`apply_pending`]).
-            let delta = -(offset - start);
-            ui.ctx().data_mut(|m| m.insert_temp(pending_id(id), delta));
+    if offset != start {
+        // egui only moves an area from inside it; its state is where the
+        // next frame reads the offset from.
+        let mut state = egui::scroll_area::State::load(ui.ctx(), out.id).unwrap_or(out.state);
+        state.set_offset(offset);
+        state.store(ui.ctx(), out.id);
+        out.state = state;
+        ui.ctx().request_repaint();
+    }
+}
+
+/// One Qt scroll bar in `rect`, for a view `viewport` long onto `content`
+/// scrolled by `offset`: painted, and driven by the mouse as a `QScrollBar`
+/// is (lines, pages with repeat, handle and middle-button drags through the
+/// groove, the right-click menu). Returns the offset the user asked for this
+/// frame, if any. Never takes keyboard focus (`Qt::NoFocus`).
+#[allow(clippy::too_many_arguments)]
+pub fn bar(
+    ui: &mut Ui,
+    id: Id,
+    look: &BarLook,
+    o: Orientation,
+    rect: Rect,
+    content: f32,
+    viewport: f32,
+    offset: f32,
+) -> Option<f32> {
+    let d = if o == Orientation::Vertical { 1 } else { 0 };
+    let max = (content - viewport).round().max(0.0) as i32;
+    let page = viewport.round() as i32;
+    let length = rect.size()[d].round() as i32;
+    let value = offset.round() as i32;
+    let g = look.geometry(o, length, max, page, value);
+    let (_, _, s0, _) = look.borders(o);
+    // not focusable: a QScrollBar is Qt::NoFocus
+    let response = ui.interact(rect, id, Sense::CLICK | Sense::DRAG);
+    keep_focus(ui, &response, id);
+    let mut new_value = interact(ui, &response, look, o, &g, rect, s0, max, page, value, id);
+    if let Some(v) = context_menu(&response, look, &g, max, page, value, rect, s0, d, id) {
+        new_value = Some(v);
+    }
+    let shown = new_value.unwrap_or(value).clamp(0, max);
+    let g = look.geometry(o, length, max, page, shown);
+    paint(ui, look, o, rect, &g, id);
+    new_value
+        .map(|v| v.clamp(0, max))
+        .filter(|v| *v != value)
+        .map(|v| v as f32)
+}
+
+/// egui hands focus away from the focused widget on any click elsewhere;
+/// Qt's bar is `Qt::NoFocus` and leaves it where it was. Remember the
+/// focused widget on a press and give it back until the click is over.
+fn keep_focus(ui: &Ui, response: &Response, id: Id) {
+    let key = id.with("keep_focus");
+    let pressed = response.hovered() && ui.input(|i| i.pointer.any_pressed());
+    let focused = ui.ctx().memory(|m| m.focused());
+    let mut keep: Option<KeepFocus> = ui.ctx().data(|m| m.get_temp(key));
+    if pressed {
+        keep = focused.map(|f| KeepFocus { id: f, frames: 2 });
+    }
+    let Some(mut k) = keep else { return };
+    if focused.is_none() {
+        ui.ctx().memory_mut(|m| m.request_focus(k.id));
+    }
+    let down = ui.input(|i| i.pointer.any_down());
+    if !down {
+        k.frames = k.frames.saturating_sub(1);
+    }
+    ui.ctx().data_mut(|m| {
+        if k.frames == 0 {
+            m.remove_temp::<KeepFocus>(key);
+        } else {
+            m.insert_temp(key, k);
         }
+    });
+    if k.frames > 0 {
         ui.ctx().request_repaint();
     }
 }
@@ -379,7 +458,8 @@ fn interact(
     let length = bar.size()[d].round() as i32;
     let along = |p: Pos2| (p[d] - bar.min[d] - s0).floor() as i32;
     let now = ui.input(|i| i.time);
-    let mut drag: Drag = ui.ctx().data(|m| m.get_temp(id)).unwrap_or_default();
+    let drag_id = id.with("drag");
+    let mut drag: Drag = ui.ctx().data(|m| m.get_temp(drag_id)).unwrap_or_default();
     let (pressed_left, pressed_middle, down, pos) = ui.input(|i| {
         (
             i.pointer.button_pressed(egui::PointerButton::Primary),
@@ -408,7 +488,6 @@ fn interact(
                 part: Some(part),
                 click_offset: at - g.handle_pos,
                 next_repeat: now + REPEAT_FIRST_MS / 1000.0,
-                pointer: at,
             };
             if pressed_middle && matches!(part, Part::SubPage | Part::AddPage) {
                 // centre the handle on the pointer, then drag it
@@ -425,7 +504,6 @@ fn interact(
     } else if down {
         if let (Some(part), Some(p)) = (drag.part, pos) {
             let at = along(p);
-            drag.pointer = at;
             if part == Part::Handle {
                 new_value = Some(look.value_at(g, max, at - drag.click_offset));
             } else if now >= drag.next_repeat {
@@ -443,77 +521,55 @@ fn interact(
     } else {
         drag = Drag::default();
     }
-    ui.ctx().data_mut(|m| m.insert_temp(id, drag));
+    ui.ctx().data_mut(|m| {
+        if drag.part.is_some() {
+            m.insert_temp(drag_id, drag);
+        } else {
+            m.remove_temp::<Drag>(drag_id);
+        }
+    });
     new_value
 }
 
 fn paint(ui: &Ui, look: &BarLook, o: Orientation, bar: Rect, g: &BarGeometry, id: Id) {
     let ppp = ui.pixels_per_point();
-    let key: Vec<i64> = vec![
+    let key = [
+        (bar.min.x * ppp).round() as i64,
+        (bar.min.y * ppp).round() as i64,
         (bar.width() * ppp).round() as i64,
         (bar.height() * ppp).round() as i64,
         (ppp * 1000.0).round() as i64,
         i64::from(g.handle_pos),
         i64::from(g.handle_len),
         o as i64,
-        look_key(look),
+        look.key(),
     ];
     let cache_id = id.with("cache");
-    let mut cache: Cache = ui.ctx().data(|m| m.get_temp(cache_id)).unwrap_or_default();
-    if cache.key != key {
-        let (pw, ph, img) = look.rasterize(o, bar.width(), bar.height(), ppp, g);
-        cache = Cache {
-            key,
-            shapes: shapes_of(pw, ph, &img, ppp),
-        };
-        ui.ctx()
-            .data_mut(|m| m.insert_temp(cache_id, cache.clone()));
-    }
-    let painter = ui.painter();
-    let origin = bar.min.to_vec2();
-    for s in &cache.shapes {
-        let mut s = s.clone();
-        s.translate(origin);
-        painter.add(s);
-    }
-}
-
-fn look_key(look: &BarLook) -> i64 {
-    // cheap identity of a look: its colours and sizes folded together
-    let mut h: i64 = 1469598103934665603;
-    let mut mix = |v: i64| {
-        h ^= v;
-        h = h.wrapping_mul(1099511628211);
+    let cached: Option<std::sync::Arc<Cache>> = ui.ctx().data(|m| m.get_temp(cache_id));
+    let mesh = match cached {
+        Some(c) if c.key == key => c.mesh.clone(),
+        _ => {
+            let (pw, ph, img) = look.rasterize(o, bar.width(), bar.height(), ppp, g);
+            let mesh = std::sync::Arc::new(mesh_of(pw, ph, &img, ppp, bar.min));
+            ui.ctx().data_mut(|m| {
+                m.insert_temp(
+                    cache_id,
+                    std::sync::Arc::new(Cache {
+                        key,
+                        mesh: mesh.clone(),
+                    }),
+                )
+            });
+            mesh
+        }
     };
-    mix((look.extent * 16.0) as i64);
-    mix((look.handle_min * 16.0) as i64);
-    for b in [&look.bar, &look.page, &look.handle] {
-        for c in b.border_color {
-            mix(i64::from(c));
-        }
-        for w in b.border {
-            mix((w * 16.0) as i64);
-        }
-        mix((b.radius * 16.0) as i64);
-        mix(format!("{:?}", b.fill).len() as i64);
-        if let Some(c) = b.fill.at(0.5, 0.5) {
-            for v in c {
-                mix(i64::from(v));
-            }
-        }
-        if let Some(c) = b.fill.at(0.0, 0.0) {
-            for v in c {
-                mix(i64::from(v));
-            }
-        }
-    }
-    h
+    ui.painter().add(Shape::Mesh(mesh));
 }
 
-/// A mesh that reproduces `img` exactly: one quad per run of one colour in
-/// a row, merged with the same runs of the rows below. (Quads, not
+/// A mesh that reproduces `img` exactly at `origin`: one quad per run of one
+/// colour in a row, merged with the same runs of the rows below. (Quads, not
 /// `Shape::rect_filled`: the tessellator drops 1 by 1 px rectangles.)
-fn shapes_of(pw: usize, ph: usize, img: &[Rgba], ppp: f32) -> Vec<Shape> {
+fn mesh_of(pw: usize, ph: usize, img: &[Rgba], ppp: f32, origin: Pos2) -> egui::Mesh {
     let mut mesh = egui::Mesh::default();
     let runs_of = |y: usize| -> Vec<(usize, usize, Rgba)> {
         let row = &img[y * pw..(y + 1) * pw];
@@ -542,8 +598,8 @@ fn shapes_of(pw: usize, ph: usize, img: &[Rgba], ppp: f32) -> Vec<Shape> {
                 continue;
             }
             let rect = Rect::from_min_max(
-                pos2(x0 as f32 / ppp, y as f32 / ppp),
-                pos2(x1 as f32 / ppp, e as f32 / ppp),
+                origin + egui::vec2(x0 as f32 / ppp, y as f32 / ppp),
+                origin + egui::vec2(x1 as f32 / ppp, e as f32 / ppp),
             );
             mesh.add_colored_rect(
                 rect,
@@ -552,92 +608,89 @@ fn shapes_of(pw: usize, ph: usize, img: &[Rgba], ppp: f32) -> Vec<Shape> {
         }
         y = e;
     }
-    vec![Shape::mesh(mesh)]
+    mesh
 }
 
 #[allow(clippy::too_many_arguments)]
 fn context_menu(
     response: &Response,
+    look: &BarLook,
+    g: &BarGeometry,
     max: i32,
     page: i32,
     value: i32,
-    offset: &mut f32,
-    changed: &mut bool,
     bar: Rect,
     s0: f32,
     d: usize,
-) {
+    id: Id,
+) -> Option<i32> {
     // QScrollBar::contextMenuEvent: Scroll here, Top/Bottom (Left edge/Right
     // edge), Page up/down (left/right), Scroll up/down (left/right).
-    let press = response.ctx.input(|i| i.pointer.press_origin());
-    let vertical = d == 1;
-    let mut set = |v: i32| {
-        let v = v.clamp(0, max);
-        if v != value {
-            *offset = v as f32;
-            *changed = true;
+    // "Scroll here" uses where the menu was asked for: remember it then.
+    let at_id = id.with("menu_at");
+    if response.secondary_clicked() {
+        if let Some(p) = response.interact_pointer_pos() {
+            let at = (p[d] - bar.min[d] - s0).floor() as i32;
+            response.ctx.data_mut(|m| m.insert_temp(at_id, at));
         }
-    };
+    }
+    let vertical = d == 1;
+    let mut chosen = None;
     response.context_menu(|ui| {
         let line = LINE_STEP.round() as i32;
         if ui.button("Scroll here").clicked() {
-            if let Some(p) = press {
-                let length = bar.size()[d] - s0;
-                let at = ((p[d] - bar.min[d] - s0) / length.max(1.0)).clamp(0.0, 1.0);
-                set((at * max as f32).round() as i32);
+            // pixelPosToRangeValue(pos): the handle's start goes to the
+            // point, mapped over the groove.
+            if let Some(at) = ui.ctx().data(|m| m.get_temp::<i32>(at_id)) {
+                chosen = Some(look.value_at(g, max, at));
             }
             ui.close();
         }
         ui.separator();
-        if ui
-            .button(if vertical { "Top" } else { "Left edge" })
-            .clicked()
-        {
-            set(0);
-            ui.close();
-        }
-        if ui
-            .button(if vertical { "Bottom" } else { "Right edge" })
-            .clicked()
-        {
-            set(max);
-            ui.close();
+        for (label, v) in [
+            (if vertical { "Top" } else { "Left edge" }, 0),
+            (if vertical { "Bottom" } else { "Right edge" }, max),
+        ] {
+            if ui.button(label).clicked() {
+                chosen = Some(v);
+                ui.close();
+            }
         }
         ui.separator();
-        if ui
-            .button(if vertical { "Page up" } else { "Page left" })
-            .clicked()
-        {
-            set(value - page);
-            ui.close();
-        }
-        if ui
-            .button(if vertical { "Page down" } else { "Page right" })
-            .clicked()
-        {
-            set(value + page);
-            ui.close();
+        for (label, v) in [
+            (if vertical { "Page up" } else { "Page left" }, value - page),
+            (
+                if vertical { "Page down" } else { "Page right" },
+                value + page,
+            ),
+        ] {
+            if ui.button(label).clicked() {
+                chosen = Some(v);
+                ui.close();
+            }
         }
         ui.separator();
-        if ui
-            .button(if vertical { "Scroll up" } else { "Scroll left" })
-            .clicked()
-        {
-            set(value - line);
-            ui.close();
-        }
-        if ui
-            .button(if vertical {
-                "Scroll down"
-            } else {
-                "Scroll right"
-            })
-            .clicked()
-        {
-            set(value + line);
-            ui.close();
+        for (label, v) in [
+            (
+                if vertical { "Scroll up" } else { "Scroll left" },
+                value - line,
+            ),
+            (
+                if vertical {
+                    "Scroll down"
+                } else {
+                    "Scroll right"
+                },
+                value + line,
+            ),
+        ] {
+            if ui.button(label).clicked() {
+                chosen = Some(v);
+                ui.close();
+            }
         }
     });
+    chosen
 }
 
 /// The egui scroll style that leaves room for the theme's bars: solid,
@@ -652,32 +705,8 @@ pub fn egui_scroll_style(chrome: &Chrome) -> egui::style::ScrollStyle {
     s
 }
 
-fn pending_id(content: Id) -> Id {
-    content.with("caspar_common::qt_chrome::scroll::pending")
-}
-
-/// Applies a bar's move from last frame, from inside the area's contents
-/// (as their last step, so nested areas have taken their own deltas).
-pub fn apply_pending(ui: &Ui) {
-    let id = pending_id(ui.scope_id());
-    if let Some(delta) = ui.ctx().data_mut(|m| m.remove_temp::<Vec2>(id)) {
-        ui.scroll_with_delta_animation(delta, egui::style::ScrollAnimation::none());
-    }
-}
-
-/// Which bars the area showed this frame, `[horizontal, vertical]`. egui
-/// keeps this private; its `Debug` text is the only way to read it
-/// (`show_scroll: Vec2b { x: .., y: .. }`), pinned by a test.
+/// Which bars the area showed this frame, `[horizontal, vertical]`.
 pub fn shown_bars(state: &egui::scroll_area::State) -> [bool; 2] {
-    let text = format!("{state:?}");
-    let Some(at) = text.find("show_scroll:") else {
-        return [false, false];
-    };
-    let rest = &text[at..];
-    let end = rest.find('}').unwrap_or(rest.len());
-    let part = &rest[..end];
-    [part.contains("x: true"), part.contains("y: true")]
+    let b = state.shown_bars();
+    [b.x, b.y]
 }
-
-#[allow(dead_code)]
-fn _vec(_: Vec2) {}

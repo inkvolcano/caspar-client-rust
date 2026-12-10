@@ -5,7 +5,9 @@
 //
 // Scenarios: crates/caspar-web/tests/data/http_scenarios.txt
 //   R <path> <hex response>      response for a request path ("AUTH": 401
-//                                until a Basic Authorization header arrives)
+//                                until a Basic Authorization header arrives;
+//                                "AUTH <realm> <base64>": 401 for <realm> until
+//                                "Basic <base64>" arrives)
 //   S <name> <method> <hex url> [<hex key> <hex value>]...
 //   N                            a new HttpRequest (and QNetworkAccessManager)
 // "PORT" in URLs and responses is the server's port; in the output it is
@@ -34,6 +36,16 @@ static QByteArray respond(const QByteArray& head)
     QByteArray target = head.split(' ').value(1);
     QByteArray path = target.split('?').value(0);
     QByteArray resp = routes.value(path, "HTTP/1.1 404 Not Found\r\nContent-Length: 7\r\n\r\nmissing");
+    if (resp.startsWith("AUTH ")) {
+        // "AUTH <realm> <base64>": 401 for realm <realm> unless the client
+        // sends exactly "Basic <base64>" (added by mutation testing, item 364)
+        QList<QByteArray> f = resp.split(' ');
+        int at = head.indexOf("\r\nAuthorization: ");
+        QByteArray value = at < 0 ? QByteArray() : head.mid(at + 17, head.indexOf("\r\n", at + 2) - at - 17);
+        if (value != "Basic " + f.value(2))
+            return "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"" + f.value(1) + "\"\r\nContent-Length: 6\r\n\r\ndenied";
+        return "HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(value.size()) + "\r\n\r\n" + value;
+    }
     if (resp == "AUTH") {
         int at = head.indexOf("\r\nAuthorization: ");
         if (at < 0)

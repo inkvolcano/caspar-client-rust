@@ -2,6 +2,10 @@
 //! order, shows the ones the selected item uses, and delivers events between
 //! the sections and the rest of the client.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use crate::form::{specs, FormSection};
 use crate::host::{InspectorEvent, InspectorHost, ItemKind, LibraryItem};
 use crate::invoke::InvokeSection;
@@ -155,6 +159,10 @@ pub fn section_order() -> Vec<(SectionId, &'static str)> {
 
 /// `setDefaultVisibleWidgets` then `rundownItemSelected`: the sections shown
 /// for a selection. `None` for a selection without an item.
+#[allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "item kinds, not events: kinds without a section of their own show none"
+)]
 pub fn visible_sections(kind: Option<ItemKind>) -> Vec<SectionId> {
     let mut shown = vec![
         SectionId::SimpleMode,
@@ -232,6 +240,10 @@ const MAX_EVENT_ROUNDS: usize = 16;
 
 impl InspectorPanel {
     /// A panel with nothing selected.
+    #[allow(
+        clippy::wildcard_enum_match_arm,
+        reason = "item kinds, not events: every other kind gets the form section"
+    )]
     pub fn new() -> Self {
         let clock = std::time::Instant::now();
         let mut forms: Vec<Option<FormSection>> = Vec::new();
@@ -426,7 +438,14 @@ impl InspectorPanel {
                         let label = label.clone();
                         self.each(host, |s, cx| s.label_changed(cx, &label));
                     }
-                    _ => {}
+                    // The sections hear only the target edits; everything goes to the host
+                    // below.
+                    InspectorEvent::Preview
+                    | InspectorEvent::VideolayerChanged(_)
+                    | InspectorEvent::UnitSettingsChanged
+                    | InspectorEvent::AutoPlayChanged(_)
+                    | InspectorEvent::Statusbar(..)
+                    | InspectorEvent::ExecutePlayout(_) => {}
                 }
                 host.emit(event);
             }

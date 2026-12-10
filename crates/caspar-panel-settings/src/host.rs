@@ -361,12 +361,20 @@ pub trait SettingsServices {
     /// Opens the update dialog.
     fn open_update_dialog(&mut self);
 
-    /// `QFileDialog::getExistingDirectory`: `None` when cancelled. Answered
-    /// synchronously, as the Qt dialog is.
-    fn choose_directory(&mut self, title: &str, start: &str) -> Option<String>;
+    /// `QFileDialog::getExistingDirectory`: `None` when cancelled.
+    /// [`Poll::Pending`](std::task::Poll::Pending) while the dialog is up:
+    /// the window does not stop behind it, as Qt's nested event loop did
+    /// not; ask again with the same arguments on a later frame.
+    fn choose_directory(&mut self, title: &str, start: &str) -> std::task::Poll<Option<String>>;
     /// `QFileDialog::getOpenFileName`, with a Qt filter string
-    /// (`"CasparCG (*.xml)"`): `None` when cancelled.
-    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String>;
+    /// (`"CasparCG (*.xml)"`): `None` when cancelled, pending as
+    /// [`choose_directory`](Self::choose_directory).
+    fn choose_file(
+        &mut self,
+        title: &str,
+        start: &str,
+        filter: &str,
+    ) -> std::task::Poll<Option<String>>;
 
     // CasparDevice for the Device dialog's Test Connection.
     /// Tests a connection to a server (default port when `None`).

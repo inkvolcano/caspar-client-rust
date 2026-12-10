@@ -943,3 +943,57 @@ state: active=/venue/Good.xml hash= unsaved=yes autoSaveHash= autoSavePath=
 > state r3
 state: active=New Rundown hash= unsaved=no autoSaveHash= autoSavePath=
 > ls $T/home/.CasparCG/Client/AutoSave
+# two clients on one home
+> reset
+> wipe $T/home/.CasparCG
+> client 1
+> tab show 0 Show
+> open show $T/shows/Plain.xml
+status: Opening rundown...
+paste: 58 chars, md5 052703d7b5e544186e80fdf69f387866
+recent+: $T/shows/Plain.xml
+status: 
+> content show <items><item>one</item></items>
+> tick
+status: Auto-saved 1 rundown
+> reset
+> client 2
+> tab show 0 Show
+> open show $T/shows/Plain.xml
+status: Opening rundown...
+paste: 58 chars, md5 052703d7b5e544186e80fdf69f387866
+recent+: $T/shows/Plain.xml
+status: 
+> content show <items><item>two</item></items>
+> tab new 0 New Rundown
+> content new <items><item>new</item></items>
+> tick
+status: Auto-saved 2 rundowns
+> ls $T/home/.CasparCG/Client/AutoSave
+  Plain.xml 92 bytes, md5 19268bb6eb2164deac04fe855f6d91a3
+  Untitled.xml 83 bytes, md5 c21b8bac1665acdb4c0713b570f56614
+> client 1 crash
+> reset
+> client 3
+> tab first 0 New Rundown
+> answer Open
+> recover
+box: Recover Rundowns | The client did not shut down cleanly. Unsaved changes were auto-saved for:\n\nPlain.xml\nNew Rundown\n\nNothing is written to the original files until you save. | Not Now keeps the copies and asks again at the next start. Delete removes them for good. | [Open] / Delete / Not Now -> Open
+new tab: r1
+status: Opening rundown...
+paste: 31 chars, md5 f2bbd076aa6673744eca1d3aee419fcd
+status: 
+active: $T/shows/Plain.xml
+new tab: r2
+status: Opening rundown...
+paste: 31 chars, md5 8ff2bb162bece11a1f4f03cafda3c16d
+status: 
+active: New Rundown
+> state r1
+state: active=$T/shows/Plain.xml hash= unsaved=yes autoSaveHash= autoSavePath=
+> ls $T/home/.CasparCG/Client/AutoSave
+> reset
+> client 2
+> clear
+> ls $T/home/.CasparCG/Client/AutoSave
+> client none

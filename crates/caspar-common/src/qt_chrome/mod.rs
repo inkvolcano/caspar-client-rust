@@ -69,6 +69,13 @@ pub fn install(ctx: &Context, chrome: Chrome) {
     ctx.data_mut(|d| d.insert_temp(chrome_id(), std::sync::Arc::new(chrome)));
 }
 
+/// The look the theme stored, if it stored one. Without it (Template Push,
+/// which like the C++ tool sets no style sheet, and panels tested on their
+/// own) [`QtScrollArea`] keeps egui's own bars.
+pub fn installed(ctx: &Context) -> Option<std::sync::Arc<Chrome>> {
+    ctx.data(|d| d.get_temp::<std::sync::Arc<Chrome>>(chrome_id()))
+}
+
 /// The look the theme stored, or Flat's.
 pub fn chrome(ctx: &Context) -> std::sync::Arc<Chrome> {
     ctx.data(|d| d.get_temp::<std::sync::Arc<Chrome>>(chrome_id()))
@@ -112,14 +119,11 @@ impl QtScrollArea for egui::ScrollArea {
         ui: &mut Ui,
         add: impl FnOnce(&mut Ui) -> R,
     ) -> egui::scroll_area::ScrollAreaOutput<R> {
-        let content = std::cell::Cell::new(None);
-        let mut out = qt_source(self).show(ui, |ui| {
-            let r = add(ui);
-            scroll::apply_pending(ui);
-            content.set(Some(ui.scope_id()));
-            r
-        });
-        scroll::paint_bars(ui, &mut out, content.get());
+        if installed(ui.ctx()).is_none() {
+            return self.show(ui, add);
+        }
+        let mut out = qt_source(self).show(ui, add);
+        scroll::paint_bars(ui, &mut out);
         out
     }
 
@@ -130,14 +134,11 @@ impl QtScrollArea for egui::ScrollArea {
         total_rows: usize,
         add: impl FnOnce(&mut Ui, std::ops::Range<usize>) -> R,
     ) -> egui::scroll_area::ScrollAreaOutput<R> {
-        let content = std::cell::Cell::new(None);
-        let mut out = qt_source(self).show_rows(ui, row_height, total_rows, |ui, rows| {
-            let r = add(ui, rows);
-            scroll::apply_pending(ui);
-            content.set(Some(ui.scope_id()));
-            r
-        });
-        scroll::paint_bars(ui, &mut out, content.get());
+        if installed(ui.ctx()).is_none() {
+            return self.show_rows(ui, row_height, total_rows, add);
+        }
+        let mut out = qt_source(self).show_rows(ui, row_height, total_rows, add);
+        scroll::paint_bars(ui, &mut out);
         out
     }
 
@@ -146,14 +147,11 @@ impl QtScrollArea for egui::ScrollArea {
         ui: &mut Ui,
         add: impl FnOnce(&mut Ui, egui::Rect) -> R,
     ) -> egui::scroll_area::ScrollAreaOutput<R> {
-        let content = std::cell::Cell::new(None);
-        let mut out = qt_source(self).show_viewport(ui, |ui, viewport| {
-            let r = add(ui, viewport);
-            scroll::apply_pending(ui);
-            content.set(Some(ui.scope_id()));
-            r
-        });
-        scroll::paint_bars(ui, &mut out, content.get());
+        if installed(ui.ctx()).is_none() {
+            return self.show_viewport(ui, add);
+        }
+        let mut out = qt_source(self).show_viewport(ui, add);
+        scroll::paint_bars(ui, &mut out);
         out
     }
 }

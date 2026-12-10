@@ -392,6 +392,11 @@ fn every_crate_uses_qt_tooltips_and_scroll_bars() {
                 rest = &rest[at + 12..];
                 let end = rest.find(['{', ';']).unwrap_or(rest.len());
                 let chain = &rest[..end];
+                // an area that hides egui's bars draws Qt's own beside it
+                // with `qt_chrome::scroll::bar` (the rundown's strip)
+                if chain.contains("ScrollBarVisibility::AlwaysHidden") {
+                    continue;
+                }
                 for show in [".show(", ".show_rows(", ".show_viewport("] {
                     if chain.contains(show) {
                         bad.push(format!("{}: ScrollArea{show}", path.display()));
@@ -405,4 +410,193 @@ fn every_crate_uses_qt_tooltips_and_scroll_bars() {
         "use qt_chrome's qt_tip / show_qt:\n{}",
         bad.join("\n")
     );
+}
+
+// ---- the window's behaviour (deep review of PR 369) ----
+
+use caspar_common::qt_chrome::{QtScrollArea as _, QtTip as _};
+use egui_kittest::kittest::Queryable;
+use egui_kittest::Harness;
+
+/// What a test reads back from its last frame.
+#[derive(Default)]
+struct Seen {
+    /// Each area's inner rect and offset, in the order shown.
+    areas: Vec<(Rect, f32)>,
+    /// The button that should keep the keyboard.
+    button: Option<egui::Id>,
+}
+
+fn press(h: &Harness<'_, Seen>, pos: egui::Pos2, button: egui::PointerButton, pressed: bool) {
+    h.event(egui::Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    });
+}
+
+fn click(h: &mut Harness<'_, Seen>, pos: egui::Pos2) {
+    h.hover_at(pos);
+    h.step();
+    press(h, pos, egui::PointerButton::Primary, true);
+    h.step();
+    press(h, pos, egui::PointerButton::Primary, false);
+    h.step();
+    h.step();
+    h.step();
+}
+
+fn list(ui: &mut egui::Ui, salt: &str, seen: &mut Seen) {
+    let out = egui::ScrollArea::vertical()
+        .id_salt(salt)
+        .max_height(300.0)
+        .auto_shrink([false, false])
+        .animated(false)
+        .show_qt(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for i in 0..100 {
+                ui.add_sized([150.0, 20.0], egui::Label::new(format!("{salt} {i}")));
+            }
+        });
+    seen.areas
+        .push((out.inner_rect, out.state.clamped_offset().y));
+}
+
+fn harness(app: impl FnMut(&mut egui::Ui, &mut Seen) + 'static) -> Harness<'static, Seen> {
+    let mut app = app;
+    let mut h = Harness::builder()
+        .with_size(vec2(800.0, 500.0))
+        .with_step_dt(1.0 / 60.0)
+        .with_context_setup(|ctx| {
+            caspar_common::qt_chrome::install(ctx, chrome_of(Theme::Flat));
+        })
+        .build_ui_state(
+            move |ui, seen: &mut Seen| {
+                seen.areas.clear();
+                app(ui, seen)
+            },
+            Seen::default(),
+        );
+    h.run_steps(3);
+    h
+}
+
+/// The point `along` px down the vertical bar beside `inner`.
+fn on_bar(inner: Rect, along: f32) -> egui::Pos2 {
+    pos2(inner.max.x + 8.0, inner.min.y + along)
+}
+
+#[test]
+fn a_bar_moves_its_own_area_and_not_a_neighbour() {
+    // Settings' layout: two areas side by side in one Ui.
+    let mut h = harness(|ui, seen| {
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| list(ui, "left", seen));
+            ui.vertical(|ui| list(ui, "right", seen));
+        });
+    });
+    let right = h.state().areas[1].0;
+    click(&mut h, on_bar(right, 250.0));
+    let areas = &h.state().areas;
+    assert_eq!(areas[0].1, 0.0, "the left list stays");
+    assert_eq!(areas[1].1, right.height().round(), "the right list pages");
+}
+
+#[test]
+fn clicking_a_bar_leaves_the_keyboard_where_it_was() {
+    let mut h = harness(|ui, seen| {
+        let b = ui.button("Keeps focus");
+        if seen.button.is_none() {
+            b.request_focus();
+        }
+        seen.button = Some(b.id);
+        list(ui, "list", seen);
+    });
+    let id = h.state().button.unwrap();
+    assert_eq!(h.ctx.memory(|m| m.focused()), Some(id));
+    let inner = h.state().areas[0].0;
+    click(&mut h, on_bar(inner, 250.0));
+    assert!(h.state().areas[0].1 > 0.0, "the bar paged");
+    assert_eq!(h.ctx.memory(|m| m.focused()), Some(id), "Qt::NoFocus");
+}
+
+#[test]
+fn scroll_here_puts_the_handle_where_the_menu_was_asked_for() {
+    let mut h = harness(|ui, seen| list(ui, "list", seen));
+    let inner = h.state().areas[0].0;
+    let at = on_bar(inner, 150.0);
+    h.hover_at(at);
+    h.step();
+    press(&h, at, egui::PointerButton::Secondary, true);
+    h.step();
+    press(&h, at, egui::PointerButton::Secondary, false);
+    h.run_steps(3);
+    h.get_by_label("Scroll here").click();
+    h.run_steps(4);
+    // pixelPosToRangeValue over the groove (Flat: 17 px hidden arrows),
+    // for 2,000 px of rows.
+    let c = chrome_of(Theme::Flat);
+    let look = &c.scroll_v;
+    let max = 2000 - inner.height().round() as i32;
+    let g = look.geometry(
+        Orientation::Vertical,
+        inner.height().round() as i32,
+        max,
+        inner.height().round() as i32,
+        0,
+    );
+    let want = look.value_at(&g, max, 150);
+    assert!(want > 0 && want < max, "{want}");
+    assert_eq!(h.state().areas[0].1, want as f32);
+}
+
+/// How many tooltip layers are drawn this frame.
+fn tips_shown(h: &Harness<'_, Seen>) -> usize {
+    h.ctx.memory(|m| {
+        m.layer_ids()
+            .filter(|l| l.order == egui::Order::Tooltip && m.areas().is_visible(l))
+            .count()
+    })
+}
+
+#[test]
+fn a_key_hides_the_tip_until_the_pointer_moves() {
+    let mut h = harness(|ui, _| {
+        ui.label("Has a tip").qt_tip("The tip");
+    });
+    let rect = h.get_by_label("Has a tip").rect();
+    h.hover_at(rect.center());
+    h.run_steps(60);
+    assert_eq!(tips_shown(&h), 1, "open after 700 ms");
+    h.key_press(egui::Key::ArrowDown);
+    h.step();
+    h.run_steps(30);
+    assert_eq!(
+        tips_shown(&h),
+        0,
+        "QTipLabel hides on a key and stays hidden"
+    );
+    h.hover_at(rect.center() + vec2(2.0, 0.0));
+    h.run_steps(60);
+    assert_eq!(tips_shown(&h), 1, "a move wakes it again");
+}
+
+#[test]
+fn only_one_tip_shows_where_two_widgets_have_one() {
+    let mut h = harness(|ui, seen| {
+        let (rect, row) = ui.allocate_exact_size(vec2(300.0, 40.0), egui::Sense::click());
+        row.qt_tip("The row's note");
+        let mark = Rect::from_min_size(rect.min + vec2(10.0, 10.0), vec2(20.0, 20.0));
+        ui.interact(mark, egui::Id::unique("mark"), egui::Sense::hover())
+            .qt_tip("The mark");
+        seen.areas.push((mark, 0.0));
+    });
+    let mark = h.state().areas[0].0;
+    h.hover_at(mark.center());
+    h.run_steps(60);
+    assert_eq!(tips_shown(&h), 1, "one tip, not two stacked");
+    // and it expires after 10 s like any other
+    h.run_steps(60 * 11);
+    assert_eq!(tips_shown(&h), 0, "gone after 10 s");
 }

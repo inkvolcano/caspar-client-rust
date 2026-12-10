@@ -33,6 +33,27 @@ pub enum Brush {
 }
 
 impl Brush {
+    /// Folds the brush into a fingerprint.
+    pub fn fingerprint(&self, mix: &mut impl FnMut(i64)) {
+        match self {
+            Brush::None => mix(0),
+            Brush::Solid(c) => {
+                mix(1);
+                c.iter().for_each(|v| mix(i64::from(*v)));
+            }
+            Brush::Linear { start, end, stops } => {
+                mix(2);
+                for v in start.iter().chain(end) {
+                    mix((v * 4096.0) as i64);
+                }
+                for (t, c) in stops {
+                    mix((t * 4096.0) as i64);
+                    c.iter().for_each(|v| mix(i64::from(*v)));
+                }
+            }
+        }
+    }
+
     /// The colour at a point of the unit box.
     pub fn at(&self, x: f32, y: f32) -> Option<Rgba> {
         match self {
@@ -105,6 +126,16 @@ impl Default for QtBox {
 }
 
 impl QtBox {
+    /// Folds the box into a fingerprint.
+    pub fn fingerprint(&self, mix: &mut impl FnMut(i64)) {
+        self.fill.fingerprint(mix);
+        for w in self.border {
+            mix((w * 16.0) as i64);
+        }
+        self.border_color.iter().for_each(|v| mix(i64::from(*v)));
+        mix((self.radius * 16.0) as i64);
+    }
+
     /// Paints the box into `img` (`stride` pixels wide) at device-pixel
     /// rectangle `x, y, w, h`, `scale` device pixels per logical pixel,
     /// blending over what is there.

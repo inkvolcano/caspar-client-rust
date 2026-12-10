@@ -139,6 +139,29 @@ impl MediaInfoClient {
         still: bool,
         now_ms: i64,
     ) -> Lookup {
+        self.request_with(
+            devices,
+            || scanner_port,
+            device_name,
+            media_name,
+            still,
+            now_ms,
+        )
+    }
+
+    /// [`request`](Self::request) with the scanner's port asked for only when
+    /// there is something to fetch, as `ServerConfigFile::scannerPort` is
+    /// called only then: it looks the server up again, and a server that is
+    /// not there is logged once per lookup.
+    pub fn request_with(
+        &self,
+        devices: &dyn Devices,
+        scanner_port: impl FnOnce() -> u16,
+        device_name: &str,
+        media_name: &str,
+        still: bool,
+        now_ms: i64,
+    ) -> Lookup {
         let Some(device) = devices.model(device_name) else {
             return Lookup::Done {
                 text: String::new(),
@@ -172,7 +195,7 @@ impl MediaInfoClient {
         Lookup::Fetch(FetchRequest {
             key,
             host,
-            port: scanner_port,
+            port: scanner_port(),
             path: encode_path(&format!("/media/info/{upper}")),
             still,
         })

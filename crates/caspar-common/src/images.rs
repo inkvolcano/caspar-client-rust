@@ -220,10 +220,38 @@ pub fn tool_button(
     tip: &str,
     look: ToolButtonLook,
 ) -> egui::Response {
-    let sense = if enabled {
-        egui::Sense::click()
-    } else {
-        egui::Sense::hover()
+    tool_button_sensed(ui, enabled, true, size, image, hover_image, tip, look)
+}
+
+/// [`tool_button`] for a button whose `.ui` sets `focusPolicy` to
+/// `Qt::NoFocus`: clicks work but Tab passes over it.
+pub fn no_focus_tool_button(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    size: Vec2,
+    image: &str,
+    hover_image: &str,
+    tip: &str,
+    look: ToolButtonLook,
+) -> egui::Response {
+    tool_button_sensed(ui, enabled, false, size, image, hover_image, tip, look)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tool_button_sensed(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    focusable: bool,
+    size: Vec2,
+    image: &str,
+    hover_image: &str,
+    tip: &str,
+    look: ToolButtonLook,
+) -> egui::Response {
+    let sense = match (enabled, focusable) {
+        (false, _) => egui::Sense::hover(),
+        (true, true) => egui::Sense::click(),
+        (true, false) => egui::Sense::CLICK,
     };
     let (rect, response) = ui.allocate_exact_size(size, sense);
     let tip_text = tip.to_string();

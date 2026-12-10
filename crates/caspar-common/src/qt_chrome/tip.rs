@@ -160,7 +160,12 @@ struct Open {
     widget: Id,
     at: Pos2,
     since: f64,
+    /// Hidden (expired, or closed by a key, press or wheel) with the pointer
+    /// here: it stays hidden until the pointer moves.
     expired_at: Option<Pos2>,
+    /// The pass this widget last claimed the tip in: one tip per pass, as
+    /// Qt shows only the tip of the widget under the pointer.
+    pass: u64,
 }
 
 fn open_id() -> Id {
@@ -296,24 +301,39 @@ fn show(response: &Response, text: &str, size: Vec2, draw: impl FnOnce(&mut Ui, 
                 )
             })
     });
-    let Some(pointer) = pointer.filter(|_| wanted && !closing) else {
+    let pass = ctx.cumulative_pass_nr();
+    if open.is_some_and(|o| !ours && o.pass == pass) {
+        // another widget's tip already showed (or stayed hidden) this pass
+        return;
+    }
+    let Some(pointer) = pointer.filter(|_| wanted) else {
         if ours {
             ctx.data_mut(|d| d.remove::<Open>(open_id()));
         }
         return;
     };
     let mut state = match open {
-        Some(o) if o.widget == response.id => o,
+        Some(o) if ours => o,
         _ => Open {
             widget: response.id,
             at: pointer,
             since: now,
             expired_at: None,
+            pass,
         },
     };
+    state.pass = pass;
+    if closing {
+        // QTipLabel hides on a key, a press or the wheel; a new one needs
+        // the pointer to move and rest again
+        state.expired_at = Some(pointer);
+        ctx.data_mut(|d| d.insert_temp(open_id(), state));
+        return;
+    }
     if let Some(at) = state.expired_at {
-        // expired: hidden until the pointer moves, then it wakes again
+        // hidden: until the pointer moves, then it wakes again
         if at.distance(pointer) < 0.5 {
+            ctx.data_mut(|d| d.insert_temp(open_id(), state));
             return;
         }
         state = Open {
@@ -321,6 +341,7 @@ fn show(response: &Response, text: &str, size: Vec2, draw: impl FnOnce(&mut Ui, 
             at: pointer,
             since: now,
             expired_at: None,
+            pass,
         };
     }
     let expire = expire_secs(text);

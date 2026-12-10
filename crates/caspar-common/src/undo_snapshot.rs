@@ -74,7 +74,7 @@ pub fn without_pictures(xml: &str) -> String {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     map_pictures(xml, |picture| {
-        let key = format!("@{}", sha1_smol::Sha1::from(picture.as_bytes()).digest());
+        let key = format!("@{}", crate::git_blob_sha::sha1_hex(picture.as_bytes()));
         held.insert(key.clone(), picture.to_string());
         key
     })
