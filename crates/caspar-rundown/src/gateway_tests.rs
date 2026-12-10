@@ -5,7 +5,7 @@
 use crate::basic::{make, BasicCommand};
 use crate::item::{types, GatewayProps};
 use crate::testkit::*;
-use crate::{ActionSource, Effect, Place, PlayoutType};
+use crate::{ActionSource, Effect, Place, PlayoutType, ScrollHint};
 use PlayoutType::*;
 
 fn host() -> TestHost {
@@ -138,7 +138,13 @@ fn return_on_an_exit_selects_the_entrance_or_asks_the_other_tabs() {
     r.focus_jump_to_entrance("1");
     let entrance = id(&r, "1>");
     assert_eq!(r.current(), Some(entrance));
-    assert_eq!(r.take_effects(), [Effect::ScrollTo { item: entrance }]);
+    assert_eq!(
+        r.take_effects(),
+        [Effect::ScrollTo {
+            item: entrance,
+            hint: ScrollHint::EnsureVisible
+        }]
+    );
 
     r.focus_jump_to_entrance("2");
     assert_eq!(r.current(), Some(entrance));
@@ -164,7 +170,13 @@ fn executing_a_focus_gateway_moves_the_selection_and_plays_nothing() {
     r.execute_command(&h, Play, ActionSource::KeyPress, Some(entrance), false);
     assert_eq!(r.current(), Some(exit));
     assert_eq!(r.selected(), [exit]);
-    assert_eq!(r.take_effects(), [Effect::ScrollTo { item: exit }]);
+    assert_eq!(
+        r.take_effects(),
+        [Effect::ScrollTo {
+            item: exit,
+            hint: ScrollHint::EnsureVisible
+        }]
+    );
 
     // And back from any exit.
     assert!(run(&mut r, &h, "1<B", Stop).is_empty());
@@ -201,7 +213,13 @@ fn the_return_button_of_an_exit_goes_back_to_the_entrance() {
         r.take_effects();
         r.focus_jump_to_entrance("1");
         assert_eq!(r.current(), Some(entrance), "{kind}");
-        assert_eq!(r.take_effects(), [Effect::ScrollTo { item: entrance }]);
+        assert_eq!(
+            r.take_effects(),
+            [Effect::ScrollTo {
+                item: entrance,
+                hint: ScrollHint::EnsureVisible
+            }]
+        );
     }
 
     // No entrance here: another tab is asked, as the exit itself would.

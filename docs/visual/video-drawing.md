@@ -35,7 +35,7 @@ libVLC drawing straight into the panel's `labelLiveSmall` (or the Live window).
 | Range | full only when the frame says so (`yuvj`, `pc`) | the same | the same (named explicitly) |
 | Full-range BT.601 / BT.2020 (MJPEG, `yuvj` clips) | Qt's own matrix: red about 18 % too strong, blue 18 % too weak (known issue 70) | correct colours | Qt's colours (a `colorchannelmixer` after the conversion) |
 | Preview: pixel aspect ratio | ignored (`toImage()` is the coded size; anamorphic SD shows 5:4) | ignored | ignored |
-| Live: pixel aspect ratio | libVLC draws the display aspect (a PAL channel in the Live window is 16:9) | ignored (5:4) | widened to square pixels (`scale=iw*sar`) |
+| Live: pixel aspect ratio | libVLC draws the display aspect (a PAL channel in the Live window is 16:9) | ignored (5:4) | made square by drawing narrower or shorter, never larger (a PAL 16:9 stream is 720x404) |
 | Preview: interlaced material | not deinterlaced | not deinterlaced | not deinterlaced |
 | Live: interlaced material | yadif on frames flagged interlaced (`--deinterlace=-1`) | the same | the same |
 | Preview: frame timing | every frame shown at its time, a late frame shown at once, none dropped (`Renderer::timerInterval`) | one picture per 1/rate s by count, which drifts on a file with gaps or uneven timestamps | made constant-rate by FFmpeg (`-fps_mode cfr -r <rate>`) so count and time agree |
@@ -47,9 +47,15 @@ libVLC drawing straight into the panel's `labelLiveSmall` (or the Live window).
 
 The Live stream's height is only known with its first picture. The decoder
 starts with a guess (the compact stream asks for 162 lines, so BT.601; the
-Live window's built-in streams are 720 lines or more, so BT.709) and is
-restarted once with the right matrix if the first picture says otherwise
-(only with custom `StreamParameters`).
+Live window's built-in streams are 720 lines or more, so BT.709). If the
+first picture says otherwise (an SD channel with a preset that sends the
+channel's own size), a second decoder is started with the right matrix and
+takes over with its first picture; the first decoder goes on showing the
+stream until then, because with rare key frames (the "Original" preset) the
+second may have nothing to decode for seconds. It is given up after 30 s.
+
+An RGB clip (PNG, QuickTime Animation, FFV1 RGB) gets no matrix and no
+full-range mix: Qt draws RGBA frames as they are.
 
 ## Measured
 
@@ -66,7 +72,7 @@ in 8-bit levels:
 | 1280x720 MJPEG, full range | Qt's BT.601 full | 0.50 | 2.2 |
 | Live compact stream 288x162 | BT.601 | 1.29 | 6.5 |
 | Live window, 1280x720 | BT.709 | 0.63 | 2.6 |
-| Live window, PAL 720x576 64:45 (drawn 1024x576) | BT.601 | 1.74 | 4.4 |
+| Live window, PAL 720x576 64:45 (drawn 720x404) | BT.601 | 1.74 | 4.4 |
 
 Before the change the 1280x720 untagged clip was 7.7 levels off on average and
 39 at most (BT.601 where Qt uses BT.709), and the MJPEG clip 6.7 and 36.

@@ -62,13 +62,17 @@ mod tests {
             std::fs::write(dir.join(name), b"x").unwrap();
         }
         let mut names = entry_list(dir.to_str().unwrap(), &[".xml"]);
-        names.sort();
-        assert_eq!(names, ["B.XML", "a.xml"]);
-        assert_eq!(
-            entry_list(dir.to_str().unwrap(), &[".xml.part"]),
-            ["d.xml.part"]
-        );
-        assert!(entry_list("/no/such/folder", &[".xml"]).is_empty());
+        let part = entry_list(dir.to_str().unwrap(), &[".xml.part"]);
         std::fs::remove_dir_all(dir).unwrap();
+        names.sort();
+        // Hidden is a leading dot on Unix; on Windows it is the hidden
+        // attribute, which std::fs::write does not set.
+        if cfg!(windows) {
+            assert_eq!(names, [".hidden.xml", "B.XML", "a.xml"]);
+        } else {
+            assert_eq!(names, ["B.XML", "a.xml"]);
+        }
+        assert_eq!(part, ["d.xml.part"]);
+        assert!(entry_list("/no/such/folder", &[".xml"]).is_empty());
     }
 }
