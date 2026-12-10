@@ -6,8 +6,12 @@
 //! what they decide. The panels are placeholders fed by [`mock`] until the
 //! core crates land.
 // `deny`, not `forbid`: the Windows high-contrast query (theme::high_contrast,
-// two user32 calls) is the one module allowed unsafe code.
-#![deny(unsafe_code)]
+// two user32 calls) is the one module allowed unsafe code. See docs/unsafe.md.
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 #![deny(missing_docs)]
 
 pub mod a11y;
