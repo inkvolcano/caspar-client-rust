@@ -874,6 +874,15 @@ impl<'t> TextField<'t> {
                 .line_segment([c + egui::vec2(-r, -r), c + egui::vec2(r, r)], stroke);
             ui.painter()
                 .line_segment([c + egui::vec2(-r, r), c + egui::vec2(r, -r)], stroke);
+            // Qt's button is Qt::NoFocus: a click leaves the field focused if
+            // it was. egui gives a text field's focus up on a click that
+            // lands on another widget, so the focus the field had when the
+            // button went down is put back.
+            let had_focus = hit.id.with("had-focus");
+            if hit.is_pointer_button_down_on() && !hit.clicked() {
+                let focused = response.has_focus();
+                ui.data_mut(|d| d.insert_temp(had_focus, focused));
+            }
             if hit.clicked() {
                 // QLineEdit's button calls clear(): one undo step.
                 if let Engine::Line(c) = &mut st.engine {
@@ -881,6 +890,9 @@ impl<'t> TextField<'t> {
                 }
                 cleared = true;
                 edited = true;
+                if ui.data_mut(|d| d.remove_temp::<bool>(had_focus)) == Some(true) {
+                    response.request_focus();
+                }
             }
         }
 

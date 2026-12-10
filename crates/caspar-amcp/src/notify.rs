@@ -202,6 +202,22 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_whose_length_is_unknown_has_no_timecode() {
+        let got = events(&[
+            "200 CLS OK",
+            "\"KNOWN\" MOVIE 100 20170413141413 50 1/25",
+            "\"NO FRAMES\" MOVIE 100 20170413141413 abc 1/25",
+            "",
+        ]);
+        let DeviceEvent::MediaChanged(items) = &got[1] else {
+            panic!("{got:?}");
+        };
+        assert_eq!(items[0].timecode, "00:00:02:00");
+        assert_eq!(items[1].name, "NO FRAMES");
+        assert_eq!(items[1].timecode, "");
+    }
+
+    #[test]
     fn a_reply_without_lines_reads_as_empty() {
         for command in [
             AmcpCommand::Cls,

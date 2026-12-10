@@ -1,5 +1,4 @@
-//! The panels: the ported ones from [`crate::hosted`], and placeholders drawn
-//! from [`crate::mock`] data for the ones still being ported.
+//! The panels: the ported ones from [`crate::hosted`].
 //!
 //! Each registry id maps to a [`PanelKind`] here, the port of
 //! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
@@ -10,7 +9,6 @@ use eframe::egui::{Color32, Ui};
 
 use crate::color::Rgba;
 use crate::hosted::{HostedPanels, HttpLogHostOf, PerformanceHostOf, ShellHost};
-use crate::mock::MockData;
 use crate::theme::Palette;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -158,14 +156,10 @@ impl crate::layout::PanelSource for Panels {
 
 /// What a panel needs to draw itself.
 pub struct PanelContext<'a> {
-    /// Data for the panels not ported yet.
-    pub data: &'a MockData,
     /// The theme's colours.
     pub palette: &'a Palette,
     /// Seconds since start, for the moving placeholders.
     pub time: f64,
-    /// The selected mock row.
-    pub selected: &'a mut Option<usize>,
     /// The ported panels.
     pub hosted: &'a mut HostedPanels,
     /// The shell, as the ported panels' host.
@@ -175,12 +169,6 @@ pub struct PanelContext<'a> {
     /// While a release hotkey is held: the outline colour over each selected
     /// rundown row (`updateReleaseHint`).
     pub release_outline: Option<Color32>,
-}
-
-impl PanelContext<'_> {
-    fn now_ms(&self) -> i64 {
-        self.host.now.timestamp_millis()
-    }
 }
 
 /// Draws panel `kind`.
@@ -249,7 +237,8 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
             );
         }
         PanelKind::StatusBar => {
-            let now = cx.now_ms();
+            // Message timeouts run on QTimer: monotonic.
+            let now = cx.hosted.mono.now_ms();
             cx.hosted.status_bar.ui(ui, now);
         }
         PanelKind::Performance => {
@@ -261,7 +250,8 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
         PanelKind::HttpLog => cx.hosted.http_log.ui(ui, &mut HttpLogHostOf(&mut cx.host)),
         PanelKind::Sheets => cx.hosted.sheets.ui(ui),
         PanelKind::Duration => {
-            let now = cx.now_ms();
+            // DurationWidget counts with QElapsedTimer: monotonic.
+            let now = cx.hosted.mono.now_ms();
             let (colour, shadow) = duration_colours(&cx.host.shell.config);
             cx.hosted.duration.ui(ui, now, colour, shadow);
         }

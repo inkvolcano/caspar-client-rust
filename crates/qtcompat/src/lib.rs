@@ -33,6 +33,7 @@ pub mod line_control;
 #[cfg(feature = "net")]
 pub mod net;
 pub mod percent;
+pub mod proxy;
 pub mod qchar;
 mod qchar_tables;
 pub mod size;

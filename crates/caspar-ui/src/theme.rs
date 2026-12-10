@@ -615,13 +615,40 @@ pub fn font_size(value: &str) -> f32 {
     }
 }
 
-/// Whether glyph outlines are hinted (snapped to the pixel grid), as Qt
-/// draws them where the client runs: hinted on Windows (Qt 6.5's GDI engine)
-/// and on Linux desktops (fontconfig's default `hintslight`), unhinted on
-/// macOS (Core Text never hints). Measured against Qt glyph by glyph in
-/// `docs/visual/text.md`; egui's other text options (hinting target,
-/// sub-pixel binning) are closest to Qt at their defaults.
+/// Whether glyph outlines are hinted (snapped to the pixel grid) when no
+/// screen is scaled, as Qt draws them where the client runs: hinted on
+/// Windows (Qt 6.5's GDI engine) and on Linux desktops (fontconfig's default
+/// `hintslight`), unhinted on macOS (Core Text never hints). Measured against
+/// Qt glyph by glyph in `docs/visual/text.md`; egui's other text options
+/// (hinting target, sub-pixel binning) are closest to Qt at their defaults.
+/// With a scaled screen, [`font_hinting`] decides.
 pub const FONT_HINTING: bool = !cfg!(target_os = "macos");
+
+/// Whether glyphs are hinted, as Qt 6.5 draws them (measured glyph by glyph
+/// in `docs/visual/text.md` at 100 %, 150 % and 250 %):
+///
+/// - `high_dpi`: `QHighDpiScaling::isActive()`, true as soon as any screen's
+///   scale factor is not 1 (with Qt 6's `PassThrough` rounding, 125 % counts),
+///   for every window, also one on a 100 % screen;
+/// - Linux: fontconfig's hint style is replaced by none while high DPI
+///   scaling is active (`defaultHintStyleFromMatch`), so unhinted then;
+/// - Windows: hinted at every scale. Qt leaves GDI for DirectWrite once high
+///   DPI scaling is active, in a "natural" rendering mode, but DirectWrite
+///   still grid-fits Open Sans vertically (its `gasp` table asks for it at
+///   every size), which is what egui's hinting does: hinted egui measures
+///   closer to Qt on Windows at 150 % and 250 % too;
+/// - macOS: never.
+pub fn font_hinting(high_dpi: bool) -> bool {
+    FONT_HINTING && (cfg!(windows) || !high_dpi)
+}
+
+/// Sets egui's hinting to [`font_hinting`] if it is not that already
+/// (changing it clears the glyph cache, so only on a change).
+pub fn set_font_hinting(ctx: &egui::Context, hinted: bool) {
+    if ctx.global_style().visuals.text_options.font_hinting != hinted {
+        ctx.all_styles_mut(|style| style.visuals.text_options.font_hinting = hinted);
+    }
+}
 
 /// The ten Open Sans faces `loadFonts` registers, by file stem.
 pub const FACES: [(&str, &[u8]); 10] = [
@@ -757,16 +784,29 @@ pub const SYMBOL_FONTS: [(&str, &[u8]); 2] = [
 /// over every panel's strings is `tests/glyphs.rs`).
 pub const SYMBOLS: &str = "→↺⇄⇅⇥≡⎙⏭⏱⏳⏸⏺■▣▤▲▶▸▼▾☐☑♪⚙⚠⚡✎✔✕✖➜⟳⤒⤓⧉📷🔁🔊🔌🔒🔓🔗🖼🟢🟥🧤";
 
-/// [`fonts`] with the system colour emoji font in front of the bundled
-/// monochrome emoji in every family, so emoji draw in colour as Qt's font
-/// fallback draws them (`crate::emoji_font`).
+/// [`fonts`] with the system colour emoji font in every family, so emoji
+/// draw in colour as Qt's font fallback draws them (`crate::emoji_font`).
+/// On Linux it goes in front of the bundled symbols, which then draw only
+/// what it skips (the characters fontconfig has a text font for first,
+/// `FontTweak::skip_in_fallback`); elsewhere in front of the bundled
+/// monochrome emoji.
 pub fn fonts_with_colour_emoji(font: FontData) -> FontDefinitions {
+    fonts_with_colour_emoji_at(font, crate::emoji_font::FOLLOWS_FONTCONFIG)
+}
+
+/// [`fonts_with_colour_emoji`] with the colour font in front of the bundled
+/// symbols (`before_symbols`, Linux) or of the monochrome emoji.
+pub fn fonts_with_colour_emoji_at(font: FontData, before_symbols: bool) -> FontDefinitions {
     let mut fonts = fonts();
     let name = crate::emoji_font::COLOUR_EMOJI;
     fonts.font_data.insert(name.into(), Arc::new(font));
-    let mono_emoji = SYMBOL_FONTS[SYMBOL_FONTS.len() - 1].0;
+    let before = if before_symbols {
+        SYMBOL_FONTS[0].0
+    } else {
+        SYMBOL_FONTS[SYMBOL_FONTS.len() - 1].0
+    };
     for chain in fonts.families.values_mut() {
-        if let Some(at) = chain.iter().position(|font| font == mono_emoji) {
+        if let Some(at) = chain.iter().position(|font| font == before) {
             chain.insert(at, name.into());
         }
     }
@@ -902,6 +942,8 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         .into();
         style.spacing.item_spacing = egui::vec2(4.0, 4.0);
         style.spacing.button_padding = egui::vec2(10.0, 3.0);
+        // QLabel text is not selectable, so no I-beam over it.
+        crate::window_chrome::apply_style(style);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
     cleartype::apply(&palette);
@@ -1065,6 +1107,26 @@ pub fn color(c: Rgba) -> Color32 {
 mod tests {
     use super::*;
 
+    #[test]
+    fn hinting_follows_qt_at_100_and_250_percent() {
+        // No scaled screen: as FONT_HINTING (hinted except on macOS).
+        assert_eq!(font_hinting(false), FONT_HINTING);
+        // A scaled screen: Qt stops hinting on Linux (fontconfig); on
+        // Windows DirectWrite still grid-fits; macOS never hints.
+        assert_eq!(font_hinting(true), cfg!(windows));
+    }
+
+    #[test]
+    fn set_font_hinting_changes_both_styles() {
+        let ctx = egui::Context::default();
+        set_font_hinting(&ctx, false);
+        assert!(!ctx.global_style().visuals.text_options.font_hinting);
+        ctx.set_theme(egui::Theme::Light);
+        assert!(!ctx.global_style().visuals.text_options.font_hinting);
+        set_font_hinting(&ctx, true);
+        assert!(ctx.global_style().visuals.text_options.font_hinting);
+    }
+
     // difference: ui/unknown-theme-values-flat
     #[test]
     fn an_unknown_theme_value_is_flat() {
@@ -1219,6 +1281,22 @@ mod tests {
                 d.detail_text,
             )
         });
+    }
+
+    // difference: ui/light-check-box-tick-shows
+    #[test]
+    fn a_ticked_check_box_shows_its_tick_in_every_theme() {
+        // egui paints the box in the inactive widget's fill and the tick in
+        // its foreground stroke. The C++ Light theme puts a white tick on a
+        // white box (KI 98); here the tick must read on the box.
+        for theme in Theme::ALL {
+            let w = theme.palette().visuals().widgets.inactive;
+            let ratio = caspar_common::contrast::ratio(
+                w.fg_stroke.color.to_srgba_unmultiplied(),
+                w.bg_fill.to_srgba_unmultiplied(),
+            );
+            assert!(ratio >= 3.0, "{theme:?}: tick on box is {ratio:.2}:1");
+        }
     }
 
     #[test]
