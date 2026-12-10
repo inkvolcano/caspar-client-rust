@@ -121,6 +121,7 @@ fn log_reply(method: &str, url: &str, reply: &Reply) {
 mod tests {
     use super::without_password;
 
+    // difference: web/password-item-s-url-not-logged
     #[test]
     fn passwords_are_not_logged() {
         assert_eq!(

@@ -66,6 +66,10 @@ pub enum FileRequest {
     },
 }
 
+/// A tab's rundown as [`CoreRundownVm::pump`] compares it from frame to
+/// frame: its tab, row count, current row, selection size and undo history.
+type Fingerprint = (TabId, usize, Option<ItemId>, usize, usize, usize);
+
 /// A playout action waiting for the on-air host: the tab, the row (`None`
 /// is the tab's current row), what to do and where it came from.
 pub type PlayoutRequest = (TabId, Option<ItemId>, PlayoutType, ActionSource);
@@ -152,6 +156,21 @@ impl SystemClipboard for ShellClipboard {
 /// The rundown panel's view model over the window's rundown tabs.
 pub struct CoreRundownVm {
     workspace: Workspace<Cmd>,
+    /// The window's clone groups (`CloneGroupRegistry`): linked clones
+    /// follow their source, also from one tab to another.
+    clones: caspar_rundown::CloneSync,
+    /// Whether anything was settled since the clone groups were last
+    /// synced: a frame in which nothing happened does not look at them.
+    clones_due: bool,
+    /// What the view was last built from, to catch a rundown changed
+    /// without a [`CoreRundownVm::settle`], and when it was built.
+    built_from: Vec<Fingerprint>,
+    built_at: Option<std::time::Instant>,
+    /// Counts the times the view was built.
+    revision: u64,
+    /// Whether the view shows a gateway entrance, whose exit can change
+    /// with the time of day alone.
+    timed_rows: bool,
     /// Rows the on-air engine dropped after an error, by tab, with the
     /// badge's hover text, until they are played again.
     stopped: HashMap<TabId, HashMap<ItemId, String>>,
@@ -246,6 +265,12 @@ impl CoreRundownVm {
         let workspace = Workspace::new(Box::new(CommandCodec), clipboard, TriggerBanks::default());
         let mut vm = CoreRundownVm {
             workspace,
+            clones: Default::default(),
+            clones_due: true,
+            built_from: Vec::new(),
+            built_at: None,
+            revision: 0,
+            timed_rows: false,
             stopped: HashMap::new(),
             settings: DisplaySettings::default(),
             view: RundownView {
@@ -439,6 +464,26 @@ impl CoreRundownVm {
         let r = f(&mut self.workspace.tab_mut(tab).expect("the tab").rundown);
         self.settle();
         r
+    }
+
+    /// `RundownTreeWidget::assignBank` (Settings > Hotkeys "Trigger Bank
+    /// n", `fireAssignBankEvent`): only the active tab answers. Its current
+    /// row takes bank `bank`, or gives it up when it holds it already; a row
+    /// in another tab that held the bank loses its bank number. No undo
+    /// step, as in the original.
+    pub fn assign_bank(&mut self, bank: i32) {
+        let Some(tab) = self.active_tab() else {
+            return;
+        };
+        let elsewhere = self.rundown_of_mut(tab).and_then(|r| r.assign_bank(bank));
+        if let Some((owner, item)) = elsewhere {
+            for entry in self.workspace.tabs_mut() {
+                if entry.rundown.id() == owner {
+                    entry.rundown.clear_bank_number(item);
+                }
+            }
+        }
+        self.settle();
     }
 
     // ----- what the shell reads -----
@@ -692,6 +737,13 @@ impl CoreRundownVm {
         }
     }
 
+    /// A number that changes whenever the rundowns may have: the count of
+    /// times the view was built. What follows the rows (remote trigger
+    /// subscriptions) need look at them again only when it moved.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
     /// The Library panel's channel and layer selectors, which a dropped
     /// Library row takes.
     pub fn set_library_drop(&mut self, channel: i32, videolayer: i32) {
@@ -797,17 +849,77 @@ impl CoreRundownVm {
     }
 
     /// Once a frame, and after anything that executed rows: gateways that
-    /// lead to another tab are followed, and what the workspace asks of the
-    /// window is sorted into the queues.
+    /// lead to another tab are followed, linked clones take what their
+    /// source was given, and what the workspace asks of the window is sorted
+    /// into the queues.
+    ///
+    /// A frame in which nothing happened costs next to nothing: the clone
+    /// groups are looked at only after something was settled, and the view
+    /// is built again only when something came out, a rundown differs from
+    /// what the view was built from, or a gateway's time condition may have
+    /// come up (once a second).
     pub fn pump(&mut self, host: &dyn Host) {
         self.workspace.pump(host);
-        self.settle();
+        let changed = self.fingerprint() != self.built_from;
+        if self.clones_due || changed {
+            self.sync_clones();
+            self.settle_now();
+            return;
+        }
+        let timed = self.timed_rows
+            && self
+                .built_at
+                .is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1));
+        if timed || self.workspace.has_out() {
+            self.settle_now();
+        }
+    }
+
+    /// One pass of the event loop for the linked clones of every open
+    /// rundown (`CloneGroupRegistry::syncFromSource`, queued by a changed
+    /// command): the siblings of a row that changed take its properties,
+    /// whichever tab they are in. [`CoreRundownVm::pump`] does this in the
+    /// frame after anything was settled.
+    pub fn sync_clones(&mut self) {
+        self.clones_due = false;
+        let mut clones = std::mem::take(&mut self.clones);
+        self.with_rundowns(|rundowns| clones.pump(rundowns));
+        for warning in clones.take_warnings() {
+            log::warn!("{warning}");
+        }
+        self.clones = clones;
+    }
+
+    /// What tells a rundown changed without looking at its rows.
+    fn fingerprint(&self) -> Vec<Fingerprint> {
+        self.workspace
+            .tab_order()
+            .into_iter()
+            .filter_map(|id| {
+                let rundown = &self.workspace.tab(id)?.rundown;
+                let undo = rundown.undo_stack();
+                Some((
+                    id,
+                    rundown.tree().len(),
+                    rundown.current(),
+                    rundown.selected().len(),
+                    undo.count(),
+                    undo.index(),
+                ))
+            })
+            .collect()
     }
 
     /// Takes what the rundowns and the workspace produced into the queues
     /// and rebuilds the view. Does not follow cross-tab gateways
-    /// ([`CoreRundownVm::pump`]).
+    /// ([`CoreRundownVm::pump`]). Call it after changing a rundown; the
+    /// next pump then also brings the linked clones up to date.
     pub fn settle(&mut self) {
+        self.clones_due = true;
+        self.settle_now();
+    }
+
+    fn settle_now(&mut self) {
         // A new tab's history takes the limit as its `RundownTreeBaseWidget`
         // constructor reads it.
         if let Some(limit) = self.undo_limit {
@@ -1122,6 +1234,15 @@ impl CoreRundownVm {
                 reload: menu.reload_rundown_enabled,
             },
         };
+        self.timed_rows = self
+            .view
+            .panes
+            .iter()
+            .flat_map(|pane| &pane.tabs)
+            .any(|tab| tab.walk().iter().any(|row| row.0.gateway.is_some()));
+        self.built_from = self.fingerprint();
+        self.built_at = Some(std::time::Instant::now());
+        self.revision += 1;
     }
 
     // ----- the panel's actions -----
@@ -1864,6 +1985,78 @@ mod tests {
         assert_eq!(stopped(&vm), [None, None]);
     }
 
+    // difference: ui/linked-clones-synced-next-frame
+    #[test]
+    fn a_linked_clone_in_another_tab_follows_its_source() {
+        let mut vm = vm_with(&["Intro", "Logo"]);
+        let first = view_tab(&vm);
+        let one = vm.active_tab().unwrap();
+        let logo = view_id(&vm, "Logo");
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        let two = vm.active_tab().unwrap();
+        // Ctrl+drag into the other tab leaves a linked clone there.
+        vm.apply(RundownAction::Drop {
+            tab: view_tab(&vm),
+            payload: DragPayload::RundownItems {
+                source: first,
+                items: vec![logo],
+                linked_clone: true,
+            },
+            anchor: None,
+            place: caspar_common::drop_rules::Place::End,
+        });
+        let config = crate::config::Config::schema_defaults();
+        let host = crate::rundown_host::IdleRundownHost { config: &config };
+        vm.pump(&host);
+        assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Logo"]);
+        let clone = vm.rundown_of(two).unwrap().tree().top_level()[0];
+        let layer = |vm: &CoreRundownVm| {
+            RundownCommand::videolayer(vm.rundown_of(two).unwrap().tree().command(clone))
+        };
+        let before = layer(&vm);
+
+        // The source changes; the clone has it after the frame's pump.
+        let source = vm.rundown_of(one).unwrap().tree().top_level()[1];
+        vm.rundown_of_mut(one)
+            .unwrap()
+            .tree_mut()
+            .command_mut(source)
+            .base_mut()
+            .set_videolayer(before + 7);
+        vm.settle();
+        vm.pump(&host);
+        assert_eq!(layer(&vm), before + 7);
+    }
+
+    #[test]
+    fn a_frame_in_which_nothing_happened_builds_nothing() {
+        let mut vm = vm_with(&["Intro", "Logo"]);
+        let config = crate::config::Config::schema_defaults();
+        let host = crate::rundown_host::IdleRundownHost { config: &config };
+        vm.pump(&host);
+        let built = vm.built_at;
+        assert!(!vm.clones_due);
+        vm.pump(&host);
+        vm.pump(&host);
+        assert_eq!(vm.built_at, built, "the view was built again at rest");
+
+        // An edit is seen in the same call, and the clones in the next pump.
+        add(&mut vm, &["Jingle"]);
+        assert_ne!(vm.built_at, built);
+        assert!(vm.clones_due);
+        assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Logo", "Jingle"]);
+        vm.pump(&host);
+        assert!(!vm.clones_due);
+
+        // A rundown changed behind the model's back is still noticed.
+        let built = vm.built_at;
+        let tab = vm.active_tab().unwrap();
+        vm.rundown_of_mut(tab).unwrap().remove_all_items();
+        vm.pump(&host);
+        assert_ne!(vm.built_at, built);
+        assert!(labels_of(&vm, 0, 0).is_empty());
+    }
+
     #[test]
     fn split_view_shows_two_panes_and_the_focused_one_is_active() {
         let mut vm = vm_with(&["Intro"]);
@@ -2468,6 +2661,34 @@ mod tests {
         }
         assert!(vm.take_file_requests().is_empty());
         assert_eq!(vm.tab_ids().len(), 1);
+    }
+
+    fn bank_of(vm: &CoreRundownVm, tab: usize, label: &str) -> i32 {
+        vm.view().panes[0].tabs[tab]
+            .walk()
+            .into_iter()
+            .find(|(i, _)| i.label == label)
+            .map(|(i, _)| i.trigger_bank)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_bank_hotkey_assigns_the_active_tabs_current_row_and_takes_it_from_another_tab() {
+        let mut vm = vm_with(&["Intro"]);
+        select(&mut vm, "Intro");
+        vm.assign_bank(2);
+        assert_eq!(bank_of(&vm, 0, "Intro"), 2);
+
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        add(&mut vm, &["Outro"]);
+        select(&mut vm, "Outro");
+        vm.assign_bank(2);
+        assert_eq!(bank_of(&vm, 1, "Outro"), 2);
+        assert_eq!(bank_of(&vm, 0, "Intro"), 0);
+
+        // The same bank again gives it up.
+        vm.assign_bank(2);
+        assert_eq!(bank_of(&vm, 1, "Outro"), 0);
     }
 
     #[test]

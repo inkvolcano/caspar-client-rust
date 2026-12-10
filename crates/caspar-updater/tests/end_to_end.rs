@@ -739,7 +739,7 @@ mod windows_case {
         let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
         for i in 0..archive.len() {
             let mut file = archive.by_index(i).unwrap();
-            if file.name().replace('\\', "/").ends_with(suffix) {
+            if file.name().unwrap().replace('\\', "/").ends_with(suffix) {
                 let mut out = Vec::new();
                 std::io::Read::read_to_end(&mut file, &mut out).unwrap();
                 return out;

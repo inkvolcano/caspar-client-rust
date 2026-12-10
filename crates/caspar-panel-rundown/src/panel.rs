@@ -91,6 +91,26 @@ impl<M: RundownViewModel> RundownPanel<M> {
         self.state.release_outline = colour;
     }
 
+    /// `RundownWidget::hideSearch` (Esc in the search field): the search is
+    /// emptied and the focus goes back to the tree of the focused pane's
+    /// current tab.
+    pub fn hide_search(&mut self, ctx: &egui::Context) {
+        self.state.search.clear();
+        let view = self.model.view();
+        if let Some(tab) = view
+            .panes
+            .get(view.focused_pane)
+            .and_then(|pane| pane.tabs.get(pane.current))
+        {
+            focus_tree(ctx, tab.id);
+        }
+    }
+
+    /// The text in the search field.
+    pub fn search_text(&self) -> &str {
+        &self.state.search.text
+    }
+
     /// Draws the panel for one frame and passes what was done to the model.
     pub fn ui(&mut self, ui: &mut Ui) {
         let Self { model, state } = self;

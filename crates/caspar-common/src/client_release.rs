@@ -1048,6 +1048,7 @@ mod tests {
         assert!(!is_plain_file_name("sub/file.zip"), "nor a path");
     }
 
+    // difference: common/n-inside-fields-not-re-substituted
     #[test]
     fn a_percent_in_a_field_is_written_as_it_is() {
         // Deliberate difference: Qt's chained arg() would put the size here.

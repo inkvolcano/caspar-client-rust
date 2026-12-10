@@ -3,6 +3,7 @@
 
 use caspar_log::crash;
 
+// difference: log/panic-written-log
 #[test]
 fn a_panic_is_an_f_entry() {
     let home = tempfile::tempdir().unwrap();
