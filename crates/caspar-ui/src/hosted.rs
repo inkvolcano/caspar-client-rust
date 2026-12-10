@@ -282,13 +282,22 @@ impl HostedPanels {
         self.onair_events.extend(events);
     }
 
-    /// What Simple Mode, time triggers and the Shotbox fired since the last
-    /// call ([`crate::host::ops::OpsHost::take_playout`]), executed.
+    /// What the Inspector, Simple Mode, time triggers and the Shotbox fired
+    /// since the last call ([`crate::host::ops::OpsHost::take_playout`],
+    /// [`crate::host::inspector::InspectorHosting::take_playout_requests`]),
+    /// executed.
     /// Returns status bar lines for what cannot be played yet.
     pub fn ops_playout(&mut self, services: Option<&Services>) -> Vec<StatusMessage> {
         use crate::host::ops::OpsPlayout;
         use caspar_rundown::ActionSource;
         let mut status = Vec::new();
+        // The Inspector's Invoke and Update: ExecutePlayoutCommandEvent(type),
+        // which the active tab runs as executeCommand(type, KeyPress,
+        // nullptr, true) on its current row.
+        for playout in self.inspector.take_playout_requests() {
+            let preview = self.preview_redirect;
+            self.execute_playout(services, playout, ActionSource::KeyPress, None, preview);
+        }
         for request in self.ops.take_playout() {
             match request {
                 OpsPlayout::Item {
