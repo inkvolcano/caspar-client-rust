@@ -2,6 +2,7 @@
 // client uses them (work item 424). Prints one line per case; the Rust
 // replay is crates/caspar-common/tests/scroll_to.rs.
 //
+//   item     QTreeView::scrollTo, ScrollPerItem (the Library's media trees)
 //   tree     QTreeView::scrollTo, ScrollPerPixel (the rundown and the
 //            Library trees), every hint
 //   current  setCurrentItem on a shown tree (QAbstractItemView::currentChanged)
@@ -56,7 +57,7 @@ static QTreeWidgetItem* row(int height)
     return item;
 }
 
-static Tree makeTree(bool show)
+static Tree makeTree(bool show, bool perItem = false, int uniform = 0)
 {
     Tree t;
     t.tree = new QTreeWidget();
@@ -64,7 +65,8 @@ static Tree makeTree(bool show)
     t.tree->setColumnCount(1);
     t.tree->setFrameShape(QFrame::NoFrame);
     t.tree->setRootIsDecorated(false);
-    t.tree->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    t.tree->setVerticalScrollMode(perItem ? QAbstractItemView::ScrollPerItem
+                                          : QAbstractItemView::ScrollPerPixel);
     t.tree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     t.tree->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     // Sizes like the rundown's rows: compact 24, normal 37 and 46, groups,
@@ -73,7 +75,8 @@ static Tree makeTree(bool show)
     static const int sizes[] = {24, 37, 46, 29, 60, 13};
     for (int i = 0; i < count; i++)
     {
-        int h = rng.bounded(20u) == 0 ? pick(100, 400) : sizes[rng.bounded(6u)];
+        int h = uniform > 0 ? uniform
+                : rng.bounded(20u) == 0 ? pick(100, 400) : sizes[rng.bounded(6u)];
         t.heights << h;
         t.tree->addTopLevelItem(row(h));
     }
@@ -289,5 +292,25 @@ int main(int argc, char** argv)
         QApplication::processEvents();
         printf(" -> %d max=%d\n", bar->value(), bar->maximum());
     }
+    // ScrollPerItem (the Library's media trees, QTreeWidget's default):
+    // scrollTo with every hint, rows of one height (as the Library's) or
+    // mixed. Values are row indexes. Last, so the cases above keep their
+    // random numbers.
+    for (int n = 0; n < 600; n++)
+    {
+        const int uniform = rng.bounded(2u) == 0 ? pick(13, 40) : 0;
+        Tree t = makeTree(true, true, uniform);
+        setStart(t);
+        const int target = pick(0, t.heights.count() - 1);
+        QAbstractItemView::ScrollHint hint = hints[rng.bounded(4u)];
+        printf("item heights=%s viewport=%d max=%d page=%d value=%d row=%d",
+               qPrintable(heightsText(t)), t.tree->viewport()->height(),
+               t.tree->verticalScrollBar()->maximum(), t.tree->verticalScrollBar()->pageStep(),
+               t.tree->verticalScrollBar()->value(), target);
+        t.tree->scrollToItem(t.tree->topLevelItem(target), hint);
+        printf(" hint=%s -> %d\n", hintName(hint), t.tree->verticalScrollBar()->value());
+        delete t.tree;
+    }
+
     return 0;
 }

@@ -20,6 +20,58 @@ pub struct SearchResult {
     pub item: ItemId,
 }
 
+/// How landing on a match changes the selection: the command
+/// `QAbstractItemView::setCurrentIndex` takes from the modifiers held at
+/// that moment (`QGuiApplication::keyboardModifiers`), because
+/// `navigateToSearchResult`'s `setCurrentItem` has no event of its own. So
+/// Enter, or a click on an arrow, with Shift or Ctrl held, selects as a
+/// Shift- or Ctrl-click would (checked by oracle/rundown_search).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SelectionCommand {
+    /// No modifier: the match is the only row selected (`ClearAndSelect`).
+    #[default]
+    ClearAndSelect,
+    /// Ctrl held (Command on macOS): the match's selection flips, the other
+    /// rows keep theirs (`Toggle`).
+    Toggle,
+    /// Shift held: the rows the last landing selected or flipped go back as
+    /// they were and the match is selected (`SelectCurrent`: Qt's selection
+    /// model keeps that last change apart until the next command without
+    /// `Current`).
+    SelectCurrent,
+}
+
+/// Qt's selection model as `setCurrentIndex` leaves it: the committed
+/// ranges and the one change made since (`currentSelection` with its
+/// `currentCommand`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct LandedSelection {
+    tab: TabId,
+    committed: Vec<ItemId>,
+    pending: ItemId,
+    toggle: bool,
+    /// What that made the selection: anything else changed it since.
+    shown: Vec<ItemId>,
+}
+
+impl LandedSelection {
+    fn apply(committed: &[ItemId], pending: ItemId, toggle: bool) -> Vec<ItemId> {
+        let mut out: Vec<ItemId> = committed.to_vec();
+        match out.iter().position(|&id| id == pending) {
+            Some(at) if toggle => {
+                out.remove(at);
+            }
+            Some(_) => {}
+            None => out.push(pending),
+        }
+        out
+    }
+}
+
+fn same_rows(a: &[ItemId], b: &[ItemId]) -> bool {
+    a.len() == b.len() && a.iter().all(|id| b.contains(id))
+}
+
 /// The search bar's state.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SearchState {
@@ -27,6 +79,7 @@ pub(crate) struct SearchState {
     results: Vec<SearchResult>,
     current: Option<usize>,
     count_label: String,
+    landed: Option<LandedSelection>,
 }
 
 impl<C: RundownCommand> Workspace<C> {
@@ -156,6 +209,20 @@ impl<C: RundownCommand> Workspace<C> {
     /// Brings a row to the operator: its pane, its tab, the row itself.
     /// Returns false when the tab is not in that pane any more.
     pub fn reveal(&mut self, pane: PaneId, tab: TabId, item: ItemId) -> bool {
+        self.reveal_with(pane, tab, item, SelectionCommand::ClearAndSelect)
+    }
+
+    /// [`Workspace::reveal`] with the selection changed by `command`, as
+    /// the original's `setCurrentItem` does with Shift or Ctrl held. A
+    /// collapsed group around the row opens, as `scrollToItem` expands
+    /// every parent of the row it scrolls to.
+    pub fn reveal_with(
+        &mut self,
+        pane: PaneId,
+        tab: TabId,
+        item: ItemId,
+        command: SelectionCommand,
+    ) -> bool {
         // Verify the tab still exists in the pane.
         let Some(tab_index) = self.bar(pane).and_then(|bar| bar.index_of(tab)) else {
             return false;
@@ -170,9 +237,41 @@ impl<C: RundownCommand> Workspace<C> {
         // Select and scroll to the item.
         if let Some(entry) = self.tabs.get_mut(&tab) {
             if entry.rundown.tree().contains(item) {
-                entry.rundown.set_current(Some(item));
+                let rundown = &mut entry.rundown;
+                let now = rundown.selected().to_vec();
+                // Where Qt's selection model stands: the last landing's
+                // change kept apart, or, after anything else, a plain click
+                // or arrow key's `ClearAndSelect` of the current row (the
+                // usual case) or the rows as they are.
+                let (committed, pending) = match self.search.landed.take() {
+                    Some(landed) if landed.tab == tab && same_rows(&landed.shown, &now) => {
+                        (landed.committed, Some((landed.pending, landed.toggle)))
+                    }
+                    _ => match rundown.current() {
+                        Some(current) if now == [current] => (Vec::new(), Some((current, false))),
+                        _ => (now, None),
+                    },
+                };
+                let before = match pending {
+                    Some((row, toggle)) => LandedSelection::apply(&committed, row, toggle),
+                    None => committed.clone(),
+                };
+                let (committed, toggle) = match command {
+                    SelectionCommand::ClearAndSelect => (Vec::new(), false),
+                    SelectionCommand::Toggle => (before, true),
+                    SelectionCommand::SelectCurrent => (committed, false),
+                };
+                let shown = LandedSelection::apply(&committed, item, toggle);
+                rundown.select(Some(item), &shown);
                 // `scrollToItem` opens the collapsed groups above the row.
-                entry.rundown.expand_parents(item);
+                rundown.expand_parents(item);
+                self.search.landed = Some(LandedSelection {
+                    tab,
+                    committed,
+                    pending: item,
+                    toggle,
+                    shown,
+                });
                 self.out.push(Out::Rundown {
                     tab,
                     effect: Effect::ScrollTo {

@@ -2,7 +2,8 @@
 //! Qt 6.4 scrolls the client's trees and plain text logs (work item 424).
 
 use caspar_common::scroll_to::{
-    after_rebuild, double_click_interval_ms, log_viewer_after_refresh, tree_rows, ScrollHint,
+    after_rebuild, double_click_interval_ms, log_viewer_after_refresh, per_item_range,
+    tree_offset_per_item, tree_per_item, tree_rows, ScrollHint,
 };
 use std::collections::HashMap;
 
@@ -69,6 +70,50 @@ fn scroll_to_every_hint_like_qtreeview() {
         );
         assert_eq!(got.to_string(), out[0], "{line}");
     }
+}
+
+fn hint(text: &str) -> ScrollHint {
+    match text {
+        "E" => ScrollHint::EnsureVisible,
+        "T" => ScrollHint::PositionAtTop,
+        "B" => ScrollHint::PositionAtBottom,
+        "C" => ScrollHint::PositionAtCenter,
+        other => panic!("{other}"),
+    }
+}
+
+#[test]
+fn scroll_to_every_hint_per_item_like_qtreeview() {
+    let mut uniform = 0;
+    for line in lines("item") {
+        let (map, out) = fields(line);
+        let h = heights(map["heights"]);
+        let viewport = int(&map, "viewport");
+        assert_eq!(
+            per_item_range(&h, viewport),
+            (int(&map, "max"), int(&map, "page")),
+            "{line}"
+        );
+        let row = int(&map, "row") as usize;
+        let value = int(&map, "value");
+        let got = tree_per_item(&h, row, value, viewport, hint(map["hint"]));
+        assert_eq!(got.to_string(), out[0], "{line}");
+        // The Library's rows are all one height: the same in egui offsets.
+        if h.iter().all(|&x| x == h[0]) {
+            uniform += 1;
+            let next = tree_offset_per_item(
+                row,
+                h.len(),
+                h[0] as f32,
+                (value * h[0]) as f32,
+                viewport as f32,
+                hint(map["hint"]),
+            )
+            .map_or(value, |y| y as i64 / h[0]);
+            assert_eq!(next.to_string(), out[0], "{line}");
+        }
+    }
+    assert!(uniform > 100, "{uniform}");
 }
 
 #[test]

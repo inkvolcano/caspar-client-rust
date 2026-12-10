@@ -13,7 +13,7 @@ use caspar_common::text_fit;
 use crate::style::{MEDIA_ROW_HEIGHT, TOOLBOX_TAB_HEIGHT, TOOL_ROW_HEIGHT};
 
 use crate::drag::LibraryDrag;
-use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers};
+use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers, ScrollHint};
 use crate::rows::{col, Page};
 use crate::view_model::LibraryViewModel;
 
@@ -380,28 +380,44 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             if now >= due {
                 self.pressed = None;
                 if self.tree(page).current() == Some(row) {
-                    if let Some(to) = visible.iter().position(|&r| r == row) {
-                        self.reveal = Some((page, to));
-                    }
+                    self.reveal = Some((page, row, ScrollHint::EnsureVisible));
                 }
             } else {
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_secs_f64(due - now));
             }
         }
-        // `scrollTo(current, EnsureVisible)` after a keyboard move, as
-        // `QTreeView::scrollTo` works it out (`caspar_common::scroll_to`).
-        if let Some((_, to)) = self.reveal.take_if(|(p, _)| *p == page) {
-            let (viewport, offset) = self.tree_views[page.index()];
-            if let Some(y) = caspar_common::scroll_to::tree_offset(
-                to as f32 * height,
-                height,
-                offset,
-                viewport,
-                visible.len() as f32 * height,
-                caspar_common::scroll_to::ScrollHint::EnsureVisible,
-            ) {
-                area = area.vertical_scroll_offset(y);
+        // `scrollTo(row, hint)` after a keyboard move, a delayed press scroll
+        // or [`LibraryPanel::scroll_to`], as `QTreeView::scrollTo` works it
+        // out (`caspar_common::scroll_to`, item 424).
+        if let Some((_, row, hint)) = self.reveal.take_if(|(p, _, _)| *p == page) {
+            if let Some(to) = visible.iter().position(|&r| r == row) {
+                let (viewport, offset) = self.tree_views[page.index()];
+                // Only `treeWidgetTool` is `ScrollPerPixel`
+                // (LibraryWidget.ui); the media trees keep Qt's default
+                // `ScrollPerItem`.
+                let y = if page == Page::Tools {
+                    caspar_common::scroll_to::tree_offset(
+                        to as f32 * height,
+                        height,
+                        offset,
+                        viewport,
+                        visible.len() as f32 * height,
+                        hint,
+                    )
+                } else {
+                    caspar_common::scroll_to::tree_offset_per_item(
+                        to,
+                        visible.len(),
+                        height,
+                        offset,
+                        viewport,
+                        hint,
+                    )
+                };
+                if let Some(y) = y {
+                    area = area.vertical_scroll_offset(y);
+                }
             }
         }
         let mut pressed: Option<usize> = None;
@@ -756,7 +772,7 @@ pub const LAYER_SPIN_SIZE: Vec2 = Vec2::new(50.0, 22.0);
 
 /// The fixed sizes above, grown when the font size setting needs more room
 /// (`caspar_common::text_fit`); at the 12 px default they are the original's.
-fn row_height(ui: &Ui, page: Page) -> f32 {
+pub(crate) fn row_height(ui: &Ui, page: Page) -> f32 {
     if page == Page::Tools {
         text_fit::height(ui, TOOL_ROW_HEIGHT, 0.0)
     } else {
@@ -1017,15 +1033,14 @@ mod tests {
                 "{height}"
             );
             assert_eq!(panel.tree(Page::Movie).selection(), [per_page]);
-            // Scrolled so the new row shows, at the bottom: as Qt does it,
-            // its last pixel row just under the edge (`QRect::bottom()`), so
-            // a row cut by one pixel does not move the view at all.
+            // Scrolled so the new row shows, at the bottom: the media trees
+            // scroll per item in Qt, so the view's top row is the first one
+            // that leaves the new row whole at the bottom (here row 1).
             frame_at(&ctx, &mut panel, Vec::new(), height);
             let (_, offset) = panel.tree_views[Page::Movie.index()];
-            let bottom = (per_page + 1) as f32 * rh;
             assert!(
-                (bottom - (offset + viewport + 1.0)).abs() <= 0.5,
-                "{offset} {bottom} {viewport}"
+                (offset - rh.round()).abs() <= 0.5,
+                "{offset} {rh} {viewport}"
             );
             // Shift+Page Down: from the anchor to a page further.
             frame_at(

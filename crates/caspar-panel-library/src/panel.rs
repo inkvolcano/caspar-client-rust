@@ -81,6 +81,11 @@ pub enum MenuEntry {
     Separator,
 }
 
+/// How [`LibraryPanel::scroll_to`] brings a row into view, as Qt's
+/// `QAbstractItemView::ScrollHint`, as `caspar_common::scroll_to` places
+/// rows by it.
+pub use caspar_common::scroll_to::ScrollHint;
+
 /// One tree: its rows, which are selected (in the order they were selected,
 /// as `selectedItems()` returns them), the current row and the anchor for
 /// Shift: a [`caspar_common::item_view::ItemView`], which handles keys and
@@ -320,9 +325,9 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     /// Each tree's visible height and scroll offset when last drawn: what
     /// Page Up/Down move by, and where a row is out of view.
     pub(crate) tree_views: [(f32, f32); 7],
-    /// A row (page, index among the visible rows) the tree must scroll into
-    /// view on its next frame (`scrollTo` after a keyboard move).
-    pub(crate) reveal: Option<(Page, usize)>,
+    /// A row (page, row index) the tree must scroll to on its next frame,
+    /// and how (`scrollTo` after a keyboard move, or [`LibraryPanel::scroll_to`]).
+    pub(crate) reveal: Option<(Page, usize, ScrollHint)>,
     /// The last mouse press on a row (page, row, `egui` time): Qt scrolls
     /// the row into view only `delayed_auto_scroll_ms` later, if it is still
     /// current and no key was pressed (`delayedAutoScroll`, item 424).
@@ -847,11 +852,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         if out.current_changed {
             self.current_item_changed(page);
             let tree = self.tree(page);
-            if let Some(at) = tree
-                .current()
-                .and_then(|c| tree.visible().iter().position(|&r| r == c))
-            {
-                self.reveal = Some((page, at));
+            if let Some(current) = tree.current() {
+                self.reveal = Some((page, current, ScrollHint::EnsureVisible));
             }
         }
         out
@@ -899,7 +901,14 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             ..item_view::Mods::NONE
         };
         self.key(page, &Key::Page(to), mods, 0.0);
-        self.reveal = Some((page, to));
+        self.reveal = Some((page, visible[to], ScrollHint::EnsureVisible));
+    }
+
+    /// `QAbstractItemView::scrollTo`: on its next frame, `page`'s tree
+    /// scrolls so `row` (an index into its rows) is in view as `hint` asks.
+    /// A row inside a collapsed category is not revealed.
+    pub fn scroll_to(&mut self, page: Page, row: usize, hint: ScrollHint) {
+        self.reveal = Some((page, row, hint));
     }
 
     /// `toggleExpandItem`: a click on a category opens or closes it and

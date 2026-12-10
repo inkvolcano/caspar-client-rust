@@ -107,6 +107,18 @@ pub struct AudioTime {
     pub paused: bool,
 }
 
+/// The badge of a row with a "Fire at" time (`TimeTriggers::tick`): the
+/// time and how long is left, on the row's second line.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FireAt {
+    /// "⏰ HH:mm:ss  in ..." and "(disabled)" or "(not armed)".
+    pub text: String,
+    /// "Fires at HH:mm:ss every day ...".
+    pub tooltip: String,
+    /// Armed and not disabled: the warm, bold style; otherwise grey.
+    pub lit: bool,
+}
+
 /// A gateway or its exit: the badge shows arrows instead of a channel.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Gateway {
@@ -223,6 +235,8 @@ pub struct RundownItem {
     pub preview_channel: i32,
     /// A Shell Command row's command line, which the row shows as its label.
     pub command_line: String,
+    /// The time trigger's badge, for a row with a "Fire at" time.
+    pub fire_at: Option<FireAt>,
     /// Counts the item's executions. The active strip flashes each time it
     /// goes up while the item is active, as `ActiveAnimation::start(1)` does
     /// at the end of every `executeCommand`.
@@ -272,6 +286,7 @@ impl RundownItem {
             preview_channel: 0,
             command_line: String::new(),
             play_count: 0,
+            fire_at: None,
         }
     }
 
@@ -765,7 +780,37 @@ pub enum RundownAction {
         tab: TabId,
         /// This item.
         item: ItemId,
+        /// How the selection changes, by the modifiers held.
+        select: RevealSelect,
     },
+}
+
+/// How landing on a search match changes the selection. The original's
+/// `setCurrentItem` reads the modifiers held at that moment, so Enter or a
+/// click on an arrow with Shift or Ctrl held selects like a Shift- or
+/// Ctrl-click (`QAbstractItemView::selectionCommand`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RevealSelect {
+    /// No modifier: only the match is selected.
+    #[default]
+    Only,
+    /// Ctrl (Command on macOS): the match's selection flips.
+    Toggle,
+    /// Shift: the last landing's change is replaced by the match.
+    Current,
+}
+
+impl RevealSelect {
+    /// From the modifiers held: Shift wins over Ctrl, as in Qt.
+    pub fn from_modifiers(modifiers: egui::Modifiers) -> Self {
+        if modifiers.shift {
+            Self::Current
+        } else if modifiers.command {
+            Self::Toggle
+        } else {
+            Self::Only
+        }
+    }
 }
 
 /// The model behind the panel.

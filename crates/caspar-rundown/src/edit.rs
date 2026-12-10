@@ -53,7 +53,8 @@ impl<C: RundownCommand> Rundown<C> {
     /// `removeSelectedItems`: Delete.
     pub fn remove_selected_items(&mut self) {
         self.begin_undo("Remove Items");
-        for id in self.selected.clone() {
+        // In `selectedItems()` order: each removal moves the current row.
+        for id in self.selected_in_pick_order() {
             self.destroy(id);
         }
         // Tell anything holding rows (the Simple Mode grid) that they are gone.
@@ -97,7 +98,8 @@ impl<C: RundownCommand> Rundown<C> {
     /// than the rules allow.
     fn group_target(&self) -> Option<(Option<ItemId>, usize)> {
         self.current?;
-        let first = *self.selected.first()?;
+        // `selectedItems().at(0)`: the first row picked.
+        let first = *self.selection_order.first()?;
         let depth = self.tree.depth(first);
         let parent = self.tree.parent(first);
         let same_place = self
@@ -132,7 +134,10 @@ impl<C: RundownCommand> Rundown<C> {
 
     fn group_items_inner(&mut self, group_command: C) -> Option<ItemId> {
         let (parent, row) = self.group_target()?;
-        let selected = self.selected.clone();
+        // The rows go into the group in the order they were picked, and
+        // leave the selection as the original's removeSelectedItems takes
+        // them out.
+        let selected = self.selected_in_pick_order();
 
         let group = self.tree.insert(
             parent,
@@ -143,11 +148,14 @@ impl<C: RundownCommand> Rundown<C> {
         node.expanded = true;
         node.active = true;
 
-        for id in selected {
+        for &id in &selected {
             self.forget_subtree(id);
             let end = self.tree.child_count(Some(group));
             self.tree.move_to(id, Some(group), end);
             self.deactivate_subtree(id);
+        }
+        for &id in &selected {
+            self.deselect_before_removal(id);
         }
 
         self.set_current(Some(group));
@@ -172,6 +180,8 @@ impl<C: RundownCommand> Rundown<C> {
             let above = self.tree.item_above(current);
             let mut anchor = current;
             for child in self.tree.children(Some(current)).to_vec() {
+                // Each child comes back as a new, unselected row.
+                self.unselect_rebuilt(child);
                 self.forget_subtree(child);
                 self.tree.move_after(child, anchor);
                 self.deactivate_subtree(child);
@@ -183,12 +193,14 @@ impl<C: RundownCommand> Rundown<C> {
             let lands_in_group = self.tree.parent(parent).is_some();
             let mut anchor = parent;
             let mut last = None;
-            for id in self.selected.clone() {
+            for id in self.selected_in_pick_order() {
                 // A group caught in the selection only moves where the depth
                 // rules let a group be.
                 if self.tree.is_group(id) && lands_in_group && self.tree.has_inner_groups(id) {
                     continue;
                 }
+                // Rebuilt after the group as a new, unselected row.
+                self.deselect_before_removal(id);
                 self.forget_subtree(id);
                 if self.tree.move_after(id, anchor) {
                     self.deactivate_subtree(id);
@@ -245,6 +257,10 @@ impl<C: RundownCommand> Rundown<C> {
             // in it out of any autoplay queue.
             self.forget_subtree(current);
         }
+        // Taken out and put back (a group is rebuilt): it leaves the
+        // selection, and setCurrentItem selects it again as the keys held
+        // say.
+        self.deselect_before_removal(current);
         self.tree.move_to(current, parent, target);
         self.set_current(Some(current));
     }
@@ -266,6 +282,7 @@ impl<C: RundownCommand> Rundown<C> {
         };
         let parent_above = self.tree.item_above(parent);
 
+        self.deselect_before_removal(current);
         self.forget_subtree(current);
         self.tree.move_after(current, parent);
         self.set_current(Some(current));
@@ -293,6 +310,7 @@ impl<C: RundownCommand> Rundown<C> {
 
         self.begin_undo("Move Into Shotbox");
         self.forget(current);
+        self.unselect_rebuilt(current);
         let end = self.tree.child_count(Some(target_group));
         self.tree.move_to(current, Some(target_group), end);
         self.set_current(Some(current));
@@ -339,6 +357,9 @@ impl<C: RundownCommand> Rundown<C> {
         }
 
         self.forget_subtree(current);
+        // The row is rebuilt in the group: the copy is made current, then
+        // the original row leaves the tree and the selection.
+        self.unselect_rebuilt(current);
         let end = self.tree.child_count(Some(target));
         self.tree.move_to(current, Some(target), end);
         if self.tree.is_group(current) {

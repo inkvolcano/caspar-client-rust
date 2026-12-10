@@ -49,6 +49,7 @@ pub mod remote;
 pub mod repository;
 pub mod rundown;
 pub mod scheduler;
+pub mod selection;
 pub mod timing;
 pub mod transforms;
 pub mod tree;
@@ -67,6 +68,7 @@ pub use playout_engine::{AutoPlayQueue, Host};
 pub use remote::RundownControl;
 pub use repository::{RepositoryChange, RepositoryChangeKind};
 pub use rundown::{Rundown, Snapshot};
+pub use selection::Held;
 pub use transforms::{Transform, TransformCommand};
 pub use tree::{ItemId, Tree};
 

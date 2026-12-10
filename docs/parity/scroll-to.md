@@ -4,7 +4,7 @@ When the rundown plays, autoplays, selects by hotkey, finds a search hit,
 pastes, undoes or opens a file, the C++ client moves its lists in a
 particular way. This page records how, and what the Rust client does to match.
 The rules live in `caspar_common::scroll_to`; `oracle/scroll_to/build.sh`
-records Qt 6.4.2 doing them (2,445 cases, about 20 s, offscreen) and
+records Qt 6.4.2 doing them (3,045 cases, about 20 s, offscreen) and
 `crates/caspar-common/tests/scroll_to.rs` replays every case.
 
 ## Where the C++ client scrolls
@@ -31,8 +31,10 @@ Every place in `src/` that moves a list, by search for `scrollTo`,
 
 ## What Qt does with them
 
-Both trees are `QTreeWidget`s in `ScrollPerPixel` mode (the rundown sets it in
-its constructor, the Library in `LibraryWidget.ui`).
+Both are `QTreeWidget`s. The rundown is in `ScrollPerPixel` mode (set in its
+constructor), and so is the Library's Tools tree (`LibraryWidget.ui`). The
+Library's media trees (audio, stills, templates, videos, data, presets) keep
+Qt's default `ScrollPerItem` mode, which works in whole rows, below.
 
 - **`EnsureVisible`** moves the view as little as shows the row. A row above
   the top goes to the top. A row below the bottom goes to the bottom, but one
@@ -41,6 +43,12 @@ its constructor, the Library in `LibraryWidget.ui`).
   taller than the view goes to the top.
 - **`PositionAtTop` / `PositionAtBottom`** put the row there (the bottom with
   the same pixel), within the scroll range.
+- **`ScrollPerItem`** (the Library's media trees): the scroll value is the
+  top row. Its page is the rows that fit whole counted back from the last row,
+  and the maximum is the row count less that page. `EnsureVisible` leaves a
+  row inside the page alone and puts a row above at the top; a row below, or
+  `PositionAtBottom`, counts back from the row while the rows still fill the
+  view, so the row ends whole at the bottom (no pixel rule here).
 - **A hidden view** (a rundown tab not in front) does not move; it scrolls to
   its current row when it is shown.
 - **A mouse press** sets the current row with auto-scroll off, so a row only
@@ -70,8 +78,9 @@ its constructor, the Library in `LibraryWidget.ui`).
   Top/Bottom and gateway jumps scroll even when the row was current already.
   The tree no longer has 40 px of empty space under the last row when the rows
   fill the view: it scrolls no further than its last row, as a QTreeView.
-- Library (`caspar-panel-library` `view.rs`): keyboard moves use the same
-  rule; a click scrolls its row into view after the same delay. A refresh
+- Library (`caspar-panel-library` `view.rs`): keyboard moves use the
+  per-item rule on the media trees (`tree_offset_per_item`) and the per-pixel
+  rule on Tools; a click scrolls its row into view after the same delay. A refresh
   keeps the scroll offset (egui keeps it, clamped).
 - Log Viewer: follows the end from within two lines of it, otherwise goes to
   the top after each refresh.

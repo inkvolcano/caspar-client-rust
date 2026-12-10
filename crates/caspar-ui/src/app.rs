@@ -58,6 +58,10 @@ pub struct Options {
     /// When `main` began its clock (`startClock`, after the startup guard):
     /// the start time is logged once the window is built.
     pub started_at: Option<Instant>,
+    /// Only the bundled fonts, never the system's colour emoji
+    /// (`crate::emoji_font`): for tests whose pictures must not depend on
+    /// the machine's fonts, or on when the font search ends.
+    pub no_system_emoji: bool,
 }
 
 /// The client's window: the shell, its panels and the running client, as an eframe app.
@@ -65,6 +69,8 @@ pub struct CasparApp {
     shell: Shell,
     menus: Vec<Menu>,
     keyboard: Keyboard,
+    /// Keys after a row move wait a frame ([`crate::key_order`]).
+    key_order: crate::key_order::KeyOrder,
     last_modifiers: egui::Modifiers,
     had_focus: bool,
     /// The panels, laid out as `rebuildLayout` lays them out.
@@ -272,13 +278,15 @@ impl CasparApp {
         cc.egui_ctx.set_fonts(theme::fonts());
         // ClearType like Qt on Windows, where the OpenGL context can blend it.
         theme::cleartype::allow(cc.gl.as_deref());
-        crate::emoji_font::install(&cc.egui_ctx);
+        if !options.no_system_emoji {
+            crate::emoji_font::install(&cc.egui_ctx);
+        }
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let mut opened = None;
         let mut database_error = None;
         if let Some(source) = &options.database {
-            match Services::start(source) {
+            match Services::open(source) {
                 Ok(services) => opened = Some(services),
                 Err(error) => database_error = Some(error),
             }
@@ -344,13 +352,8 @@ impl CasparApp {
             cc.egui_ctx
                 .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }
-        if let Some(started_at) = options.started_at {
-            log::debug!(
-                "Starting the client took {} ms, of which the window took {} ms",
-                started_at.elapsed().as_millis(),
-                window_clock.elapsed().as_millis()
-            );
-        }
+        // windowBuilt: the window's construction, before loadConfiguration.
+        let window_built = window_clock.elapsed();
         let files = RundownFiles::new(
             caspar_settings::paths::home_path(),
             opened.is_some(),
@@ -361,6 +364,7 @@ impl CasparApp {
             shell,
             menus,
             keyboard,
+            key_order: Default::default(),
             last_modifiers: egui::Modifiers::NONE,
             had_focus: true,
             dock,
@@ -396,7 +400,7 @@ impl CasparApp {
             shut_down: false,
             notices,
             menu_enabled: BTreeMap::new(),
-            frame_stats: crate::frame_stats::FrameStats::new(building.elapsed()),
+            frame_stats: crate::frame_stats::FrameStats::new(),
             remote_synced: None,
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
             qt_timing: crate::qt_timing::QtTiming::default(),
@@ -433,6 +437,38 @@ impl CasparApp {
                 files.open(tabs, store, dialogs, &rundown)
             });
             app.hosted.rundown.model.focus_active_tree();
+            // The Inspector hears the open's selection now, before the
+            // servers are known, as the original's does.
+            let mut host = ShellHost {
+                shell: &mut app.shell,
+                services: app.services.as_ref(),
+                writes: Vec::new(),
+                servers: Vec::new(),
+                timed_locks: &mut app.timed_locks,
+                now: chrono::Utc::now(),
+                help: Some(&app.help),
+                server_downloads: Vec::new(),
+                server_configs: Vec::new(),
+                sheets: None,
+            };
+            app.hosted
+                .inspector
+                .follow_selection(&mut app.hosted.rundown.model, &mut host);
+        }
+        // Main.cpp after window.show(): the startup line, then the managers
+        // that connect the servers and open the OSC ports. In this order the
+        // log reads as the original's: the command line's rundown is opened
+        // before any server is known, and the first AMCP comes after the
+        // startup line.
+        if let Some(started_at) = options.started_at {
+            log::debug!(
+                "Starting the client took {} ms, of which the window took {} ms",
+                started_at.elapsed().as_millis(),
+                window_built.as_millis()
+            );
+        }
+        if let Some(services) = app.services.as_mut() {
+            services.start_servers();
         }
         app
     }
@@ -457,6 +493,14 @@ impl CasparApp {
             // reloaded.
             let table = channel_fps(&services.core.database);
             self.hosted.rundown.model.set_channel_fps(table);
+            let previews = services
+                .core
+                .database
+                .get_devices()
+                .into_iter()
+                .map(|d| (d.name, d.preview_channel))
+                .collect();
+            self.hosted.rundown.model.set_preview_channels(previews);
         }
         let mut tabs = WorkspaceTabs::new(&mut self.tab_files, &mut self.hosted.rundown.model);
         let result = f(&mut self.files, &mut tabs, store, self.dialogs.as_mut());
@@ -1330,6 +1374,15 @@ impl CasparApp {
     /// the focused field, the shortcut map, the window's filter, the widget.
     /// Keys a shortcut took are removed, so no widget sees them as well.
     fn handle_keys(&mut self, ctx: &egui::Context) {
+        // What the rundowns' selection reads as Qt's selection model reads
+        // `keyboardModifiers()`, for every key and click of this frame.
+        let held = ctx.input(|i| caspar_rundown::Held {
+            ctrl: i.modifiers.command,
+            shift: i.modifiers.shift,
+        });
+        if self.hosted.rundown.model.held() != held {
+            self.hosted.rundown.model.set_held(held);
+        }
         // `InspectorUndo`'s `ShortcutOverride` filter: Ctrl+Z / Ctrl+Y first
         // records the Inspector edit in progress. Then Undo and Redo are
         // switched as the stack is now (the panels may have changed it after
@@ -1551,9 +1604,7 @@ impl CasparApp {
                 shortcuts::Effect::Run {
                     action: Action::ShowSearch,
                     ..
-                } => ctx.memory_mut(|m| {
-                    m.request_focus(caspar_panel_rundown::panel::search_field_id())
-                }),
+                } => caspar_panel_rundown::panel::show_search(ctx),
                 shortcuts::Effect::Run { action, .. } => {
                     crate::host::commands::run_action(action, &mut self.hosted, ctx);
                 }
@@ -2164,6 +2215,7 @@ impl eframe::App for CasparApp {
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         crate::frame_stats::watchdog_begin_pass();
+        crate::geometry_dump::enable_if_asked(ctx);
         self.screen.apply(ctx);
         crate::frame_stats::section("screen");
         // Runs while the window is hidden too, outside the frame's own
@@ -2285,6 +2337,21 @@ impl CasparApp {
         Some(crate::shutdown::run(&mut parts))
     }
 
+    /// Changes the database file refused (another client holding it longer
+    /// than the busy timeout, a read-only or full disk): said on the status
+    /// bar for ten seconds, where the C++ client only logged them (work item
+    /// 291, `caspar-db/COMPATIBILITY.md`).
+    fn database_failures(&mut self) {
+        let Some(services) = &self.services else {
+            return;
+        };
+        if let Some(failure) = services.core.database.take_write_failures().pop() {
+            self.shell
+                .status
+                .push(StatusMessage::timed(failure.message(), 10000).important());
+        }
+    }
+
     /// One frame of the window.
     fn frame(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -2310,6 +2377,7 @@ impl CasparApp {
         {
             self.rebuild_dock(ctx.content_rect().height());
         }
+        self.key_order.apply(&ctx);
         self.handle_keys(&ctx);
         self.panel_keys(&ctx);
         self.startup_timers(&ctx);
@@ -2340,6 +2408,7 @@ impl CasparApp {
             }
         }
 
+        self.database_failures();
         let local_now = chrono::Local::now();
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);
@@ -2419,8 +2488,7 @@ impl CasparApp {
                 // A panel that grows with its rows lays its column out again
                 // (`updateGeometry`).
                 for (id, height) in std::mem::take(&mut viewer.content_heights) {
-                    let cpp = height + 2.0 * frame_style.page_margin + frame_style.bar_height
-                        - chrome.over(&id);
+                    let cpp = height + frame_style.around(&id) - chrome.over(&id);
                     if self
                         .dock
                         .overrides
@@ -2533,6 +2601,12 @@ impl CasparApp {
         self.rundown_tabs();
         crate::frame_stats::mark("rundown-tabs");
         let produced = self.hosted.pump(local_now, self.services.as_ref());
+        // The dock was drawn before the pump: a Library refresh that just
+        // arrived is shown in the next frame, now rather than at the idle
+        // poll (item 427). The C++ list repaints as soon as it is refilled.
+        if self.hosted.library_changed {
+            ctx.request_repaint();
+        }
         crate::frame_stats::mark("hosted-pump");
         self.shell.status.extend(produced);
         crate::host::ops::OpsHost::pump(
@@ -2566,6 +2640,8 @@ impl CasparApp {
         caspar_common::accessible::name_from_neighbours(&ctx);
         // The dock splitters are read out by the panels either side.
         crate::a11y::name_splitters(&ctx);
+        // CASPAR_GEOMETRY_DUMP: every widget's box for tools/visual/geometry.
+        crate::geometry_dump::write_if_asked(&ctx);
         // Panels ask for their own frames and the core wakes the window when
         // something arrives (crate::repaint); this only catches the rest.
         ctx.request_repaint_after(crate::repaint::IDLE_POLL);
@@ -2589,10 +2665,11 @@ pub(crate) fn settings_from(services: &Services) -> Config {
 
 /// Opens the window and runs until it closes (`main` after the splash).
 pub fn run(options: Options) -> eframe::Result {
+    let zoom = qt_scale_factor(std::env::var_os("QT_SCALE_FACTOR").as_deref());
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::shell::window_title(options.safe_start))
         // MainWindow.ui's size; no minimum beyond the layout's (#50).
-        .with_inner_size(crate::window::DEFAULT_SIZE)
+        .with_inner_size(crate::window::DEFAULT_SIZE * zoom)
         .with_fullscreen(options.fullscreen)
         .with_icon(
             eframe::icon_data::from_png_bytes(include_bytes!("../assets/CasparCG.png"))
@@ -2605,8 +2682,47 @@ pub fn run(options: Options) -> eframe::Result {
     eframe::run_native(
         crate::shell::APPLICATION_NAME,
         native,
-        Box::new(|cc| Ok(Box::new(CasparApp::new(cc, options)))),
+        Box::new(move |cc| {
+            if zoom != 1.0 {
+                cc.egui_ctx.set_zoom_factor(zoom);
+            }
+            Ok(Box::new(CasparApp::new(cc, options)))
+        }),
     )
+}
+
+/// The `QT_SCALE_FACTOR` environment variable, which the C++ client (Qt)
+/// multiplies into the screen's own scale: the whole window, its size
+/// included, drawn that much bigger. As Qt reads it
+/// (`QHighDpiScaling::initHighDpiScaling`), a value that is not a number
+/// above zero is ignored (1). The Windows side-by-side pictures use it at
+/// 250 % where the runner's display cannot be scaled (item 373).
+pub(crate) fn qt_scale_factor(value: Option<&std::ffi::OsStr>) -> f32 {
+    value
+        .and_then(|v| v.to_str())
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|f| f.is_finite() && *f > 0.0)
+        .map_or(1.0, |f| f as f32)
+}
+
+#[cfg(test)]
+mod qt_scale_factor_tests {
+    use super::qt_scale_factor;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn reads_qt_scale_factor_like_qt() {
+        assert_eq!(qt_scale_factor(None), 1.0);
+        assert_eq!(qt_scale_factor(Some(OsStr::new("2.5"))), 2.5);
+        assert_eq!(qt_scale_factor(Some(OsStr::new(" 2 "))), 2.0);
+        for ignored in ["", "0", "-1", "x", "nan", "inf"] {
+            assert_eq!(
+                qt_scale_factor(Some(OsStr::new(ignored))),
+                1.0,
+                "{ignored:?}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]

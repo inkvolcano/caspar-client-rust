@@ -2,8 +2,10 @@
 //! them. Recorded by `oracle/scroll_to/build.sh`; the replay is
 //! `tests/scroll_to.rs`, the write-up `docs/parity/scroll-to.md`.
 //!
-//! - **Item views.** The rundown and the Library are `QTreeWidget`s in
-//!   `ScrollPerPixel` mode. Whenever the current row changes on a shown
+//! - **Item views.** The rundown and the Library are `QTreeWidget`s, the
+//!   rundown and the Library's Tools tree in `ScrollPerPixel` mode, the
+//!   Library's media trees in the default `ScrollPerItem` mode
+//!   ([`tree_per_item`]). Whenever the current row changes on a shown
 //!   tree, `QAbstractItemView::currentChanged` calls `scrollTo(current,
 //!   EnsureVisible)`; on a hidden one (a rundown tab not in front) the
 //!   scroll waits until the tree is shown. The rundown also calls
@@ -118,6 +120,94 @@ pub fn tree_offset(
         hint,
     );
     (next != value).then_some(next as f32)
+}
+
+/// `QTreeViewPrivate::updateScrollBars` in `ScrollPerItem` mode: the
+/// scroll bar's maximum and page step, in rows. The page is the rows that
+/// fit whole in the view counted back from the last one (at least one).
+pub fn per_item_range(heights: &[i64], viewport: i64) -> (i64, i64) {
+    let mut fit = 0i64;
+    let mut sum = 0i64;
+    for &h in heights.iter().rev() {
+        sum += h;
+        if sum > viewport {
+            break;
+        }
+        fit += 1;
+    }
+    if !heights.is_empty() {
+        fit = fit.max(1);
+    }
+    ((heights.len() as i64 - fit).max(0), fit)
+}
+
+/// `QTreeView::scrollTo` in `ScrollPerItem` mode, vertically: the new
+/// scroll value (the index of the top row) for row `row`, with the view
+/// `viewport` high and scrolled to `value`. The Library's media trees
+/// scroll this way; only its Tools tree and the rundown are per pixel.
+///
+/// `EnsureVisible` from below and `PositionAtBottom` count back from the
+/// row while the rows fill the view, so the row ends whole at the bottom.
+pub fn tree_per_item(
+    heights: &[i64],
+    row: usize,
+    value: i64,
+    viewport: i64,
+    hint: ScrollHint,
+) -> i64 {
+    let Some(&height) = heights.get(row) else {
+        return value;
+    };
+    let (max, page) = per_item_range(heights, viewport);
+    let item = row as i64;
+    let next = if hint == ScrollHint::EnsureVisible && item >= value && item < value + page {
+        return value;
+    } else if hint == ScrollHint::PositionAtTop
+        || (hint == ScrollHint::EnsureVisible && item < value)
+    {
+        item
+    } else {
+        let mut y = if hint == ScrollHint::PositionAtCenter {
+            viewport / 2 + height - 1
+        } else {
+            viewport
+        };
+        let mut item = item;
+        if y > height {
+            while item >= 0 {
+                y -= heights[item as usize];
+                if y < 0 {
+                    item += 1;
+                    break;
+                }
+                item -= 1;
+            }
+        }
+        item
+    };
+    next.clamp(0, max)
+}
+
+/// [`tree_per_item`] for `rows` rows all `row_height` high, in egui's
+/// offsets (the top row times the row height): the offset to set, or
+/// `None` when the view stays where it is. An offset between rows (egui's
+/// wheel scrolls by pixels) counts as the row nearest to it.
+pub fn tree_offset_per_item(
+    row: usize,
+    rows: usize,
+    row_height: f32,
+    offset: f32,
+    viewport: f32,
+    hint: ScrollHint,
+) -> Option<f32> {
+    let height = row_height.round() as i64;
+    if height <= 0 {
+        return None;
+    }
+    let heights = vec![height; rows];
+    let value = (offset / height as f32).round() as i64;
+    let next = tree_per_item(&heights, row, value, viewport.round() as i64, hint);
+    (next != value).then_some((next * height) as f32)
 }
 
 /// `QApplication::doubleClickInterval()` as Qt reads it by default on this
