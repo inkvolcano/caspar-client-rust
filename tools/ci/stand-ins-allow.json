@@ -222,5 +222,19 @@
     "left": false,
     "item": "test",
     "reason": "Visual-parity harness fakes."
+  },
+  {
+    "path": "crates/caspar-log/src/watchdog.rs",
+    "text": "//! and `ui`), and the soak test around its stand-in frame loop. A frame loop",
+    "left": false,
+    "item": "test",
+    "reason": "The soak test's simulated frame loop, not client code."
+  },
+  {
+    "path": "crates/caspar-soak/src/verdict.rs",
+    "text": "/// Frames the stand-in frame loop ran.",
+    "left": false,
+    "item": "test",
+    "reason": "The soak test's simulated frame loop, not client code."
   }
 ]

@@ -59,8 +59,19 @@ Still open:
 
 - `src/rules/qt.rs` (mostly re-exports of qtcompat; `mid16`, `first_section`
   and `last_part` are still local). <!-- difference: ops/src-rules-qt-rs-mostly-re -->
-- `media_info_client::fetch` is a blocking std HTTP GET. caspar-web now
-  runs in the window (the HTTP items use it); this fetch has not moved to it. <!-- difference: ops/media-info-client-fetch-blocking-std -->
+
+## Done by item 306
+
+- **Media info goes through caspar-web.** `media_info_client::fetch` was a
+  blocking std HTTP GET on a thread per request. It is now async on
+  `caspar_web::Client`, the `QNetworkAccessManager` port, run on the core's
+  Tokio runtime: the request bytes Qt sends (Keep-Alive, `gzip, deflate`,
+  Accept-Language, `Mozilla/5.0`), kept-alive connections and Qt's six
+  channels per host, redirects and gzip/deflate answers, and
+  `setTransferTimeout(3000)` (a scanner that accepts and never answers ends
+  after 3 s with "did not answer"; one that sent its head keeps the status,
+  so the line says "no details"). A cancelled or timed-out fetch frees its
+  channel. `tests/media_info_fetch.rs` runs it against fake scanners. <!-- difference: ops/media-info-fetch-shared-http-client -->
 
 ## In the shell (item 77)
 
@@ -72,11 +83,9 @@ Still open:
 - `MediaInfoClient::forget` runs on every `RefreshLibraryEvent` on the bus,
   as `MediaInfoClient.cpp` connects it; `AutoRefreshLibraryEvent` does not
   clear it, as in the original. <!-- difference: ops/mediainfoclient-forget-runs-every-refreshlibraryevent-bus -->
-- Watch folders are polled by the window (`OpsHost::watch_folders`): the
-  timer and the Inspector's switch ask each watched, connected server for
-  `CLS`, and every listing from such a server is looked at on the next frame
-  in every open tab. Each tab keeps its own "gone" memory, where the original
-  keys it by group pointer; the effect is the same. <!-- difference: ops/watch-folders-not-polled-yet-they -->
+- Watch folders are polled by the window (caspar-ui `host/triggers.rs`,
+  `WatchFolderPoller`), which feeds each listing to `WatchFolders::apply` in
+  every open tab; its own entries there say how. <!-- difference: ops/watch-folders-not-polled-yet-they (no test: tested with caspar-ui's watch folder entries) -->
 
 ## Daylight saving (item 146)
 

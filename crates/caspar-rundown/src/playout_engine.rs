@@ -454,6 +454,23 @@ impl<C: RundownCommand> Rundown<C> {
         item: Option<ItemId>,
         preview_active: bool,
     ) -> bool {
+        // A fresh press follows no gateway yet. Cleared here rather than
+        // only popped on the way out, so a panic caught above while a
+        // gateway was followed does not leave it marked as a loop.
+        self.following_gateways.clear();
+        self.execute_command_following(host, playout, source, item, preview_active)
+    }
+
+    /// [`Rundown::execute_command`] reached through a command gateway: the
+    /// gateways followed so far are kept.
+    pub(crate) fn execute_command_following(
+        &mut self,
+        host: &dyn Host,
+        playout: PlayoutType,
+        source: ActionSource,
+        item: Option<ItemId>,
+        preview_active: bool,
+    ) -> bool {
         let Some(mut current) = item.or(self.current).filter(|&id| self.tree.contains(id)) else {
             return true;
         };
@@ -926,6 +943,7 @@ impl<C: RundownCommand> Rundown<C> {
     /// An entrance replaces the queue with what follows its exit. Returns
     /// false when the exit is in another rundown and the queue is gone.
     fn pass_gateways(&mut self, host: &dyn Host, index: usize) -> bool {
+        let mut passed = Vec::new();
         while let Some(&front) = self.queues[index].queue.first() {
             if self.kind(front) != ItemKind::AutoPlayGateway {
                 break;
@@ -938,6 +956,15 @@ impl<C: RundownCommand> Rundown<C> {
                 self.queues[index].queue.remove(0);
                 continue;
             }
+            // Entrances that lead to each other round in a circle, with the
+            // rows between jumped over each time, would loop here for ever
+            // and freeze the window. An entrance met again in one hand-over
+            // is skipped, as an entrance whose exit is just above it is.
+            if passed.contains(&front) {
+                self.queues[index].queue.remove(0);
+                continue;
+            }
+            passed.push(front);
 
             let selected = props
                 .effective_exit_label(host.time_of_day_ms())

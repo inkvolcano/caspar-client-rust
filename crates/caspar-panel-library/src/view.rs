@@ -155,6 +155,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// the title in its own tab bar (see [`LibraryPanel::set_own_header`]).
     pub fn menu_button(&mut self, ui: &mut Ui) -> egui::Response {
         ui.menu_button("\u{2261}", |ui| {
+            caspar_common::panel_layout_menu::ui::entries(ui, "Library");
             let text = if self.collapsed { "Expand" } else { "Collapse" };
             if ui.button(text).clicked() {
                 self.toggle_collapsed();
@@ -807,7 +808,6 @@ mod tests {
             .any(|c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == "\u{2261}")));
     }
 
-    // difference: panel-library/panel-move-actions-panelhelper-addmoveactions-not
     #[test]
     fn the_panel_menu_has_no_move_actions() {
         let mut panel = LibraryPanel::new(MockViewModel::new());

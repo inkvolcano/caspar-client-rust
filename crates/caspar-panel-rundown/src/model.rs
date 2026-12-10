@@ -507,6 +507,17 @@ impl DragPayload {
         }
     }
 
+    /// The drag's MIME type, as the original's log lines name it
+    /// (`mimeData()->formats()`).
+    pub fn formats(&self) -> &'static str {
+        match self {
+            DragPayload::RundownItems { .. } => "application/rundown-item",
+            DragPayload::LibraryItem(_) => caspar_panel_library::drag::LIBRARY_ITEM_MIME,
+            DragPayload::LibraryData(_) => caspar_panel_library::drag::LIBRARY_DATA_ITEM_MIME,
+            DragPayload::ImageFile(_) => "text/uri-list",
+        }
+    }
+
     /// `RundownTemplateWidget::dropEvent`: the stored data's name, when the
     /// payload is stored data.
     pub fn template_data(&self) -> Option<String> {
@@ -678,11 +689,13 @@ pub enum RundownAction {
 
     // Search lands on a row in some tab.
     /// Show a row: switch to its tab and scroll to it.
+    /// A tab that is no longer in that pane is left alone, as in the
+    /// original's `navigateToSearchResult`.
     Reveal {
         /// In this pane.
         pane: usize,
         /// This tab.
-        tab_index: usize,
+        tab: TabId,
         /// This item.
         item: ItemId,
     },

@@ -77,6 +77,15 @@ jobs:
       - name: cargo test (under Xvfb)
         if: runner.os == 'Linux'
         run: xvfb-run -a cargo test --workspace --no-fail-fast ${{ matrix.features }}
+      # Item 134: pictures the operator tests (crates/caspar-client/tests/e2e)
+      # drew differently from their snapshots, with a diff of each.
+      - name: Upload e2e snapshot differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-snapshots-${{ matrix.os }}
+          path: target/tmp/e2e-snapshots/
+          if-no-files-found: ignore
       # Item 132: rundowns, recovery, the database and the update scripts in
       # non-ASCII, long, UNC, OneDrive and read-only folders, run by name so
       # a failure here is easy to find (docs/windows-paths.md).
@@ -215,6 +224,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -I tools/ci/stand-ins.py --check
+
+  # docs/strings.md and docs/log-messages.md against the pinned original
+  # (docs/text-audits.ORIGINAL_COMMIT): fails when a user-visible string or a
+  # log line that was ported goes missing again (item 255).
+  text-audits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pinned original commit
+        id: pin
+        run: echo "commit=$(cat docs/text-audits.ORIGINAL_COMMIT)" >> "$GITHUB_OUTPUT"
+      - name: Check out the original client
+        uses: actions/checkout@v4
+        with:
+          repository: inkvolcano/casparcg-client
+          ref: ${{ steps.pin.outputs.commit }}
+          path: target/text-audits/casparcg-client
+          token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
+      - run: python3 -I tools/ci/text-audits.py target/text-audits/casparcg-client --summary "$GITHUB_STEP_SUMMARY"
 
   # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
   # built into the client has an accepted licence and a licence text, and

@@ -22,7 +22,8 @@ caspar-common = { path = "../caspar-common" }
 caspar-commands = { path = "../caspar-commands" }
 caspar-db = { path = "../caspar-db" }
 caspar-settings = { path = "../caspar-settings" }
-qtcompat = { path = "../qtcompat" }
+caspar-web = { path = "../caspar-web" }
+qtcompat = { path = "../qtcompat", features = ["url"] }
 gethostname = { workspace = true }
 log = { workspace = true }
 roxmltree = { workspace = true }
@@ -40,6 +41,7 @@ tempfile = { workspace = true }
 chrono-tz = { workspace = true }
 flate2 = { workspace = true }
 eframe = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "macros"] }
 
 [[example]]
 name = "ops"
