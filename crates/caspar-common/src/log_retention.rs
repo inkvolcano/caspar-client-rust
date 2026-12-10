@@ -16,7 +16,7 @@ pub const KEEP_DAYS: i32 = 30;
 /// the name is not one.
 pub fn date_of(file_name: &str) -> Option<NaiveDate> {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
-    let pattern = PATTERN.get_or_init(|| Regex::new(r"^Client_(\d{4}-\d{2}-\d{2})\.log$").unwrap());
+    let pattern = PATTERN.get_or_init(|| Regex::new(r"^Client_([0-9]{4}-[0-9]{2}-[0-9]{2})\.log$").unwrap());
     let captures = pattern.captures(file_name)?;
     parse_yyyy_mm_dd(&captures[1])
 }

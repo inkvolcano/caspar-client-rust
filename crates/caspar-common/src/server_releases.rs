@@ -82,7 +82,7 @@ pub fn version_from_tag(tag: &str) -> String {
 /// text.
 pub fn version_numbers(text: &str) -> Option<(i32, i32, i32)> {
     static NUMBERS: OnceLock<Regex> = OnceLock::new();
-    let m = regex(&NUMBERS, r"(\d+)\.(\d+)(?:\.(\d+))?").captures(text)?;
+    let m = regex(&NUMBERS, r"([0-9]+)\.([0-9]+)(?:\.([0-9]+))?").captures(text)?;
     let int = |s: &str| qtcompat::to_int(s).unwrap_or(0);
     Some((
         int(&m[1]),
@@ -237,7 +237,7 @@ pub fn parse_nightly_index(html: &str, branch: &str, branch_url: &str, keep: usi
     static ROW: OnceLock<Regex> = OnceLock::new();
     let row = regex(
         &ROW,
-        r#"<a href="(casparcg-server-([0-9a-f]{7,40})-windows\.zip)">[^<]*</a>\s+(\d{4}-\d\d-\d\d \d\d:\d\d)\s+([0-9.]+[KMG]?)"#,
+        r#"<a href="(casparcg-server-([0-9a-f]{7,40})-windows\.zip)">[^<]*</a>(?-u:\s)+([0-9]{4}-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9])(?-u:\s)+([0-9.]+[KMG]?)"#,
     );
 
     let mut builds: Vec<Build> = row
@@ -370,7 +370,7 @@ pub fn carry_config(xml: &str, old_folder: &str) -> CarriedConfig {
     static ELEMENT: OnceLock<Regex> = OnceLock::new();
     let element = regex(
         &ELEMENT,
-        r"<(media-path|template-path|data-path|font-path)(\s[^>]*)?>([^<]*)</(media-path|template-path|data-path|font-path)>",
+        r"<(media-path|template-path|data-path|font-path)((?-u:\s)[^>]*)?>([^<]*)</(media-path|template-path|data-path|font-path)>",
     );
 
     // The shipped config lists examples in comments; those are not settings.

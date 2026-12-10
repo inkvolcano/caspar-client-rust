@@ -55,7 +55,7 @@ fn head() -> &'static Regex {
     static HEAD: OnceLock<Regex> = OnceLock::new();
     HEAD.get_or_init(|| {
         Regex::new(
-            r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\]\s+\[[^\]]*\]\s+\[([DIWCF])\]\s?(.*)$",
+            r"^\[([0-9]{4}-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]+)\](?-u:\s)+\[[^\]]*\](?-u:\s)+\[([DIWCF])\](?-u:\s)?(.*)$",
         )
         .unwrap()
     })

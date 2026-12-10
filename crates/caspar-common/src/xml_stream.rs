@@ -79,13 +79,30 @@ fn is_name_char(c: char) -> bool {
     is_name_start(c) || c.is_ascii_digit() || c == '-' || c == '.' || c == '\u{b7}'
 }
 
-/// How Qt names a character it did not expect in its messages.
+/// How Qt names a character it did not expect in its messages: the
+/// spelling of the token its tokenizer makes of it (qxmlstream.g). White
+/// space is `' '`, digits `[0-9]`, the punctuation the grammar knows is
+/// itself, and anything else from U+0020 up is a "letter"; other control
+/// characters are a token with no spelling.
 fn describe_char(c: Option<char>) -> String {
     match c {
         None => "end of document".to_string(),
+        Some(' ' | '\t' | '\n' | '\r') => " ".to_string(),
         Some(c) if c.is_ascii_digit() => "[0-9]".to_string(),
-        Some(c) => c.to_string(),
+        Some(
+            c @ ('<' | '>' | '&' | '#' | '\'' | '"' | '[' | ']' | '(' | ')' | '|' | '=' | '%' | '/'
+            | ':' | ';' | ',' | '-' | '+' | '*' | '.' | '?' | '!'),
+        ) => c.to_string(),
+        Some(c) if (c as u32) < 0x20 => String::new(),
+        Some(_) => "[a-zA-Z]".to_string(),
     }
+}
+
+/// `QXmlUtils::isEncName`: `[A-Za-z] ([A-Za-z0-9._] | '-')*`.
+fn is_enc_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
 impl Reader {
@@ -121,11 +138,12 @@ impl Reader {
     }
 
     /// Takes one character, counting lines as Qt does (`\r\n` once, a lone
-    /// `\r` once).
+    /// `\r` once, but a `\r` that ends the text not at all: Qt puts it back
+    /// to wait for a `\n` that never comes).
     fn bump(&mut self) -> Option<char> {
         let c = self.peek()?;
         self.pos += 1;
-        if c == '\n' || (c == '\r' && self.peek() != Some('\n')) {
+        if c == '\n' || (c == '\r' && self.peek().is_some_and(|next| next != '\n')) {
             self.line += 1;
         }
         Some(c)
@@ -146,6 +164,24 @@ impl Reader {
 
     fn premature<T>(&self) -> Result<T, XmlError> {
         self.error("Premature end of document.")
+    }
+
+    /// Qt reads the token it did not expect before it reports it, so a
+    /// newline there already counts. `message` gets the token's spelling.
+    fn unexpected<T>(&mut self, message: impl Fn(&str) -> String) -> Result<T, XmlError> {
+        let c = self.peek();
+        if c.is_none() {
+            return self.premature();
+        }
+        self.bump();
+        self.error(message(&describe_char(c)))
+    }
+
+    /// Premature end inside a construct Qt scans for its terminator in one
+    /// go (`scanUntil`): it puts the line count back to where the scan began.
+    fn premature_from<T>(&mut self, line: usize) -> Result<T, XmlError> {
+        self.line = line;
+        self.premature()
     }
 
     fn skip_space(&mut self) {
@@ -176,12 +212,7 @@ impl Reader {
                 self.bump();
                 Ok(())
             }
-            None => self.premature(),
-            other => self.error(format!(
-                "Expected '{}', but got '{}'.",
-                wanted,
-                describe_char(other)
-            )),
+            _ => self.unexpected(|got| format!("Expected '{wanted}', but got '{got}'.")),
         }
     }
 
@@ -228,6 +259,7 @@ impl Reader {
 
     fn read_comment(&mut self) -> Result<Token, XmlError> {
         self.advance(4); // <!--
+        let start = self.line;
         let mut text = String::new();
         loop {
             if self.starts_with("--") {
@@ -237,14 +269,12 @@ impl Reader {
                         self.bump();
                         Ok(Token::Comment(text))
                     }
-                    None => self.premature(),
-                    other => {
-                        self.error(format!("Expected '>', but got '{}'.", describe_char(other)))
-                    }
+                    None => self.premature_from(start),
+                    _ => self.unexpected(|got| format!("Expected '>', but got '{got}'.")),
                 };
             }
             match self.peek() {
-                None => return self.premature(),
+                None => return self.premature_from(start),
                 Some('\r') => {
                     self.bump();
                     if self.peek() == Some('\n') {
@@ -262,9 +292,10 @@ impl Reader {
 
     fn skip_processing_instruction(&mut self) -> Result<(), XmlError> {
         self.advance(2); // <?
+        let start = self.line;
         while !self.starts_with("?>") {
             if self.bump().is_none() {
-                return self.premature();
+                return self.premature_from(start);
             }
         }
         self.advance(2);
@@ -274,13 +305,7 @@ impl Reader {
     fn read_quoted(&mut self) -> Result<String, XmlError> {
         let quote = match self.peek() {
             Some(q @ ('"' | '\'')) => q,
-            None => return self.premature(),
-            other => {
-                return self.error(format!(
-                    "Expected '\"' or ''', but got '{}'.",
-                    describe_char(other)
-                ));
-            }
+            _ => return self.unexpected(|got| format!("Expected ''' or '\"', but got '{got}'.")),
         };
         self.bump();
         let mut value = String::new();
@@ -379,12 +404,10 @@ impl Reader {
         self.bump(); // <
         let qualified_name = match self.peek() {
             Some(c) if is_name_start(c) => self.read_name()?,
-            None => return self.premature(),
-            other => {
-                return self.error(format!(
-                    "Expected '?', '!', or '[a-zA-Z]', but got '{}'.",
-                    describe_char(other)
-                ));
+            _ => {
+                return self.unexpected(|got| {
+                    format!("Expected '?', '!', or '[a-zA-Z]', but got '{got}'.")
+                })
             }
         };
 
@@ -417,8 +440,8 @@ impl Reader {
                     }
                     raw.push((name, value));
                 }
-                other => {
-                    return self.error(format!("Unexpected '{}'.", describe_char(other)));
+                _ => {
+                    return self.unexpected(|got| format!("Expected '>' or '/', but got '{got}'."));
                 }
             }
         }
@@ -462,13 +485,7 @@ impl Reader {
     fn read_attribute_value(&mut self) -> Result<String, XmlError> {
         let quote = match self.peek() {
             Some(q @ ('"' | '\'')) => q,
-            None => return self.premature(),
-            other => {
-                return self.error(format!(
-                    "Expected '\"' or ''', but got '{}'.",
-                    describe_char(other)
-                ));
-            }
+            _ => return self.unexpected(|got| format!("Expected ''' or '\"', but got '{got}'.")),
         };
         self.bump();
         let mut value = String::new();
@@ -569,10 +586,11 @@ impl Reader {
 
     fn read_cdata(&mut self) -> Result<(), XmlError> {
         self.advance(9); // <![CDATA[
+        let start = self.line;
         let mut text = String::new();
         while !self.starts_with("]]>") {
             match self.bump() {
-                None => return self.premature(),
+                None => return self.premature_from(start),
                 Some('\r') => {
                     if self.peek() == Some('\n') {
                         self.bump();
@@ -590,6 +608,88 @@ impl Reader {
         Ok(())
     }
 
+    /// `<?xml ...?>` at the very start: `xml_decl` in qxmlstream.g, then the
+    /// checks of `startDocument()`. The text is already decoded, so Qt locks
+    /// the encoding and only checks that its name is well formed.
+    fn read_xml_declaration(&mut self) -> Result<(), XmlError> {
+        self.advance(5); // <?xml
+        self.skip_space();
+        if !self.starts_with("version") {
+            let rest: String = self.chars[self.pos..].iter().collect();
+            if "version".starts_with(&rest) {
+                return self.premature();
+            }
+            return self.unexpected(|got| format!("Expected 'version', but got '{got}'."));
+        }
+        self.advance(7);
+        self.skip_space();
+        self.expect('=')?;
+        self.skip_space();
+        let version = self.read_quoted()?;
+        let mut attributes = Vec::new();
+        loop {
+            let had_space = self.peek().is_some_and(is_xml_space);
+            self.skip_space();
+            match self.peek() {
+                Some('?') => {
+                    self.bump();
+                    self.expect('>')?;
+                    break;
+                }
+                Some(c) if is_name_start(c) && had_space => {
+                    let name = self.read_name()?;
+                    self.skip_space();
+                    self.expect('=')?;
+                    self.skip_space();
+                    let value = self.read_quoted()?;
+                    attributes.push((name, value));
+                }
+                _ => return self.unexpected(|got| format!("Unexpected '{got}'.")),
+            }
+        }
+
+        if version != "1.0" {
+            return self.error(if version.contains(' ') {
+                "Invalid XML version string."
+            } else {
+                "Unsupported XML version."
+            });
+        }
+        let mut has_standalone = false;
+        for (key, value) in attributes {
+            let mut problem = None;
+            if key == "encoding" {
+                if has_standalone {
+                    problem = Some(
+                        "The standalone pseudo attribute must appear after the encoding."
+                            .to_string(),
+                    );
+                }
+                if !is_enc_name(&value) {
+                    problem = Some(format!("{value} is an invalid encoding name."));
+                }
+            } else if key == "standalone" {
+                has_standalone = true;
+                if value != "yes" && value != "no" {
+                    problem = Some("Standalone accepts only yes or no.".to_string());
+                }
+            } else {
+                problem = Some("Invalid attribute in XML declaration.".to_string());
+            }
+            if let Some(problem) = problem {
+                return self.error(problem);
+            }
+        }
+        Ok(())
+    }
+
+    /// `<!-` not followed by a second dash: Qt has read `<!` and a dash of
+    /// a comment start, and wants the other.
+    fn read_broken_comment_start(&mut self) -> Result<(), XmlError> {
+        self.advance(3);
+        self.unexpected(|got| format!("Expected '-', but got '{got}'."))
+    }
+
     fn step(&mut self) -> Result<(), XmlError> {
         match self.stage {
             Stage::Done => Ok(()),
@@ -602,10 +702,20 @@ impl Reader {
                     self.stage = Stage::Done;
                     return Ok(());
                 }
-                if self.starts_with("<!--") {
+                if self.pos == 0
+                    && self.starts_with("<?xml")
+                    && self.peek_at(5).is_some_and(is_xml_space)
+                {
+                    self.read_xml_declaration()
+                } else if self.starts_with("<!--") {
                     let comment = self.read_comment()?;
                     self.pending.push(comment);
                     Ok(())
+                } else if self.starts_with("<!-") {
+                    self.read_broken_comment_start()
+                } else if self.pos + 2 == self.chars.len() && self.starts_with("<!") {
+                    self.advance(2);
+                    self.premature()
                 } else if self.starts_with("<?") {
                     self.skip_processing_instruction()
                 } else if self.stage == Stage::Prolog && self.starts_with("<!DOCTYPE") {
@@ -628,6 +738,11 @@ impl Reader {
                     let comment = self.read_comment()?;
                     self.pending.push(comment);
                     Ok(())
+                } else if self.starts_with("<!-") {
+                    self.read_broken_comment_start()
+                } else if self.pos + 2 == self.chars.len() && self.starts_with("<!") {
+                    self.advance(2);
+                    self.premature()
                 } else if self.starts_with("<![CDATA[") {
                     self.read_cdata()
                 } else if self.starts_with("<?") {

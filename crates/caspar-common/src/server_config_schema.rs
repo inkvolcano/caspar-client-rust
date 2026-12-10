@@ -46,7 +46,7 @@ pub fn version_from_text(text: &str) -> Version {
         return Version::Master;
     }
     let Some(m) = NUMBERS
-        .get_or_init(|| Regex::new(r"(\d+)\.(\d+)").unwrap())
+        .get_or_init(|| Regex::new(r"([0-9]+)\.([0-9]+)").unwrap())
         .captures(text)
     else {
         return Version::Master;
@@ -1007,7 +1007,7 @@ pub fn is_true(text: &str) -> bool {
 pub fn is_valid_ipv4(text: &str) -> bool {
     static IP: OnceLock<Regex> = OnceLock::new();
     IP.get_or_init(|| {
-        Regex::new(r"^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$")
+        Regex::new(r"^(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3}$")
             .unwrap()
     })
     .is_match(text.trim())
@@ -1015,7 +1015,7 @@ pub fn is_valid_ipv4(text: &str) -> bool {
 
 pub fn is_valid_timespan(text: &str) -> bool {
     static SPAN: OnceLock<Regex> = OnceLock::new();
-    SPAN.get_or_init(|| Regex::new(r"^(\d+|\d+(\.\d+)?(s|ms|us|\x{b5}s|\x{3bc}s|ns))$").unwrap())
+    SPAN.get_or_init(|| Regex::new(r"^([0-9]+|[0-9]+(\.[0-9]+)?(s|ms|us|\x{b5}s|\x{3bc}s|ns))$").unwrap())
         .is_match(text.trim())
 }
 

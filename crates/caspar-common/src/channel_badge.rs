@@ -36,10 +36,13 @@ fn q_round(value: f32) -> i32 {
     value.round() as i32
 }
 
-/// `qt_div_257`: a 16-bit component to 8 bits, rounding.
+/// `qt_div_257` (qdrawhelper_p.h): a 16-bit component to 8 bits, as
+/// `qt_div_257_floor(x + 128)`.
 fn div_257(value: i32) -> i32 {
-    (value - (value >> 8) + 0x80) >> 8
+    let x = value + 128;
+    (x - (x >> 8)) >> 8
 }
+
 
 /// `QColor::fromHslF(h, s, l).name()`, the `#rrggbb` text Qt gives.
 ///

@@ -144,8 +144,10 @@ pub(crate) fn simplified(text: &str) -> String {
 /// `LayoutPreset::sanitiseName`: a name the operator typed, made safe to
 /// store and show. Empty means nothing usable was given.
 ///
-/// The cap is 60 UTF-16 units, as the original counts; a character that would
-/// be split in two by the cut is left out whole.
+/// The cap is 60 UTF-16 units, as the original counts. Where the cut splits
+/// a surrogate pair the original keeps half of it, which a Rust string cannot
+/// hold: U+FFFD stands in for it, which is also what Qt writes when it saves
+/// that half as UTF-8.
 pub fn sanitise_name(name: &str) -> String {
     let cleaned: String = simplified(name)
         .chars()
@@ -156,13 +158,17 @@ pub fn sanitise_name(name: &str) -> String {
         return cleaned;
     }
     let mut units = 0;
-    let cut: String = cleaned
-        .chars()
-        .take_while(|c| {
-            units += c.len_utf16();
-            units <= 60
-        })
-        .collect();
+    let mut cut = String::new();
+    for c in cleaned.chars() {
+        units += c.len_utf16();
+        if units > 60 {
+            if units == 61 && c.len_utf16() == 2 {
+                cut.push('\u{fffd}');
+            }
+            break;
+        }
+        cut.push(c);
+    }
     cut.trim().to_string()
 }
 
