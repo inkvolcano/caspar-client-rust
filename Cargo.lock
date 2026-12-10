@@ -829,6 +829,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-panel-inspector"
+version = "0.1.0"
+dependencies = [
+ "caspar-common",
+ "caspar-db",
+ "eframe",
+ "egui",
+ "qtcompat",
+ "regex",
+]
+
+[[package]]
 name = "caspar-panel-library"
 version = "0.1.0"
 dependencies = [
