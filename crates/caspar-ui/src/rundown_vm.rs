@@ -45,6 +45,9 @@ pub struct CoreRundownVm {
     shell_commands: Vec<crate::menu::Command>,
     /// Opened from the repository, and whether changes are waiting.
     repository: (bool, bool),
+    /// Rows clicked or selected from the panel, counted: a click on the row
+    /// that is already current still counts (`itemClicked`).
+    selects: u64,
 }
 
 impl Default for CoreRundownVm {
@@ -71,6 +74,7 @@ impl CoreRundownVm {
                 recent: Vec::new(),
             },
             messages: Vec::new(),
+            selects: 0,
             shell_commands: Vec::new(),
             repository: (false, false),
         };
@@ -192,7 +196,6 @@ impl CoreRundownVm {
         std::mem::take(&mut self.shell_commands)
     }
 
-    /// The status bar messages since the last call.
     /// The current item (the one the Preview and Inspector follow): its id,
     /// its type, name and server (`LibraryModel`), and its command's channel.
     pub fn current_item(&self) -> Option<(u64, (String, String, String), i32)> {
@@ -210,6 +213,14 @@ impl CoreRundownVm {
         ))
     }
 
+    /// How many times a row was selected from the panel, a click on the
+    /// current row included: the Inspector sends the selection again on one
+    /// (`RundownTreeWidget::itemClicked`).
+    pub fn select_count(&self) -> u64 {
+        self.selects
+    }
+
+    /// The status bar messages since the last call.
     pub fn take_messages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.messages)
     }
@@ -538,6 +549,7 @@ impl RundownViewModel for CoreRundownVm {
                 ..
             } => {
                 if let Some(id) = self.id_of(item) {
+                    self.selects += 1;
                     self.select(id, toggle, extend);
                 }
             }

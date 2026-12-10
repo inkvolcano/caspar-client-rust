@@ -61,6 +61,8 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   wiring (`InspectorHosting::take_playout_requests`) and say so in the status
   bar meanwhile. A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
+  Without a running client there is no event bus, so a Library selection
+  does not reach the Inspector in that mode.
 - **Symbols and emoji come from bundled fonts.** egui 0.38 no longer ships an
   emoji font, and the panels draw type icons and menu marks as text, so the
   shell bundles a FreeSerif symbol subset and Noto Emoji (see

@@ -3,8 +3,11 @@
 //!
 //! [`InspectorHosting`] owns the Inspector and Simple Mode inspector panels
 //! (caspar-panel-inspector) and their undo watcher. Each frame it hands them
-//! the hosted rundown's selection and lets them read and write the selected
-//! rows through [`Bridge`], the shell's [`InspectorHost`]:
+//! the hosted rundown's selection (a click on the current row sends it again
+//! unless it was sent less than 500 ms ago, as `sendItemSelected` does) and
+//! the Library's (`LibraryItemSelectedEvent` from the bus), and lets them
+//! read and write the selected rows through [`Bridge`], the shell's
+//! [`InspectorHost`]:
 //!
 //! - **Items.** Property reads and writes go to the row's command in the
 //!   hosted rundown (`caspar-rundown`), by the Inspector's property names
@@ -31,6 +34,7 @@ use std::path::Path;
 
 use caspar_commands::Command;
 use caspar_common::{ograf_manifest, template_scan, time_trigger_rules};
+use caspar_core::{Event, Subscription};
 use caspar_panel_inspector::command_props;
 use caspar_panel_inspector::deps::{
     DeviceInfo, FormatInfo, InspectorEvent, InspectorHost, ItemId as PanelId, ItemKind,
@@ -207,8 +211,14 @@ pub struct InspectorHosting {
     pub panel: InspectorPanel,
     pub simple: SimpleInspector,
     undo: InspectorUndo,
-    /// The selection last handed to the panels: current row, selected rows.
-    shown: Option<(Option<ItemId>, Vec<ItemId>)>,
+    /// The rundown selection last handed to the panels.
+    sent: Sent,
+    /// `EventManager::inspectorTargetGeneration`: moves on when the Inspector
+    /// is pointed at something else (a Library row), so the rundown row it
+    /// showed before is sent again however soon it is clicked.
+    generation: u64,
+    /// The Library's selections, from the bus (with a running client).
+    library: Option<Subscription<Event>>,
     /// Invoke and Update asked for by the Inspector, for the play wiring.
     playout: Vec<PlayoutType>,
     scans: template_scan::Cache,
@@ -249,14 +259,9 @@ impl InspectorHosting {
         self.report_unclaimed(shell);
         let ctx = ui.ctx().clone();
         let mut undo = std::mem::take(&mut self.undo);
-        let mut bridge = Bridge::new(vm, shell, &mut self.playout, &mut self.scans, Some(ctx));
-        Self::sync(
-            &mut self.panel,
-            &mut self.simple,
-            &mut self.shown,
-            &mut undo,
-            &mut bridge,
-        );
+        let (mut playout, mut scans) = self.take_bridge_state();
+        let mut bridge = Bridge::new(vm, shell, &mut playout, &mut scans, Some(ctx));
+        self.sync(&mut undo, &mut bridge);
         bridge.undo = Some(undo);
         self.panel.ui(ui, &mut bridge);
         let mut undo = bridge.undo.take().unwrap_or_default();
@@ -264,6 +269,17 @@ impl InspectorHosting {
             undo.field_event(event, &mut bridge);
         }
         self.undo = undo;
+        self.playout = playout;
+        self.scans = scans;
+    }
+
+    /// What a [`Bridge`] borrows, taken out for the frame so the panels can
+    /// be borrowed beside it.
+    fn take_bridge_state(&mut self) -> (Vec<PlayoutType>, template_scan::Cache) {
+        (
+            std::mem::take(&mut self.playout),
+            std::mem::take(&mut self.scans),
+        )
     }
 
     /// The Simple Mode inspector, for one frame.
@@ -276,14 +292,9 @@ impl InspectorHosting {
         self.report_unclaimed(shell);
         let ctx = ui.ctx().clone();
         let mut undo = std::mem::take(&mut self.undo);
-        let mut bridge = Bridge::new(vm, shell, &mut self.playout, &mut self.scans, Some(ctx));
-        Self::sync(
-            &mut self.panel,
-            &mut self.simple,
-            &mut self.shown,
-            &mut undo,
-            &mut bridge,
-        );
+        let (mut playout, mut scans) = self.take_bridge_state();
+        let mut bridge = Bridge::new(vm, shell, &mut playout, &mut scans, Some(ctx));
+        self.sync(&mut undo, &mut bridge);
         self.undo = undo;
         let selection = bridge.selection();
         let mut out = Vec::new();
@@ -296,18 +307,15 @@ impl InspectorHosting {
         for event in out {
             bridge.emit(event);
         }
+        self.playout = playout;
+        self.scans = scans;
     }
 
-    /// Hands a changed selection to both panels, and keeps the undo watcher
-    /// in step with the rundown: with no capture left (a rundown operation
-    /// or an undo took it), the gesture in progress is over.
-    fn sync(
-        panel: &mut InspectorPanel,
-        simple: &mut SimpleInspector,
-        shown: &mut Option<(Option<ItemId>, Vec<ItemId>)>,
-        undo: &mut InspectorUndo,
-        bridge: &mut Bridge<'_, '_>,
-    ) {
+    /// Hands the Library's and the rundown's selections to both panels, and
+    /// keeps the undo watcher in step with the rundown: with no capture left
+    /// (a rundown operation or an undo took it), the gesture in progress is
+    /// over.
+    fn sync(&mut self, undo: &mut InspectorUndo, bridge: &mut Bridge<'_, '_>) {
         if undo.is_pending() && !bridge.vm.rundown().has_edit_capture() {
             undo.commit(bridge);
         }
@@ -315,18 +323,90 @@ impl InspectorHosting {
             undo.undo_or_redo_shortcut(bridge);
             bridge.commit_open_capture();
         }
+        self.library_selections(undo, bridge);
+        self.rundown_selection(undo, bridge);
+    }
+
+    /// `libraryItemSelected`: the Inspector shows the Library row, and
+    /// `InspectorUndo` records the gesture in progress first.
+    fn library_selections(&mut self, undo: &mut InspectorUndo, bridge: &mut Bridge<'_, '_>) {
+        if self.library.is_none() {
+            self.library = bridge.services().map(|services| {
+                services
+                    .core
+                    .events
+                    .subscribe_where(|e| matches!(e, Event::LibraryItemSelected(_)))
+            });
+        }
+        let Some(bus) = self.library.as_mut() else {
+            return;
+        };
+        for event in bus.drain() {
+            let Event::LibraryItemSelected(event) = event else {
+                continue;
+            };
+            let Some(model) = event.model else {
+                continue;
+            };
+            let library = model.0.lock().unwrap_or_else(|p| p.into_inner()).clone();
+            self.library_item_selected(undo, bridge, &library);
+        }
+    }
+
+    /// One Library selection, as both panels and the undo watcher take it.
+    fn library_item_selected(
+        &mut self,
+        undo: &mut InspectorUndo,
+        bridge: &mut Bridge<'_, '_>,
+        library: &LibraryItem,
+    ) {
+        undo.commit(bridge);
+        bridge.commit_open_capture();
+        self.generation += 1;
+        self.panel.library_item_selected(bridge, library);
+        let mut out = Vec::new();
+        let mut cx = Ctx {
+            host: bridge,
+            selection: None,
+            out: &mut out,
+        };
+        self.simple.library_item_selected(&mut cx, library);
+        for event in out {
+            bridge.emit(event);
+        }
+    }
+
+    /// `sendItemSelected` and the `rundownItemSelected` / `emptyRundown`
+    /// slots: a new selection, or a click on the current row, reaches both
+    /// panels, except the same selection again within [`RESEND_MS`].
+    fn rundown_selection(&mut self, undo: &mut InspectorUndo, bridge: &mut Bridge<'_, '_>) {
         let now = (
             bridge.vm.rundown().current(),
             bridge.vm.rundown().selected().to_vec(),
         );
-        if shown.as_ref() == Some(&now) {
+        let selects = bridge.vm.select_count();
+        let changed = self.sent.selection.as_ref() != Some(&now);
+        let clicked = self.sent.selects != selects;
+        self.sent.selects = selects;
+        if !changed && !clicked {
             return;
         }
-        // `rundownItemSelected` / `emptyRundown`: the gesture in progress is
-        // recorded under the item it was made on, before the selection moves.
+        let now_ms = bridge.now_millis();
+        if !changed
+            && now_ms - self.sent.at_ms < RESEND_MS
+            && self.generation == self.sent.generation
+        {
+            return;
+        }
+        // The gesture in progress is recorded first. The selection has
+        // already moved, so the step is named after the newly selected row,
+        // as the original's is: its `rundownItemSelected` comes from
+        // `currentItemChanged`, when the tree's current item is the new row.
         undo.commit(bridge);
         bridge.commit_open_capture();
-        *shown = Some(now);
+        self.sent.selection = Some(now);
+        self.sent.at_ms = now_ms;
+        self.sent.generation = self.generation;
         bridge.ids = bridge
             .vm
             .rundown()
@@ -336,10 +416,10 @@ impl InspectorHosting {
             .map(|id| (id.raw(), id))
             .collect();
         if bridge.vm.rundown().tree().is_empty() {
-            panel.empty_rundown(bridge);
+            self.panel.empty_rundown(bridge);
         } else {
             let selection = bridge.selection();
-            panel.rundown_item_selected(bridge, selection);
+            self.panel.rundown_item_selected(bridge, selection);
         }
         let selection = bridge.selection();
         let mut out = Vec::new();
@@ -348,12 +428,27 @@ impl InspectorHosting {
             selection: selection.as_ref(),
             out: &mut out,
         };
-        simple.rundown_item_selected(&mut cx);
+        self.simple.rundown_item_selected(&mut cx);
         for event in out {
             bridge.emit(event);
         }
     }
 }
+
+/// `RundownTreeWidget::lastSelection`.
+#[derive(Default)]
+struct Sent {
+    /// Current row, selected rows; `None` before the first send.
+    selection: Option<(Option<ItemId>, Vec<ItemId>)>,
+    /// [`CoreRundownVm::select_count`] when last looked at.
+    selects: u64,
+    at_ms: i64,
+    generation: u64,
+}
+
+/// `sendItemSelected` drops a selection sent again within this long, unless
+/// the Inspector was pointed elsewhere in between.
+const RESEND_MS: i64 = 500;
 
 /// The shell as the Inspector's host, for one frame.
 pub struct Bridge<'a, 'b> {
@@ -798,6 +893,10 @@ mod tests {
     use chrono::TimeZone;
 
     fn host<'a>(shell: &'a mut Shell, timed: &'a mut TimedLocks) -> ShellHost<'a> {
+        host_at(shell, timed, 1_000)
+    }
+
+    fn host_at<'a>(shell: &'a mut Shell, timed: &'a mut TimedLocks, ms: i64) -> ShellHost<'a> {
         ShellHost {
             shell,
             services: None,
@@ -809,7 +908,7 @@ mod tests {
                 version: "2.4.0".into(),
             }],
             timed_locks: timed,
-            now: chrono::Utc.timestamp_millis_opt(1_000).unwrap(),
+            now: chrono::Utc.timestamp_millis_opt(ms).unwrap(),
             help: None,
             server_downloads: Vec::new(),
             server_configs: Vec::new(),
@@ -1031,5 +1130,95 @@ mod tests {
             hosting.ui(ui, &mut vm, &mut h);
         });
         assert!(hosting.panel.selection().is_none());
+    }
+
+    fn click(vm: &mut CoreRundownVm, id: ItemId) {
+        use caspar_panel_rundown::model::{ItemId as ViewId, RundownAction};
+        use caspar_panel_rundown::RundownViewModel;
+        vm.apply(RundownAction::Select {
+            tab: crate::rundown_vm::TAB,
+            item: ViewId(id.raw()),
+            toggle: false,
+            extend: false,
+        });
+    }
+
+    #[test]
+    fn the_same_selection_again_within_500_ms_is_not_sent() {
+        let (mut vm, ids) = rundown();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut hosting = InspectorHosting::new();
+        let ctx = egui::Context::default();
+        let mut frame = |vm: &mut CoreRundownVm, hosting: &mut InspectorHosting, ms: i64| {
+            run(&ctx, |ui| {
+                let mut h = host_at(&mut shell, &mut timed, ms);
+                hosting.ui(ui, vm, &mut h);
+            });
+        };
+        frame(&mut vm, &mut hosting, 10_000);
+        assert_eq!(hosting.sent.at_ms, 10_000);
+        // A click on the current row: dropped within 500 ms, sent after.
+        click(&mut vm, ids[0]);
+        frame(&mut vm, &mut hosting, 10_300);
+        assert_eq!(hosting.sent.at_ms, 10_000);
+        click(&mut vm, ids[0]);
+        frame(&mut vm, &mut hosting, 10_600);
+        assert_eq!(hosting.sent.at_ms, 10_600);
+        // A different row is always sent.
+        click(&mut vm, ids[1]);
+        frame(&mut vm, &mut hosting, 10_700);
+        assert_eq!(hosting.sent.at_ms, 10_700);
+        // Nothing clicked, nothing sent.
+        frame(&mut vm, &mut hosting, 20_000);
+        assert_eq!(hosting.sent.at_ms, 10_700);
+    }
+
+    #[test]
+    fn a_library_row_takes_the_inspector_and_the_rundown_row_comes_back_on_a_click() {
+        let (mut vm, ids) = rundown();
+        let mut shell = Shell::new(Config::schema_defaults(), false);
+        let mut timed = TimedLocks::new();
+        let mut hosting = InspectorHosting::new();
+        let ctx = egui::Context::default();
+        run(&ctx, |ui| {
+            let mut h = host_at(&mut shell, &mut timed, 10_000);
+            hosting.ui(ui, &mut vm, &mut h);
+        });
+        assert!(hosting.panel.selection().is_some());
+
+        // An edit in progress, then a Library row.
+        let mut h = host_at(&mut shell, &mut timed, 10_100);
+        let mut undo = std::mem::take(&mut hosting.undo);
+        let (mut playout, mut scans) = hosting.take_bridge_state();
+        let mut bridge = Bridge::new(&mut vm, &mut h, &mut playout, &mut scans, None);
+        let steps = bridge.vm.rundown().undo_stack().count();
+        InspectorHost::set(&mut bridge, ids[0].raw(), "duration", Value::Int(250));
+        let library = LibraryItem {
+            name: "AMB".into(),
+            r#type: "MOVIE".into(),
+            device_name: "Studio A".into(),
+            ..LibraryItem::default()
+        };
+        hosting.library_item_selected(&mut undo, &mut bridge, &library);
+        hosting.undo = undo;
+        assert!(hosting.panel.selection().is_none(), "the library view");
+        assert_eq!(
+            vm.rundown().undo_stack().count(),
+            steps + 1,
+            "the edit was recorded"
+        );
+        assert!(!vm.rundown().has_edit_capture());
+
+        // The same rundown row, clicked at once: sent, the Inspector moved on.
+        click(&mut vm, ids[0]);
+        run(&ctx, |ui| {
+            let mut h = host_at(&mut shell, &mut timed, 10_200);
+            hosting.ui(ui, &mut vm, &mut h);
+        });
+        assert_eq!(
+            hosting.panel.selection().map(|s| s.item),
+            Some(ids[0].raw())
+        );
     }
 }
