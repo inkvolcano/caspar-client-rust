@@ -958,6 +958,11 @@ fn tree_ui(
                     dropped_image.as_deref(),
                 );
                 last_row_bottom = Some(rect.bottom());
+                // A drawn row may still be in the margin below or above the
+                // view, or only partly in it.
+                if current_moved && tab.current == Some(row.item.id) {
+                    ui.scroll_to_rect_animation(rect, None, egui::style::ScrollAnimation::none());
+                }
             }
 
             // The space under the last row: past the end of the rundown.
@@ -2749,6 +2754,30 @@ mod tests {
         tab2.current = Some(ItemId(1_501));
         let first = tree_frame(&ctx2, &tab2, &mut state2);
         assert!(first.contains(&"row 0".to_string()), "{first:?}");
+    }
+
+    #[test]
+    fn a_current_row_in_the_margin_below_the_view_is_scrolled_into_view() {
+        // Rows just past the bottom edge are drawn (the off-screen margin)
+        // but not visible: moving the current row there scrolls too.
+        fn last(drawn: &[String]) -> usize {
+            drawn
+                .iter()
+                .filter_map(|l| l.strip_prefix("row ")?.parse().ok())
+                .max()
+                .expect("rows drawn")
+        }
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let mut tab = long_tab(2_000);
+        let before = last(&tree_frame(&ctx, &tab, &mut state));
+        // The last row drawn is in the margin, under the view.
+        tab.current = Some(ItemId(before as u64 + 1));
+        let mut drawn = Vec::new();
+        for _ in 0..3 {
+            drawn = tree_frame(&ctx, &tab, &mut state);
+        }
+        assert!(last(&drawn) > before, "the view did not follow: {drawn:?}");
     }
 
     fn tab() -> RundownTab {

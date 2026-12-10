@@ -174,9 +174,13 @@ fn row_flags(rundown: &Rundown<Cmd>) -> u64 {
     let mut stack: Vec<ItemId> = tree.top_level().to_vec();
     while let Some(id) = stack.pop() {
         let node = tree.node(id);
-        let flags =
-            u64::from(node.active) | u64::from(node.used) << 1 | u64::from(node.expanded) << 2;
-        hash = (hash.rotate_left(7) ^ (id.raw() << 3 | flags)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let flags = u64::from(node.active)
+            | u64::from(node.used) << 1
+            | u64::from(node.expanded) << 2
+            // The autoplay / autostep tint moves with the engine too.
+            | u64::from(rundown.auto_play_highlight() == Some(id)) << 3
+            | u64::from(rundown.autostep_highlight() == Some(id)) << 4;
+        hash = (hash.rotate_left(7) ^ (id.raw() << 5 | flags)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         stack.extend_from_slice(node.children());
     }
     hash
@@ -600,8 +604,24 @@ impl CoreRundownVm {
     /// Panics if the tab is not open.
     pub fn edit_tab<R>(&mut self, tab: TabId, f: impl FnOnce(&mut Rundown<Cmd>) -> R) -> R {
         let r = f(&mut self.workspace.tab_mut(tab).expect("an open tab").rundown);
-        self.settle();
+        // Only this tab's rows: an F2 must not build every tab again.
+        self.stale.insert(tab);
+        self.clones_due = true;
+        self.refresh();
         r
+    }
+
+    /// [`CoreRundownVm::edit_tab`] for every open tab, building the view
+    /// once.
+    pub fn edit_each_tab(&mut self, mut f: impl FnMut(&mut Rundown<Cmd>)) {
+        for tab in self.workspace.tab_order() {
+            if let Some(entry) = self.workspace.tab_mut(tab) {
+                f(&mut entry.rundown);
+            }
+        }
+        self.stale_all = true;
+        self.clones_due = true;
+        self.refresh();
     }
 
     /// `RundownTreeWidget::assignBank` (Settings > Hotkeys "Trigger Bank
@@ -1188,7 +1208,9 @@ impl CoreRundownVm {
         // Not `with_rundowns`: a pass that found no changed row changed
         // nothing, and must not have every row of every tab built again.
         let signals = self.each_rundown(|rundowns| clones.pump(rundowns));
-        if !signals.is_empty() {
+        // A sync of rows read from XML (undo, paste, open) rewrites the
+        // siblings with their signals blocked: no signal tells of it.
+        if !signals.is_empty() || clones.synced() {
             self.stale_all = true;
         }
         for warning in clones.take_warnings() {

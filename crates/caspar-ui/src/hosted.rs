@@ -968,11 +968,9 @@ impl HostedPanels {
         if let Some(services) = services {
             services.core.events.set_autostep_mode(on);
         }
-        for tab in self.rundown.model.tab_ids() {
-            self.rundown
-                .model
-                .edit_tab(tab, |r| r.autostep_mode_changed(on));
-        }
+        self.rundown
+            .model
+            .edit_each_tab(|r| r.autostep_mode_changed(on));
     }
 
     /// Keeps the `channelCleared` events among `events` (fired in the tab
