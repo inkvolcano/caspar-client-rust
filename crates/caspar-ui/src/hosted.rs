@@ -730,6 +730,7 @@ impl HostedPanels {
                 outputs.forget(frozen_source(tab, gone));
             }
         }
+        self.rundown.model.tick_osc_times(now_ms);
         let events = std::mem::take(&mut self.onair_events);
         while let Ok(response) = self.http_responses.try_recv() {
             self.http_log.log.response(
@@ -774,6 +775,12 @@ impl HostedPanels {
                     }
                 }
                 Event::Item(Output::MovieProgress { item, update }) => {
+                    // The row's own time display (`updateOscWidget`).
+                    if let Some(tab) = tab {
+                        self.rundown
+                            .model
+                            .movie_progress(tab, item, &update, now_ms);
+                    }
                     let rundown = tab.and_then(|tab| self.rundown.model.rundown_of(tab));
                     let row = rundown.and_then(|r| r.tree().get(item)).map(|node| {
                         use caspar_rundown::RundownCommand;

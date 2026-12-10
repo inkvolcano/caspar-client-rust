@@ -1652,7 +1652,7 @@ fn row_ui(
     full
 }
 
-/// `OscTimeWidget`, as much of it as a row needs until item 18 ports it.
+/// `OscTimeWidget` on the row: what the shell's `OscTime` worked out.
 fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32) {
     let Some(playback) = &item.playback else {
         return;
@@ -1662,11 +1662,43 @@ fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32)
     } else {
         text
     };
+    // OscTimeWidget.ui: the in point at the left, the out point at the
+    // right (small, grey), the time between them - unless Settings > Disable
+    // in and out points hides the two, when the time keeps the right edge.
+    let in_out = !playback.in_text.is_empty() || !playback.out_text.is_empty();
+    if in_out {
+        let points = FontId::monospace(10.0);
+        let grey = Color32::from_gray(170);
+        let y = r.top() + 4.0;
+        painter.text(
+            pos2(r.left() + 2.0, y),
+            Align2::LEFT_TOP,
+            &playback.in_text,
+            points.clone(),
+            grey,
+        );
+        painter.text(
+            pos2(r.right() - 2.0, y),
+            Align2::RIGHT_TOP,
+            &playback.out_text,
+            points,
+            grey,
+        );
+    }
+    let (at, align, size) = if in_out {
+        (pos2(r.center().x, r.top() + 2.0), Align2::CENTER_TOP, 13.0)
+    } else {
+        (
+            pos2(r.right() - 4.0, r.top() + 2.0),
+            Align2::RIGHT_TOP,
+            14.0,
+        )
+    };
     painter.text(
-        pos2(r.right() - 4.0, r.top() + 2.0),
-        Align2::RIGHT_TOP,
+        at,
+        align,
         &playback.time_text,
-        FontId::monospace(14.0),
+        FontId::monospace(size),
         color,
     );
     let bar = Rect::from_min_size(
