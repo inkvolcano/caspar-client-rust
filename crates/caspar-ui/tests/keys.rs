@@ -1441,19 +1441,22 @@ impl SearchWindow {
             .filter(|id| rundown.selected().contains(id))
             .map(label)
             .collect();
-        let ra = model.rundown_of(a).expect("tab A");
-        let groups: Vec<String> = ra
-            .tree()
-            .top_level()
+        // The group as the panel draws it (tab A's rows in the view), not
+        // only in the rundown behind it.
+        let view = caspar_panel_rundown::RundownViewModel::view(model);
+        let groups: Vec<String> = view
+            .panes
             .iter()
-            .filter(|&&id| ra.tree().item(id).is_group())
-            .map(|&id| {
-                let open = if ra.tree().node(id).expanded {
-                    "+"
-                } else {
-                    "-"
-                };
-                format!("{}{open}", ra.tree().item(id).label)
+            .flat_map(|p| p.tabs.iter())
+            .filter(|t| t.id.0 == a.0)
+            .flat_map(|t| t.items.iter())
+            .filter_map(|item| {
+                let g = item.group.as_ref()?;
+                Some(format!(
+                    "{}{}",
+                    item.label,
+                    if g.expanded { "+" } else { "-" }
+                ))
             })
             .collect();
         let mut line = format!(

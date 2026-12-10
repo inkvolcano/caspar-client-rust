@@ -540,3 +540,62 @@ fn the_right_click_menu_is_qts_and_its_entries_work() {
     m.frame(vec![key_event(Key::Z, ctrl)]);
     assert_eq!(m.text, "hello");
 }
+
+/// The clear button is `Qt::NoFocus`: a click on it focuses its field, also
+/// when the press and the release come in the same frame (a touchpad tap, a
+/// slow frame), and also when the field did not have the focus before.
+#[test]
+fn a_click_on_the_clear_button_focuses_its_field() {
+    let ctx = egui::Context::default();
+    let id = egui::Id::NULL.with("field-with-clear");
+    let mut text: String;
+    let mut rect = egui::Rect::NOTHING;
+    let frame = |events: Vec<Event>, text: &mut String, rect: &mut egui::Rect| {
+        let input = RawInput {
+            events,
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(400.0, 200.0),
+            )),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let out = caspar_common::line_edit::line_edit_with_clear(ui, text, |f| f.id(id));
+            *rect = out.response.rect;
+        });
+        output.textures_delta.clear();
+    };
+    for focused_before in [true, false] {
+        text = "two".into();
+        frame(Vec::new(), &mut text, &mut rect);
+        ctx.memory_mut(|m| {
+            if focused_before {
+                m.request_focus(id)
+            } else {
+                m.surrender_focus(id)
+            }
+        });
+        frame(Vec::new(), &mut text, &mut rect);
+        assert_eq!(ctx.memory(|m| m.has_focus(id)), focused_before);
+        let pad = ctx.global_style().spacing.button_padding.x;
+        let at = egui::pos2(
+            rect.right() - pad - caspar_common::line_edit::CLEAR_BUTTON_WIDTH / 2.0,
+            rect.center().y,
+        );
+        frame(vec![Event::PointerMoved(at)], &mut text, &mut rect);
+        let button = |pressed| Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        // Press and release in one frame.
+        frame(vec![button(true), button(false)], &mut text, &mut rect);
+        frame(Vec::new(), &mut text, &mut rect);
+        assert_eq!(text, "", "cleared (focused before: {focused_before})");
+        assert!(
+            ctx.memory(|m| m.has_focus(id)),
+            "the field has the focus (focused before: {focused_before})"
+        );
+    }
+}

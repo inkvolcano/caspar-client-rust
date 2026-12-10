@@ -2705,7 +2705,16 @@ impl RundownViewModel for CoreRundownVm {
                             RevealSelect::Toggle => SelectionCommand::Toggle,
                             RevealSelect::Current => SelectionCommand::SelectCurrent,
                         };
-                        self.workspace.reveal_with(pane, tab, id, command);
+                        // `scrollToItem` opens a collapsed group above the
+                        // row: then the tab's rows are drawn again.
+                        let opens = self.rundown_of(tab).is_some_and(|r| {
+                            let tree = r.tree();
+                            std::iter::successors(tree.parent(id), |&g| tree.parent(g))
+                                .any(|g| !tree.node(g).expanded)
+                        });
+                        if self.workspace.reveal_with(pane, tab, id, command) && opens {
+                            self.stale.insert(tab);
+                        }
                     }
                 }
             }
@@ -3033,6 +3042,76 @@ mod tests {
             ),
             before
         );
+    }
+
+    /// `scrollToItem` opens a collapsed group around the match, and the
+    /// panel draws it open (not only the rundown behind it).
+    #[test]
+    fn a_search_landing_in_a_collapsed_group_opens_it_in_the_view() {
+        let mut vm = CoreRundownVm::in_memory();
+        let tab = vm.active_tab().unwrap();
+        vm.load_xml(
+            tab,
+            r#"<items><item><type>GROUP</type><label>Opening</label><expanded>false</expanded><items><item><type>MOVIE</type><label>Intro</label><name>AMB</name></item></items></item></items>"#,
+        )
+        .unwrap();
+        vm.settle();
+        let intro = view_id_in(&vm, tab, "Intro");
+        let group_open = |vm: &CoreRundownVm| {
+            vm.view().panes[0].tabs[0].items[0]
+                .group
+                .as_ref()
+                .unwrap()
+                .expanded
+        };
+        assert!(!group_open(&vm));
+        vm.apply(RundownAction::Reveal {
+            pane: 0,
+            tab: ViewTab(tab.0),
+            item: intro,
+            select: Default::default(),
+        });
+        vm.refresh();
+        assert!(group_open(&vm), "the group opened in the view");
+        assert_eq!(vm.view().panes[0].tabs[0].current, Some(intro));
+    }
+
+    /// `setFocusedPane` focuses the other pane's tree, but
+    /// `navigateToSearchResult` gives the focus back to the search field:
+    /// a landing in the other pane asks for no tree focus.
+    #[test]
+    fn a_search_landing_in_the_other_pane_leaves_the_focus_in_the_field() {
+        let mut vm = vm_with(&["Intro"]);
+        let first = vm.active_tab().unwrap();
+        vm.apply(RundownAction::Rundown(MenuCommand::SplitHorizontal));
+        vm.refresh();
+        let second = vm
+            .workspace()
+            .current_tab(PaneId::Secondary)
+            .expect("the split's tab");
+        assert_ne!(first, second);
+        vm.edit_tab(second, |r| {
+            let item = new_item("MOVIE", "Logo", "LOGO", "Studio").unwrap();
+            r.insert_item(item, Place::AfterCurrent);
+        });
+        vm.settle();
+        vm.take_focus();
+        let logo = view_id_in(&vm, second, "Logo");
+        let pane = vm
+            .view()
+            .panes
+            .iter()
+            .position(|p| p.tabs.iter().any(|t| t.id.0 == second.0))
+            .unwrap();
+        vm.apply(RundownAction::Reveal {
+            pane,
+            tab: ViewTab(second.0),
+            item: logo,
+            select: Default::default(),
+        });
+        vm.refresh();
+        assert_eq!(vm.workspace().focused_pane(), PaneId::Secondary);
+        assert_eq!(vm.take_focus(), None, "no tree takes the focus");
     }
 
     #[test]
