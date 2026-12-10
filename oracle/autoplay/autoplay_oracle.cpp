@@ -44,6 +44,7 @@
 #include "CasparDevice.h"
 #include "DatabaseManager.h"
 #include "DeviceManager.h"
+#include "OscDeviceManager.h"
 #include "EventManager.h"
 #include "GpiManager.h"
 #include "OscSubscriptionRegistry.h"
@@ -58,6 +59,7 @@
 #include "Rundown/AbstractRundownWidget.h"
 #include "Rundown/RundownTreeWidget.h"
 #include "Rundown/RundownTreeBaseWidget.h"
+#include "Rundown/RundownWidgetHelper.h"
 #include "Events/Inspector/TargetChangedEvent.h"
 
 #include <QtGui/QUndoStack>
@@ -77,6 +79,8 @@
 #include <QtNetwork/QTcpSocket>
 #include <QtSql/QSqlDatabase>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QAbstractButton>
+#include <QtWidgets/QLabel>
 #include <QtWidgets/QTreeWidget>
 
 #include <dlfcn.h>
@@ -85,6 +89,7 @@
 #include <signal.h>
 #include <time.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -611,6 +616,9 @@ struct Case
     QString delayType = "Frames";
     QString durationUnit = "Frames";
     QString xml;
+    // `config <name> <value>` lines: Configuration rows set before the
+    // rundown opens (the row text cases, work item 411).
+    QList<QPair<QString, QString>> config;
     QList<Step> steps;
     qint64 end = 0;
 };
@@ -760,12 +768,86 @@ bool runEdit(RundownTreeWidget*& widget, QTreeWidget*& tree, const Step& step)
     return true;
 }
 
+// ---------------------------------------------------------------------------
+// What the rows show (work item 411)
+// ---------------------------------------------------------------------------
+
+// Escapes a text for one transcript line.
+QString escaped(const QString& text)
+{
+    QString result = text;
+    result.replace('\\', "\\\\").replace('\n', "\\n").replace('\r', "\\r").replace('\t', "\\t");
+    return result;
+}
+
+// `texts`: every row that is on screen (its groups open), top to bottom,
+// with each text its item widget shows: the labels and buttons that are
+// visible and say something, and the tooltips, left to right (then top to
+// bottom), as `text <path> <x> <y> <kind> <objectName> <text>`.
+void dumpTexts(QTreeWidget* tree)
+{
+    QList<QPair<QString, QTreeWidgetItem*>> pending;
+    for (int i = tree->topLevelItemCount() - 1; i >= 0; i--)
+        pending.prepend({QString::number(i), tree->topLevelItem(i)});
+    QList<QPair<QString, QTreeWidgetItem*>> rows;
+    while (!pending.isEmpty())
+    {
+        const auto next = pending.takeFirst();
+        rows.append(next);
+        if (next.second->isExpanded())
+            for (int c = next.second->childCount() - 1; c >= 0; c--)
+                pending.prepend({next.first + "." + QString::number(c), next.second->child(c)});
+    }
+    for (const auto& row : rows)
+    {
+        QWidget* widget = tree->itemWidget(row.second, 0);
+        auto* item = dynamic_cast<AbstractRundownWidget*>(widget);
+        if (item == nullptr)
+            continue;
+        out << "row " << caseMs() << " " << row.first << "\n";
+        struct Shown { int x; int y; QString kind; QString name; QString text; };
+        QList<Shown> shown;
+        for (QWidget* child : widget->findChildren<QWidget*>())
+        {
+            if (!child->isVisibleTo(widget))
+                continue;
+            // A label laid out at no size (the group's labelDuration) is
+            // never seen.
+            bool empty = false;
+            for (QWidget* w = child; w != nullptr && w != widget; w = w->parentWidget())
+                empty = empty || w->width() <= 0 || w->height() <= 0;
+            if (empty && qEnvironmentVariableIsSet("ROW_TEXT_DEBUG"))
+                for (QWidget* w = child; w != nullptr && w != widget; w = w->parentWidget())
+                    out << "debug " << w->objectName() << " " << w->width() << "x" << w->height() << "\n";
+            if (empty)
+                continue;
+            const QPoint at = child->mapTo(widget, QPoint(0, 0));
+            if (auto* label = qobject_cast<QLabel*>(child); label != nullptr && !label->text().isEmpty())
+                shown.append({at.x(), at.y(), "label", label->objectName(), label->text()});
+            else if (auto* button = qobject_cast<QAbstractButton*>(child); button != nullptr && !button->text().isEmpty())
+                shown.append({at.x(), at.y(), "button", button->objectName(), button->text()});
+            if (!child->toolTip().isEmpty())
+                shown.append({at.x(), at.y(), "tip", child->objectName(), child->toolTip()});
+        }
+        std::stable_sort(shown.begin(), shown.end(), [](const Shown& a, const Shown& b) {
+            return a.x != b.x ? a.x < b.x : a.y < b.y;
+        });
+        for (const Shown& s : shown)
+            out << "text " << row.first << " " << s.x << " " << s.y << " " << s.kind << " "
+                << (s.name.isEmpty() ? QString("-") : s.name) << " " << escaped(s.text) << "\n";
+    }
+}
+
 void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
 {
     main.reset();
     backup.reset();
     DatabaseManager::getInstance().updateConfiguration(ConfigurationModel(0, "DelayType", c.delayType));
     DatabaseManager::getInstance().updateConfiguration(ConfigurationModel(0, "DurationUnit", c.durationUnit));
+    for (const auto& setting : c.config)
+        DatabaseManager::getInstance().updateConfiguration(ConfigurationModel(0, setting.first, setting.second));
+    // The rows read some settings once per process (ReverseOscTime, ...).
+    RundownWidgetHelper::invalidateConfigCache();
 
     const QString path = QDir(folder).filePath("case.xml");
     {
@@ -777,6 +859,16 @@ void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
     out << "case " << c.name << "\n";
 
     auto* widget = new RundownTreeWidget();
+    // A case that looks at the rows (`texts`) has the rundown on screen, so
+    // its rows are laid out and shown as in the window.
+    bool looks = false;
+    for (const Step& step : c.steps)
+        looks = looks || step.action == "texts";
+    if (looks)
+    {
+        widget->resize(1600, 3000);
+        widget->show();
+    }
     widget->openRundown(path);
     widget->setActive(true);
     // The rows subscribe their OSC addresses from zero timers.
@@ -827,6 +919,12 @@ void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
                     server.down();
                 else
                     server.up();
+                continue;
+            }
+            if (step.action == "texts")
+            {
+                if (tree != nullptr)
+                    dumpTexts(tree);
                 continue;
             }
             if (runEdit(widget, tree, step))
@@ -902,6 +1000,10 @@ int main(int argc, char* argv[])
     EventManager::getInstance().initialize();
     GpiManager::getInstance().initialize();
     DeviceManager::getInstance().initialize();
+    // As Main.cpp does next: rows in a trigger bank wait for its control
+    // listener (configureBankOscSubscriptions retries on a zero timer until
+    // it is there).
+    OscDeviceManager::getInstance().initialize();
 
     // What the rows see of each server's connection (CasparDevice::isConnected,
     // which every executePlay checks): a `state` line when it changes in a case.
@@ -956,6 +1058,8 @@ int main(int argc, char* argv[])
             current.delayType = line.section(' ', 1, 1);
             current.durationUnit = line.section(' ', 2, 2);
         }
+        else if (word == "config")
+            current.config.append({line.section(' ', 1, 1), line.section(' ', 2)});
         else if (word == "xml")
             current.xml = line.mid(4);
         else if (word == "at")

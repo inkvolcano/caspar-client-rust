@@ -8,6 +8,7 @@ project files). Each rule below names one item; a file no rule claims is a gap a
 first in the report. After a merge wave, update ITEMS (status and PR) and re-run.
 """
 
+import importlib.util
 import os
 import re
 import sys
@@ -264,6 +265,26 @@ PARTIAL = {
 }
 
 
+def stand_ins_section():
+    """The stand-ins still in this repository (tools/ci/stand-ins.py, item 315)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location("stand_ins", os.path.join(here, "ci", "stand-ins.py"))
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    allow = tool.load_allow()
+    found = tool.hits(tool.ROOT)
+    left = tool.left(found, allow)
+    reasons = {(e["path"], e["text"]): e for e in allow}
+    if not left:
+        return ["None (`python3 -I tools/ci/stand-ins.py`; CI fails on a new one)."]
+    out = [f"{len(left)} left (`python3 -I tools/ci/stand-ins.py`; CI fails on a new one):", ""]
+    for hit in left:
+        e = reasons[hit]
+        where = f"`{hit[0]}`" if not hit[1] else f"`{hit[0]}` ({hit[1].lstrip('/!# ')[:60]})"
+        out.append(f"- {where}: item {e['item']}. {e['reason']}")
+    return out
+
+
 def main():
     root = sys.argv[1]
     files = []
@@ -326,6 +347,11 @@ def main():
         w("None. Every ported crate is reachable from the window; remaining parity work is in docs/parity/ and docs/visual/.")
     for line in INTEGRATION:
         w(f"- {line}")
+    w("")
+    w("## Stand-ins left")
+    w("")
+    for line in stand_ins_section():
+        w(line)
     w("")
     w("## By work item")
     w("")

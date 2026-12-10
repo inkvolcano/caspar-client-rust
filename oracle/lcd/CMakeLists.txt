@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(lcd_oracle CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+add_executable(lcd_oracle lcd_oracle.cpp)
+target_link_libraries(lcd_oracle Qt6::Widgets)

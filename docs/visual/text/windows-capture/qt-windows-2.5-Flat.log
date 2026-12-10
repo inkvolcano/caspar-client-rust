@@ -1,0 +1,2 @@
+qt 6.5.3 platform windows app-dpr 2.5 scale 2.5
+smoothing 1 type 2 (2 = ClearType) contrast 1200 orientation 1 (1 = RGB)
