@@ -35,6 +35,8 @@ These were faults in the previous client that the rewrite found and does not rep
 - **Recovery copies of rundowns with the same name.** Two unsaved rundowns, or two rundowns called the same in different folders, each get a recovery copy; they used to overwrite each other's, so only one came back after a crash
 - **Damaged recovery copies.** A recovery copy that cannot be opened is kept and offered again at the next start instead of being deleted with the ones that opened
 - **Closing the split view.** After the split was closed from the second pane, the rundown that had been active there kept answering the playout keys together with the one now in front, until the next change of tab. Only the rundown in front answers now
+- **Dropping several Library items above a row.** Items dragged together from the Library and let go on the upper half of a row landed in reverse order. They land in the order they were dragged now
+- **Dragging a linked clone.** Moving a linked clone to another place by dragging it quietly unlinked it. It stays linked now
 
 ---
 

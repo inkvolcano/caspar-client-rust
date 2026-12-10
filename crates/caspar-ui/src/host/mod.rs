@@ -4,6 +4,7 @@
 
 pub mod action;
 pub mod commands;
+pub mod drag_drop;
 pub mod help;
 pub mod inspector;
 pub mod ops;
