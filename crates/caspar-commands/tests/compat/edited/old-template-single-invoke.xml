@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>false</allowremotetriggering>
+    <item>
+        <type>TEMPLATE</type>
+        <devicename>Studio A</devicename>
+        <label>Old lower third</label>
+        <name>LOWER_THIRD</name>
+        <channel>1</channel>
+        <videolayer>20</videolayer>
+        <flashlayer>1</flashlayer>
+        <invoke>leftTab</invoke>
+        <usestoreddata>false</usestoreddata>
+        <templatedata>
+            <componentdata><id>f0</id><value>Name</value></componentdata>
+        </templatedata>
+    </item>
+    <item>
+        <type>FILL</type>
+        <transtitionDuration>25</transtitionDuration>
+        <tween>EaseInSine</tween>
+    </item>
+    <item>
+        <type>OPACITY</type>
+        <transitionDuration>10</transitionDuration>
+        <transtitionDuration>99</transtitionDuration>
+    </item>
+</items>

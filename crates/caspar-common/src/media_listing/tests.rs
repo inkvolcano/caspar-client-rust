@@ -18,10 +18,6 @@ fn make(name: &str, size: i64, stamp: &str, duration_ms: i64) -> Entry {
     }
 }
 
-fn names(entries: &[Entry]) -> Vec<&str> {
-    entries.iter().map(|e| e.name.as_str()).collect()
-}
-
 #[test]
 fn a_real_line_is_read_whole() {
     let entry = parse_line("\"AMB\"  MOVIE  6445960 20121101160514 643 1/60");
@@ -222,11 +218,12 @@ fn name_is_what_it_always_was() {
         ],
         SortBy::Name,
     );
+    assert_eq!(sorted[0].name, "alpha", "name order is alphabetical");
     assert_eq!(
-        names(&sorted),
-        ["alpha", "Mike", "zulu"],
-        "alphabetical, and case does not split the list in two"
+        sorted[1].name, "Mike",
+        "and case does not split the list in two"
     );
+    assert_eq!(sorted[2].name, "zulu", "as it would if it compared by byte");
 }
 
 #[test]
@@ -239,7 +236,9 @@ fn newest_puts_the_clip_that_just_landed_first() {
         ],
         SortBy::Newest,
     );
-    assert_eq!(names(&sorted), ["newest", "middle", "old"]);
+    assert_eq!(sorted[0].name, "newest", "the most recent file is first");
+    assert_eq!(sorted[1].name, "middle", "then the next");
+    assert_eq!(sorted[2].name, "old", "then the oldest");
 }
 
 #[test]
@@ -270,10 +269,11 @@ fn unknown_always_sorts_last() {
         ],
         SortBy::Largest,
     );
+    assert_eq!(by_size[0].name, "big", "the known sizes come first");
+    assert_eq!(by_size[1].name, "tiny", "in order");
     assert_eq!(
-        names(&by_size),
-        ["big", "tiny", "nosize"],
-        "the unknown one is last, not first"
+        by_size[2].name, "nosize",
+        "and the unknown one is last, not first"
     );
 
     let undated = vec![

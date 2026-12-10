@@ -262,6 +262,59 @@ pub fn to_dock_state(plan: &Plan) -> DockState<Tab> {
     state
 }
 
+/// The narrowest a panel may be. MainWindow.ui gives every panel a 200 px
+/// minimum; LibraryWidget.ui's own is 290 px, which wins.
+pub fn min_width(tab: &Tab) -> f32 {
+    match tab {
+        Tab::Panel(id) if id == "Library" => 290.0,
+        Tab::Panel(_) => 200.0,
+        Tab::Rundown | Tab::SimpleMode | Tab::EmptyColumn(_) | Tab::Spacer(_) => 0.0,
+    }
+}
+
+/// The narrowest `node`'s subtree can be: side-by-side parts add up, stacked
+/// parts and tabs take their widest.
+fn subtree_min_width(tree: &egui_dock::Tree<Tab>, node: NodeIndex) -> f32 {
+    if node.0 >= tree.len() {
+        return 0.0;
+    }
+    match &tree[node] {
+        Node::Empty => 0.0,
+        Node::Leaf(leaf) => leaf.tabs().iter().map(min_width).fold(0.0, f32::max),
+        Node::Horizontal(_) => {
+            subtree_min_width(tree, node.left()) + subtree_min_width(tree, node.right())
+        }
+        Node::Vertical(_) => {
+            subtree_min_width(tree, node.left()).max(subtree_min_width(tree, node.right()))
+        }
+    }
+}
+
+/// QSplitter never makes a column narrower than its widest panel's minimum.
+/// `egui_dock` has no minimum, so after each frame every side-by-side split's
+/// fraction is pulled back into the range that keeps both sides at their
+/// minimum, using the rects the dock just laid out. When both cannot fit, the
+/// left side wins, as a QSplitter squeezes its last widget first.
+pub fn enforce_min_widths(state: &mut DockState<Tab>) {
+    let tree = state.main_surface_mut();
+    for index in 0..tree.len() {
+        let node = NodeIndex(index);
+        let Node::Horizontal(split) = &tree[node] else {
+            continue;
+        };
+        let width = split.rect().width();
+        if width.is_nan() || width <= 0.0 {
+            continue;
+        }
+        let left = subtree_min_width(tree, node.left()) / width;
+        let right = 1.0 - subtree_min_width(tree, node.right()) / width;
+        let fraction = split.fraction.min(right).max(left).clamp(0.0, 1.0);
+        if let Node::Horizontal(split) = &mut tree[node] {
+            split.fraction = fraction;
+        }
+    }
+}
+
 /// Every tab in the dock, for checks.
 pub fn tabs(state: &DockState<Tab>) -> Vec<Tab> {
     state
@@ -381,5 +434,41 @@ mod tests {
             );
         }
         assert!(tabs.iter().any(|t| matches!(t, Tab::Spacer(_))));
+    }
+
+    #[test]
+    fn side_columns_keep_their_panel_minimums() {
+        let mut state = DockState::new(vec![Tab::Panel("Library".into())]);
+        let [_, main] = state.main_surface_mut().split(
+            NodeIndex::root(),
+            Split::Right,
+            0.1,
+            Node::leaf(Tab::Rundown),
+        );
+        state.main_surface_mut().split(
+            main,
+            Split::Right,
+            0.95,
+            Node::leaf(Tab::Panel("Duration".into())),
+        );
+        let surface = state.main_surface_mut();
+        let rect = eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::vec2(1000.0, 800.0),
+        );
+        surface[NodeIndex::root()].set_rect(rect);
+        surface[main].set_rect(eframe::egui::Rect::from_min_size(
+            eframe::egui::pos2(100.0, 0.0),
+            eframe::egui::vec2(900.0, 800.0),
+        ));
+        enforce_min_widths(&mut state);
+        let fraction = |state: &DockState<Tab>, node: NodeIndex| match &state.main_surface()[node] {
+            Node::Horizontal(split) => split.fraction,
+            _ => unreachable!(),
+        };
+        // Library: at least 290 of 1000 px.
+        assert_eq!(fraction(&state, NodeIndex::root()), 0.29);
+        // Duration on the right: at least 200 of 900 px.
+        assert!((fraction(&state, main) - (1.0 - 200.0 / 900.0)).abs() < 1e-6);
     }
 }

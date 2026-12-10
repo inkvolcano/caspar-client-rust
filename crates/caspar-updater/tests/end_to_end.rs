@@ -31,8 +31,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use caspar_common::client_release as cr;
 use caspar_updater::client_update::{ClientUpdater, UpdaterEnv};
-use caspar_updater::deps::client_release as cr;
 use caspar_updater::deps::Settings;
 use caspar_updater::http::ReqwestHttp;
 use release_server::{sha256sums, Asset, Release, ReleaseServer, Serve, TOKEN};
@@ -86,8 +86,8 @@ fn main() {
             check_download_and_verify_over_http,
         ),
         (
-            "the_source_is_the_one_compiled_in",
-            the_source_is_the_one_compiled_in,
+            "the_sources_are_the_ones_compiled_in",
+            the_sources_are_the_ones_compiled_in,
         ),
         (
             "a_private_source_needs_its_token",
@@ -270,7 +270,7 @@ fn publish_history(server: &ReleaseServer, repo: &str, rust_package: Vec<u8>) {
 }
 
 fn source() -> String {
-    cr::default_source()
+    cr::default_source().to_string()
 }
 
 fn staging(env: &UpdaterEnv) -> PathBuf {
@@ -373,38 +373,51 @@ fn check_download_and_verify_over_http() {
     });
 }
 
-fn the_source_is_the_one_compiled_in() {
+fn the_sources_are_the_ones_compiled_in() {
     runtime().block_on(async {
         let server = ReleaseServer::start().await;
-        // The same history in both candidate repositories, so only the path
-        // asked tells them apart.
-        let other = if source() == cr::ORIGINAL_SOURCE {
-            "inkvolcano/caspar-client-rust".to_string()
-        } else {
-            cr::ORIGINAL_SOURCE.to_string()
-        };
-        publish_history(&server, &source(), some_package(RUST_TAG));
-        publish_history(&server, &other, some_package("other"));
+        let compiled: Vec<&str> = cr::allowed_sources();
+        // The same history in every compiled-in repository and in one that is
+        // not, so only the paths asked tell them apart.
+        for source in &compiled {
+            publish_history(&server, source, some_package(RUST_TAG));
+        }
+        let other = "someone-else/casparcg-builds";
+        publish_history(&server, other, some_package("other"));
 
         let dir = tempfile::tempdir().unwrap();
-        // A stored source that is not on the list is ignored, and said to be.
-        let mut u = updater(
-            env_at(dir.path(), CPP_VERSION),
-            settings(&server, &[("UpdateSource", &other)]),
-        );
+        // A stored source that is not on the list is cleared, and said to be.
+        let stored = settings(&server, &[("UpdateSource", other)]);
+        let mut u = updater(env_at(dir.path(), CPP_VERSION), stored.clone());
         assert!(u
             .said
             .text
-            .starts_with("A different update source is configured, and is being ignored"));
+            .starts_with("A different update source was configured, and has been cleared"));
+        assert_eq!(stored.get("UpdateSource"), "");
         u.check().await;
-        assert!(!u.said.problem);
+        assert!(!u.said.problem, "{}", u.said.text);
+        let asked: Vec<String> = server.seen().iter().map(|r| r.target.clone()).collect();
+        let expected: Vec<String> = compiled
+            .iter()
+            .map(|s| format!("/repos/{s}/releases?per_page=50"))
+            .collect();
+        assert_eq!(asked, expected, "every compiled-in source, and only those");
+
+        // The C++ client's row, on a venue upgraded from it: never a warning,
+        // and kept for the C++ client to read after a rollback.
+        let cpp_row = settings(
+            &server,
+            &[("UpdateSource", "github:inkvolcano/casparcg-builds@main")],
+        );
+        let u = updater(env_at(dir.path(), CPP_VERSION), cpp_row.clone());
+        assert!(!u.said.problem, "{}", u.said.text);
         assert_eq!(
-            server.seen()[0].target,
-            format!("/repos/{}/releases?per_page=50", source())
+            cpp_row.get("UpdateSource"),
+            "github:inkvolcano/casparcg-builds@main"
         );
         println!(
-            "  compiled-in source: {} (CASPAR_UPDATE_SOURCE={:?})",
-            source(),
+            "  compiled-in sources: {} (CASPAR_UPDATE_SOURCE={:?})",
+            compiled.join(", "),
             option_env!("CASPAR_UPDATE_SOURCE")
         );
     });

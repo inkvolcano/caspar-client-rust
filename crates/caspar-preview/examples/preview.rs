@@ -16,8 +16,6 @@
 //! `ffmpeg -re -f lavfi -i testsrc2 -f mpegts udp://127.0.0.1:9250` feeds it.
 
 use caspar_preview::audio_levels::AudioLevelsPanel;
-use caspar_preview::deps::mock::Mocks;
-use caspar_preview::deps::{LibraryItem, OscValue, RunSheetServer, Settings};
 use caspar_preview::live::LivePanel;
 use caspar_preview::loudness_monitor::LoudnessMonitors;
 use caspar_preview::media::ffmpeg::FfmpegBackend;
@@ -25,6 +23,8 @@ use caspar_preview::media::mock::MockMedia;
 use caspar_preview::media::MediaBackend;
 use caspar_preview::presenter_output::PresenterOutputDialog;
 use caspar_preview::preview::PreviewPanel;
+use caspar_preview::services::mock::Mocks;
+use caspar_preview::services::{LibraryItem, OscValue, RunSheetServer, Settings};
 use std::sync::Arc;
 
 struct Example {

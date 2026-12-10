@@ -4,9 +4,9 @@
 mod support;
 
 use caspar_sheets::connection::parse_connection;
-use caspar_sheets::deps::{Device, MemorySettings};
 use caspar_sheets::project::{self, SheetsProject, SheetsProjectRegistry};
 use caspar_sheets::rows::{rows_from_api_json, rows_from_cache_json, SheetRow};
+use caspar_sheets::{Device, MemorySettings};
 use support::*;
 
 fn print_rows(rows: &[SheetRow], columns: &[String]) -> String {

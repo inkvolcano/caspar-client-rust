@@ -5,9 +5,9 @@ use egui::Color32;
 
 use caspar_common::timecode::{from_time_of_day, TimeOfDay};
 
-use crate::deps::events::DurationChanged;
 use crate::lcd;
 use crate::osc_time::zero_time;
+use caspar_core::events::DurationChangedEvent as DurationChanged;
 
 /// The countdown redraws this often.
 pub const UPDATE_MS: i64 = 50;
@@ -119,12 +119,11 @@ impl Duration {
             avail.left() + ((avail.width() - block.x) / 2.0).max(0.0),
             avail.top() + ((avail.height() - block.y) / 2.0).max(0.0),
         );
-        let block_rect = egui::Rect::from_min_size(origin, block);
-        ui.allocate_rect(
-            egui::Rect::from_min_max(avail.min, block_rect.max.max(avail.min)),
-            egui::Sense::hover(),
-        );
-        let painter = ui.painter_at(avail.union(block_rect));
+        // MainWindow's explicit 200 px minimum wins over the fixed frame's
+        // size hint, so a narrower panel keeps the block left-aligned and
+        // clips it (Qt clips children to their parent) rather than growing.
+        ui.allocate_rect(avail, egui::Sense::hover());
+        let painter = ui.painter_at(avail);
 
         let lcd_rect = egui::Rect::from_min_size(origin + LCD_OFFSET, LCD_SIZE);
         lcd::text(&painter, lcd_rect, &shadow_text, shadow);
@@ -214,6 +213,34 @@ mod tests {
         d.duration_changed(DurationChanged { duration: 0 }, 10);
         assert_eq!(d.remaining(10), None);
         assert_eq!(d.display(10), "00:00:00:00");
+    }
+
+    #[test]
+    fn a_narrow_panel_clips_instead_of_painting_over_its_neighbours() {
+        let ctx = egui::Context::default();
+        let mut d = Duration::new(false);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 400.0),
+            )),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            ui.allocate_ui(egui::vec2(250.0, 190.0), |ui| {
+                ui.set_max_width(250.0);
+                d.ui(ui, 0, Color32::WHITE, Color32::DARK_GRAY);
+            });
+        });
+        out.textures_delta.clear();
+        assert!(!out.shapes.is_empty());
+        for shape in &out.shapes {
+            assert!(
+                shape.clip_rect.right() <= 250.0 + 0.5,
+                "{:?}",
+                shape.clip_rect
+            );
+        }
     }
 
     #[test]
