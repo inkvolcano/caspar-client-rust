@@ -12,7 +12,8 @@
 //! |---|---|---|---|
 //! | X11 | XDND 5 on a proxy window (`XdndProxy` on winit's window) | XDND 5, following the pointer | one atom per MIME type, raw bytes (`QXcbMime`) |
 //! | Windows | `IDropTarget` in place of winit's | `DoDragDrop` on its own thread | `RegisterClipboardFormat(mime)`, raw bytes in an `HGLOBAL` (`QLastResortMimes`) |
-//! | macOS, Wayland | not yet: [`OsDnd::attach`] returns `None` | | |
+//! | Wayland | `wl_data_device` on winit's surface, from a data device of its own on winit's `wl_display` | `wl_data_device.start_drag` with the press serial its own `wl_pointer` heard | MIME types as they are, raw bytes through a pipe (`QWaylandMimeData`) |
+//! | macOS | not yet: [`OsDnd::attach`] returns `None` | | |
 //!
 //! The crate knows nothing of rundowns: it moves [`DragData`] (MIME type and
 //! bytes, in the order Qt lists them) and reports what happens over the
@@ -32,6 +33,10 @@
 use std::sync::Arc;
 
 mod platform;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod uri;
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) use uri::uri_list_paths;
 pub mod xdnd;
 
 /// `application/rundown-item`: rundown rows, the rundown XML that
@@ -173,7 +178,7 @@ pub struct OsDnd {
 
 impl OsDnd {
     /// Starts drag and drop for the window, or `None` where this crate has
-    /// no backend (macOS, Wayland) or the window system refused.
+    /// no backend (macOS) or the window system refused.
     ///
     /// On Windows this takes over winit's drop target; files still arrive,
     /// as [`TargetEvent::Files`] and [`TargetEvent::Drop`].
@@ -181,15 +186,18 @@ impl OsDnd {
         window: &(impl raw_window_handle::HasWindowHandle + raw_window_handle::HasDisplayHandle),
         waker: Waker,
     ) -> Option<Self> {
-        let _ = window.display_handle().ok()?;
-        Self::attach_raw(window.window_handle().ok()?.as_raw(), waker)
+        let display = window.display_handle().ok()?.as_raw();
+        let window = window.window_handle().ok()?.as_raw();
+        platform::Backend::attach(window, Some(display), waker).map(|inner| Self { inner })
     }
 
     /// [`OsDnd::attach`] for a window known by its raw handle: an X11
     /// window id (Xlib or XCB) or a Win32 `HWND`. The window must outlive
     /// the returned value.
+    ///
+    /// A Wayland window needs its display too: see [`OsDnd::attach`].
     pub fn attach_raw(window: raw_window_handle::RawWindowHandle, waker: Waker) -> Option<Self> {
-        platform::Backend::attach(window, waker).map(|inner| Self { inner })
+        platform::Backend::attach(window, None, waker).map(|inner| Self { inner })
     }
 
     /// What happened over the window since the last call, oldest first.
@@ -201,6 +209,13 @@ impl OsDnd {
     /// the source gets for the next position (its cursor).
     pub fn set_accepting(&mut self, accept: bool) {
         self.inner.set_accepting(accept);
+    }
+
+    /// The window's scale factor (physical pixels per logical one). Wayland
+    /// reports a drag's position in the surface's logical units; the other
+    /// window systems in physical pixels, and ignore this.
+    pub fn set_scale(&mut self, scale: f32) {
+        self.inner.set_scale(scale);
     }
 
     /// Starts handing `data` to other programs: the pointer, with the

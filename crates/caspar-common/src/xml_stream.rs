@@ -135,14 +135,45 @@ fn starts_scanned_name(c: Option<char>) -> bool {
     c.is_some_and(|c| describe_char(Some(c)) == "[a-zA-Z]")
 }
 
+/// `QXmlUtils::isNCName`'s letters: Qt's tokenizer takes any non-ASCII
+/// character into a name, but the check after it wants a letter (XML 1.0
+/// `Letter`), so `×` (U+00D7) is refused. Unicode letters stand in for
+/// XML 1.0's tables, which date from Unicode 2.0.
+fn is_nc_start(c: char) -> bool {
+    c == '_' || c.is_alphabetic()
+}
+
+/// `QXmlUtils::isNCName`'s other name characters: letters, digits,
+/// combining marks and extenders, `.`, `-` and `_`.
+fn is_nc_char(c: char) -> bool {
+    is_nc_start(c)
+        || c.is_numeric()
+        || matches!(
+            c,
+            '-' | '.'
+                | '\u{b7}'
+                | '\u{2d0}'
+                | '\u{2d1}'
+                | '\u{387}'
+                | '\u{640}'
+                | '\u{e46}'
+                | '\u{ec6}'
+                | '\u{3005}'
+        )
+        || ('\u{300}'..='\u{36f}').contains(&c)
+        || ('\u{3031}'..='\u{3035}').contains(&c)
+        || ('\u{309d}'..='\u{309e}').contains(&c)
+        || ('\u{30fc}'..='\u{30fe}').contains(&c)
+}
+
 /// `QXmlUtils::isNCName` for each part of a qualified name.
 fn is_valid_qualified_name(name: &str) -> bool {
     let valid = |part: &str| {
         let mut chars = part.chars();
         chars
             .next()
-            .is_some_and(|c| c != ':' && !is_invalid_char(c) && is_name_start(c))
-            && chars.all(|c| c != ':' && !is_invalid_char(c) && is_name_char(c))
+            .is_some_and(|c| !is_invalid_char(c) && is_name_start(c) && is_nc_start(c))
+            && chars.all(|c| !is_invalid_char(c) && is_name_char(c) && is_nc_char(c))
     };
     match name.split_once(':') {
         Some((prefix, local)) => valid(prefix) && valid(local),
@@ -267,12 +298,14 @@ impl Reader {
         }
     }
 
-    fn read_name(&mut self) -> Result<String, XmlError> {
+    /// A name; anything else is Qt's "Expected `wanted`, but got ..." (the
+    /// tokens its grammar allowed there).
+    fn read_name(&mut self, wanted: &str) -> Result<String, XmlError> {
         match self.peek() {
             Some(c) if is_name_start(c) => {}
             None => return self.premature(),
-            other => {
-                return self.error(format!("Unexpected '{}'.", describe_char(other)));
+            Some(_) => {
+                return self.unexpected(|got| format!("Expected {wanted}, but got '{got}'."));
             }
         }
         let mut name = String::new();
@@ -356,7 +389,7 @@ impl Reader {
                 _ => self.error("Invalid character reference."),
             };
         }
-        let name = self.read_name()?;
+        let name = self.read_name("'#' or '[a-zA-Z]'")?;
         self.expect(';')?;
         match name.as_str() {
             "amp" => Ok("&".into()),
@@ -473,7 +506,11 @@ impl Reader {
                                 self.bump();
                                 self.skip_space();
                             }
-                            let name = self.read_name()?;
+                            let name = self.read_name(if parameter {
+                                "'[a-zA-Z]'"
+                            } else {
+                                "'%' or '[a-zA-Z]'"
+                            })?;
                             self.skip_space();
                             if matches!(self.peek(), Some('"' | '\'')) {
                                 let value = self.read_quoted()?;
@@ -716,6 +753,11 @@ impl Reader {
                 }
             }
         }
+        // Qt hands out text only once a '<' ends it: text running into the
+        // end of the input is never reported, only the premature end.
+        if self.peek().is_none() {
+            return self.premature();
+        }
         if !text.is_empty() {
             let whitespace = text.chars().all(is_xml_space);
             self.pending.push(Token::Characters { text, whitespace });
@@ -777,7 +819,7 @@ impl Reader {
                     break;
                 }
                 Some(c) if is_name_start(c) && had_space => {
-                    let name = self.read_name()?;
+                    let name = self.read_name("'[a-zA-Z]'")?;
                     self.skip_space();
                     self.expect('=')?;
                     self.skip_space();
@@ -874,7 +916,8 @@ impl Reader {
                     Ok(())
                 } else if self.starts_with("<!-") {
                     self.read_broken_comment_start()
-                } else if self.starts_with("<!DOCTYPE") {
+                } else if self.starts_with("<!DOCTYPE") && self.peek_at(9).is_none_or(is_xml_space)
+                {
                     // Qt takes a DOCTYPE after the root element too.
                     self.read_doctype()
                 } else if self.starts_with("<!") {
@@ -908,7 +951,8 @@ impl Reader {
                     self.read_broken_comment_start()
                 } else if self.starts_with("<![CDATA[") {
                     self.read_cdata()
-                } else if self.starts_with("<!DOCTYPE") {
+                } else if self.starts_with("<!DOCTYPE") && self.peek_at(9).is_none_or(is_xml_space)
+                {
                     // Qt takes a DOCTYPE inside an element too.
                     self.read_doctype()
                 } else if self.starts_with("<!") {
@@ -940,5 +984,98 @@ impl Reader {
             }
             self.step()?;
         }
+    }
+}
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 363, oracle/common_mutants/xml_probe.cpp);
+    //! QXmlStreamReader 6.4 reads the
+    //! same document as StartElement(_a)[_b=1] StartElement(_c) EndElement
+    //! EndElement, and refuses ':' at the start of an element name.
+    use super::*;
+
+    fn tokens(text: &str) -> Result<Vec<Token>, XmlError> {
+        let mut reader = Reader::new(text);
+        let mut out = Vec::new();
+        while let Some(token) = reader.next_token()? {
+            out.push(token);
+        }
+        Ok(out)
+    }
+
+    #[test]
+    fn names_may_start_with_an_underscore() {
+        let read = tokens("<_a _b='1'><_c/></_a>").unwrap();
+        match &read[0] {
+            Token::StartElement {
+                name, attributes, ..
+            } => {
+                assert_eq!(name, "_a");
+                assert_eq!(attributes, &[("_b".to_string(), "1".to_string())]);
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(&read[1], Token::StartElement { name, .. } if name == "_c"));
+        assert_eq!(read.len(), 4);
+        assert_eq!(
+            tokens("<:a/>").unwrap_err().message,
+            "Expected '?', '!', or '[a-zA-Z]', but got ':'."
+        );
+    }
+
+    fn hex(s: &str) -> String {
+        s.bytes().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// Edge cases read by QXmlStreamReader 6.4 (oracle/common_mutants/
+    /// xml_edge_probe.cpp): tokens, error text and error line must match.
+    #[test]
+    fn edge_cases_read_like_qt() {
+        let golden = include_str!("../tests/golden/xml_edge/golden.txt");
+        let mut diffs = Vec::new();
+        for line in golden.lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            let bytes: Vec<u8> = (0..f[0].len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&f[0][i..i + 2], 16).unwrap())
+                .collect();
+            let input = String::from_utf8(bytes).unwrap();
+            let mut reader = Reader::new(&input);
+            let mut out = Vec::new();
+            let error = loop {
+                match reader.next_token() {
+                    Ok(None) => break None,
+                    Ok(Some(token)) => out.push(match token {
+                        Token::StartElement {
+                            qualified_name,
+                            attributes,
+                            ..
+                        } => {
+                            let mut t = format!("S({})", hex(&qualified_name));
+                            for (k, v) in attributes {
+                                t += &format!("[{}={}]", hex(&k), hex(&v));
+                            }
+                            t
+                        }
+                        Token::EndElement => "E".to_string(),
+                        Token::Characters { text, .. } => format!("C({})", hex(&text)),
+                        Token::Comment(text) => format!("M({})", hex(&text)),
+                    }),
+                    Err(e) => break Some(e),
+                }
+            };
+            let got = format!(
+                "{}\t{}\t{}\t{}",
+                f[0],
+                out.join(" "),
+                error.as_ref().map(|e| hex(&e.message)).unwrap_or_default(),
+                error.as_ref().map_or(0, |e| e.line)
+            );
+            if got != line {
+                diffs.push(format!("{input:?}\n  qt:   {line}\n  port: {got}"));
+            }
+        }
+        assert!(diffs.is_empty(), "{}", diffs.join("\n"));
     }
 }
