@@ -19,6 +19,7 @@ use crate::gpi::ShellGpi;
 use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
+use crate::settings_services::templates::TemplateServices;
 use caspar_core::GpiUpdate;
 
 /// What the window has to act on, from the core's event bus.
@@ -75,6 +76,8 @@ impl Services {
         });
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        settings_services.updates =
+            crate::settings_services::updates::UpdateServices::on_database(core.database.clone());
         // The panel is built before any server connects, so it hears every
         // server's first signals.
         let server_status = ServerStatusFeed::new(&core.devices);
@@ -85,6 +88,8 @@ impl Services {
             .handle()
             .map(|runtime| ShellGpi::start(&runtime, core.database.clone()));
         settings_services.gpi = gpi.as_ref().map(ShellGpi::handle);
+        settings_services.templates =
+            Some(TemplateServices::new(core.database.clone(), core.handle()));
         Ok(Self {
             core,
             window_events,

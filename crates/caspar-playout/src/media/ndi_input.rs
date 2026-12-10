@@ -32,7 +32,7 @@ impl Default for NdiInputCommand {
             disabled: false,
             source: String::new(),
             transition: "CUT".into(),
-            transition_duration: 1,
+            transition_duration: 0,
             tween: "Linear".into(),
             direction: "RIGHT".into(),
             low_bandwidth: false,
@@ -212,11 +212,11 @@ mod tests {
         n.command.low_bandwidth = true;
         assert_eq!(
             lines(&n.execute(PlayoutType::PlayNow, &ctx(&t)))[0],
-            "main: PLAY 1-10 [NDI] \"MACHINE (Cam \\\"1\\\")\" CUT 1 Linear RIGHT LOW_BANDWIDTH"
+            "main: PLAY 1-10 [NDI] \"MACHINE (Cam \\\"1\\\")\" CUT 0 Linear RIGHT LOW_BANDWIDTH"
         );
         assert_eq!(
             lines(&n.execute(PlayoutType::Load, &ctx(&t)))[0],
-            "main: LOADBG 1-10 [NDI] \"MACHINE (Cam \\\"1\\\")\" CUT 1 Linear RIGHT LOW_BANDWIDTH"
+            "main: LOADBG 1-10 [NDI] \"MACHINE (Cam \\\"1\\\")\" CUT 0 Linear RIGHT LOW_BANDWIDTH"
         );
         assert_eq!(
             lines(&n.execute(PlayoutType::PlayNow, &ctx(&t)))[0],

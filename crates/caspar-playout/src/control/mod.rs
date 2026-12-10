@@ -19,7 +19,7 @@
 //! [`crate::Targets::each`]; [`fanout`] adds the variant where shadows are
 //! sent something different.
 
-pub mod deps;
+pub mod base;
 pub mod fanout;
 pub mod scheduler;
 
@@ -64,7 +64,7 @@ use crate::PlayoutType;
 
 pub use crate::effect::Effect;
 pub use crate::media::Context;
-pub use deps::ItemBase;
+pub use base::ItemBase;
 
 /// What a control item asks of the rest of the client, other than AMCP and
 /// its timers.
@@ -75,9 +75,17 @@ pub enum ControlEffect {
     /// `OscSender::send(address, port, path, value, useBundle)`.
     Osc(osc_output::OscSend),
     /// `HttpRequest::sendGet(url, data)`.
-    HttpGet { url: String, data: String },
+    HttpGet {
+        url: String,
+        /// The query items, in order.
+        data: Vec<(String, String)>,
+    },
     /// `HttpRequest::sendPost(url, data)`.
-    HttpPost { url: String, data: String },
+    HttpPost {
+        url: String,
+        /// The query items, in order; sent as the form body.
+        data: Vec<(String, String)>,
+    },
     /// Start a program; see [`shell_command`].
     ShellRun(shell_command::ShellRun),
     /// `QProcess::kill` on the item's running program.

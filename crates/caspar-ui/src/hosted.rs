@@ -70,6 +70,14 @@ impl Library {
         }
     }
 
+    /// `LibraryWidget::dropChannel()` and `dropVideolayer()`.
+    pub fn drop_target(&self) -> (i32, i32) {
+        match self {
+            Library::Mock(panel) => (panel.drop_channel(), panel.drop_videolayer()),
+            Library::Db { panel, .. } => (panel.drop_channel(), panel.drop_videolayer()),
+        }
+    }
+
     pub fn ui(&mut self, ui: &mut eframe::egui::Ui) {
         match self {
             Library::Mock(panel) => panel.ui(ui),
@@ -191,7 +199,7 @@ impl HostedPanels {
             config.get("ShowSTEPButton"),
             config.get("DisconnectMode"),
         ));
-        HostedPanels {
+        let mut hosted = HostedPanels {
             library,
             rundown,
             status_bar: StatusBar::default(),
@@ -210,7 +218,14 @@ impl HostedPanels {
                 config.get("Theme"),
             )),
             inspector: crate::host::inspector::InspectorHosting::new(),
-        }
+        };
+        let links = crate::host::inspector::InspectorLinks {
+            media_info: Some(hosted.ops.media_info.clone()),
+            preview: Some(hosted.media.services.clone()),
+            sheets: Some(hosted.sheets.inspector_link()),
+        };
+        hosted.inspector.link(links);
+        hosted
     }
 
     /// The shell's status messages go to the status bar, oldest first.
@@ -360,6 +375,9 @@ pub struct ShellHost<'a> {
     /// Servers whose Download Server Build... was pressed this frame, for
     /// the window to open (`Help::open_server_download`).
     pub server_downloads: Vec<String>,
+    /// Servers whose Server Config... was pressed this frame
+    /// (`Help::open_server_config`).
+    pub server_configs: Vec<String>,
     /// The sheet cache and the relay, for the Server Status panel's rows.
     /// `None` in tests.
     pub sheets: Option<crate::host::sheets::SheetStatus>,
@@ -622,7 +640,7 @@ impl ServerStatusHost for ShellHost<'_> {
         }
     }
     fn open_server_config(&mut self, server: &str) {
-        self.queue_status(format!("Server configuration of {server}: not ported yet"));
+        self.server_configs.push(server.to_string());
     }
     fn open_server_download(&mut self, server: &str) {
         self.server_downloads.push(server.to_string());
@@ -706,6 +724,7 @@ mod tests {
             now: chrono::Utc.timestamp_millis_opt(ms).unwrap(),
             help: None,
             server_downloads: Vec::new(),
+            server_configs: Vec::new(),
             sheets: None,
         }
     }

@@ -61,6 +61,15 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   wiring (`InspectorHosting::take_playout_requests`) and say so in the status
   bar meanwhile. A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
+  Without a running client there is no event bus, so a Library selection
+  does not reach the Inspector in that mode.
+- **Inspector network answers.** The Media line, NDI LIST and the
+  expected-row box answer on worker threads and the panel polls them each
+  frame; the original's callbacks arrive on the GUI thread instead, with the
+  same texts. `NdiSourceQuery`'s "Could not reach the server: ..." uses Qt's
+  wording for refused, closed and unreachable connections and "Unknown
+  error" for anything else, where Qt has more cases. Without a running client the
+  expected-row box answers "Sheets are not running in this window".
 - **Symbols and emoji come from bundled fonts.** egui 0.38 no longer ships an
   emoji font, and the panels draw type icons and menu marks as text, so the
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
@@ -200,3 +209,22 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   system's (`rfd`), as `QFileDialog::getSaveFileName` is.
 - **The cache row's port is the configured one** (`SheetCacheServer::configuredPort`), as the
   original shows it, also while another program holds that port.
+## Screens (`src/window.rs`, `caspar-screens`)
+
+- **The window is constrained again when it changes screen or scale.**
+  `constrainToScreen` runs at start-up and after a layout rebuild only, so in
+  the C++ the maximum size stays the first screen's after the window is
+  dragged to a larger or smaller one. The port works the maximum out again
+  for the screen the window is now on, at its scale.
+- **A window stranded on an unplugged monitor comes back** to the primary
+  screen (see `crates/caspar-screens/DIFFERENCES.md`). The screens are read
+  again every 3 seconds, and once a second while the window is hidden,
+  because eframe stops drawing a window nothing shows.
+- **On Wayland** nothing says where screens are, so the cap is the size of
+  the monitor egui reports (task bars included) and the window is not
+  moved; the compositor keeps it on screen.
+- **Panel heights are fitted to the work area of the window's screen**, as
+  `availableScreenHeight` does. Before the first frame that is the primary
+  screen's; if the window opens on another screen, the layout is fitted
+  again once in its first two seconds.
+

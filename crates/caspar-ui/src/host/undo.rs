@@ -158,6 +158,7 @@ mod tests {
             now: chrono::Utc.timestamp_millis_opt(1_000).unwrap(),
             help: None,
             server_downloads: Vec::new(),
+            server_configs: Vec::new(),
             sheets: None,
         }
     }
