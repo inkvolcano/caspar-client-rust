@@ -10,6 +10,8 @@ pub mod xml;
 pub mod audio_level_track;
 pub mod clip_window;
 pub mod loudness_meter;
+pub mod media_check;
+pub mod media_info_summary;
 pub mod meter_ballistics;
 pub mod ndi_input_rules;
 pub mod presenter_output_rules;
