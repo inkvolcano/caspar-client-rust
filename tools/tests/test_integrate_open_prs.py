@@ -207,6 +207,20 @@ class Integrate(unittest.TestCase):
         self.assertEqual([c["ok"] for c in report.checks], [False, True])
 
 
+    def test_main_baseline_is_outside_the_probe_budget(self):
+        # Main fails "old" in both checks; no probe budget at all.
+        self.repo.write({"crates/a/main_is_red": ""})
+        self.repo.commit("main goes red")
+        p1 = self.repo.pr(1, {"crates/a/x": ""})
+        check = "[ -e crates/a/main_is_red ] && { echo '        FAIL [   0.1s] (1/1) a::t old'; exit 1; }; exit 0"
+        integ = integrate.Integrator(self.repo.path, "main", [check, check], self.out, 0, members=dict(MEMBERS))
+        integrate.rebuild_lock = lambda repo: False
+        report = integ.integrate([p1])
+        for f in report.failures:
+            self.assertIs(f["passes_on_main"], False)
+            self.assertEqual(f["new_failures"], [])
+
+
 class Parsing(unittest.TestCase):
     def test_failures_of(self):
         log = """
@@ -235,6 +249,14 @@ end to end: 7 passed, 1 failed
         self.assertTrue(integrate.same_repo(own, "inkvolcano/caspar-client-rust"))
         self.assertFalse(integrate.same_repo(fork, "inkvolcano/caspar-client-rust"))
         self.assertFalse(integrate.same_repo(gone, "inkvolcano/caspar-client-rust"))
+        r = "inkvolcano/caspar-client-rust"
+        person = {**own, "author_association": "OWNER", "user": {"login": "inkvolcano", "type": "User"}}
+        self.assertTrue(integrate.trusted(person, r))
+        dependabot = {**own, "author_association": "NONE", "user": {"login": "dependabot[bot]", "type": "Bot"}}
+        self.assertFalse(integrate.trusted(dependabot, r))
+        outsider = {**own, "author_association": "CONTRIBUTOR", "user": {"login": "x", "type": "User"}}
+        self.assertFalse(integrate.trusted(outsider, r))
+        self.assertFalse(integrate.trusted({**fork, "author_association": "OWNER", "user": {"type": "User"}}, r))
 
     def test_failing_crates(self):
         log = """

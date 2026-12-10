@@ -133,12 +133,15 @@ dialog is).
 `.github/workflows/pr-integration.yml` runs `tools/ci/integrate-open-prs.py`
 at 01:23 UTC and by hand (Actions, "PR integration", Run workflow):
 
-1. `fetch` lists the open pull requests to main whose branch is in this
-   repository (oldest first, drafts included; label one `no-integration` to
-   leave it out) and fetches them. **Pull requests from forks are never
-   built**: the job runs their build scripts and tests in main's context.
-   This is the only step with a token (read-only), sent as a header for the
-   fetches and never written to `.git/config`.
+1. `fetch` lists the open pull requests to main by people who can push here
+   (branch in this repository, author an owner, member or collaborator, not
+   a bot; oldest first, drafts included; label one `no-integration` to leave
+   it out) and fetches them. **Pull requests from forks and from bots such as
+   Dependabot are never built**: the job runs their build scripts and tests
+   in main's context, where a build script could reach main's caches, and a
+   Dependabot update is crate releases nobody has read yet. The report lists
+   them as left out. This is the only step with a token (read-only), sent as
+   a header for the fetches and never written to `.git/config`.
 2. `run`, with no token, merges them onto main in a throwaway branch with the
    main thread's rules: a conflict in a Markdown file is resolved as a union
    of both sides, a conflict in `Cargo.lock` keeps the merged side and the
@@ -149,10 +152,12 @@ at 01:23 UTC and by hand (Actions, "PR integration", Run workflow):
    nextest run --profile ci`, doctests and the `harness = false` tests, every
    one even after another fails.
 4. For a check that fails, it reads which tests and compile errors failed,
-   runs the check on main alone and keeps only what main does not fail too, so
-   a red main hides no clash. The pull requests touching those crates are then
+   runs the check on main alone (outside the probe budget, once per failing
+   check) and keeps only what main does not fail too, so a red main hides no
+   clash. The pull requests touching those crates are then
    merged onto main one at a time, then in pairs, and the check is run again
-   (at most 12 extra runs, `probe_limit` input): "fails with #a alone" or
+   (at most 12 extra runs in all, `probe_limit` input; the pair search stops
+   at the first pair that brings the failure back): "fails with #a alone" or
    "fails only with #a + #b together".
 5. A second job with `issues: write` checks out main afresh and runs main's
    copy of the script on the report (never the merged tree's), keeping one

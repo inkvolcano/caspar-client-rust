@@ -92,14 +92,14 @@ jobs:
         run: xvfb-run -a cargo nextest run --profile ci --workspace ${{ matrix.features }}
       - name: Doctests
         if: ${{ !cancelled() }}
-        run: cargo test --workspace --doc ${{ matrix.features }}
+        run: cargo test --workspace --no-fail-fast --doc ${{ matrix.features }}
       # What .config/nextest.toml leaves out (keep the two lists the same):
       # the `harness = false` targets (updater end to end, ClearType OpenGL
       # check, macOS menu bar, native dialog windows) and the XTest drag-and-drop tests, which need
       # the pointer of a display no other test draws on.
       - name: Tests outside nextest
         if: ${{ !cancelled() && runner.os != 'Linux' }}
-        run: cargo test --workspace ${{ matrix.features }} --test end_to_end --test opengl --test mac_menu_bar --test native_dialog_window --test x11_xdnd
+        run: cargo test --workspace --no-fail-fast ${{ matrix.features }} --test end_to_end --test opengl --test mac_menu_bar --test native_dialog_window --test x11_xdnd
       - name: Tests outside nextest (each on a display of its own)
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |

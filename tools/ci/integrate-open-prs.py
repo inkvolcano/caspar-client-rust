@@ -77,10 +77,10 @@ LOG_TAIL = 60
 DEFAULT_CHECKS = [
     "cargo clippy --workspace --all-targets --all-features -- -D warnings",
     "cargo nextest run --profile ci --workspace --all-features",
-    "cargo test --workspace --doc --all-features",
+    "cargo test --workspace --no-fail-fast --doc --all-features",
     # What .config/nextest.toml leaves out; the XTest one on a display of its own.
-    "cargo test --workspace --all-features --test end_to_end --test opengl --test mac_menu_bar --test native_dialog_window",
-    "xvfb-run -a -s '-screen 0 1920x1080x24' cargo test --workspace --all-features --test x11_xdnd",
+    "cargo test --workspace --no-fail-fast --all-features --test end_to_end --test opengl --test mac_menu_bar --test native_dialog_window",
+    "xvfb-run -a -s '-screen 0 1920x1080x24' cargo test --workspace --no-fail-fast --all-features --test x11_xdnd",
 ]
 
 
@@ -239,7 +239,7 @@ class Report:
     failures: list[dict] = field(default_factory=list)
     checks: list[dict] = field(default_factory=list)  # {command, ok, seconds}
     lock_rebuilt: bool = False
-    forks: list[int] = field(default_factory=list)  # left out: head branch in a fork
+    forks: list[int] = field(default_factory=list)  # left out: fork, bot or outside author
 
     @property
     def clean(self) -> bool:
@@ -377,7 +377,8 @@ def render(report: Report, run_url: str | None, repo: str | None) -> str:
         f"skipped for conflicts: {len(report.skipped)}",
     ]
     if report.forks:
-        out.append("- Left out (branch in a fork, never built here): "
+        out.append("- Left out, never built here (a fork's branch, a bot such as Dependabot, or an author "
+                   "who cannot push here): "
                    + ", ".join(f"#{n}" for n in report.forks))
     if run_url:
         out.append(f"- Run: {run_url} (artifact `pr-integration` has every log)")
@@ -456,12 +457,28 @@ def open_prs(repo: str, base: str) -> list[dict]:
         page += 1
 
 
+TRUSTED_AUTHORS = {"OWNER", "MEMBER", "COLLABORATOR"}
+
+
 def same_repo(pr: dict, repo: str) -> bool:
-    """Only pull requests whose branch is in this repository are built: their
-    authors can push here already. A fork's head repository differs (or is
-    gone, null)."""
+    """Whether the pull request's branch is in this repository. A fork's head
+    repository differs (or is gone, null)."""
     head = (pr.get("head") or {}).get("repo") or {}
     return head.get("full_name", "").lower() == repo.lower()
+
+
+def trusted(pr: dict, repo: str) -> bool:
+    """Only pull requests that people who can push here wrote are built:
+    a branch in this repository, an author who is an owner, member or
+    collaborator, and not a bot. Dependabot's branches are in this repository
+    too, but their new code is third-party crate releases nobody has read yet,
+    which must not run in main's context (GitHub itself runs Dependabot's
+    pull request workflows like a fork's)."""
+    user = pr.get("user") or {}
+    return (same_repo(pr, repo)
+            and pr.get("author_association") in TRUSTED_AUTHORS
+            and user.get("type") != "Bot"
+            and not str(user.get("login", "")).endswith("[bot]"))
 
 
 def token_header() -> list[str]:
@@ -504,6 +521,7 @@ class Integrator:
         self.probe_limit = probe_limit
         self.members = members
         self.probes = 0
+        self.baselines = 0
 
     def checkout(self, branch: str, prs: list[Pr]) -> list[int]:
         """Branch from base with `prs` merged; returns the PR numbers that
@@ -565,16 +583,21 @@ class Integrator:
         c.with_several = not c.with_prs
         return c
 
-    def probe(self, command: str, prs: list[Pr], tag: str) -> tuple[bool, set[str]] | None:
+    def probe(self, command: str, prs: list[Pr], tag: str, counted: bool = True) -> tuple[bool, set[str]] | None:
         """Run `command` on base + prs: (passed, failures). None when the
-        probe budget is spent or the PRs do not merge on their own."""
-        if self.probes >= self.probe_limit:
+        probe budget is spent or the PRs do not merge on their own. The run
+        on main alone (`counted=False`) is outside the budget: every failing
+        check gets its baseline however many probes the others spent."""
+        if counted and self.probes >= self.probe_limit:
             return None
-        self.probes += 1
+        if counted:
+            self.probes += 1
+        self.baselines += 0 if counted else 1
         merged = self.checkout(PROBE_BRANCH, prs)
         if len(merged) != len(prs):
             return None
-        ok, text, secs = run_check(command, self.repo, self.out / "logs" / f"probe-{self.probes}-{tag}.log")
+        n = self.probes if counted else f"base{self.baselines}"
+        ok, text, secs = run_check(command, self.repo, self.out / "logs" / f"probe-{n}-{tag}.log")
         print(f"probe {tag}: {'ok' if ok else 'FAILED'} ({secs:.0f} s)", file=sys.stderr)
         return ok, (set() if ok else failures_of(text, command) or {f"exit status of {command}"})
 
@@ -591,7 +614,7 @@ class Integrator:
         f = CheckFailure(command=command, crates=crates, log_tail=tail(text))
         start = self.probes
         new = failures_of(text, command) or {f"exit status of {command}"}
-        on_main = self.probe(command, [], "main")
+        on_main = self.probe(command, [], "main", counted=False)
         if on_main is not None:
             f.passes_on_main = on_main[0]
             if not on_main[0]:
@@ -613,20 +636,23 @@ class Integrator:
             elif broke is False:
                 alone_ok.append(p)
         # Pairs: a PR that touches a failing crate with any other merged PR.
+        # Stops at the first pair that brings the failure back, or when the
+        # budget is spent, so one failure does not use up every probe.
         if not f.culprits:
             seen = set()
-            for a in alone_ok:
-                for b in merged:
-                    key = tuple(sorted((a.number, b.number)))
-                    if a is b or key in seen:
-                        continue
-                    seen.add(key)
-                    pair = sorted((a, b), key=lambda x: x.number)
-                    broke = self.broke(command, pair, f"pr{key[0]}-pr{key[1]}", new)
-                    if broke is True:
-                        f.culprits.append(list(key))
-                    if broke is None and self.probes >= self.probe_limit:
-                        break
+            pairs = ((a, b) for a in alone_ok for b in merged if a is not b)
+            for a, b in pairs:
+                key = tuple(sorted((a.number, b.number)))
+                if key in seen:
+                    continue
+                seen.add(key)
+                pair = sorted((a, b), key=lambda x: x.number)
+                broke = self.broke(command, pair, f"pr{key[0]}-pr{key[1]}", new)
+                if broke is True:
+                    f.culprits.append(list(key))
+                    break
+                if broke is None and self.probes >= self.probe_limit:
+                    break
         f.probes_run = self.probes - start
         f.unexplained = not f.culprits
         return f
@@ -641,7 +667,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     for p in open_prs(args.repo, args.base):
         if any(l["name"] == SKIP_LABEL for l in p.get("labels", [])):
             continue
-        if not same_repo(p, args.repo):
+        if not trusted(p, args.repo):
             forks.append(p["number"])
             continue
         ref = f"refs/integration/pr-{p['number']}"
@@ -649,7 +675,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         prs.append(asdict(Pr(number=p["number"], title=p["title"], ref=ref,
                              sha=git("rev-parse", ref).strip(), url=p["html_url"])))
     if forks:
-        print(f"left out, from forks: {', '.join(f'#{n}' for n in forks)}", file=sys.stderr)
+        print(f"left out (forks, bots, outside authors): {', '.join(f'#{n}' for n in forks)}", file=sys.stderr)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "prs.json").write_text(json.dumps({"base": f"origin/{args.base}", "prs": prs, "forks": forks},
                                                   indent=2) + "\n")

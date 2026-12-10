@@ -11,8 +11,10 @@
 #
 # Security: this runs pull requests' code (build scripts, proc macros, tests)
 # in main's context. So:
-# - only pull requests whose branch is in this repository are built, never a
-#   fork's (their authors can push here already);
+# - only pull requests by people who can push here (branch in this
+#   repository, author an owner, member or collaborator, not a bot) are built:
+#   never a fork's, and never Dependabot's, whose new code is crate releases
+#   nobody has read;
 # - the job that builds them has a read-only token, which is used for the
 #   fetch step alone and is never stored in .git/config or passed to cargo;
 #   it saves no cache;
@@ -44,10 +46,13 @@ concurrency:
   group: pr-integration-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Exactly ci.yml's CARGO*/RUST* variables: rust-cache hashes them into its key,
+# so any difference and main's `ci` cache never restores here.
 env:
-  CARGO_TERM_COLOR: never
+  CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
+  RUST_BACKTRACE: 1
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
@@ -91,6 +96,9 @@ jobs:
         run: python3 -I tools/ci/integrate-open-prs.py fetch
       # No token and no network needed from here on.
       - name: Merge, build and test
+        env:
+          # Plain logs for the report (the cache step above saw ci.yml's env).
+          CARGO_TERM_COLOR: never
         run: |
           git config user.name "pr-integration"
           git config user.email "pr-integration@users.noreply.github.com"
