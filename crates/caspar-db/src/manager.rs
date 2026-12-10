@@ -1970,7 +1970,13 @@ impl Inner {
                     (":DeviceId", &device_id),
                     (":TypeId", type_id),
                     (":ThumbnailId", &model.thumbnail_id),
-                    (":Timecode", &(!model.timecode_null).then_some(&model.timecode)),
+                    // NULL only for the C++ null QString: a model built from
+                    // `Default` and given a timecode keeps it.
+                    (
+                        ":Timecode",
+                        &(!(model.timecode_null && model.timecode.is_empty()))
+                            .then_some(&model.timecode),
+                    ),
                     (":Size", &model.size),
                     (":Timestamp", &model.timestamp),
                 ],
