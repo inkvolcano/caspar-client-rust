@@ -1396,6 +1396,13 @@ fn tree_ui(
                     actions.push(RundownAction::Key {
                         tab: tab.id,
                         command,
+                        // Ctrl for the selection is Cmd on macOS, as the
+                        // window samples it: Qt reports the physical
+                        // Control key there as Meta.
+                        held: Some(Modifiers {
+                            ctrl: modifiers.command,
+                            ..m
+                        }),
                     });
                     // Go to Top and Go to Bottom make the first or last
                     // top-level row current (`select_edge_item`): a later
