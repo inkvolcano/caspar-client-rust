@@ -5,8 +5,12 @@ use caspar_common::rundown_timing::format_length;
 use caspar_common::timecode::{from_time_of_day, TimeOfDay};
 
 /// `Output::DEFAULT_DELAY_IN_MILLISECONDS`, the value of the DelayType and
-/// DurationUnit settings that means milliseconds; anything else is frames.
+/// DurationUnit settings that means milliseconds.
 pub const MILLISECONDS: &str = "Milliseconds";
+/// `Output::DEFAULT_DELAY_IN_FRAMES`, the only value that means frames;
+/// anything else, an unset unit included, is milliseconds as the scheduler
+/// counts it (nick's decision Q12, known issue 59).
+pub const FRAMES: &str = "Frames";
 
 /// `RundownWidgetHelper::badgeText`: "1", or "1-10" with a layer.
 pub fn badge_text(channel: i32, videolayer: i32) -> String {
@@ -65,7 +69,7 @@ pub fn format_seconds(seconds: f64, duration_format: &str) -> String {
 }
 
 fn to_seconds(value: i32, unit: &str, fps: f64) -> f64 {
-    if unit == MILLISECONDS {
+    if unit != FRAMES {
         value as f64 / 1000.0
     } else {
         let fps = if fps <= 0.0 { 50.0 } else { fps };

@@ -43,3 +43,13 @@ fn a_clip_without_a_length_stores_a_null_timecode() {
     assert_eq!(cg.timecode, "");
     assert!(!cg.timecode_null);
 }
+
+// difference: db/missing-duration-unit-means-milliseconds
+#[test]
+fn a_new_database_counts_durations_in_milliseconds() {
+    let db = database();
+    assert_eq!(
+        db.get_configuration_by_name("DurationUnit").value,
+        "Milliseconds"
+    );
+}

@@ -3,7 +3,7 @@
 
 use super::mixer::{mixer_item, Action, MixerItem};
 use super::{Effect, ItemBase};
-use crate::target::{Sent, Targets};
+use crate::target::Targets;
 use caspar_amcp::commands as c;
 
 /// Commit carries nothing beyond the common fields.
@@ -39,30 +39,17 @@ impl MixerItem for CommitItem {
         Action::Stop
     }
 
-    // Kept from the original: a shadow with a preview channel is sent the
-    // *item's server's* preview channel, not its own. Where the item's server
-    // is unknown the original dereferences a null model; this sends nothing
-    // to the shadows instead.
+    // Each server, shadows included, commits its own preview channel
+    // (nick's decision Q4c). The original sends each shadow the *item's
+    // server's* preview channel, and dereferences a null model when the
+    // item's server is unknown; known issue 8's sibling in
+    // `RundownCommitWidget::executePlayPreview`.
     fn preview(&self, targets: &Targets) -> Vec<Effect> {
-        let mut effects = Vec::new();
-        let Some(primary) = targets.primary.as_ref() else {
-            return effects;
-        };
-        if primary.preview_channel > 0 && primary.connected {
-            effects.push(Effect::Send(Sent {
-                device: primary.name.clone(),
-                command: c::set_commit(primary.preview_channel),
-            }));
-        }
-        for shadow in targets.shadows.iter() {
-            if shadow.preview_channel > 0 && shadow.connected {
-                effects.push(Effect::Send(Sent {
-                    device: shadow.name.clone(),
-                    command: c::set_commit(primary.preview_channel),
-                }));
-            }
-        }
-        effects
+        targets
+            .each_preview(|channel| vec![c::set_commit(channel)])
+            .into_iter()
+            .map(Effect::Send)
+            .collect()
     }
 }
 

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use crate::format::{timecode_to_seconds, MILLISECONDS};
+use crate::format::{timecode_to_seconds, FRAMES};
 use crate::model::{DisplaySettings, ItemId, RundownItem, RundownTab};
 use caspar_common::rundown_timing::{clip_seconds, duration_seconds, over_by, parse_hard_out};
 
@@ -47,11 +47,7 @@ pub fn item_seconds(item: &RundownItem, settings: &DisplaySettings) -> f64 {
         }
         return length;
     }
-    duration_seconds(
-        item.duration,
-        settings.duration_unit == MILLISECONDS,
-        item.fps,
-    )
+    duration_seconds(item.duration, settings.duration_unit != FRAMES, item.fps)
 }
 
 /// Whether `id` is somewhere below `item`.

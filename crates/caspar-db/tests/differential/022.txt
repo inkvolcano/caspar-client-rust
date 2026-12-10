@@ -1,30 +1,30 @@
 # script sha256 cb715250aa07573c52bb85eb6a573909301c962755b6fc10e27391d75219a07d
 initialize
-db 2a88a1e6ef54656adddf14e878ea241b698417adcdfadcbfe7122698b8dfe8e2
+db be1c7e7f56625bcfcb89c3da13b162b2e93dbf842e880fe8a2e356d1dd31836a
 [1] device-insert
 insertDevice -> 
-db 7562aab1feb6de0309cc92a3b5f9327d23336be2b9b037e10b003defcbdfd0d3
+db 20f5aa5ed5fceb8029928002c90e25b5da5b4b287cde580e24a914afc0d5b5ce
 [2] device-insert
 insertDevice -> 
-db bccf7aaa936bd8d7a72ba4998313220d751052b2543281605fdbbccbe4504492
+db f0fcfd95896c8d7c6e85eb976d8b33d33670dff56bd8574ce9babdc15fdb532d
 [3] device-insert
 insertDevice -> 
-db 2d9f51446d626ee07e290d094ab8a597dbb8aad0eb51ac33314cf5eff9c17654
+db 745faedd2bb4abb6be310f2f5a9456f0363e44cd1f8af706f6e7b2f734e45d7d
 [4] config
-db 20dfdc2f6fa373fdb83d90c4fb3447dea3a2dfc0d978843c9900e42060c9f7b8
+db 0e78e1e8d6208e7ca6ecbee4545c8be56af01abe0c351a0a750a0804aea2022d
 [5] device-name
 Device{0|||0||||||0||0|0|||}
 [6] preset-insert
-db 9bff9a32195cb523bc7e10dcf5781745af1fa10f49f21233d3b71508e585e47b
+db 14564ac876ac2c5a7597bb4bfdb897dcccec92aac4bc302cf52ef3783c308554
 [7] osc-insert
-db 0e574461fe1a26e9d3059e8401622f480f029aa220dfab7fda3e6e3d55132626
+db 88934beed7b106682fbc47d860c97998c074d123406255cb103051eb41437ff8
 [8] sql
 sql -> ok
-db d7def0979d9816a2e600cf08ec0b6334bed3eea299f45c876b916706f29d2076
+db 9bded5a04e55c72723b058dc0d87019315b9e2e0f5b8b8a2441fea232fea98f9
 [9] gpo
-db c1ee3b7a2268122749eb14bd227cabbd8334846e450e5debd5549226b867bcf7
+db f3a9c54fef1e7f74499b80f5310fadd596acfb7efdacf16a9bcd8f1772e8e2a9
 [10] all-config
-getAllConfigurations -> 131
+getAllConfigurations -> 132
   ActiveIndicatorPerChannel=true
   ActivityGrowMode=grow
   AllowShellCommands=false
@@ -38,6 +38,7 @@ getAllConfigurations -> 131
   DisableAudioInStream=true
   DisableInAndOutPoints=true
   DisconnectMode=ask
+  DurationUnit=Milliseconds
   EnableOscInputControl=true
   EnableOscInputMonitor=true
   EnableOscInputWebSocket=true
@@ -157,30 +158,30 @@ getAllConfigurations -> 131
   UseFreezeOnLoad=false
   WarnMissingMedia=true
 [11] library-details
-db c1ee3b7a2268122749eb14bd227cabbd8334846e450e5debd5549226b867bcf7
+db f3a9c54fef1e7f74499b80f5310fadd596acfb7efdacf16a9bcd8f1772e8e2a9
 [12] get-config
 Configuration{0||}
 [13] get-config
 Configuration{0||}
 [14] library-media
-db 08d1c54202840b3eae862602f437eaf159311ffa96eb4f96fca6aaa2301672c4
+db e2f315380740cedd263d62a38fc29e70855a7249bfc23d0cca3fe3492f6478b0
 [15] sql
 sql -> ok
-db dd353e6ba772c1d4a5fb3d6e420464d76373eb2e8c281169736c9f20ca890aec
+db 06d1ad118d61d225eb6a7d3c6d0ac06e3d45d5a43d78fd32337851b479339f87
 [16] lib-device
 getLibraryByDeviceId -> 0
 [17] config
-db d9b112a6ad0479acb8f2339dfcaa698e79dfe5bbb314d94e3f51845d3af8b8ed
+db 15df385abd5b02c0d3866a98cf66ca7c11f4f42f3ea657a110ed9d53a4b01a25
 [18] thumbnail
-db d9b112a6ad0479acb8f2339dfcaa698e79dfe5bbb314d94e3f51845d3af8b8ed
+db 15df385abd5b02c0d3866a98cf66ca7c11f4f42f3ea657a110ed9d53a4b01a25
 [19] osc-update
-db d9b112a6ad0479acb8f2339dfcaa698e79dfe5bbb314d94e3f51845d3af8b8ed
+db 15df385abd5b02c0d3866a98cf66ca7c11f4f42f3ea657a110ed9d53a4b01a25
 [20] lib-data-filter
 getLibraryDataByFilter -> 0
 [21] library-media
-db a348bef09ebe230ad259c2e32624aa4de897826bcda2b5431ec5a2be499651bc
+db 0411a70bda4c682c76a95c9b1988207a05bf8f9d505c7aa02ce9d46eb2b1c2d1
 [22] layout-save
-db 258a7cdd351bb7c9c681e060e5f498937bb35829a96c7bb538b0d7007429f248
+db 95887fe6e61a0446042692d7e657731025148e8159694ccb7cc97aca8c9510f0
 [23] lib-device
 getLibraryByDeviceId -> 0
 [24] gpo-ports
@@ -198,21 +199,21 @@ getOscOutput -> 2
   OscOutput{1|Localhost|127.0.0.1|3250|}
   OscOutput{2|Ü|TRUCK.local|-5|Ü}
 [26] library-details
-db 717faa507887370bcd68b09768d8a725c0a53129c66d82c711336be4a2209e3d
+db 31602577b382b575fbe22648113e80d8795f0745fa7c6ffbfa5f6433df4ec113
 [27] get-config
 Configuration{1|FontSize|12}
 [28] device-name
 Device{2|Ü-Wagen|10.1.0.1|5250|||OB\nvan|2.3.3|Yes|4|1080i5000|0|3|C:/server/template||C:\\server\\casparcg.exe}
 [29] sql
 sql -> ok
-db 6d282351e9e0bafa52ee64b7d6eaf73140f2a2465e94d2c813565f5902d423b7
+db 2992ea1664abab23d6f57493ba44e42c305687e745d9c4ddfa677411f584acec
 [30] sql
 sql -> ok
-db d612f47acec3bacac5bc0d0a66aae400065b3ca7f30cfc1dc4172271717a34e3
+db dfb6e51c3cfc8dc4e703ee5fbded2ac217a991210c88bfde55ed31d673585d8f
 [31] thumbnail
-db d612f47acec3bacac5bc0d0a66aae400065b3ca7f30cfc1dc4172271717a34e3
+db dfb6e51c3cfc8dc4e703ee5fbded2ac217a991210c88bfde55ed31d673585d8f
 [32] all-config
-getAllConfigurations -> 131
+getAllConfigurations -> 132
   ActiveIndicatorPerChannel=true
   ActivityGrowMode=grow
   AllowShellCommands=false
@@ -226,6 +227,7 @@ getAllConfigurations -> 131
   DisableAudioInStream=true
   DisableInAndOutPoints=true
   DisconnectMode=ask
+  DurationUnit=Milliseconds
   EnableOscInputControl=true
   EnableOscInputMonitor=true
   EnableOscInputWebSocket=true
@@ -345,19 +347,19 @@ getAllConfigurations -> 131
   UseFreezeOnLoad=false
   WarnMissingMedia=true
 [33] config
-db ae04b835df90031ad0cc210e66b2dc613d8057dbad451ca1825e6f4e5382ad98
+db 1f6c5582d588082faaec6a94810bf6f16ed1a576c7a4f5a0086ba1f25b392ea1
 [34] get-config
 Configuration{0||}
 [35] preset
 Preset{0||}
 [36] recent-clear
-db ebbe06df59e2b5d11f5a76937e3fe0cff2d1a987998b4184a1b5e993070a3ca9
+db 36366876ea4e3a85dc6d8ffb61c1f46517997efab7881a415c08eca3221a3eb8
 [37] preset-filter
 getPresetByFilter -> 0
 [38] get-config
 Configuration{0||}
 [39] library-details
-db ebbe06df59e2b5d11f5a76937e3fe0cff2d1a987998b4184a1b5e993070a3ca9
+db 36366876ea4e3a85dc6d8ffb61c1f46517997efab7881a415c08eca3221a3eb8
 [40] device-name
 Device{1|Backup|truck.local|5251||s3cr;et	||~|No|3|nope|1|0||C:/server/media|C:\\server\\casparcg.exe}
 [41] recent
@@ -367,27 +369,27 @@ getLibraryMedia -> 0
 [43] lib-template
 getLibraryTemplate -> 0
 [44] config
-db b066ab938afbaa230abd3fb9d8ebdeb8ed901c22315ff85abfd56e715bcf603c
+db 20b44773790df07a1ec23d3c2c67953a3826a5f12a39bddaac7e97182e4a4e2e
 [45] recent-clear
-db b066ab938afbaa230abd3fb9d8ebdeb8ed901c22315ff85abfd56e715bcf603c
+db 20b44773790df07a1ec23d3c2c67953a3826a5f12a39bddaac7e97182e4a4e2e
 [46] device-name
 Device{0|||0||||||0||0|0|||}
 [47] sql
 sql -> ok
-db 92a07ef63fc5e5e5904f1fd566654835c518fac65dc14346d4454eb0d325b312
+db 0704fc976405ce968ed2e7fe8a38e9d00fa6e7fb3a79cbf748428cff9a73f493
 [48] gpi
-db 592b3cc8d074da3c62ce21bd5a2f2aceca68588cb5b75854cfea74932193252b
+db c46567866cc56b327ecbc47047d3789fedd9ec45ab28f8024daa9922c948edbf
 [49] device-name
 Device{0|||0||||||0||0|0|||}
 [50] thumbnails-delete
-db 592b3cc8d074da3c62ce21bd5a2f2aceca68588cb5b75854cfea74932193252b
+db c46567866cc56b327ecbc47047d3789fedd9ec45ab28f8024daa9922c948edbf
 [51] devices
 getDevice -> 3
   Device{1|Backup|truck.local|5251||s3cr;et	||~|No|3|nope|1|0||C:/server/media|C:\\server\\casparcg.exe}
   Device{3|Backup|10.1.0.2|5251|admin|s3cr;et	|OB\nvan|2.4.0 a5e0f4c Stable|Yes|3|1080I5000|2|0||C:/server/media|}
   Device{2|Ü-Wagen||5250|||OB\nvan|2.3.3|Yes|4|1080i5000|0|3|C:/server/template||C:\\server\\casparcg.exe}
 [52] gpi
-db 278c6774054264f9634b1bec3ec07b05779bf7e96dcbe61d37151005d93b6fc7
+db 8bb80b4435a9bbe194057fb02b9e7c36c1555f884c56c82e8df768717613c90c
 [53] get-config
 Configuration{1|FontSize|12}
 [54] lib-name-device
@@ -395,9 +397,9 @@ getLibraryByNameAndDeviceId -> 0
 [55] get-config
 Configuration{131|DatabaseVersion|}
 [56] thumbnail
-db 278c6774054264f9634b1bec3ec07b05779bf7e96dcbe61d37151005d93b6fc7
+db 8bb80b4435a9bbe194057fb02b9e7c36c1555f884c56c82e8df768717613c90c
 [57] config
-db 12fd0aee2c861709e28b64ff79c5742b6ec685b77976a334046846e5b1f3fdb4
+db 043d80c1195fa05867f06828010a066eff971d8fd5923cc193ea5650bc78a5a8
 [58] thumb-name-device
 Thumbnail{0|||||}
 [59] devices
@@ -406,57 +408,57 @@ getDevice -> 3
   Device{3|Backup|10.1.0.2|5251|admin|s3cr;et	|OB\nvan|2.4.0 a5e0f4c Stable|Yes|3|1080I5000|2|0||C:/server/media|}
   Device{2|Ü-Wagen||5250|||OB\nvan|2.3.3|Yes|4|1080i5000|0|3|C:/server/template||C:\\server\\casparcg.exe}
 [60] preset-insert
-db a93dd43c3b164616a99324e2015d62bedfa8bfb6972f399c3b7cbed9bfbe1d4e
+db c943920e499155003eff975f110bbac4f8f7e81bc6eea605e38fa2dc440d2c76
 [61] preset
 Preset{0||}
 [62] library-delete
-db a93dd43c3b164616a99324e2015d62bedfa8bfb6972f399c3b7cbed9bfbe1d4e
+db c943920e499155003eff975f110bbac4f8f7e81bc6eea605e38fa2dc440d2c76
 [63] library-media
-db 6d09bd2a56f25886f57cb97f8c3782c4a0958d1ea49a6b6953bce121c68a77bb
+db 5d36bebc1933c9d1e17cf92a72afda0936feab8ec8f0e7eb4c0334c2b276cafc
 [64] gpi
-db 308827d9aea0996e6704cc2abfebc8d9561c3e58fdfffc444b176694fb438eb6
+db 048fd58582c527a25d2119dcc74e46e76564bb30b7af6edc6ef9191c41aedf5d
 [65] device-insert
 insertDevice -> 
-db a7231ae5a623ef11ee610ca8dff5fb1a1301ca785006c694e0171473d7ade112
+db 207e59f0ca082a92d749569b73b767fbb2d86bae16436352ae31ce5fe581da5f
 [66] osc
 getOscOutput -> 2
   OscOutput{1|Localhost|127.0.0.1|3250|}
   OscOutput{2|Ü|TRUCK.local|-5|Ü}
 [67] preset-insert
-db 23c7b6740d43cd30f83a5dbb4dba89876739d1169581c526e8b7cbe50c2a31de
+db 3b8023e2d7f0f9494f6b7794f928a98a1ed94f70417471b8f2359431da0a5a30
 [68] config
-db ff7b9e0eeb74d5e67de9a855522521580340dedb36f4cbe075fcfaf6db30a44e
+db 7972a86794370743a7cd48fd3fc7085f45105627a93d3c18341e1fef000d3da4
 [69] config
-db 07a17110825313119a954de87c2f2debc184113a7822ebaea26f9c9445a727bb
+db 2f3dc17314b907cfdeb33d97b00e459324319bfc4b1669f182a9d6f3c02cd785
 [70] osc-update
-db 07a17110825313119a954de87c2f2debc184113a7822ebaea26f9c9445a727bb
+db 2f3dc17314b907cfdeb33d97b00e459324319bfc4b1669f182a9d6f3c02cd785
 [71] get-config
 Configuration{1|FontSize|12}
 [72] config
-db 3635525f36ca9e3d65fdd52c03e65c35c692c46ead70ed01644c286129151305
+db a2a3dd9de30f06daeb5d66bf444df9084b9b4d3f55e73ca4328c725e074b9747
 [73] preset-insert
-db cb201b5ffdc4d39a36e562258ea91157e89fe0490b1c23601f2902ffb00297a9
+db 1eba6e08762811b576a70539bdc4ed614201eae325ac1adfd5e164e2c5e857ae
 [74] thumbnail
-db cb201b5ffdc4d39a36e562258ea91157e89fe0490b1c23601f2902ffb00297a9
+db 1eba6e08762811b576a70539bdc4ed614201eae325ac1adfd5e164e2c5e857ae
 [75] recent-insert
-db 3782c22cb963965c33098b71a9d735130fc24ce841b1b4280829fb370bb20bd6
+db c20f644b29b01fa4cf56da2809381cde9efc2a88bc73b04ad83582aa6b42c1a1
 [76] get-config
 Configuration{20|StoreThumbnailsInDatabase|C:\\Users\\Öffentlich\\cache}
 [77] sql
 sql -> ok
-db 3782c22cb963965c33098b71a9d735130fc24ce841b1b4280829fb370bb20bd6
+db c20f644b29b01fa4cf56da2809381cde9efc2a88bc73b04ad83582aa6b42c1a1
 [78] gpi
-db 3782c22cb963965c33098b71a9d735130fc24ce841b1b4280829fb370bb20bd6
+db c20f644b29b01fa4cf56da2809381cde9efc2a88bc73b04ad83582aa6b42c1a1
 [79] osc-insert
-db b4057f5f29778f23f433fd517c8c3036c58212f4569aed7f65f7e105783e9bcf
+db d2e6f1365a7c443d04a35c609eee89d3d8e383ff745e0ab6dc9d093e6767b3c2
 [80] device-name
 Device{1|Backup|truck.local|5251||s3cr;et	||~|No|3|nope|1|0||C:/server/media|C:\\server\\casparcg.exe}
 [81] thumbnail
-db b4057f5f29778f23f433fd517c8c3036c58212f4569aed7f65f7e105783e9bcf
+db d2e6f1365a7c443d04a35c609eee89d3d8e383ff745e0ab6dc9d093e6767b3c2
 [82] get-config
 Configuration{20|StoreThumbnailsInDatabase|C:\\Users\\Öffentlich\\cache}
 [83] osc-update
-db b4057f5f29778f23f433fd517c8c3036c58212f4569aed7f65f7e105783e9bcf
+db d2e6f1365a7c443d04a35c609eee89d3d8e383ff745e0ab6dc9d093e6767b3c2
 [84] gpi-ports
 getGpiPorts -> 12
   GpiPort{0|1|Stop}
@@ -472,9 +474,9 @@ getGpiPorts -> 12
   GpiPort{10|1|Clear Video Layer}
   GpiPort{11|1|Clear Channel}
 [85] thumbnails-delete
-db b4057f5f29778f23f433fd517c8c3036c58212f4569aed7f65f7e105783e9bcf
+db d2e6f1365a7c443d04a35c609eee89d3d8e383ff745e0ab6dc9d093e6767b3c2
 [86] preset-insert
-db 11acbd6c1bb1314c0d4575b362072963835169cd082c91b4e1cd6510de441cfa
+db 605291e44f1d5b8de593f1b46e3c2ae9b822ff95e964a43e565bcf6dcfe72170
 [87] layouts
 getLayoutPresets -> 0
 [88] get-config
@@ -504,9 +506,9 @@ getGpiPorts -> 12
   GpiPort{10|1|Clear Video Layer}
   GpiPort{11|1|Clear Channel}
 [91] device-channel-formats
-db 71f08fc70cb02a7fa2d69e359deeec0470132114e3ea733c5f11a3773b1ff022
+db e371d069fbfd326f108a6d479c7fd415c71ae6eb53ff2223dbb2293534af2831
 [92] config
-db 169a92d10f0586892bea7fdfba8641ecf79822d2cd8d6918e3bb233d45b0c3da
+db b7159fabdbf320004c25a423a97a1b4035846790746b9ca20430667ab492736f
 [93] device-insert
 insertDevice -> 
-db 482a21e60f5c7274aa52f2518a588bf8543ec1ebccec4cdad9d5409340b5db99
+db 1366b32cb9b6895f640adeb0ad485c718dc22cf7f2ec6b453240ee87d7a7f59b
