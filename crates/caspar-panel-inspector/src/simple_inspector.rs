@@ -258,8 +258,10 @@ impl Section for SimpleInspector {
                                     edit = true;
                                 }
                                 let value = ui.add(
-                                    caspar_common::text_field::TextField::singleline(&mut self.rows[i].value)
-                                        .desired_width(f32::INFINITY),
+                                    caspar_common::text_field::TextField::singleline(
+                                        &mut self.rows[i].value,
+                                    )
+                                    .desired_width(f32::INFINITY),
                                 );
                                 if value.gained_focus() {
                                     self.current = Some(i);

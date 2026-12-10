@@ -43,21 +43,58 @@ pub type ValidatorFn = Arc<dyn Fn(&str) -> Validity + Send + Sync>;
 /// window for the clipboard (`ViewportCommand::RequestPaste`).
 pub type ClipboardReader = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
+/// Puts text on the system clipboard (Copy, Cut). Without one, fields use
+/// egui's `copy_text`.
+pub type ClipboardWriter = Arc<dyn Fn(&str) + Send + Sync>;
+
 #[derive(Clone)]
 struct ClipboardHook(ClipboardReader);
+
+#[derive(Clone)]
+struct ClipboardWriteHook(ClipboardWriter);
 
 #[derive(Clone)]
 struct SchemeOverride(Scheme);
 
 /// Installs the clipboard reader for every text field in `ctx`.
 pub fn set_clipboard_reader(ctx: &egui::Context, reader: ClipboardReader) {
-    ctx.data_mut(|d| d.insert_temp(Id::NULL.with("caspar_text_field_clipboard"), ClipboardHook(reader)));
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            Id::NULL.with("caspar_text_field_clipboard"),
+            ClipboardHook(reader),
+        )
+    });
+}
+
+/// Installs the clipboard writer for every text field in `ctx`.
+pub fn set_clipboard_writer(ctx: &egui::Context, writer: ClipboardWriter) {
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            Id::NULL.with("caspar_text_field_clipboard_write"),
+            ClipboardWriteHook(writer),
+        )
+    });
+}
+
+fn copy_out(ctx: &egui::Context, text: String) {
+    let hook = ctx.data(|d| {
+        d.get_temp::<ClipboardWriteHook>(Id::NULL.with("caspar_text_field_clipboard_write"))
+    });
+    match hook {
+        Some(w) => (w.0)(&text),
+        None => ctx.copy_text(text),
+    }
 }
 
 /// Uses `scheme`'s key bindings in every text field of `ctx` (tests; the
 /// default is the platform's, as Qt's).
 pub fn set_key_scheme(ctx: &egui::Context, scheme: Scheme) {
-    ctx.data_mut(|d| d.insert_temp(Id::NULL.with("caspar_text_field_scheme"), SchemeOverride(scheme)));
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            Id::NULL.with("caspar_text_field_scheme"),
+            SchemeOverride(scheme),
+        )
+    });
 }
 
 fn key_scheme(ctx: &egui::Context) -> Scheme {
@@ -117,7 +154,11 @@ impl Engine {
     fn absorb(&mut self, new: &str) {
         let old: Vec<char> = self.text().chars().collect();
         let new_chars: Vec<char> = new.chars().collect();
-        let prefix = old.iter().zip(&new_chars).take_while(|(a, b)| a == b).count();
+        let prefix = old
+            .iter()
+            .zip(&new_chars)
+            .take_while(|(a, b)| a == b)
+            .count();
         let suffix = old[prefix..]
             .iter()
             .rev()
@@ -450,7 +491,11 @@ impl<'t> TextField<'t> {
                     }));
                 }
                 c.set_read_only(self.read_only || !self.enabled);
-                c.set_echo_mode(if self.password { EchoMode::Password } else { EchoMode::Normal });
+                c.set_echo_mode(if self.password {
+                    EchoMode::Password
+                } else {
+                    EchoMode::Normal
+                });
             }
             Engine::Text(c) => {
                 c.set_read_only(self.read_only || !self.enabled);
@@ -487,7 +532,12 @@ impl<'t> TextField<'t> {
             let mut rest = Vec::new();
             for event in events {
                 let (key, mods, paste_text) = match &event {
-                    Event::Key { key, pressed: true, modifiers, .. } => match map_key(*key, *modifiers) {
+                    Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => match map_key(*key, *modifiers) {
                         Some((k, m)) => (k, m, None),
                         None => {
                             rest.push(event);
@@ -499,7 +549,11 @@ impl<'t> TextField<'t> {
                         // on its own.
                         for ch in t.chars() {
                             let s = ch.to_string();
-                            let press = KeyPress { key: Key::Other, mods: Mods::default(), text: &s };
+                            let press = KeyPress {
+                                key: Key::Other,
+                                mods: Mods::default(),
+                                text: &s,
+                            };
                             st.engine.process(scheme, &press, None);
                         }
                         continue;
@@ -516,11 +570,25 @@ impl<'t> TextField<'t> {
                         continue;
                     }
                 };
+                // The clipboard is read only for a paste key.
                 let clip = match paste_text {
                     Some(t) => Some(t),
-                    None => clip_reader.as_ref().and_then(|r| r()),
+                    None if qtcompat::key_bindings::matches(
+                        scheme,
+                        qtcompat::key_bindings::StandardKey::Paste,
+                        key,
+                        mods,
+                    ) =>
+                    {
+                        clip_reader.as_ref().and_then(|r| r())
+                    }
+                    None => None,
                 };
-                let press = KeyPress { key, mods, text: "" };
+                let press = KeyPress {
+                    key,
+                    mods,
+                    text: "",
+                };
                 let out = st.engine.process(scheme, &press, clip.as_deref());
                 if out.copied.is_some() {
                     copied = out.copied;
@@ -533,7 +601,10 @@ impl<'t> TextField<'t> {
                 if out.accepted {
                     continue;
                 }
-                let view_key = matches!(key, Key::Up | Key::Down | Key::PageUp | Key::PageDown | Key::Home | Key::End);
+                let view_key = matches!(
+                    key,
+                    Key::Up | Key::Down | Key::PageUp | Key::PageDown | Key::Home | Key::End
+                );
                 if multiline && view_key && !self.read_only {
                     for_egui.push(event);
                 } else {
@@ -543,7 +614,7 @@ impl<'t> TextField<'t> {
             ui.input_mut(|i| i.events = for_egui);
             after = Some(rest);
             if let Some(t) = copied {
-                ctx.copy_text(t);
+                copy_out(&ctx, t);
             }
             if st.engine.text() != before {
                 edited = true;
@@ -557,9 +628,10 @@ impl<'t> TextField<'t> {
         }
         let (anchor, cursor) = st.engine.range();
         let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
-        egui_state
-            .cursor
-            .set_char_range(Some(CCursorRange::two(CCursor::new(anchor), CCursor::new(cursor))));
+        egui_state.cursor.set_char_range(Some(CCursorRange::two(
+            CCursor::new(anchor),
+            CCursor::new(cursor),
+        )));
         egui_state.store(&ctx, id);
 
         let margin = ui.spacing().button_padding;
@@ -634,8 +706,17 @@ impl<'t> TextField<'t> {
         // The mouse: egui placed the cursor; Qt's rules for double and triple
         // clicks replace egui's word and line selection.
         let pointer_pos = || {
-            ui.input(|i| i.pointer.interact_pos()).map(|p| galley.cursor_from_pos(p - galley_pos).index.0)
+            ui.input(|i| i.pointer.interact_pos())
+                .map(|p| galley.cursor_from_pos(p - galley_pos).index.0)
         };
+        // egui moves the cursor on a press of any button; Qt only on the left
+        // one (QLineEdit::mousePressEvent returns on a right press). egui also
+        // drops the selection when a click in the open menu takes the focus,
+        // so only a focused field's cursor is taken over.
+        let other_button_press = ui.input(|i| {
+            i.pointer.button_pressed(egui::PointerButton::Secondary)
+                || i.pointer.button_pressed(egui::PointerButton::Middle)
+        });
         if response.triple_clicked() {
             if let Some(pos) = pointer_pos() {
                 match &mut st.engine {
@@ -656,7 +737,12 @@ impl<'t> TextField<'t> {
                     }
                 }
             }
-        } else if let Some(range) = output.state.cursor.char_range() {
+        } else if let Some(range) = output
+            .state
+            .cursor
+            .char_range()
+            .filter(|_| !other_button_press && response.has_focus())
+        {
             let (a, c) = (range.secondary.index.0, range.primary.index.0);
             if (a, c) != st.engine.range() && !edited {
                 st.engine.select(a, c);
@@ -668,23 +754,34 @@ impl<'t> TextField<'t> {
             response.request_focus();
         }
         let mut menu_action: Option<EditAction> = None;
-        if self.enabled {
+        let shows_menu = match &st.engine {
+            Engine::Line(_) => true,
+            Engine::Text(c) => !c.is_read_only() || self.selectable,
+        };
+        if self.enabled && shows_menu {
             let reader = clipboard_reader(&ctx);
-            let clip_text = reader.as_ref().and_then(|r| r());
-            let has_clip = reader.is_none() || clip_text.as_deref().is_some_and(|t| !t.is_empty());
-            let items = match &st.engine {
-                Engine::Line(c) => Some(line_edit_menu(c, scheme, has_clip)),
-                Engine::Text(c) => text_edit_menu(c, scheme, has_clip, self.selectable),
-            };
-            if let Some(items) = items {
-                response.context_menu(|ui| {
-                    if let Some(a) = draw_menu(ui, &items) {
-                        menu_action = Some(a);
-                        ui.close();
-                    }
-                });
-            }
+            // Built only while the menu is open: the clipboard is read then.
+            let engine = &st.engine;
+            let selectable = self.selectable;
+            response.context_menu(|ui| {
+                let clip_text = reader.as_ref().and_then(|r| r());
+                let has_clip =
+                    reader.is_none() || clip_text.as_deref().is_some_and(|t| !t.is_empty());
+                let items = match engine {
+                    Engine::Line(c) => Some(line_edit_menu(c, scheme, has_clip)),
+                    Engine::Text(c) => text_edit_menu(c, scheme, has_clip, selectable),
+                };
+                if let Some(a) = items.and_then(|items| draw_menu(ui, &items)) {
+                    menu_action = Some(a);
+                    ui.close();
+                }
+            });
             if let Some(action) = menu_action {
+                let clip_text = if action == EditAction::Paste {
+                    reader.as_ref().and_then(|r| r())
+                } else {
+                    None
+                };
                 if action == EditAction::Paste && reader.is_none() {
                     // Ask the window for the clipboard; it arrives as a Paste
                     // event while the field has the focus.
@@ -696,7 +793,7 @@ impl<'t> TextField<'t> {
                         Engine::Text(c) => text_edit_trigger(c, action, clip_text.as_deref()),
                     };
                     if let Some(t) = out.copied {
-                        ctx.copy_text(t);
+                        copy_out(&ctx, t);
                     }
                     if st.engine.text() != before {
                         edited = true;
@@ -711,7 +808,10 @@ impl<'t> TextField<'t> {
         if self.clear_button && editable && !self.text.as_str().is_empty() {
             let rect = response.rect;
             let button = egui::Rect::from_center_size(
-                egui::pos2(rect.right() - margin.x - CLEAR_BUTTON_WIDTH / 2.0, rect.center().y),
+                egui::pos2(
+                    rect.right() - margin.x - CLEAR_BUTTON_WIDTH / 2.0,
+                    rect.center().y,
+                ),
                 egui::vec2(CLEAR_BUTTON_WIDTH, CLEAR_BUTTON_WIDTH.min(rect.height())),
             );
             // CLICK without FOCUSABLE: not in the Tab order (Qt::NoFocus).
@@ -720,8 +820,10 @@ impl<'t> TextField<'t> {
             let r = 3.5;
             let c = button.center();
             let stroke = egui::Stroke::new(1.5, visuals.fg_stroke.color);
-            ui.painter().line_segment([c + egui::vec2(-r, -r), c + egui::vec2(r, r)], stroke);
-            ui.painter().line_segment([c + egui::vec2(-r, r), c + egui::vec2(r, -r)], stroke);
+            ui.painter()
+                .line_segment([c + egui::vec2(-r, -r), c + egui::vec2(r, r)], stroke);
+            ui.painter()
+                .line_segment([c + egui::vec2(-r, r), c + egui::vec2(r, -r)], stroke);
             if hit.clicked() {
                 // QLineEdit's button calls clear(): one undo step.
                 if let Engine::Line(c) = &mut st.engine {
@@ -739,16 +841,21 @@ impl<'t> TextField<'t> {
         }
         let (anchor, cursor) = st.engine.range();
         let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
-        egui_state
-            .cursor
-            .set_char_range(Some(CCursorRange::two(CCursor::new(anchor), CCursor::new(cursor))));
+        egui_state.cursor.set_char_range(Some(CCursorRange::two(
+            CCursor::new(anchor),
+            CCursor::new(cursor),
+        )));
         egui_state.store(&ctx, id);
 
         if return_pressed {
             let pass = ctx.cumulative_pass_nr();
             ctx.data_mut(|d| d.insert_temp(response.id.with("caspar_returned"), ReturnedOn(pass)));
         }
-        TextFieldOutput { response, return_pressed, cleared }
+        TextFieldOutput {
+            response,
+            return_pressed,
+            cleared,
+        }
     }
 }
 
@@ -778,7 +885,10 @@ impl egui::Widget for TextField<'_> {
 }
 
 fn ctrl(_now: egui::Modifiers) -> Mods {
-    Mods { ctrl: true, ..Mods::default() }
+    Mods {
+        ctrl: true,
+        ..Mods::default()
+    }
 }
 
 /// egui's key and modifiers as Qt names them (Qt's Ctrl is the Command key
@@ -830,7 +940,11 @@ fn draw_menu(ui: &mut Ui, items: &[MenuItem]) -> Option<EditAction> {
             MenuItem::Separator => {
                 ui.separator();
             }
-            MenuItem::Action { action, shortcut, enabled } => {
+            MenuItem::Action {
+                action,
+                shortcut,
+                enabled,
+            } => {
                 let label = action.label().replace('&', "");
                 let mut button = egui::Button::new(label).frame(false);
                 if let Some(s) = shortcut {

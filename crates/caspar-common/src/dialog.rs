@@ -437,7 +437,10 @@ impl MessageBox {
                 egui::ScrollArea::vertical()
                     .max_height(160.0)
                     .show(ui, |ui| {
-                        ui.add(crate::text_field::TextField::multiline_read_only(text).desired_width(f32::INFINITY));
+                        ui.add(
+                            crate::text_field::TextField::multiline_read_only(text)
+                                .desired_width(f32::INFINITY),
+                        );
                     });
             }
         });

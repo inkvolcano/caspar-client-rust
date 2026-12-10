@@ -69,7 +69,12 @@ impl UndoCommand {
             let mut text = other.text.clone();
             text.extend_from_slice(&self.text);
             let (block_part, block_end) = (other.block_part, other.block_end);
-            *self = UndoCommand { text, block_part, block_end, ..other.clone() };
+            *self = UndoCommand {
+                text,
+                block_part,
+                block_end,
+                ..other.clone()
+            };
             return true;
         }
         false
@@ -125,8 +130,13 @@ impl TextControl {
 
     /// `setPlainText`: new text, empty history, cursor at the start.
     pub fn set_text(&mut self, text: &str) {
-        self.chars = text.chars().map(|c| if c == '\r' { '\n' } else { c }).collect();
-        self.str_pos = (0..self.chars.len() as u32).map(|i| self.next_str_pos + i).collect();
+        self.chars = text
+            .chars()
+            .map(|c| if c == '\r' { '\n' } else { c })
+            .collect();
+        self.str_pos = (0..self.chars.len() as u32)
+            .map(|i| self.next_str_pos + i)
+            .collect();
         self.next_str_pos += self.chars.len() as u32;
         self.undo_stack.clear();
         self.undo_state = 0;
@@ -137,7 +147,10 @@ impl TextControl {
 
     /// `toPlainText` (line separators become `\n`).
     pub fn text(&self) -> String {
-        self.chars.iter().map(|&c| if c == LINE_SEPARATOR { '\n' } else { c }).collect()
+        self.chars
+            .iter()
+            .map(|&c| if c == LINE_SEPARATOR { '\n' } else { c })
+            .collect()
     }
 
     /// The cursor position.
@@ -166,13 +179,19 @@ impl TextControl {
     }
 
     fn selection(&self) -> (usize, usize) {
-        (self.position.min(self.anchor), self.position.max(self.anchor))
+        (
+            self.position.min(self.anchor),
+            self.position.max(self.anchor),
+        )
     }
 
     /// `selectedText` as plain text.
     pub fn selected_text(&self) -> String {
         let (a, b) = self.selection();
-        self.chars[a..b].iter().map(|&c| if c == LINE_SEPARATOR { '\n' } else { c }).collect()
+        self.chars[a..b]
+            .iter()
+            .map(|&c| if c == LINE_SEPARATOR { '\n' } else { c })
+            .collect()
     }
 
     /// `setReadOnly`: Qt's read-only text fields are selectable by mouse only
@@ -237,12 +256,19 @@ impl TextControl {
                 self.modified_state = -1;
             }
         }
-        let modified = if self.edit_block > 0 { self.modified_at_block } else { self.modified() };
+        let modified = if self.edit_block > 0 {
+            self.modified_at_block
+        } else {
+            self.modified()
+        };
         if !self.undo_stack.is_empty() && modified && self.undo_state > 0 {
             let last = &self.undo_stack[self.undo_state - 1];
             let can = (last.block_part && c.block_part && !last.block_end)
                 || (!c.block_part && !last.block_part)
-                || (c.kind == Kind::Inserted && last.kind == c.kind && last.block_part && !c.block_part);
+                || (c.kind == Kind::Inserted
+                    && last.kind == c.kind
+                    && last.block_part
+                    && !c.block_part);
             if can && self.undo_stack[self.undo_state - 1].try_merge(&c) {
                 return;
             }
@@ -266,7 +292,8 @@ impl TextControl {
             this.next_str_pos += run.len() as u32;
             let at = *pos;
             this.chars.splice(at..at, run.iter().copied());
-            this.str_pos.splice(at..at, (0..run.len() as u32).map(|i| start + i));
+            this.str_pos
+                .splice(at..at, (0..run.len() as u32).map(|i| start + i));
             let c = UndoCommand {
                 kind: Kind::Inserted,
                 pos: at,
@@ -318,7 +345,11 @@ impl TextControl {
             let text: Vec<char> = self.chars.drain(from..from + n).collect();
             let sps: Vec<u32> = self.str_pos.drain(from..from + n).collect();
             self.append_undo_item(UndoCommand {
-                kind: if first == '\n' { Kind::BlockRemoved } else { Kind::Removed },
+                kind: if first == '\n' {
+                    Kind::BlockRemoved
+                } else {
+                    Kind::Removed
+                },
                 pos: from,
                 str_pos: sps[0],
                 text,
@@ -343,7 +374,10 @@ impl TextControl {
 
     /// `QTextCursor::insertText`: replaces the selection with `text`.
     pub fn insert_text(&mut self, text: &str) {
-        let chars: Vec<char> = text.chars().map(|c| if c == '\r' { '\n' } else { c }).collect();
+        let chars: Vec<char> = text
+            .chars()
+            .map(|c| if c == '\r' { '\n' } else { c })
+            .collect();
         let mut block = false;
         if self.has_selection() {
             block = true;
@@ -433,16 +467,23 @@ impl TextControl {
                 Kind::Inserted | Kind::BlockInserted => {
                     self.chars.drain(c.pos..c.pos + c.len());
                     self.str_pos.drain(c.pos..c.pos + c.len());
-                    self.undo_stack[idx].kind =
-                        if c.kind == Kind::Inserted { Kind::Removed } else { Kind::BlockRemoved };
+                    self.undo_stack[idx].kind = if c.kind == Kind::Inserted {
+                        Kind::Removed
+                    } else {
+                        Kind::BlockRemoved
+                    };
                     edit_pos = c.pos as i64;
                     edit_len = 0;
                 }
                 Kind::Removed | Kind::BlockRemoved => {
                     self.chars.splice(c.pos..c.pos, c.text.iter().copied());
-                    self.str_pos.splice(c.pos..c.pos, (0..c.len() as u32).map(|i| c.str_pos + i));
-                    self.undo_stack[idx].kind =
-                        if c.kind == Kind::Removed { Kind::Inserted } else { Kind::BlockInserted };
+                    self.str_pos
+                        .splice(c.pos..c.pos, (0..c.len() as u32).map(|i| c.str_pos + i));
+                    self.undo_stack[idx].kind = if c.kind == Kind::Removed {
+                        Kind::Inserted
+                    } else {
+                        Kind::BlockInserted
+                    };
                     if edit_pos != c.pos as i64 {
                         edit_len = 0;
                     }
@@ -514,8 +555,14 @@ impl TextControl {
     // ---- positions -------------------------------------------------------------
 
     fn block_bounds(&self, pos: usize) -> (usize, usize) {
-        let start = self.chars[..pos].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
-        let end = self.chars[pos..].iter().position(|&c| c == '\n').map_or(self.chars.len(), |i| pos + i);
+        let start = self.chars[..pos]
+            .iter()
+            .rposition(|&c| c == '\n')
+            .map_or(0, |i| i + 1);
+        let end = self.chars[pos..]
+            .iter()
+            .position(|&c| c == '\n')
+            .map_or(self.chars.len(), |i| pos + i);
         (start, end)
     }
 
@@ -524,7 +571,12 @@ impl TextControl {
         if pos >= end {
             return (pos + 1).min(self.chars.len());
         }
-        start + next_cursor_position(&self.chars[start..end], pos - start, CursorMode::SkipCharacters)
+        start
+            + next_cursor_position(
+                &self.chars[start..end],
+                pos - start,
+                CursorMode::SkipCharacters,
+            )
     }
 
     fn previous_char_position(&self, pos: usize) -> usize {
@@ -532,7 +584,12 @@ impl TextControl {
         if pos <= start {
             return pos.saturating_sub(1);
         }
-        start + previous_cursor_position(&self.chars[start..end], pos - start, CursorMode::SkipCharacters)
+        start
+            + previous_cursor_position(
+                &self.chars[start..end],
+                pos - start,
+                CursorMode::SkipCharacters,
+            )
     }
 
     fn next_word(&self, pos: usize) -> usize {
@@ -548,7 +605,8 @@ impl TextControl {
         if pos <= start {
             return pos.saturating_sub(1);
         }
-        start + previous_cursor_position(&self.chars[start..end], pos - start, CursorMode::SkipWords)
+        start
+            + previous_cursor_position(&self.chars[start..end], pos - start, CursorMode::SkipWords)
     }
 
     fn move_to(&mut self, pos: usize, keep: bool) {
@@ -618,9 +676,17 @@ impl TextControl {
     /// the keys that do not need the laid-out lines. Returns `accepted:
     /// false` for keys the field leaves to the view or its parent (Up, Down,
     /// Home, End, Page keys; Tab when it changes focus).
-    pub fn process_key(&mut self, scheme: Scheme, press: &KeyPress<'_>, clipboard: Option<&str>) -> KeyOutcome {
+    pub fn process_key(
+        &mut self,
+        scheme: Scheme,
+        press: &KeyPress<'_>,
+        clipboard: Option<&str>,
+    ) -> KeyOutcome {
         let is = |k: StandardKey| matches(scheme, k, press.key, press.mods);
-        let mut out = KeyOutcome { accepted: true, ..KeyOutcome::default() };
+        let mut out = KeyOutcome {
+            accepted: true,
+            ..KeyOutcome::default()
+        };
         if is(StandardKey::SelectAll) {
             self.select_all();
             return out;
@@ -633,9 +699,23 @@ impl TextControl {
             let len = self.chars.len();
             let p = self.position;
             let moved = if is(StandardKey::MoveToNextChar) {
-                Some((if self.has_selection() { self.selection().1 } else { self.next_char_position(p) }, false))
+                Some((
+                    if self.has_selection() {
+                        self.selection().1
+                    } else {
+                        self.next_char_position(p)
+                    },
+                    false,
+                ))
             } else if is(StandardKey::MoveToPreviousChar) {
-                Some((if self.has_selection() { self.selection().0 } else { self.previous_char_position(p) }, false))
+                Some((
+                    if self.has_selection() {
+                        self.selection().0
+                    } else {
+                        self.previous_char_position(p)
+                    },
+                    false,
+                ))
             } else if is(StandardKey::SelectNextChar) {
                 Some((self.next_char_position(p), true))
             } else if is(StandardKey::SelectPreviousChar) {
@@ -733,7 +813,11 @@ impl TextControl {
             self.remove_selected();
         } else if is(StandardKey::DeleteEndOfLine) {
             let (_, end) = self.block_bounds(self.position);
-            let to = if self.position == end { self.next_char_position(self.position) } else { end };
+            let to = if self.position == end {
+                self.next_char_position(self.position)
+            } else {
+                end
+            };
             self.move_to(to, true);
             self.remove_selected();
         } else {
@@ -742,7 +826,10 @@ impl TextControl {
             } else {
                 press.text
             };
-            let press = KeyPress { text, ..press.clone() };
+            let press = KeyPress {
+                text,
+                ..press.clone()
+            };
             if is_acceptable_input(&press, true) {
                 self.insert_text(text);
             } else {

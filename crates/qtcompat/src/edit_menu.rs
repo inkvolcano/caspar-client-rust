@@ -75,14 +75,22 @@ pub enum MenuItem {
 
 impl MenuItem {
     fn action(action: EditAction, scheme: Scheme, enabled: bool) -> Self {
-        MenuItem::Action { action, shortcut: action.standard().and_then(|k| shown(scheme, k)), enabled }
+        MenuItem::Action {
+            action,
+            shortcut: action.standard().and_then(|k| shown(scheme, k)),
+            enabled,
+        }
     }
 
     /// The oracle's way of printing it: `&Undo / Ctrl+Z (off)` or `|`.
     pub fn describe(&self) -> String {
         match self {
             MenuItem::Separator => "|".to_string(),
-            MenuItem::Action { action, shortcut, enabled } => {
+            MenuItem::Action {
+                action,
+                shortcut,
+                enabled,
+            } => {
                 let mut s = action.label().to_string();
                 if let Some(k) = shortcut {
                     s.push_str(" / ");
@@ -110,14 +118,34 @@ pub fn line_edit_menu(c: &LineControl, scheme: Scheme, clipboard_has_text: bool)
     let normal = c.echo_mode() == EchoMode::Normal;
     let mut m = Vec::new();
     if !ro {
-        m.push(MenuItem::action(EditAction::Undo, scheme, c.is_undo_available()));
-        m.push(MenuItem::action(EditAction::Redo, scheme, c.is_redo_available()));
+        m.push(MenuItem::action(
+            EditAction::Undo,
+            scheme,
+            c.is_undo_available(),
+        ));
+        m.push(MenuItem::action(
+            EditAction::Redo,
+            scheme,
+            c.is_redo_available(),
+        ));
         m.push(MenuItem::Separator);
-        m.push(MenuItem::action(EditAction::Cut, scheme, c.has_selected_text() && normal));
+        m.push(MenuItem::action(
+            EditAction::Cut,
+            scheme,
+            c.has_selected_text() && normal,
+        ));
     }
-    m.push(MenuItem::action(EditAction::Copy, scheme, c.has_selected_text() && normal));
+    m.push(MenuItem::action(
+        EditAction::Copy,
+        scheme,
+        c.has_selected_text() && normal,
+    ));
     if !ro {
-        m.push(MenuItem::action(EditAction::Paste, scheme, clipboard_has_text));
+        m.push(MenuItem::action(
+            EditAction::Paste,
+            scheme,
+            clipboard_has_text,
+        ));
         m.push(MenuItem::action(
             EditAction::Delete,
             scheme,
@@ -125,12 +153,20 @@ pub fn line_edit_menu(c: &LineControl, scheme: Scheme, clipboard_has_text: bool)
         ));
     }
     m.push(MenuItem::Separator);
-    m.push(MenuItem::action(EditAction::SelectAll, scheme, !c.chars().is_empty() && !c.all_selected()));
+    m.push(MenuItem::action(
+        EditAction::SelectAll,
+        scheme,
+        !c.chars().is_empty() && !c.all_selected(),
+    ));
     m
 }
 
 /// Runs a line edit menu entry (`clipboard`: the clipboard's text, for Paste).
-pub fn line_edit_trigger(c: &mut LineControl, action: EditAction, clipboard: Option<&str>) -> Triggered {
+pub fn line_edit_trigger(
+    c: &mut LineControl,
+    action: EditAction,
+    clipboard: Option<&str>,
+) -> Triggered {
     let mut out = Triggered::default();
     match action {
         EditAction::Undo => c.undo(),
@@ -163,23 +199,43 @@ pub fn text_edit_menu(
     let sel = c.has_selection();
     let mut m = Vec::new();
     if editable {
-        m.push(MenuItem::action(EditAction::Undo, scheme, c.is_undo_available()));
-        m.push(MenuItem::action(EditAction::Redo, scheme, c.is_redo_available()));
+        m.push(MenuItem::action(
+            EditAction::Undo,
+            scheme,
+            c.is_undo_available(),
+        ));
+        m.push(MenuItem::action(
+            EditAction::Redo,
+            scheme,
+            c.is_redo_available(),
+        ));
         m.push(MenuItem::Separator);
         m.push(MenuItem::action(EditAction::Cut, scheme, sel));
     }
     m.push(MenuItem::action(EditAction::Copy, scheme, sel));
     if editable {
-        m.push(MenuItem::action(EditAction::Paste, scheme, clipboard_has_text));
+        m.push(MenuItem::action(
+            EditAction::Paste,
+            scheme,
+            clipboard_has_text,
+        ));
         m.push(MenuItem::action(EditAction::Delete, scheme, sel));
     }
     m.push(MenuItem::Separator);
-    m.push(MenuItem::action(EditAction::SelectAll, scheme, !c.text().is_empty()));
+    m.push(MenuItem::action(
+        EditAction::SelectAll,
+        scheme,
+        !c.text().is_empty(),
+    ));
     Some(m)
 }
 
 /// Runs a text edit menu entry.
-pub fn text_edit_trigger(c: &mut TextControl, action: EditAction, clipboard: Option<&str>) -> Triggered {
+pub fn text_edit_trigger(
+    c: &mut TextControl,
+    action: EditAction,
+    clipboard: Option<&str>,
+) -> Triggered {
     let mut out = Triggered::default();
     match action {
         EditAction::Undo => c.undo(),

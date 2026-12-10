@@ -1393,7 +1393,9 @@ impl SettingsDialog {
                         self.ok_fields.text.insert("StreamParameters", text.clone());
                     }
                 }
-                if caspar_common::text_field::editing_finished(&response) && row.id != "StreamParameters" {
+                if caspar_common::text_field::editing_finished(&response)
+                    && row.id != "StreamParameters"
+                {
                     let value = if matches!(
                         row.id,
                         "OscMonitorPort"

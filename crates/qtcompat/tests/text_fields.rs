@@ -82,16 +82,29 @@ fn parse_key(seq: &str) -> (Key, Mods) {
 
 enum Field {
     Line(LineControl),
-    Text { control: TextControl, selectable: bool },
+    Text {
+        control: TextControl,
+        selectable: bool,
+    },
 }
 
 impl Field {
     fn state(&self) -> String {
         let (text, cursor, anchor, undo, redo) = match self {
-            Field::Line(c) => (c.text(), c.cursor(), c.anchor(), c.is_undo_available(), c.is_redo_available()),
-            Field::Text { control: c, .. } => {
-                (c.text(), c.position(), c.anchor(), c.is_undo_available(), c.is_redo_available())
-            }
+            Field::Line(c) => (
+                c.text(),
+                c.cursor(),
+                c.anchor(),
+                c.is_undo_available(),
+                c.is_redo_available(),
+            ),
+            Field::Text { control: c, .. } => (
+                c.text(),
+                c.position(),
+                c.anchor(),
+                c.is_undo_available(),
+                c.is_redo_available(),
+            ),
         };
         format!(
             "text=\"{}\" cursor={} anchor={} undo={} redo={}",
@@ -103,7 +116,14 @@ impl Field {
         )
     }
 
-    fn key(&mut self, scheme: Scheme, key: Key, mods: Mods, text: &str, clipboard: &mut String) -> bool {
+    fn key(
+        &mut self,
+        scheme: Scheme,
+        key: Key,
+        mods: Mods,
+        text: &str,
+        clipboard: &mut String,
+    ) -> bool {
         let press = KeyPress { key, mods, text };
         let clip = clipboard.clone();
         let out = match self {
@@ -119,9 +139,10 @@ impl Field {
     fn menu(&self, scheme: Scheme, clipboard: &str) -> Option<Vec<MenuItem>> {
         match self {
             Field::Line(c) => Some(line_edit_menu(c, scheme, !clipboard.is_empty())),
-            Field::Text { control, selectable } => {
-                text_edit_menu(control, scheme, !clipboard.is_empty(), *selectable)
-            }
+            Field::Text {
+                control,
+                selectable,
+            } => text_edit_menu(control, scheme, !clipboard.is_empty(), *selectable),
         }
     }
 }
@@ -179,7 +200,11 @@ fn run(cases: &str, scheme: Scheme) -> String {
                     // gives Qt's partial-match answer.
                     let re = regex::Regex::new(&v).unwrap();
                     c.set_validator(Some(Box::new(move |t: &str| {
-                        if re.is_match(t) { Validity::Acceptable } else { Validity::Invalid }
+                        if re.is_match(t) {
+                            Validity::Acceptable
+                        } else {
+                            Validity::Invalid
+                        }
                     })));
                 }
                 c.set_read_only(read_only);
@@ -188,7 +213,10 @@ fn run(cases: &str, scheme: Scheme) -> String {
                 let mut c = TextControl::new(&initial);
                 c.set_read_only(read_only);
                 c.set_tab_changes_focus(tab_focus);
-                Field::Text { control: c, selectable }
+                Field::Text {
+                    control: c,
+                    selectable,
+                }
             };
             out.push_str(&format!("case {} {}\n", words[1], kind));
             out.push_str(&format!("  start => {}\n", f.state()));
@@ -206,7 +234,10 @@ fn run(cases: &str, scheme: Scheme) -> String {
             "type" => {
                 for ch in unescape(arg).chars() {
                     let key = if ch == ' ' { Key::Other } else { Key::Other };
-                    let mods = Mods { shift: ch.is_uppercase(), ..Mods::default() };
+                    let mods = Mods {
+                        shift: ch.is_uppercase(),
+                        ..Mods::default()
+                    };
                     f.key(scheme, key, mods, &ch.to_string(), &mut clipboard);
                 }
             }
@@ -215,7 +246,11 @@ fn run(cases: &str, scheme: Scheme) -> String {
                 // What QTest::keySequence sends as the event's text.
                 let text = match key {
                     Key::Letter(c) if !mods.ctrl && !mods.alt && !mods.meta => {
-                        if mods.shift { c.to_string() } else { c.to_ascii_lowercase().to_string() }
+                        if mods.shift {
+                            c.to_string()
+                        } else {
+                            c.to_ascii_lowercase().to_string()
+                        }
                     }
                     Key::Tab => "\t".to_string(),
                     _ => String::new(),
@@ -224,7 +259,8 @@ fn run(cases: &str, scheme: Scheme) -> String {
                 // Home and End are the view's to do; on these unwrapped lines
                 // they are the paragraph's ends.
                 if let (false, Field::Text { control, .. }) = (taken, &mut *f) {
-                    if matches!(key, Key::Home | Key::End) && !mods.ctrl && !control.is_read_only() {
+                    if matches!(key, Key::Home | Key::End) && !mods.ctrl && !control.is_read_only()
+                    {
                         control.move_to_block_edge(key == Key::End, mods.shift);
                     }
                 }
@@ -266,11 +302,9 @@ fn run(cases: &str, scheme: Scheme) -> String {
                 let name = arg.trim();
                 let items = f.menu(scheme, &clipboard).unwrap_or_default();
                 let found = items.iter().find_map(|i| match i {
-                    MenuItem::Action { action, enabled, .. }
-                        if action.label().replace('&', "") == name =>
-                    {
-                        Some((*action, *enabled))
-                    }
+                    MenuItem::Action {
+                        action, enabled, ..
+                    } if action.label().replace('&', "") == name => Some((*action, *enabled)),
                     _ => None,
                 });
                 match found {
@@ -280,7 +314,9 @@ fn run(cases: &str, scheme: Scheme) -> String {
                         let clip = clipboard.clone();
                         let t = match f {
                             Field::Line(c) => line_edit_trigger(c, action, Some(&clip)),
-                            Field::Text { control, .. } => text_edit_trigger(control, action, Some(&clip)),
+                            Field::Text { control, .. } => {
+                                text_edit_trigger(control, action, Some(&clip))
+                            }
                         };
                         if let Some(t) = t.copied {
                             clipboard = t;
@@ -290,12 +326,21 @@ fn run(cases: &str, scheme: Scheme) -> String {
                 }
             }
             "tab" | "backtab" => {
-                let mods = Mods { shift: verb == "backtab", ..Mods::default() };
+                let mods = Mods {
+                    shift: verb == "backtab",
+                    ..Mods::default()
+                };
                 let taken = match f {
                     Field::Line(_) => false,
                     Field::Text { .. } => f.key(scheme, Key::Tab, mods, "\t", &mut clipboard),
                 };
-                let to = if taken { "field" } else if verb == "tab" { "after" } else { "before" };
+                let to = if taken {
+                    "field"
+                } else if verb == "tab" {
+                    "after"
+                } else {
+                    "before"
+                };
                 extra = format!(" focus={to}");
             }
             other => panic!("verb {other}"),
@@ -317,13 +362,19 @@ fn check(scheme: Scheme, golden: &str) {
             .find(|(a, b)| a != b)
             .map(|(a, b)| format!("port: {a}\n  qt: {b}"))
             .unwrap_or_else(|| "lengths differ".into());
-        panic!("text fields differ from Qt ({scheme:?}); full output in {}\n{first}", path.display());
+        panic!(
+            "text fields differ from Qt ({scheme:?}); full output in {}\n{first}",
+            path.display()
+        );
     }
 }
 
 #[test]
 fn line_and_text_edits_match_qt_windows_keys() {
-    check(Scheme::Windows, include_str!("golden/text_fields/windows.golden"));
+    check(
+        Scheme::Windows,
+        include_str!("golden/text_fields/windows.golden"),
+    );
 }
 
 #[test]

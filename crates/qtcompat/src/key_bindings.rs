@@ -321,17 +321,41 @@ pub fn shown(scheme: Scheme, standard: StandardKey) -> Option<String> {
 mod tests {
     use super::*;
 
-    const CTRL: Mods = Mods { ctrl: true, shift: false, alt: false, meta: false };
-    const CTRL_SHIFT: Mods = Mods { ctrl: true, shift: true, alt: false, meta: false };
+    const CTRL: Mods = Mods {
+        ctrl: true,
+        shift: false,
+        alt: false,
+        meta: false,
+    };
+    const CTRL_SHIFT: Mods = Mods {
+        ctrl: true,
+        shift: true,
+        alt: false,
+        meta: false,
+    };
 
     #[test]
     fn redo_is_ctrl_y_only_on_windows() {
         let y = Key::Letter('Y');
         assert!(matches(Scheme::Windows, StandardKey::Redo, y, CTRL));
         assert!(!matches(Scheme::X11, StandardKey::Redo, y, CTRL));
-        assert!(matches(Scheme::X11, StandardKey::Redo, Key::Letter('Z'), CTRL_SHIFT));
-        assert_eq!(shown(Scheme::Windows, StandardKey::Redo).as_deref(), Some("Ctrl+Y"));
-        assert_eq!(shown(Scheme::X11, StandardKey::Redo).as_deref(), Some("Ctrl+Shift+Z"));
-        assert_eq!(shown(Scheme::Windows, StandardKey::Undo).as_deref(), Some("Ctrl+Z"));
+        assert!(matches(
+            Scheme::X11,
+            StandardKey::Redo,
+            Key::Letter('Z'),
+            CTRL_SHIFT
+        ));
+        assert_eq!(
+            shown(Scheme::Windows, StandardKey::Redo).as_deref(),
+            Some("Ctrl+Y")
+        );
+        assert_eq!(
+            shown(Scheme::X11, StandardKey::Redo).as_deref(),
+            Some("Ctrl+Shift+Z")
+        );
+        assert_eq!(
+            shown(Scheme::Windows, StandardKey::Undo).as_deref(),
+            Some("Ctrl+Z")
+        );
     }
 }

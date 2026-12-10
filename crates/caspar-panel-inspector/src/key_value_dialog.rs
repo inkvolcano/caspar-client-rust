@@ -165,7 +165,9 @@ impl KeyValueDialog {
                 .num_columns(2)
                 .show(ui, |ui| {
                     ui.label("Key");
-                    ui.add(caspar_common::text_field::TextField::singleline(&mut self.key));
+                    ui.add(caspar_common::text_field::TextField::singleline(
+                        &mut self.key,
+                    ));
                     ui.end_row();
 
                     ui.label("Value");
@@ -195,8 +197,10 @@ impl KeyValueDialog {
                     if self.cycle_values_visible() {
                         ui.label("Values");
                         ui.add(
-                            caspar_common::text_field::TextField::singleline(&mut self.cycle_values)
-                                .hint_text("option1|option2|option3"),
+                            caspar_common::text_field::TextField::singleline(
+                                &mut self.cycle_values,
+                            )
+                            .hint_text("option1|option2|option3"),
                         );
                         ui.end_row();
                     }

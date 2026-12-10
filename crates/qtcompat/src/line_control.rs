@@ -63,7 +63,13 @@ struct Command {
 
 impl Command {
     fn new(kind: CommandType, pos: i32, uc: char, sel_start: i32, sel_end: i32) -> Self {
-        Command { kind, pos, uc, sel_start, sel_end }
+        Command {
+            kind,
+            pos,
+            uc,
+            sel_start,
+            sel_end,
+        }
     }
 }
 
@@ -373,7 +379,11 @@ impl LineControl {
                     self.sel_end,
                 ));
             }
-            let kind = if was_backspace { CommandType::Remove } else { CommandType::Delete };
+            let kind = if was_backspace {
+                CommandType::Remove
+            } else {
+                CommandType::Delete
+            };
             let c = self.text[self.cursor as usize];
             self.add_command(Command::new(kind, self.cursor, c, -1, -1));
             self.text.remove(self.cursor as usize);
@@ -413,7 +423,8 @@ impl LineControl {
                     i -= 1;
                 }
             }
-            self.text.drain(self.sel_start as usize..self.sel_end as usize);
+            self.text
+                .drain(self.sel_start as usize..self.sel_end as usize);
             if self.cursor > self.sel_start {
                 self.cursor -= self.cursor.min(self.sel_end) - self.sel_start;
             }
@@ -556,9 +567,10 @@ impl LineControl {
         if self.has_selected_text() {
             self.remove_selected_text();
         } else {
-            let n = next_cursor_position(&self.text, self.cursor as usize, CursorMode::SkipCharacters)
-                as i32
-                - self.cursor;
+            let n =
+                next_cursor_position(&self.text, self.cursor as usize, CursorMode::SkipCharacters)
+                    as i32
+                    - self.cursor;
             for _ in 0..n {
                 self.internal_delete(false);
             }
@@ -744,9 +756,17 @@ impl LineControl {
 
     /// `QLineEdit::keyPressEvent` → `QWidgetLineControl::processKeyEvent` on
     /// `scheme`'s bindings. `clipboard` is the clipboard's text for Paste.
-    pub fn process_key(&mut self, scheme: Scheme, press: &KeyPress<'_>, clipboard: Option<&str>) -> KeyOutcome {
+    pub fn process_key(
+        &mut self,
+        scheme: Scheme,
+        press: &KeyPress<'_>,
+        clipboard: Option<&str>,
+    ) -> KeyOutcome {
         let is = |k: StandardKey| matches(scheme, k, press.key, press.mods);
-        let mut out = KeyOutcome { accepted: true, ..KeyOutcome::default() };
+        let mut out = KeyOutcome {
+            accepted: true,
+            ..KeyOutcome::default()
+        };
         if matches!(press.key, Key::Return | Key::Enter) {
             out.accepted = false;
             out.return_pressed = true;
@@ -863,10 +883,18 @@ impl LineControl {
                 if m.shift {
                     let others = (m.ctrl as u8) + (m.alt as u8) + (m.meta as u8);
                     if others == 0 || (others == 1 && !m.meta) {
-                        if up { self.home(true) } else { self.end(true) }
+                        if up {
+                            self.home(true)
+                        } else {
+                            self.end(true)
+                        }
                     }
                 } else if !m.shift && !m.meta && !(m.ctrl && m.alt) {
-                    if up { self.home(false) } else { self.end(false) }
+                    if up {
+                        self.home(false)
+                    } else {
+                        self.end(false)
+                    }
                 }
                 handled = true;
             }

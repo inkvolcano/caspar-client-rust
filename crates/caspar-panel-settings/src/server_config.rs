@@ -1680,9 +1680,11 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                 let mut value = text.clone();
                                 if ui
                                     .add(
-                                        caspar_common::text_field::TextField::singleline(&mut value)
-                                            .hint_text(placeholder)
-                                            .desired_width(260.0),
+                                        caspar_common::text_field::TextField::singleline(
+                                            &mut value,
+                                        )
+                                        .hint_text(placeholder)
+                                        .desired_width(260.0),
                                     )
                                     .on_hover_text(&row.tip)
                                     .changed()

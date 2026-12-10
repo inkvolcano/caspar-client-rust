@@ -195,7 +195,13 @@ mod tests {
         let t = chars("e\u{301}x\u{1F1F3}\u{1F1F1}");
         assert_eq!(next_cursor_position(&t, 0, CursorMode::SkipCharacters), 2);
         assert_eq!(next_cursor_position(&t, 3, CursorMode::SkipCharacters), 5);
-        assert_eq!(previous_cursor_position(&t, 5, CursorMode::SkipCharacters), 3);
-        assert_eq!(previous_cursor_position(&t, 2, CursorMode::SkipCharacters), 0);
+        assert_eq!(
+            previous_cursor_position(&t, 5, CursorMode::SkipCharacters),
+            3
+        );
+        assert_eq!(
+            previous_cursor_position(&t, 2, CursorMode::SkipCharacters),
+            0
+        );
     }
 }

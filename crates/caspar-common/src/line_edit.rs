@@ -39,5 +39,9 @@ pub fn line_edit_with_clear<'t>(
     configure: impl FnOnce(TextField<'t>) -> TextField<'t>,
 ) -> LineEditResponse {
     let out = configure(TextField::singleline(text).clear_button(true)).show(ui);
-    LineEditResponse { cleared: out.cleared, return_pressed: out.return_pressed, response: out.response }
+    LineEditResponse {
+        cleared: out.cleared,
+        return_pressed: out.return_pressed,
+        response: out.response,
+    }
 }

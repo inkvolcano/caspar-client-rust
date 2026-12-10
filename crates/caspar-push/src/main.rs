@@ -133,12 +133,17 @@ impl App {
                                 let address = ui
                                     .add_sized(
                                         [widths[2], height],
-                                        caspar_common::text_field::TextField::singleline(&mut row.address),
+                                        caspar_common::text_field::TextField::singleline(
+                                            &mut row.address,
+                                        ),
                                     )
                                     .on_hover_text(TARGETS_TOOLTIP);
                                 let token = ui.add_sized(
                                     [ui.available_width(), height],
-                                    caspar_common::text_field::TextField::singleline(&mut row.token).background_color(
+                                    caspar_common::text_field::TextField::singleline(
+                                        &mut row.token,
+                                    )
+                                    .background_color(
                                         if selected {
                                             ui.visuals().selection.bg_fill.gamma_multiply(0.3)
                                         } else {

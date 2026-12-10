@@ -270,7 +270,10 @@ mod tests {
     #[test]
     fn a_text_field_takes_its_tip_as_name() {
         let mut text = String::new();
-        let node = node_of(|ui| ui.add(crate::text_field::TextField::singleline(&mut text)).tip("Filter"));
+        let node = node_of(|ui| {
+            ui.add(crate::text_field::TextField::singleline(&mut text))
+                .tip("Filter")
+        });
         assert_eq!(node.label(), Some("Filter"));
     }
 }

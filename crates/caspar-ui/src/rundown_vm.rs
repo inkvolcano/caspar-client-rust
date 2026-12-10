@@ -164,6 +164,28 @@ impl SystemClipboard for ShellClipboard {
     }
 }
 
+/// Gives every text field the system clipboard, as Qt's fields use
+/// `QGuiApplication::clipboard()`: Copy and Cut write it, and the context
+/// menu's Paste is enabled while it holds text and pastes from it. One
+/// handle for the life of the window (see [`ShellClipboard`]).
+pub fn install_text_field_clipboard(ctx: &eframe::egui::Context) {
+    static CLIPBOARD: std::sync::OnceLock<std::sync::Mutex<ShellClipboard>> =
+        std::sync::OnceLock::new();
+    let clipboard = || CLIPBOARD.get_or_init(Default::default);
+    caspar_common::text_field::set_clipboard_reader(
+        ctx,
+        std::sync::Arc::new(move || clipboard().lock().ok().map(|c| c.text())),
+    );
+    caspar_common::text_field::set_clipboard_writer(
+        ctx,
+        std::sync::Arc::new(move |text: &str| {
+            if let Ok(mut c) = clipboard().lock() {
+                c.set_text(text);
+            }
+        }),
+    );
+}
+
 /// The rundown panel's view model over the window's rundown tabs.
 pub struct CoreRundownVm {
     workspace: Workspace<Cmd>,
