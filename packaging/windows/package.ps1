@@ -101,8 +101,12 @@ try {
         Copy-Item (Join-Path $FFmpeg "FFMPEG-LICENSE.txt") (Join-Path $inner "FFMPEG-LICENSE.txt")
         # Does it start on this machine: a build that needs a DLL Windows does
         # not have fails here rather than as a black preview at a venue.
-        $probe = & (Join-Path $inner "ffprobe.exe") -hide_banner -version 2>&1 | Select-Object -First 1
-        if ($LASTEXITCODE -ne 0) { Fail "ffprobe.exe -version exited with ${LASTEXITCODE}: $probe" }
+        # The whole output first: cutting the pipeline short (Select-Object
+        # -First) stops the program before it sets $LASTEXITCODE.
+        $probeOut = @(& (Join-Path $inner "ffprobe.exe") -hide_banner -version 2>&1)
+        $probeExit = $LASTEXITCODE
+        $probe = "$($probeOut | Select-Object -First 1)"
+        if ($probeExit -ne 0) { Fail "ffprobe.exe -version exited with ${probeExit}: $probe" }
         Write-Host "  ffmpeg $probe"
     } else {
         Write-Host "  note   no -FFmpeg: the package has no ffmpeg.exe, so previews need one on the PATH"
