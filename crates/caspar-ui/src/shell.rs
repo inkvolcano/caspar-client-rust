@@ -280,6 +280,12 @@ impl Shell {
         self.config.get("PanicDoubleEsc") == "true"
     }
 
+    /// The first Esc of the panic clear was pressed and the second is
+    /// awaited (the window may have run out since).
+    pub fn panic_is_armed(&self) -> bool {
+        self.panic_armed_at.is_some()
+    }
+
     /// `panicClearAll`, at `now_ms`. The first Esc arms it; a second within the
     /// window clears every channel of every connected server that is not
     /// locked. Returns the channels to clear as (server, channel), in the

@@ -336,6 +336,14 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         self.next_warning();
     }
 
+    /// A warning box, as a failed open or save raises it.
+    #[cfg(test)]
+    pub(crate) fn warn(&mut self, title: &str, text: &str) {
+        self.warnings
+            .push_back((title.to_string(), text.to_string()));
+        self.next_warning();
+    }
+
     fn next_warning(&mut self) {
         if self.dialog.is_none() {
             if let Some((title, text)) = self.warnings.pop_front() {

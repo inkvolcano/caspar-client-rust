@@ -1453,3 +1453,44 @@ fn paste_as_linked_clones_after_a_duplicate_links_to_the_duplicated_rows() {
     assert_eq!(source.command(rows[1]).clone_group_id, "uuid-1");
     assert_eq!(clipboard.text(), "items\nMOVIE a clone=uuid-1\n");
 }
+/// Two Command Gateways whose exits sit right before each other's entrance,
+/// in two tabs, relay a command back and forth for ever (the original
+/// recursed until the stack ran out). The chain is cut, and the cut is
+/// logged as a warning so whoever built the loop can find it.
+#[test]
+fn command_gateways_leading_into_each_other_are_cut_with_a_warning() {
+    let (mut w, _, tabs) = with_tabs(2);
+    append(&mut w, tabs[0], exit(types::COMMANDGATEWAY, "2", "Exit A"));
+    let gate = append(&mut w, tabs[0], entrance(types::COMMANDGATEWAY, "1", ""));
+    append(&mut w, tabs[1], exit(types::COMMANDGATEWAY, "1", "Exit A"));
+    append(&mut w, tabs[1], entrance(types::COMMANDGATEWAY, "2", ""));
+    w.select_tab_index(Primary, 0);
+    w.take_out();
+
+    let host = TestHost;
+    let messages = std::sync::Arc::new(Messages(Default::default()));
+    tracing::subscriber::with_default(messages.clone(), || {
+        w.tab_mut(tabs[0]).unwrap().rundown.execute_command(
+            &host,
+            PlayoutType::Play,
+            ActionSource::KeyPress,
+            Some(gate),
+            false,
+        );
+        w.pump(&host);
+    });
+    let logged = messages.0.lock().unwrap().clone();
+    let cut: Vec<&String> = logged.iter().filter(|m| m.contains("chain cut")).collect();
+    assert_eq!(cut.len(), 1, "{logged:?}");
+    assert!(
+        cut[0].starts_with("Cross-tab gateways keep leading"),
+        "{}",
+        cut[0]
+    );
+
+    // Nothing is left over for the next pump to carry on with.
+    let messages = std::sync::Arc::new(Messages(Default::default()));
+    tracing::subscriber::with_default(messages.clone(), || w.pump(&host));
+    let again = messages.0.lock().unwrap().clone();
+    assert!(again.is_empty(), "{again:?}");
+}
