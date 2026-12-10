@@ -43,6 +43,11 @@ use tokio::time::Instant;
 use crate::notify::{interpret, DeviceEvent};
 use crate::parser::{LineDecoder, ReplyParser};
 
+/// How long a Disconnect waits for the socket to take what is still
+/// buffered, and for the server to close its side, before it closes anyway.
+/// A server that still reads takes a short command at once.
+const FLUSH_ON_DISCONNECT: Duration = Duration::from_millis(100);
+
 /// How long the original waits between attempts.
 pub const RECONNECT_INTERVAL: Duration = Duration::from_millis(5000);
 
@@ -452,11 +457,37 @@ async fn run(
                 Woke::Control(None) => return,
                 Woke::Control(Some(Control::Connect)) => {}
                 Woke::Control(Some(Control::Disconnect)) => {
-                    // What the server has not taken is dropped: a server that
-                    // stopped reading would otherwise hold the close forever
-                    // (the original's socket then sat in its closing state
-                    // and never connected again).
+                    // `disconnectFromHost` writes what is still buffered
+                    // before it closes, so a write made just before the
+                    // Disconnect (the Live panel's REMOVE on quit) reaches
+                    // the server. The select above may take the Disconnect
+                    // before the write, so the buffer is flushed here, for
+                    // at most FLUSH_ON_DISCONNECT. What a server that stopped
+                    // reading has not taken by then is dropped: it would
+                    // otherwise hold the close forever (the original's
+                    // socket then sat in its closing state and never
+                    // connected again).
+                    let deadline = Instant::now() + FLUSH_ON_DISCONNECT;
+                    if sent < outgoing.len() {
+                        let _ =
+                            tokio::time::timeout_at(deadline, writer.write_all(&outgoing[sent..]))
+                                .await;
+                    }
                     let _ = writer.shutdown().await;
+                    // Then read until the server closes its side too. A
+                    // socket closed with replies still unread is reset, and
+                    // a reset makes the server's end drop what it has not
+                    // read yet, the last write included. QTcpSocket reads
+                    // whatever arrives, so the original's close was a clean
+                    // one.
+                    let _ = tokio::time::timeout_at(deadline, async {
+                        while let Ok(n) = reader.read(&mut buffer).await {
+                            if n == 0 {
+                                break;
+                            }
+                        }
+                    })
+                    .await;
                     wanted = false;
                     break false;
                 }

@@ -385,7 +385,7 @@ impl OnAirHost {
         item: Option<ItemId>,
         preview_active: bool,
     ) -> Vec<Event> {
-        self.follow_rows(rundown);
+        self.drop_programs_of_gone_rows(rundown);
         let now = self.now_ms();
         let events = self.playout.execute(
             rundown,
@@ -416,7 +416,11 @@ impl OnAirHost {
             self.movies_synced = None;
         }
         let mut events = self.playout.settle(rundown, host, env, now, effects);
-        events.extend(self.playout.poll(rundown, host, env, now));
+        self.drop_programs_of_gone_rows(rundown);
+        // What the servers said while the window was held up (a file
+        // dialog, a program waited for) is heard before the timers run, as
+        // Qt delivers posted events before timers: otherwise every playing
+        // clip's frozen check would find its time standing still.
         let mut shot_outputs = Vec::new();
         for (owner, message) in self.movies.take() {
             match owner {
@@ -429,9 +433,9 @@ impl OnAirHost {
                 }
             }
         }
+        events.extend(self.playout.poll(rundown, host, env, now));
         events.append(&mut self.ended);
         events.extend(self.finished_programs());
-        self.follow_rows(rundown);
         shot_outputs.extend(self.shots.poll(env, now));
         let mut events = self.finish(rundown, outside, events);
         events.extend(self.shot_outputs(outside, shot_outputs));
@@ -465,24 +469,6 @@ impl OnAirHost {
         }
         let ended = self.finished_programs();
         self.ended.extend(ended);
-    }
-
-    /// `~QProcess` for rows that are gone: a row deleted, rebuilt by undo
-    /// or redo (its id changes), or a rundown opened in its place. Its
-    /// running program is killed and its end not reported, as the widget
-    /// that owned the `QProcess` is destroyed; its HTTP client goes too.
-    fn follow_rows<C: caspar_rundown::RundownCommand>(&mut self, rundown: &Rundown<C>) {
-        let same = self
-            .rundown
-            .replace(rundown.id())
-            .is_none_or(|old| old == rundown.id());
-        let alive = |owner: &Owner| match owner {
-            Owner::Row(id) => same && rundown.tree().contains(*id),
-            Owner::Shot(_) => true,
-        };
-        self.shells.retain(|owner, _| alive(owner));
-        self.orphans.retain(|(owner, _)| alive(owner));
-        self.http.retain(|owner, _| alive(owner));
     }
 
     /// How long until the next timer of any item, to ask for a repaint then.
@@ -900,6 +886,30 @@ impl OnAirHost {
             | ControlEffect::RundownGoTo { .. }
             | ControlEffect::ExecutePlayoutCommand(_) => Vec::new(),
         }
+    }
+
+    /// A row that is gone (deleted, or rebuilt by Undo, Redo or Reload
+    /// Rundown, which make every row new) takes its programs with it: the
+    /// widget's `QProcess` children are destroyed with it, killed with
+    /// Qt's "Destroyed while process" warning, and their `finished`
+    /// handlers never run. Kept, they would run on with no row left whose
+    /// Stop reaches them.
+    fn drop_programs_of_gone_rows<C: PlayoutSource>(&mut self, rundown: &Rundown<C>) {
+        // Another rundown in the tab (its file opened again) numbers its
+        // rows afresh: none of the old rows' programs are its rows'.
+        let same = self
+            .rundown
+            .replace(rundown.id())
+            .is_none_or(|old| old == rundown.id());
+        let gone = |owner: &Owner| matches!(owner, Owner::Row(item) if !same || !rundown.tree().contains(*item));
+        // Its HTTP client goes with the widget too.
+        self.http.retain(|owner, _| !gone(owner));
+        let dropped: Vec<Owner> = self.shells.keys().copied().filter(gone).collect();
+        for owner in dropped {
+            self.shells.remove(&owner);
+            self.set_shell_running(owner, false);
+        }
+        self.orphans.retain(|(owner, _)| !gone(owner));
     }
 
     fn set_shell_running(&mut self, owner: Owner, running: bool) {

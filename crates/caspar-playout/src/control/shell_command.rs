@@ -12,7 +12,6 @@ use crate::PlayoutType;
 use caspar_common::child_process::TrackedChild;
 use std::io::Read;
 use std::process::{ChildStdin, Command, ExitStatus, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -305,7 +304,7 @@ fn ansi_to_string(bytes: &[u8]) -> Option<String> {
     Some(String::from_utf16_lossy(&wide))
 }
 
-/// A started program: `QProcess` with `MergedChannels`, opened ReadWrite.
+/// A started program: `QProcess` with `MergedChannels`.
 pub struct ShellProcess {
     command_line: String,
     /// Killed and waited for when let go, or by the client's shutdown, as
@@ -313,29 +312,27 @@ pub struct ShellProcess {
     child: TrackedChild,
     /// What the program wrote so far, filled by the reader thread.
     output: Arc<Mutex<Vec<u8>>>,
-    /// Set when the program's end has been reported: the reader then drops
-    /// what still arrives (from a program it started that kept the pipe).
-    reported: Arc<AtomicBool>,
-    reader: Option<JoinHandle<()>>,
+    /// The reader thread: done once every holder of the pipe's write end
+    /// has closed it. Never joined, so a program that left the pipe to a
+    /// child of its own (`cmd /c start ...`, `sh -c "x &"`) cannot hold up
+    /// the window.
+    reader: JoinHandle<()>,
+    /// When the program was seen to end, and how.
+    exited: Option<(ExitStatus, Instant)>,
     /// The write end of the program's stdin, held and never written, as
     /// `QProcess` opened ReadWrite does: a read waits instead of ending.
     stdin: Option<ChildStdin>,
 }
 
-/// How long the end of a program waits for its last output to be read
-/// from the pipe. Qt reads what is buffered when the program exits and
-/// never waits for the pipe to close, which a program it started may keep
-/// open for hours; this only lets the reader catch up with the bytes
-/// already written.
-const OUTPUT_GRACE: Duration = Duration::from_millis(50);
+/// How long after the program's end its output is still read. What it wrote
+/// before it ended is already in the pipe and is read within this time; Qt
+/// reads only what is waiting when `finished` comes (`_q_processDied`), so
+/// anything a program it started writes later is not its output.
+pub const OUTPUT_GRACE: Duration = Duration::from_millis(100);
 
 /// Qt's `KillProcessExitCode` on Windows: the code `kill()` terminates with.
 #[cfg(windows)]
 const KILL_EXIT_CODE: u32 = 0xf291;
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|e| e.into_inner())
-}
 
 /// `QProcess::exitCode()` and whether the exit was a crash: on Unix a
 /// program ended by a signal reports the signal number; on Windows Qt's own
@@ -419,61 +416,56 @@ impl ShellProcess {
         // reader sees end of file when the program exits.
         drop(command);
         let stdin = child.take_stdin();
-        let output = Arc::new(Mutex::new(Vec::new()));
-        let reported = Arc::new(AtomicBool::new(false));
-        let reader = {
-            let (output, reported) = (output.clone(), reported.clone());
-            std::thread::spawn(move || {
-                let mut chunk = [0u8; 8192];
+        let output = Arc::<Mutex<Vec<u8>>>::default();
+        let filled = output.clone();
+        let reader = std::thread::Builder::new()
+            .name("shell-output".into())
+            .spawn(move || {
+                let mut chunk = [0u8; 4096];
                 loop {
                     match read.read(&mut chunk) {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) if !reported.load(Ordering::Acquire) => {
-                            lock(&output).extend_from_slice(&chunk[..n]);
-                        }
-                        // Reported already: keep the pipe drained so the
-                        // program holding it never blocks on a full pipe.
-                        Ok(_) => {}
+                        Ok(0) => break,
+                        Ok(n) => lock(&filled).extend_from_slice(&chunk[..n]),
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                        Err(_) => break,
                     }
                 }
             })
-        };
+            .map_err(|e| fail(qt_error("thread", &e)))?;
         Ok(ShellProcess {
             command_line: run.command_line.clone(),
             child,
             output,
-            reported,
-            reader: Some(reader),
+            reader,
+            exited: None,
             stdin,
         })
     }
 
-    /// The `finished` handler: what was written by now, without waiting for
-    /// the pipe to close (a program it started may hold it).
     fn finish(&mut self, status: ExitStatus) -> Vec<Effect> {
-        if let Some(reader) = self.reader.take() {
-            let end = Instant::now() + OUTPUT_GRACE;
-            while !reader.is_finished() && Instant::now() < end {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            if reader.is_finished() {
-                let _ = reader.join();
-            }
-            // Otherwise the reader is left to drain the pipe on its own.
-        }
-        self.reported.store(true, Ordering::Release);
-        self.stdin = None;
         let output = std::mem::take(&mut *lock(&self.output));
+        self.stdin = None;
         let (code, crashed) = exit_of(status);
         let output = from_local_8bit(&output);
         finished_effects(&self.command_line, code, &output, crashed)
     }
 
-    /// The `finished` handler's effects if the program has ended.
+    /// The `finished` handler's effects if the program has ended and its
+    /// output has been read: the pipe is closed, or [`OUTPUT_GRACE`] has
+    /// passed since the end (a program it started may hold the pipe open
+    /// for as long as it runs). Never blocks.
     pub fn try_finish(&mut self) -> Option<Vec<Effect>> {
-        match self.child.try_wait() {
-            Ok(Some(status)) => Some(self.finish(status)),
-            _ => None,
+        let (status, at) = match self.exited {
+            Some(exited) => exited,
+            None => match self.child.try_wait() {
+                Ok(Some(status)) => *self.exited.insert((status, Instant::now())),
+                _ => return None,
+            },
+        };
+        if self.reader.is_finished() || at.elapsed() >= OUTPUT_GRACE {
+            Some(self.finish(status))
+        } else {
+            None
         }
     }
 
@@ -517,6 +509,12 @@ impl ShellProcess {
         effects.push(timed_out_effect(&self.command_line, seconds));
         effects
     }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Carry out a [`ShellRun`] the way the original does when it waits: start,
