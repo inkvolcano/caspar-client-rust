@@ -5,7 +5,6 @@ use caspar_common::qt_chrome::QtTip as _;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
-use egui_dock::{DockArea, DockState, TabStyle, TabViewer};
 
 use std::collections::BTreeMap;
 
@@ -69,16 +68,12 @@ pub struct CasparApp {
     keyboard: Keyboard,
     last_modifiers: egui::Modifiers,
     had_focus: bool,
-    dock: DockState<Tab>,
-    /// Keeps each column of panels sized as its QVBoxLayout would.
-    column_fit: crate::dock::ColumnFit,
-    status_bar_fit: crate::dock::HeightFit,
-    /// Column minimums, remembering the widths they squeezed (item 248).
-    min_widths: crate::dock::MinWidths,
+    /// The panels, laid out as `rebuildLayout` lays them out.
+    dock: dock::PanelDock,
     /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
     layout_menu_rows: crate::panel_menu::LayoutMenuRows,
-    /// A drag on the separator under a panel with a resize handle.
-    height_drag: Option<HeightDrag>,
+    /// Where every panel was last drawn.
+    places: Vec<(Tab, egui::Rect)>,
     /// What a dock cell adds to a panel's height, as last drawn.
     chrome: crate::dock::Chrome,
     /// The panels' collapsed states the dock was last built with.
@@ -126,22 +121,25 @@ pub struct CasparApp {
     menu_enabled: BTreeMap<Command, bool>,
     /// The startup line and, when asked for, the per-frame record.
     frame_stats: crate::frame_stats::FrameStats,
-    /// The rundowns' revision the remote trigger subscriptions were last
-    /// brought up to date with.
-    remote_synced: Option<u64>,
     /// The performance gates' first-frame hook ([`crate::perf`]).
     first_frame: crate::perf::FirstFrame,
+    /// The cold-start gate's servers-connected and Library-listed marks.
+    milestones: crate::perf::Milestones,
     /// The title last given to the window.
     window_title: Option<String>,
     /// Asks for a frame when the core has something for the window.
     waker: crate::repaint::RepaintWaker,
     /// The packaged-build smoke test's quit hook, when its variable is set.
     smoke: Option<crate::smoke::Smoke>,
+    /// The visual sweep harness's area hook, when its variable is set.
+    visual_areas: Option<crate::visual_areas::VisualAreas>,
     /// Menu entries whose text changed since the menus were built
     /// (`QAction::setText`): Undo and Redo name their step.
     menu_labels: BTreeMap<Command, String>,
     /// The menu bar title that was open or hovered on the last frame.
     lit_title: Option<usize>,
+    /// The menu bar by keyboard: the Alt tap and the bar's keys.
+    menu_keys: crate::menu_keys::MenuKeys,
     /// Open, save, auto-save, recovery and the unsaved-changes prompts.
     files: RundownFiles<caspar_rundown_tabs::TabId>,
     /// The file state of every rundown tab.
@@ -151,6 +149,13 @@ pub struct CasparApp {
     /// Events the rundown tabs fired themselves and will hear back on the
     /// bus; they have acted on them already.
     rundown_echo: std::collections::VecDeque<caspar_core::events::Event>,
+    /// The rundown rows the remote-trigger subscriptions were last made
+    /// for ([`CoreRundownVm::rows_generation`](crate::rundown_vm::CoreRundownVm::rows_generation)):
+    /// walking every row of every tab each frame cost a large show
+    /// milliseconds a frame.
+    remote_synced: Option<u64>,
+    /// The server names the rows use, as of a rows generation.
+    device_names: Option<(u64, std::collections::BTreeSet<String>)>,
     /// Save as Preset...: the name dialog.
     preset_dialog: caspar_panel_library::PresetDialog,
     dialogs: Box<dyn FileDialogs>,
@@ -218,124 +223,12 @@ fn screen_height(screen: &mut crate::window::ScreenClamp) -> i32 {
         .map_or(ASSUMED_SCREEN_HEIGHT, |h| h.round() as i32)
 }
 
-/// A drag on the dock separator under a panel with a resize handle, from
-/// the press (`PanelResizeHandle::mousePressEvent`).
-#[derive(Debug)]
-struct HeightDrag {
-    /// The panel above the separator: the one the handle resizes.
-    id: String,
-    /// Its dock cell's height at the press.
-    leaf: f32,
-    /// `dragStartHeight`: the panel's own height, as the layout gives it
-    /// (its stored height fitted to the screen), not the cell's, which in
-    /// the dock also holds spare column space.
-    start: f32,
-    /// `maxColumnHeight`, at least 80.
-    max: f32,
-}
-
-/// `PanelResizeHandle`: a press on the dock separator directly under a
-/// panel with a resize handle starts a drag of that panel only; on release
-/// its new height (`dragStartHeight` plus how far the separator moved,
-/// `qBound(80, .., maxColumnHeight)`) is stored as `<id>PanelHeight` and its
-/// column keeps it ([`dock::ColumnFit::refresh`]), so a window resize, the
-/// next start and the C++ client all lay it out the same. Presses anywhere
-/// else, and separators above a panel with no handle, store nothing.
-#[allow(clippy::too_many_arguments)]
-fn store_dragged_heights(
-    ctx: &egui::Context,
-    drag: &mut Option<HeightDrag>,
-    dock: &DockState<Tab>,
-    column_fit: &mut dock::ColumnFit,
-    fitted_to: i32,
-    chrome: dock::Chrome,
-    grab: f32,
-    host: &mut ShellHost<'_>,
-) {
-    let (pressed, released, origin) = ctx.input(|i| {
-        (
-            i.pointer.any_pressed() && i.pointer.primary_pressed(),
-            i.pointer.any_released(),
-            i.pointer.press_origin(),
-        )
-    });
-    if pressed {
-        *drag = origin.and_then(|pos| {
-            let (id, column) = dock::panel_above_separator(dock, pos, grab)?;
-            let layout = layout::build(
-                &host.shell.config,
-                &Panels::new(&host.shell.config),
-                fitted_to,
-            );
-            if !layout.resize_handles().contains(&id.as_str()) {
-                return None;
-            }
-            let leaf = *panel_heights(dock).get(&id)?;
-            let over = chrome.over(&id);
-            let start = layout
-                .slots()
-                .into_iter()
-                .find(|s| s.id == id)
-                .and_then(|s| s.height)
-                .map_or(leaf - over, |h| h as f32);
-            Some(HeightDrag {
-                id,
-                leaf,
-                start,
-                max: (column - over).max(80.0),
-            })
-        });
-    }
-    if !released {
-        return;
-    }
-    let Some(drag) = drag.take() else {
-        return;
-    };
-    let Some(now) = panel_heights(dock).get(&drag.id).copied() else {
-        return;
-    };
-    let moved = now - drag.leaf;
-    if moved.abs() < 0.5 {
-        return;
-    }
-    let height = (drag.start + moved).round().clamp(80.0, drag.max.round()) as i32;
-    caspar_panel_ndi::ConfigStore::set(
-        host,
-        &format!("{}PanelHeight", drag.id),
-        &height.to_string(),
-    );
-    let layout = layout::build(
-        &host.shell.config,
-        &Panels::new(&host.shell.config),
-        fitted_to,
-    );
-    column_fit.refresh(&layout, &[drag.id.as_str()]);
-}
-
-/// Each panel's height in the dock, by id.
-fn panel_heights(dock: &DockState<Tab>) -> BTreeMap<String, f32> {
-    dock.iter_leaves()
-        .flat_map(|(_, leaf)| {
-            let height = leaf.rect().height();
-            leaf.tabs().iter().filter_map(move |tab| match tab {
-                Tab::Panel(id) => Some((id.clone(), height)),
-                _ => None,
-            })
-        })
-        .collect()
-}
-
-fn build_dock(
-    config: &Config,
-    height: f32,
-    available_height: i32,
-) -> (DockState<Tab>, dock::ColumnFit) {
-    let layout = layout::build(config, &Panels::new(config), available_height);
-    (
-        dock::to_dock_state(&dock::plan(&layout, height)),
-        dock::ColumnFit::new(&layout),
-    )
+fn build_dock(config: &Config, available_height: i32) -> dock::PanelDock {
+    dock::PanelDock::new(layout::build(
+        config,
+        &Panels::new(config),
+        available_height,
+    ))
 }
 
 /// How long after start a different screen height still re-fits the layout
@@ -347,8 +240,13 @@ impl CasparApp {
     /// window's screen, then `constrainToScreen`.
     fn rebuild_dock(&mut self, height: f32) {
         self.fitted_to = screen_height(&mut self.screen);
-        (self.dock, self.column_fit) = build_dock(&self.shell.config, height, self.fitted_to);
-        self.height_drag = None;
+        let _ = height;
+        // What the panels reported about themselves stays: they report it
+        // again only when it changes.
+        let overrides = std::mem::take(&mut self.dock.overrides);
+        self.dock = build_dock(&self.shell.config, self.fitted_to);
+        self.dock.overrides.content = overrides.content;
+        self.dock.overrides.fixed = overrides.fixed;
         self.screen.request();
     }
 
@@ -362,13 +260,7 @@ impl CasparApp {
     /// Where every panel is on screen, as last drawn: the dock's leaves.
     /// For tests that check the layout the window shows.
     pub fn panel_places(&self) -> Vec<(Tab, egui::Rect)> {
-        self.dock
-            .iter_leaves()
-            .flat_map(|(_, leaf)| {
-                let rect = leaf.rect();
-                leaf.tabs().iter().map(move |tab| (tab.clone(), rect))
-            })
-            .collect()
+        self.places.clone()
     }
 
     /// Builds the window from `options`.
@@ -377,6 +269,9 @@ impl CasparApp {
         let waker = crate::repaint::RepaintWaker::new(cc.egui_ctx.clone());
         waker.install();
         cc.egui_ctx.set_fonts(theme::fonts());
+        // ClearType like Qt on Windows, where the OpenGL context can blend it.
+        theme::cleartype::allow(cc.gl.as_deref());
+        crate::emoji_font::install(&cc.egui_ctx);
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let mut opened = None;
@@ -406,7 +301,7 @@ impl CasparApp {
         let keyboard = Keyboard::new(&shell.config, &menus);
         let mut screen = crate::window::ScreenClamp::default();
         let fitted_to = screen_height(&mut screen);
-        let (dock, column_fit) = build_dock(&shell.config, 900.0, fitted_to);
+        let dock = build_dock(&shell.config, fitted_to);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         if let Some(services) = opened.as_mut() {
             // An OSC trigger takes the next frame now, not the next timed one.
@@ -468,11 +363,8 @@ impl CasparApp {
             last_modifiers: egui::Modifiers::NONE,
             had_focus: true,
             dock,
-            column_fit,
-            status_bar_fit: crate::dock::HeightFit,
-            min_widths: crate::dock::MinWidths::default(),
             layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
-            height_drag: None,
+            places: Vec::new(),
             chrome: crate::dock::Chrome::DEFAULT,
             dock_collapsed: Vec::new(),
             data: MockData::new(),
@@ -506,16 +398,20 @@ impl CasparApp {
             frame_stats: crate::frame_stats::FrameStats::new(building.elapsed()),
             remote_synced: None,
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
+            milestones: crate::perf::Milestones::from_env(),
             window_title: None,
             waker,
             files,
             tab_files: TabFiles::new(),
             rundown_bus: None,
             rundown_echo: std::collections::VecDeque::new(),
+            device_names: None,
             preset_dialog: caspar_panel_library::PresetDialog::new(),
             smoke: crate::smoke::Smoke::from_env(),
+            visual_areas: crate::visual_areas::VisualAreas::from_env(),
             menu_labels: BTreeMap::new(),
             lit_title: None,
+            menu_keys: Default::default(),
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
             as_run_export: Default::default(),
@@ -786,10 +682,10 @@ impl CasparApp {
         let vm = self.hosted.rundown_vm_mut();
         let remote = services.remote_triggers();
         // Every open rundown listens, in front or not.
-        // Only when the rundowns may have changed: at rest this walked
-        // every row of every tab on every frame.
-        if self.remote_synced != Some(vm.revision()) {
-            self.remote_synced = Some(vm.revision());
+        // Only when some tab's rows changed: at rest this walked every row
+        // of every tab on every frame.
+        if self.remote_synced != Some(vm.rows_generation()) {
+            self.remote_synced = Some(vm.rows_generation());
             remote.sync(
                 vm.tab_ids()
                     .into_iter()
@@ -1020,9 +916,22 @@ impl CasparApp {
         self.hosted.ops_playout(self.services.as_ref());
         if let Some(services) = self.services.as_mut() {
             // The rows' server and GPI icons follow the connections.
-            let names = self.hosted.rundown_vm_mut().device_names();
+            // The rows' server names, walked again only when some tab's rows
+            // changed: every row of a large show each frame cost
+            // milliseconds.
+            let generation = self.hosted.rundown_vm_mut().rows_generation();
+            if self
+                .device_names
+                .as_ref()
+                .is_none_or(|(at, _)| *at != generation)
+            {
+                let names = self.hosted.rundown_vm_mut().device_names();
+                self.device_names = Some((generation, names));
+            }
+            let names = self.device_names.as_ref().map(|(_, names)| names);
             let servers = names
                 .into_iter()
+                .flatten()
                 .filter(|name| {
                     services
                         .core
@@ -1030,6 +939,7 @@ impl CasparApp {
                         .device_by_name(name)
                         .is_some_and(|d| d.is_connected())
                 })
+                .cloned()
                 .collect();
             let gpi = services.gpi().is_some_and(|g| g.is_connected());
             self.hosted
@@ -1084,6 +994,47 @@ impl CasparApp {
         self.notices = later;
     }
 
+    /// Has the rundown auto-save timer fire on the next frame, as if its
+    /// interval had just passed (the stress run's auto-save phase).
+    pub fn auto_save_soon(&mut self) {
+        self.files.auto_save_soon(Instant::now());
+    }
+
+    /// Whether an auto-save tick is still copying or writing.
+    pub fn auto_save_busy(&self) -> bool {
+        self.files.auto_save_running()
+    }
+
+    /// Whether the "Recover Rundowns" box is up.
+    pub fn recovery_offered(&self) -> bool {
+        matches!(
+            self.files.dialog(),
+            Some(crate::host::rundown_file::Dialog::Recovery(_))
+        )
+    }
+
+    /// Answers the "Recover Rundowns" box with Open, as the operator's click
+    /// does (the stress run's recovery check). Returns false when the box is
+    /// not up.
+    pub fn recover_auto_saves(&mut self) -> bool {
+        if !self.recovery_offered() {
+            return false;
+        }
+        let reply =
+            crate::host::rundown_file::Reply::Recovery(caspar_rundown_io::RecoveryChoice::Open);
+        self.with_files(|files, tabs, store, dialogs| {
+            files.answer(reply, tabs, store, dialogs);
+        });
+        true
+    }
+
+    /// File > Open with `path` chosen in the dialog (or Open Recent's
+    /// entry), for harnesses that drive the window from outside
+    /// (`examples/stress_show.rs`).
+    pub fn open_rundown_file(&mut self, path: &str) {
+        self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, path));
+    }
+
     /// Runs `command` in the next frame, as if it were picked from the menu
     /// (once the window has been up half a second, like
     /// [`Options::start_commands`]). For tests that drive the window
@@ -1132,9 +1083,7 @@ impl CasparApp {
         };
         let tabs: Vec<(Tab, String)> = self
             .dock
-            .iter_all_tabs()
-            .map(|(_, tab)| tab.clone())
-            .collect::<Vec<_>>()
+            .tabs()
             .into_iter()
             .map(|tab| {
                 let title = tab_title(&tab, &mut self.hosted);
@@ -1147,11 +1096,9 @@ impl CasparApp {
         let Some(name) = self.panel_focus.step(&names, step, focused) else {
             return;
         };
-        if let Some((tab, _)) = tabs.iter().find(|(_, t)| t == name) {
-            if let Some(path) = self.dock.find_tab(tab) {
-                let _ = self.dock.set_active_tab(path);
-            }
-        }
+        // Every panel is its own tab widget's only page, so it is always
+        // in front; the region marker takes the focus.
+        let _ = name;
         ctx.request_repaint();
     }
 
@@ -1410,17 +1357,7 @@ impl CasparApp {
         // the As-Run export; and the panels' own `exec()` dialogs, which say
         // so with `caspar_common::dialog::mark_exec` (the Inspector's
         // key/value dialog).
-        let modal_open = ctx.memory(|m| m.top_modal_layer()).is_some()
-            || caspar_common::dialog::exec_open(ctx)
-            || self.files.dialog_open()
-            || self.window_prompt.is_some()
-            || self.preset_dialog.is_open()
-            || self.show_settings
-            || self.services.as_ref().is_some_and(|s| s.settings_open())
-            || self.help.any_open()
-            || self.repository.dialog_open()
-            || self.as_run_export.is_open()
-            || caspar_common::dialog::modal_box_open(ctx);
+        let modal_open = self.modal_open(ctx);
         // `WindowDeactivate` (MainWindow::eventFilter): a box coming up
         // deactivates the main window, which drops a held release hotkey.
         if modal_open && !self.was_modal {
@@ -1445,7 +1382,11 @@ impl CasparApp {
         let search_visible = caspar_panel_rundown::panel::search_bar_shown(ctx);
         let situation = Situation {
             context: shortcuts::map::Context {
-                main_window_active: focused && !modal_open && !popup_open && !modeless_active,
+                main_window_active: focused
+                    && !modal_open
+                    && !popup_open
+                    && !modeless_active
+                    && !self.menu_keys.active(),
                 application_active: focused && !modal_open,
                 search_visible,
             },
@@ -1671,10 +1612,12 @@ impl CasparApp {
                     chrome.separator(ui);
                 }
                 Entry::Submenu { label, entries } => {
-                    ui.menu_button(*label, |ui| self.menu_entries(ui, chrome, entries, fired));
+                    let button =
+                        ui.menu_button(*label, |ui| self.menu_entries(ui, chrome, entries, fired));
+                    self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::OpenRecent => {
-                    ui.menu_button("Open Recent Rundown", |ui| {
+                    let button = ui.menu_button("Open Recent Rundown", |ui| {
                         // `openRecentMenuHovered`: the list is read again each
                         // time the submenu shows.
                         if let Some(services) = &self.services {
@@ -1692,6 +1635,7 @@ impl CasparApp {
                             }
                         }
                     });
+                    self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::Action {
                     label,
@@ -1762,36 +1706,42 @@ impl CasparApp {
         let config = egui::containers::menu::MenuConfig::new()
             .style(move |style: &mut egui::Style| menu_style.apply_menu(style));
         let mut lit = None;
+        let mut titles = Vec::with_capacity(menus.len());
+        self.menu_keys.before_bar(ui.ctx());
+        let keyboard = self.menu_keys.highlighted();
         egui::MenuBar::new()
             .config(config)
             .style(move |style: &mut egui::Style| bar_style.apply_bar(style))
             .ui(ui, |ui| {
                 for (index, menu) in menus.iter().enumerate() {
-                    let (now, _) =
-                        chrome.title(ui, menu.title, self.lit_title == Some(index), |ui| {
-                            // `editMenu` `aboutToShow` -> `InspectorUndo::commit`:
-                            // the Undo the menu offers is the edit in progress.
-                            if menu.entries.iter().any(|e| {
-                                matches!(
-                                    e,
-                                    Entry::Action {
-                                        command: Command::Undo,
-                                        ..
-                                    }
-                                )
-                            }) {
-                                crate::host::undo::about_to_show_edit_menu(
-                                    &mut self.hosted.rundown.model,
-                                );
-                                self.follow_undo();
-                            }
-                            self.menu_entries(ui, &chrome, &menu.entries, &mut fired);
-                        });
+                    let highlighted = self.lit_title == Some(index) || keyboard == Some(index);
+                    let (now, _, id) = chrome.title(ui, menu.title, highlighted, |ui| {
+                        // `editMenu` `aboutToShow` -> `InspectorUndo::commit`:
+                        // the Undo the menu offers is the edit in progress.
+                        if menu.entries.iter().any(|e| {
+                            matches!(
+                                e,
+                                Entry::Action {
+                                    command: Command::Undo,
+                                    ..
+                                }
+                            )
+                        }) {
+                            crate::host::undo::about_to_show_edit_menu(
+                                &mut self.hosted.rundown.model,
+                            );
+                            self.follow_undo();
+                        }
+                        self.menu_entries(ui, &chrome, &menu.entries, &mut fired);
+                    });
+                    titles.push(id);
                     if now {
                         lit = Some(index);
                     }
                 }
             });
+        self.menu_keys
+            .after_bar(ui.ctx(), titles, !fired.is_empty());
         if lit != self.lit_title {
             self.lit_title = lit;
             ui.ctx().request_repaint();
@@ -2097,61 +2047,60 @@ fn menu_shortcut_text(ui: &Ui, text: &str) -> String {
 
 struct Viewer<'a> {
     cx: PanelContext<'a>,
-    /// The dock's style, for where a tab's bar is.
-    dock_style: &'a egui_dock::Style,
+    /// The panels' frames.
+    style: &'a dock::FrameStyle,
     compact: bool,
     guard: &'a mut crate::panel_guard::PanelGuard,
     focus: &'a mut crate::a11y::PanelFocus,
     /// What the panels that size to their content drew this frame
-    /// (`dock::sizes_to_content`): id and body height.
+    /// (`dock::sizes_to_content`): id and page height.
     content_heights: Vec<(String, f32)>,
 }
 
-/// What a dock tab is called: on its tab, and to a screen reader.
+/// What a panel's tab is called: on its tab, and to a screen reader.
 fn tab_title(tab: &Tab, hosted: &mut HostedPanels) -> String {
     match tab {
         Tab::Panel(id) => panel_registry::display_name(id).to_string(),
         Tab::Rundown => rundown_title(hosted),
         Tab::SimpleMode => "Simple Mode".to_string(),
-        Tab::EmptyColumn(_) | Tab::Spacer(_) => String::new(),
     }
 }
 
-impl TabViewer for Viewer<'_> {
-    type Tab = Tab;
-
-    fn id(&mut self, tab: &mut Tab) -> egui::Id {
-        egui::Id::unique(tab.clone())
-    }
-
-    fn title(&mut self, tab: &mut Tab) -> egui::WidgetText {
-        tab_title(tab, self.cx.hosted).into()
-    }
-
-    fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
-        let (key, name) = match tab {
-            Tab::Panel(id) => (id.clone(), panel_registry::display_name(id).to_string()),
-            Tab::Rundown => ("Rundown".to_string(), "Rundown".to_string()),
-            Tab::SimpleMode => ("SimpleMode".to_string(), "Simple Mode".to_string()),
-            Tab::EmptyColumn(_) | Tab::Spacer(_) => return,
+impl Viewer<'_> {
+    /// One panel in its `QTabWidget` frame.
+    fn panel(&mut self, ui: &mut Ui, tab: &Tab, frame: &dock::PanelFrame) {
+        let key = tab.key().to_string();
+        let name = match tab {
+            Tab::Panel(id) => panel_registry::display_name(id).to_string(),
+            Tab::Rundown => "Rundown".to_string(),
+            Tab::SimpleMode => "Simple Mode".to_string(),
         };
         let title = tab_title(tab, self.cx.hosted);
+        let look = self.tab_look(tab);
+        frame.paint(
+            ui,
+            egui::Id::unique(("caspar-panel-tab", key.as_str())),
+            &title,
+            self.style,
+            look,
+        );
+        let mut page = frame.page_ui(ui, egui::Id::unique(("caspar-panel", key.as_str())));
+        let ui = &mut page;
         let Viewer {
             cx,
-            dock_style,
             compact,
             guard,
             focus,
             content_heights,
+            ..
         } = self;
         let content_top = ui.min_rect().top();
-        let bar = panels::tab_bar_above(ui, dock_style);
         // Each panel is a named region; Ctrl+F6 lands here (item 120).
         focus.region(ui, &title);
         let _timed = crate::frame_stats::PanelTimer::start(&key);
         // A panic in a panel is caught here: the panel shows the error and
         // the rest of the client, playout included, carries on (#105).
-        caspar_panel_status::style::in_tab(ui, bar, |ui| {
+        caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
             guard.show(ui, &key, &name, |ui| match tab {
                 Tab::Panel(id) => match PanelKind::from_id(id) {
                     Some(kind) => panels::draw(kind, ui, cx),
@@ -2161,7 +2110,6 @@ impl TabViewer for Viewer<'_> {
                 },
                 Tab::Rundown => panels::rundown(ui, cx, *compact),
                 Tab::SimpleMode => panels::simple_mode(ui, cx),
-                Tab::EmptyColumn(_) | Tab::Spacer(_) => {}
             })
         });
         if crate::dock::sizes_to_content(&key) {
@@ -2169,67 +2117,47 @@ impl TabViewer for Viewer<'_> {
         }
     }
 
-    fn is_closeable(&self, _tab: &Tab) -> bool {
-        // Panels are placed by the layout editor, not closed from their tab.
-        false
-    }
-
-    fn tab_style_override(&self, tab: &Tab, global: &TabStyle) -> Option<TabStyle> {
+    /// The title tab's colours: the theme's, the panel's own tab fill
+    /// (`#tabWidgetClock QTabBar::tab`), the Appearance header colours.
+    fn tab_look(&self, tab: &Tab) -> dock::TabLook {
+        let mut look = self.style.tab;
         let owner = match tab {
             Tab::Panel(id) => HeaderOwner::Panel(id),
             Tab::Rundown => HeaderOwner::Rundown,
-            _ => return None,
+            Tab::SimpleMode => return look,
         };
         let colors = self.cx.host.shell.appearance.header(owner);
-        let id = match tab {
-            Tab::Panel(id) => id.as_str(),
-            _ => "Rundown",
-        };
         // Flat's single-tab panels show their title as plain text over the
         // panel (`#tabWidgetClock QTabBar::tab { transparent }`), not in a
         // blue tab. The high-contrast palette keeps every tab marked.
         let theme = self.cx.host.shell.theme;
-        let own_fill = theme
-            .panel_tab_fill(id)
-            .filter(|_| !theme.effective_palette().high_contrast);
-        if colors == Default::default() && own_fill.is_none() {
-            return None;
-        }
-        let mut style = global.clone();
-        if let Some(fill) = own_fill {
-            for s in [
-                &mut style.active,
-                &mut style.focused,
-                &mut style.active_with_kb_focus,
-                &mut style.focused_with_kb_focus,
-            ] {
-                s.bg_fill = fill.to_color32();
-                if fill.a == 0 {
-                    s.outline_color = Color32::TRANSPARENT;
-                }
+        if let Some(fill) = theme
+            .panel_tab_fill(tab.key())
+            .filter(|_| !theme.effective_palette().high_contrast)
+        {
+            look.fill = fill.to_color32();
+            if fill.a == 0 {
+                look.outline = Color32::TRANSPARENT;
             }
         }
-        for s in [
-            &mut style.active,
-            &mut style.focused,
-            &mut style.active_with_kb_focus,
-            &mut style.focused_with_kb_focus,
-        ] {
-            if let Some(block) = colors.block {
-                s.bg_fill = block.to_color32();
-            }
-            if let Some(text) = colors.text {
-                s.text_color = text.to_color32();
-            }
+        if let Some(block) = colors.block {
+            look.fill = block.to_color32();
+        }
+        if let Some(text) = colors.text {
+            look.text = text.to_color32();
         }
         if let Some(line) = colors.line {
-            style.active.outline_color = line.to_color32();
+            look.outline = line.to_color32();
         }
-        Some(style)
+        look
     }
 }
 
 impl eframe::App for CasparApp {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.menu_raw_input(ctx, raw_input);
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         crate::frame_stats::watchdog_begin_pass();
         self.screen.apply(ctx);
@@ -2278,8 +2206,21 @@ impl eframe::App for CasparApp {
             }
         }
         self.guard.window_banner(&ctx);
+        if let Some(areas) = self.visual_areas.as_mut() {
+            areas.frame(&ctx);
+        }
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
+        if self.milestones.pending() {
+            let servers = self.services.as_ref().map_or((0, 0), |s| {
+                (
+                    s.core.devices.connected_count(),
+                    s.core.devices.device_count(),
+                )
+            });
+            self.milestones
+                .frame(servers, self.hosted.library.listed_clips());
+        }
         crate::frame_stats::watchdog_end();
     }
 
@@ -2291,6 +2232,38 @@ impl eframe::App for CasparApp {
 }
 
 impl CasparApp {
+    /// Where the keyboard is in the menu bar (tests).
+    pub fn menu_mode(&self) -> crate::menu_keys::Mode {
+        self.menu_keys.mode()
+    }
+
+    /// The menu bar's keys ([`crate::menu_keys`]), before egui reads the
+    /// input. Not on macOS, where the system's menu bar has them.
+    pub fn menu_raw_input(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if cfg!(target_os = "macos") {
+            return;
+        }
+        let blocked = !raw_input.focused || self.modal_open(ctx);
+        self.menu_keys.raw_input(ctx, raw_input, blocked);
+    }
+
+    /// A dialog is up that Qt would show as a window of its own (see
+    /// `handle_keys`): the main window's menu bar and shortcuts do not get
+    /// the keys.
+    fn modal_open(&self, ctx: &egui::Context) -> bool {
+        ctx.memory(|m| m.top_modal_layer()).is_some()
+            || caspar_common::dialog::exec_open(ctx)
+            || self.files.dialog_open()
+            || self.window_prompt.is_some()
+            || self.preset_dialog.is_open()
+            || self.show_settings
+            || self.services.as_ref().is_some_and(|s| s.settings_open())
+            || self.help.any_open()
+            || self.repository.dialog_open()
+            || self.as_run_export.is_open()
+            || caspar_common::dialog::modal_box_open(ctx)
+    }
+
     /// Quit ([`crate::shutdown`]): once, after the window agreed to close.
     pub fn shut_down(&mut self) -> Option<crate::shutdown::Report> {
         if std::mem::replace(&mut self.shut_down, true) {
@@ -2365,12 +2338,8 @@ impl CasparApp {
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
-        let dock_style = palette.dock_style(&ctx.global_style());
-        let separator_width = dock_style.separator.width;
-        let chrome = crate::dock::Chrome {
-            tab_bar: dock_style.tab_bar.height,
-            body_margin: dock_style.tab.tab_body.inner_margin.sum().y,
-        };
+        let frame_style = palette.frame_style(&ctx.global_style());
+        let chrome = frame_style.chrome();
         self.chrome = chrome;
         let compact = self.shell.is_checked(Command::CompactView);
         let time = self.started.elapsed().as_secs_f64();
@@ -2411,64 +2380,62 @@ impl CasparApp {
                         release_outline: release_outline
                             .map(|[r, g, b]| Color32::from_rgb(r, g, b)),
                     },
-                    dock_style: &dock_style,
+                    style: &frame_style,
                     compact,
                     guard: &mut self.guard,
                     focus: &mut self.panel_focus,
                     content_heights: Vec::new(),
                 };
-                // The Status Bar has no title tab in the original.
-                crate::dock::hide_title_tabs(&mut self.dock);
-                DockArea::new(&mut self.dock)
-                    .style(dock_style.clone())
-                    .hidable_tab_bars(true)
-                    // A Qt panel tab has no context menu (no Eject, Close
-                    // or Hide tab bar).
-                    .tab_context_menus(false)
-                    .show_close_buttons(false)
-                    .show_add_buttons(false)
-                    .show_leaf_close_all_buttons(false)
-                    .show_leaf_collapse_buttons(false)
-                    // The C++ panels cannot be dragged to another place: the
-                    // layout is Settings > Layout's, and a panel moved here
-                    // would be back where the settings put it next start.
-                    .draggable_tabs(false)
-                    .show_inside(ui, &mut viewer);
-                // Each column's panels at the heights its QVBoxLayout gives them.
-                for (id, height) in std::mem::take(&mut viewer.content_heights) {
-                    self.column_fit.set_content_height(
-                        &id,
-                        height - chrome.over(&id) + chrome.tab_bar + chrome.body_margin,
-                    );
-                }
-                self.column_fit
-                    .apply(&mut self.dock, separator_width, chrome);
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
-                self.min_widths
-                    .apply(&mut self.dock, clock.dual && !clock.stacked);
+                self.dock.clock_side_by_side = clock.dual && !clock.stacked;
                 // The Status Bar is as tall as its row (collapsed) or its
                 // history (open), as its fixed size policy makes it in Qt.
-                let margin = dock_style.tab.tab_body.inner_margin;
-                let wanted = viewer.cx.hosted.status_bar.wanted_height()
-                    + f32::from(margin.top)
-                    + f32::from(margin.bottom);
-                if self
-                    .status_bar_fit
-                    .apply(&mut self.dock, "StatusBar", wanted)
-                {
+                let wanted = viewer.cx.hosted.status_bar.wanted_height();
+                self.dock.set_fixed_height("StatusBar", Some(wanted));
+                let shown = self.dock.show(ui, &frame_style, &mut |ui, tab, frame| {
+                    viewer.panel(ui, tab, frame)
+                });
+                // `PanelResizeHandle::mouseReleaseEvent` stores the height.
+                for (name, value) in &shown.writes {
+                    viewer.cx.host.shell.config.set(name, value);
+                    viewer.cx.host.writes.push((name.clone(), value.clone()));
+                }
+                if shown.moved {
                     ui.ctx().request_repaint();
                 }
-                store_dragged_heights(
-                    ui.ctx(),
-                    &mut self.height_drag,
-                    &self.dock,
-                    &mut self.column_fit,
-                    self.fitted_to,
-                    chrome,
-                    (dock_style.separator.width + dock_style.separator.extra_interact_width) / 2.0,
-                    &mut viewer.cx.host,
-                );
+                self.places = shown
+                    .geometry
+                    .tabs()
+                    .into_iter()
+                    .filter_map(|tab| Some((tab.clone(), shown.geometry.rect(&tab)?)))
+                    .collect();
+                // A panel that grows with its rows lays its column out again
+                // (`updateGeometry`).
+                for (id, height) in std::mem::take(&mut viewer.content_heights) {
+                    let cpp = height + 2.0 * frame_style.page_margin + frame_style.bar_height
+                        - chrome.over(&id);
+                    if self
+                        .dock
+                        .overrides
+                        .content
+                        .get(&id)
+                        .is_none_or(|h| (h - cpp.round()).abs() >= 1.0)
+                    {
+                        self.dock.set_content_height(&id, cpp.round());
+                        ui.ctx().request_repaint();
+                    }
+                }
+                // CASPAR_LAYOUT_PROBE=<file>: every panel's box, for the
+                // C++ comparison in tests/visual/layouts.
+                static PROBE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+                if let Some(path) = PROBE.get_or_init(|| std::env::var("CASPAR_LAYOUT_PROBE").ok())
+                {
+                    let _ = std::fs::write(
+                        path,
+                        shown.geometry.probe_lines(ui.ctx().content_rect().min),
+                    );
+                }
                 (
                     std::mem::take(&mut viewer.cx.host.writes),
                     viewer.cx.rebuild_layout,
@@ -2542,8 +2509,8 @@ impl CasparApp {
         self.dock_collapsed = collapsed;
         // Only that panel's column is laid out again, as the C++ panel's own
         // setFixedHeight does: column widths and separators moved in this
-        // session stay. A panel outside a fitted column (alone in it, or a
-        // span) needs the whole dock built again.
+        // session stay. A layout made up differently (a panel moved by it)
+        // needs the whole dock built again.
         let mut rebuild = rebuild_layout;
         if !changed.is_empty() && !rebuild {
             let layout = layout::build(
@@ -2551,13 +2518,14 @@ impl CasparApp {
                 &Panels::new(&self.shell.config),
                 self.fitted_to,
             );
-            rebuild = !self.column_fit.refresh(&layout, &changed);
+            rebuild = !self.dock.refresh(layout, &changed);
         }
         if rebuild {
             let height = ctx.content_rect().height();
             self.rebuild_dock(height);
         }
         self.rundown_tabs();
+        crate::frame_stats::mark("rundown-tabs");
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         crate::frame_stats::mark("hosted-pump");
         self.shell.status.extend(produced);
@@ -2997,6 +2965,69 @@ mod window_prompt_tests {
                 "{name}: {context:?}"
             );
         }
+    }
+
+    /// The rundown's Custom Delay... box is `QInputDialog::getInt`, an
+    /// `exec()`: while it is up no shortcut runs behind it, so F2 does not
+    /// play the selected row.
+    #[test]
+    fn the_custom_delay_box_refuses_every_shortcut() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                database: Some(caspar_core::client::DatabaseSource::Memory),
+                ..Default::default()
+            },
+        );
+        frame(&ctx, &mut app);
+        app.hosted.rundown.model.edit(|r| {
+            let row = r.insert_item(
+                crate::rundown_vm::new_item("MOVIE", "Clip", "CLIP", "Studio A").unwrap(),
+                caspar_rundown::Place::AfterCurrent,
+            );
+            r.select(Some(row), &[row]);
+        });
+        let tab = app.hosted.rundown.model.active_tab().unwrap();
+        app.hosted
+            .rundown
+            .open_custom_delay(caspar_panel_rundown::model::TabId(tab.0), 10);
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        assert!(app.hosted.rundown.custom_delay_open());
+        let context = app.last_context.unwrap();
+        assert!(
+            !context.main_window_active && !context.application_active,
+            "{context:?}"
+        );
+        key_frame(&ctx, &mut app, egui::Key::F2, true);
+        key_frame(&ctx, &mut app, egui::Key::F2, false);
+        frame(&ctx, &mut app);
+        assert!(
+            app.hosted
+                .rundown
+                .model
+                .rundown()
+                .current_playing()
+                .is_empty(),
+            "F2 played behind the box"
+        );
+        // The same press with the box gone plays the row.
+        app.hosted.rundown.close_custom_delay();
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        key_frame(&ctx, &mut app, egui::Key::F2, true);
+        key_frame(&ctx, &mut app, egui::Key::F2, false);
+        frame(&ctx, &mut app);
+        assert!(!app
+            .hosted
+            .rundown
+            .model
+            .rundown()
+            .current_playing()
+            .is_empty());
     }
 
     /// The rundown files' boxes (Close/Quit/Recover/warnings) are plain
