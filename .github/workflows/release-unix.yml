@@ -46,6 +46,15 @@ env:
   # reach venues without going through publish (docs/security.md).
   CASPAR_UPDATE_SOURCE: inkvolcano/casparcg-builds
 
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md). Called from another workflow, the caller's name
+# keeps this group apart from the caller's own.
+concurrency:
+  group: release-unix-${{ github.event.pull_request.number || github.sha }}-${{ github.workflow }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   linux:
     # The oldest supported runner, so the binary's glibc floor (2.35) is the
@@ -221,7 +230,7 @@ jobs:
           if [[ "${{ matrix.arch }}" == "arm64" ]]; then
             "$APP/Contents/MacOS/casparcg-client" --version
           fi
-          hdiutil detach "$MOUNT"
+          packaging/macos/detach.sh "$MOUNT"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -313,7 +322,7 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" dist/*.dmg
           mkdir -p "$RUNNER_TEMP/Applications"
           ditto "$MOUNT/CasparCG Client.app" "$RUNNER_TEMP/Applications/CasparCG Client.app"
-          hdiutil detach "$MOUNT"
+          packaging/macos/detach.sh "$MOUNT"
 
       - name: Smoke test
         run: >-
