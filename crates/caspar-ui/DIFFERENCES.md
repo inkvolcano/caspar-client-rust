@@ -92,9 +92,16 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
   `SettingsBackend` over `caspar_db::Database`; `CoreServices` its `SettingsServices`, real
   for the event bus (status bar, library refresh, auto refresh, OSC output, layout, units, undo
-  limit) and Test Connection. Services whose crates have not merged (relay, sheets, template
-  push, updater, GPI box, web server, keep-awake) answer from the settings crate's recording
-  stand-in until they land.
+  limit) and Test Connection. Services whose crates have not merged (relay, template push,
+  updater, GPI box, keep-awake) answer from the settings crate's recording stand-in until they
+  land.
+- **Sheets, the web server and the live run sheet are `caspar-sheets`** (`src/settings_services/sheets.rs`).
+  One `SheetsServices` (registry, resolver, cache server, live run sheet) is made by `Services`
+  and shared with the Sheets panel, as the original's singletons are, so a key or `local` flag
+  written in Settings is what the panel and resolver read next. `restart_web_server` is stop
+  then start; the start retries the port for up to a second while the old listener is dropped.
+  The live run sheet is served, but no rundowns are handed to it yet (`LiveRunSheet::set_view`
+  and `note_executed` are for the rundown host).
 - **Layout presets are not written from Settings yet.** Their JSON comes with caspar-common
   batch C; the dialog's stand-in rules would put another format into a real database, so
   `DbBackend` refuses those three writes until then (reading works).
@@ -122,7 +129,10 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - Edit > Undo/Redo, Rundown > Copy/Paste Item Properties and View > Compact
   View (work item 94) also run on the hosted rundown directly. Undo and Redo
   act on the stack of the rundown in front, as the original's `QUndoGroup`
-  follows whichever tab is active. The rundown's
+  follows whichever tab is active. The two entries
+  are enabled and labelled ("Undo Move Up") from that stack each frame
+  (`host/undo.rs`), and an Inspector edit in progress is recorded before
+  Undo, Redo or the Edit menu opening, as `InspectorUndo` does. The rundown's
   own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
   does.
 
@@ -185,6 +195,19 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine.
+
+## Drag and drop (`src/host/drag_drop.rs`)
+
+- **Several Library rows dropped on the upper half of a row keep their
+  order.** `insertRundownItem` placed each one at the anchor's row with paste
+  offset 0 after making the previous one current, so they landed reversed.
+  Every other place already kept the order.
+- **A linked clone moved by dragging stays linked.** `dropMimeData` pasted
+  the moved rows without `preserveCloneLinks`, which cleared their clone
+  group ids; a move is not a copy, so the port keeps them.
+- **A drop and the rows it takes from the same rundown are one undo step**
+  ("Drag & Drop"), as in the original. A drop from another rundown is one step
+  in each of the two rundowns, since each has its own history.
 
 ## Rundown files (`src/host/rundown_file.rs`, `src/host/workspace_files.rs`)
 
@@ -249,8 +272,7 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **The Shotbox plays movies and stills only**: it keeps a copy of the row's
   basic fields (`caspar_ops::deps::ItemData`), not the whole command, so other
   types report that they wait. Transitions of a Shotbox copy are the defaults.
-- **Until the shell's rundown holds `caspar_commands::Command`**, its rows are
-  `BasicCommand`s, which play nothing (`PlayoutSource` returns `None`):
-  Play/Stop/... run the rundown's own rules (current playing row, autoplay
-  queue, activity) and no command is sent. Simple Mode's invoke override is
-  dropped for the same reason.
+- **One player per rundown tab**, as each `RundownTreeWidget` runs its own
+  items' timers; a closed tab's timers stop with it. The Shotbox has a player
+  of its own.
+- **Simple Mode's invoke override is dropped**: the row's own invoke runs.

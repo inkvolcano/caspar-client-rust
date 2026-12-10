@@ -1,0 +1,6 @@
+source C:/Templates/Main show
+target checked|Studio A|10.0.0.5:3000|s3cr"et\u{5c}
+target unchecked|R\u{e9}gie \u{d83c}\u{dfac}|https://relay.example.com/relay/relay.php|tab\u{9}here
+target checked||github:owner/repo@main|\u{1}ctl
+target checked|Port|studio-b.local:4123|
+rows 4

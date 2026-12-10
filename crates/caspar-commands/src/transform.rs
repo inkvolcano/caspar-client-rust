@@ -11,12 +11,18 @@ use crate::ptree::{Ptree, PtreeError};
 use crate::qt;
 use crate::xml_writer::XmlWriter;
 
+/// `MIXER FILL` settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fill {
+    /// Horizontal position.
     pub x: f32,
+    /// Vertical position.
     pub y: f32,
+    /// Horizontal scale.
     pub scale_x: f32,
+    /// Vertical scale.
     pub scale_y: f32,
+    /// Whether mipmapping is on.
     pub mipmap: bool,
 }
 
@@ -32,11 +38,16 @@ impl Default for Fill {
     }
 }
 
+/// `MIXER CLIP` settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Clip {
+    /// Horizontal position.
     pub x: f32,
+    /// Vertical position.
     pub y: f32,
+    /// Width.
     pub width: f32,
+    /// Height.
     pub height: f32,
 }
 
@@ -51,11 +62,16 @@ impl Default for Clip {
     }
 }
 
+/// `MIXER CROP` settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Crop {
+    /// Left edge.
     pub left: f32,
+    /// Top edge.
     pub top: f32,
+    /// Right edge.
     pub right: f32,
+    /// Bottom edge.
     pub bottom: f32,
 }
 
@@ -70,9 +86,12 @@ impl Default for Crop {
     }
 }
 
+/// `MIXER ANCHOR` settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Anchor {
+    /// Horizontal position.
     pub x: f32,
+    /// Vertical position.
     pub y: f32,
 }
 
@@ -82,16 +101,26 @@ impl Default for Anchor {
     }
 }
 
+/// `MIXER PERSPECTIVE` settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Perspective {
+    /// Upper-left corner, x.
     pub ul_x: f32,
+    /// Upper-left corner, y.
     pub ul_y: f32,
+    /// Upper-right corner, x.
     pub ur_x: f32,
+    /// Upper-right corner, y.
     pub ur_y: f32,
+    /// Lower-right corner, x.
     pub lr_x: f32,
+    /// Lower-right corner, y.
     pub lr_y: f32,
+    /// Lower-left corner, x.
     pub ll_x: f32,
+    /// Lower-left corner, y.
     pub ll_y: f32,
+    /// Whether mipmapping is on.
     pub mipmap: bool,
 }
 
@@ -111,12 +140,18 @@ impl Default for Perspective {
     }
 }
 
+/// `MIXER LEVELS` settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Levels {
+    /// Minimum input level.
     pub min_in: f32,
+    /// Maximum input level.
     pub max_in: f32,
+    /// Gamma.
     pub gamma: f32,
+    /// Minimum output level.
     pub min_out: f32,
+    /// Maximum output level.
     pub max_out: f32,
 }
 
@@ -137,10 +172,13 @@ impl Default for Levels {
 pub struct Entrance {
     /// "opacity", "rotation", "brightness", "contrast", "saturation" or "volume".
     pub property: String,
+    /// Value at the start.
     pub from: f32,
+    /// Value at the end.
     pub to: f32,
     /// Frames.
     pub duration: i32,
+    /// Tween (easing curve) of the transition.
     pub tween: String,
 }
 
@@ -159,146 +197,262 @@ impl Default for Entrance {
 /// All optional: only what is set is applied as itself, the rest is reset.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TransformData {
+    /// MIXER FILL settings, when the item sets them.
     pub fill: Option<Fill>,
+    /// MIXER CLIP settings, when the item sets them.
     pub clip: Option<Clip>,
+    /// MIXER CROP settings, when the item sets them.
     pub crop: Option<Crop>,
+    /// MIXER ANCHOR settings, when the item sets them.
     pub anchor: Option<Anchor>,
+    /// MIXER PERSPECTIVE settings, when the item sets them.
     pub perspective: Option<Perspective>,
+    /// Opacity.
     pub opacity: Option<f32>,
+    /// Rotation, in degrees.
     pub rotation: Option<f32>,
+    /// Brightness.
     pub brightness: Option<f32>,
+    /// Contrast.
     pub contrast: Option<f32>,
+    /// Saturation.
     pub saturation: Option<f32>,
+    /// Volume.
     pub volume: Option<f32>,
+    /// MIXER LEVELS settings, when the item sets them.
     pub levels: Option<Levels>,
+    /// Blend mode.
     pub blend_mode: Option<i32>,
+    /// Whether the layer is a keyer.
     pub keyer: Option<bool>,
+    /// An animation of one property as the item enters, when set.
     pub entrance: Option<Entrance>,
 }
 
 /// The duration and easing of the `CasparDevice` overload that takes them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Transition {
+    /// Frames the change takes.
     pub duration: i32,
+    /// Tween (easing curve).
     pub easing: String,
 }
 
 /// A `CasparDevice` call, as data.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DeviceCall {
+    /// `MIXER FILL`.
     Fill {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Horizontal position.
         x: f32,
+        /// Vertical position.
         y: f32,
+        /// Horizontal scale.
         scale_x: f32,
+        /// Vertical scale.
         scale_y: f32,
+        /// How the change animates, or `None` to apply it at once.
         transition: Option<Transition>,
+        /// Whether the MIXER change waits for a `MIXER COMMIT`.
         defer: bool,
+        /// Whether mipmapping is on.
         mipmap: bool,
     },
+    /// `MIXER CLIP`.
     Clipping {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Horizontal position.
         x: f32,
+        /// Vertical position.
         y: f32,
+        /// Width.
         width: f32,
+        /// Height.
         height: f32,
+        /// How the change animates, or `None` to apply it at once.
         transition: Option<Transition>,
+        /// Whether the MIXER change waits for a `MIXER COMMIT`.
         defer: bool,
     },
+    /// `MIXER CROP`.
     Crop {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Left edge.
         left: f32,
+        /// Top edge.
         top: f32,
+        /// Right edge.
         right: f32,
+        /// Bottom edge.
         bottom: f32,
+        /// How the change animates, or `None` to apply it at once.
         transition: Option<Transition>,
+        /// Whether the MIXER change waits for a `MIXER COMMIT`.
         defer: bool,
     },
+    /// `MIXER ANCHOR`.
     Anchor {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Horizontal position.
         x: f32,
+        /// Vertical position.
         y: f32,
+        /// How the change animates, or `None` to apply it at once.
         transition: Option<Transition>,
+        /// Whether the MIXER change waits for a `MIXER COMMIT`.
         defer: bool,
     },
+    /// `MIXER ROTATION`.
     Rotation {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Rotation, in degrees.
         rotation: f32,
+        /// How the change animates, or `None` to apply it at once.
         transition: Option<Transition>,
+        /// Whether the MIXER change waits for a `MIXER COMMIT`.
         defer: bool,
     },
+    /// Perspective.
     #[allow(clippy::enum_variant_names)]
     Perspective {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// The four corners, as one value.
         corners: [f32; 8],
+        /// How the change animates, or `None` to apply it at once.
         transition: Option<Transition>,
+        /// Whether the MIXER change waits for a `MIXER COMMIT`.
         defer: bool,
+        /// Whether mipmapping is on.
         mipmap: bool,
     },
+    /// `MIXER OPACITY`.
     Opacity {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Opacity.
         opacity: f32,
+        /// How the change animates, or `None` to apply it at once.
         transition: Option<Transition>,
+        /// Whether the MIXER change waits for a `MIXER COMMIT`.
         defer: bool,
     },
+    /// `MIXER BRIGHTNESS`.
     Brightness {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Brightness.
         brightness: f32,
+        /// How the change animates, or `None` to apply it at once.
         transition: Option<Transition>,
+        /// Whether the MIXER change waits for a `MIXER COMMIT`.
         defer: bool,
     },
+    /// `MIXER CONTRAST`.
     Contrast {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Contrast.
         contrast: f32,
+        /// How the change animates, or `None` to apply it at once.
         transition: Option<Transition>,
+        /// Whether the MIXER change waits for a `MIXER COMMIT`.
         defer: bool,
     },
+    /// `MIXER SATURATION`.
     Saturation {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Saturation.
         saturation: f32,
+        /// How the change animates, or `None` to apply it at once.
         transition: Option<Transition>,
+        /// Whether the MIXER change waits for a `MIXER COMMIT`.
         defer: bool,
     },
+    /// `MIXER VOLUME`.
     Volume {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Volume.
         volume: f32,
+        /// How the change animates, or `None` to apply it at once.
         transition: Option<Transition>,
+        /// Whether the MIXER change waits for a `MIXER COMMIT`.
         defer: bool,
     },
+    /// `MIXER LEVELS`.
     Levels {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Minimum input level.
         min_in: f32,
+        /// Maximum input level.
         max_in: f32,
+        /// Gamma.
         gamma: f32,
+        /// Minimum output level.
         min_out: f32,
+        /// Maximum output level.
         max_out: f32,
+        /// How the change animates, or `None` to apply it at once.
         transition: Option<Transition>,
+        /// Whether the MIXER change waits for a `MIXER COMMIT`.
         defer: bool,
     },
+    /// `MIXER BLEND`.
     BlendMode {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Blend mode.
         blend_mode: String,
     },
+    /// `MIXER KEYER`.
     Keyer {
+        /// Channel on the server.
         channel: i32,
+        /// Video layer on the channel.
         videolayer: i32,
+        /// Whether the layer is a keyer.
         keyer: i32,
+        /// Whether the MIXER change waits for a `MIXER COMMIT`.
         defer: bool,
     },
+    /// `MIXER COMMIT`.
     Commit {
+        /// Channel on the server.
         channel: i32,
     },
 }
@@ -337,6 +491,7 @@ pub const BLEND_NAMES: [&str; 29] = [
 ];
 
 impl TransformData {
+    /// Whether it has any transform.
     pub fn has_any_transform(&self) -> bool {
         self.fill.is_some()
             || self.clip.is_some()
@@ -586,6 +741,7 @@ impl TransformData {
         vec![call]
     }
 
+    /// Removes everything.
     pub fn clear(&mut self) {
         *self = TransformData::default();
     }

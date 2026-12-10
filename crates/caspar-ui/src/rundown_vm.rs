@@ -12,6 +12,7 @@
 //! one: the current tab of the focused pane.
 
 use caspar_commands::Command as Cmd;
+use caspar_common::drop_rules::Place as DropPlace;
 use caspar_core::events::Event;
 use caspar_panel_rundown::keys::KeyCommand;
 use caspar_panel_rundown::menus::{AutoLoop, ContextCommand, RundownCommand as MenuCommand};
@@ -41,15 +42,26 @@ pub enum FileRequest {
     /// Read `path` into the tab (it is new and empty, or was emptied for a
     /// reload).
     Open {
+        /// The tab to read into.
         tab: TabId,
+        /// The file.
         path: String,
+        /// Whether this is Reload Rundown.
         reload: bool,
     },
     /// Save the tab.
-    Save { tab: TabId, save_as: bool },
+    Save {
+        /// The tab to save.
+        tab: TabId,
+        /// Whether to ask for a new name.
+        save_as: bool,
+    },
     /// The tab is about to close: ask about unsaved changes, then call
     /// [`CoreRundownVm::finish_close`], or do nothing on Cancel.
-    Close { tab: TabId },
+    Close {
+        /// The tab that wants to close.
+        tab: TabId,
+    },
 }
 
 /// A playout action waiting for the on-air host: the tab, the row (`None`
@@ -62,6 +74,26 @@ pub fn new_item(type_name: &str, label: &str, name: &str, device: &str) -> Optio
     item.label = label.to_string();
     item.name = name.to_string();
     item.device_name = device.to_string();
+    Some(item)
+}
+
+/// A new row for a Library item (`RundownItemFactory::createWidget`): the
+/// types the factory knows, with the Library's drop channel and layer
+/// (`LibraryWidget::dropChannel`). A gateway keeps its default channel and
+/// layer, as in the original.
+pub fn library_row(
+    model: &caspar_panel_library::LibraryModel,
+    channel: i32,
+    videolayer: i32,
+) -> Option<Item<Cmd>> {
+    if !caspar_commands::item_factory::knows(&model.r#type) {
+        return None;
+    }
+    let mut item = new_item(&model.r#type, &model.label, &model.name, &model.device_name)?;
+    if !item.kind().is_gateway() {
+        item.command.base_mut().set_channel(channel);
+        item.command.base_mut().set_videolayer(videolayer);
+    }
     Some(item)
 }
 
@@ -93,6 +125,7 @@ impl SystemClipboard for ShellClipboard {
     }
 }
 
+/// The rundown panel's view model over the window's rundown tabs.
 pub struct CoreRundownVm {
     workspace: Workspace<Cmd>,
     settings: DisplaySettings,
@@ -111,6 +144,13 @@ pub struct CoreRundownVm {
     closed: Vec<TabId>,
     focus: Option<TabId>,
     playout: Vec<PlayoutRequest>,
+    /// The Library's channel and layer for dropped rows
+    /// (`LibraryWidget::dropChannel`, `dropVideolayer`).
+    library_drop: (i32, i32),
+    /// `UndoHistoryLimit` for rundowns made from now on, and the tabs
+    /// that have been given a limit.
+    undo_limit: Option<usize>,
+    undo_limited: std::collections::BTreeSet<TabId>,
     /// Rows clicked or selected from the panel, counted: a click on the row
     /// that is already current still counts (`itemClicked`).
     selects: u64,
@@ -150,6 +190,9 @@ impl CoreRundownVm {
             focus: None,
             playout: Vec::new(),
             selects: 0,
+            library_drop: (1, 10),
+            undo_limit: None,
+            undo_limited: Default::default(),
         };
         vm.settle();
         vm
@@ -202,6 +245,7 @@ impl CoreRundownVm {
 
     // ----- the workspace -----
 
+    /// The tabs, panes and clipboard.
     pub fn workspace(&self) -> &Workspace<Cmd> {
         &self.workspace
     }
@@ -222,6 +266,7 @@ impl CoreRundownVm {
         self.workspace.tab_order()
     }
 
+    /// One tab's rundown.
     pub fn rundown_of(&self, tab: TabId) -> Option<&Rundown<Cmd>> {
         self.workspace.tab(tab).map(|t| &t.rundown)
     }
@@ -331,10 +376,12 @@ impl CoreRundownVm {
             .map_or_else(|| NEW_RUNDOWN.to_string(), |t| t.text().to_string())
     }
 
+    /// A tab's hard-out time; empty when not set.
     pub fn hard_out_of(&self, tab: TabId) -> &str {
         self.workspace.tab(tab).map_or("", |t| t.hard_out.as_str())
     }
 
+    /// Sets a tab's hard-out time.
     pub fn set_hard_out_of(&mut self, tab: TabId, hard_out: &str) {
         if let Some(entry) = self.workspace.tab_mut(tab) {
             entry.hard_out = hard_out.to_string();
@@ -342,6 +389,7 @@ impl CoreRundownVm {
         self.rebuild();
     }
 
+    /// Sets a row's colour.
     pub fn set_color(&mut self, tab: TabId, id: ItemId, color: &str) {
         if let Some(rundown) = self.rundown_of_mut(tab) {
             if let Some(node) = rundown.tree_mut().get_mut(id) {
@@ -351,16 +399,38 @@ impl CoreRundownVm {
         self.rebuild();
     }
 
+    /// Turns compact view on or off for the rundown in front.
     pub fn set_compact_view(&mut self, on: bool) {
         self.workspace.toggle_compact_view(on);
         self.settle();
     }
 
+    /// Sets the display settings.
     pub fn set_settings(&mut self, settings: DisplaySettings) {
         self.settings = settings;
         self.rebuild();
     }
 
+    /// `UndoHistoryLimit` (`undoLimitChanged`): every open rundown is
+    /// offered the limit, and rundowns opened later start with it. As in
+    /// Qt, a history that holds steps keeps the limit it has.
+    pub fn set_undo_limit(&mut self, limit: usize) {
+        self.undo_limit = Some(limit);
+        for tab in self.workspace.tab_order() {
+            if let Some(entry) = self.workspace.tab_mut(tab) {
+                entry.rundown.set_undo_limit(limit);
+            }
+            self.undo_limited.insert(tab);
+        }
+    }
+
+    /// The Library panel's channel and layer selectors, which a dropped
+    /// Library row takes.
+    pub fn set_library_drop(&mut self, channel: i32, videolayer: i32) {
+        self.library_drop = (channel, videolayer);
+    }
+
+    /// Sets the Open Recent list.
     pub fn set_recent(&mut self, recent: Vec<String>) {
         self.view.recent = recent;
     }
@@ -435,6 +505,22 @@ impl CoreRundownVm {
     /// and rebuilds the view. Does not follow cross-tab gateways
     /// ([`CoreRundownVm::pump`]).
     pub fn settle(&mut self) {
+        // A new tab's history takes the limit as its `RundownTreeBaseWidget`
+        // constructor reads it.
+        if let Some(limit) = self.undo_limit {
+            let fresh: Vec<TabId> = self
+                .workspace
+                .tab_order()
+                .into_iter()
+                .filter(|tab| !self.undo_limited.contains(tab))
+                .collect();
+            for tab in fresh {
+                if let Some(entry) = self.workspace.tab_mut(tab) {
+                    entry.rundown.set_undo_limit(limit);
+                }
+                self.undo_limited.insert(tab);
+            }
+        }
         self.workspace.collect_effects();
         for out in self.workspace.take_out() {
             match out {
@@ -469,6 +555,7 @@ impl CoreRundownVm {
         std::mem::take(&mut self.fired)
     }
 
+    /// What the tabs asked of the file layer since the last call.
     pub fn take_file_requests(&mut self) -> Vec<FileRequest> {
         std::mem::take(&mut self.files)
     }
@@ -538,6 +625,7 @@ impl CoreRundownVm {
         self.playout.push(request);
     }
 
+    /// The playout actions asked for since the last call.
     pub fn take_playout(&mut self) -> Vec<PlayoutRequest> {
         std::mem::take(&mut self.playout)
     }
@@ -890,56 +978,89 @@ impl CoreRundownVm {
         }
     }
 
-    /// A drop of rows: within a tab they move (Ctrl links); from another tab
-    /// they move across (`dropEvent` with a rundown item source).
-    fn drop_rows(
+    /// `dropMimeData` on a tab's rundown: rows dragged inside it, from
+    /// another tab or pane, or from the Library.
+    fn drop_payload(
         &mut self,
         target: TabId,
-        source: TabId,
-        rows: &[ItemId],
-        linked_clone: bool,
+        payload: DragPayload,
         anchor: Option<ItemId>,
-        place: Place,
+        place: DropPlace,
     ) {
-        // Take the rows from where they are.
-        let Some(from) = self.rundown_of_mut(source) else {
-            return;
-        };
-        let keep = from.selected().to_vec();
-        let keep_current = from.current();
-        from.select(rows.first().copied(), rows);
-        let mut clip = from.copy_selected_items();
-        if source != target {
-            from.select(keep_current, &keep);
-        }
-        // Put them where they were dropped.
-        let Some(to) = self.rundown_of_mut(target) else {
-            return;
-        };
-        match anchor {
-            Some(a) => to.select(Some(a), &[a]),
-            None => to.select_edge_item(true),
-        }
-        if linked_clone {
-            to.paste_as_linked_clones(&mut clip);
-            return;
-        }
-        let data = clip.items.clone();
-        to.paste(
-            &data,
-            place,
-            PasteOptions {
-                preserve_clone_links: true,
-                ..Default::default()
-            },
-        );
-        if source == target {
-            to.remove_dragged_rows(rows);
-            if to.selected().is_empty() {
-                to.select(keep.first().copied(), &keep);
+        use crate::host::drag_drop::{self, LibraryDropped};
+        match payload {
+            DragPayload::RundownItems {
+                source,
+                items,
+                linked_clone,
+            } => {
+                let source = self.tab_of(source);
+                let rows: Vec<ItemId> = items
+                    .iter()
+                    .filter_map(|&i| self.id_of(source, i))
+                    .collect();
+                if rows.is_empty() {
+                    return;
+                }
+                let outcome = if source == target {
+                    let Some(r) = self.rundown_of_mut(target) else {
+                        return;
+                    };
+                    drag_drop::drop_within(r, &rows, anchor, place, linked_clone)
+                } else {
+                    // The other split pane or another tab: one undo step in
+                    // each of the two rundowns.
+                    let (mut from, mut to) = (None, None);
+                    for tab in self.workspace.tabs_mut() {
+                        if tab.id() == source {
+                            from = Some(&mut tab.rundown);
+                        } else if tab.id() == target {
+                            to = Some(&mut tab.rundown);
+                        }
+                    }
+                    let (Some(from), Some(to)) = (from, to) else {
+                        return;
+                    };
+                    drag_drop::drop_between(from, to, &rows, anchor, place, linked_clone)
+                };
+                if !outcome.notice.is_empty() {
+                    self.messages.push(outcome.notice.to_string());
+                }
             }
-        } else if let Some(from) = self.rundown_of_mut(source) {
-            from.remove_dragged_rows(rows);
+            DragPayload::LibraryItem(data) => match drag_drop::read_library_item(&data) {
+                Some(LibraryDropped::Items(models)) => {
+                    let (channel, videolayer) = self.library_drop;
+                    if let Some(r) = self.rundown_of_mut(target) {
+                        drag_drop::drop_library_items(r, &models, anchor, place, |model| {
+                            library_row(model, channel, videolayer)
+                        });
+                    }
+                }
+                // `insertPresetItem` at the drop.
+                Some(LibraryDropped::Preset(xml)) => {
+                    use caspar_rundown_tabs::XmlCodec;
+                    let Ok(document) = CommandCodec.read(&xml) else {
+                        return;
+                    };
+                    let Some(tab) = self.workspace.tab_mut(target) else {
+                        return;
+                    };
+                    let options = PasteOptions {
+                        repository_rundown: tab.is_repository_rundown(),
+                        preserve_clone_links: false,
+                        allow_remote_triggering: document.allow_remote_triggering,
+                    };
+                    drag_drop::drop_preset(
+                        &mut tab.rundown,
+                        &document.items,
+                        anchor,
+                        place,
+                        options,
+                    );
+                }
+                None => {}
+            },
+            DragPayload::ImageFile(_) | DragPayload::LibraryData(_) => {}
         }
     }
 }
@@ -1007,35 +1128,9 @@ impl RundownViewModel for CoreRundownVm {
                 anchor,
                 place,
             } => {
-                use caspar_common::drop_rules::Place as At;
                 let tab = self.tab_of(tab);
                 let anchor = anchor.and_then(|a| self.id_of(tab, a));
-                let place = match place {
-                    At::Before => Place::BeforeCurrent,
-                    At::Into | At::IntoEmpty => match anchor {
-                        Some(group) => Place::IntoGroup(group),
-                        None => Place::AfterCurrent,
-                    },
-                    At::After | At::End => Place::AfterCurrent,
-                };
-                match payload {
-                    DragPayload::RundownItems {
-                        source,
-                        items,
-                        linked_clone,
-                    } => {
-                        let source = self.tab_of(source);
-                        let rows: Vec<ItemId> = items
-                            .iter()
-                            .filter_map(|&i| self.id_of(source, i))
-                            .collect();
-                        if !rows.is_empty() {
-                            self.drop_rows(tab, source, &rows, linked_clone, anchor, place);
-                        }
-                    }
-                    DragPayload::LibraryItem(_) => self.waits("Dropping Library items"),
-                    DragPayload::ImageFile(_) | DragPayload::LibraryData(_) => {}
-                }
+                self.drop_payload(tab, payload, anchor, place);
             }
             RundownAction::SetReferenceImage { .. } => self.waits("Reference images"),
             RundownAction::ContextMenu { tab, command } => self.context(self.tab_of(tab), command),

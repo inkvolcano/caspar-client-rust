@@ -89,14 +89,19 @@ pub fn is_client_dump(file_name: &str) -> bool {
 /// `BugReportRules::DumpFile`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DumpFile {
+    /// Name.
     pub name: String,
+    /// Size.
     pub size: i64,
     /// `None` is an invalid `QDateTime`.
     pub modified: Option<NaiveDateTime>,
 }
 
+/// Dumps kept.
 pub const DUMPS_KEPT: usize = 3;
+/// Dump max days.
 pub const DUMP_MAX_DAYS: i64 = 14;
+/// Dump max bytes.
 pub const DUMP_MAX_BYTES: i64 = 300 * 1024 * 1024;
 
 /// `BugReportRules::chooseDumps`: the client's dumps from the last two weeks,

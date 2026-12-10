@@ -1,0 +1,20 @@
+[package]
+name = "caspar-resilience"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Network resilience tests: a fake CasparCG server that drops, stalls and refuses"
+
+[dependencies]
+tokio = { workspace = true, features = ["sync", "time", "rt", "rt-multi-thread", "macros", "net", "io-util"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+rusqlite = { workspace = true }
+caspar-amcp = { path = "../../crates/caspar-amcp" }
+caspar-core = { path = "../../crates/caspar-core" }
+caspar-db = { path = "../../crates/caspar-db" }
+caspar-onair = { path = "../../crates/caspar-onair" }
+caspar-playout = { path = "../../crates/caspar-playout" }
+caspar-rundown = { path = "../../crates/caspar-rundown" }

@@ -20,7 +20,9 @@ use caspar_common::time_trigger_rules as rules;
 /// The badge on a row with a "Fire at" time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Badge {
+    /// The text.
     pub text: String,
+    /// The tooltip.
     pub tooltip: String,
     /// Armed and not disabled: drawn in the warm colour, otherwise grey.
     pub lit: bool,
@@ -38,6 +40,7 @@ impl Badge {
 }
 
 #[derive(Debug, Default)]
+/// Fires items at their "Fire at" time once armed.
 pub struct TimeTriggers {
     armed: bool,
     last_look: Option<NaiveDateTime>,
@@ -46,6 +49,7 @@ pub struct TimeTriggers {
 }
 
 impl TimeTriggers {
+    /// Disarmed, with no badges.
     pub fn new() -> Self {
         Self::default()
     }
@@ -67,10 +71,12 @@ impl TimeTriggers {
         self.tick(now, rundowns, events);
     }
 
+    /// Whether triggers are armed.
     pub fn is_armed(&self) -> bool {
         self.armed
     }
 
+    /// Arms or disarms the triggers.
     pub fn set_armed(
         &mut self,
         on: bool,
@@ -100,6 +106,7 @@ impl TimeTriggers {
         self.badges.get(&(rundown, item))
     }
 
+    /// Looks at the clock and fires every item whose time has passed since the last look.
     pub fn tick(
         &mut self,
         now: NaiveDateTime,

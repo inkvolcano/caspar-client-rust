@@ -8,9 +8,12 @@ pub struct RepositoryChange {
     data: String,
 }
 
+/// Change kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChangeKind {
+    /// A story was added or changed.
     Add,
+    /// A story was removed.
     Remove,
 }
 
@@ -25,6 +28,7 @@ impl ChangeKind {
 }
 
 impl RepositoryChange {
+    /// A change that adds story `story_id` with `data`.
     pub fn add(story_id: impl Into<String>, data: impl Into<String>) -> Self {
         Self {
             kind: ChangeKind::Add,
@@ -33,6 +37,7 @@ impl RepositoryChange {
         }
     }
 
+    /// A change that removes story `story_id`.
     pub fn remove(story_id: impl Into<String>) -> Self {
         Self {
             kind: ChangeKind::Remove,
@@ -41,6 +46,7 @@ impl RepositoryChange {
         }
     }
 
+    /// The kind.
     pub fn kind(&self) -> ChangeKind {
         self.kind
     }
@@ -50,6 +56,7 @@ impl RepositoryChange {
         self.kind.as_str()
     }
 
+    /// The story id.
     pub fn story_id(&self) -> &str {
         &self.story_id
     }

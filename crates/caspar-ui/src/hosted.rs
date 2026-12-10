@@ -43,10 +43,15 @@ use caspar_rundown_tabs::TabId;
 /// The Library panel: on the database and the core's bus when the client
 /// runs with a database, on in-memory data otherwise.
 pub enum Library {
+    /// On in-memory data.
     Mock(LibraryPanel<MockViewModel>),
+    /// On the database and the core's bus.
     Db {
+        /// The panel.
         panel: LibraryPanel<DbViewModel>,
+        /// The core's events.
         bus: Subscription<Event>,
+        /// The device manager's events.
         devices: Subscription<DeviceManagerEvent>,
     },
 }
@@ -79,6 +84,7 @@ impl Library {
         }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut eframe::egui::Ui) {
         match self {
             Library::Mock(panel) => panel.ui(ui),
@@ -110,15 +116,25 @@ impl Library {
 /// Timed channel locks: (server, channel) -> until, in ms since the epoch.
 pub type TimedLocks = BTreeMap<(String, i32), i64>;
 
+/// The panels that are ported, as the window holds them.
 pub struct HostedPanels {
+    /// Library.
     pub library: Library,
+    /// Rundown.
     pub rundown: RundownPanel<CoreRundownVm>,
+    /// Status bar.
     pub status_bar: StatusBar,
+    /// Activity.
     pub activity: ActivityPanel,
+    /// Clock.
     pub clock: ClockPanel,
+    /// Duration.
     pub duration: Duration,
+    /// HTTP log.
     pub http_log: HttpLogPanel,
+    /// Performance.
     pub performance: PerformancePanel,
+    /// Server Status.
     pub server_status: ServerStatusPanel,
     /// The NDI panel (`caspar-panel-ndi`); NDI starts the first time it is
     /// drawn.
@@ -173,7 +189,10 @@ impl HostedPanels {
             Some(services) => Library::over(services),
             None => Library::Mock(LibraryPanel::new(MockViewModel::new())),
         };
-        let rundown = RundownPanel::new(CoreRundownVm::default());
+        let mut rundown = RundownPanel::new(CoreRundownVm::default());
+        // `RundownTreeBaseWidget`: the stack's limit is `UndoHistoryLimit`.
+        let limit = crate::host::undo::limit_from_config(config);
+        rundown.model.set_undo_limit(limit);
         let activity = ActivityPanel::new(ActivitySettings::from_config(
             config.get("ShowChannelHeaders"),
             config.get("ShowNoActivity"),
@@ -428,6 +447,8 @@ impl HostedPanels {
         let time = clock_text(now);
         let mut status = Vec::new();
         self.library.pump(services);
+        let (channel, videolayer) = self.library.drop_target();
+        self.rundown.model.set_library_drop(channel, videolayer);
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
         self.play(services);
@@ -566,6 +587,7 @@ impl HostedPanels {
         status
     }
 
+    /// The rundown's view model.
     pub fn rundown_vm_mut(&mut self) -> &mut CoreRundownVm {
         &mut self.rundown.model
     }
@@ -606,14 +628,18 @@ impl ProcessControl for NoProcesses {
 
 /// The shell's side of every panel host trait, for one frame.
 pub struct ShellHost<'a> {
+    /// The shell.
     pub shell: &'a mut Shell,
     /// The running client, when the window has a database.
     pub services: Option<&'a Services>,
     /// The settings the panels changed this frame, in order, for the window
     /// to write to the database (they are in the shell's config already).
     pub writes: Vec<(String, String)>,
+    /// The servers, for the Server Status panel.
     pub servers: Vec<ServerInfo>,
+    /// Timed channel locks.
     pub timed_locks: &'a mut TimedLocks,
+    /// The time this frame.
     pub now: chrono::DateTime<chrono::Utc>,
     /// The Help menu's server tools: the release watcher and the servers'
     /// executables. `None` in tests.

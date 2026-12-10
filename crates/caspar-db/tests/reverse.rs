@@ -1,0 +1,599 @@
+//! Reverse compatibility (work item 90): the C++ client reads the database
+//! the Rust client writes.
+//!
+//! A session of writes, through every write call of the manager and into
+//! every table the client writes, is kept as a script in
+//! `tests/reverse/session.txt`. `oracle/reverse/build.sh` runs the same script
+//! through the C++ client's own DatabaseManager and records:
+//!
+//! - `cpp-session.dump`: `caspar_db::dump` of the database the C++ client
+//!   left. The Rust client must leave the same database, row for row and
+//!   type for type.
+//! - `cpp-reads-rust.txt`: what the C++ client reads, list by list, when it
+//!   starts on the database the Rust client left. The Rust client must read
+//!   the same.
+//!
+//! The oracle also checks that the C++ client reads its own database the
+//! same way, so the transcript is what a venue sees after going back.
+//!
+//! Set `REVERSE_OUT=<dir>` to keep the Rust database (`rust-session.db`) for
+//! the oracle.
+
+use std::path::{Path, PathBuf};
+
+use caspar_db::dump::dump;
+use caspar_db::*;
+
+mod support;
+
+fn reverse_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reverse")
+}
+
+// --- the script ---------------------------------------------------------------
+//
+// One call per line, fields separated by tabs. In a field, \\ \t \n \r stand
+// for themselves and a lone ~ is a null QString. The C++ side
+// (oracle/reverse/db_reverse.cpp) reads exactly this.
+
+fn esc(field: &str) -> String {
+    let mut out = String::new();
+    for c in field.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            c => out.push(c),
+        }
+    }
+    if out == "~" {
+        // A literal tilde is written \~ so it is not read as null.
+        out = "\\~".into();
+    }
+    out
+}
+
+fn unesc(field: &str) -> Option<String> {
+    if field == "~" {
+        return None;
+    }
+    let mut out = String::new();
+    let mut chars = field.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('t') => out.push('\t'),
+            Some('n') => out.push('\n'),
+            Some('r') => out.push('\r'),
+            Some(other) => out.push(other),
+            None => out.push('\\'),
+        }
+    }
+    Some(out)
+}
+
+#[derive(Default)]
+struct Script(String);
+
+impl Script {
+    fn op(&mut self, name: &str, fields: &[&str]) {
+        self.0.push_str(name);
+        for f in fields {
+            self.0.push('\t');
+            self.0.push_str(&esc(f));
+        }
+        self.0.push('\n');
+    }
+
+    fn comment(&mut self, text: &str) {
+        self.0.push_str("# ");
+        self.0.push_str(text);
+        self.0.push('\n');
+    }
+}
+
+fn device_fields(d: &DeviceModel) -> Vec<String> {
+    vec![
+        d.id.to_string(),
+        d.name.clone(),
+        d.address.clone(),
+        d.port.to_string(),
+        d.username.clone(),
+        d.password.clone(),
+        d.description.clone(),
+        d.version.clone(),
+        d.shadow.clone(),
+        d.channels.to_string(),
+        d.channel_formats.clone(),
+        d.preview_channel.to_string(),
+        d.locked_channel.to_string(),
+        d.template_path.clone(),
+        d.media_path.clone(),
+        d.server_path.clone(),
+    ]
+}
+
+fn library_fields(m: &LibraryModel) -> Vec<String> {
+    vec![
+        m.id.to_string(),
+        m.label.clone(),
+        m.name.clone(),
+        m.device_name.clone(),
+        m.r#type.clone(),
+        m.thumbnail_id.to_string(),
+        m.timecode.clone(),
+        m.size.to_string(),
+        m.timestamp.clone().unwrap_or_else(|| "~".into()),
+    ]
+}
+
+fn strs(v: &[String]) -> Vec<&str> {
+    v.iter().map(String::as_str).collect()
+}
+
+fn device(op: &mut Script, name: &str, d: &DeviceModel) {
+    op.op(name, &strs(&device_fields(d)));
+}
+
+fn library(
+    op: &mut Script,
+    name: &str,
+    address: &str,
+    delete: &[LibraryModel],
+    insert: &[LibraryModel],
+) {
+    let mut fields = vec![address.to_string(), delete.len().to_string()];
+    for m in delete.iter().chain(insert) {
+        // A null timestamp has to survive esc(): write the marker raw below.
+        fields.extend(library_fields(m));
+    }
+    let mut line = String::from(name);
+    for f in &fields {
+        line.push('\t');
+        if f == "~" {
+            line.push('~');
+        } else {
+            line.push_str(&esc(f));
+        }
+    }
+    op.0.push_str(&line);
+    op.0.push('\n');
+}
+
+/// The session: what a venue's Rust client writes over a day, in order.
+fn session() -> String {
+    let mut s = Script::default();
+    s.comment("Reverse compatibility session (crates/caspar-db/tests/reverse.rs).");
+    s.comment("Generated by the Rust test; run through the C++ DatabaseManager by oracle/reverse/build.sh.");
+
+    s.comment("Settings dialog: configuration rows, new and changed.");
+    for (name, value) in [
+        ("StartFullscreen", "true"),
+        ("FontSize", "13"),
+        ("Theme", "Dark"),
+        ("RundownRepository", "http://10.1.0.9:8250/rundowns"),
+        ("OscPort", "6250"),
+        ("TwiceStored", "second"),
+        ("EmptySetting", ""),
+        ("PreviewLegacyMode", "false"),
+        ("NetworkCache", "C:\\Users\\Öffentlich\\cache"),
+        ("LayoutRows", "Library=1;Rundown=1\nInspector=0"),
+        ("Quote'Name", "it's \"quoted\"\ttab"),
+        ("Unicode", "Bühne — 演播室 🎬"),
+        ("StartFullscreen", "false"),
+        ("Tilde", "~"),
+    ] {
+        s.op("config", &[name, value]);
+    }
+
+    s.comment("Devices: add, edit, connect (version, channels, formats), remove.");
+    let main = DeviceModel::new(
+        0, "Main 'A'", "10.1.0.1", 5250, "", "", "Studio 1", "", "No", 0, "", 0, 0,
+    )
+    .with_paths(
+        "C:/server/template",
+        "C:/server/media",
+        "C:\\server\\casparcg.exe",
+    );
+    device(&mut s, "device-insert", &main);
+    let backup = DeviceModel::new(
+        0,
+        "Backup",
+        "10.1.0.2",
+        5251,
+        "admin",
+        "s3cr;et\t",
+        "",
+        "",
+        "Yes",
+        0,
+        "",
+        1,
+        2,
+    );
+    device(&mut s, "device-insert", &backup);
+    let truck = DeviceModel::new(
+        0,
+        "Ü-Wagen",
+        "truck.local",
+        5250,
+        "",
+        "",
+        "OB\nvan",
+        "",
+        "No",
+        0,
+        "",
+        0,
+        0,
+    );
+    device(&mut s, "device-insert", &truck);
+    let spare = DeviceModel::new(
+        0, "Spare", "10.1.0.4", 5250, "", "", "", "", "No", 0, "", 0, 0,
+    );
+    device(&mut s, "device-insert", &spare);
+
+    let mut main = main;
+    main.id = 1;
+    main.version = "2.4.0 a5e0f4c Stable".into();
+    device(&mut s, "device-version", &main);
+    main.channels = 3;
+    device(&mut s, "device-channels", &main);
+    main.channel_formats = "1080i5000,720p5000,PAL".into();
+    device(&mut s, "device-channel-formats", &main);
+    let mut backup = backup;
+    backup.id = 2;
+    backup.name = "Backup B".into();
+    backup.description = "edited".into();
+    backup.port = 5300;
+    device(&mut s, "device-update", &backup);
+    s.op("device-delete", &["4"]);
+
+    s.comment("Library refresh from the servers' CLS/TLS/DATA LIST.");
+    let media = |id, label: &str, ty: &str, size, ts: Option<&str>| {
+        LibraryModel::new(id, label, label, "Main 'A'", ty, 0, "")
+            .with_details(size, ts.map(str::to_string))
+    };
+    library(
+        &mut s,
+        "library-media",
+        "10.1.0.1",
+        &[],
+        &[
+            media(0, "AMB", "MOVIE", 6_445_960, Some("20250101120000")),
+            media(0, "Bühne/intro", "MOVIE", -1, None),
+            media(0, "it's 100% live", "STILL", 0, Some("")),
+            media(0, "logo", "STILL", 1234, Some("20240229000000")),
+            media(0, "jingle", "AUDIO", 99, None),
+            media(0, "odd type", "COLOR", 5, None),
+        ],
+    );
+    library(
+        &mut s,
+        "library-template",
+        "10.1.0.1",
+        &[],
+        &[
+            LibraryModel::new(0, "CG1080i50", "CG1080i50", "Main 'A'", "TEMPLATE", 0, ""),
+            LibraryModel::new(
+                0,
+                "lower/third",
+                "lower/third",
+                "Main 'A'",
+                "TEMPLATE",
+                0,
+                "",
+            ),
+        ],
+    );
+    library(
+        &mut s,
+        "library-data",
+        "10.1.0.1",
+        &[],
+        &[LibraryModel::new(
+            0, "SCORE", "SCORE", "Main 'A'", "DATA", 0, "",
+        )],
+    );
+    library(
+        &mut s,
+        "library-media",
+        "10.1.0.2",
+        &[],
+        &[media(0, "AMB", "MOVIE", 10, None)],
+    );
+    s.comment("Second refresh: one clip gone, one new, details updated.");
+    library(
+        &mut s,
+        "library-media",
+        "10.1.0.1",
+        &[LibraryModel::new(
+            4, "logo", "logo", "Main 'A'", "STILL", 0, "",
+        )],
+        &[media(0, "new clip", "MOVIE", 77, Some("20261210061500"))],
+    );
+    library(
+        &mut s,
+        "library-details",
+        "10.1.0.1",
+        &[],
+        &[
+            LibraryModel::new(1, "AMB", "AMB", "Main 'A'", "MOVIE", 0, "00:00:10:00")
+                .with_details(6_445_961, Some("20261210061501".into())),
+            LibraryModel::new(2, "Bühne/intro", "Bühne/intro", "Main 'A'", "MOVIE", 0, "")
+                .with_details(-1, None),
+        ],
+    );
+
+    s.comment("Thumbnails: new, replaced, and one for the truck.");
+    for (data, ts, size, name, address) in [
+        ("iVBORw0KGgo=", "20250101120000", "64x36", "AMB", "10.1.0.1"),
+        (
+            "iVBORw0KGgp=",
+            "20250101120001",
+            "64x36",
+            "logo",
+            "10.1.0.1",
+        ),
+        (
+            "iVBORw0KGgq=",
+            "20261210061502",
+            "128x72",
+            "AMB",
+            "10.1.0.1",
+        ),
+        ("", "", "", "Bühne/intro", "truck.local"),
+    ] {
+        s.op("thumbnail", &["0", data, ts, size, name, address]);
+    }
+
+    s.comment("Presets: saved from the rundown, imported, one deleted.");
+    s.op(
+        "preset-insert",
+        &[
+            "Opener",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<items>\n    <item>\n        <type>MOVIE</type>\n    </item>\n</items>\n",
+        ],
+    );
+    s.op("preset-insert", &["Bühne & 'Licht'", "<items/>"]);
+    s.op("preset-insert", &["gone", "x"]);
+    s.op("preset-delete", &["3"]);
+
+    s.comment("Layout presets: saved, renamed, replaced by name, deleted.");
+    s.op(
+        "layout-save",
+        &["Morning", "panel", "{\"Library\":\"1\",\"Rundown\":\"1\"}"],
+    );
+    s.op(
+        "layout-save",
+        &["Simple", "simple", "{\"SimpleMode\":\"true\"}"],
+    );
+    s.op("layout-save", &["Tmp", "panel", "{}"]);
+    s.op("layout-rename", &["1", "Morning show"]);
+    s.op(
+        "layout-save",
+        &["Morning show", "panel", "{\"Library\":\"0\"}"],
+    );
+    s.op("layout-delete", &["3"]);
+
+    s.comment("Open Recent: more than the list keeps, a repeat, then cleared and refilled.");
+    for i in 0..12 {
+        s.op("recent-insert", &[&format!("/shows/rundown-{i}.xml")]);
+    }
+    s.op("recent-insert", &["/shows/rundown-3.xml"]);
+    s.op("recent-clear", &[]);
+    s.op("recent-insert", &["C:\\Shows\\Bühne.xml"]);
+    s.op("recent-insert", &["/shows/it's.xml"]);
+
+    s.comment("OSC outputs: add, edit, remove.");
+    s.op(
+        "osc-insert",
+        &["0", "Lights", "10.1.0.50", "8000", "grandMA"],
+    );
+    s.op("osc-insert", &["0", "Audio", "10.1.0.51", "9000", ""]);
+    s.op("osc-insert", &["0", "Spare", "10.1.0.52", "9001", "x"]);
+    s.op("osc-update", &["2", "Audio desk", "10.1.0.61", "9002", "Ü"]);
+    s.op("osc-delete", &["3"]);
+
+    s.comment("GPI and GPO ports.");
+    s.op("gpi", &["0", "1", "Play Now"]);
+    s.op("gpi", &["3", "0", "Clear Channel"]);
+    s.op("gpi", &["7", "1", "Stop"]);
+    s.op("gpo", &["0", "0", "250"]);
+    s.op("gpo", &["7", "1", "1000"]);
+
+    s.comment("Remove a device's library, then a full thumbnail purge, then fill again.");
+    s.op("library-delete", &["2"]);
+    s.op("thumbnails-delete", &[]);
+    s.op(
+        "thumbnail",
+        &[
+            "0",
+            "iVBORw0KGgr=",
+            "20261210061503",
+            "64x36",
+            "AMB",
+            "10.1.0.1",
+        ],
+    );
+
+    s.0
+}
+
+// --- applying it --------------------------------------------------------------
+
+fn int(field: &str) -> i32 {
+    field.parse().unwrap()
+}
+
+fn device_from(f: &[Option<String>]) -> DeviceModel {
+    let t = |i: usize| f[i].clone().unwrap_or_default();
+    DeviceModel::new(
+        int(&t(0)),
+        t(1),
+        t(2),
+        int(&t(3)),
+        t(4),
+        t(5),
+        t(6),
+        t(7),
+        t(8),
+        int(&t(9)),
+        t(10),
+        int(&t(11)),
+        int(&t(12)),
+    )
+    .with_paths(t(13), t(14), t(15))
+}
+
+fn library_from(f: &[Option<String>]) -> LibraryModel {
+    let t = |i: usize| f[i].clone().unwrap_or_default();
+    LibraryModel::new(int(&t(0)), t(1), t(2), t(3), t(4), int(&t(5)), t(6))
+        .with_details(t(7).parse().unwrap(), f[8].clone())
+}
+
+fn apply(db: &Database, script: &str) {
+    for line in script.lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.split('\t');
+        let op = parts.next().unwrap();
+        let f: Vec<Option<String>> = parts.map(unesc).collect();
+        let s = |i: usize| f[i].clone().unwrap_or_default();
+        match op {
+            "config" => db.update_configuration(&ConfigurationModel::new(0, s(0), s(1))),
+            "device-insert" => db.insert_device(&device_from(&f)).unwrap(),
+            "device-update" => db.update_device(&device_from(&f)),
+            "device-version" => db.update_device_version(&device_from(&f)),
+            "device-channels" => db.update_device_channels(&device_from(&f)),
+            "device-channel-formats" => db.update_device_channel_formats(&device_from(&f)),
+            "device-delete" => db.delete_device(int(&s(0))),
+            "library-media" | "library-template" | "library-data" | "library-details" => {
+                let address = s(0);
+                let deletes: usize = s(1).parse().unwrap();
+                let models: Vec<LibraryModel> = f[2..].chunks(9).map(library_from).collect();
+                let (delete, insert) = models.split_at(deletes);
+                match op {
+                    "library-media" => db.update_library_media(&address, delete, insert),
+                    "library-template" => db.update_library_template(&address, delete, insert),
+                    "library-data" => db.update_library_data(&address, delete, insert),
+                    _ => db.update_library_media_details(&address, insert),
+                }
+            }
+            "library-delete" => db.delete_library(int(&s(0))),
+            "thumbnail" => db.update_thumbnail(&ThumbnailModel::new(
+                int(&s(0)),
+                s(1),
+                s(2),
+                s(3),
+                s(4),
+                s(5),
+            )),
+            "thumbnails-delete" => db.delete_thumbnails(),
+            "preset-insert" => db.insert_preset(&PresetModel::new(0, s(0), s(1))),
+            "preset-delete" => db.delete_preset(int(&s(0))),
+            "layout-save" => db.save_layout_preset(&s(0), &s(1), &s(2)),
+            "layout-rename" => db.rename_layout_preset(int(&s(0)), &s(1)),
+            "layout-delete" => db.delete_layout_preset(int(&s(0))),
+            "recent-insert" => db.insert_open_recent(&s(0)),
+            "recent-clear" => db.delete_open_recent(),
+            "osc-insert" => {
+                db.insert_osc_output(&OscOutputModel::new(0, s(1), s(2), int(&s(3)), s(4)))
+            }
+            "osc-update" => db.update_osc_output(&OscOutputModel::new(
+                int(&s(0)),
+                s(1),
+                s(2),
+                int(&s(3)),
+                s(4),
+            )),
+            "osc-delete" => db.delete_osc_output(int(&s(0))),
+            "gpi" => db.update_gpi_port(&GpiPortModel::new(
+                int(&s(0)),
+                s(1) == "1",
+                PlayoutType::from_name(&s(2)).unwrap(),
+            )),
+            "gpo" => db.update_gpo_port(&GpoPortModel::new(int(&s(0)), s(1) == "1", int(&s(2)))),
+            other => panic!("unknown op {other}"),
+        }
+    }
+}
+
+fn read(name: &str) -> String {
+    std::fs::read_to_string(reverse_dir().join(name))
+        .unwrap_or_else(|e| panic!("{name}: {e} (run oracle/reverse/build.sh)"))
+}
+
+/// Runs the session on a new database and returns it with its file.
+fn rust_session() -> (Database, PathBuf, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rust-session.db");
+    let db = Database::open(&path).unwrap();
+    db.initialize().unwrap();
+    apply(&db, &session());
+    (db, path, dir)
+}
+
+#[test]
+fn the_session_script_is_the_one_the_oracle_ran() {
+    // If this fails, the session changed: run oracle/reverse/build.sh, which
+    // rewrites session.txt and the C++ transcripts together.
+    assert_eq!(session(), read("session.txt"));
+}
+
+#[test]
+fn the_rust_session_leaves_the_database_the_cpp_session_leaves() {
+    let (db, path, _dir) = rust_session();
+    let ours = db.with_connection(|c| dump(c).unwrap());
+    if let Ok(out) = std::env::var("REVERSE_OUT") {
+        drop(db);
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::copy(&path, Path::new(&out).join("rust-session.db")).unwrap();
+        std::fs::write(Path::new(&out).join("rust-session.dump"), &ours).unwrap();
+    }
+    let theirs = read("cpp-session.dump");
+    if ours != theirs {
+        let target =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/reverse-rust-session.dump");
+        let _ = std::fs::write(&target, &ours);
+        for (i, (a, b)) in ours.lines().zip(theirs.lines()).enumerate() {
+            assert_eq!(
+                a,
+                b,
+                "line {} differs (Rust dump in {})",
+                i + 1,
+                target.display()
+            );
+        }
+        panic!(
+            "Rust dump has {} lines, C++ dump has {} (Rust dump in {})",
+            ours.lines().count(),
+            theirs.lines().count(),
+            target.display()
+        );
+    }
+}
+
+#[test]
+fn the_rust_client_reads_its_database_as_the_cpp_client_does() {
+    let (db, _path, _dir) = rust_session();
+    let ours = support::open(&db);
+    let theirs = read("cpp-reads-rust.txt");
+    for (i, (a, b)) in ours.lines().zip(theirs.lines()).enumerate() {
+        assert_eq!(a, b, "line {}", i + 1);
+    }
+    assert_eq!(ours.lines().count(), theirs.lines().count());
+}
+
+/// Writes the session script for the oracle (`REVERSE_SESSION_ONLY=<path>`).
+#[test]
+#[ignore = "run by oracle/reverse/build.sh"]
+fn write_the_session_script() {
+    let path = std::env::var("REVERSE_SESSION_ONLY").expect("REVERSE_SESSION_ONLY");
+    std::fs::write(path, session()).unwrap();
+}

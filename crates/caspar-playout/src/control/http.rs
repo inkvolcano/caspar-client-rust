@@ -8,20 +8,26 @@ use crate::PlayoutType;
 /// GET or POST.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
+    /// `GET`.
     Get,
+    /// `POST`.
     Post,
 }
 
 /// The fields `HttpGetCommand` / `HttpPostCommand` give the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HttpItem {
+    /// HTTP method.
     pub method: Method,
+    /// State every command or item shares.
     pub base: ItemBase,
+    /// URL.
     pub url: String,
     /// `getHttpData()`: the rows as query items, in order. Whoever sends the
     /// request puts them in a `QUrlQuery` (`caspar_web::UrlQuery`), as the
     /// original's command does.
     pub http_data: Vec<(String, String)>,
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
 }
 

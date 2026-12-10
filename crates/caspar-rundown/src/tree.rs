@@ -27,6 +27,7 @@ impl ItemId {
 /// A row: the item and the state the tree kept beside it.
 #[derive(Clone, Debug)]
 pub struct Node<C> {
+    /// The item on this row.
     pub item: Item<C>,
     /// `QTreeWidgetItem::isExpanded`. Only ever true for a group.
     pub expanded: bool,
@@ -39,15 +40,18 @@ pub struct Node<C> {
 }
 
 impl<C> Node<C> {
+    /// The row's parent, `None` at the top level.
     pub fn parent(&self) -> Option<ItemId> {
         self.parent
     }
 
+    /// The child items.
     pub fn children(&self) -> &[ItemId] {
         &self.children
     }
 }
 
+/// The item tree: rows in an arena, named by [`ItemId`].
 #[derive(Clone, Debug)]
 pub struct Tree<C> {
     nodes: HashMap<ItemId, Node<C>>,
@@ -66,26 +70,32 @@ impl<C> Default for Tree<C> {
 }
 
 impl<C> Tree<C> {
+    /// Creates a `Tree` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Number of entries.
     pub fn len(&self) -> usize {
         self.nodes.len()
     }
 
+    /// Whether it is empty.
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty()
     }
 
+    /// Whether the key is present.
     pub fn contains(&self, id: ItemId) -> bool {
         self.nodes.contains_key(&id)
     }
 
+    /// The entry for the key, if any.
     pub fn get(&self, id: ItemId) -> Option<&Node<C>> {
         self.nodes.get(&id)
     }
 
+    /// The get, for changing.
     pub fn get_mut(&mut self, id: ItemId) -> Option<&mut Node<C>> {
         self.nodes.get_mut(&id)
     }
@@ -98,26 +108,32 @@ impl<C> Tree<C> {
         &self.nodes[&id]
     }
 
+    /// The node, for changing.
     pub fn node_mut(&mut self, id: ItemId) -> &mut Node<C> {
         self.nodes.get_mut(&id).expect("item is in the tree")
     }
 
+    /// The item on row `id`.
     pub fn item(&self, id: ItemId) -> &Item<C> {
         &self.node(id).item
     }
 
+    /// The command of the item on row `id`.
     pub fn command(&self, id: ItemId) -> &C {
         &self.node(id).item.command
     }
 
+    /// The command of the item on row `id`, for changing.
     pub fn command_mut(&mut self, id: ItemId) -> &mut C {
         &mut self.node_mut(id).item.command
     }
 
+    /// Whether it is group.
     pub fn is_group(&self, id: ItemId) -> bool {
         self.nodes.get(&id).is_some_and(|node| node.item.is_group())
     }
 
+    /// The parent of row `id`, `None` at the top level.
     pub fn parent(&self, id: ItemId) -> Option<ItemId> {
         self.nodes.get(&id).and_then(|node| node.parent)
     }
@@ -130,14 +146,17 @@ impl<C> Tree<C> {
         }
     }
 
+    /// The rows at the top level, in order.
     pub fn top_level(&self) -> &[ItemId] {
         &self.root
     }
 
+    /// Number of children of `parent` (`None`: the top level).
     pub fn child_count(&self, parent: Option<ItemId>) -> usize {
         self.children(parent).len()
     }
 
+    /// Child `index` of `parent` (`None`: the top level).
     pub fn child(&self, parent: Option<ItemId>, index: usize) -> Option<ItemId> {
         self.children(parent).get(index).copied()
     }
@@ -275,6 +294,7 @@ impl<C> Tree<C> {
         id
     }
 
+    /// Adds `item` as the last child of `parent` and returns its row.
     pub fn append(&mut self, parent: Option<ItemId>, item: Item<C>) -> ItemId {
         let end = self.child_count(parent);
         self.insert(parent, end, item)
@@ -294,6 +314,7 @@ impl<C> Tree<C> {
         gone
     }
 
+    /// Removes everything.
     pub fn clear(&mut self) {
         self.nodes.clear();
         self.root.clear();

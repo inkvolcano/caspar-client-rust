@@ -14,16 +14,24 @@ use crate::deps::{LibraryModel, PresetModel};
 /// `src/Common/Global.h`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Page {
+    /// The tools tree.
     Tools = 0,
+    /// Audio files.
     Audio = 1,
+    /// Still images.
     Still = 2,
+    /// Templates.
     Template = 3,
+    /// Videos.
     Movie = 4,
+    /// Stored data.
     Data = 5,
+    /// Presets.
     Preset = 6,
 }
 
 impl Page {
+    /// Every page, in tool box order.
     pub const ALL: [Page; 7] = [
         Page::Tools,
         Page::Audio,
@@ -34,6 +42,7 @@ impl Page {
         Page::Preset,
     ];
 
+    /// The page's position in the tool box.
     pub fn index(self) -> usize {
         self as usize
     }
@@ -88,12 +97,19 @@ impl Page {
 
 /// Column indexes, as the original addresses them.
 pub mod col {
+    /// The name.
     pub const NAME: usize = 0;
+    /// The database id.
     pub const ID: usize = 1;
+    /// The label a new rundown item gets.
     pub const LABEL: usize = 2;
+    /// The server's name.
     pub const DEVICE: usize = 3;
+    /// The media type (`AUDIO`, `STILL`, `MOVIE`, ...).
     pub const TYPE: usize = 4;
+    /// The thumbnail id.
     pub const THUMBNAIL: usize = 5;
+    /// The duration as timecode.
     pub const TIMECODE: usize = 6;
     /// Preset rows: name, id, then the preset XML in column 2.
     pub const PRESET_VALUE: usize = 2;
@@ -106,10 +122,12 @@ pub struct Row {
     pub cols: Vec<String>,
     /// The Qt resource path the original sets as the icon.
     pub icon: &'static str,
+    /// The tooltip, if any.
     pub tooltip: Option<String>,
 }
 
 impl Row {
+    /// Column `column`'s text, or an empty string past the last.
     pub fn text(&self, column: usize) -> &str {
         self.cols.get(column).map(String::as_str).unwrap_or("")
     }
@@ -135,11 +153,17 @@ pub fn to_int(text: &str) -> i32 {
     qtcompat::to_int(text).unwrap_or(0)
 }
 
+/// Icon for audio rows.
 pub const AUDIO_ICON: &str = ":/Graphics/Images/AudioSmall.png";
+/// Icon for still rows.
 pub const STILL_ICON: &str = ":/Graphics/Images/StillSmall.png";
+/// Icon for video rows.
 pub const MOVIE_ICON: &str = ":/Graphics/Images/MovieSmall.png";
+/// Icon for template rows.
 pub const TEMPLATE_ICON: &str = ":/Graphics/Images/TemplateSmall.png";
+/// Icon for stored data rows.
 pub const DATA_ICON: &str = ":/Graphics/Images/DataSmall.png";
+/// Icon for preset rows.
 pub const PRESET_ICON: &str = ":/Graphics/Images/PresetSmall.png";
 
 /// `libraryRow(model, icon, timecode)` in `LibraryWidget.cpp`.
@@ -221,11 +245,15 @@ pub fn apply_sort(models: &mut Vec<LibraryModel>, sort_by: SortBy) {
 /// Any other type is dropped.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct MediaRows {
+    /// The Audio page's rows.
     pub audio: Vec<Row>,
+    /// The Images page's rows.
     pub still: Vec<Row>,
+    /// The Videos page's rows.
     pub movie: Vec<Row>,
 }
 
+/// Splits `models` into the three media pages' rows; timecodes use drop-frame notation when asked.
 pub fn media_rows(models: &[LibraryModel], use_drop_frame_notation: bool) -> MediaRows {
     let mut rows = MediaRows::default();
     for model in models {

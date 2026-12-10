@@ -30,9 +30,13 @@ pub const WHATS_NEW_AFTER: Duration = Duration::from_secs(10);
 /// What the binary hands the window (`CommandLineArgs` and the safe start).
 #[derive(Clone, Debug, Default)]
 pub struct Options {
+    /// Settings to use instead of the database's (`Key=Value` on the command line).
     pub config: Option<Config>,
+    /// Start in safe start.
     pub safe_start: bool,
+    /// Start full screen.
     pub fullscreen: bool,
+    /// A rundown to open at start.
     pub rundown: Option<String>,
     /// Start with a few example rows in the rundown (the example binary).
     pub demo: bool,
@@ -47,6 +51,7 @@ pub struct Options {
     pub did_not_close: bool,
 }
 
+/// The client's window: the shell, its panels and the running client, as an eframe app.
 pub struct CasparApp {
     shell: Shell,
     menus: Vec<Menu>,
@@ -54,6 +59,7 @@ pub struct CasparApp {
     last_modifiers: egui::Modifiers,
     had_focus: bool,
     dock: DockState<Tab>,
+    status_bar_fit: crate::dock::HeightFit,
     data: MockData,
     started: Instant,
     selected: Option<usize>,
@@ -79,6 +85,9 @@ pub struct CasparApp {
     /// Menu entries switched on or off since the menus were built
     /// (`QAction::setEnabled`).
     menu_enabled: BTreeMap<Command, bool>,
+    /// Menu entries whose text changed since the menus were built
+    /// (`QAction::setText`): Undo and Redo name their step.
+    menu_labels: BTreeMap<Command, String>,
     /// Open, save, auto-save, recovery and the unsaved-changes prompts.
     files: RundownFiles<caspar_rundown_tabs::TabId>,
     /// The file state of every rundown tab.
@@ -130,6 +139,7 @@ impl CasparApp {
         self.screen.request();
     }
 
+    /// Builds the window from `options`.
     pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
         cc.egui_ctx.set_fonts(theme::fonts());
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
@@ -179,9 +189,9 @@ impl CasparApp {
             ));
         }
         if let Some(error) = database_error {
-            shell
-                .status
-                .push(StatusMessage::new(format!("Unable to open database: {error}")).important());
+            shell.status.push(
+                StatusMessage::sticky(format!("Unable to open database: {error}")).important(),
+            );
         }
         let files = RundownFiles::new(
             caspar_settings::paths::home_path(),
@@ -196,6 +206,7 @@ impl CasparApp {
             last_modifiers: egui::Modifiers::NONE,
             had_focus: true,
             dock,
+            status_bar_fit: crate::dock::HeightFit::default(),
             data: MockData::new(),
             started: Instant::now(),
             selected: None,
@@ -221,6 +232,7 @@ impl CasparApp {
             rundown_bus: None,
             rundown_echo: std::collections::VecDeque::new(),
             preset_name: None,
+            menu_labels: BTreeMap::new(),
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
             as_run_export: Default::default(),
@@ -271,24 +283,21 @@ impl CasparApp {
                 self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, ""))
             }
             Command::OpenRecent(i) => {
-                let path = if self.services.is_some() {
-                    self.files.recent().get(i).cloned()
-                } else {
-                    self.data.recent.get(i).map(|p| p.to_string())
-                };
-                if let Some(path) = path {
+                // The list as the submenu last showed it.
+                if let Some(path) = self.data.recent.get(i).cloned() {
                     self.with_files(|files, tabs, store, dialogs| {
                         files.open(tabs, store, dialogs, &path)
                     });
                 }
             }
-            Command::ClearOpenRecent => match &self.services {
-                Some(services) => {
+            Command::ClearOpenRecent => {
+                // `clearOpenRecent`: the list lives in the database.
+                if let Some(services) = &self.services {
                     services.core.database.delete_open_recent();
-                    self.with_files(|files, tabs, store, _| files.refresh_recent(tabs, store));
                 }
-                None => self.data.recent.clear(),
-            },
+                self.data.recent.clear();
+                self.with_files(|files, tabs, store, _| files.refresh_recent(tabs, store));
+            }
             Command::Save | Command::SaveAs => {
                 let save_as = command == Command::SaveAs;
                 self.with_files(|files, tabs, store, dialogs| {
@@ -674,10 +683,7 @@ impl CasparApp {
         for event in services.window_events() {
             match event {
                 WindowEvent::Status(text, ms, error) => {
-                    let mut message = StatusMessage::new(text);
-                    if ms > 0 {
-                        message.timeout = Some(Duration::from_millis(ms as u64));
-                    }
+                    let mut message = StatusMessage::with_timeout_ms(text, ms.into());
                     message.important = error;
                     self.shell.status.push(message);
                 }
@@ -687,6 +693,13 @@ impl CasparApp {
                 }
                 WindowEvent::MenuEnabled(command, enabled) => {
                     self.set_menu_enabled(command, enabled);
+                }
+                WindowEvent::UndoLimit(limit) => {
+                    // Every open rundown hears `undoLimitChanged`.
+                    self.hosted
+                        .rundown
+                        .model
+                        .set_undo_limit(limit.max(0) as usize);
                 }
             }
         }
@@ -706,6 +719,7 @@ impl CasparApp {
     /// (`otherMenu` `aboutToShow`; egui draws the menu every frame it is
     /// open, so it is read every frame).
     fn follow_menus(&mut self) {
+        self.follow_undo();
         let rundown = self.hosted.rundown.model.rundown();
         let events = self.selection_menu.follow(
             rundown.current().is_some(),
@@ -719,6 +733,16 @@ impl CasparApp {
         }
         let bypass = self.hosted.sheets.bypass_menu_enabled();
         self.set_menu_enabled(Command::SheetCacheBypass, bypass);
+    }
+
+    /// Edit > Undo and Redo follow the active rundown's stack, as the
+    /// actions `QUndoGroup::createUndoAction` / `createRedoAction` made do.
+    fn follow_undo(&mut self) {
+        let state = crate::host::undo::menu_state(self.hosted.rundown.model.rundown().undo_stack());
+        for (command, enabled, label) in state {
+            self.set_menu_enabled(command, enabled);
+            self.menu_labels.insert(command, label);
+        }
     }
 
     /// The repository rundowns' downloads and changes, and the menu entries
@@ -744,13 +768,13 @@ impl CasparApp {
     }
 
     fn execute(&mut self, ctx: &egui::Context, command: Command) {
-        if self.file_command(command) {
-            return;
-        }
         if command == Command::ExportAsRunLog {
             // `exportAsRunLog`: the folder as the writer uses it.
             let folder = caspar_ops::as_run_writer::folder(&self.shell.config);
             self.as_run_export.start(&folder);
+            return;
+        }
+        if self.file_command(command) {
             return;
         }
         let handled =
@@ -820,6 +844,15 @@ impl CasparApp {
     /// the focused field, the shortcut map, the window's filter, the widget.
     /// Keys a shortcut took are removed, so no widget sees them as well.
     fn handle_keys(&mut self, ctx: &egui::Context) {
+        // `InspectorUndo`'s `ShortcutOverride` filter: Ctrl+Z / Ctrl+Y first
+        // records the Inspector edit in progress. Then Undo and Redo are
+        // switched as the stack is now (the panels may have changed it after
+        // the last frame's menus), so the shortcut finds its action enabled
+        // as Qt's does once `canUndoChanged` has run.
+        if caspar_panel_inspector::undo::is_undo_or_redo(ctx) {
+            crate::host::undo::commit_inspector_edit(&mut self.hosted.rundown.model);
+        }
+        self.follow_undo();
         let focused = ctx.input(|i| i.focused);
         if self.had_focus && !focused {
             let effects = self.keyboard.focus_lost();
@@ -950,18 +983,18 @@ impl CasparApp {
                     ui.menu_button(*label, |ui| self.menu_entries(ui, entries, fired));
                 }
                 Entry::OpenRecent => {
-                    let recent: Vec<String> = if self.services.is_some() {
-                        self.files.recent().to_vec()
-                    } else {
-                        self.data.recent.iter().map(|p| p.to_string()).collect()
-                    };
                     ui.menu_button("Open Recent Rundown", |ui| {
-                        for (i, path) in recent.iter().enumerate() {
+                        // `openRecentMenuHovered`: the list is read again each
+                        // time the submenu shows.
+                        if let Some(services) = &self.services {
+                            self.data.recent = services.core.database.get_open_recent();
+                        }
+                        for (i, path) in self.data.recent.iter().enumerate() {
                             if ui.button(path).clicked() {
                                 fired.push(Command::OpenRecent(i));
                             }
                         }
-                        if !recent.is_empty() {
+                        if !self.data.recent.is_empty() {
                             ui.separator();
                             if ui.button("Clear Menu").clicked() {
                                 fired.push(Command::ClearOpenRecent);
@@ -995,7 +1028,13 @@ impl CasparApp {
                                     .map(|s| s.to_portable()),
                             ),
                         },
-                        None => (label.to_string(), None),
+                        None => (
+                            self.menu_labels
+                                .get(command)
+                                .cloned()
+                                .unwrap_or_else(|| label.to_string()),
+                            None,
+                        ),
                     };
                     let mut button = if *checkable {
                         let mark = if self.shell.is_checked(*command) {
@@ -1032,6 +1071,20 @@ impl CasparApp {
             for menu in &menus {
                 ui.menu_button(menu.title, |ui| {
                     ui.set_min_width(220.0);
+                    // `editMenu` `aboutToShow` -> `InspectorUndo::commit`:
+                    // the Undo the menu offers is the edit in progress.
+                    if menu.entries.iter().any(|e| {
+                        matches!(
+                            e,
+                            Entry::Action {
+                                command: Command::Undo,
+                                ..
+                            }
+                        )
+                    }) {
+                        crate::host::undo::about_to_show_edit_menu(&mut self.hosted.rundown.model);
+                        self.follow_undo();
+                    }
                     self.menu_entries(ui, &menu.entries, &mut fired);
                 });
             }
@@ -1091,7 +1144,12 @@ impl CasparApp {
         if let Some(label) = self.shell.lock_label() {
             let red = Color32::from_rgba_unmultiplied(198, 40, 40, 230);
             painter.rect_stroke(rect, 0.0, Stroke::new(3.0, red), StrokeKind::Inside);
-            let galley = painter.layout_no_wrap(label, FontId::proportional(11.0), Color32::WHITE);
+            // "font-size: 11px; font-weight: bold".
+            let galley = painter.layout_no_wrap(
+                label,
+                FontId::new(11.0, egui::FontFamily::Name(theme::BOLD.into())),
+                Color32::WHITE,
+            );
             let size = galley.size() + egui::vec2(20.0, 6.0);
             let r = egui::Rect::from_min_size(
                 egui::pos2(rect.center().x - size.x / 2.0, rect.top() + 3.0),
@@ -1454,7 +1512,16 @@ impl CasparApp {
                     .draggable_tabs(true)
                     .show_inside(ui, &mut viewer);
                 // A QSplitter column is never narrower than its panels (#52).
-                crate::dock::enforce_min_widths(&mut self.dock);
+                let clock = &viewer.cx.hosted.clock.settings;
+                crate::dock::enforce_min_widths_with(&mut self.dock, clock.dual && !clock.stacked);
+                // The Status Bar grows while its history is open.
+                let status_bar = &viewer.cx.hosted.status_bar;
+                let wanted = status_bar
+                    .model
+                    .expanded
+                    .then(|| status_bar.wanted_height());
+                self.status_bar_fit
+                    .apply(&mut self.dock, "StatusBar", wanted);
                 (
                     std::mem::take(&mut viewer.cx.host.writes),
                     viewer.cx.rebuild_layout,

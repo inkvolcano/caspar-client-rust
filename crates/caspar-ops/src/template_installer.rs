@@ -29,12 +29,21 @@ use crate::rules::qt::{first_section, is_letter_or_number, trimmed};
 use caspar_common::git_blob_sha::git_blob_sha_of;
 use sha1::{Digest, Sha1};
 
+/// Whether this client accepts template pushes (`TemplatePushEnabled`).
 pub fn is_enabled(config: &dyn ConfigStore) -> bool {
     config.get("TemplatePushEnabled") == "true"
 }
 
+/// The token a push must carry (`TemplatePushToken`).
 pub fn token(config: &dyn ConfigStore) -> String {
     trimmed(&config.get("TemplatePushToken")).to_string()
+}
+
+/// A fresh push token, as the Settings dialog's Generate button makes one:
+/// `QUuid::createUuid().toString(QUuid::WithoutBraces)`, a random (version 4)
+/// UUID from the operating system's random source, in lowercase with dashes.
+pub fn new_token() -> String {
+    uuid::Uuid::new_v4().hyphenated().to_string()
 }
 
 /// Where packs live: the configured path, or the template path of the first
@@ -315,7 +324,9 @@ pub fn describe_pack(root: &str, pack: &str) -> (Value, bool) {
 /// reason survives all the way to the pusher's log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallError {
+    /// The HTTP status to answer.
     pub status: u16,
+    /// Why.
     pub message: String,
 }
 
@@ -480,24 +491,29 @@ fn now_ms() -> i64 {
 }
 
 impl Throttle {
+    /// Nobody throttled.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Whether `peer` is locked out now.
     pub fn is_throttled(&self, peer: &str) -> bool {
         self.is_throttled_at(peer, now_ms())
     }
 
+    /// Whether `peer` is locked out at `now_ms`.
     pub fn is_throttled_at(&self, peer: &str, now_ms: i64) -> bool {
         self.attempts
             .get(peer)
             .is_some_and(|a| a.blocked_until > now_ms)
     }
 
+    /// Counts a bad token from `peer` now.
     pub fn note_bad_token(&mut self, peer: &str) {
         self.note_bad_token_at(peer, now_ms());
     }
 
+    /// Counts a bad token from `peer` at `now_ms`.
     pub fn note_bad_token_at(&mut self, peer: &str, now_ms: i64) {
         let attempts = self.attempts.entry(peer.to_string()).or_default();
         attempts.failures += 1;
@@ -525,6 +541,24 @@ pub fn sha1_hex(content: &[u8]) -> String {
 mod tests {
     use super::*;
     use crate::deps::MemoryConfig;
+
+    #[test]
+    fn new_tokens_are_random_uuids() {
+        let a = new_token();
+        let b = new_token();
+        assert_ne!(a, b, "every press of Generate gives a new token");
+        // QUuid::WithoutBraces: 8-4-4-4-12 lowercase hex, version 4.
+        assert_eq!(a.len(), 36);
+        let parts: Vec<&str> = a.split('-').collect();
+        assert_eq!(
+            parts.iter().map(|p| p.len()).collect::<Vec<_>>(),
+            [8, 4, 4, 4, 12]
+        );
+        assert!(a
+            .chars()
+            .all(|c| c == '-' || c.is_ascii_digit() || ('a'..='f').contains(&c)));
+        assert!(parts[2].starts_with('4'));
+    }
 
     #[test]
     fn settings_and_root() {
