@@ -108,3 +108,22 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Item OSC triggers execute through the rundown's effects.** A row's own control makes an
   `Effect::Execute` and a "Play (OSC)" log line; the device calls behind `Effect::Execute` wait
   for the commands port, as the rundown's own playout does.
+
+## Help menu and server tools (`src/host/help.rs`)
+
+- **The Help windows are not modal.** Check for Updates, Download CasparCG
+  Server, the bug report and What's New are egui windows over the main window
+  rather than modal `QDialog`s. The main window's shortcuts stand aside while
+  one is open, as they do for a modal dialog, but the panels stay clickable.
+  One Download window per server can be open at a time.
+- **What's New reads the change list built into the binary**
+  (`docs/user/CHANGES.html`), as the original reads its Qt resource. It is not
+  shown on startup from here: `Help::whats_new_on_startup` is for the startup
+  sequence to call.
+- **The bug report's about.txt reads the client's facts from Settings**
+  (preview, OGraf, relay, template push and master flags). The relay's last
+  poll says "never" until the relay runs in the shell, and the toolkit line
+  names egui instead of Qt.
+- **Server start and stop are offered only for the real client's servers.**
+  Without a database (the examples), the Server Status panel gets no process
+  control, so pretend servers never start anything on this machine.

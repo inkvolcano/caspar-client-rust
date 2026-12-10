@@ -157,6 +157,11 @@ impl Services {
         self.settings_services.take_hotkeys_changed()
     }
 
+    /// Settings > Check for Updates... was pressed since the last call.
+    pub fn take_update_requested(&mut self) -> bool {
+        self.settings_services.take_update_requested()
+    }
+
     pub fn settings_open(&self) -> bool {
         self.settings.is_some()
     }

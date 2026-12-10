@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Align2, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
+use eframe::egui::{self, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
 use egui_dock::{DockArea, DockState, TabStyle, TabViewer};
 
 use crate::appearance::HeaderOwner;
@@ -54,7 +54,7 @@ pub struct CasparApp {
     /// `constrainToScreen` (#50).
     screen: crate::window::ScreenClamp,
     timed_locks: TimedLocks,
-    show_about: bool,
+    help: crate::host::help::Help,
     show_settings: bool,
     styled: Option<(theme::Theme, f32)>,
     fullscreen: bool,
@@ -98,6 +98,7 @@ impl CasparApp {
         let keyboard = Keyboard::new(&shell.config, &menus);
         let dock = build_dock(&shell.config, 900.0);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
+        let help = crate::host::help::Help::new(opened.as_ref());
         if options.demo {
             hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
         }
@@ -138,7 +139,7 @@ impl CasparApp {
             hosted,
             screen: crate::window::ScreenClamp::default(),
             timed_locks: TimedLocks::new(),
-            show_about: false,
+            help,
             show_settings: false,
             styled: None,
             fullscreen: options.fullscreen,
@@ -272,6 +273,9 @@ impl CasparApp {
                 ) {
                     return;
                 }
+                if crate::host::help::run(command, &mut self.shell, &mut self.help, ctx) {
+                    return;
+                }
                 if let Some(&queued) = self.shell.queued.last() {
                     if queued == command {
                         self.shell.status.push(StatusMessage::timed(
@@ -295,7 +299,7 @@ impl CasparApp {
                 Some(services) => services.open_settings(""),
                 None => self.show_settings = true,
             },
-            Effect::ShowAbout => self.show_about = true,
+            Effect::ShowAbout => self.help.about = true,
         }
     }
 
@@ -314,7 +318,7 @@ impl CasparApp {
             context: shortcuts::map::Context {
                 main_window_active: focused
                     && !self.show_settings
-                    && !self.show_about
+                    && !self.help.any_open()
                     && !egui::Popup::is_any_open(ctx),
                 application_active: focused,
                 search_visible: false,
@@ -631,16 +635,15 @@ impl CasparApp {
                 self.dock = build_dock(&self.shell.config, height);
             }
         }
-        if self.show_about {
-            egui::Window::new("About CasparCG Client")
-                .collapsible(false)
-                .resizable(false)
-                .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-                .open(&mut self.show_about)
-                .show(ctx, |ui| {
-                    ui.heading(self.shell.title());
-                    ui.label("The Rust port of the client. Licensed under the GNU GPL v3.");
-                });
+        // Settings > Check for Updates... (`SettingsDialog::openUpdateDialog`).
+        if let Some(services) = self.services.as_mut() {
+            if services.take_update_requested() {
+                self.help.open_update();
+            }
+        }
+        if self.help.ui(ctx) == crate::host::help::Outcome::Quit {
+            // The updater script waits for this process; quit as File > Quit.
+            self.execute(ctx, Command::Quit);
         }
         if self.show_settings {
             let mut open = self.show_settings;
@@ -852,6 +855,8 @@ impl eframe::App for CasparApp {
                     servers,
                     timed_locks: &mut self.timed_locks,
                     now: local_now.with_timezone(&chrono::Utc),
+                    help: Some(&self.help),
+                    server_downloads: Vec::new(),
                 };
                 host.expire_timed_locks();
                 let mut viewer = Viewer {
@@ -881,9 +886,13 @@ impl eframe::App for CasparApp {
                 (
                     std::mem::take(&mut viewer.cx.host.writes),
                     viewer.cx.rebuild_layout,
+                    std::mem::take(&mut viewer.cx.host.server_downloads),
                 )
             });
-        let (writes, rebuild_layout) = central.inner;
+        let (writes, rebuild_layout, server_downloads) = central.inner;
+        for server in server_downloads {
+            self.help.open_server_download(&server);
+        }
         if let Some(services) = &self.services {
             // Panel settings go to the database as the C++ panels write them.
             for (name, value) in &writes {
