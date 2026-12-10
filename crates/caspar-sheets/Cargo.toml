@@ -21,6 +21,8 @@ percent-encoding = "2.3.2"
 qtcompat = { path = "../qtcompat", features = ["net"] }
 regex = { workspace = true }
 reqwest = { workspace = true }
+# Only to read which TLS failure a reqwest error holds (net_error).
+rustls = { version = "0.23", default-features = false, features = ["std"] }
 serde_json = { workspace = true }
 sha1 = { workspace = true }
 sha2 = { workspace = true }

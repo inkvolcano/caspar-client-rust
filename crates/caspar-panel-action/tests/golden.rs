@@ -223,12 +223,25 @@ fn colours_match_qt() {
 }
 
 /// The keys a vertical move answers to and Qt's answers, per tile.
-fn check_cursor(rects: &[caspar_panel_action::layout::Rect], up: &[usize], down: &[usize], what: &str) {
+fn check_cursor(
+    rects: &[caspar_panel_action::layout::Rect],
+    up: &[usize],
+    down: &[usize],
+    what: &str,
+) {
     assert_eq!(up.len(), rects.len(), "{what}");
     assert_eq!(down.len(), rects.len(), "{what}");
     for i in 0..rects.len() {
-        assert_eq!(move_cursor(rects, Some(i), Move::Up), Some(up[i]), "{what} Up from {i}");
-        assert_eq!(move_cursor(rects, Some(i), Move::Down), Some(down[i]), "{what} Down from {i}");
+        assert_eq!(
+            move_cursor(rects, Some(i), Move::Up),
+            Some(up[i]),
+            "{what} Up from {i}"
+        );
+        assert_eq!(
+            move_cursor(rects, Some(i), Move::Down),
+            Some(down[i]),
+            "{what} Down from {i}"
+        );
     }
 }
 
@@ -244,7 +257,12 @@ fn up_and_down_match_qt_move_cursor() {
         for sc in scenarios(&text) {
             let sizes: Vec<Size> = sc.items.iter().map(|i| i.hint).collect();
             let laid = layout(&sizes, sc.max_viewport, style.scrollbar_extent);
-            check_cursor(&laid.rects, &sc.up, &sc.down, &format!("{} {}", theme.name(), sc.name));
+            check_cursor(
+                &laid.rects,
+                &sc.up,
+                &sc.down,
+                &format!("{} {}", theme.name(), sc.name),
+            );
             checked += sizes.len();
         }
         let hints = sweep_hints(&text);

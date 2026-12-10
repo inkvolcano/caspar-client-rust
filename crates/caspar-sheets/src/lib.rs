@@ -13,6 +13,7 @@ pub mod actions_dialog;
 pub mod cache_server;
 pub mod connection;
 pub mod live_run_sheet;
+pub mod net_error;
 pub mod panel;
 pub mod panel_ui;
 pub mod pdf;

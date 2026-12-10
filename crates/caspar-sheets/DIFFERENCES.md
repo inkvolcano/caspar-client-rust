@@ -37,12 +37,15 @@ installed, and are skipped when it is not.
   - a lone surrogate (`"\ud800"`) reads as U+FFFD, as everywhere in the
     port: a Rust string cannot hold one. <!-- difference: sheets/reading-json -->
 
-- **Error texts from the network.** Where the original showed
-  `QNetworkReply::errorString()` (DNS failure, refused connection, TLS),
-  the port shows reqwest's error text. HTTP errors keep the original's
-  `HTTP <status>: <Google's message>` form. When Google sends no message,
-  the fallback text names the URL with the API key redacted; Qt's own
-  text showed the key. <!-- difference: sheets/error-texts-from-network -->
+- **Error texts from the network** read as `QNetworkReply::errorString()`
+  words them (`net_error`, checked against Qt 6.4: "Connection refused",
+  "Host x not found", "Connection closed", "Operation canceled", "SSL
+  handshake failed: ..." with Qt's certificate texts). Two differences
+  remain: an HTTP error from the Sheets API or the resolver names the URL
+  with the API key redacted, where Qt's text showed the key; and a TLS
+  failure that is not about the certificate gives rustls' reason after
+  "SSL handshake failed: Error during SSL handshake:", where Qt gave
+  OpenSSL's. <!-- difference: sheets/error-texts-from-network -->
 - **Ordering where Qt left it to a hash.** The resolver's per-spreadsheet
   read stamps and external reports were `QHash`es, which Qt iterates in no
   fixed order. Where that order reaches output (the strain report, quota

@@ -487,7 +487,9 @@ fn tab_bar(
             let close_clicked = close_rect.is_some_and(|rect| {
                 ui.put(
                     rect,
-                    egui::Button::new("\u{00d7}").small().frame_when_inactive(false),
+                    egui::Button::new("\u{00d7}")
+                        .small()
+                        .frame_when_inactive(false),
                 )
                 .accessible_name("Close Tab")
                 .clicked()
@@ -2903,7 +2905,10 @@ mod tree_keys {
             })
             .find(|r| r.contains(a.center()))
             .expect("the selected tab's background");
-        assert!(selected_bg.contains(closes[0].center()), "{selected_bg:?} {closes:?}");
+        assert!(
+            selected_bg.contains(closes[0].center()),
+            "{selected_bg:?} {closes:?}"
+        );
         assert!(!selected_bg.contains(b.center()));
         assert!(
             selected_bg.right() - closes[0].right() < 16.0,
