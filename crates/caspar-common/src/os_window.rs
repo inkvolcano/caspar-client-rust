@@ -260,13 +260,9 @@ impl OsWindow {
         }
         let viewport = viewport_id(id);
         register_shown(ctx, viewport, self.modal);
-        let fitted_key = id.with("os-window-fitted");
-        let fitted = if self.fit {
-            ctx.data(|d| d.get_temp::<Vec2>(fitted_key))
-        } else {
-            None
-        };
-        let size = fitted.or(self.size).unwrap_or(Vec2::new(400.0, 300.0));
+        if self.modal {
+            ctx.data_mut(|d| d.insert_temp(last_modal_key(), viewport));
+        }
         // Centred over the window that opened it, once: after that the
         // operator may move it, and the builder must stay the same for egui
         // not to move it back.
@@ -274,9 +270,18 @@ impl OsWindow {
         let opening = opening_pass(ctx, id);
         if opening {
             // Qt builds a new dialog each time: it opens centred again,
-            // at its own size, however it was left last time.
+            // at its own size, however it was left last time. Before the
+            // fitted size is read, so a box shown again is not placed for
+            // the last one's size.
             forget(ctx, id);
         }
+        let fitted_key = id.with("os-window-fitted");
+        let fitted = if self.fit {
+            ctx.data(|d| d.get_temp::<Vec2>(fitted_key))
+        } else {
+            None
+        };
+        let size = fitted.or(self.size).unwrap_or(Vec2::new(400.0, 300.0));
         let position = match ctx.data(|d| d.get_temp::<Pos2>(position_key)) {
             Some(position) => position,
             None => {
@@ -351,7 +356,11 @@ impl OsWindow {
         let shown = ctx.show_viewport_immediate(viewport, builder, |ui, class| {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let close = ui.input(|i| i.viewport().close_requested());
-                if close && keep_on_close {
+                // A window a modal dialog blocks takes no close either (Qt
+                // drops a blocked window's close event).
+                let blocked = input_blocked(ui.ctx());
+                let close = close && !blocked;
+                if ui.input(|i| i.viewport().close_requested()) && (keep_on_close || blocked) {
                     ui.ctx()
                         .send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 }
@@ -440,6 +449,17 @@ impl OsWindow {
                             }
                         });
                         ui.ctx().request_repaint();
+                    }
+                }
+                if native && !modal && crate::dialog::exec_open(ui.ctx()) {
+                    // An `exec()`ed dialog is up: Qt's are application
+                    // modal, so this modeless window takes no clicks or
+                    // keys either, and a click on it raises the dialog.
+                    if let Some(over) = ui
+                        .ctx()
+                        .data(|d| d.get_temp::<ViewportId>(last_modal_key()))
+                    {
+                        block_parent(ui.ctx(), id.with("os-window-app-modal"), over);
                     }
                 }
                 (inner, close, native)
@@ -738,6 +758,10 @@ fn block_parent(ctx: &Context, id: Id, viewport: ViewportId) {
     }
 }
 
+fn last_modal_key() -> Id {
+    Id::NULL.with("caspar-os-window-last-modal")
+}
+
 fn blocked_key(viewport: ViewportId) -> Id {
     Id::NULL.with(("caspar-os-window-blocked", viewport))
 }
@@ -964,7 +988,25 @@ fn forward_keys(ctx: &Context) {
         return;
     };
     let typing = ctx.text_edit_focused();
+    // An open combo list or menu in the dialog takes Esc, Enter and the
+    // arrows itself (QComboBox's container and QMenu accept their
+    // ShortcutOverride), as the main window's keys leave them to a popup.
+    let popup = egui::Popup::is_any_open(ctx);
     let takes = |e: &egui::Event| match e {
+        egui::Event::Key { key, .. }
+            if popup
+                && matches!(
+                    key,
+                    egui::Key::Escape
+                        | egui::Key::Enter
+                        | egui::Key::ArrowUp
+                        | egui::Key::ArrowDown
+                        | egui::Key::ArrowLeft
+                        | egui::Key::ArrowRight
+                ) =>
+        {
+            false
+        }
         egui::Event::Key { key, modifiers, .. } => {
             let typed = typing
                 && *key != egui::Key::Escape
@@ -1481,5 +1523,86 @@ mod tests {
         }));
         assert!(caught.is_err());
         assert_eq!(ctx.options(|o| o.max_passes), passes);
+    }
+
+    /// Deep review of #448: an open combo list or menu in the dialog keeps
+    /// its Esc (it closes the list), as QComboBox's container takes the
+    /// ShortcutOverride before the panic's application shortcut.
+    #[test]
+    fn a_dialogs_open_list_keeps_its_esc() {
+        let ctx = native::context();
+        set_application_keys(
+            &ctx,
+            ApplicationKeys(std::sync::Arc::new(|e: &egui::Event| {
+                matches!(
+                    e,
+                    egui::Event::Key {
+                        key: egui::Key::Escape,
+                        ..
+                    }
+                )
+            })),
+        );
+        let id = Id::unique("client-log-combo");
+        let list = Id::unique("client-log-day-list");
+        native::give(id, focused(vec![]));
+        native::frame(&ctx, |ui| {
+            OsWindow::new("Client Log").id(id).show(ui.ctx(), |ui| {
+                egui::Popup::open_id(ui.ctx(), list);
+            });
+        });
+        native::give(id, focused(vec![native::key(egui::Key::Escape)]));
+        let mut seen = Vec::new();
+        native::frame(&ctx, |ui| {
+            OsWindow::new("Client Log")
+                .id(id)
+                .show(ui.ctx(), |ui| seen = native::keys_seen(ui));
+        });
+        assert_eq!(seen, [egui::Key::Escape]);
+        assert!(take_forwarded_keys(&ctx).is_empty());
+    }
+
+    /// An `exec()`ed dialog is application modal: an open modeless dialog
+    /// window (Find and Replace beside Settings) takes no keys and no close
+    /// while it is up.
+    #[test]
+    fn a_modal_dialog_blocks_the_open_modeless_windows() {
+        let ctx = native::context();
+        let find = Id::unique("find-and-replace-blocked");
+        let settings = Id::unique("settings-over-find");
+        let mut seen = Vec::new();
+        let mut closed = false;
+        for _ in 0..3 {
+            native::give(
+                find,
+                egui::RawInput {
+                    focused: true,
+                    events: vec![native::key(egui::Key::Delete)],
+                    viewports: std::iter::once((
+                        viewport_id(find),
+                        egui::ViewportInfo {
+                            events: vec![egui::ViewportEvent::Close],
+                            ..Default::default()
+                        },
+                    ))
+                    .collect(),
+                    ..Default::default()
+                },
+            );
+            native::frame(&ctx, |ui| {
+                let r = OsWindow::new("Find and Replace")
+                    .id(find)
+                    .show(ui.ctx(), |ui| seen = native::keys_seen(ui));
+                closed = r.close_requested;
+                OsWindow::new("Settings")
+                    .id(settings)
+                    .modal(true)
+                    .show(ui.ctx(), |ui| {
+                        ui.label("settings");
+                    });
+            });
+        }
+        assert!(seen.is_empty(), "{seen:?}");
+        assert!(!closed);
     }
 }

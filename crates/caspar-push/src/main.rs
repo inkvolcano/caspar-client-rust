@@ -445,7 +445,14 @@ impl App {
                 });
                 assignment_boxes(ui.ctx(), &mut self.machine_name, dialog);
             });
-        open &= !window.close_requested;
+        // A window a modal box blocks takes no close (Qt drops the close
+        // event of a blocked window).
+        let boxed = self.machine_name.is_some()
+            || self
+                .assignments
+                .as_ref()
+                .is_some_and(|d| d.save_question.is_some());
+        open &= !(window.close_requested && !boxed);
 
         if close || !open {
             self.assignments = None;

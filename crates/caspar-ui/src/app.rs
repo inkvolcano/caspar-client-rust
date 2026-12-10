@@ -1893,16 +1893,33 @@ impl CasparApp {
             at.context.main_window_active = false;
             at.context.application_active = !modal_open;
             at.focus = shortcuts::field::Focus::Other;
-            let mut held = egui::Modifiers::default();
             for event in &forwarded {
-                for key_event in shortcuts::key_events(std::slice::from_ref(event), &mut held) {
-                    let out = self.keyboard.key(key_event, at);
-                    let ran: Vec<_> = out
-                        .into_iter()
-                        .filter(|e| !matches!(e, shortcuts::Effect::ToWidget(_)))
-                        .collect();
-                    self.apply_key_effects(ctx, ran);
-                }
+                // The key itself only: the modifiers it was pressed with
+                // came down in the dialog's window, so no synthetic Ctrl
+                // press may reach the preview modifier here (it would never
+                // see the release and leave the preview redirect on).
+                let egui::Event::Key { modifiers, .. } = event else {
+                    continue;
+                };
+                let mut held = *modifiers;
+                let Some(key_event) =
+                    shortcuts::key_events(std::slice::from_ref(event), &mut held).pop()
+                else {
+                    continue;
+                };
+                let ran: Vec<_> = self
+                    .keyboard
+                    .key(key_event, at)
+                    .into_iter()
+                    .filter(|e| {
+                        !matches!(
+                            e,
+                            shortcuts::Effect::ToWidget(_)
+                                | shortcuts::Effect::PreviewModifierHeld(_)
+                        )
+                    })
+                    .collect();
+                self.apply_key_effects(ctx, ran);
             }
         }
         // Where the next frame's clipboard presses start: the modifiers egui
@@ -4033,6 +4050,35 @@ mod window_prompt_tests {
             .events
             .iter()
             .any(|e| matches!(e, egui::Event::Key { .. }))));
+    }
+
+    /// A chord a dialog window left (Ctrl+] for the next rundown tab) is
+    /// the key alone: no synthetic Ctrl press turns the preview modifier
+    /// on, which nothing would ever turn off again.
+    #[test]
+    fn a_chord_from_a_dialog_window_leaves_the_preview_modifier_alone() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut config = Config::schema_defaults();
+        config.set("PreviewModifier", "Ctrl");
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(config),
+                ..Default::default()
+            },
+        );
+        frame(&ctx, &mut app);
+        let chord = |pressed| egui::Event::Key {
+            key: egui::Key::CloseBracket,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        };
+        caspar_common::os_window::leave_for_main_window(&ctx, vec![chord(true), chord(false)]);
+        frame(&ctx, &mut app);
+        assert!(!app.shell.preview_modifier_held);
     }
 
     /// A key a dialog window left never lands in the main window's input,

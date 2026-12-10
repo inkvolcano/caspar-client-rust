@@ -445,7 +445,15 @@ impl Help {
             }
         }
         for index in closed.into_iter().rev() {
-            self.server_downloads.remove(index);
+            let gone = self.server_downloads.remove(index);
+            // Its folder dialog's answer, if one is still coming, is nobody's.
+            if self
+                .install_into
+                .as_ref()
+                .is_some_and(|(server, _)| *server == gone.download.device_name)
+            {
+                self.install_into = None;
+            }
         }
         if let Some(window) = self.server_config.as_mut() {
             if window.ui(ctx, self.devices.as_ref()) {
