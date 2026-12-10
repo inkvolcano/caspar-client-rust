@@ -156,6 +156,7 @@ mod tests {
         );
     }
 
+    // difference: log/retention-nothing-pruned-until-logdays-setting
     #[test]
     fn pruned_at_midnight_once_the_setting_is_known() {
         let dir = tempfile::tempdir().unwrap();

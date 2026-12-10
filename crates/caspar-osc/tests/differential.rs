@@ -930,6 +930,7 @@ fn read_lines(name: &str) -> Vec<String> {
 
 // -------------------------------------------------------------------- tests
 
+// difference: osc/two-blobs-first-running-past-end
 #[test]
 fn corpus_matches_the_oracle() {
     let cases = read_lines("differential.txt");

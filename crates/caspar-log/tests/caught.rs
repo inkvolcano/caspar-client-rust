@@ -9,6 +9,8 @@ fn failing_panel() {
     let _ = items[items.len() + 3];
 }
 
+// difference: log/panic-does-not-end-client-itself
+// difference: log/place-panics-again-written-short
 #[test]
 fn a_caught_panic_is_a_c_entry_and_repeats_are_short() {
     let home = tempfile::tempdir().unwrap();

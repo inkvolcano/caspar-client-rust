@@ -892,6 +892,7 @@ fn script_line(script: &str, call: usize) -> &str {
     windows,
     ignore = "a new database on Windows also gets a Localhost device"
 )]
+// difference: db/kept-failing-query-no-placeholders-c
 fn random_sequences_match_the_cpp_database_manager() {
     let mut checked = 0;
     for seed in SEEDS {
@@ -1078,6 +1079,7 @@ fn live_random_sequences() {
 
 // --- differences the random sequences found ---------------------------------------
 
+// difference: db/fixed-add-device-database-whose-device
 /// Seed 25: Add Device on a database whose Device table is gone. Qt's
 /// `prepare()` fails and `exec()` reports only "Parameter count mismatch",
 /// which is what the C++ Settings dialog shows ("Failed to add device to
@@ -1097,6 +1099,7 @@ fn add_device_without_a_device_table_fails_as_qt_reports_it() {
     assert_eq!(error, "Parameter count mismatch");
 }
 
+// difference: db/fixed-thumbnail-whose-insert-failed-linked
 /// A live seed: a thumbnail for a row that has none, while the Thumbnail
 /// table is gone. The insert fails, Qt's `lastInsertId()` is then invalid, and
 /// the C++ client links the row to thumbnail 0. The port linked it to the id
