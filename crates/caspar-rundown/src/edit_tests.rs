@@ -166,6 +166,7 @@ fn grouping_needs_a_current_row_and_a_selection() {
     assert_eq!(r.undo_stack().count(), 0);
 }
 
+// difference: rundown/moving-or-grouping-row-keeps-row
 #[test]
 fn grouped_rows_keep_everything_on_their_commands() {
     let mut r = build("a b");
@@ -310,6 +311,7 @@ fn a_group_moves_with_everything_in_it() {
     assert_eq!(outline(&r), "a d G[b H[c]]");
 }
 
+// difference: rundown/inner-group-moves-up-down-inside
 #[test]
 fn an_inner_group_moves_within_its_outer_group() {
     // Deliberate difference: the original inserted it at the top level.
@@ -540,6 +542,7 @@ fn with_nothing_current_the_edge_row_is_taken() {
     assert_eq!(label(&r, r.current()), "a");
 }
 
+// difference: rundown/stepping-selection-above-or-below-inner
 #[test]
 fn an_inner_group_steps_by_its_row_number_at_the_top_level() {
     // Kept from the original: for a group, the next row is looked up at the
@@ -677,6 +680,7 @@ fn every_row_is_new_after_a_restore() {
     assert!(r.take_effects().contains(&Effect::StructureChanged));
 }
 
+// difference: rundown/after-undo-redo-trigger-banks-registered
 #[test]
 fn bank_assignments_follow_the_rebuilt_rows_at_every_depth() {
     let mut r = build("G[a] b");
@@ -734,6 +738,7 @@ fn the_undo_limit_is_taken_only_before_anything_is_done() {
     assert!(!r.set_undo_limit(10));
 }
 
+// difference: rundown/removed-moved-rows-forgotten-autoplay-completely
 #[test]
 fn moved_rows_leave_the_autoplay_queue_and_the_last_fired_table() {
     let host = TestHost::default();

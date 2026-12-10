@@ -25,9 +25,11 @@ port's tests state the behaviour chosen here.
   original re-registered only top level rows, so a bank on a row inside a
   group stopped answering after any undo until it was assigned again
   (`bank_assignments_follow_the_rebuilt_rows_at_every_depth`). <!-- difference: rundown/after-undo-redo-trigger-banks-registered -->
-- **A pasted bank number is settled at every depth** in the same way (taken
-  when free, dropped when another row holds it); the original looked at top
-  level rows only. <!-- difference: rundown/pasted-bank-number-settled-every-depth -->
+- **A pasted bank number is settled on top-level rows and the rows directly
+  in them**, as in the original (taken when free, dropped when another row
+  holds it); a row inside an inner group keeps the number it arrived with
+  (`a_row_inside_an_inner_group_keeps_a_duplicate_bank`). This entry once
+  said "at every depth"; the port was changed back to the original's rule. <!-- difference: rundown/pasted-bank-number-settled-every-depth -->
 - **Removed and moved rows are forgotten by autoplay completely.** The
   original removed the row itself from its queue but left rows under a removed
   group in the queues, kept queues whose group was gone, and kept the autoplay
