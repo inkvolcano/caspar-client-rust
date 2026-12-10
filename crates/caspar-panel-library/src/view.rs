@@ -287,10 +287,13 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let mut chosen: Option<MenuAction> = None;
         let menu = self.context_menu(page);
 
+        let row = row_height(ui, page);
         egui::ScrollArea::vertical()
             .id_salt(page.tree_name())
             .auto_shrink([false, false])
-            .show_rows(ui, row_height(ui, page), visible.len(), |ui, range| {
+            // Item 282: a wheel notch moves three of Qt's steps for these rows.
+            .wheel_scroll_multiplier(egui::Vec2::splat(caspar_common::wheel::list_factor(row)))
+            .show_rows(ui, row, visible.len(), |ui, range| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for &row in &visible[range] {
                     let response = self.row_ui(ui, page, row, enabled);

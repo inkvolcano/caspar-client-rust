@@ -77,6 +77,7 @@ pub mod time_trigger_rules;
 pub mod timecode;
 pub mod undo_snapshot;
 pub mod watch_folder_rules;
+pub mod wheel;
 pub mod xml;
 
 mod xml_stream;

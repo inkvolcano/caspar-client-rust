@@ -485,3 +485,25 @@ the servers. What differs:
   ran long, and a frame still running after a second is logged while it
   runs (`caspar_log::watchdog`). The C++ client has nothing like it; in a
   release build without the variables nothing changes. <!-- difference: ui/frame-watchdog -->
+## Platform habits (`src/native_menu.rs`, `src/os_clipboard.rs`, `src/pointer.rs`, `src/focus_return.rs`)
+
+- **macOS: the playout entries show no hotkey in the global menu bar.** Qt
+  turns the text after a tab ("Play\tF2") into the native entry's key
+  equivalent; here the window's own keyboard handling keeps those keys
+  (release hotkeys, the focus rules), so the entry shows only its name. The
+  menu shortcuts (Cmd+S, Cmd+, ...) are key equivalents as in Qt, taken away
+  while a field keeps that key. <!-- difference: ui/mac-menu-playout-hotkeys-unbound -->
+- **macOS: Open Recent Rundown is read every 2 s, not as it opens.** A native
+  submenu cannot ask before it shows (`openRecentMenuHovered`). <!-- difference: ui/mac-open-recent-read-every-2s (no test: a timer around a database read; the list itself is the in-window menu's) -->
+- **Rows do not drag between the two clients.** Qt drags Library and rundown
+  rows as `application/library-item` / `application/rundown-item` through the
+  window system, so two C++ clients can drag between them. winit can neither
+  offer nor accept a drag with other programs (only files dropped in), so
+  between the C++ and the Rust client rows go by Copy and Paste, which both
+  clients read and write as the same text. <!-- difference: ui/no-drag-between-clients (no test: winit has no cross-program drag) -->
+- **Shift+wheel and Ctrl+wheel page by the window's height.** Qt pages by the
+  list's own viewport (`pageStep`); egui's page is the window, and the list
+  stops at its end. <!-- difference: ui/shift-wheel-pages-window-height -->
+- **One click distance for clicks and drags.** egui has one threshold, given
+  Qt's `startDragDistance` (10); Qt's double click has no distance of its own
+  on X11 and macOS either. <!-- difference: ui/one-click-and-drag-distance (no test: egui setting) -->
