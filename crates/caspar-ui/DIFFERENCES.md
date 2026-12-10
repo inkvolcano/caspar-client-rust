@@ -40,6 +40,12 @@
   Effects: the Key / Value dialog cannot be accepted with the keypad's Enter
   (use OK), and a hotkey stored with `Num+` (only possible by editing the
   database) never matches. Nothing else in the original tells the two apart. <!-- difference: ui/no-keypad-flag-one-enter -->
+- **Ctrl+K and Ctrl+U never edit a text field.** Qt binds them to delete to
+  the end and clear the line only on its plain X11 keyboard scheme (Linux
+  with no desktop theme); on Windows and GNOME, and in the Rust client
+  everywhere, they do nothing in a field. egui's own Emacs keys (Ctrl+H,
+  Ctrl+K, Ctrl+U, Ctrl+W) are switched off to match; on macOS Control+H stays
+  Backspace, as it is in Qt there (`shortcuts::egui_input::is_emacs_edit_key`). <!-- difference: ui/ctrl-k-u-never-edit -->
 - **Text fields are treated as one-line fields.** egui says that a text field
   has the keyboard, not which kind, so the window uses `QLineEdit`'s rules for
   which keys the field keeps (`shortcuts::field`). A multi-line field also

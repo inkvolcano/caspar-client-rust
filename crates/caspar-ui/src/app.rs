@@ -1272,6 +1272,15 @@ impl CasparApp {
                 });
             });
         }
+        // What is left goes to the focused widget. egui's text fields also
+        // edit on Ctrl+H/K/U/W (Emacs style); Qt's do not (tests/keys.rs).
+        if ctx.text_edit_focused() {
+            ctx.input_mut(|i| {
+                i.events.retain(|e| {
+                    !shortcuts::egui_input::is_emacs_edit_key(e, cfg!(target_os = "macos"))
+                })
+            });
+        }
         self.apply_key_effects(ctx, effects);
     }
 

@@ -64,14 +64,15 @@ enum Check {
     Off(&'static str, Action),
     /// Checked by this test only.
     Test(&'static str),
-    /// A dialog's or a panel list's own key, not pressed in the window: the
-    /// rule is `shortcuts::contexts` (checked against Qt by the oracle) and
-    /// the widget's own tests.
-    Elsewhere,
 }
 
 /// The tests [`Check::Test`] may name.
-const TESTS: [&str; 13] = [
+const TESTS: [&str; 18] = [
+    "library_preset_delete_key",
+    "simple_mode_arrow_keys",
+    "key_value_dialog_enter",
+    "open_from_repository_return",
+    "name_fields_take_no_commas_or_colons",
     "play_now_has_no_key",
     "panic_clear_needs_two_escapes",
     "search_keys",
@@ -233,11 +234,23 @@ fn rows() -> Vec<(&'static str, &'static str, Check)> {
             "Ctrl+Z / Ctrl+Y",
             Test("inspector_field_undo"),
         ),
-        ("Library presets", "Del", Elsewhere),
-        ("Simple Mode", "Arrows", Elsewhere),
-        ("Key / value dialog", "Enter (keypad)", Elsewhere),
-        ("Open from repository", "Return / Enter", Elsewhere),
-        ("Server / OSC output name", ", and :", Elsewhere),
+        ("Library presets", "Del", Test("library_preset_delete_key")),
+        ("Simple Mode", "Arrows", Test("simple_mode_arrow_keys")),
+        (
+            "Key / value dialog",
+            "Enter (keypad)",
+            Test("key_value_dialog_enter"),
+        ),
+        (
+            "Open from repository",
+            "Return / Enter",
+            Test("open_from_repository_return"),
+        ),
+        (
+            "Server / OSC output name",
+            ", and :",
+            Test("name_fields_take_no_commas_or_colons"),
+        ),
     ];
     for n in 1..=9u8 {
         let keys: &'static str = Box::leak(format!("Ctrl+{n}").into_boxed_str());
@@ -381,7 +394,7 @@ fn every_window_shortcut_from_every_panel() {
             let (keys, action, on) = match check {
                 Check::Runs(keys, action) => (keys, action, true),
                 Check::Off(keys, action) => (keys, action, false),
-                Check::Test(_) | Check::Elsewhere => continue,
+                Check::Test(_) => continue,
             };
             let combo = KeySequence::from_portable(keys).keys[0];
             let kept_by_field = field::claims(focus, combo);
@@ -838,6 +851,211 @@ fn inspector_data_table_keys() {
     assert!(w.shows("Edit Template Data"), "Shift+Return opened the row");
 }
 
+/// Qt's line and text edits do not edit on Ctrl+H, Ctrl+K or Ctrl+U on
+/// Windows or GNOME (checked on Qt 6.4: its key table and real widgets);
+/// egui's would (Backspace, delete to the end, delete to the start). With
+/// View Help switched off, Ctrl+H reaches the field.
+// difference: ui/ctrl-k-u-never-edit
+#[test]
+fn ctrl_h_k_u_do_not_edit_a_text_field() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    w.click_inspector_label();
+    assert!(w.ctx().text_edit_focused());
+    w.press("End");
+    w.press("Left");
+    for keys in ["Ctrl+H", "Ctrl+K", "Ctrl+U"] {
+        w.press(keys);
+        w.frames(1);
+        assert!(
+            w.find("Two").is_some(),
+            "{keys} edited the label: {:?}",
+            w.labels()
+        );
+    }
+    // Typing still edits.
+    w.press("Backspace");
+    w.frames(1);
+    assert!(w.find("To").is_some(), "Backspace: {:?}", w.labels());
+}
+
+/// Library > Presets: Del removes the selected preset.
+#[test]
+fn library_preset_delete_key() {
+    let mut w = Window::open_with(RUNDOWN, &[], |db| {
+        db.insert_preset(&caspar_db::PresetModel::new(
+            0,
+            "Opening",
+            "<items></items>",
+        ));
+    });
+    w.frames(3);
+    w.click_text("Presets (1)", |_| true);
+    w.frames(2);
+    w.click_text("Opening", |r| r.min.x < 300.0);
+    w.press("Del");
+    w.frames(3);
+    let presets = w.app.services().unwrap().core.database.get_presets();
+    assert!(presets.is_empty(), "Del left {presets:?}");
+    assert!(w.shows("Presets (0)"), "the Library counts none");
+}
+
+/// Simple Mode: the arrow keys move the cursor across the buttons (the
+/// first press lands on the first one), and landing on a button selects
+/// its item. Simple Mode fills the window, so the keys are its own while
+/// no other widget has the focus, wherever the mouse is.
+#[test]
+fn simple_mode_arrow_keys() {
+    let flagged = RUNDOWN.replace(
+        "<delay>0</delay>",
+        "<delay>0</delay><showinsimplemode>true</showinsimplemode>",
+    );
+    let mut w = Window::open(&flagged, &[]);
+    w.app.queue_command(Command::SimpleMode);
+    w.frames(3);
+    assert!(w.shows("Three"), "Simple Mode shows the buttons");
+    w.ctx().memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id)
+        }
+    });
+    let mut seen = Vec::new();
+    for keys in ["Right", "Right", "Right", "Left"] {
+        w.press(keys);
+        w.frames(1);
+        seen.push(w.current_label().unwrap_or_default());
+    }
+    assert_eq!(seen, ["One", "Two", "Three", "Two"]);
+}
+
+/// The Key / Value dialog (Inspector data table > Return): Return in the
+/// Value box is a new line, as in the C++, where only the keypad's Enter
+/// is OK. egui has one Enter for both keys, so the keypad's Enter is a new
+/// line here too (DIFFERENCES: ui/no-keypad-flag-one-enter) and the dialog
+/// is accepted with Alt+O or OK.
+#[test]
+fn key_value_dialog_enter() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.click_text("Five", |r| r.min.x < 1100.0);
+    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    w.click_text("f1", |r| r.min.x > 1190.0);
+    w.press("Return");
+    w.frames(2);
+    assert!(w.shows("New Template Data"));
+    // The dialog offers the next free key (f2); typed on to.
+    w.click_beside("Key", 80.0);
+    w.press("End");
+    w.type_text("x");
+    w.click_beside("Value", 80.0);
+    w.type_text("one");
+    w.press("Return");
+    w.type_text("two");
+    w.frames(1);
+    assert!(w.shows("New Template Data"), "Return did not accept");
+    assert!(w.shows("one\ntwo"), "Return was a new line");
+    w.press("Alt+O");
+    w.frames(3);
+    assert!(!w.shows("New Template Data"), "Alt+O accepted");
+    // The Inspector draws the item again from the top.
+    w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);
+    assert_eq!(w.count("f2x", 1190.0), 1, "the row was added");
+}
+
+/// Open Rundown from repository: the listing from the repository, a row
+/// picked with the arrow keys, Return opens it.
+#[test]
+fn open_from_repository_return() {
+    let port = repository_server();
+    let list = format!("http://127.0.0.1:{port}/list");
+    let mut w = Window::open(RUNDOWN, &[("RundownRepository", list.as_str())]);
+    w.press("Ctrl+Shift+O");
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !w.shows("two.xml") {
+        assert!(std::time::Instant::now() < end, "the listing never showed");
+        w.frames(1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    w.press("Down");
+    w.press("Down");
+    w.press("Return");
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while w.find("From the repository").is_none() {
+        assert!(
+            std::time::Instant::now() < end,
+            "two.xml never opened: {:?}",
+            w.labels()
+        );
+        w.frames(1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(
+        !w.shows("Open Rundown from repository"),
+        "the dialog closed"
+    );
+}
+
+/// Settings > Servers > Add CasparCG Server and Control > Add OSC Output:
+/// the Name fields drop `,` and `:`, which separate the stored names.
+#[test]
+fn name_fields_take_no_commas_or_colons() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.press("Ctrl+,");
+    w.frames(3);
+    w.click_text("Servers", |r| r.min.x < 400.0);
+    w.click_text("Add CasparCG Server", |_| true);
+    w.frames(2);
+    w.click_beside("Name", 120.0);
+    w.type_text("Studio,A:1");
+    w.frames(2);
+    assert!(w.shows("StudioA1"), "server name");
+    w.press("Esc");
+    w.frames(2);
+    w.click_text("Control", |r| r.min.x < 400.0);
+    w.click_text("Add OSC Output", |_| true);
+    w.frames(2);
+    w.click_beside("Name", 120.0);
+    w.type_text("Out,1:2");
+    w.frames(2);
+    assert!(w.shows("Out12"), "OSC output name");
+}
+
+/// An HTTP server with a rundown listing at /list and two rundowns.
+fn repository_server() -> u16 {
+    use std::io::Read;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for socket in listener.incoming() {
+            let Ok(mut socket) = socket else { return };
+            let mut request = Vec::new();
+            let mut buf = [0u8; 1024];
+            while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                match socket.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => request.extend_from_slice(&buf[..n]),
+                }
+            }
+            let request = String::from_utf8_lossy(&request);
+            let path = request.split(' ').nth(1).unwrap_or("").to_string();
+            let body = match path.as_str() {
+                "/list" => {
+                    format!("http://127.0.0.1:{port}/one.xml\nhttp://127.0.0.1:{port}/two.xml\n\n")
+                }
+                "/two.xml" => RUNDOWN.replace(">One<", ">From the repository<"),
+                _ => RUNDOWN.to_string(),
+            };
+            let _ = socket.write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .as_bytes(),
+            );
+        }
+    });
+    port
+}
+
 // ---------------------------------------------------------------------------
 
 /// A CasparCG server that answers every command with an OK.
@@ -949,15 +1167,29 @@ mod harness {
     impl Window {
         /// The window with `rundown` open and these settings.
         pub fn open(rundown: &str, settings: &[(&str, &str)]) -> Self {
-            Self::start(rundown, settings, None)
+            Self::start(rundown, settings, None, |_| {})
+        }
+
+        /// [`Window::open`] with more put in the database first.
+        pub fn open_with(
+            rundown: &str,
+            settings: &[(&str, &str)],
+            setup: impl FnOnce(&caspar_db::Database),
+        ) -> Self {
+            Self::start(rundown, settings, None, setup)
         }
 
         /// [`Window::open`] with the server "fake" on this local port.
         pub fn open_with_server(rundown: &str, settings: &[(&str, &str)], port: u16) -> Self {
-            Self::start(rundown, settings, Some(port))
+            Self::start(rundown, settings, Some(port), |_| {})
         }
 
-        fn start(rundown: &str, settings: &[(&str, &str)], port: Option<u16>) -> Self {
+        fn start(
+            rundown: &str,
+            settings: &[(&str, &str)],
+            port: Option<u16>,
+            setup: impl FnOnce(&caspar_db::Database),
+        ) -> Self {
             let turn = one_at_a_time();
             let home: PathBuf = home().path().to_path_buf();
             static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -992,6 +1224,7 @@ mod harness {
                     ))
                     .expect("the server row");
                 }
+                setup(&db);
             }
             let path = home.join(format!("rundown-{n}.xml"));
             std::fs::write(&path, rundown).expect("the rundown file");
@@ -1198,6 +1431,19 @@ mod harness {
             self.frame_with(vec![button(true)]);
             self.frame_with(vec![button(false)]);
             self.frame_with(vec![Event::PointerGone]);
+        }
+
+        /// Clicks `dx` points right of the topmost painted `caption` (the
+        /// field beside a label in a dialog).
+        pub fn click_beside(&mut self, caption: &str, dx: f32) {
+            let rect = self
+                .texts
+                .iter()
+                .rev()
+                .find(|(t, _)| t == caption)
+                .map(|(_, r)| *r)
+                .unwrap_or_else(|| panic!("no {caption:?} on screen"));
+            self.click(Pos2::new(rect.right() + dx, rect.center().y));
         }
 
         /// Clicks into the Inspector's Label field (right of its caption).

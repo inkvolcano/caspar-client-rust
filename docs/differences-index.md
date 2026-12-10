@@ -15,6 +15,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 499 entries: 5 of 451 behaviour entries have a test, 0 cannot be tested in CI, 48 are not behaviour.
 499 entries: 108 of 443 behaviour entries have a test, 8 cannot be tested in CI, 48 are not behaviour.
 502 entries: 112 of 447 behaviour entries have a test, 7 cannot be tested in CI, 48 are not behaviour.
+499 entries: 109 of 444 behaviour entries have a test, 7 cannot be tested in CI, 48 are not behaviour.
 
 ## caspar-amcp
 
@@ -200,6 +201,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `onair/report-earlier-run-does-not-move` [A report of an earlier run does not move the AutoPlay chain](../crates/caspar-onair/DIFFERENCES.md#L146) | [`golden_timelines_match_the_original`](../crates/caspar-onair/tests/timeline_oracle.rs#L1008) |
 | `onair/frozen-clips-follow-item-s-own-2` [Frozen clips follow the item's own file.](../crates/caspar-onair/DIFFERENCES.md#L171) | not behaviour (The oracle) |
 | `onair/frozen-clips-follow-item-s-own` [The frame rate is the server's fraction.](../crates/caspar-onair/DIFFERENCES.md#L178) | not behaviour (The oracle) |
+| `onair/frozen-clips-follow-item-s-own` [The frame rate is the server's fraction.](../crates/caspar-onair/DIFFERENCES.md#L149) | not behaviour (The oracle) |
 
 ## caspar-ops
 
@@ -802,6 +804,72 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/time-took-logged` [The time it took is logged](../crates/caspar-ui/DIFFERENCES.md#L353) | **missing** |
 | `ui/caspar-smoke-quit-file-closes-window` [`CASPAR_SMOKE_QUIT_FILE` closes the window.](../crates/caspar-ui/DIFFERENCES.md#L357) | **missing** |
 | `ui/caspar-perf-first-frame-file` [`CASPAR_PERF_FIRST_FRAME_FILE`](../crates/caspar-ui/DIFFERENCES.md#L366) | **missing** |
+| `ui/ctrl-k-u-never-edit` [Ctrl+K and Ctrl+U never edit a text field.](../crates/caspar-ui/DIFFERENCES.md#L43) | [`ctrl_h_k_u_do_not_edit_a_text_field`](../crates/caspar-ui/tests/keys.rs#L858) |
+| `ui/text-fields-treated-one-line-fields` [Text fields are treated as one-line fields.](../crates/caspar-ui/DIFFERENCES.md#L49) | **missing** |
+| `ui/standard-key-bindings-qt-s-generic` [Standard key bindings are Qt's generic ones](../crates/caspar-ui/DIFFERENCES.md#L54) | **missing** |
+| `ui/key-bound-twice-two-hotkeys-or` [A key bound twice (two hotkeys, or a hotkey's primary and alt being the same key) is ambiguous: nothing fir...](../crates/caspar-ui/DIFFERENCES.md#L60) | **missing** |
+| `ui/panic-double-esc-esc-does-nothing` [With the panic double-Esc on, Esc does nothing while the rundown search bar is open: the panic's Esc and th...](../crates/caspar-ui/DIFFERENCES.md#L62) | **missing** |
+| `ui/split-view-holding-left-or-right` [In split view, holding Left or Right switches panes over and over (the double tap does not skip auto-repeat).](../crates/caspar-ui/DIFFERENCES.md#L65) | **missing** |
+| `ui/rundown-s-own-playout-keys-reference` [**The rundown's own playout keys, reference images and drops from the Library** still say in the status bar...](../crates/caspar-ui/DIFFERENCES.md#L67) | **missing** |
+| `ui/hosted-rundown-runs-caspar-rundown-basiccommand` [The hosted rundown runs on `caspar_rundown::BasicCommand`](../crates/caspar-ui/DIFFERENCES.md#L73) | **missing** |
+| `ui/inspector-edits-what-basiccommand-carries` [The Inspector edits what `BasicCommand` carries](../crates/caspar-ui/DIFFERENCES.md#L79) | **missing** |
+| `ui/inspector-network-answers` [Inspector network answers.](../crates/caspar-ui/DIFFERENCES.md#L91) | **missing** |
+| `ui/symbols-emoji-come-from-bundled-fonts` [Symbols and emoji come from bundled fonts.](../crates/caspar-ui/DIFFERENCES.md#L98) | **missing** |
+| `ui/server-status-s-process-control-sheet` [**Server Status's process control, sheet cache, relay and release checks are empty** in the shell host unti...](../crates/caspar-ui/DIFFERENCES.md#L103) | **missing** |
+| `ui/settings-caspar-panel-settings-dialog-real` [Settings is caspar-panel-settings' dialog on the real database.](../crates/caspar-ui/DIFFERENCES.md#L111) | **missing** |
+| `ui/sheets-web-server-live-run-sheet` [Sheets, the web server and the live run sheet are `caspar-sheets`](../crates/caspar-ui/DIFFERENCES.md#L117) | **missing** |
+| `ui/live-run-sheet-reads-copy-open` [The live run sheet reads a copy of the open rundowns](../crates/caspar-ui/DIFFERENCES.md#L122) | **missing** |
+| `ui/layout-presets-not-written-from-settings` [Layout presets are not written from Settings yet.](../crates/caspar-ui/DIFFERENCES.md#L128) | **missing** |
+| `ui/window-follows-database-after-ok` [The window follows the database after OK.](../crates/caspar-ui/DIFFERENCES.md#L131) | **missing** |
+| `ui/file-folder-pickers-platform-s` [File and folder pickers are the platform's](../crates/caspar-ui/DIFFERENCES.md#L133) | **missing** |
+| `ui/rundown-not-rundown-data-says-so` [A rundown that is not rundown data says so in the status bar.](../crates/caspar-ui/DIFFERENCES.md#L138) | **missing** |
+| `ui/rundown-lock-rundown-shows-focused-rundown` [Rundown > Lock Rundown shows the focused rundown's lock every frame.](../crates/caspar-ui/DIFFERENCES.md#L144) | **missing** |
+| `ui/refresh-library-mark-go-top-bottom` [Refresh Library, Mark, Go to Top/Bottom and Lock Rundown run straight on the hosted rundown instead of thro...](../crates/caspar-ui/DIFFERENCES.md#L148) | **missing** |
+| `ui/edit-undo-redo-rundown-copy-paste` [Edit > Undo/Redo, Rundown > Copy/Paste Item Properties and View > Compact View (work item 94) also run on t...](../crates/caspar-ui/DIFFERENCES.md#L152) | **missing** |
+| `ui/no-nativeevent-resize-zone` [No `nativeEvent` resize zone.](../crates/caspar-ui/DIFFERENCES.md#L167) | **missing** |
+| `ui/no-panelresizehandle` [No `PanelResizeHandle`.](../crates/caspar-ui/DIFFERENCES.md#L171) | **missing** |
+| `ui/no-wheelguard` [No `WheelGuard`.](../crates/caspar-ui/DIFFERENCES.md#L174) | **missing** |
+| `ui/settings-start-fullscreen` [Settings > Start in fullscreen](../crates/caspar-ui/DIFFERENCES.md#L178) | **missing** |
+| `ui/light-s-open-menu-title-darker` [Light's open menu title is a darker blue.](../crates/caspar-ui/DIFFERENCES.md#L188) | **missing** |
+| `ui/light-s-menus-wide-enough-their` [Light's menus are wide enough for their shortcuts.](../crates/caspar-ui/DIFFERENCES.md#L191) | **missing** |
+| `ui/panel-listed-two-layout-columns` [A panel listed in two layout columns](../crates/caspar-ui/DIFFERENCES.md#L193) | **missing** |
+| `ui/holding-shift-asks-safe-start-windows` [Holding Shift asks for a safe start on Windows only.](../crates/caspar-ui/DIFFERENCES.md#L200) | **missing** |
+| `ui/safe-start-question-platform-s-message` [The safe start question is the platform's message box](../crates/caspar-ui/DIFFERENCES.md#L204) | **missing** |
+| `ui/another-running-client-recognised-windows-only` [Another running client is recognised on Windows only](../crates/caspar-ui/DIFFERENCES.md#L207) | **missing** |
+| `ui/one-subscription-per-address-not-per` [One subscription per address, not per row.](../crates/caspar-ui/DIFFERENCES.md#L209) | **missing** |
+| `ui/item-osc-triggers-execute-through-rundown` [Item OSC triggers execute through the rundown's effects.](../crates/caspar-ui/DIFFERENCES.md#L214) | **missing** |
+| `ui/help-windows-not-modal` [The Help windows are not modal.](../crates/caspar-ui/DIFFERENCES.md#L220) | **missing** |
+| `ui/what-s-new-reads-change-list` [What's New reads the change list built into the binary](../crates/caspar-ui/DIFFERENCES.md#L225) | **missing** |
+| `ui/bug-report-s-about-txt-reads` [The bug report's about.txt reads the client's facts from Settings](../crates/caspar-ui/DIFFERENCES.md#L229) | **missing** |
+| `ui/server-start-stop-offered-only-real` [Server start and stop are offered only for the real client's servers.](../crates/caspar-ui/DIFFERENCES.md#L233) | **missing** |
+| `ui/several-library-rows-dropped-upper-half` [**Several Library rows dropped on the upper half of a row keep their order.** `insertRundownItem` placed ea...](../crates/caspar-ui/DIFFERENCES.md#L239) | **missing** |
+| `ui/linked-clone-moved-dragging-stays-linked` [A linked clone moved by dragging stays linked.](../crates/caspar-ui/DIFFERENCES.md#L243) | **missing** |
+| `ui/drop-rows-takes-from-same-rundown` [A drop and the rows it takes from the same rundown are one undo step](../crates/caspar-ui/DIFFERENCES.md#L246) | **missing** |
+| `ui/prompts-do-not-block` [Prompts do not block.](../crates/caspar-ui/DIFFERENCES.md#L252) | **missing** |
+| `ui/close-box-during-quit-prompts` [The close box during the quit prompts](../crates/caspar-ui/DIFFERENCES.md#L258) | **missing** |
+| `ui/auto-save-recovery-offer-need-database` [Auto-save and the recovery offer need the database.](../crates/caspar-ui/DIFFERENCES.md#L261) | **missing** |
+| `ui/save-preset-also-follows-rundown-front` [Save as Preset also follows the rundown in front's state.](../crates/caspar-ui/DIFFERENCES.md#L268) | **missing** |
+| `ui/sheet-cache-bypass-greyed-from-setting` [Sheet Cache Bypass is greyed from the setting every frame](../crates/caspar-ui/DIFFERENCES.md#L273) | **missing** |
+| `ui/export-run-log-boxes-egui-windows` [The Export As-Run Log boxes are egui windows](../crates/caspar-ui/DIFFERENCES.md#L275) | **missing** |
+| `ui/cache-row-s-port-configured-one` [The cache row's port is the configured one](../crates/caspar-ui/DIFFERENCES.md#L278) | **missing** |
+| `ui/window-constrained-again-when-changes-screen` [The window is constrained again when it changes screen or scale.](../crates/caspar-ui/DIFFERENCES.md#L282) | **missing** |
+| `ui/window-stranded-unplugged-monitor-comes-back` [A window stranded on an unplugged monitor comes back](../crates/caspar-ui/DIFFERENCES.md#L287) | **missing** |
+| `ui/wayland` [On Wayland](../crates/caspar-ui/DIFFERENCES.md#L291) | **missing** |
+| `ui/panel-heights-fitted-work-area-window` [Panel heights are fitted to the work area of the window's screen](../crates/caspar-ui/DIFFERENCES.md#L294) | **missing** |
+| `ui/item-timers-run-window-s-thread` [Item timers run on the window's thread](../crates/caspar-ui/DIFFERENCES.md#L302) | **missing** |
+| `ui/shell-command-item-set-wait-blocks` [A Shell Command item set to wait blocks the window](../crates/caspar-ui/DIFFERENCES.md#L308) | **missing** |
+| `ui/http-item-s-reply-logged-url` [**An HTTP item's reply is logged with the URL as Qt's `QUrl::toString` writes it** (`caspar_web`), as the o...](../crates/caspar-ui/DIFFERENCES.md#L311) | **missing** |
+| `ui/shotbox-plays-movies-stills-only` [The Shotbox plays movies and stills only](../crates/caspar-ui/DIFFERENCES.md#L314) | **missing** |
+| `ui/one-player-per-rundown-tab` [One player per rundown tab](../crates/caspar-ui/DIFFERENCES.md#L317) | **missing** |
+| `ui/gateway-into-another-tab-next-pass` [A gateway into another tab plays there on the window's next pass.](../crates/caspar-ui/DIFFERENCES.md#L320) | [`a_command_gateway_plays_the_row_after_its_exit_in_another_tab`](../crates/caspar-ui/src/host/commands.rs#L351) |
+| `ui/linked-clones-synced-next-frame` [Linked clones are synced in the frame after a change](../crates/caspar-ui/DIFFERENCES.md#L326) | [`a_linked_clone_in_another_tab_follows_its_source`](../crates/caspar-ui/src/rundown_vm.rs#L1988) |
+| `ui/simple-mode-s-invoke-override-dropped` [Simple Mode's invoke override is dropped](../crates/caspar-ui/DIFFERENCES.md#L328) | **missing** |
+| `ui/item-120` [Item 120.](../crates/caspar-ui/DIFFERENCES.md#L332) | **missing** |
+| `ui/preview-s-decoders-programs-they-killed` [The preview's decoders are programs, and they are killed on quit.](../crates/caspar-ui/DIFFERENCES.md#L347) | **missing** |
+| `ui/gpi-box-closes-when-worker-s` [The GPI box closes when its worker's last handle is let go](../crates/caspar-ui/DIFFERENCES.md#L357) | **missing** |
+| `ui/time-took-logged` [The time it took is logged](../crates/caspar-ui/DIFFERENCES.md#L359) | **missing** |
+| `ui/caspar-smoke-quit-file-closes-window` [`CASPAR_SMOKE_QUIT_FILE` closes the window.](../crates/caspar-ui/DIFFERENCES.md#L363) | **missing** |
+| `ui/caspar-perf-first-frame-file` [`CASPAR_PERF_FIRST_FRAME_FILE`](../crates/caspar-ui/DIFFERENCES.md#L372) | **missing** |
 
 ## caspar-updater
 
