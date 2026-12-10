@@ -67,14 +67,28 @@ pub struct Services {
 impl Services {
     /// `loadDatabase`, `DatabaseManager::initialize` and the managers, then
     /// `LibraryManager::initialize` and `DeviceManager::initialize`: servers
-    /// start connecting.
+    /// start connecting. [`Services::open`] and [`Services::start_servers`]
+    /// in one.
     pub fn start(source: &DatabaseSource) -> Result<Self, String> {
+        let mut services = Self::open(source)?;
+        services.start_servers();
+        Ok(services)
+    }
+
+    /// `Main.cpp` up to the main window: `loadDatabase`,
+    /// `DatabaseManager::initialize`, `EventManager` and `GpiManager`. No
+    /// server connects and no OSC listener opens until
+    /// [`Services::start_servers`], which `Main.cpp` does only after the
+    /// window is built, the command line's rundown is open and the startup
+    /// line is written. A rundown opened before then finds no servers
+    /// (`No DeviceModel found for name: ...` in the log, as in the original).
+    pub fn open(source: &DatabaseSource) -> Result<Self, String> {
         let database = open_database_in(&home_dir(), source)?;
         // The client's own logs kept this many days (Settings, 30 unless
         // set), and today's pruning done now that the number is known.
         let log_days = database.get_configuration_by_name("LogDays").value;
         caspar_log::set_keep_days(log_days.trim().parse().unwrap_or(0));
-        let mut core = ClientCore::open(database).map_err(|e| e.to_string())?;
+        let core = ClientCore::open(database).map_err(|e| e.to_string())?;
         let window_events = core.events.subscribe_where(|e| {
             matches!(
                 e,
@@ -102,7 +116,6 @@ impl Services {
         // The panel is built before any server connects, so it hears every
         // server's first signals.
         let server_status = ServerStatusFeed::new(&core.devices);
-        core.start();
         // Main.cpp: GpiManager::getInstance().initialize(), after the
         // database and before the main window.
         let gpi = core
@@ -122,6 +135,14 @@ impl Services {
             gpi_updates: Vec::new(),
             server_status,
         })
+    }
+
+    /// `Main.cpp` after `window.show()` and the startup line:
+    /// `LibraryManager`, `DeviceManager`, `OscDeviceManager` and
+    /// `OscWebSocketManager::initialize`. Servers start connecting. Later
+    /// calls do nothing.
+    pub fn start_servers(&mut self) {
+        self.core.start();
     }
 
     /// The relay client the Settings dialog drives; the Sheets host polls

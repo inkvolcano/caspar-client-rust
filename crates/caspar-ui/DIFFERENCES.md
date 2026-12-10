@@ -495,7 +495,6 @@ the servers. What differs:
   as in the original. <!-- difference: ui/preview-s-decoders-programs-they-killed -->
 - **The GPI box closes when its worker's last handle is let go**, rather than
   by a call: same moment in the order, same result. <!-- difference: ui/gpi-box-closes-when-worker-s -->
-- **The time it took is logged** (`Closing the client took N ms`, debug). <!-- difference: ui/time-took-logged -->
 
 ## Smoke-test hook (`src/smoke.rs`)
 

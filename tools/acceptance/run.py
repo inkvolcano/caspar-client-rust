@@ -546,6 +546,13 @@ def main():
         same = surfaces_module.write_report(args, steps, results['out'])
         print('surfaces: %s' % os.path.relpath(args.surfaces_report, os.getcwd()))
         results['pass'] = results.get('pass') and same
+    # Item 414: each phase's Client_<date>.log against the C++ client's.
+    import logdiff
+    phases = [p for p in ('cpp', 'rust', 'putback') if os.path.exists(os.path.join(args.out, '%s-amcp.jsonl' % p))]
+    if len(phases) > 1:
+        log_report = os.path.join(os.path.dirname(os.path.abspath(args.report)), 'acceptance-log.md')
+        logdiff.run(args.out, phases, log_report)
+        print('log report: %s' % os.path.relpath(log_report, os.getcwd()))
     return 0 if results.get('pass') else 1
 
 

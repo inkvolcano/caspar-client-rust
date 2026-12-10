@@ -276,7 +276,7 @@ impl CasparApp {
         let mut opened = None;
         let mut database_error = None;
         if let Some(source) = &options.database {
-            match Services::start(source) {
+            match Services::open(source) {
                 Ok(services) => opened = Some(services),
                 Err(error) => database_error = Some(error),
             }
@@ -342,13 +342,8 @@ impl CasparApp {
             cc.egui_ctx
                 .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }
-        if let Some(started_at) = options.started_at {
-            log::debug!(
-                "Starting the client took {} ms, of which the window took {} ms",
-                started_at.elapsed().as_millis(),
-                window_clock.elapsed().as_millis()
-            );
-        }
+        // windowBuilt: the window's construction, before loadConfiguration.
+        let window_built = window_clock.elapsed();
         let files = RundownFiles::new(
             caspar_settings::paths::home_path(),
             opened.is_some(),
@@ -394,7 +389,7 @@ impl CasparApp {
             shut_down: false,
             notices,
             menu_enabled: BTreeMap::new(),
-            frame_stats: crate::frame_stats::FrameStats::new(building.elapsed()),
+            frame_stats: crate::frame_stats::FrameStats::new(),
             remote_synced: None,
             first_frame: crate::perf::FirstFrame::from_env(building.elapsed()),
             milestones: crate::perf::Milestones::from_env(),
@@ -430,6 +425,38 @@ impl CasparApp {
                 files.open(tabs, store, dialogs, &rundown)
             });
             app.hosted.rundown.model.focus_active_tree();
+            // The Inspector hears the open's selection now, before the
+            // servers are known, as the original's does.
+            let mut host = ShellHost {
+                shell: &mut app.shell,
+                services: app.services.as_ref(),
+                writes: Vec::new(),
+                servers: Vec::new(),
+                timed_locks: &mut app.timed_locks,
+                now: chrono::Utc::now(),
+                help: Some(&app.help),
+                server_downloads: Vec::new(),
+                server_configs: Vec::new(),
+                sheets: None,
+            };
+            app.hosted
+                .inspector
+                .follow_selection(&mut app.hosted.rundown.model, &mut host);
+        }
+        // Main.cpp after window.show(): the startup line, then the managers
+        // that connect the servers and open the OSC ports. In this order the
+        // log reads as the original's: the command line's rundown is opened
+        // before any server is known, and the first AMCP comes after the
+        // startup line.
+        if let Some(started_at) = options.started_at {
+            log::debug!(
+                "Starting the client took {} ms, of which the window took {} ms",
+                started_at.elapsed().as_millis(),
+                window_built.as_millis()
+            );
+        }
+        if let Some(services) = app.services.as_mut() {
+            services.start_servers();
         }
         app
     }
