@@ -104,7 +104,3 @@ rely on. Each is a contained addition if one turns out to matter.
 - **Unicode host names** use the `idna` crate's UTS #46 tables rather than
   Qt's own; both implement the same standard. ASCII host names, IPv4 (with
   Qt's inet_aton forms) and IPv6 follow Qt's code exactly. <!-- difference: web/unicode-host-names -->
-- **Accept-Language on Linux** reproduces Qt's reading of `LANGUAGE`,
-  `LC_ALL`, `LC_MESSAGES` and `LANG` with a table of likely territories for
-  common languages; a language outside the table is treated as "C"
-  (`en,*`). Windows and macOS take the locale from the OS as Qt does. <!-- difference: web/accept-language-linux -->
