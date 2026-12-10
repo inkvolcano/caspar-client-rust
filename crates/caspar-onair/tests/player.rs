@@ -1060,7 +1060,7 @@ fn a_clip_back_on_its_layer_at_the_same_time_is_watched_again() {
     let mut stage = Stage::new(FakeEnv::new());
     let a = stage.add(None, movie("a", |_| {}));
     stage.press(PlayoutType::Play, a);
-    let mut osc = |stage: &mut Stage, at: u64, message: M| {
+    let osc = |stage: &mut Stage, at: u64, message: M| {
         stage.run_until(at);
         let events = stage
             .player
@@ -1097,4 +1097,68 @@ fn a_clip_back_on_its_layer_at_the_same_time_is_watched_again() {
         })
         .collect();
     assert_eq!(frozen, [(3600, true)]);
+}
+
+#[test]
+fn another_rundowns_clear_or_stop_all_ends_the_loop_and_says_so() {
+    for how in ["clear", "other clear", "stop all"] {
+        let mut stage = Stage::new(FakeEnv::new());
+        let a = stage.add(
+            None,
+            movie("a", |c| {
+                c.auto_loop = true;
+                c.auto_loop_delay = 2;
+            }),
+        );
+        stage.press(PlayoutType::PlayNow, a);
+        stage.run_until(1000);
+        let events = match how {
+            "clear" => stage.player.channel_cleared("main", 1, 10),
+            // Another layer: the loop goes on.
+            "other clear" => stage.player.channel_cleared("main", 1, 11),
+            _ => stage.player.stop_all_auto_loops(),
+        };
+        stage.record(events);
+        stage.run_until(5000);
+        let plays = stage
+            .take_sent()
+            .iter()
+            .filter(|(_, line)| line.contains("PLAY"))
+            .count();
+        if how == "other clear" {
+            assert_eq!(plays, 3, "{how}");
+            assert!(stage.player.engine().auto_loop_active(a));
+        } else {
+            assert_eq!(plays, 1, "{how}");
+            assert_eq!(stage.countdowns().last(), Some(&(1000, 0, false)), "{how}");
+        }
+    }
+}
+
+#[test]
+fn execute_play_plays_at_once_and_executes_are_noted() {
+    let mut playout = caspar_onair::Playout::new();
+    let mut rundown: Rundown<TestCommand> = Rundown::new(TriggerBanks::new());
+    let a = rundown
+        .tree_mut()
+        .append(None, movie("a", |c| c.delay = 500));
+    let env = FakeEnv::new();
+    let events = playout.execute_play(&mut rundown, &FakeHost, &env, 0, a);
+    assert_eq!(caspar_onair::player::sent(&events), [("main", PLAY_A)]);
+    // A direct executePlay (the Inspector's live preview) is not a run-sheet
+    // action.
+    assert_eq!(playout.take_executed(), []);
+    let events = playout.execute(
+        &mut rundown,
+        &FakeHost,
+        &env,
+        0,
+        PlayoutType::Stop,
+        ActionSource::KeyPress,
+        Some(a),
+        false,
+    );
+    assert_eq!(caspar_onair::player::sent(&events), [("main", "STOP 1-10")]);
+    assert_eq!(playout.take_executed(), [(a, PlayoutType::Stop)]);
+    assert_eq!(playout.take_executed(), []);
 }

@@ -537,16 +537,9 @@ impl Parser {
         let t = *text;
         if self.is(t, '?') {
             *text += 1;
-            let t = *text;
-            let lower = |c: u32| char::from_u32(c).map(|c| c.to_ascii_lowercase());
-            if lower(self.at(t)) == Some('x')
-                && lower(self.at(t + 1)) == Some('m')
-                && lower(self.at(t + 2)) == Some('l')
-                && is_whitespace(self.at(t + 3))
-            {
-                *text += 4;
-            }
             // Declarations and processing instructions are skipped alike.
+            // (RapidXML first steps over a "xml " that opens a declaration;
+            // the search for "?>" below passes it the same way.)
             while !(self.is(*text, '?') && self.is(*text + 1, '>')) {
                 if self.at(*text) == 0 {
                     return fail("unexpected end of data", *text);
@@ -874,6 +867,18 @@ mod tests {
             text("<r>&#xaf;&#xFa;&#xbc;</r>"),
             bytes("\u{af}\u{fa}\u{bc}")
         );
+    }
+
+    #[test]
+    fn only_the_five_named_entities_are_expanded() {
+        let text = |xml: &str| read_xml(xml).unwrap().get_child("r").unwrap().data.clone();
+        assert_eq!(text("<r>&amp;&apos;&quot;&gt;&lt;</r>"), "&'\"><");
+        assert_eq!(
+            text("<r>&amx;&apx;&qux;&gx;&lx;&zz;</r>"),
+            "&amx;&apx;&qux;&gx;&lx;&zz;"
+        );
+        let pt = read_xml("<?xml version=\"1.0\"?><?pi x?><r a=\"&lt;&gx;\">x</r>").unwrap();
+        assert_eq!(pt.get_child("r").unwrap().data, "x");
     }
 
     #[test]
