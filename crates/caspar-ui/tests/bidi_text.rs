@@ -25,8 +25,9 @@
 use std::sync::Arc;
 
 use eframe::egui::{
-    self, FontData, FontDefinitions, FontFamily, FontId, TextBuffer as _,
+    self,
     text::{CCursor, CharIndex, LayoutJob, TextDirection},
+    FontData, FontDefinitions, FontFamily, FontId, TextBuffer as _,
 };
 
 const GOLDEN: &str = include_str!("golden/bidi_text/qt.txt");
@@ -158,7 +159,10 @@ fn golden() -> Vec<Case> {
         } else if let Some(list) = line.strip_prefix("backspace=") {
             case.backspace = removals(list);
         } else if let Some((walk, list)) = line.split_once('=') {
-            let positions = list.split_whitespace().map(|p| p.parse().unwrap()).collect();
+            let positions = list
+                .split_whitespace()
+                .map(|p| p.parse().unwrap())
+                .collect();
             case.walks.push((walk.to_owned(), positions));
         }
     }
@@ -190,7 +194,11 @@ fn paragraph(case: &Case) -> String {
 fn removed(before: &str, after: &str) -> (usize, usize) {
     let before: Vec<char> = before.chars().collect();
     let after: Vec<char> = after.chars().collect();
-    let a = before.iter().zip(&after).take_while(|(x, y)| x == y).count();
+    let a = before
+        .iter()
+        .zip(&after)
+        .take_while(|(x, y)| x == y)
+        .count();
     (a, a + before.len() - after.len())
 }
 
@@ -243,10 +251,20 @@ fn layout_and_editing_match_qt() {
         let auto = galley(&ctx, &text, TextDirection::Auto);
         let rtl = auto.rows.first().is_some_and(|r| r.right_to_left);
         if rtl != case.auto_rtl {
-            errors.push(format!("{}: right to left {rtl}, Qt {}", case.name, case.auto_rtl));
+            errors.push(format!(
+                "{}: right to left {rtl}, Qt {}",
+                case.name, case.auto_rtl
+            ));
         }
         if !QT_642_DRAWS_EMOJI_PARTS.contains(&case.name.as_str()) {
-            check_positions(&mut errors, "auto", case, &auto, case.auto_width, &case.auto_x);
+            check_positions(
+                &mut errors,
+                "auto",
+                case,
+                &auto,
+                case.auto_width,
+                &case.auto_x,
+            );
             let ltr = galley(&ctx, &text, TextDirection::LeftToRight);
             check_positions(&mut errors, "ltr", case, &ltr, case.ltr_width, &case.ltr_x);
         }
@@ -296,7 +314,12 @@ fn layout_and_editing_match_qt() {
             }
         }
     }
-    assert!(errors.is_empty(), "{} differences from Qt:\n{}", errors.len(), errors.join("\n"));
+    assert!(
+        errors.is_empty(),
+        "{} differences from Qt:\n{}",
+        errors.len(),
+        errors.join("\n")
+    );
 }
 
 /// A wrapped right-to-left paragraph: every row runs right to left, the rows
@@ -370,12 +393,17 @@ fn right_to_left_field_text_lines_up_on_the_right() {
         let mut text_rect = egui::Rect::NOTHING;
         let mut field = egui::Rect::NOTHING;
         let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))),
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 600.0),
+            )),
             ..Default::default()
         };
         let mut out = ctx.run_ui(input, |ui| {
             let mut s = text.to_owned();
-            let output = egui::TextEdit::singleline(&mut s).desired_width(200.0).show(ui);
+            let output = egui::TextEdit::singleline(&mut s)
+                .desired_width(200.0)
+                .show(ui);
             field = output.response.rect;
             // The galley is painted with its left edge at `galley_pos`.
             text_rect = egui::Rect::from_min_size(output.galley_pos, output.galley.size());
