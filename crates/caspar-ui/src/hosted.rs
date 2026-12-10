@@ -478,6 +478,14 @@ impl HostedPanels {
                 // The row's progress bar and used mark are the rundown
                 // panel's; the used mark is already on the row.
                 Event::Item(_) => {}
+                // A panic in the on-air engine, caught; the rest of the
+                // rundown plays on. The report is in the client log.
+                Event::Fault { item, .. } => {
+                    let label = item
+                        .and_then(|id| self.rundown.model.rundown().tree().get(id))
+                        .map(|node| node.item.label.clone());
+                    status.push(StatusMessage::timed(fault_text(label.as_deref()), 10000));
+                }
             }
         }
         for effect in effects {
@@ -1079,5 +1087,24 @@ mod tests {
         assert_eq!(current.message, "second");
         assert!(current.is_error);
         assert_eq!(panels.status_bar.model.history().count(), 2);
+    }
+}
+
+/// The status bar line for a caught fault in the on-air engine.
+fn fault_text(label: Option<&str>) -> String {
+    match label {
+        Some(label) => format!(
+            "\"{label}\" stopped after an error; play it again to retry. The rest of the rundown carries on (see the client log)."
+        ),
+        None => "The on-air engine hit an error; playout carries on (see the client log).".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod fault_tests {
+    #[test]
+    fn fault_text_names_the_row() {
+        assert!(super::fault_text(Some("Intro")).starts_with("\"Intro\" stopped after an error"));
+        assert!(super::fault_text(None).contains("playout carries on"));
     }
 }
