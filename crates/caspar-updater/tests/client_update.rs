@@ -209,6 +209,7 @@ async fn up_to_date_says_so() {
     assert_eq!(u.notes, None, "no notes, no notes box");
 }
 
+// difference: updater/network-error-texts-close-qt-s
 #[tokio::test]
 async fn failures_are_said_in_the_originals_words() {
     let dir = tempfile::tempdir().unwrap();
@@ -258,6 +259,7 @@ async fn failures_are_said_in_the_originals_words() {
     );
 }
 
+// difference: updater/stored-updatesource-not-allowed-cleared
 #[tokio::test]
 async fn a_source_off_the_list_is_cleared_and_said_to_be() {
     let dir = tempfile::tempdir().unwrap();
@@ -294,6 +296,7 @@ async fn a_source_off_the_list_is_cleared_and_said_to_be() {
     assert!(!u.said.problem);
 }
 
+// difference: updater/stored-updatesource-not-allowed-cleared
 #[tokio::test]
 async fn the_cpp_clients_update_source_row_is_never_warned_about() {
     // What a venue upgraded from the C++ client may have stored. Whatever this
@@ -315,6 +318,7 @@ async fn the_cpp_clients_update_source_row_is_never_warned_about() {
     }
 }
 
+// difference: updater/every-compiled-source-asked-each-check
 #[tokio::test]
 async fn every_compiled_in_source_is_asked_and_merged() {
     if cr::allowed_sources().len() < 2 {

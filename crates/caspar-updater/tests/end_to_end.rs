@@ -380,6 +380,7 @@ fn check_download_and_verify_over_http() {
     });
 }
 
+// difference: updater/update-sources-set-when-client-compiled
 fn the_sources_are_the_ones_compiled_in() {
     runtime().block_on(async {
         let server = ReleaseServer::start().await;
@@ -503,6 +504,7 @@ fn a_dropped_download_keeps_nothing() {
 /// A Rust build published under the C++ client's last number is "the one
 /// running now" to a venue on that C++ build: it is never offered. The first
 /// Rust release for C++ venues needs a higher DEV_BUILD_ID.
+// difference: updater/rust-build-published-under-c-client
 fn a_build_numbered_like_the_cpp_one_is_not_offered() {
     runtime().block_on(async {
         let server = ReleaseServer::start().await;
@@ -648,6 +650,7 @@ fn cpp_install_to_rust_and_back() {
     println!("  Install and Restart and Put Back run batch scripts: Windows only, skipped");
 }
 
+// difference: updater/installing-over-c-installation-leaves-c
 #[cfg(windows)]
 fn cpp_install_to_rust_and_back() {
     windows_case::run();
