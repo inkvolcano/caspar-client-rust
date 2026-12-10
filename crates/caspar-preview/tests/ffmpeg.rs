@@ -107,6 +107,7 @@ fn send_stream(
     c.stdin(Stdio::null()).spawn().expect("the sender starts")
 }
 
+// difference: preview/ffmpeg-child-process
 #[test]
 fn the_live_stream_plays_at_the_panels_size_and_lists_its_audio() {
     let Some(backend) = backend() else { return };
@@ -192,6 +193,7 @@ fn a_stream_already_running_is_picked_up_within_about_a_second() {
     eprintln!("joined late: first picture after {after:?}");
 }
 
+// difference: preview/stream-port-already-use-says-so
 #[test]
 fn a_port_in_use_is_said_plainly() {
     let Some(backend) = backend() else { return };

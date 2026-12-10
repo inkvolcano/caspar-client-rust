@@ -50,10 +50,10 @@ order the work happens in, and states the rules the port follows.
 | `Core/Commands` (45 command types) | ~9,000 | `caspar-core` | commands, XML (de)serialisation, registries |
 | `Core/` managers (Device, Event, Gpi, Osc, Library, Thumbnail) | ~5,000 | `caspar-core` | event bus replaces Qt signals |
 | `Widgets/Rundown` (autoplay, groups, timing) | 42,294 | `caspar-rundown` + `caspar-panel-rundown` | logic split out of the widgets first; the view is `caspar-panel-rundown` |
-| `Widgets/Rundown/RundownWidget` (tabs, split panes, cross-tab gateways, find in all rundowns), clipboard copy/paste, Save as Preset | 1,918 | `caspar-rundown-tabs` | every open rundown at once, without widgets; XML through `XmlCodec` |
+| `Widgets/Rundown/RundownWidget` (tabs, split panes, cross-tab gateways, find in all rundowns), clipboard copy/paste, Save as Preset | 1,918 | `caspar-rundown-tabs` | every open rundown at once, without widgets; XML through `XmlCodec`. Oracle: `oracle/rundown_tabs/build.sh` |
 | `Widgets/Utils/ItemScheduler`, `AutoLoopController`, the item widgets' device and shadow calls | 250 + in the widgets | `caspar-onair` | joins `caspar-rundown`, `caspar-playout` and `caspar-core`: timers in Qt's order, auto-loop, shadows, autoplay hand-over |
 | `Widgets/Utils/ItemScheduler`, `AutoLoopController`, the item widgets' device and shadow calls | 250 + in the widgets | `caspar-onair` | joins `caspar-rundown`, `caspar-playout` and `caspar-core`: timers in Qt's order, auto-loop, shadows, autoplay hand-over |
-| `Widgets/Rundown/RundownWidget` (tabs, split panes, cross-tab gateways, find in all rundowns), clipboard copy/paste, Save as Preset | 1,918 | `caspar-rundown-tabs` | every open rundown at once, without widgets; XML through `XmlCodec` |
+| `Widgets/Rundown/RundownWidget` (tabs, split panes, cross-tab gateways, find in all rundowns), clipboard copy/paste, Save as Preset | 1,918 | `caspar-rundown-tabs` | every open rundown at once, without widgets; XML through `XmlCodec`. Oracle: `oracle/rundown_tabs/build.sh` |
 | `Widgets/Inspector` | 11,103 | `caspar-ui` | |
 | `Widgets/Library`, other panels and dialogs | ~50,000 | `caspar-ui` | egui_dock panels |
 | `MainWindow::constrainToScreen`, `QScreen` | - | `caspar-screens` | screens, work areas and scale factors from the OS (Windows, macOS, X11; none on Wayland); placement rules. Used by `caspar-ui::window::ScreenClamp` |
@@ -64,6 +64,7 @@ order the work happens in, and states the rules the port follows.
 | `Push/` | 2,355 | `caspar-push` (bin) | the push/assignments tool |
 | QSettings (Push), data folder, `Common/LayoutPreset` storage | - | `caspar-settings` | INI/registry/plist as Qt stores them, layout preset JSON |
 | (none: the crates joined) | - | `caspar-e2e` | tests only: a rundown file saved by the C++ client, opened and played on servers the test plays on sockets |
+| (none: a real server) | - | `caspar-real-server` (`tests/real_server`) | tests only: the engine, Library and OSC against CasparCG Server 2.4.3 and its media scanner, checked by what the server reports (`INFO`, OSC, an HTML template that reports back); `.github/workflows/real-server.yml` |
 | `Tests/`, `tools/test-*` | 1,647 + ~60 suites | tests in each crate + `oracle/` | |
 
 ## Order of work

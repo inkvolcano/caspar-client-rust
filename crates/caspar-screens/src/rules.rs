@@ -119,6 +119,7 @@ mod tests {
         assert_eq!(c.size, None);
     }
 
+    // difference: screens/window-no-screen-shows-comes-back
     #[test]
     fn a_window_whose_monitor_is_gone_comes_back_to_the_primary() {
         let mut screens = laptop_and_monitor();

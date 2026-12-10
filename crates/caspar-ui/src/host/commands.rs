@@ -308,6 +308,7 @@ mod tests {
         assert_eq!(split(&hosted), None);
     }
 
+    // difference: ui/one-player-per-rundown-tab
     #[test]
     fn each_tab_plays_on_a_player_of_its_own() {
         let (mut shell, mut hosted) = setup();
@@ -346,6 +347,70 @@ mod tests {
         hosted.play(None);
         assert!(hosted.onair_of(two).is_none());
         assert!(hosted.onair_of(one).is_some());
+    }
+
+    // difference: ui/gateway-into-another-tab-after-call
+    #[test]
+    fn a_command_gateway_plays_the_row_after_its_exit_in_another_tab() {
+        fn gateway(exit: Option<&str>) -> String {
+            format!(
+                "<item><type>COMMANDGATEWAY</type><label>g</label><channel>1</channel>\
+                 <videolayer>10</videolayer><delay>0</delay><duration>0</duration>\
+                 <allowgpi>false</allowgpi><allowremotetriggering>false</allowremotetriggering>\
+                 <remotetriggerid></remotetriggerid><storyid></storyid><triggerbank>0</triggerbank>\
+                 <gatewayid>c1</gatewayid><isexit>{}</isexit><exitlabel>{}</exitlabel>\
+                 <selectedexitlabel>Exit A</selectedexitlabel><conditionenabled>false</conditionenabled>\
+                 <conditionoperator>0</conditionoperator><conditionhour>0</conditionhour>\
+                 <conditionminute>0</conditionminute><conditionsecond>0</conditionsecond>\
+                 <conditionexitlabel></conditionexitlabel></item>",
+                exit.is_some(),
+                exit.unwrap_or_default()
+            )
+        }
+        let still = "<item><type>STILL</type><devicename>Studio A</devicename>\
+             <label>Target</label><name>Target</name><channel>1</channel>\
+             <videolayer>10</videolayer></item>";
+        let doc = |rows: String| format!("<?xml version=\"1.0\"?><items>{rows}</items>");
+
+        let shell = Shell::new(Config::schema_defaults(), false);
+        let mut hosted = HostedPanels::new(&shell.config, None, false);
+        hosted.rundown.model = CoreRundownVm::in_memory();
+        let vm = &mut hosted.rundown.model;
+        let one = vm.active_tab().unwrap();
+        vm.load_xml(one, &doc(gateway(None))).unwrap();
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        let two = vm.active_tab().unwrap();
+        vm.load_xml(two, &doc(gateway(Some("Exit A")) + still))
+            .unwrap();
+        let entrance = vm.rundown_of(one).unwrap().tree().top_level()[0];
+        let target = vm.rundown_of(two).unwrap().tree().top_level()[1];
+        vm.take_effects();
+
+        // Play on the entrance, as its tab's player runs it.
+        vm.apply(RundownAction::SelectTab { pane: 0, index: 0 });
+        assert_eq!(vm.active_tab(), Some(one));
+        hosted.execute_playout(
+            None,
+            PlayoutType::Play,
+            ActionSource::KeyPress,
+            Some(entrance),
+            false,
+        );
+        // In the same call the workspace took the gateway to the other tab,
+        // whose own player played the row after the exit; the Play goes out
+        // from its zero-length timer in the next pass.
+        hosted.play(None);
+        let there = hosted.rundown.model.rundown_of(two).unwrap();
+        assert_eq!(there.current(), Some(target));
+        assert_eq!(
+            there
+                .current_playing()
+                .values()
+                .copied()
+                .collect::<Vec<_>>(),
+            [target]
+        );
+        assert!(hosted.onair_of(two).is_some());
     }
 
     #[test]
@@ -392,6 +457,7 @@ mod tests {
         assert!(shell.queued.is_empty());
     }
 
+    // difference: ui/refresh-library-mark-go-top-bottom
     #[test]
     fn mark_marks_the_current_row_only() {
         let (mut shell, mut hosted) = setup();
@@ -405,6 +471,7 @@ mod tests {
         assert!(used(&hosted).iter().all(|u| !u));
     }
 
+    // difference: ui/edit-undo-redo-rundown-copy-paste
     #[test]
     fn undo_and_redo_walk_the_active_rundowns_stack() {
         let (mut shell, mut hosted) = setup();
@@ -419,6 +486,7 @@ mod tests {
         assert!(shell.queued.is_empty());
     }
 
+    // difference: ui/edit-undo-redo-rundown-copy-paste
     #[test]
     fn copy_and_paste_item_properties_go_to_the_rundown() {
         let (mut shell, mut hosted) = setup();
@@ -427,6 +495,7 @@ mod tests {
         assert!(shell.queued.is_empty(), "nothing left waiting");
     }
 
+    // difference: ui/edit-undo-redo-rundown-copy-paste
     #[test]
     fn compact_view_follows_the_menu_and_the_rundowns_own_dropdown() {
         let (mut shell, mut hosted) = setup();
@@ -471,6 +540,7 @@ mod tests {
         assert!(!shell.is_checked(Command::AllowRemoteTriggering));
     }
 
+    // difference: ui/refresh-library-mark-go-top-bottom
     #[test]
     fn go_to_top_and_bottom_select_the_edge_rows() {
         let (mut shell, mut hosted) = setup();
@@ -487,6 +557,8 @@ mod tests {
         );
     }
 
+    // difference: ui/rundown-lock-rundown-shows-focused-rundown
+    // difference: ui/refresh-library-mark-go-top-bottom
     #[test]
     fn lock_rundown_locks_the_focused_tab_and_the_check_follows_the_tab() {
         let (mut shell, mut hosted) = setup();

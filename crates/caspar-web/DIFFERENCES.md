@@ -27,14 +27,14 @@ other seeds were checked once.
   `createAuthorization`, `copyCredentials`, `QHttpProtocolHandler::sendRequest`
   and `QNetworkAccessAuthenticationManager` for Basic. A connection unused
   for 120 s is dropped with what its channels learnt, as
-  `QNetworkAccessCache` does.
+  `QNetworkAccessCache` does. <!-- difference: web/basic-authentication-follows-qt-s-per -->
 - **Credentials are sent as Latin-1**, as `QAuthenticator` does
   (`toLatin1`, so a character outside Latin-1 becomes `?`). The port sent
-  UTF-8.
+  UTF-8. <!-- difference: web/credentials-sent-latin-1 -->
 - **A redirect whose next hop fails keeps the redirect's status.** Qt does
   not clear `HttpStatusCodeAttribute`, so the log shows e.g. 303 with an
   empty body when the Location names a host that does not resolve. The port
-  logged 0.
+  logged 0. <!-- difference: web/redirect-whose-next-hop-fails-keeps -->
 
 ## Raw deflate in small chunks
 
@@ -82,6 +82,12 @@ Qt gave (`variants.txt.gz`).
   request still sends the credentials. `tests/http_oracle.rs` applies the
   same masking to the original's logged URL and compares everything else
   byte for byte. See docs/security.md. <!-- difference: web/password-item-s-url-not-logged -->
+- **The transfer timeout restarts on any bytes read**
+  (`Client::execute_raw`). Qt's `setTransferTimeout` timer restarts when the
+  response head is complete and on each body chunk; the port restarts it on
+  every read that brings bytes, head included. Only a server that trickles
+  its head slower than the timeout behaves differently (the port keeps
+  waiting). The media scanner requests are the only user. <!-- difference: web/transfer-timeout-restarts-any-bytes -->
 
 ## Not ported (yet)
 

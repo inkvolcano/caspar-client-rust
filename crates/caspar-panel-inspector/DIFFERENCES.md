@@ -15,7 +15,7 @@ they copy.
 - **`deviceChanged` no longer leaves signals blocked** after its early return
   for an unknown server, which left the section dead until reselection. <!-- difference: panel-inspector/devicechanged-no-longer-leaves-signals-blocked -->
 - **The dead `reset*` slots are not ported.** They are wired to
-  `linkActivated` on labels that hold plain text, so they never run. <!-- difference: panel-inspector/dead-reset-slots-not-ported -->
+  `linkActivated` on labels that hold plain text, so they never run. <!-- difference: panel-inspector/dead-reset-slots-not-ported (no test: nothing was ported, so nothing runs) -->
 - **The template's expected-result box** keeps a QMap's rule (with a key in
   the table twice, the later row answers), but `%N` in field names or values is
   not substituted again (the project-wide `QString::arg` rule). <!-- difference: panel-inspector/template-s-expected-result-box -->
@@ -41,8 +41,10 @@ they copy.
   `tools/gen-inspector-props.py`) maps it onto `Command`. Two getters were
   renamed in Rust and answer to the C++ names: `"loop"` (`looping()`) and the
   OSC output's `"type"` (`osc_type()`). <!-- difference: panel-inspector/properties-read-name -->
-- **Keypad Enter does not accept the key/value dialog.** egui reports one Enter
-  for both keys; Enter in the value box still accepts, as Return did. <!-- difference: panel-inspector/keypad-enter-does-not-accept-key -->
+- **Keypad Enter does not accept the key/value dialog.** The original's event
+  filter on the value box accepts on keypad Enter; egui reports one Enter for
+  both keys, so Enter in the value box starts a new line, as Return did. OK
+  (or Alt+O) accepts. <!-- difference: panel-inspector/keypad-enter-does-not-accept-key -->
 - **Named colours are a subset of Qt's** (`parse_qcolor`): `#RGB`, `#RRGGBB`,
   `#AARRGGBB` and the common SVG names. A name Qt knows and the port does not
   draws the "no colour" swatch. <!-- difference: panel-inspector/named-colours-subset-qt-s -->
@@ -50,7 +52,7 @@ they copy.
   the discovered functions; egui has no editable combo box. <!-- difference: panel-inspector/invoke-function-column-text-box-dropdown -->
 - **Simple Inspector values are edited inline in the Value column** and the key
   by double click; the original's tree did both on a double click (inline
-  editor and the dialog at once). <!-- difference: panel-inspector/simple-inspector-values-edited-inline-value -->
+  editor and the dialog at once). <!-- difference: panel-inspector/simple-inspector-values-edited-inline-value (no test: which egui widget edits the value; drawing only) -->
 - **The template table does not reorder by drag.** Neither does the original:
   its rows drag out under `<treeWidgetTemplateData>`, which its own drop handler
   refuses. The HTTP tables do reorder, as in the original. <!-- difference: panel-inspector/template-table-does-not-reorder-drag -->
@@ -59,9 +61,8 @@ they copy.
   through `InspectorHost`. <!-- difference: panel-inspector/server-lists-come-from-host -->
 - **Metadata notes hide when nothing is selected** rather than keeping the last
   item's text greyed out. <!-- difference: panel-inspector/metadata-notes-hide-when-nothing-selected -->
-- **The panel's move/size/anchor menu entries belong to the shell**
-  (`PanelHelper::addMoveActions`); the panel menu here has Collapse/Expand.
-  The collapsed height is the shell's to apply. <!-- difference: panel-inspector/panel-s-move-size-anchor-menu -->
+- **The collapsed height is the shell's to apply.** The C++ panel sets its
+  own height when it collapses. <!-- difference: panel-inspector/panel-s-move-size-anchor-menu -->
 - The hidden Flash layer row of the template section is not drawn. <!-- difference: panel-inspector/hidden-flash-layer-row-template-section -->
 
 ## Kept on purpose, although odd

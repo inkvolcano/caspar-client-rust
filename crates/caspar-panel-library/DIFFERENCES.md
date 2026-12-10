@@ -29,8 +29,6 @@ Kept on purpose, although odd:
 - A click on a Tools category selects it for the Inspector (an empty item)
   before the selection is cleared, and a double click on one adds an item with
   no type, as the original does; the rundown ignores it. <!-- difference: panel-library/click-tools-category-selects-inspector-empty -->
-- Panel move actions (`PanelHelper::addMoveActions`) are not in the panel menu:
-  docking is the shell's (egui_dock). <!-- difference: panel-library/panel-move-actions-panelhelper-addmoveactions-not -->
 - The OGraf walk's rules are `caspar_common::ograf_library` and
   `ograf_manifest` (no copy here). Their depth and count limits are `i32`, as
   in the original, and are compared against the walk's counters widened to
@@ -43,12 +41,12 @@ Checked against Qt renders of the original in `docs/visual/library.md`.
 - **One header in the window.** The panel's own "Library ≡" row is drawn
   only when the host asks for it (`set_own_header`); the shell turns it off
   because its dock tab already reads "Library", and draws
-  `menu_button` in the tab bar instead, as Qt's tab widget corner.
+  `menu_button` in the tab bar instead, as Qt's tab widget corner. <!-- difference: panel-library/one-header-window -->
 - **Light's Tools category rows** use the theme's text colour. The original
   sets them white in `LibraryWidget.ui` while Light's
   `QTreeView::item:has-children` paints them white, so its "Library" and
-  "Mixer" labels cannot be read.
-- **Icons** are the original's `*Small.png` files, embedded (`icons.rs`).
+  "Mixer" labels cannot be read. <!-- difference: panel-library/light-s-tools-category-rows -->
+- **Icons** are the original's `*Small.png` files, embedded (`icons.rs`). <!-- difference: panel-library/icons -->
 
 ## Large fonts (item 121)
 

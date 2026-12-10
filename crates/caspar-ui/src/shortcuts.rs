@@ -876,6 +876,7 @@ mod tests {
         );
     }
 
+    // difference: ui/text-fields-treated-one-line-fields
     #[test]
     fn a_field_keeps_its_typing_but_not_the_playout_keys() {
         let mut k = Keyboard::new(&config(), &menu_bar());
@@ -919,6 +920,7 @@ mod tests {
         );
     }
 
+    // difference: ui/key-bound-twice-two-hotkeys-or
     #[test]
     fn a_key_bound_twice_does_nothing() {
         let mut c = config();
@@ -928,6 +930,7 @@ mod tests {
         assert!(!k.map().conflicts(Context::default()).is_empty());
     }
 
+    // difference: ui/panic-double-esc-esc-does-nothing
     #[test]
     fn panic_and_search_both_on_esc_are_ambiguous() {
         let mut c = config();
@@ -946,6 +949,33 @@ mod tests {
             ..Default::default()
         };
         assert!(press(&mut k, "Esc", searching).is_empty());
+    }
+
+    #[test]
+    fn a_modal_box_stops_the_panic_esc() {
+        // Qt 6.4: with a modal QMessageBox open, the ApplicationShortcut panic
+        // Esc does not fire; the box takes Esc. The window passes both
+        // contexts as inactive while `dialog::modal_box_open` is true.
+        let mut c = config();
+        c.set("PanicDoubleEsc", "true");
+        let mut k = Keyboard::new(&c, &menu_bar());
+        let blocked = Situation {
+            context: Context {
+                main_window_active: false,
+                application_active: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let panic = run(Action::Command(Command::PanicClearAll), Mods::NONE);
+        for _ in 0..2 {
+            let effects = press(&mut k, "Esc", blocked);
+            assert!(!effects.contains(&panic), "{effects:?}");
+            assert!(
+                matches!(effects.as_slice(), [Effect::ToWidget(_)]),
+                "Esc goes on to the box: {effects:?}"
+            );
+        }
     }
 
     #[test]
@@ -1062,6 +1092,7 @@ mod tests {
         assert!(release(&mut k, "Space", Situation::default()).is_empty());
     }
 
+    // difference: ui/split-view-holding-left-or-right
     #[test]
     fn split_view_double_tap() {
         let mut k = Keyboard::new(&config(), &menu_bar());
@@ -1075,6 +1106,45 @@ mod tests {
             [Effect::ToWidget(Combo::plain(key::LEFT))]
         );
         assert_eq!(press(&mut k, "Left", at(100)), [Effect::SwitchPane]);
+    }
+
+    // difference: ui/split-view-holding-left-or-right
+    #[test]
+    fn holding_left_in_split_view_switches_panes_over_and_over() {
+        let mut k = Keyboard::new(&config(), &menu_bar());
+        let at = |now_ms| Situation {
+            split_view: true,
+            now_ms,
+            ..Default::default()
+        };
+        // Auto-repeat about every 33 ms: the double tap does not skip it, so
+        // after the first press every repeat switches again.
+        let held = |k: &mut Keyboard, now_ms| {
+            k.key(
+                KeyEvent {
+                    repeat: now_ms > 0,
+                    ..KeyEvent::press(KeySequence::from_portable("Left").keys[0])
+                },
+                at(now_ms),
+            )
+        };
+        assert_eq!(held(&mut k, 0), [Effect::ToWidget(Combo::plain(key::LEFT))]);
+        let switches = (1..=6)
+            .filter(|n| held(&mut k, n * 33) == [Effect::SwitchPane])
+            .count();
+        assert!(switches >= 3, "{switches} of 6 repeats switched");
+    }
+
+    // difference: ui/no-keypad-flag-one-enter
+    #[test]
+    fn a_hotkey_stored_with_num_never_matches() {
+        let mut c = config();
+        c.set("HotkeyPlay", "Num+5");
+        let mut k = Keyboard::new(&c, &menu_bar());
+        assert_eq!(
+            press(&mut k, "5", Situation::default()),
+            [Effect::ToWidget(Combo::plain(0x35))]
+        );
     }
 
     #[test]

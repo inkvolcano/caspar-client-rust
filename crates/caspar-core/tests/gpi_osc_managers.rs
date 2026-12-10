@@ -148,6 +148,7 @@ async fn gpi_settings_that_are_not_numbers_are_zero() {
     assert_eq!(take(&log), vec!["open  0", "gpo 0 pulse=0 rising=true"]);
 }
 
+// difference: core/gpimanager-reinitialize-before-initialize-initializes
 #[tokio::test]
 async fn gpi_reinitialize_before_initialize_initializes() {
     let database = database();
@@ -221,6 +222,7 @@ fn osc_manager(database: &Arc<FakeDatabase>) -> (OscDeviceManager<FakeOsc>, Log)
     (manager, log)
 }
 
+// difference: core/oscdevicemanager-holds-real-sender
 #[test]
 fn osc_listeners_exist_but_are_not_started_unless_switched_on() {
     let database = database();
@@ -272,6 +274,7 @@ fn osc_listeners_start_on_the_ports_and_rate_in_settings() {
     );
 }
 
+// difference: core/true-only-value-switches-setting-port
 #[test]
 fn osc_each_listener_is_switched_on_by_its_own_setting_and_only_by_true() {
     let database = database();
@@ -282,6 +285,7 @@ fn osc_each_listener_is_switched_on_by_its_own_setting_and_only_by_true() {
     assert_eq!(take(&log), vec!["control start 3250 400"]);
 }
 
+// difference: core/true-only-value-switches-setting-port
 #[test]
 fn osc_a_setting_that_is_not_a_number_is_zero_not_the_default() {
     let database = database();

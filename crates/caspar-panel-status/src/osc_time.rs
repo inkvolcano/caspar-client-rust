@@ -160,6 +160,11 @@ impl OscTime {
         self.progress_visible = !enabled;
     }
 
+    /// The frame rate times are counted in; zero when not playing.
+    pub fn fps(&self) -> f64 {
+        self.fps
+    }
+
     /// Sets the frame rate times are counted in.
     pub fn set_frames_per_second(&mut self, fps: f64) {
         self.fps = fps;

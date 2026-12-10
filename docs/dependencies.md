@@ -18,9 +18,12 @@ and adds only the features it needs on top of the workspace's. Rules:
 - The workspace entry turns default features off wherever our crates turned
   them off (`chrono`, `criterion`, `eframe`, `futures-util`, `image`,
   `reqwest`, `tokio`, `tokio-tungstenite`), so members can only add features.
-  `eframe` is `default_fonts, glow, wgpu, wayland, x11`: glow draws the
-  window, wgpu is the fallback where OpenGL cannot (`caspar-renderer`,
-  docs/software-rendering.md).
+  `eframe` is `default_fonts, glow, system_fonts, wgpu, wayland, x11`: glow
+  draws the window, wgpu is the fallback where OpenGL cannot
+  (`caspar-renderer`, docs/software-rendering.md). `system_fonts` is egui's system font provider (fontique over
+  DirectWrite, CoreText or fontconfig, which it dlopens): characters no
+  bundled font has, such as Japanese, Chinese and Korean, come from the
+  system's fallback, as Qt's do (`crates/caspar-ui/tests/cjk_fonts.rs`).
 - `gpu-allocator` (under wgpu's Direct3D 12 backend) accepts `windows`
   0.53 to 0.62, and Cargo resolves it to 0.54 because cpal 0.15 needs that;
   wgpu-hal passes it 0.62 types and the Windows build fails (as in PR #25).

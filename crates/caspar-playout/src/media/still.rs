@@ -376,6 +376,7 @@ mod tests {
         );
     }
 
+    // difference: playout/still-solid-colour-fade-black-items
     #[test]
     fn pause_resumes_with_play() {
         let t = targets();

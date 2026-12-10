@@ -1,171 +1,162 @@
 # Manual test plan: Windows
 
-A checklist to run by hand before a release goes to venues on Windows. It covers only what the
-automated tests cannot see: a real install, real servers, real hardware, and what a person sees and
-hears. Everything that can be compared byte for byte (AMCP sent, files written, update scripts) is
-already checked in CI and by the acceptance run ([docs/acceptance.md](../acceptance.md), when it lands),
-so do not repeat it here.
+A checklist to run by hand before a release goes to venues on Windows. It keeps only what needs a
+person: a real install, real servers and hardware, and what a person sees and hears. Everything a
+test already checks is listed under *Automated, so not here* and is not repeated. Refreshed for the
+first Rust release (build 322, work item 251).
 
 Plan about an hour. Tick each box, and for anything that fails write down what you did, the time, and
 attach the day's log from `%USERPROFILE%\.CasparCG\Client\Logs\` (Help > Bug Report > Collect a Bug Report does this for you).
-Check [docs/user/migrating.md](../user/migrating.md) first: a step that behaves as it says there under
-*What looks or behaves differently* or *Known gaps* is not a failure, but a gap that is still listed
-there is a release blocker for any venue that needs it.
+Read [docs/user/migrating.md](../user/migrating.md) first: a step that behaves as it says there under
+*What looks or behaves differently* is not a failure, and a gap still listed under *Known gaps* is a
+release blocker only for a venue that needs it.
 
-The same plan exists for the other platforms: [Windows](windows.md), [macOS](macos.md),
-[Linux](linux.md).
+The same plan exists for every platform: [Windows](windows.md), [macOS](macos.md), [Linux](linux.md).
+
+## Automated, so not here
+
+Each of these is checked by a test or a scripted run. Do not repeat them by hand; check instead that
+their latest result is green for the commit being released (see *Sign-off*).
+
+| What | Where |
+|---|---|
+| A show day against a fake server: open last night's rundown, connect, Auto Play, a group, F1/F2/F3/F5/F6/F10, Inspector edit, GPI and OSC triggers, Library refresh, save, quit; the same AMCP as the C++ client, the same saved bytes, and the C++ client opening what Rust wrote (Put Back) | [docs/acceptance.md](../acceptance.md) (`tools/acceptance/run.py`) |
+| A 60-step show from the window against the C++ app's AMCP; every item type x every action (keys, GPI inputs, OSC `/control/`) with timing rows | `oracle/smoke`; `oracle/playout_window` once PR #237 is merged |
+| The same against a real CasparCG Server 2.4.3 | real-server CI job, once PR #164 is merged |
+| Every menu command and hotkey has a handler; default and rebound keys read like Qt's | menu/hotkey sweep, `crates/caspar-ui/tests/shortcuts_oracle.rs` |
+| Every Settings field saved and read back like the C++ dialog | `crates/caspar-ui/tests/settings_window.rs` and the settings audit |
+| Rundown to servers end to end, channel locks on two servers | `crates/caspar-e2e` |
+| Servers that vanish, stall or stop resolving; reconnects | `tests/resilience` |
+| A damaged database or rundown, a full disk, missing NDI or FFmpeg; auto-save and crash recovery copies | failure-mode tests, `caspar-rundown-io` tests |
+| GPI box protocol, OSC codec, rundown XML, database calls, settings, HTTP: random input against the C++ code | the differential jobs (`docs/differences-index.md`) |
+| Panels and dialogs look like the C++ client's | `tests/visual` (visual parity pictures) |
+| Memory and handles over 1,000 cycles, an hour-long soak, start-up and performance budgets | `tests/leaks`, `soak.yml`, `perf.yml` |
+| The packaged build starts and quits on every OS | packaged-build smoke jobs |
+| Every link in the manual and What's New lands | `crates/caspar-docs/tests/links.rs` |
 
 ## What you need
 
-- a Windows 10 or 11 show machine (or a copy of one) with the last C++ build installed from its zip and run at least once.
-- A copy of a real show's database (`%USERPROFILE%\.CasparCG\Client\Database.s3db`) and last night's rundown, with at least one row of
-  each kind used below. Keep a second copy of the database; you will compare against it.
-- One or two CasparCG servers on the network, with media, a template and an HTML template, and a
-  screen or multiviewer to watch the output.
-- A GPI box on serial (`COM3`, or whatever Device Manager shows for the box) for the GPI steps, and a second machine or phone that can send
-  OSC (TouchOSC, `oscsend`) for the OSC steps.
-- An NDI source on the network for the NDI steps. The NDI DLL (`Processing.NDI.Lib.x64.dll`) comes in the zip.
-- The release package and its `SHA256SUMS.txt`. **Look for:** the package's checksum matches.
+- A Windows 10 or 11 show machine (or a copy of one) with the last C++ build installed from its zip and run at least once.
+- A copy of a real show's database (`%USERPROFILE%\.CasparCG\Client\Database.s3db`) and last night's rundown. Keep a second copy of the
+  database.
+- One or two CasparCG servers with media, a template and an HTML template, and a screen or
+  multiviewer to watch the output, with sound.
+- A GPI box on serial (`COM3`, or whatever Device Manager shows for the box) and a second machine or phone that sends OSC
+  (TouchOSC, `oscsend`).
+- An NDI source on the network. The NDI DLL (`Processing.NDI.Lib.x64.dll`) comes in the zip.
+- The release package and its `SHA256SUMS.txt`. **Look for:** the checksum matches.
 
 ## 1. Install over the C++ client
 
-1. Start the C++ client. Help > Check for Updates. **Look for:** the Rust build is offered, with a
-   higher build number than the C++ one (322 or later), and its release notes are readable.
-2. Download, then Install and Restart. **Look for:** the client closes, the Rust build starts on its
-   own within a few seconds, the title bar shows the new build, and Help > About names egui.
-3. Open the install folder. **Look for:** `casparcg-client.exe` replaced in the same folder; the old
-   Qt DLLs are still there (expected, unused). No console window opened with the client.
-4. Start it once from the zip by hand on a clean user too (unzip anywhere, double-click). **Look for:**
-   it starts without asking for a Visual C++ redistributable or any DLL.
-5. Hold Shift while starting. **Look for:** the safe start question. Answer No and it starts normally.
+Automated, so not here: a build-321 updater on every platform finds this release, picks its package
+and checks it against `SHA256SUMS.txt`; on Windows it installs it over a C++ installation, restarts
+and puts the C++ build back (release workflow, `updater` job). Windows 10, 11 and 11 on ARM, with and
+without WebView2, are run by the Windows matrix.
 
-## 2. Open the last show
+1. Start the C++ client on the show machine. Help > Check for Updates. **Look for:** the Rust build is
+   offered (322 or later), and its notes start with *What's new* and read well.
+2. Download, then Install and Restart. **Look for:** the Rust build starts on its own within a few
+   seconds, the title bar shows the new build, and Help > About names egui. No console window.
+3. Unzip it on a clean user account and double-click it. **Look for:** no question about a Visual C++
+   redistributable or a missing DLL, and no SmartScreen block when the release is signed.
+4. Hold Shift while starting. **Look for:** the safe start question. Answer No and it starts normally.
 
-- [ ] Start the client. **Look for:** no first-run wizard and no database upgrade question: servers,
-      hotkeys, panel layout, theme and Library are what the C++ client had.
-- [ ] Servers connect. **Look for:** each server goes green in the Library/Status within a few
-      seconds; unplug one server's network for 10 s and plug it back. **Look for:** it goes red, then
-      reconnects by itself.
-- [ ] File > Open Recent > last night's rundown. **Look for:** every row is there in order, with the
-      same colours, names, notes, groups (collapsed state too), disabled rows greyed, and trigger banks.
-- [ ] Let it auto-save (or kill the client from the task manager mid-edit) and start again. **Look
-      for:** the crash recovery offer, and the recovered rundown has the edit.
-- [ ] Save the rundown under a new name and open it again. **Look for:** nothing changed. Keep this
-      file for Put Back.
-- [ ] Library: refresh. **Look for:** media, templates and data from every server, thumbnails shown,
-      search and the sort control work.
+## 2. The last show, on real servers
 
-## 3. Play each item type
+- [ ] Start the client. **Look for:** no first-run wizard and no database question: servers, hotkeys,
+      panel layout, theme and Library are what the C++ client had.
+- [ ] File > Open Recent > last night's rundown. **Look for:** it looks as it did in the C++ client:
+      colours, channel badges, notes, collapsed groups, disabled rows greyed, trigger banks.
+- [ ] Help > What's New. **Look for:** it opens at the top; clicking *The Rust Client* in the contents
+      jumps to that section; a web link opens the browser.
+- [ ] Library: thumbnails shown for real media; search and sort work.
+- [ ] Unplug one server's network cable for 10 s and plug it back. **Look for:** it goes red, then
+      green again by itself, and plays.
 
-Watch the server output, not only the client. For every row: select it, F3 (Load) if it loads, F2
-(Play), then F1 (Stop) or F10 (Clear). **Look for:** the output does what the row says, the row's
-on-air state and countdown show, and a row with a delay or duration fires on time.
+## 3. On air, watched and heard
 
-- [ ] Movie: plays, loops when set, the countdown runs down and goes red near the end. Pause/Resume
-      (F4) holds and continues the frame.
-- [ ] Still, Image Scroller, Solid Colour.
-- [ ] Template (Flash/HTML): F2 plays, F6 Update changes the text on screen, F7 Invoke runs the
-      function, F5 Next steps it.
-- [ ] HTML (web page) row.
-- [ ] Audio row: you hear it from the server.
-- [ ] Mixer rows on a playing layer: Fill, Crop, Anchor, Perspective, Rotation, Opacity, Brightness,
-      Contrast, Saturation, Levels, Volume, Blend Mode, Keyer, Chroma, Grid, Commit, Reset. **Look
-      for:** each one moves or changes the picture smoothly over its duration with its tween.
-- [ ] Clear Output, Fade to Black, Route Channel, Route Video Layer.
-- [ ] DeckLink Input and NDI Input (if the server has them). File Recorder: starts and stops a file
-      on the server.
-- [ ] Custom Command, Playout Command, Print, Shell Command (runs a harmless command such as a
-      notification), Separator (does nothing).
-- [ ] HTTP GET and HTTP POST to a test endpoint, OSC Output to the second machine, GPI Output to the
-      box. **Look for:** the request, message or relay pulse arrives.
-- [ ] Groups: play a group; with Autoplay on, its rows play one after another without help. Auto
-      step: F2 on a row with auto step moves the selection to the next.
-- [ ] Gateways: Autoplay, Focus and Command gateways do what they did in the C++ client.
-      Stop Auto Loops stops looping rows.
-- [ ] Linked clones: change a property on one and the clone follows.
-- [ ] Shadow servers: a row sent to a server with shadows plays on all of them.
-- [ ] Double Esc (panic). **Look for:** everything stops on every server, as in the C++ client.
+The commands are checked byte for byte (see above). Here, watch the output and listen.
 
-## 4. Hotkeys
+- [ ] A Movie with a countdown: the countdown runs down and turns red near the end; F4 holds and
+      continues the frame; Auto Play takes the next item cleanly at the end of the clip.
+- [ ] A 59.94 or 29.97 channel, if a venue has one: an Auto Play chain after a clip hands over at the
+      end of the clip, not late. (Rust hands over earlier than the C++ client did; see CHANGES.)
+- [ ] A Template and an HTML template: F2 plays, F6 updates the text on screen, F7 invokes, F5 steps.
+- [ ] Audio row and a Movie with sound: you hear them from the server.
+- [ ] Mixer rows with a duration (Fill, Opacity, Volume, Chroma): the picture moves smoothly with its
+      tween.
+- [ ] Shell Command (a harmless command such as a notification), HTTP GET/POST to a test endpoint, OSC
+      Output to the second machine, GPI Output to the box. **Look for:** each arrives, and the window
+      never freezes while a Shell Command runs.
+- [ ] Simple Mode and the Shotbox: buttons play their rows on the output.
+- [ ] Double Esc (Panic). **Look for:** everything stops on every server.
 
-- [ ] F1 to F12 (Stop, Play, Load, Pause/Resume, Next, Update, Invoke, Preview, Clear, Clear Video
-      Layer, Clear Channel) act on the selected row on the output. Ctrl+1 to Ctrl+9 assign trigger
-      banks. **Look for:** the same as in the C++ client.
-- [ ] A hotkey rebound in Settings (Press a key… then the key) works at once, and is kept after a
-      restart.
-- [ ] Hotkeys do nothing while typing in a text box (Inspector name, Library search) or while a
-      modal dialog is open.
-- [ ] Undo/redo (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z), copy/paste of rows between rundowns.
+## 4. Hands on the keys
 
-## 5. GPI
+- [ ] A hotkey rebound in Settings works at once and after a restart.
+- [ ] Hotkeys do nothing while typing in a text field (Inspector name, Library search) or while a
+      dialog is open.
+- [ ] Undo/redo (Ctrl+Z, Ctrl+Shift+Z) on a real edit, and copy/paste of rows between two rundown tabs and the
+      split view.
+- [ ] Drag media from the Library onto the rundown, and rows within it. **Look for:** they land where
+      the drop line showed.
 
-- [ ] Settings > GPI: the serial port and baud rate the C++ client had. **Look for:** the box
-      connects (status shows it), and reconnects after you unplug and replug its USB lead.
-- [ ] Press each GPI input bound to an action (Play, Stop, Next…). **Look for:** the action happens
-      once per press, on the right edge (rising or falling as set).
-- [ ] A GPI Output row. **Look for:** the box's relay clicks.
+## 5. GPI and OSC hardware
 
-## 6. OSC
+- [ ] Settings > GPI: the port and baud rate the C++ client had. **Look for:** the box connects, and
+      reconnects after you unplug and replug its lead.
+- [ ] Press each GPI input bound to an action. **Look for:** the action happens once per press.
+- [ ] From the second machine, `/control/play` and a row's own `/control/<id>/play`. **Look for:** the
+      row plays. Change the OSC port in Settings. **Look for:** the new port works without a restart.
+      If a venue uses OSC over WebSocket (port 4250), try it there.
 
-- [ ] From the second machine, send `/control/play`, `/control/stop`, `/control/next`,
-      `/control/clear` with argument `1` to the client's control port (3250 unless changed).
-      **Look for:** each acts on the selected row. Then `/control/<remote trigger id>/play` on a row
-      that has a remote trigger id. **Look for:** that row plays.
-- [ ] OSC monitor (port 6250): a playing movie's timecode and the audio meters move in the rundown.
-- [ ] OSC over WebSocket (port 4250) if a venue uses it.
-- [ ] Change a port in Settings. **Look for:** the old port stops answering and the new one works
-      without a restart.
+## 6. NDI
 
-## 7. NDI
+- [ ] Open the NDI panel. **Look for:** sources found within a few seconds.
+- [ ] 2x2 tiles with sources. **Look for:** smooth video, labels, meters, and sound when a tile's
+      audio is on.
+- [ ] Restart the client. **Look for:** tiles reconnect to their sources.
 
-- [ ] Open the NDI panel. **Look for:** sources found on the network within a few seconds.
-- [ ] Put a source on a tile, set 2×2 tiles. **Look for:** smooth video, the label, audio meters, and
-      sound when the tile's audio is on.
-- [ ] Restart the client. **Look for:** tiles reconnect to their sources (Reconnect NDI sources on
-      startup).
-- [ ] Without the NDI Runtime installed (or with it renamed). **Look for:** the panel says the runtime
-      is missing; the rest of the client works.
+## 7. Live, Preview and audio
 
-## 8. Live, Preview and audio
-
-- [ ] Live panel: connect to a server's stream. **Look for:** picture within a second or two, no
-      growing delay over 5 minutes, and sound when unmuted. Mute stays muted after a reconnect.
-- [ ] Preview panel: select a Movie row and a Still row. **Look for:** the right frame and thumbnail.
+- [ ] Live panel on a server's stream. **Look for:** picture within a second or two, no growing delay
+      over 5 minutes, sound when unmuted, and mute kept after a reconnect.
+- [ ] Preview a Movie row and a Still row. **Look for:** the right frame.
 - [ ] Preview an HTML template. **Look for:** it renders in Edge WebView2; note anything that looks
       different from the output.
-- [ ] On a machine without the WebView2 Runtime (Windows 10 LTSC, or set
-      `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` to an empty folder before starting), preview an HTML
-      template. **Look for:** the panel says the Microsoft Edge WebView2 Runtime is missing; Movie and
-      Still previews, Live and playout all work. See `docs/windows-matrix.md`.
 - [ ] Audio meters and loudness move with the programme.
 
-## 9. Update from the Rust build
+## 8. Update, screen reader and services
 
 - [ ] With a newer test release published (or the update source pointed at one), Help > Check for
-      Updates in the Rust build. **Look for:** it is offered, the download checks against
-      `SHA256SUMS.txt`, and installing it ends on the newer build.
-- [ ] Server Status > Download Server Build... fetches and unpacks a server build to the chosen folder.
+      Updates in the Rust build. **Look for:** it is offered with its *What's new*, and installing it
+      ends on the newer build.
+- [ ] Server Status > Download Server Build... fetches and unpacks a server build to a folder.
+- [ ] Screen reader: the platform's own reader reads the rundown rows (label, type, server, channel,
+      layer, on air) and the Settings fields with their labels; Ctrl+F6 moves between panels.
+- [ ] If the venue uses them: Template Push to the server, the relay check-in, and the Sheets panel
+      against the venue's real sheet.
 
-## 10. Put Back
+## 9. Put Back
 
-1. Help > Check for Updates > **Put Back Previous Build**. **Look for:** the client closes, the C++
-   build starts on its own, and its title bar shows the old build.
-2. In the C++ client, open the rundown you saved in the Rust client. **Look for:** it opens, every row
-   is there with its colours, notes and groups, and plays as before.
-3. Check for Updates again from the C++ client. **Look for:** the Rust build is offered again; install
-   it so the machine ends on the build you are releasing.
-4. Roll back by picking an older C++ build in the list instead (Download to Roll Back, then Roll back and restart).
-   **Look for:** a copy of the database is kept beside the replaced build, and the older build starts.
+The script side of Put Back is automated (release workflow, `updater` job). What is left is the show
+machine itself.
+
+1. Help > Check for Updates > **Put Back Previous Build**. **Look for:** the C++ build starts on its
+   own and its title bar shows the old build.
+2. In the C++ client, open the rundown you saved in the Rust client. **Look for:** it looks as it did
+   (colours, notes, groups) and plays on the output.
+3. Check for Updates again from the C++ client and install the Rust build, so the machine ends on the
+   build you are releasing.
 
 ## Windows only
 
-- [ ] Alt+Backspace in a text field (Inspector name, for example) undoes in the rundown, not in the
-      field. **Look for:** this is expected (see migrating.md); note it only if something else happens.
-- [ ] Sleep: leave the client open with Keep Awake on (Settings > General) for longer than the power
-      plan's sleep time. **Look for:** the screen and machine stay awake. Turn it off and they sleep.
-- [ ] Windows scaling at 150% and 200% (Settings > Display). **Look for:** text sharp, nothing cut off
-      in the rundown, Inspector and Settings dialog; moving the window between monitors with
-      different scaling redraws it at the right size.
+- [ ] Keep Awake on (Settings > General) for longer than the power plan's sleep time. **Look for:**
+      the screen and machine stay awake. Turn it off and they sleep.
+- [ ] Windows scaling at 150% and 200%, and two monitors with different scaling. **Look for:** text
+      sharp, nothing cut off in the rundown, Inspector and Settings; dragging the window between the
+      monitors redraws it at the right size.
+- [ ] Narrator reads the rundown rows and the Settings fields (see *Screen reader* above).
 - [ ] Over Remote Desktop, and on a VM or PC with only the Microsoft Basic Display Adapter: start the
       client. **Look for:** the window opens and works as on the console; today's log says
       `OpenGL cannot draw the window ... falling back to wgpu` and which adapter drew it (see
@@ -176,6 +167,6 @@ on-air state and countdown show, and a row with a delay or duration fires on tim
 ## Sign-off
 
 - [ ] Every box above ticked, or each failure written down with its log.
-- [ ] The database copy from *What you need* compared with the one now in use: the C++ client opened
-      it again without asking to convert anything.
+- [ ] The acceptance run, the release dry run and the jobs in *Automated, so not here* are green for
+      this commit.
 - Tester, date, build, machine:

@@ -5,6 +5,7 @@ use caspar_rundown_io::Store;
 use crate::places;
 use crate::rundowns::World;
 
+// difference: db/long-database-paths-open-windows
 #[test]
 fn settings_and_recent_rundowns_survive_a_restart() {
     places::each(|_place, folder| {

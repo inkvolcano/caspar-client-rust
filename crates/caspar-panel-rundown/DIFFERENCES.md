@@ -10,11 +10,17 @@ why.
   The images come across with the shell's resources (caspar-ui); `type_glyph`
   in `panel.rs` is the one place to swap. <!-- difference: panel-rundown/item-icons-glyphs -->
 - **Fonts.** The row texts are the original's, with its symbols (⏳ ⏱ ⧉ ⇥ 🔌
-  🔗). egui's built-in fonts lack several; the shell must load a font that has
-  them (the example loads DejaVu Sans where it is installed). <!-- difference: panel-rundown/fonts -->
-- **The playing clip's time display** is a minimal stand-in for
-  `OscTimeWidget` (time text, progress bar, paused colour, loop mark), which is
-  item 18's to port in full. <!-- difference: panel-rundown/playing-clip-s-time-display -->
+  🔗). egui's built-in fonts lack several; the window bundles fonts that have
+  them (caspar-ui `assets/fonts`), and the example loads DejaVu Sans where it
+  is installed. <!-- difference: panel-rundown/fonts -->
+- **The playing clip's time display** draws what `OscTimeWidget` shows
+  (time, in and out points, progress bar, paused colour, loop mark) in the
+  row's status strip rather than in its own 220x31 widget layout. The values
+  come from caspar-panel-status's `OscTime` port, fed by the shell
+  (`CoreRundownVm::movie_progress`): Settings > Count video progress down
+  (`ReverseOscTime`) and Disable in and out points (`DisableInAndOutPoints`)
+  apply as in the original. Before a clip plays, the row shows no start time
+  (the original shows the Library timecode there). <!-- difference: panel-rundown/playing-clip-s-time-display -->
 - **Reference image hover** decodes the stored data URI and shows it with
   `egui::Image`, which needs the app to install egui's image loaders
   (`egui_extras::install_image_loaders`). The original's tooltip is HTML; here
@@ -25,12 +31,11 @@ why.
   difference: the missing-media tooltip now carries `MediaCheck::explain`'s
   full text ("\"clip\" was not found." and which sources were checked)
   instead of the scanner's own short line. <!-- difference: panel-rundown/channel-colours-colorize-menu-row-sizes -->
-- **Stand-ins** remain in `src/qt.rs` for Qt behaviour that
-  belongs in `qtcompat`: `QColor::fromHslF` and `name()`, `qRound`, and
-  `QString::arg(double, 0, 'f', n)`. `qtcompat::fmt_f` rounds ties to even
-  where Qt rounds them away from zero (0.25 at one decimal: Rust "0.2", Qt
-  "0.3"); the oracle caught it in `humanReadableDuration`. `qtcompat` should
-  take the fix. <!-- difference: panel-rundown/stand-ins -->
+- **No Qt stand-ins left.** `QColor::fromHslF` and `name()`, `qRound` and
+  `QString::arg(double, 0, 'f', n)` come from `qtcompat`, whose `fmt_f` now
+  rounds ties away from zero as Qt does (0.25 at one decimal is "0.3"; the
+  oracle caught it in `humanReadableDuration`). `src/qt.rs` keeps only the
+  rundown's own reading of style-sheet colours. <!-- difference: panel-rundown/stand-ins -->
 
 ## Layout
 
@@ -45,14 +50,20 @@ why.
   original. The remote triggering icon on a tab is a ⚡ glyph in front of
   the title, shown for every tab whose rundown allows remote triggering. <!-- difference: panel-rundown/tabs-dragged-dropped-not-slid -->
 - **Selection and alternating-row colours** come from the egui theme; the
-  original's came from the application style sheet, which the shell ports.
+  original's came from the application style sheet, which the shell ports. <!-- difference: panel-rundown/selection-alternating-row-colours-2 -->
 - **Selection and alternating-row colours** are the theme's own rules
   (`DisplaySettings::tree`, which the shell reads from the stylesheets). The
   visual comparison with the original is docs/visual/rundown.md; what it
-  accepts as different is listed there.
-  original's came from the application style sheet, which the shell ports. <!-- difference: panel-rundown/selection-alternating-row-colours -->
+  accepts as different is listed there. <!-- difference: panel-rundown/selection-alternating-row-colours -->
 
 ## Behaviour that has no counterpart
+
+- **Log lines for drags and the timing bar.** "Tab drag entered/dropped over
+  ..." names the pane's tab widget (`tabWidgetRundown`,
+  `tabWidgetRundownSecondary`), where the original names whichever widget
+  is under the cursor. "Rundown timing took N ms" is written at most once a
+  second: the bar is computed on every frame it is drawn, the original's only
+  when the rundown changed. <!-- difference: panel-rundown/drag-and-timing-log-lines -->
 
 - The original's markers (`SimpleModeMarker`, `ReferenceImageMarker`,
   `MissingMediaScanner`) are QLabels hung on each row and kept in step by
@@ -120,3 +131,13 @@ original dialog against a local server). What differs:
   Stored item colours are unchanged. <!-- difference: panel-rundown/row-text-follows-theme-contrast -->
 - The Hard out field's "none" hint is in the bar's own 11 px font, so a large
   font size setting does not push it out of the bar. <!-- difference: panel-rundown/hard-out-field-s-none-hint -->
+
+## Context menu (item 232)
+
+- **Colorize Item, Save as Preset... and Remove follow the selection.**
+  `customContextMenuRequested` disables entries by position, and its positions
+  were not moved on when Add Gateway Exit was inserted: `actions().at(16)`,
+  `at(18)` and `at(20)` are now separators, so in the original those three
+  entries stay enabled with nothing selected and in a repository rundown (where
+  Remove then removes rows the repository owns). The port disables them where
+  the original's comments say it means to. <!-- difference: panel-rundown/colorize-item-save-preset-remove-follow -->

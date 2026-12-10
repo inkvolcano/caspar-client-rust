@@ -209,6 +209,7 @@ async fn up_to_date_says_so() {
     assert_eq!(u.notes, None, "no notes, no notes box");
 }
 
+// difference: updater/network-error-texts-close-qt-s
 #[tokio::test]
 async fn failures_are_said_in_the_originals_words() {
     let dir = tempfile::tempdir().unwrap();
@@ -258,6 +259,7 @@ async fn failures_are_said_in_the_originals_words() {
     );
 }
 
+// difference: updater/stored-updatesource-not-allowed-cleared
 #[tokio::test]
 async fn a_source_off_the_list_is_cleared_and_said_to_be() {
     let dir = tempfile::tempdir().unwrap();
@@ -294,6 +296,7 @@ async fn a_source_off_the_list_is_cleared_and_said_to_be() {
     assert!(!u.said.problem);
 }
 
+// difference: updater/stored-updatesource-not-allowed-cleared
 #[tokio::test]
 async fn the_cpp_clients_update_source_row_is_never_warned_about() {
     // What a venue upgraded from the C++ client may have stored. Whatever this
@@ -315,6 +318,7 @@ async fn the_cpp_clients_update_source_row_is_never_warned_about() {
     }
 }
 
+// difference: updater/every-compiled-source-asked-each-check
 #[tokio::test]
 async fn every_compiled_in_source_is_asked_and_merged() {
     if cr::allowed_sources().len() < 2 {
@@ -697,4 +701,198 @@ fn the_previous_build_is_named_from_its_note() {
     assert!(confirm
         .informative
         .contains("The build running now, 2.3.1 build 208, is kept in its place"));
+}
+
+/// The release v2.3.1-209 with checksums, its package `package` bytes.
+fn downloadable(package: &[u8]) -> ScriptedHttp {
+    let asset = "casparcg-client-v2.3.1-209-windows.zip";
+    let http = github(&[release("v2.3.1-209", "", true)]);
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/sums",
+        200,
+        format!("{}  {asset}\n", sha(package)),
+    );
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/zip",
+        200,
+        package.to_vec(),
+    );
+    http
+}
+
+#[tokio::test]
+async fn a_canceled_download_keeps_nothing() {
+    // Several 4 KB chunks, so the cancel lands between two of them.
+    let package = vec![b'z'; 64 * 1024];
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(&package);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    let job = u.begin_download().expect("a download is offered");
+    let cancel = job.canceller();
+    let outcome = job
+        .run(move |event| {
+            if let client_update::JobEvent::Percent(_) = event {
+                cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        })
+        .await;
+    assert_eq!(
+        outcome,
+        client_update::DownloadOutcome::Problem("The download failed: Operation canceled".into())
+    );
+    u.finish_download(outcome);
+    assert!(u.said.problem);
+    assert!(!u.buttons().install);
+    assert_eq!(
+        std::fs::read_dir(u.env.staging_folder()).unwrap().count(),
+        0,
+        "no package, no .part, no record"
+    );
+}
+
+#[tokio::test]
+async fn a_download_canceled_before_the_package_fetches_nothing_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(PACKAGE);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    let job = u.begin_download().unwrap();
+    job.canceller()
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let outcome = job.run(|_| {}).await;
+    assert!(matches!(
+        outcome,
+        client_update::DownloadOutcome::Problem(_)
+    ));
+    assert!(!http.requests().iter().any(|r| r.url.ends_with("/zip")));
+    assert_eq!(
+        std::fs::read_dir(u.env.staging_folder()).unwrap().count(),
+        0
+    );
+}
+
+/// Closing the dialog stops its download, as closing the C++ dialog destroys
+/// its QNetworkAccessManager and with it the reply.
+// difference: updater/close-cancels-download
+#[cfg(feature = "ui")]
+#[test]
+fn closing_the_update_dialog_cancels_its_download() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let http = downloadable(PACKAGE);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    rt.block_on(u.check());
+    let staging = u.env.staging_folder();
+    let mut dialog = caspar_updater::ui::UpdateDialog::new(u, rt.handle().clone());
+    // Spawned on a current-thread runtime nobody drives yet: nothing has run.
+    dialog.download(&egui::Context::default());
+    drop(dialog);
+    rt.block_on(async { tokio::time::sleep(std::time::Duration::from_millis(300)).await });
+    let left: Vec<_> = std::fs::read_dir(&staging)
+        .map(|d| d.map(|e| e.unwrap().file_name()).collect())
+        .unwrap_or_default();
+    assert!(left.is_empty(), "kept after close: {left:?}");
+    assert!(!http.requests().iter().any(|r| r.url.ends_with("/zip")));
+}
+
+/// Answers like `inner`, except that the package sends its first chunk and
+/// then nothing more, as a server that stalls mid-download.
+struct StallingHttp {
+    inner: ScriptedHttp,
+}
+
+impl caspar_updater::http::Http for StallingHttp {
+    fn send(
+        &self,
+        request: caspar_updater::http::Request,
+    ) -> futures_util::future::BoxFuture<'static, Result<caspar_updater::http::Response, String>>
+    {
+        use futures_util::StreamExt;
+        let stall = request.url.ends_with("/zip");
+        let answer = self.inner.send(request);
+        Box::pin(async move {
+            let mut response = answer.await?;
+            if stall {
+                let first = response.body.next().await;
+                response.body = futures_util::stream::iter(first)
+                    .chain(futures_util::stream::pending())
+                    .boxed();
+            }
+            Ok(response)
+        })
+    }
+}
+
+fn part_files(staging: &str) -> Vec<String> {
+    std::fs::read_dir(staging)
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.ends_with(".part"))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A stalled server sends nothing more, so a cancel checked only between
+/// chunks would never be seen. The job is raced against the cancel instead,
+/// and a second download started meanwhile keeps its own part file.
+// difference: updater/close-cancels-download
+#[tokio::test]
+async fn cancel_stops_a_stalled_download_and_spares_the_next_one() {
+    let package = vec![b'z'; 64 * 1024];
+    let dir = tempfile::tempdir().unwrap();
+    let http = StallingHttp {
+        inner: downloadable(&package),
+    };
+    let http = Arc::new(http);
+    let mut u = ClientUpdater::new(env(&dir, true), MapSettings::with(&[]), http.clone());
+    u.check().await;
+    let staging = u.env.staging_folder();
+
+    let first = u.begin_download().unwrap();
+    let first_cancel = first.canceller();
+    let first = tokio::spawn(first.run(|_| {}));
+    let second = u.begin_download().unwrap();
+    let second_cancel = second.canceller();
+    let second = tokio::spawn(second.run(|_| {}));
+
+    // Both are now stalled after their first chunk, each with a part file.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while part_files(&staging).len() < 2 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{:?}",
+            part_files(&staging)
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+
+    first_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    let outcome = tokio::time::timeout(std::time::Duration::from_secs(2), first)
+        .await
+        .expect("a canceled download ends although the server sends nothing")
+        .unwrap();
+    assert_eq!(
+        outcome,
+        client_update::DownloadOutcome::Problem("The download failed: Operation canceled".into())
+    );
+    assert_eq!(
+        part_files(&staging).len(),
+        1,
+        "the second download's part file is still there"
+    );
+
+    second_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    tokio::time::timeout(std::time::Duration::from_secs(2), second)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(part_files(&staging).is_empty());
 }

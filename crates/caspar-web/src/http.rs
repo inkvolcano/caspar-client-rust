@@ -625,6 +625,7 @@ pub fn body_text(body: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    // difference: web/accept-encoding-gzip-deflate
     #[test]
     fn get_request_bytes_match_qt() {
         // captured from the C++ client (Qt 6) by the oracle server
@@ -642,6 +643,7 @@ mod tests {
         );
     }
 
+    // difference: web/accept-language-linux
     #[test]
     fn accept_language_follows_qt() {
         assert_eq!(accept_language_for(&qlocale_name("C.UTF-8")), "en,*");
@@ -731,6 +733,7 @@ mod tests {
         assert!(parser.head().unwrap().headers.is_empty());
     }
 
+    // difference: web/control-characters-host-header-percent-encoded
     /// Fuzz finding (qurl): an IPv6 zone id cannot break the Host header.
     #[test]
     fn zone_id_cannot_inject_headers() {

@@ -187,6 +187,8 @@ pub fn fatal(message: &str) -> ! {
 mod tests {
     use super::*;
 
+    // difference: log/levels-come-from-log-facade
+    // difference: log/library-chatter-held-back
     #[test]
     fn which_records_are_written() {
         assert!(Logger::wants("caspar_amcp::connection", log::Level::Debug));
@@ -211,6 +213,7 @@ mod tests {
         assert!(!Logger::wants("tracing::span", log::Level::Trace));
     }
 
+    // difference: log/levels-come-from-log-facade
     #[test]
     fn log_and_tracing_reach_the_file() {
         let home = tempfile::tempdir().unwrap();

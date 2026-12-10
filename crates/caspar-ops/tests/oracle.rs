@@ -159,6 +159,7 @@ fn rundown_versions_match_qt() {
     }
 }
 
+// difference: ops/shotbox-s-stored-document-wrote-items
 #[test]
 fn shotbox_matches_qt() {
     let s = sections();

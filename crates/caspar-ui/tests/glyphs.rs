@@ -60,8 +60,13 @@ fn drawn_characters() -> Vec<char> {
     }
     chars
         .into_iter()
-        // Spacing and joiners draw nothing; a test's smiley is not drawn.
-        .filter(|c| !c.is_whitespace() && !matches!(c, '\u{200b}' | '\u{feff}' | '\u{fe0f}' | '😀'))
+        // Spacing, joiners and control characters (separators in keys) draw
+        // nothing; a test's smiley is not drawn.
+        .filter(|c| {
+            !c.is_whitespace()
+                && !c.is_control()
+                && !matches!(c, '\u{200b}' | '\u{feff}' | '\u{fe0f}' | '😀')
+        })
         .collect()
 }
 
@@ -79,6 +84,7 @@ fn collect(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
+// difference: ui/symbols-emoji-come-from-bundled-fonts
 #[test]
 fn every_drawn_character_has_a_glyph() {
     let ctx = egui::Context::default();

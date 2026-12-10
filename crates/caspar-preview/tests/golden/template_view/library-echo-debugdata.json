@@ -1,0 +1,33 @@
+{
+    "page": {
+        "calls": [
+            {
+                "args": [
+                    "{\"f0\":\"Zoë \\\"quoted\\\"\",\"f1\":\"€ 5 – ok\"}"
+                ],
+                "fn": "update"
+            },
+            {
+                "args": [
+                ],
+                "fn": "next"
+            },
+            {
+                "args": [
+                ],
+                "fn": "stop"
+            }
+        ],
+        "html": "\n<pre id=\"out\">update(string, 39)\n\n{\"f0\":\"Zoë \\\"quoted\\\"\",\"f1\":\"€ 5 – ok\"}\n\n9:U+00EB 29:U+20AC 33:U+2013\nnext()\nstop()</pre>\n\n\n\n"
+    },
+    "scenario": "library-echo-debugdata",
+    "scripts": [
+        "(function () { var id = 'casparcg-preview-fit'; var style = document.getElementById(id); if (!style) { style = document.createElement('style'); style.id = id;   (document.head || document.documentElement).appendChild(style); } style.textContent = 'html { width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; transform: translate(0.00px, 0.00px) scale(0.33333); } body { overflow: hidden; }';})();",
+        "try { if (window.update) window.update(\"{\\\"f0\\\":\\\"Zoë \\\\\\\"quoted\\\\\\\"\\\",\\\"f1\\\":\\\"€ 5 – ok\\\"}\"); } catch (e) {}",
+        "try { if (window.next) window.next(); } catch (e) {}",
+        "try { if (window.stop) window.stop(); } catch (e) {}"
+    ],
+    "shots": [
+        "updated"
+    ]
+}

@@ -99,6 +99,7 @@ fn over(c: Rgba, under: Rgba) -> [i32; 3] {
     [mix(c.r, under.r), mix(c.g, under.g), mix(c.b, under.b)]
 }
 
+// difference: ui/gradients-egui-widgets-flat
 #[test]
 fn palettes_match_what_qt_paints() {
     let nothing = Rgba::new(0, 0, 0, 0);

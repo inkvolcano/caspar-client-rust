@@ -166,6 +166,7 @@ mod tests {
         playing: true,
     };
 
+    // difference: onair/cleardelayedcommands-differs-per-item-type
     #[test]
     fn a_movie_drops_its_timers_and_flags_but_keeps_its_autoplay_flags() {
         let mut movie = Movie {
@@ -201,6 +202,7 @@ mod tests {
         assert!(!still.send_auto_play);
     }
 
+    // difference: onair/cleardelayedcommands-differs-per-item-type
     #[test]
     fn a_template_cancels_both_schedulers_and_keeps_its_hand_over() {
         let mut template = Template {
@@ -220,6 +222,7 @@ mod tests {
         assert!(template.send_auto_play);
     }
 
+    // difference: onair/cleardelayedcommands-differs-per-item-type
     #[test]
     fn audio_resets_its_flags_and_a_solid_colour_does_not() {
         let mut audio = Audio {

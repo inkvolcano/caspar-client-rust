@@ -448,6 +448,7 @@ mod tests {
         assert!(out.contains(&"MIXER 2-20 ROTATION 45 DEFER".to_string()));
     }
 
+    // difference: playout/embedded-blend-mode-index-out-range
     #[test]
     fn a_blend_mode_out_of_range_sends_no_blend_command() {
         let t = TransformData {

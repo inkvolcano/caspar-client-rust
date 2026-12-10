@@ -22,9 +22,13 @@ on:
     - cron: "17 4 * * 1"
   workflow_dispatch:
 
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
 concurrency:
-  group: linux-distros-${{ github.ref }}
-  cancel-in-progress: true
+  group: linux-distros-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always

@@ -81,3 +81,40 @@ as undated. The port keeps the wall time. The client's own clock never writes
 such a stamp; only a file from another time zone (or a server whose clock is
 in one) can carry it. `crates/caspar-ui/tests/locale_time.rs` checks that
 these are the only stamps where the two differ.
+
+## Found by the random differential check (item 168)
+
+`tests/differential.rs` replays about 23,500 random inputs through the
+original (`oracle/common_differential/build.sh`). Fixed on the way: Qt JSON
+key order for a key opening with a BOM and a backslash ending the input;
+server config XML now refuses control characters, U+FFFE/U+FFFF and
+references to them, scans names to the next delimiter as Qt does (so
+`<a{b>` is "Invalid XML name."), takes `<!DOCTYPE` inside and after the root
+element, checks repeated attributes after the whole tag, and words the `<`,
+`<!`, `</`, `<?` and XML declaration errors as Qt does. What is left:
+
+- **Server config error wording** (`server_config_xml::parse`). On a
+  malformed file both refuse, and a file both accept is written back the
+  same, but for rarer malformations (a `<` inside the XML declaration's
+  values, a broken character or entity reference, a name with a stray
+  control character) the message or line is not Qt's: Qt's messages come
+  from its generated LALR grammar, which the hand-written reader only
+  follows for the common cases. 47 of the 2,000 random documents; the test
+  fails if that number grows. <!-- difference: common/server-config-error-wording -->
+- **An infinite length** (`rundown_timing::format_length`). `qRound64(inf)`
+  is undefined behaviour in C++; x86 builds of the original show `0:00`,
+  the port shows the saturated number of hours. No length the client reads
+  is infinite. <!-- difference: common/format-length-infinite -->
+- **The as-run line after a refused command** is not compared: the client
+  writes one only after `AsRun::fromCommand` accepted the command
+  (AsRunLogWriter.cpp:69); the oracle also calls `csvLine` with the
+  half-filled entry a refusal leaves. <!-- difference: common/as-run-line-refused-command-not-compared -->
+
+## Programs the client owns (`child_process.rs`)
+
+- **Letting go of a running program waits 20 ms at most.** `~QProcess` kills
+  the program and waits up to 30 s for it on the thread that deletes it,
+  which for a Shell Command row or the preview is the GUI thread.
+  `TrackedChild` kills it, waits `DROP_WAIT` (20 ms), and leaves the rest of
+  the wait to a `child-reaper` thread; the program stays tracked, so the
+  quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->

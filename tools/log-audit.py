@@ -21,6 +21,7 @@ CALL = re.compile(r"\b(qDebug|qInfo|qWarning|qCritical|qFatal)\s*\(")
 STREAM = re.compile(r"\b(qDebug|qInfo|qWarning|qCritical)\s*\(\s*\)\s*(?:\.\s*noquote\s*\(\s*\)\s*)?<<")
 LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
 PLACEHOLDER = re.compile(r"%(?:[-+ #0]*\d*(?:\.\d+)?(?:ll|l|h|z)?[sdiuxXfgcp]|\d{1,2})")
+DIFFERENCE = re.compile(r"//\s*difference:\s*([a-z0-9-]+/[a-z0-9-]+)")
 RUST_LEVEL = re.compile(r"\b(?:log|tracing)::(error|warn|info|debug|trace)!|\b(error|warn|info|debug|trace)!\s*\(|caspar_log::(fatal)|\b(panic)!")
 
 
@@ -81,20 +82,24 @@ def original_calls(client):
                     continue
                 args = call_text(src, m.end() - 1)
                 text = format_of(args)
+                pieces = None
                 if text is None:
                     sm = STREAM.match(src, m.start())
                     if not sm:
                         continue
                     stmt = src[sm.end():src.find(";", sm.end())]
-                    text = " ".join(unescape(x) for x in LITERAL.findall(stmt)) or None
+                    # `qDebug() << "a" << x << "b"`: each literal is a fixed
+                    # piece; QDebug's spacing between them is the port's to copy.
+                    pieces = [unescape(x) for x in LITERAL.findall(stmt)]
+                    text = " ".join(pieces) or None
                     if text is None:
                         continue
-                calls.append((os.path.relpath(path, client), line, m.group(1), text))
+                calls.append((os.path.relpath(path, client), line, m.group(1), text, pieces))
     return calls
 
 
-def anchor(text):
-    pieces = [p.strip() for p in PLACEHOLDER.split(text)]
+def anchor(text, pieces=None):
+    pieces = [p.strip() for p in (pieces if pieces is not None else PLACEHOLDER.split(text))]
     pieces = [p for p in pieces if len(p) >= 6]
     return max(pieces, key=len) if pieces else None
 
@@ -113,7 +118,9 @@ def rust_sources():
 
 
 def find(rust, piece):
-    """[(file, line, level or None)] where `piece` appears in Rust source."""
+    """[(file, line, level or None, difference id or None)] where `piece`
+    appears in Rust source. A `// difference: crate/slug` comment on the line
+    or in the five before marks a deliberate difference (DIFFERENCES.md)."""
     hits = []
     # Rust source escapes quotes and backslashes in string literals too.
     needles = {piece, piece.replace("\\", "\\\\").replace('"', '\\"'), piece.replace("\n", "\\n")}
@@ -121,13 +128,23 @@ def find(rust, piece):
         for i, line in enumerate(lines):
             if any(n in line for n in needles):
                 level = None
+                # A comment that quotes the line writes nothing.
+                in_comment = line.lstrip().startswith("//")
                 for back in range(i, max(-1, i - 6), -1):
+                    if in_comment:
+                        break
                     m = RUST_LEVEL.search(lines[back])
                     if m:
                         level = next(g for g in m.groups() if g)
                         level = "fatal" if level == "panic" else level
                         break
-                hits.append((path, i + 1, level))
+                tag = None
+                for back in range(i, max(-1, i - 6), -1):
+                    t = DIFFERENCE.search(lines[back])
+                    if t:
+                        tag = t.group(1)
+                        break
+                hits.append((path, i + 1, level, tag))
     return hits
 
 
@@ -139,17 +156,21 @@ def main():
     rust = rust_sources()
     rows = []
     counts = defaultdict(int)
-    for path, line, macro, text in calls:
-        piece = anchor(text)
+    for path, line, macro, text, pieces in calls:
+        piece = anchor(text, pieces)
         want = LEVELS[macro]
         if piece is None:
             status, where = "too short to find", ""
         else:
             hits = find(rust, piece)
             same = [h for h in hits if h[2] == want]
+            tagged = [h for h in hits if h[3]]
             other = [h for h in hits if h[2] and h[2] != want]
             if same:
                 status, where = "ported", f"{same[0][0]}:{same[0][1]}"
+            elif tagged:
+                status = "differs on purpose"
+                where = f"{tagged[0][0]}:{tagged[0][1]} (`{tagged[0][3]}`)"
             elif other:
                 status, where = f"level {other[0][2]}", f"{other[0][0]}:{other[0][1]}"
             elif hits:
@@ -171,7 +192,9 @@ def main():
     print("log macro of the same level just above it (`qCritical` = `log::error!`, `qWarning` =")
     print("`warn!`, `qInfo` = `info!`, `qDebug` = `debug!`, `qFatal` = `caspar_log::fatal`/`panic!`).")
     print("*level X*: found, at another level. *text only*: the text is in the port but not in a log")
-    print("call nearby (a status bar text, an error value, a log call further away). *missing*: not")
+    print("call nearby (a status bar text, an error value, a log call further away). *differs on")
+    print("purpose*: a `// difference:` comment at the port's line names the DIFFERENCES.md entry")
+    print("that says why the line is not written, or not at the original's level. *missing*: not")
     print("found; the crate that owns that file has not written it, or worded it differently.")
     print()
     print("| Status | Calls |")

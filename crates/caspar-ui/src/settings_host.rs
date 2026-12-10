@@ -56,7 +56,7 @@ pub struct DbBackend {
 }
 
 impl DbBackend {
-    /// A backend over `database`, with layout preset writes refused.
+    /// A backend over `database`.
     pub fn new(database: Arc<caspar_db::Database>) -> Self {
         Self { database }
     }
@@ -678,6 +678,7 @@ mod tests {
         assert!(!services.take_hotkeys_changed());
     }
 
+    // difference: ui/settings-caspar-panel-settings-dialog-real
     #[test]
     fn devices_round_trip_through_the_real_database() {
         let mut b = backend();
@@ -717,6 +718,7 @@ mod tests {
         assert!(b.schema_sql().contains("CREATE TABLE"));
     }
 
+    // difference: ui/file-folder-pickers-platform-s
     #[test]
     fn qt_filters_become_name_and_extensions() {
         assert_eq!(
@@ -731,6 +733,16 @@ mod tests {
             vec![("CasparCG".to_string(), vec!["xml".to_string()])]
         );
         assert!(qt_filters("").is_empty());
+        // The two export dialogs keep the C++ filter text and still get the
+        // same native filter as before.
+        assert_eq!(
+            qt_filters(crate::host::sheets::EXPORT_FILTER),
+            vec![("PDF".to_string(), vec!["pdf".to_string()])]
+        );
+        assert_eq!(
+            qt_filters(crate::host::as_run_export::FILTER),
+            vec![("CSV files".to_string(), vec!["csv".to_string()])]
+        );
     }
 
     #[test]
@@ -757,6 +769,7 @@ mod tests {
         assert!(b.layout_presets("panel").iter().all(|p| p.name != "Show"));
     }
 
+    // difference: ui/settings-caspar-panel-settings-dialog-real
     #[test]
     fn services_fire_on_the_event_bus() {
         let events = Arc::new(EventManager::new());

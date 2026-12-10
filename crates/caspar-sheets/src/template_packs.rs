@@ -174,6 +174,7 @@ mod tests {
         assert_eq!(packs.templates_root(), "/srv/templates");
     }
 
+    // difference: sheets/templatepacks-src-template-packs-rs-implemented
     #[test]
     fn installs_through_caspar_ops_and_refuses_protected_files() {
         let dir = tempfile::tempdir().unwrap();

@@ -46,7 +46,7 @@ impl<C: RundownCommand> Rundown<C> {
     pub fn copy_selected_items(&self) -> Clipboard<C> {
         let mut source_rows = Vec::new();
         let mut items = Vec::new();
-        for &id in &self.selected {
+        for id in self.selected_in_pick_order() {
             items.push(self.tree.to_data(id));
             source_rows.push(id);
             if self.tree.is_group(id) {
@@ -391,10 +391,16 @@ impl<C: RundownCommand> Rundown<C> {
     /// after the paste at the drop, the dragged rows are removed from the
     /// rundown they came from. `rows` are that rundown's selected rows as
     /// they were when the drag began. Nothing is removed when nothing landed.
+    /// `StructureChanged` goes out so on-air drops the moved rows' timers and
+    /// auto-loops (the pasted copies are new rows).
     pub fn remove_dragged_rows(&mut self, rows: &[ItemId]) {
+        if rows.is_empty() {
+            return;
+        }
         for &id in rows.iter().rev() {
             self.destroy(id);
         }
+        self.effects.push(Effect::StructureChanged);
     }
 }
 

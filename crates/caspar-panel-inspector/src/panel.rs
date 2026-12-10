@@ -232,6 +232,7 @@ const MAX_EVENT_ROUNDS: usize = 16;
 impl InspectorPanel {
     /// A panel with nothing selected.
     pub fn new() -> Self {
+        let clock = std::time::Instant::now();
         let mut forms: Vec<Option<FormSection>> = Vec::new();
         let mut form_kinds = Vec::new();
         for spec in specs() {
@@ -295,6 +296,11 @@ impl InspectorPanel {
             colors: InspectorColors::default(),
         };
         panel.show_only(&default_sections());
+        // `InspectorWidget`'s constructor: only a slow build is written.
+        let built = clock.elapsed().as_millis();
+        if built >= 100 {
+            log::debug!("Building the Inspector's sections took {built} ms");
+        }
         panel
     }
 
@@ -519,6 +525,14 @@ impl InspectorPanel {
         self.template.show_add_dialog();
     }
 
+    /// Names of Library stored data dropped on the template data table
+    /// (`TemplateDataTreeBaseWidget::dropMimeData`), oldest first. Each is an
+    /// `AddTemplateDataEvent(name, true)` for the host to hand back to
+    /// [`Self::add_template_data`].
+    pub fn take_template_data_drops(&mut self) -> Vec<String> {
+        self.template.take_dropped()
+    }
+
     /// `addTemplateData`: a value dropped on the template table.
     pub fn add_template_data(
         &mut self,
@@ -559,6 +573,7 @@ impl InspectorPanel {
             ui.label(egui::RichText::new("Inspector").strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("\u{2261}", |ui| {
+                    caspar_common::panel_layout_menu::ui::entries(ui, "Inspector");
                     if ui
                         .button(if self.collapsed { "Expand" } else { "Collapse" })
                         .clicked()

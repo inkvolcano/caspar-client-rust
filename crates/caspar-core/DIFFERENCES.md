@@ -14,14 +14,14 @@ Ported from `src/Core` at inkvolcano/casparcg-client `073ece65`: `EventManager`,
   cannot miss the server saying it is connected. <!-- difference: core/signals-queued-not-called -->
 - **`fireRundownItemSelectedEvent` does not time its listeners.** The original logs a
   selection whose listeners took 40 ms or more. Listeners no longer run inside the call, so
-  there is nothing for it to measure. <!-- difference: core/firerundownitemselectedevent-does-not-time-listeners -->
+  there is nothing for it to measure. <!-- difference: core/firerundownitemselectedevent-does-not-time-listeners (no test: a log line that is gone; listeners never run inside fire (core/signals-queued-not-called)) -->
 - **No global instances.** `Q_GLOBAL_STATIC` managers are ordinary values the application
-  builds once. <!-- difference: core/no-global-instances -->
+  builds once. <!-- difference: core/no-global-instances (no test: code shape) -->
 - **Pointers in events are handles.** `QTreeWidgetItem*` is `ItemId`, `QWidget*` is
   `WidgetId`, `AbstractCommand*` is `CommandRef` and `LibraryModel*` is `LibraryModelRef`
-  (shared, so the Inspector still writes through it). <!-- difference: core/pointers-events-handles -->
+  (shared, so the Inspector still writes through it). <!-- difference: core/pointers-events-handles (no test: code shape) -->
 - **One `fire` for every event.** The original's hundred one-line `fireXEvent` methods are
-  `EventManager::fire(event)`. The ones that did more than emit are still methods. <!-- difference: core/one-fire-every-event -->
+  `EventManager::fire(event)`. The ones that did more than emit are still methods. <!-- difference: core/one-fire-every-event (no test: code shape) -->
 - **`LibraryManager` is driven, not signalled.** Its slots are methods; `run()` (a tokio
   task) or `pump()` (the caller's own loop) calls them one at a time, as the GUI thread did. <!-- difference: core/librarymanager-driven-not-signalled -->
 - **OSC events reach the registry through one dispatcher.** The original's listeners call
@@ -29,7 +29,7 @@ Ported from `src/Core` at inkvolcano/casparcg-client `073ece65`: `EventManager`,
   `caspar-osc` listeners send events down a channel; `osc::OscDispatcher` is its other end and
   calls `dispatch`, driven by `run()` (a tokio task) or `pump()` (the caller's own loop). The
   registry is the one handed to `OscListeners::new`, not a global. <!-- difference: core/osc-events-reach-registry-through-one -->
-- **`GpiManager::reinitialize` is async**, because `caspar_gpi::GpiDevice::reset` is. <!-- difference: core/gpimanager-reinitialize-async -->
+- **`GpiManager::reinitialize` is async**, because `caspar_gpi::GpiDevice::reset` is. <!-- difference: core/gpimanager-reinitialize-async (no test: code shape) -->
 
 ## Behaviour
 
@@ -75,7 +75,7 @@ Ported from `src/Core` at inkvolcano/casparcg-client `073ece65`: `EventManager`,
   `split(" ")[1]` without looking. The channel is still counted. <!-- difference: core/info-line-one-word-gives-no -->
 - **A thumbnail whose server has settings but no connection is dropped** like one whose
   server is gone. The original dereferences null; the two maps are kept together, so this
-  cannot be reached in either. <!-- difference: core/thumbnail-whose-server-has-settings-but -->
+  cannot be reached in either. <!-- difference: core/thumbnail-whose-server-has-settings-but (no test: unreachable in both clients: the two maps are kept together) -->
 - **A media row with no date is stored with a NULL timestamp.** The original stores NULL
   when the listing had no date field and `''` when it had an empty one. `caspar_amcp::CasparMedia`
   has an empty string for both; NULL is by far the usual case and is what is written. <!-- difference: core/media-row-no-date-stored-null -->
@@ -124,8 +124,9 @@ of each type starts with) and `rundown_types.golden`.
 
 ## To move at merge
 
-- `src/qt.rs`: `QtKey` (a `QMap<QString, _>` key ordered by UTF-16 code unit) and `to_int`
-  (`QString::toInt()` without `ok`) belong in `qtcompat`. <!-- difference: core/src-qt-rs-qtkey-qmap-qstring -->
+- Moved: `QtKey` (a `QMap<QString, _>` key ordered by UTF-16 code unit) is
+  `qtcompat::Utf16Key` and `to_int` (`QString::toInt()` without `ok`) is
+  `qtcompat::to_int_or_zero`; `src/qt.rs` is gone. <!-- difference: core/src-qt-rs-qtkey-qmap-qstring -->
 - `CommandRef` is a shared, lockable caspar-commands `Command` (the original's `AbstractCommand*`).
   `interfaces::rundown` and `interfaces::osc_defaults` are caspar-common's (`global::rundown`,
   `global::osc`). The database, server, GPI and OSC traits in `interfaces` are

@@ -116,6 +116,32 @@ pub fn commit_inspector_edit(vm: &mut CoreRundownVm) -> bool {
     true
 }
 
+/// Records an Inspector edit left open on a tab that is no longer in
+/// front: the tab switch ended the gesture, as the original's
+/// `rundownItemSelected` from the new tab commits it. Each is named after
+/// its own tab's current row. Returns how many were recorded.
+pub fn commit_inspector_edits_behind(vm: &mut CoreRundownVm) -> usize {
+    let front = vm.active_tab();
+    let open: Vec<_> = vm
+        .tab_ids()
+        .into_iter()
+        .filter(|&tab| Some(tab) != front)
+        .filter(|&tab| vm.rundown_of(tab).is_some_and(|r| r.has_edit_capture()))
+        .collect();
+    for &tab in &open {
+        let Some(r) = vm.rundown_of(tab) else {
+            continue;
+        };
+        let label = r.current().filter(|&id| r.tree().contains(id)).map(|id| {
+            let item = r.tree().item(id);
+            (item.label.clone(), item.name.clone())
+        });
+        let description = step_description(label);
+        vm.edit_tab(tab, |r| r.commit_edit_capture_as(&description));
+    }
+    open.len()
+}
+
 /// `editMenu`'s `aboutToShow` -> `InspectorUndo::commit`.
 pub fn about_to_show_edit_menu(vm: &mut CoreRundownVm) {
     commit_inspector_edit(vm);
@@ -297,6 +323,7 @@ mod tests {
         assert_eq!(action_text("Redo", Some("Edit Logo")), "Redo Edit Logo");
     }
 
+    // difference: ui/edit-undo-redo-rundown-copy-paste
     #[test]
     fn the_menu_follows_the_stack() {
         let mut shell = Shell::new(Config::schema_defaults(), false);
@@ -448,6 +475,7 @@ mod tests {
         assert_eq!(layer_of(&hosted, "Opening titles"), 20);
     }
 
+    // difference: ui/edit-undo-redo-rundown-copy-paste
     /// Opening the Edit menu records the gesture in progress, so the Undo it
     /// offers is that edit.
     #[test]

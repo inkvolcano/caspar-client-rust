@@ -11,7 +11,8 @@ use crate::effect::Scheduler;
 use crate::PlayoutType;
 use caspar_common::child_process::TrackedChild;
 use std::io::Read;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{ChildStdin, Command, ExitStatus, Stdio};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -237,12 +238,70 @@ pub fn timed_out_effect(command_line: &str, timeout: i32) -> Effect {
 
 /// An OS error as Qt words it: the failing call, then `strerror`.
 fn qt_error(call: &str, error: &std::io::Error) -> String {
+    format!("{call}: {}", os_text(error))
+}
+
+/// The system's own text for an error, without Rust's ` (os error N)`.
+fn os_text(error: &std::io::Error) -> String {
     let text = error.to_string();
-    let text = match text.rfind(" (os error ") {
-        Some(at) => &text[..at],
-        None => &text,
-    };
-    format!("{call}: {text}")
+    match text.rfind(" (os error ") {
+        Some(at) => text[..at].to_string(),
+        None => text,
+    }
+}
+
+/// `ENOTDIR`, the same number on Linux, macOS and the BSDs.
+#[cfg(unix)]
+const ENOTDIR: i32 = 20;
+
+/// `errorString()` for `FailedToStart`. Unix Qt names the call that failed in
+/// the child (`execvp: ...`); Windows Qt words it `Process failed to start:`
+/// and the `FormatMessage` text of `CreateProcess`'s error.
+fn start_error(error: &std::io::Error) -> String {
+    if cfg!(windows) {
+        format!("Process failed to start: {}", os_text(error))
+    } else {
+        qt_error("execvp", error)
+    }
+}
+
+/// `QString::fromLocal8Bit`: UTF-8 everywhere but Windows, where it is the
+/// ANSI code page (`CP_ACP`).
+fn from_local_8bit(bytes: &[u8]) -> String {
+    #[cfg(windows)]
+    {
+        if let Some(text) = ansi_to_string(bytes) {
+            return text;
+        }
+    }
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// `MultiByteToWideChar(CP_ACP, ...)`; see docs/unsafe.md.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn ansi_to_string(bytes: &[u8]) -> Option<String> {
+    use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_ACP};
+    if bytes.is_empty() {
+        return Some(String::new());
+    }
+    let len = i32::try_from(bytes.len()).ok()?;
+    // SAFETY: `bytes` is valid for `len` bytes for the call; a null output
+    // buffer with length 0 only asks for the size.
+    let wide_len =
+        unsafe { MultiByteToWideChar(CP_ACP, 0, bytes.as_ptr(), len, std::ptr::null_mut(), 0) };
+    if wide_len <= 0 {
+        return None;
+    }
+    let mut wide = vec![0u16; usize::try_from(wide_len).ok()?];
+    // SAFETY: as above; `wide` holds `wide_len` u16s, the length passed.
+    let written =
+        unsafe { MultiByteToWideChar(CP_ACP, 0, bytes.as_ptr(), len, wide.as_mut_ptr(), wide_len) };
+    if written <= 0 {
+        return None;
+    }
+    wide.truncate(usize::try_from(written).ok()?);
+    Some(String::from_utf16_lossy(&wide))
 }
 
 /// A started program: `QProcess` with `MergedChannels`.
@@ -251,11 +310,34 @@ pub struct ShellProcess {
     /// Killed and waited for when let go, or by the client's shutdown, as
     /// `~QProcess` does (with its "Destroyed while process" warning).
     child: TrackedChild,
-    reader: Option<JoinHandle<Vec<u8>>>,
+    /// What the program wrote so far, filled by the reader thread.
+    output: Arc<Mutex<Vec<u8>>>,
+    /// The reader thread: done once every holder of the pipe's write end
+    /// has closed it. Never joined, so a program that left the pipe to a
+    /// child of its own (`cmd /c start ...`, `sh -c "x &"`) cannot hold up
+    /// the window.
+    reader: JoinHandle<()>,
+    /// When the program was seen to end, and how.
+    exited: Option<(ExitStatus, Instant)>,
+    /// The write end of the program's stdin, held and never written, as
+    /// `QProcess` opened ReadWrite does: a read waits instead of ending.
+    stdin: Option<ChildStdin>,
 }
 
+/// How long after the program's end its output is still read. What it wrote
+/// before it ended is already in the pipe and is read within this time; Qt
+/// reads only what is waiting when `finished` comes (`_q_processDied`), so
+/// anything a program it started writes later is not its output.
+pub const OUTPUT_GRACE: Duration = Duration::from_millis(100);
+
+/// Qt's `KillProcessExitCode` on Windows: the code `kill()` terminates with.
+#[cfg(windows)]
+const KILL_EXIT_CODE: u32 = 0xf291;
+
 /// `QProcess::exitCode()` and whether the exit was a crash: on Unix a
-/// program ended by a signal reports the signal number.
+/// program ended by a signal reports the signal number; on Windows Qt's own
+/// kill code and the NTSTATUS error range (0x80000000..0xD0000000) are
+/// crashes (`QProcessPrivate::findExitCode`).
 fn exit_of(status: ExitStatus) -> (i32, bool) {
     #[cfg(unix)]
     {
@@ -264,7 +346,37 @@ fn exit_of(status: ExitStatus) -> (i32, bool) {
             return (signal, true);
         }
     }
-    (status.code().unwrap_or(-1), false)
+    let code = status.code().unwrap_or(-1);
+    #[cfg(windows)]
+    {
+        let raw = code as u32;
+        let crashed = raw == KILL_EXIT_CODE || (0x8000_0000..0xD000_0000).contains(&raw);
+        return (code, crashed);
+    }
+    #[allow(unreachable_code)]
+    (code, false)
+}
+
+/// `TerminateProcess(handle, KillProcessExitCode)`, as Qt's `kill()` does
+/// on Windows, so the end reads as killed. `false` if it could not be done
+/// that way.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn terminate_with_qt_code(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    // SAFETY: no pointers; a null handle is checked below. The process
+    // cannot have been replaced under this id: our own Child handle keeps
+    // the process object (and its id) alive until it is waited for.
+    let handle = unsafe { OpenProcess(PROCESS_TERMINATE, 0, pid) };
+    if handle.is_null() {
+        return false;
+    }
+    // SAFETY: `handle` was just opened with PROCESS_TERMINATE.
+    let done = unsafe { TerminateProcess(handle, KILL_EXIT_CODE) } != 0;
+    // SAFETY: `handle` is ours and closed once.
+    unsafe { CloseHandle(handle) };
+    done
 }
 
 impl ShellProcess {
@@ -272,9 +384,19 @@ impl ShellProcess {
     /// original's `errorOccurred` handler produces.
     pub fn start(run: &ShellRun) -> Result<ShellProcess, Vec<Effect>> {
         let fail = |e: String| failed_to_start_effects(&run.command_line, &e);
+        // Unix Qt's child chdir()s before execvp: a folder that cannot be
+        // entered fails there, with the call named. Searching (x) is enough;
+        // reading the listing is not needed. On Windows CreateProcess itself
+        // refuses a bad folder, so `spawn` reports it.
+        #[cfg(unix)]
         if let Some(dir) = &run.working_directory {
-            if let Err(e) = std::fs::read_dir(dir) {
-                return Err(fail(qt_error("chdir", &e)));
+            match std::fs::metadata(dir) {
+                Err(e) => return Err(fail(qt_error("chdir", &e))),
+                Ok(m) if !m.is_dir() => {
+                    let e = std::io::Error::from_raw_os_error(ENOTDIR);
+                    return Err(fail(qt_error("chdir", &e)));
+                }
+                Ok(_) => {}
             }
         }
         let (mut read, write) = std::io::pipe().map_err(|e| fail(qt_error("pipe", &e)))?;
@@ -282,52 +404,77 @@ impl ShellProcess {
         let mut command = Command::new(&run.program);
         command
             .args(&run.arguments)
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(write)
             .stderr(write_err);
         if let Some(dir) = &run.working_directory {
             command.current_dir(dir);
         }
-        let child =
-            TrackedChild::spawn(&mut command, true).map_err(|e| fail(qt_error("execvp", &e)))?;
+        let mut child =
+            TrackedChild::spawn(&mut command, true).map_err(|e| fail(start_error(&e)))?;
         // Drop our copies of the write end (moved into `command`), so the
         // reader sees end of file when the program exits.
         drop(command);
-        let reader = std::thread::spawn(move || {
-            let mut out = Vec::new();
-            let _ = read.read_to_end(&mut out);
-            out
-        });
+        let stdin = child.take_stdin();
+        let output = Arc::<Mutex<Vec<u8>>>::default();
+        let filled = output.clone();
+        let reader = std::thread::Builder::new()
+            .name("shell-output".into())
+            .spawn(move || {
+                let mut chunk = [0u8; 4096];
+                loop {
+                    match read.read(&mut chunk) {
+                        Ok(0) => break,
+                        Ok(n) => lock(&filled).extend_from_slice(&chunk[..n]),
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                        Err(_) => break,
+                    }
+                }
+            })
+            .map_err(|e| fail(qt_error("thread", &e)))?;
         Ok(ShellProcess {
             command_line: run.command_line.clone(),
             child,
-            reader: Some(reader),
+            output,
+            reader,
+            exited: None,
+            stdin,
         })
     }
 
     fn finish(&mut self, status: ExitStatus) -> Vec<Effect> {
-        let output = self
-            .reader
-            .take()
-            .and_then(|r| r.join().ok())
-            .unwrap_or_default();
+        let output = std::mem::take(&mut *lock(&self.output));
+        self.stdin = None;
         let (code, crashed) = exit_of(status);
-        // fromLocal8Bit: UTF-8 on every platform the client ships for but
-        // Windows, where it is the ANSI code page.
-        let output = String::from_utf8_lossy(&output);
+        let output = from_local_8bit(&output);
         finished_effects(&self.command_line, code, &output, crashed)
     }
 
-    /// The `finished` handler's effects if the program has ended.
+    /// The `finished` handler's effects if the program has ended and its
+    /// output has been read: the pipe is closed, or [`OUTPUT_GRACE`] has
+    /// passed since the end (a program it started may hold the pipe open
+    /// for as long as it runs). Never blocks.
     pub fn try_finish(&mut self) -> Option<Vec<Effect>> {
-        match self.child.try_wait() {
-            Ok(Some(status)) => Some(self.finish(status)),
-            _ => None,
+        let (status, at) = match self.exited {
+            Some(exited) => exited,
+            None => match self.child.try_wait() {
+                Ok(Some(status)) => *self.exited.insert((status, Instant::now())),
+                _ => return None,
+            },
+        };
+        if self.reader.is_finished() || at.elapsed() >= OUTPUT_GRACE {
+            Some(self.finish(status))
+        } else {
+            None
         }
     }
 
     /// `kill()`, as Stop does.
     pub fn kill(&mut self) {
+        #[cfg(windows)]
+        if terminate_with_qt_code(self.child.id()) {
+            return;
+        }
         let _ = self.child.kill();
     }
 
@@ -364,15 +511,165 @@ impl ShellProcess {
     }
 }
 
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 /// Carry out a [`ShellRun`] the way the original does when it waits: start,
 /// and if the item waits, block until the end or the timeout. Returns the
 /// process when it is left running in the background.
 pub fn run(run: &ShellRun) -> (Vec<Effect>, Option<ShellProcess>) {
     match ShellProcess::start(run) {
-        Err(effects) => (effects, None),
+        // `waitForFinished` on a program that never started returns false at
+        // once, so the original goes on to report a timeout as well.
+        Err(mut effects) => {
+            if let Some(seconds) = run.wait_seconds {
+                effects.push(timed_out_effect(&run.command_line, seconds));
+            }
+            (effects, None)
+        }
         Ok(mut process) => match run.wait_seconds {
             Some(seconds) => (process.wait_or_kill(seconds), None),
             None => (Vec::new(), Some(process)),
         },
+    }
+}
+
+#[cfg(test)]
+mod local_8bit_tests {
+    use super::*;
+
+    #[test]
+    fn output_is_local_8bit() {
+        assert_eq!(from_local_8bit(b""), "");
+        assert_eq!(from_local_8bit(b"exit 0\r\n"), "exit 0\r\n");
+        #[cfg(not(windows))]
+        assert_eq!(from_local_8bit("caf\u{e9}".as_bytes()), "caf\u{e9}");
+    }
+
+    /// GitHub's Windows runners use code page 1252, as most venues do.
+    #[cfg(windows)]
+    #[test]
+    fn windows_output_is_the_ansi_code_page() {
+        assert_eq!(from_local_8bit(b"caf\xe9 \xa3"), "caf\u{e9} \u{a3}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_can_be_entered_but_not_listed_is_a_working_directory() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("caspar-shell-711-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o711)).unwrap();
+        let run = ShellRun {
+            command_line: "true".into(),
+            program: "true".into(),
+            arguments: Vec::new(),
+            working_directory: Some(dir.to_string_lossy().into_owned()),
+            wait_seconds: None,
+        };
+        let started = ShellProcess::start(&run);
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let _ = std::fs::remove_dir(&dir);
+        assert!(started.is_ok());
+
+        let file = std::env::temp_dir().join(format!("caspar-shell-file-{}", std::process::id()));
+        std::fs::write(&file, b"").unwrap();
+        let run = ShellRun {
+            working_directory: Some(file.to_string_lossy().into_owned()),
+            ..run
+        };
+        let Err(effects) = ShellProcess::start(&run) else {
+            panic!("a file is not a working directory");
+        };
+        let _ = std::fs::remove_file(&file);
+        assert!(format!("{effects:?}").contains("chdir: Not a directory"));
+    }
+
+    #[cfg(unix)]
+    fn sh(script: &str, wait_seconds: Option<i32>) -> ShellRun {
+        ShellRun {
+            command_line: format!("sh -c {script}"),
+            program: "sh".into(),
+            arguments: vec!["-c".into(), script.into()],
+            working_directory: None,
+            wait_seconds,
+        }
+    }
+
+    #[cfg(unix)]
+    fn texts(effects: &[Effect]) -> String {
+        format!("{effects:?}")
+    }
+
+    /// A program the item started keeps the output pipe: the end is still
+    /// reported as soon as the item's own program exits, with what it wrote.
+    #[cfg(unix)]
+    // difference: ui/shell-command-s-output-what-wrote
+    #[test]
+    fn a_program_left_holding_the_pipe_does_not_hold_the_end() {
+        let started = Instant::now();
+        let (effects, _) = run(&sh("echo before; sleep 3 &", Some(10)));
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(texts(&effects).contains("before"), "{effects:?}");
+
+        let (_, process) = run(&sh("echo bg; sleep 3 &", None));
+        let mut process = process.unwrap();
+        let end = Instant::now() + Duration::from_secs(2);
+        let effects = loop {
+            let polled = Instant::now();
+            let done = process.try_finish();
+            assert!(polled.elapsed() < Duration::from_millis(500));
+            if let Some(effects) = done {
+                break effects;
+            }
+            assert!(Instant::now() < end, "never reported");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert!(texts(&effects).contains("bg"), "{effects:?}");
+    }
+
+    /// stdin is a pipe the client holds and never writes: a read waits, as
+    /// with `QProcess` opened ReadWrite, so a waited item times out.
+    #[cfg(unix)]
+    #[test]
+    fn a_read_from_stdin_waits() {
+        let (effects, _) = run(&sh("read line; echo R${line}ETURNED", Some(1)));
+        let text = texts(&effects);
+        assert!(text.contains("timed out after 1s and was killed"), "{text}");
+        assert!(!text.contains("RETURNED"), "{text}");
+    }
+
+    /// A waited item whose program cannot start also reports the timeout,
+    /// last, as the original's `waitForFinished` fails at once.
+    #[test]
+    fn a_waited_program_that_cannot_start_also_times_out() {
+        let run_ = ShellRun {
+            command_line: "no-such-program-here".into(),
+            program: "no-such-program-here".into(),
+            arguments: Vec::new(),
+            working_directory: None,
+            wait_seconds: Some(5),
+        };
+        let (effects, process) = run(&run_);
+        assert!(process.is_none());
+        let text = format!("{effects:?}");
+        assert!(text.contains("Could not start"), "{text}");
+        assert_eq!(
+            effects.last(),
+            Some(&timed_out_effect("no-such-program-here", 5)),
+            "{text}"
+        );
+        let (effects, _) = run(&ShellRun {
+            wait_seconds: None,
+            ..run_
+        });
+        assert!(!format!("{effects:?}").contains("timed out"));
     }
 }

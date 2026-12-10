@@ -16,6 +16,8 @@ port's tests state the behaviour chosen here.
   note, story id and embedded transforms, and took the preview channel as its
   own channel when it was made during a preview
   (`command_impl::tests::a_duplicate_keeps_the_command_but_not_its_bank_or_simple_mode_slot`). <!-- difference: rundown/linked-clone-ctrl-drag-copy-keep -->
+  `oracle/clone_factory` gives the original's Create Linked Clone the same
+  whole-command copy, so its random cases check everything else.
 - **An inner group moves up and down inside its outer group.** The original
   took the row number inside the outer group and used it at the top level, so
   Move Up put an inner group somewhere in the top level and Move Down never
@@ -25,9 +27,11 @@ port's tests state the behaviour chosen here.
   original re-registered only top level rows, so a bank on a row inside a
   group stopped answering after any undo until it was assigned again
   (`bank_assignments_follow_the_rebuilt_rows_at_every_depth`). <!-- difference: rundown/after-undo-redo-trigger-banks-registered -->
-- **A pasted bank number is settled at every depth** in the same way (taken
-  when free, dropped when another row holds it); the original looked at top
-  level rows only. <!-- difference: rundown/pasted-bank-number-settled-every-depth -->
+- **A pasted bank number is settled on top-level rows and the rows directly
+  in them**, as in the original (taken when free, dropped when another row
+  holds it); a row inside an inner group keeps the number it arrived with
+  (`a_row_inside_an_inner_group_keeps_a_duplicate_bank`). This entry once
+  said "at every depth"; the port was changed back to the original's rule. <!-- difference: rundown/pasted-bank-number-settled-every-depth -->
 - **Removed and moved rows are forgotten by autoplay completely.** The
   original removed the row itself from its queue but left rows under a removed
   group in the queues, kept queues whose group was gone, and kept the autoplay
@@ -50,6 +54,30 @@ port's tests state the behaviour chosen here.
 - **Absorb and Extract Transforms are undo steps.** The original made none,
   so Ctrl+Z after Absorb undid whatever came before it and the absorbed rows
   were gone for good. <!-- difference: rundown/absorb-extract-transforms-undo-steps -->
+
+- **An Auto-Loop switch or delay set to the value it has is not reported.**
+  The C++ command's `setAutoLoop`/`setAutoLoopDelay` emit their signal on
+  every call, and the row's widget answers `autoLoopChanged(true)` with
+  `restartCountdown`. The Inspector box never calls them with an unchanged
+  value, but Enable Auto-Loop over a selection where some rows are already on
+  and a multi-row Inspector edit do: in the C++ those rows' running loops
+  started their countdown again, so their next fire moved. Here
+  `set_item_auto_loop`/`set_item_auto_loop_delay` report an `AutoLoopChanged`/
+  `AutoLoopDelayChanged` effect only for a row whose value changed, and the
+  on-air engine never restarts a countdown that is already running. <!-- difference: rundown/auto-loop-unchanged-not-reported -->
+- **A command gateway that leads back to itself stops.** When the row after
+  the exit is the entrance itself, or another command gateway whose exit
+  leads back, `RundownTreeWidget::executeCommand` calls itself on that row
+  (RundownTreeWidget.cpp:3148-3153, no guard) until the stack overflows and
+  the client crashes mid-show. The port stops at the second visit and says
+  `Gateway "<row label>" leads back to itself; stopped` in the status bar
+  (`a_command_gateway_that_leads_back_to_itself_stops_instead_of_overflowing_the_stack`). <!-- difference: rundown/command-gateway-leads-back-stops -->
+- **Autoplay gateways that lead round in a circle do not freeze the window.**
+  The original steps over an entrance whose exit is above it only when nothing
+  playable lies between them. With two entrances jumping over the playable rows
+  between them in turn, the hand-over loops for ever on the UI thread. The port
+  steps over an entrance met a second time in one hand-over, so the chain goes
+  on with the row after it (`entrances_that_lead_round_in_a_circle_do_not_freeze_the_hand_over`). <!-- difference: rundown/autoplay-gateway-circle-skipped -->
 
 ## Kept on purpose
 

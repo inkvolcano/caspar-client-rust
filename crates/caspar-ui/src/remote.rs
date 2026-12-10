@@ -40,11 +40,15 @@ impl Received {
 
 type Queue = Arc<Mutex<Vec<Received>>>;
 
+/// Called from the OSC thread when a message is queued.
+type Waker = Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync>>>>;
+
 /// The control subscriptions of the open rundowns.
 pub struct RemoteTriggers {
     registry: Arc<OscSubscriptionRegistry>,
     subscriptions: BTreeMap<String, OscSubscription>,
     queue: Queue,
+    waker: Waker,
 }
 
 impl std::fmt::Debug for RemoteTriggers {
@@ -63,7 +67,17 @@ impl RemoteTriggers {
             registry,
             subscriptions: BTreeMap::new(),
             queue: Arc::default(),
+            waker: Arc::default(),
         }
+    }
+
+    /// Called, on the OSC thread, each time a message is queued: the window
+    /// passes `egui::Context::request_repaint`, so a trigger is taken on the
+    /// next frame at once instead of at the next timed repaint (the
+    /// original's queued signal runs as soon as the main thread is free).
+    /// Work item 190: without it an OSC play waited up to 50 ms.
+    pub fn set_waker(&mut self, waker: impl Fn() + Send + Sync + 'static) {
+        *self.waker.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(waker));
     }
 
     /// Follows the rundowns: subscribes what they listen on now and drops
@@ -101,6 +115,7 @@ impl RemoteTriggers {
                 continue;
             }
             let queue = Arc::clone(&self.queue);
+            let waker = Arc::clone(&self.waker);
             let subscription =
                 OscSubscription::new(&self.registry, path, move |path, arguments| {
                     queue
@@ -110,6 +125,10 @@ impl RemoteTriggers {
                             path: path.to_string(),
                             arguments: arguments.to_vec(),
                         });
+                    let wake = waker.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                    if let Some(wake) = wake {
+                        wake();
+                    }
                 });
             self.subscriptions.insert(path.clone(), subscription);
         }

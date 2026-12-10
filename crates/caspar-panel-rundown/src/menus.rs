@@ -161,6 +161,16 @@ pub fn has_auto_loop(item_type: &str) -> bool {
     matches!(item_type, "MOVIE" | "STILL" | "TEMPLATE" | "GROUP")
 }
 
+/// The Auto-Loop submenu's delay entries (`actionAutoLoopDelay5` ..
+/// `actionAutoLoopDelay60`): seconds and text. The one matching the first
+/// selected row's delay is ticked.
+pub const AUTO_LOOP_DELAYS: [(i32, &str); 4] = [
+    (5, "Every 5 seconds"),
+    (10, "Every 10 seconds"),
+    (30, "Every 30 seconds"),
+    (60, "Every 60 seconds"),
+];
+
 /// The Custom Delay... dialog: `QInputDialog::getInt(this, "Auto-Loop
 /// Delay", "Seconds between fires:", seed, 1, 3600, 1)`.
 pub mod custom_delay {
@@ -454,6 +464,7 @@ mod tests {
         assert!(!state(&[13]).group, "depth two");
     }
 
+    // difference: panel-rundown/colorize-item-save-preset-remove-follow
     #[test]
     fn nothing_selected_disables_the_item_entries() {
         let s = state(&[]);
@@ -468,6 +479,7 @@ mod tests {
         tab.repository = true;
         let s = context_menu_state(&tab, |_| None);
         assert!(!s.tools && !s.remove && !s.paste_properties);
+        assert!(!s.colorize && !s.save_as_preset);
         assert!(s.mark && s.copy_properties, "reading is still allowed");
     }
 
