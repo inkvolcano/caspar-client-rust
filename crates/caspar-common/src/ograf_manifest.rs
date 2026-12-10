@@ -285,7 +285,8 @@ pub fn parse(json: &[u8]) -> Manifest {
         return manifest;
     }
     let main = &manifest.main;
-    if main.contains("..") || main.starts_with('/') || main.starts_with('\\') || main.contains(':') {
+    if main.contains("..") || main.starts_with('/') || main.starts_with('\\') || main.contains(':')
+    {
         manifest.error = "The manifest \"main\" must stay inside the graphic's own folder.".into();
         return manifest;
     }
@@ -295,7 +296,7 @@ pub fn parse(json: &[u8]) -> Manifest {
     }
 
     if let Some(step_count) = root.get("stepCount") {
-        if step_count.is_number() {
+        if step_count.numeric() {
             manifest.step_count = step_count.int_or(1);
         }
     }

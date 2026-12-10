@@ -42,13 +42,7 @@ impl AudioLevelTrack {
             return Self::DB_MIN;
         }
         let db = 20.0 * peak.log10();
-        if db < Self::DB_MIN {
-            Self::DB_MIN
-        } else if db > 0.0 {
-            0.0
-        } else {
-            db
-        }
+        db.clamp(Self::DB_MIN, 0.0)
     }
 
     pub fn clear(&mut self) {

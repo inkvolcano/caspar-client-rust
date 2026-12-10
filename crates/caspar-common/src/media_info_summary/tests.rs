@@ -66,7 +66,11 @@ fn stills() {
 
     let jpeg = br#"{ "streams": [ { "codec": { "long_name": "Motion JPEG", "type": "video" },
                                              "width": 3000, "height": 2000, "pix_fmt": "yuvj420p" } ] }"#;
-    assert_eq!(summarize(jpeg, true), "JPEG 3000x2000", "a JPEG still is called JPEG");
+    assert_eq!(
+        summarize(jpeg, true),
+        "JPEG 3000x2000",
+        "a JPEG still is called JPEG"
+    );
 }
 
 #[test]

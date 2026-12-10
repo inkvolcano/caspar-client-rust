@@ -43,7 +43,10 @@ fn json() {
         "without the extra escaping AMCP adds on air"
     );
     assert!(
-        object(&data_string(&fields(), true, true, 1)).get("label").str() == "<B>KEYNOTE</B>",
+        object(&data_string(&fields(), true, true, 1))
+            .get("label")
+            .str()
+            == "<B>KEYNOTE</B>",
         "uppercase data is uppercased, as on air"
     );
 }
@@ -81,11 +84,19 @@ fn xml() {
 #[test]
 fn sample_data() {
     assert!(
-        object(&debug_data_as_json("{ \"hours\": \"0\", \"minutes\": \"15\" }")).get("minutes").str() == "15",
+        object(&debug_data_as_json(
+            "{ \"hours\": \"0\", \"minutes\": \"15\" }"
+        ))
+        .get("minutes")
+        .str()
+            == "15",
         "a double-quoted debugData object becomes a JSON string"
     );
     assert!(
-        object(&debug_data_as_json("{ 'f0': 'Name', 'f1': 'Title' }")).get("f1").str() == "Title",
+        object(&debug_data_as_json("{ 'f0': 'Name', 'f1': 'Title' }"))
+            .get("f1")
+            .str()
+            == "Title",
         "a single-quoted one too"
     );
     assert!(
@@ -131,7 +142,10 @@ fn fitting_the_page() {
         "a narrow panel scales below the view's 25 % zoom limit"
     );
     let f = fit(0, 270, 1920, 1080);
-    assert!(f.scale == 1.0, "a panel with no size yet leaves the page alone");
+    assert!(
+        f.scale == 1.0,
+        "a panel with no size yet leaves the page alone"
+    );
     let script = fit_script(&fit(480, 400, 1920, 1080), 1920, 1080);
     assert!(
         script.contains("width: 1920px; height: 1080px")

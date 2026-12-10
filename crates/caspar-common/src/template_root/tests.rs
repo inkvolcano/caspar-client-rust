@@ -22,7 +22,10 @@ fn nothing_set_is_not_the_folder_we_happen_to_be_in() {
 #[test]
 fn a_relative_path_is_the_same_trap() {
     assert!(!resolve("templates").usable, "a bare name is refused");
-    assert!(!resolve("./templates").usable, "and so is an explicit relative path");
+    assert!(
+        !resolve("./templates").usable,
+        "and so is an explicit relative path"
+    );
     assert!(!resolve("../templates").usable, "and one that climbs");
     assert!(
         resolve("templates").problem.contains("relative"),
@@ -63,9 +66,21 @@ fn every_pack_path_stays_inside_the_root() {
     assert!(ok.starts_with(&clean_path(&root.path)), "inside the root");
 
     for pack in [
-        "..", ".", "", "   ", "../evil", "../../evil", "sub/evil", "sub\\evil", "C:/windows", "/etc",
+        "..",
+        ".",
+        "",
+        "   ",
+        "../evil",
+        "../../evil",
+        "sub/evil",
+        "sub\\evil",
+        "C:/windows",
+        "/etc",
     ] {
-        assert!(pack_path(&root, pack).is_empty(), "pack \"{pack}\" is refused");
+        assert!(
+            pack_path(&root, pack).is_empty(),
+            "pack \"{pack}\" is refused"
+        );
     }
 }
 
@@ -91,8 +106,17 @@ fn an_unusable_root_yields_no_pack_path_at_all() {
 fn the_qt_runtime_case_specifically() {
     let none = resolve("");
     for folder in [
-        "generic", "iconengines", "imageformats", "multimedia", "networkinformation",
-        "platforminputcontexts", "platforms", "plugins", "position", "qml", "qmltooling",
+        "generic",
+        "iconengines",
+        "imageformats",
+        "multimedia",
+        "networkinformation",
+        "platforminputcontexts",
+        "platforms",
+        "plugins",
+        "position",
+        "qml",
+        "qmltooling",
         "resources",
     ] {
         assert!(
@@ -117,6 +141,9 @@ fn a_file_is_not_a_folder() {
     let file = std::env::temp_dir().join(format!("caspar-root-{}.txt", std::process::id()));
     std::fs::write(&file, b"x").unwrap();
     let typed = file.to_string_lossy().to_string();
-    assert_eq!(resolve(&typed).problem, format!("\"{typed}\" is a file, not a folder."));
+    assert_eq!(
+        resolve(&typed).problem,
+        format!("\"{typed}\" is a file, not a folder.")
+    );
     std::fs::remove_file(&file).ok();
 }

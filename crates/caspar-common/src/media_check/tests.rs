@@ -22,14 +22,21 @@ fn only_items_that_name_a_file_are_checked() {
     assert!(type_uses_media("TEMPLATE"), "and a template");
     assert!(type_uses_media("IMAGESCROLLER"), "and an image scroller");
 
-    assert!(!type_uses_media("COMMANDGATEWAY"), "a gateway names no file");
+    assert!(
+        !type_uses_media("COMMANDGATEWAY"),
+        "a gateway names no file"
+    );
     assert!(!type_uses_media("GROUP"), "nor does a group");
     assert!(!type_uses_media("SHELLCOMMAND"), "nor a shell command");
     assert!(!type_uses_media("PLAYOUTCOMMAND"), "nor a playout command");
     assert!(!type_uses_media(""), "nor an item with no type at all");
 
     assert_eq!(
-        verdict_for("COMMANDGATEWAY", "anything", &evidence(false, true, false, true)),
+        verdict_for(
+            "COMMANDGATEWAY",
+            "anything",
+            &evidence(false, true, false, true)
+        ),
         Verdict::NotApplicable,
         "a gateway is never checked, whatever the evidence says"
     );
@@ -71,7 +78,11 @@ fn either_source_vouching_is_enough() {
 #[test]
 fn missing_is_only_claimed_when_something_could_have_known() {
     assert_eq!(
-        verdict_for("MOVIE", "renamed-last-week", &evidence(false, true, false, true)),
+        verdict_for(
+            "MOVIE",
+            "renamed-last-week",
+            &evidence(false, true, false, true)
+        ),
         Verdict::Missing,
         "both sources looked and neither found it"
     );
@@ -107,29 +118,65 @@ fn nothing_is_claimed_when_nothing_could_have_known() {
 
 #[test]
 fn templates_are_looked_up_under_the_template_path() {
-    assert!(type_uses_template_path("TEMPLATE"), "a template uses the template path");
-    assert!(!type_uses_template_path("MOVIE"), "a movie uses the media path");
+    assert!(
+        type_uses_template_path("TEMPLATE"),
+        "a template uses the template path"
+    );
+    assert!(
+        !type_uses_template_path("MOVIE"),
+        "a movie uses the media path"
+    );
     assert!(!type_uses_template_path("STILL"), "and so does a still");
     assert!(!type_uses_template_path("AUDIO"), "and audio");
-    assert!(!type_uses_template_path("IMAGESCROLLER"), "and an image scroller");
+    assert!(
+        !type_uses_template_path("IMAGESCROLLER"),
+        "and an image scroller"
+    );
 }
 
 #[test]
 fn each_type_is_tried_against_its_own_extensions() {
-    assert!(extensions_for("TEMPLATE").contains(&".html"), "a template tries .html");
-    assert!(extensions_for("AUDIO").contains(&".wav"), "audio tries .wav");
+    assert!(
+        extensions_for("TEMPLATE").contains(&".html"),
+        "a template tries .html"
+    );
+    assert!(
+        extensions_for("AUDIO").contains(&".wav"),
+        "audio tries .wav"
+    );
     assert!(extensions_for("AUDIO").contains(&".mp3"), "and .mp3");
-    assert!(extensions_for("STILL").contains(&".png"), "a still tries .png");
-    assert!(extensions_for("IMAGESCROLLER").contains(&".png"), "so does a scroller");
-    assert!(extensions_for("MOVIE").contains(&".mov"), "a movie tries .mov");
+    assert!(
+        extensions_for("STILL").contains(&".png"),
+        "a still tries .png"
+    );
+    assert!(
+        extensions_for("IMAGESCROLLER").contains(&".png"),
+        "so does a scroller"
+    );
+    assert!(
+        extensions_for("MOVIE").contains(&".mov"),
+        "a movie tries .mov"
+    );
     assert!(extensions_for("MOVIE").contains(&".mp4"), "and .mp4");
 
-    assert!(!extensions_for("MOVIE").contains(&".html"), "a movie does not try .html");
-    assert!(!extensions_for("TEMPLATE").contains(&".mov"), "a template does not try .mov");
-    assert!(!extensions_for("STILL").contains(&".wav"), "a still does not try .wav");
+    assert!(
+        !extensions_for("MOVIE").contains(&".html"),
+        "a movie does not try .html"
+    );
+    assert!(
+        !extensions_for("TEMPLATE").contains(&".mov"),
+        "a template does not try .mov"
+    );
+    assert!(
+        !extensions_for("STILL").contains(&".wav"),
+        "a still does not try .wav"
+    );
 
     for kind in ["MOVIE", "STILL", "AUDIO", "TEMPLATE", "IMAGESCROLLER"] {
-        assert!(!extensions_for(kind).is_empty(), "{kind} has extensions to try");
+        assert!(
+            !extensions_for(kind).is_empty(),
+            "{kind} has extensions to try"
+        );
     }
 }
 

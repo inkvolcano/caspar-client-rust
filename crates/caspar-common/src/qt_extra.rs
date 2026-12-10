@@ -22,15 +22,6 @@ pub(crate) fn trimmed(text: &str) -> &str {
     text.trim_matches(char::is_whitespace)
 }
 
-/// `QString::simplified()`: trimmed, and every run of whitespace inside
-/// becomes a single space.
-pub(crate) fn simplified(text: &str) -> String {
-    text.split(char::is_whitespace)
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// `QDir::cleanPath`: separators collapsed, `.` dropped, `..` taken back
 /// where there is something to take back, no trailing separator. On Windows,
 /// backslashes count as separators and a drive or UNC prefix stays.
@@ -56,8 +47,8 @@ pub(crate) fn clean_path(path: &str) -> String {
         } else {
             (&path[..2], &path[2..])
         }
-    } else if path.starts_with('/') {
-        ("/", &path[1..])
+    } else if let Some(rest) = path.strip_prefix('/') {
+        ("/", rest)
     } else {
         ("", &path[..])
     };
@@ -187,7 +178,11 @@ pub(crate) fn fmt_g_precision(d: f64, precision: usize) -> String {
     let text = String::from_utf8(digits).expect("ASCII digits");
     if exponent < -4 || exponent >= precision {
         let (first, rest) = text.split_at(1);
-        let rest = if rest.is_empty() { String::new() } else { format!(".{rest}") };
+        let rest = if rest.is_empty() {
+            String::new()
+        } else {
+            format!(".{rest}")
+        };
         let esign = if exponent < 0 { '-' } else { '+' };
         format!("{sign}{first}{rest}e{esign}{:02}", exponent.abs())
     } else if point <= 0 {
@@ -291,11 +286,5 @@ mod tests {
             .join("|");
             assert_eq!(&got, expected, "{d}");
         }
-    }
-
-    #[test]
-    fn simplified_collapses_whitespace() {
-        assert_eq!(simplified("  a \t b\n\nc  "), "a b c");
-        assert_eq!(simplified("   "), "");
     }
 }

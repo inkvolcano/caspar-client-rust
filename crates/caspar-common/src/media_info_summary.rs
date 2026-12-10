@@ -1,6 +1,6 @@
-//! `Common/MediaInfoSummary.h`: one line about a media file for the Inspector
-//! - codec, resolution, frame rate, scan, alpha, audio and length - from what
-//! the server's media scanner found:
+//! `Common/MediaInfoSummary.h`: one line about a media file for the
+//! Inspector (codec, resolution, frame rate, scan, alpha, audio and length)
+//! from what the server's media scanner found:
 //!
 //! ```text
 //! H.264 1920x1080 25p · AAC stereo 48 kHz · 2:35
@@ -138,7 +138,9 @@ fn summarize_object(info: &Object, still: bool) -> String {
     for value in streams {
         let stream = value.object().unwrap_or(&no_object);
         let fallback = stream.get("codec_type").str();
-        let kind = object(stream.get("codec")).and_then(|c| c.get("type")).str_or(fallback);
+        let kind = object(stream.get("codec"))
+            .and_then(|c| c.get("type"))
+            .str_or(fallback);
         if kind == "video" && video.is_none_or(|v| v.is_empty()) {
             video = Some(stream);
         } else if kind == "audio" {

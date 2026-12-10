@@ -66,7 +66,9 @@ fn reference_capture() {
     safe.ndi_available = false;
     assert!(
         plan(Setting::Ndi, &safe).route == Route::None
-            && plan(Setting::Ndi, &safe).why.contains("NDI is not available"),
+            && plan(Setting::Ndi, &safe)
+                .why
+                .contains("NDI is not available"),
         "NDI only, with NDI off: nothing, and why"
     );
     assert!(
@@ -82,7 +84,11 @@ fn reference_capture() {
         "and does nothing without a media folder"
     );
 
-    let sources = strings(&["PLAYOUT-1 (Channel 1)", "PLAYOUT-1 (channel 2)", "CAMERA-PC (Cam 1)"]);
+    let sources = strings(&[
+        "PLAYOUT-1 (Channel 1)",
+        "PLAYOUT-1 (channel 2)",
+        "CAMERA-PC (Cam 1)",
+    ]);
     assert!(
         find_source(&sources, "Channel 2") == "PLAYOUT-1 (channel 2)",
         "the source is found by its name in brackets, any case"
@@ -92,12 +98,18 @@ fn reference_capture() {
         "and not when it is not there"
     );
     assert!(
-        find_source(&strings(&["PLAYOUT-1 (CasparCG 1)", "CAMERA-PC (Cam 1)"]), "")
-            == "PLAYOUT-1 (CasparCG 1)",
+        find_source(
+            &strings(&["PLAYOUT-1 (CasparCG 1)", "CAMERA-PC (Cam 1)"]),
+            ""
+        ) == "PLAYOUT-1 (CasparCG 1)",
         "an unnamed output is used when it is the only CasparCG one"
     );
     assert!(
-        find_source(&strings(&["PLAYOUT-1 (CasparCG 1)", "PLAYOUT-2 (CasparCG)"]), "").is_empty(),
+        find_source(
+            &strings(&["PLAYOUT-1 (CasparCG 1)", "PLAYOUT-2 (CasparCG)"]),
+            ""
+        )
+        .is_empty(),
         "but not when there are two to choose from"
     );
 

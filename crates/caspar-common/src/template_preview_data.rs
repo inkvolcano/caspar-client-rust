@@ -23,10 +23,7 @@ pub fn apply_newlines(value: &str, newline_behavior: i32) -> String {
         2 => "<br>",
         _ => return value.to_string(),
     };
-    value
-        .replace("\r\n", with)
-        .replace('\n', with)
-        .replace('\r', with)
+    value.replace("\r\n", with).replace(['\n', '\r'], with)
 }
 
 /// The data string for a template, from an item's fields.
@@ -83,8 +80,8 @@ pub fn debug_data_as_json(object_text: &str) -> String {
 pub fn js_string(value: &str) -> String {
     let array = qt_json::to_compact(&Json::Array(vec![Json::String(value.to_string())]));
     let literal = &array[1..array.len() - 1]; // ["..."] -> "..."
-    // JSON allows these two raw; a JavaScript string literal before ES2019
-    // does not.
+                                              // JSON allows these two raw; a JavaScript string literal before ES2019
+                                              // does not.
     literal
         .replace('\u{2028}', "\\u2028")
         .replace('\u{2029}', "\\u2029")

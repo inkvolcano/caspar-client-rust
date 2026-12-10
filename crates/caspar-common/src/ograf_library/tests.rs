@@ -6,7 +6,11 @@ use super::*;
 
 #[test]
 fn the_name_is_what_the_resolver_will_look_up() {
-    assert_eq!(item_name_for("l3rd.ograf.json"), "l3rd", "a manifest at the root becomes its bare name");
+    assert_eq!(
+        item_name_for("l3rd.ograf.json"),
+        "l3rd",
+        "a manifest at the root becomes its bare name"
+    );
     assert_eq!(
         item_name_for("SEVILLE/l3rd.ograf.json"),
         "SEVILLE/l3rd",
@@ -26,8 +30,16 @@ fn the_name_survives_how_the_path_arrives() {
         "SEVILLE/l3rd",
         "a backslash separator is normalised"
     );
-    assert_eq!(item_name_for("/l3rd.ograf.json"), "l3rd", "a leading separator is dropped");
-    assert_eq!(item_name_for("///l3rd.ograf.json"), "l3rd", "and so are several");
+    assert_eq!(
+        item_name_for("/l3rd.ograf.json"),
+        "l3rd",
+        "a leading separator is dropped"
+    );
+    assert_eq!(
+        item_name_for("///l3rd.ograf.json"),
+        "l3rd",
+        "and so are several"
+    );
     assert_eq!(
         item_name_for("L3RD.OGRAF.JSON"),
         "L3RD",
@@ -61,14 +73,33 @@ fn the_library_shows_the_graphics_own_name() {
 
 #[test]
 fn things_inside_a_graphic_are_not_other_graphics() {
-    for name in ["node_modules", "lib", "libs", "assets", "fonts", "images", "img", ".git", ".svn"] {
-        assert!(is_ignored_directory(name), "\"{name}\" is not descended into");
+    for name in [
+        "node_modules",
+        "lib",
+        "libs",
+        "assets",
+        "fonts",
+        "images",
+        "img",
+        ".git",
+        ".svn",
+    ] {
+        assert!(
+            is_ignored_directory(name),
+            "\"{name}\" is not descended into"
+        );
     }
     assert!(is_ignored_directory("Node_Modules"), "case does not matter");
     assert!(is_ignored_directory("LIB"), "in either direction");
     assert!(is_ignored_directory(".vscode"), "a dot folder is skipped");
-    assert!(!is_ignored_directory("SEVILLE"), "an ordinary folder is entered");
-    assert!(!is_ignored_directory("lower-thirds"), "and so is a plausible one");
+    assert!(
+        !is_ignored_directory("SEVILLE"),
+        "an ordinary folder is entered"
+    );
+    assert!(
+        !is_ignored_directory("lower-thirds"),
+        "and so is a plausible one"
+    );
     assert!(
         !is_ignored_directory("library"),
         "a name merely starting with lib is not lib"
@@ -77,7 +108,10 @@ fn things_inside_a_graphic_are_not_other_graphics() {
 
 #[test]
 fn the_walk_is_capped() {
-    assert!(max_depth() >= 2, "deep enough to find a graphic in its own folder");
+    assert!(
+        max_depth() >= 2,
+        "deep enough to find a graphic in its own folder"
+    );
     assert!(max_depth() <= 4, "shallow enough not to walk an asset tree");
     assert!(max_graphics() >= 100, "room for a real estate of graphics");
     assert!(
@@ -92,10 +126,18 @@ fn a_name_and_a_path_round_trip_together() {
         ("l3rd.ograf.json", "Lower 3rd", "l3rd"),
         ("SEVILLE/l3rd.ograf.json", "Lower 3rd", "SEVILLE/l3rd"),
         ("SEVILLE/l3rd.ograf.json", "", "SEVILLE/l3rd"),
-        ("scoreboard/manifest.ograf.json", "Scoreboard", "scoreboard/manifest"),
+        (
+            "scoreboard/manifest.ograf.json",
+            "Scoreboard",
+            "scoreboard/manifest",
+        ),
     ];
     for (path, manifest_name, item) in cases {
-        assert_eq!(item_name_for(path), item, "\"{path}\" resolves to \"{item}\"");
+        assert_eq!(
+            item_name_for(path),
+            item,
+            "\"{path}\" resolves to \"{item}\""
+        );
         assert!(
             !display_name_for(manifest_name, path).is_empty(),
             "\"{path}\" has something to show"

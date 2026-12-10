@@ -12,7 +12,10 @@ fn media(name: &str, kind: &str) -> Media {
 }
 
 fn names(list: &[Media]) -> String {
-    list.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(",")
+    list.iter()
+        .map(|m| m.name.as_str())
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn strings(list: &[&str]) -> Vec<String> {
@@ -21,7 +24,11 @@ fn strings(list: &[&str]) -> Vec<String> {
 
 #[test]
 fn folders() {
-    assert_eq!(normalise_folder(" incoming\\ "), "INCOMING", "a folder however it was typed");
+    assert_eq!(
+        normalise_folder(" incoming\\ "),
+        "INCOMING",
+        "a folder however it was typed"
+    );
     assert_eq!(
         normalise_folder("/Incoming/Today/"),
         "INCOMING/TODAY",
@@ -29,11 +36,23 @@ fn folders() {
     );
     assert_eq!(normalise_folder(""), "", "no folder");
 
-    assert!(in_folder("INCOMING/CLIP", "incoming"), "a file in the folder");
-    assert!(in_folder("INCOMING/TODAY/CLIP", "INCOMING"), "and in a folder inside it");
-    assert!(!in_folder("INCOMINGS/CLIP", "INCOMING"), "not a folder that only starts the same");
+    assert!(
+        in_folder("INCOMING/CLIP", "incoming"),
+        "a file in the folder"
+    );
+    assert!(
+        in_folder("INCOMING/TODAY/CLIP", "INCOMING"),
+        "and in a folder inside it"
+    );
+    assert!(
+        !in_folder("INCOMINGS/CLIP", "INCOMING"),
+        "not a folder that only starts the same"
+    );
     assert!(!in_folder("CLIP", "INCOMING"), "not a file outside it");
-    assert!(!in_folder("INCOMING/CLIP", ""), "no folder watches nothing (not the whole server)");
+    assert!(
+        !in_folder("INCOMING/CLIP", ""),
+        "no folder watches nothing (not the whole server)"
+    );
 }
 
 #[test]
@@ -52,7 +71,11 @@ fn fresh_and_gone() {
         "everything playable in the folder, in name order; other folders and unknown types left out"
     );
     assert_eq!(
-        names(&fresh(&all, "INCOMING", &strings(&["INCOMING/B_CLIP", "INCOMING/A_STILL"]))),
+        names(&fresh(
+            &all,
+            "INCOMING",
+            &strings(&["INCOMING/B_CLIP", "INCOMING/A_STILL"])
+        )),
         "incoming/c_clip,INCOMING/MUSIC",
         "what the group had before is not added again - deleted by the operator included"
     );

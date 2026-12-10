@@ -29,7 +29,10 @@ pub enum Verdict {
 /// Item types that name a file. Everything else - gateways, mixer items,
 /// playout commands, separators - has nothing to be missing.
 pub fn type_uses_media(kind: &str) -> bool {
-    matches!(kind, "MOVIE" | "STILL" | "AUDIO" | "TEMPLATE" | "IMAGESCROLLER")
+    matches!(
+        kind,
+        "MOVIE" | "STILL" | "AUDIO" | "TEMPLATE" | "IMAGESCROLLER"
+    )
 }
 
 /// Templates live under the template path, everything else under media.

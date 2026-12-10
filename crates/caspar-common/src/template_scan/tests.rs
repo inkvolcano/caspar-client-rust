@@ -22,15 +22,27 @@ fn write_bytes(path: &Path, bytes: usize) {
 
 #[test]
 fn the_size_gate() {
-    assert!(scan_on_selection(60 * 1024), "a 60 KB template is scanned on selection");
-    assert!(scan_on_selection(SCAN_ON_SELECTION_LIMIT), "a file exactly at the limit is scanned");
-    assert!(!scan_on_selection(SCAN_ON_SELECTION_LIMIT + 1), "one byte over is not");
+    assert!(
+        scan_on_selection(60 * 1024),
+        "a 60 KB template is scanned on selection"
+    );
+    assert!(
+        scan_on_selection(SCAN_ON_SELECTION_LIMIT),
+        "a file exactly at the limit is scanned"
+    );
+    assert!(
+        !scan_on_selection(SCAN_ON_SELECTION_LIMIT + 1),
+        "one byte over is not"
+    );
     assert!(
         scan_on_selection(28 * MB),
         "a 28 MB page with its media embedded is, now that reading it is cheap"
     );
     assert!(!scan_on_selection(100 * MB), "a 100 MB file is not");
-    assert!(skipped_notice(28 * MB).contains("28.0 MB"), "the notice says how large it is");
+    assert!(
+        skipped_notice(28 * MB).contains("28.0 MB"),
+        "the notice says how large it is"
+    );
     assert!(
         skipped_notice(28 * MB).contains("Discover Functions"),
         "and names the button that scans anyway"
@@ -50,14 +62,25 @@ fn reading_the_file() {
     let content = read_text(&text_path);
     assert!(content.is_some(), "a file that exists is read");
     let content = content.unwrap();
-    assert!(!content.starts_with('\u{feff}'), "the byte-order mark is dropped");
-    assert!(content.starts_with("<script>\r\n"), "line endings are kept as written");
+    assert!(
+        !content.starts_with('\u{feff}'),
+        "the byte-order mark is dropped"
+    );
+    assert!(
+        content.starts_with("<script>\r\n"),
+        "line endings are kept as written"
+    );
     assert!(content.contains("S\u{e9}ville"), "UTF-8 is decoded");
     assert!(
-        Regex::new(r"window\.debugData\s*=\s*\{([^}]*)\}").unwrap().is_match(&content),
+        Regex::new(r"window\.debugData\s*=\s*\{([^}]*)\}")
+            .unwrap()
+            .is_match(&content),
         "and the declaration readers still find their object"
     );
-    assert!(read_text(&dir.join("absent.html")).is_none(), "a missing file is false");
+    assert!(
+        read_text(&dir.join("absent.html")).is_none(),
+        "a missing file is false"
+    );
 
     let big_path = dir.join("big.html");
     write_bytes(&big_path, (28 * MB) as usize);
@@ -68,7 +91,10 @@ fn reading_the_file() {
         "a 28 MB file is read whole"
     );
     let took = clock.elapsed().as_millis();
-    assert!(took < 3000, "and in under three seconds, not twenty: {took} ms");
+    assert!(
+        took < 3000,
+        "and in under three seconds, not twenty: {took} ms"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -159,7 +185,10 @@ fn leaving_out_embedded_images() {
         read_scannable(&lean_path).is_some_and(|c| c.contains("changedSince")),
         "a file saved again is read again, not answered from memory"
     );
-    assert!(read_scannable(&dir.join("gone.html")).is_none(), "a missing file is false");
+    assert!(
+        read_scannable(&dir.join("gone.html")).is_none(),
+        "a missing file is false"
+    );
 
     // The real thing's size: 28 MB, nearly all image.
     let mut big = b"<script>function a(){}</script><img src=\"data:image/png;base64,".to_vec();
@@ -187,7 +216,11 @@ fn the_once_per_file_cache() {
         cache.lookup(&key, &FileStamp::of(&path)).is_none(),
         "a file never scanned is a miss"
     );
-    cache.remember(&key, &FileStamp::of(&path), vec!["showLower".into(), "hideLower".into()]);
+    cache.remember(
+        &key,
+        &FileStamp::of(&path),
+        vec!["showLower".into(), "hideLower".into()],
+    );
     let found = cache.lookup(&key, &FileStamp::of(&path));
     assert!(found.is_some(), "the same unchanged file is a hit");
     assert!(

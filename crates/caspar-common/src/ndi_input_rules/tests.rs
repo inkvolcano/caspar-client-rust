@@ -7,12 +7,32 @@ use super::*;
 #[test]
 fn commands() {
     assert_eq!(
-        command("PLAY", 2, 10, "STUDIO-PC (Camera 1)", "MIX", 20, "Linear", "RIGHT", false),
+        command(
+            "PLAY",
+            2,
+            10,
+            "STUDIO-PC (Camera 1)",
+            "MIX",
+            20,
+            "Linear",
+            "RIGHT",
+            false
+        ),
         "PLAY 2-10 [NDI] \"STUDIO-PC (Camera 1)\" MIX 20 Linear RIGHT",
         "play with a mix"
     );
     assert_eq!(
-        command("LOADBG", 1, 20, "STUDIO-PC (Camera 1)", "CUT", 1, "Linear", "RIGHT", true),
+        command(
+            "LOADBG",
+            1,
+            20,
+            "STUDIO-PC (Camera 1)",
+            "CUT",
+            1,
+            "Linear",
+            "RIGHT",
+            true
+        ),
         "LOADBG 1-20 [NDI] \"STUDIO-PC (Camera 1)\" CUT 1 Linear RIGHT LOW_BANDWIDTH",
         "load, low bandwidth last"
     );

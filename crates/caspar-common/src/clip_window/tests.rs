@@ -15,7 +15,11 @@ fn seek_and_length() {
     // PLAY ... SEEK 100 LENGTH 250 at 25 fps: file/time [8.2, 32.12], file/clip [4.0, 10.0].
     let seek = from(8.2, 32.12, 4.0, 10.0);
     expect_near(seek.r#in, 4.0, "seek: in point");
-    expect_near(seek.out, 14.0, "seek: out point is in + length, not the length");
+    expect_near(
+        seek.out,
+        14.0,
+        "seek: out point is in + length, not the length",
+    );
     expect_near(seek.length, 10.0, "seek: plays LENGTH 250 = 10 s");
     expect_near(seek.elapsed, 4.2, "seek: played since the in point");
     expect_near(
@@ -37,8 +41,16 @@ fn plain_play() {
 #[test]
 fn edges() {
     let no_clip = from(5.0, 30.0, 10.0, 0.0);
-    expect_near(no_clip.length, 20.0, "no clip length yet: the rest of the file");
-    expect_near(no_clip.elapsed, 0.0, "a time before the in point is not negative");
+    expect_near(
+        no_clip.length,
+        20.0,
+        "no clip length yet: the rest of the file",
+    );
+    expect_near(
+        no_clip.elapsed,
+        0.0,
+        "a time before the in point is not negative",
+    );
     expect_near(
         from(15.0, 32.0, 4.0, 10.0).remaining,
         0.0,

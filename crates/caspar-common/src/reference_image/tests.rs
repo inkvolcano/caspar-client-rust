@@ -23,7 +23,9 @@ fn solid(width: u32, height: u32, grey: u8) -> DynamicImage {
 #[test]
 fn which_files_are_pictures() {
     assert!(
-        is_image_file("C:/grabs/lower third.PNG") && is_image_file("a.jpg") && is_image_file("a.jpeg"),
+        is_image_file("C:/grabs/lower third.PNG")
+            && is_image_file("a.jpg")
+            && is_image_file("a.jpeg"),
         "pictures are accepted"
     );
     assert!(
@@ -46,7 +48,11 @@ fn storing_and_reading_back() {
         back.width(),
         back.height()
     );
-    assert!(stored.len() < 60 * 1024, "and small: {} KB", stored.len() / 1024);
+    assert!(
+        stored.len() < 60 * 1024,
+        "and small: {} KB",
+        stored.len() / 1024
+    );
 
     // A graphic with transparency: PNG, so the transparent part stays transparent.
     let mut graphic = RgbaImage::from_pixel(800, 200, Rgba([0, 0, 0, 0]));
@@ -104,7 +110,10 @@ fn hovers() {
         tooltip_html(&stored).starts_with("<img src=\"data:image/jpeg;base64,"),
         "the hover shows the picture"
     );
-    assert!(tooltip_html("javascript:alert(1)").is_empty(), "and only a picture");
+    assert!(
+        tooltip_html("javascript:alert(1)").is_empty(),
+        "and only a picture"
+    );
 
     // One size for every hover.
     assert!(
@@ -144,7 +153,10 @@ fn hovers() {
 
     // Keys and shotbox rows (build 309): the mark, and a hover that keeps its hint.
     assert!(mark_glyphs("", "").is_empty(), "nothing to hover: no mark");
-    assert!(mark_glyphs(&stored, "") == "\u{1F5BC}", "a picture: the picture mark");
+    assert!(
+        mark_glyphs(&stored, "") == "\u{1F5BC}",
+        "a picture: the picture mark"
+    );
     assert!(mark_glyphs("", "cue") == "\u{270E}", "a note: the pencil");
     assert!(
         mark_glyphs(&stored, "cue").encode_utf16().count() > 2,
@@ -164,7 +176,8 @@ fn hovers() {
     );
     let hinted = hover_with_hint(&stored, "cue", "Drag <to> reorder.");
     assert!(
-        hinted.starts_with(&hover_html(&stored, "cue")) && hinted.contains("Drag &lt;to&gt; reorder."),
+        hinted.starts_with(&hover_html(&stored, "cue"))
+            && hinted.contains("Drag &lt;to&gt; reorder."),
         "both: picture and note first, the hint after it, escaped"
     );
 }

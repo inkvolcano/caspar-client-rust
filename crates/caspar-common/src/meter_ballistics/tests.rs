@@ -44,7 +44,12 @@ fn the_clip_level_can_be_set() {
     set_clip_db(-0.1);
     assert!(!first, "clip level -2: a reading at -2.5 does not clip");
     assert!(second, "clip level -2: a reading at -1.9 does");
-    near(capped, 0.0, 0.001, "a clip level above full scale is brought to 0");
+    near(
+        capped,
+        0.0,
+        0.001,
+        "a clip level above full scale is brought to 0",
+    );
     near(clip_db(), -0.1, 0.001, "and the default goes back");
 }
 
@@ -64,8 +69,18 @@ fn a_transient_is_taken_whole() {
     let mut meter = fresh();
     meter.add_reading(-20.0, 0);
     meter.add_reading(-2.0, 20);
-    near(meter.level(), -2.0, 0.001, "a rise is taken immediately and in full");
-    near(meter.peak(), -2.0, 0.001, "and the peak marker goes with it");
+    near(
+        meter.level(),
+        -2.0,
+        0.001,
+        "a rise is taken immediately and in full",
+    );
+    near(
+        meter.peak(),
+        -2.0,
+        0.001,
+        "and the peak marker goes with it",
+    );
     assert!(meter.has_peak(), "and there is now a marker to draw");
 }
 
@@ -77,13 +92,26 @@ fn the_fall_is_rate_limited_not_instant() {
     meter.add_reading(-40.0, 100);
 
     // A tenth of a second at 30 dB/s is 3 dB, not the whole 38.
-    near(meter.level(), -5.0, 0.001, "the bar falls at its rate, not straight to the reading");
-    assert!(meter.level() > -40.0, "so a brief dip does not blank the meter");
+    near(
+        meter.level(),
+        -5.0,
+        0.001,
+        "the bar falls at its rate, not straight to the reading",
+    );
+    assert!(
+        meter.level() > -40.0,
+        "so a brief dip does not blank the meter"
+    );
 
     for t in (200..=3000).step_by(100) {
         meter.add_reading(-40.0, t);
     }
-    near(meter.level(), -40.0, 0.001, "and settles exactly on it rather than past it");
+    near(
+        meter.level(),
+        -40.0,
+        0.001,
+        "and settles exactly on it rather than past it",
+    );
 }
 
 #[test]
@@ -93,12 +121,22 @@ fn a_steady_level_is_held_but_a_stopped_stream_is_not() {
     for t in (0..=4000).step_by(40) {
         reporting.add_reading(-25.0, t);
     }
-    near(reporting.level(), -25.0, 0.001, "a steady level is held for as long as it is reported");
+    near(
+        reporting.level(),
+        -25.0,
+        0.001,
+        "a steady level is held for as long as it is reported",
+    );
 
     let mut stopped = fresh();
     stopped.add_reading(-25.0, 0);
     stopped.advance_to(500);
-    near(stopped.level(), -25.0, 0.001, "and a late packet does not make it twitch");
+    near(
+        stopped.level(),
+        -25.0,
+        0.001,
+        "and a late packet does not make it twitch",
+    );
 
     for t in (1100..=6000).step_by(100) {
         stopped.advance_to(t);
@@ -157,7 +195,12 @@ fn the_peak_is_held_long_enough_to_read() {
     meter.add_reading(db_min(), 20);
 
     meter.advance_to(1000);
-    near(meter.peak(), -3.0, 0.001, "the peak marker is still there a second on");
+    near(
+        meter.peak(),
+        -3.0,
+        0.001,
+        "the peak marker is still there a second on",
+    );
 
     for t in (1100..=4000).step_by(100) {
         meter.advance_to(t);
@@ -189,13 +232,19 @@ fn a_clip_latches_until_it_is_cleared() {
     for t in (100..=10000).step_by(100) {
         meter.add_reading(db_min(), t);
     }
-    assert!(meter.clipped(), "and ten seconds of silence does not clear it");
+    assert!(
+        meter.clipped(),
+        "and ten seconds of silence does not clear it"
+    );
 
     meter.clear_clip();
     assert!(!meter.clipped(), "only the operator clears it");
 
     meter.add_reading(db_min(), 11000);
-    assert!(!meter.clipped(), "and it stays clear until something clips again");
+    assert!(
+        !meter.clipped(),
+        "and it stays clear until something clips again"
+    );
 }
 
 #[test]
@@ -203,15 +252,24 @@ fn what_does_and_does_not_count_as_a_clip() {
     let _g = guard();
     let mut at_full_scale = fresh();
     at_full_scale.add_reading(-0.05, 0);
-    assert!(at_full_scale.clipped(), "a hair under full scale still clips");
+    assert!(
+        at_full_scale.clipped(),
+        "a hair under full scale still clips"
+    );
 
     let mut loud = fresh();
     loud.add_reading(-1.0, 0);
-    assert!(!loud.clipped(), "but a loud level that is not at the top does not");
+    assert!(
+        !loud.clipped(),
+        "but a loud level that is not at the top does not"
+    );
 
     let mut hot = fresh();
     hot.add_reading(-0.2, 0);
-    assert!(!hot.clipped(), "and neither does one just below the threshold");
+    assert!(
+        !hot.clipped(),
+        "and neither does one just below the threshold"
+    );
 }
 
 #[test]
@@ -219,12 +277,22 @@ fn readings_outside_the_scale_are_brought_in() {
     let _g = guard();
     let mut meter = fresh();
     meter.add_reading(6.0, 0);
-    near(meter.level(), 0.0, 0.001, "a reading above full scale is held at the top");
+    near(
+        meter.level(),
+        0.0,
+        0.001,
+        "a reading above full scale is held at the top",
+    );
     assert!(meter.clipped(), "and counts as a clip, which it is");
 
     let mut quiet = fresh();
     quiet.add_reading(-200.0, 0);
-    near(quiet.level(), db_min(), 0.001, "and one below the floor is held at the floor");
+    near(
+        quiet.level(),
+        db_min(),
+        0.001,
+        "and one below the floor is held at the floor",
+    );
 }
 
 #[test]
@@ -235,7 +303,10 @@ fn a_clock_going_backwards_does_not_break_it() {
 
     let before = meter.level();
     meter.advance_to(5000);
-    assert!(meter.level() <= before + 0.001, "a backwards clock never raises the bar");
+    assert!(
+        meter.level() <= before + 0.001,
+        "a backwards clock never raises the bar"
+    );
 
     for t in (5100..=20000).step_by(100) {
         meter.advance_to(t);
@@ -263,13 +334,21 @@ fn reset_puts_everything_back() {
     assert!(!meter.has_peak(), "and draws no marker");
 
     meter.add_reading(-10.0, 999999);
-    near(meter.level(), -10.0, 0.001, "and the first reading after it is taken whole");
+    near(
+        meter.level(),
+        -10.0,
+        0.001,
+        "and the first reading after it is taken whole",
+    );
 }
 
 #[test]
 fn the_constants_are_the_ones_the_meters_already_use() {
     near(db_min(), -61.0, 0.001, "the floor matches the other meters");
-    assert!(peak_hold_ms() >= 1000, "the peak is held long enough to look up at");
+    assert!(
+        peak_hold_ms() >= 1000,
+        "the peak is held long enough to look up at"
+    );
     assert!(
         bar_fall_db_per_second() > peak_fall_db_per_second(),
         "the bar falls faster than the marker, which is showing history"

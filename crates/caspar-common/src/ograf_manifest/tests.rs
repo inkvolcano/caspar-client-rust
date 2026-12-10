@@ -35,7 +35,11 @@ fn defaults(json: &[u8]) -> JsonObject {
 }
 
 fn field_named(fields: &[Field], key: &str) -> Field {
-    fields.iter().find(|f| f.key == key).cloned().unwrap_or_default()
+    fields
+        .iter()
+        .find(|f| f.key == key)
+        .cloned()
+        .unwrap_or_default()
 }
 
 fn fields_from_schema(json: &str) -> Vec<Field> {
@@ -51,19 +55,40 @@ fn a_real_manifest_reads_correctly() {
     assert_eq!(manifest.main, "graphic.mjs", "the module to load is read");
     assert_eq!(manifest.version, "0", "the version is read");
     assert!(manifest.supports_real_time, "real-time support is read");
-    assert!(manifest.supports_non_real_time, "non-real-time support is read");
-    assert_eq!(manifest.custom_actions.len(), 1, "the custom action is found");
+    assert!(
+        manifest.supports_non_real_time,
+        "non-real-time support is read"
+    );
+    assert_eq!(
+        manifest.custom_actions.len(),
+        1,
+        "the custom action is found"
+    );
     assert_eq!(manifest.custom_actions[0].id, "highlight", "its id is read");
-    assert_eq!(manifest.custom_actions[0].name, "Highlight", "its name is read");
+    assert_eq!(
+        manifest.custom_actions[0].name, "Highlight",
+        "its name is read"
+    );
     assert_eq!(manifest.thumbnails.len(), 1, "the thumbnail is found");
-    assert_eq!(manifest.step_count, 1, "an undeclared stepCount defaults to one");
+    assert_eq!(
+        manifest.step_count, 1,
+        "an undeclared stepCount defaults to one"
+    );
 }
 
 #[test]
 fn defaults_come_out_of_the_schema() {
     let data = defaults(REAL_EXAMPLE);
-    assert_eq!(data.get("name").str(), "John Doe", "a default is taken from the schema");
-    assert_eq!(data.get("title").str(), "OGraf expert", "and so is the next one");
+    assert_eq!(
+        data.get("name").str(),
+        "John Doe",
+        "a default is taken from the schema"
+    );
+    assert_eq!(
+        data.get("title").str(),
+        "OGraf expert",
+        "and so is the next one"
+    );
     assert_eq!(data.len(), 2, "and nothing else is invented");
 }
 
@@ -78,8 +103,14 @@ fn an_undefaulted_field_is_left_alone() {
         } }
     }"#,
     );
-    assert!(data.contains("withDefault"), "the defaulted field is present");
-    assert!(!data.contains("without"), "the undefaulted field is absent, not empty");
+    assert!(
+        data.contains("withDefault"),
+        "the defaulted field is present"
+    );
+    assert!(
+        !data.contains("without"),
+        "the undefaulted field is absent, not empty"
+    );
     assert_eq!(data.len(), 1, "exactly one field was produced");
 }
 
@@ -101,10 +132,23 @@ fn every_type_of_default_survives() {
     }"#,
     );
     assert_eq!(data.get("text").str(), "hello", "a string default survives");
-    assert_eq!(data.get("count").int_or(0), 7, "an integer default survives");
-    assert!(data.get("ratio").double() == 1.5, "a number default survives");
-    assert!(data.get("onAir").bool_or(false), "a boolean default survives");
-    assert!(data.get("tags").array().is_some(), "an array default survives");
+    assert_eq!(
+        data.get("count").int_or(0),
+        7,
+        "an integer default survives"
+    );
+    assert!(
+        data.get("ratio").double() == 1.5,
+        "a number default survives"
+    );
+    assert!(
+        data.get("onAir").bool_or(false),
+        "a boolean default survives"
+    );
+    assert!(
+        data.get("tags").array().is_some(),
+        "an array default survives"
+    );
     assert!(data.contains("blank"), "an empty-string default is kept");
     assert!(data.contains("zero"), "a zero default is kept");
     assert!(data.contains("off"), "a false default is kept");
@@ -127,7 +171,10 @@ fn nested_objects_are_walked() {
         } }
     }"#,
     );
-    assert!(data.get("home").object().is_some(), "a nested object is produced");
+    assert!(
+        data.get("home").object().is_some(),
+        "a nested object is produced"
+    );
     assert_eq!(
         data.get("home").object().unwrap().get("name").str(),
         "Rovers",
@@ -180,14 +227,20 @@ fn an_incomplete_manifest_says_what_is_missing() {
 
     let broken = parse(b"{ this is not json");
     assert!(!broken.valid, "unparseable JSON is refused");
-    assert!(!broken.error.is_empty(), "and says so rather than looking empty");
+    assert!(
+        !broken.error.is_empty(),
+        "and says so rather than looking empty"
+    );
 
     let not_an_object = parse(b"[1,2,3]");
     assert!(!not_an_object.valid, "a JSON array is not a manifest");
 
     let no_name = parse(br#"{"id":"my-graphic","main":"g.mjs"}"#);
     assert!(no_name.valid, "a manifest with no name is still valid");
-    assert_eq!(no_name.name, "my-graphic", "and falls back to the id as its label");
+    assert_eq!(
+        no_name.name, "my-graphic",
+        "and falls back to the id as its label"
+    );
 }
 
 #[test]
@@ -216,9 +269,18 @@ fn step_count_is_read_or_defaulted() {
 
 #[test]
 fn manifest_files_are_recognised_by_name() {
-    assert!(is_manifest_file_name("l3rd.ograf.json"), "an ordinary manifest is recognised");
-    assert!(is_manifest_file_name("My Graphic.OGRAF.JSON"), "case does not matter");
-    assert!(!is_manifest_file_name("graphic.json"), "a plain .json is not a manifest");
+    assert!(
+        is_manifest_file_name("l3rd.ograf.json"),
+        "an ordinary manifest is recognised"
+    );
+    assert!(
+        is_manifest_file_name("My Graphic.OGRAF.JSON"),
+        "case does not matter"
+    );
+    assert!(
+        !is_manifest_file_name("graphic.json"),
+        "a plain .json is not a manifest"
+    );
     assert!(
         !is_manifest_file_name(".ograf.json"),
         "a bare suffix with no name is not a manifest"
@@ -227,14 +289,20 @@ fn manifest_files_are_recognised_by_name() {
         !is_manifest_file_name("ograf.json"),
         "and neither is the suffix without the dot"
     );
-    assert!(!is_manifest_file_name("l3rd.ograf.json.bak"), "nor a backup of one");
+    assert!(
+        !is_manifest_file_name("l3rd.ograf.json.bak"),
+        "nor a backup of one"
+    );
 }
 
 #[test]
 fn vendor_extensions_are_ignored_rather_than_rejected() {
     let manifest =
         parse(br#"{"id":"x","main":"g.mjs","v_someVendor":{"anything":true},"unknownField":42}"#);
-    assert!(manifest.valid, "a manifest with vendor extensions still loads");
+    assert!(
+        manifest.valid,
+        "a manifest with vendor extensions still loads"
+    );
     assert_eq!(manifest.id, "x", "and its own fields are unaffected");
 }
 
@@ -288,8 +356,16 @@ fn an_enum_is_a_choice_even_without_gdd() {
         } }
     }"#,
     );
-    assert_eq!(field_named(&fields, "side").mode, mode::CYCLE, "a bare enum is a cycle");
-    assert_eq!(field_named(&fields, "side").cycle_values, "home|away", "with its choices");
+    assert_eq!(
+        field_named(&fields, "side").mode,
+        mode::CYCLE,
+        "a bare enum is a cycle"
+    );
+    assert_eq!(
+        field_named(&fields, "side").cycle_values,
+        "home|away",
+        "with its choices"
+    );
 }
 
 #[test]
@@ -352,13 +428,24 @@ fn defaults_are_rendered_for_a_text_table() {
     let f = |key: &str| field_named(&fields, key);
     assert_eq!(f("name").value, "John Doe", "a string default is itself");
     assert_eq!(f("onAir").value, "true", "a true default renders as true");
-    assert_eq!(f("offAir").value, "false", "a false default renders as false");
+    assert_eq!(
+        f("offAir").value,
+        "false",
+        "a false default renders as false"
+    );
     assert_eq!(f("score").value, "3", "an integer renders plainly");
     assert_eq!(f("ratio").value, "1.5", "a fraction keeps its point");
-    assert_eq!(f("whole").value, "2", "a whole number loses its decimal point");
+    assert_eq!(
+        f("whole").value,
+        "2",
+        "a whole number loses its decimal point"
+    );
     assert!(f("zero").has_default, "a zero default counts as a default");
     assert_eq!(f("zero").value, "0", "and renders as zero");
-    assert!(f("blank").has_default, "an empty-string default counts as a default");
+    assert!(
+        f("blank").has_default,
+        "an empty-string default counts as a default"
+    );
     assert_eq!(f("blank").value, "", "and renders as empty");
     assert!(!f("none").has_default, "a field with no default says so");
     assert_eq!(f("none").value, "", "and carries nothing");
@@ -375,7 +462,11 @@ fn titles_become_labels_and_keys_are_the_fallback() {
         } }
     }"#,
     );
-    assert_eq!(field_named(&fields, "f0").label, "Presenter name", "a title becomes the label");
+    assert_eq!(
+        field_named(&fields, "f0").label,
+        "Presenter name",
+        "a title becomes the label"
+    );
     assert_eq!(
         field_named(&fields, "bare").label,
         "bare",
@@ -398,10 +489,26 @@ fn nested_objects_flatten_onto_rows() {
     }"#,
     );
     assert_eq!(fields.len(), 3, "the group became rows, not a single row");
-    assert_eq!(field_named(&fields, "home.name").value, "Rovers", "a nested field keeps its default");
-    assert_eq!(field_named(&fields, "home.score").mode, mode::INTEGER, "and its type");
-    assert_eq!(field_named(&fields, "home.name").label, "name", "its label is the leaf, not the path");
-    assert_eq!(field_named(&fields, "clock").value, "00:00", "a sibling at the top level is unaffected");
+    assert_eq!(
+        field_named(&fields, "home.name").value,
+        "Rovers",
+        "a nested field keeps its default"
+    );
+    assert_eq!(
+        field_named(&fields, "home.score").mode,
+        mode::INTEGER,
+        "and its type"
+    );
+    assert_eq!(
+        field_named(&fields, "home.name").label,
+        "name",
+        "its label is the leaf, not the path"
+    );
+    assert_eq!(
+        field_named(&fields, "clock").value,
+        "00:00",
+        "a sibling at the top level is unaffected"
+    );
 }
 
 #[test]
@@ -415,7 +522,11 @@ fn an_object_with_no_properties_is_still_a_row() {
     }"#,
     );
     assert_eq!(fields.len(), 1, "the opaque object still produced a field");
-    assert_eq!(field_named(&fields, "extras").key, "extras", "under its own name");
+    assert_eq!(
+        field_named(&fields, "extras").key,
+        "extras",
+        "under its own name"
+    );
 }
 
 #[test]
@@ -431,7 +542,10 @@ fn a_schema_with_nothing_in_it_produces_nothing() {
         "a schema with no properties has no fields"
     );
     assert_eq!(
-        fields_from_schema(r#"{"id":"x","main":"g.mjs","schema":{"type":"object","properties":{}}}"#).len(),
+        fields_from_schema(
+            r#"{"id":"x","main":"g.mjs","schema":{"type":"object","properties":{}}}"#
+        )
+        .len(),
         0,
         "an empty properties object has no fields"
     );
@@ -441,10 +555,22 @@ fn a_schema_with_nothing_in_it_produces_nothing() {
 fn the_real_example_produces_the_right_two_rows() {
     let fields = fields_for(&parse(REAL_EXAMPLE).schema, "");
     assert_eq!(fields.len(), 2, "the EBU example has two editable fields");
-    assert_eq!(field_named(&fields, "name").value, "John Doe", "the name default");
+    assert_eq!(
+        field_named(&fields, "name").value,
+        "John Doe",
+        "the name default"
+    );
     assert_eq!(field_named(&fields, "name").label, "Name", "and its title");
-    assert_eq!(field_named(&fields, "title").value, "OGraf expert", "the title default");
-    assert_eq!(field_named(&fields, "name").mode, mode::TEXT, "both are plain text");
+    assert_eq!(
+        field_named(&fields, "title").value,
+        "OGraf expert",
+        "the title default"
+    );
+    assert_eq!(
+        field_named(&fields, "name").mode,
+        mode::TEXT,
+        "both are plain text"
+    );
 }
 
 #[test]
@@ -453,7 +579,10 @@ fn the_parse_error_carries_qts_wording() {
         parse(b"{ this is not json").error,
         "The manifest is not valid JSON: unterminated object"
     );
-    assert_eq!(parse(b"[1,2,3]").error, "The manifest is not a JSON object.");
+    assert_eq!(
+        parse(b"[1,2,3]").error,
+        "The manifest is not a JSON object."
+    );
 }
 
 #[test]
@@ -468,8 +597,14 @@ fn a_manifest_is_found_on_disk() {
     std::fs::write(root.join("PAIR/b.ograf.json"), b"{}").unwrap();
     let base = root.to_str().unwrap();
 
-    assert_eq!(find_manifest(base, "l3rd"), Some(root.join("l3rd.ograf.json")));
-    assert_eq!(find_manifest(base, "SEVILLE"), Some(root.join("SEVILLE").join("one.ograf.json")));
+    assert_eq!(
+        find_manifest(base, "l3rd"),
+        Some(root.join("l3rd.ograf.json"))
+    );
+    assert_eq!(
+        find_manifest(base, "SEVILLE"),
+        Some(root.join("SEVILLE").join("one.ograf.json"))
+    );
     assert_eq!(find_manifest(base, "PAIR"), None, "two manifests: no guess");
     assert_eq!(find_manifest(base, "../x"), None, "no climbing out");
     assert_eq!(find_manifest(base, "missing"), None);

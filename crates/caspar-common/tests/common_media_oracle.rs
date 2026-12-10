@@ -57,7 +57,9 @@ const MEDIA_INFO_CASES: &[&str] = &[
     r#"{"field_order":"progressive","streams":[{"codec":{"long_name":"PCM unsigned 8 bit","type":"audio"},"channels":2,"sample_rate":"8000"}],"format":{"duration":"61.5"}}"#,
     r#"{"streams":[{"codec_type":"video","codec_long_name":"Motion JPEG","width":1,"height":1}]}"#,
     r#"{"path":"C:\CasparCG\media\x.mov","streams":[{"codec":{"long_name":"Apple ProRes (iCodec Pro)","type":"video"},"width":1920,"height":1080,"duration":"30","nb_frames":"719"}],"format":{"duration":"30"}}"#,
-    "[]", "{}", "garbage",
+    "[]",
+    "{}",
+    "garbage",
 ];
 
 const OGRAF_CASES: &[&str] = &[
@@ -68,7 +70,11 @@ const OGRAF_CASES: &[&str] = &[
         "h":{"type":"integer","default":9007199254740993},"i":{"type":"number","default":1e-7},"\u00c9":{"title":"","default":"accent"},
         "nest":{"type":"object","properties":{"deep":{"type":"object","properties":{"leaf":{"type":"boolean","default":false}}},"plain":{"type":"string"}}}}}}"#,
     r#"{"id":"y","main":"sub/g.mjs","name":"  ","stepCount":3e10,"supportsRealTime":"yes","customActions":[{"id":"a"},{"name":"no id"},5,{"id":"b","name":"B"}],"thumbnails":[{"file":"t.png"},{"file":"../t.png"},{"file":"\\x.png"},{"file":"C:t.png"},{}]}"#,
-    r#"{"id":"x","main":"..mjs"}"#, "{\"id\":\"x\",\"main\":\"a\\\\b.mjs\"}", "{ this is not json", "[1]", "{\"id\":\"\",\"main\":\"x\"}",
+    r#"{"id":"x","main":"..mjs"}"#,
+    "{\"id\":\"x\",\"main\":\"a\\\\b.mjs\"}",
+    "{ this is not json",
+    "[1]",
+    "{\"id\":\"\",\"main\":\"x\"}",
 ];
 
 fn produce() -> Vec<String> {
@@ -97,18 +103,55 @@ fn produce() -> Vec<String> {
         let w = clip_window::from(c[0], c[1], c[2], c[3]);
         line(
             l,
-            &format!("clip {} {} {} {}", fmt_g(c[0]), fmt_g(c[1]), fmt_g(c[2]), fmt_g(c[3])),
-            &[num(w.r#in), num(w.out), num(w.length), num(w.elapsed), num(w.remaining)].join(" "),
+            &format!(
+                "clip {} {} {} {}",
+                fmt_g(c[0]),
+                fmt_g(c[1]),
+                fmt_g(c[2]),
+                fmt_g(c[3])
+            ),
+            &[
+                num(w.r#in),
+                num(w.out),
+                num(w.length),
+                num(w.elapsed),
+                num(w.remaining),
+            ]
+            .join(" "),
         );
     }
 
     // ---- NDI input
     use ndi_input_rules as ndi;
-    line(l, "ndi play", &ndi::command("PLAY", 2, 10, "STUDIO-PC (Camera 1)", "MIX", 20, "Linear", "RIGHT", false));
+    line(
+        l,
+        "ndi play",
+        &ndi::command(
+            "PLAY",
+            2,
+            10,
+            "STUDIO-PC (Camera 1)",
+            "MIX",
+            20,
+            "Linear",
+            "RIGHT",
+            false,
+        ),
+    );
     line(
         l,
         "ndi percent",
-        &ndi::command("LOADBG", 1, 20, " A%1 (B%2) \\ \"q\" ", "WIPE", 5, "easeInSine", "LEFT", true),
+        &ndi::command(
+            "LOADBG",
+            1,
+            20,
+            " A%1 (B%2) \\ \"q\" ",
+            "WIPE",
+            5,
+            "easeInSine",
+            "LEFT",
+            true,
+        ),
     );
     line(
         l,
@@ -129,11 +172,32 @@ fn produce() -> Vec<String> {
 
     // ---- Presenter output
     use presenter_output_rules as presenter;
-    for a in ["192.168.1.20", "::FFFF:10.0.0.1", "::ffff:abcd", " fe80::1%eth0 ", "0.0.0.0", "::", "%x", "host.local"] {
-        line(l, &format!("presenter host {a}"), &presenter::host_for_url(a));
+    for a in [
+        "192.168.1.20",
+        "::FFFF:10.0.0.1",
+        "::ffff:abcd",
+        " fe80::1%eth0 ",
+        "0.0.0.0",
+        "::",
+        "%x",
+        "host.local",
+    ] {
+        line(
+            l,
+            &format!("presenter host {a}"),
+            &presenter::host_for_url(a),
+        );
     }
-    line(l, "presenter url", &presenter::page_url("10.0.0.4", 3000, " t\u{e9}st/~_-.+=&% "));
-    line(l, "presenter play", &presenter::play_command(3, 999, "http://x/%1?a=%2"));
+    line(
+        l,
+        "presenter url",
+        &presenter::page_url("10.0.0.4", 3000, " t\u{e9}st/~_-.+=&% "),
+    );
+    line(
+        l,
+        "presenter play",
+        &presenter::play_command(3, 999, "http://x/%1?a=%2"),
+    );
     line(l, "presenter clear", &presenter::clear_command(1, 0));
 
     // ---- Reference capture
@@ -143,27 +207,72 @@ fn produce() -> Vec<String> {
         server: "Main".into(),
         ..Default::default()
     };
-    line(l, "capture why none", &capture::plan(capture::Setting::Automatic, &s).why);
+    line(
+        l,
+        "capture why none",
+        &capture::plan(capture::Setting::Automatic, &s).why,
+    );
     s.config_read = true;
-    line(l, "capture why declared", &capture::plan(capture::Setting::Ndi, &s).why);
+    line(
+        l,
+        "capture why declared",
+        &capture::plan(capture::Setting::Ndi, &s).why,
+    );
     s.ndi_declared = true;
-    line(l, "capture why runtime", &capture::plan(capture::Setting::Ndi, &s).why);
+    line(
+        l,
+        "capture why runtime",
+        &capture::plan(capture::Setting::Ndi, &s).why,
+    );
     s.ndi_available = true;
-    line(l, "capture why unnamed", &capture::plan(capture::Setting::Ndi, &s).why);
+    line(
+        l,
+        "capture why unnamed",
+        &capture::plan(capture::Setting::Ndi, &s).why,
+    );
     s.ndi_name = "Out 1".into();
-    line(l, "capture why missing", &capture::plan(capture::Setting::Ndi, &s).why);
-    line(l, "capture why server", &capture::plan(capture::Setting::Server, &s).why);
-    line(l, "capture setting", capture::setting_text(capture::setting_from("NDI")));
+    line(
+        l,
+        "capture why missing",
+        &capture::plan(capture::Setting::Ndi, &s).why,
+    );
+    line(
+        l,
+        "capture why server",
+        &capture::plan(capture::Setting::Server, &s).why,
+    );
+    line(
+        l,
+        "capture setting",
+        capture::setting_text(capture::setting_from("NDI")),
+    );
     let sources = strings(&[
-        "A (Out 1) ", "B (out 1)", "C (CasparCG)", "D (CasparCG 2)", "E CasparCG", "F (x (CasparCG 3))", "G (CasparCG  4)",
+        "A (Out 1) ",
+        "B (out 1)",
+        "C (CasparCG)",
+        "D (CasparCG 2)",
+        "E CasparCG",
+        "F (x (CasparCG 3))",
+        "G (CasparCG  4)",
     ]);
-    line(l, "capture find named", &capture::find_source(&sources, " OUT 1 "));
+    line(
+        l,
+        "capture find named",
+        &capture::find_source(&sources, " OUT 1 "),
+    );
     line(
         l,
         "capture find unnamed",
-        &capture::find_source(&strings(&["E CasparCG", "F (x (CasparCG 3))", "D (CasparCG 2)\n"]), ""),
+        &capture::find_source(
+            &strings(&["E CasparCG", "F (x (CasparCG 3))", "D (CasparCG 2)\n"]),
+            "",
+        ),
     );
-    line(l, "capture still", &capture::still_command(2, &capture::still_name(1765340000123)));
+    line(
+        l,
+        "capture still",
+        &capture::still_command(2, &capture::still_name(1765340000123)),
+    );
 
     // ---- Reference image
     use reference_image as image;
@@ -178,45 +287,94 @@ fn produce() -> Vec<String> {
         ]
         .join(" "),
     );
-    for (w, h) in [(1920, 1080), (200, 100), (300, 600), (1, 1000), (1000, 1), (0, 5), (385, 217)] {
+    for (w, h) in [
+        (1920, 1080),
+        (200, 100),
+        (300, 600),
+        (1, 1000),
+        (1000, 1),
+        (0, 5),
+        (385, 217),
+    ] {
         let (hw, hh) = image::hover_size(Some((w, h)));
         line(l, &format!("image hover {w}x{h}"), &format!("{hw}x{hh}"));
     }
-    line(l, "image note", &image::hover_html("", " a \"b\" & <c>\n d' "));
-    line(l, "image hint", &image::hover_with_hint("", "n", "<h> & \"h\""));
-    line(l, "image bad uri", &image::tooltip_html("data:image/png;base64,!!!!"));
+    line(
+        l,
+        "image note",
+        &image::hover_html("", " a \"b\" & <c>\n d' "),
+    );
+    line(
+        l,
+        "image hint",
+        &image::hover_with_hint("", "n", "<h> & \"h\""),
+    );
+    line(
+        l,
+        "image bad uri",
+        &image::tooltip_html("data:image/png;base64,!!!!"),
+    );
     line(l, "image marks", &image::mark_glyphs("data:image/x", "n"));
 
     // ---- Watch folders
     use watch_folder_rules as watch;
-    let all: Vec<watch::Media> = ["IN/b", "IN/B2", "in/a", "IN/_x", "IN/Z", "IN/\u{e9}t\u{e9}", "IN/SUB/deep", "INX/no", "IN/a"]
-        .iter()
-        .map(|n| watch::Media {
-            name: n.to_string(),
-            kind: "MOVIE".into(),
-            timecode: String::new(),
-        })
-        .collect();
+    let all: Vec<watch::Media> = [
+        "IN/b",
+        "IN/B2",
+        "in/a",
+        "IN/_x",
+        "IN/Z",
+        "IN/\u{e9}t\u{e9}",
+        "IN/SUB/deep",
+        "INX/no",
+        "IN/a",
+    ]
+    .iter()
+    .map(|n| watch::Media {
+        name: n.to_string(),
+        kind: "MOVIE".into(),
+        timecode: String::new(),
+    })
+    .collect();
     let fresh: Vec<String> = watch::fresh(&all, " \\in\\ ", &strings(&["in/b2"]))
         .into_iter()
         .map(|m| m.name)
         .collect();
     line(l, "watch fresh", &fresh.join("|"));
-    line(l, "watch gone", &watch::gone(&all, "IN", &strings(&["IN/A", "in/gone", "OUT/x"])).join("|"));
+    line(
+        l,
+        "watch gone",
+        &watch::gone(&all, "IN", &strings(&["IN/A", "in/gone", "OUT/x"])).join("|"),
+    );
     line(
         l,
         "watch folders",
-        &watch::folders_of(&strings(&["b/x/y", "a//b/c", "/lead/x", "B/z", "_/q", "\u{e9}/x"])).join("|"),
+        &watch::folders_of(&strings(&[
+            "b/x/y", "a//b/c", "/lead/x", "B/z", "_/q", "\u{e9}/x",
+        ]))
+        .join("|"),
     );
-    line(l, "watch seen", &watch::split_seen(" a \n\nb\nA\n\u{df}").join("|"));
+    line(
+        l,
+        "watch seen",
+        &watch::split_seen(" a \n\nb\nA\n\u{df}").join("|"),
+    );
 
     // ---- Media check
     let e = media_check::Evidence {
         library_usable: true,
         ..Default::default()
     };
-    line(l, "mediacheck explain", &media_check::explain("STILL", "  a%1 b  ", &e));
-    line(l, "mediacheck extensions", &media_check::extensions_for("PLAYOUT").join(","));
+    line(
+        l,
+        "mediacheck explain",
+        &media_check::explain("STILL", "  a%1 b  ", &e),
+    );
+    line(
+        l,
+        "mediacheck extensions",
+        &media_check::extensions_for("PLAYOUT").join(","),
+    );
 
     // ---- Media info
     use media_info_summary as info;
@@ -231,11 +389,21 @@ fn produce() -> Vec<String> {
             ),
         );
     }
-    for r in [23.976, 23.99, 24.01, 12.5, 15.0, 0.001, 47.123, 1000.0, 59.94, 29.95, 7.005] {
-        line(l, &format!("mediainfo rate {}", fmt_g(r)), &info::rate_text(r));
+    for r in [
+        23.976, 23.99, 24.01, 12.5, 15.0, 0.001, 47.123, 1000.0, 59.94, 29.95, 7.005,
+    ] {
+        line(
+            l,
+            &format!("mediainfo rate {}", fmt_g(r)),
+            &info::rate_text(r),
+        );
     }
     for len in [0.0, 0.49, 0.5, 59.5, 3599.5, 3600.0, 86399.4, -3.0, 1e6] {
-        line(l, &format!("mediainfo length {}", fmt_g(len)), &info::length_text(len));
+        line(
+            l,
+            &format!("mediainfo length {}", fmt_g(len)),
+            &info::length_text(len),
+        );
     }
 
     // ---- Loudness and meters
@@ -256,7 +424,13 @@ fn produce() -> Vec<String> {
         line(
             l,
             "loudness meter",
-            &[num(m.momentary()), num(m.short_term()), num(m.integrated()), num(m.seconds())].join(" "),
+            &[
+                num(m.momentary()),
+                num(m.short_term()),
+                num(m.integrated()),
+                num(m.seconds()),
+            ]
+            .join(" "),
         );
         let mut p = loudness_meter::PeakEstimate::new();
         let mut t: i64 = 1234567;
@@ -264,10 +438,18 @@ fn produce() -> Vec<String> {
             p.add(&[0.2 + (i % 7) as f64 * 0.01, 0.1, 0.05, 0.3, 0.3, 0.02], t);
             t += 37;
         }
-        line(l, "loudness estimate", &[num(p.short_term(t)), num(p.integrated())].join(" "));
+        line(
+            l,
+            "loudness estimate",
+            &[num(p.short_term(t)), num(p.integrated())].join(" "),
+        );
     }
     for v in [-23.04, -23.05, -0.04, 0.0, -70.25, loudness_meter::none()] {
-        line(l, &format!("loudness text {}", fmt_g(v)), &loudness_meter::text(v));
+        line(
+            l,
+            &format!("loudness text {}", fmt_g(v)),
+            &loudness_meter::text(v),
+        );
     }
     {
         let mut meter = meter_ballistics::Meter::new();
@@ -276,7 +458,12 @@ fn produce() -> Vec<String> {
         let mut t: i64 = 0;
         for r in [-20.0, -3.0, -40.0, -40.0, -61.0, -0.05, -10.0, -10.0] {
             meter.add_reading(r, t);
-            trace.push(format!("{}/{}/{}", num(meter.level()), num(meter.peak()), flag(meter.clipped())));
+            trace.push(format!(
+                "{}/{}/{}",
+                num(meter.level()),
+                num(meter.peak()),
+                flag(meter.clipped())
+            ));
             t += 333;
         }
         for _ in 0..6 {
@@ -304,7 +491,11 @@ fn produce() -> Vec<String> {
     // ---- OGraf
     for json in OGRAF_CASES {
         let m = ograf_manifest::parse(json.as_bytes());
-        let actions: Vec<String> = m.custom_actions.iter().map(|a| format!("{}={}", a.id, a.name)).collect();
+        let actions: Vec<String> = m
+            .custom_actions
+            .iter()
+            .map(|a| format!("{}={}", a.id, a.name))
+            .collect();
         line(
             l,
             &format!("ograf {}", left(json, 30)),
@@ -329,7 +520,14 @@ fn produce() -> Vec<String> {
             line(
                 l,
                 &format!("ograf field {}", f.key),
-                &[f.label, f.value, flag(f.has_default).to_string(), f.mode.to_string(), f.cycle_values].join(" ; "),
+                &[
+                    f.label,
+                    f.value,
+                    flag(f.has_default).to_string(),
+                    f.mode.to_string(),
+                    f.cycle_values,
+                ]
+                .join(" ; "),
             );
         }
     }
@@ -347,7 +545,10 @@ fn produce() -> Vec<String> {
     // ---- Template preview
     use template_preview_data as preview;
     let fields: Vec<(String, String)> = vec![
-        ("f1".into(), "stra\u{df}e &amp; <i>\r\nnext\rlast\t'q'".into()),
+        (
+            "f1".into(),
+            "stra\u{df}e &amp; <i>\r\nnext\rlast\t'q'".into(),
+        ),
         ("f0".into(), "dup".into()),
         ("f0".into(), "dup2".into()),
         ("\u{e9}".into(), "\u{2028}\u{1}\u{7f}\\/".into()),
@@ -355,23 +556,55 @@ fn produce() -> Vec<String> {
     for nl in 0..=2 {
         for upper in [false, true] {
             let u = upper as i32;
-            line(l, &format!("preview xml {nl} {u}"), &preview::data_string(&fields, false, upper, nl));
-            line(l, &format!("preview json {nl} {u}"), &preview::data_string(&fields, true, upper, nl));
+            line(
+                l,
+                &format!("preview xml {nl} {u}"),
+                &preview::data_string(&fields, false, upper, nl),
+            );
+            line(
+                l,
+                &format!("preview json {nl} {u}"),
+                &preview::data_string(&fields, true, upper, nl),
+            );
         }
     }
-    line(l, "preview debug", &preview::debug_data_as_json("{ 'a': 'it''s', \"n\": 1.50, 'list': [1,'x'] }"));
-    line(l, "preview debug2", &preview::debug_data_as_json("{\"b\":\"x\",\"a\":0.1}"));
-    line(l, "preview js", &preview::js_string("a\"b\\c\nd\u{2028}\u{2029}\u{1}</script>\u{e9}"));
+    line(
+        l,
+        "preview debug",
+        &preview::debug_data_as_json("{ 'a': 'it''s', \"n\": 1.50, 'list': [1,'x'] }"),
+    );
+    line(
+        l,
+        "preview debug2",
+        &preview::debug_data_as_json("{\"b\":\"x\",\"a\":0.1}"),
+    );
+    line(
+        l,
+        "preview js",
+        &preview::js_string("a\"b\\c\nd\u{2028}\u{2029}\u{1}</script>\u{e9}"),
+    );
     let f = preview::fit(333, 777, 1280, 720);
     line(l, "preview fit", &preview::fit_script(&f, 1280, 720));
 
     // ---- Template root and scan
     line(l, "root empty", &template_root::resolve(" ").problem);
     line(l, "root relative", &template_root::resolve(" a/b ").problem);
-    line(l, "root missing", &template_root::resolve("/no/such/folder/xyz").problem);
-    line(l, "root file", &template_root::resolve("/etc/hostname").problem);
+    line(
+        l,
+        "root missing",
+        &template_root::resolve("/no/such/folder/xyz").problem,
+    );
+    line(
+        l,
+        "root file",
+        &template_root::resolve("/etc/hostname").problem,
+    );
     line(l, "root path", &template_root::resolve("//tmp/./").path);
-    line(l, "root pack", &template_root::pack_path(&template_root::resolve("/tmp/"), " P "));
+    line(
+        l,
+        "root pack",
+        &template_root::pack_path(&template_root::resolve("/tmp/"), " P "),
+    );
     line(
         l,
         "scan notice",
@@ -400,5 +633,9 @@ fn every_line_matches_the_original() {
     for (i, (want, got)) in expected.iter().zip(produced.iter()).enumerate() {
         assert_eq!(got, want, "line {} differs from the original", i + 1);
     }
-    assert_eq!(produced.len(), expected.len(), "as many lines as the original wrote");
+    assert_eq!(
+        produced.len(),
+        expected.len(),
+        "as many lines as the original wrote"
+    );
 }

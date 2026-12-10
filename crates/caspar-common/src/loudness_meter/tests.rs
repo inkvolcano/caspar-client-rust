@@ -72,7 +72,12 @@ fn tech_3341_case_1() {
 fn tech_3341_case_2() {
     let mut m = configured(48000, 2);
     feed(&mut m, 48000, 2, 20.0, -33.0);
-    expect_near(m.integrated(), -33.0, 0.1, "3341 case 2: -33 dBFS reads -33.0");
+    expect_near(
+        m.integrated(),
+        -33.0,
+        0.1,
+        "3341 case 2: -33 dBFS reads -33.0",
+    );
 }
 
 #[test]
@@ -96,10 +101,21 @@ fn tech_3341_case_4() {
     // -72, -36, -23, -36, -72 dBFS for 10, 10, 60, 10, 10 s.
     let mut m = configured(48000, 2);
     let mut phase = 0.0;
-    for (seconds, dbfs) in [(10.0, -72.0), (10.0, -36.0), (60.0, -23.0), (10.0, -36.0), (10.0, -72.0)] {
+    for (seconds, dbfs) in [
+        (10.0, -72.0),
+        (10.0, -36.0),
+        (60.0, -23.0),
+        (10.0, -36.0),
+        (10.0, -72.0),
+    ] {
         feed_with(&mut m, 48000, 2, seconds, dbfs, 1000.0, &[], &mut phase);
     }
-    expect_near(m.integrated(), -23.0, 0.1, "3341 case 4: below -70 LUFS is never counted");
+    expect_near(
+        m.integrated(),
+        -23.0,
+        0.1,
+        "3341 case 4: below -70 LUFS is never counted",
+    );
 }
 
 #[test]
@@ -125,14 +141,32 @@ fn one_channel_of_two() {
 fn five_one_weights() {
     // The LFE does not count, the surrounds count 1.41.
     let mut lfe = configured(48000, 6);
-    feed_with(&mut lfe, 48000, 6, 10.0, -20.0, 1000.0, &[0, 1, 2, 4, 5], &mut 0.0);
+    feed_with(
+        &mut lfe,
+        48000,
+        6,
+        10.0,
+        -20.0,
+        1000.0,
+        &[0, 1, 2, 4, 5],
+        &mut 0.0,
+    );
     assert!(
         !is_reading(lfe.integrated()),
         "5.1: sound only on the LFE measures nothing"
     );
 
     let mut surround = configured(48000, 6);
-    feed_with(&mut surround, 48000, 6, 10.0, -23.0, 1000.0, &[0, 1, 2, 3, 5], &mut 0.0);
+    feed_with(
+        &mut surround,
+        48000,
+        6,
+        10.0,
+        -23.0,
+        1000.0,
+        &[0, 1, 2, 3, 5],
+        &mut 0.0,
+    );
     expect_near(
         surround.integrated(),
         -26.01 + 10.0 * 1.41f64.log10(),
@@ -155,10 +189,19 @@ fn a_low_tone_counts_for_less() {
 fn no_reading_before_there_is_enough_audio() {
     let mut m = configured(48000, 2);
     feed(&mut m, 48000, 2, 0.3, -23.0);
-    assert!(!is_reading(m.momentary()), "less than 400 ms: no momentary yet");
-    assert!(!is_reading(m.short_term()), "less than 3 s: no short-term yet");
+    assert!(
+        !is_reading(m.momentary()),
+        "less than 400 ms: no momentary yet"
+    );
+    assert!(
+        !is_reading(m.short_term()),
+        "less than 3 s: no short-term yet"
+    );
     feed(&mut m, 48000, 2, 0.2, -23.0);
-    assert!(is_reading(m.momentary()), "after 400 ms: a momentary reading");
+    assert!(
+        is_reading(m.momentary()),
+        "after 400 ms: a momentary reading"
+    );
     m.reset();
     assert!(
         !is_reading(m.integrated()) && m.seconds() == 0.0,
@@ -191,7 +234,12 @@ fn interleaved_reads_the_same_as_planar() {
         }
         m.add_interleaved(&data, 48000);
     }
-    expect_near(m.integrated(), -23.0, 0.1, "interleaved samples read the same");
+    expect_near(
+        m.integrated(),
+        -23.0,
+        0.1,
+        "interleaved samples read the same",
+    );
 }
 
 #[test]
@@ -209,10 +257,18 @@ fn the_estimate_from_osc_peaks() {
         0.1,
         "estimate: steady peaks at -23 dBFS read about -23.7",
     );
-    expect_near(e.integrated(), -23.0 - 0.69, 0.1, "estimate: integrated the same");
+    expect_near(
+        e.integrated(),
+        -23.0 - 0.69,
+        0.1,
+        "estimate: integrated the same",
+    );
 
     e.add(&[peak, peak], t + 5000);
-    assert!(is_reading(e.short_term(t + 5000)), "estimate: after a gap, a new reading");
+    assert!(
+        is_reading(e.short_term(t + 5000)),
+        "estimate: after a gap, a new reading"
+    );
     assert!(
         !is_reading(e.short_term(t + 9000)),
         "estimate: no readings for 4 s, no short-term"

@@ -6,7 +6,7 @@
 // produces the same lines from the Rust port and compares them with the golden
 // file this writes (crates/caspar-common/tests/golden/common_media.txt).
 //
-// Build and run with oracle/common_media_oracle.sh <path to casparcg-client>.
+// Build and run with oracle/common_media/build.sh (CASPARCG_CLIENT=path to casparcg-client).
 
 #include "Common/ClipWindow.h"
 #include "Common/LoudnessMeter.h"

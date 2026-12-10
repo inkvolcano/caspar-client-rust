@@ -133,7 +133,7 @@ pub trait JsonValue<'a> {
     }
 
     /// `isDouble()`: true for every number.
-    fn is_number(self) -> bool
+    fn numeric(self) -> bool
     where
         Self: Sized,
     {
@@ -176,7 +176,10 @@ impl<'a> JsonValue<'a> for &'a Json {
 /// Qt's `convertDoubleTo<qint64>`: the whole number a double is, when it is
 /// one and fits.
 fn double_to_int(d: f64) -> Option<i64> {
-    if d.is_finite() && d.fract() == 0.0 && (-9.223372036854776e18..9.223372036854776e18).contains(&d) {
+    if d.is_finite()
+        && d.fract() == 0.0
+        && (-9.223372036854776e18..9.223372036854776e18).contains(&d)
+    {
         Some(d as i64)
     } else {
         None
@@ -456,8 +459,7 @@ impl Parser<'_> {
 
     fn parse_string(&mut self) -> Parsed<String> {
         let mut units: Vec<u16> = Vec::new();
-        loop {
-            let Some(c) = self.peek() else { break };
+        while let Some(c) = self.peek() {
             if c == b'"' {
                 break;
             }
@@ -585,7 +587,11 @@ pub fn number_shortest(d: f64) -> String {
     } else {
         let exponent = decpt - 1;
         let (first, rest) = digits.split_at(1);
-        let point = if rest.is_empty() { String::new() } else { format!(".{rest}") };
+        let point = if rest.is_empty() {
+            String::new()
+        } else {
+            format!(".{rest}")
+        };
         let esign = if exponent < 0 { '-' } else { '+' };
         format!("{sign}{first}{point}e{esign}{:02}", exponent.abs())
     }
