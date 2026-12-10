@@ -495,8 +495,26 @@ pub fn double_spin(
 
 /// A slider without its own number (the spin box beside it shows that).
 pub fn slider(ui: &mut egui::Ui, value: &mut i32, min: i32, max: i32, enabled: bool) -> bool {
+    slider_with_steps(ui, value, (min, max), (1, 10), enabled)
+}
+
+/// [`slider`] with the `.ui`'s `singleStep` and `pageStep` (Rotation's are
+/// 100 and 1000). Like every Inspector input (`WheelGuard::applyToInputs`),
+/// it takes the wheel only once focused.
+pub fn slider_with_steps(
+    ui: &mut egui::Ui,
+    value: &mut i32,
+    (min, max): (i32, i32),
+    (single, page): (i32, i32),
+    enabled: bool,
+) -> bool {
     let width = ui.spacing().slider_width;
-    let response = ui.add_enabled(enabled, caspar_widgets::Slider::new(value, min, max, width));
+    let response = ui.add_enabled(
+        enabled,
+        caspar_widgets::Slider::new(value, min, max, width)
+            .steps(single, page)
+            .wheel_needs_focus(true),
+    );
     probe(ui, &response);
     response.changed()
 }

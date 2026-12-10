@@ -895,8 +895,8 @@ fn inspector_field_undo() {
 fn inspector_data_table_keys() {
     let mut w = Window::open(RUNDOWN, &[]);
     w.click_text("Five", |r| r.min.x < 1100.0);
-    // The wheel over the label column: a spin box under the pointer takes
-    // the wheel (as a hovered QSpinBox does) and the scroll would stop there.
+    // The wheel over the label column, clear of the inputs: none of them
+    // takes it unfocused (WheelGuard), but one that has the focus would.
     w.scroll(eframe::egui::pos2(1198.0, 1200.0), -200.0, 30);
     let inspector = 1190.0;
     assert_eq!((w.count("f0", inspector), w.count("f1", inspector)), (1, 1));

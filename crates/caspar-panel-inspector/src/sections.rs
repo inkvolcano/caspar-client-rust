@@ -903,15 +903,10 @@ impl Section for TransformSection {
                     add(ui);
                 });
             };
-        // The value names (X, W, L...) are left-aligned QLabels; From and
-        // Dur are right-aligned.
+        // The value names (X, W, L..., From, Dur) are plain QLabels:
+        // left-aligned.
         let name = |ui: &mut egui::Ui, w: f32, text: &str| {
-            let align = if matches!(text, "From" | "Dur") {
-                egui::Align::Max
-            } else {
-                egui::Align::Min
-            };
-            cell(ui, w, align, &mut |ui| {
+            cell(ui, w, egui::Align::Min, &mut |ui| {
                 ui.label(text);
             });
         };
@@ -991,10 +986,11 @@ impl Section for TransformSection {
             cell(ui, value_w, egui::Align::Min, &mut |ui| {
                 changed |= section::spin(ui, &mut self.entrance_duration, 0, 9999, " fr", true);
             });
-            name(ui, NAME2_W, "");
+            // addWidget(comboEntranceTween, row, 3, 1, 2): the To name's
+            // column and the value column after it.
             let tweens: Vec<String> = ENTRANCE_TWEENS.iter().map(|s| s.to_string()).collect();
             let mut index = self.entrance_tween as i32;
-            cell(ui, value_w, egui::Align::Min, &mut |ui| {
+            cell(ui, NAME2_W + GAP + value_w, egui::Align::Min, &mut |ui| {
                 if section::combo(ui, "entrance-tween", &tweens, &mut index, true).is_some() {
                     self.entrance_tween = index as usize;
                     changed = true;
