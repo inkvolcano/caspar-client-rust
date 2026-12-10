@@ -329,7 +329,7 @@ pub fn fixed_row(
     match dialog_keys(ui, &drawn, k.enter, enabled) {
         Some(DialogKey::Button(i)) => out.clicked = Some(i),
         Some(DialogKey::Reject) => out.rejected = true,
-        None => {
+        None if crate::button_box::MNEMONICS => {
             for i in 0..row.buttons.len() {
                 let Some(key) = row.mnemonic(i).and_then(|c| Key::from_name(&c.to_string())) else {
                     continue;
@@ -340,6 +340,7 @@ pub fn fixed_row(
                 }
             }
         }
+        None => {}
     }
     out
 }
@@ -483,12 +484,15 @@ impl MessageBox {
 /// platform theme's mnemonics (`&Yes`, `&No`): with them the unsaved-changes
 /// boxes, whose buttons take no focus and have no default, answer Y and N
 /// (found by the keyboard-only show, work item 358: Quit's box could only
-/// be answered with the mouse in Rust).
+/// be answered with the mouse in Rust). None on macOS, as in Qt there.
 fn box_mnemonic(
     ui: &Ui,
     buttons: &[crate::button_box::BoxButton],
     layout: crate::button_box::ButtonLayout,
 ) -> Option<usize> {
+    if !crate::button_box::MNEMONICS {
+        return None;
+    }
     for (index, button) in buttons.iter().enumerate() {
         let Some(letter) = button
             .standard
@@ -641,18 +645,14 @@ mod tests {
             }
             answer.and_then(|a| a.standard)
         };
+        // macOS: no mnemonics (Qt), so the letters press nothing there.
+        let on = |b| crate::button_box::MNEMONICS.then_some(b);
         assert_eq!(
             answer_with(Key::Y, Modifiers::NONE),
-            Some(StandardButton::Yes)
+            on(StandardButton::Yes)
         );
-        assert_eq!(
-            answer_with(Key::N, Modifiers::NONE),
-            Some(StandardButton::No)
-        );
-        assert_eq!(
-            answer_with(Key::Y, Modifiers::ALT),
-            Some(StandardButton::Yes)
-        );
+        assert_eq!(answer_with(Key::N, Modifiers::NONE), on(StandardButton::No));
+        assert_eq!(answer_with(Key::Y, Modifiers::ALT), on(StandardButton::Yes));
         assert_eq!(
             answer_with(Key::Y, Modifiers::CTRL),
             None,

@@ -118,7 +118,17 @@ impl MenuKeys {
                 out.push(down);
             }
         }
+        // The text egui sends right after a key press the bar took is the
+        // same press: it is not delivered either (paired by order).
+        let mut swallow_text = false;
         for event in std::mem::take(&mut raw.events) {
+            if let Event::Text(_) = &event {
+                if std::mem::take(&mut swallow_text) {
+                    continue;
+                }
+            } else if !matches!(event, Event::Key { pressed: false, .. }) {
+                swallow_text = false;
+            }
             match &event {
                 Event::ModifiersChanged(m) => {
                     let alt_only = m.alt && !m.ctrl && !m.shift && !m.mac_cmd && !m.command;
@@ -151,6 +161,7 @@ impl MenuKeys {
                     }
                     if let Event::Key { key, modifiers, .. } = &event {
                         if self.key(ctx, *key, *modifiers, &mut out, &event) {
+                            swallow_text = true;
                             continue;
                         }
                     }

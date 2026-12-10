@@ -560,6 +560,9 @@ pub struct SettingsDialog {
     pub search: String,
     /// Search hits.
     pub hits: Vec<SearchHit>,
+    /// The search results or relay pack list were refilled since they were
+    /// last drawn: their keyboard views start again (`clear()` in C++).
+    lists_refilled: (bool, bool),
     /// The row a search result jumped to, drawn highlighted.
     pub found: Option<String>,
     /// Values written on OK.
@@ -637,6 +640,7 @@ impl SettingsDialog {
             part: 0,
             search: String::new(),
             hits: Vec::new(),
+            lists_refilled: (true, true),
             found: None,
             ok_fields,
             texts,
@@ -698,6 +702,7 @@ impl SettingsDialog {
         } else {
             session::search(text, customize)
         };
+        self.lists_refilled.0 = true;
     }
 
     fn rescan_sheet_projects(&mut self, env: &mut Env) {
@@ -842,6 +847,7 @@ impl SettingsDialog {
                     );
                     self.ok_fields.relay_packs = items;
                     self.ok_fields.relay_packs_line = line;
+                    self.lists_refilled.1 = true;
                 }
                 ServiceEvent::CheckInTested { line, .. } => self.check_in_status = line,
                 ServiceEvent::PublishProgress(line) => self.push_status = line,
@@ -994,6 +1000,9 @@ impl SettingsDialog {
                                 .max_height(height / 2.0)
                                 .show(ui, |ui| {
                                     let list_id = egui::Id::unique("settings-search-results");
+                                    if std::mem::take(&mut self.lists_refilled.0) {
+                                        item_view::forget(ui.ctx(), list_id);
+                                    }
                                     let view = item_view::stored(ui.ctx(), list_id);
                                     let mut rows = Vec::with_capacity(self.hits.len());
                                     for (i, hit) in self.hits.iter().enumerate() {
@@ -2508,13 +2517,11 @@ impl SettingsDialog {
                                     .enumerate()
                                     .map(|(i, p)| (i, p.text.clone())),
                             );
-                            item_view::focused_rows(
-                                ui,
-                                egui::Id::unique("settings-relay-packs"),
-                                &rows,
-                                &mut model,
-                                &LIST,
-                            );
+                            let list_id = egui::Id::unique("settings-relay-packs");
+                            if std::mem::take(&mut self.lists_refilled.1) {
+                                item_view::forget(ui.ctx(), list_id);
+                            }
+                            item_view::focused_rows(ui, list_id, &rows, &mut model, &LIST);
                         });
                     get_packs = ui
                         .button("Get packs")
@@ -3174,6 +3181,37 @@ mod tests {
         assert_eq!(dialog.section_name(), "Panels");
         assert_eq!(dialog.part_name(), "Panels");
         assert_eq!(dialog.found.as_deref(), Some("NdiBandwidth"));
+    }
+
+    /// A new search clears the results list (`searchResults->clear()`):
+    /// the row the old results had current is not current among the new.
+    #[test]
+    fn a_new_search_starts_the_results_list_again() {
+        let mut f = Fixture::new();
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "");
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("settings-search-results");
+        let frame = |dialog: &mut SettingsDialog, env: &mut Env| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = dialog.ui(ui, env);
+            });
+            output.textures_delta.clear();
+        };
+        dialog.set_search("o", env.backend);
+        assert!(dialog.hits.len() > 3);
+        frame(&mut dialog, &mut env);
+        let rows = item_view::Rows::list((0..dialog.hits.len()).map(|i| (i, String::new())));
+        let mut view = item_view::stored(&ctx, id);
+        view.set_current(&rows, &LIST, &3);
+        ctx.data_mut(|d| d.insert_temp(id, view));
+        frame(&mut dialog, &mut env);
+        assert_eq!(item_view::stored(&ctx, id).current(), Some(&3));
+        dialog.set_search("os", env.backend);
+        frame(&mut dialog, &mut env);
+        let view = item_view::stored(&ctx, id);
+        assert_eq!(view.current(), None);
+        assert!(view.selected().is_empty());
     }
 
     #[test]

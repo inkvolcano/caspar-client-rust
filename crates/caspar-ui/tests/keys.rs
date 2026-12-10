@@ -527,6 +527,42 @@ fn alt_opens_the_menu_bar_without_a_mouse() {
     w.key(Key::Escape);
 }
 
+/// A letter with the bar highlighted (Alt tapped) leaves the bar and is not
+/// delivered (QMenuBar; the C++ titles have no mnemonics): its text does not
+/// type ahead in the Library tree the focus goes back to.
+#[test]
+fn a_letter_after_alt_reaches_nothing() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    Place::LibraryTree.focus(&mut w);
+    w.frames(2);
+    let before = w.app.hosted().library.current_row();
+    assert!(before.is_some(), "the click made a row current");
+    w.tap_alt();
+    w.frames(1);
+    let down = Event::Key {
+        key: Key::F,
+        physical_key: Some(Key::F),
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    w.frame_with(vec![down, Event::Text("f".into())]);
+    w.frames(2);
+    assert_eq!(
+        w.app.hosted().library.current_row(),
+        before,
+        "the letter typed ahead in the Library"
+    );
+    // The tree has the keys again: the next letter types ahead.
+    w.frame_with(vec![Event::Text("t".into())]);
+    w.frames(2);
+    assert_ne!(
+        w.app.hosted().library.current_row(),
+        before,
+        "focus came back"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // What the keys do, run for real.
 
@@ -1062,7 +1098,12 @@ fn key_value_dialog_enter() {
     w.frames(1);
     assert!(w.shows("New Template Data"), "Return did not accept");
     assert!(w.shows("one\ntwo"), "Return was a new line");
-    w.press("Alt+O");
+    if caspar_common::button_box::MNEMONICS {
+        w.press("Alt+O");
+    } else {
+        // macOS: Qt has no button mnemonics there.
+        w.click_text("OK", |_| true);
+    }
     w.frames(3);
     assert!(!w.shows("New Template Data"), "Alt+O accepted");
     // The Inspector draws the item again from the top.
