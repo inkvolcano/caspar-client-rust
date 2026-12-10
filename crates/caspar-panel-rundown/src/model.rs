@@ -476,6 +476,8 @@ pub struct DisplaySettings {
     pub gateway_recheck_seconds: u32,
     /// The theme's colours for the tree's rows and selection.
     pub tree: crate::palette::TreeColors,
+    /// The theme's geometry for the tab row over the tree.
+    pub tab_row: crate::palette::TabRowMetrics,
 }
 
 impl Default for DisplaySettings {
@@ -495,6 +497,7 @@ impl Default for DisplaySettings {
             disable_in_and_out_points: true,
             gateway_recheck_seconds: 30,
             tree: crate::palette::TreeColors::default(),
+            tab_row: crate::palette::TabRowMetrics::default(),
         }
     }
 }

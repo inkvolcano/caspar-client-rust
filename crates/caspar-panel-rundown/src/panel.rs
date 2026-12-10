@@ -241,6 +241,12 @@ impl<M: RundownViewModel> RundownPanel<M> {
             if view.split.is_some() && view.panes.len() > 1 {
                 double_tap(ui, view, state, &mut actions);
             }
+            // RundownWidget.ui's `verticalLayout`: spacing 0, top margin 1;
+            // the search bar, the tab row, its line and the first row follow
+            // each other with no gap (item 406: the first row at the C++
+            // client's pixel).
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.add_space(SEARCH_BAR_TOP_MARGIN);
             search_bar(ui, view, state, &mut actions);
             match view.split {
                 Some(orientation) if view.panes.len() > 1 => {
@@ -371,90 +377,97 @@ fn search_bar(
         .ctx()
         .data_mut(|d| d.remove_temp::<()>(select_all_key()))
         .is_some();
-    // setupSearchBar: margins 4,2,4,2, spacing 4; field (stretch 1), ▲, ▼,
-    // count label, added left to right so Tab goes field → ▲ → ▼.
-    egui::Frame::NONE
-        .inner_margin(egui::Margin::symmetric(4, 2))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.set_height(22.0);
-                ui.spacing_mut().item_spacing.x = 4.0;
-                let mut reveal = None;
-                let fixed = 28.0 + 28.0 + 70.0 + 3.0 * 4.0;
-                let width = (ui.available_width() - fixed).max(40.0);
-                let edit = caspar_common::line_edit::line_edit_with_clear(
-                    ui,
-                    &mut state.search.text,
-                    |edit| {
-                        edit.id(field_id)
-                            .select_all(select_all)
-                            .hint_text("Find in all rundowns...")
-                            .desired_width(width)
-                            .configure(|e| e.min_size(vec2(0.0, 20.0)))
-                    },
-                );
-                let response = &edit.response;
-                // The placeholder is the field's only text (Qt reads it too).
-                response.ctx.accesskit_node_builder(response.id, |node| {
-                    node.set_label("Find in all rundowns");
-                });
-                if edit.changed() {
-                    reveal = state.search.update(&view.panes);
-                } else if let Some(first) = state.search.panes_changed(&view.panes) {
-                    reveal = first;
+    // setupSearchBar: a fixed 26 px row, margins 4,2,4,2, spacing 4; field
+    // (stretch 1), ▲, ▼, count label, added left to right so Tab goes
+    // field → ▲ → ▼. Measured on the C++ client, the field's 22 px frame
+    // sits 3 px under the row's top and 1 px over its bottom (item 406).
+    let (bar, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), SEARCH_BAR_HEIGHT),
+        Sense::hover(),
+    );
+    let inside = Rect::from_min_max(bar.min + vec2(4.0, 3.0), bar.max - vec2(4.0, 1.0));
+    // A child that does not move the panel's cursor: the row is exactly
+    // 26 px whatever the field's own height comes out at.
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(inside)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    let ui = &mut row;
+    ui.spacing_mut().item_spacing.x = 4.0;
+    let mut reveal = None;
+    let fixed = 28.0 + 28.0 + 70.0 + 3.0 * 4.0;
+    let width = (ui.available_width() - fixed).max(40.0);
+    let edit = caspar_common::line_edit::line_edit_with_clear(ui, &mut state.search.text, |edit| {
+        edit.id(field_id)
+            .select_all(select_all)
+            .hint_text("Find in all rundowns...")
+            .desired_width(width)
+            .configure(|e| e.min_size(vec2(0.0, 20.0)))
+    });
+    let response = &edit.response;
+    // The placeholder is the field's only text (Qt reads it too).
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_label("Find in all rundowns");
+    });
+    if edit.changed() {
+        reveal = state.search.update(&view.panes);
+    } else if let Some(first) = state.search.panes_changed(&view.panes) {
+        reveal = first;
+    }
+    if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        state.search.clear();
+        response.surrender_focus();
+    }
+    // returnPressed (the field keeps the focus, as in Qt).
+    if edit.return_pressed {
+        reveal = state.search.next();
+    }
+    // QPushButtons: a click (or Space on the focused button)
+    // takes the focus, then landing on a match gives it back to
+    // the field (navigateToSearchResult's setFocus). With no
+    // match the button keeps it.
+    let mut pressed =
+        |button: egui::Response, step: fn(&mut SearchState) -> Option<crate::search::SearchHit>| {
+            if button.clicked() {
+                let hit = step(&mut state.search);
+                if hit.is_some() {
+                    response.request_focus();
+                    reveal = hit;
+                } else {
+                    button.request_focus();
                 }
-                if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    state.search.clear();
-                    response.surrender_focus();
-                }
-                // returnPressed (the field keeps the focus, as in Qt).
-                if edit.return_pressed {
-                    reveal = state.search.next();
-                }
-                // QPushButtons: a click (or Space on the focused button)
-                // takes the focus, then landing on a match gives it back to
-                // the field (navigateToSearchResult's setFocus). With no
-                // match the button keeps it.
-                let mut pressed = |button: egui::Response,
-                                   step: fn(
-                    &mut SearchState,
-                )
-                    -> Option<crate::search::SearchHit>| {
-                    if button.clicked() {
-                        let hit = step(&mut state.search);
-                        if hit.is_some() {
-                            response.request_focus();
-                            reveal = hit;
-                        } else {
-                            button.request_focus();
-                        }
-                    }
-                    button.id
-                };
-                let prev = pressed(
-                    ui.add_sized([28.0, 20.0], egui::Button::new("\u{25b2}"))
-                        .accessible_name("Find previous"),
-                    SearchState::prev,
-                );
-                let next = pressed(
-                    ui.add_sized([28.0, 20.0], egui::Button::new("\u{25bc}"))
-                        .accessible_name("Find next"),
-                    SearchState::next,
-                );
-                ui.ctx()
-                    .data_mut(|d| d.insert_temp(stable_id("rundown-search-buttons"), (prev, next)));
-                ui.add_sized([70.0, 20.0], egui::Label::new(state.search.count_label()));
-                if let Some(hit) = reveal {
-                    actions.push(RundownAction::Reveal {
-                        pane: hit.pane,
-                        tab: hit.tab,
-                        item: hit.item,
-                        select: RevealSelect::from_modifiers(ui.input(|i| i.modifiers)),
-                    });
-                }
-            });
+            }
+            button.id
+        };
+    let prev = pressed(
+        ui.add_sized([28.0, 20.0], egui::Button::new("\u{25b2}"))
+            .accessible_name("Find previous"),
+        SearchState::prev,
+    );
+    let next = pressed(
+        ui.add_sized([28.0, 20.0], egui::Button::new("\u{25bc}"))
+            .accessible_name("Find next"),
+        SearchState::next,
+    );
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(stable_id("rundown-search-buttons"), (prev, next)));
+    ui.add_sized([70.0, 20.0], egui::Label::new(state.search.count_label()));
+    if let Some(hit) = reveal {
+        actions.push(RundownAction::Reveal {
+            pane: hit.pane,
+            tab: hit.tab,
+            item: hit.item,
+            select: RevealSelect::from_modifiers(ui.input(|i| i.modifiers)),
         });
+    }
 }
+
+/// `setupSearchBar`'s row: `setFixedHeight(26)`.
+const SEARCH_BAR_HEIGHT: f32 = 26.0;
+
+/// `RundownWidget.ui`'s `verticalLayout` top margin, over the search bar.
+const SEARCH_BAR_TOP_MARGIN: f32 = 1.0;
 
 fn pane_ui(
     ui: &mut Ui,
@@ -887,14 +900,47 @@ fn tab_bar(
         .map(|d| d.index);
     // What the dragged tab painted, for its picture (see below).
     let mut picture: Option<(TabId, (usize, usize), Rect)> = None;
+    // The row is as tall as the theme's style sheets make the rundown's
+    // QTabBar (Flat 22 px on Linux, Curve and Light 27), over the tree's
+    // 1 px top border: the first row starts where the C++ client's does
+    // (item 406).
+    let metrics = view.settings.tab_row;
+    let (row, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), metrics.height + 1.0),
+        Sense::hover(),
+    );
     let header = header_colors(ui.ctx());
-    let bar = ui.horizontal(|ui| {
-        if let Some(block) = header.block {
-            ui.visuals_mut().selection.bg_fill = block;
-        }
-        if let Some(text) = header.text {
-            ui.visuals_mut().selection.stroke.color = text;
-        }
+    let theme = caspar_common::panel_tabs::colors(ui.ctx());
+    // `#treeWidgetRundown { border-top-color }`: the Appearance header line,
+    // else the theme's pane line.
+    ui.painter().hline(
+        row.x_range(),
+        row.bottom() - 0.5,
+        egui::Stroke::new(
+            1.0,
+            header
+                .line
+                .unwrap_or(theme.boxed.map_or(theme.pane_line, |b| b.pane_border)),
+        ),
+    );
+    let mut tabs_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(Rect::from_min_size(
+                row.min,
+                vec2(row.width(), metrics.height),
+            ))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    // `#tabWidgetRundown QTabBar::tab:selected { background-color; color }`
+    // from Settings > Appearance: the selected tab's fill and title only
+    // (hovered tabs keep the theme's colours).
+    if let Some(block) = header.block {
+        tabs_ui.visuals_mut().selection.bg_fill = block;
+    }
+    if let Some(text) = header.text {
+        tabs_ui.visuals_mut().selection.stroke.color = text;
+    }
+    let bar = tabs_ui.horizontal_centered(|ui| {
         for (index, tab) in pane.tabs.iter().enumerate() {
             let painted_from = drag_look::mark(ui.ctx(), ui.layer_id());
             let title = format::tab_title(&tab.path, tab.locked);
@@ -5448,6 +5494,64 @@ mod tree_keys {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Where the line under the rundown tabs (the tree's top border) is
+    /// drawn with the theme's `tab_row`.
+    fn tab_row_line(tab_row: crate::palette::TabRowMetrics) -> f32 {
+        let view = RundownView {
+            panes: vec![Pane {
+                tabs: vec![RundownTab::new(1, "/shows/a.xml")],
+                current: 0,
+            }],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings {
+                tab_row,
+                ..DisplaySettings::default()
+            },
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let mut panel = RundownPanel::new(OneTab(view));
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 400.0))),
+            ..Default::default()
+        };
+        let mut top = 0.0;
+        let mut output = ctx.run_ui(input, |ui| {
+            top = ui.max_rect().top();
+            panel.ui(ui)
+        });
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .find_map(|c| match &c.shape {
+                egui::Shape::LineSegment { points, .. }
+                    if points[0].y == points[1].y && points[1].x - points[0].x > 1000.0 =>
+                {
+                    Some(points[0].y - top)
+                }
+                _ => None,
+            })
+            .expect("the line under the tabs")
+    }
+
+    /// Item 406: RundownWidget's 1 px top margin, the 26 px search bar, the
+    /// theme's tab row, then the tree's 1 px top border, where the C++
+    /// client draws them (the sweep measures the first row at the same
+    /// pixel in Flat, Curve and Light).
+    #[test]
+    fn the_tab_row_is_the_themes_height_under_the_search_bar() {
+        let flat = crate::palette::TabRowMetrics::default();
+        assert_eq!(tab_row_line(flat), 1.0 + 26.0 + 22.0 + 0.5);
+        let curve = crate::palette::TabRowMetrics {
+            height: 27.0,
+            ..flat
+        };
+        assert_eq!(tab_row_line(curve), 1.0 + 26.0 + 27.0 + 0.5);
     }
 
     /// `TimeTriggers::tick`'s `labelFireAt` on the row's second line.

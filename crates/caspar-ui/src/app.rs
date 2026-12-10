@@ -2717,6 +2717,7 @@ impl CasparApp {
                     .settings
                     .clone();
                 settings.tree = self.shell.theme.rundown_tree_colors();
+                settings.tab_row = self.shell.theme.rundown_tab_row();
                 vm.set_settings(settings);
             }
         }
