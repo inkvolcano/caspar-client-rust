@@ -16,6 +16,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 498 entries: 4 of 450 behaviour entries have a test, 0 cannot be tested in CI, 48 are not behaviour.
 496 entries: 189 of 440 behaviour entries have a test, 8 cannot be tested in CI, 48 are not behaviour.
 493 entries: 66 of 442 behaviour entries have a test, 3 cannot be tested in CI, 48 are not behaviour.
+497 entries: 1 of 448 behaviour entries have a test, 1 cannot be tested in CI, 48 are not behaviour.
 
 ## caspar-amcp
 
@@ -399,6 +400,27 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `preview/frozenoutputs-frozen-channels-sorted` [`FrozenOutputs::frozen_channels` keeps the order first reported.](../crates/caspar-preview/DIFFERENCES.md#L75) | [`two_rows_on_one_channel_are_one_frozen_channel`](../crates/caspar-preview/src/frozen_outputs.rs#L129) |
 | `preview/reference-images-png-files-written-image` [Reference images are PNG files written by the `image` crate.](../crates/caspar-preview/DIFFERENCES.md#L77) | [`ndi_gives_the_first_frame_of_the_channels_output`](../crates/caspar-preview/src/reference_capture.rs#L522) |
 | `preview/ndiviewerwidget-ndipanelwidget-not-crate` [`NdiViewerWidget` and `NdiPanelWidget` are not in this crate](../crates/caspar-preview/DIFFERENCES.md#L79) | no test: says where the code lives; caspar-panel-ndi tests it |
+| `preview/ffmpeg-child-process` [FFmpeg as a child process](../crates/caspar-preview/DIFFERENCES.md#L8) | **missing** |
+| `preview/networkcache` [`NetworkCache`](../crates/caspar-preview/DIFFERENCES.md#L10) | **missing** |
+| `preview/loglevel` [`LogLevel`](../crates/caspar-preview/DIFFERENCES.md#L13) | **missing** |
+| `preview/stream-port-already-use-says-so` [A stream port that is already in use says so](../crates/caspar-preview/DIFFERENCES.md#L15) | **missing** |
+| `preview/mute-survives-reconnect` [Mute survives a reconnect.](../crates/caspar-preview/DIFFERENCES.md#L17) | **missing** |
+| `preview/server-names-comma-or-colon-work` [Server names with a comma or colon work in "Connect to".](../crates/caspar-preview/DIFFERENCES.md#L20) | **missing** |
+| `preview/clips-decoded-most-960-pixels-wide` [Clips are decoded at most 960 pixels wide](../crates/caspar-preview/DIFFERENCES.md#L22) | **missing** |
+| `preview/sound-needs-audio-out-feature` [Sound needs the `audio-out` feature.](../crates/caspar-preview/DIFFERENCES.md#L24) | **missing** |
+| `preview/web-view-system-s-wry-not` [The web view is the system's (wry), not Chromium everywhere.](../crates/caspar-preview/DIFFERENCES.md#L29) | [`the_panel_runs_the_scripts_the_cpp_client_ran`](../crates/caspar-preview/tests/template_view.rs#L52) |
+| `preview/scroll-bars-hidden-style-sheet` [Scroll bars are hidden by a style sheet](../crates/caspar-preview/DIFFERENCES.md#L40) | no test: needs a system web view; oracle/template_view/compare.sh checks it |
+| `preview/selection-opened-when-panel-next-drawn` [A selection is opened when the panel is next drawn](../crates/caspar-preview/DIFFERENCES.md#L44) | **missing** |
+| `preview/media-names-or-matched-literally` [Media names with `[`, `?` or `*` are matched literally.](../crates/caspar-preview/DIFFERENCES.md#L47) | **missing** |
+| `preview/transport-menu-glyphs-painted` [Transport and menu glyphs are painted](../crates/caspar-preview/DIFFERENCES.md#L50) | **missing** |
+| `preview/osc-message-fewer-channels-than-meter` [An OSC message with fewer channels than the meter's number is skipped.](../crates/caspar-preview/DIFFERENCES.md#L55) | **missing** |
+| `preview/following-meter-no-command-does-not` [A following meter with no command does not subscribe.](../crates/caspar-preview/DIFFERENCES.md#L57) | **missing** |
+| `preview/meters-loudness-polled-not-timer-driven` [Meters and loudness are polled, not timer-driven.](../crates/caspar-preview/DIFFERENCES.md#L59) | **missing** |
+| `preview/n-server-name-or-transition-word` [`%N` in a server name or a transition word is not re-substituted](../crates/caspar-preview/DIFFERENCES.md#L76) | **missing** |
+| `preview/fixed-caspar-common-when-added-meterballistics` [Fixed in caspar-common when it was added: `MeterBallistics::setClipDb(NaN)` now gives -20 as Qt's `qBound` ...](../crates/caspar-preview/DIFFERENCES.md#L79) | **missing** |
+| `preview/frozenoutputs-frozen-channels-sorted` [`FrozenOutputs::frozen_channels` is sorted](../crates/caspar-preview/DIFFERENCES.md#L86) | **missing** |
+| `preview/reference-images-png-files-written-image` [Reference images are PNG files written by the `image` crate.](../crates/caspar-preview/DIFFERENCES.md#L88) | **missing** |
+| `preview/ndiviewerwidget-ndipanelwidget-not-crate` [`NdiViewerWidget` and `NdiPanelWidget` are not in this crate](../crates/caspar-preview/DIFFERENCES.md#L90) | **missing** |
 
 ## caspar-push
 
