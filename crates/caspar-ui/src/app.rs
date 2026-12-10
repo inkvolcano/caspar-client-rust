@@ -1442,7 +1442,7 @@ impl CasparApp {
             || self.repository.dialog_open()
             || self.as_run_export.is_open()
             || caspar_common::dialog::modal_box_open(ctx)
-            || self.dialog_covers();
+            || self.dialog_covers(ctx);
         // `WindowDeactivate` (MainWindow::eventFilter): a box coming up
         // deactivates the main window, which drops a held release hotkey.
         if modal_open && !self.was_modal {
@@ -1812,12 +1812,19 @@ impl CasparApp {
     /// shortcuts do nothing.
     #[cfg(target_os = "macos")]
     fn dialog_open(&self, ctx: &egui::Context) -> bool {
-        self.dialog_covers() || egui::Popup::is_any_open(ctx)
+        self.dialog_covers(ctx) || egui::Popup::is_any_open(ctx)
     }
 
     /// Whether one of the window's dialogs or message boxes is open.
-    fn dialog_covers(&self) -> bool {
-        self.show_settings
+    fn dialog_covers(&self, ctx: &egui::Context) -> bool {
+        // egui modals (every `caspar_common::dialog::MessageBox`, the
+        // Timed Channel Lock and Custom Delay boxes), the panels' `exec()`
+        // dialogs (Inspector key/value, Sheet Actions) and the preset dialog.
+        ctx.memory(|m| m.top_modal_layer()).is_some()
+            || caspar_common::dialog::modal_box_open(ctx)
+            || caspar_common::dialog::exec_open(ctx)
+            || self.preset_dialog.is_open()
+            || self.show_settings
             || self.services.as_ref().is_some_and(|s| s.settings_open())
             || self.help.modal_open()
             || self.repository.dialog_open()
@@ -2776,7 +2783,7 @@ impl CasparApp {
         crate::a11y::name_splitters(&ctx);
         // Item 283: after a dialog or a menu the main window's focus widget
         // has the keys again, as in Qt.
-        let dialog = self.dialog_covers();
+        let dialog = self.dialog_covers(&ctx);
         self.focus_return
             .frame(&ctx, dialog, egui::Popup::is_any_open(&ctx));
         // Panels ask for their own frames and the core wakes the window when
@@ -3015,12 +3022,42 @@ mod window_prompt_tests {
         frame_with(&ctx, &mut app, Vec::new());
         check("f3-stop", &ctx);
 
-        // Steps driven elsewhere: Find/Replace is a dialog like Settings;
-        // a menu command closes the menu like Esc; the Inspector steps are
-        // the focus_return unit test's.
+        // Find and Replace (`show()`n, modeless): its Find field takes the
+        // keys; when it closes the rundown has them again.
+        let layers = |ctx: &egui::Context| -> Vec<egui::LayerId> {
+            ctx.viewport(|v| v.prev_pass.widgets.layer_ids().collect())
+        };
+        let before = layers(&ctx);
+        app.hosted.ops.find = Some(caspar_ops::ui::dialogs::FindReplaceWindow::default());
+        frame_with(&ctx, &mut app, Vec::new());
+        let field = ctx
+            .viewport(|v| {
+                let pass = &v.prev_pass.widgets;
+                pass.layer_ids()
+                    .filter(|l| !before.contains(l))
+                    .flat_map(|l| pass.get_layer(l).cloned().collect::<Vec<_>>())
+                    .find(|w| w.sense.is_focusable() && w.sense.senses_drag())
+                    .map(|w| w.id)
+            })
+            .expect("Find and Replace has a field");
+        ctx.memory_mut(|m| m.request_focus(field));
+        frame_with(&ctx, &mut app, Vec::new());
+        assert_eq!(expected.get("find-replace-open"), Some(&"findField"));
+        assert_eq!(
+            ctx.memory(|m| m.focused()),
+            Some(field),
+            "its field has the keys"
+        );
+        app.hosted.ops.find = None;
+        frame_with(&ctx, &mut app, Vec::new());
+        frame_with(&ctx, &mut app, Vec::new());
+        check("find-replace-closed", &ctx);
+
+        // Steps driven elsewhere: find-replace-open is checked above (a field
+        // of its own, not "other"); a menu command closes the menu like Esc;
+        // the Inspector steps are the focus_return unit test's.
         let elsewhere = [
             "find-replace-open",
-            "find-replace-closed",
             "menu-command",
             "inspector-start",
             "inspector-settings-dialog-esc",
