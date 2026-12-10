@@ -12,8 +12,11 @@ use crate::workspace::{Out, PaneId, Workspace};
 /// One match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SearchResult {
+    /// The pane holding the tab.
     pub pane: PaneId,
+    /// The tab holding the row.
     pub tab: TabId,
+    /// The row that matched.
     pub item: ItemId,
 }
 
@@ -168,6 +171,8 @@ impl<C: RundownCommand> Workspace<C> {
         if let Some(entry) = self.tabs.get_mut(&tab) {
             if entry.rundown.tree().contains(item) {
                 entry.rundown.set_current(Some(item));
+                // `scrollToItem` opens the collapsed groups above the row.
+                entry.rundown.expand_parents(item);
                 self.out.push(Out::Rundown {
                     tab,
                     effect: Effect::ScrollTo { item },

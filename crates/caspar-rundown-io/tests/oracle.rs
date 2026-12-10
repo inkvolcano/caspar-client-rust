@@ -38,11 +38,7 @@ const DIFFERENT: [&str; 4] = [
 type Log = Rc<RefCell<Vec<String>>>;
 
 fn md5(bytes: &[u8]) -> String {
-    use md5::{Digest, Md5};
-    Md5::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    qtcompat::hash::md5_hex(bytes)
 }
 
 /// The oracle's `TreeWidget`: what it holds is the bytes it serialises to.

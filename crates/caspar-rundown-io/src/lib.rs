@@ -31,6 +31,7 @@
 //!
 //! Checked against the original's own functions by `oracle/rundown_io`; see
 //! `tests/oracle.rs` and `DIFFERENCES.md`.
+#![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
 pub mod autosave;
@@ -38,11 +39,10 @@ mod env;
 mod file;
 pub mod open;
 pub mod prompts;
-mod qt;
 pub mod recovery;
 mod session;
 
-pub use env::{Env, Events, FileDialog, Store, Tab};
+pub use env::{Env, Events, FileDialog, Serialiser, Store, Tab};
 pub use file::{auto_save_stem_for, Opened, Recovered, RundownFile, SaveOutcome, SaveRequest};
 pub use prompts::{Answer, Prompt, QuitCheck, QuitStep};
 pub use recovery::{RecoveryChoice, RecoveryEntry, RecoveryOffer};

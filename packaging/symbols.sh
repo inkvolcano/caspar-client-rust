@@ -24,6 +24,7 @@
 # object files; dsymutil gathers it into casparcg-client.dSYM. <binary> is
 # not changed.
 set -euo pipefail
+umask 022
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
@@ -36,8 +37,23 @@ parse_version "${2:?$USAGE}"
 BINARY="${3:?$USAGE}"
 OUT="${4:-$ROOT/target/package}"
 [ -f "$BINARY" ] || { echo "no binary at $BINARY" >&2; exit 1; }
+BINARY="$(cd "$(dirname "$BINARY")" && pwd)/$(basename "$BINARY")"
 
 TAG="v$VERSION"
+# The same bytes on every run (docs/reproducible-builds.md): names sorted,
+# no owner, every time SOURCE_DATE_EPOCH (else the commit's time).
+EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || echo 0)}"
+pack() { # <archive> <dir> <entry>
+    if [ "$(uname -s)" = Darwin ]; then
+        # bsdtar: no --sort or --mtime; touch everything and list it in order.
+        find "$2/$3" -exec touch -h -t "$(date -r "$EPOCH" +%Y%m%d%H%M.%S)" {} +
+        (cd "$2" && find "$3" | LC_ALL=C sort | tar -cf - --uid 0 --gid 0 --uname "" --gname "" -n -T -) | xz -T1 -6 > "$1"
+    else
+        tar -C "$2" --sort=name --mtime="@$EPOCH" --owner=0 --group=0 --numeric-owner \
+            --pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime \
+            -cf - "$3" | xz -T1 -6 > "$1"
+    fi
+}
 ASSET="casparcg-client-$TAG-$PLATFORM-symbols.tar.xz"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -59,11 +75,13 @@ case "$PLATFORM" in
             exit 1
         fi
         echo "build ID $(id "$BINARY")"
-        tar -cJf "$OUT/$ASSET" -C "$WORK" casparcg-client.debug
+        pack "$OUT/$ASSET" "$WORK" casparcg-client.debug
         ;;
     macos-*)
         DSYM="$WORK/casparcg-client.dSYM"
-        dsymutil "$BINARY" -o "$DSYM"
+        # From the checkout: reproducible-env.sh links with -oso_prefix, so
+        # the binary names its object files relative to it.
+        (cd "$ROOT" && dsymutil "$BINARY" -o "$DSYM")
         DWARF="$(find "$DSYM/Contents/Resources/DWARF" -type f | head -n1)"
         if ! dwarfdump --debug-line "$DWARF" | grep -q 'include_directories\|file_names\|Line table'; then
             echo "$DSYM has no line tables: build with debug info and split-debuginfo=unpacked" >&2
@@ -76,7 +94,7 @@ case "$PLATFORM" in
             exit 1
         fi
         echo "UUID $(uuids "$BINARY")"
-        tar -cJf "$OUT/$ASSET" -C "$WORK" casparcg-client.dSYM
+        pack "$OUT/$ASSET" "$WORK" casparcg-client.dSYM
         ;;
     *)
         echo "$USAGE" >&2
