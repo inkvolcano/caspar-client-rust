@@ -103,7 +103,7 @@ pub enum Kind {
         /// Whether the picker offers an alpha channel.
         alpha: bool,
         /// Colour used when unset.
-        default: crate::qt::Argb,
+        default: Rgba,
     },
     /// A channel colour slider: integer positions, stored as position / divisor.
     Slider {
@@ -315,7 +315,7 @@ pub fn loudness_preset_index(target: f64) -> usize {
     index
 }
 
-use crate::qt::Argb;
+use qtcompat::color::Rgba;
 
 const fn check(
     id: &'static str,
@@ -446,7 +446,7 @@ const fn color(
     group: &'static str,
     label: &'static str,
     alpha: bool,
-    default: Argb,
+    default: Rgba,
     tag: &'static str,
 ) -> Row {
     Row {
@@ -699,9 +699,9 @@ pub const ROWS: &[Row] = &[
     Row { tag: Some("UTC"), ..custom("ClockTimezone2", PN, "Clock", "Clock Timezone 2:", "") },
     check("ClockShowLabels", PN, "Clock", "Time zone name under each clock", "", Read::UnsetOrOn, Some("true")),
     check("ClockStacked", PN, "Clock", "One clock above the other", "", Read::IsOn, Some("false")),
-    Row { part: PN, ..color("ClockColor1", "Clock", "Clock 1 color:", true, Argb::rgba(220, 220, 220, 230), "#e6dcdcdc") },
-    Row { part: PN, ..color("ClockColor2", "Clock", "Clock 2 color:", true, Argb::rgba(80, 200, 200, 220), "#dc50c8c8") },
-    Row { part: PN, ..color("ClockShadowColor", "Clock", "Shadow color:", false, Argb::rgb(55, 55, 55), "#ff373737") },
+    Row { part: PN, ..color("ClockColor1", "Clock", "Clock 1 color:", true, Rgba::new(220, 220, 220, 230), "#e6dcdcdc") },
+    Row { part: PN, ..color("ClockColor2", "Clock", "Clock 2 color:", true, Rgba::new(80, 200, 200, 220), "#dc50c8c8") },
+    Row { part: PN, ..color("ClockShadowColor", "Clock", "Shadow color:", false, Rgba::rgb(55, 55, 55), "#ff373737") },
 
     // ── Look ─────────────────────────────────────────────────
     group("k.channel", LK, "Channel Colors"),
@@ -711,12 +711,12 @@ pub const ROWS: &[Row] = &[
     Row { id: "ChannelColorLightness", part: LK, group: "Channel Colors", label: "Lightness:", tip: "", kind: Kind::Slider { min: 0, max: 100, default: 30, divisor: 100.0 }, tag: Some("0.3") },
     custom("k.preview", LK, "Channel Colors", "Preview:", ""),
     group("k.interface", LK, "Interface Colors"),
-    Row { part: LK, ..color("PVWButtonColor", "Interface Colors", "PVW button:", false, Argb::rgb(200, 150, 0), "#ffc89600") },
-    Row { part: LK, ..color("STEPButtonColor", "Interface Colors", "STEP button:", false, Argb::rgb(100, 60, 160), "#ff643ca0") },
-    Row { part: LK, ..color("PreviewBorderColor", "Interface Colors", "Preview border:", true, Argb::rgba(230, 200, 40, 220), "#dce6c828") },
-    Row { part: LK, ..color("AutostepHighlightColor", "Interface Colors", "Autostep highlight:", true, Argb::rgba(100, 60, 160, 40), "#28643ca0") },
-    Row { part: LK, ..color("ActiveIndicatorColor", "Interface Colors", "Active indicator:", true, Argb::rgba(0, 0, 0, 0), "#00000000") },
-    Row { part: LK, ..color("LibrarySectionLineColor", "Interface Colors", "Library section line:", false, Argb::rgb(76, 175, 80), "#ff4caf50") },
+    Row { part: LK, ..color("PVWButtonColor", "Interface Colors", "PVW button:", false, Rgba::rgb(200, 150, 0), "#ffc89600") },
+    Row { part: LK, ..color("STEPButtonColor", "Interface Colors", "STEP button:", false, Rgba::rgb(100, 60, 160), "#ff643ca0") },
+    Row { part: LK, ..color("PreviewBorderColor", "Interface Colors", "Preview border:", true, Rgba::new(230, 200, 40, 220), "#dce6c828") },
+    Row { part: LK, ..color("AutostepHighlightColor", "Interface Colors", "Autostep highlight:", true, Rgba::new(100, 60, 160, 40), "#28643ca0") },
+    Row { part: LK, ..color("ActiveIndicatorColor", "Interface Colors", "Active indicator:", true, Rgba::new(0, 0, 0, 0), "#00000000") },
+    Row { part: LK, ..color("LibrarySectionLineColor", "Interface Colors", "Library section line:", false, Rgba::rgb(76, 175, 80), "#ff4caf50") },
     group("k.header", LK, "Header Colors"),
     custom("k.master", LK, "Header Colors", "Master:", ""),
     custom("k.rundown", LK, "Header Colors", "Active Rundown:", ""),
@@ -869,11 +869,11 @@ pub fn header_rows() -> Vec<(String, [String; 3])> {
 }
 
 /// Default rundown header line colour.
-pub const HEADER_LINE_DEFAULT: Argb = Argb::rgb(70, 115, 195);
+pub const HEADER_LINE_DEFAULT: Rgba = Rgba::rgb(70, 115, 195);
 /// Default rundown header block colour.
-pub const HEADER_BLOCK_DEFAULT: Argb = Argb::rgb(70, 115, 195);
+pub const HEADER_BLOCK_DEFAULT: Rgba = Rgba::rgb(70, 115, 195);
 /// Default rundown header text colour.
-pub const HEADER_TEXT_DEFAULT: Argb = Argb::rgb(255, 255, 255);
+pub const HEADER_TEXT_DEFAULT: Rgba = Rgba::rgb(255, 255, 255);
 
 /// Every tagged setting: (key, built-in default, part). The default is the one
 /// in code; Schema.sql's replaces it where it has one.
@@ -891,7 +891,7 @@ pub fn tagged() -> Vec<(String, String, &'static str)> {
             HEADER_TEXT_DEFAULT,
         ];
         for (key, def) in keys.iter().zip(defaults) {
-            tags.push((key.clone(), def.name_argb(), LK));
+            tags.push((key.clone(), def.name_hex_argb(), LK));
         }
     }
     tags
@@ -974,9 +974,9 @@ mod tests {
             if let Kind::Color { default, .. } = row.kind {
                 assert_eq!(
                     row.tag,
-                    Some(default.name_argb().as_str()).map(|_| row.tag.unwrap())
+                    Some(default.name_hex_argb().as_str()).map(|_| row.tag.unwrap())
                 );
-                assert_eq!(row.tag.unwrap(), default.name_argb(), "{}", row.id);
+                assert_eq!(row.tag.unwrap(), default.name_hex_argb(), "{}", row.id);
             }
             if let Kind::Slider {
                 default, divisor, ..
@@ -984,7 +984,7 @@ mod tests {
             {
                 assert_eq!(
                     row.tag.unwrap(),
-                    crate::qt::number(default as f64 / divisor),
+                    qtcompat::fmt_g(default as f64 / divisor),
                     "{}",
                     row.id
                 );

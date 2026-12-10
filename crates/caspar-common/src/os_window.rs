@@ -34,6 +34,10 @@ pub const TOP_LEVEL_MARGIN: i8 = 11;
 /// The widest a [`OsWindow::fit_content`] window lays its contents out.
 pub const FIT_MAX_WIDTH: f32 = 1000.0;
 
+/// The main window's frame from which dialog windows are made (see
+/// [`OsWindow::show`]).
+pub const FIRST_WINDOW_FRAME: u64 = 3;
+
 /// One dialog window; build it every pass the dialog is open.
 #[must_use = "call show()"]
 pub struct OsWindow {
@@ -204,7 +208,7 @@ impl OsWindow {
     pub fn show<R>(
         self,
         ctx: &Context,
-        add_contents: impl FnOnce(&mut Ui) -> R,
+        mut add_contents: impl FnMut(&mut Ui) -> R,
     ) -> OsWindowResponse<R> {
         let id = self.egui_id();
         if self.modal {
@@ -212,6 +216,24 @@ impl OsWindow {
         }
         if ctx.embed_viewports() {
             return self.show_embedded(ctx, id, add_contents);
+        }
+        if ctx.cumulative_frame_nr_for(ViewportId::ROOT) < FIRST_WINDOW_FRAME {
+            // eframe shows the main window after its first frame; a window
+            // made before that stays black for good (X11 at least). Wait,
+            // with the contents run unseen so the caller's state moves on.
+            ctx.request_repaint();
+            let inner = egui::Area::new(id.with("os-window-waiting"))
+                .fixed_pos(Pos2::ZERO)
+                .show(ctx, |ui| {
+                    ui.set_invisible();
+                    add_contents(ui)
+                })
+                .inner;
+            return OsWindowResponse {
+                inner,
+                close_requested: false,
+                native: false,
+            };
         }
         let viewport = viewport_id(id);
         let fitted_key = id.with("os-window-fitted");
@@ -275,7 +297,16 @@ impl OsWindow {
         let fit = self.fit;
         let grow = self.grow;
         let esc = self.esc;
-        let mut add_contents = Some(add_contents);
+        // A fitted window with a minimum width (`setMinimumWidth`) lays out
+        // at that width and takes the height it needs.
+        let fit_width = self
+            .min_size
+            .map_or(FIT_MAX_WIDTH, |min| min.x - 2.0 * f32::from(margin));
+        // One pass a frame in the dialog's window: a second (discarded) pass
+        // runs without the frame's input, so a click seen in the first would
+        // be overwritten by the second before the caller sees it.
+        let passes = ctx.options(|o| o.max_passes);
+        ctx.options_mut(|o| o.max_passes = std::num::NonZeroUsize::MIN);
         let (inner, close_requested, native) =
             ctx.show_viewport_immediate(viewport, builder, |ui, class| {
                 let close = ui.input(|i| i.viewport().close_requested());
@@ -291,10 +322,9 @@ impl OsWindow {
                             .inner_margin(egui::Margin::same(margin)),
                     )
                     .show(ui, |ui| {
-                        let add = add_contents.take().expect("drawn once a pass");
                         set_opening(ui.ctx(), opening);
                         if !fit {
-                            let inner = add(ui);
+                            let inner = add_contents(ui);
                             return (inner, ui.min_rect().size());
                         }
                         // Lay out at the contents' own size, not the
@@ -303,7 +333,7 @@ impl OsWindow {
                         // the width the operator gave it.
                         let width = match fitted {
                             Some(_) if width_free => ui.available_width(),
-                            _ => FIT_MAX_WIDTH,
+                            _ => fit_width,
                         };
                         let room =
                             Rect::from_min_size(ui.min_rect().min, Vec2::new(width, f32::INFINITY));
@@ -312,7 +342,7 @@ impl OsWindow {
                                 .max_rect(room)
                                 .layout(egui::Layout::top_down(egui::Align::Min)),
                         );
-                        let inner = add(&mut child);
+                        let inner = add_contents(&mut child);
                         (inner, child.min_rect().size())
                     })
                     .inner;
@@ -351,6 +381,7 @@ impl OsWindow {
                 }
                 (inner, close, native)
             });
+        ctx.options_mut(|o| o.max_passes = passes);
         if self.modal && native {
             block_parent(ctx, id, viewport);
         }
@@ -368,7 +399,7 @@ impl OsWindow {
         self,
         ctx: &Context,
         id: Id,
-        add_contents: impl FnOnce(&mut Ui) -> R,
+        mut add_contents: impl FnMut(&mut Ui) -> R,
     ) -> OsWindowResponse<R> {
         if self.fit && self.modal {
             // A message box or input box: a modal over the window, its title

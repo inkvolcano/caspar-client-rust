@@ -124,6 +124,22 @@ impl Prompt {
         }
     }
 
+    /// A box with OK and the client's `Attention.png` (`setIconPixmap`).
+    pub fn attention(title: &str, text: impl Into<String>) -> Self {
+        Prompt {
+            icon: Icon::Attention,
+            ..Self::info(title, text)
+        }
+    }
+
+    /// A box with OK and the client's `Information.png` (`setIconPixmap`).
+    pub fn information_picture(title: &str, text: impl Into<String>) -> Self {
+        Prompt {
+            icon: Icon::InformationPicture,
+            ..Self::info(title, text)
+        }
+    }
+
     /// A Yes/No question.
     pub fn question(title: &str, text: impl Into<String>) -> Self {
         Prompt {

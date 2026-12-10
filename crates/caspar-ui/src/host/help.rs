@@ -309,6 +309,7 @@ impl Help {
             let info = about_info();
             let r = OsWindow::new(info_dialogs::ABOUT_TITLE)
                 .behaviour(&caspar_common::dialog_behaviour::ABOUT)
+                .margin(0)
                 .show(ctx, |ui| ok = info_dialogs::about_ui(ui, &info));
             open &= !r.close_requested;
             self.about = open && !ok;
@@ -330,8 +331,10 @@ impl Help {
         if let Some(dialog) = self.update.as_mut() {
             let mut action = Action::None;
             let r = OsWindow::new(UpdateDialog::title())
+                // `setMinimumWidth(600)`, as tall as its layout (it grows
+                // when the release notes appear).
                 .behaviour(&caspar_common::dialog_behaviour::UPDATE)
-                .grow_to_content(true)
+                .fit_content(true)
                 .show(ctx, |ui| action = dialog.ui(ui));
             // The title bar's close is the dialog's reject, as its Close:
             // dropping the dialog stops a download in progress.
@@ -375,6 +378,16 @@ impl Help {
                 .close_requested;
             if close && action == Action::None {
                 action = dialog.reject();
+            }
+            if let Some(start) = dialog.take_choose_parent() {
+                // `QFileDialog::getExistingDirectory(this, "Install Into", ...)`.
+                if let Some(folder) = rfd::FileDialog::new()
+                    .set_title(caspar_updater::ui::INSTALL_INTO_TITLE)
+                    .set_directory(&start)
+                    .pick_folder()
+                {
+                    dialog.set_parent_folder(&folder.display().to_string());
+                }
             }
             match action {
                 Action::None => {}
@@ -750,7 +763,6 @@ mod tests {
         assert!(control.running_from("").is_empty());
     }
 
-    // difference: ui/help-windows-not-modal
     #[test]
     fn commands_open_their_windows_once() {
         let ctx = egui::Context::default();

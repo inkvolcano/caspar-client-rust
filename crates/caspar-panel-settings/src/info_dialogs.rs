@@ -77,36 +77,81 @@ pub const NDI_URL: &str = "https://ndi.video/";
 /// The About window's title, for the host's window (`AboutDialog.ui`).
 pub const ABOUT_TITLE: &str = "About";
 
-/// Returns true when OK is pressed.
+/// AboutDialog.ui's size: fixed, the widgets at their `.ui` places.
+pub const ABOUT_SIZE: [f32; 2] = [541.0, 278.0];
+
+/// The original's `:/Graphics/Images/CasparCG.png`, shown at 128 px. The
+/// host installs egui's image loaders (`egui_extras::install_image_loaders`).
+pub const ABOUT_LOGO: &[u8] = include_bytes!("../assets/CasparCG.png");
+
+/// Returns true when OK is pressed. Draws at AboutDialog.ui's absolute
+/// geometry (the dialog has no layout): logo at (50, 18) 128x128, the five
+/// lines at x 233 from y 19 (the first 20 px apart, then 15), the licence
+/// text at (233, 119) 251 wide, OK at (233, 245) 75x22. Give it the whole
+/// window with no margin.
 pub fn about_ui(ui: &mut Ui, info: &BuildInfo) -> bool {
+    let origin = ui.max_rect().min;
+    let at = |x: f32, y: f32, w: f32, h: f32| {
+        egui::Rect::from_min_size(origin + egui::vec2(x, y), egui::vec2(w, h))
+    };
+    ui.put(
+        at(50.0, 18.0, 128.0, 128.0),
+        egui::Image::from_bytes("bytes://caspar-about-logo.png", ABOUT_LOGO)
+            .fit_to_exact_size(egui::vec2(128.0, 128.0)),
+    );
     let lines = info.lines();
-    ui.heading(&lines[0]);
-    for line in &lines[1..] {
-        ui.label(line);
+    let tops = [19.0, 39.0, 54.0, 69.0, 84.0];
+    for (line, top) in lines.iter().zip(tops) {
+        let mut row = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(at(233.0, top, 261.0, 16.0))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        row.add(egui::Label::new(line).extend());
     }
-    ui.add_space(8.0);
-    ui.horizontal_wrapped(|ui| {
+    let licence = at(233.0, 119.0, 251.0, 121.0);
+    let mut block = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(licence)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    block.spacing_mut().item_spacing.y = 0.0;
+    block.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.label("CasparCG Client is distributed under the GNU General Public License GPLv3 or higher, see ");
         ui.hyperlink_to("LICENSE", LICENSE_URL);
         ui.label(" for details.");
     });
-    ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
+    block.add_space(15.0);
+    block.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.label("More information is available at ");
         ui.hyperlink_to("casparcg.com", WEBSITE_URL);
         ui.label(".");
     });
-    ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
+    // The NDI line the original lacks (DIFFERENCES.md), small, beside OK
+    // where the original has nothing.
+    let mut ndi = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(at(316.0, 243.0, 215.0, 30.0))
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    ndi.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+    ndi.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        ui.label(format!("{NDI_TRADEMARK} See "));
-        ui.hyperlink_to("ndi.video", NDI_URL);
-        ui.label(".");
+        ui.label(egui::RichText::new(format!("{NDI_TRADEMARK} See ")).small());
+        ui.hyperlink_to(egui::RichText::new("ndi.video").small(), NDI_URL);
+        ui.label(egui::RichText::new(".").small());
     });
-    ui.add_space(8.0);
-    ok_row(ui)
+    // "&OK" at (233, 245), Qt::NoFocus: Alt+O and a click close it, Esc too.
+    let mut button = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(at(233.0, 245.0, 75.0, 22.0))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    let row = caspar_common::button_box::FixedRow::new().no_focus_button("&OK");
+    let r = caspar_common::dialog::fixed_row(&mut button, &row, &|_| true, true, false);
+    r.clicked.is_some() || r.rejected
 }
 
 /// The `.ui` dialogs' lone OK: right-aligned, `Qt::NoFocus` (so Enter does
@@ -261,7 +306,7 @@ pub fn change_list(html: &str) -> ChangeList {
                  runs: &mut Vec<(String, Option<String>)>| {
         let taken = std::mem::replace(runs, vec![(String::new(), None)]);
         let whole: String = taken.iter().map(|(t, _)| t.as_str()).collect();
-        let line = crate::qt::simplified(&decode_entities(&whole));
+        let line = qtcompat::string::simplified(&decode_entities(&whole));
         if line.is_empty() {
             return;
         }

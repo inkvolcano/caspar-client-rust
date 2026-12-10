@@ -13,8 +13,8 @@
 
 use crate::cache_server::RunSheetPages;
 use crate::settings::Settings;
+use caspar_common::qt_json::{self, Json, JsonObject};
 use caspar_common::{live_run_sheet_rules as rules, run_sheet_rules, rundown_timing};
-use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -215,9 +215,9 @@ impl LiveRunSheet {
         clock: &str,
     ) -> Vec<u8> {
         let on_air = self.on_air.lock().unwrap().clone();
-        let mut root = Map::new();
-        root.insert("now".into(), Value::from(now as f64));
-        root.insert("clock".into(), Value::from(clock));
+        let mut root = JsonObject::new();
+        root.insert("now", Json::from(now as f64));
+        root.insert("clock", Json::from(clock));
 
         // The one on screen first, then the rest in the order they were found.
         let mut ordered: Vec<&RundownView> = Vec::new();
@@ -236,44 +236,39 @@ impl LiveRunSheet {
         let mut rundowns = Vec::new();
         for (index, rundown) in ordered.iter().enumerate() {
             let on_screen = index == 0 && seen_screen;
-            rundowns.push(Value::Object(rundown_json(
-                rundown, on_screen, &on_air, now,
-            )));
+            rundowns.push(Json::Object(rundown_json(rundown, on_screen, &on_air, now)));
         }
-        root.insert("rundowns".into(), Value::Array(rundowns));
+        root.insert("rundowns", Json::Array(rundowns));
 
         // The loudness of every channel being measured (build 312).
         let servers: HashSet<&str> = loudness.iter().map(|l| l.server.as_str()).collect();
         let mut meters = Vec::new();
         for l in loudness {
-            let mut entry = Map::new();
+            let mut entry = JsonObject::new();
             let name = if servers.len() > 1 {
                 format!("{} CH{}", l.server, l.channel)
             } else {
                 format!("CH{}", l.channel)
             };
-            entry.insert("name".into(), Value::from(name));
+            entry.insert("name", Json::from(name));
             if l.short_term.is_finite() {
-                entry.insert("s".into(), Value::from(loudness_text(l.short_term)));
+                entry.insert("s", Json::from(loudness_text(l.short_term)));
             }
             if l.integrated.is_finite() {
-                entry.insert("i".into(), Value::from(loudness_text(l.integrated)));
+                entry.insert("i", Json::from(loudness_text(l.integrated)));
             }
-            entry.insert("est".into(), Value::from(!l.measured));
-            meters.push(Value::Object(entry));
+            entry.insert("est", Json::from(!l.measured));
+            meters.push(Json::Object(entry));
         }
-        root.insert("loudness".into(), Value::Array(meters));
+        root.insert("loudness", Json::Array(meters));
 
         // When the presenter countdown turns amber and red (build 314).
         let amber = qtcompat::to_int(&self.settings.get("RunSheetAmberSeconds")).unwrap_or(0);
         let red = qtcompat::to_int(&self.settings.get("RunSheetRedSeconds")).unwrap_or(0);
-        root.insert(
-            "amber".into(),
-            Value::from(if amber > 0 { amber } else { 30 }),
-        );
-        root.insert("red".into(), Value::from(if red > 0 { red } else { 10 }));
+        root.insert("amber", Json::from(if amber > 0 { amber } else { 30 }));
+        root.insert("red", Json::from(if red > 0 { red } else { 10 }));
 
-        crate::qjson::compact(&Value::Object(root)).into_bytes()
+        qt_json::to_compact(&Json::Object(root)).into_bytes()
     }
 }
 
@@ -282,8 +277,8 @@ fn rundown_json(
     on_screen: bool,
     on_air: &HashMap<u64, OnAir>,
     now: i64,
-) -> Map<String, Value> {
-    let mut rows: Vec<Map<String, Value>> = Vec::new();
+) -> JsonObject {
+    let mut rows: Vec<JsonObject> = Vec::new();
     let mut lengths = Vec::new();
     let mut picks = Vec::new();
     let mut selected = -1;
@@ -302,46 +297,43 @@ fn rundown_json(
             now,
         );
 
-        let mut json = Map::new();
-        json.insert("depth".into(), Value::from(item.depth));
+        let mut json = JsonObject::new();
+        json.insert("depth", Json::from(item.depth));
         let label = if item.label.is_empty() {
             &item.name
         } else {
             &item.label
         };
-        json.insert("label".into(), Value::from(label.as_str()));
-        json.insert("type".into(), Value::from(item.kind.as_str()));
+        json.insert("label", Json::from(label.as_str()));
+        json.insert("type", Json::from(item.kind.as_str()));
         if !item.device_name.is_empty() && item.channel > 0 {
             json.insert(
-                "where".into(),
-                Value::from(format!(
+                "where",
+                Json::from(format!(
                     "{} {}-{}",
                     item.device_name, item.channel, item.layer
                 )),
             );
         }
         json.insert(
-            "length".into(),
-            Value::from(if length >= 0.0 {
+            "length",
+            Json::from(if length >= 0.0 {
                 rundown_timing::format_length(length)
             } else {
                 String::new()
             }),
         );
         if !item.note.is_empty() {
-            json.insert("note".into(), Value::from(item.note.as_str()));
+            json.insert("note", Json::from(item.note.as_str()));
         }
         if item.disabled {
-            json.insert("disabled".into(), Value::from(true));
+            json.insert("disabled", Json::from(true));
         }
-        json.insert("state".into(), Value::from(rules::state_text(live.state)));
+        json.insert("state", Json::from(rules::state_text(live.state)));
         if live.remaining >= 0.0 {
-            json.insert("remaining".into(), Value::from(live.remaining));
+            json.insert("remaining", Json::from(live.remaining));
             if live.state != rules::State::Paused {
-                json.insert(
-                    "endsAt".into(),
-                    Value::from(now as f64 + live.remaining * 1000.0),
-                );
+                json.insert("endsAt", Json::from(now as f64 + live.remaining * 1000.0));
             }
         }
 
@@ -363,27 +355,27 @@ fn rundown_json(
 
     let mut items = Vec::new();
     for (i, mut json) in rows.into_iter().enumerate() {
-        json.insert("n".into(), Value::from(i as i32 + 1));
+        json.insert("n", Json::from(i as i32 + 1));
         if let Some(start) = starts.get(i).filter(|s| !s.is_empty()) {
-            json.insert("start".into(), Value::from(start.as_str()));
+            json.insert("start", Json::from(start.as_str()));
         }
-        items.push(Value::Object(json));
+        items.push(Json::Object(json));
     }
 
-    let mut entry = Map::new();
+    let mut entry = JsonObject::new();
     let name = if rundown.path == DEFAULT_RUNDOWN_NAME {
         "Untitled rundown".to_string()
     } else {
         qtcompat::file_info::complete_base_name(&rundown.path).to_string()
     };
-    entry.insert("name".into(), Value::from(name));
-    entry.insert("onScreen".into(), Value::from(on_screen));
+    entry.insert("name", Json::from(name));
+    entry.insert("onScreen", Json::from(on_screen));
     if !hard_out.is_empty() {
-        entry.insert("hardOut".into(), Value::from(hard_out.as_str()));
+        entry.insert("hardOut", Json::from(hard_out.as_str()));
     }
     entry.insert(
-        "total".into(),
-        Value::from(rundown_timing::format_length(run_sheet_rules::total(
+        "total",
+        Json::from(rundown_timing::format_length(run_sheet_rules::total(
             &lengths,
         ))),
     );
@@ -392,12 +384,12 @@ fn rundown_json(
     let primary = rules::primary_on_air(&picks);
     let up_next = rules::next_item(&picks, selected);
     if primary >= 0 {
-        entry.insert("primary".into(), Value::from(primary + 1));
+        entry.insert("primary", Json::from(primary + 1));
     }
     if up_next >= 0 {
-        entry.insert("next".into(), Value::from(up_next + 1));
+        entry.insert("next", Json::from(up_next + 1));
     }
-    entry.insert("items".into(), Value::Array(items));
+    entry.insert("items", Json::Array(items));
     entry
 }
 
