@@ -923,7 +923,10 @@ fn slider_colors(sheet: &Stylesheet) -> caspar_common::panel_tabs::SliderColors 
 }
 
 /// A `background-color` as a top/bottom gradient (a solid colour is both).
-fn sheet_gradient(sheet: &Stylesheet, selector: &str) -> Option<caspar_common::panel_tabs::Gradient> {
+fn sheet_gradient(
+    sheet: &Stylesheet,
+    selector: &str,
+) -> Option<caspar_common::panel_tabs::Gradient> {
     let fill = sheet.fill(selector, "background-color")?;
     let (top, bottom) = match &fill {
         Fill::Linear { start, end, .. } if start[1] > end[1] => (fill.at(1.0), fill.at(0.0)),
@@ -963,7 +966,10 @@ fn boxed_tabs(sheet: &Stylesheet) -> Option<caspar_common::panel_tabs::BoxedTabs
         .unwrap_or(below_selected);
     let button = gradient("QToolButton").unwrap_or(tab);
     Some(BoxedTabs {
-        border: sheet.color(TAB, "border-color").unwrap_or(pane_border).to_color32(),
+        border: sheet
+            .color(TAB, "border-color")
+            .unwrap_or(pane_border)
+            .to_color32(),
         radius: px(TAB, "border-top-left-radius"),
         pad_x: px(TAB, "padding-left"),
         head,
@@ -974,7 +980,10 @@ fn boxed_tabs(sheet: &Stylesheet) -> Option<caspar_common::panel_tabs::BoxedTabs
         selected: gradient("QTabBar::tab:selected").unwrap_or(tab),
         hover: gradient("QTabBar::tab:!selected:hover").unwrap_or(tab),
         own_selected: sheet
-            .color("#tabWidgetAudioLevels QTabBar::tab:selected", "background-color")
+            .color(
+                "#tabWidgetAudioLevels QTabBar::tab:selected",
+                "background-color",
+            )
             .map(|c| c.to_color32())
             .unwrap_or(tab.top),
         pane_border: pane_border.to_color32(),

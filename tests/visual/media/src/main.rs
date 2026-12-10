@@ -123,7 +123,9 @@ fn read_scene(text: &str, name: &str) -> Option<Scene> {
             "media" => scene.media.push(three(rest)),
             "select" => scene.select = Some(three(rest)),
             "levels" | "levels-after" => {
-                let mut values = rest.split_whitespace().filter_map(|v| v.parse::<i64>().ok());
+                let mut values = rest
+                    .split_whitespace()
+                    .filter_map(|v| v.parse::<i64>().ok());
                 let after = if key == "levels-after" {
                     values.next().unwrap_or(0).max(0) as u64
                 } else {
@@ -199,10 +201,13 @@ struct App {
     last_reading: Instant,
     /// NDI tiles to give a source once the panel has started.
     ndi_tiles: Vec<[String; 3]>,
+    /// Space above the dock, so the panel starts on an even point.
+    nudge: f32,
     /// The fixture's thumbnail, the NDI tiles' frame.
     frame: Option<image::RgbaImage>,
-    /// No picture before this.
-    not_before: Instant,
+    /// No picture before this long after the last reading (or the start),
+    /// as the C++ harness waits after everything else.
+    wait: Duration,
 }
 
 struct Viewer<'a> {
@@ -359,6 +364,12 @@ impl eframe::App for App {
                     });
                     return;
                 }
+                // Qt puts the C++ widget at the picture's origin, a whole
+                // (even) logical pixel; Qt rounds what it paints on that grid,
+                // so at 250 % a fractional origin here shifts every other
+                // meter block by a device pixel. Nudge the dock down so the
+                // panel's body starts on an even point.
+                ui.add_space(self.nudge);
                 let dock_style = palette.dock_style(ui.style());
                 let mut viewer = Viewer {
                     panel: &mut self.panel,
@@ -385,6 +396,10 @@ impl eframe::App for App {
         if self.frames == 2 {
             self.give_ndi_tiles();
         }
+        if self.frames == 3 && self.body.is_finite() {
+            let top = self.body.min.y - self.nudge;
+            self.nudge = (top / 2.0).ceil() * 2.0 - top;
+        }
         if let Some((after, _)) = self.readings.front() {
             if self.frames >= 2 && self.last_reading.elapsed() >= Duration::from_millis(*after) {
                 let (_, values) = self.readings.pop_front().expect("a reading");
@@ -406,7 +421,7 @@ impl eframe::App for App {
         if self.frames >= 8
             && !self.asked
             && self.readings.is_empty()
-            && Instant::now() >= self.not_before
+            && self.last_reading.elapsed() >= self.wait
         {
             self.asked = true;
             let shot = self.shot.clone();
@@ -576,7 +591,8 @@ fn main() {
         frame: image::open(fixture.with_file_name("thumbnail.png"))
             .ok()
             .map(|i| i.to_rgba8()),
-        not_before: Instant::now() + Duration::from_millis(scene.wait_ms),
+        wait: Duration::from_millis(scene.wait_ms),
+        nudge: 0.0,
     };
 
     let native = eframe::NativeOptions {

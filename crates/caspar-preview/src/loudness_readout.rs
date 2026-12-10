@@ -112,12 +112,19 @@ pub fn texts(monitor: &LoudnessMonitor, settings: &dyn Settings, now: i64) -> Te
 pub struct LoudnessReadout {
     monitor: SharedMonitor,
     settings: Arc<dyn Settings>,
+    /// The texts shown and the monitor tick they were made at: `refresh`
+    /// runs on show and on each `changed`, not every frame.
+    shown: Option<(u64, Texts)>,
 }
 
 impl LoudnessReadout {
     /// A readout of `monitor`, with targets from `settings`.
     pub fn new(monitor: SharedMonitor, settings: Arc<dyn Settings>) -> Self {
-        Self { monitor, settings }
+        Self {
+            monitor,
+            settings,
+            shown: None,
+        }
     }
 
     /// The monitor it reads.
@@ -132,7 +139,15 @@ impl LoudnessReadout {
             let mut monitor = self.monitor.lock().unwrap();
             monitor.start(now);
             monitor.poll(now);
-            texts(&monitor, self.settings.as_ref(), now)
+            let tick = monitor.ticks();
+            match &self.shown {
+                Some((shown_tick, texts)) if *shown_tick == tick => texts.clone(),
+                _ => {
+                    let texts = texts(&monitor, self.settings.as_ref(), now);
+                    self.shown = Some((tick, texts.clone()));
+                    texts
+                }
+            }
         };
 
         // Double-click resets; not a Tab stop, as in the original.
@@ -174,7 +189,11 @@ impl LoudnessReadout {
             );
             let title = painter.layout_job(title);
             let size = title.size();
-            painter.galley(egui::pos2(x, y + (13.0 - size.y) / 2.0), title, Color32::WHITE);
+            painter.galley(
+                egui::pos2(x, y + (13.0 - size.y) / 2.0),
+                title,
+                Color32::WHITE,
+            );
             y += 13.0 + 1.0;
             line(
                 &texts.short,

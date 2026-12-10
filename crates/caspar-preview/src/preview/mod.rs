@@ -1089,10 +1089,16 @@ impl PreviewPanel {
     /// right-aligned time label, all drawn as the theme's style sheet draws
     /// them.
     fn transport_bar(&mut self, ui: &mut Ui) {
-        let (bar, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), BAR_HEIGHT), Sense::hover());
+        let (bar, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), BAR_HEIGHT), Sense::hover());
         let colors = panel_tabs::colors(ui.ctx());
         ui.painter().rect_filled(bar, 0.0, colors.window);
-        let button = |x: f32| egui::Rect::from_min_size(egui::pos2(bar.left() + x, bar.top()), Vec2::splat(BAR_HEIGHT));
+        let button = |x: f32| {
+            egui::Rect::from_min_size(
+                egui::pos2(bar.left() + x, bar.top()),
+                Vec2::splat(BAR_HEIGHT),
+            )
+        };
 
         let rect = button(2.0);
         let play = ui.interact(rect, ui.scope_id().with("preview-play"), Sense::click());
@@ -1100,7 +1106,11 @@ impl PreviewPanel {
         transport_glyph(
             ui,
             rect,
-            if self.showing_pause { Icon::Pause } else { Icon::Play },
+            if self.showing_pause {
+                Icon::Pause
+            } else {
+                Icon::Play
+            },
             colors.button_glyph,
         );
         if play
@@ -1127,7 +1137,10 @@ impl PreviewPanel {
         let right = 2.0 + 90.0 + 4.0;
         let slider_rect = egui::Rect::from_min_max(
             egui::pos2(bar.left() + left, bar.top() + 3.0),
-            egui::pos2((bar.right() - right).max(bar.left() + left + 20.0), bar.top() + 18.0),
+            egui::pos2(
+                (bar.right() - right).max(bar.left() + left + 20.0),
+                bar.top() + 18.0,
+            ),
         );
         let mut value = self.seek_value;
         let slider = panel_tabs::slider(
@@ -1232,11 +1245,19 @@ fn transport_glyph(ui: &Ui, rect: egui::Rect, icon: Icon, colour: egui::Color32)
         }
         Icon::Pause => {
             for x in [6.0, 12.0] {
-                painter.rect_filled(egui::Rect::from_min_max(p(x, 6.0), p(x + 4.0, 16.0)), 0.0, colour);
+                painter.rect_filled(
+                    egui::Rect::from_min_max(p(x, 6.0), p(x + 4.0, 16.0)),
+                    0.0,
+                    colour,
+                );
             }
         }
         Icon::Stop => {
-            painter.rect_filled(egui::Rect::from_min_max(p(5.3, 7.0), p(14.7, 16.0)), 0.0, colour);
+            painter.rect_filled(
+                egui::Rect::from_min_max(p(5.3, 7.0), p(14.7, 16.0)),
+                0.0,
+                colour,
+            );
         }
     }
 }

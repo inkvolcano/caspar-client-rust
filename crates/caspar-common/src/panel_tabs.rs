@@ -129,7 +129,12 @@ impl Gradient {
 
 fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
     let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
-    Color32::from_rgba_unmultiplied(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()), m(a.a(), b.a()))
+    Color32::from_rgba_unmultiplied(
+        m(a.r(), b.r()),
+        m(a.g(), b.g()),
+        m(a.b(), b.b()),
+        m(a.a(), b.a()),
+    )
 }
 
 /// Curve's and Light's `QTabBar::tab` and `QTabWidget::pane`: tabs boxed in a
@@ -442,7 +447,10 @@ impl TabBar<'_> {
         let painter = ui.painter_at(bar);
         painter.rect_filled(bar, 0.0, colors.window);
         let line = Rect::from_min_size(
-            egui::pos2(bar.left(), bar.top() + tab_h + if overlap { 0.0 } else { 1.0 }),
+            egui::pos2(
+                bar.left(),
+                bar.top() + tab_h + if overlap { 0.0 } else { 1.0 },
+            ),
             Vec2::new(bar.width(), 1.0),
         );
         painter.rect_filled(line, 0.0, boxed.pane_border);
@@ -509,13 +517,21 @@ impl TabBar<'_> {
             };
             // The selected tab is open at the bottom, joining the pane.
             let body = tab;
-            fill.paint(&painter, body.shrink2(Vec2::new(1.0, 0.0)).with_min_y(body.top() + 1.0));
+            fill.paint(
+                &painter,
+                body.shrink2(Vec2::new(1.0, 0.0))
+                    .with_min_y(body.top() + 1.0),
+            );
             boxed_border(&painter, body, boxed.border, colors.window, !selected);
             // Qt centres the title in the tab's contents rectangle: inside
             // the borders and the padding (2 px on top; 3 below a selected
             // tab with its panel's own rule, 5 with the default one, 4 below
             // the others, which also have their bottom border).
-            let below = if selected { below_selected } else { boxed.below };
+            let below = if selected {
+                below_selected
+            } else {
+                boxed.below
+            };
             let content_top = tab.top() + 1.0 + 2.0;
             let content_bottom = body.bottom() - below;
             let text_colour = if selected || tab_response.hovered() {
@@ -567,7 +583,11 @@ impl TabBar<'_> {
             // and the button's "≡" over it.
             dropdown_image(ui, shown.rect.translate(Vec2::splat(2.0)), hovered);
         } else {
-            let fill = if hovered { boxed.button_hover } else { boxed.button };
+            let fill = if hovered {
+                boxed.button_hover
+            } else {
+                boxed.button
+            };
             fill.paint(&painter, shown.rect.shrink(1.0));
             boxed_border(&painter, shown.rect, boxed.border, colors.window, true);
         }
@@ -673,9 +693,17 @@ impl Scroll {
                 egui::pos2(left + self.visible + k * SCROLL_BUTTON, top),
                 Vec2::new(SCROLL_BUTTON, height),
             );
-            let enabled = if towards_right { self.can_right } else { self.first > 0 };
+            let enabled = if towards_right {
+                self.can_right
+            } else {
+                self.first > 0
+            };
             let response = ui.interact(rect, self.id.with(k as i32), Sense::click());
-            let response = response.named(if towards_right { "Scroll right" } else { "Scroll left" });
+            let response = response.named(if towards_right {
+                "Scroll right"
+            } else {
+                "Scroll left"
+            });
             if enabled {
                 tool_button_face(ui, rect, response.hovered());
             } else {
@@ -723,12 +751,28 @@ impl Scroll {
 /// A 1 px border round `rect` with 2 px rounded top corners (and bottom
 /// ones where `bottom` is drawn), the corner pixels showing `behind` as Qt's
 /// rounded border leaves them.
-fn boxed_border(painter: &egui::Painter, rect: Rect, border: Color32, behind: Color32, bottom: bool) {
+fn boxed_border(
+    painter: &egui::Painter,
+    rect: Rect,
+    border: Color32,
+    behind: Color32,
+    bottom: bool,
+) {
     let px = |x: f32, y: f32, c: Color32| {
-        painter.rect_filled(Rect::from_min_size(egui::pos2(x, y), Vec2::splat(1.0)), 0.0, c)
+        painter.rect_filled(
+            Rect::from_min_size(egui::pos2(x, y), Vec2::splat(1.0)),
+            0.0,
+            c,
+        )
     };
-    let (l, r, t, b) = (rect.left(), rect.right() - 1.0, rect.top(), rect.bottom() - 1.0);
-    let line = |a: egui::Pos2, z: egui::Pos2| painter.rect_filled(Rect::from_min_max(a, z), 0.0, border);
+    let (l, r, t, b) = (
+        rect.left(),
+        rect.right() - 1.0,
+        rect.top(),
+        rect.bottom() - 1.0,
+    );
+    let line =
+        |a: egui::Pos2, z: egui::Pos2| painter.rect_filled(Rect::from_min_max(a, z), 0.0, border);
     line(egui::pos2(l + 2.0, t), egui::pos2(r - 1.0, t + 1.0));
     let bottom_end = if bottom { b - 1.0 } else { b + 1.0 };
     line(egui::pos2(l, t + 2.0), egui::pos2(l + 1.0, bottom_end));
@@ -778,13 +822,18 @@ fn dropdown_image(ui: &Ui, rect: Rect, hover: bool) {
                 [rgba.width() as usize, rgba.height() as usize],
                 rgba.as_raw(),
             );
-            let texture = ui.ctx().load_texture(key, image, egui::TextureOptions::LINEAR);
+            let texture = ui
+                .ctx()
+                .load_texture(key, image, egui::TextureOptions::LINEAR);
             ui.ctx().data_mut(|d| d.insert_temp(id, texture.clone()));
             texture
         }
     };
     let size = texture.resolution_vec2();
-    let target = Rect::from_min_size(Rect::from_center_size(rect.center(), size).min.round(), size);
+    let target = Rect::from_min_size(
+        Rect::from_center_size(rect.center(), size).min.round(),
+        size,
+    );
     let uv = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
     ui.painter().image(texture.id(), target, uv, Color32::WHITE);
 }
@@ -815,10 +864,20 @@ pub fn pane(ui: &mut Ui) -> Rect {
 /// Returns the inside.
 fn pane_border(painter: &egui::Painter, rect: Rect, boxed: &BoxedTabs, window: Color32) -> Rect {
     let border = boxed.pane_border;
-    let line = |a: egui::Pos2, z: egui::Pos2| painter.rect_filled(Rect::from_min_max(a, z), 0.0, border);
-    line(rect.left_top(), egui::pos2(rect.left() + 1.0, rect.bottom() - 2.0));
-    line(egui::pos2(rect.right() - 1.0, rect.top()), egui::pos2(rect.right(), rect.bottom() - 2.0));
-    line(egui::pos2(rect.left() + 2.0, rect.bottom() - 1.0), egui::pos2(rect.right() - 2.0, rect.bottom()));
+    let line =
+        |a: egui::Pos2, z: egui::Pos2| painter.rect_filled(Rect::from_min_max(a, z), 0.0, border);
+    line(
+        rect.left_top(),
+        egui::pos2(rect.left() + 1.0, rect.bottom() - 2.0),
+    );
+    line(
+        egui::pos2(rect.right() - 1.0, rect.top()),
+        egui::pos2(rect.right(), rect.bottom() - 2.0),
+    );
+    line(
+        egui::pos2(rect.left() + 2.0, rect.bottom() - 1.0),
+        egui::pos2(rect.right() - 2.0, rect.bottom()),
+    );
     let soft = lerp(border, window, 0.5);
     for (x, y, c) in [
         (rect.left(), rect.bottom() - 1.0, window),
@@ -830,7 +889,11 @@ fn pane_border(painter: &egui::Painter, rect: Rect, boxed: &BoxedTabs, window: C
         (rect.left() + 1.0, rect.bottom() - 2.0, border),
         (rect.right() - 2.0, rect.bottom() - 2.0, border),
     ] {
-        painter.rect_filled(Rect::from_min_size(egui::pos2(x, y), Vec2::splat(1.0)), 0.0, c);
+        painter.rect_filled(
+            Rect::from_min_size(egui::pos2(x, y), Vec2::splat(1.0)),
+            0.0,
+            c,
+        );
     }
     Rect::from_min_max(
         egui::pos2(rect.left() + 1.0, rect.top()),
@@ -857,7 +920,11 @@ pub fn tool_button_face(ui: &Ui, rect: Rect, hovered: bool) {
     let painter = ui.painter_at(rect);
     match colors.boxed {
         Some(boxed) => {
-            let fill = if hovered { boxed.button_hover } else { boxed.button };
+            let fill = if hovered {
+                boxed.button_hover
+            } else {
+                boxed.button
+            };
             fill.paint(&painter, rect.shrink(1.0));
             boxed_border(&painter, rect, boxed.border, colors.window, true);
         }
@@ -868,7 +935,12 @@ pub fn tool_button_face(ui: &Ui, rect: Rect, hovered: bool) {
             } else {
                 colors.button_border
             };
-            painter.rect_stroke(rect.shrink(0.5), 0.0, Stroke::new(1.0, border), egui::StrokeKind::Middle);
+            painter.rect_stroke(
+                rect.shrink(0.5),
+                0.0,
+                Stroke::new(1.0, border),
+                egui::StrokeKind::Middle,
+            );
         }
     }
 }
@@ -905,7 +977,11 @@ pub fn slider(ui: &mut Ui, rect: Rect, value: &mut i64, max: i64, id: egui::Id) 
         Vec2::new(rect.width(), 5.0),
     );
     painter.rect_filled(groove, colors.radius, colors.groove_border);
-    painter.rect_filled(groove.shrink(1.0), (colors.radius - 1.0).max(0.0), colors.groove);
+    painter.rect_filled(
+        groove.shrink(1.0),
+        (colors.radius - 1.0).max(0.0),
+        colors.groove,
+    );
     if handle_x > groove.left() + 1.0 {
         let sub = Rect::from_min_max(
             egui::pos2(groove.left() + 1.0, groove.top() + 1.0),
@@ -914,7 +990,10 @@ pub fn slider(ui: &mut Ui, rect: Rect, value: &mut i64, max: i64, id: egui::Id) 
         painter.rect_filled(sub, 0.0, colors.sub_page);
     }
     let hovered = response.hovered() || response.dragged();
-    let handle = Rect::from_min_size(egui::pos2(handle_x, rect.top()), Vec2::new(HANDLE, rect.height()));
+    let handle = Rect::from_min_size(
+        egui::pos2(handle_x, rect.top()),
+        Vec2::new(HANDLE, rect.height()),
+    );
     painter.rect_filled(
         handle,
         0.0,
@@ -924,7 +1003,11 @@ pub fn slider(ui: &mut Ui, rect: Rect, value: &mut i64, max: i64, id: egui::Id) 
             colors.handle_border
         },
     );
-    let fill = if hovered { colors.handle_hover } else { colors.handle };
+    let fill = if hovered {
+        colors.handle_hover
+    } else {
+        colors.handle
+    };
     fill.paint(&painter, handle.shrink(1.0));
     response
 }
