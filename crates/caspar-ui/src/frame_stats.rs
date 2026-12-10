@@ -176,15 +176,10 @@ impl Default for FrameStats {
 }
 
 impl FrameStats {
-<<<<<<< HEAD
-    /// `window_built` is how long building the window took.
-    pub fn new(window_built: Duration) -> Self {
-        // Appended to, from empty: a reader (the window soak) may read the
-        // lines and cut the file back to nothing while the window runs.
-=======
     /// Records to `CASPARCG_FRAME_STATS` when it is set.
     pub fn new() -> Self {
->>>>>>> origin/main
+        // Appended to, from empty: a reader (the window soak) may read the
+        // lines and cut the file back to nothing while the window runs.
         let out = std::env::var_os("CASPARCG_FRAME_STATS")
             .and_then(|path| {
                 let _ = std::fs::remove_file(&path);
