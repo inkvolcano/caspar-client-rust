@@ -1455,6 +1455,7 @@ dependencies = [
  "futures-util",
  "gethostname",
  "hex",
+ "log",
  "qtcompat",
  "reqwest",
  "rusqlite",

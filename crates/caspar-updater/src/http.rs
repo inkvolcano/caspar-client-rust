@@ -207,30 +207,30 @@ impl ReqwestHttp {
     pub fn with_tls(tls: qtcompat::network::ClientConfig) -> Self {
         ReqwestHttp {
             // reqwest sets no User-Agent of its own; every request here names one.
-            client: qnam_sockets(reqwest::Client::builder())
-                .proxy(qt_system_proxy())
-                .tls_backend_preconfigured(tls)
-                .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                    // previous() holds the first URL and every redirect so far.
-                    let followed = attempt.previous().len() - 1;
-                    let from = attempt.previous().last().map(|u| u.scheme().to_string());
-                    // parseRedirectResponse: only an http or https target is followed.
-                    if !matches!(attempt.url().scheme(), "http" | "https") {
-                        return attempt.error(RedirectRefused(
-                            qtcompat::network::UNKNOWN_PROTOCOL_SPECIFIED,
-                        ));
-                    }
-                    match qtcompat::network::redirect_refused(
-                        followed,
-                        from.as_deref().unwrap_or(""),
-                        attempt.url().scheme(),
-                    ) {
-                        Some(text) => attempt.error(RedirectRefused(text)),
-                        None => attempt.follow(),
-                    }
-                }))
-                .build()
-                .expect("a client with default settings"),
+            client: build_client("Updates", || {
+                qnam_sockets(reqwest::Client::builder())
+                    .proxy(qt_system_proxy())
+                    .tls_backend_preconfigured(tls.clone())
+                    .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                        // previous() holds the first URL and every redirect so far.
+                        let followed = attempt.previous().len() - 1;
+                        let from = attempt.previous().last().map(|u| u.scheme().to_string());
+                        // parseRedirectResponse: only an http or https target is followed.
+                        if !matches!(attempt.url().scheme(), "http" | "https") {
+                            return attempt.error(RedirectRefused(
+                                qtcompat::network::UNKNOWN_PROTOCOL_SPECIFIED,
+                            ));
+                        }
+                        match qtcompat::network::redirect_refused(
+                            followed,
+                            from.as_deref().unwrap_or(""),
+                            attempt.url().scheme(),
+                        ) {
+                            Some(text) => attempt.error(RedirectRefused(text)),
+                            None => attempt.follow(),
+                        }
+                    }))
+            }),
         }
     }
 }
@@ -279,6 +279,30 @@ impl Http for ReqwestHttp {
                     .boxed(),
             })
         })
+    }
+}
+
+/// The client `make` describes, without panicking where the system's CA
+/// certificates can't be loaded (no ca-certificates package, an unreadable
+/// store): then the same client trusting no certificate authority, so plain
+/// HTTP still works and every HTTPS server fails its certificate check, as it
+/// does in the original's `QNetworkAccessManager` without CA certificates.
+/// `what` names the user in the warning.
+pub fn build_client(what: &str, make: impl Fn() -> reqwest::ClientBuilder) -> reqwest::Client {
+    match make().build() {
+        Ok(client) => client,
+        Err(error) => {
+            log::warn!("{what}: no CA certificates ({error}); HTTPS servers cannot be verified");
+            make().tls_certs_only([]).build().unwrap_or_else(|error| {
+                log::warn!("{what}: HTTP client settings refused ({error}); using the defaults");
+                // Reads no system state (no certificate store, no proxy), so
+                // it can't fail the way the two above did.
+                reqwest::Client::builder()
+                    .tls_certs_only([])
+                    .build()
+                    .expect("an HTTP client trusting no certificate authority")
+            })
+        }
     }
 }
 
