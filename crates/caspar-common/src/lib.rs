@@ -22,4 +22,5 @@ pub mod panel_fit;
 pub mod panel_placement;
 pub mod panel_registry;
 pub mod playout;
+pub mod server_releases;
 pub mod startup_guard;
