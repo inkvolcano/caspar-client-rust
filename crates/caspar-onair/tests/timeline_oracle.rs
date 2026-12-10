@@ -47,6 +47,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use caspar_commands::Command;
+
+#[path = "timeline_oracle/edits.rs"]
+mod edits;
 use caspar_onair::{osc, Env, Event, MovieOscMessage, Player, Settings};
 use caspar_playout::{DeviceTarget, Targets};
 use caspar_rundown::{
@@ -106,7 +109,8 @@ fn parse_cases(text: &str) -> Vec<Case> {
             }
             "xml" => current.xml = rest.to_string(),
             "at" => {
-                let mut words = rest.split(' ');
+                // The row and, for an edit, what follows it.
+                let mut words = rest.splitn(3, ' ');
                 let at = words.next().unwrap().parse().unwrap();
                 let action = words.next().unwrap().to_string();
                 let row = words.next().unwrap_or_default().to_string();
@@ -633,6 +637,8 @@ struct Run {
     player: Player<Command>,
     studio: Studio,
     sent: BTreeMap<String, Vec<(u64, String)>>,
+    /// The edit steps' state (edits.rs).
+    edit: edits::EditState,
 }
 
 impl Run {
@@ -649,6 +655,10 @@ impl Run {
     }
 
     fn run_until(&mut self, until: u64) {
+        if self.edit.closed {
+            // The tab was closed: its rows and their timers are gone.
+            return;
+        }
         while let Some(due) = self.player.next_deadline().filter(|&due| due <= until) {
             let events = self.player.poll(&Desk, &self.studio, due);
             self.record(due, events);
@@ -664,7 +674,7 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
         .open_xml(&case.xml)
         .expect("the case's rundown opens");
     rundown.take_effects();
-    let subscribed = subscriptions(&rundown);
+    let mut subscribed = subscriptions(&rundown);
     let mut run = Run {
         player: Player::new(rundown),
         studio: Studio {
@@ -675,6 +685,7 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
             },
         },
         sent: BTreeMap::new(),
+        edit: edits::EditState::default(),
     };
 
     // The oracle runs its event loop up to a moment once, then takes every
@@ -689,7 +700,15 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
             run.run_until(at);
             ran_until = Some(at);
         }
+        if run.edit.closed {
+            continue;
+        }
         match line {
+            Line::Do { at, action, row } if edits::is_edit(action) => {
+                edits::apply(&mut run, case, *at, action, row);
+                // The rows (re)subscribe their OSC addresses as they are now.
+                subscribed = subscriptions(run.player.rundown());
+            }
             Line::Do { at, action, row } => {
                 let Some(item) = find_row(run.player.rundown(), row) else {
                     continue;
@@ -824,6 +843,16 @@ fn stale_run_report(transcript: &Transcript, until_ms: u64) -> bool {
 }
 
 fn compare(case: &Case, transcript: &Transcript) -> Option<Parted> {
+    compare_with(case, transcript, &transcript.amcp)
+}
+
+/// [`compare`], the port held to `original` instead of the transcript's
+/// own AMCP (a kept difference, `edits::KEPT`).
+fn compare_with(
+    case: &Case,
+    transcript: &Transcript,
+    original: &BTreeMap<String, Vec<(u64, String)>>,
+) -> Option<Parted> {
     let mut report = String::new();
     if !transcript.pre.is_empty() {
         let _ = writeln!(
@@ -834,7 +863,7 @@ fn compare(case: &Case, transcript: &Transcript) -> Option<Parted> {
     }
     let ours = replay(case, transcript);
     for server in [MAIN, BACKUP] {
-        let expected = transcript.amcp.get(server).cloned().unwrap_or_default();
+        let expected = original.get(server).cloned().unwrap_or_default();
         let actual = ours.get(server).cloned().unwrap_or_default();
         if expected == actual {
             continue;
@@ -890,7 +919,32 @@ fn check_all(cases: &[Case], transcripts: &BTreeMap<String, Transcript>, seed: O
             .get(&case.name)
             .unwrap_or_else(|| panic!("no transcript for case {}", case.name));
         commands += transcript.amcp.values().map(Vec::len).sum::<usize>();
-        match compare(case, transcript) {
+        let kept = edits::KEPT.iter().find(|(name, _, _)| *name == case.name);
+        let parted = match kept {
+            Some((_, twin, difference)) => {
+                let twin_case = cases.iter().find(|c| c.name == *twin);
+                let twin_transcript = transcripts.get(*twin);
+                match (twin_case, twin_transcript) {
+                    (Some(_), Some(twin_transcript)) => {
+                        let expected = edits::kept_expectation(case, twin_transcript);
+                        if expected == transcript.amcp {
+                            failures.push(format!(
+                                "case {}: the original now does what the port does; the \
+                                 difference {difference} can go for it\n",
+                                case.name
+                            ));
+                            None
+                        } else {
+                            compare_with(case, transcript, &expected)
+                        }
+                    }
+                    // The case was run on its own (AUTOPLAY_CASES): no twin.
+                    _ => None,
+                }
+            }
+            None => compare(case, transcript),
+        };
+        match parted {
             Some(Parted::Differs(report)) => failures.push(report),
             Some(Parted::EarlierRun) => earlier_run.push(case.name.as_str()),
             None => {}
@@ -1124,4 +1178,57 @@ fn regenerate_golden() {
     let transcript = run_oracle(&oracle, &cases);
     std::fs::write(golden("timeline.cases"), text).unwrap();
     std::fs::write(golden("timeline.transcript"), transcript).unwrap();
+
+    let cases = edits::cases();
+    let mut text = String::new();
+    for case in &cases {
+        case.write(&mut text);
+    }
+    let transcript = run_oracle(&oracle, &cases);
+    std::fs::write(golden("edits.cases"), text).unwrap();
+    std::fs::write(golden("edits.transcript"), transcript).unwrap();
+}
+
+/// Editing rows while they are on air (work item 324, edits.rs): the
+/// original's AMCP for every edit of the matrix, as the oracle wrote it.
+// difference: onair/moved-row-keeps-its-timers
+// difference: onair/paste-properties-acts-on-changes
+// difference: onair/autoloop-on-open
+// difference: onair/editing-on-air-matches
+#[test]
+fn golden_edits_match_the_original() {
+    let cases = parse_cases(&std::fs::read_to_string(golden("edits.cases")).unwrap());
+    let transcripts =
+        parse_transcripts(&std::fs::read_to_string(golden("edits.transcript")).unwrap());
+    check_all(&cases, &transcripts, None);
+}
+
+#[test]
+fn the_golden_edit_cases_are_the_matrix() {
+    let mut text = String::new();
+    for case in edits::cases() {
+        case.write(&mut text);
+    }
+    assert_eq!(
+        text,
+        std::fs::read_to_string(golden("edits.cases")).unwrap(),
+        "the edit matrix changed: run oracle/autoplay/build.sh"
+    );
+}
+
+/// The edit matrix through the compiled oracle (needs AUTOPLAY_ORACLE).
+#[test]
+fn edits_match_the_oracle() {
+    let Some(oracle) = oracle() else {
+        eprintln!(
+            "AUTOPLAY_ORACLE not set: the edit matrix is checked against the golden files only"
+        );
+        return;
+    };
+    let cases = match std::env::var_os("AUTOPLAY_CASES") {
+        Some(file) => parse_cases(&std::fs::read_to_string(file).unwrap()),
+        None => edits::cases(),
+    };
+    let transcripts = parse_transcripts(&run_oracle(&oracle, &cases));
+    check_all(&cases, &transcripts, None);
 }

@@ -66,7 +66,7 @@ at the top of `run.py`, relative to the main window at the default size.
 
 Both clients size the right column's panels the same way (a Qt box layout:
 fixed panels, size hints, the Activity and Inspector panels sharing the rest,
-the Server Status growing with its server rows), so the Inspector's Label
+the Server Status and Activity panels growing with their rows), so the Inspector's Label
 field is on screen in both without moving anything. The Rust profile's Label
 point is lower than the C++ one by the dock's tab bar over each panel. Check
 `target/acceptance/rust-inspector.png` if the layout changes; the panel

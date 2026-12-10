@@ -236,6 +236,21 @@ impl<C: RundownCommand> Workspace<C> {
         !self.out.is_empty()
     }
 
+    /// The id of the last gateway into another tab still waiting for
+    /// [`Workspace::pump`], if any: a rundown reached it outside the on-air
+    /// layer (a GPI pulse, an edit) and its effects were collected.
+    pub fn pending_gateway(&self) -> Option<&str> {
+        self.cross_tab
+            .iter()
+            .rev()
+            .find_map(|(_, effect)| match effect {
+                Effect::CrossTabGateway { gateway_id, .. }
+                | Effect::CrossTabGatewayRelay { gateway_id, .. }
+                | Effect::CrossTabFocusGateway { gateway_id, .. } => Some(gateway_id.as_str()),
+                _ => None,
+            })
+    }
+
     /// Everything asked of the outside since the last call, oldest first.
     pub fn take_out(&mut self) -> Vec<Out> {
         std::mem::take(&mut self.out)
@@ -835,10 +850,19 @@ impl<C: RundownCommand> Workspace<C> {
     /// The second half of `deleteTabFromPane`, once the rundown was saved or
     /// knowingly abandoned: the tab is deleted and the New and Open entries
     /// are enabled again.
+    ///
+    /// The last tab of all stays, as `tabCloseRequested` and `closeRundown`
+    /// keep it: two close requests answered one after the other (two tabs,
+    /// both asked about before either prompt was answered) would otherwise
+    /// leave a window with no rundown, which everything that plays rows
+    /// expects to have.
     pub fn finish_close(&mut self, tab: TabId) {
         let Some((pane, index)) = self.locate(tab) else {
             return;
         };
+        if self.total_tab_count() <= 1 {
+            return;
+        }
         self.remove_tab(pane, index);
         // A pane is never left empty: the original closes the split instead
         // of a pane's last tab (`closeRundown`, `tabCloseRequested`), and a
