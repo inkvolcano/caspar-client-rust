@@ -991,17 +991,30 @@ fn tab_bar(
             // The × inside the tab (QTabBar's CloseButton): "Close Tab",
             // no keyboard focus (Qt::NoFocus), and it takes drags too, so a
             // press on it that moves does not drag the tab.
+            // Its hit area is exactly its 16 x 16 slot, and it does not move
+            // the bar's cursor: a click beside it is the tab's.
             let close_clicked = close_rect.is_some_and(|rect| {
-                ui.put(
-                    rect,
-                    egui::Button::new("\u{00d7}")
-                        .small()
-                        .frame_when_inactive(false)
-                        .sense(Sense::CLICK | Sense::DRAG),
-                )
-                .accessible_name("Close Tab")
-                .on_hover_text("Close Tab")
-                .clicked()
+                let close = ui
+                    .interact(
+                        rect,
+                        ui.scope_id().with(("rundown-tab-close", tab.id.0)),
+                        Sense::CLICK | Sense::DRAG,
+                    )
+                    .accessible_name("Close Tab")
+                    .on_hover_text("Close Tab");
+                let visuals = ui.style().interact(&close);
+                if close.hovered() || close.is_pointer_button_down_on() {
+                    ui.painter()
+                        .rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
+                }
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "\u{00d7}",
+                    egui::TextStyle::Button.resolve(ui.style()),
+                    visuals.text_color(),
+                );
+                close.clicked()
             });
             if close_clicked {
                 match tabs::close_effect(split, pane.tabs.len(), total_tabs) {
@@ -4477,6 +4490,60 @@ mod tree_keys {
             Vec::new(),
         ]);
         assert!(actions.is_empty(), "{actions:?}");
+        // The × takes its 16 x 16 slot only: a click just left of it, at the
+        // end of the title, selects the tab.
+        let beside = second_close + vec2(-11.0, 0.0);
+        let at = |pressed| egui::Event::PointerButton {
+            pos: beside,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let (_, actions) = tab_bar_frames(vec![
+            Vec::new(),
+            vec![egui::Event::PointerMoved(beside)],
+            vec![at(true)],
+            vec![at(false)],
+            Vec::new(),
+        ]);
+        assert!(
+            actions
+                .iter()
+                .any(|a| matches!(a, RundownAction::SelectTab { pane: 0, index: 1 })),
+            "{actions:?}"
+        );
+        assert!(
+            !actions
+                .iter()
+                .any(|a| matches!(a, RundownAction::CloseTab { .. })),
+            "{actions:?}"
+        );
+    }
+
+    #[test]
+    fn tabs_keep_their_spacing_after_the_close_button() {
+        let (shapes, _) = tab_bar_frames(vec![Vec::new(), Vec::new()]);
+        let mut texts: Vec<(String, egui::Rect)> = shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Text(t) => Some((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                _ => None,
+            })
+            .collect();
+        texts.retain(|(t, _)| t == "a" || t == "b" || t == "\u{00d7}");
+        let first_close = texts.iter().find(|(t, _)| t == "\u{00d7}").unwrap().1;
+        let b = texts.iter().find(|(t, _)| t == "b").unwrap().1;
+        // The × centred in its 16 px slot, then the tab's right padding, the
+        // item spacing and the next tab's left padding before "b" (24 px in
+        // the default style). A × placed with `ui.put` moved the bar's
+        // cursor to its own, wider edge, inside the tab: 19.7 px.
+        assert!(
+            b.left() - (first_close.center().x + 8.0) >= 23.0,
+            "{first_close:?} {b:?}"
+        );
     }
 
     // difference: panel-rundown/go-top-bottom-buttons

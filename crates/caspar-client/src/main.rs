@@ -226,9 +226,14 @@ mod tests {
         parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
     }
 
+    /// The tests that read or hold Shift on the shared X server, one at a
+    /// time.
+    static SHIFT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// Nothing holds Shift while the tests run.
     #[test]
     fn shift_is_not_held_by_default() {
+        let _one = SHIFT.lock().unwrap_or_else(|e| e.into_inner());
         assert!(!shift_held());
     }
 
@@ -239,6 +244,7 @@ mod tests {
     #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn holding_shift_is_read_from_the_x_server() {
+        let _one = SHIFT.lock().unwrap_or_else(|e| e.into_inner());
         use x11rb::connection::Connection;
         use x11rb::protocol::xproto::{self, ConnectionExt as _};
         use x11rb::protocol::xtest::ConnectionExt as _;
