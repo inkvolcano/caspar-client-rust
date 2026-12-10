@@ -1873,12 +1873,21 @@ impl CasparApp {
                     chrome.separator(ui);
                 }
                 Entry::Submenu { label, entries } => {
-                    let button =
-                        ui.menu_button(*label, |ui| self.menu_entries(ui, chrome, entries, fired));
+                    let button = ui.menu_button(*label, |ui| {
+                        crate::a11y::name_menu(ui, label);
+                        self.menu_entries(ui, chrome, entries, fired)
+                    });
+                    crate::a11y::menu_role(
+                        ui.ctx(),
+                        button.response.id,
+                        egui::accesskit::Role::MenuItem,
+                        None,
+                    );
                     self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::OpenRecent => {
                     let button = ui.menu_button("Open Recent Rundown", |ui| {
+                        crate::a11y::name_menu(ui, "Open Recent Rundown");
                         // `openRecentMenuHovered`: the list is read from the
                         // database again each time the submenu shows.
                         if !self.recent_menu_open {
@@ -1926,6 +1935,12 @@ impl CasparApp {
                             ui.close();
                         }
                     });
+                    crate::a11y::menu_role(
+                        ui.ctx(),
+                        button.response.id,
+                        egui::accesskit::Role::MenuItem,
+                        None,
+                    );
                     self.menu_keys.submenu_button(button.response.id);
                 }
                 Entry::Action {
@@ -1964,19 +1979,44 @@ impl CasparApp {
                     };
                     // The text sits in `QMenu::item`'s 20 px left padding; a
                     // checkable entry's indicator is drawn there.
+                    // A QAction's accessible name is its text without the
+                    // mnemonic's `&`.
+                    let name = mnemonic::strip(&label);
                     let text =
                         mnemonic::text(ui, &label, egui::TextStyle::Button, mnemonic::Place::Menu);
                     let mut button = egui::Button::new(text);
-                    if let Some(keys) = hotkey {
-                        button = button.shortcut_text(keys);
-                    } else if let Some(text) = shortcut {
-                        button = button.shortcut_text(menu_shortcut_text(ui, text));
+                    let keys = hotkey.or_else(|| shortcut.map(|text| menu_shortcut_text(ui, text)));
+                    if let Some(keys) = &keys {
+                        button = button.shortcut_text(keys.clone());
                     }
                     let enabled = self.menu_enabled.get(command).copied().unwrap_or(*enabled);
                     let mut response = ui.add_enabled(enabled, button);
+                    // A QAction's accessible name is its text; the shortcut
+                    // is its key binding, which a screen reader reads apart
+                    // (egui puts both in the name: "New Rundown Ctrl+N").
+                    ui.ctx().accesskit_node_builder(response.id, |node| {
+                        node.set_label(name);
+                        match keys {
+                            Some(keys) => node.set_keyboard_shortcut(keys),
+                            None => node.clear_keyboard_shortcut(),
+                        }
+                    });
                     if *checkable {
                         let checked = self.shell.is_checked(*command);
                         chrome.paint_indicator(ui, response.rect, checked, enabled);
+                        crate::a11y::menu_role(
+                            ui.ctx(),
+                            response.id,
+                            egui::accesskit::Role::MenuItemCheckBox,
+                            Some(checked),
+                        );
+                    } else {
+                        crate::a11y::menu_role(
+                            ui.ctx(),
+                            response.id,
+                            egui::accesskit::Role::MenuItem,
+                            None,
+                        );
                     }
                     if let Some(tip) = tooltip {
                         response = response.on_hover_text(*tip).on_disabled_hover_text(*tip);
@@ -2163,6 +2203,13 @@ impl CasparApp {
             .config(config)
             .style(move |style: &mut egui::Style| bar_style.apply_bar(style))
             .ui(ui, |ui| {
+                // egui gives the bar the role of a menu; Qt's is a menu bar.
+                crate::a11y::menu_role(
+                    ui.ctx(),
+                    ui.unique_id(),
+                    egui::accesskit::Role::MenuBar,
+                    None,
+                );
                 for (index, menu) in menus.iter().enumerate() {
                     let highlighted = self.lit_title == Some(index) || keyboard == Some(index);
                     let (now, _, id) = chrome.title(ui, menu.title, highlighted, |ui| {
@@ -3153,6 +3200,11 @@ impl CasparApp {
         caspar_common::accessible::name_from_neighbours(&ctx);
         // The dock splitters are read out by the panels either side.
         crate::a11y::name_splitters(&ctx);
+        // A screen reader names the window by its title, as Qt's
+        // QAccessibleWidget for a top-level window does (item 357).
+        if let Some(title) = &self.window_title {
+            crate::a11y::name_window(&ctx, title);
+        }
         // Item 283: after a dialog or a menu the main window's focus widget
         // has the keys again, as in Qt.
         let dialog = self.dialog_covers(&ctx);

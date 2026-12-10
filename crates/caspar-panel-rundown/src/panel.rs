@@ -1930,6 +1930,14 @@ fn row_ui(
         node.clear_toggled();
         node.set_selected(selected);
     });
+    // The tree has the focus, not its rows; the current row is its active
+    // descendant, so a screen reader reads the row the arrows moved to, as
+    // a QTreeView reports its current index.
+    if tab.current == Some(item.id) {
+        ui.ctx().accesskit_node_builder(tree_id, |node| {
+            node.set_active_descendant(response.id.accesskit_id());
+        });
+    }
     let disabled_opacity = if item.disabled { 0.55 } else { 1.0 };
     let frame_opacity = disabled_opacity * if item.used { 0.25 } else { 1.0 };
 
