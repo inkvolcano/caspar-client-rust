@@ -193,6 +193,25 @@ struct Slot {
     /// The last time message came while the layer named another file, so
     /// a set it completes mixes that file's time with this one's name.
     foreign_time: bool,
+    /// A playing movie's Loop as the row last told the server (by its PLAY
+    /// or a `CALL ... LOOP`): what a switched Loop is noticed against. Kept
+    /// apart from the item's command, which every refresh replaces. `None`
+    /// while the movie is not playing.
+    loop_seen: Option<bool>,
+}
+
+/// The Loop a playing movie last told the server (noted from its command
+/// the first time it is asked); `None`, and forgotten, while it does not play.
+fn seen_loop(slot: &mut Slot) -> Option<bool> {
+    match &slot.item {
+        PlayItem::Movie(movie) if movie.state.playing => {
+            Some(*slot.loop_seen.get_or_insert(movie.command.looping))
+        }
+        _ => {
+            slot.loop_seen = None;
+            None
+        }
+    }
 }
 
 /// When a movie's run started, so that reports of an earlier run of the
@@ -293,6 +312,7 @@ impl<K: Copy + Ord> Engine<K> {
                         run: None,
                         foreign_time: false,
                         frozen: FrozenWatch::default(),
+                        loop_seen: None,
                     },
                 );
             }
@@ -646,29 +666,33 @@ impl<K: Copy + Ord> Engine<K> {
         out
     }
 
-    /// The movie rows that are playing (`RundownMovieWidget::playing`) and
-    /// the Loop each was last told: what [`Engine::loop_changed`] compares
-    /// the rows' commands with.
-    pub fn playing_movie_loops(&self) -> Vec<(K, bool)> {
+    /// The Loop a playing movie row last told the server, noted the first
+    /// time it is asked while the movie plays; `None` for a row that is not
+    /// a playing movie. What [`Engine::loop_changed`] is called against.
+    pub fn movie_loop_seen(&mut self, key: K) -> Option<bool> {
+        let slot = self.slots.get_mut(&key)?;
+        seen_loop(slot)
+    }
+
+    /// [`Engine::movie_loop_seen`] of every playing movie row.
+    pub fn playing_movie_loops(&mut self) -> Vec<(K, bool)> {
         self.slots
-            .iter()
-            .filter_map(|(key, slot)| match &slot.item {
-                PlayItem::Movie(movie) if movie.state.playing => {
-                    Some((*key, movie.command.looping))
-                }
-                _ => None,
-            })
+            .iter_mut()
+            .filter_map(|(key, slot)| seen_loop(slot).map(|seen| (*key, seen)))
             .collect()
     }
 
     /// `loopChanged` on a movie row (`RundownMovieWidget::loopChanged`): the
     /// row's Loop was switched (Inspector, Paste Item Properties, a linked
     /// clone's sync), and while the clip plays `CALL <channel>-<layer> LOOP`
-    /// tells the server at once, so a clip whose loop is turned off runs out.
-    /// `fresh` is the row as its command says now, Loop included.
+    /// tells the row's server at once, so a clip whose loop is turned off
+    /// runs out. `device` and `fresh` are the row as it is now (its server,
+    /// channel and layer, as the widget reads them from its model and
+    /// command).
     pub fn loop_changed(
         &mut self,
         key: K,
+        device: &str,
         fresh: PlayItem,
         env: &dyn Env,
         now_ms: u64,
@@ -677,23 +701,32 @@ impl<K: Copy + Ord> Engine<K> {
             return Vec::new();
         };
         let looping = new.command.looping;
+        self.set_item(key, device, fresh);
+        if let Some(slot) = self.slots.get_mut(&key) {
+            slot.loop_seen = Some(looping);
+        }
         let mut out = Vec::new();
         self.with_item(key, env, now_ms, &mut out, |item, ctx, _| match item {
-            PlayItem::Movie(movie) if movie.command.looping != looping => {
-                // The rest of the command as it is now (the CALL names the
-                // row's channel and layer as they are), the Loop as it was,
-                // so that set_looping sees the change.
-                let was = movie.command.looping;
-                item.adopt(fresh);
-                let PlayItem::Movie(movie) = item else {
-                    return None;
-                };
-                movie.command.looping = was;
-                Some(movie.set_looping(looping, ctx))
-            }
+            PlayItem::Movie(movie) => Some(movie.set_looping(looping, ctx)),
             _ => None,
         });
         out
+    }
+
+    /// The row's clip as its command names it now (the Inspector's Target),
+    /// which its OSC is matched with (`nameSubscriptionReceived` compares
+    /// with `model.getName()`). Only the name: the rest of the engine's copy
+    /// is refreshed where the row is acted on.
+    pub fn set_movie_name(&mut self, key: K, name: &str) {
+        if let Some(Slot {
+            item: PlayItem::Movie(movie),
+            ..
+        }) = self.slots.get_mut(&key)
+        {
+            if movie.command.video_name != name {
+                movie.command.video_name = name.to_string();
+            }
+        }
     }
 
     /// `autoLoopDelayChanged`: the item's `AutoLoopController` takes the new

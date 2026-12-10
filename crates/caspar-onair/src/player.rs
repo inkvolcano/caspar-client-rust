@@ -30,6 +30,16 @@ pub trait PlayoutSource: RundownCommand {
     /// pending invoke override (`takePendingInvokeOverride`), which must be
     /// used once. Does nothing by default.
     fn invoke_executed(&mut self) {}
+
+    /// A movie row's clip and Loop as its command says now, without building
+    /// the whole item (asked for every movie OSC message). `None` for a row
+    /// that is not a movie.
+    fn movie_name_and_loop(item: &Item<Self>) -> Option<(String, bool)> {
+        match Self::play_item(item)? {
+            PlayItem::Movie(movie) => Some((movie.command.video_name, movie.command.looping)),
+            _ => None,
+        }
+    }
 }
 
 /// The rundown's stand-in command carries no item fields (no clip, no
@@ -323,10 +333,11 @@ impl Playout {
     }
 
     /// `loopChanged` of the playing movie rows whose Loop was switched since
-    /// the engine last saw it: the widget hears its command's signal
-    /// whatever changed it. Only playing movies are looked at (a few), and
-    /// before anything else of the pass refreshes the engine's copy of the
-    /// rows' commands.
+    /// the server was last told: the widget hears its command's signal
+    /// whatever changed it. The Loop told is kept apart from the engine's
+    /// copy of the row (which refreshes replace), so a switch is noticed
+    /// however the copy was refreshed since; it is looked for before each
+    /// pass of timers, each settle and each OSC message of the row.
     fn loops_changed<C: PlayoutSource>(
         &mut self,
         rundown: &mut Rundown<C>,
@@ -335,15 +346,48 @@ impl Playout {
         now_ms: u64,
         events: &mut Vec<Event>,
     ) {
-        for (item, looping) in self.engine.playing_movie_loops() {
-            let Some((_, fresh)) = current(rundown, item) else {
-                continue;
-            };
-            if matches!(&fresh, PlayItem::Movie(movie) if movie.command.looping != looping) {
-                let outputs = self.engine.loop_changed(item, fresh, env, now_ms);
-                self.handle(rundown, outputs, host, env, now_ms, events);
-            }
+        for (item, seen) in self.engine.playing_movie_loops() {
+            self.loop_changed_to(rundown, host, env, now_ms, item, seen, events);
         }
+    }
+
+    /// [`Self::loops_changed`] for one row.
+    fn loop_check<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        host: &dyn Host,
+        env: &dyn Env,
+        now_ms: u64,
+        item: ItemId,
+        events: &mut Vec<Event>,
+    ) {
+        if let Some(seen) = self.engine.movie_loop_seen(item) {
+            self.loop_changed_to(rundown, host, env, now_ms, item, seen, events);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn loop_changed_to<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        host: &dyn Host,
+        env: &dyn Env,
+        now_ms: u64,
+        item: ItemId,
+        seen: bool,
+        events: &mut Vec<Event>,
+    ) {
+        let Some(node) = rundown.tree().get(item) else {
+            return;
+        };
+        if !matches!(C::movie_name_and_loop(&node.item), Some((_, looping)) if looping != seen) {
+            return;
+        }
+        let Some((device, fresh)) = current(rundown, item) else {
+            return;
+        };
+        let outputs = self.engine.loop_changed(item, &device, fresh, env, now_ms);
+        self.handle(rundown, outputs, host, env, now_ms, events);
     }
 
     /// When the next timer of any item is due.
@@ -370,8 +414,9 @@ impl Playout {
         // pass runs, as Qt runs each slot to its end: a group's Auto-Loop
         // tick plays its children, which restarts their own ticks, so a
         // child tick due at the same millisecond no longer fires.
-        let pass = self.engine.pass();
         let mut events = Vec::new();
+        self.loops_changed(rundown, host, env, now_ms, &mut events);
+        let pass = self.engine.pass();
         loop {
             let outputs = {
                 let rundown = &*rundown;
@@ -401,17 +446,24 @@ impl Playout {
         // another clip's time sees each update one report late), so the
         // row's OSC state starts with its first message, not its first play
         // (`tests/timeline_oracle.rs`).
-        //
-        // The row compares the layer's file with its name as it is now
-        // (`model.getName()` in `nameSubscriptionReceived`): after the
-        // Inspector gave a playing row another clip, the clip on air is no
-        // longer its file and does not move its autoplay. So the engine's
-        // copy of the row is brought up to date first.
-        if let Some((device, fresh)) = current(rundown, item) {
-            self.engine.set_item(item, &device, fresh);
+        let mut events = Vec::new();
+        self.loop_check(rundown, host, env, now_ms, item, &mut events);
+        if !self.engine.contains(item) {
+            if let Some((device, fresh)) = current(rundown, item) {
+                self.engine.set_item(item, &device, fresh);
+            }
+        } else if let Some((name, _)) = rundown
+            .tree()
+            .get(item)
+            .and_then(|node| C::movie_name_and_loop(&node.item))
+        {
+            // The row compares the layer's file with its clip as it is now
+            // (`model.getName()` in `nameSubscriptionReceived`): a playing
+            // row given another clip in the Inspector no longer hands over
+            // at the end of the clip still on air.
+            self.engine.set_movie_name(item, &name);
         }
         let outputs = self.engine.movie_osc(item, message, env, now_ms);
-        let mut events = Vec::new();
         self.handle(rundown, outputs, host, env, now_ms, &mut events);
         events
     }
@@ -465,11 +517,12 @@ impl Playout {
         item: ItemId,
         auto_loop: bool,
     ) -> Vec<Event> {
+        let mut events = Vec::new();
+        self.loop_check(rundown, host, env, now_ms, item, &mut events);
         if let Some((device, fresh)) = current(rundown, item) {
             self.engine.set_item(item, &device, fresh);
         }
         let outputs = self.engine.set_auto_loop(item, auto_loop, env, now_ms);
-        let mut events = Vec::new();
         self.handle(rundown, outputs, host, env, now_ms, &mut events);
         events
     }

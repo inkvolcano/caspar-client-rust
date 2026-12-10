@@ -90,11 +90,15 @@ timers. See `src/lib.rs` for how the pieces map.
   ungrouped stops handing over, a movie moved out of a playing group is
   played again after it) is the same. C++ known issue 63. Test:
   `golden_edits_match_the_original` (`timeline_oracle/edits.rs`, `KEPT`). <!-- difference: onair/moved-row-keeps-its-timers -->
-- **Paste Item Properties acts on what changed.** Pasting properties onto a
-  playing movie reads the copy into its command, whose setters signal even
-  when a value stays the same: the original sends `CALL ... LOOP` with the
-  unchanged Loop and starts the row's Auto-Loop countdown again. The port
-  sends the CALL only when Loop changed and keeps the countdown. Test:
+- **Paste Item Properties and the Inspector act on what changed.** Pasting
+  properties onto a playing movie reads the copy into its command, and the
+  Inspector's Loop box sets Loop on every selected movie
+  (`InspectorSelection::apply`); the command's setters signal even when a
+  value stays the same, so the original sends `CALL ... LOOP` with an
+  unchanged Loop (for each playing row, the Inspector's row first, then in
+  selection order) and starts the row's Auto-Loop countdown again. The port
+  sends the CALL only for rows whose Loop changed (in row order) and keeps
+  the countdown. Test:
   `golden_edits_match_the_original` (`edit-loop-paste-props`). <!-- difference: onair/paste-properties-acts-on-changes -->
 
 - **A running Auto-Loop is not started over by switching it on again.**

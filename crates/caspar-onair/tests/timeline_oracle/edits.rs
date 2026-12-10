@@ -120,7 +120,10 @@ pub(super) fn apply(run: &mut Run, case: &Case, at: u64, action: &str, row: &str
             // RundownTreeWidget::reloadRundown: emptied, then the file read
             // again (the edits since it was saved are gone).
             rundown.remove_all_items();
-            let _ = run.player.settle(&Desk, &run.studio, at);
+            // What emptying it sends is compared too (the original sends
+            // nothing).
+            let events = run.player.settle(&Desk, &run.studio, at);
+            run.record(at, events);
             let rundown = run.player.rundown_mut();
             rundown
                 .open_xml(&case.xml)
@@ -793,11 +796,11 @@ pub(super) fn cases() -> Vec<Case> {
 ///   so a looping row loops on after an undo (with a new count). The port
 ///   reads rows quietly, as on open: like every other timer of the rundown,
 ///   the loop ends at the undo. Held to the row deleted at that moment.
-/// - `onair/paste-properties-acts-on-changes`: Paste Item Properties reads
-///   the copy into the row's command, whose setters signal even when a
-///   value stays the same, so a playing movie sends `CALL ... LOOP` and its
-///   Auto-Loop countdown starts again. The port reacts to what changed:
-///   held to the loop with no paste.
+/// - `onair/paste-properties-acts-on-changes`: Paste Item Properties (and
+///   the Inspector's Loop box on several selected rows) sets the row's
+///   command, whose setters signal even when a value stays the same, so a
+///   playing movie sends `CALL ... LOOP` and its Auto-Loop countdown starts
+///   again. The port reacts to what changed: held to the loop with no paste.
 ///
 /// A case names itself when the move changes what plays in both (ungrouping
 /// a group that plays its rows ends its autoplay in both, a movie moved out
@@ -873,4 +876,107 @@ pub(super) fn kept_expectation(
             (server.clone(), kept)
         })
         .collect()
+}
+
+// ---------------------------------------------------------------------------
+// The Loop CALL, in the orders the window can meet it
+// ---------------------------------------------------------------------------
+
+/// A looping clip playing on 1-10 of Studio A, its rundown and player.
+fn looping_clip() -> (Run, ItemId) {
+    let case = case(
+        "loop-call",
+        &[movie("Clip", "CLIPS/A_100", 10, "loop ")],
+        &[],
+        6000,
+    );
+    let mut rundown = CommandRundown::new(TriggerBanks::default());
+    rundown.open_xml(&case.xml).unwrap();
+    rundown.take_effects();
+    let mut run = Run {
+        player: Player::new(rundown),
+        studio: Studio {
+            settings: Settings {
+                delay_type: case.delay_type.clone(),
+                duration_unit: case.duration_unit.clone(),
+                ..Settings::default()
+            },
+        },
+        sent: BTreeMap::new(),
+        edit: EditState::default(),
+    };
+    let item = find_row(run.player.rundown(), "0").unwrap();
+    let events = run.player.execute(
+        &Desk,
+        &run.studio,
+        0,
+        PlayoutType::PlayNow,
+        ActionSource::KeyPress,
+        Some(item),
+        false,
+    );
+    run.record(0, events);
+    (run, item)
+}
+
+fn calls(run: &Run) -> Vec<(String, String)> {
+    run.sent
+        .iter()
+        .flat_map(|(server, sent)| {
+            sent.iter()
+                .filter(|(_, command)| command.starts_with("CALL "))
+                .map(move |(_, command)| (server.clone(), command.clone()))
+        })
+        .collect()
+}
+
+/// A movie OSC message (or a timer) that refreshes the engine's copy of the
+/// row between the Loop switch and the next settle must not swallow the
+/// CALL (`RundownMovieWidget::loopChanged` sends it from the setter).
+#[test]
+fn a_loop_switch_followed_by_osc_still_sends_the_call() {
+    let (mut run, item) = looping_clip();
+    if let Command::Movie(c) = run.player.rundown_mut().tree_mut().command_mut(item) {
+        c.set_loop(false);
+    }
+    let events = run.player.movie_osc(
+        &Desk,
+        &run.studio,
+        500,
+        item,
+        MovieOscMessage::Name("CLIPS/A_100.mov".into()),
+    );
+    run.record(500, events);
+    let events = run.player.settle(&Desk, &run.studio, 520);
+    run.record(520, events);
+    assert_eq!(
+        calls(&run),
+        vec![
+            (BACKUP.to_string(), "CALL 1-10 LOOP 0".to_string()),
+            (MAIN.to_string(), "CALL 1-10 LOOP 0".to_string()),
+        ]
+    );
+    // Told once.
+    let events = run.player.settle(&Desk, &run.studio, 600);
+    assert!(events.iter().all(|e| !matches!(e, Event::Send { .. })));
+}
+
+/// The CALL goes to the row's server as it is now (`model.getDeviceName()`,
+/// which the Inspector's server box changes), not the one it played on.
+#[test]
+fn a_loop_switch_goes_to_the_row_s_server_as_it_is_now() {
+    let (mut run, item) = looping_clip();
+    let node = run.player.rundown_mut().tree_mut().node_mut(item);
+    node.item.device_name = "Studio B".into();
+    if let Command::Movie(c) = &mut node.item.command {
+        c.set_loop(false);
+    }
+    let events = run.player.settle(&Desk, &run.studio, 500);
+    run.record(500, events);
+    // Studio B is not one of this desk's servers (it has no primary target
+    // here); the shadow still hears it. Studio A must not.
+    assert_eq!(
+        calls(&run),
+        vec![(BACKUP.to_string(), "CALL 1-10 LOOP 0".to_string())]
+    );
 }
