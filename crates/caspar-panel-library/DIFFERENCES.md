@@ -1,0 +1,33 @@
+# Deliberate differences from the original Library
+
+Each was checked against the original source (`src/Widgets/Library`,
+`src/Widgets/PresetDialog`); where the oracle covers it, the case is listed in
+`tests/golden/library.divergent`.
+
+- **Drag payloads keep `%N` in names.** The original builds the
+  `application/library-item` text with chained `QString::arg`, so a clip named
+  `50%2 off.mov` was dragged as `501 off` with the columns after it shifted.
+  The port writes each column as it is.
+- **The sort control is shown.** `LibraryWidget::buildSortControl` looks for a
+  `QGridLayout` after the constructor has already replaced it with a
+  `QVBoxLayout`, so it returns early and the combo box never appears, although
+  the stored `LibrarySortBy` is still applied. The port shows it in the filter
+  row, as the code's own comments intend.
+- **A malformed drag payload is refused** instead of indexing past the end
+  (`dataSplit.at(7)`), which crashes the original.
+- **A device filter name the device manager no longer knows is skipped**
+  instead of dereferencing a null model in `getDeviceFilter`.
+- **A preset drag with nothing selected does nothing** instead of
+  `selectedItems().at(0)` on an empty list.
+
+Kept on purpose, although odd:
+
+- The filter applies on Enter only; clearing the box with its clear button does
+  not refresh the lists until Enter.
+- When any server is removed, the device filter is rebuilt with "All" and every
+  server checked and its text cleared; a newly connected server joins unchecked.
+- A click on a Tools category selects it for the Inspector (an empty item)
+  before the selection is cleared, and a double click on one adds an item with
+  no type, as the original does; the rundown ignores it.
+- Panel move actions (`PanelHelper::addMoveActions`) are not in the panel menu:
+  docking is the shell's (egui_dock).

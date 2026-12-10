@@ -1,0 +1,51 @@
+# caspar-panel-rundown: deliberate differences
+
+The view half of `src/Widgets/Rundown`, drawn with egui. What it shows and
+what it asks for follow the original; these are the places it does not, and
+why.
+
+## Kept for now, to be closed by other crates
+
+- **Item icons are glyphs**, not the original's PNGs from `:/Graphics/Images`.
+  The images come across with the shell's resources (caspar-ui); `type_glyph`
+  in `panel.rs` is the one place to swap.
+- **Fonts.** The row texts are the original's, with its symbols (⏳ ⏱ ⧉ ⇥ 🔌
+  🔗). egui's built-in fonts lack several; the shell must load a font that has
+  them (the example loads DejaVu Sans where it is installed).
+- **The playing clip's time display** is a minimal stand-in for
+  `OscTimeWidget` (time text, progress bar, paused colour, loop mark), which is
+  item 18's to port in full.
+- **Reference image hover** decodes the stored data URI and shows it with
+  `egui::Image`, which needs the app to install egui's image loaders
+  (`egui_extras::install_image_loaders`). The original's tooltip is HTML; here
+  it is the picture and the note as plain text.
+- **Stand-ins** in `src/deps.rs` for `ChannelColor`/`ColorCache`/`Color`
+  (item 3) and `MediaCheck` (item 2), and in `src/qt.rs` for Qt behaviour that
+  belongs in `qtcompat`: `QColor::fromHslF` and `name()`, `qRound`, and
+  `QString::arg(double, 0, 'f', n)`. `qtcompat::fmt_f` rounds ties to even
+  where Qt rounds them away from zero (0.25 at one decimal: Rust "0.2", Qt
+  "0.3"); the oracle caught it in `humanReadableDuration`. `qtcompat` should
+  take the fix.
+
+## Layout
+
+- **Go to top / bottom buttons** sit at the right of the tab bar instead of
+  inside the ends of the scroll bar, and are always shown. egui's scroll area
+  has no place for widgets in its bar.
+- **Tab close buttons** are a small × after each tab title rather than
+  inside the tab. What closing does (`tabs::close_effect`) is the original's.
+- **Selection and alternating-row colours** come from the egui theme; the
+  original's came from the application style sheet, which the shell ports.
+
+## Behaviour that has no counterpart
+
+- The original's markers (`SimpleModeMarker`, `ReferenceImageMarker`,
+  `MissingMediaScanner`) are QLabels hung on each row and kept in step by
+  sweeps, signal connections and timers, with a history of those getting out
+  of step (build 232). egui draws every row from data every frame, so each
+  mark is a function of the row and there is nothing to keep in step. The
+  missing-media scan itself (Library read once, folders checked, names kept
+  inside their folder) is ported whole in `markers::scan`.
+- The timing bar recomputes every frame it is drawn instead of every two
+  seconds and on selection change; the result is the same and only a visible
+  rundown is drawn, as before.
