@@ -14,6 +14,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 508 entries: 440 of 444 behaviour entries have a test, 16 cannot be tested in CI, 48 are not behaviour.
 499 entries: 5 of 451 behaviour entries have a test, 0 cannot be tested in CI, 48 are not behaviour.
 499 entries: 108 of 443 behaviour entries have a test, 8 cannot be tested in CI, 48 are not behaviour.
+502 entries: 112 of 447 behaviour entries have a test, 7 cannot be tested in CI, 48 are not behaviour.
 
 ## caspar-amcp
 
@@ -170,6 +171,35 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `onair/frozen-clips-follow-item-s-own-2` [Frozen clips follow the item's own file.](../crates/caspar-onair/DIFFERENCES.md#L142) | not behaviour (The oracle) |
 | `onair/frozen-clips-follow-item-s-own` [The frame rate is the server's fraction.](../crates/caspar-onair/DIFFERENCES.md#L149) | [`another_files_name_is_dropped`](../crates/caspar-onair/src/osc.rs#L199)<br>[`a_playing_clip_whose_time_stands_still_is_frozen`](../crates/caspar-onair/tests/player.rs#L855) |
 | `onair/frozen-clips-follow-item-s-own` [The frame rate is the server's fraction.](../crates/caspar-onair/DIFFERENCES.md#L149) | not behaviour (The oracle) |
+| `onair/auto-loop-ticks-exactly-once-second` [The Auto-Loop ticks exactly once a second.](../crates/caspar-onair/DIFFERENCES.md#L9) | **missing** |
+| `onair/rundown-plays-own-task-not-window` [A rundown plays on its own task, not on the window's thread.](../crates/caspar-onair/DIFFERENCES.md#L16) | **missing** |
+| `onair/panic-engine-does-not-stop-rundown` [A panic in the engine does not stop the rundown.](../crates/caspar-onair/DIFFERENCES.md#L22) | **missing** |
+| `onair/autoloop-on-open` [Opening a rundown does not start Auto-Loop rows.](../crates/caspar-onair/DIFFERENCES.md#L35) | [`opening_a_rundown_with_auto_loop_rows`](../crates/caspar-onair/tests/timeline_oracle.rs#L1067) |
+| `onair/delay-0-not-now` [A delay of 0 is not "now".](../crates/caspar-onair/DIFFERENCES.md#L45) | **missing** |
+| `onair/timers-due-same-moment-fire-order` [Timers due at the same moment fire in the order they were started](../crates/caspar-onair/DIFFERENCES.md#L51) | **missing** |
+| `onair/timer-started-another-timer-s-slot` [**A timer started by another timer's slot waits for the next pass of the event loop**, even with nothing to...](../crates/caspar-onair/DIFFERENCES.md#L54) | **missing** |
+| `onair/stop-due-delay-duration-after-item` [A stop is due Delay + Duration after the item was scheduled](../crates/caspar-onair/DIFFERENCES.md#L58) | **missing** |
+| `onair/scheduler-reads-delaytype-durationunit-when-called` [The scheduler reads `DelayType` and `DurationUnit` when it is called](../crates/caspar-onair/DIFFERENCES.md#L60) | **missing** |
+| `onair/frames-converted-channel-s-rate-truncated` [**Frames are converted at the channel's rate truncated to a whole number** (29.97 is 29), and with no rate ...](../crates/caspar-onair/DIFFERENCES.md#L63) | **missing** |
+| `onair/every-command-offered-every-shadow` [Every command is offered to every shadow](../crates/caspar-onair/DIFFERENCES.md#L65) | **missing** |
+| `onair/servers-settings-read-again-every-command` [**Servers and settings are read again for every command and every timer.** A shadow that connects between a...](../crates/caspar-onair/DIFFERENCES.md#L68) | **missing** |
+| `onair/stop-from-duration-timer-does-not` [A stop from the Duration timer does not end an Auto-Loop](../crates/caspar-onair/DIFFERENCES.md#L71) | **missing** |
+| `onair/cleardelayedcommands-differs-per-item-type` [`clearDelayedCommands` differs per item type](../crates/caspar-onair/DIFFERENCES.md#L74) | **missing** |
+| `onair/removed-row-sends-no-loop-ended` [A removed row sends no "loop ended" event.](../crates/caspar-onair/DIFFERENCES.md#L82) | **missing** |
+| `onair/movie-osc-followed-from-open` [A movie row follows its OSC from the moment the rundown is open](../crates/caspar-onair/DIFFERENCES.md#L86) | [`golden_timelines_match_the_original`](../crates/caspar-onair/tests/timeline_oracle.rs#L1005) |
+| `onair/autoplay-flags-written-after-handler` [An item writes its own autoplay flags after the rundown's handler.](../crates/caspar-onair/DIFFERENCES.md#L92) | [`golden_timelines_match_the_original`](../crates/caspar-onair/tests/timeline_oracle.rs#L1006) |
+| `onair/slot-runs-to-end-before-next-timer` [A timer's slot runs to its end before the next timer of the same pass](../crates/caspar-onair/DIFFERENCES.md#L98) | [`golden_timelines_match_the_original`](../crates/caspar-onair/tests/timeline_oracle.rs#L1007) |
+| `onair/order-other-tab-s-commands` [Order of the other tab's commands.](../crates/caspar-onair/DIFFERENCES.md#L106) | **missing** |
+| `onair/endless-chains-cut` [Endless chains are cut.](../crates/caspar-onair/DIFFERENCES.md#L113) | **missing** |
+| `onair/row-flash` [The row flash.](../crates/caspar-onair/DIFFERENCES.md#L117) | **missing** |
+| `onair/command-type` [The command type.](../crates/caspar-onair/DIFFERENCES.md#L123) | not behaviour (Left for the layers above) |
+| `onair/osc-subscriptions` [OSC subscriptions.](../crates/caspar-onair/DIFFERENCES.md#L126) | not behaviour (Left for the layers above) |
+| `onair/what-control-items-ask-besides-amcp` [What control items ask for besides AMCP](../crates/caspar-onair/DIFFERENCES.md#L131) | not behaviour (Left for the layers above) |
+| `onair/events-panels` [Events for the panels](../crates/caspar-onair/DIFFERENCES.md#L136) | not behaviour (Left for the layers above) |
+| `onair/cross-tab-autoplay-gateways` [Cross-tab autoplay and gateways](../crates/caspar-onair/DIFFERENCES.md#L139) | not behaviour (Left for the layers above) |
+| `onair/report-earlier-run-does-not-move` [A report of an earlier run does not move the AutoPlay chain](../crates/caspar-onair/DIFFERENCES.md#L146) | [`golden_timelines_match_the_original`](../crates/caspar-onair/tests/timeline_oracle.rs#L1008) |
+| `onair/frozen-clips-follow-item-s-own-2` [Frozen clips follow the item's own file.](../crates/caspar-onair/DIFFERENCES.md#L171) | not behaviour (The oracle) |
+| `onair/frozen-clips-follow-item-s-own` [The frame rate is the server's fraction.](../crates/caspar-onair/DIFFERENCES.md#L178) | not behaviour (The oracle) |
 
 ## caspar-ops
 
