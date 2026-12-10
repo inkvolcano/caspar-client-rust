@@ -482,8 +482,8 @@ def describe(entries):
 EXCUSED_TABS = {
     # The Rust dock draws a title tab over the rundown and Audio Levels
     # panels; their C++ widgets start with their own tab rows. Owned by
-    # item 406 (rundown rows 34 px low).
-    '[dock] ': 'item 406',
+    # #398 (item 406).
+    '[dock] ': '#398 (item 406)',
 }
 
 

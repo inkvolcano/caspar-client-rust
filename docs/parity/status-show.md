@@ -22,23 +22,23 @@ tab title on screen at the end of the step.
 
 | Step | What happens | Status bar | Window title | Tabs |
 |---|---|---|---|---|
-| `open` | Open last night's rundown and connect | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `load` | F3 loads Go | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `play` | F2 plays Go | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `autoplay` | F2 on the bumper; Auto Play takes the Logo when it ends | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `lock-channel` | Lock channel 1 in Server Status, then F2 on Ambience is refused | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `unlock-channel` | Unlock channel 1, F2 on Ambience plays | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `lock-rundown` | Rundown > Lock Rundown | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, item 406, [dock] 🔒 last-night, item 406) |
-| `unlock-rundown` | Rundown > Lock Rundown again | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `error` | The server refuses PLAY: F2 on Ambience | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `recheck` | Server Status re-sends the refused listing check 30 s on | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `save` | Ctrl+S saves the rundown | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `settings` | Settings: turn on Show last action in statusbar | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `last-action` | F2 on Go with the last action shown | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `preview` | Ctrl+P turns preview mode on, then off | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `autostep` | Ctrl+Shift+N turns STEP mode on, then off | same | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `reload` | Ctrl+L reloads the rundown | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, item 406, [dock] last-night, item 406) |
-| `new` | Ctrl+N opens a new rundown tab | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, item 406, [dock] New Rundown, item 406) |
+| `open` | Open last night's rundown and connect | same | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `load` | F3 loads Go | same | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `play` | F2 plays Go | same | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `autoplay` | F2 on the bumper; Auto Play takes the Logo when it ends | same | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `lock-channel` | Lock channel 1 in Server Status, then F2 on Ambience is refused | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `unlock-channel` | Unlock channel 1, F2 on Ambience plays | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `lock-rundown` | Rundown > Lock Rundown | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] 🔒 last-night, #398 (item 406)) |
+| `unlock-rundown` | Rundown > Lock Rundown again | same | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `error` | The server refuses PLAY: F2 on Ambience | same | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `recheck` | Server Status re-sends the refused listing check 30 s on | same | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `save` | Ctrl+S saves the rundown | same | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `settings` | Settings: turn on Show last action in statusbar | same | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `last-action` | F2 on Go with the last action shown | same | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `preview` | Ctrl+P turns preview mode on, then off | same | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `autostep` | Ctrl+Shift+N turns STEP mode on, then off | same | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `reload` | Ctrl+L reloads the rundown | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] last-night, #398 (item 406)) |
+| `new` | Ctrl+N opens a new rundown tab | same (but FROZEN: C++ known issue 72) | same | same (Rust also: [dock] Audio Levels, #398 (item 406), [dock] New Rundown, #398 (item 406)) |
 
 ## What each client showed
 

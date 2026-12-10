@@ -99,7 +99,7 @@ for names that differ between the clients, `A*` for a name's start) and
 - The C++ status line is one rich-text label (`HH:mm:ss␣␣message`, read as
   plain text); the Rust one is two labels after the button named Expand.
 - A Rust dock title tab over the rundown and Audio Levels panels (none in
-  C++) is reported as `[dock] <title>` and excused for item 406.
+  C++) is reported as `[dock] <title>` and excused for #398 (item 406).
 
 ## Clicks
 
