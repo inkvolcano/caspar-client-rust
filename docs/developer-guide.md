@@ -118,6 +118,11 @@ see all of it.
   while playout and the server connections, which run on tokio, carry on.
   Every profile keeps `panic = "unwind"` for this. See
   [panics.md](panics.md).
+- **Unsafe code only where Rust cannot check.** Most crates
+  `#![forbid(unsafe_code)]`; the eight that call NDI, Win32, CoreFoundation
+  or libc allow it in one module each, with a `SAFETY:` comment on every
+  block and a test for it. See [unsafe.md](unsafe.md) for the list and the
+  rules; `tools/unsafe-audit.py` checks them in CI.
 - **Runtime choices.** tokio for network I/O, rusqlite for the database
   (same schema and the 55 change scripts as text), egui + egui_dock for the
   window, `libloading` for the NDI runtime (loaded at run time as the original
@@ -584,7 +589,10 @@ cargo doc --workspace --no-deps --open
 
 Versions shared by several crates live in `[workspace.dependencies]`; see
 [dependencies.md](dependencies.md) for the rules, the feature flags and how
-test-only code is kept out of release builds.
+test-only code is kept out of release builds, and for Dependabot and the
+MSRV (`rust-version`, checked by the `msrv` CI job). Upgrading egui or
+egui_dock is a port of its own: see [upgrading-egui.md](upgrading-egui.md),
+including how to check the panels visually.
 
 ## Releases
 

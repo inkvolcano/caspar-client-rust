@@ -2,6 +2,7 @@
 name = "caspar-preview"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "Live video, preview and audio panels of the CasparCG client"
