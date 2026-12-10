@@ -35,7 +35,7 @@ impl Default for ClearOutputCommand {
             duration: 0,
             disabled: false,
             trigger_on_next: false,
-            clear_channel: false,
+            clear_channel: true,
         }
     }
 }

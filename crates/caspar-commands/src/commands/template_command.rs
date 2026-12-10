@@ -28,7 +28,9 @@ pub struct TemplateCommand {
 impl Default for TemplateCommand {
     fn default() -> Self {
         TemplateCommand {
-            base: CommandBase::default(),
+            base: CommandBase::on_videolayer(
+                caspar_common::global::output::DEFAULT_FLASH_VIDEOLAYER,
+            ),
             flashlayer: defaults::template::DEFAULT_FLASHLAYER,
             invokes: vec![defaults::template::DEFAULT_INVOKE.to_string()],
             invoke_labels: vec![String::new()],
@@ -290,6 +292,12 @@ impl TemplateCommand {
     /// An invoke to fire once instead of the hotkey's, consumed by the next take.
     pub fn set_pending_invoke_override(&mut self, invoke: &str) {
         self.pending_invoke_override = invoke.to_string();
+    }
+
+    /// The pending override, left in place: what the next Invoke will fire
+    /// instead of the hotkey's, empty when there is none.
+    pub fn pending_invoke_override(&self) -> &str {
+        &self.pending_invoke_override
     }
 
     /// The take pending invoke override.

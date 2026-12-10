@@ -211,6 +211,23 @@ impl Command {
         each!(self, c => &c.base)
     }
 
+    /// What the row widgets do with the library model's name: the movie,
+    /// still, audio, image scroller and template widgets hand it to their
+    /// command when they are built (`command.setVideoName(model.getName())`)
+    /// and again when the item's target is changed. It is the name the item
+    /// plays; the command does not save it, the row's `<name>` does. Nothing
+    /// for the other types.
+    pub fn set_media_name(&mut self, name: &str) {
+        match self {
+            Command::Movie(c) => c.set_video_name(name),
+            Command::Still(c) => c.set_image_name(name),
+            Command::Audio(c) => c.set_audio_name(name),
+            Command::ImageScroller(c) => c.set_image_scroller_name(name),
+            Command::Template(c) => c.set_template_name(name),
+            _ => {}
+        }
+    }
+
     /// The state every command or item shares, for changing.
     pub fn base_mut(&mut self) -> &mut CommandBase {
         each!(self, c => &mut c.base)
@@ -234,6 +251,12 @@ impl Command {
     /// The signals emitted since they were last taken.
     pub fn take_signals(&mut self) -> Vec<&'static str> {
         self.base_mut().signals.take()
+    }
+
+    /// The signals emitted since they were last taken, each with its place in
+    /// the order of every command's signals (see [`crate::signals`]).
+    pub fn take_signals_in_sequence(&mut self) -> Vec<(u64, &'static str)> {
+        self.base_mut().signals.take_in_sequence()
     }
 }
 

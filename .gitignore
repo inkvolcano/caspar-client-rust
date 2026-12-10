@@ -2,3 +2,5 @@
 /oracle/build
 /oracle/push/build
 /oracle/*/build/
+__pycache__/
+*.pyc

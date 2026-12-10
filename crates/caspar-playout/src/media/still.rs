@@ -59,7 +59,7 @@ impl Default for StillCommand {
             auto_play: false,
             image_name: String::new(),
             transition: "CUT".into(),
-            transition_duration: 1,
+            transition_duration: 0,
             tween: "Linear".into(),
             direction: "RIGHT".into(),
             use_auto: false,
@@ -316,8 +316,8 @@ mod tests {
         assert_eq!(
             lines(&out),
             [
-                "main: PLAY 1-10 \"LOGO\" CUT 1 Linear RIGHT",
-                "backup: PLAY 1-10 \"LOGO\" CUT 1 Linear RIGHT"
+                "main: PLAY 1-10 \"LOGO\" CUT 0 Linear RIGHT",
+                "backup: PLAY 1-10 \"LOGO\" CUT 0 Linear RIGHT"
             ]
         );
     }
@@ -398,11 +398,11 @@ mod tests {
         s.command.use_auto = true;
         assert_eq!(
             lines(&s.execute(PlayoutType::Load, &ctx(&t)))[0],
-            "main: LOADBG 1-10 \"LOGO\" CUT 1 Linear RIGHT"
+            "main: LOADBG 1-10 \"LOGO\" CUT 0 Linear RIGHT"
         );
         assert_eq!(
             lines(&s.execute(PlayoutType::Preview, &ctx(&t))),
-            ["main: PLAY 2-10 \"LOGO\" CUT 1 Linear RIGHT"]
+            ["main: PLAY 2-10 \"LOGO\" CUT 0 Linear RIGHT"]
         );
     }
 

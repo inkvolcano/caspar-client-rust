@@ -1,23 +1,23 @@
 [package]
 name = "caspar-log"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "The client's own log file (Shell/Main.cpp messageHandler), crash records and crash dumps"
 
 [dependencies]
 caspar-common = { path = "../caspar-common" }
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
-log = { version = "0.4", features = ["std"] }
+chrono = { workspace = true }
+log = { workspace = true, features = ["std"] }
 # "log": with no tracing subscriber installed, the crates that use tracing
 # reach the same log file through the log facade.
-tracing = { version = "0.1.44", features = ["log"] }
+tracing = { workspace = true, features = ["log"] }
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
     "Win32_System_Diagnostics_Debug",
@@ -28,8 +28,8 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
-regex = "1.13.2"
-tempfile = "3"
+regex = { workspace = true }
+tempfile = { workspace = true }
 
 [[bin]]
 name = "read-crash-dump"

@@ -27,7 +27,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [amcp_reply, media_listing, rundown_xml, rundown_reader]
+        target:
+          - amcp_reply
+          - media_listing
+          - rundown_xml
+          - osc_packet
+          - osc_websocket
+          - server_config_xml
+          - rrup
+          - http_response
+          - qurl
+          - rundown_reader
     env:
       SECONDS_PER_TARGET: ${{ inputs.seconds || (github.event_name == 'schedule' && '1200') || '60' }}
     steps:

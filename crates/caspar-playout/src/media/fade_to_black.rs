@@ -39,7 +39,7 @@ impl Default for FadeToBlackCommand {
     fn default() -> Self {
         FadeToBlackCommand {
             channel: 1,
-            videolayer: 10,
+            videolayer: 20,
             delay: 0,
             duration: 0,
             disabled: false,
@@ -222,11 +222,11 @@ mod tests {
         assert_eq!(lines(&i.execute(PlayoutType::Next, &ctx(&t))).len(), 2);
         assert_eq!(
             lines(&i.execute(PlayoutType::PauseResume, &ctx(&t)))[0],
-            "main: PAUSE 1-10"
+            "main: PAUSE 1-20"
         );
         assert_eq!(
             lines(&i.execute(PlayoutType::PauseResume, &ctx(&t)))[0],
-            "main: PLAY 1-10"
+            "main: PLAY 1-20"
         );
     }
 
@@ -236,12 +236,12 @@ mod tests {
         let mut f = FadeToBlack::new(FadeToBlackCommand::default());
         assert_eq!(
             lines(&f.execute(PlayoutType::PlayNow, &ctx(&t)))[0],
-            "main: PLAY 1-10 \"#00000000\" MIX 12 Linear RIGHT"
+            "main: PLAY 1-20 \"#00000000\" MIX 12 Linear RIGHT"
         );
         assert!(f.execute(PlayoutType::Preview, &ctx(&t)).is_empty());
         assert_eq!(
             lines(&f.execute_load(&ctx(&t)))[0],
-            "main: LOADBG 1-10 \"#00000000\" MIX 12 Linear RIGHT "
+            "main: LOADBG 1-20 \"#00000000\" MIX 12 Linear RIGHT "
         );
     }
 }

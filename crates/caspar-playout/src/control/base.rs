@@ -1,10 +1,11 @@
-//! Stand-ins for interfaces other ports own, reconciled at merge.
+//! What every control item reads from `AbstractCommand`.
 
-/// The fields every item reads from `AbstractCommand` (caspar-core, item 8,
-/// `src/Core/Commands/AbstractCommand`).
+/// The fields every item reads from `AbstractCommand` at the moment it is
+/// executed. Built from the real command by
+/// `ItemBase::from(&caspar_commands::CommandBase)` ([`crate::from_commands`]).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ItemBase {
-    /// Channel on the server.
+    /// `getChannel()`: the preview override when one is set.
     pub channel: i32,
     /// Video layer on the channel.
     pub videolayer: i32,

@@ -92,4 +92,17 @@ mod tests {
         }
         assert!(Command::for_item_type("NOPE").is_none());
     }
+
+    /// Four command constructors start on their own layer
+    /// (`this->videolayer = Output::DEFAULT_AUDIO_VIDEOLAYER` and so on).
+    #[test]
+    fn new_audio_volume_template_and_fade_to_black_start_on_their_own_layer() {
+        let layer = |t: &str| Command::for_item_type(t).unwrap().base().videolayer();
+        assert_eq!(layer(rundown::AUDIO), 30);
+        assert_eq!(layer(rundown::VOLUME), 30);
+        assert_eq!(layer(rundown::TEMPLATE), 20);
+        assert_eq!(layer(rundown::FADETOBLACK), 20);
+        assert_eq!(layer(rundown::MOVIE), 10);
+        assert_eq!(layer(rundown::OPACITY), 10);
+    }
 }

@@ -30,8 +30,9 @@ env:
   VERSION: ${{ inputs.version || 'v0.0.0-0' }}
   CARGO_TERM_COLOR: always
   # Where the build's Check for Updates looks (ClientRelease::allowedSources,
-  # fixed at compile time): the repository the release is published to.
-  CASPAR_UPDATE_SOURCE: ${{ vars.RELEASE_REPO || github.repository }}
+  # fixed at compile time): the repository the release is published to first,
+  # then both places releases go, so a build keeps updating if they move.
+  CASPAR_UPDATE_SOURCE: ${{ vars.RELEASE_REPO || github.repository }},inkvolcano/casparcg-builds,inkvolcano/caspar-client-rust
 
 jobs:
   linux:
@@ -45,8 +46,16 @@ jobs:
         with:
           key: release-linux
 
+      # The release feature set (caspar-client's `release`: NDI and preview
+      # sound, HTML template preview) needs ALSA and WebKitGTK to build; the
+      # deb's Depends picks up their runtime packages through dpkg-shlibdeps.
+      - name: Install build libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libasound2-dev libwebkit2gtk-4.1-dev
+
       - name: Build
-        run: cargo build --release --locked -p caspar-client
+        run: cargo build --release --locked -p caspar-client --features release
 
       # appimagetool validates the desktop file and refuses without this.
       - name: Install packaging tools
@@ -112,7 +121,7 @@ jobs:
           key: release-macos-${{ matrix.arch }}
 
       - name: Build
-        run: cargo build --release --locked -p caspar-client --target ${{ matrix.target }}
+        run: cargo build --release --locked -p caspar-client --features release --target ${{ matrix.target }}
 
       # As in the C++ client's macos.yaml: only when the secrets are there.
       - name: Install the Apple certificate

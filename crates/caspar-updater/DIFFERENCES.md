@@ -53,13 +53,22 @@ different, and why.
   after a backslash (`C:\\replaced`) turns into a carriage return or a newline.
   None of the paths it uses begin with those letters, so it never failed. The
   oracle's `updater_scripts.py` unescapes left to right instead.
-- **The update source is set when the client is compiled**
-  (`CASPAR_UPDATE_SOURCE`, comma-separated, the first is the one asked). The
+- **The update sources are set when the client is compiled**
+  (`CASPAR_UPDATE_SOURCE`, comma-separated, the first is preferred). The
   original has `inkvolcano/casparcg-builds` written into
-  `ClientRelease::allowedSources()`. Unset, the port uses the same repository.
-  It is still never a setting: the release workflows set it to the repository
-  they publish to, so a Rust build checks where its own releases go. The oracle
-  cases compare against the original's list whatever the build was given.
+  `ClientRelease::allowedSources()`. Unset, the port has both places releases
+  are published, `inkvolcano/casparcg-builds` then
+  `inkvolcano/caspar-client-rust`; the release workflows put the repository
+  they publish to first. It is still never a setting.
+- **Every compiled-in source is asked at each check**, the stored
+  `UpdateSource` (when allowed) first, and their releases are merged: a tag
+  published in two places is offered once, from the preferred source. A source
+  that fails or has published nothing is only reported when no other has a
+  build. The original asks its one source.
+- **A stored `UpdateSource` that is not allowed is cleared**, said once, rather
+  than warned about at every opening (the original ignores it and says so each
+  time). The C++ client's own repository is never treated as off the list,
+  whatever the build was compiled with, and is left in place for a rollback.
 
 ## End to end
 

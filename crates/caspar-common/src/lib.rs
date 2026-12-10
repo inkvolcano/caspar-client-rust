@@ -47,6 +47,7 @@ pub mod run_sheet_rules;
 pub mod rundown_helper;
 pub mod rundown_timing;
 pub mod rundown_versions;
+pub mod server_config_file;
 pub mod server_config_schema;
 pub mod server_config_xml;
 pub mod server_releases;

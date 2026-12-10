@@ -16,9 +16,12 @@ cargo +nightly fuzz run -O amcp_reply -- -max_total_time=60 -max_len=4096
 | `media_listing` | `CLS` lines -> `media_listing::parse_line`, field readers, formatters | each sort order is antisymmetric, and `sort_by` with it does not panic |
 | `rundown_xml` | saved-rundown text -> `rundown_timing::hard_out_in`, `xml::{encode,decode}`, undo snapshots | encoded text holds no markup characters; `unpack(pack(x)) == x` |
 | `rundown_reader` | rundown file bytes -> `caspar_commands::rundown_file::open_rundown` (text mode, Boost-style `read_xml`, every item type's properties, bank settling), save, undo snapshot, preset drop, auto-save restore | a saved rundown saves the same once more after one round; a snapshot restores the rows it took |
-
-Still to add as their crates reach main: the OSC decoder (`caspar-osc`) and the
-server config XML reader.
+| `osc_packet` | a UDP datagram -> oscpack's packet/bundle walk (`packet::process_packet`), the listeners' argument conversion, the control filter and the monitor batch | every string/blob argument lies inside the datagram; both listeners agree with `listen_packet` |
+| `osc_websocket` | a WebSocket text frame -> the Qt JSON reader stand-in (`json::from_json`) -> `websocket::parse_text_message` | an event always has a path and arguments |
+| `server_config_xml` | `casparcg.config` text -> `server_config_xml::parse` (on `xml_stream`), path lookups, `write` | what `write` produces parses again, and `write(parse(write(x))) == write(x)` |
+| `rrup` | repository socket bytes, cut into reads of any size -> `RrupParser` -> `notification` | for valid UTF-8, the messages do not depend on how the stream was cut (invalid UTF-8 may, as with Qt's streaming decoder) |
+| `http_response` | a web device's response, cut into reads of any size -> `http::ResponseParser`, `decompress`, `body_text` | head and body do not depend on how the stream was cut |
+| `qurl` | a URL (and a relative one after a newline) -> qtcompat's `QUrl` (parse, IDNA, IP hosts, recoding, `resolved`) and the request it makes | a valid URL's string form parses to itself; the URL cannot break the request line or the Host header |
 
 A target can bring a libFuzzer dictionary (`dict/<target>.dict`) and seed
 inputs (`seeds/<target>`: directories, one per line, relative to the
@@ -29,6 +32,22 @@ of the rundown format and the hand-edited files of the compatibility corpus:
 cd fuzz && cargo +nightly fuzz run -O rundown_reader corpus/rundown_reader \
     ../crates/caspar-commands/tests/compat/edited -- -dict=dict/rundown_reader.dict -max_len=4096
 ```
+
+Seed corpora: the oracle inputs make good seeds (OSC `tests/data/packets.txt`
+and `websocket.txt`, web `http_scenarios.txt` and `url_golden.txt`, repository
+`rrup_script.txt`, and the `in` fields of caspar-common's
+`tests/golden/batch_c.jsonl.gz` for the config). Put the decoded bytes, one
+file each, in `fuzz/corpus/<target>/`.
+
+Bugs these targets found (2026-12-10), each with a regression test:
+
+- `server_config_xml`: whitespace written as `&#9;`/`&#10;`/`&#13;` in a value
+  changed on save, and a config using a namespace prefix was saved unreadable
+  (both also in the C++ client: docs/known-issues-in-cpp-client.md #31, #32).
+- `http_response`: a head ended by LF LF before a CRLF CRLF was split
+  differently depending on how the response arrived (port only).
+- `qurl`: an IPv6 zone id could carry a line break into the Host header (port
+  only; Qt fails to connect first).
 
 Known and kept: an undo snapshot drops a leading U+FEFF, because
 `QString::fromUtf8` drops it in the original too. The client never writes one.

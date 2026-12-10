@@ -141,6 +141,7 @@ impl<C: RundownCommand> Rundown<C> {
                 None => self.tree.child_count(parent),
             };
             let id = self.tree.insert_data(parent, index, data, 2);
+            self.note_read(id);
             if !options.preserve_clone_links {
                 for row in self.tree.subtree(id) {
                     self.tree.command_mut(row).set_clone_group_id("");
@@ -155,9 +156,15 @@ impl<C: RundownCommand> Rundown<C> {
 
     /// A bank number arrives on a pasted command. The row takes the bank if
     /// nothing holds it; if another row holds it, the pasted one is a
-    /// duplicate and loses the number.
+    /// duplicate and loses the number. Like the original, only top-level rows
+    /// and their children are looked at: a row inside an inner group keeps
+    /// whatever bank it arrived with (oracle/rundown,
+    /// `edited/duplicate-trigger-banks` in caspar-commands' compat corpus).
     fn settle_banks_after_paste(&mut self) {
         for id in self.tree.all() {
+            if self.tree.depth(id) > 1 {
+                continue;
+            }
             let bank = self.tree.command(id).trigger_bank();
             if bank <= 0 {
                 continue;

@@ -23,8 +23,10 @@ pub struct HttpItem {
     pub base: ItemBase,
     /// URL.
     pub url: String,
-    /// `getHttpData()`: the key/value text the request is built from.
-    pub http_data: String,
+    /// `getHttpData()`: the rows as query items, in order. Whoever sends the
+    /// request puts them in a `QUrlQuery` (`caspar_web::UrlQuery`), as the
+    /// original's command does.
+    pub http_data: Vec<(String, String)>,
     /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub trigger_on_next: bool,
 }

@@ -21,6 +21,7 @@ const STABLE: &[&str] = &[
     "caspar-playout",
     "caspar-repository",
     "caspar-rundown",
+    "caspar-screens",
     "caspar-settings",
     "caspar-web",
     "qtcompat",
