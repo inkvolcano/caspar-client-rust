@@ -367,6 +367,13 @@ impl CasparApp {
         }
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        // Context menus from the keyboard (Shift+F10 on Windows) and the
+        // text fields' standard menu (work item 423).
+        cc.egui_ctx
+            .add_plugin(caspar_common::context_key::ContextMenus::new({
+                let clipboard = crate::rundown_vm::ShellClipboard::default();
+                move || caspar_rundown_tabs::clipboard::SystemClipboard::text(&clipboard)
+            }));
         // Links open in the browser like QDesktopServices::openUrl.
         cc.egui_ctx.add_plugin(crate::open_url::OpenUrls::system());
         crate::rundown_vm::install_text_field_clipboard(&cc.egui_ctx);
@@ -1789,6 +1796,37 @@ impl CasparApp {
     /// Every key through [`shortcuts::Keyboard`], in the order Qt runs it:
     /// the focused field, the shortcut map, the window's filter, the widget.
     /// Keys a shortcut took are removed, so no widget sees them as well.
+    /// What the keyboard context menus need to know of the shortcuts now:
+    /// whether Shift+F10 is one (then on Windows it opens no menu), and which
+    /// standard edit keys are (a text field's menu leaves their key out).
+    fn tell_context_menus(&self, ctx: &egui::Context, context: shortcuts::map::Context) {
+        use caspar_common::context_key::{set_bound, Bound, Platform};
+        use shortcuts::keys::{key, Combo, Mods};
+        let has = |mods: Mods, k: i32| {
+            self.keyboard
+                .map()
+                .has_shortcut(Combo::new(mods, k), context)
+        };
+        let ctrl = Mods::CTRL;
+        let redo = if caspar_common::context_key::platform(ctx) == Platform::Windows {
+            has(ctrl, key::Y)
+        } else {
+            has(ctrl | Mods::SHIFT, key::Z)
+        };
+        set_bound(
+            ctx,
+            Bound {
+                shift_f10: has(Mods::SHIFT, key::F10),
+                undo: has(ctrl, key::Z),
+                redo,
+                cut: has(ctrl, key::X),
+                copy: has(ctrl, key::C),
+                paste: has(ctrl, key::V),
+                select_all: has(ctrl, key::A),
+            },
+        );
+    }
+
     fn handle_keys(&mut self, ctx: &egui::Context) {
         let shortcut_only = self.menu_keys.take_shortcut_only();
         // What the rundowns' selection reads as Qt's selection model reads
@@ -1886,6 +1924,11 @@ impl CasparApp {
         {
             self.last_context = Some(situation.context);
         }
+        // Qt asks `hasShortcutForKeySequence` as the menu is built, before it
+        // is up; with a menu up the window's shortcuts are off here.
+        if !popup_open {
+            self.tell_context_menus(ctx, situation.context);
+        }
         // eframe sends Ctrl+X/C/V as Cut, Copy and Paste with no key press;
         // outside a text field they are the keys the rundown and the
         // shortcut map read (found by tests/keys.rs: the rundown's Ctrl+C
@@ -1899,9 +1942,16 @@ impl CasparApp {
         // modifier's own key event can be stamped before its change).
         self.frame_modifiers = ctx.input(|i| i.modifiers);
         let events = ctx.input(|i| i.events.clone());
+        let replayed = caspar_common::text_menu::replayed(ctx);
         let mut taken = vec![false; events.len()];
         let mut effects = Vec::new();
         for (index, event) in events.iter().enumerate() {
+            // What a text field's context menu put in for its entry (Undo,
+            // Select All, ...): Qt calls the field, no key reaches the window,
+            // and the modifiers in them are not held (the preview modifier).
+            if replayed.contains(event) {
+                continue;
+            }
             if popup_open
                 && matches!(
                     event,
@@ -2675,8 +2725,9 @@ impl CasparApp {
                             ui.end_row();
                             ui.label("Font size:");
                             let mut size = self.shell.font_px as i32;
-                            if ui
-                                .add(egui::DragValue::new(&mut size).range(8..=24).suffix(" px"))
+                            let response =
+                                ui.add(egui::DragValue::new(&mut size).range(8..=24).suffix(" px"));
+                            if caspar_common::text_menu::stepped(response, &mut size, 8..=24, 1.0)
                                 .changed()
                             {
                                 self.shell.config.set("FontSize", size.to_string());
@@ -3063,6 +3114,8 @@ impl eframe::App for CasparApp {
                 true
             }
         };
+        // The text fields' standard context menu (work item 423).
+        caspar_common::context_key::end_frame(ui);
         // What this frame's keys, clicks, menus and OSC triggers played goes
         // to the servers now, as the original sends from inside the key or
         // signal handler, not at the start of the next frame, which may be

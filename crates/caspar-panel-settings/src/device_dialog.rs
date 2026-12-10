@@ -679,9 +679,15 @@ impl DeviceDialog {
                 });
                 r.cell(4, 2, |ui| {
                     ui.add_enabled_ui(form.preview, |ui| {
-                        ui.add_sized(
+                        let response = ui.add_sized(
                             ui.available_size(),
                             egui::DragValue::new(&mut form.preview_channel).range(1..=99),
+                        );
+                        caspar_common::text_menu::stepped(
+                            response,
+                            &mut form.preview_channel,
+                            1..=99,
+                            1.0,
                         )
                     });
                 });
@@ -695,9 +701,15 @@ impl DeviceDialog {
                 });
                 r.cell(4, 2, |ui| {
                     ui.add_enabled_ui(form.locked, |ui| {
-                        ui.add_sized(
+                        let response = ui.add_sized(
                             ui.available_size(),
                             egui::DragValue::new(&mut form.locked_channel).range(1..=99),
+                        );
+                        caspar_common::text_menu::stepped(
+                            response,
+                            &mut form.locked_channel,
+                            1..=99,
+                            1.0,
                         )
                     });
                 });

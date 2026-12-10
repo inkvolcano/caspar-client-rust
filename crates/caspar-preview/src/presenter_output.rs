@@ -469,19 +469,26 @@ impl PresenterOutputDialog {
 
                 ui.label("Channel");
                 let mut channel = self.channel;
-                ui.add_sized(
+                let response = ui.add_sized(
                     [field_width, FIELD_HEIGHT],
                     egui::DragValue::new(&mut channel).range(1..=self.channel_max),
+                );
+                caspar_common::text_menu::stepped(
+                    response,
+                    &mut channel,
+                    1..=self.channel_max,
+                    1.0,
                 );
                 self.set_channel(channel);
                 ui.end_row();
 
                 ui.label("Layer");
                 let mut layer = self.layer;
-                ui.add_sized(
+                let response = ui.add_sized(
                     [field_width, FIELD_HEIGHT],
                     egui::DragValue::new(&mut layer).range(0..=9999),
                 );
+                caspar_common::text_menu::stepped(response, &mut layer, 0..=9999, 1.0);
                 self.set_layer(layer);
                 ui.end_row();
             });

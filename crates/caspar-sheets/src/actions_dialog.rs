@@ -391,11 +391,20 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                         ui.end_row();
 
                         ui.label("Channel:");
-                        ui.add(egui::DragValue::new(&mut form.channel).range(1..=99));
+                        let response =
+                            ui.add(egui::DragValue::new(&mut form.channel).range(1..=99));
+                        caspar_common::text_menu::stepped(response, &mut form.channel, 1..=99, 1.0);
                         ui.end_row();
 
                         ui.label("Video layer:");
-                        ui.add(egui::DragValue::new(&mut form.videolayer).range(1..=999));
+                        let response =
+                            ui.add(egui::DragValue::new(&mut form.videolayer).range(1..=999));
+                        caspar_common::text_menu::stepped(
+                            response,
+                            &mut form.videolayer,
+                            1..=999,
+                            1.0,
+                        );
                         ui.end_row();
 
                         ui.label("Data:");
