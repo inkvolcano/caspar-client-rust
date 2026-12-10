@@ -315,6 +315,15 @@ impl CasparApp {
                 if crate::host::help::run(command, &mut self.shell, &mut self.help, ctx) {
                     return;
                 }
+                if crate::host::ops::OpsHost::run(
+                    command,
+                    &mut self.shell,
+                    &mut self.hosted,
+                    self.services.as_ref(),
+                    chrono::Local::now().naive_local(),
+                ) {
+                    return;
+                }
                 if let Some(&queued) = self.shell.queued.last() {
                     if queued == command {
                         self.shell.status.push(StatusMessage::timed(
@@ -926,10 +935,20 @@ impl eframe::App for CasparApp {
                     std::mem::take(&mut viewer.cx.host.server_downloads),
                 )
             });
-        let (writes, rebuild_layout, server_downloads) = central.inner;
+        let (mut writes, rebuild_layout, server_downloads) = central.inner;
         for server in server_downloads {
             self.help.open_server_download(&server);
         }
+        self.hosted.ops.windows(
+            &ctx,
+            &mut self.hosted.rundown.model,
+            crate::host::ops::OpsConfig {
+                config: &mut self.shell.config,
+                writes: &mut writes,
+            },
+            self.services.as_ref(),
+            local_now.naive_local(),
+        );
         if let Some(services) = &self.services {
             // Panel settings go to the database as the C++ panels write them.
             for (name, value) in &writes {
@@ -946,6 +965,12 @@ impl eframe::App for CasparApp {
         self.remote_triggers();
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         self.shell.status.extend(produced);
+        crate::host::ops::OpsHost::pump(
+            &mut self.hosted,
+            &mut self.shell,
+            self.services.as_ref(),
+            local_now.naive_local(),
+        );
         crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);

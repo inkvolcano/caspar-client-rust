@@ -211,6 +211,13 @@ pub trait CasparDevice: Send + Sync {
 
     /// The device's signals from now on.
     fn subscribe(&self) -> Subscription<DeviceEvent>;
+
+    /// Every command as it is written to the server, from now on
+    /// (`CasparDevice::messageWritten`, which the as-run log listens to).
+    /// `None` for a device that does not report them.
+    fn subscribe_written(&self) -> Option<Subscription<String>> {
+        None
+    }
 }
 
 /// A shared server connection: the original's `QSharedPointer<CasparDevice>`.

@@ -112,6 +112,9 @@ pub struct HostedPanels {
     pub ndi: caspar_panel_ndi::NdiPanelView,
     /// View > Compact View as last handed to the rundown.
     pub shell_compact: bool,
+    /// Shotbox, Trigger Banks, Simple Mode and the show-operation dialogs
+    /// (`caspar-ops`).
+    pub ops: crate::host::ops::OpsHost,
 }
 
 fn collapsed(config: &Config, id: &str) -> bool {
@@ -184,6 +187,7 @@ impl HostedPanels {
             server_status,
             ndi: crate::ndi::panel(config, safe_start),
             shell_compact: false,
+            ops: crate::host::ops::OpsHost::new(config, services, safe_start),
         }
     }
 

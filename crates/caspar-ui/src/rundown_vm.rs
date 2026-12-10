@@ -157,6 +157,16 @@ impl CoreRundownVm {
         r
     }
 
+    /// The row's colour as the rundown XML writes it, if it has one.
+    pub fn color(&self, id: ItemId) -> Option<&str> {
+        self.colors.get(&id).map(String::as_str)
+    }
+
+    /// The open rundown's file, or [`NEW_RUNDOWN`].
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
     pub fn set_color(&mut self, id: ItemId, color: &str) {
         self.colors.insert(id, color.to_string());
         self.rebuild();
