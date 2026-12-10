@@ -69,6 +69,7 @@ fn set_value(text: &str, name: &str) -> String {
     line[prefix.len()..line.len() - 1].replace("%%", "%")
 }
 
+// difference: updater/paths-mean-something-cmd-exe-escaped
 #[test]
 fn scripts_carry_every_path_intact() {
     places::each(|place, folder| {
@@ -96,6 +97,7 @@ fn scripts_carry_every_path_intact() {
 
 /// An installation at a drive root (`D:\`): robocopy must not get `"D:\"`,
 /// whose `\"` it reads as an escaped quote.
+// difference: updater/paths-mean-something-cmd-exe-escaped
 #[test]
 fn an_installation_at_a_drive_root() {
     let p = ScriptPaths {

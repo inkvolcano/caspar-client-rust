@@ -685,6 +685,15 @@ Severity:
   walks its groups by index, so the nested call is safe: the row is deleted,
   the pair dissolves and, as the nested call in the original does, the
   single-member group dissolves too.
+- **More ways in** (found by `oracle/clone_factory`, item 206): anything that
+  unregisters a command while a single-member group exists, not only a
+  delete: Unlink Clone, a plain paste of a linked row (it joins the group on
+  reading and leaves it when its link is cleared), and closing the rundown
+  (every row is deleted). Single-member groups arise in normal use too:
+  Paste as Linked Clones after the copied row was deleted pastes a row
+  linked to a group nobody else is in. The oracle skips such steps and says
+  "skipped (#39)"; the port runs them.
+
 ## 48. Repository: a byte order mark after a reconnect hides a message
 
 - **Where:** `RrupDevice` creates its UTF-8 `QTextDecoder` once and keeps it
@@ -806,7 +815,26 @@ Severity:
   Tools category labels white on white (`docs/visual/library.md`). Found by
   the visual parity run (item 183).
 
-## 55. Large shows: a widget per rundown row, and a UI thread saturated by OSC
+## 55. Library: a refresh holds back hotkeys and OSC triggers for up to half a second
+
+- **Where:** `CasparDevice::sendNotification` parses the `CLS` reply on the
+  GUI thread, line by line through `MediaListing::parseLine`, which builds a
+  `QRegularExpression("\\s+")` for every line (`docs/performance.md`:
+  249 ms for 10,000 clips). `AutoRefreshLibrary` repeats it every interval.
+- **Effect:** while a refresh is being parsed, nothing else on the GUI thread
+  runs: an F2 or an OSC remote trigger that arrives then reaches the server
+  only afterwards. Measured with `tools/latency/run.py` (10,000 clips,
+  refreshing every second, 2,000-item rundown): F2 to the first AMCP byte
+  10 ms median but 452 ms at the 95th percentile, OSC 1.5 ms median and
+  385 ms at the 95th percentile.
+- **Fix in C++:** a static regular expression in `parseLine` (or splitting by
+  hand), and parsing the reply off the GUI thread.
+- **Rust:** the same reply takes 11.5 ms to parse
+  (`amcp/cls_10k_clips_to_media_list`) and a refresh does not hold up a
+  play: 95th percentile 39 ms (F2) and 22 ms (OSC) on the same machine.
+  Found by item 190.
+
+## 56. Large shows: a widget per rundown row, and a UI thread saturated by OSC
 
 - **Where:** `src/Widgets/Rundown/RundownTreeBaseWidget.cpp` (`readRundown`
   and `pasteSelectedItems` make an `AbstractRundownWidget` per row, set with
@@ -826,6 +854,40 @@ Severity:
   a tab's rows only when they change: about 320 MB for ten such rundowns,
   opened in about 3 s, an arrow key handled within 17 ms (median, 35 ms
   p95).
+
+## 57. Recovery: with a full window the last rundown is lost
+
+- **Where:** `MainWindow::offerAutoSaveRecovery`. Each copy fires a
+  `NewRundownEvent` and is read into `activeTreeWidget()`; the copies are
+  deleted afterwards with `RundownWidget::clearAutoSaves()`.
+- **Effect:** the window holds ten tabs. After a crash with ten rundowns
+  open, the empty start tab plus nine recovered ones fill it, so the tenth
+  `NewRundownEvent` opens nothing and the tenth copy is read over the ninth
+  recovered rundown. Both are gone once the copies are deleted: one of the
+  ten rundowns is lost, with no message.
+- **Fix in C++:** check that a tab was opened before reading into it, and
+  read into the empty start tab first; keep a copy that was not opened.
+- **Rust:** reads a copy into an empty untitled tab when the window is full
+  (`ui/recovery-fills-the-empty-tab`). The nightly stress workflow kills the
+  window with ten 2,000-item rundowns open and checks that all ten come back
+  exactly (`stress_show --crash` / `--recover`). Found by item 288.
+
+## 58. Auto-save: every tick freezes the window to serialise every rundown
+
+- **Where:** `RundownWidget::autoSaveTick` calls
+  `RundownTreeWidget::writeAutoSaveCopy` for every tab on the GUI thread;
+  each serialises its whole rundown to compare it with the last copy.
+- **Effect:** with nine 2,000-item rundowns open, each auto-save holds the
+  window (and with it keys, hotkeys and OSC triggers) for 430 ms when
+  nothing changed and 500 ms when every rundown is written
+  (`oracle/stress_probe`).
+- **Fix in C++:** remember whether the rundown changed since the last copy
+  (the undo stack's clean index) instead of serialising it, and write the
+  copy on another thread.
+- **Rust:** copies two tabs' rows a frame and serialises, compares and
+  writes them on an "auto-save" thread: frames stay at 15 ms p95 while
+  ten such rundowns are saved (`ui/auto-save-on-another-thread`). Found by
+  item 288.
 
 ## Kept up to date
 

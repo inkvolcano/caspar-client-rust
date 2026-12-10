@@ -272,6 +272,7 @@ mod tests {
         assert_eq!(r.children(Some(g)).len(), 1);
     }
 
+    // difference: ops/time-trigger-badges-watch-folder-gone
     #[test]
     fn a_gone_file_sweeps_once_and_locked_or_other_servers_are_left_alone() {
         let (mut r, _) = watched(&[]);

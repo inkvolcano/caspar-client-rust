@@ -7,12 +7,24 @@ Where the port does not do exactly what `SettingsDialog`, `DeviceDialog`,
 
 ## Behaviour
 
+- **General > Library has "Rescan after refreshing the library"**
+  (`RescanAfterLibraryRefresh`, item 214), a row the C++ dialog does not
+  have. It is off by default and in Reset to defaults, so the window does what
+  the C++ does until it is turned on; the C++ client never reads the row.
+  What it rescans: caspar-ui `src/host/rescan.rs`. <!-- difference: panel-settings/rescan-after-library-refresh-row -->
+
 - **Name fields filter `,` and `:` however the text arrives.** The original's
   validator only filters typing; a pasted name could carry them. Both
   characters break the device and OSC output lists that are stored joined. <!-- difference: panel-settings/name-fields-filter-however-text-arrives -->
 - **Dialogs are egui modals and windows**, not nested event loops. Questions
   (`QMessageBox`) are state machines answered on a later frame; nothing a
   question guards runs until it is answered, as before. <!-- difference: panel-settings/dialogs-egui-modals-windows -->
+- **The layout editors move from the keyboard too** (item 218). The
+  original's drag lists could only be rearranged with the mouse. Here a
+  focused column moves with Alt+Left/Right and a focused panel with
+  Alt+Up/Down (within its list) and Alt+Left/Right (to the list beside it,
+  Hidden last). Dragging works as before and what is saved is the same; a
+  hint line shows under the editor only while one of its entries has focus. <!-- difference: panel-settings/layout-editor-keyboard-moves -->
 - **Settings rows are data** (`catalog::ROWS`). The original finds rows by
   walking the widget tree for search, changed marks and Reset Section; here
   all three read the same table. Texts, defaults, ranges and tooltips are the
@@ -53,7 +65,9 @@ Where the port does not do exactly what `SettingsDialog`, `DeviceDialog`,
   the Windows package ships the NDI runtime; the original's About box has only
   the GPL and casparcg.com lines (`AboutDialog.ui`). <!-- difference: panel-settings/about-adds-line-under-casparcg-com -->
 - What's New renders the release notes as simplified HTML blocks (headings,
-  paragraphs, list items), not a full `QTextBrowser`. <!-- difference: panel-settings/what-s-new-renders-release-notes -->
+  paragraphs, list items), not a full `QTextBrowser`. Its links work as in a
+  `QTextBrowser`: a line of the contents scrolls to its section; a web
+  address opens in the browser. <!-- difference: panel-settings/what-s-new-renders-release-notes -->
 - The Templates intro is shown without its bold markup. <!-- difference: panel-settings/templates-intro-shown-without-bold-markup -->
 - Colour pickers are egui's, not `QColorDialog`; the stored text is still
   `QColor::name(HexArgb)` form, `#aarrggbb` in lower case. <!-- difference: panel-settings/colour-pickers-egui-s-not-qcolordialog -->

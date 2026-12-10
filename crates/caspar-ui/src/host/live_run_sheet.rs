@@ -253,6 +253,7 @@ mod tests {
         }
     }
 
+    // difference: ui/live-run-sheet-reads-copy-open
     #[test]
     fn the_page_lists_the_open_rundowns_and_follows_the_playing_item() {
         let sheets = SheetsServices::in_memory();
@@ -352,6 +353,7 @@ mod tests {
         assert_eq!(live.hard_out, "22:00:00");
     }
 
+    // difference: ui/live-run-sheet-reads-copy-open
     #[test]
     fn play_in_the_window_puts_the_row_on_air_on_the_page() {
         use crate::config::Config;

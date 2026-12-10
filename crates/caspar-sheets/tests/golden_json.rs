@@ -5,6 +5,7 @@ mod support;
 use caspar_sheets::qjson;
 use support::*;
 
+// difference: sheets/src-qjson-rs-crate-s-qt
 #[test]
 fn json_is_written_the_way_qt_writes_it() {
     replay_json("json");
@@ -37,6 +38,7 @@ fn values_read_as_text_the_way_qt_reads_them() {
 }
 
 /// Random cases from `oracle/sheets/gen_cases.py` (item 176).
+// difference: sheets/reading-json
 #[test]
 fn values_read_as_text_the_way_qt_reads_them_on_random_cases() {
     replay_variant("random/variant");

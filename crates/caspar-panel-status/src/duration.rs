@@ -200,6 +200,7 @@ mod tests {
         assert_eq!(d.remaining(1000 + 70_000), None);
     }
 
+    // difference: panel-status/duration-countdown-without-drop-frame-notation
     #[test]
     fn non_drop_frame_counts_down_too() {
         // The original parsed "00:00:00:00" with QTime::fromString, which is

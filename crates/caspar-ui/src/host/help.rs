@@ -331,8 +331,9 @@ impl Help {
         }
         if let Some(dialog) = self.update.as_mut() {
             let mut action = Action::None;
-            // No title-bar close: the dialog's own Close says no to a
-            // download in progress.
+            // No title-bar close: the dialog's own Close (or dropping it)
+            // stops a download in progress, as closing the C++ dialog
+            // aborts its reply.
             egui::Window::new(UpdateDialog::title())
                 .collapsible(false)
                 .default_width(620.0)
@@ -704,6 +705,7 @@ mod tests {
         );
     }
 
+    // difference: ui/what-s-new-reads-change-list
     #[test]
     fn changes_html_is_built_in_and_shown() {
         let dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(CHANGES_HTML));
@@ -714,6 +716,7 @@ mod tests {
         );
     }
 
+    // difference: ui/bug-report-s-about-txt-reads
     #[test]
     fn facts_read_the_settings() {
         let settings: Arc<dyn Settings> = Arc::new(MemorySettings::default());
@@ -729,6 +732,7 @@ mod tests {
         assert_eq!(facts.relay_last_summary(), "");
         settings.set("RelayUrl", "GitHub:owner/repo@main");
         assert_eq!(facts.relay_source_label(), "github.com/owner/repo (main)");
+        assert!(facts.toolkit_version().starts_with("egui "));
     }
 
     #[test]
@@ -740,6 +744,7 @@ mod tests {
         assert!(control.running_from("").is_empty());
     }
 
+    // difference: ui/help-windows-not-modal
     #[test]
     fn commands_open_their_windows_once() {
         let ctx = egui::Context::default();
@@ -778,6 +783,7 @@ mod tests {
         assert!(help.any_open());
     }
 
+    // difference: ui/what-s-new-reads-change-list
     #[test]
     fn whats_new_on_startup_follows_the_tick() {
         let mut help = Help::new(None);
