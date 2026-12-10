@@ -8,7 +8,7 @@
 
 use crate::effect::Effect;
 use crate::item::{ItemKind, RundownCommand};
-use crate::playout::{ActionSource, PlayoutType};
+use crate::playout::{ActionSource, PlayoutType, PlayoutTypeExt};
 use crate::rundown::Rundown;
 use crate::tree::ItemId;
 

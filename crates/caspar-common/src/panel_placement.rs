@@ -55,4 +55,141 @@ mod tests {
         assert_eq!(column_keys(false)[0], "LayoutPanel1");
         assert_eq!(column_keys(true)[3], "SimpleLayoutPanel4");
     }
+
+    // Ported from tools/test-placement.cpp, every check in its order and wording.
+
+    fn columns(given: &[&str]) -> [String; 4] {
+        let mut out: [String; 4] = Default::default();
+        for (slot, value) in out.iter_mut().zip(given) {
+            *slot = value.to_string();
+        }
+        out
+    }
+
+    #[test]
+    fn a_panel_in_a_column_is_placed() {
+        assert!(
+            is_placed("Activity", &columns(&["Activity"])),
+            "a panel alone in a column is placed"
+        );
+        assert!(
+            is_placed("Activity", &columns(&["Library,Activity,Preview"])),
+            "and one in the middle of a list"
+        );
+        assert!(
+            is_placed("Library", &columns(&["Library,Activity"])),
+            "and one at the start"
+        );
+        assert!(
+            is_placed("Preview", &columns(&["Library,Activity,Preview"])),
+            "and one at the end"
+        );
+        assert!(
+            is_placed("TriggerBanks", &columns(&["", "", "", "TriggerBanks"])),
+            "a panel in the fourth column is placed"
+        );
+    }
+
+    #[test]
+    fn a_panel_in_no_column_is_not_placed() {
+        assert!(
+            !is_placed("Activity", &columns(&["Library,Preview"])),
+            "a panel in no column is not placed"
+        );
+        assert!(
+            !is_placed("Activity", &columns(&[])),
+            "and neither is one in an empty layout"
+        );
+        assert!(
+            !is_placed("Activity", &columns(&["", "", "", ""])),
+            "or a layout of four empty columns"
+        );
+    }
+
+    #[test]
+    fn an_untidy_column_still_finds_the_panel() {
+        assert!(
+            is_placed("Activity", &columns(&["Library, Activity, Preview"])),
+            "spaces after commas do not hide a panel"
+        );
+        assert!(
+            is_placed("Activity", &columns(&["  Activity  "])),
+            "nor space around the whole entry"
+        );
+        assert!(
+            is_placed("Activity", &columns(&["Library,,Activity"])),
+            "nor an empty entry from a double comma"
+        );
+        assert!(
+            is_placed("Activity", &columns(&[",Activity,"])),
+            "nor leading and trailing commas"
+        );
+        assert!(
+            is_placed("activity", &columns(&["Activity"])),
+            "and case does not hide it either"
+        );
+        assert!(
+            is_placed("Activity", &columns(&["ACTIVITY"])),
+            "in either direction"
+        );
+    }
+
+    #[test]
+    fn a_similar_name_is_not_the_same_panel() {
+        assert!(
+            !is_placed("Inspector", &columns(&["SimpleInspector"])),
+            "SimpleInspector does not count as Inspector"
+        );
+        assert!(
+            is_placed("SimpleInspector", &columns(&["SimpleInspector"])),
+            "but SimpleInspector counts as itself"
+        );
+        assert!(
+            !is_placed("Activity", &columns(&["ActivityLog"])),
+            "a longer name is a different panel"
+        );
+        assert!(
+            !is_placed("Live", &columns(&["AudioLevels"])),
+            "and a name inside another word is not a match"
+        );
+    }
+
+    #[test]
+    fn nonsense_is_not_placed() {
+        assert!(
+            !is_placed("", &columns(&["Activity"])),
+            "an empty id is never placed"
+        );
+        assert!(
+            !is_placed("   ", &columns(&["Activity"])),
+            "and neither is a blank one"
+        );
+    }
+
+    #[test]
+    fn each_mode_reads_its_own_layout() {
+        let normal = column_keys(false);
+        let simple = column_keys(true);
+        assert!(
+            normal.contains(&"LayoutPanel1".to_string()),
+            "the normal layout reads LayoutPanel1"
+        );
+        assert!(
+            normal.contains(&"LayoutPanel4".to_string()),
+            "through LayoutPanel4"
+        );
+        assert_eq!(normal.len(), 4, "four columns and no more");
+        assert!(
+            simple.contains(&"SimpleLayoutPanel1".to_string()),
+            "Simple Mode reads its own keys"
+        );
+        assert!(
+            simple.contains(&"SimpleLayoutPanel4".to_string()),
+            "through the fourth"
+        );
+        assert_eq!(simple.len(), 4, "also four");
+        for key in &normal {
+            assert!(!simple.contains(key), "\"{key}\" belongs to one mode only");
+        }
+    }
 }

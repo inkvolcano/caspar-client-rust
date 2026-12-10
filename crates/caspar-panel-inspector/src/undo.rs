@@ -11,7 +11,7 @@
 //!   captured then;
 //! - it ends when work starts on another field, another item is selected, a
 //!   rundown operation starts, or Undo or Redo is asked for. If the rundown
-//!   changed in between, that is one undo step, "Edit <item>".
+//!   changed in between, that is one undo step, `"Edit <item>"`.
 //!
 //! The C++ finds the field with an application-wide event filter. egui has no
 //! such thing, so every input the panel draws reports itself through

@@ -15,6 +15,13 @@ in `ORIGINAL_COMMIT` beside them. Commit the regenerated files with the change
 that needed them; a diff in a golden file is a change in the original's
 behaviour and needs reading.
 
+`common_rules/run.sh` and `common_media/build.sh` clone the original themselves
+when `CASPARCG_CLIENT` is not set, and check out the commit recorded in
+`crates/caspar-common/tests/golden/<name>.ORIGINAL_COMMIT`, so regenerating
+reproduces the committed golden file. To move the pin, run with
+`ORIGINAL_COMMIT=main` (or any commit) and commit the new golden file together
+with the updated `ORIGINAL_COMMIT` file.
+
 | Program | Drives | Golden files |
 |---|---|---|
 | `amcp_oracle` | `Caspar/AmcpDevice`, `Caspar/CasparDevice` (commands, replies, and `readMessage` framing through Qt's UTF-8 decoder) | `crates/caspar-amcp/tests/golden/` |
@@ -26,6 +33,7 @@ behaviour and needs reading.
 | `theme/theme_oracle` | `Common/Global.h` colours and `ChannelColor`, `Common/ChannelBadge.h`, `QColor::fromHslF`, and the three themes' stylesheets rendered offscreen (pixels sampled per palette field, plus a gallery PNG) | `crates/caspar-ui/tests/golden/theme/` |
 | `commands/commands_oracle` | `Core/Commands` (all 45 types), `CloneGroupRegistry`, `KeyValueModel`; Boost 1.83 `read_xml` and typed `get`, `QXmlStreamWriter`, and the rundown file wrapper of `RundownTreeBaseWidget`/`RundownTreeWidget` (open, save, undo snapshot) (`commands/build.sh`, needs `libboost-dev`) | `crates/caspar-commands/tests/golden/` |
 | `open_from_url/open_from_url_oracle` (`oracle/open_from_url/build.sh`) | `Widgets/Rundown/OpenRundownFromUrlDialog` itself (DatabaseManager stubbed) against a local HTTP server, plus `RundownTreeWidget`'s URL download, MD5 and repository subscription split; needs `qt6-base-dev-tools` for `uic` | `crates/caspar-panel-rundown/tests/open_from_url/golden.txt` |
+| `log/oracle` | `Shell/Main.cpp` `messageHandler` and `logKeepDays`, cut out of the file unchanged by `log/build.sh`: the daily log file, its retention, stderr, a `qFatal` (time stamps and thread ids masked) | `crates/caspar-log/tests/golden/` |
 | `perf/perf_oracle`, `perf/perf_db_oracle` (`oracle/perf/build.sh`) | the original timed on the bench workloads: AMCP framing and parsing, MediaListing, applySort, UndoSnapshot, RundownTiming, `QImage::scaled`, DatabaseManager | `oracle/perf/build/cpp.txt` (not committed; compared in `docs/performance.md`) |
 | `panel_action/action_oracle` | `Widgets/Action/ActionWidget.ui` through `uic`, under each theme: tile sizes, `QListView` wrap points (widths 150-520 px), colours, tab size (`panel_action/build.sh`, needs `qt6-base-dev-tools` for `uic`) | `crates/caspar-panel-action/tests/golden/` |
 
