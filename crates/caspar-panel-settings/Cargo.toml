@@ -9,6 +9,8 @@ description = "Settings and configuration dialogs of the CasparCG client, as egu
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 egui = { workspace = true }
+caspar-common = { path = "../caspar-common" }
+caspar-db = { path = "../caspar-db" }
 qtcompat = { path = "../qtcompat" }
 roxmltree = { workspace = true }
 

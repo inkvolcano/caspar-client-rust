@@ -668,3 +668,51 @@ fn used_items_are_marked_when_the_setting_is_on() {
     stage.run_until(0);
     assert!(stage.player.rundown().tree().node(a).used);
 }
+
+#[test]
+fn the_mixer_preview_plays_the_selected_row_even_when_it_is_disabled() {
+    use caspar_playout::control::opacity::OpacityItem;
+    use caspar_rundown::BasicCommand;
+
+    let mut stage = Stage::new(FakeEnv::new());
+    let opacity = OpacityItem {
+        base: ItemBase {
+            channel: 1,
+            videolayer: 10,
+            delay: 300,
+            duration: 0,
+            disabled: true,
+        },
+        opacity: 0.5,
+        transition_duration: 1,
+        tween: "Linear".to_string(),
+        trigger_on_next: false,
+        defer: false,
+    };
+    let basic = BasicCommand {
+        channel: 1,
+        videolayer: 10,
+        ..BasicCommand::default()
+    };
+    let item = Item::new(
+        "OPACITY",
+        "o",
+        "o",
+        SERVER,
+        TestCommand {
+            basic,
+            play: Some(opacity.into()),
+        },
+    );
+    let o = stage.add(None, item);
+    stage.player.rundown_mut().select(Some(o), &[o]);
+    // executePlay() is what the scheduler itself calls: no delay applies.
+    stage.player.rundown_mut().preview_event();
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    stage.run_until(5000);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(0, "main: MIXER 1-10 OPACITY 0.5 1 Linear ")])
+    );
+}

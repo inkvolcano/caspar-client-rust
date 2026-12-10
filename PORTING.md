@@ -46,9 +46,11 @@ order the work happens in, and states the rules the port follows.
 | `Core/` managers (Device, Event, Gpi, Osc, Library, Thumbnail) | ~5,000 | `caspar-core` | event bus replaces Qt signals |
 | `Widgets/Rundown` (autoplay, groups, timing) | 42,294 | `caspar-rundown` + `caspar-panel-rundown` | logic split out of the widgets first; the view is `caspar-panel-rundown` |
 | `Widgets/Utils/ItemScheduler`, `AutoLoopController`, the item widgets' device and shadow calls | 250 + in the widgets | `caspar-onair` | joins `caspar-rundown`, `caspar-playout` and `caspar-core`: timers in Qt's order, auto-loop, shadows, autoplay hand-over |
+| `Widgets/Rundown/RundownWidget` (tabs, split panes, cross-tab gateways, find in all rundowns), clipboard copy/paste, Save as Preset | 1,918 | `caspar-rundown-tabs` | every open rundown at once, without widgets; XML through `XmlCodec` |
 | `Widgets/Inspector` | 11,103 | `caspar-ui` | |
 | `Widgets/Library`, other panels and dialogs | ~50,000 | `caspar-ui` | egui_dock panels |
 | `Shell/` | 607 | `caspar-client` (bin) | application entry; window shell, layout, themes in `caspar-ui` |
+| `Widgets/Rundown` file handling (`openRundown`, `saveRundown`, auto-save, `checkForSaveBeforeQuit`), `MainWindow::offerAutoSaveRecovery` | - | `caspar-rundown-io` | open, save, save as, recent files, recovery copies in `~/.CasparCG/Client/AutoSave`, the recovery offer, unsaved-changes prompts as data. Oracle: `oracle/rundown_io/build.sh` |
 | `Shell/Main.cpp` messageHandler, crash dumps, `tools/read-crash-dump.ps1` | - | `caspar-log` | daily log file and retention, panic hook, Windows minidumps; `read-crash-dump` bin |
 | `Push/` | 2,355 | `caspar-push` (bin) | the push/assignments tool |
 | QSettings (Push), data folder, `Common/LayoutPreset` storage | - | `caspar-settings` | INI/registry/plist as Qt stores them, layout preset JSON |

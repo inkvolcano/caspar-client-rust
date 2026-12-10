@@ -17,7 +17,9 @@ ui = ["dep:egui"]
 [dependencies]
 chrono = { workspace = true }
 caspar-common = { path = "../caspar-common" }
+caspar-db = { path = "../caspar-db" }
 qtcompat = { path = "../qtcompat" }
+gethostname = { workspace = true }
 log = { workspace = true }
 roxmltree = { workspace = true }
 serde_json = { workspace = true }

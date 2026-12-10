@@ -7,11 +7,12 @@ description = "Server status, activity and monitoring panels (egui)"
 
 [dependencies]
 caspar-common = { path = "../caspar-common" }
+caspar-core = { path = "../caspar-core" }
+caspar-updater = { path = "../caspar-updater" }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 egui = { workspace = true }
 qtcompat = { path = "../qtcompat" }
-regex = { workspace = true }
 sysinfo = "0.40.5"
 
 [dev-dependencies]

@@ -1,12 +1,14 @@
-//! Everything this crate needs from crates that are not merged yet.
+//! What the panels of this crate use from the running client.
 //!
-//! Two kinds of stand-in, as the wave-2 preamble asks:
-//!
-//! - **Rules**: the `src/Common` headers the panels are built on. They are in
-//!   `caspar-common` now and re-exported here.
+//! - **Rules**: the `src/Common` headers the panels are built on, from
+//!   `caspar-common`, re-exported here so the panels have one place to look.
 //! - **Services** (the traits below): the running parts of the client the
-//!   panels talk to. Each names the crate that will implement it. [`mock`] has
-//!   in-memory versions for the tests and the example.
+//!   panels talk to. The shell implements them over the real crates
+//!   (`caspar-ui/src/host/preview.rs`: the database, `caspar-core`'s device
+//!   manager, `caspar-osc`'s subscription registry, [`crate::ndi::NdiSystem`]
+//!   over `caspar-ndi`, the server's `casparcg.config`, `caspar-sheets`' live
+//!   run sheet and `caspar-common`'s OGraf manifests). [`mock`] has in-memory
+//!   versions for the tests and the example.
 
 pub use caspar_common::{
     audio_level_track, loudness_meter, meter_ballistics, ndi_input_rules, presenter_output_rules,
@@ -16,25 +18,30 @@ pub use caspar_common::{
 use crate::media::Frame;
 use std::sync::Arc;
 
-// ---- Common/Global.h (wave-1 item 3) ---------------------------------------
+// ---- Common/Global.h -------------------------------------------------------
 
+/// The `Stream::`, `Panel::`, `Osc::` and `Rundown::` constants these panels
+/// use, from `caspar_common::global`, with the panel heights as the egui
+/// sizes they are drawn at.
 pub mod global {
-    pub const STREAM_DEFAULT_PORT: i32 = 9250;
-    pub const STREAM_COMPACT_WIDTH: i32 = 288;
-    pub const STREAM_COMPACT_HEIGHT: i32 = 162;
+    use caspar_common::global as common;
 
-    pub const DEFAULT_PREVIEW_HEIGHT: f32 = 188.0;
-    pub const DEFAULT_LIVE_HEIGHT: f32 = 188.0;
-    pub const DEFAULT_AUDIOLEVELS_HEIGHT: f32 = 147.0;
-    pub const COMPACT_PREVIEW_HEIGHT: f32 = 25.0;
-    pub const COMPACT_LIVE_HEIGHT: f32 = 25.0;
-    pub const COMPACT_AUDIOLEVELS_HEIGHT: f32 = 25.0;
+    pub const STREAM_DEFAULT_PORT: i32 = common::stream::DEFAULT_PORT;
+    pub const STREAM_COMPACT_WIDTH: i32 = common::stream::COMPACT_WIDTH;
+    pub const STREAM_COMPACT_HEIGHT: i32 = common::stream::COMPACT_HEIGHT;
 
-    pub const AUDIOCHANNEL_FILTER: &str = "#IPADDRESS#/channel/#CHANNEL#/mixer/audio/volume";
+    pub const DEFAULT_PREVIEW_HEIGHT: f32 = common::panel::DEFAULT_PREVIEW_HEIGHT as f32;
+    pub const DEFAULT_LIVE_HEIGHT: f32 = common::panel::DEFAULT_LIVE_HEIGHT as f32;
+    pub const DEFAULT_AUDIOLEVELS_HEIGHT: f32 = common::panel::DEFAULT_AUDIOLEVELS_HEIGHT as f32;
+    pub const COMPACT_PREVIEW_HEIGHT: f32 = common::panel::COMPACT_PREVIEW_HEIGHT as f32;
+    pub const COMPACT_LIVE_HEIGHT: f32 = common::panel::COMPACT_LIVE_HEIGHT as f32;
+    pub const COMPACT_AUDIOLEVELS_HEIGHT: f32 = common::panel::COMPACT_AUDIOLEVELS_HEIGHT as f32;
 
-    pub const RUNDOWN_STILL: &str = "STILL";
-    pub const RUNDOWN_TEMPLATE: &str = "TEMPLATE";
-    pub const RUNDOWN_MOVIE: &str = "MOVIE";
+    pub const AUDIOCHANNEL_FILTER: &str = common::osc::AUDIOCHANNEL_FILTER;
+
+    pub const RUNDOWN_STILL: &str = common::rundown::STILL;
+    pub const RUNDOWN_TEMPLATE: &str = common::rundown::TEMPLATE;
+    pub const RUNDOWN_MOVIE: &str = common::rundown::MOVIE;
 
     /// `Osc::AUDIOCHANNEL_FILTER` with its address and channel filled in.
     pub fn audio_channel_filter(ip_address: &str, channel: i32) -> String {
@@ -44,7 +51,7 @@ pub mod global {
     }
 }
 
-// ---- caspar-db (wave-1 item 7): settings, devices, thumbnails, formats -----
+// ---- caspar-db: settings, devices, thumbnails, formats ---------------------
 
 /// The Configuration table: `DatabaseManager::getConfigurationByName(name)
 /// .getValue()` and `updateConfiguration`. A name never written reads empty.
@@ -73,7 +80,7 @@ pub trait Library: Send + Sync {
     fn format_size(&self, format_name: &str) -> Option<(i32, i32)>;
 }
 
-// ---- caspar-core DeviceManager (wave-2 item 12) over caspar-amcp ------------
+// ---- caspar-core DeviceManager over caspar-amcp ---------------------------
 
 pub trait Devices: Send + Sync {
     /// Every configured server, in the database's order.
@@ -101,7 +108,7 @@ pub trait Devices: Send + Sync {
     }
 }
 
-// ---- caspar-osc (wave-1 item 4) --------------------------------------------
+// ---- caspar-osc ------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum OscValue {
@@ -149,7 +156,7 @@ pub trait OscHub: Send + Sync {
     fn subscribe(&self, filter: &str) -> Box<dyn OscSubscription>;
 }
 
-// ---- caspar-ndi (wave-1 item 9) --------------------------------------------
+// ---- caspar-ndi: implemented by crate::ndi::NdiSystem ----------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum NdiBandwidth {
@@ -218,7 +225,7 @@ pub trait NdiRuntime: Send + Sync {
     fn open(&self, options: NdiReceiverOptions) -> Option<Box<dyn NdiReceiver>>;
 }
 
-// ---- Common/ServerConfigXml + Widgets/ServerConfigFile (items 3 and 19) ----
+// ---- Common/ServerConfigXml + Widgets/ServerConfigFile ---------------------
 
 /// An element of a server's casparcg.config, as `ServerConfigXml::Node` holds
 /// it (comments left out).
@@ -286,7 +293,7 @@ pub trait ServerConfig: Send + Sync {
     fn load(&self, device_name: &str) -> Option<XmlNode>;
 }
 
-// ---- caspar-sheets (wave-2 item 21): LiveRunSheet + SheetCacheServer -------
+// ---- caspar-sheets: LiveRunSheet + SheetCacheServer ------------------------
 
 pub trait RunSheetServer: Send + Sync {
     /// `LiveRunSheet::isEnabled()`.
@@ -298,7 +305,7 @@ pub trait RunSheetServer: Send + Sync {
     fn configured_port(&self) -> i32;
 }
 
-// ---- Common/OgrafManifest (wave-1 item 2) ----------------------------------
+// ---- Common/OgrafManifest --------------------------------------------------
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OgrafManifest {
@@ -318,7 +325,7 @@ pub trait OgrafLibrary: Send + Sync {
     fn load(&self, manifest_path: &str) -> Option<OgrafManifest>;
 }
 
-// ---- caspar-commands (wave-1 item 8) and Core/Models/LibraryModel ----------
+// ---- caspar-commands and Core/Models/LibraryModel --------------------------
 
 /// `LibraryModel`, the fields a selection carries.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

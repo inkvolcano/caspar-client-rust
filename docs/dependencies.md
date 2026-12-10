@@ -52,7 +52,8 @@ and `cargo tree -i <crate>@<version>` to see who asks for the old one.
 
 Run `cargo machete` (needs a recent stable to install). It cannot see:
 
-- `md-5`, imported as `md5` (ignored in caspar-panel-rundown and caspar-sheets);
+- `md-5`, imported as `md5` (ignored in caspar-panel-rundown, caspar-rundown-io
+  and caspar-sheets);
 - `image` in caspar-ui, which turns on the decoders behind egui_extras' image
   loaders.
 
@@ -60,7 +61,8 @@ Both are listed under `[package.metadata.cargo-machete]` in the crate.
 
 ## Feature flags
 
-Only `caspar-ops` and `caspar-panel-library` have default features.
+Only `caspar-ops`, `caspar-panel-library` and `caspar-rundown-tabs` have default
+features.
 
 | Crate | Feature | Default | What it does | Turned on by |
 |---|---|---|---|---|
@@ -69,17 +71,19 @@ Only `caspar-ops` and `caspar-panel-library` have default features.
 | caspar-common | `egui` | no | egui stand-ins for Qt widget behaviour (QLineEdit clear button) | panel-library, panel-rundown |
 | caspar-ndi | `playback` | no | play receiver audio with cpal; Linux needs libasound2-dev | panel-ndi `playback`, preview `audio-out` |
 | caspar-panel-ndi | `playback` | no | viewers play their source's audio | nothing yet |
-| caspar-preview | `audio-out` | no | play Live and clip sound on this machine (cpal) | nothing yet |
-| caspar-preview | `webview` | no | HTML/OGraf preview with wry; Linux needs libwebkit2gtk-4.1-dev | nothing yet |
+| caspar-preview | `audio-out` | no | play Live and clip sound on this machine (cpal) | caspar-ui `audio-out` |
+| caspar-preview | `webview` | no | HTML/OGraf preview with wry; Linux needs libwebkit2gtk-4.1-dev | caspar-ui `webview` |
+| caspar-ui, caspar-client | `audio-out`, `webview` | no | pass the two above through to the shell and the binary | release builds that want them |
+| caspar-rundown-tabs | `open-from-url` | yes | download a repository rundown into its tab (HTTP client) | default |
 | caspar-panel-library | `core` | yes | bridge to caspar-core's event bus | default |
 | caspar-ops | `ui` | yes | egui panels and dialogs | default (caspar-updater turns it off) |
 | caspar-updater | `ui` | no | egui dialogs | caspar-ui |
-| caspar-ops, caspar-panel-inspector, caspar-preview | `mock` | no | the `mock` module of in-memory stand-ins | the crate's own tests and examples |
+| caspar-ops, caspar-panel-inspector, caspar-preview | `mock` | no | the `mock` module of in-memory stand-ins | the crate's own tests and examples; caspar-ui for caspar-preview |
 
 CI builds Linux with `--all-features`, so every flag above is compiled there.
-The release client (`cargo build --release -p caspar-client`) gets none of the
-"nothing yet" features: turn them on in caspar-ui once the shell hosts the
-NDI viewer audio and the Preview panel.
+A plain `cargo build --release -p caspar-client` leaves out `audio-out`,
+`webview` and the NDI viewers' `playback`; pass `--features
+audio-out,webview` to get them.
 
 ## Test-only code in release builds
 
@@ -94,6 +98,8 @@ Still in release builds on purpose, because the shell runs on them until the
 real wiring lands:
 
 - `caspar-ui::mock` (`MockData`, the panels still drawn from example data);
+- `caspar-preview`'s `mock` feature (`deps::mock::Mocks`, `media::mock::MockMedia`),
+  which caspar-ui turns on to run the media panels without a database;
 - `caspar-panel-library::mock::MockViewModel` (the Library without a database);
 - `caspar-panel-settings::mock` (`MemoryBackend`, `RecordingServices`,
   `FixedPanels`, `SimpleLayoutRules`, used by caspar-ui's settings host and

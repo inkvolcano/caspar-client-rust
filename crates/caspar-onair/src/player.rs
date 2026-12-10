@@ -241,6 +241,15 @@ impl<C: PlayoutSource> Player<C> {
                         );
                         self.handle(outputs, host, env, now_ms, events);
                     }
+                    // The mixer preview: `executePlay()` straight on the
+                    // row, past the playout switch.
+                    Effect::ExecutePlay { item } => {
+                        let Some((device, fresh)) = current(&self.rundown, item) else {
+                            continue;
+                        };
+                        let outputs = self.engine.execute_play(item, &device, fresh, env, now_ms);
+                        self.handle(outputs, host, env, now_ms, events);
+                    }
                     Effect::RequestEndOfClip { item } => self.engine.request_end_of_clip(item),
                     Effect::ClearVideolayer {
                         device,

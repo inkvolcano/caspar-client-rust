@@ -1,0 +1,22 @@
+[package]
+name = "caspar-rundown-io"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Rundown files: open, save, save as, recent files, auto-save recovery copies, crash recovery and the unsaved-changes prompts"
+
+[dependencies]
+caspar-common = { path = "../caspar-common" }
+caspar-db = { path = "../caspar-db" }
+caspar-ops = { path = "../caspar-ops", default-features = false }
+qtcompat = { path = "../qtcompat" }
+chrono = { workspace = true }
+log = { workspace = true }
+md-5 = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+# md-5 is imported as `md5`, which cargo-machete does not map back.
+[package.metadata.cargo-machete]
+ignored = ["md-5"]
