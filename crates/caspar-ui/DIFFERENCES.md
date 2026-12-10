@@ -145,3 +145,12 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine.
+
+## Smoke-test hook (`src/smoke.rs`)
+
+- **`CASPAR_SMOKE_QUIT_FILE` closes the window.** Added for the packaged-build
+  smoke test (`tests/smoke`, item 118): when the variable is set, the window
+  looks for the file it names and, once it appears, logs which rundown is
+  open and which servers are connected, then closes as through the window's
+  close box. The C++ client has nothing like it; unset (always, outside the
+  test) nothing changes.
