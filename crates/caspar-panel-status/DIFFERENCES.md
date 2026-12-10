@@ -16,6 +16,13 @@ reading the source; the golden test checks the first three as differences.
   through the Win32 API and showed N/A on macOS and Linux. The port reads them
   with the `sysinfo` crate everywhere, as the same percentages of the whole
   machine (all cores). <!-- difference: panel-status/performance-figures-every-system -->
+- **The clocks turn over on the second.** `ClockWidget` updates from a
+  1000 ms `QTimer` (a coarse timer, 5 % slack) started whenever the panel was
+  made, so the C++ digits change anywhere within the second, up to a second
+  after the real time, and now and then skip or repeat a second (known issue
+  99). The port redraws at each whole second (`clock::until_next_second`).
+  Everything else on the Clock and Duration panels is drawn as the C++
+  widgets draw it: `docs/visual/clocks.md`. <!-- difference: panel-status/clocks-turn-over-on-the-second -->
 - **Unknown stored time zones.** A `ClockTimezone1/2` value Qt does not know
   gave an invalid `QTimeZone`; the port shows UTC for it. Every value the menu
   writes reads back as in Qt (checked by the oracle). <!-- difference: panel-status/unknown-stored-time-zones -->
@@ -42,3 +49,9 @@ reading the source; the golden test checks the first three as differences.
   badge colour now goes through `ChannelBadge`'s single-precision `fromHslF`
   path and reads the client-wide channel colour settings; over channels
   0-999 at the default settings it gives the same colours as before. <!-- difference: panel-status/no-stand-ins-left -->
+- **Help > Show Log keeps a character the client was still writing.** The
+  viewer reads today's log every two seconds while the client writes it. The
+  original decodes each read on its own (`QString::fromUtf8`), so a character
+  cut by the read (an accented clip name, a non-Latin label) became U+FFFD
+  marks for as long as the viewer was open. The port holds the cut bytes for
+  the next read (`qtcompat::utf8::Utf8Decoder`). <!-- difference: panel-status/log-viewer-reads-split-characters-whole -->

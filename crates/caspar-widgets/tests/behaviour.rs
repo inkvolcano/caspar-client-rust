@@ -3,8 +3,10 @@
 //! (`oracle/widget_behaviour/build.sh`), through the models the widgets run
 //! on, and checks every state and signal. The Windows-style cases are the
 //! list that drops below the box; the Fusion ones (Linux, macOS) lay the list
-//! over it. Spin boxes have their own oracle (`oracle/number_fields`); their
-//! cases here are checked by the widget tests in `src/spin_box.rs`.
+//! over it. The wheel sessions are also replayed through the egui widget
+//! itself (`combo_box::tests::the_wheel_sessions_qt_recorded_replay_through_the_widget`).
+//! Spin boxes have their own oracle (`oracle/number_fields`); their wheel and
+//! guard cases here are checked by the widget tests in `src/spin_box.rs`.
 
 use caspar_widgets::check_box::{CheckKey, CheckModel, CheckState};
 use caspar_widgets::combo_keys::{ComboKey, ComboModel, Press, MAX_VISIBLE_ITEMS};

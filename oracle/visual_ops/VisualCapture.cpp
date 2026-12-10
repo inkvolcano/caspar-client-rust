@@ -4,7 +4,9 @@
 //
 //   CASPAR_VISUAL_SQL     SQL run on the client's database after initialize()
 //   CASPAR_VISUAL_TARGET  shotbox | trigger-banks | simple-mode | sheets |
-//                         find-replace | readiness | rundown-versions
+//                         find-replace | readiness | rundown-versions | as-run
+//   CASPAR_VISUAL_PLAY    Shotbox rows (space separated) whose Play is pressed
+//                         before the grab (item 391's playing state)
 //   CASPAR_VISUAL_SIZE    WxH of the grab (panels; dialogs keep their own size)
 //   CASPAR_VISUAL_FIND    the text typed into Find and Replace before Find
 //   CASPAR_VISUAL_OUT     the PNG to write
@@ -20,6 +22,7 @@
 #include "../Widgets/Rundown/RundownTreeWidget.h"
 
 #include <QtCore/QFile>
+#include <QtCore/QMetaObject>
 #include <QtCore/QTimer>
 #include <QtSql/QSqlError>
 #include <QtSql/QSqlQuery>
@@ -28,6 +31,7 @@
 #include <QtWidgets/QPushButton>
 
 #include <cstdio>
+#include <cstdlib>
 
 void visualApplyFixture()
 {
@@ -90,8 +94,42 @@ static void capture(MainWindow* window)
         grabAndQuit(window);
         return;
     }
+    if (target == "as-run")
+    {
+        // File > Export As-Run Log: a message box with no logs, the day
+        // picker with some. Both are modal, so the grab is set up first and
+        // takes whichever modal window is up by then.
+        QTimer::singleShot(1500, window, []() {
+            QWidget* modal = QApplication::activeModalWidget();
+            if (modal == nullptr)
+                qFatal("visual: no As-Run window came up");
+            const QString out = qEnvironmentVariable("CASPAR_VISUAL_OUT");
+            if (!modal->grab().save(out))
+                qFatal("visual: cannot write %s", qPrintable(out));
+            std::fprintf(stderr, "visual: wrote %s (%dx%d)\n", qPrintable(out), modal->width(), modal->height());
+            std::_Exit(0);
+        });
+        QMetaObject::invokeMethod(window, "exportAsRunLog", Qt::QueuedConnection);
+        return;
+    }
     if (target == "shotbox")
-        widget = window->findChild<ShotboxPanelWidget*>();
+    {
+        ShotboxPanelWidget* shotbox = window->findChild<ShotboxPanelWidget*>();
+        // The playing state: press Play on the listed rows (the row turns
+        // green whether or not the server is there).
+        int row = 0;
+        QList<QPushButton*> plays;
+        for (QPushButton* button : shotbox->findChildren<QPushButton*>())
+            if (button->toolTip() == "Play")
+                plays.append(button);
+        for (const QString& index : qEnvironmentVariable("CASPAR_VISUAL_PLAY").split(' ', Qt::SkipEmptyParts))
+        {
+            row = index.toInt();
+            if (row >= 0 && row < plays.count())
+                plays[row]->click();
+        }
+        widget = shotbox;
+    }
     else if (target == "trigger-banks")
         widget = window->findChild<TriggerBanksPanelWidget*>()->tabWidget();
     else if (target == "simple-mode")

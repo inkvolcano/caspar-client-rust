@@ -31,7 +31,10 @@ they differ:
   Picking the current entry again is Qt's `activated` alone, which the
   original connects in a few Settings rows (loudness preset, listen address,
   the generic setting combos) and the Inspector's watch and NDI boxes; there
-  it writes the value the row already has, so nothing differs. <!-- difference: widgets/only-changes-reported -->
+  it writes the value the row already has, so nothing differs. Where
+  `activated` does more (Simple Mode's group chooser makes its key the
+  current row), the box is drawn with `ComboBox::show_index_activated`,
+  which reports it as Qt does. <!-- difference: widgets/only-changes-reported -->
 - **Gradient fills have square corners** (Curve and Light buttons, 2 px
   radius in the sheet). <!-- difference: widgets/gradient-fills-have-square-corners -->
 - **Focus is a ring around the control** in the selection colour; Qt's

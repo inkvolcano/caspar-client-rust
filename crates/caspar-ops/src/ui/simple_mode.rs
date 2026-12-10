@@ -6,6 +6,7 @@ use egui::{
     Ui, UiBuilder, Vec2,
 };
 
+use super::simple_icon::{IconChoice, SimpleIconDialog};
 use super::{
     active_color, badge_text, bold_family, channel_color, chip, parse_color, rgba, EguiMeasure,
 };
@@ -39,7 +40,7 @@ pub struct SimpleModePanel {
     /// `computeControlsHeight` asked for. `None` (Curve) keeps that height.
     pub button_height: Option<f32>,
     last_viewport: (i32, i32),
-    icon_edit: Option<(ItemId, String)>,
+    icon_edit: Option<(ItemId, SimpleIconDialog)>,
 }
 
 /// What a press on the grid asks for, acted on after drawing.
@@ -118,10 +119,18 @@ impl SimpleModePanel {
                     self.cell_ui(ui, rect, index, rundown, &mut acts);
                 }
                 if g.slot_entries.is_empty() {
-                    ui.label(
-                        RichText::new(NO_ITEMS_HINT)
-                            .size(12.0)
-                            .color(rgba(150, 150, 150, 200)),
+                    // A grid row of its own under the slots, spanning every
+                    // column, each line centred (`Qt::AlignCenter`).
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(size.x, 0.0),
+                        egui::Layout::top_down(egui::Align::Center),
+                        |ui| {
+                            ui.label(
+                                RichText::new(NO_ITEMS_HINT)
+                                    .size(12.0)
+                                    .color(rgba(150, 150, 150, 200)),
+                            );
+                        },
                     );
                 }
             });
@@ -513,11 +522,19 @@ impl SimpleModePanel {
                             )
                             .on_hover_text(&choices[chosen]);
                             let mut index = chosen;
-                            caspar_widgets::ComboBox::from_id_salt(("dropdown", item))
-                                .width(body.width())
-                                .show_index(ui, &mut index, choices.len(), |i| choices[i].clone())
-                                .on_hover_text("Choose which item in this group Play/F2 fires");
-                            if index != chosen {
+                            let (combo, activated) =
+                                caspar_widgets::ComboBox::from_id_salt(("dropdown", item))
+                                    .width(body.width())
+                                    // WheelGuard::apply(chooser): the wheel
+                                    // only after a click.
+                                    .wheel_needs_focus(true)
+                                    .show_index_activated(ui, &mut index, choices.len(), |i| {
+                                        choices[i].clone()
+                                    });
+                            combo.on_hover_text("Choose which item in this group Play/F2 fires");
+                            // QComboBox::activated: also a pick of the same
+                            // entry, which makes this key the current row.
+                            if let Some(index) = activated {
                                 acts.push(Act::Dropdown(item, index as i32));
                             }
                         }
@@ -658,7 +675,7 @@ impl SimpleModePanel {
                         .item(item)
                         .map(|d| d.simple.icon.clone())
                         .unwrap_or_default();
-                    self.icon_edit = Some((item, icon));
+                    self.icon_edit = Some((item, SimpleIconDialog::new(&icon)));
                 }
                 Act::Dropdown(item, i) => self.grid.choose_dropdown(item, i, r),
                 Act::TakeOut(row) => {
@@ -671,40 +688,31 @@ impl SimpleModePanel {
         }
     }
 
-    /// Set Icon...: a text glyph, so it travels in the XML (SimpleIconDialog,
-    /// item 19, is the full picker).
+    /// Set Icon...: `SimpleIconDialog` over the key's icon. The icon is a
+    /// text glyph, so it travels in the rundown XML.
     fn icon_dialog(&mut self, ui: &mut Ui, cx: &mut SimpleModeContext<'_>) {
-        let Some((item, mut icon)) = self.icon_edit.take() else {
+        let Some((item, mut dialog)) = self.icon_edit.take() else {
             return;
         };
         let mut done = None;
-        egui::Modal::new(egui::Id::unique("simple-icon")).show(ui.ctx(), |ui| {
-            ui.heading("Button Icon");
-            ui.text_edit_singleline(&mut icon);
-            // SimpleIconDialog's QDialogButtonBox(Ok | Cancel): the field has
-            // focus, Enter presses OK, Esc cancels.
-            let spec = caspar_common::button_box::ButtonBoxSpec::new(&[
-                caspar_common::button_box::StandardButton::Ok,
-                caspar_common::button_box::StandardButton::Cancel,
-            ]);
-            let r = caspar_common::dialog::ButtonBox::new(&spec)
-                .field_first(true)
-                .show(ui);
-            if r.accepted {
-                done = Some(true);
-            } else if r.rejected {
-                done = Some(false);
-            }
-        });
+        // SimpleIconDialog: "Select Icon", `exec()`ed, a window of its own.
+        let window = caspar_common::os_window::OsWindow::new(SimpleIconDialog::TITLE)
+            .id(egui::Id::unique("simple-icon"))
+            .behaviour(&caspar_common::dialog_behaviour::SIMPLE_ICON)
+            .show(ui.ctx(), |ui| done = dialog.ui(ui));
+        // The title bar's close is the dialog's reject().
+        if done.is_none() && window.close_requested {
+            done = Some(IconChoice::Cancelled);
+        }
         match done {
-            Some(true) => {
+            Some(IconChoice::Chosen(icon)) => {
                 if let Some(r) = rd(&mut cx.rundown) {
                     self.grid.set_icon(item, &icon, r);
                 }
                 self.dirty = true;
             }
-            Some(false) => {}
-            None => self.icon_edit = Some((item, icon)),
+            Some(IconChoice::Cancelled) => {}
+            None => self.icon_edit = Some((item, dialog)),
         }
     }
 }

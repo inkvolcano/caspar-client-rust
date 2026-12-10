@@ -80,6 +80,21 @@ impl ComboBox {
         len: usize,
         get: impl Fn(usize) -> Text,
     ) -> Response {
+        self.show_index_activated(ui, selected, len, get).0
+    }
+
+    /// [`Self::show_index`], and the entry the user activated this frame
+    /// (`QComboBox::activated`): a pick in the list, a step of the keys or
+    /// the wheel, a type-ahead match. Unlike the change, it comes also when
+    /// the pick is the current entry again; it never comes from the owner
+    /// setting `selected`.
+    pub fn show_index_activated<Text: Into<WidgetText>>(
+        self,
+        ui: &mut Ui,
+        selected: &mut usize,
+        len: usize,
+        get: impl Fn(usize) -> Text,
+    ) -> (Response, Option<usize>) {
         let texts: Vec<WidgetText> = (0..len).map(|i| get(i).into()).collect();
         // `selected` past the end is no current entry (`currentIndex() ==
         // -1`): the box shows `selected_text`.
@@ -212,7 +227,13 @@ impl ComboBox {
         }
 
         // ---- the wheel over the closed box ----
-        if enabled && response.contains_pointer() && (focused || !guard) && !model.open {
+        if enabled
+            && wheel_steps_combos(ui.ctx())
+            && response.contains_pointer()
+            && (focused || !guard)
+            && !model.open
+        {
+            crate::wheel::claim(ui.ctx(), rect);
             let deltas: Vec<f32> = ui.input(|i| {
                 i.events
                     .iter()
@@ -275,7 +296,13 @@ impl ComboBox {
         if outcome.changed || outcome.activated.is_some() || open {
             ui.ctx().request_repaint();
         }
-        response
+        if open {
+            // The window's shortcuts stand aside while a list is open, as
+            // they do for egui's popups (`combo_list_open`).
+            let pass = ui.ctx().cumulative_pass_nr();
+            ui.ctx().data_mut(|d| d.insert_temp(list_open_id(), pass));
+        }
+        (response, outcome.activated)
     }
 
     /// Draws the box; while it is open, `menu` draws the list. For lists of
@@ -490,6 +517,40 @@ pub fn drops_below(ctx: &egui::Context) -> bool {
         .unwrap_or(cfg!(target_os = "windows"))
 }
 
+fn wheel_steps_id() -> egui::Id {
+    egui::Id::NULL.with("caspar-widgets combo wheel")
+}
+
+/// Whether the wheel over a closed combo box steps its entry:
+/// `SH_ComboBox_AllowWheelScrolling`, which Qt's macOS style turns off
+/// (the Windows and Fusion styles allow it). Follows the OS unless
+/// [`set_combo_wheel_steps`] said otherwise.
+pub fn wheel_steps_combos(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp(wheel_steps_id()))
+        .unwrap_or(!cfg!(target_os = "macos"))
+}
+
+/// Lets the wheel step closed combo boxes (`true`) or not (`false`, Qt's
+/// macOS style): for tests, and for a shell that follows another style.
+pub fn set_combo_wheel_steps(ctx: &egui::Context, steps: bool) {
+    ctx.data_mut(|d| d.insert_temp(wheel_steps_id(), steps));
+}
+
+fn list_open_id() -> egui::Id {
+    egui::Id::NULL.with("caspar-widgets combo list open")
+}
+
+/// Whether a [`ComboBox::show_index`] list was open in the last pass. Its
+/// list is not an egui popup, so a window that lets keys through only when
+/// no popup is open (`egui::Popup::is_any_open`) asks this too: Esc and the
+/// arrows are the list's while it is open, as in Qt, where the open
+/// `QComboBoxPrivateContainer` has the keyboard.
+pub fn combo_list_open(ctx: &egui::Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(list_open_id()))
+        .is_some_and(|at| at + 1 >= pass)
+}
+
 /// Makes combo lists drop below the box (`true`, Windows) or lie over it
 /// (`false`): for tests, and for a shell that follows another style.
 pub fn set_combo_lists_drop_below(ctx: &egui::Context, below: bool) {
@@ -619,6 +680,7 @@ fn show_list(
         (row < len).then_some(row)
     };
     if let Some(p) = pointer.filter(|p| list.contains(*p)) {
+        crate::wheel::claim(ui.ctx(), list);
         // QListView scrolls three rows a notch.
         if wheel != 0.0 && len > visible {
             let step = if wheel > 0.0 { -3 } else { 3 };
@@ -839,6 +901,12 @@ pub fn editable_combo<R>(
                 .inner
         })
         .map(|r| r.inner);
+    if inner.is_some() {
+        // A combo box list, not a menu (read out as a list, no MenuPopup
+        // sound), as caspar_common::attention::combo_list does.
+        ui.ctx()
+            .accesskit_node_builder(popup_id, |node| node.set_role(Role::ListBox));
+    }
     EditableCombo {
         edit,
         button,
@@ -958,6 +1026,62 @@ mod tests {
             self.frame(vec![egui::Event::PointerMoved(at), button(true)]);
             self.frame(vec![button(false)]);
         }
+    }
+
+    /// The golden file's wheel sessions (what real `QComboBox`es did,
+    /// oracle/widget_behaviour), replayed through the widget itself: hover,
+    /// focus, the guard and the open list, not only the model.
+    #[test]
+    fn the_wheel_sessions_qt_recorded_replay_through_the_widget() {
+        let golden = include_str!("../tests/golden/behaviour.txt");
+        let mut replayed = 0;
+        let mut lines = golden.lines().peekable();
+        while let Some(line) = lines.next() {
+            let Some(rest) = line.strip_prefix("case wheel-") else {
+                continue;
+            };
+            let guard = rest.contains("(guarded-combo,");
+            let mut run = Run::new(rest.contains(", Windows)"));
+            run.guard = guard;
+            let at = run.frame(vec![]).0.rect.center();
+            run.frame(vec![egui::Event::PointerMoved(at)]);
+            while let Some(step) = lines.peek().and_then(|l| l.strip_prefix("  ")) {
+                lines.next();
+                let (op, want) = step.split_once(" -> ").expect("op -> state");
+                match op {
+                    "focus" => run.focus(),
+                    "click" => run.click(at),
+                    "home" => drop(run.key(Key::Home, egui::Modifiers::NONE)),
+                    "end" => drop(run.key(Key::End, egui::Modifiers::NONE)),
+                    "esc" => drop(run.key(Key::Escape, egui::Modifiers::NONE)),
+                    _ => {
+                        let angle: f32 = op
+                            .strip_prefix("w:")
+                            .and_then(|a| a.parse().ok())
+                            .unwrap_or_else(|| panic!("unknown step {op}"));
+                        run.frame(vec![egui::Event::MouseWheel {
+                            unit: egui::MouseWheelUnit::Line,
+                            delta: Vec2::new(0.0, angle / 120.0),
+                            modifiers: egui::Modifiers::NONE,
+                            phase: egui::TouchPhase::Move,
+                            source: egui::MouseWheelSource::Unknown,
+                        }]);
+                    }
+                }
+                let focused = run.frame(vec![]).0.has_focus();
+                let field = |name: &str| {
+                    want.split(' ')
+                        .find_map(|w| w.strip_prefix(name))
+                        .expect(name)
+                };
+                let context = format!("wheel-{rest}: {step}");
+                assert_eq!(run.index.to_string(), field("idx="), "{context}");
+                assert_eq!(run.list().is_some(), field("open=") == "1", "{context}");
+                assert_eq!(focused, field("focus=") == "1", "{context}");
+                replayed += 1;
+            }
+        }
+        assert!(replayed >= 15, "{replayed} steps");
     }
 
     #[test]

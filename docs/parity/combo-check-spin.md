@@ -21,7 +21,7 @@ widgets run on. Spin box typing and stepping per locale have their own oracle
 | Esc | not used: the dialog closes | close, nothing picked |
 | Ctrl+Up/Down, Left, Right | not used | nothing |
 | A character | type-ahead: select the first entry starting with what was typed within 400 ms, case-insensitively, searching after the current entry for a new string | the same on the highlight |
-| Wheel | one entry per event, without the focus; the wheel gives the focus (`Qt::WheelFocus`). Inspector and Simple Mode boxes (`WheelGuard`) only once focused | nothing |
+| Wheel | one entry per event, without the focus; the wheel gives the focus (`Qt::WheelFocus`). Inspector and Simple Mode boxes (`WheelGuard`) only once focused. Not at all in Qt's macOS style (`SH_ComboBox_AllowWheelScrolling`): the Rust client follows the OS (`wheel_steps_combos`) | nothing over the box; over the list it scrolls the list |
 | Mouse press on the box | opens the list | closes it (outside the list) |
 | Mouse release on a row | | picks it, unless the list opened under 400 ms ago and no press came inside the list since, or the mouse opened it and has not moved 10 px |
 
@@ -37,8 +37,15 @@ screen has room for. The Rust client follows the OS (`drops_below`).
 Signals: a key, the wheel or a pick that changes the entry emits
 `currentIndexChanged` and `activated`; picking the current entry again emits
 `activated` alone; `setCurrentIndex` from code emits only
-`currentIndexChanged`. The Rust boxes report the change only
-(DIFFERENCES `widgets/only-changes-reported`).
+`currentIndexChanged`. The Rust boxes report the change, and
+`show_index_activated` reports `activated` too where the client uses it
+(Simple Mode's group chooser; DIFFERENCES `widgets/only-changes-reported`).
+
+While a list is open it has the keyboard, as Qt's popup container does: the
+window's shortcuts (Esc's panic, F2) and the Alt menu bar stand aside
+(`combo_list_open`). The window turns wheel notches into Qt's pixel scroll
+for lists; over a combo or spin box that takes the wheel the notch is left as
+it came, so the box steps once a notch (ten with Ctrl for a spin box).
 
 ## Editable QComboBox
 

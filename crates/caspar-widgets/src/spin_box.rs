@@ -496,6 +496,7 @@ impl Widget for SpinBox<'_> {
         }
         // ---- the wheel ----
         if enabled && ui.rect_contains_pointer(rect) && (focused || !self.wheel_needs_focus) {
+            crate::wheel::claim(ui.ctx(), rect);
             let notches: Vec<(i32, bool)> = ui.input(|i| {
                 i.events
                     .iter()

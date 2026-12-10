@@ -32,11 +32,13 @@ mod images;
 mod spin_box;
 mod style;
 pub mod tab_menu;
+mod wheel;
 
 pub use button::{button, Button};
 pub use check_box::{checkbox, CheckBox};
 pub use combo_box::{
-    drops_below, editable_combo, set_combo_lists_drop_below, ComboBox, EditableCombo,
+    combo_list_open, drops_below, editable_combo, set_combo_lists_drop_below,
+    set_combo_wheel_steps, wheel_steps_combos, ComboBox, EditableCombo,
 };
 pub use elide::{elide_right, elide_right_with, ELLIPSIS};
 pub use spin_box::{
@@ -46,6 +48,7 @@ pub use style::{
     set_style, style, Brush, ButtonStyle, ControlStyle, FieldStyle, IndicatorStyle, SubButtonStyle,
 };
 pub use tab_menu::{corner_menu, in_tab, menu_button, panel_header};
+pub use wheel::take_wheel_claim;
 
 /// The height of a spin box or combo box: the style sheets' `min-height:
 /// 20px` plus the 1 px border above and below.

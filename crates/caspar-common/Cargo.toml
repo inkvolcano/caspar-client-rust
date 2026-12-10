@@ -14,9 +14,12 @@ chrono = { workspace = true }
 flate2 = { workspace = true }
 image = { workspace = true }
 log = { workspace = true }
+# Release notes Markdown (QTextEdit::setMarkdown's md4c, GitHub dialect).
+pulldown-cmark = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 regex = { workspace = true }
-sha1_smol = { workspace = true }
+hex = { workspace = true }
+sha1 = { workspace = true }
 
 [features]
 # Small egui widgets that stand in for Qt widget behaviour (QLineEdit clear
@@ -24,6 +27,7 @@ sha1_smol = { workspace = true }
 egui = ["dep:egui", "dep:caspar-widgets"]
 
 [dev-dependencies]
+regex = { workspace = true }
 serde_json = { workspace = true }
 criterion = { workspace = true }
 caspar-perf = { path = "../caspar-perf" }
