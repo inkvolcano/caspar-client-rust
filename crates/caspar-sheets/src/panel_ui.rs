@@ -33,7 +33,8 @@ impl SheetsPanel {
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         self.model.pump();
         if self.model.poll_seconds > 0 {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(500));
         }
 
         ui.horizontal(|ui| {
@@ -82,7 +83,11 @@ impl SheetsPanel {
                 }
             });
             ui.separator();
-            let label = if self.model.collapsed { "Expand" } else { "Collapse" };
+            let label = if self.model.collapsed {
+                "Expand"
+            } else {
+                "Collapse"
+            };
             if ui.button(label).clicked() {
                 self.model.toggle_collapsed();
                 ui.close();
@@ -92,13 +97,17 @@ impl SheetsPanel {
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            let projects: Vec<String> = self.model.projects.iter().map(|p| p.name.clone()).collect();
+            let projects: Vec<String> =
+                self.model.projects.iter().map(|p| p.name.clone()).collect();
             let mut picked = None;
             egui::ComboBox::from_id_salt("sheets-project")
                 .selected_text(self.model.project_name())
                 .show_ui(ui, |ui| {
                     for (i, name) in projects.iter().enumerate() {
-                        if ui.selectable_label(self.model.project_index == Some(i), name).clicked() {
+                        if ui
+                            .selectable_label(self.model.project_index == Some(i), name)
+                            .clicked()
+                        {
                             picked = Some(i);
                         }
                     }
@@ -113,7 +122,10 @@ impl SheetsPanel {
                 .selected_text(self.model.current_tab())
                 .show_ui(ui, |ui| {
                     for (i, name) in tabs.iter().enumerate() {
-                        if ui.selectable_label(self.model.tab_index == Some(i), name).clicked() {
+                        if ui
+                            .selectable_label(self.model.tab_index == Some(i), name)
+                            .clicked()
+                        {
                             picked = Some(i);
                         }
                     }
@@ -137,7 +149,10 @@ impl SheetsPanel {
                 .width(50.0)
                 .show_ui(ui, |ui| {
                     for (label, seconds) in POLL_CHOICES {
-                        if ui.selectable_label(self.model.poll_seconds == seconds, label).clicked() {
+                        if ui
+                            .selectable_label(self.model.poll_seconds == seconds, label)
+                            .clicked()
+                        {
                             poll = Some(seconds);
                         }
                     }
@@ -235,7 +250,9 @@ impl SheetsPanel {
     }
 
     fn dialog_ui(&mut self, ui: &mut egui::Ui) {
-        let Some(dialog) = self.dialog.as_mut() else { return };
+        let Some(dialog) = self.dialog.as_mut() else {
+            return;
+        };
         match dialog.show(ui.ctx()) {
             Some(DialogResult::Saved(actions)) => {
                 self.dialog = None;
@@ -249,7 +266,12 @@ impl SheetsPanel {
 
 /// `styleActionButton`: its colour (or dark grey), white bold text, a green
 /// border while its toggle is on air.
-pub fn action_button(ui: &mut egui::Ui, label: &str, def: &SheetsActionDef, lit: bool) -> egui::Response {
+pub fn action_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    def: &SheetsActionDef,
+    lit: bool,
+) -> egui::Response {
     let fill = parse_color(&def.color).unwrap_or(Color32::from_rgba_unmultiplied(60, 60, 60, 220));
     let stroke = if lit {
         Stroke::new(2.0, Color32::from_rgb(0x50, 0xc8, 0x78))
@@ -257,9 +279,14 @@ pub fn action_button(ui: &mut egui::Ui, label: &str, def: &SheetsActionDef, lit:
         Stroke::new(1.0, Color32::from_rgba_unmultiplied(90, 90, 90, 200))
     };
     ui.add(
-        egui::Button::new(RichText::new(label).color(Color32::WHITE).strong().size(11.0))
-            .fill(fill)
-            .stroke(stroke)
-            .corner_radius(3.0),
+        egui::Button::new(
+            RichText::new(label)
+                .color(Color32::WHITE)
+                .strong()
+                .size(11.0),
+        )
+        .fill(fill)
+        .stroke(stroke)
+        .corner_radius(3.0),
     )
 }

@@ -367,8 +367,23 @@ pub fn cache_rows(headers: &[String], rows: &[Vec<String>]) -> Vec<SheetRow> {
 pub trait SheetsHost: Send + Sync {
     /// The device by name is known and connected.
     fn device_connected(&self, device: &str) -> bool;
-    fn play_template(&self, device: &str, channel: i32, layer: i32, flash_layer: i32, template: &str, data_xml: &str);
-    fn update_template(&self, device: &str, channel: i32, layer: i32, flash_layer: i32, data_xml: &str);
+    fn play_template(
+        &self,
+        device: &str,
+        channel: i32,
+        layer: i32,
+        flash_layer: i32,
+        template: &str,
+        data_xml: &str,
+    );
+    fn update_template(
+        &self,
+        device: &str,
+        channel: i32,
+        layer: i32,
+        flash_layer: i32,
+        data_xml: &str,
+    );
     fn stop_template(&self, device: &str, channel: i32, layer: i32, flash_layer: i32);
     /// `EventManager::fireChannelActivityEvent`.
     fn channel_activity(&self, channel: i32, layer: i32, label: &str, kind: &str, on_air: bool);
@@ -511,7 +526,12 @@ impl SheetsPanelModel {
         self.project_index = if self.projects.is_empty() {
             None
         } else {
-            Some(self.projects.iter().position(|p| p.name == last).unwrap_or(0))
+            Some(
+                self.projects
+                    .iter()
+                    .position(|p| p.name == last)
+                    .unwrap_or(0),
+            )
         };
 
         if self.projects.is_empty() {
@@ -602,7 +622,9 @@ impl SheetsPanelModel {
         let host = self.host.clone();
         let sender = self.sender.clone();
         self.spawn(async move {
-            let result = get(&http, &url, &*host).await.map(|body| values_table(&body));
+            let result = get(&http, &url, &*host)
+                .await
+                .map(|body| values_table(&body));
             let _ = sender.send(Fetched::Values {
                 project,
                 tab,
@@ -693,7 +715,10 @@ impl SheetsPanelModel {
             return BTreeSet::new();
         }
         self.settings
-            .get(&hidden_columns_key(&self.project_name(), &self.current_tab()))
+            .get(&hidden_columns_key(
+                &self.project_name(),
+                &self.current_tab(),
+            ))
             .split('\t')
             .filter(|s| !s.is_empty())
             .map(str::to_string)
@@ -818,9 +843,11 @@ impl SheetsPanelModel {
                 .find(|(key, t)| **t == target && key.as_str() != toggle_key)
                 .map(|(key, _)| key.clone());
             if let Some(conflict) = conflict {
-                self.host.stop_template(&device, ch, layer, TEMPLATE_FLASHLAYER);
+                self.host
+                    .stop_template(&device, ch, layer, TEMPLATE_FLASHLAYER);
                 self.lit_toggles.remove(&conflict);
-                self.host.channel_activity(ch, layer, &label, "TEMPLATE", false);
+                self.host
+                    .channel_activity(ch, layer, &label, "TEMPLATE", false);
                 self.host
                     .playout_action("STOP (Sheets)", &label, &device, ch, layer);
                 self.set_status(format!("Stopped {target} \u{2014} press again to play"));
@@ -839,21 +866,26 @@ impl SheetsPanelModel {
                     &def.template_name,
                     &data_xml,
                 );
-                self.host.channel_activity(ch, layer, &label, "TEMPLATE", true);
+                self.host
+                    .channel_activity(ch, layer, &label, "TEMPLATE", true);
             }
-            "update" => self
-                .host
-                .update_template(&device, ch, layer, TEMPLATE_FLASHLAYER, &data_xml),
+            "update" => {
+                self.host
+                    .update_template(&device, ch, layer, TEMPLATE_FLASHLAYER, &data_xml)
+            }
             "stop" => {
-                self.host.stop_template(&device, ch, layer, TEMPLATE_FLASHLAYER);
-                self.host.channel_activity(ch, layer, &label, "TEMPLATE", false);
+                self.host
+                    .stop_template(&device, ch, layer, TEMPLATE_FLASHLAYER);
+                self.host
+                    .channel_activity(ch, layer, &label, "TEMPLATE", false);
             }
             _ => {}
         }
 
         if def.action == "toggle" {
             if effective == "play" {
-                self.lit_toggles.insert(toggle_key.to_string(), target.clone());
+                self.lit_toggles
+                    .insert(toggle_key.to_string(), target.clone());
             } else {
                 self.lit_toggles.remove(toggle_key);
             }
@@ -915,7 +947,11 @@ async fn get(http: &reqwest::Client, url: &str, host: &dyn SheetsHost) -> Result
                 .canonical_reason()
                 .unwrap_or("")
                 .to_string();
-            let body = response.bytes().await.map(|b| b.to_vec()).unwrap_or_default();
+            let body = response
+                .bytes()
+                .await
+                .map(|b| b.to_vec())
+                .unwrap_or_default();
             if (200..300).contains(&status) {
                 Ok(body)
             } else {
@@ -976,7 +1012,10 @@ mod tests {
             "HTTP 403: API key not valid"
         );
         assert_eq!(describe_sheet_error(500, b"oops", "boom"), "HTTP 500: boom");
-        assert_eq!(describe_sheet_error(0, b"", "Host not found"), "Host not found");
+        assert_eq!(
+            describe_sheet_error(0, b"", "Host not found"),
+            "Host not found"
+        );
         assert_eq!(
             redacted_url("https://x/v4/spreadsheets/abc/values/A%20B?key=SECRET&z=1"),
             "https://x/v4/spreadsheets/abc/values/A%20B?key=REDACTED&z=1"

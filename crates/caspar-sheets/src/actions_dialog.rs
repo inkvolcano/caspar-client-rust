@@ -135,7 +135,10 @@ impl SheetsActionsDialog {
     }
 
     pub fn add_row_button(&mut self) {
-        self.form = Some(DefinitionForm::new(&SheetsActionDef::default(), FormTarget::NewRow));
+        self.form = Some(DefinitionForm::new(
+            &SheetsActionDef::default(),
+            FormTarget::NewRow,
+        ));
     }
 
     pub fn add_standalone_button(&mut self) {
@@ -279,7 +282,9 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
         let templates = self.template_names.clone();
         let mut accept = false;
         let mut cancel = false;
-        let Some(form) = self.form.as_mut() else { return };
+        let Some(form) = self.form.as_mut() else {
+            return;
+        };
         egui::Window::new("Edit Action")
             .collapsible(false)
             .resizable(false)
@@ -299,7 +304,11 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                             if ui.color_edit_button_srgb(&mut rgb).changed() {
                                 form.color = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
                             }
-                            ui.label(if form.color.is_empty() { "Default" } else { &form.color });
+                            ui.label(if form.color.is_empty() {
+                                "Default"
+                            } else {
+                                &form.color
+                            });
                             if !form.color.is_empty() && ui.small_button("Default").clicked() {
                                 form.color.clear();
                             }
@@ -317,7 +326,10 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                                 .width(20.0)
                                 .show_ui(ui, |ui| {
                                     for name in &templates {
-                                        if ui.selectable_label(form.template_name == *name, name).clicked() {
+                                        if ui
+                                            .selectable_label(form.template_name == *name, name)
+                                            .clicked()
+                                        {
                                             form.template_name = name.clone();
                                         }
                                     }
@@ -360,7 +372,11 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                             .selected_text(form.action.clone())
                             .show_ui(ui, |ui| {
                                 for action in ["play", "stop", "update", "toggle"] {
-                                    ui.selectable_value(&mut form.action, action.to_string(), action);
+                                    ui.selectable_value(
+                                        &mut form.action,
+                                        action.to_string(),
+                                        action,
+                                    );
                                 }
                             });
                         ui.end_row();
@@ -387,7 +403,11 @@ pub fn parse_color(name: &str) -> Option<Color32> {
     let hex = name.strip_prefix('#')?;
     let value = u32::from_str_radix(hex, 16).ok()?;
     match hex.len() {
-        6 => Some(Color32::from_rgb((value >> 16) as u8, (value >> 8) as u8, value as u8)),
+        6 => Some(Color32::from_rgb(
+            (value >> 16) as u8,
+            (value >> 8) as u8,
+            value as u8,
+        )),
         3 => {
             let expand = |v: u32| (v * 17) as u8;
             Some(Color32::from_rgb(
@@ -406,7 +426,12 @@ mod tests {
 
     #[test]
     fn add_edit_remove() {
-        let mut dialog = SheetsActionsDialog::new("LINEUP", vec!["NAME".into()], vec![], SheetsTabActions::default());
+        let mut dialog = SheetsActionsDialog::new(
+            "LINEUP",
+            vec!["NAME".into()],
+            vec![],
+            SheetsTabActions::default(),
+        );
         dialog.add_row_button();
         dialog.form.as_mut().unwrap().label = "  ".into();
         dialog.accept_form();
@@ -425,7 +450,10 @@ mod tests {
 
         assert_eq!(dialog.items().len(), 2);
         let def = &dialog.actions.row_buttons[0];
-        assert_eq!((def.template_name.as_str(), def.data.as_str()), ("SEVILLE/card", "name={NAME}"));
+        assert_eq!(
+            (def.template_name.as_str(), def.data.as_str()),
+            ("SEVILLE/card", "name={NAME}")
+        );
         assert_eq!(dialog.actions.standalone[0].action, "play");
         assert_eq!(dialog.items()[1][3], "1/20");
 

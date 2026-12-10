@@ -157,7 +157,8 @@ pub fn double(d: f64) -> String {
 
 fn whole(d: f64) -> Option<i64> {
     // -2^63 <= d < 2^63 and no fraction: Qt keeps it as an integer.
-    if d.fract() == 0.0 && d >= -9_223_372_036_854_775_808.0 && d < 9_223_372_036_854_775_808.0 {
+    if d.fract() == 0.0 && (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&d)
+    {
         Some(d as i64)
     } else {
         None
@@ -305,7 +306,7 @@ pub fn parse_object(bytes: &[u8]) -> Map<String, Value> {
 }
 
 /// `.toArray()` of a member: the array, or empty.
-pub fn array<'a>(value: Option<&'a Value>) -> &'a [Value] {
+pub fn array(value: Option<&Value>) -> &[Value] {
     match value {
         Some(Value::Array(items)) => items,
         _ => &[],

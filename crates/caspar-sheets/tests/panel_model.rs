@@ -24,19 +24,34 @@ impl SheetsHost for Recorder {
         self.connected
     }
     fn play_template(&self, d: &str, c: i32, l: i32, f: i32, t: &str, x: &str) {
-        self.sent.lock().unwrap().push(format!("play {d} {c}-{l} {f} {t} {x}"));
+        self.sent
+            .lock()
+            .unwrap()
+            .push(format!("play {d} {c}-{l} {f} {t} {x}"));
     }
     fn update_template(&self, d: &str, c: i32, l: i32, f: i32, x: &str) {
-        self.sent.lock().unwrap().push(format!("update {d} {c}-{l} {f} {x}"));
+        self.sent
+            .lock()
+            .unwrap()
+            .push(format!("update {d} {c}-{l} {f} {x}"));
     }
     fn stop_template(&self, d: &str, c: i32, l: i32, f: i32) {
-        self.sent.lock().unwrap().push(format!("stop {d} {c}-{l} {f}"));
+        self.sent
+            .lock()
+            .unwrap()
+            .push(format!("stop {d} {c}-{l} {f}"));
     }
     fn channel_activity(&self, c: i32, l: i32, label: &str, kind: &str, on: bool) {
-        self.sent.lock().unwrap().push(format!("activity {c}-{l} {label} {kind} {on}"));
+        self.sent
+            .lock()
+            .unwrap()
+            .push(format!("activity {c}-{l} {label} {kind} {on}"));
     }
     fn playout_action(&self, a: &str, label: &str, d: &str, c: i32, l: i32) {
-        self.sent.lock().unwrap().push(format!("asrun {a} {label} {d} {c}-{l}"));
+        self.sent
+            .lock()
+            .unwrap()
+            .push(format!("asrun {a} {label} {d} {c}-{l}"));
     }
 }
 
@@ -44,7 +59,11 @@ fn model(connected: bool) -> (SheetsPanelModel, Arc<Recorder>, tempfile::TempDir
     let dir = tempfile::tempdir().unwrap();
     let project = dir.path().join("LIVE");
     std::fs::create_dir_all(&project).unwrap();
-    std::fs::write(project.join("project.js"), "spreadsheetId = 'S'; apiKey = 'K';").unwrap();
+    std::fs::write(
+        project.join("project.js"),
+        "spreadsheetId = 'S'; apiKey = 'K';",
+    )
+    .unwrap();
     let settings = Arc::new(MemorySettings::new());
     settings.set_devices(vec![Device {
         name: "Main".into(),
@@ -88,7 +107,10 @@ fn toggle() -> SheetsActionDef {
 #[test]
 fn a_toggle_plays_then_stops() {
     let (mut model, host, _dir) = model(true);
-    assert_eq!(model.status.split(" \u{b7} ").next(), Some("Fetched LINEUP"));
+    assert_eq!(
+        model.status.split(" \u{b7} ").next(),
+        Some("Fetched LINEUP")
+    );
     model.execute_action(&toggle(), 0, "LIVE|LINEUP|row0|0");
     assert_eq!(
         host.take(),
@@ -98,7 +120,10 @@ fn a_toggle_plays_then_stops() {
             "asrun PLAY (Sheets) Ana Main 1-20",
         ]
     );
-    assert!(model.row_buttons(0).is_empty(), "no row buttons are defined");
+    assert!(
+        model.row_buttons(0).is_empty(),
+        "no row buttons are defined"
+    );
     assert!(model.lit_toggles.contains_key("LIVE|LINEUP|row0|0"));
 
     model.execute_action(&toggle(), 0, "LIVE|LINEUP|row0|0");
@@ -193,7 +218,10 @@ fn an_unchanged_poll_is_not_drawn_again() {
     model.apply(Fetched::Values {
         project: project.clone(),
         tab: "LINEUP".into(),
-        result: Ok((vec!["NAME".into()], vec![vec!["Ana".into()], vec!["Mia".into()]])),
+        result: Ok((
+            vec!["NAME".into()],
+            vec![vec!["Ana".into()], vec!["Mia".into()]],
+        )),
     });
     assert_eq!(model.generation, generation);
     model.apply(Fetched::Values {

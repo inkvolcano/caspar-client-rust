@@ -157,77 +157,10 @@ pub fn is_safe_relative_path(relative_path: &str) -> bool {
     segments.iter().all(|s| is_safe_segment(s))
 }
 
-// ---------------------------------------------------------------------------
-// caspar-common (wave 1, items 2-3, not merged yet): GitBlobSha and TemplateScan.
-// ---------------------------------------------------------------------------
-
 /// `Common/GitBlobSha.h`.
-pub fn git_blob_sha(content: &[u8]) -> String {
-    use sha1::{Digest, Sha1};
-    let mut hash = Sha1::new();
-    hash.update(format!("blob {}\0", content.len()).as_bytes());
-    hash.update(content);
-    hex::encode(hash.finalize())
-}
-
-/// `Common/TemplateScan.h`, the two readers the sheets code uses.
-pub mod template_scan {
-    use std::path::Path;
-
-    /// `readText`: the file as UTF-8, a byte-order mark dropped.
-    pub fn read_text(path: &Path) -> Option<String> {
-        let bytes = std::fs::read(path).ok()?;
-        Some(decode(&bytes))
-    }
-
-    /// `readScannable`: `readText` with every base64 payload left out first.
-    /// (The original also remembers files by size and time; that is a speed-up
-    /// and is left to caspar-common.)
-    pub fn read_scannable(path: &Path) -> Option<String> {
-        if !path.exists() {
-            return None;
-        }
-        let bytes = std::fs::read(path).ok()?;
-        Some(decode(&without_base64_payloads(&bytes)))
-    }
-
-    fn decode(bytes: &[u8]) -> String {
-        let text = String::from_utf8_lossy(bytes).into_owned();
-        match text.strip_prefix('\u{feff}') {
-            Some(rest) => rest.to_string(),
-            None => text,
-        }
-    }
-
-    /// `withoutBase64Payloads`: from "base64," up to the first byte that cannot
-    /// be part of base64.
-    pub fn without_base64_payloads(bytes: &[u8]) -> Vec<u8> {
-        const MARKER: &[u8] = b"base64,";
-        let mut out = Vec::new();
-        let mut from = 0;
-        loop {
-            let found = bytes[from..]
-                .windows(MARKER.len())
-                .position(|w| w == MARKER);
-            let Some(offset) = found else {
-                out.extend_from_slice(&bytes[from..]);
-                return out;
-            };
-            let at = from + offset + MARKER.len();
-            out.extend_from_slice(&bytes[from..at]);
-            let mut end = at;
-            while end < bytes.len() {
-                let c = bytes[end];
-                if c.is_ascii_alphanumeric() || c == b'+' || c == b'/' || c == b'=' {
-                    end += 1;
-                } else {
-                    break;
-                }
-            }
-            from = end;
-        }
-    }
-}
+pub use caspar_common::git_blob_sha::git_blob_sha_of as git_blob_sha;
+/// `Common/TemplateScan.h`.
+pub use caspar_common::template_scan;
 
 // Merged from caspar-common (item 1): used directly.
 pub use caspar_common::{check_in_target, live_run_sheet_rules, run_sheet_rules, rundown_timing};

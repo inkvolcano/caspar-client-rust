@@ -17,7 +17,15 @@ impl SheetsHost for PrintingHost {
     fn device_connected(&self, _device: &str) -> bool {
         true
     }
-    fn play_template(&self, device: &str, ch: i32, layer: i32, flash: i32, template: &str, data: &str) {
+    fn play_template(
+        &self,
+        device: &str,
+        ch: i32,
+        layer: i32,
+        flash: i32,
+        template: &str,
+        data: &str,
+    ) {
         println!("{device}: CG {ch}-{layer} ADD {flash} \"{template}\" 1 \"{data}\"");
     }
     fn update_template(&self, device: &str, ch: i32, layer: i32, flash: i32, data: &str) {
@@ -33,7 +41,11 @@ impl SheetsHost for PrintingHost {
         println!("as run: {action} {label} on {device} {ch}-{layer}");
     }
     fn template_names(&self) -> Vec<String> {
-        vec!["SEVILLE/card".into(), "SEVILLE/lowerthird".into(), "clock".into()]
+        vec![
+            "SEVILLE/card".into(),
+            "SEVILLE/lowerthird".into(),
+            "clock".into(),
+        ]
     }
 }
 
@@ -92,9 +104,7 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Sheets",
         options,
-        Box::new(move |_cc| {
-            Ok(Box::new(App { panel, _dir: dir }))
-        }),
+        Box::new(move |_cc| Ok(Box::new(App { panel, _dir: dir }))),
     )
 }
 

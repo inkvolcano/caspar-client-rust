@@ -31,18 +31,8 @@ pub fn set_enabled(settings: &dyn Settings, on: bool) {
     settings.set("LiveRunSheet", if on { "true" } else { "false" });
 }
 
-/// The playout actions the run sheet cares about (`Playout::PlayoutType`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PlayoutAction {
-    Play,
-    PlayNow,
-    Stop,
-    Clear,
-    ClearVideoLayer,
-    ClearChannel,
-    /// Anything else (load, pause, next, update, ...): changes nothing here.
-    Other,
-}
+/// The playout commands (`Playout::PlayoutType`).
+pub use caspar_common::playout::PlayoutType;
 
 /// A clip's own time from the server (`AbstractRundownWidget::clipTime`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -146,13 +136,13 @@ impl LiveRunSheet {
         id: u64,
         device: &str,
         layer: i32,
-        action: PlayoutAction,
+        action: PlayoutType,
         channel: i32,
         now: i64,
     ) {
         let mut on_air = self.on_air.lock().unwrap();
         match action {
-            PlayoutAction::Play | PlayoutAction::PlayNow => {
+            PlayoutType::Play | PlayoutType::PlayNow => {
                 on_air.insert(
                     id,
                     OnAir {
@@ -163,17 +153,17 @@ impl LiveRunSheet {
                     },
                 );
             }
-            PlayoutAction::Stop | PlayoutAction::Clear => {
+            PlayoutType::Stop | PlayoutType::Clear => {
                 on_air.remove(&id);
             }
-            PlayoutAction::ClearVideoLayer | PlayoutAction::ClearChannel => {
+            PlayoutType::ClearVideoLayer | PlayoutType::ClearChannel => {
                 // Everything on that channel (or that layer of it) is off air.
-                let whole = action == PlayoutAction::ClearChannel;
+                let whole = action == PlayoutType::ClearChannel;
                 on_air.retain(|_, e| {
                     !(e.device == device && e.channel == channel && (whole || e.layer == layer))
                 });
             }
-            PlayoutAction::Other => {}
+            _ => {}
         }
     }
 
@@ -389,19 +379,8 @@ fn rundown_json(
     entry
 }
 
-/// `Loudness::text` for a reading: `QString::number(lufs, 'f', 1)`, which
-/// rounds ties away from zero.
-pub fn loudness_text(lufs: f64) -> String {
-    if !lufs.is_finite() {
-        return "\u{2013}".to_string();
-    }
-    let scaled = lufs * 10.0;
-    if scaled.fract().abs() == 0.5 {
-        format!("{:.1}", scaled.round() / 10.0)
-    } else {
-        format!("{lufs:.1}")
-    }
-}
+/// `Loudness::text`.
+pub use caspar_common::loudness_meter::text as loudness_text;
 
 impl RunSheetPages for LiveRunSheet {
     fn is_enabled(&self) -> bool {
@@ -436,7 +415,7 @@ mod tests {
     #[test]
     fn fired_item_counts_down_and_unsaved_rundown_is_untitled() {
         let sheet = LiveRunSheet::new(Arc::new(MemorySettings::new()));
-        sheet.note_executed(1, "Main", 10, PlayoutAction::Play, 1, 1_000);
+        sheet.note_executed(1, "Main", 10, PlayoutType::Play, 1, 1_000);
         let views = vec![
             RundownView {
                 path: "/shows/Evening news.xml".into(),
@@ -469,7 +448,7 @@ mod tests {
             )
         );
 
-        sheet.note_executed(9, "Main", 0, PlayoutAction::ClearChannel, 1, 7_000);
+        sheet.note_executed(9, "Main", 0, PlayoutType::ClearChannel, 1, 7_000);
         let json = String::from_utf8(sheet.snapshot_of(&views, &[], 7_000, "x")).unwrap();
         assert!(!json.contains("\"primary\""), "{json}");
     }

@@ -86,6 +86,7 @@ PLAYOUT_CONTROL = ("Anchor BlendMode Brightness Chroma Clip Commit Contrast Crop
                    "AutoPlayGateway CommandGateway FocusGateway").split()
 RUNDOWN_VIEW = ("RundownTreeWidget RundownTreeBaseWidget RundownWidget RundownTimingBar SimpleModeMarker "
                 "ReferenceImageMarker MissingMediaScanner").split()
+RUNDOWN_LOGIC = "RundownGroupWidget RundownUndoCommands AbstractRundownWidget".split()
 CORE = ("EventManager DeviceManager LibraryManager ThumbnailWorker GpiManager OscDeviceManager "
         "OscWebSocketManager").split()
 WIDGETS = {
@@ -188,7 +189,11 @@ def classify(path, root):
             return 14
         if stem in RUNDOWN_VIEW:
             return 17
+        if stem in RUNDOWN_LOGIC:
+            return 10
         return None
+    if d == "src/Widgets/Utils":
+        return 10
     if d == "src/Widgets/Inspector":
         return 15
     if d == "src/Widgets/Library":
@@ -227,19 +232,18 @@ NOTES = {
     11: "Bundles 3 of the 10 OpenSans weights (Bold, Regular, Semibold); the italics, Light and ExtraBold are not used yet. "
         "Panels are placeholders until item 29. PanelRegistry/PanelFit are temporary copies until item 3 merges.",
     7: "Playout::PlayoutType is a local copy until item 3 merges.",
-    10: "Owns no C++ file outright: it extracts logic from src/Widgets/Rundown. The unowned Rundown and Utils files above are its natural scope.",
+    10: "Branch claude/project-thread-hsncch, no PR yet. Covers the logic of RundownGroupWidget (not its painting), "
+        "RundownUndoCommands, AbstractRundownWidget (as a trait), AutoLoopController and ItemScheduler. It emits "
+        "Effect::Execute; turning that into what each item type sends is items 13/14, wired up in item 28.",
 }
 
 # Gaps the rules know about, with what is missing. Shown in the report.
 GAP_NOTES = {
-    "src/Widgets/Rundown/RundownGroupWidget": "group execute/autoplay/loop logic (863 lines); not in items 10, 13, 14 or 17",
-    "src/Widgets/Rundown/RundownWidgetHelper": "shared item-widget helpers (761 lines): channel/layer, delay, duration, OSC hooks",
-    "src/Widgets/Rundown/AbstractRundownWidget": "base interface every item widget implements",
-    "src/Widgets/Rundown/RundownItemFactory": "item type -> widget factory; needs a Rust registry",
-    "src/Widgets/Rundown/RundownUndoCommands": "QUndoCommand types for the rundown",
+    "src/Widgets/Rundown/RundownWidgetHelper": "pure helpers (formatTimecode, humanReadableDuration, formatDelay, "
+        "formatDuration, timecodeToSeconds, getChannelFps) fit caspar-common; badges/styles/config cache/pixmaps "
+        "fit item 17. Item 10 has only logPlayoutAction names and the channel-lock check",
+    "src/Widgets/Rundown/RundownItemFactory": "item type name -> item mapping; needs a Rust registry (item 8 or 17)",
     "src/Widgets/Rundown/OpenRundownFromUrlDialog": "Open Rundown from URL dialog and its download",
-    "src/Widgets/Utils/AutoLoopController": "auto-loop timing used by Movie, Audio, ImageScroller, Volume ...",
-    "src/Widgets/Utils/ItemScheduler": "delayed execution of item commands",
     "src/Widgets/Action/ActionWidget": "the Action panel (in MainWindow.ui) and its AddActionItemEvent",
     "tools/check-all": "one command running every suite; the Rust side needs a CI equivalent",
     "tools/check-panels": "panel id -> widget check; must become a Rust test once panels are wired (item 29)",

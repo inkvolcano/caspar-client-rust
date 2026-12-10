@@ -1,0 +1,726 @@
+//! `Core/LibraryManager`: keeps the Library in step with what each server
+//! says it has.
+//!
+//! The original is a `QObject` whose slots run on the GUI thread as signals
+//! arrive. Here every slot is a method, and the manager is driven in one of
+//! two ways: [`LibraryManager::run`] on a tokio task, or
+//! [`LibraryManager::pump`] from a loop the caller already has. Either way
+//! one thing happens at a time, as on the GUI thread.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Weak};
+use std::task::{Context, Poll, Waker};
+
+use tokio::sync::mpsc;
+use tokio::time::Instant;
+
+use crate::bus::Subscription;
+use crate::deps::{
+    CasparData, CasparDevice, CasparMedia, CasparTemplate, CasparThumbnail, DeviceEvent,
+    DeviceModel, LibraryModel, SharedDevice, Store, ThumbnailModel,
+};
+use crate::device_manager::{DeviceManager, DeviceManagerEvent};
+use crate::event_manager::EventManager;
+use crate::events::{
+    AutoRefreshLibraryEvent, DataChangedEvent, Event, MediaChangedEvent, RefreshLibraryEvent,
+    StatusbarEvent, TemplateChangedEvent,
+};
+use crate::qt::to_int;
+use crate::thumbnail_worker::ThumbnailWorker;
+
+/// The other managers the library works with: the original's
+/// `EventManager::getInstance()`, `DeviceManager::getInstance()` and
+/// `DatabaseManager::getInstance()`.
+#[derive(Clone)]
+pub struct Services {
+    pub events: Arc<EventManager>,
+    pub devices: DeviceManager,
+    pub database: Arc<dyn Store>,
+}
+
+/// A server whose signals the library listens to.
+struct Watched {
+    device: Weak<dyn CasparDevice>,
+    signals: Subscription<DeviceEvent>,
+}
+
+/// The original's repeating `QTimer refreshTimer`.
+#[derive(Default)]
+struct RefreshTimer {
+    /// Milliseconds. A new `QTimer` has an interval of 0.
+    interval: i32,
+    /// When it next fires, if it is running.
+    deadline: Option<Instant>,
+}
+
+impl RefreshTimer {
+    fn is_active(&self) -> bool {
+        self.deadline.is_some()
+    }
+
+    /// `QTimer::setInterval`: a running timer starts over with the new
+    /// interval, even when it is the interval it already had.
+    fn set_interval(&mut self, interval: i32) {
+        self.interval = interval;
+        if self.is_active() {
+            self.start();
+        }
+    }
+
+    fn start(&mut self) {
+        // Qt refuses a negative interval and the timer stays stopped.
+        self.deadline = u64::try_from(self.interval)
+            .ok()
+            .map(|millis| Instant::now() + std::time::Duration::from_millis(millis));
+        if self.deadline.is_none() {
+            tracing::warn!("Timers cannot have negative intervals");
+        }
+    }
+
+    fn stop(&mut self) {
+        self.deadline = None;
+    }
+}
+
+/// One thing for the manager to deal with.
+enum Input {
+    Added(Watched),
+    Device(usize, DeviceEvent),
+    DeviceGone(usize),
+    Event(Event),
+    Manager(DeviceManagerEvent),
+}
+
+pub struct LibraryManager {
+    services: Services,
+
+    events: Subscription<Event>,
+    manager_events: Subscription<DeviceManagerEvent>,
+    added: mpsc::UnboundedReceiver<Watched>,
+    watched: Vec<Watched>,
+
+    refresh_timer: RefreshTimer,
+    /// `QTimer::singleShot(delay, refresh)`: refreshes asked for and not yet
+    /// done.
+    single_shots: Vec<Instant>,
+    thumbnail_workers: Vec<ThumbnailWorker>,
+}
+
+impl LibraryManager {
+    /// Build this before [`DeviceManager::initialize`], as the original does:
+    /// a server added earlier is not listened to.
+    pub fn new(services: Services) -> Self {
+        let events = services.events.subscribe_where(|event| {
+            matches!(
+                event,
+                Event::RefreshLibrary(_) | Event::AutoRefreshLibrary(_)
+            )
+        });
+        let manager_events = services.devices.subscribe();
+
+        // Subscribed to inside the hook, so nothing a new server says after
+        // it is told to connect is missed.
+        let (sender, added) = mpsc::unbounded_channel();
+        services.devices.on_device_added(move |device| {
+            let _ = sender.send(Watched {
+                device: Arc::downgrade(device),
+                signals: device.subscribe(),
+            });
+        });
+
+        Self {
+            services,
+            events,
+            manager_events,
+            added,
+            watched: Vec::new(),
+            refresh_timer: RefreshTimer::default(),
+            single_shots: Vec::new(),
+            thumbnail_workers: Vec::new(),
+        }
+    }
+
+    /// Ask for a first refresh, and for automatic ones if Settings says so.
+    pub fn initialize(&self) {
+        let database = &self.services.database;
+        self.services.events.fire(RefreshLibraryEvent::new(0));
+        self.services.events.fire(AutoRefreshLibraryEvent::new(
+            database.get_configuration_by_name("AutoRefreshLibrary") == "true",
+            to_int(&database.get_configuration_by_name("RefreshLibraryInterval"))
+                .wrapping_mul(1000),
+        ));
+    }
+
+    /// The original's `uninitialize()`, which does nothing.
+    pub fn uninitialize(&self) {}
+
+    /// Thumbnail fetches under way.
+    pub fn thumbnail_workers(&self) -> &[ThumbnailWorker] {
+        &self.thumbnail_workers
+    }
+
+    /// Whether automatic refreshing is on.
+    pub fn auto_refresh_active(&self) -> bool {
+        self.refresh_timer.is_active()
+    }
+
+    // -- Driving ------------------------------------------------------------
+
+    /// Run until the task is dropped or aborted.
+    pub async fn run(mut self) {
+        loop {
+            self.pump();
+
+            let deadline = self.next_deadline();
+            let input = std::future::poll_fn(|cx| self.poll_input(cx));
+            match deadline {
+                Some(deadline) => {
+                    tokio::select! {
+                        biased;
+                        input = input => self.handle(input),
+                        _ = tokio::time::sleep_until(deadline) => {
+                            // An interval of 0 is always due. Let everything
+                            // else on this thread have its turn.
+                            tokio::task::yield_now().await;
+                        }
+                    }
+                }
+                None => {
+                    let input = input.await;
+                    self.handle(input);
+                }
+            }
+        }
+    }
+
+    /// Deal with everything that is waiting, then with every timer that is
+    /// due, then with whatever that brought in. Returns whether there was
+    /// anything to do. Call it again by [`next_deadline`](Self::next_deadline)
+    /// at the latest.
+    pub fn pump(&mut self) -> bool {
+        let mut worked = self.drain_inputs();
+        worked |= self.fire_due_timers();
+        worked |= self.drain_inputs();
+        worked
+    }
+
+    /// When a timer is next due, if any is running.
+    pub fn next_deadline(&self) -> Option<Instant> {
+        self.refresh_timer
+            .deadline
+            .into_iter()
+            .chain(self.single_shots.iter().copied())
+            .chain(
+                self.thumbnail_workers
+                    .iter()
+                    .filter_map(ThumbnailWorker::deadline),
+            )
+            .min()
+    }
+
+    fn drain_inputs(&mut self) -> bool {
+        let mut cx = Context::from_waker(Waker::noop());
+        let mut worked = false;
+        while let Poll::Ready(input) = self.poll_input(&mut cx) {
+            self.handle(input);
+            worked = true;
+        }
+        worked
+    }
+
+    /// New servers first, so they are listened to before anything else is
+    /// looked at; then what servers said; then the client's own events.
+    fn poll_input(&mut self, cx: &mut Context<'_>) -> Poll<Input> {
+        if let Poll::Ready(Some(watched)) = self.added.poll_recv(cx) {
+            return Poll::Ready(Input::Added(watched));
+        }
+        for (index, watched) in self.watched.iter_mut().enumerate() {
+            match watched.signals.poll_recv(cx) {
+                Poll::Ready(Some(event)) => return Poll::Ready(Input::Device(index, event)),
+                Poll::Ready(None) => return Poll::Ready(Input::DeviceGone(index)),
+                Poll::Pending => {}
+            }
+        }
+        if let Poll::Ready(Some(event)) = self.events.poll_recv(cx) {
+            return Poll::Ready(Input::Event(event));
+        }
+        if let Poll::Ready(Some(event)) = self.manager_events.poll_recv(cx) {
+            return Poll::Ready(Input::Manager(event));
+        }
+        Poll::Pending
+    }
+
+    fn handle(&mut self, input: Input) {
+        match input {
+            Input::Added(watched) => self.watched.push(watched),
+            Input::Device(index, event) => match self.watched[index].device.upgrade() {
+                Some(device) => self.device_event(&device, &event),
+                // The server was removed: its connections went with it.
+                None => drop(self.watched.remove(index)),
+            },
+            Input::DeviceGone(index) => drop(self.watched.remove(index)),
+            Input::Event(Event::RefreshLibrary(event)) => self.refresh_library(&event),
+            Input::Event(Event::AutoRefreshLibrary(event)) => self.auto_refresh_library(&event),
+            Input::Event(_) => {}
+            Input::Manager(DeviceManagerEvent::DeviceRemoved) => {
+                // The original's connections end when the removed server is
+                // destroyed. Here something else may still hold it, so it is
+                // let go of by hand.
+                let devices = &self.services.devices;
+                self.watched.retain(|watched| {
+                    watched
+                        .device
+                        .upgrade()
+                        .is_some_and(|device| devices.holds(&device))
+                });
+                self.device_removed();
+            }
+            Input::Manager(_) => {}
+        }
+    }
+
+    /// Fire each timer that is due, once.
+    fn fire_due_timers(&mut self) -> bool {
+        let now = Instant::now();
+        let mut worked = false;
+
+        let due = self.single_shots.iter().filter(|at| **at <= now).count();
+        self.single_shots.retain(|at| *at > now);
+        for _ in 0..due {
+            self.refresh();
+            worked = true;
+        }
+
+        if self.refresh_timer.deadline.is_some_and(|at| at <= now) {
+            self.refresh_timer.start();
+            self.refresh();
+            worked = true;
+        }
+
+        for worker in self.thumbnail_workers.iter_mut() {
+            if worker.deadline().is_some_and(|at| at <= now) {
+                worker.process(&self.services);
+                worked = true;
+            }
+        }
+
+        worked
+    }
+
+    // -- The original's slots -------------------------------------------------
+
+    /// Refresh after the event's delay.
+    pub fn refresh_library(&mut self, event: &RefreshLibraryEvent) {
+        let delay = u64::try_from(event.delay).unwrap_or(0);
+        self.single_shots
+            .push(Instant::now() + std::time::Duration::from_millis(delay));
+    }
+
+    /// Turn automatic refreshing on or off, or change how often it runs.
+    pub fn auto_refresh_library(&mut self, event: &AutoRefreshLibraryEvent) {
+        if self.refresh_timer.interval != event.interval {
+            self.refresh_timer.set_interval(event.interval);
+        }
+
+        if self.refresh_timer.is_active() != event.auto_refresh {
+            if event.auto_refresh {
+                self.refresh_timer.start();
+            } else {
+                self.refresh_timer.stop();
+            }
+        }
+    }
+
+    /// Follow Settings' list of servers, then ask every connected server for
+    /// everything it has.
+    pub fn refresh(&mut self) {
+        // Clear out all thumbnail workers.
+        self.thumbnail_workers.clear();
+
+        self.services.devices.refresh();
+
+        if self.services.devices.device_count() == 0 {
+            return;
+        }
+
+        self.services
+            .events
+            .fire(StatusbarEvent::new("Refreshing library..."));
+
+        // Only refresh library for all devices.
+        for model in self.services.devices.device_models() {
+            if model.shadow == "Yes" {
+                continue;
+            }
+
+            if let Some(device) = self.services.devices.device_by_name(&model.name) {
+                if device.is_connected() {
+                    refresh_everything(device.as_ref());
+                }
+            }
+        }
+
+        self.refresh_timer.set_interval(
+            to_int(
+                &self
+                    .services
+                    .database
+                    .get_configuration_by_name("RefreshLibraryInterval"),
+            )
+            .wrapping_mul(1000),
+        );
+    }
+
+    /// A server was removed: every tree of the Library is rebuilt.
+    pub fn device_removed(&mut self) {
+        self.services.events.fire(MediaChangedEvent::default());
+        self.services.events.fire(TemplateChangedEvent::default());
+        self.services.events.fire(DataChangedEvent::default());
+    }
+
+    /// One of a server's signals, to the slot the original connects it to.
+    pub fn device_event(&mut self, device: &SharedDevice, event: &DeviceEvent) {
+        match event {
+            DeviceEvent::VersionChanged(version) => self.version_changed(version, device),
+            DeviceEvent::InfoChanged(info) => self.info_changed(info, device),
+            DeviceEvent::ConnectionStateChanged { .. } => self.connection_state_changed(device),
+            DeviceEvent::MediaChanged(items) => self.media_changed(items, device),
+            DeviceEvent::TemplateChanged(items) => self.template_changed(items, device),
+            DeviceEvent::DataChanged(items) => self.data_changed(items, device),
+            DeviceEvent::ThumbnailChanged(items) => self.thumbnail_changed(items, device),
+            DeviceEvent::ThumbnailRetrieveChanged(data) => {
+                for worker in self.thumbnail_workers.iter_mut() {
+                    if worker.is_listening_to(device) {
+                        worker.thumbnail_retrieve_changed(data, device, &self.services);
+                    }
+                }
+            }
+            // Signals the library has no slot for.
+            DeviceEvent::InfoSystemChanged(_)
+            | DeviceEvent::ResponseChanged(_)
+            | DeviceEvent::CommandFailed { .. } => {}
+        }
+    }
+
+    pub fn version_changed(&mut self, version: &str, device: &SharedDevice) {
+        self.services
+            .database
+            .update_device_version(&DeviceModel::new(
+                0,
+                "",
+                device.address(),
+                0,
+                "",
+                "",
+                "",
+                version,
+                "",
+                0,
+                "",
+                0,
+                0,
+            ));
+    }
+
+    /// `INFO`: how many channels the server has and the video format of each.
+    pub fn info_changed(&mut self, info: &[String], device: &SharedDevice) {
+        // The format is the second word of a line. The original indexes it
+        // without looking; a line of one word is skipped here instead (see
+        // PORTING.md, "Deliberate differences").
+        let channel_formats: Vec<&str> = info
+            .iter()
+            .filter_map(|channel_info| channel_info.split(' ').nth(1))
+            .collect();
+
+        let address = device.address();
+        let database = &self.services.database;
+        database.update_device_channels(&DeviceModel::new(
+            0,
+            "",
+            &address,
+            0,
+            "",
+            "",
+            "",
+            "",
+            "",
+            i32::try_from(info.len()).unwrap_or(i32::MAX),
+            "",
+            0,
+            0,
+        ));
+        database.update_device_channel_formats(&DeviceModel::new(
+            0,
+            "",
+            &address,
+            0,
+            "",
+            "",
+            "",
+            "",
+            "",
+            0,
+            channel_formats.join(","),
+            0,
+            0,
+        ));
+    }
+
+    pub fn connection_state_changed(&mut self, device: &SharedDevice) {
+        // Only refresh library for current device.
+        if device.is_connected() {
+            let model = self
+                .services
+                .devices
+                .device_model_by_address(&device.address());
+            if model.is_none_or(|model| model.shadow == "Yes") {
+                return;
+            }
+
+            refresh_everything(device.as_ref());
+        }
+    }
+
+    /// `CLS`: bring the stored media list in step with the server's.
+    pub fn media_changed(&mut self, media_items: &[CasparMedia], device: &SharedDevice) {
+        let started = Instant::now();
+        let address = device.address();
+        let database = &self.services.database;
+
+        let library_models = database.get_library_media_by_device_address(&address);
+
+        // Looked up by name rather than compared pairwise. These were nested
+        // loops over the server's list and the library, with a copy of the
+        // server item per inner step: 14.3 seconds for a 10,000-clip server on
+        // the GUI thread, on every refresh, against 4 ms like this - same
+        // deletes, inserts and detail rows, same order (measured). The first
+        // library row of a name is the one the detail pass used, so that is
+        // the one kept.
+        let server_names: HashSet<&str> =
+            media_items.iter().map(|item| item.name.as_str()).collect();
+
+        let mut first_library_row: HashMap<&str, usize> =
+            HashMap::with_capacity(library_models.len());
+        for (row, library_model) in library_models.iter().enumerate() {
+            first_library_row
+                .entry(library_model.name.as_str())
+                .or_insert(row);
+        }
+
+        // Find library items to delete.
+        let delete_models: Vec<LibraryModel> = library_models
+            .iter()
+            .filter(|library_model| !server_names.contains(library_model.name.as_str()))
+            .cloned()
+            .collect();
+
+        // Find library items to insert.
+        let insert_models: Vec<LibraryModel> = media_items
+            .iter()
+            .filter(|item| !first_library_row.contains_key(item.name.as_str()))
+            .map(|item| {
+                LibraryModel::new(0, &item.name, &item.name, "", &item.kind, 0, &item.timecode)
+                    .with_details(item.size, timestamp_of(item))
+            })
+            .collect();
+
+        // Rows that already existed keep whatever they were stored with, and
+        // before the server's size and date were kept that was nothing.
+        // Without this, an upgraded client would sort by size and date
+        // perfectly and have neither for anything already in its library -
+        // which looks exactly like a broken sort.
+        let mut detail_models = Vec::new();
+        for item in media_items {
+            if item.size < 0 && item.timestamp.is_empty() {
+                continue;
+            }
+
+            let Some(&row) = first_library_row.get(item.name.as_str()) else {
+                continue;
+            };
+            let library_model = &library_models[row];
+
+            // Only when something is actually missing or has changed, so the
+            // ordinary refresh where nothing moved writes nothing at all.
+            // A null QString equals an empty one.
+            if library_model.size != item.size
+                || library_model.timestamp.as_deref().unwrap_or("") != item.timestamp
+            {
+                detail_models.push(
+                    LibraryModel::new(
+                        library_model.id,
+                        &item.name,
+                        &item.name,
+                        "",
+                        &item.kind,
+                        0,
+                        &item.timecode,
+                    )
+                    .with_details(item.size, timestamp_of(item)),
+                );
+            }
+        }
+
+        if !detail_models.is_empty() {
+            database.update_library_media_details(&address, &detail_models);
+        }
+
+        if !delete_models.is_empty() || !insert_models.is_empty() || !detail_models.is_empty() {
+            if !delete_models.is_empty() || !insert_models.is_empty() {
+                database.update_library_media(&address, &delete_models, &insert_models);
+            }
+
+            self.services.events.fire(MediaChangedEvent::default());
+        }
+
+        tracing::debug!(
+            "LibraryManager::mediaChanged {} msec",
+            started.elapsed().as_millis()
+        );
+    }
+
+    /// `TLS`: bring the stored template list in step with the server's.
+    pub fn template_changed(&mut self, template_items: &[CasparTemplate], device: &SharedDevice) {
+        let started = Instant::now();
+        let address = device.address();
+        let database = &self.services.database;
+
+        let library_models = database.get_library_template_by_device_address(&address);
+        let (delete_models, insert_models) = name_changes(
+            &library_models,
+            template_items.iter().map(|item| item.name.as_str()),
+            "TEMPLATE",
+        );
+
+        if !delete_models.is_empty() || !insert_models.is_empty() {
+            database.update_library_template(&address, &delete_models, &insert_models);
+            self.services.events.fire(TemplateChangedEvent::default());
+        }
+
+        tracing::debug!(
+            "LibraryManager::templateChanged {} msec",
+            started.elapsed().as_millis()
+        );
+    }
+
+    /// `DATA LIST`: bring the stored data list in step with the server's.
+    pub fn data_changed(&mut self, data_items: &[CasparData], device: &SharedDevice) {
+        let started = Instant::now();
+        let address = device.address();
+        let database = &self.services.database;
+
+        let library_models = database.get_library_data_by_device_address(&address);
+        let (delete_models, insert_models) = name_changes(
+            &library_models,
+            data_items.iter().map(|item| item.name.as_str()),
+            "DATA",
+        );
+
+        if !delete_models.is_empty() || !insert_models.is_empty() {
+            database.update_library_data(&address, &delete_models, &insert_models);
+            self.services.events.fire(DataChangedEvent::default());
+        }
+
+        tracing::debug!(
+            "LibraryManager::dataChanged {} msec",
+            started.elapsed().as_millis()
+        );
+    }
+
+    /// `THUMBNAIL LIST`: fetch the thumbnails that are new or have changed.
+    pub fn thumbnail_changed(
+        &mut self,
+        thumbnail_items: &[CasparThumbnail],
+        device: &SharedDevice,
+    ) {
+        let address = device.address();
+        let database = &self.services.database;
+        let thumbnail_models = database.get_thumbnail_by_device_address(&address);
+
+        // Find thumbnail items to process: one whose name, timestamp and size
+        // are not all stored already. A set of the three joined by a
+        // separator no name holds, rather than comparing every server
+        // thumbnail with every stored one.
+        const SEPARATOR: char = '\u{1F}';
+        let key = |name: &str, timestamp: &str, size: &str| {
+            format!("{name}{SEPARATOR}{timestamp}{SEPARATOR}{size}")
+        };
+        let stored: HashSet<String> = thumbnail_models
+            .iter()
+            .map(|model| key(&model.name, &model.timestamp, &model.size))
+            .collect();
+
+        let process_models: Vec<ThumbnailModel> = thumbnail_items
+            .iter()
+            .filter(|item| !stored.contains(&key(&item.name, &item.timestamp, &item.size)))
+            .map(|item| {
+                ThumbnailModel::new(0, "", &item.timestamp, &item.size, &item.name, &address)
+            })
+            .collect();
+
+        // Nothing new to fetch is nothing to do. A worker started with an
+        // empty list still fired MediaChangedEvent two seconds later, and
+        // every Library tree was cleared and rebuilt - losing its selection -
+        // after every refresh of every connected server, for thumbnails that
+        // had not changed.
+        if process_models.is_empty() {
+            return;
+        }
+
+        let store_thumbnails_in_database =
+            database.get_configuration_by_name("StoreThumbnailsInDatabase") == "true";
+        if store_thumbnails_in_database {
+            let mut thumbnail_worker = ThumbnailWorker::new(process_models);
+            thumbnail_worker.start();
+
+            self.thumbnail_workers.push(thumbnail_worker);
+        }
+    }
+}
+
+/// The timestamp a library row is stored with. The original stores a null
+/// string (SQL NULL) for a listing that gave no date; `CasparMedia` has an
+/// empty one for that.
+fn timestamp_of(item: &CasparMedia) -> Option<String> {
+    (!item.timestamp.is_empty()).then(|| item.timestamp.clone())
+}
+
+/// Everything the library asks of a server, in the original's order.
+fn refresh_everything(device: &dyn CasparDevice) {
+    device.refresh_server_version();
+    device.refresh_channels();
+    device.refresh_media();
+    device.refresh_template();
+    device.refresh_data();
+    device.refresh_thumbnail();
+}
+
+/// What to delete from and insert into a stored list of names so that it
+/// matches the server's: the body shared by templates and stored data.
+fn name_changes<'a>(
+    library_models: &[LibraryModel],
+    server_items: impl Iterator<Item = &'a str> + Clone,
+    kind: &str,
+) -> (Vec<LibraryModel>, Vec<LibraryModel>) {
+    // By name, as for media.
+    let server_names: HashSet<&str> = server_items.clone().collect();
+    let library_names: HashSet<&str> = library_models
+        .iter()
+        .map(|model| model.name.as_str())
+        .collect();
+
+    // Find library items to delete.
+    let delete_models = library_models
+        .iter()
+        .filter(|model| !server_names.contains(model.name.as_str()))
+        .cloned()
+        .collect();
+
+    // Find library items to insert.
+    let insert_models = server_items
+        .filter(|name| !library_names.contains(name))
+        .map(|name| LibraryModel::new(0, name, name, "", kind, 0, ""))
+        .collect();
+
+    (delete_models, insert_models)
+}

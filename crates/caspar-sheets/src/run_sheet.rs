@@ -14,7 +14,6 @@
 
 use crate::deps::{run_sheet_rules, rundown_timing};
 use crate::pdf::{self, Document, Font, Page, Picture};
-use base64::Engine as _;
 
 /// One item of the rundown, in tree order (depth first).
 #[derive(Debug, Clone)]
@@ -120,39 +119,14 @@ pub fn summary(source: &RunSheetSource, now: chrono::NaiveDateTime) -> String {
 }
 
 /// `ReferenceImage::decode`: a `data:image/...` URI's picture.
-pub fn decode_picture(data_uri: &str) -> Option<image::DynamicImage> {
-    let comma = data_uri.find(',')?;
-    if !data_uri.starts_with("data:image/") {
-        return None;
-    }
-    // QByteArray::fromBase64 skips what is not base64, stops at '=', and
-    // drops bits that do not make a whole byte.
-    let mut payload: String = data_uri[comma + 1..]
-        .chars()
-        .take_while(|&c| c != '=')
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '+' || *c == '/')
-        .collect();
-    if payload.len() % 4 == 1 {
-        payload.pop();
-    }
-    let engine = base64::engine::GeneralPurpose::new(
-        &base64::alphabet::STANDARD,
-        base64::engine::GeneralPurposeConfig::new()
-            .with_decode_allow_trailing_bits(true)
-            .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
-    );
-    let bytes = engine.decode(payload).ok()?;
-    image::load_from_memory(&bytes).ok()
-}
+pub use caspar_common::reference_image::decode as decode_picture;
 
 /// The HTML the original laid out (`exportPdf`), with picture `i` as
 /// `runsheet-<i>` for each row whose picture decodes.
 pub fn html(source: &RunSheetSource, now: chrono::NaiveDateTime) -> String {
     let lengths = source.lengths();
-    let starts = run_sheet_rules::starts(
-        &lengths,
-        rundown_timing::parse_hard_out(&source.hard_out),
-    );
+    let starts =
+        run_sheet_rules::starts(&lengths, rundown_timing::parse_hard_out(&source.hard_out));
     let name = source.name();
 
     let mut html = String::from(
@@ -272,10 +246,8 @@ impl Layout {
 /// Writes the run sheet as a PDF at `now` (local time).
 pub fn pdf_bytes(source: &RunSheetSource, now: chrono::NaiveDateTime) -> Vec<u8> {
     let lengths = source.lengths();
-    let starts = run_sheet_rules::starts(
-        &lengths,
-        rundown_timing::parse_hard_out(&source.hard_out),
-    );
+    let starts =
+        run_sheet_rules::starts(&lengths, rundown_timing::parse_hard_out(&source.hard_out));
     let name = source.name();
     let mut doc = Document::new(PAGE_W, PAGE_H);
     doc.title = format!("{name} - run sheet");
@@ -292,9 +264,14 @@ pub fn pdf_bytes(source: &RunSheetSource, now: chrono::NaiveDateTime) -> Vec<u8>
     for line in pdf::wrap(&[(name.clone(), Font::Bold)], TITLE, width) {
         layout.y -= TITLE * LEADING;
         for (x, text, font) in line {
-            layout
-                .page
-                .text(MARGIN + x, layout.y + TITLE * 0.25, &text, font, TITLE, black);
+            layout.page.text(
+                MARGIN + x,
+                layout.y + TITLE * 0.25,
+                &text,
+                font,
+                TITLE,
+                black,
+            );
         }
     }
     layout.y -= 2.0;
@@ -323,10 +300,21 @@ pub fn pdf_bytes(source: &RunSheetSource, now: chrono::NaiveDateTime) -> Vec<u8>
             picture: None,
         })
         .collect();
-    draw_row(&mut layout, &widths, &header, Some(pdf::rgb("#e8e8e8")), black, true);
+    draw_row(
+        &mut layout,
+        &widths,
+        &header,
+        Some(pdf::rgb("#e8e8e8")),
+        black,
+        true,
+    );
 
     for (i, row) in source.rows.iter().enumerate() {
-        let color = if row.disabled { pdf::rgb("#999999") } else { black };
+        let color = if row.disabled {
+            pdf::rgb("#999999")
+        } else {
+            black
+        };
         let mut label = vec![(
             format!(
                 "{}{}",
@@ -428,8 +416,16 @@ fn column_widths(source: &RunSheetSource, starts: &[String], width: f64) -> Vec<
             need[c] = need[c].max(longest(text, Font::Regular));
         }
     }
-    let short: f64 = widths.iter().zip(&need).map(|(w, n)| (n - w).max(0.0)).sum();
-    let spare: f64 = widths.iter().zip(&need).map(|(w, n)| (w - n).max(0.0)).sum();
+    let short: f64 = widths
+        .iter()
+        .zip(&need)
+        .map(|(w, n)| (n - w).max(0.0))
+        .sum();
+    let spare: f64 = widths
+        .iter()
+        .zip(&need)
+        .map(|(w, n)| (w - n).max(0.0))
+        .sum();
     if short > 0.0 && spare > short {
         for (w, n) in widths.iter_mut().zip(&need) {
             if *n > *w {
@@ -508,12 +504,11 @@ pub fn export_pdf(source: Option<&RunSheetSource>, path: &std::path::Path) -> Re
     };
     let bytes = pdf_bytes(source, chrono::Local::now().naive_local());
     let written = std::fs::write(path, bytes).is_ok()
-        && std::fs::metadata(path).map(|m| m.is_file() && m.len() > 0).unwrap_or(false);
+        && std::fs::metadata(path)
+            .map(|m| m.is_file() && m.len() > 0)
+            .unwrap_or(false);
     if !written {
-        return Err(format!(
-            "{} could not be written.",
-            qtcompat_path(path)
-        ));
+        return Err(format!("{} could not be written.", qtcompat_path(path)));
     }
     Ok(())
 }
@@ -586,7 +581,10 @@ mod tests {
         let mut s = source();
         s.hard_out = "19:30:00".into();
         let text = summary(&s, at());
-        assert!(text.ends_with(" Hard out 19:30:00; start times are back-timed to it."), "{text}");
+        assert!(
+            text.ends_with(" Hard out 19:30:00; start times are back-timed to it."),
+            "{text}"
+        );
     }
 
     #[test]
@@ -618,7 +616,9 @@ mod tests {
             })
             .collect();
         let bytes = pdf_bytes(&s, at());
-        let pages = String::from_utf8_lossy(&bytes).matches("/Type /Page ").count();
+        let pages = String::from_utf8_lossy(&bytes)
+            .matches("/Type /Page ")
+            .count();
         assert!(pages >= 3, "{pages}");
     }
 }

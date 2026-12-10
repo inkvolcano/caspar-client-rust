@@ -2,7 +2,9 @@
 use caspar_sheets::run_sheet::{export_pdf, Row, RunSheetSource};
 
 fn main() {
-    let path = std::env::args().nth(1).unwrap_or_else(|| "run-sheet.pdf".into());
+    let path = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "run-sheet.pdf".into());
     let mut rows = vec![
         Row {
             label: "Opening titles".into(),
