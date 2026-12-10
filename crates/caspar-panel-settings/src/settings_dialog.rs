@@ -16,6 +16,8 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use crate::host::{DeviceModel, OscOutputModel};
+use caspar_common::qt_table::{Header, ItemView};
 use egui::{Color32, ComboBox, DragValue, RichText, ScrollArea, Ui};
 
 use crate::appearance::ChannelColor;
@@ -125,6 +127,193 @@ pub const DEVICE_COLUMNS: &[&str] = &[
 ];
 /// OSC output table columns.
 pub const OSC_OUTPUT_COLUMNS: &[&str] = &["Name", "Address", "Port", "Description"];
+
+/// Every column of the Servers tree (SettingsDialog.ui), the hidden Id and
+/// the untitled icon column first.
+pub const DEVICE_TABLE_TITLES: [&str; 14] = [
+    "Id",
+    "",
+    "Name",
+    "Address",
+    "Port",
+    "Description",
+    "Username",
+    "Password",
+    "Version",
+    "Shadow",
+    "Channels",
+    "Channel Formats",
+    "Preview Channel",
+    "Locked Channel",
+];
+/// Section sizes: `headerDefaultSectionSize` 150, `setColumnWidth(1, 25)`
+/// (raised to the 36 px minimum section size), `setColumnWidth(4, 50)`.
+pub const DEVICE_TABLE_SIZES: [i32; 14] = [
+    150, 25, 150, 150, 50, 150, 150, 150, 150, 150, 150, 150, 150, 150,
+];
+/// Every column of the OSC outputs tree.
+pub const OSC_TABLE_TITLES: [&str; 6] = ["Id", "", "Name", "Address", "Port", "Description"];
+/// Its section sizes, as the Servers tree's.
+pub const OSC_TABLE_SIZES: [i32; 6] = [150, 25, 150, 150, 50, 150];
+
+/// A server's row as `loadDevice` fills it: the id, no text under the icon,
+/// the password as stars, zero channel numbers left empty.
+pub fn device_cells(d: &DeviceModel) -> Vec<String> {
+    let number = |n: i32| if n > 0 { n.to_string() } else { String::new() };
+    vec![
+        d.id.to_string(),
+        String::new(),
+        d.name.clone(),
+        d.address.clone(),
+        d.port.to_string(),
+        d.description.clone(),
+        d.username.clone(),
+        "*".repeat(d.password.chars().count()),
+        d.version.clone(),
+        d.shadow.clone(),
+        number(d.channels),
+        d.channel_formats.clone(),
+        number(d.preview_channel),
+        number(d.locked_channel),
+    ]
+}
+
+/// An OSC output's row as `loadOscOutput` fills it.
+pub fn osc_cells(o: &OscOutputModel) -> Vec<String> {
+    vec![
+        o.id.to_string(),
+        String::new(),
+        o.name.clone(),
+        o.address.clone(),
+        o.port.to_string(),
+        o.description.clone(),
+    ]
+}
+
+fn device_rows(devices: &[DeviceModel]) -> Vec<String> {
+    devices
+        .iter()
+        .map(|d| device_cells(d).join("\u{1f}"))
+        .collect()
+}
+
+fn osc_rows(outputs: &[OscOutputModel]) -> Vec<String> {
+    outputs
+        .iter()
+        .map(|o| osc_cells(o).join("\u{1f}"))
+        .collect()
+}
+
+/// A Settings list (Servers, OSC outputs) as the C++ QTreeWidget: the hidden
+/// Id column, Qt's keys and mouse ([`caspar_common::qt_table`]), a firebrick
+/// frame when empty. Returns the row double clicked (the edit dialog opens).
+/// Enter only activates (nothing is connected to it) and Esc goes on to the
+/// dialog, which closes.
+#[allow(clippy::too_many_arguments)]
+fn settings_table(
+    ui: &mut Ui,
+    id: &str,
+    state: &mut Option<(ItemView, Vec<String>)>,
+    cells: &[Vec<String>],
+    titles: &[&str],
+    sizes: &[i32],
+    size: egui::Vec2,
+    empty: bool,
+) -> Option<usize> {
+    use caspar_common::qt_table_ui::{self as view_ui, TableLook};
+    let key: Vec<String> = cells.iter().map(|c| c.join("\u{1f}")).collect();
+    // loadDevice / loadOscOutput clear the tree: a new list is a new view,
+    // with the header as the user left it.
+    let header = state.as_ref().map(|(v, _)| v.header.clone());
+    if state.as_ref().is_none_or(|(_, k)| *k != key) {
+        let header = header.unwrap_or_else(|| {
+            let mut h = Header::new(sizes, caspar_common::qt_table::MINIMUM_SECTION_SIZE);
+            h.set_hidden(0, true);
+            h
+        });
+        *state = Some((ItemView::new(header, cells.len(), 18), key));
+    }
+    let (view, _) = state.as_mut().expect("made above");
+    let look = TableLook {
+        row_height: 18.0,
+        header_height: 19.0,
+        alternating: false,
+        delegate_columns: Vec::new(),
+        frame: empty.then_some(egui::Color32::from_rgb(178, 34, 34)),
+    };
+    let size = egui::vec2(size.x.min(ui.available_width()), size.y);
+    let text = |r: usize, c: usize| {
+        cells
+            .get(r)
+            .and_then(|row| row.get(c))
+            .cloned()
+            .unwrap_or_default()
+    };
+    let out = view_ui::table(
+        ui,
+        egui::Id::unique(id),
+        view,
+        titles,
+        size,
+        &look,
+        &text,
+        &mut |painter, cell| {
+            if cell.column == 1 {
+                // setIcon(1, ServerSmall.png): 16 x 16 at the cell's left,
+                // after Qt's 3 px decoration margin.
+                let icon = egui::Rect::from_min_size(
+                    egui::pos2(cell.rect.left() + 3.0, cell.rect.center().y - 8.0),
+                    egui::vec2(16.0, 16.0),
+                );
+                if let Some(texture) = server_small(painter.ctx()) {
+                    let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                    painter.image(texture, icon, uv, egui::Color32::WHITE);
+                } else {
+                    // No image loaders installed (headless tests): an outline.
+                    let colour = egui::Color32::from_gray(170);
+                    painter.rect_stroke(
+                        icon.shrink(3.0),
+                        1.0,
+                        egui::Stroke::new(1.0, colour),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                return true;
+            }
+            false
+        },
+        &mut |_, _| false,
+    );
+    out.reply.double_clicked.map(|(row, _)| row)
+}
+
+/// The original's `:/Graphics/Images/ServerSmall.png`, copied unchanged from
+/// the C++ client's `src/Widgets/Images` (same licence, GPLv3).
+const SERVER_SMALL_PNG: &[u8] = include_bytes!("../assets/images/ServerSmall.png");
+
+/// ServerSmall.png as a texture, once the host's image loaders have it.
+fn server_small(ctx: &egui::Context) -> Option<egui::TextureId> {
+    const URI: &str = "bytes://caspar-panel-settings/ServerSmall.png";
+    let loaded = ctx
+        .data(|d| d.get_temp::<bool>(egui::Id::unique(URI)))
+        .unwrap_or(false);
+    if !loaded {
+        ctx.include_bytes(URI, SERVER_SMALL_PNG);
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(URI), true));
+    }
+    match ctx.try_load_texture(
+        URI,
+        egui::TextureOptions::LINEAR,
+        egui::SizeHint::Size {
+            width: 16,
+            height: 16,
+            maintain_aspect_ratio: true,
+        },
+    ) {
+        Ok(egui::load::TexturePoll::Ready { texture }) => Some(texture.id),
+        _ => None,
+    }
+}
 
 /// The question the main window asks after Settings closes with settings that
 /// are read only at startup changed.
@@ -568,8 +757,12 @@ pub struct SettingsDialog {
     hotkey_capture: Option<String>,
     gpi: Vec<GpiPortModel>,
     gpo: Vec<GpoPortModel>,
-    device_selected: Option<i32>,
-    osc_selected: Option<i32>,
+    /// The Servers table's Qt view (current row, selection, columns), and
+    /// the rows it was made for: `loadDevice` clears the tree whenever the
+    /// list is loaded again.
+    device_view: Option<(ItemView, Vec<String>)>,
+    /// The OSC outputs table's view, as `device_view`.
+    osc_view: Option<(ItemView, Vec<String>)>,
     child: Option<Child>,
     layout_editor: LayoutEditor,
     simple_editor: LayoutEditor,
@@ -640,8 +833,8 @@ impl SettingsDialog {
             hotkey_capture: None,
             gpi: backend.gpi_ports(),
             gpo: backend.gpo_ports(),
-            device_selected: None,
-            osc_selected: None,
+            device_view: None,
+            osc_view: None,
             child: None,
             layout_editor,
             simple_editor,
@@ -657,6 +850,31 @@ impl SettingsDialog {
         };
         dialog.rescan_sheet_projects(env);
         dialog
+    }
+
+    /// The title of the dialog opened from the window (server, OSC output,
+    /// import), if one is open.
+    pub fn child_title(&self) -> Option<&'static str> {
+        match self.child.as_ref()? {
+            Child::Device(dialog, _) => Some(dialog.form.title()),
+            Child::Osc(dialog, _) => Some(dialog.form.title()),
+            Child::Import(_) => Some("Import CasparCG Servers"),
+        }
+    }
+
+    /// Closes the dialog opened from the window as its Cancel does.
+    pub fn reject_child(&mut self) {
+        self.child = None;
+    }
+
+    /// The Servers table's view (for tests).
+    pub fn device_view(&self) -> Option<&ItemView> {
+        self.device_view.as_ref().map(|(v, _)| v)
+    }
+
+    /// The OSC outputs table's view (for tests).
+    pub fn osc_view(&self) -> Option<&ItemView> {
+        self.osc_view.as_ref().map(|(v, _)| v)
     }
 
     /// Name of the selected section.
@@ -796,17 +1014,33 @@ impl SettingsDialog {
 
     /// Remove CasparCG Server.
     pub fn remove_device(&mut self, env: &mut Env) {
-        if let Some(id) = self.device_selected.take() {
-            env.backend.delete_device(id);
-            env.services.fire_refresh_library();
+        // removeDevice: nothing without a selected row, then the current
+        // row's server is deleted and the list loaded again.
+        let devices = env.backend.devices();
+        if let Some((view, _)) = self.device_view.take() {
+            if let (Some(_), Some((row, _))) = (view.selected, view.current) {
+                if let Some(d) = devices.get(row) {
+                    env.backend.delete_device(d.id);
+                    env.services.fire_refresh_library();
+                    return;
+                }
+            }
+            self.device_view = Some((view, device_rows(&devices)));
         }
     }
 
     /// Removes the selected OSC output.
     pub fn remove_osc_output(&mut self, env: &mut Env) {
-        if let Some(id) = self.osc_selected.take() {
-            env.backend.delete_osc_output(id);
-            env.services.fire_osc_output_changed();
+        let outputs = env.backend.osc_outputs();
+        if let Some((view, _)) = self.osc_view.take() {
+            if let (Some(_), Some((row, _))) = (view.selected, view.current) {
+                if let Some(o) = outputs.get(row) {
+                    env.backend.delete_osc_output(o.id);
+                    env.services.fire_osc_output_changed();
+                    return;
+                }
+            }
+            self.osc_view = Some((view, osc_rows(&outputs)));
         }
     }
 
@@ -1830,52 +2064,18 @@ impl SettingsDialog {
     fn servers_ui(&mut self, ui: &mut Ui, env: &mut Env) {
         ui.label(RichText::new("CasparCG").strong());
         let devices = env.backend.devices();
-        let mut open = None;
-        ScrollArea::horizontal().id_salt("devices").show(ui, |ui| {
-            egui::Grid::new("device list")
-                .striped(true)
-                .num_columns(DEVICE_COLUMNS.len())
-                .show(ui, |ui| {
-                    for column in DEVICE_COLUMNS {
-                        ui.label(RichText::new(*column).strong());
-                    }
-                    ui.end_row();
-                    for d in &devices {
-                        let selected = self.device_selected == Some(d.id);
-                        let response = ui.selectable_label(selected, &d.name);
-                        if response.clicked() {
-                            self.device_selected = Some(d.id);
-                        }
-                        if response.double_clicked() {
-                            open = Some(d.clone());
-                        }
-                        ui.label(&d.address);
-                        ui.label(d.port.to_string());
-                        ui.label(&d.description);
-                        ui.label(&d.username);
-                        ui.label("*".repeat(d.password.chars().count()));
-                        ui.label(&d.version);
-                        ui.label(&d.shadow);
-                        ui.label(if d.channels > 0 {
-                            d.channels.to_string()
-                        } else {
-                            String::new()
-                        });
-                        ui.label(&d.channel_formats);
-                        ui.label(if d.preview_channel > 0 {
-                            d.preview_channel.to_string()
-                        } else {
-                            String::new()
-                        });
-                        ui.label(if d.locked_channel > 0 {
-                            d.locked_channel.to_string()
-                        } else {
-                            String::new()
-                        });
-                        ui.end_row();
-                    }
-                });
-        });
+        let cells: Vec<Vec<String>> = devices.iter().map(device_cells).collect();
+        let open = settings_table(
+            ui,
+            "settings-servers",
+            &mut self.device_view,
+            &cells,
+            &DEVICE_TABLE_TITLES,
+            &DEVICE_TABLE_SIZES,
+            egui::vec2(535.0, 561.0),
+            devices.is_empty(),
+        )
+        .and_then(|row| devices.get(row).cloned());
         if let Some(model) = open {
             self.child = Some(Child::Device(
                 DeviceDialog::new(DeviceForm::edit(&model)),
@@ -1889,13 +2089,9 @@ impl SettingsDialog {
                     None,
                 ));
             }
-            if ui
-                .add_enabled(
-                    self.device_selected.is_some(),
-                    egui::Button::new("Remove CasparCG Server"),
-                )
-                .clicked()
-            {
+            // The tool button is always enabled; removeDevice does nothing
+            // without a selected row.
+            if ui.button("Remove CasparCG Server").clicked() {
                 self.remove_device(env);
             }
             if ui.button("Import CasparCG Servers").clicked() {
@@ -1913,29 +2109,19 @@ impl SettingsDialog {
     fn osc_ui(&mut self, ui: &mut Ui, env: &mut Env) {
         self.rows_ui(ui, env, "OSC");
         let outputs = env.backend.osc_outputs();
-        let mut open = None;
-        egui::Grid::new("osc outputs")
-            .striped(true)
-            .num_columns(4)
-            .show(ui, |ui| {
-                for column in OSC_OUTPUT_COLUMNS {
-                    ui.label(RichText::new(*column).strong());
-                }
-                ui.end_row();
-                for o in &outputs {
-                    let response = ui.selectable_label(self.osc_selected == Some(o.id), &o.name);
-                    if response.clicked() {
-                        self.osc_selected = Some(o.id);
-                    }
-                    if response.double_clicked() {
-                        open = Some(o.clone());
-                    }
-                    ui.label(&o.address);
-                    ui.label(o.port.to_string());
-                    ui.label(&o.description);
-                    ui.end_row();
-                }
-            });
+        let cells: Vec<Vec<String>> = outputs.iter().map(osc_cells).collect();
+        // checkEmptyOscOutputList: a firebrick frame with no outputs.
+        let open = settings_table(
+            ui,
+            "settings-osc-outputs",
+            &mut self.osc_view,
+            &cells,
+            &OSC_TABLE_TITLES,
+            &OSC_TABLE_SIZES,
+            egui::vec2(535.0, 251.0),
+            outputs.is_empty(),
+        )
+        .and_then(|row| outputs.get(row).cloned());
         if let Some(model) = open {
             // The original looks the row up again by address.
             let model = env
@@ -1954,13 +2140,7 @@ impl SettingsDialog {
                     None,
                 ));
             }
-            if ui
-                .add_enabled(
-                    self.osc_selected.is_some(),
-                    egui::Button::new("Remove OSC Output"),
-                )
-                .clicked()
-            {
+            if ui.button("Remove OSC Output").clicked() {
                 self.remove_osc_output(env);
             }
         });

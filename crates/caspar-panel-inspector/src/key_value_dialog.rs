@@ -51,6 +51,11 @@ pub enum DialogOutcome {
 }
 
 impl KeyValueDialog {
+    /// The window title.
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
     /// A dialog titled `title`, empty.
     pub fn new(title: &str) -> Self {
         Self {

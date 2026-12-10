@@ -9,6 +9,7 @@ use crate::host::{
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::qt::bound;
 use crate::section::{self, Ctx, Section, DIM, FIREBRICK};
+use caspar_common::qt_table::{Header, ItemView};
 
 // ---------------------------------------------------------------------------
 // Metadata
@@ -1491,16 +1492,32 @@ impl Section for GroupSection {
 
 /// A table of key/value rows with the keyboard and clipboard behaviour the
 /// HTTP and template tables share: Delete removes, Enter adds, Shift+Enter
-/// edits, Ctrl+D duplicates, Ctrl+C / Ctrl+V copy and paste as `key#value`.
+/// edits, Ctrl+D duplicates, Ctrl+C / Ctrl+V copy and paste as `key#value`
+/// (the widgets' `eventFilter`), over a Qt item view
+/// ([`caspar_common::qt_table`]): arrows, Home/End, Page Up/Down, typing to
+/// jump to a row, resizable and movable columns.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct KeyValueTable {
     /// The rows.
     pub rows: Vec<KeyValue>,
-    /// The current row.
+    /// The current row (`currentItem()`).
     pub current: Option<usize>,
+    /// The Qt view under the table: the selection, the current column,
+    /// scrolling, column sizes. Made on the first frame drawn.
+    pub view: Option<ItemView>,
+    /// The current row the view was last told about, to see code moving it.
+    pub synced: Option<usize>,
 }
 
 impl KeyValueTable {
+    /// A table of these rows, nothing current.
+    pub fn with_rows(rows: Vec<KeyValue>) -> Self {
+        Self {
+            rows,
+            ..Self::default()
+        }
+    }
+
     /// Inserts after the current row, or at the top with none.
     pub fn insert_after_current(&mut self, row: KeyValue) -> usize {
         let at = self
@@ -1509,10 +1526,19 @@ impl KeyValueTable {
             .unwrap_or(0)
             .min(self.rows.len());
         self.rows.insert(at, row);
+        // A row put in above the selection moves it down, as Qt's
+        // persistent indexes do.
+        if let Some(view) = self.view.as_mut() {
+            if let Some(s) = view.selected.filter(|&s| s >= at) {
+                view.selected = Some(s + 1);
+            }
+            view.set_rows(self.rows.len());
+        }
         at
     }
 
-    /// Removes the current row; false when there is none.
+    /// Removes the current row; false when there is none. The row that takes
+    /// its place (or the one above, at the end) becomes current and selected.
     pub fn remove_current(&mut self) -> bool {
         match self.current {
             Some(i) if i < self.rows.len() => {
@@ -1522,15 +1548,27 @@ impl KeyValueTable {
                 } else {
                     Some(i.min(self.rows.len() - 1))
                 };
+                if let Some(view) = self.view.as_mut() {
+                    view.set_rows(self.rows.len());
+                }
                 true
             }
             _ => false,
         }
     }
 
-    /// `copySelectedItem` of the HTTP tables: `key#value`.
+    /// The selected row (`selectedItems().at(0)`): the view's selection, which
+    /// a Ctrl+click can take away from the current row.
+    pub fn selected_row(&self) -> Option<usize> {
+        match &self.view {
+            Some(view) => view.selected,
+            None => self.current,
+        }
+    }
+
+    /// `copySelectedItem` of the HTTP tables: `key#value`, of the selected row.
     pub fn copy_text(&self, with_mode: bool) -> Option<String> {
-        let row = self.rows.get(self.current?)?;
+        let row = self.rows.get(self.selected_row()?)?;
         Some(if with_mode {
             format!(
                 "{}#{}#{}#{}",
@@ -1581,6 +1619,27 @@ impl KeyValueTable {
         self.rows.remove(removed);
         let new_index = if at <= from { at } else { at - 1 };
         self.current = Some(new_index.min(self.rows.len().saturating_sub(1)));
+    }
+
+    /// The view, made for these columns on first use, and brought up to date
+    /// with rows or a current row the code changed since the last frame
+    /// (`setCurrentItem` selects the row it makes current).
+    pub fn sync_view(&mut self, sizes: &[i32], last_size: i32) -> &mut ItemView {
+        let rows = self.rows.len();
+        let current = self.current.filter(|&c| c < rows);
+        let view = self.view.get_or_insert_with(|| {
+            let mut header = Header::new(sizes, caspar_common::qt_table::MINIMUM_SECTION_SIZE);
+            header.resize_section(sizes.len() - 1, last_size);
+            ItemView::new(header, rows, 15)
+        });
+        view.set_rows(rows);
+        if current != self.synced || view.current.map(|(r, _)| r) != current {
+            if current != view.current.map(|(r, _)| r) {
+                view.set_current_row(current);
+            }
+            self.synced = current;
+        }
+        view
     }
 }
 
@@ -1641,7 +1700,35 @@ fn library_data_drop(ui: &egui::Ui, response: &egui::Response) -> Option<String>
     }
 }
 
-/// Draws a key/value table. `stepper`: the third column of the template table.
+/// The keys `InspectorTemplateWidget::eventFilter` (and the HTTP widgets'
+/// copy of it) takes before the tree sees them: Delete, Shift+Enter, Enter,
+/// and exactly Ctrl+D, Ctrl+C, Ctrl+V. Every one of them is used up, even
+/// with nothing to act on.
+pub fn table_filter(
+    key: egui::Key,
+    modifiers: egui::Modifiers,
+    actions: &mut TableActions,
+) -> bool {
+    let only_ctrl = modifiers.command && !modifiers.shift && !modifiers.alt;
+    let only_shift = modifiers.shift && !modifiers.command && !modifiers.alt;
+    match key {
+        egui::Key::Delete => actions.remove = true,
+        egui::Key::Enter if only_shift => actions.edit = true,
+        egui::Key::Enter => actions.add = true,
+        egui::Key::D if only_ctrl => actions.duplicate = true,
+        egui::Key::C if only_ctrl => actions.copy = true,
+        egui::Key::V if only_ctrl => actions.paste = true,
+        _ => return false,
+    }
+    true
+}
+
+/// Draws a key/value table. `stepper`: the template table, whose third column
+/// steps numbers, toggles booleans, cycles values and picks colours.
+/// The template table is 100 / 44 px with the stepper column stretched
+/// (`InspectorTemplateWidget`: `setColumnWidth(1, 44)`, `resizeSection(2,
+/// 20)`); the HTTP tables 100 / 87 with Value stretched. Both are as tall as
+/// their rows plus one empty row, up to `max_rows`.
 pub fn key_value_table(
     ui: &mut egui::Ui,
     id: &str,
@@ -1649,237 +1736,269 @@ pub fn key_value_table(
     stepper: bool,
     max_rows: usize,
 ) -> TableActions {
+    use caspar_common::qt_table_ui::{self as view_ui, TableLook};
     let mut actions = TableActions::default();
-    // The row cells drawn, to tell whether the table has the keyboard.
-    let mut cells: Vec<egui::Id> = Vec::new();
-    let row_height = 20.0;
+    let look = TableLook {
+        row_height: TEMPLATE_ROW_HEIGHT,
+        header_height: 19.0,
+        alternating: true,
+        delegate_columns: if stepper { vec![2] } else { Vec::new() },
+        frame: None,
+    };
+    let (sizes, last): (&[i32], i32) = if stepper {
+        (&[100, 44, 20], 20)
+    } else {
+        (&[100, 87], 87)
+    };
+    let titles: &[&str] = if stepper {
+        &["Key", "Value", ""]
+    } else {
+        &["Key", "Value"]
+    };
+    // resizeDataTreeToContents: header + (rows + 1, at most 20) rows + frame.
     let visible = (table.rows.len() + 1).min(max_rows);
-    let frame = egui::Frame::group(ui.style()).inner_margin(2.0);
-    // The columns share the table's width as the QTreeWidget's do: Key a
-    // third, Value the rest, less the stepper column.
-    let inner_w = ui.available_width() - 6.0;
-    let stepper_w = if stepper { 24.0 } else { 0.0 };
-    let key_w = ((inner_w - stepper_w) / 3.0).floor();
-    let value_w = inner_w - stepper_w - key_w - 2.0 * ui.spacing().item_spacing.x;
-    let response = frame
-        .show(ui, |ui| {
-            ui.set_width(inner_w);
-            // The header (`QTreeWidget` column titles in the .ui files).
-            ui.horizontal(|ui| {
-                for (title, width) in [("Key", key_w), ("Value", value_w)] {
-                    let (rect, _) =
-                        ui.allocate_exact_size(egui::vec2(width, row_height), egui::Sense::hover());
-                    ui.painter()
-                        .rect_filled(rect, 0.0, ui.visuals().faint_bg_color);
-                    ui.painter().text(
-                        rect.left_center() + egui::vec2(4.0, 0.0),
-                        egui::Align2::LEFT_CENTER,
-                        title,
-                        egui::TextStyle::Body.resolve(ui.style()),
-                        ui.visuals().text_color(),
-                    );
-                }
-            });
-            ui.set_min_height(row_height * (visible + 1) as f32);
-            egui::ScrollArea::vertical()
-                .id_salt(id)
-                .max_height(row_height * max_rows as f32)
-                .show(ui, |ui| {
-                    egui::Grid::new(id)
-                        .num_columns(if stepper { 3 } else { 2 })
-                        .striped(true)
-                        .show(ui, |ui| {
-                            for i in 0..table.rows.len() {
-                                let selected = table.current == Some(i);
-                                let cell = |ui: &mut egui::Ui, text: String, width: f32| {
-                                    ui.add_sized(
-                                        [width, row_height - 2.0],
-                                        egui::Button::selectable(selected, text)
-                                            .truncate()
-                                            .sense(egui::Sense::click_and_drag()),
-                                    )
-                                };
-                                let key = cell(ui, table.rows[i].key.clone(), key_w);
-                                let value = cell(ui, table.rows[i].value.clone(), value_w);
-                                cells.extend([key.id, value.id]);
-                                for r in [&key, &value] {
-                                    crate::undo::probe(ui, r);
-                                    if r.clicked() || r.drag_started() {
-                                        if table.current != Some(i) {
-                                            table.current = Some(i);
-                                            actions.current_changed = true;
-                                        }
-                                        r.request_focus();
-                                    }
-                                    if r.double_clicked() {
-                                        actions.edit = true;
-                                    }
-                                    // The template table drags rows out under its own name, which
-                                    // its drop handler does not accept: only the HTTP tables reorder.
-                                    if !stepper {
-                                        r.dnd_set_drag_payload(i);
-                                        if let Some(from) = r.dnd_release_payload::<usize>() {
-                                            if *from != i {
-                                                table.drop_row(*from, Some(i));
-                                                actions.moved = true;
-                                                actions.current_changed = true;
-                                            }
-                                        }
-                                    }
-                                }
-                                if stepper {
-                                    stepper_cell(ui, i, &table.rows[i], &mut actions);
-                                }
-                                ui.end_row();
-                            }
-                        });
-                });
-        })
-        .response;
-    if stepper {
-        actions.library_data = library_data_drop(ui, &response);
+    let height = look.header_height + visible as f32 * look.row_height + 2.0;
+    let width = ui.available_width();
+    let rows = table.rows.clone();
+    let view = table.sync_view(sizes, last);
+    let before = view.current.map(|(r, _)| r);
+    let text = |r: usize, c: usize| {
+        rows.get(r)
+            .map(|row| match c {
+                0 => row.key.clone(),
+                1 => row.value.clone(),
+                _ => String::new(),
+            })
+            .unwrap_or_default()
+    };
+    let mut paint = |painter: &egui::Painter, cell: &view_ui::Cell| {
+        if stepper && cell.column == 2 {
+            if let Some(row) = rows.get(cell.row) {
+                paint_stepper(painter, cell.rect, row);
+            }
+            return true;
+        }
+        false
+    };
+    let mut filter = |key: egui::Key, m: egui::Modifiers| table_filter(key, m, &mut actions);
+    let out = view_ui::table(
+        ui,
+        egui::Id::unique(id),
+        view,
+        titles,
+        egui::vec2(width, height),
+        &look,
+        &text,
+        &mut paint,
+        &mut filter,
+    );
+    let now = view.current.map(|(r, _)| r);
+    table.current = now;
+    table.synced = now;
+    if now != before && now.is_some() {
+        actions.current_changed = true;
     }
-    if let Some(from) = response.dnd_release_payload::<usize>().filter(|_| !stepper) {
-        if !actions.moved {
-            table.drop_row(*from, None);
-            actions.moved = true;
-            actions.current_changed = true;
+    if let Some((row, column)) = out.reply.double_clicked {
+        // itemDoubleClicked: the stepper column opens nothing.
+        if column != 2 || !stepper {
+            let _ = row;
+            actions.edit = true;
         }
     }
-    // The table's `eventFilter` sees the keys while it has the focus (a row
-    // was clicked), wherever the mouse is; the mouse over the table without
-    // the focus gets none (keys pressed for the rundown must not remove a
-    // data row). Found by crates/caspar-ui/tests/keys.rs.
-    let focused = ui
-        .memory(|m| m.focused())
-        .is_some_and(|f| cells.contains(&f));
-    if focused {
-        ui.input(|i| {
-            let ctrl = i.modifiers.command;
-            if i.key_pressed(egui::Key::Delete) {
-                actions.remove = true;
-            } else if i.key_pressed(egui::Key::Enter) && i.modifiers.shift {
-                actions.edit = true;
-            } else if i.key_pressed(egui::Key::Enter) {
-                actions.add = true;
-            } else if ctrl && i.key_pressed(egui::Key::D) {
-                actions.duplicate = true;
+    if let Some((row, _, at)) = out.delegate_press {
+        if let Some(r) = rows.get(row) {
+            stepper_press(ui, id, row, r, at, &mut actions);
+        }
+    }
+    if stepper {
+        colour_dialog(ui, id, &mut actions);
+    }
+    let response = out.response.expect("the table's response");
+    // The template table drags rows out under its own name, which its drop
+    // handler does not accept: only the HTTP tables reorder.
+    if !stepper {
+        if let Some(from) = out.drag_row {
+            egui::DragAndDrop::set_payload(ui.ctx(), KeyValueRowDrag(from));
+        }
+        if let Some(from) = response.dnd_release_payload::<KeyValueRowDrag>() {
+            let onto = ui.input(|i| i.pointer.interact_pos()).and_then(|p| {
+                table
+                    .view
+                    .as_ref()
+                    .and_then(|v| v.row_at((p.y - response.rect.top()) as i32))
+            });
+            if onto != Some(from.0) {
+                table.drop_row(from.0, onto);
+                actions.moved = true;
+                actions.current_changed = true;
             }
-            // Ctrl+C / Ctrl+V: eframe sends them as Copy and Paste; the
-            // window hands them on as the keys when no text field has the
-            // focus (`shortcuts::egui_input::clipboard_keys`).
-            if ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::C) {
-                actions.copy = true;
-            }
-            if ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::V) {
-                actions.paste = true;
-            }
-            for event in &i.events {
-                match event {
-                    egui::Event::Copy => actions.copy = true,
-                    egui::Event::Paste(_) => actions.paste = true,
-                    _ => {}
-                }
-            }
-        });
+        }
+    } else {
+        actions.library_data = library_data_drop(ui, &response);
     }
     actions
 }
 
-fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut TableActions) {
+/// Row height of the Inspector's tables (15 px, as the oracle recorded the
+/// template table).
+pub const TEMPLATE_ROW_HEIGHT: f32 = 15.0;
+
+/// A row of an HTTP table being dragged.
+#[derive(Clone, Copy, Debug)]
+struct KeyValueRowDrag(usize);
+
+/// `NumericValueDelegate::paint` for the stepper column.
+fn paint_stepper(painter: &egui::Painter, rect: egui::Rect, row: &KeyValue) {
     use crate::template_logic::{is_numeric, is_true, mode};
-    let size = egui::vec2(20.0, 18.0);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    crate::undo::probe(ui, &response);
-    let painter = ui.painter_at(rect);
     let background = egui::Color32::from_rgb(60, 60, 60);
     match row.mode {
         mode::TEXT => {}
         mode::BOOLEAN => {
-            painter.rect_filled(rect, 2.0, background);
-            let on = is_true(&row.value);
-            let colour = if on {
+            painter.rect_filled(rect, 0.0, background);
+            let colour = if is_true(&row.value) {
                 egui::Color32::from_rgb(80, 200, 120)
             } else {
                 egui::Color32::from_rgb(90, 90, 90)
             };
+            let size = (rect.width() - 4.0).min(rect.height() - 4.0).min(12.0);
             painter.rect_filled(
-                egui::Rect::from_center_size(rect.center(), egui::vec2(12.0, 12.0)),
+                egui::Rect::from_center_size(rect.center(), egui::vec2(size, size)),
                 2.0,
                 colour,
             );
-            if response.clicked() {
-                actions.step = Some((i, true));
-            }
         }
         mode::COLOR => {
-            painter.rect_filled(rect, 2.0, background);
-            let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(14.0, 14.0));
+            painter.rect_filled(rect, 0.0, background);
+            let size = (rect.width() - 4.0).min(rect.height() - 4.0).min(14.0);
+            let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(size, size));
+            let edge = egui::Stroke::new(1.0, egui::Color32::from_rgb(120, 120, 120));
             match crate::qt::parse_qcolor(&row.value) {
                 Some((r, g, b, a)) => {
                     painter.rect_filled(
                         swatch,
-                        1.0,
+                        0.0,
                         egui::Color32::from_rgba_unmultiplied(r, g, b, a),
                     );
+                    painter.rect_stroke(swatch, 0.0, edge, egui::StrokeKind::Inside);
                 }
                 None => {
-                    painter.rect_filled(swatch, 1.0, egui::Color32::from_rgb(90, 90, 90));
-                    painter.line_segment(
-                        [swatch.left_bottom(), swatch.right_top()],
-                        egui::Stroke::new(1.0, egui::Color32::from_rgb(140, 140, 140)),
-                    );
+                    painter.rect_filled(swatch, 0.0, egui::Color32::from_rgb(80, 80, 80));
+                    painter.rect_stroke(swatch, 0.0, edge, egui::StrokeKind::Inside);
+                    painter.line_segment([swatch.left_top(), swatch.right_bottom()], edge);
                 }
             }
+        }
+        _ => {
+            if (row.mode == mode::INTEGER || row.mode == mode::DECIMAL) && !is_numeric(&row.value) {
+                return;
+            }
+            let half = (rect.height() / 2.0).floor();
+            let up = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), half));
+            let down =
+                egui::Rect::from_min_max(egui::pos2(rect.left(), rect.top() + half), rect.max);
+            painter.rect_filled(up, 0.0, background);
+            painter.rect_filled(down, 0.0, background);
+            painter.line_segment(
+                [up.left_bottom(), up.right_bottom()],
+                egui::Stroke::new(1.0, egui::Color32::from_rgb(80, 80, 80)),
+            );
+            let grey = egui::Color32::from_rgb(180, 180, 180);
+            let (u, d) = (up.center(), down.center());
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    u + egui::vec2(0.0, -3.0),
+                    u + egui::vec2(4.0, 2.0),
+                    u + egui::vec2(-4.0, 2.0),
+                ],
+                grey,
+                egui::Stroke::NONE,
+            ));
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    d + egui::vec2(0.0, 3.0),
+                    d + egui::vec2(-4.0, -2.0),
+                    d + egui::vec2(4.0, -2.0),
+                ],
+                grey,
+                egui::Stroke::NONE,
+            ));
+        }
+    }
+}
+
+/// `NumericValueDelegate::editorEvent`: a left press on the stepper column.
+/// `at`: where in the row, 0 at the top; the upper half (height / 2 rounded
+/// down) is up.
+fn stepper_press(
+    ui: &egui::Ui,
+    id: &str,
+    i: usize,
+    row: &KeyValue,
+    at: f32,
+    actions: &mut TableActions,
+) {
+    use crate::template_logic::{is_numeric, mode};
+    match row.mode {
+        mode::TEXT => {}
+        mode::BOOLEAN => actions.step = Some((i, true)),
+        mode::COLOR => {
             let (r, g, b, _) = crate::qt::parse_qcolor(&row.value).unwrap_or((255, 255, 255, 255));
-            let mut colour = egui::Color32::from_rgb(r, g, b);
-            let popup = egui::Popup::from_toggle_button_response(&response);
-            popup.show(|ui| {
-                if egui::color_picker::color_picker_color32(
-                    ui,
-                    &mut colour,
-                    egui::color_picker::Alpha::Opaque,
-                ) {
-                    actions.colour =
-                        Some((i, crate::qt::color_name(colour.r(), colour.g(), colour.b())));
-                }
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::unique(id).with("colour"), Some((i, [r, g, b])))
             });
         }
         _ => {
             if (row.mode == mode::INTEGER || row.mode == mode::DECIMAL) && !is_numeric(&row.value) {
                 return;
             }
-            painter.rect_filled(rect, 2.0, background);
-            let grey = egui::Color32::from_rgb(180, 180, 180);
-            let up = rect.center() - egui::vec2(0.0, rect.height() / 4.0);
-            let down = rect.center() + egui::vec2(0.0, rect.height() / 4.0);
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    up + egui::vec2(0.0, -3.0),
-                    up + egui::vec2(-4.0, 2.0),
-                    up + egui::vec2(4.0, 2.0),
-                ],
-                grey,
-                egui::Stroke::NONE,
-            ));
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    down + egui::vec2(0.0, 3.0),
-                    down + egui::vec2(4.0, -2.0),
-                    down + egui::vec2(-4.0, -2.0),
-                ],
-                grey,
-                egui::Stroke::NONE,
-            ));
-            if response.clicked() {
-                let y = response
-                    .interact_pointer_pos()
-                    .map(|p| p.y)
-                    .unwrap_or(rect.center().y);
-                // The upper half is up: height / 2 rows, the rest down.
-                let up = y < rect.top() + (rect.height() / 2.0).floor();
-                actions.step = Some((i, up));
+            let half = (TEMPLATE_ROW_HEIGHT / 2.0).floor() / TEMPLATE_ROW_HEIGHT;
+            actions.step = Some((i, at < half));
+        }
+    }
+}
+
+/// `QColorDialog::getColor(current, parent, "Select Color")` for a colour row.
+fn colour_dialog(ui: &egui::Ui, id: &str, actions: &mut TableActions) {
+    let key = egui::Id::unique(id).with("colour");
+    let Some((row, rgb)) = ui
+        .data(|d| d.get_temp::<Option<(usize, [u8; 3])>>(key))
+        .flatten()
+    else {
+        return;
+    };
+    let mut colour = egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
+    let mut close = None;
+    egui::Window::new("Select Color")
+        .id(key.with("window"))
+        .collapsible(false)
+        .resizable(false)
+        .show(ui.ctx(), |ui| {
+            egui::color_picker::color_picker_color32(
+                ui,
+                &mut colour,
+                egui::color_picker::Alpha::Opaque,
+            );
+            ui.horizontal(|ui| {
+                if ui.button("OK").clicked() {
+                    close = Some(true);
+                }
+                if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    close = Some(false);
+                }
+            });
+        });
+    match close {
+        Some(ok) => {
+            if ok {
+                actions.colour = Some((
+                    row,
+                    crate::qt::color_name(colour.r(), colour.g(), colour.b()),
+                ));
             }
+            ui.data_mut(|d| d.insert_temp::<Option<(usize, [u8; 3])>>(key, None));
+        }
+        None => {
+            ui.data_mut(|d| d.insert_temp(key, Some((row, [colour.r(), colour.g(), colour.b()]))));
         }
     }
 }
@@ -1951,10 +2070,7 @@ impl Section for HttpSection {
         self.item = Some(sel.item);
         self.url = cx.get(sel.item, "url").as_text();
         self.trigger_on_next = cx.get(sel.item, "triggerOnNext").as_bool();
-        self.table = KeyValueTable {
-            rows: cx.get(sel.item, "httpDataModels").as_key_values(),
-            current: None,
-        };
+        self.table = KeyValueTable::with_rows(cx.get(sel.item, "httpDataModels").as_key_values());
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
@@ -2351,7 +2467,9 @@ mod tests {
         use caspar_panel_library::drag::{LibraryDrag, LIBRARY_DATA_ITEM_MIME, LIBRARY_ITEM_MIME};
         let ctx = egui::Context::default();
         let mut table = KeyValueTable::default();
-        let inside = egui::pos2(60.0, 20.0);
+        // On the first row, under the header (a drop on the header is not
+        // the view's, as in Qt).
+        let inside = egui::pos2(60.0, 40.0);
         let outside = egui::pos2(60.0, 590.0);
         let data = LibraryDrag {
             mime: LIBRARY_DATA_ITEM_MIME,
@@ -2454,6 +2572,7 @@ mod tests {
                 .map(|k| KeyValue::new(*k, ""))
                 .collect(),
             current: Some(0),
+            ..KeyValueTable::default()
         };
         table.drop_row(0, Some(2));
         let keys: Vec<&str> = table.rows.iter().map(|r| r.key.as_str()).collect();
@@ -2517,6 +2636,7 @@ mod tests {
                 .map(|k| KeyValue::new(*k, "v"))
                 .collect(),
             current: None,
+            ..KeyValueTable::default()
         };
         let ctx = egui::Context::default();
         let mut at: std::collections::HashMap<String, egui::Pos2> = Default::default();

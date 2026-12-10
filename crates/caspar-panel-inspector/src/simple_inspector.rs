@@ -350,6 +350,7 @@ mod tests {
         let mut table = crate::sections::KeyValueTable {
             rows,
             current: Some(0),
+            ..Default::default()
         };
         assert_eq!(table.insert_after_current(KeyValue::new("new", "x")), 1);
     }

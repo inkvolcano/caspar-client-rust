@@ -23,6 +23,8 @@ pub const NEWLINE_BEHAVIOURS: [&str; 3] = ["Ignore", "innerText", "innerHTML"];
 const OGRAF_CYCLE: i32 = template_logic::mode::CYCLE;
 /// Past this a taller table stops helping and it scrolls within itself.
 const MAXIMUM_VISIBLE_ROWS: usize = 20;
+/// The data table's egui id salt.
+pub const TABLE_ID: &str = "inspector-template-data";
 
 /// `QDir(dir).filePath(name)`: a trailing slash on the folder is dropped
 /// first, and an absolute name is returned as it is.
@@ -233,6 +235,9 @@ pub struct TemplateSection {
     auto_loop_delay: i32,
     import_values: bool,
     dialog: Option<(KeyValueDialog, bool)>,
+    /// A dialog closed: the keyboard focus goes back to the table, as Qt
+    /// gives it back to the widget that had it before the dialog.
+    refocus_table: bool,
     expected: Expected,
     /// Library stored data dropped on the table, for the host to add as
     /// `AddTemplateDataEvent(name, true)` (one undo step).
@@ -258,6 +263,7 @@ impl Default for TemplateSection {
             auto_loop_delay: DEFAULT_AUTO_LOOP_DELAY,
             import_values: false,
             dialog: None,
+            refocus_table: false,
             expected: Expected::default(),
             dropped: Vec::new(),
         }
@@ -273,6 +279,22 @@ impl TemplateSection {
     /// The template field rows.
     pub fn rows(&self) -> &[KeyValue] {
         &self.table.rows
+    }
+
+    /// The data table (rows, current row and its Qt view).
+    pub fn table(&self) -> &KeyValueTable {
+        &self.table
+    }
+
+    /// The title of the open add or edit dialog, if one is open.
+    pub fn dialog_title(&self) -> Option<&str> {
+        self.dialog.as_ref().map(|(d, _)| d.title())
+    }
+
+    /// Closes the open add or edit dialog as Cancel (Esc) does.
+    pub fn reject_dialog(&mut self) {
+        self.dialog = None;
+        self.refocus_table = true;
     }
 
     /// The number the next new field is named with.
@@ -821,10 +843,14 @@ impl TemplateSection {
         };
         match dialog.show(ctx) {
             DialogOutcome::Open => {}
-            DialogOutcome::Rejected => self.dialog = None,
+            DialogOutcome::Rejected => {
+                self.dialog = None;
+                self.refocus_table = true;
+            }
             DialogOutcome::Accepted(result) => {
                 let editing = *editing;
                 self.dialog = None;
+                self.refocus_table = true;
                 if editing {
                     if let Some(row) = self.table.current.and_then(|i| self.table.rows.get_mut(i)) {
                         row.key = result.key;
@@ -875,10 +901,8 @@ impl Section for TemplateSection {
             if (0..NEWLINE_BEHAVIOURS.len() as i32).contains(&newline) {
                 self.newline_behaviour = newline;
             }
-            self.table = KeyValueTable {
-                rows: cx.get(item, "templateDataModels").as_key_values(),
-                current: None,
-            };
+            self.table =
+                KeyValueTable::with_rows(cx.get(item, "templateDataModels").as_key_values());
             self.tooltips.clear();
             self.field_counter = self.table.rows.len();
         }
@@ -910,13 +934,10 @@ impl Section for TemplateSection {
                 }
             },
         );
-        let table = key_value_table(
-            ui,
-            "inspector-template-data",
-            &mut self.table,
-            true,
-            MAXIMUM_VISIBLE_ROWS,
-        );
+        if std::mem::take(&mut self.refocus_table) {
+            ui.memory_mut(|m| m.request_focus(egui::Id::unique(TABLE_ID)));
+        }
+        let table = key_value_table(ui, TABLE_ID, &mut self.table, true, MAXIMUM_VISIBLE_ROWS);
         actions = TableActions {
             add: actions.add || table.add,
             remove: actions.remove || table.remove,
