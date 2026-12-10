@@ -681,16 +681,6 @@ the servers. What differs:
 
 ## Visible timing (`src/qt_timing.rs`, item 388, `docs/parity/visible-timing.md`)
 
-- **A tooltip goes the moment the pointer leaves its widget.** Qt's tip
-  label lingers 300 ms after the Leave event (`QTipLabel::hideTip`). egui
-  stops drawing a tooltip on the frame its widget is no longer hovered and its
-  contents are gone by then, so there is nothing to keep on screen. When
-  and how a tip comes, its 10 s expiry and the 20 ms "awake" wake-up all
-  follow Qt. <!-- difference: ui/tooltip-hides-at-once-on-leave -->
-- **Every tooltip expires after 10 s.** Qt adds 40 ms per character past 100
-  (`10000 + 40 * (n - 100)`); egui does not tell the window a tooltip's text,
-  so long tips go after 10 s too. The client's tooltips are all shorter than
-  100 characters but a few Server Status relay/cache notes. <!-- difference: ui/tooltip-expiry-10-s-every-length -->
 - **A menu bar title opens its menu when the button is released.** `QMenuBar`
   opens on the press, so the C++ shows the menu one click-length earlier and
   lets a press-drag-release pick an entry; egui's menu button opens on the
