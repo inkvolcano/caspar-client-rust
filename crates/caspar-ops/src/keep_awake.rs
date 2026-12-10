@@ -6,12 +6,15 @@
 
 use crate::deps::ConfigStore;
 
+/// The setting that keeps the machine awake.
 pub const SETTING: &str = "KeepAwake";
 
+/// Whether keep-awake is on (the default).
 pub fn is_enabled(config: &dyn ConfigStore) -> bool {
     config.get(SETTING) != "false"
 }
 
+/// Turns keep-awake on or off and applies it.
 pub fn set_enabled(config: &mut dyn ConfigStore, on: bool) {
     config.set(SETTING, if on { "true" } else { "false" });
     apply(config);

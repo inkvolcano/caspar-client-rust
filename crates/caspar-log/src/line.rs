@@ -18,6 +18,7 @@ pub enum Level {
 }
 
 impl Level {
+    /// The letter.
     pub fn letter(self) -> char {
         match self {
             Level::Debug => 'D',

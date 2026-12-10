@@ -12,7 +12,9 @@ use std::time::{Duration, Instant};
 use crate::platform;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// A running process.
 pub struct Running {
+    /// Its process id.
     pub pid: u32,
     /// Empty when this client may not read it (another user, a service).
     pub path: String,
@@ -56,6 +58,7 @@ pub fn scanner_path_for(server_executable: &str) -> String {
     platform::file_path(&platform::absolute_dir(server_executable), "scanner.exe")
 }
 
+/// Whether processes can be found and stopped here (Windows only).
 pub fn supported() -> bool {
     cfg!(windows)
 }
@@ -85,6 +88,7 @@ pub fn running_from(executable: &str) -> Vec<u32> {
         .collect()
 }
 
+/// Whether process `pid` is still running.
 pub fn is_running(pid: u32) -> bool {
     #[cfg(windows)]
     {
@@ -126,11 +130,15 @@ pub fn start_detached(executable: &str, arguments: &[String]) -> bool {
 /// What the menu may offer for one executable, and what to say about it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Availability {
+    /// Whether Start may be offered.
     pub can_start: bool,
+    /// Whether Stop may be offered.
     pub can_stop: bool,
+    /// What to say about it.
     pub note: String,
 }
 
+/// What the server menu may offer for `what` (server or scanner), given what is known about its executable and processes.
 pub fn availability_for(
     what: &str,
     executable_exists: bool,
@@ -172,11 +180,17 @@ pub fn availability_for(
 /// The process-table operations `stop_then_start` uses, so it can be tested
 /// with pretend processes.
 pub trait Processes: Send + Sync {
+    /// The ids of the processes running `executable`.
     fn running_from(&self, executable: &str) -> Vec<u32>;
+    /// Whether process `pid` is running.
     fn is_running(&self, pid: u32) -> bool;
+    /// Asks process `pid` to end; false when it could not be asked.
     fn terminate(&self, pid: u32) -> bool;
+    /// Whether `path` is a file.
     fn is_file(&self, path: &str) -> bool;
+    /// Starts `executable` on its own; false when it did not start.
     fn start_detached(&self, executable: &str) -> bool;
+    /// Whether this machine supports any of it.
     fn supported(&self) -> bool;
 }
 

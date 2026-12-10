@@ -34,10 +34,12 @@ pub struct BugReportEnv {
     pub desktop: String,
     /// The live database, for `VACUUM INTO`.
     pub database: String,
+    /// The time the report is stamped with.
     pub now: NaiveDateTime,
 }
 
 impl BugReportEnv {
+    /// The real places, and the time now.
     pub fn current() -> Self {
         let data_folder = format!("{}/.CasparCG/Client", platform::home_path());
         let desktop = platform::desktop_location();
@@ -60,10 +62,13 @@ pub struct Collected {
     /// The zip, or the folder when zipping was not possible; empty with
     /// `error` when nothing could be written at all.
     pub result: String,
+    /// Why nothing could be written, when nothing could.
     pub error: String,
+    /// One line per thing collected or skipped.
     pub notes: Vec<String>,
 }
 
+/// Collects logs, settings (secrets left out), a database copy, crash dumps and system facts into a report folder, then zips it (`BugReport::collect`).
 pub fn collect(
     env: &BugReportEnv,
     version_line: &str,
@@ -667,13 +672,17 @@ fn zip_folder(folder: &str, notes: &mut Vec<String>) -> String {
 /// The message the dialog shows once collect() is done.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
+    /// Whether it is a warning rather than information.
     pub warning: bool,
+    /// The message's main text.
     pub text: String,
+    /// The message's detail text.
     pub informative: String,
     /// Open Folder opens this.
     pub folder: String,
 }
 
+/// The message for what [`collect`] made.
 pub fn shown(collected: &Collected) -> Shown {
     if collected.result.is_empty() {
         return Shown {

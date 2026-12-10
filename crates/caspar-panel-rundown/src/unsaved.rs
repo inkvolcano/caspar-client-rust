@@ -56,11 +56,14 @@ pub enum Answer {
 /// One open prompt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnsavedPrompt {
+    /// What is being asked.
     pub kind: PromptKind,
+    /// The tab's title.
     pub tab_text: String,
 }
 
 impl UnsavedPrompt {
+    /// A prompt of `kind` about the tab titled `tab_text`.
     pub fn new(kind: PromptKind, tab_text: impl Into<String>) -> Self {
         UnsavedPrompt {
             kind,
@@ -93,18 +96,24 @@ impl UnsavedPrompt {
                     ui.add(egui::Label::new(self.kind.text(&self.tab_text)).wrap());
                 });
                 ui.add_space(8.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // Right to left: Cancel, No, Yes appear as Yes No Cancel.
-                    for (label, value) in [
-                        ("Cancel", Answer::Cancel),
-                        ("No", Answer::Discard),
-                        ("Yes", Answer::Save),
-                    ] {
-                        if no_focus_button(ui, label).clicked() {
-                            answer = Some(value);
+                // Sides, not a right-to-left layout of the window's whole
+                // height: that left the box twice as tall as its text.
+                egui::Sides::new().show(
+                    ui,
+                    |_| {},
+                    |ui| {
+                        // Right to left: Cancel, No, Yes appear as Yes No Cancel.
+                        for (label, value) in [
+                            ("Cancel", Answer::Cancel),
+                            ("No", Answer::Discard),
+                            ("Yes", Answer::Save),
+                        ] {
+                            if no_focus_button(ui, label).clicked() {
+                                answer = Some(value);
+                            }
                         }
-                    }
-                });
+                    },
+                );
             });
         answer
     }

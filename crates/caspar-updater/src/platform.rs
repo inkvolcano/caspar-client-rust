@@ -29,6 +29,7 @@ pub fn clean_path(path: &str) -> String {
     clean_path_with(path, cfg!(windows))
 }
 
+/// [`clean_path`], keeping a leading `//` only when `allow_unc`.
 pub fn clean_path_with(path: &str, allow_unc: bool) -> String {
     if path.is_empty() {
         return String::new();
@@ -92,6 +93,7 @@ pub fn file_path(dir: &str, name: &str) -> String {
     }
 }
 
+/// Whether `path` is absolute (on Windows a drive path too).
 pub fn is_absolute(path: &str) -> bool {
     path.starts_with('/')
         || (cfg!(windows) && {
@@ -133,14 +135,17 @@ pub fn file_name(path: &str) -> String {
     path.rsplit('/').next().unwrap_or("").to_string()
 }
 
+/// Whether anything is at `path`.
 pub fn exists(path: &str) -> bool {
     Path::new(path).exists()
 }
 
+/// Whether `path` is a folder.
 pub fn is_dir(path: &str) -> bool {
     Path::new(path).is_dir()
 }
 
+/// Whether `path` is a file.
 pub fn is_file(path: &str) -> bool {
     Path::new(path).is_file()
 }

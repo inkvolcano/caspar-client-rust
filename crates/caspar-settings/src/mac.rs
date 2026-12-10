@@ -208,6 +208,7 @@ pub struct PlistFileSettings {
 }
 
 impl PlistFileSettings {
+    /// Opens the property list at `path`, reading it if it exists.
     pub fn open(path: impl Into<PathBuf>) -> io::Result<Self> {
         let path = path.into();
         let mut status = Status::NoError;

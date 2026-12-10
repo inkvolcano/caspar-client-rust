@@ -6,8 +6,12 @@
 //! `SettingsServices`: what reaches the event bus and the servers is real
 //! (status bar messages, library refreshes, OSC output and layout events,
 //! Test Connection on a live `AmcpDevice`); the services whose crates have
-//! not merged yet (relay, sheets, template push, updater, web server)
-//! are answered by the settings crate's recording stand-in until they land.
+//! not merged yet (relay) are answered by the settings crate's recording
+//! stand-in until they land. Template push and repository publishing go to
+//! [`crate::settings_services::templates`], the update rows to
+//! [`crate::settings_services::updates`], and the sheet cache, sheet
+//! projects, live run sheet and web server to
+//! [`crate::settings_services::sheets`] when the client runs one.
 //!
 //! With this the Servers section does what the original's does end to end:
 //! add, edit, remove and import write the `Device` table, then a
@@ -30,6 +34,10 @@ use caspar_panel_settings::deps::{
 };
 use caspar_panel_settings::mock::RecordingServices;
 
+use crate::settings_services::sheets::SheetsServices;
+use crate::settings_services::templates::TemplateServices;
+use crate::settings_services::updates::UpdateServices;
+
 /// The original's lookups return an empty model when nothing matches.
 fn found<T>(model: T, name: &str) -> Option<T> {
     (!name.is_empty()).then_some(model)
@@ -39,10 +47,12 @@ fn found<T>(model: T, name: &str) -> Option<T> {
 
 /// `DatabaseManager` for the settings dialogs.
 pub struct DbBackend {
+    /// The database.
     pub database: Arc<caspar_db::Database>,
 }
 
 impl DbBackend {
+    /// A backend over `database`, with layout preset writes refused.
     pub fn new(database: Arc<caspar_db::Database>) -> Self {
         Self { database }
     }
@@ -185,11 +195,23 @@ pub struct CoreServices {
     /// Check for Updates... was pressed and the window has not opened the
     /// update dialog yet.
     update_requested: bool,
+    /// The sheet cache, projects, live run sheet and web server
+    /// (`caspar-sheets`), shared with the Sheets panel. `None` without a
+    /// client (tests): those calls go to [`Self::pending`] then.
+    pub sheets: Option<SheetsServices>,
+    /// Update source, token and the server release rows
+    /// ([`crate::settings_services::updates`]).
+    pub updates: UpdateServices,
+    /// Settings > Templates (template push and repository publishing), on
+    /// caspar-ops and caspar-updater. `None` without a database: the calls
+    /// go to `pending`.
+    pub templates: Option<TemplateServices>,
     /// The services not ported yet.
     pub pending: RecordingServices,
 }
 
 impl CoreServices {
+    /// Services firing on `events`, running work on `runtime`.
     pub fn new(events: Arc<EventManager>, runtime: Option<tokio::runtime::Handle>) -> Self {
         Self {
             events,
@@ -199,6 +221,9 @@ impl CoreServices {
             gpi_bindings: Vec::new(),
             hotkeys_changed: false,
             update_requested: false,
+            sheets: None,
+            updates: UpdateServices::default(),
+            templates: None,
             pending: RecordingServices::default(),
         }
     }
@@ -223,6 +248,9 @@ impl CoreServices {
 impl SettingsServices for CoreServices {
     fn poll(&mut self) -> Vec<ServiceEvent> {
         let mut events = self.pending.poll();
+        if let Some(templates) = &self.templates {
+            events.extend(templates.poll());
+        }
         if let Some((address, port, test)) = self.test.as_mut() {
             if let Some(outcome) = test.poll() {
                 events.push(ServiceEvent::ConnectionTested {
@@ -337,19 +365,25 @@ impl SettingsServices for CoreServices {
     }
 
     fn live_run_sheet_enabled(&self) -> bool {
-        self.pending.live_run_sheet_enabled()
+        match &self.sheets {
+            Some(sheets) => sheets.live_run_sheet_enabled(),
+            None => self.pending.live_run_sheet_enabled(),
+        }
     }
 
     fn set_live_run_sheet(&mut self, on: bool) {
-        self.pending.set_live_run_sheet(on);
+        match &self.sheets {
+            Some(sheets) => sheets.set_live_run_sheet(on),
+            None => self.pending.set_live_run_sheet(on),
+        }
     }
 
     fn server_release_notice_enabled(&self) -> bool {
-        self.pending.server_release_notice_enabled()
+        self.updates.server_release_notice_enabled()
     }
 
     fn set_server_release_notice(&mut self, on: bool) {
-        self.pending.set_server_release_notice(on);
+        self.updates.set_server_release_notice(on);
     }
 
     fn reference_source(&self) -> String {
@@ -373,27 +407,45 @@ impl SettingsServices for CoreServices {
     }
 
     fn sheet_cache_port(&self) -> i32 {
-        self.pending.sheet_cache_port()
+        match &self.sheets {
+            Some(sheets) => sheets.sheet_cache_port(),
+            None => self.pending.sheet_cache_port(),
+        }
     }
 
     fn sheet_cache_directory(&self) -> String {
-        self.pending.sheet_cache_directory()
+        match &self.sheets {
+            Some(sheets) => sheets.sheet_cache_directory(),
+            None => self.pending.sheet_cache_directory(),
+        }
     }
 
     fn cached_sheet_count(&self) -> (i32, i64) {
-        self.pending.cached_sheet_count()
+        match &self.sheets {
+            Some(sheets) => sheets.cached_sheet_count(),
+            None => self.pending.cached_sheet_count(),
+        }
     }
 
     fn clear_sheet_cache(&mut self) -> Result<i32, String> {
-        self.pending.clear_sheet_cache()
+        match &self.sheets {
+            Some(sheets) => sheets.clear_sheet_cache(),
+            None => self.pending.clear_sheet_cache(),
+        }
     }
 
     fn restart_web_server(&mut self) {
-        self.pending.restart_web_server();
+        match &self.sheets {
+            Some(sheets) => sheets.restart_web_server(),
+            None => self.pending.restart_web_server(),
+        }
     }
 
     fn start_web_server(&mut self) {
-        self.pending.start_web_server();
+        match &self.sheets {
+            Some(sheets) => sheets.start_web_server(),
+            None => self.pending.start_web_server(),
+        }
     }
 
     fn application_dir(&self) -> String {
@@ -404,7 +456,10 @@ impl SettingsServices for CoreServices {
     }
 
     fn discover_sheet_projects(&mut self) -> Vec<SheetsProject> {
-        self.pending.discover_sheet_projects()
+        match &self.sheets {
+            Some(sheets) => sheets.discover_projects(),
+            None => self.pending.discover_sheet_projects(),
+        }
     }
 
     fn read_local_flag(&self, folder: &str) -> (bool, bool) {
@@ -416,27 +471,44 @@ impl SettingsServices for CoreServices {
     }
 
     fn read_api_key(&self, folder: &str) -> String {
-        self.pending.read_api_key(folder)
+        match &self.sheets {
+            Some(sheets) => sheets.read_api_key(folder),
+            None => self.pending.read_api_key(folder),
+        }
     }
 
     fn write_api_key(&mut self, folder: &str, key: &str) -> Result<(), String> {
-        self.pending.write_api_key(folder, key)
+        match &self.sheets {
+            Some(sheets) => sheets.write_api_key(folder, key),
+            None => self.pending.write_api_key(folder, key),
+        }
     }
 
     fn template_push_enabled(&self) -> bool {
-        self.pending.template_push_enabled()
+        match &self.templates {
+            Some(templates) => templates.template_push_enabled(),
+            None => self.pending.template_push_enabled(),
+        }
     }
 
     fn template_push_token(&self) -> String {
-        self.pending.template_push_token()
+        match &self.templates {
+            Some(templates) => templates.template_push_token(),
+            None => self.pending.template_push_token(),
+        }
     }
 
     fn templates_root(&self) -> String {
-        self.pending.templates_root()
+        match &self.templates {
+            Some(templates) => templates.templates_root(),
+            None => self.pending.templates_root(),
+        }
     }
 
     fn new_token(&mut self) -> String {
-        self.pending.new_token()
+        // Never the recording stand-in's fixed token: whoever knows a token
+        // can write into the template folder over the network.
+        caspar_ops::template_installer::new_token()
     }
 
     fn relay_enabled(&self) -> bool {
@@ -508,31 +580,43 @@ impl SettingsServices for CoreServices {
     }
 
     fn repo_is_master(&self) -> bool {
-        self.pending.repo_is_master()
+        match &self.templates {
+            Some(templates) => templates.repo_is_master(),
+            None => self.pending.repo_is_master(),
+        }
     }
 
     fn repo_push_token(&self) -> String {
-        self.pending.repo_push_token()
+        match &self.templates {
+            Some(templates) => templates.repo_push_token(),
+            None => self.pending.repo_push_token(),
+        }
     }
 
     fn repo_prepare(&mut self) {
-        self.pending.repo_prepare();
+        match self.templates.as_mut() {
+            Some(templates) => templates.repo_prepare(),
+            None => self.pending.repo_prepare(),
+        }
     }
 
     fn repo_push(&mut self, message: &str) {
-        self.pending.repo_push(message);
+        match self.templates.as_mut() {
+            Some(templates) => templates.repo_push(message),
+            None => self.pending.repo_push(message),
+        }
     }
 
     fn update_sources(&self) -> Vec<String> {
-        self.pending.update_sources()
+        self.updates.update_sources()
     }
 
     fn update_source(&self) -> String {
-        self.pending.update_source()
+        self.updates.update_source()
     }
 
     fn update_token(&self) -> String {
-        self.pending.update_token()
+        self.updates.update_token()
     }
 
     /// The window opens the Help menu's update dialog
@@ -581,11 +665,11 @@ impl SettingsServices for CoreServices {
     }
 
     fn server_releases_api(&self) -> String {
-        self.pending.server_releases_api()
+        self.updates.server_releases_api()
     }
 
     fn server_nightlies_root(&self) -> String {
-        self.pending.server_nightlies_root()
+        self.updates.server_nightlies_root()
     }
 }
 

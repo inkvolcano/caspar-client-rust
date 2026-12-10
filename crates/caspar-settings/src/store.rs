@@ -20,8 +20,11 @@ use crate::value::Value;
 /// `QSettings::Status`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
+    /// `QSettings::NoError`.
     NoError,
+    /// `QSettings::AccessError`.
     AccessError,
+    /// `QSettings::FormatError`.
     FormatError,
 }
 
@@ -29,12 +32,15 @@ pub enum Status {
 pub trait Backend {
     /// Every key, in the order `QSettings::allKeys()` gives them.
     fn all_keys(&self) -> Vec<String>;
+    /// The entry for the key, if any.
     fn get(&self, key: &str) -> Option<Value>;
+    /// Sets `key` to `value`.
     fn set(&mut self, key: &str, value: Value);
     /// Removes the key and every key below it.
     fn remove(&mut self, key: &str);
     /// Writes pending changes and picks up changes made by others.
     fn sync(&mut self) -> io::Result<()>;
+    /// The status.
     fn status(&self) -> Status;
     /// `QSettings::fileName()`: a path, or a registry path on Windows.
     fn location(&self) -> String;
@@ -71,6 +77,7 @@ impl Settings {
         Ok(Settings::with_backend(Box::new(IniSettings::open(path)?)))
     }
 
+    /// Returns it with the backend set.
     pub fn with_backend(backend: Box<dyn Backend>) -> Settings {
         Settings { backend }
     }
@@ -90,6 +97,7 @@ impl Settings {
         self.value(key).map(|v| v.to_qstring()).unwrap_or_default()
     }
 
+    /// Sets the value.
     pub fn set_value(&mut self, key: &str, value: impl Into<Value>) {
         let key = normalized_key(key);
         if key.is_empty() {
@@ -98,15 +106,18 @@ impl Settings {
         self.backend.set(&key, value.into());
     }
 
+    /// Removes an entry.
     pub fn remove(&mut self, key: &str) {
         let key = normalized_key(key);
         self.backend.remove(&key);
     }
 
+    /// Whether the key is present.
     pub fn contains(&self, key: &str) -> bool {
         self.value(key).is_some()
     }
 
+    /// Every key, in the order `QSettings::allKeys()` gives them.
     pub fn all_keys(&self) -> Vec<String> {
         self.backend.all_keys()
     }
@@ -132,14 +143,17 @@ impl Settings {
             .collect()
     }
 
+    /// The sync.
     pub fn sync(&mut self) -> io::Result<()> {
         self.backend.sync()
     }
 
+    /// The status.
     pub fn status(&self) -> Status {
         self.backend.status()
     }
 
+    /// The location.
     pub fn location(&self) -> String {
         self.backend.location()
     }
@@ -164,6 +178,7 @@ pub struct IniSettings {
 }
 
 impl IniSettings {
+    /// Opens the INI file at `path`, reading it if it exists.
     pub fn open(path: impl Into<PathBuf>) -> io::Result<IniSettings> {
         let mut s = IniSettings {
             path: path.into(),
@@ -182,6 +197,7 @@ impl IniSettings {
         self.eol = eol;
     }
 
+    /// The path.
     pub fn path(&self) -> &Path {
         &self.path
     }

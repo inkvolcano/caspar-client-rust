@@ -22,6 +22,7 @@
 //! | `QJsonDocument` | [`qjson`], over `caspar_common::qt_json` |
 //! | `Common/TemplateRoot.h`, `Common/GitBlobSha.h` | `caspar_common::{template_root, git_blob_sha}` |
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 pub mod assignments;
 pub mod http;

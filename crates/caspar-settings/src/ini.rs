@@ -234,7 +234,9 @@ fn chop_trailing_spaces(s: &mut Vec<u16>, limit: usize) {
 /// What `iniUnescapedStringList` found: one string, or a list when the value
 /// had an unquoted comma.
 pub enum Unescaped {
+    /// One string.
     String(String),
+    /// A list of strings.
     List(Vec<String>),
 }
 
@@ -508,6 +510,7 @@ fn trimmed(mut s: &[u8]) -> &[u8] {
 /// The outcome of reading an INI file.
 #[derive(Clone, Debug, Default)]
 pub struct Parsed {
+    /// The keys and values read.
     pub map: SettingsMap,
     /// `readIniFile` reported a format error (a section header with no `]`).
     /// QSettings reports this as `FormatError` when the file is opened.

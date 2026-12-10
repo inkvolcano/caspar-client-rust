@@ -8,15 +8,20 @@ use super::ItemBase;
 /// Which gateway.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GatewayKind {
+    /// An autoplay gateway.
     AutoPlay,
+    /// A command gateway.
     Command,
+    /// A focus gateway.
     Focus,
 }
 
 /// The fields `GatewayCommand` gives the widget's `executeCommand`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GatewayItem {
+    /// Kind.
     pub kind: GatewayKind,
+    /// State every command or item shares.
     pub base: ItemBase,
 }
 

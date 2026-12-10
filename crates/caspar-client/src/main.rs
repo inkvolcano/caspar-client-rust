@@ -48,13 +48,10 @@ enum Parsed {
     Help,
 }
 
+/// `QCoreApplication::applicationVersion()`: `"2.3.1.<commit>"`, which
+/// `--version` prints after the name, as the C++ client's `showVersion` does.
 fn application_version() -> String {
-    format!(
-        "{}.{}.{}",
-        version::MAJOR,
-        version::MINOR,
-        version::REVISION
-    )
+    version::application_version()
 }
 
 /// The options of `parseCommandLine`, in its order and wording.
@@ -333,5 +330,13 @@ mod tests {
         assert_eq!(p(&["-v", "-h"]), Parsed::Version);
         assert!(matches!(p(&["--nope"]), Parsed::Error(_)));
         assert!(matches!(p(&["-r"]), Parsed::Error(_)));
+    }
+
+    #[test]
+    fn version_names_the_commit_as_the_cpp_client_does() {
+        assert_eq!(
+            application_version(),
+            format!("2.3.1.{}", version::BUILD_VERSION)
+        );
     }
 }

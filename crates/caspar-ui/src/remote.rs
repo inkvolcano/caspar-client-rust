@@ -27,6 +27,7 @@ pub struct Received {
     /// The subscription's own path (`/control/cue1/play`), not the address
     /// it came from.
     pub path: String,
+    /// The message's arguments.
     pub arguments: Vec<OscValue>,
 }
 
@@ -127,6 +128,7 @@ impl RemoteTriggers {
 
 /// What the window knows when a control message is handed over.
 pub struct Situation<'a> {
+    /// The rundown host.
     pub host: &'a dyn Host,
     /// The rundown tab on screen, an index into the rundowns given: the only
     /// one the rundown's own controls (`/control/play`) act on.

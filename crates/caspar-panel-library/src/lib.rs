@@ -17,6 +17,7 @@
 //! [`bridge::deliver_device`], puts [`DbViewModel::take_events`] on the bus
 //! with [`bridge::to_core`], and owns the import and export file dialogs.
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 #[cfg(feature = "core")]
 pub mod bridge;

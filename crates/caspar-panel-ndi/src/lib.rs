@@ -14,6 +14,7 @@
 //! when the window is built, so a layout without the panel never loads the
 //! runtime or starts discovery.
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 pub mod backend;
 pub mod config;

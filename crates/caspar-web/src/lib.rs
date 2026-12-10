@@ -9,6 +9,7 @@
 //! the connection handling. `oracle/web_url_oracle.cpp` and
 //! `oracle/web_http_oracle.cpp` check the result against Qt itself.
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 pub mod client;
 pub mod http;

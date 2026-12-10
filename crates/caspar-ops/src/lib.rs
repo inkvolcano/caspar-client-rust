@@ -12,6 +12,7 @@
     unsafe_op_in_unsafe_fn,
     clippy::undocumented_unsafe_blocks
 )]
+#![deny(missing_docs)]
 
 pub mod as_run_writer;
 pub mod deps;

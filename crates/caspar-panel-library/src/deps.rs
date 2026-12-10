@@ -34,16 +34,25 @@ pub trait LibraryViewModel {
     fn library_media(&self) -> Vec<LibraryModel>;
     /// `getLibraryMediaByFilter(filter, deviceAddresses)`.
     fn library_media_by_filter(&self, filter: &str, devices: &[String]) -> Vec<LibraryModel>;
+    /// `getLibraryTemplate()`: TEMPLATE rows.
     fn library_template(&self) -> Vec<LibraryModel>;
+    /// `getLibraryTemplateByFilter(filter, deviceAddresses)`.
     fn library_template_by_filter(&self, filter: &str, devices: &[String]) -> Vec<LibraryModel>;
+    /// `getLibraryData()`: stored DATA rows.
     fn library_data(&self) -> Vec<LibraryModel>;
+    /// `getLibraryDataByFilter(filter, deviceAddresses)`.
     fn library_data_by_filter(&self, filter: &str, devices: &[String]) -> Vec<LibraryModel>;
+    /// `getPreset()`: every preset.
     fn presets(&self) -> Vec<PresetModel>;
+    /// `getPresetByFilter(filter)`: presets whose name contains `filter`.
     fn presets_by_filter(&self, filter: &str) -> Vec<PresetModel>;
+    /// `insertPreset`.
     fn insert_preset(&mut self, preset: PresetModel);
+    /// `deletePreset(id)`.
     fn delete_preset(&mut self, id: i32);
     /// `getConfigurationByName(name).getValue()`; empty when unset.
     fn configuration(&self, name: &str) -> String;
+    /// `updateConfiguration`: sets row `name` to `value`.
     fn update_configuration(&mut self, name: &str, value: &str);
 
     // DeviceManager -----------------------------------------------------------
@@ -51,10 +60,12 @@ pub trait LibraryViewModel {
     /// `getDeviceModels()`, in the manager's order.
     fn device_models(&self) -> Vec<DeviceModel>;
 
+    /// The device called `name`, if any.
     fn device_by_name(&self, name: &str) -> Option<DeviceModel> {
         self.device_models().into_iter().find(|d| d.name == name)
     }
 
+    /// The device at `address`, if any.
     fn device_by_address(&self, address: &str) -> Option<DeviceModel> {
         self.device_models()
             .into_iter()
@@ -68,7 +79,9 @@ pub trait LibraryViewModel {
 
     // PanelHelper -------------------------------------------------------------
 
+    /// `PanelHelper::isPanelCollapsed(panel)`.
     fn is_panel_collapsed(&self, panel: &str) -> bool;
+    /// `PanelHelper::setPanelCollapsed(panel, collapsed)`.
     fn set_panel_collapsed(&mut self, panel: &str, collapsed: bool);
 
     // Resources ---------------------------------------------------------------

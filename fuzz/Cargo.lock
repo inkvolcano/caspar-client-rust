@@ -97,7 +97,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "caspar-amcp"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "qtcompat",
@@ -107,7 +107,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-commands"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-common",
  "qtcompat",
@@ -115,7 +115,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-common"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -144,7 +144,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-osc"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "futures-util",
  "log",
@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-repository"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "log",
  "qtcompat",
@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-web"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -721,7 +721,7 @@ checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 
 [[package]]
 name = "qtcompat"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "idna",
  "libc",
