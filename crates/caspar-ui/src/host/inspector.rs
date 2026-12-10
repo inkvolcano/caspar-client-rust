@@ -1767,6 +1767,45 @@ mod tests {
         f(&mut bridge);
     }
 
+    /// `SimpleModeWidget`'s invoke buttons: `setPendingInvokeOverride`
+    /// on the template, then Invoke, so the button's function is what the
+    /// server gets, once.
+    #[test]
+    fn a_simple_mode_invoke_button_plays_its_own_function() {
+        let (mut hosted, recorder, template) = window_with_template();
+        hosted
+            .ops
+            .playout
+            .push(crate::host::ops::OpsPlayout::Invoke {
+                tab: None,
+                item: template,
+                function: "next".into(),
+            });
+        hosted.ops_playout(None);
+        assert_eq!(
+            recorder.take(),
+            [
+                r#"Studio A: CG 1-20 INVOKE 1 "next""#,
+                r#"Backup: CG 1-20 INVOKE 1 "next""#,
+            ]
+        );
+        // Used once: Invoke from the menu plays the row's own function.
+        hosted.execute_playout(
+            None,
+            caspar_rundown::PlayoutType::Invoke,
+            caspar_rundown::ActionSource::KeyPress,
+            None,
+            false,
+        );
+        assert_eq!(
+            recorder.take(),
+            [
+                r#"Studio A: CG 1-20 INVOKE 1 "leave""#,
+                r#"Backup: CG 1-20 INVOKE 1 "leave""#,
+            ]
+        );
+    }
+
     // difference: ui/stored-data-drop-template-row-one-undo
     #[test]
     fn an_invoke_button_plays_its_function_on_the_server_and_shadow() {

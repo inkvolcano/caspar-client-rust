@@ -45,12 +45,19 @@ impl Default for FileRecorderCommand {
 pub struct FileRecorder {
     /// The item's command: the settings it plays with.
     pub command: FileRecorderCommand,
+    /// Whether the row shows its time as recording (red):
+    /// `widgetOscTime->setRecording`, on from `executePlay`, off from
+    /// `executeStop`, whether or not the server was connected.
+    pub recording: bool,
 }
 
 impl FileRecorder {
     /// Creates a `FileRecorder` from the given parts.
     pub fn new(command: FileRecorderCommand) -> Self {
-        FileRecorder { command }
+        FileRecorder {
+            command,
+            recording: false,
+        }
     }
 
     /// `executeCommand`: every clear stops the recording.
@@ -77,6 +84,7 @@ impl FileRecorder {
             self.command.channel,
             &self.command.output,
         )]));
+        self.recording = false;
         out
     }
 
@@ -92,6 +100,7 @@ impl FileRecorder {
         if ctx.mark_used_items {
             out.push(Effect::MarkUsed);
         }
+        self.recording = true;
         out
     }
 }
@@ -126,5 +135,24 @@ mod tests {
             );
         }
         assert!(r.execute(PlayoutType::Load, &ctx(&t)).is_empty());
+    }
+
+    #[test]
+    fn play_and_stop_turn_the_recording_time_red_and_back() {
+        let t = targets();
+        let mut r = FileRecorder::default();
+        assert!(!r.recording);
+        r.execute(PlayoutType::PlayNow, &ctx(&t));
+        assert!(r.recording, "executePlay: setRecording(true)");
+        // Load does nothing to it; a clear stops it.
+        r.execute(PlayoutType::Load, &ctx(&t));
+        assert!(r.recording);
+        r.execute(PlayoutType::ClearVideoLayer, &ctx(&t));
+        assert!(!r.recording, "executeStop: setRecording(false)");
+        // A disabled row does not run executeCommand at all.
+        r.execute(PlayoutType::PlayNow, &ctx(&t));
+        r.command.disabled = true;
+        r.execute(PlayoutType::Stop, &ctx(&t));
+        assert!(r.recording);
     }
 }

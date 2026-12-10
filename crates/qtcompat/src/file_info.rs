@@ -114,6 +114,51 @@ pub fn clean_path(path: &str) -> String {
     format!("{prefix}{joined}")
 }
 
+/// `QFileInfo(path).absolutePath()`: the folder of the path made absolute
+/// (against the current directory when it is relative) and cleaned, with `/`
+/// separators. `"/Show.xml"` is in `"/"`, `"C:/Show.xml"` in `"C:/"`.
+pub fn absolute_path(path: &str) -> String {
+    let path = if cfg!(windows) {
+        path.replace('\\', "/")
+    } else {
+        path.to_string()
+    };
+    let absolute = if is_absolute(&path) {
+        path
+    } else {
+        let current = std::env::current_dir()
+            .map(|dir| dir.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        format!("{}/{}", current.trim_end_matches('/'), path)
+    };
+    // QFileInfo::absoluteFilePath(): cleaned, but a trailing separator stays
+    // ("/a/b/" is the nameless file in "/a/b"; checked against Qt 6.4).
+    let mut clean = clean_path(&absolute).replace('\\', "/");
+    if absolute.ends_with('/') && !clean.ends_with('/') {
+        clean.push('/');
+    }
+    match clean.rfind('/') {
+        Some(0) => "/".to_string(),
+        Some(at) if clean[..at].ends_with(':') => clean[..=at].to_string(),
+        Some(at) => clean[..at].to_string(),
+        None => clean,
+    }
+}
+
+/// `QFileInfo::isAbsolute()` on `/`-separated text: a leading `/`, or on
+/// Windows a drive letter, colon and `/`.
+fn is_absolute(path: &str) -> bool {
+    if path.starts_with('/') {
+        return true;
+    }
+    let bytes = path.as_bytes();
+    cfg!(windows)
+        && bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && bytes[2] == b'/'
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
