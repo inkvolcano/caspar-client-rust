@@ -20,6 +20,16 @@
 //! - a modal dialog (`exec()`) blocks the window behind it: clicks there do
 //!   nothing but bring the dialog to the front, and that window's shortcuts
 //!   stand aside ([`crate::dialog::exec_open`]).
+//!
+//! The operating system side (the dialog's owner window, the opener really
+//! disabled while a modal dialog is up) is done by the window that hosts
+//! the dialogs: [`set_owner_hook`] names each dialog's owner before its
+//! window is created, and [`ModalWindows`] says, once a pass, which windows
+//! to mark as dialogs and which to block (`caspar_ui::native_dialogs`,
+//! `caspar_screens::modal`).
+
+use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
 use egui::{Context, Id, Pos2, Rect, Ui, Vec2, ViewportBuilder, ViewportClass, ViewportId};
 
@@ -249,6 +259,7 @@ impl OsWindow {
             };
         }
         let viewport = viewport_id(id);
+        register_shown(ctx, viewport, self.modal);
         let fitted_key = id.with("os-window-fitted");
         let fitted = if self.fit {
             ctx.data(|d| d.get_temp::<Vec2>(fitted_key))
@@ -323,8 +334,13 @@ impl OsWindow {
         // be overwritten by the second before the caller sees it.
         let passes = ctx.options(|o| o.max_passes);
         ctx.options_mut(|o| o.max_passes = std::num::NonZeroUsize::MIN);
-        let (inner, close_requested, native) =
-            ctx.show_viewport_immediate(viewport, builder, |ui, class| {
+        // A panic in the contents is caught inside the dialog's own pass and
+        // raised again once egui has finished that pass: unwinding through
+        // egui's immediate-viewport pass would leave the dialog's root Ui
+        // borrowed, and every later pass of the client would panic in egui,
+        // outside the window's panic guard.
+        let shown = ctx.show_viewport_immediate(viewport, builder, |ui, class| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let close = ui.input(|i| i.viewport().close_requested());
                 if close && keep_on_close {
                     ui.ctx()
@@ -407,8 +423,13 @@ impl OsWindow {
                     }
                 }
                 (inner, close, native)
-            });
+            }))
+        });
         ctx.options_mut(|o| o.max_passes = passes);
+        let (inner, close_requested, native) = match shown {
+            Ok(shown) => shown,
+            Err(panic) => std::panic::resume_unwind(panic),
+        };
         if self.modal && native {
             block_parent(ctx, id, viewport);
         }
@@ -468,8 +489,20 @@ impl OsWindow {
             .collapsible(false)
             .resizable(self.resizable)
             .open(&mut open);
-        if let Some(size) = self.size {
-            window = window.default_size(size);
+        // The dialog's own margin and, for a fixed dialog, its whole size
+        // under the drawn title bar, as the system window's client area: a
+        // fixed egui window otherwise shrinks to what its contents allocate,
+        // which cuts off what a dialog places at fixed spots (About's OK).
+        window = window.frame(
+            egui::Frame::window(&ctx.global_style()).inner_margin(egui::Margin::same(self.margin)),
+        );
+        let margins = 2.0 * f32::from(self.margin);
+        match self.size {
+            Some(size) if !self.resizable && !self.fit => {
+                window = window.fixed_size(size - Vec2::splat(margins));
+            }
+            Some(size) => window = window.default_size(size),
+            None => {}
         }
         if let Some(min) = self.min_size {
             window = window.min_size(min);
@@ -681,6 +714,155 @@ fn block_parent(ctx: &Context, id: Id, viewport: ViewportId) {
     }
 }
 
+/// A dialog shown in a system window of its own this pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShownDialog {
+    /// The dialog's viewport.
+    pub dialog: ViewportId,
+    /// The viewport it was shown from: the window that owns it, as a Qt
+    /// dialog's parent.
+    pub owner: ViewportId,
+    /// Opened with `exec()`: every other window of the client is blocked.
+    pub modal: bool,
+}
+
+#[derive(Clone, Default)]
+struct ShownThisPass {
+    pass: u64,
+    dialogs: Vec<ShownDialog>,
+}
+
+static OWNER_HOOK: OnceLock<fn(ViewportId, ViewportId)> = OnceLock::new();
+
+/// Called with (dialog, owner) each pass a dialog is shown, before egui
+/// creates its window, so the host can name the owner at creation (eframe's
+/// `viewport_owner::set_owner`). Set once at start-up; later calls are
+/// ignored.
+pub fn set_owner_hook(hook: fn(ViewportId, ViewportId)) {
+    let _ = OWNER_HOOK.set(hook);
+}
+
+fn shown_key() -> Id {
+    Id::unique(Some("caspar-os-window-shown"))
+}
+
+/// The main window's pass: a dialog shown from inside another dialog runs
+/// in that dialog's viewport, whose own pass counter differs, but all of
+/// them happen within one pass of the main window.
+fn root_pass(ctx: &Context) -> u64 {
+    ctx.cumulative_pass_nr_for(ViewportId::ROOT)
+}
+
+fn register_shown(ctx: &Context, dialog: ViewportId, modal: bool) {
+    let owner = ctx.viewport_id();
+    if let Some(hook) = OWNER_HOOK.get() {
+        hook(dialog, owner);
+    }
+    let pass = root_pass(ctx);
+    ctx.data_mut(|d| {
+        let shown = d.get_temp_mut_or_default::<ShownThisPass>(shown_key());
+        if shown.pass != pass {
+            shown.pass = pass;
+            shown.dialogs.clear();
+        }
+        if !shown.dialogs.iter().any(|s| s.dialog == dialog) {
+            shown.dialogs.push(ShownDialog {
+                dialog,
+                owner,
+                modal,
+            });
+        }
+    });
+}
+
+/// The dialogs shown in system windows of their own in the current pass.
+pub fn shown_this_pass(ctx: &Context) -> Vec<ShownDialog> {
+    let pass = root_pass(ctx);
+    ctx.data(|d| d.get_temp::<ShownThisPass>(shown_key()))
+        .filter(|shown| shown.pass == pass)
+        .map(|shown| shown.dialogs)
+        .unwrap_or_default()
+}
+
+/// What the operating system must be told after a pass, from
+/// [`ModalWindows::update`]. Apply `enable` before `disable`, and all of it
+/// before the pass ends (a window must be enabled again before the dialog
+/// that blocked it closes, or Windows activates another application).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ModalChanges {
+    /// Dialogs whose window now exists: mark them as dialogs of their owner.
+    pub mark: Vec<ShownDialog>,
+    /// Windows to take input again.
+    pub enable: Vec<ViewportId>,
+    /// Windows to block.
+    pub disable: Vec<ViewportId>,
+    /// Dialogs that closed: forget their owner.
+    pub closed: Vec<ViewportId>,
+}
+
+/// Qt's application modality over the client's system windows: while a
+/// modal dialog is open, every other window is blocked except dialogs opened
+/// after it (a message box from Settings, say). Keeps the dialogs in the
+/// order they opened.
+#[derive(Debug, Default)]
+pub struct ModalWindows {
+    open: Vec<ShownDialog>,
+    marked: BTreeSet<ViewportId>,
+    disabled: BTreeSet<ViewportId>,
+}
+
+impl ModalWindows {
+    /// Takes the dialogs shown this pass and the viewports that have a
+    /// system window now (the root included), and says what changed.
+    pub fn update(&mut self, shown: &[ShownDialog], windows: &[ViewportId]) -> ModalChanges {
+        let mut changes = ModalChanges::default();
+        self.open.retain(|open| {
+            let still = shown.iter().any(|s| s.dialog == open.dialog);
+            if !still {
+                changes.closed.push(open.dialog);
+            }
+            still
+        });
+        for closed in &changes.closed {
+            self.marked.remove(closed);
+        }
+        for s in shown {
+            match self.open.iter_mut().find(|o| o.dialog == s.dialog) {
+                Some(open) => open.modal = s.modal,
+                None => self.open.push(*s),
+            }
+        }
+        for open in &self.open {
+            if windows.contains(&open.dialog) && self.marked.insert(open.dialog) {
+                changes.mark.push(*open);
+            }
+        }
+        let blocked: BTreeSet<ViewportId> = match self.open.iter().rposition(|o| o.modal) {
+            Some(top) => {
+                let above: BTreeSet<ViewportId> =
+                    self.open[top..].iter().map(|o| o.dialog).collect();
+                windows
+                    .iter()
+                    .copied()
+                    // A dialog that closed this pass keeps its window until
+                    // the pass ends: leave it alone.
+                    .filter(|w| !above.contains(w) && !changes.closed.contains(w))
+                    .collect()
+            }
+            None => BTreeSet::new(),
+        };
+        changes.enable = self.disabled.difference(&blocked).copied().collect();
+        changes.disable = blocked.difference(&self.disabled).copied().collect();
+        self.disabled = blocked;
+        changes
+    }
+
+    /// Windows blocked now.
+    pub fn blocked(&self) -> impl Iterator<Item = ViewportId> + '_ {
+        self.disabled.iter().copied()
+    }
+}
+
 /// Where a modeless window leaves the keys it did not use for the main
 /// window.
 fn forwarded_key() -> Id {
@@ -774,6 +956,92 @@ mod tests {
         assert!(ctx
             .memory(|m| m.area_rect(Id::unique(Some("About CasparCG Client"))))
             .is_some());
+    }
+
+    fn vp(name: &str) -> ViewportId {
+        ViewportId::from_hash_of(name)
+    }
+
+    fn dialog(name: &str, owner: ViewportId, modal: bool) -> ShownDialog {
+        ShownDialog {
+            dialog: vp(name),
+            owner,
+            modal,
+        }
+    }
+
+    #[test]
+    fn a_modal_dialog_blocks_every_other_window_until_it_closes() {
+        let root = ViewportId::ROOT;
+        let log = dialog("Log Viewer", root, false);
+        let settings = dialog("Settings", root, true);
+        let mut m = ModalWindows::default();
+        // A non-modal dialog blocks nothing.
+        let c = m.update(&[log], &[root, log.dialog]);
+        assert_eq!(c.mark, vec![log]);
+        assert!(c.disable.is_empty() && c.enable.is_empty());
+        // Settings is shown before its window exists (created this pass):
+        // marked once the window is there.
+        let c = m.update(&[log, settings], &[root, log.dialog]);
+        assert!(c.mark.is_empty());
+        let mut want = vec![root, log.dialog];
+        want.sort();
+        assert_eq!(c.disable, want);
+        let c = m.update(&[log, settings], &[root, log.dialog, settings.dialog]);
+        assert_eq!(c.mark, vec![settings]);
+        assert!(c.disable.is_empty());
+        // A message box from Settings: Settings is blocked too, the box not.
+        let boxed = dialog("Remove server", settings.dialog, true);
+        let all = [root, log.dialog, settings.dialog, boxed.dialog];
+        let c = m.update(&[log, settings, boxed], &all);
+        assert_eq!(c.disable, vec![settings.dialog]);
+        assert_eq!(c.mark, vec![boxed]);
+        // The box answers: Settings takes input again, and the box is gone.
+        let c = m.update(&[log, settings], &all);
+        assert_eq!(c.enable, vec![settings.dialog]);
+        assert_eq!(c.closed, vec![boxed.dialog]);
+        // Settings closes: everything is enabled again in that same pass,
+        // before its window goes.
+        let c = m.update(&[log], &[root, log.dialog, settings.dialog]);
+        assert_eq!(c.enable, want);
+        assert_eq!(c.closed, vec![settings.dialog]);
+        assert_eq!(m.blocked().count(), 0);
+    }
+
+    #[test]
+    fn a_dialog_opened_again_is_marked_again() {
+        let root = ViewportId::ROOT;
+        let about = dialog("About", root, true);
+        let mut m = ModalWindows::default();
+        assert_eq!(m.update(&[about], &[root, about.dialog]).mark, vec![about]);
+        assert_eq!(m.update(&[], &[root]).closed, vec![about.dialog]);
+        assert_eq!(m.update(&[about], &[root, about.dialog]).mark, vec![about]);
+    }
+
+    #[test]
+    fn shown_dialogs_are_listed_per_pass_with_their_owner() {
+        // Embedded windows are not system windows: nothing listed.
+        let ctx = Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = OsWindow::new("About").modal(true).show(ui.ctx(), |_| {});
+        });
+        out.textures_delta.clear();
+        assert!(shown_this_pass(&ctx).is_empty());
+        // The native path records before creating the window.
+        let ctx = Context::default();
+        let mut listed = vec![];
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            register_shown(ui.ctx(), vp("a"), true);
+            register_shown(ui.ctx(), vp("a"), true);
+            listed = shown_this_pass(ui.ctx());
+        });
+        out.textures_delta.clear();
+        assert_eq!(listed, vec![dialog("a", ViewportId::ROOT, true)]);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            listed = shown_this_pass(ui.ctx());
+        });
+        out.textures_delta.clear();
+        assert!(listed.is_empty());
     }
 
     #[test]

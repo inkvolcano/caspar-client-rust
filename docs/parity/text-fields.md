@@ -58,7 +58,9 @@ key scheme, `windows.golden`) and on xcb under Xvfb (X11 scheme,
   unless part of it is selected already (`QLineEdit::focusInEvent`).
 - An input method's text goes in only when it is committed, as one insert;
   the composition in progress never reaches the field's text or the item
-  behind it. It is drawn at the cursor, underlined, as Qt's preedit area.
+  behind it. It is drawn at the cursor, underlined, as Qt's preedit area,
+  and leaving the field mid-composition commits it (Qt's focus-out
+  `QInputMethod::commit`).
   Starting a composition over a selection removes the selection: a line
   edit undoes that and the commit as one step, a plain text edit as two
   (Qt 6.4.2, probed with `QInputMethodEvent`).
