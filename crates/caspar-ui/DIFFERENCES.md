@@ -43,6 +43,14 @@
   controls (`caspar_widgets`: push buttons, check boxes, combo and spin
   boxes) take the fade off and paint Qt's disabled look exactly (item 410,
   `theme/states.rs`). <!-- difference: ui/egui-disabled-widgets-faded -->
+- **egui's own widgets show the pressed look on a focused widget while a
+  mouse button is held elsewhere.** egui draws a widget `active` both while
+  it is held and while it has keyboard focus; Qt shows `:pressed` for the
+  press only and nothing for focus. `active` is therefore the normal look,
+  and while a mouse button is down the `:pressed` look (`theme::follow_press`),
+  so a held button looks as Qt's; for that moment a focused egui widget
+  elsewhere shows it too. Under high contrast a focused egui widget is
+  outlined in the highlight, as Windows draws focus. <!-- difference: ui/egui-active-press-and-focus -->
 - **The dock tab bar grows with the font size.** 22 px at the 12 px default
   (24 in Curve, 26 for Curve's HTTP log), as the original; at other sizes
   Qt's font height or the tab's `min-height`, whichever is more, plus the

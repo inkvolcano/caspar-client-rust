@@ -147,6 +147,9 @@ pub struct ControlStyle {
     pub arrow: Color32,
     /// `QWidget:disabled { color }`: the text of every disabled control.
     pub disabled_text: Color32,
+    /// The 1 px frame round a control with keyboard focus; `None` is the
+    /// selection stroke's colour (high contrast sets the highlight).
+    pub focus: Option<Color32>,
 }
 
 impl Default for ControlStyle {
@@ -207,12 +210,19 @@ impl ControlStyle {
             },
             arrow: Color32::WHITE,
             disabled_text: grey(128),
+            focus: None,
         }
     }
 }
 
 fn style_id() -> egui::Id {
     egui::Id::unique("caspar-widgets/style")
+}
+
+/// The frame drawn round a control with keyboard focus.
+pub(crate) fn focus_stroke(ui: &egui::Ui, style: &ControlStyle) -> egui::Stroke {
+    let selection = ui.visuals().selection.stroke;
+    egui::Stroke::new(selection.width, style.focus.unwrap_or(selection.color))
 }
 
 /// Installs the style every control in `ctx` draws with.

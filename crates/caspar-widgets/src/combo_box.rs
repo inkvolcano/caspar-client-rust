@@ -176,7 +176,7 @@ impl ComboBox {
                 painter.rect_stroke(
                     rect,
                     0.0,
-                    ui.visuals().selection.stroke,
+                    crate::style::focus_stroke(ui, &s),
                     egui::StrokeKind::Inside,
                 );
             }

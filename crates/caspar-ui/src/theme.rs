@@ -802,11 +802,11 @@ impl Palette {
             state.corner_radius = radius;
         }
         // Hovered as `QPushButton:hover` paints it (Curve and Light lighten
-        // the gradient; Flat turns the border blue). `active` keeps the
-        // normal look: egui paints a focused widget `active` too, and the
-        // sheets have no `:focus` rule, so Qt draws a focused button
-        // unchanged. A painter that shows `:pressed` (`caspar_widgets`,
-        // `dialog::push_button`) takes `button_pressed` itself.
+        // the gradient; Flat turns the border blue). `active` is the focus
+        // look here, the normal one: egui paints a focused widget `active`,
+        // and the sheets have no `:focus` rule, so Qt draws a focused button
+        // unchanged. While a mouse button is down [`follow_press`] makes
+        // `active` the `:pressed` look ([`Palette::pressed_visuals`]).
         w.hovered.bg_fill = c(self.button_hover);
         w.hovered.weak_bg_fill = c(self.button_hover);
         w.hovered.bg_stroke = Stroke::new(1.0, c(self.button_hover_border));
@@ -833,10 +833,27 @@ impl Palette {
             v.override_text_color = None;
             w.inactive.bg_stroke = Stroke::new(1.0, c(self.border));
             w.open.bg_stroke = Stroke::new(1.0, c(self.border));
+            // Keyboard focus outlined in the highlight, as Windows does.
+            w.active.bg_stroke = Stroke::new(1.0, c(self.accent));
             w.noninteractive.fg_stroke = Stroke::new(1.0, c(self.text));
             v.window_stroke = Stroke::new(1.0, c(self.border));
         }
         v
+    }
+
+    /// egui's `active` look while a widget is held: `QPushButton:pressed`
+    /// (in every sheet the same as `:hover`); under high contrast the
+    /// hovered look, as Windows draws a pressed control.
+    pub fn pressed_visuals(&self) -> egui::style::WidgetVisuals {
+        let v = self.visuals();
+        let mut pressed = v.widgets.hovered;
+        if !self.high_contrast {
+            let c = |c: Rgba| c.to_color32();
+            pressed.bg_fill = c(self.button_pressed);
+            pressed.weak_bg_fill = c(self.button_pressed);
+            pressed.bg_stroke = Stroke::new(1.0, c(self.button_pressed_border));
+        }
+        pressed
     }
 
     /// The panels' `QTabWidget` frames in the theme's colours: the tab bar,
@@ -1273,6 +1290,8 @@ fn add_qt_monospace(fonts: &mut FontDefinitions) {
 /// The theme preference is pinned to the theme's own darkness, so the OS
 /// switching between light and dark mode does not swap in egui's other
 /// built-in style: like the Qt client, the stylesheet decides.
+///
+/// Call [`follow_press`] every frame after it.
 pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
     crate::qt_file_dialog::set_look(theme.name(), font_px);
     let palette = theme.effective_palette();
@@ -1294,8 +1313,16 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
             controls::control_style(theme)
         },
     );
-    ctx.set_visuals_of(egui::Theme::Dark, palette.visuals());
-    ctx.set_visuals_of(egui::Theme::Light, palette.visuals());
+    let visuals = palette.visuals();
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            press_looks_id(),
+            (visuals.widgets.active, palette.pressed_visuals()),
+        );
+        d.insert_temp(press_shown_id(), false);
+    });
+    ctx.set_visuals_of(egui::Theme::Dark, visuals.clone());
+    ctx.set_visuals_of(egui::Theme::Light, visuals);
     ctx.all_styles_mut(|style| {
         style.text_styles = [
             (TextStyle::Small, FontId::proportional(font_px - 2.0)),
@@ -1377,6 +1404,41 @@ pub fn push_button_metrics(theme: Theme, font_px: f32) -> caspar_common::dialog:
         box_min_width,
         height,
     }
+}
+
+fn press_looks_id() -> egui::Id {
+    egui::Id::unique("caspar-theme/press-looks")
+}
+
+fn press_shown_id() -> egui::Id {
+    egui::Id::unique("caspar-theme/press-shown")
+}
+
+/// egui draws a widget `active` both while it is held and while it has
+/// keyboard focus, where Qt shows `:pressed` only for the press and nothing
+/// for focus. So `active` is the focus (normal) look, and while a mouse
+/// button is down it is the pressed look; the style changes only when the
+/// button goes down or up. A focused widget elsewhere also shows the pressed
+/// look while the button is held (difference ui/egui-active-press-and-focus).
+pub fn follow_press(ctx: &egui::Context) {
+    let down = ctx.input(|i| i.pointer.any_down());
+    let (shown, looks) = ctx.data(|d| {
+        (
+            d.get_temp::<bool>(press_shown_id()).unwrap_or(false),
+            d.get_temp::<(egui::style::WidgetVisuals, egui::style::WidgetVisuals)>(
+                press_looks_id(),
+            ),
+        )
+    });
+    let Some((focus, pressed)) = looks else {
+        return;
+    };
+    if down == shown {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(press_shown_id(), down));
+    let look = if down { pressed } else { focus };
+    ctx.all_styles_mut(|style| style.visuals.widgets.active = look);
 }
 
 /// The colours of a side panel's own tab bar and tab page (Live, Preview,
@@ -1535,6 +1597,46 @@ pub fn color(c: Rgba) -> Color32 {
 
 #[cfg(test)]
 mod tests {
+
+    // difference: ui/egui-active-press-and-focus
+    #[test]
+    fn active_is_the_focus_look_until_a_button_is_down() {
+        let ctx = egui::Context::default();
+        let frame = |down: Option<bool>| {
+            let mut input = egui::RawInput::default();
+            if let Some(pressed) = down {
+                input
+                    .events
+                    .push(egui::Event::PointerMoved(egui::pos2(5.0, 5.0)));
+                input.events.push(egui::Event::PointerButton {
+                    pos: egui::pos2(5.0, 5.0),
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                });
+            }
+            ctx.run_ui(input, |ui| follow_press(ui.ctx()))
+                .textures_delta
+                .clear();
+            ctx.global_style().visuals.widgets.active
+        };
+        for theme in [Theme::Flat, Theme::Curve, Theme::Light] {
+            apply(&ctx, theme, 12.0);
+            let palette = theme.palette();
+            let focus = palette.visuals().widgets.active;
+            assert_eq!(focus.bg_fill, palette.button.to_color32(), "{theme:?}");
+            assert_eq!(frame(None), focus, "{theme:?}");
+            assert_eq!(frame(Some(true)), palette.pressed_visuals(), "{theme:?}");
+            assert_eq!(frame(None), palette.pressed_visuals(), "{theme:?} held");
+            assert_eq!(frame(Some(false)), focus, "{theme:?}");
+        }
+        // High contrast: focus is outlined in the highlight.
+        let hc = high_contrast::BLACK.palette();
+        assert_eq!(
+            hc.visuals().widgets.active.bg_stroke.color,
+            hc.accent.to_color32()
+        );
+    }
     use super::*;
 
     #[test]
