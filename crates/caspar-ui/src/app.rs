@@ -19,6 +19,7 @@ use crate::menu::{self, Command, Entry, Menu};
 use crate::mock::MockData;
 use crate::panels::{self, PanelContext, PanelKind, Panels};
 use crate::services::{Services, WindowEvent};
+use crate::settings_services::appearance as appearance_service;
 use crate::shell::{Effect, PanicTarget, Shell, StatusMessage};
 use crate::shortcuts::{self, Action, Keyboard, Situation};
 use crate::theme;
@@ -49,6 +50,10 @@ pub struct Options {
     /// The last session did not close normally (`StartupGuard::DidNotClose`):
     /// said on the status bar.
     pub did_not_close: bool,
+    /// Menu commands to run once the window is up, as if picked from the
+    /// menu: the example binary's `--run=Settings`, for screenshot sweeps
+    /// (tools/a11y/sweep.sh).
+    pub start_commands: Vec<Command>,
 }
 
 /// The client's window: the shell, its panels and the running client, as an eframe app.
@@ -62,6 +67,7 @@ pub struct CasparApp {
     status_bar_fit: crate::dock::HeightFit,
     data: MockData,
     started: Instant,
+    start_commands: Vec<Command>,
     selected: Option<usize>,
     hosted: HostedPanels,
     /// `constrainToScreen` (#50).
@@ -73,11 +79,15 @@ pub struct CasparApp {
     /// What's New has still to be offered, [`WHATS_NEW_AFTER`] after start.
     whats_new_pending: bool,
     show_settings: bool,
-    styled: Option<(theme::Theme, f32)>,
+    styled: Option<(theme::Theme, f32, Option<theme::Palette>)>,
     fullscreen: bool,
     services: Option<Services>,
     /// The markers, until the start counts as finished.
     startup: Option<crate::startup::StartupGuard>,
+    /// The same markers, removed when the client closes normally.
+    markers: Option<crate::startup::StartupGuard>,
+    /// [`crate::shutdown`] has run.
+    shut_down: bool,
     /// Status bar lines due once the window has been up a while.
     notices: Vec<(Duration, StatusMessage)>,
     /// Rundowns opened from the repository ([`crate::host::repository`]).
@@ -174,6 +184,10 @@ impl CasparApp {
         let help = crate::host::help::Help::new(opened.as_ref());
         if options.demo {
             hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
+            hosted
+                .rundown
+                .model
+                .set_settings(appearance_service::display_settings(&shell.config));
         }
         // Main.cpp, 1.5 s after the window is up.
         let mut notices = Vec::new();
@@ -209,6 +223,7 @@ impl CasparApp {
             status_bar_fit: crate::dock::HeightFit::default(),
             data: MockData::new(),
             started: Instant::now(),
+            start_commands: options.start_commands,
             selected: None,
             hosted,
             screen,
@@ -224,7 +239,9 @@ impl CasparApp {
                 None => RepositoryHost::new(),
             },
             services: opened,
+            markers: options.startup.clone(),
             startup: options.startup,
+            shut_down: false,
             notices,
             menu_enabled: BTreeMap::new(),
             files,
@@ -680,7 +697,8 @@ impl CasparApp {
             &mut self.hosted.server_status.model,
             now,
         );
-        for event in services.window_events() {
+        let events = services.window_events();
+        for event in events {
             match event {
                 WindowEvent::Status(text, ms, error) => {
                     let mut message = StatusMessage::with_timeout_ms(text, ms.into());
@@ -700,6 +718,12 @@ impl CasparApp {
                         .rundown
                         .model
                         .set_undo_limit(limit.max(0) as usize);
+                }
+                WindowEvent::UnitSettingsChanged => {
+                    if let Some(services) = &self.services {
+                        self.shell.config = settings_from(services);
+                    }
+                    appearance_service::unit_settings_changed(&self.shell.config, &mut self.hosted);
                 }
             }
         }
@@ -760,7 +784,11 @@ impl CasparApp {
     }
 
     fn restyle(&mut self, ctx: &egui::Context) {
-        let wanted = (self.shell.theme, self.shell.font_px);
+        let wanted = (
+            self.shell.theme,
+            self.shell.font_px,
+            theme::high_contrast::palette(),
+        );
         if self.styled != Some(wanted) {
             theme::apply(ctx, wanted.0, wanted.1);
             self.styled = Some(wanted);
@@ -809,7 +837,7 @@ impl CasparApp {
                     &mut self.shell,
                     &mut self.hosted,
                     self.services.as_ref(),
-                    chrono::Local::now().naive_local(),
+                    chrono::Local::now(),
                 ) {
                     return;
                 }
@@ -1192,6 +1220,15 @@ impl CasparApp {
 
     fn dialogs(&mut self, ctx: &egui::Context) {
         let closed = self.services.as_mut().and_then(|s| s.settings_ui(ctx));
+        // Appearance, font size and the rundown's settings follow Settings
+        // while it is open, as the original's style sheet and caches do.
+        if let Some(services) = self.services.as_mut() {
+            let changes = services.take_appearance_changes();
+            if !changes.is_empty() {
+                self.shell.config = settings_from(services);
+                appearance_service::apply(&changes, &mut self.shell, &mut self.hosted);
+            }
+        }
         // `hotkeyChanged()` -> `loadHotkeys()`: as soon as Settings wrote a
         // hotkey, not when the dialog closes.
         if let Some(services) = self.services.as_mut() {
@@ -1422,9 +1459,29 @@ impl eframe::App for CasparApp {
         }
         self.guard.window_banner(&ctx);
     }
+
+    /// The window has closed: `main` after `application.exec()`.
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.shut_down();
+    }
 }
 
 impl CasparApp {
+    /// Quit ([`crate::shutdown`]): once, after the window agreed to close.
+    pub fn shut_down(&mut self) -> Option<crate::shutdown::Report> {
+        if std::mem::replace(&mut self.shut_down, true) {
+            return None;
+        }
+        self.startup = None;
+        let mut parts = crate::shutdown::ClientParts {
+            media: Some(&mut self.hosted.media),
+            sheets: Some(&self.hosted.sheets),
+            services: self.services.as_mut(),
+            markers: self.markers.take(),
+        };
+        Some(crate::shutdown::run(&mut parts))
+    }
+
     /// One frame of the window.
     fn frame(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -1456,11 +1513,16 @@ impl CasparApp {
         for command in fired {
             self.execute(&ctx, command);
         }
+        if !self.start_commands.is_empty() && self.started.elapsed().as_millis() > 500 {
+            for command in std::mem::take(&mut self.start_commands) {
+                self.execute(&ctx, command);
+            }
+        }
 
         let local_now = chrono::Local::now();
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);
-        let palette = self.shell.theme.palette();
+        let palette = self.shell.theme.effective_palette();
         let dock_style = palette.dock_style(&ctx.global_style());
         let compact = self.shell.is_checked(Command::CompactView);
         let time = self.started.elapsed().as_secs_f64();
@@ -1544,7 +1606,7 @@ impl CasparApp {
                 writes: &mut writes,
             },
             self.services.as_ref(),
-            local_now.naive_local(),
+            local_now,
         );
         if let Some(services) = &self.services {
             // Panel settings go to the database as the C++ panels write them.
@@ -1567,7 +1629,7 @@ impl CasparApp {
             &mut self.hosted,
             &mut self.shell,
             self.services.as_ref(),
-            local_now.naive_local(),
+            local_now,
         );
         // Simple Mode, time triggers and the Shotbox play now.
         let ops = self.hosted.ops_playout(self.services.as_ref());
