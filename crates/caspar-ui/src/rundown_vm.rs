@@ -512,7 +512,12 @@ impl CoreRundownVm {
         self.rundown.end_undo();
     }
 
-    fn drop_payload_inner(&mut self, payload: DragPayload, anchor: Option<ViewId>, place: DropPlace) {
+    fn drop_payload_inner(
+        &mut self,
+        payload: DragPayload,
+        anchor: Option<ViewId>,
+        place: DropPlace,
+    ) {
         use crate::host::drag_drop::{self, LibraryDropped};
         let anchor = anchor.and_then(|a| self.id_of(a));
         match payload {
