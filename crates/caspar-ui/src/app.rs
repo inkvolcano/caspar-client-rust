@@ -23,6 +23,7 @@ use crate::settings_services::appearance as appearance_service;
 use crate::shell::{Effect, PanicTarget, Shell, StatusMessage};
 use crate::shortcuts::{self, Action, Keyboard, Situation};
 use crate::theme;
+use crate::theme::menu_chrome::MenuChrome;
 use caspar_common::panel_registry;
 
 /// How long after start What's New is offered (`MainWindow`'s 10 s timer).
@@ -80,6 +81,8 @@ pub struct CasparApp {
     whats_new_pending: bool,
     show_settings: bool,
     styled: Option<(theme::Theme, f32, Option<theme::Palette>)>,
+    /// The theme and section line the Library was last painted for.
+    library_styled: Option<(theme::Theme, String)>,
     fullscreen: bool,
     services: Option<Services>,
     /// The markers, until the start counts as finished.
@@ -108,6 +111,8 @@ pub struct CasparApp {
     /// Menu entries whose text changed since the menus were built
     /// (`QAction::setText`): Undo and Redo name their step.
     menu_labels: BTreeMap<Command, String>,
+    /// The menu bar title that was open or hovered on the last frame.
+    lit_title: Option<usize>,
     /// Open, save, auto-save, recovery and the unsaved-changes prompts.
     files: RundownFiles<caspar_rundown_tabs::TabId>,
     /// The file state of every rundown tab.
@@ -266,6 +271,7 @@ impl CasparApp {
             whats_new_pending: true,
             show_settings: false,
             styled: None,
+            library_styled: None,
             fullscreen,
             repository: match opened.as_ref().and_then(|s| s.core.handle()) {
                 Some(handle) => RepositoryHost::on_runtime(handle),
@@ -288,6 +294,7 @@ impl CasparApp {
             preset_dialog: caspar_panel_library::PresetDialog::new(),
             smoke: crate::smoke::Smoke::from_env(),
             menu_labels: BTreeMap::new(),
+            lit_title: None,
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
             as_run_export: Default::default(),
@@ -305,6 +312,7 @@ impl CasparApp {
             app.with_files(|files, tabs, store, dialogs| {
                 files.open(tabs, store, dialogs, &rundown)
             });
+            app.hosted.rundown.model.focus_active_tree();
         }
         app
     }
@@ -324,10 +332,20 @@ impl CasparApp {
             Some(services) => &*services.core.database,
             None => &NoStore,
         };
+        if let Some(services) = &self.services {
+            // The rows' frame rates, read when rundowns are opened, made or
+            // reloaded.
+            let table = channel_fps(&services.core.database);
+            self.hosted.rundown.model.set_channel_fps(table);
+        }
         let mut tabs = WorkspaceTabs::new(&mut self.tab_files, &mut self.hosted.rundown.model);
         let result = f(&mut self.files, &mut tabs, store, self.dialogs.as_mut());
         let status = self.files.take_status();
         self.shell.status.extend(status);
+        // `openRundown` ends with `checkMissingMedia()`: scanned next frame.
+        for tab in self.files.take_read() {
+            self.hosted.rundown.model.check_missing_media_later(tab);
+        }
         result
     }
 
@@ -359,7 +377,8 @@ impl CasparApp {
                 self.with_files(|files, tabs, store, _| files.new_rundown(tabs, store))
             }
             Command::OpenRundown => {
-                self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, ""))
+                self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, ""));
+                self.hosted.rundown.model.focus_active_tree();
             }
             Command::OpenRecent(i) => {
                 // The list as the submenu last showed it.
@@ -367,6 +386,7 @@ impl CasparApp {
                     self.with_files(|files, tabs, store, dialogs| {
                         files.open(tabs, store, dialogs, &path)
                     });
+                    self.hosted.rundown.model.focus_active_tree();
                 }
             }
             Command::ClearOpenRecent => {
@@ -761,6 +781,27 @@ impl CasparApp {
                 vm.settle();
             }
         }
+        if let Some(services) = self.services.as_mut() {
+            // The rows' server and GPI icons follow the connections.
+            let names = self.hosted.rundown_vm_mut().device_names();
+            let servers = names
+                .into_iter()
+                .filter(|name| {
+                    services
+                        .core
+                        .devices
+                        .device_by_name(name)
+                        .is_some_and(|d| d.is_connected())
+                })
+                .collect();
+            let gpi = services.gpi().is_some_and(|g| g.is_connected());
+            self.hosted
+                .rundown_vm_mut()
+                .set_connections(crate::rundown_vm::Connections { servers, gpi });
+        }
+        if let Some(tab) = self.hosted.rundown_vm_mut().take_focus() {
+            caspar_panel_rundown::panel::focus_tree(ctx, caspar_panel_rundown::model::TabId(tab.0));
+        }
         self.hosted.play(self.services.as_ref());
         if let Some(due) = self.hosted.next_due() {
             ctx.request_repaint_after(due);
@@ -800,6 +841,25 @@ impl CasparApp {
             ctx.request_repaint_after(next - up);
         }
         self.notices = later;
+    }
+
+    /// Runs `command` in the next frame, as if it were picked from the menu
+    /// (once the window has been up half a second, like
+    /// [`Options::start_commands`]). For tests that drive the window
+    /// (tests/leaks).
+    pub fn queue_command(&mut self, command: Command) {
+        self.start_commands.push(command);
+    }
+
+    /// Answers File > Open and Save As with `dialogs` instead of the
+    /// operating system's dialogs. For tests that drive the window.
+    pub fn set_file_dialogs(&mut self, dialogs: Box<dyn FileDialogs>) {
+        self.dialogs = dialogs;
+    }
+
+    /// The panels the window hosts, for tests that check what a command did.
+    pub fn hosted(&mut self) -> &mut HostedPanels {
+        &mut self.hosted
     }
 
     /// Ctrl+F6 / Ctrl+Shift+F6: focus the next or previous panel, bringing
@@ -913,10 +973,10 @@ impl CasparApp {
         self.set_menu_enabled(Command::SheetCacheBypass, bypass);
     }
 
-    /// Edit > Undo and Redo follow the active rundown's stack, as the
+    /// Edit > Undo and Redo follow the undo group's active stack, as the
     /// actions `QUndoGroup::createUndoAction` / `createRedoAction` made do.
     fn follow_undo(&mut self) {
-        let state = crate::host::undo::menu_state(self.hosted.rundown.model.rundown().undo_stack());
+        let state = crate::host::undo::window_menu_state(&self.hosted.rundown.model);
         for (command, enabled, label) in state {
             self.set_menu_enabled(command, enabled);
             self.menu_labels.insert(command, label);
@@ -946,6 +1006,14 @@ impl CasparApp {
         if self.styled != Some(wanted) {
             theme::apply(ctx, wanted.0, wanted.1);
             self.styled = Some(wanted);
+        }
+        let library = (
+            self.shell.theme,
+            self.shell.appearance.library_section_line.clone(),
+        );
+        if self.library_styled.as_ref() != Some(&library) {
+            self.hosted.library.set_theme(library.0, &library.1);
+            self.library_styled = Some(library);
         }
     }
 
@@ -1182,14 +1250,20 @@ impl CasparApp {
         }
     }
 
-    fn menu_entries(&mut self, ui: &mut Ui, entries: &[Entry], fired: &mut Vec<Command>) {
+    fn menu_entries(
+        &mut self,
+        ui: &mut Ui,
+        chrome: &MenuChrome,
+        entries: &[Entry],
+        fired: &mut Vec<Command>,
+    ) {
         for entry in entries {
             match entry {
                 Entry::Separator => {
-                    ui.separator();
+                    chrome.separator(ui);
                 }
                 Entry::Submenu { label, entries } => {
-                    ui.menu_button(*label, |ui| self.menu_entries(ui, entries, fired));
+                    ui.menu_button(*label, |ui| self.menu_entries(ui, chrome, entries, fired));
                 }
                 Entry::OpenRecent => {
                     ui.menu_button("Open Recent Rundown", |ui| {
@@ -1204,7 +1278,7 @@ impl CasparApp {
                             }
                         }
                         if !self.data.recent.is_empty() {
-                            ui.separator();
+                            chrome.separator(ui);
                             if ui.button("Clear Menu").clicked() {
                                 fired.push(Command::ClearOpenRecent);
                             }
@@ -1245,23 +1319,20 @@ impl CasparApp {
                             None,
                         ),
                     };
-                    let mut button = if *checkable {
-                        let mark = if self.shell.is_checked(*command) {
-                            "\u{2714} "
-                        } else {
-                            "    "
-                        };
-                        egui::Button::new(format!("{mark}{label}"))
-                    } else {
-                        egui::Button::new(format!("    {label}"))
-                    };
+                    // The text sits in `QMenu::item`'s 20 px left padding; a
+                    // checkable entry's indicator is drawn there.
+                    let mut button = egui::Button::new(label);
                     if let Some(keys) = hotkey {
                         button = button.shortcut_text(keys);
-                    } else if let Some(s) = shortcut.and_then(menu::parse_shortcut) {
-                        button = button.shortcut_text(ui.ctx().format_shortcut(&s));
+                    } else if let Some(text) = shortcut {
+                        button = button.shortcut_text(menu_shortcut_text(ui, text));
                     }
                     let enabled = self.menu_enabled.get(command).copied().unwrap_or(*enabled);
                     let mut response = ui.add_enabled(enabled, button);
+                    if *checkable {
+                        let checked = self.shell.is_checked(*command);
+                        chrome.paint_indicator(ui, response.rect, checked, enabled);
+                    }
                     if let Some(tip) = tooltip {
                         response = response.on_hover_text(*tip).on_disabled_hover_text(*tip);
                     }
@@ -1276,28 +1347,47 @@ impl CasparApp {
     fn menu_bar(&mut self, ui: &mut Ui) -> Vec<Command> {
         let mut fired = Vec::new();
         let menus = self.menus.clone();
-        egui::MenuBar::new().ui(ui, |ui| {
-            for menu in &menus {
-                ui.menu_button(menu.title, |ui| {
-                    ui.set_min_width(220.0);
-                    // `editMenu` `aboutToShow` -> `InspectorUndo::commit`:
-                    // the Undo the menu offers is the edit in progress.
-                    if menu.entries.iter().any(|e| {
-                        matches!(
-                            e,
-                            Entry::Action {
-                                command: Command::Undo,
-                                ..
+        let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
+        chrome.paint_bar_line(ui, ui.max_rect());
+        let bar_style = chrome;
+        let menu_style = chrome;
+        let config = egui::containers::menu::MenuConfig::new()
+            .style(move |style: &mut egui::Style| menu_style.apply_menu(style));
+        let mut lit = None;
+        egui::MenuBar::new()
+            .config(config)
+            .style(move |style: &mut egui::Style| bar_style.apply_bar(style))
+            .ui(ui, |ui| {
+                for (index, menu) in menus.iter().enumerate() {
+                    let (now, _) =
+                        chrome.title(ui, menu.title, self.lit_title == Some(index), |ui| {
+                            // `editMenu` `aboutToShow` -> `InspectorUndo::commit`:
+                            // the Undo the menu offers is the edit in progress.
+                            if menu.entries.iter().any(|e| {
+                                matches!(
+                                    e,
+                                    Entry::Action {
+                                        command: Command::Undo,
+                                        ..
+                                    }
+                                )
+                            }) {
+                                crate::host::undo::about_to_show_edit_menu(
+                                    &mut self.hosted.rundown.model,
+                                );
+                                self.follow_undo();
                             }
-                        )
-                    }) {
-                        crate::host::undo::about_to_show_edit_menu(&mut self.hosted.rundown.model);
-                        self.follow_undo();
+                            self.menu_entries(ui, &chrome, &menu.entries, &mut fired);
+                        });
+                    if now {
+                        lit = Some(index);
                     }
-                    self.menu_entries(ui, &menu.entries, &mut fired);
-                });
-            }
-        });
+                }
+            });
+        if lit != self.lit_title {
+            self.lit_title = lit;
+            ui.ctx().request_repaint();
+        }
         fired
     }
 
@@ -1545,6 +1635,29 @@ impl CasparApp {
     }
 }
 
+/// Each server's channel rates by name, channel 1 first: its
+/// `ChannelFormats` (comma-separated) looked up in the Format table
+/// (`RundownWidgetHelper::getChannelFps`).
+fn channel_fps(database: &caspar_db::Database) -> std::collections::HashMap<String, Vec<f64>> {
+    let formats: std::collections::HashMap<String, f64> = database
+        .get_formats()
+        .into_iter()
+        .map(|f| (f.name, f.frames_per_second.trim().parse().unwrap_or(0.0)))
+        .collect();
+    database
+        .get_devices()
+        .into_iter()
+        .map(|d| {
+            let rates = d
+                .channel_formats
+                .split(',')
+                .map(|name| formats.get(name).copied().unwrap_or(0.0))
+                .collect();
+            (d.name, rates)
+        })
+        .collect()
+}
+
 /// The active rundown's path (`ActiveRundownChangedEvent`): the current tab
 /// of the focused pane, "New Rundown" when there is none.
 fn active_rundown_path(hosted: &mut HostedPanels) -> String {
@@ -1556,6 +1669,17 @@ fn active_rundown_path(hosted: &mut HostedPanels) -> String {
 /// The rundown panel's title: the active tab's.
 fn rundown_title(hosted: &mut HostedPanels) -> String {
     hosted.rundown_vm_mut().title()
+}
+
+/// A shortcut as the C++ menu shows it: Qt's own text (`Ctrl+\`, `Ins`),
+/// which is what `menu.rs` holds. On macOS Qt shows the symbols, as egui does.
+fn menu_shortcut_text(ui: &Ui, text: &str) -> String {
+    if cfg!(target_os = "macos") {
+        if let Some(s) = menu::parse_shortcut(text) {
+            return ui.ctx().format_shortcut(&s);
+        }
+    }
+    text.to_string()
 }
 
 struct Viewer<'a> {
@@ -1636,10 +1760,34 @@ impl TabViewer for Viewer<'_> {
             _ => return None,
         };
         let colors = self.cx.host.shell.appearance.header(owner);
-        if colors == Default::default() {
+        let id = match tab {
+            Tab::Panel(id) => id.as_str(),
+            _ => "Rundown",
+        };
+        // Flat's single-tab panels show their title as plain text over the
+        // panel (`#tabWidgetClock QTabBar::tab { transparent }`), not in a
+        // blue tab. The high-contrast palette keeps every tab marked.
+        let theme = self.cx.host.shell.theme;
+        let own_fill = theme
+            .panel_tab_fill(id)
+            .filter(|_| !theme.effective_palette().high_contrast);
+        if colors == Default::default() && own_fill.is_none() {
             return None;
         }
         let mut style = global.clone();
+        if let Some(fill) = own_fill {
+            for s in [
+                &mut style.active,
+                &mut style.focused,
+                &mut style.active_with_kb_focus,
+                &mut style.focused_with_kb_focus,
+            ] {
+                s.bg_fill = fill.to_color32();
+                if fill.a == 0 {
+                    s.outline_color = Color32::TRANSPARENT;
+                }
+            }
+        }
         for s in [
             &mut style.active,
             &mut style.focused,
@@ -1742,7 +1890,11 @@ impl CasparApp {
         self.follow_menus();
         crate::frame_stats::mark("pre");
 
+        let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
         let fired = egui::Panel::top("menu-bar")
+            .frame(chrome.bar_frame())
+            .exact_size(chrome.bar_height)
+            .show_separator_line(false)
             .show(ui, |ui| self.menu_bar(ui))
             .inner;
         for command in fired {

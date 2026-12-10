@@ -161,6 +161,7 @@ pub fn display_settings(config: &Config) -> DisplaySettings {
             n @ 1..=3600 => n as u32,
             _ => 30,
         },
+        tree: crate::theme::Theme::from_config(config.get("Theme")).rundown_tree_colors(),
     }
 }
 
@@ -249,7 +250,11 @@ mod tests {
         // Outside 1-3600, or not a number: the timer's 30 s.
         for stored in ["0", "-5", "3601", "abc", ""] {
             config.set("GatewayRecheckSeconds", stored);
-            assert_eq!(display_settings(&config).gateway_recheck_seconds, 30, "{stored:?}");
+            assert_eq!(
+                display_settings(&config).gateway_recheck_seconds,
+                30,
+                "{stored:?}"
+            );
         }
     }
 }

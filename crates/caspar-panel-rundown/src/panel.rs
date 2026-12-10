@@ -13,6 +13,7 @@ use egui::{pos2, vec2, Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, S
 
 use crate::animation::{active_color, autostep_color, Flash, AUTOPLAY_HIGHLIGHT};
 use crate::format::{self, GroupBadge, GroupTypeCounts};
+use crate::icons;
 use crate::keys::{self, Key, KeyCommand, Modifiers};
 use crate::markers::{self, BADGE_WIDTH};
 use crate::menus::{self, ContextCommand, RundownCommand};
@@ -38,7 +39,6 @@ const ACTIVE_STRIP: f32 = 8.0;
 const INDENTATION: f32 = 20.0;
 const TIMING_BAR_HEIGHT: f32 = 24.0;
 const DROP_LINE: Color32 = Color32::from_rgb(45, 140, 255);
-const TEXT: Color32 = Color32::from_rgb(220, 220, 220);
 
 /// Per-panel state that is the view's own: what is typed, what is flashing.
 #[derive(Default)]
@@ -50,6 +50,8 @@ struct ViewState {
     /// See [`RundownPanel::set_release_outline`].
     release_outline: Option<Color32>,
     double_tap: keys::DoubleTap,
+    /// The current row last drawn, by tab: a new one is scrolled into view.
+    last_current: HashMap<TabId, Option<ItemId>>,
     /// The Custom Delay... dialog while it is open: the tab it was opened
     /// on and the number in it.
     auto_loop_dialog: Option<(TabId, i32)>,
@@ -679,6 +681,12 @@ fn pick_rundown(
     }
 }
 
+/// Gives `tab`'s tree the keyboard focus (`treeWidgetRundown->setFocus()`),
+/// as opening a rundown or switching panes does.
+pub fn focus_tree(ctx: &egui::Context, tab: TabId) {
+    ctx.memory_mut(|m| m.request_focus(stable_id(("rundown-tree", tab.0))));
+}
+
 /// An id that is the same every frame, for focus and memory.
 fn stable_id(salt: impl std::hash::Hash + std::fmt::Debug) -> Id {
     Id::NULL.with(salt)
@@ -854,6 +862,9 @@ fn tree_ui(
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let rows = rows::visible_rows(tab);
+            // The tree keeps its current row in view (`scrollTo`, ensure
+            // visible) when the current row changes.
+            let current_moved = state.last_current.insert(tab.id, tab.current) != Some(tab.current);
             for (index, row) in rows.iter().enumerate() {
                 let rect = row_ui(
                     ui,
@@ -873,6 +884,9 @@ fn tree_ui(
                     dropped_image.as_deref(),
                 );
                 last_row_bottom = Some(rect.bottom());
+                if current_moved && tab.current == Some(row.item.id) {
+                    ui.scroll_to_rect(rect, None);
+                }
             }
 
             // The space under the last row: past the end of the rundown.
@@ -1037,16 +1051,35 @@ fn row_ui(
 
     // Backgrounds: alternating rows, the selection, the row's own colour,
     // and the autoplay or autostep highlight over the whole row.
-    if index % 2 == 1 {
-        painter.rect_filled(full, 0.0, ui.visuals().faint_bg_color);
+    let tree = &settings.tree;
+    let row_base = rgba(if index % 2 == 1 {
+        tree.alternate
+    } else {
+        tree.base
+    });
+    painter.rect_filled(full, 0.0, row_base);
+    // The tree's selection (`::item:selected`, a fill and a 1 px border) is
+    // the tree's own paint, under the row's widget and its colour: only the
+    // focused pane shows it, as the original clears the other pane's
+    // (`setActive`).
+    let selection_fill = rgba(tree.selection);
+    let show_selection = selected && focused;
+    let mut shown = row_base;
+    if show_selection {
+        painter.rect_filled(full, 0.0, selection_fill);
+        shown = blend(selection_fill, shown);
     }
-    let item_fill = rgba(parse_style_color(&item.color));
+    // The autoplay tint is the row frame's style sheet, so it takes the
+    // place of the row's own colour (`setAutoPlayHighlight`).
+    let item_fill = if item.highlight == Highlight::AutoPlay {
+        rgba(AUTOPLAY_HIGHLIGHT)
+    } else {
+        rgba(parse_style_color(&item.color))
+    };
     painter.rect_filled(rect, 0.0, faded(item_fill, frame_opacity));
+    shown = blend(item_fill, shown);
     match item.highlight {
-        Highlight::None => {}
-        Highlight::AutoPlay => {
-            painter.rect_filled(rect, 0.0, rgba(AUTOPLAY_HIGHLIGHT));
-        }
+        Highlight::None | Highlight::AutoPlay => {}
         Highlight::Autostep => {
             painter.rect_filled(
                 rect,
@@ -1055,24 +1088,24 @@ fn row_ui(
             );
         }
     }
-    let selection_fill =
-        ui.visuals()
-            .selection
-            .bg_fill
-            .gamma_multiply(if focused { 0.45 } else { 0.25 });
-    if selected {
-        painter.rect_filled(full, 0.0, selection_fill);
+    if show_selection {
+        painter.rect_stroke(
+            full,
+            0.0,
+            Stroke::new(1.0, rgba(tree.selection_border)),
+            StrokeKind::Inside,
+        );
     }
     // Text on the row: the theme's text colour as the original's QLabel
     // has it (the fixed grey was unreadable on the Light theme), switched to
-    // black or white where the row's own colour, or the selection over it,
+    // black or white where the row's own colour, or the selection under it,
     // would drop it below WCAG AA.
-    let mut shown = blend(item_fill, ui.visuals().extreme_bg_color);
-    if selected {
-        shown = blend(selection_fill, shown);
-    }
     let row_text = readable_text_egui(ui.visuals().text_color(), shown, shown);
-    let dim_text = readable_text_egui(ui.visuals().weak_text_color(), shown, shown);
+    let dim_text = readable_text_egui(rgba(tree.detail_text), shown, shown);
+    // The current row of the focused pane, when it is not playing, is
+    // marked green on its strip and down the badge's left
+    // (`setSelectionHighlight`).
+    let current_highlight = focused && tab.current == Some(item.id) && !item.active;
 
     // The channel badge.
     let badge_rect = Rect::from_min_size(rect.min, vec2(BADGE_WIDTH, height));
@@ -1094,17 +1127,19 @@ fn row_ui(
     } else {
         // While plays go to preview, a selected row of the active rundown
         // shows the server's preview channel (`updatePreviewChannelBadgeForSelection`).
-        let channel =
-            if selected && item.active && settings.preview_redirect && item.preview_channel > 0 {
-                item.preview_channel
-            } else {
-                item.channel
-            };
+        let channel = if item.item_type == "SEPARATOR" {
+            // `setupChannelBadge(frameItem, labelColor, 0)`.
+            0
+        } else if selected && item.active && settings.preview_redirect && item.preview_channel > 0 {
+            item.preview_channel
+        } else {
+            item.channel
+        };
         (
             rgba(colors.channel_color(channel)),
             format::badge_text(
                 channel,
-                if rows::form(&item.item_type).videolayer {
+                if rows::badge_shows_videolayer(&item.item_type) {
                     item.videolayer
                 } else {
                     0
@@ -1120,11 +1155,19 @@ fn row_ui(
         Stroke::new(2.0, Color32::from_rgb(0x1a, 0x1a, 0x1a)),
         StrokeKind::Inside,
     );
+    if current_highlight {
+        painter.rect_filled(
+            Rect::from_min_size(badge_rect.min, vec2(2.0, height)),
+            0.0,
+            rgba(crate::palette::CURRENT_HIGHLIGHT),
+        );
+    }
+    // `font.setWeight(QFont::Black)`: Open Sans's heaviest face.
     painter.text(
         badge_rect.center(),
         Align2::CENTER_CENTER,
         badge_text,
-        FontId::proportional(badge_size),
+        named_font(ui, "OpenSans-ExtraBold", badge_size),
         faded(Color32::WHITE, frame_opacity),
     );
 
@@ -1149,22 +1192,15 @@ fn row_ui(
     // The type icon, with the loop overlay on it.
     let icon_size = if compact { 16.0 } else { 32.0 };
     let icon_rect = Rect::from_min_size(at(ICON_X, 2.0), vec2(icon_size, icon_size));
-    painter.rect_filled(icon_rect, 4.0, faded(Color32::from_gray(60), frame_opacity));
-    painter.text(
-        icon_rect.center(),
-        Align2::CENTER_CENTER,
-        type_glyph(&item.item_type),
-        FontId::proportional(icon_size * 0.55),
-        faded(TEXT, frame_opacity),
-    );
+    let gateway_exit = item.gateway.as_ref().is_some_and(|g| g.is_exit);
+    if let Some(name) = icons::type_icon(&item.item_type, gateway_exit) {
+        paint_icon(&painter, name, icon_rect, frame_opacity);
+    }
     if rows::form(&item.item_type).loop_overlay && item.looping {
-        painter.text(
-            icon_rect.right_bottom(),
-            Align2::RIGHT_BOTTOM,
-            "\u{1f501}",
-            FontId::proportional(icon_size * 0.4),
-            faded(TEXT, frame_opacity),
-        );
+        // `labelLoopOverlay`: 16 px in the icon's corner (8 px compact).
+        let size = icon_size / 2.0;
+        let r = Rect::from_min_size(icon_rect.max - vec2(size, size), vec2(size, size));
+        paint_icon(&painter, "LoopIconOverlay", r, frame_opacity);
     }
 
     // The label, italic and grey when disabled.
@@ -1327,13 +1363,20 @@ fn row_ui(
         let gap = 8.0;
         let count = columns.len().max(1) as f32;
         let column_width = ((available - gap * (count - 1.0)) / count).max(55.0);
+        // `#labelDevice`, `#labelChannel` and the rest: `font-style: italic`
+        // in the Flat theme.
+        let italic = if tree.detail_italic {
+            named_font(ui, "OpenSans-Italic", 11.0)
+        } else {
+            small.clone()
+        };
         for (i, text) in columns.iter().enumerate() {
             if let Some(text) = text {
                 painter.text(
                     at(LABEL_X + i as f32 * (column_width + gap), BOTTOM_Y + 8.0),
                     Align2::LEFT_CENTER,
                     text,
-                    small.clone(),
+                    italic.clone(),
                     faded(dim_text, frame_opacity),
                 );
             }
@@ -1390,7 +1433,7 @@ fn row_ui(
             r.center(),
             Align2::CENTER_CENTER,
             bank,
-            FontId::proportional(10.0),
+            named_font(ui, "OpenSans-Bold", 10.0),
             Color32::WHITE,
         );
     }
@@ -1458,6 +1501,8 @@ fn row_ui(
             ))
         }),
     };
+    let strip_color =
+        strip_color.or_else(|| current_highlight.then(|| rgba(crate::palette::CURRENT_HIGHLIGHT)));
     if let Some(color) = strip_color {
         painter.rect_filled(strip, 0.0, color);
     }
@@ -1471,50 +1516,38 @@ fn row_ui(
             icon
         };
         x -= w;
-        let r = Rect::from_min_size(pos2(x, rect.top() + 2.0), vec2(w, icon.min(height - 4.0)));
+        // A group's icons sit in the middle of its taller row.
+        let top = if item.is_group() {
+            rect.top() + ((height - icon) / 2.0).max(2.0)
+        } else {
+            rect.top() + 2.0
+        };
+        let r = Rect::from_min_size(pos2(x, top), vec2(w, icon.min(height - 4.0)));
         match status {
             StatusIcon::OscTime => osc_time(&painter, r, item, row_text),
             StatusIcon::Gpi { connected } => {
-                let color = if connected {
-                    Color32::from_rgb(102, 187, 106)
+                let name = if connected {
+                    "GpiConnected"
                 } else {
-                    Color32::from_rgb(239, 83, 80)
+                    "GpiDisconnected"
                 };
-                painter.text(
-                    r.center(),
-                    Align2::CENTER_CENTER,
-                    "GPI",
-                    FontId::proportional(icon * 0.33),
-                    color,
-                );
+                paint_icon(&painter, name, r, frame_opacity);
             }
             StatusIcon::AutoPlay => {
-                painter.text(
-                    r.center(),
-                    Align2::CENTER_CENTER,
-                    "\u{23ed}",
-                    FontId::proportional(icon * 0.5),
-                    row_text,
-                );
+                let name = if item.is_group() {
+                    "AutoPlayGroup"
+                } else {
+                    "AutoPlayItem"
+                };
+                paint_icon(&painter, name, r, frame_opacity);
             }
             StatusIcon::Loop => {
-                painter.text(
-                    r.center(),
-                    Align2::CENTER_CENTER,
-                    "\u{1f501}",
-                    FontId::proportional(icon * 0.5),
-                    row_text,
-                );
+                // A group's loop is the overlay image on its own (16 px).
+                let size = icon / 2.0;
+                let r = Rect::from_center_size(r.center(), vec2(size, size));
+                paint_icon(&painter, "LoopIconOverlay", r, frame_opacity);
             }
-            StatusIcon::Disconnected => {
-                painter.text(
-                    r.center(),
-                    Align2::CENTER_CENTER,
-                    "\u{26a1}",
-                    FontId::proportional(icon * 0.5),
-                    Color32::from_rgb(239, 83, 80),
-                );
-            }
+            StatusIcon::Disconnected => paint_icon(&painter, "Disconnected", r, frame_opacity),
         }
     }
 
@@ -2057,31 +2090,26 @@ fn timing_bar(
     });
 }
 
-/// The type icons, until the original's images come across with the shell's
-/// resources.
-fn type_glyph(item_type: &str) -> &'static str {
-    match item_type {
-        "MOVIE" => "\u{25b6}",
-        "STILL" => "\u{1f5bc}",
-        "AUDIO" => "\u{266a}",
-        "TEMPLATE" => "T",
-        "GROUP" => "\u{25a4}",
-        "IMAGESCROLLER" => "\u{21c5}",
-        "SEPARATOR" => "\u{2014}",
-        "HTML" => "</>",
-        "DECKLINKINPUT" | "NDIINPUT" => "\u{2399}",
-        "SOLIDCOLOR" | "FADETOBLACK" => "\u{25a0}",
-        "CLEAROUTPUT" | "STOPAUTOLOOPS" => "\u{2716}",
-        "GPIOUTPUT" => "GPO",
-        "OSCOUTPUT" => "OSC",
-        "HTTPGET" | "HTTPPOST" => "HTTP",
-        "CUSTOMCOMMAND" | "SHELLCOMMAND" | "PLAYOUTCOMMAND" => ">_",
-        "FILERECORDER" => "\u{23fa}",
-        "PRINT" => "\u{1f4f7}",
-        "AUTOPLAYGATEWAY" | "FOCUSGATEWAY" | "COMMANDGATEWAY" => "\u{279c}",
-        "ROUTECHANNEL" | "ROUTEVIDEOLAYER" => "\u{21c4}",
-        "VOLUME" => "\u{1f50a}",
-        _ => "\u{2699}",
+/// One of the original's images (`icons`), filling `rect`.
+fn paint_icon(painter: &egui::Painter, name: &'static str, rect: Rect, opacity: f32) {
+    if let Some(texture) = icons::texture(painter.ctx(), name) {
+        painter.image(
+            texture.id(),
+            rect,
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            faded(Color32::WHITE, opacity),
+        );
+    }
+}
+
+/// A face the shell registers by name (`FontFamily::Name`, such as
+/// "OpenSans-Bold"), or the plain face where it has none.
+fn named_font(ui: &Ui, name: &str, size: f32) -> FontId {
+    let family = egui::FontFamily::Name(name.into());
+    if ui.fonts(|f| f.definitions().families.contains_key(&family)) {
+        FontId::new(size, family)
+    } else {
+        FontId::proportional(size)
     }
 }
 

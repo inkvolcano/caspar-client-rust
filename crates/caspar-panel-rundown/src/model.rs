@@ -381,6 +381,8 @@ pub struct DisplaySettings {
     /// Settings > Gateway re-check (`GatewayRecheckSeconds`), already
     /// clamped: 1 to 3600, else 30.
     pub gateway_recheck_seconds: u32,
+    /// The theme's colours for the tree's rows and selection.
+    pub tree: crate::palette::TreeColors,
 }
 
 impl Default for DisplaySettings {
@@ -399,6 +401,7 @@ impl Default for DisplaySettings {
             reverse_osc_time: true,
             disable_in_and_out_points: true,
             gateway_recheck_seconds: 30,
+            tree: crate::palette::TreeColors::default(),
         }
     }
 }
