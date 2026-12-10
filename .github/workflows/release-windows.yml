@@ -70,6 +70,14 @@ jobs:
           CARGO_PROFILE_RELEASE_DEBUG: full
         run: cargo build --release --locked -p caspar-client
 
+      # ffmpeg.exe and ffprobe.exe, the pinned GPL build caspar-preview runs,
+      # go beside the exe (packaging/ffmpeg/ffmpeg.lock).
+      - name: FFmpeg
+        shell: bash
+        env:
+          FFMPEG_ALLOW_UNPINNED: "1" # TEMPORARY, for the first dry run only
+        run: packaging/ffmpeg/fetch.sh windows-x86_64 "$RUNNER_TEMP/ffmpeg"
+
       # The NDI runtime DLL ships beside the exe, as the C++ build copied it from
       # NDI_RUNTIME_DIR_V6, so NDI works where the NDI Runtime is not installed.
       # caspar-ndi loads it from beside the exe first.
@@ -89,14 +97,6 @@ jobs:
           if (-not $dll) { throw "Processing.NDI.Lib.x64.dll not found after installing the NDI 6 Runtime" }
           Write-Host "NDI runtime: $dll ($((Get-Item $dll).VersionInfo.FileVersion))"
           "dll=$dll" >> $env:GITHUB_OUTPUT
-
-      # ffmpeg.exe and ffprobe.exe, the pinned GPL build caspar-preview runs,
-      # go beside the exe (packaging/ffmpeg/ffmpeg.lock).
-      - name: FFmpeg
-        shell: bash
-        env:
-          FFMPEG_ALLOW_UNPINNED: "1" # TEMPORARY, for the first dry run only
-        run: packaging/ffmpeg/fetch.sh windows-x86_64 "$RUNNER_TEMP/ffmpeg"
 
       - name: Relay PHP from the C++ client
         uses: actions/checkout@v4
