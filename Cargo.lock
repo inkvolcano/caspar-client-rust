@@ -921,6 +921,7 @@ dependencies = [
 name = "caspar-panel-inspector"
 version = "0.1.0"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "caspar-db",
  "eframe",
