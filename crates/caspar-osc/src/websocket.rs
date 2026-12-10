@@ -78,6 +78,10 @@ fn bind_any(port: u16) -> io::Result<TcpListener> {
     })();
     let socket = match dual {
         Ok(socket) => socket,
+        // Taken is taken: falling back to IPv4 would let Windows, where the
+        // dual-stack socket does not hold the IPv4 port, "listen" on a port
+        // another listener owns. Qt reported "Unable to listen" there.
+        Err(e) if e.kind() == io::ErrorKind::AddrInUse => return Err(e),
         Err(_) => {
             let socket = Socket::new(Domain::IPV4, Type::STREAM, Some(Protocol::TCP))?;
             #[cfg(unix)]
