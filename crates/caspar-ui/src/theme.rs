@@ -728,6 +728,7 @@ impl Palette {
                     c(self.border)
                 },
                 page: None,
+                line: None,
             },
             font: TextStyle::Button.resolve(style),
             line_under_tab: self.flat_tabs,
