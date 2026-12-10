@@ -845,18 +845,7 @@ impl CasparApp {
                 };
                 let preview = self.shell.preview_mode || self.shell.preview_modifier_held;
                 let updates = services.gpi_updates();
-                // Every tab's rundown hears the box, as every
-                // `RundownTreeWidget` connects to `gpiTriggered`.
-                let vm = self.hosted.rundown_vm_mut();
-                vm.with_rundowns(|rundowns| {
-                    crate::gpi::ShellGpi::deliver(
-                        updates,
-                        rundowns.iter_mut().map(|r| &mut **r),
-                        &host,
-                        preview,
-                    )
-                });
-                vm.settle();
+                self.hosted.gpi_pulses(updates, &host, preview);
             }
         }
         if let Some(services) = self.services.as_mut() {
@@ -1970,7 +1959,14 @@ impl TabViewer for Viewer<'_> {
 impl eframe::App for CasparApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.screen.apply(ctx);
-        self.playout(ctx);
+        // Runs while the window is hidden too, outside the frame's own
+        // catch: a panic in a GPI pulse, an OSC trigger or a timer is logged
+        // and shown like one in the frame, and playout goes on next time.
+        if let Err(caught) = caspar_log::crash::catch("the window's playout", || self.playout(ctx))
+        {
+            self.guard.record(crate::panel_guard::FRAME, caught);
+            ctx.request_repaint();
+        }
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {

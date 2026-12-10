@@ -236,6 +236,21 @@ impl<C: RundownCommand> Workspace<C> {
         !self.out.is_empty()
     }
 
+    /// The id of the last gateway into another tab still waiting for
+    /// [`Workspace::pump`], if any: a rundown reached it outside the on-air
+    /// layer (a GPI pulse, an edit) and its effects were collected.
+    pub fn pending_gateway(&self) -> Option<&str> {
+        self.cross_tab
+            .iter()
+            .rev()
+            .find_map(|(_, effect)| match effect {
+                Effect::CrossTabGateway { gateway_id, .. }
+                | Effect::CrossTabGatewayRelay { gateway_id, .. }
+                | Effect::CrossTabFocusGateway { gateway_id, .. } => Some(gateway_id.as_str()),
+                _ => None,
+            })
+    }
+
     /// Everything asked of the outside since the last call, oldest first.
     pub fn take_out(&mut self) -> Vec<Out> {
         std::mem::take(&mut self.out)
