@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-484 entries: 57 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
+484 entries: 63 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
 
 ## caspar-amcp
 
@@ -109,14 +109,14 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `db/long-database-paths-open-windows` [Long database paths open on Windows.](../crates/caspar-db/DIFFERENCES.md#L7) | **missing** |
+| `db/long-database-paths-open-windows` [Long database paths open on Windows.](../crates/caspar-db/DIFFERENCES.md#L7) | [`settings_and_recent_rundowns_survive_a_restart`](../crates/caspar-client/tests/windows_paths/database.rs#L8) |
 | `db/databasemanager-getinstance-no-global-instance-caspar` [`DatabaseManager::getInstance`: no global instance.](../crates/caspar-db/DIFFERENCES.md#L20) | not behaviour (Method parity) |
 | `db/databasemanager-uninitialize-empty-function-original-connection` [`DatabaseManager::uninitialize`: an empty function in the original.](../crates/caspar-db/DIFFERENCES.md#L22) | not behaviour (Method parity) |
-| `db/reopening-recent-rundown-logs-nothing` [Reopening a recent rundown logs nothing.](../crates/caspar-db/DIFFERENCES.md#L27) | **missing** |
-| `db/fixed-add-device-database-whose-device` [Fixed: Add Device on a database whose Device table is missing said SQLite's "no such table"; Qt reports "Pa...](../crates/caspar-db/DIFFERENCES.md#L39) | **missing** |
-| `db/fixed-thumbnail-whose-insert-failed-linked` [Fixed: a thumbnail whose insert failed was linked to the id of the connection's previous insert; Qt's `last...](../crates/caspar-db/DIFFERENCES.md#L42) | **missing** |
-| `db/kept-timecode-clip-without-length-c` [Kept: Timecode of a clip without a length.](../crates/caspar-db/DIFFERENCES.md#L44) | **missing** |
-| `db/kept-failing-query-no-placeholders-c` [Kept: a failing query with no placeholders that the C++ ran through `prepare()` (only the library filter qu...](../crates/caspar-db/DIFFERENCES.md#L48) | **missing** |
+| `db/reopening-recent-rundown-logs-nothing` [Reopening a recent rundown logs nothing.](../crates/caspar-db/DIFFERENCES.md#L27) | [`reopening_a_recent_rundown_keeps_the_list_and_its_place`](../crates/caspar-db/tests/differences.rs#L12) |
+| `db/fixed-add-device-database-whose-device` [Fixed: Add Device on a database whose Device table is missing said SQLite's "no such table"; Qt reports "Pa...](../crates/caspar-db/DIFFERENCES.md#L39) | [`add_device_without_a_device_table_fails_as_qt_reports_it`](../crates/caspar-db/tests/differential.rs#L1082) |
+| `db/fixed-thumbnail-whose-insert-failed-linked` [Fixed: a thumbnail whose insert failed was linked to the id of the connection's previous insert; Qt's `last...](../crates/caspar-db/DIFFERENCES.md#L42) | [`a_failed_thumbnail_insert_links_no_thumbnail`](../crates/caspar-db/tests/differential.rs#L1102) |
+| `db/kept-timecode-clip-without-length-c` [Kept: Timecode of a clip without a length.](../crates/caspar-db/DIFFERENCES.md#L44) | [`a_clip_without_a_length_reads_back_an_empty_timecode`](../crates/caspar-db/tests/differences.rs#L25) |
+| `db/kept-failing-query-no-placeholders-c` [Kept: a failing query with no placeholders that the C++ ran through `prepare()` (only the library filter qu...](../crates/caspar-db/DIFFERENCES.md#L48) | [`random_sequences_match_the_cpp_database_manager`](../crates/caspar-db/tests/differential.rs#L895) |
 
 ## caspar-log
 
