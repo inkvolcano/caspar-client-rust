@@ -8,6 +8,8 @@ use crate::host::{
 };
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::section::{self, Ctx, Section, DIM, FIREBRICK};
+use caspar_common::qt_table::{Header, ItemView};
+use caspar_common::tool_tip::QtToolTip;
 use qtcompat::q_bound as bound;
 
 // ---------------------------------------------------------------------------
@@ -284,12 +286,12 @@ impl Section for MetadataSection {
                 layout.label(ui, "Media", true);
                 let colour = if *known { ui.visuals().text_color() } else { DIM };
                 // labelMedia: Qt::TextSelectableByMouse.
-                ui.add(egui::Label::new(egui::RichText::new(text).color(colour)).selectable(true)).on_hover_text("What the server's media scanner found for this file.");
+                ui.add(egui::Label::new(egui::RichText::new(text).color(colour)).selectable(true)).qt_tooltip("What the server's media scanner found for this file.");
                 ui.end_row();
             }
 
             if let Some(item) = item {
-                layout.label(ui, "Reference", true).on_hover_text("A picture of what this item puts on air, shown when you hover its row in the rundown.");
+                layout.label(ui, "Reference", true).qt_tooltip("A picture of what this item puts on air, shown when you hover its row in the rundown.");
                 ui.allocate_ui_with_layout(egui::vec2(layout.field_w, 72.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
                     ui.set_min_width(layout.field_w);
                     let picture = cx.get(item, "referenceImage").as_text();
@@ -305,7 +307,7 @@ impl Section for MetadataSection {
                             let [w, h] = texture.resolution();
                             let (hw, hh) = caspar_common::reference_image::hover_size(Some((w as i32, h as i32)));
                             ui.add(egui::Image::new(texture).fit_to_exact_size(size - egui::vec2(2.0, 2.0)))
-                                .on_hover_ui(|ui| {
+                                .qt_tooltip_ui(&caspar_common::reference_image::tooltip_html(&picture), |ui| {
                                     ui.add(egui::Image::new(texture).fit_to_exact_size(egui::vec2(hw as f32, hh as f32)));
                                 });
                         }
@@ -321,7 +323,7 @@ impl Section for MetadataSection {
                                 egui::TextStyle::Small.resolve(ui.style()),
                                 DIM,
                             );
-                            response.on_hover_text("Choose a picture, or drop a picture file onto the row in the rundown.");
+                            response.qt_tooltip("Choose a picture, or drop a picture file onto the row in the rundown.");
                         }
                     }
                     // The three buttons share what the picture leaves, as a
@@ -380,7 +382,7 @@ impl Section for MetadataSection {
 
                 ui.vertical(|ui| {
                     ui.add_space(4.0);
-                    layout.label(ui, "Notes", true).on_hover_text("A note for whoever runs this rundown, shown when you hover the row.");
+                    layout.label(ui, "Notes", true).qt_tooltip("A note for whoever runs this rundown, shown when you hover the row.");
                 });
                 self.show_note(cx);
                 // textNote->setTabChangesFocus(true): Tab leaves the note.
@@ -397,10 +399,10 @@ impl Section for MetadataSection {
                 }
                 ui.end_row();
 
-                layout.label(ui, "Fire at", true).on_hover_text(FIRE_AT_TOOLTIP);
+                layout.label(ui, "Fire at", true).qt_tooltip(FIRE_AT_TOOLTIP);
                 let warn = self.fire_at_invalid.then_some(egui::Color32::from_rgb(220, 60, 60));
                 let tip = if self.fire_at_invalid { "Not a time of day - write it as hh:mm:ss or hh:mm, e.g. 19:59:50." } else { FIRE_AT_TOOLTIP };
-                let response = layout.field(ui, |ui| section::line_edit(ui, &mut self.fire_at, true, warn, "hh:mm:ss - plays at that time while time triggers are armed")).on_hover_text(tip);
+                let response = layout.field(ui, |ui| section::line_edit(ui, &mut self.fire_at, true, warn, "hh:mm:ss - plays at that time while time triggers are armed")).qt_tooltip(tip);
                 if caspar_common::text_field::editing_finished(&response) {
                     self.save_fire_at(cx);
                 }
@@ -466,7 +468,7 @@ impl Section for SimpleModeSection {
             .min_row_height(section::check_row_height(ui))
             .show(ui, |ui| {
             layout.check_label(ui, "Button", true);
-            let r = ui.add_enabled(any, caspar_widgets::CheckBox::new(&mut self.show_as_button, "Show as button")).on_hover_text("Show this item as a button on the Simple Mode grid");
+            let r = ui.add_enabled(any, caspar_widgets::CheckBox::new(&mut self.show_as_button, "Show as button")).qt_tooltip("Show this item as a button on the Simple Mode grid");
             crate::undo::probe(ui, &r);
             if r.changed() {
                 if let Some(item) = item {
@@ -475,7 +477,7 @@ impl Section for SimpleModeSection {
             }
             ui.end_row();
             layout.check_label(ui, "", true);
-            let r = ui.add_enabled(any, caspar_widgets::CheckBox::new(&mut self.next_button, "Show next button")).on_hover_text("Add a Next control to this item's button");
+            let r = ui.add_enabled(any, caspar_widgets::CheckBox::new(&mut self.next_button, "Show next button")).qt_tooltip("Add a Next control to this item's button");
             crate::undo::probe(ui, &r);
             if r.changed() {
                 if let Some(item) = item {
@@ -486,7 +488,7 @@ impl Section for SimpleModeSection {
             layout.check_label(ui, "Invokes", true);
             let r = ui
                 .add_enabled(any && template, caspar_widgets::CheckBox::new(&mut self.group_invokes, "Show invokes on group button"))
-                .on_hover_text("When this template sits inside a group, show its labeled invokes as sub-buttons on the group's button");
+                .qt_tooltip("When this template sits inside a group, show its labeled invokes as sub-buttons on the group's button");
             crate::undo::probe(ui, &r);
             if r.changed() {
                 if let Some(item) = item {
@@ -497,7 +499,7 @@ impl Section for SimpleModeSection {
             layout.check_label(ui, "Dropdown", true);
             let r = ui
                 .add_enabled(any && group, caspar_widgets::CheckBox::new(&mut self.dropdown, "Treat as dropdown"))
-                .on_hover_text("Treat this group as a list to choose from: playing the group fires only the selected child");
+                .qt_tooltip("Treat this group as a list to choose from: playing the group fires only the selected child");
             crate::undo::probe(ui, &r);
             if r.changed() {
                 if let Some(item) = item.filter(|_| group) {
@@ -511,7 +513,7 @@ impl Section for SimpleModeSection {
             }
             ui.end_row();
             layout.check_label(ui, "Shotbox", true);
-            let r = ui.add_enabled(any && group, caspar_widgets::CheckBox::new(&mut self.shotbox, "Treat as shotbox")).on_hover_text(
+            let r = ui.add_enabled(any && group, caspar_widgets::CheckBox::new(&mut self.shotbox, "Treat as shotbox")).qt_tooltip(
                 "Show this group as one key holding a row per child: the child's label on the\nleft, its own controls on the right.\n\n\
                  The group itself never fires. Each row fires its own child, on that child's\nchannel and layer. Put an item in with the Move button on the grid.",
             );
@@ -1453,7 +1455,7 @@ impl Section for GroupSection {
             ui.end_row();
 
             layout.label(ui, "Watch Folder", true);
-            let r = caspar_widgets::checkbox(ui, &mut self.watch, "Add new files from a media folder").on_hover_text(
+            let r = caspar_widgets::checkbox(ui, &mut self.watch, "Add new files from a media folder").qt_tooltip(
                 "New clips, stills and audio files in a folder inside the server's media become items at\n\
                  the end of this group. Deleted items are not put back; a file that disappears leaves\n\
                  its item, marked missing.",
@@ -1473,7 +1475,7 @@ impl Section for GroupSection {
             layout.field(ui, |ui| {
                 let edit_w = layout.field_w - 22.0 - ui.spacing().item_spacing.x;
                 let r = section::field_of_width(ui, edit_w, |ui| section::line_edit(ui, &mut self.folder, on, None, ""))
-                    .on_hover_text("A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too.");
+                    .qt_tooltip("A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too.");
                 if caspar_common::text_field::editing_finished(&r) {
                     changed = true;
                 }
@@ -1504,7 +1506,7 @@ impl Section for GroupSection {
             layout.label(ui, "", true);
             let r = ui
                 .add_enabled(on, caspar_widgets::CheckBox::new(&mut self.existing, "Also add the files already there"))
-                .on_hover_text("When the watch starts or its folder changes. Off: only files that arrive from now on.");
+                .qt_tooltip("When the watch starts or its folder changes. Off: only files that arrive from now on.");
             crate::undo::probe(ui, &r);
             ui.end_row();
             if changed {
@@ -1526,16 +1528,32 @@ impl Section for GroupSection {
 
 /// A table of key/value rows with the keyboard and clipboard behaviour the
 /// HTTP and template tables share: Delete removes, Enter adds, Shift+Enter
-/// edits, Ctrl+D duplicates, Ctrl+C / Ctrl+V copy and paste as `key#value`.
+/// edits, Ctrl+D duplicates, Ctrl+C / Ctrl+V copy and paste as `key#value`
+/// (the widgets' `eventFilter`), over a Qt item view
+/// ([`caspar_common::qt_table`]): arrows, Home/End, Page Up/Down, typing to
+/// jump to a row, resizable and movable columns.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct KeyValueTable {
     /// The rows.
     pub rows: Vec<KeyValue>,
-    /// The current row.
+    /// The current row (`currentItem()`).
     pub current: Option<usize>,
+    /// The Qt view under the table: the selection, the current column,
+    /// scrolling, column sizes. Made on the first frame drawn.
+    pub view: Option<ItemView>,
+    /// The current row the view was last told about, to see code moving it.
+    pub synced: Option<usize>,
 }
 
 impl KeyValueTable {
+    /// A table of these rows, nothing current.
+    pub fn with_rows(rows: Vec<KeyValue>) -> Self {
+        Self {
+            rows,
+            ..Self::default()
+        }
+    }
+
     /// Inserts after the current row, or at the top with none.
     pub fn insert_after_current(&mut self, row: KeyValue) -> usize {
         let at = self
@@ -1544,10 +1562,19 @@ impl KeyValueTable {
             .unwrap_or(0)
             .min(self.rows.len());
         self.rows.insert(at, row);
+        // A row put in above the selection moves it down, as Qt's
+        // persistent indexes do.
+        if let Some(view) = self.view.as_mut() {
+            if let Some(s) = view.selected.filter(|&s| s >= at) {
+                view.selected = Some(s + 1);
+            }
+            view.set_rows(self.rows.len());
+        }
         at
     }
 
-    /// Removes the current row; false when there is none.
+    /// Removes the current row; false when there is none. The row that takes
+    /// its place (or the one above, at the end) becomes current and selected.
     pub fn remove_current(&mut self) -> bool {
         match self.current {
             Some(i) if i < self.rows.len() => {
@@ -1557,15 +1584,27 @@ impl KeyValueTable {
                 } else {
                     Some(i.min(self.rows.len() - 1))
                 };
+                if let Some(view) = self.view.as_mut() {
+                    view.set_rows(self.rows.len());
+                }
                 true
             }
             _ => false,
         }
     }
 
-    /// `copySelectedItem` of the HTTP tables: `key#value`.
+    /// The selected row (`selectedItems().at(0)`): the view's selection, which
+    /// a Ctrl+click can take away from the current row.
+    pub fn selected_row(&self) -> Option<usize> {
+        match &self.view {
+            Some(view) => view.selected,
+            None => self.current,
+        }
+    }
+
+    /// `copySelectedItem` of the HTTP tables: `key#value`, of the selected row.
     pub fn copy_text(&self, with_mode: bool) -> Option<String> {
-        let row = self.rows.get(self.current?)?;
+        let row = self.rows.get(self.selected_row()?)?;
         Some(if with_mode {
             format!(
                 "{}#{}#{}#{}",
@@ -1616,6 +1655,39 @@ impl KeyValueTable {
         self.rows.remove(removed);
         let new_index = if at <= from { at } else { at - 1 };
         self.current = Some(new_index.min(self.rows.len().saturating_sub(1)));
+    }
+
+    /// `rundownItemSelected`: the rows of another item, nothing current or
+    /// selected, scrolled to the top. The header (widths and order the
+    /// operator set) stays, as the original's widget lives for the session.
+    pub fn replace_rows(&mut self, rows: Vec<KeyValue>) {
+        let header = self.view.take().map(|v| v.header);
+        *self = Self::with_rows(rows);
+        if let Some(header) = header {
+            self.view = Some(ItemView::new(header, self.rows.len(), 15));
+        }
+    }
+
+    /// The view, made for these columns on first use (`sizes`, the last
+    /// section's own size `last_size`), and brought up to date with rows or a
+    /// current row the code changed since the last frame (`setCurrentItem`
+    /// selects the row it makes current).
+    pub fn sync_view(&mut self, sizes: &[i32], last_size: i32) -> &mut ItemView {
+        let rows = self.rows.len();
+        let current = self.current.filter(|&c| c < rows);
+        let view = self.view.get_or_insert_with(|| {
+            let mut header = Header::new(sizes, caspar_common::qt_table::MINIMUM_SECTION_SIZE);
+            header.resize_section(sizes.len() - 1, last_size);
+            ItemView::new(header, rows, 15)
+        });
+        view.set_rows(rows);
+        if current != self.synced || view.current.map(|(r, _)| r) != current {
+            if current != view.current.map(|(r, _)| r) {
+                view.set_current_row(current);
+            }
+            self.synced = current;
+        }
+        view
     }
 }
 
@@ -1677,7 +1749,35 @@ fn library_data_drop(ui: &egui::Ui, response: &egui::Response) -> Option<String>
     }
 }
 
-/// Draws a key/value table. `stepper`: the third column of the template table.
+/// The keys `InspectorTemplateWidget::eventFilter` (and the HTTP widgets'
+/// copy of it) takes before the tree sees them: Delete, Shift+Enter, Enter,
+/// and exactly Ctrl+D, Ctrl+C, Ctrl+V. Every one of them is used up, even
+/// with nothing to act on.
+pub fn table_filter(
+    key: egui::Key,
+    modifiers: egui::Modifiers,
+    actions: &mut TableActions,
+) -> bool {
+    let only_ctrl = modifiers.command && !modifiers.shift && !modifiers.alt;
+    let only_shift = modifiers.shift && !modifiers.command && !modifiers.alt;
+    match key {
+        egui::Key::Delete => actions.remove = true,
+        egui::Key::Enter if only_shift => actions.edit = true,
+        egui::Key::Enter => actions.add = true,
+        egui::Key::D if only_ctrl => actions.duplicate = true,
+        egui::Key::C if only_ctrl => actions.copy = true,
+        egui::Key::V if only_ctrl => actions.paste = true,
+        _ => return false,
+    }
+    true
+}
+
+/// Draws a key/value table. `stepper`: the template table, whose third column
+/// steps numbers, toggles booleans, cycles values and picks colours.
+/// The template table is 100 / 44 px with the stepper column stretched
+/// (`InspectorTemplateWidget`: `setColumnWidth(1, 44)`, `resizeSection(2,
+/// 20)`); the HTTP tables 100 / 87 with Value stretched. Both are as tall as
+/// their rows plus one empty row, up to `max_rows`.
 pub fn key_value_table(
     ui: &mut egui::Ui,
     id: &str,
@@ -1685,270 +1785,314 @@ pub fn key_value_table(
     stepper: bool,
     max_rows: usize,
 ) -> TableActions {
+    use caspar_common::qt_table_ui::{self as view_ui, TableLook};
     let mut actions = TableActions::default();
-    // The table takes the keyboard as one widget, as the QTreeWidget does:
-    // the focus stays when a row goes, and an empty table takes it too.
-    let table_id = ui.make_persistent_id((id, "key-value-table"));
-    let row_height = 20.0;
+    let look = TableLook {
+        row_height: TEMPLATE_ROW_HEIGHT,
+        header_height: 19.0,
+        alternating: true,
+        delegate_columns: if stepper { vec![2] } else { Vec::new() },
+        frame: None,
+        name: if stepper {
+            "Template Data"
+        } else {
+            "HTTP Data"
+        }
+        .into(),
+    };
+    let (sizes, last): (&[i32], i32) = if stepper {
+        (&[100, 44, 20], 20)
+    } else {
+        (&[100, 87], 87)
+    };
+    let titles: &[&str] = if stepper {
+        &["Key", "Value", ""]
+    } else {
+        &["Key", "Value"]
+    };
+    // resizeDataTreeToContents: header + (rows + 1, at most 20) rows + frame.
     let visible = (table.rows.len() + 1).min(max_rows);
-    let frame = egui::Frame::group(ui.style()).inner_margin(2.0);
-    // The columns share the table's width as the QTreeWidget's do: Key a
-    // third, Value the rest, less the stepper column.
-    let inner_w = ui.available_width() - 6.0;
-    let stepper_w = if stepper { 24.0 } else { 0.0 };
-    let key_w = ((inner_w - stepper_w) / 3.0).floor();
-    let value_w = inner_w - stepper_w - key_w - 2.0 * ui.spacing().item_spacing.x;
-    let response = frame
-        .show(ui, |ui| {
-            ui.set_width(inner_w);
-            // The header (`QTreeWidget` column titles in the .ui files).
-            ui.horizontal(|ui| {
-                for (title, width) in [("Key", key_w), ("Value", value_w)] {
-                    let (rect, _) =
-                        ui.allocate_exact_size(egui::vec2(width, row_height), egui::Sense::hover());
-                    ui.painter()
-                        .rect_filled(rect, 0.0, ui.visuals().faint_bg_color);
-                    ui.painter().text(
-                        rect.left_center() + egui::vec2(4.0, 0.0),
-                        egui::Align2::LEFT_CENTER,
-                        title,
-                        egui::TextStyle::Body.resolve(ui.style()),
-                        ui.visuals().text_color(),
-                    );
-                }
-            });
-            ui.set_min_height(row_height * (visible + 1) as f32);
-            egui::ScrollArea::vertical()
-                .id_salt(id)
-                .max_height(row_height * max_rows as f32)
-                .show(ui, |ui| {
-                    egui::Grid::new(id)
-                        .num_columns(if stepper { 3 } else { 2 })
-                        .striped(true)
-                        .show(ui, |ui| {
-                            for i in 0..table.rows.len() {
-                                let selected = table.current == Some(i);
-                                let cell = |ui: &mut egui::Ui, text: String, width: f32| {
-                                    ui.add_sized(
-                                        [width, row_height - 2.0],
-                                        egui::Button::selectable(selected, text)
-                                            .truncate()
-                                            .sense(egui::Sense::click_and_drag()),
-                                    )
-                                };
-                                let key = cell(ui, table.rows[i].key.clone(), key_w);
-                                let value = cell(ui, table.rows[i].value.clone(), value_w);
-                                for r in [&key, &value] {
-                                    crate::undo::probe(ui, r);
-                                    if r.clicked() || r.drag_started() {
-                                        if table.current != Some(i) {
-                                            table.current = Some(i);
-                                            actions.current_changed = true;
-                                        }
-                                        ui.memory_mut(|m| m.request_focus(table_id));
-                                    }
-                                    if r.double_clicked() {
-                                        actions.edit = true;
-                                    }
-                                    // The template table drags rows out under its own name, which
-                                    // its drop handler does not accept: only the HTTP tables reorder.
-                                    if !stepper {
-                                        r.dnd_set_drag_payload(i);
-                                        if r.dnd_hover_payload::<usize>().is_some() {
-                                            caspar_common::cursor::drop_here(
-                                                ui.ctx(),
-                                                caspar_common::cursor::QtCursor::DragMove,
-                                            );
-                                        }
-                                        if let Some(from) = r.dnd_release_payload::<usize>() {
-                                            if *from != i {
-                                                table.drop_row(*from, Some(i));
-                                                actions.moved = true;
-                                                actions.current_changed = true;
-                                            }
-                                        }
-                                    }
-                                }
-                                if stepper {
-                                    stepper_cell(ui, i, &table.rows[i], &mut actions);
-                                }
-                                ui.end_row();
-                            }
-                        });
-                });
-        })
-        .response;
-    if stepper {
-        actions.library_data = library_data_drop(ui, &response);
+    let height = look.header_height + visible as f32 * look.row_height + 2.0;
+    let width = ui.available_width();
+    let rows = table.rows.clone();
+    let view = table.sync_view(sizes, last);
+    let before = view.current.map(|(r, _)| r);
+    let text = |r: usize, c: usize| {
+        rows.get(r)
+            .map(|row| match c {
+                0 => row.key.clone(),
+                1 => row.value.clone(),
+                _ => String::new(),
+            })
+            .unwrap_or_default()
+    };
+    let mut paint = |painter: &egui::Painter, cell: &view_ui::Cell| {
+        if stepper && cell.column == 2 {
+            if let Some(row) = rows.get(cell.row) {
+                paint_stepper(painter, cell.rect, row);
+            }
+            return true;
+        }
+        false
+    };
+    let mut filter = |key: egui::Key, m: egui::Modifiers| table_filter(key, m, &mut actions);
+    let out = view_ui::table(
+        ui,
+        egui::Id::unique(id),
+        view,
+        titles,
+        egui::vec2(width, height),
+        &look,
+        &text,
+        &mut paint,
+        &mut filter,
+        &mut |ui, response| crate::undo::probe(ui, response),
+    );
+    let now = view.current.map(|(r, _)| r);
+    table.current = now;
+    table.synced = now;
+    if now != before && now.is_some() {
+        actions.current_changed = true;
     }
-    if let Some(from) = response.dnd_release_payload::<usize>().filter(|_| !stepper) {
-        if !actions.moved {
-            table.drop_row(*from, None);
-            actions.moved = true;
-            actions.current_changed = true;
+    if let Some((row, column)) = out.reply.double_clicked {
+        // itemDoubleClicked: the stepper column opens nothing.
+        if column != 2 || !stepper {
+            let _ = row;
+            actions.edit = true;
         }
     }
-    // The table's own id stands for it in egui's focus (a focusable but
-    // not clickable widget over it, so the rows keep their clicks): egui
-    // drops the focus of an id no widget used this pass.
-    ui.interact(
-        response.rect,
-        table_id,
-        egui::Sense::focusable_noninteractive(),
-    );
-    // A press anywhere in the table (a row, the empty area under the rows)
-    // gives it the keyboard.
-    // After the widget above: egui takes the focus from a widget the click
-    // was not on, and the click is on a row's cell.
-    let pressed_in = ui.input(|i| {
-        (i.pointer.primary_pressed() || i.pointer.any_click())
-            && i.pointer
-                .interact_pos()
-                .is_some_and(|p| response.rect.contains(p))
-    });
-    if pressed_in {
-        ui.memory_mut(|m| m.request_focus(table_id));
+    if let Some((row, _, at)) = out.delegate_press {
+        if let Some(r) = rows.get(row) {
+            stepper_press(ui, id, row, r, at, &mut actions);
+        }
     }
-    // The table's `eventFilter` sees the keys while it has the focus (a row
-    // was clicked), wherever the mouse is; the mouse over the table without
-    // the focus gets none (keys pressed for the rundown must not remove a
-    // data row). Found by crates/caspar-ui/tests/keys.rs.
-    if ui.memory(|m| m.has_focus(table_id)) {
-        ui.input(|i| {
-            if i.key_pressed(egui::Key::Delete) {
-                actions.remove = true;
-            } else if i.key_pressed(egui::Key::Enter) && i.modifiers.shift {
-                actions.edit = true;
-            } else if i.key_pressed(egui::Key::Enter) {
-                actions.add = true;
-            } else if i.modifiers.command && i.key_pressed(egui::Key::D) {
-                actions.duplicate = true;
+    if stepper {
+        colour_dialog(ui, id, &rows, &mut actions);
+    }
+    let response = out.response.expect("the table's response");
+    // The template table drags rows out under its own name, which its drop
+    // handler does not accept: only the HTTP tables reorder.
+    if !stepper {
+        if let Some(from) = out.drag_row {
+            egui::DragAndDrop::set_payload(ui.ctx(), KeyValueRowDrag(from));
+        }
+        if response.dnd_hover_payload::<KeyValueRowDrag>().is_some() {
+            caspar_common::cursor::drop_here(ui.ctx(), caspar_common::cursor::QtCursor::DragMove);
+        }
+        if let Some(from) = response.dnd_release_payload::<KeyValueRowDrag>() {
+            let onto = ui.input(|i| i.pointer.interact_pos()).and_then(|p| {
+                let y = (p.y - response.rect.top()) as i32;
+                let view = table.view.as_ref()?;
+                let row = view.row_at(y)?;
+                // QAbstractItemView::position: within qBound(2, h / 5.5, 12)
+                // px of a row's top or bottom edge the drop is Above/Below,
+                // which HttpDataTreeBaseWidget::dropMimeData gets as no parent
+                // and appends at the end. Only the middle of a row is OnItem.
+                let h = view.row_height;
+                let margin = ((h as f64 / 5.5).round() as i32).clamp(2, 12);
+                let top = (row as i32 - view.top as i32) * h;
+                let on_item = y >= top + margin && y <= top + h - 1 - margin;
+                on_item.then_some(row)
+            });
+            if onto != Some(from.0) {
+                table.drop_row(from.0, onto);
+                actions.moved = true;
+                actions.current_changed = true;
             }
-            // Ctrl+C / Ctrl+V: eframe sends them as Copy and Paste; the
-            // window follows each with its key press when no text field has
-            // the focus (`shortcuts::egui_input::clipboard_keys`), stamped
-            // with the modifiers held then, so read each press's own.
-            for event in &i.events {
-                match event {
-                    egui::Event::Key {
-                        key: egui::Key::C,
-                        pressed: true,
-                        modifiers,
-                        ..
-                    } if modifiers.command && !modifiers.shift => actions.copy = true,
-                    egui::Event::Key {
-                        key: egui::Key::V,
-                        pressed: true,
-                        modifiers,
-                        ..
-                    } if modifiers.command && !modifiers.shift => actions.paste = true,
-                    egui::Event::Copy => actions.copy = true,
-                    egui::Event::Paste(_) => actions.paste = true,
-                    _ => {}
-                }
-            }
-        });
+        }
+    } else {
+        actions.library_data = library_data_drop(ui, &response);
     }
     actions
 }
 
-fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut TableActions) {
+/// Row height of the Inspector's tables (15 px, as the oracle recorded the
+/// template table).
+pub const TEMPLATE_ROW_HEIGHT: f32 = 15.0;
+
+/// A row of an HTTP table being dragged.
+#[derive(Clone, Copy, Debug)]
+struct KeyValueRowDrag(usize);
+
+/// `NumericValueDelegate::paint` for the stepper column.
+fn paint_stepper(painter: &egui::Painter, rect: egui::Rect, row: &KeyValue) {
     use crate::template_logic::{is_numeric, is_true, mode};
-    let size = egui::vec2(20.0, 18.0);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    crate::undo::probe(ui, &response);
-    let painter = ui.painter_at(rect);
     let background = egui::Color32::from_rgb(60, 60, 60);
     match row.mode {
         mode::TEXT => {}
         mode::BOOLEAN => {
-            painter.rect_filled(rect, 2.0, background);
-            let on = is_true(&row.value);
-            let colour = if on {
+            painter.rect_filled(rect, 0.0, background);
+            let colour = if is_true(&row.value) {
                 egui::Color32::from_rgb(80, 200, 120)
             } else {
                 egui::Color32::from_rgb(90, 90, 90)
             };
+            let size = (rect.width() - 4.0).min(rect.height() - 4.0).min(12.0);
             painter.rect_filled(
-                egui::Rect::from_center_size(rect.center(), egui::vec2(12.0, 12.0)),
+                egui::Rect::from_center_size(rect.center(), egui::vec2(size, size)),
                 2.0,
                 colour,
             );
-            if response.clicked() {
-                actions.step = Some((i, true));
-            }
         }
         mode::COLOR => {
-            painter.rect_filled(rect, 2.0, background);
-            let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(14.0, 14.0));
+            painter.rect_filled(rect, 0.0, background);
+            let size = (rect.width() - 4.0).min(rect.height() - 4.0).min(14.0);
+            let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(size, size));
+            let edge = egui::Stroke::new(1.0, egui::Color32::from_rgb(120, 120, 120));
             match crate::widget_values::swatch_colour(&row.value) {
                 Some((r, g, b, a)) => {
                     painter.rect_filled(
                         swatch,
-                        1.0,
+                        0.0,
                         egui::Color32::from_rgba_unmultiplied(r, g, b, a),
                     );
+                    painter.rect_stroke(swatch, 0.0, edge, egui::StrokeKind::Inside);
                 }
                 None => {
-                    painter.rect_filled(swatch, 1.0, egui::Color32::from_rgb(90, 90, 90));
-                    painter.line_segment(
-                        [swatch.left_bottom(), swatch.right_top()],
-                        egui::Stroke::new(1.0, egui::Color32::from_rgb(140, 140, 140)),
-                    );
+                    painter.rect_filled(swatch, 0.0, egui::Color32::from_rgb(80, 80, 80));
+                    painter.rect_stroke(swatch, 0.0, edge, egui::StrokeKind::Inside);
+                    painter.line_segment([swatch.left_top(), swatch.right_bottom()], edge);
                 }
             }
+        }
+        _ => {
+            if (row.mode == mode::INTEGER || row.mode == mode::DECIMAL) && !is_numeric(&row.value) {
+                return;
+            }
+            let half = (rect.height() / 2.0).floor();
+            let up = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), half));
+            let down =
+                egui::Rect::from_min_max(egui::pos2(rect.left(), rect.top() + half), rect.max);
+            painter.rect_filled(up, 0.0, background);
+            painter.rect_filled(down, 0.0, background);
+            painter.line_segment(
+                [up.left_bottom(), up.right_bottom()],
+                egui::Stroke::new(1.0, egui::Color32::from_rgb(80, 80, 80)),
+            );
+            let grey = egui::Color32::from_rgb(180, 180, 180);
+            let (u, d) = (up.center(), down.center());
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    u + egui::vec2(0.0, -3.0),
+                    u + egui::vec2(4.0, 2.0),
+                    u + egui::vec2(-4.0, 2.0),
+                ],
+                grey,
+                egui::Stroke::NONE,
+            ));
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    d + egui::vec2(0.0, 3.0),
+                    d + egui::vec2(-4.0, -2.0),
+                    d + egui::vec2(4.0, -2.0),
+                ],
+                grey,
+                egui::Stroke::NONE,
+            ));
+        }
+    }
+}
+
+/// `NumericValueDelegate::editorEvent`: a left press on the stepper column.
+/// `at`: where in the row, 0 at the top; the upper half (height / 2 rounded
+/// down) is up.
+fn stepper_press(
+    ui: &egui::Ui,
+    id: &str,
+    i: usize,
+    row: &KeyValue,
+    at: f32,
+    actions: &mut TableActions,
+) {
+    use crate::template_logic::{is_numeric, mode};
+    match row.mode {
+        mode::TEXT => {}
+        mode::BOOLEAN => actions.step = Some((i, true)),
+        mode::COLOR => {
             let (r, g, b, _) =
                 crate::widget_values::swatch_colour(&row.value).unwrap_or((255, 255, 255, 255));
-            let mut colour = egui::Color32::from_rgb(r, g, b);
-            let popup = egui::Popup::from_toggle_button_response(&response);
-            popup.show(|ui| {
-                if egui::color_picker::color_picker_color32(
-                    ui,
-                    &mut colour,
-                    egui::color_picker::Alpha::Opaque,
-                ) {
-                    actions.colour = Some((
-                        i,
-                        qtcompat::color::Rgba::new(colour.r(), colour.g(), colour.b(), 255).name(),
-                    ));
-                }
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::unique(id).with("colour"),
+                    Some(ColourPick {
+                        row: i,
+                        key: row.key.clone(),
+                        rgb: [r, g, b],
+                    }),
+                )
             });
         }
         _ => {
             if (row.mode == mode::INTEGER || row.mode == mode::DECIMAL) && !is_numeric(&row.value) {
                 return;
             }
-            painter.rect_filled(rect, 2.0, background);
-            let grey = egui::Color32::from_rgb(180, 180, 180);
-            let up = rect.center() - egui::vec2(0.0, rect.height() / 4.0);
-            let down = rect.center() + egui::vec2(0.0, rect.height() / 4.0);
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    up + egui::vec2(0.0, -3.0),
-                    up + egui::vec2(-4.0, 2.0),
-                    up + egui::vec2(4.0, 2.0),
-                ],
-                grey,
-                egui::Stroke::NONE,
-            ));
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    down + egui::vec2(0.0, 3.0),
-                    down + egui::vec2(4.0, -2.0),
-                    down + egui::vec2(-4.0, -2.0),
-                ],
-                grey,
-                egui::Stroke::NONE,
-            ));
-            if response.clicked() {
-                let y = response
-                    .interact_pointer_pos()
-                    .map(|p| p.y)
-                    .unwrap_or(rect.center().y);
-                // The upper half is up: height / 2 rows, the rest down.
-                let up = y < rect.top() + (rect.height() / 2.0).floor();
-                actions.step = Some((i, up));
+            let half = (TEMPLATE_ROW_HEIGHT / 2.0).floor() / TEMPLATE_ROW_HEIGHT;
+            actions.step = Some((i, at < half));
+        }
+    }
+}
+
+/// An open "Select Color" picker: the row it was opened on (and that row's
+/// key, so an answer for rows that changed meanwhile is dropped) and the
+/// colour being picked.
+#[derive(Clone)]
+struct ColourPick {
+    row: usize,
+    key: String,
+    rgb: [u8; 3],
+}
+
+/// `QColorDialog::getColor(current, parent, "Select Color")` for a colour row:
+/// modal, as `getColor` is, so nothing behind it changes before the answer.
+fn colour_dialog(ui: &egui::Ui, id: &str, rows: &[KeyValue], actions: &mut TableActions) {
+    let key = egui::Id::unique(id).with("colour");
+    let Some(mut pick) = ui.data(|d| d.get_temp::<Option<ColourPick>>(key)).flatten() else {
+        return;
+    };
+    caspar_common::dialog::mark_exec(ui.ctx());
+    let mut colour = egui::Color32::from_rgb(pick.rgb[0], pick.rgb[1], pick.rgb[2]);
+    let shown = caspar_common::os_window::OsWindow::new("Select Color")
+        .id(key.with("window"))
+        .modal(true)
+        .resizable(false)
+        .fit_content(true)
+        .esc_rejects(true)
+        .show(ui.ctx(), |ui| {
+            egui::color_picker::color_picker_color32(
+                ui,
+                &mut colour,
+                egui::color_picker::Alpha::Opaque,
+            );
+            let mut close = None;
+            ui.horizontal(|ui| {
+                if ui.button("OK").clicked() {
+                    close = Some(true);
+                }
+                if ui.button("Cancel").clicked() {
+                    close = Some(false);
+                }
+            });
+            close
+        });
+    let close = if shown.close_requested {
+        Some(false)
+    } else {
+        shown.inner
+    };
+    match close {
+        Some(ok) => {
+            let same_row = rows.get(pick.row).is_some_and(|r| r.key == pick.key);
+            if ok && same_row {
+                actions.colour = Some((
+                    pick.row,
+                    qtcompat::color::Rgba::new(colour.r(), colour.g(), colour.b(), 255).name(),
+                ));
             }
+            ui.data_mut(|d| d.insert_temp::<Option<ColourPick>>(key, None));
+        }
+        None => {
+            pick.rgb = [colour.r(), colour.g(), colour.b()];
+            ui.data_mut(|d| d.insert_temp(key, Some(pick)));
         }
     }
 }
@@ -2020,10 +2164,8 @@ impl Section for HttpSection {
         self.item = Some(sel.item);
         self.url = cx.get(sel.item, "url").as_text();
         self.trigger_on_next = cx.get(sel.item, "triggerOnNext").as_bool();
-        self.table = KeyValueTable {
-            rows: cx.get(sel.item, "httpDataModels").as_key_values(),
-            current: None,
-        };
+        self.table
+            .replace_rows(cx.get(sel.item, "httpDataModels").as_key_values());
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
@@ -2304,7 +2446,7 @@ impl Section for NdiInputSection {
                 let r = section::leaving(ui, 80.0, |ui| {
                     section::line_edit(ui, &mut self.source, true, None, "MACHINE (Source)")
                 })
-                .on_hover_text(
+                .qt_tooltip(
                     "The NDI source to play, as the server lists it: MACHINE (Source).\nPick one the server found, or type a name for a source that is not up yet.",
                 );
                 // A typed name is taken when the field is left or Enter is pressed,
@@ -2325,7 +2467,7 @@ impl Section for NdiInputSection {
                 // comboSource is a QComboBox (item 428).
                 caspar_common::attention::combo_list_button(ui.ctx(), &menu);
                 let _ = menu.response.accessible_name("NDI sources the server found");
-                if ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).on_hover_text("Ask this item's server which NDI sources it can see").clicked() {
+                if ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).qt_tooltip("Ask this item's server which NDI sources it can see").clicked() {
                     self.find_sources(cx);
                 }
             });
@@ -2336,7 +2478,7 @@ impl Section for NdiInputSection {
             ui.label("");
             let response = ui
                 .add(caspar_widgets::CheckBox::new(&mut self.low_bandwidth, "Low bandwidth"))
-                .on_hover_text("Receive the source's low-bandwidth stream (a smaller picture), for a\nmultiviewer or a busy network. The server's LOW_BANDWIDTH option.");
+                .qt_tooltip("Receive the source's low-bandwidth stream (a smaller picture), for a\nmultiviewer or a busy network. The server's LOW_BANDWIDTH option.");
             crate::undo::probe(ui, &response);
             if response.changed() {
                 if let Some(item) = item {
@@ -2423,7 +2565,9 @@ mod tests {
         use caspar_panel_library::drag::{LibraryDrag, LIBRARY_DATA_ITEM_MIME, LIBRARY_ITEM_MIME};
         let ctx = egui::Context::default();
         let mut table = KeyValueTable::default();
-        let inside = egui::pos2(60.0, 20.0);
+        // On the first row, under the header (a drop on the header is not
+        // the view's, as in Qt).
+        let inside = egui::pos2(60.0, 40.0);
         let outside = egui::pos2(60.0, 590.0);
         let data = LibraryDrag {
             mime: LIBRARY_DATA_ITEM_MIME,
@@ -2526,6 +2670,7 @@ mod tests {
                 .map(|k| KeyValue::new(*k, ""))
                 .collect(),
             current: Some(0),
+            ..KeyValueTable::default()
         };
         table.drop_row(0, Some(2));
         let keys: Vec<&str> = table.rows.iter().map(|r| r.key.as_str()).collect();
@@ -2583,18 +2728,25 @@ mod tests {
     /// Drags the row keyed `from` onto the row keyed `onto` in a table drawn
     /// by [`key_value_table`], and returns the keys in their order after it.
     fn drag_in_table(stepper: bool, from: &str, onto: &str) -> Vec<String> {
+        drag_in_table_at(stepper, from, onto, 0.0)
+    }
+
+    /// As [`drag_in_table`], released `dy` points below the target's centre.
+    fn drag_in_table_at(stepper: bool, from: &str, onto: &str, dy: f32) -> Vec<String> {
         let mut table = KeyValueTable {
             rows: ["a", "b", "c"]
                 .iter()
                 .map(|k| KeyValue::new(*k, "v"))
                 .collect(),
             current: None,
+            ..KeyValueTable::default()
         };
         let ctx = egui::Context::default();
         let mut at: std::collections::HashMap<String, egui::Pos2> = Default::default();
         for frame in 0..10 {
             let pointer = |key: &str| at.get(key).copied();
-            let events = match (frame, pointer(from), pointer(onto)) {
+            let target = pointer(onto).map(|p| p + egui::vec2(0.0, dy));
+            let events = match (frame, pointer(from), target) {
                 (2, Some(a), _) => vec![egui::Event::PointerMoved(a)],
                 (3, Some(a), _) => vec![egui::Event::PointerButton {
                     pos: a,
@@ -2643,5 +2795,14 @@ mod tests {
         assert_eq!(drag_in_table(false, "a", "c"), ["b", "c", "a"]);
         // The template table (with its stepper column) stays as it was.
         assert_eq!(drag_in_table(true, "a", "c"), ["a", "b", "c"]);
+    }
+
+    /// QAbstractItemView::dropOn: 3 px (15 / 5.5) at a row's top or bottom
+    /// edge is Above/Below, which the HTTP table's dropMimeData appends.
+    #[test]
+    fn an_http_row_dropped_on_a_rows_edge_goes_to_the_end() {
+        assert_eq!(drag_in_table_at(false, "a", "b", 0.0), ["b", "a", "c"]);
+        assert_eq!(drag_in_table_at(false, "a", "b", -6.5), ["b", "c", "a"]);
+        assert_eq!(drag_in_table_at(false, "a", "b", 6.5), ["b", "c", "a"]);
     }
 }

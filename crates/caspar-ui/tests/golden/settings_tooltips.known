@@ -1,0 +1,12 @@
+# Settings tooltip differences kept on purpose or not fixable yet: one line
+# per difference as settings_tooltips_match_the_original prints it, then
+# " -- " and the reason.
+Look / Look / ... (button): no button "..." (0 found) -- a colour row is one egui colour button, not a swatch and a "..." button (panel-settings/colour-pickers-egui-s-not-qcolordialog); neither has a tooltip
+Look / Look / ... (button) #2: no button "..." (0 found) -- a colour row is one egui colour button, not a swatch and a "..." button (panel-settings/colour-pickers-egui-s-not-qcolordialog); neither has a tooltip
+Look / Look / ... (button) #3: no button "..." (0 found) -- a colour row is one egui colour button, not a swatch and a "..." button (panel-settings/colour-pickers-egui-s-not-qcolordialog); neither has a tooltip
+Look / Look / ... (button) #4: no button "..." (0 found) -- a colour row is one egui colour button, not a swatch and a "..." button (panel-settings/colour-pickers-egui-s-not-qcolordialog); neither has a tooltip
+Look / Look / ... (button) #5: no button "..." (0 found) -- a colour row is one egui colour button, not a swatch and a "..." button (panel-settings/colour-pickers-egui-s-not-qcolordialog); neither has a tooltip
+Look / Look / ... (button) #6: no button "..." (0 found) -- a colour row is one egui colour button, not a swatch and a "..." button (panel-settings/colour-pickers-egui-s-not-qcolordialog); neither has a tooltip
+Panels / Panels / ... (button): no button "..." (0 found) -- a colour row is one egui colour button, not a swatch and a "..." button (panel-settings/colour-pickers-egui-s-not-qcolordialog); neither has a tooltip
+Panels / Panels / ... (button) #2: no button "..." (0 found) -- a colour row is one egui colour button, not a swatch and a "..." button (panel-settings/colour-pickers-egui-s-not-qcolordialog); neither has a tooltip
+Panels / Panels / ... (button) #3: no button "..." (0 found) -- a colour row is one egui colour button, not a swatch and a "..." button (panel-settings/colour-pickers-egui-s-not-qcolordialog); neither has a tooltip

@@ -1,0 +1,193 @@
+style 
+qt 6.4.2
+scroll.v.extent 12
+scroll.v.case 200 100 200 0
+  groove 0 12 12 176
+  handle 0 0 12 133
+  sub_line 0 0 12 12
+  add_line 0 188 12 12
+scroll.v.case 200 100 200 50
+  groove 0 12 12 176
+  handle 0 34 12 133
+  sub_line 0 0 12 12
+  add_line 0 188 12 12
+scroll.v.case 200 100 200 100
+  groove 0 12 12 176
+  handle 0 67 12 133
+  sub_line 0 0 12 12
+  add_line 0 188 12 12
+scroll.v.case 200 2000 200 0
+  groove 0 12 12 176
+  handle 0 0 12 23
+  sub_line 0 0 12 12
+  add_line 0 188 12 12
+scroll.v.case 200 2000 200 777
+  groove 0 12 12 176
+  handle 0 69 12 23
+  sub_line 0 0 12 12
+  add_line 0 188 12 12
+scroll.v.case 200 2000 200 2000
+  groove 0 12 12 176
+  handle 0 177 12 23
+  sub_line 0 0 12 12
+  add_line 0 188 12 12
+scroll.v.case 100 50000 100 25000
+  groove 0 12 12 76
+  handle 0 39 12 23
+  sub_line 0 0 12 12
+  add_line 0 88 12 12
+scroll.v.case 300 1 300 1
+  groove 0 12 12 276
+  handle 0 1 12 299
+  sub_line 0 0 12 12
+  add_line 0 288 12 12
+scroll.v.case 57 300 57 120
+  groove 0 12 12 33
+  handle 0 14 12 23
+  sub_line 0 0 12 12
+  add_line 0 45 12 12
+scroll.v.across_handle 42,42,42 78,78,78 77,77,77 75,75,75 73,73,73 71,71,71 70,70,70 68,68,68 66,66,66 64,64,64 63,63,63 61,61,61
+scroll.v.across_page 42,42,42 44,44,44 45,45,45 46,46,46 47,47,47 48,48,48 49,49,49 50,50,50 51,51,51 52,52,52 53,53,53 54,54,54
+scroll.v.along_middle 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 44,44,44 64,64,64 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 65,65,65 43,43,43 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49
+scroll.v.hover_same 1
+scroll.v.pressed_same 1
+scroll.v.click left at 150: 100 -> 300
+scroll.v.click shift_left at 150: 100 -> 300
+scroll.v.click middle at 150: 100 -> 382
+scroll.v.click left at 195: 100 -> 120
+scroll.v.click shift_left at 195: 100 -> 120
+scroll.v.click middle at 195: 100 -> 120
+scroll.v.hold_page after_press 200 after_1s 2400
+scroll.h.extent 12
+scroll.h.case 200 100 200 0
+  groove 12 0 176 12
+  handle 0 0 133 12
+  sub_line 0 0 12 12
+  add_line 188 0 12 12
+scroll.h.case 200 100 200 50
+  groove 12 0 176 12
+  handle 34 0 133 12
+  sub_line 0 0 12 12
+  add_line 188 0 12 12
+scroll.h.case 200 100 200 100
+  groove 12 0 176 12
+  handle 67 0 133 12
+  sub_line 0 0 12 12
+  add_line 188 0 12 12
+scroll.h.case 200 2000 200 0
+  groove 12 0 176 12
+  handle 0 0 23 12
+  sub_line 0 0 12 12
+  add_line 188 0 12 12
+scroll.h.case 200 2000 200 777
+  groove 12 0 176 12
+  handle 69 0 23 12
+  sub_line 0 0 12 12
+  add_line 188 0 12 12
+scroll.h.case 200 2000 200 2000
+  groove 12 0 176 12
+  handle 177 0 23 12
+  sub_line 0 0 12 12
+  add_line 188 0 12 12
+scroll.h.case 100 50000 100 25000
+  groove 12 0 76 12
+  handle 39 0 23 12
+  sub_line 0 0 12 12
+  add_line 88 0 12 12
+scroll.h.case 300 1 300 1
+  groove 12 0 276 12
+  handle 1 0 299 12
+  sub_line 0 0 12 12
+  add_line 288 0 12 12
+scroll.h.case 57 300 57 120
+  groove 12 0 33 12
+  handle 14 0 23 12
+  sub_line 0 0 12 12
+  add_line 45 0 12 12
+scroll.h.across_handle 42,42,42 78,78,78 77,77,77 75,75,75 73,73,73 71,71,71 70,70,70 68,68,68 66,66,66 64,64,64 63,63,63 61,61,61
+scroll.h.across_page 42,42,42 44,44,44 45,45,45 46,46,46 47,47,47 48,48,48 49,49,49 50,50,50 51,51,51 52,52,52 53,53,53 54,54,54
+scroll.h.along_middle 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 44,44,44 64,64,64 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 70,70,70 65,65,65 43,43,43 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49 49,49,49
+scroll.h.hover_same 1
+scroll.h.pressed_same 1
+scroll.h.click left at 150: 100 -> 300
+scroll.h.click shift_left at 150: 100 -> 300
+scroll.h.click middle at 150: 100 -> 382
+scroll.h.click left at 195: 100 -> 120
+scroll.h.click shift_left at 195: 100 -> 120
+scroll.h.click middle at 195: 100 -> 120
+scroll.h.hold_page after_press 200 after_1s 2400
+hint.scroll_left_click_absolute 0
+hint.scroll_middle_click_absolute 1
+hint.scroll_transient 0
+hint.scroll_context_menu 1
+hint.wheel_scroll_lines 3
+hint.initial_repeat_ms 0
+hint.tooltip_wake_up_ms 700
+hint.tooltip_fall_asleep_ms 2000
+hint.tooltip_frame_width 2
+hint.tooltip_opacity 255
+tooltip.palette_base 255 255 220
+tooltip.palette_text 0 0 0
+tooltip.0 pos_from_cursor 2 16 size 32 23 font_px 12 family Open Sans
+tooltip.0 margin 3 indent 1 contents 0 0 0 0 wrap 0
+  corner 0 0 0
+  edge_mid_top 0 0 0
+  inside 255 255 220
+  inside2 255 255 220
+  text 7 7 6
+tooltip.1 pos_from_cursor 2 16 size 147 23 font_px 12 family Open Sans
+tooltip.1 margin 3 indent 1 contents 0 0 0 0 wrap 0
+  corner 0 0 0
+  edge_mid_top 0 0 0
+  inside 255 255 220
+  inside2 255 255 220
+  text 3 3 3
+tooltip.2 pos_from_cursor 2 16 size 106 40 font_px 12 family Open Sans
+tooltip.2 margin 3 indent 1 contents 0 0 0 0 wrap 0
+  corner 0 0 0
+  edge_mid_top 0 0 0
+  inside 255 255 220
+  inside2 255 255 220
+  text 1 1 1
+tooltip.3 pos_from_cursor -500 16 size 726 23 font_px 12 family Open Sans
+tooltip.3 margin 3 indent 1 contents 0 0 0 0 wrap 0
+  corner 0 0 0
+  edge_mid_top 0 0 0
+  inside 255 255 220
+  inside2 255 255 220
+  text 2 2 2
+tooltip.4 pos_from_cursor 2 16 size 165 91 font_px 12 family Open Sans
+tooltip.4 margin 3 indent 1 contents 0 0 0 0 wrap 1
+  corner 0 0 0
+  edge_mid_top 0 0 0
+  inside 255 255 220
+  inside2 255 255 220
+  text 0 0 0
+tooltip.screen 800 800
+tree.row0 0 0 198 17
+tree.base 55 55 55
+tree.hover 55 55 55
+tree.selected 80 80 80
+tree.selected_top_edge 80 80 80
+tree.selected_left_edge 80 80 80
+tree.selected_hover 80 80 80
+tree.has_focus 1
+tree.selected_unfocused 80 80 80
+tree.focus_rect_pixels 56,56,56 54,54,54 57,57,57 57,57,57
+tree.current_unselected_middle 59 59 59
+tree.current_focused_middle 59 59 59
+tree.current_focused_top 57 57 57
+tree.focus_panel_column 57,57,57 61,61,61 60,60,60 60,60,60 60,60,60 60,60,60 59,59,59 59,59,59 59,59,59 59,59,59 58,58,58 58,58,58 58,58,58 57,57,57 57,57,57 57,57,57 55,55,55
+tree.current_unfocused_middle 55 55 55
+tree.current_unfocused_top 55 55 55
+list.base 55 55 55
+list.hover 59 59 59
+list.selected 80 80 80
+table.base 55 55 55
+table.hover 55 55 55
+table.selected 80 80 80
+focus.push_button has_focus 1 changed_pixels 0
+focus.check_box has_focus 1 changed_pixels 0
+focus.combo_box has_focus 1 changed_pixels 0
+focus.line_edit has_focus 1 changed_pixels 473 bbox 3 3 29 17 colour 80 80 80
+focus.tool_button has_focus 1 changed_pixels 0

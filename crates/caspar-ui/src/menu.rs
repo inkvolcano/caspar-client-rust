@@ -156,7 +156,8 @@ pub enum Entry {
         checkable: bool,
         /// Whether it can be chosen.
         enabled: bool,
-        /// Its tooltip.
+        /// Its tooltip (`QAction::setToolTip`). Never shown: a `QMenu` shows
+        /// tooltips only with `toolTipsVisible`, which the client never sets.
         tooltip: Option<&'static str>,
     },
     /// A separator.

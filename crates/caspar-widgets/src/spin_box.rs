@@ -321,6 +321,16 @@ impl Widget for SpinBox<'_> {
                 }
             }
         }
+        // The line edit's context menu: Step up / Step down
+        // (`QAbstractSpinBox::contextMenuEvent`), enabled as `stepEnabled`.
+        if enabled {
+            let now = new_value.unwrap_or(value);
+            if let Some(up) =
+                crate::spin_menu::spin(ui.ctx(), edit_id, now < self.max, now > self.min)
+            {
+                step_by(if up { 1 } else { -1 }, &mut new_value);
+            }
+        }
         if enabled && ui.rect_contains_pointer(rect) {
             // QAbstractSpinBox::wheelEvent: the angle delta adds up and the
             // box steps once per whole notch (120 units), keeping the rest,

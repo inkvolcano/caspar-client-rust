@@ -207,6 +207,19 @@ impl ShortcutMap {
         }
     }
 
+    /// `QShortcutMap::hasShortcutForKeySequence`: an enabled entry whose
+    /// context admits it is the single key `combo`. Qt asks it before Windows
+    /// may turn Shift+F10 into a context menu, and before a text field's
+    /// menu shows an entry's key (work item 423).
+    pub fn has_shortcut(&self, combo: Combo, context: Context) -> bool {
+        self.entries.iter().any(|entry| {
+            entry.enabled
+                && context.admits(entry.scope)
+                && entry.sequence.keys.len() == 1
+                && entry.sequence.keys[0] == combo
+        })
+    }
+
     /// Every key that is ambiguous in a context: each sequence that two or more
     /// enabled entries share, with their actions. Settings can warn with it.
     pub fn conflicts(&self, context: Context) -> Vec<(KeySequence, Vec<Action>)> {
