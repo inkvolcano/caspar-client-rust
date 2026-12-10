@@ -40,19 +40,26 @@ pub fn q_round_f32(d: f32) -> i32 {
 /// `green()`, `blue()` and `alpha()` report it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Rgba {
+    /// Red, 0 to 255.
     pub r: u8,
+    /// Green, 0 to 255.
     pub g: u8,
+    /// Blue, 0 to 255.
     pub b: u8,
+    /// Alpha, 0 (transparent) to 255 (opaque).
     pub a: u8,
 }
 
 impl Rgba {
+    /// `Qt::transparent`: black with alpha 0.
     pub const TRANSPARENT: Rgba = Rgba::new(0, 0, 0, 0);
 
+    /// A colour from its four components.
     pub const fn new(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self { r, g, b, a }
     }
 
+    /// An opaque colour.
     pub const fn opaque(r: u8, g: u8, b: u8) -> Self {
         Self::new(r, g, b, 255)
     }

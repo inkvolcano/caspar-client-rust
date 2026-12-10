@@ -68,6 +68,9 @@ impl Config {
         ] {
             config.set(name, value);
         }
+        for (name, value) in crate::shortcuts::hotkeys::schema_rows() {
+            config.set(name, value);
+        }
         config
     }
 }

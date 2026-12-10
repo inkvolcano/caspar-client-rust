@@ -11,14 +11,14 @@ fn view_model() -> MockViewModel {
         DeviceModel {
             name: "Studio".into(),
             address: "10.0.0.1".into(),
-            template_path: String::new(),
-            shadow: false,
+            shadow: "No".into(),
+            ..DeviceModel::default()
         },
         DeviceModel {
             name: "Backup".into(),
             address: "10.0.0.2".into(),
-            template_path: String::new(),
-            shadow: false,
+            shadow: "No".into(),
+            ..DeviceModel::default()
         },
     ];
     let mut id = 0;
@@ -26,7 +26,7 @@ fn view_model() -> MockViewModel {
         id += 1;
         vm.library.push(LibraryModel {
             size,
-            timestamp: format!("2025{:02}01120000", 1 + id % 12),
+            timestamp: Some(format!("2025{:02}01120000", 1 + id % 12)),
             ..LibraryModel::new(id, name, name, device, kind, 0, timecode)
         });
     };

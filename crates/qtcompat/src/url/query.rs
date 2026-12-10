@@ -20,6 +20,7 @@ fn recode_from_user(input: &str) -> String {
 }
 
 impl UrlQuery {
+    /// An empty query, as `QUrlQuery()`.
     pub fn new() -> Self {
         Self::default()
     }

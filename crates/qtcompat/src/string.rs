@@ -55,6 +55,15 @@ pub fn index_of_utf16(haystack: &[u16], needle: &[u16], from: usize) -> Option<u
 
 /// `QString::indexOf(needle, 0, Qt::CaseInsensitive)`, in UTF-16 code units.
 pub fn index_of_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {
+    if haystack.is_ascii() && needle.is_ascii() {
+        // Nearly every clip name: ASCII folds to its lower case, and a byte is
+        // a code unit, without building folded copies.
+        let (h, n) = (haystack.as_bytes(), needle.as_bytes());
+        if n.is_empty() {
+            return Some(0);
+        }
+        return h.windows(n.len()).position(|w| w.eq_ignore_ascii_case(n));
+    }
     index_of_utf16(&folded(haystack), &folded(needle), 0)
 }
 
@@ -80,7 +89,25 @@ pub fn ends_with_case_insensitive(text: &str, suffix: &str) -> bool {
 /// `QString::compare(a, b, Qt::CaseInsensitive)`: folded code units in order,
 /// then the shorter first.
 pub fn compare_case_insensitive(left: &str, right: &str) -> Ordering {
-    folded(left).cmp(&folded(right))
+    // ASCII first, a byte at a time: that is nearly every clip name, and going
+    // through UTF-16 and the folding tables for it made sorting the Library by
+    // name five times slower than Qt (docs/performance.md). At the first byte
+    // that is not ASCII on either side, both sides are at the same character
+    // boundary and the same UTF-16 position, so the rest is compared the full
+    // way.
+    let (l, r) = (left.as_bytes(), right.as_bytes());
+    let mut i = 0;
+    while i < l.len() && i < r.len() {
+        let (a, b) = (l[i], r[i]);
+        if a >= 0x80 || b >= 0x80 {
+            return folded(&left[i..]).cmp(&folded(&right[i..]));
+        }
+        match a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()) {
+            Ordering::Equal => i += 1,
+            other => return other,
+        }
+    }
+    l.len().cmp(&r.len())
 }
 
 /// `QString::section(sep, 0, 0)`: everything before the first `sep`.

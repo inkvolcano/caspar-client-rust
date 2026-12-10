@@ -9,15 +9,21 @@
 
 use idna::uts46::{AsciiDenyList, DnsLength, Hyphens, Uts46};
 
+/// `QUrlPrivate::AceOperation`: what `qt_ACE_do` is asked to do.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AceOperation {
+    /// Convert to ASCII-compatible encoding only.
     ToAceOnly,
+    /// Also normalise labels already in ACE form.
     NormalizeAce,
 }
 
+/// `AceLeadingDot`: whether a host may start with a dot.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AceLeadingDot {
+    /// A leading dot is kept.
     AllowLeadingDot,
+    /// A leading dot makes the host invalid.
     ForbidLeadingDot,
 }
 

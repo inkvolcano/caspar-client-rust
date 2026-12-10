@@ -60,6 +60,7 @@ fn is_continuation(byte: u8) -> bool {
 }
 
 impl Utf8Decoder {
+    /// A decoder at the start of a stream.
     pub fn new() -> Self {
         Self::default()
     }

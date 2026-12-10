@@ -14,6 +14,8 @@
 //! - [`NdiReceiver`]: one viewer's connection to one source: video frames scaled
 //!   to the viewer, audio to the speakers or a loudness meter.
 
+#![deny(missing_docs)]
+
 pub mod audio;
 pub mod loader;
 pub mod loudness;

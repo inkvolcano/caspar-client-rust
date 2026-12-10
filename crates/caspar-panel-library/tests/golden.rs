@@ -131,7 +131,7 @@ fn run(line: &str, dir: &std::path::Path) -> String {
                     let f: Vec<&str> = r.split(';').collect();
                     LibraryModel {
                         size: qtcompat::to_long_long(f[1]).unwrap_or(0),
-                        timestamp: f[2].to_string(),
+                        timestamp: Some(f[2].to_string()),
                         ..LibraryModel::new(0, f[0], f[0], "", "MOVIE", 0, f[3])
                     }
                 })

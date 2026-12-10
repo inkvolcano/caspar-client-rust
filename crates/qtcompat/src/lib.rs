@@ -10,6 +10,8 @@
 //! Every function in this crate is checked against the real Qt by the oracle in
 //! `oracle/`, which compiles the original C++ and prints what it produces.
 
+#![deny(missing_docs)]
+
 use std::cmp::Ordering;
 
 pub mod color;
@@ -200,6 +202,47 @@ mod tests {
         assert_eq!(checksum(b"123456789"), 36974);
         assert_eq!(checksum(b""), 0);
         assert_eq!(checksum(b"test.mov"), 37730);
+    }
+
+    #[test]
+    fn case_insensitive_ascii_fast_path_agrees_with_the_full_comparison() {
+        let words = [
+            "",
+            "a",
+            "A",
+            "ab",
+            "aB",
+            "Ab",
+            "abc",
+            "Café",
+            "CAFÉ",
+            "cafe",
+            "café x",
+            "Über",
+            "über",
+            "uber",
+            "テロップ",
+            "テロップ 2",
+            "\u{212A}elvin",
+            "kelvin",
+            "KELVIN",
+            "z",
+            "Z~",
+            "z_",
+            "[",
+            "`",
+            "\u{1F3AC} clip",
+            "\u{FF41}",
+        ];
+        for l in words {
+            for r in words {
+                assert_eq!(
+                    compare_case_insensitive(l, r),
+                    crate::qchar::folded(l).cmp(&crate::qchar::folded(r)),
+                    "{l:?} vs {r:?}"
+                );
+            }
+        }
     }
 
     #[test]
