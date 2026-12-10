@@ -7,6 +7,7 @@
 pub struct ProcessReading {
     /// Resident set size, KiB.
     pub rss_kib: Option<u64>,
+    /// Threads of the process.
     pub threads: Option<u64>,
     /// Open file descriptors (sockets, files, pipes, epoll, eventfd...).
     pub handles: Option<u64>,
@@ -29,6 +30,28 @@ pub fn read_process() -> ProcessReading {
     }
     #[cfg(not(target_os = "linux"))]
     {
+        ProcessReading::default()
+    }
+}
+
+/// Another process (the window soak's client), by its id.
+pub fn read_pid(pid: u32) -> ProcessReading {
+    #[cfg(target_os = "linux")]
+    {
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
+        let (rss_kib, threads) = parse_status(&status);
+        let handles = std::fs::read_dir(format!("/proc/{pid}/fd"))
+            .ok()
+            .map(|entries| entries.count() as u64);
+        ProcessReading {
+            rss_kib,
+            threads,
+            handles,
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = pid;
         ProcessReading::default()
     }
 }

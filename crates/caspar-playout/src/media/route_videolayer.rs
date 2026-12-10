@@ -99,7 +99,10 @@ impl RouteVideolayer {
     /// `executePlay`.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
-        let content = if self.state.loaded {
+        // The original sends the shadows `PLAY <layer>-<layer>` here
+        // (RundownRouteVideolayerWidget.cpp:340, C++ known issue 71); the port
+        // sends every server the item's channel.
+        let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)
         } else {
             if c.output_delay == 0 {
@@ -141,7 +144,7 @@ impl RouteVideolayer {
                 c.output_delay,
             )
         }]);
-        self.state.loaded();
+        self.state.loaded(self.command.channel);
         out
     }
 
@@ -188,6 +191,25 @@ mod tests {
         assert_eq!(
             lines(&r.execute(PlayoutType::Load, &ctx(&t)))[0],
             "main: LOADBG 2-10 route://1-20 FRAMES_DELAY 2"
+        );
+    }
+
+    // difference: playout/route-videolayer-shadow-play-after-load
+    #[test]
+    fn play_after_load_sends_the_shadows_the_item_s_channel() {
+        let t = targets();
+        let mut r = RouteVideolayer::new(RouteVideolayerCommand {
+            channel: 2,
+            videolayer: 49,
+            from_channel: 1,
+            from_videolayer: 1,
+            ..Default::default()
+        });
+        r.execute(PlayoutType::Load, &ctx(&t));
+        assert_eq!(
+            // The scheduler's timer firing after Play.
+            lines(&r.execute_play(&ctx(&t))),
+            ["main: PLAY 2-49", "backup: PLAY 2-49"]
         );
     }
 }

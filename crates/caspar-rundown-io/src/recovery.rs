@@ -121,7 +121,7 @@ impl RecoveryOffer {
     ) {
         match choice {
             RecoveryChoice::NotNow => {}
-            RecoveryChoice::Delete => autosave::clear(home),
+            RecoveryChoice::Delete => autosave::clear_offered(home),
             RecoveryChoice::Open => {
                 for entry in &self.entries {
                     if open(entry) == Recovered::Opened {
@@ -129,8 +129,11 @@ impl RecoveryOffer {
                     }
                 }
                 let directory = autosave::directory(home);
-                for name in crate::qt::entry_list(&directory, &[".xml.part"]) {
-                    let _ = fs::remove_file(format!("{directory}/{name}"));
+                let held = crate::session::held_by_others(home);
+                for name in qtcompat::dir::entry_list(&directory, &[".xml.part"]) {
+                    if !crate::session::is_held(&held, &name) {
+                        let _ = fs::remove_file(format!("{directory}/{name}"));
+                    }
                 }
             }
         }

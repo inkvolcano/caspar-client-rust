@@ -179,6 +179,19 @@ mod tests {
     }
 
     #[test]
+    fn stop_cancels_both_schedulers_and_sends_nothing() {
+        let t = targets();
+        let mut o = ClearOutput::new(ClearOutputCommand::default());
+        assert_eq!(
+            o.execute(PlayoutType::Stop, &ctx(&t)),
+            [
+                Effect::Cancel(Scheduler::ClearChannel),
+                Effect::Cancel(Scheduler::ClearVideolayer)
+            ]
+        );
+    }
+
+    #[test]
     fn trigger_on_next_swaps_play_for_next() {
         let t = targets();
         let mut o = ClearOutput::new(ClearOutputCommand::default());

@@ -96,6 +96,53 @@ impl RefreshTimer {
     }
 }
 
+/// When each of the manager's timers was last started.
+///
+/// Qt fires the timers that are due in the order of its timer list: by
+/// deadline, and of two with the same deadline, the one started first (a
+/// timer that is started again goes behind the others). A refresh due at the
+/// moment a thumbnail worker is due runs after the worker when the worker
+/// was started first, and the other way round. Starts are numbered as the
+/// manager sees the deadlines change: after each input, timer and slot.
+#[derive(Default)]
+struct TimerOrder {
+    next: u64,
+    refresh: (Option<Instant>, u64),
+    workers: Vec<(Option<Instant>, u64)>,
+}
+
+impl TimerOrder {
+    fn number(&mut self) -> u64 {
+        self.next += 1;
+        self.next
+    }
+
+    /// Number every deadline that changed since the last look.
+    fn observe(&mut self, refresh: Option<Instant>, workers: &[ThumbnailWorker]) {
+        if self.refresh.0 != refresh {
+            self.refresh = (refresh, self.number());
+        }
+        self.workers.truncate(workers.len());
+        for (i, worker) in workers.iter().enumerate() {
+            let deadline = worker.deadline();
+            if i == self.workers.len() {
+                let number = self.number();
+                self.workers.push((deadline, number));
+            } else if self.workers[i].0 != deadline {
+                self.workers[i] = (deadline, self.number());
+            }
+        }
+    }
+}
+
+/// A timer of the manager's.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Timer {
+    SingleShot(u64),
+    Refresh,
+    Worker(u64),
+}
+
 /// One thing for the manager to deal with.
 enum Input {
     Added(Watched),
@@ -116,9 +163,12 @@ pub struct LibraryManager {
 
     refresh_timer: RefreshTimer,
     /// `QTimer::singleShot(delay, refresh)`: refreshes asked for and not yet
-    /// done.
-    single_shots: Vec<Instant>,
+    /// done, each with when it was started (see [`TimerOrder`]).
+    single_shots: Vec<(Instant, u64)>,
     thumbnail_workers: Vec<ThumbnailWorker>,
+    /// When each timer was last started, for firing timers due at once in
+    /// the order Qt's timer list holds them.
+    order: TimerOrder,
     /// What [`run`](Self::run) woke up for, dealt with by the next pump in
     /// its turn.
     woken_by: Option<Input>,
@@ -163,6 +213,7 @@ impl LibraryManager {
             refresh_timer: RefreshTimer::default(),
             single_shots: Vec::new(),
             thumbnail_workers: Vec::new(),
+            order: TimerOrder::default(),
             woken_by: None,
         }
     }
@@ -189,6 +240,17 @@ impl LibraryManager {
     /// Whether automatic refreshing is on.
     pub fn auto_refresh_active(&self) -> bool {
         self.refresh_timer.is_active()
+    }
+
+    /// The automatic refresh timer's interval in milliseconds, whether or
+    /// not it runs (the original's `refreshTimer.interval()`).
+    pub fn auto_refresh_interval(&self) -> i32 {
+        self.refresh_timer.interval
+    }
+
+    /// When the automatic refresh next runs, if it is on.
+    pub fn auto_refresh_deadline(&self) -> Option<Instant> {
+        self.refresh_timer.deadline
     }
 
     // -- Driving ------------------------------------------------------------
@@ -239,7 +301,7 @@ impl LibraryManager {
         self.refresh_timer
             .deadline
             .into_iter()
-            .chain(self.single_shots.iter().copied())
+            .chain(self.single_shots.iter().map(|(at, _)| *at))
             .chain(
                 self.thumbnail_workers
                     .iter()
@@ -253,9 +315,15 @@ impl LibraryManager {
         let mut worked = false;
         while let Poll::Ready(input) = self.poll_input(&mut cx, from_servers) {
             self.handle(input);
+            self.observe_timers();
             worked = true;
         }
         worked
+    }
+
+    fn observe_timers(&mut self) {
+        self.order
+            .observe(self.refresh_timer.deadline, &self.thumbnail_workers);
     }
 
     /// New servers first, so they are listened to before anything else is
@@ -343,32 +411,58 @@ impl LibraryManager {
         }
     }
 
-    /// Fire each timer that is due, once.
+    /// Fire each timer that is due, once, in the order Qt's timer list holds
+    /// them (by deadline, then by when each was started; see
+    /// [`TimerOrder`]). A timer that a fired one stops (a refresh clears the
+    /// thumbnail workers) does not fire.
     fn fire_due_timers(&mut self) -> bool {
         let now = Instant::now();
-        let mut worked = false;
+        self.observe_timers();
+        let mut fired: Vec<Timer> = Vec::new();
 
-        let due = self.single_shots.iter().filter(|at| **at <= now).count();
-        self.single_shots.retain(|at| *at > now);
-        for _ in 0..due {
-            self.refresh();
-            worked = true;
-        }
-
-        if self.refresh_timer.deadline.is_some_and(|at| at <= now) {
-            self.refresh_timer.start();
-            self.refresh();
-            worked = true;
-        }
-
-        for worker in self.thumbnail_workers.iter_mut() {
-            if worker.deadline().is_some_and(|at| at <= now) {
-                worker.process(&self.services);
-                worked = true;
+        loop {
+            let mut due: Vec<(Instant, u64, Timer)> = Vec::new();
+            for (at, number) in &self.single_shots {
+                due.push((*at, *number, Timer::SingleShot(*number)));
             }
+            if let Some(at) = self.refresh_timer.deadline {
+                due.push((at, self.order.refresh.1, Timer::Refresh));
+            }
+            for (worker, (_, number)) in self.thumbnail_workers.iter().zip(&self.order.workers) {
+                if let Some(at) = worker.deadline() {
+                    due.push((at, *number, Timer::Worker(*number)));
+                }
+            }
+            let Some(&(_, _, timer)) = due
+                .iter()
+                .filter(|(at, _, timer)| *at <= now && !fired.contains(timer))
+                .min_by_key(|(at, number, _)| (*at, *number))
+            else {
+                break;
+            };
+            fired.push(timer);
+
+            match timer {
+                Timer::SingleShot(number) => {
+                    self.single_shots.retain(|(_, n)| *n != number);
+                    self.refresh();
+                }
+                Timer::Refresh => {
+                    self.refresh_timer.start();
+                    // Started again: behind every timer started before now.
+                    self.order.refresh = (self.refresh_timer.deadline, self.order.number());
+                    self.refresh();
+                }
+                Timer::Worker(number) => {
+                    if let Some(i) = self.order.workers.iter().position(|(_, n)| *n == number) {
+                        self.thumbnail_workers[i].process(&self.services);
+                    }
+                }
+            }
+            self.observe_timers();
         }
 
-        worked
+        !fired.is_empty()
     }
 
     // -- The original's slots -------------------------------------------------
@@ -376,8 +470,11 @@ impl LibraryManager {
     /// Refresh after the event's delay.
     pub fn refresh_library(&mut self, event: &RefreshLibraryEvent) {
         let delay = u64::try_from(event.delay).unwrap_or(0);
-        self.single_shots
-            .push(Instant::now() + std::time::Duration::from_millis(delay));
+        let number = self.order.number();
+        self.single_shots.push((
+            Instant::now() + std::time::Duration::from_millis(delay),
+            number,
+        ));
     }
 
     /// Turn automatic refreshing on or off, or change how often it runs.
@@ -477,6 +574,14 @@ impl LibraryManager {
                         worker.thumbnail_retrieve_changed(data, device, &self.services);
                     }
                 }
+            }
+            // `CasparDevice::readMessage`'s log line. The original writes it
+            // on the GUI thread just before the slots above run for the same
+            // reply; written here, in the same order as those slots, the log
+            // shows each reply followed by what the Library made of it, as
+            // the original's does. Every server is watched here.
+            DeviceEvent::Received(line) => {
+                caspar_amcp::notify::log_received(&device.address(), device.port(), line)
             }
             // Signals the library has no slot for.
             DeviceEvent::InfoSystemChanged(_)
@@ -720,7 +825,11 @@ impl LibraryManager {
     ) {
         let address = device.address();
         let database = &self.services.database;
-        let thumbnail_models = database.get_thumbnail_by_device_address(&address);
+        // difference: core/thumbnail-list-compared-without-pictures
+        // Only name, timestamp and size are compared. The original reads every
+        // stored picture of the server for that, on every THUMBNAIL LIST
+        // answer: with 50,000 clips, gigabytes each refresh.
+        let thumbnail_models = database.get_thumbnail_keys_by_device_address(&address);
 
         // Find thumbnail items to process: one whose name, timestamp and size
         // are not all stored already. A set of the three joined by a
@@ -755,6 +864,20 @@ impl LibraryManager {
         let store_thumbnails_in_database =
             database.get_configuration_by_name("StoreThumbnailsInDatabase") == "true";
         if store_thumbnails_in_database {
+            // difference: core/one-thumbnail-worker-per-server
+            // A second list from a server whose worker is still fetching (its
+            // connection came back up between refreshes) goes into that
+            // worker rather than a second one. Two workers on one server ask
+            // for the same thumbnails twice, and both take each answer as
+            // theirs, storing one picture under two names.
+            if let Some(worker) = self
+                .thumbnail_workers
+                .iter_mut()
+                .find(|worker| worker.address() == address)
+            {
+                worker.merge(process_models);
+                return;
+            }
             let mut thumbnail_worker = ThumbnailWorker::new(process_models);
             thumbnail_worker.start();
 

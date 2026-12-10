@@ -73,13 +73,13 @@ impl UnsavedPrompt {
     }
 
     /// The message box as `QMessageBox` builds it: the Attention picture
-    /// (a warning icon), Yes | No | Cancel in the platform's order, every
+    /// (`Attention.png`), Yes | No | Cancel in the platform's order, every
     /// button `Qt::NoFocus`. With no focusable button and no accept-role
     /// button the box has no default, so Enter does nothing; Esc presses
     /// Cancel (checked against Qt by caspar-common's dialogs oracle).
     pub fn spec(&self) -> MessageSpec {
         MessageSpec::new(self.kind.title())
-            .icon(Icon::Warning)
+            .icon(Icon::Attention)
             .text(self.kind.text(&self.tab_text))
             .standard_buttons(&[
                 StandardButton::Yes,

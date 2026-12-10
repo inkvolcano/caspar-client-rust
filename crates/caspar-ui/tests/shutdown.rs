@@ -9,6 +9,11 @@
 //! One test in its own binary: it sets HOME and counts the process's tracked
 //! children, which other tests would disturb.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests and examples may wait for threads, servers and clocks"
+)]
+
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;

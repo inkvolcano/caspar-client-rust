@@ -12,8 +12,37 @@ use caspar_common::drop_rules::Place;
 pub struct ItemId(pub u64);
 
 /// A rundown tab's identity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TabId(pub u64);
+
+/// One row of one open rundown tab: the key of anything the panel keeps
+/// about a row between frames (work item 337).
+///
+/// An [`ItemId`] names a row of *one* rundown: every tab counts its rows
+/// from 1, so the same number names a row in each open tab. State kept by a
+/// bare id (a flash, the last play count seen) leaked into another tab's
+/// row of the same number after a tab switch, where each C++
+/// `RundownTreeWidget` keeps its own. This is the panel's counterpart of
+/// caspar-ui's `TabItem` (item 322), over the panel's own id types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TabRow {
+    /// The tab the row is in.
+    pub tab: TabId,
+    /// The row, within that tab's rundown.
+    pub item: ItemId,
+}
+
+impl TabRow {
+    /// The row `item` of tab `tab`.
+    pub fn new(tab: TabId, item: ItemId) -> Self {
+        TabRow { tab, item }
+    }
+
+    /// The row, when it is in `tab`; `None` for a row of another tab.
+    pub fn in_tab(self, tab: TabId) -> Option<ItemId> {
+        (self.tab == tab).then_some(self.item)
+    }
+}
 
 /// Where the row draws attention to itself, beyond being selected.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -57,6 +86,37 @@ pub struct Playback {
     pub in_text: String,
     /// The out point (`labelOscOutTime`); empty when hidden.
     pub out_text: String,
+    /// A File Recorder's display (`setRecordOnly(true)`): the time alone,
+    /// no bar and no in and out points. It is not a clip playing.
+    pub record_only: bool,
+    /// A File Recorder that records now: its time is red
+    /// (`setRecording(true)`).
+    pub recording: bool,
+}
+
+/// An audio row's clip as its server reports it while the row plays
+/// (`RundownAudioWidget::clipTime`). The row shows no time of its own; the
+/// live run sheet counts the clip down from it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct AudioTime {
+    /// Seconds into the file (`file/time`).
+    pub elapsed: f64,
+    /// The file's length in seconds.
+    pub total: f64,
+    /// Whether the row is paused.
+    pub paused: bool,
+}
+
+/// The badge of a row with a "Fire at" time (`TimeTriggers::tick`): the
+/// time and how long is left, on the row's second line.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FireAt {
+    /// "⏰ HH:mm:ss  in ..." and "(disabled)" or "(not armed)".
+    pub text: String,
+    /// "Fires at HH:mm:ss every day ...".
+    pub tooltip: String,
+    /// Armed and not disabled: the warm, bold style; otherwise grey.
+    pub lit: bool,
 }
 
 /// A gateway or its exit: the badge shows arrows instead of a channel.
@@ -151,6 +211,8 @@ pub struct RundownItem {
     pub clip: Option<ClipTiming>,
     /// What is playing, while it plays.
     pub playback: Option<Playback>,
+    /// An audio row's clip time, while it plays.
+    pub audio_time: Option<AudioTime>,
     /// For a gateway or its exit.
     pub gateway: Option<Gateway>,
     /// For a group.
@@ -173,6 +235,8 @@ pub struct RundownItem {
     pub preview_channel: i32,
     /// A Shell Command row's command line, which the row shows as its label.
     pub command_line: String,
+    /// The time trigger's badge, for a row with a "Fire at" time.
+    pub fire_at: Option<FireAt>,
     /// Counts the item's executions. The active strip flashes each time it
     /// goes up while the item is active, as `ActiveAnimation::start(1)` does
     /// at the end of every `executeCommand`.
@@ -212,6 +276,7 @@ impl RundownItem {
             gpi_output_port: None,
             clip: None,
             playback: None,
+            audio_time: None,
             gateway: None,
             group: None,
             highlight: Highlight::None,
@@ -221,6 +286,7 @@ impl RundownItem {
             preview_channel: 0,
             command_line: String::new(),
             play_count: 0,
+            fire_at: None,
         }
     }
 
@@ -261,7 +327,9 @@ pub struct RundownTab {
     pub items: Vec<RundownItem>,
     /// The current (focused) item.
     pub current: Option<ItemId>,
-    /// The selected items.
+    /// The selected items, in the order the operator picked them
+    /// (`QTreeWidget::selectedItems()`): a row drag carries them in this
+    /// order and the context menu reads its first Auto-Loop row from it.
     pub selected: Vec<ItemId>,
     /// Repository changes are waiting: Insert Repository Changes is enabled.
     pub repository_changes_pending: bool,
@@ -482,6 +550,18 @@ pub enum DragPayload {
     /// Stored data from the Library (`application/library-dataitem`,
     /// `<treeWidgetData>,,name`). Only a selected template row takes it.
     LibraryData(String),
+    /// Rows dragged in from another program, the C++ client or a second
+    /// window: `application/rundown-item`, the rundown XML of the rows
+    /// (`copySelectedItems`). Empty while the drag is only over the window;
+    /// the program hands the text over at the drop. `linked_clone` is
+    /// `application/rundown-clone` beside it (Ctrl held in the other
+    /// program).
+    OtherClientRows {
+        /// The rows as rundown XML (`<items>...`).
+        xml: String,
+        /// Ctrl was held at the start of the drag.
+        linked_clone: bool,
+    },
 }
 
 impl DragPayload {
@@ -511,7 +591,14 @@ impl DragPayload {
     /// (`mimeData()->formats()`).
     pub fn formats(&self) -> &'static str {
         match self {
-            DragPayload::RundownItems { .. } => "application/rundown-item",
+            DragPayload::RundownItems { .. }
+            | DragPayload::OtherClientRows {
+                linked_clone: false,
+                ..
+            } => "application/rundown-item",
+            DragPayload::OtherClientRows {
+                linked_clone: true, ..
+            } => "application/rundown-item, application/rundown-clone",
             DragPayload::LibraryItem(_) => caspar_panel_library::drag::LIBRARY_ITEM_MIME,
             DragPayload::LibraryData(_) => caspar_panel_library::drag::LIBRARY_DATA_ITEM_MIME,
             DragPayload::ImageFile(_) => "text/uri-list",
@@ -563,6 +650,12 @@ pub enum RundownAction {
         tab: TabId,
         /// What it asks for.
         command: crate::keys::KeyCommand,
+        /// The modifiers the key event carried. Qt's selection model reads
+        /// `keyboardModifiers()` while the key is handled, so the row the
+        /// command makes current is selected with these held, not with what
+        /// is held at the end of the frame (Ctrl released in the same frame
+        /// as Ctrl+Up). `None`: what the host holds now.
+        held: Option<crate::keys::Modifiers>,
     },
     /// Go to the first or last row.
     GoToEdge {
@@ -698,7 +791,37 @@ pub enum RundownAction {
         tab: TabId,
         /// This item.
         item: ItemId,
+        /// How the selection changes, by the modifiers held.
+        select: RevealSelect,
     },
+}
+
+/// How landing on a search match changes the selection. The original's
+/// `setCurrentItem` reads the modifiers held at that moment, so Enter or a
+/// click on an arrow with Shift or Ctrl held selects like a Shift- or
+/// Ctrl-click (`QAbstractItemView::selectionCommand`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RevealSelect {
+    /// No modifier: only the match is selected.
+    #[default]
+    Only,
+    /// Ctrl (Command on macOS): the match's selection flips.
+    Toggle,
+    /// Shift: the last landing's change is replaced by the match.
+    Current,
+}
+
+impl RevealSelect {
+    /// From the modifiers held: Shift wins over Ctrl, as in Qt.
+    pub fn from_modifiers(modifiers: egui::Modifiers) -> Self {
+        if modifiers.shift {
+            Self::Current
+        } else if modifiers.command {
+            Self::Toggle
+        } else {
+            Self::Only
+        }
+    }
 }
 
 /// The model behind the panel.

@@ -1,0 +1,44 @@
+== loaded
+servers|All|0|All=1|=0|Ünïcode=0|=0
+filter||0
+sort|name
+page|Audio (3)
+row|'Ωamb١٢|811|'Ωamb١٢|Backup|AUDIO|28|00:32:23.27
+row|007|2126|007|Backup|AUDIO|12|27:53:51.06
+row|clips/newsǄ|918|clips/newsǄ|Ünïcode|AUDIO|45|02:05:06.19
+page|Images (4)
+row| |3444| |Ünïcode|STILL|-7|86:02:13.13
+row|CLIPéЖ|4418|CLIPéЖ|Ｓtudio|STILL|25|01:25:19.02
+row|a b/zZ1|3438|a b/zZ1|Backup|STILL|-1|
+row|Ａ|3593|Ａ|Ｓtudio|STILL|3|02:06:25.09
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (3)
+row| clip|1883| clip|Ｓtudio|DATA|28|00:52:22:06
+row|0|2136|0|Backup|DATA|41|
+row|カ|449|カ|Backup|DATA|0|
+page|Presets (6)
+row|opener|20|
+row|opener|26|<items/>
+row|ǅ�İOpener|45|<items><item/></items>
+row|ⅻ|54|<items/>
+row|AMB|88|<items><item/></items>
+row|ǅOpener1|100|<items><item/></items>
+== server\p2
+servers|Ünïcode|1|All=0|=0|Ünïcode=1|=0
+filter||0
+sort|name
+page|Audio (1)
+row|clips/newsǄ|918|clips/newsǄ|Ünïcode|AUDIO|45|02:05:06.19
+page|Images (1)
+row| |3444| |Ünïcode|STILL|-7|86:02:13.13
+page|Templates (0)
+page|Videos (0)
+page|Stored Data (0)
+page|Presets (6)
+row|opener|20|
+row|opener|26|<items/>
+row|ǅ�İOpener|45|<items><item/></items>
+row|ⅻ|54|<items/>
+row|AMB|88|<items><item/></items>
+row|ǅOpener1|100|<items><item/></items>

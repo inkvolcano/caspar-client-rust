@@ -14,10 +14,15 @@
 //!
 //! A `QMessageBox::exec()` blocks; an egui frame cannot. So a prompt is a
 //! [`Dialog`] this module draws each frame, and the step after it waits in
-//! `RundownFiles` until it is answered. File dialogs are native and block,
-//! as `QFileDialog` does, through [`FileDialogs`].
+//! `RundownFiles` until it is answered. File dialogs are native, through
+//! [`FileDialogs`], but do not block: `QFileDialog` ran a nested event loop
+//! that kept every timer and socket served, so the step that asked waits
+//! in `RundownFiles` and runs again once the dialog is answered
+//! ([`RundownFiles::resume`]), while the window's playout carries on
+//! ([`crate::picker`]).
 
 use std::collections::VecDeque;
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use caspar_panel_rundown::unsaved::{self, PromptKind, UnsavedPrompt};
@@ -64,33 +69,53 @@ pub trait RundownTabs {
     fn file(&mut self, key: &Self::Key) -> Option<(&mut RundownFile, &mut dyn Tab)>;
     /// Every tab's file state and rows, in [`keys`](Self::keys) order.
     fn files(&mut self) -> Vec<(&mut RundownFile, &dyn Tab)>;
+    /// A tab's file state, its rows only read: unlike [`file`](Self::file)
+    /// this does not mark the rows to be built again, which costs a
+    /// 2,000-row tab 15 ms (the auto-save reads every tab).
+    fn read(&mut self, key: &Self::Key) -> Option<(&mut RundownFile, &dyn Tab)> {
+        let at = self.keys().iter().position(|k| k == key)?;
+        self.files().into_iter().nth(at)
+    }
     /// `NewRundownEvent`.
     fn new_tab(&mut self) -> NewTab<Self::Key>;
     /// Takes the tab away without asking anything (`delete pane->widget`).
     fn remove_tab(&mut self, key: &Self::Key);
     /// `ActiveRundownChangedEvent`: the focused tab now belongs to `path`.
     fn active_rundown_changed(&mut self, path: &str);
+    /// Brings the tab to the front of its pane and focuses that pane, so
+    /// [`active_rundown_changed`](Self::active_rundown_changed) names it (a
+    /// new tab is already there: `NewRundownEvent` makes it current).
+    fn make_active(&mut self, key: &Self::Key);
     /// `RundownTreeWidget::reloadRundown` before the file is read: rows and
     /// play state cleared.
     fn clear_for_reload(&mut self, key: &Self::Key);
+    /// `RundownTreeWidget::reloadRundown` after the file is read: the first
+    /// row is made current once more (`openRundown` already did it once), as
+    /// `setCurrentItem` selects it for the keys held.
+    fn current_first_after_reload(&mut self, _key: &Self::Key) {}
     /// The recent rundowns, newest first, for the menus that list them.
     fn set_recent(&mut self, _recent: &[String]) {}
 }
 
 /// The native file dialogs (`QFileDialog::getOpenFileName` /
-/// `getSaveFileName`). Each answers the chosen path, or an empty string.
+/// `getSaveFileName`). Each answers the chosen path, or an empty string, or
+/// [`Poll::Pending`] while the dialog is up: the caller asks again with the
+/// same dialog later ([`crate::picker`]).
 pub trait FileDialogs {
     /// `QFileDialog::getOpenFileName`.
-    fn open(&mut self, dialog: &FileDialog) -> String;
+    fn open(&mut self, dialog: &FileDialog) -> Poll<String>;
     /// `QFileDialog::getSaveFileName`.
-    fn save(&mut self, dialog: &FileDialog) -> String;
+    fn save(&mut self, dialog: &FileDialog) -> Poll<String>;
 }
 
 /// [`FileDialogs`] on the operating system's own dialogs.
 pub struct NativeDialogs;
 
 impl NativeDialogs {
-    fn dialog(dialog: &FileDialog) -> rfd::FileDialog {
+    fn dialog(
+        dialog: &FileDialog,
+        request: fn(&str) -> crate::picker::Request,
+    ) -> crate::picker::Request {
         // "Rundown (*.xml)"
         let (name, patterns) = dialog
             .filter
@@ -101,31 +126,26 @@ impl NativeDialogs {
             .split_whitespace()
             .map(|p| p.trim_start_matches("*."))
             .collect();
-        let native = rfd::FileDialog::new()
-            .set_title(dialog.title)
-            .add_filter(name, &extensions);
+        let native = request(dialog.title).filter(name, &extensions);
         // Qt takes a file name in place of the folder as the name the save
         // dialog starts on (Export Preset passes the preset's name).
         if dialog.directory.is_empty() || std::path::Path::new(&dialog.directory).is_dir() {
-            native.set_directory(&dialog.directory)
+            native.directory(&dialog.directory)
         } else {
-            native.set_file_name(&dialog.directory)
+            native.file_name(&dialog.directory)
         }
-    }
-
-    fn answer(path: Option<std::path::PathBuf>) -> String {
-        path.map(|p| p.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_default()
     }
 }
 
 impl FileDialogs for NativeDialogs {
-    fn open(&mut self, dialog: &FileDialog) -> String {
-        Self::answer(Self::dialog(dialog).pick_file())
+    fn open(&mut self, dialog: &FileDialog) -> Poll<String> {
+        let request = Self::dialog(dialog, crate::picker::Request::open_file);
+        crate::picker::ask(&request).map(crate::picker::qt_answer)
     }
 
-    fn save(&mut self, dialog: &FileDialog) -> String {
-        Self::answer(Self::dialog(dialog).save_file())
+    fn save(&mut self, dialog: &FileDialog) -> Poll<String> {
+        let request = Self::dialog(dialog, crate::picker::Request::save_file);
+        crate::picker::ask(&request).map(crate::picker::qt_answer)
     }
 }
 
@@ -141,6 +161,7 @@ impl Store for NoStore {
         Vec::new()
     }
     fn insert_open_recent(&self, _path: &str) {}
+    fn delete_open_recent(&self) {}
 }
 
 /// What one call into `caspar_rundown_io` said, applied once it returns.
@@ -199,6 +220,37 @@ enum Then {
     Open(String),
 }
 
+/// A step waiting for its file dialog's answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Waiting<K> {
+    /// File > Open Rundown... (the `path` it was asked with).
+    Open(String),
+    /// Saving `key`, then what comes after.
+    Save {
+        key: K,
+        save_as: bool,
+        then: AfterSave,
+    },
+}
+
+/// What a save that waited for its dialog goes on to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AfterSave {
+    /// Nothing (File > Save).
+    Nothing,
+    /// The tab closes ("Close Rundown" answered Yes).
+    Close,
+    /// The quit check goes on.
+    Quit,
+}
+
+/// How a save went.
+enum Saved {
+    Done(Option<SaveOutcome>),
+    /// The save dialog is up.
+    Waiting,
+}
+
 /// What the window does next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Outcome {
@@ -227,6 +279,14 @@ pub struct RundownFiles<K> {
     /// Tabs a rundown file was read into (`openRundown` got as far as
     /// `checkMissingMedia()`), oldest first.
     read: Vec<K>,
+    /// A step waiting for a file dialog.
+    waiting: Option<Waiting<K>>,
+    /// This client's claim on the recovery folder, so that another client
+    /// running on the same home leaves its copies alone and it leaves theirs
+    /// (work item 292). Let go when the window goes.
+    _session: Option<caspar_rundown_io::Session>,
+    /// An auto-save tick running on another thread.
+    auto_save_job: Option<AutoSaveJob<K>>,
     /// Recovery copies a crashed run left that this run has not recovered
     /// or deleted: found at startup, and still there after the offer was
     /// answered (Not Now, a copy that would not open, one with no tab of its
@@ -235,12 +295,42 @@ pub struct RundownFiles<K> {
     kept: Vec<String>,
 }
 
+/// An auto-save tick that runs away from the window's thread: first each
+/// tab's rows are copied, a couple of tabs a frame, then a thread
+/// serialises, hashes and writes them.
+enum AutoSaveJob<K> {
+    /// `left` still to copy, in order; `copied` done.
+    Copying {
+        left: std::collections::VecDeque<K>,
+        copied: Vec<(K, autosave::Detached)>,
+    },
+    /// The tabs it covers, in order, and the thread.
+    Writing {
+        keys: Vec<K>,
+        thread: std::thread::JoinHandle<autosave::DetachedOutcome>,
+    },
+    /// Written, waited for where the tabs were out of reach (Settings
+    /// closing): taken into the tabs on the next frame.
+    Written {
+        keys: Vec<K>,
+        outcome: autosave::DetachedOutcome,
+    },
+}
+
+/// Tabs whose rows one frame copies for auto-save: a 2,000-item tab takes
+/// about 2 ms, ten took 21 ms in one frame (item 288).
+const COPIES_PER_FRAME: usize = 2;
+
 impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     /// `real` with a database; `safe_start` leaves the recovery copies for the
     /// next normal start. `now` is when the window came up.
     pub fn new(home: impl Into<String>, real: bool, safe_start: bool, now: Instant) -> Self {
+        let home = home.into();
         RundownFiles {
-            home: home.into(),
+            _session: real
+                .then(|| caspar_rundown_io::Session::claim(&home))
+                .flatten(),
+            home,
             real,
             timer: AutoSaveTimer::new(),
             recovery_at: (real && !safe_start).then(|| now + RECOVERY_AFTER),
@@ -252,6 +342,8 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             status: Vec::new(),
             recent: Vec::new(),
             read: Vec::new(),
+            waiting: None,
+            auto_save_job: None,
             kept: Vec::new(),
         }
         .keeping_pending()
@@ -297,9 +389,71 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         self.dialog.as_ref()
     }
 
-    /// A box is up: the window's shortcuts wait.
+    /// A box is up, or a file dialog this module asked for: the window's
+    /// shortcuts wait.
     pub fn dialog_open(&self) -> bool {
-        self.dialog.is_some()
+        self.dialog.is_some() || self.waiting.is_some()
+    }
+
+    /// A step is waiting for its file dialog.
+    pub fn waiting_for_dialog(&self) -> bool {
+        self.waiting.is_some()
+    }
+
+    /// Once a pass: the step waiting for a file dialog asks again, and goes
+    /// on once the dialog was answered.
+    pub fn resume<T: RundownTabs<Key = K>>(
+        &mut self,
+        tabs: &mut T,
+        store: &dyn Store,
+        dialogs: &mut dyn FileDialogs,
+    ) -> Outcome {
+        match self.waiting.take() {
+            None => Outcome::default(),
+            Some(Waiting::Open(path)) => {
+                self.open(tabs, store, dialogs, &path);
+                Outcome::default()
+            }
+            Some(Waiting::Save { key, save_as, then }) => {
+                match self.save_tab(tabs, store, dialogs, &key, save_as, then) {
+                    Saved::Waiting => Outcome::default(),
+                    Saved::Done(outcome) => {
+                        self.after_save(tabs, store, dialogs, &key, then, outcome)
+                    }
+                }
+            }
+        }
+    }
+
+    fn after_save<T: RundownTabs<Key = K>>(
+        &mut self,
+        tabs: &mut T,
+        store: &dyn Store,
+        dialogs: &mut dyn FileDialogs,
+        key: &K,
+        then: AfterSave,
+        outcome: Option<SaveOutcome>,
+    ) -> Outcome {
+        match then {
+            AfterSave::Nothing => Outcome::default(),
+            AfterSave::Close => {
+                self.close_after_save(tabs, store, key, outcome);
+                self.next_warning();
+                Outcome::default()
+            }
+            AfterSave::Quit => {
+                if self.quit_save_went_on(outcome) {
+                    self.step_quit(tabs, store, dialogs)
+                } else {
+                    Outcome::default()
+                }
+            }
+        }
+    }
+
+    /// Has the auto-save timer fire on the next frame (stress runs, tests).
+    pub fn auto_save_soon(&mut self, now: Instant) {
+        self.timer.fire_at(now);
     }
 
     /// The auto-save timer, for its interval.
@@ -309,6 +463,26 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
 
     /// `applyAutoSaveSettings()`: at startup and after Settings is closed.
     pub fn apply_settings(&mut self, store: &dyn Store, now: Instant) {
+        // Turned off, the timer clears the copies: not while one is written,
+        // so only then does the write have to end first. Otherwise the job
+        // finishes on its own thread, and playout is not held up while it
+        // writes every tab. The original's tick ran to its end (copies
+        // recorded in the tabs, closed tabs' copies removed) before Settings
+        // could close, so what the thread wrote is always taken into the
+        // tabs on a later frame, never dropped.
+        let turning_off = self.real && !autosave::enabled(store);
+        if !turning_off {
+            // The job finishes on its own.
+        } else if let Some(AutoSaveJob::Writing { keys, thread }) = self.auto_save_job.take() {
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "auto-save turned off in Settings: the write in flight ends before its copies are cleared"
+            )]
+            let joined = thread.join();
+            if let Ok(outcome) = joined {
+                self.auto_save_job = Some(AutoSaveJob::Written { keys, outcome });
+            }
+        }
         if self.real {
             self.timer.apply_keeping(store, &self.home, now, &self.kept);
         }
@@ -318,6 +492,13 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     pub fn refresh_recent<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T, store: &dyn Store) {
         self.recent = store.open_recent();
         tabs.set_recent(&self.recent);
+    }
+
+    /// `clearOpenRecent`: the database's list emptied, then read again so
+    /// every menu that lists it is empty too.
+    pub fn clear_recent<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T, store: &dyn Store) {
+        store.delete_open_recent();
+        self.refresh_recent(tabs, store);
     }
 
     fn env_call<T: RundownTabs<Key = K>, R>(
@@ -373,6 +554,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     }
 
     /// `RundownTreeWidget::saveRundown(saveAs)` on one tab, dialog included.
+    /// While the dialog is up the save waits, with `then` to go on to.
     fn save_tab<T: RundownTabs<Key = K>>(
         &mut self,
         tabs: &mut T,
@@ -380,14 +562,27 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         dialogs: &mut dyn FileDialogs,
         key: &K,
         save_as: bool,
-    ) -> Option<SaveOutcome> {
-        let request = self.env_call(tabs, store, key, |file, tab, env| {
+        then: AfterSave,
+    ) -> Saved {
+        let Some(request) = self.env_call(tabs, store, key, |file, tab, env| {
             file.save_request(save_as, tab, env)
-        })?;
+        }) else {
+            return Saved::Done(None);
+        };
         let path = match request {
-            SaveRequest::Nothing => return None,
+            SaveRequest::Nothing => return Saved::Done(None),
             SaveRequest::Path(path) => path,
-            SaveRequest::Ask(dialog) => dialogs.save(&dialog),
+            SaveRequest::Ask(dialog) => match dialogs.save(&dialog) {
+                Poll::Ready(path) => path,
+                Poll::Pending => {
+                    self.waiting = Some(Waiting::Save {
+                        key: key.clone(),
+                        save_as,
+                        then,
+                    });
+                    return Saved::Waiting;
+                }
+            },
         };
         let outcome = self.env_call(tabs, store, key, |file, tab, env| {
             file.save_to(&path, tab, env)
@@ -395,7 +590,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         if let Some(SaveOutcome::Saved(_)) = outcome {
             self.refresh_recent(tabs, store);
         }
-        outcome
+        Saved::Done(outcome)
     }
 
     /// File > Save / Save As... (`SaveRundownEvent`): the focused tab.
@@ -406,8 +601,14 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         dialogs: &mut dyn FileDialogs,
         save_as: bool,
     ) -> Option<SaveOutcome> {
+        if self.waiting.is_some() {
+            return None;
+        }
         let key = tabs.active()?;
-        self.save_tab(tabs, store, dialogs, &key, save_as)
+        match self.save_tab(tabs, store, dialogs, &key, save_as, AfterSave::Nothing) {
+            Saved::Done(outcome) => outcome,
+            Saved::Waiting => None,
+        }
     }
 
     /// File > New Rundown (`NewRundownEvent`).
@@ -424,9 +625,19 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         dialogs: &mut dyn FileDialogs,
         path: &str,
     ) {
+        if self.waiting.is_some() {
+            return;
+        }
+        let asked = path;
         let path = match open_request(path, store, &self.home) {
             OpenRequest::Path(path) => path,
-            OpenRequest::Ask(dialog) => dialogs.open(&dialog),
+            OpenRequest::Ask(dialog) => match dialogs.open(&dialog) {
+                Poll::Ready(path) => path,
+                Poll::Pending => {
+                    self.waiting = Some(Waiting::Open(asked.to_string()));
+                    return;
+                }
+            },
         };
         if path.is_empty() {
             return;
@@ -480,7 +691,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     /// `RundownWidget::deleteTabFromPane`: asks first when the tab has
     /// unsaved changes. For the tab port's close buttons too.
     pub fn close_tab<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T, store: &dyn Store, key: K) {
-        if self.dialog.is_some() {
+        if self.dialog.is_some() || self.waiting.is_some() {
             return;
         }
         let unsaved = match tabs.file(&key) {
@@ -523,8 +734,9 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         tabs.clear_for_reload(&key);
         let opened = self.env_call(tabs, store, &key, |file, tab, env| file.reload(tab, env));
         if matches!(opened, Some(Some(Opened::Read { .. }))) {
-            self.read.push(key);
+            self.read.push(key.clone());
         }
+        tabs.current_first_after_reload(&key);
         self.status.push(StatusMessage::new(""));
     }
 
@@ -547,8 +759,17 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         store: &dyn Store,
         dialogs: &mut dyn FileDialogs,
     ) -> bool {
+        // A clean quit clears the recovery copies: the copies being written
+        // are written first.
+        self.finish_auto_save(tabs, true);
         if self.quitting {
             return true;
+        }
+        // A save dialog of the quit check (or of anything else) is up: the
+        // close waits for it, as the original's close box does behind a
+        // modal dialog.
+        if self.waiting.is_some() {
+            return false;
         }
         if self.quit.is_none() {
             // A box that is up (a close prompt, the recovery offer) is
@@ -606,8 +827,13 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                     return Outcome::default();
                 }
                 QuitStep::Save(key) => {
-                    if !self.saved_for_quit(tabs, store, dialogs, &key) {
-                        return Outcome::default();
+                    match self.save_tab(tabs, store, dialogs, &key, false, AfterSave::Quit) {
+                        Saved::Waiting => return Outcome::default(),
+                        Saved::Done(outcome) => {
+                            if !self.quit_save_went_on(outcome) {
+                                return Outcome::default();
+                            }
+                        }
                     }
                 }
                 QuitStep::Abort => {
@@ -631,14 +857,10 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     /// Yes in the quit box: saves the tab, and stops quitting when it was
     /// not saved (dialog cancelled, file not written). The original quits
     /// all the same and the rundown is gone (DIFFERENCES.md).
-    fn saved_for_quit<T: RundownTabs<Key = K>>(
-        &mut self,
-        tabs: &mut T,
-        store: &dyn Store,
-        dialogs: &mut dyn FileDialogs,
-        key: &K,
-    ) -> bool {
-        match self.save_tab(tabs, store, dialogs, key, false) {
+    /// Whether the quit check goes on after a save of the quit prompt: not
+    /// when the save was cancelled or failed.
+    fn quit_save_went_on(&mut self, outcome: Option<SaveOutcome>) -> bool {
+        match outcome {
             Some(SaveOutcome::Saved(_)) | None => true,
             Some(SaveOutcome::Cancelled | SaveOutcome::Failed(_)) => {
                 self.quit = None;
@@ -647,6 +869,26 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                         .important(),
                 );
                 false
+            }
+        }
+    }
+
+    /// "Close Rundown" answered Yes, once the save is done: closed only once
+    /// saved. The original closes whatever came of the save, so a cancelled
+    /// dialog or a full disk loses the rundown (DIFFERENCES.md).
+    fn close_after_save<T: RundownTabs<Key = K>>(
+        &mut self,
+        tabs: &mut T,
+        store: &dyn Store,
+        key: &K,
+        outcome: Option<SaveOutcome>,
+    ) {
+        match outcome {
+            Some(SaveOutcome::Saved(_)) | None => self.closed(tabs, store, key),
+            Some(SaveOutcome::Cancelled | SaveOutcome::Failed(_)) => {
+                self.after_close = None;
+                self.status
+                    .push(StatusMessage::new("Rundown not saved: left open"));
             }
         }
     }
@@ -666,16 +908,10 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             (Dialog::Close(key, _), Reply::Prompt(answer)) => {
                 match answer {
                     Answer::Yes => {
-                        // Closed only once saved. The original closes
-                        // whatever came of the save, so a cancelled dialog
-                        // or a full disk loses the rundown (DIFFERENCES.md).
-                        match self.save_tab(tabs, store, dialogs, &key, false) {
-                            Some(SaveOutcome::Saved(_)) | None => self.closed(tabs, store, &key),
-                            Some(SaveOutcome::Cancelled | SaveOutcome::Failed(_)) => {
-                                self.after_close = None;
-                                self.status
-                                    .push(StatusMessage::new("Rundown not saved: left open"));
-                            }
+                        if let Saved::Done(outcome) =
+                            self.save_tab(tabs, store, dialogs, &key, false, AfterSave::Close)
+                        {
+                            self.close_after_save(tabs, store, &key, outcome);
                         }
                     }
                     Answer::No => self.closed(tabs, store, &key),
@@ -687,10 +923,15 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                 let step = self.quit.as_mut().and_then(|check| check.answer(answer));
                 match step {
                     Some(QuitStep::Save(key)) => {
-                        if self.saved_for_quit(tabs, store, dialogs, &key) {
-                            self.step_quit(tabs, store, dialogs)
-                        } else {
-                            Outcome::default()
+                        match self.save_tab(tabs, store, dialogs, &key, false, AfterSave::Quit) {
+                            Saved::Waiting => Outcome::default(),
+                            Saved::Done(outcome) => {
+                                if self.quit_save_went_on(outcome) {
+                                    self.step_quit(tabs, store, dialogs)
+                                } else {
+                                    Outcome::default()
+                                }
+                            }
                         }
                     }
                     Some(QuitStep::Abort) => {
@@ -724,15 +965,36 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     ) {
         let home = self.home.clone();
         let mut kept = 0;
+        // The empty, never-saved tabs open now (the one every start opens
+        // with): used once the window holds all the tabs it can. The C++
+        // client then read the next copy into the last recovered tab and
+        // deleted every copy, so ten rundowns came back as nine (item 288).
+        let mut spare: VecDeque<K> = tabs
+            .keys()
+            .into_iter()
+            .filter(|key| {
+                tabs.read(key)
+                    .is_some_and(|(file, tab)| file.is_untitled() && tab.top_level_count() == 0)
+            })
+            .collect();
         offer.resolve(choice, &home, |entry| {
             // `fireNewRundownEvent`, then openAutoSaveCopy on the new tab.
             let key = match tabs.new_tab() {
                 NewTab::Ready(key) => key,
-                NewTab::CloseFirst(_) | NewTab::Full => {
-                    kept += 1;
-                    return Recovered::NotRead;
-                }
+                NewTab::CloseFirst(_) | NewTab::Full => match spare.pop_front() {
+                    // In front first, as a new tab would be: reading the
+                    // copy names the front tab after the rundown.
+                    Some(key) => {
+                        tabs.make_active(&key);
+                        key
+                    }
+                    None => {
+                        kept += 1;
+                        return Recovered::NotRead;
+                    }
+                },
             };
+            spare.retain(|k| *k != key);
             let original = entry.original.as_deref();
             let recovered = self
                 .env_call(tabs, store, &key, |file, tab, env| {
@@ -780,18 +1042,31 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         }
         // QTimer's timeout is not delivered while a modal box runs its own
         // loop; neither is the tick here.
-        if self.dialog.is_none() && !self.quitting && self.timer.due(now) {
-            let mut events = Collected::default();
-            {
-                let mut env = Env {
-                    store,
-                    events: &mut events,
-                    home: &self.home,
-                    now: chrono::Local::now().naive_local(),
-                };
-                autosave::tick_keeping(&mut env, tabs.files(), &self.kept);
+        // A tick that finished on its own thread is taken in first: one
+        // started below is collected on a later frame.
+        self.finish_auto_save(tabs, false);
+        if self.dialog.is_none() && self.waiting.is_none() && !self.quitting && self.timer.due(now)
+        {
+            // A tick still writing on its own thread lets this one pass: the
+            // next one comes an interval later, as a QTimer's would after a
+            // tick that ran long.
+            if self.auto_save_job.is_none() && !self.start_auto_save(tabs, store) {
+                let mut events = Collected::default();
+                {
+                    let mut env = Env {
+                        store,
+                        events: &mut events,
+                        home: &self.home,
+                        now: chrono::Local::now().naive_local(),
+                    };
+                    autosave::tick_keeping(&mut env, tabs.files(), &self.kept);
+                }
+                self.apply(events, tabs);
             }
-            self.apply(events, tabs);
+        }
+        // Copying rows for a tick: the next frame copies the next tabs.
+        if matches!(self.auto_save_job, Some(AutoSaveJob::Copying { .. })) {
+            return Some(now);
         }
         // Only what is still to come: a deadline that passed while a box is
         // up (the tick and the offer wait for it) would ask for a repaint
@@ -801,6 +1076,145 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             .flatten()
             .filter(|at| *at > now)
             .min()
+    }
+
+    /// Starts an auto-save tick away from the window's thread: each tab's
+    /// rows are copied here, a few tabs a frame, then serialised, hashed and
+    /// written on a thread of its own (work item 288). False when it cannot
+    /// (auto-save is off, or a tab cannot copy its rows), and the caller
+    /// ticks here instead.
+    fn start_auto_save<T: RundownTabs<Key = K>>(
+        &mut self,
+        tabs: &mut T,
+        store: &dyn Store,
+    ) -> bool {
+        if !autosave::enabled(store) {
+            return false;
+        }
+        let keys = tabs.keys();
+        // Every tab must be able to copy its rows; ask the first one.
+        let able = keys.first().is_none_or(|key| {
+            tabs.read(key)
+                .is_some_and(|(file, tab)| autosave::Detached::of(file, tab).is_some())
+        });
+        if !able {
+            return false;
+        }
+        self.auto_save_job = Some(AutoSaveJob::Copying {
+            left: keys.into(),
+            copied: Vec::new(),
+        });
+        self.copy_for_auto_save(tabs);
+        true
+    }
+
+    /// Copies the next tabs' rows for a tick being started; once every tab
+    /// is copied, the thread starts.
+    fn copy_for_auto_save<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T) {
+        let Some(AutoSaveJob::Copying { left, copied }) = self.auto_save_job.as_mut() else {
+            return;
+        };
+        for _ in 0..COPIES_PER_FRAME {
+            let Some(key) = left.pop_front() else {
+                break;
+            };
+            // A tab closed since the tick started is left out. Read-only:
+            // borrowing a tab mutably marks its rows to be built again,
+            // which cost each copying frame 30 ms.
+            if let Some(part) = tabs
+                .read(&key)
+                .and_then(|(file, tab)| autosave::Detached::of(file, tab))
+            {
+                copied.push((key, part));
+            }
+        }
+        if !left.is_empty() {
+            return;
+        }
+        let Some(AutoSaveJob::Copying { copied, .. }) = self.auto_save_job.take() else {
+            return;
+        };
+        let (keys, detached): (Vec<K>, Vec<autosave::Detached>) = copied.into_iter().unzip();
+        let home = self.home.clone();
+        let kept = self.kept.clone();
+        let now = chrono::Local::now().naive_local();
+        let thread = std::thread::Builder::new()
+            .name("auto-save".into())
+            .spawn(move || {
+                let outcome = autosave::tick_detached(&home, now, detached, &kept);
+                caspar_core::wake::wake();
+                outcome
+            });
+        if let Ok(thread) = thread {
+            self.auto_save_job = Some(AutoSaveJob::Writing { keys, thread });
+        }
+    }
+
+    /// Takes a finished auto-save tick's copies into the tabs' file state and
+    /// its message to the status bar; with `wait`, waits for one still
+    /// writing (and drops one still copying: nothing is written yet).
+    fn finish_auto_save<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T, wait: bool) {
+        match self.auto_save_job.take() {
+            None => {}
+            Some(job @ AutoSaveJob::Copying { .. }) => {
+                if !wait {
+                    self.auto_save_job = Some(job);
+                    self.copy_for_auto_save(tabs);
+                }
+            }
+            Some(AutoSaveJob::Writing { keys, thread }) => {
+                if !wait && !thread.is_finished() {
+                    self.auto_save_job = Some(AutoSaveJob::Writing { keys, thread });
+                    return;
+                }
+                #[allow(
+                    clippy::disallowed_methods,
+                    reason = "the thread has finished, or the caller asked to wait (quit)"
+                )]
+                let Ok(outcome) = thread.join() else {
+                    return;
+                };
+                self.adopt_auto_save(tabs, &keys, outcome);
+            }
+            Some(AutoSaveJob::Written { keys, outcome }) => {
+                self.adopt_auto_save(tabs, &keys, outcome);
+            }
+        }
+    }
+
+    fn adopt_auto_save<T: RundownTabs<Key = K>>(
+        &mut self,
+        tabs: &mut T,
+        keys: &[K],
+        outcome: autosave::DetachedOutcome,
+    ) {
+        let mut stray = Vec::new();
+        for ((key, before), after) in keys.iter().zip(&outcome.before).zip(&outcome.after) {
+            match tabs.read(key) {
+                Some((file, _)) => stray.extend(autosave::adopt_detached(file, before, after)),
+                None => stray.extend(autosave::orphaned(before, after)),
+            }
+        }
+        if !stray.is_empty() {
+            let kept: Vec<String> = tabs
+                .keys()
+                .iter()
+                .filter_map(|key| Some(tabs.read(key)?.0.auto_save_path().to_lowercase()))
+                .collect();
+            for path in stray {
+                if !path.is_empty() && !kept.contains(&path.to_lowercase()) {
+                    let _ = std::fs::remove_file(&path);
+                }
+            }
+        }
+        for text in outcome.status {
+            self.status.push(StatusMessage::new(text));
+        }
+    }
+
+    /// Whether an auto-save tick is still writing on another thread.
+    pub fn auto_save_running(&self) -> bool {
+        self.auto_save_job.is_some()
     }
 
     /// Draws the box on screen, if any, and returns its answer once given.
@@ -826,7 +1240,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
 fn recovery_spec(offer: &RecoveryOffer) -> caspar_common::button_box::MessageSpec {
     use caspar_common::button_box::{ButtonRole, Icon, MessageSpec};
     let mut spec = MessageSpec::new(offer.title)
-        .icon(Icon::Warning)
+        .icon(Icon::Attention)
         .text(offer.text.as_str())
         .informative(offer.informative);
     let roles = [
@@ -858,13 +1272,18 @@ fn warning_ui(ctx: &egui::Context, title: &str, text: &str) -> bool {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for the auto-save thread"
+)]
 mod tests {
     use super::*;
     use std::collections::HashMap;
 
-    /// A tab whose rows are the XML it was given.
+    /// A tab whose rows are the XML it was given; with `.1` its rows can be
+    /// copied for auto-save on another thread.
     #[derive(Default)]
-    struct Rows(String);
+    struct Rows(String, bool);
 
     impl Tab for Rows {
         fn top_level_count(&self) -> usize {
@@ -876,6 +1295,11 @@ mod tests {
         fn paste(&mut self, xml: &str) -> Result<(), String> {
             self.0.push_str(xml);
             Ok(())
+        }
+        fn serialiser(&self) -> Option<caspar_rundown_io::Serialiser> {
+            let bytes = self.0.clone().into_bytes();
+            self.1
+                .then(|| Box::new(move || bytes) as caspar_rundown_io::Serialiser)
         }
     }
 
@@ -962,6 +1386,11 @@ mod tests {
             self.active = self.active.min(self.tabs.len().saturating_sub(1));
         }
         fn active_rundown_changed(&mut self, _path: &str) {}
+        fn make_active(&mut self, key: &u32) {
+            if let Some(at) = self.tabs.iter().position(|t| t.0 == *key) {
+                self.active = at;
+            }
+        }
         fn clear_for_reload(&mut self, key: &u32) {
             if let Some(t) = self.tabs.iter_mut().find(|t| t.0 == *key) {
                 t.2 .0.clear();
@@ -979,27 +1408,38 @@ mod tests {
             Vec::new()
         }
         fn insert_open_recent(&self, _path: &str) {}
+        fn delete_open_recent(&self) {}
     }
 
     fn store() -> Config {
         Config(HashMap::new())
     }
 
-    /// Answers each dialog with the next path, and counts them.
+    /// Answers each dialog with the next path, and counts them. While
+    /// `held`, a dialog is up and not answered yet.
     #[derive(Default)]
     struct Answers {
         paths: VecDeque<String>,
         asked: Vec<&'static str>,
+        held: bool,
+    }
+
+    impl Answers {
+        fn next(&mut self, dialog: &FileDialog) -> Poll<String> {
+            self.asked.push(dialog.title);
+            if self.held {
+                return Poll::Pending;
+            }
+            Poll::Ready(self.paths.pop_front().unwrap_or_default())
+        }
     }
 
     impl FileDialogs for Answers {
-        fn open(&mut self, dialog: &FileDialog) -> String {
-            self.asked.push(dialog.title);
-            self.paths.pop_front().unwrap_or_default()
+        fn open(&mut self, dialog: &FileDialog) -> Poll<String> {
+            self.next(dialog)
         }
-        fn save(&mut self, dialog: &FileDialog) -> String {
-            self.asked.push(dialog.title);
-            self.paths.pop_front().unwrap_or_default()
+        fn save(&mut self, dialog: &FileDialog) -> Poll<String> {
+            self.next(dialog)
         }
     }
 
@@ -1039,6 +1479,10 @@ mod tests {
             self.files
                 .close_requested(&mut self.tabs, &self.store, &mut self.answers)
         }
+        fn resume(&mut self) -> Outcome {
+            self.files
+                .resume(&mut self.tabs, &self.store, &mut self.answers)
+        }
         fn path(&self, name: &str) -> String {
             format!("{}/{name}", self.home)
         }
@@ -1074,6 +1518,91 @@ mod tests {
             .take_status()
             .iter()
             .any(|m| m.text == "Saving rundown..."));
+    }
+
+    #[test]
+    fn a_save_waits_for_its_dialog_without_blocking() {
+        let mut s = setup(false, false);
+        s.tabs.edit(1, ROWS);
+        s.answers.held = true;
+        assert_eq!(
+            s.files.save(&mut s.tabs, &s.store, &mut s.answers, false),
+            None
+        );
+        assert!(s.files.waiting_for_dialog());
+        assert!(s.files.dialog_open());
+        // Passes go by with the dialog up: nothing is saved, nothing else
+        // starts (a second Save waits for the first).
+        assert_eq!(s.resume(), Outcome::default());
+        s.files.save(&mut s.tabs, &s.store, &mut s.answers, true);
+        assert_eq!(s.tabs.path(1), caspar_rundown_io::DEFAULT_NAME);
+        // Answered: the save goes on.
+        s.answers.held = false;
+        s.answers.paths.push_back(s.path("Show"));
+        s.resume();
+        assert!(!s.files.waiting_for_dialog());
+        assert_eq!(s.tabs.path(1), s.path("Show.xml"));
+        assert_eq!(std::fs::read_to_string(s.path("Show.xml")).unwrap(), ROWS);
+    }
+
+    #[test]
+    fn open_waits_for_its_dialog_then_opens() {
+        let mut s = setup(false, false);
+        let path = s.path("Morning.xml");
+        std::fs::write(&path, ROWS).unwrap();
+        s.answers.held = true;
+        s.files.open(&mut s.tabs, &s.store, &mut s.answers, "");
+        assert_eq!(s.tabs.tabs.len(), 1);
+        s.resume();
+        assert_eq!(s.tabs.tabs.len(), 1);
+        s.answers.held = false;
+        s.answers.paths.push_back(path.clone());
+        s.resume();
+        assert_eq!(s.tabs.tabs.len(), 2);
+        assert!(!s.files.waiting_for_dialog());
+    }
+
+    #[test]
+    fn a_quit_waits_for_the_save_dialog_of_an_untitled_rundown() {
+        let mut s = setup(true, false);
+        s.files.new_rundown(&mut s.tabs, &s.store);
+        s.tabs.edit(1, ROWS);
+        s.tabs.edit(2, ROWS);
+        assert!(!s.close_requested());
+        assert_eq!(s.prompt_tab(), Some(("quit", 1)));
+        s.answers.held = true;
+        assert_eq!(s.answer(Reply::Prompt(Answer::Yes)), Outcome::default());
+        assert!(s.files.waiting_for_dialog());
+        // The close box again while the save dialog is up: nothing moves on.
+        assert!(!s.close_requested());
+        assert_eq!(s.prompt_tab(), None);
+        assert_eq!(s.resume(), Outcome::default());
+        // Saved: the quit check asks about the next one.
+        s.answers.held = false;
+        s.answers.paths.push_back(s.path("One.xml"));
+        assert_eq!(s.resume(), Outcome::default());
+        assert!(std::path::Path::new(&s.path("One.xml")).exists());
+        assert_eq!(s.prompt_tab(), Some(("quit", 2)));
+        assert_eq!(
+            s.answer(Reply::Prompt(Answer::No)),
+            Outcome { close_window: true }
+        );
+    }
+
+    #[test]
+    fn close_yes_closes_the_tab_once_its_save_dialog_is_answered() {
+        let mut s = setup(false, false);
+        s.files.new_rundown(&mut s.tabs, &s.store);
+        s.tabs.edit(2, ROWS);
+        s.files.close_rundown(&mut s.tabs, &s.store);
+        assert_eq!(s.prompt_tab(), Some(("close", 2)));
+        s.answers.held = true;
+        s.answer(Reply::Prompt(Answer::Yes));
+        assert_eq!(s.tabs.tabs.len(), 2);
+        s.answers.held = false;
+        s.answers.paths.push_back(s.path("Two.xml"));
+        s.resume();
+        assert_eq!(s.tabs.tabs.len(), 1);
     }
 
     #[test]
@@ -1483,6 +2012,119 @@ mod tests {
         assert_eq!(s.files.dialog(), None);
     }
 
+    // difference: ui/auto-save-on-another-thread
+    #[test]
+    fn the_timer_writes_recovery_copies_on_another_thread() {
+        let mut s = setup(true, true);
+        s.store.0.insert("AutoSaveMinutes", "2");
+        s.files.apply_settings(&s.store, s.now);
+        s.tabs.edit(1, ROWS);
+        s.tabs.tabs[0].2 .1 = true;
+
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(120));
+        // Written by the tick's own thread; taken in by a later frame.
+        let started = Instant::now();
+        while s.files.auto_save_running() {
+            assert!(started.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(5));
+            s.files
+                .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(121));
+        }
+        let pending = autosave::pending(&s.home);
+        assert_eq!(pending.len(), 1);
+        assert_eq!(s.tabs.tabs[0].1.auto_save_path(), pending[0]);
+        assert!(s
+            .files
+            .take_status()
+            .iter()
+            .any(|m| m.text == "Auto-saved 1 rundown"));
+        let copy = std::fs::read_to_string(&pending[0]).unwrap();
+        assert!(copy.ends_with(ROWS), "the copy holds the rows: {copy}");
+
+        // Nothing changed: the next tick writes nothing and says nothing.
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(240));
+        while s.files.auto_save_running() {
+            std::thread::sleep(Duration::from_millis(5));
+            s.files
+                .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(241));
+        }
+        assert!(s.files.take_status().is_empty());
+    }
+
+    #[test]
+    fn a_tab_closed_while_its_copy_is_written_leaves_no_copy() {
+        let mut s = setup(true, true);
+        s.store.0.insert("AutoSaveMinutes", "2");
+        s.files.apply_settings(&s.store, s.now);
+        s.tabs.edit(1, ROWS);
+        s.tabs.tabs[0].2 .1 = true;
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(120));
+        assert!(s.files.auto_save_running());
+        s.tabs.tabs.clear();
+        let started = Instant::now();
+        while s.files.auto_save_running() {
+            assert!(started.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(5));
+            s.files
+                .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(121));
+        }
+        assert!(autosave::pending(&s.home).is_empty());
+    }
+
+    /// Settings closing while a tick is written (`applyAutoSaveSettings`)
+    /// keeps what the tick did: the tab records its copy, and a tab closed
+    /// meanwhile has its fresh copy removed, as the original's tick, which
+    /// always ran to its end first, left things (deep review of #374).
+    #[test]
+    fn closing_settings_during_a_tick_keeps_what_it_wrote() {
+        // Auto-save still on: Settings closing does not wait for the write
+        // (playout goes on); a later frame takes it in.
+        let mut s = setup(true, true);
+        s.store.0.insert("AutoSaveMinutes", "2");
+        s.files.apply_settings(&s.store, s.now);
+        s.tabs.edit(1, ROWS);
+        s.tabs.tabs[0].2 .1 = true;
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(120));
+        assert!(s.files.auto_save_running());
+        s.files
+            .apply_settings(&s.store, s.now + Duration::from_secs(120));
+        let started = Instant::now();
+        while s.files.auto_save_running() {
+            assert!(started.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(5));
+            s.files
+                .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(121));
+        }
+        let pending = autosave::pending(&s.home);
+        assert_eq!(pending.len(), 1);
+        assert_eq!(s.tabs.tabs[0].1.auto_save_path(), pending[0]);
+
+        // Turned off with a tab closed during the write: the write ends
+        // first, the copies are cleared, and the next frame takes the
+        // result in without leaving anything behind.
+        let mut s = setup(true, true);
+        s.store.0.insert("AutoSaveMinutes", "2");
+        s.files.apply_settings(&s.store, s.now);
+        s.tabs.edit(1, ROWS);
+        s.tabs.tabs[0].2 .1 = true;
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(120));
+        assert!(s.files.auto_save_running());
+        s.tabs.tabs.clear();
+        s.store.0.insert("AutoSaveEnabled", "false");
+        s.files
+            .apply_settings(&s.store, s.now + Duration::from_secs(120));
+        assert!(autosave::pending(&s.home).is_empty());
+        s.files
+            .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(121));
+        assert!(!s.files.auto_save_running());
+        assert!(autosave::pending(&s.home).is_empty());
+    }
+
     #[test]
     fn the_timer_writes_recovery_copies() {
         let mut s = setup(true, true);
@@ -1512,6 +2154,57 @@ mod tests {
         s.files.apply_settings(&s.store, s.now);
         assert_eq!(s.files.timer().interval(), None);
         assert!(autosave::pending(&s.home).is_empty());
+    }
+
+    /// Two windows on one home (work item 292): the second spells it
+    /// `<home>/.`, as a process holds one session per home. A clean quit of
+    /// one leaves the other's recovery copy, and a window starting after the
+    /// other crashed offers only that one's.
+    // difference: rundown-io/two-clients-keep-their-copies
+    #[test]
+    fn two_windows_on_one_home_keep_each_others_recovery_copies() {
+        let mut first = setup(true, false);
+        let other_home = format!("{}/.", first.home);
+        let mut second = Setup {
+            files: RundownFiles::new(other_home.clone(), true, false, first.now),
+            home: other_home,
+            _dir: tempfile::tempdir().unwrap(),
+            tabs: Tabs::new(8),
+            store: store(),
+            answers: Answers::default(),
+            now: first.now,
+        };
+        for s in [&mut first, &mut second] {
+            s.files.apply_settings(&s.store, s.now);
+            s.tabs.edit(1, ROWS);
+            let later = s.now + Duration::from_secs(181);
+            s.files.frame(&mut s.tabs, &s.store, later);
+        }
+        let copies = |home: &str| {
+            let mut names: Vec<String> = std::fs::read_dir(autosave::directory(home))
+                .unwrap()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.ends_with(".xml"))
+                .collect();
+            names.sort();
+            names
+        };
+        // Both windows' rundowns are "New Rundown": two copies, not one.
+        assert_eq!(copies(&first.home), ["Untitled 2.xml", "Untitled.xml"]);
+
+        // The second quits cleanly, abandoning its rundown.
+        assert!(!second.close_requested());
+        assert_eq!(
+            second.answer(Reply::Prompt(Answer::No)),
+            Outcome { close_window: true }
+        );
+        drop(second);
+        assert_eq!(copies(&first.home), ["Untitled.xml"]);
+
+        // A third window starting now offers nothing: the first runs.
+        let third = RundownFiles::<u32>::new(format!("{}/./.", first.home), true, false, first.now);
+        assert!(RecoveryOffer::pending(third.home()).is_none());
     }
 
     // difference: ui/auto-save-recovery-offer-need-database
@@ -1569,6 +2262,28 @@ mod tests {
         s.files
             .frame(&mut s.tabs, &s.store, s.now + Duration::from_secs(5));
         assert_eq!(s.files.dialog(), None);
+    }
+
+    // difference: ui/recovery-fills-the-empty-tab
+    #[test]
+    fn a_full_window_reads_the_last_copy_into_the_empty_start_tab() {
+        let mut s = setup(true, false);
+        s.tabs.max = 3;
+        let copies: Vec<String> = ["A.xml", "B.xml", "C.xml"]
+            .iter()
+            .map(|name| leave_recovery_copy(&s.home, &s.path(name)))
+            .collect();
+        s.files.frame(&mut s.tabs, &s.store, s.now + RECOVERY_AFTER);
+        s.answer(Reply::Recovery(RecoveryChoice::Open));
+        // Two new tabs, then the empty one the window started with: all
+        // three rundowns are back and no copy is left over.
+        assert_eq!(s.tabs.keys(), [1, 2, 3]);
+        let mut paths: Vec<String> = [1, 2, 3].iter().map(|&k| s.tabs.path(k)).collect();
+        paths.sort();
+        assert_eq!(paths, [s.path("A.xml"), s.path("B.xml"), s.path("C.xml")]);
+        for copy in copies {
+            assert!(!std::path::Path::new(&copy).exists());
+        }
     }
 
     #[test]

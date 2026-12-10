@@ -115,7 +115,7 @@ async fn an_amcp_device_writes_the_commands_and_passes_on_the_signals() {
                 assert_eq!(version, "2.4.0 Stable");
                 break;
             }
-            DeviceEvent::ResponseChanged(_) => {}
+            DeviceEvent::ResponseChanged(_) | DeviceEvent::Received(_) => {}
             other => panic!("unexpected {other:?}"),
         }
     }

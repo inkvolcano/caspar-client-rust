@@ -13,7 +13,6 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
-pub mod json;
 pub mod listener;
 pub mod outbound;
 pub mod packet;
@@ -26,4 +25,4 @@ pub use listener::{bind_control, bind_monitor, ListenerHandle, OscEvent};
 pub use registry::{OscSubscription, OscSubscriptionRegistry};
 pub use sender::OscSender;
 pub use value::OscValue;
-pub use websocket::bind_websocket;
+pub use websocket::{bind_websocket, bind_websocket_with_limits, WebSocketLimits};

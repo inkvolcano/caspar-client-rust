@@ -206,6 +206,13 @@ impl ClientCore {
     /// library, and listen for OSC (monitor, control and WebSocket ports from
     /// Settings). What the OSC listeners hear goes to
     /// [`ClientCore::osc_registry`]. Once only.
+    ///
+    /// The servers are told to connect last. In the original the connection
+    /// is made by the event loop, so nothing reaches a server before all
+    /// four have run and the OSC ports are listening; here a connection runs
+    /// on its own task and could send (and log) its first commands while the
+    /// OSC ports are still being opened. Which comes first changes nothing
+    /// but the order of the log, which then reads as the original's.
     pub fn start(&mut self) {
         if self.started {
             return;
@@ -214,12 +221,16 @@ impl ClientCore {
         let Some(runtime) = self.runtime.as_ref() else {
             return;
         };
-        if let Some(library) = self.library.take() {
+        // The library's first refresh is queued now and handled once its
+        // task runs, which is after the servers are added below: as in the
+        // original, where it is a singleShot(0) the event loop only gets to
+        // after DeviceManager::initialize. Handled earlier, its
+        // DeviceManager::refresh would add the servers itself.
+        let library = self.library.take();
+        if let Some(library) = &library {
             library.initialize();
-            self.library_task = Some(runtime.spawn(library.run()));
         }
         let _guard = runtime.enter();
-        self.devices.initialize();
 
         let store: Arc<dyn Store> = self.database.clone();
         let (listeners, dispatcher) = OscListeners::new(Arc::clone(Self::osc_registry()));
@@ -232,6 +243,10 @@ impl ClientCore {
             web_socket,
             dispatcher: runtime.spawn(dispatcher.run()),
         });
+        self.devices.initialize();
+        if let Some(library) = library {
+            self.library_task = Some(runtime.spawn(library.run()));
+        }
     }
 
     /// The registry the OSC listeners dispatch to: the process-wide one

@@ -43,6 +43,6 @@ impl KeyerCommand {
     }
 
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
-        writer.write_text_element("defer", &qt::number_bool(self.defer));
+        writer.write_text_element("defer", &i32::from(self.defer).to_string());
     }
 }
