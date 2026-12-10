@@ -131,6 +131,25 @@ impl CoreRundownVm {
         &self.rundown
     }
 
+    /// What a held release hotkey would fire, for its banner
+    /// (`updateReleaseHint`): every selected row, each by its label, or by its
+    /// name when the label is empty.
+    pub fn release_items(&self) -> Vec<String> {
+        let tree = self.rundown.tree();
+        self.rundown
+            .selected()
+            .iter()
+            .map(|&id| {
+                let item = tree.item(id);
+                if item.label.is_empty() {
+                    item.name.clone()
+                } else {
+                    item.label.clone()
+                }
+            })
+            .collect()
+    }
+
     /// Changes the rundown directly; the view follows.
     pub fn edit<R>(&mut self, f: impl FnOnce(&mut Rundown<BasicCommand>) -> R) -> R {
         let r = f(&mut self.rundown);
@@ -552,6 +571,58 @@ mod tests {
             }
         });
         vm
+    }
+
+    fn release_banner(vm: &CoreRundownVm) -> String {
+        crate::shortcuts::release_hint("Play", &vm.release_items(), false, "F2", "Shift")
+    }
+
+    #[test]
+    fn the_release_banner_names_every_selected_row() {
+        let mut vm = vm_with(&["Intro", "Lower third", "Logo", "Jingle"]);
+        let all = vm.rundown().tree().all();
+        vm.edit(|r| r.select(None, &[]));
+        assert!(vm.release_items().is_empty());
+        assert_eq!(
+            release_banner(&vm),
+            "Play to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
+        );
+        vm.edit(|r| r.select(Some(all[0]), &all[..1]));
+        assert_eq!(vm.release_items(), ["Intro"]);
+        assert_eq!(
+            release_banner(&vm),
+            "Play 'Intro' to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
+        );
+        vm.edit(|r| r.select(Some(all[1]), &all[1..3]));
+        assert_eq!(vm.release_items(), ["Lower third", "Logo"]);
+        assert_eq!(
+            release_banner(&vm),
+            "Play 'Lower third' and 1 more to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
+        );
+        vm.edit(|r| r.select(Some(all[0]), &all));
+        assert_eq!(vm.release_items().len(), 4);
+        assert_eq!(
+            release_banner(&vm),
+            "Play 'Intro' and 3 more to PROGRAM - let go of F2 to send, Esc cancels, hold Shift for preview"
+        );
+    }
+
+    #[test]
+    fn the_release_banner_falls_back_to_the_name() {
+        let mut vm = CoreRundownVm::default();
+        vm.edit(|r| {
+            for (label, name) in [("", "AMB"), ("Titles", "TITLES_FILE"), ("", "")] {
+                r.insert_item(
+                    Item::new("MOVIE", label, name, "Studio", BasicCommand::default()),
+                    Place::AfterCurrent,
+                );
+            }
+            let all = r.tree().all();
+            r.select(Some(all[0]), &all);
+        });
+        let mut items = vm.release_items();
+        items.sort();
+        assert_eq!(items, ["", "AMB", "Titles"]);
     }
 
     fn labels(vm: &CoreRundownVm) -> Vec<String> {

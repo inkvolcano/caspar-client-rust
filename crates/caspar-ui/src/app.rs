@@ -581,12 +581,7 @@ impl CasparApp {
     /// `updateReleaseHint`'s banner, while a release hotkey is held.
     fn release_hint(&self, ctx: &egui::Context) -> Option<shortcuts::ReleaseHint> {
         // What will fire: the selection in the rundown being shown.
-        let items: Vec<String> = self
-            .selected
-            .and_then(|i| self.data.rundown.get(i))
-            .map(|item| item.label.to_string())
-            .into_iter()
-            .collect();
+        let items = self.hosted.rundown.model.release_items();
         let held = shortcuts::egui_input::mods(ctx.input(|i| i.modifiers));
         self.keyboard
             .release_hint(&items, self.shell.preview_mode, held)
