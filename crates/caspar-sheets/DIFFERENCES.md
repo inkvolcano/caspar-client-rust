@@ -33,6 +33,16 @@ installed, and are skipped when it is not.
   announces more than 256 MiB, and a connection that sends nothing for 60
   seconds, without an answer (as the original does for a header block over
   64 KB). The server listens on every network, so this is cheap hardening.
+- **Bypass from a web page needs the token, and guesses are throttled.**
+  The original let any request from loopback flip `/bypass?on=`, and checked
+  the template push token from other addresses with no limit on tries. A
+  script on any web page open in this machine's browser reaches the server
+  from loopback too, so a request carrying an `Origin` header (which browsers
+  add to script requests, never to a typed URL) is treated like one from the
+  network. Wrong tokens sent to `/bypass` now count towards the same
+  five-tries lockout as `/templates`, so it is no quicker way to guess the
+  token. A typed URL, curl or a tool on this machine still needs no token.
+  See docs/security.md.
 - **Listening on every network** is dual stack on every platform, as Qt's
   `QHostAddress::Any` is (a plain `::` socket would be IPv6-only on Windows).
 - **The run sheet PDF** is drawn by the port's own small PDF writer

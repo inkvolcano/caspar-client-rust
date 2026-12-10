@@ -49,7 +49,7 @@ impl HttpRequest {
     /// reply too. Must be called inside a tokio runtime.
     pub fn send_get(&self, url: &str, query: &UrlQuery) -> tokio::task::JoinHandle<Reply> {
         let request = Self::get_url(url, query);
-        let sent_url = request.to_qstring();
+        let sent_url = without_password(&request.to_qstring());
         log::debug!("HttpRequest::sendGet {sent_url}");
         let client = self.manager();
         tokio::spawn(async move {
@@ -63,9 +63,9 @@ impl HttpRequest {
     /// form-urlencoded; the URL is used (and logged) as typed.
     pub fn send_post(&self, url: &str, query: &UrlQuery) -> tokio::task::JoinHandle<Reply> {
         let body = query.to_string_encoded();
-        log::debug!("HttpRequest::sendPost {url}, {body}");
+        let logged_url = without_password(url);
+        log::debug!("HttpRequest::sendPost {logged_url}, {body}");
         let request = QUrl::parse(url);
-        let logged_url = url.to_string();
         let client = self.manager();
         tokio::spawn(async move {
             let reply = client
@@ -77,6 +77,33 @@ impl HttpRequest {
     }
 }
 
+/// The URL as logged: a password typed into it (`http://user:secret@host/`)
+/// shows as `***`, so it reaches neither the log file nor the HTTP Log panel.
+/// The original logged it as typed (DIFFERENCES.md). The request itself still
+/// uses it.
+pub fn without_password(url: &str) -> String {
+    let Some(scheme_end) = url.find("://") else {
+        return url.to_string();
+    };
+    let authority_start = scheme_end + 3;
+    let authority_end = url[authority_start..]
+        .find(['/', '?', '#'])
+        .map_or(url.len(), |i| authority_start + i);
+    let authority = &url[authority_start..authority_end];
+    let Some(at) = authority.rfind('@') else {
+        return url.to_string();
+    };
+    let Some(colon) = authority[..at].find(':') else {
+        return url.to_string();
+    };
+    format!(
+        "{}{}***{}",
+        &url[..authority_start],
+        &authority[..=colon],
+        &url[authority_start + at..]
+    )
+}
+
 /// `HttpRequest::logReply`.
 fn log_reply(method: &str, url: &str, reply: &Reply) {
     log::debug!(
@@ -86,4 +113,30 @@ fn log_reply(method: &str, url: &str, reply: &Reply) {
         reply.body
     );
     HttpResponseLog::instance().log_response(method, url, reply.status, &reply.body);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_password;
+
+    #[test]
+    fn passwords_are_not_logged() {
+        assert_eq!(
+            without_password("http://ops:s3cret@10.0.0.5:8080/go?x=1"),
+            "http://ops:***@10.0.0.5:8080/go?x=1"
+        );
+        assert_eq!(
+            without_password("https://a:b:c@host/p@q"),
+            "https://a:***@host/p@q"
+        );
+        for unchanged in [
+            "http://ops@host/",
+            "http://host:8080/a:b@c",
+            "http://host/?u=a:b@c",
+            "not a url",
+            "",
+        ] {
+            assert_eq!(without_password(unchanged), unchanged);
+        }
+    }
 }
