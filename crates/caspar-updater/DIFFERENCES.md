@@ -31,9 +31,6 @@ different, and why.
   worded differently. <!-- difference: updater/operating-system-line-about-txt-approximated -->
 - **`about.txt` names the UI toolkit version instead of `qVersion()`.** The
   line reads `egui <version>` where the original wrote `Qt <version>`. <!-- difference: updater/about-txt-names-ui-toolkit-version -->
-- **Exact decimal ties in sizes round away from zero**, as Qt does: 1.25 GB is
-  written "1.3 GB". This uses a crate-local `qt::fmt_f`, because
-  `qtcompat::fmt_f` still rounds ties to even. Swap it when qtcompat is fixed. <!-- difference: updater/exact-decimal-ties-sizes-round-away -->
 - **Non-ASCII digits in release tags are separators.** Qt's `\d` is
   ASCII-only, and the port's patterns spell out `[0-9]` to match it, so this
   is the same behaviour as the original. It is listed because the Rust
