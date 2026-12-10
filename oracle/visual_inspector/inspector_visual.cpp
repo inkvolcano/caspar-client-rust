@@ -2,7 +2,11 @@
 // item of a rundown file, one PNG per item, the way the client shows it when the
 // item is selected in the rundown.
 //
-//   inspector_visual <rundown.xml> <out-dir> [width] [theme]
+//   inspector_visual <rundown.xml> <out-dir> [width] [theme] [scenes.txt]
+//
+// With a scenes file (tests/visual/inspector/scenes.txt), its @sql lines run on
+// the fresh database first and each scene is one picture: a row selected, several
+// rows selected, a Library row selected, or nothing selected.
 //
 // Built with the original's own CMake (see build.sh): the Inspector, its
 // sections, the rundown widgets that read each item and the stylesheets are the
@@ -19,6 +23,9 @@
 #include "EventManager.h"
 #include "GpiManager.h"
 #include "Events/Rundown/RundownItemSelectedEvent.h"
+#include "Events/Rundown/EmptyRundownEvent.h"
+#include "Events/Library/LibraryItemSelectedEvent.h"
+#include "DeviceManager.h"
 #include "Global.h"
 #include "Models/LibraryModel.h"
 #include "Rundown/AbstractRundownWidget.h"
@@ -35,6 +42,7 @@
 #include <QtGui/QFontDatabase>
 #include <QtGui/QPixmap>
 #include <QtSql/QSqlDatabase>
+#include <QtSql/QSqlQuery>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QScrollArea>
 #include <QtWidgets/QTreeWidget>
@@ -126,7 +134,7 @@ int main(int argc, char* argv[])
 {
     if (argc < 3)
     {
-        fprintf(stderr, "usage: inspector_visual <rundown.xml> <out-dir> [width] [theme]\n");
+        fprintf(stderr, "usage: inspector_visual <rundown.xml> <out-dir> [width] [theme] [scenes.txt]\n");
         return 2;
     }
 
@@ -135,6 +143,19 @@ int main(int argc, char* argv[])
     const QString outDir = QString::fromLocal8Bit(argv[2]);
     const int width = argc > 3 ? atoi(argv[3]) : 360;
     const QString theme = argc > 4 ? QString::fromLocal8Bit(argv[4]) : QString("Flat");
+    const QString scenesPath = argc > 5 ? QString::fromLocal8Bit(argv[5]) : QString();
+    QStringList scenes;
+    QStringList statements;
+    if (!scenesPath.isEmpty())
+    {
+        for (const QString& line : readFile(scenesPath).split('\n'))
+        {
+            if (line.startsWith("@sql "))
+                statements.append(line.mid(5));
+            else if (!line.trimmed().isEmpty() && !line.startsWith('#'))
+                scenes.append(line);
+        }
+    }
 
     QTemporaryDir home;
     QSqlDatabase database = QSqlDatabase::addDatabase("QSQLITE");
@@ -142,6 +163,12 @@ int main(int argc, char* argv[])
     database.open();
     DatabaseManager::getInstance().initialize();
     DatabaseManager::getInstance().updateConfiguration(ConfigurationModel(0, "Theme", theme));
+    for (const QString& statement : statements)
+    {
+        QSqlQuery query;
+        if (!query.exec(statement))
+            qFatal("scene SQL failed: %s", qPrintable(statement));
+    }
 
     loadStyleSheets(application, theme);
     loadFonts(application);
@@ -153,6 +180,10 @@ int main(int argc, char* argv[])
     inspector.resize(width, 6000);
     inspector.show();
     settle();
+    // After the Inspector exists, as in the client: it hears deviceAdded.
+    if (!statements.isEmpty())
+        DeviceManager::getInstance().initialize();
+    settle();
 
     // A tree to read the items with, as File > Open does.
     RundownTreeBaseWidget reader;
@@ -163,32 +194,84 @@ int main(int argc, char* argv[])
     boost::property_tree::read_xml(stream, pt);
 
     QDir().mkpath(outDir);
-    int index = 0;
-    QList<AbstractRundownWidget*> keep;
+    QList<AbstractRundownWidget*> rows;
     for (auto& value : pt.get_child(L"items"))
     {
         if (value.first != L"item")
             continue;
-        boost::property_tree::wptree& item = value.second;
-        AbstractRundownWidget* widget = reader.readProperties(item);
-        if (widget == nullptr)
-            continue;
-        keep.append(widget);
-        index++;
+        AbstractRundownWidget* widget = reader.readProperties(value.second);
+        if (widget != nullptr)
+            rows.append(widget);
+    }
 
-        EventManager::getInstance().fireRundownItemSelectedEvent(
-            RundownItemSelectedEvent(widget->getCommand(), widget->getLibraryModel(), dynamic_cast<QWidget*>(widget), nullptr));
+    auto shoot = [&](const QString& file) {
         settle();
         inspector.findChild<QTreeWidget*>("treeWidgetInspector")->expandAll();
         settle();
-
         int bottom = contentBottom(inspector);
+        if (qEnvironmentVariableIsSet("DUMP_GEOMETRY"))
+        {
+            // Every visible widget's place, for porting layouts by the pixel.
+            for (QWidget* child : inspector.findChildren<QWidget*>())
+            {
+                if (!child->isVisibleTo(&inspector))
+                    continue;
+                const QRect r(child->mapTo(&inspector, QPoint(0, 0)), child->size());
+                fprintf(stderr, "geometry %s %s %d %d %d %d min %d %d hint %d %d\n", child->metaObject()->className(),
+                        qPrintable(child->objectName()), r.x(), r.y(), r.width(), r.height(), child->minimumSizeHint().width(),
+                        child->minimumSizeHint().height(), child->sizeHint().width(), child->sizeHint().height());
+            }
+        }
         QPixmap picture = inspector.grab(QRect(0, 0, width, qMin(bottom + 2, inspector.height())));
-        const QString type = widget->getLibraryModel()->getType().toLower();
-        const QString file = QString("%1/%2-%3.png").arg(outDir).arg(index, 2, 10, QChar('0')).arg(type);
         picture.save(file);
         printf("%s %d\n", qPrintable(file), bottom);
         fflush(stdout);
+    };
+    auto select = [&](const QList<int>& indexes) {
+        AbstractRundownWidget* widget = rows[indexes.first() - 1];
+        QList<AbstractCommand*> all;
+        if (indexes.count() > 1)
+            for (int index : indexes)
+                all.append(rows[index - 1]->getCommand());
+        EventManager::getInstance().fireRundownItemSelectedEvent(
+            RundownItemSelectedEvent(widget->getCommand(), widget->getLibraryModel(), dynamic_cast<QWidget*>(widget), nullptr, all));
+    };
+
+    if (scenes.isEmpty())
+    {
+        for (int index = 1; index <= rows.count(); index++)
+        {
+            select({index});
+            const QString type = rows[index - 1]->getLibraryModel()->getType().toLower();
+            shoot(QString("%1/%2-%3.png").arg(outDir).arg(index, 2, 10, QChar('0')).arg(type));
+        }
+    }
+    else
+    {
+        QList<LibraryModel*> keepModels;
+        for (int n = 0; n < scenes.count(); n++)
+        {
+            const QStringList parts = scenes[n].split('|');
+            const QString name = parts[0].trimmed();
+            const QStringList action = parts[1].trimmed().split(' ');
+            if (action[0] == "empty")
+                EventManager::getInstance().fireEmptyRundownEvent(EmptyRundownEvent());
+            else if (action[0] == "library")
+            {
+                LibraryModel* row = rows[action[1].toInt() - 1]->getLibraryModel();
+                LibraryModel* model = new LibraryModel(0, row->getName(), row->getName(), row->getDeviceName(), row->getType(), 0, "");
+                keepModels.append(model);
+                EventManager::getInstance().fireLibraryItemSelectedEvent(LibraryItemSelectedEvent(nullptr, model));
+            }
+            else
+            {
+                QList<int> indexes;
+                for (const QString& index : action[1].split(','))
+                    indexes.append(index.toInt());
+                select(indexes);
+            }
+            shoot(QString("%1/%2-%3.png").arg(outDir).arg(n + 1, 2, 10, QChar('0')).arg(name));
+        }
     }
 
     // The pictures are written. Tearing the singletons down after the

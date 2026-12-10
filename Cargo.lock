@@ -768,6 +768,7 @@ version = "2.3.1"
 dependencies = [
  "base64 0.23.1",
  "caspar-perf",
+ "caspar-widgets",
  "chrono",
  "criterion",
  "egui",
@@ -936,6 +937,7 @@ dependencies = [
  "caspar-db",
  "caspar-ops",
  "caspar-web",
+ "caspar-widgets",
  "chrono",
  "chrono-tz",
  "eframe",
@@ -984,6 +986,7 @@ dependencies = [
  "caspar-panel-inspector",
  "caspar-panel-library",
  "caspar-sheets",
+ "caspar-widgets",
  "eframe",
  "egui",
  "log",
@@ -1012,6 +1015,7 @@ dependencies = [
  "caspar-common",
  "caspar-db",
  "caspar-ndi",
+ "caspar-widgets",
  "eframe",
  "egui",
  "log",
@@ -1026,6 +1030,7 @@ dependencies = [
  "caspar-log",
  "caspar-panel-library",
  "caspar-web",
+ "caspar-widgets",
  "eframe",
  "egui",
  "image",
@@ -1043,6 +1048,7 @@ dependencies = [
  "caspar-db",
  "caspar-log",
  "caspar-sheets",
+ "caspar-widgets",
  "chrono",
  "chrono-tz",
  "eframe",
@@ -1060,6 +1066,7 @@ dependencies = [
  "caspar-core",
  "caspar-log",
  "caspar-updater",
+ "caspar-widgets",
  "chrono",
  "chrono-tz",
  "eframe",
@@ -1110,6 +1117,7 @@ dependencies = [
  "caspar-common",
  "caspar-ndi",
  "caspar-preview",
+ "caspar-widgets",
  "cpal",
  "eframe",
  "egui",
@@ -1261,6 +1269,7 @@ dependencies = [
  "caspar-log",
  "caspar-ops",
  "caspar-updater",
+ "caspar-widgets",
  "chrono",
  "eframe",
  "egui",
@@ -1330,6 +1339,7 @@ dependencies = [
  "caspar-sheets",
  "caspar-updater",
  "caspar-web",
+ "caspar-widgets",
  "chrono",
  "chrono-tz",
  "eframe",
@@ -1463,6 +1473,14 @@ dependencies = [
  "sys-locale",
  "tokio",
  "tokio-rustls",
+]
+
+[[package]]
+name = "caspar-widgets"
+version = "2.3.1"
+dependencies = [
+ "eframe",
+ "egui",
 ]
 
 [[package]]

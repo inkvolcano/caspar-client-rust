@@ -26,6 +26,8 @@ pub struct InspectorColors {
     pub background: egui::Color32,
     /// Field labels: `#treeWidgetInspector QLabel` `color`.
     pub label: egui::Color32,
+    /// A plain QWidget's fill: `QWidget` `background-color`.
+    pub widget: egui::Color32,
 }
 
 impl Default for InspectorColors {
@@ -33,7 +35,22 @@ impl Default for InspectorColors {
         InspectorColors {
             background: egui::Color32::from_rgb(35, 35, 35),
             label: egui::Color32::from_rgb(190, 190, 190),
+            widget: egui::Color32::from_rgb(45, 45, 45),
         }
+    }
+}
+
+/// The space a section's page leaves above its first row and below its last,
+/// as its widget's layout does in the C++ (measured from the widgets'
+/// geometry): the .ui grids have 9 above and 20 below.
+pub fn section_margins(id: SectionId) -> (f32, f32) {
+    match id {
+        SectionId::SimpleMode => (6.0, 6.0),
+        SectionId::EmbeddedTransform => (2.0, 2.0),
+        SectionId::Kind(ItemKind::FileRecorder) => (9.0, 9.0),
+        SectionId::Kind(ItemKind::Gateway) => (4.0, 4.0),
+        SectionId::Kind(ItemKind::Shell) => (10.0, 10.0),
+        _ => (9.0, 20.0),
     }
 }
 
@@ -58,7 +75,7 @@ fn section_header(ui: &mut egui::Ui, title: &str) -> egui::Response {
 }
 
 /// The height of a section's header row.
-pub const HEADER_HEIGHT: f32 = 20.0;
+pub const HEADER_HEIGHT: f32 = 17.0;
 
 /// The multi-select banner's text.
 pub fn multi_select_banner(count: usize) -> String {
@@ -619,8 +636,10 @@ impl InspectorPanel {
                 .show(ui, |ui| {
                     ui.set_max_width(width);
                     let right = ui.max_rect().right();
-                    ui.ctx()
-                        .data_mut(|d| d.insert_temp(crate::section::content_right_id(), right));
+                    ui.ctx().data_mut(|d| {
+                        d.insert_temp(crate::section::content_right_id(), right);
+                        d.insert_temp(crate::section::widget_fill_id(), colors.widget);
+                    });
                     let Self {
                         entries,
                         template,
@@ -635,6 +654,7 @@ impl InspectorPanel {
                         selection: selection.as_ref(),
                         out,
                     };
+                    let spacing = ui.spacing().item_spacing.y;
                     for entry in entries.iter_mut().filter(|e| !e.hidden) {
                         if section_header(ui, entry.title).clicked() {
                             entry.expanded = !entry.expanded;
@@ -642,6 +662,8 @@ impl InspectorPanel {
                         if !entry.expanded {
                             continue;
                         }
+                        let (top, bottom) = section_margins(entry.id);
+                        ui.add_space(top - spacing);
                         ui.push_id(entry.title, |ui| {
                             ui.add_enabled_ui(!*repository, |ui| match &mut entry.slot {
                                 Slot::Boxed(section) => section.ui(ui, &mut cx),
@@ -651,7 +673,7 @@ impl InspectorPanel {
                                 Slot::Http(http) => http.ui(ui, &mut cx),
                             });
                         });
-                        ui.add_space(2.0);
+                        ui.add_space(bottom - spacing);
                     }
                 });
         });

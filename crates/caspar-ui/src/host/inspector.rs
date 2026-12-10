@@ -245,6 +245,7 @@ pub fn inspector_colors(
             fallback.background,
         ),
         label: color("#treeWidgetInspector QLabel", "color", fallback.label),
+        widget: color("QWidget", "background-color", fallback.widget),
     }
 }
 
