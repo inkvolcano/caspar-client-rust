@@ -17,7 +17,7 @@ the test function:
 One test may name several entries, and an entry may have several tests.
 
 Sections that hold no behaviour (method-parity member lists, stand-ins to move,
-work left for other layers, notes on the oracle) are listed but need no test;
+work left for other layers or done by them, notes on the oracle) are listed but need no test;
 see NO_TEST_SECTIONS. A single entry that cannot be tested in CI says why in
 its comment: `<!-- difference: screens/wayland (no test: reason) -->`.
 
@@ -41,7 +41,7 @@ INDEX = ROOT / "docs" / "differences-index.md"
 
 # Headings whose entries describe no behaviour of this crate, so need no test.
 NO_TEST_SECTIONS = re.compile(
-    r"method parity|stand-ins|to move at merge|left (for|to)|not in this crate|"
+    r"method parity|stand-ins|to move at merge|left (for|to)|done by|not in this crate|"
     r"not ported|^oracle$|^the oracle$|fidelity checks|kept for now, to be closed",
     re.I,
 )

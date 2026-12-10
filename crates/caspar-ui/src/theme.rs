@@ -471,6 +471,11 @@ impl Palette {
         dock.tab.tab_body.bg_fill = c(self.window);
         dock.tab.tab_body.stroke = Stroke::NONE;
         dock.tab.tab_body.corner_radius = CornerRadius::ZERO;
+        // A leaf without a title tab (`dock::NO_TITLE_TAB`) shows nothing
+        // in its place: no show-tab-bar triangle, no drag strip.
+        dock.buttons.show_tab_bar_size = 0.0;
+        dock.buttons.show_tab_bar_hover_expand = 0.0;
+        dock.tab.tab_body.hidden_tab_bar_drag_height = Some(0.0);
         dock.tab.hline_below_active_tab_name = false;
         dock.tab.active.bg_fill = c(self.tab_selected);
         dock.tab.active.text_color = c(if self.high_contrast {

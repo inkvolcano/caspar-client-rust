@@ -900,7 +900,13 @@ impl SettingsDialog {
         ui.horizontal(|ui| {
             ui.label(RichText::new(self.section_name()).heading());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("OK").clicked() {
+                // "&OK" in the .ui: Qt::NoFocus, so Enter does nothing, and
+                // its mnemonic Alt+O presses it.
+                let alt_o = self.prompt.is_none()
+                    && self.child.is_none()
+                    && self.hotkey_capture.is_none()
+                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::O));
+                if ui.button("OK").clicked() || alt_o {
                     outcome = self.accept(env);
                 }
                 if ui.button("Cancel").clicked()
@@ -1049,7 +1055,7 @@ impl SettingsDialog {
                             let error = env.backend.insert_device(&dialog.form.new_model());
                             if !error.is_empty() {
                                 self.prompt = Some((
-                                    Prompt::info(
+                                    Prompt::warning(
                                         "Add Device",
                                         format!("Failed to add device to database.\n\n{error}"),
                                     ),
@@ -2223,9 +2229,11 @@ impl SettingsDialog {
                 self.prompt = Some((
                     Prompt::question(
                         "Clear Sheet Cache",
-                        format!("Delete {count} cached sheet file(s)?\n\n{informative}"),
+                        format!("Delete {count} cached sheet file(s)?"),
                     )
-                    .with_buttons(Buttons::YesCancel),
+                    .with_informative(informative)
+                    .with_buttons(Buttons::YesCancel)
+                    .with_default(Answer::Cancel),
                     Pending::ClearSheetCache,
                 ));
             }
