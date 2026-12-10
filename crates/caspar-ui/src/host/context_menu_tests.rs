@@ -71,7 +71,7 @@ fn auto_loop_entries_set_the_selected_rows_and_start_their_loops() {
     let active_tab = h.rundown.model.active_tab().unwrap();
 
     select(&mut h, &[audio]);
-    assert_eq!(submenu(&h).0, false, "no auto-loop row selected");
+    assert!(!submenu(&h).0, "no auto-loop row selected");
 
     select(&mut h, &[movie, audio, still]);
     assert_eq!(submenu(&h), (true, false, 5));
@@ -157,14 +157,7 @@ fn add_gateway_exit_adds_the_next_lettered_exit_after_the_last() {
         .find(ViewId(entrance.raw()))
         .unwrap()
         .0;
-    let exits: Vec<_> = entrance_row
-        .gateway
-        .as_ref()
-        .unwrap()
-        .exits
-        .iter()
-        .cloned()
-        .collect();
+    let exits = entrance_row.gateway.as_ref().unwrap().exits.to_vec();
     assert_eq!(exits, ["Exit A", "Exit B", "Exit C"]);
 }
 
