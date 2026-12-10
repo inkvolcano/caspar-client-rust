@@ -198,6 +198,18 @@ pub const GATES: &[Gate] = &[
         budget: 16.0,
         source: "an idle client must not grow (PERFORMANCE.md: no leaks); the 1-hour nightly run uses the same budget",
     },
+    Gate {
+        metric: "client_binary_mib",
+        workload: "size",
+        stat: Stat::Min,
+        what: "Client binary as the packages ship it (stripped)",
+        unit: "MiB",
+        better: Better::Lower,
+        margin: 0.05,
+        slack: 0.5,
+        budget: 50.0,
+        source: "no C++ figure for the binary alone (docs/binary-size.md); the shipped Linux build is 39 MiB, 46 MiB without LTO: room for what is still to come, not for a second TLS stack or a GPU backend",
+    },
 ];
 
 /// The gate for a metric.

@@ -27,6 +27,7 @@ drift shows too.
 | `idle_cpu_percent` | The window with the 2,000-item rundown, left alone: CPU over the idle period | 75 % | no C++ figure; see "Idle CPU" below |
 | `idle_rss_mb` | Its resident memory at the end | 400 MB | about 2x the port today |
 | `idle_rss_growth_mb` | Its memory growth over the idle period | 16 MB | no leaks (PERFORMANCE.md); same budget for the hour-long nightly run |
+| `client_binary_mib` | The client binary, stripped as the packages strip it (`size` workload) | 50 MiB | no C++ figure for the binary alone; the shipped Linux build is 39 MiB, see [binary-size.md](binary-size.md) |
 
 The workloads are `caspar_perf`'s, the ones the Criterion benches and the C++
 timing oracle use. The window figures come from the built `caspar-client`,
@@ -74,7 +75,7 @@ target/release/perf-gates run --out quick.json --only rundown,library,osc   # no
 target/release/perf-gates compare --head mine.json [--base main.json]
 ```
 
-`--only` takes `rundown`, `library`, `osc`, `startup` and `idle`;
+`--only` takes `rundown`, `library`, `osc`, `startup`, `idle` and `size`;
 `--rounds`, `--quick-rounds`, `--osc-seconds` and `--idle-seconds` change
 how long each runs. A whole PR run, both sides:
 `xvfb-run -a tools/perf/pr-gates.sh <pr-bin-dir> <main-bin-dir> out/`.

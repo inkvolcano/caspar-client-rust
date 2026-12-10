@@ -1,0 +1,180 @@
+# Binary and package sizes (item 370, docs/binary-size.md).
+#
+# Builds the release feature set the way the release workflows do, on Linux,
+# Windows and macOS, and
+#
+# * holds the client binary to the size budget of the perf gates
+#   (caspar-perf-gates, gate `client_binary_mib`): `perf-gates run --only
+#   size` strips a copy the way the packages do and `compare` fails the job
+#   over the budget;
+# * writes the sizes (client, Template Push, the Linux .deb, a Windows zip of
+#   the two exes) to the job summary;
+# * lists the C++ client's latest release assets beside them, read with the
+#   ORACLE_SOURCE_TOKEN secret (the same read token oracle.yml uses for the
+#   original's repository); without it that table says so and the job still
+#   passes.
+#
+# On pull requests that change dependencies or the build profile, weekly, and
+# by hand. The perf gates on every pull request already check the size of the
+# plain build against main.
+
+name: Binary size
+
+on:
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "**/Cargo.toml"
+      - ".cargo/**"
+      - "tools/size/**"
+      - "crates/caspar-perf-gates/**"
+      - ".github/workflows/size.yml"
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: size-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+  # The release workflows' size settings, so this measures what ships.
+  CARGO_PROFILE_RELEASE_LTO: fat
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: size-linux
+      - name: Build libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libasound2-dev libwebkit2gtk-4.1-dev
+      # Three invocations, as release-unix.yml builds them: one cargo run
+      # would unify the features of all three and measure something else.
+      - name: Build
+        run: |
+          cargo build --release --locked -p caspar-client --features release
+          cargo build --release --locked -p caspar-push
+          cargo build --release --locked -p caspar-perf-gates
+      - name: Sizes
+        run: |
+          {
+            echo "## Linux x86-64"
+            echo '```'
+            tools/size/report.sh target/release/caspar-client target/release/caspar-push sizes.json
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Size gate
+        run: |
+          target/release/perf-gates run --only size --client target/release/caspar-client --label head --out size.json
+          target/release/perf-gates compare --head size.json --summary gate.md
+      - if: always()
+        run: cat gate.md >> "$GITHUB_STEP_SUMMARY" || true
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: size-windows
+      - name: Build
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --locked -p caspar-client --features release
+          cargo build --release --locked -p caspar-push
+          cargo build --release --locked -p caspar-perf-gates
+      - name: Sizes
+        shell: pwsh
+        run: |
+          $client = (Get-Item target/release/caspar-client.exe).Length
+          $push = (Get-Item target/release/caspar-push.exe).Length
+          Compress-Archive -Path target/release/caspar-client.exe, target/release/caspar-push.exe -DestinationPath sizes.zip -CompressionLevel Optimal
+          $zip = (Get-Item sizes.zip).Length
+          $lines = @(
+            "## Windows x86-64", '```',
+            ("client exe      {0,12} {1,8:N1} MiB" -f $client, ($client / 1MB)),
+            ("template push   {0,12} {1,8:N1} MiB" -f $push, ($push / 1MB)),
+            ("zip of the two  {0,12} {1,8:N1} MiB" -f $zip, ($zip / 1MB)),
+            '```')
+          $lines | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+      - name: Size gate
+        shell: bash
+        run: |
+          target/release/perf-gates run --only size --client target/release/caspar-client.exe --label head --out size.json
+          target/release/perf-gates compare --head size.json --summary gate.md
+      - if: always()
+        shell: bash
+        run: cat gate.md >> "$GITHUB_STEP_SUMMARY" || true
+
+  macos:
+    runs-on: macos-14
+    timeout-minutes: 60
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: size-macos
+      - name: Build
+        run: |
+          cargo build --release --locked -p caspar-client --features release
+          cargo build --release --locked -p caspar-push
+          cargo build --release --locked -p caspar-perf-gates
+      - name: Sizes
+        run: |
+          cp target/release/caspar-client client && strip -S -x client
+          cp target/release/caspar-push push && strip -S -x push
+          {
+            echo "## macOS arm64"
+            echo '```'
+            for f in client push; do
+              printf '%-16s %12d %8.1f MiB\n' "$f" "$(stat -f %z $f)" "$(echo "$(stat -f %z $f) / 1048576" | bc -l)"
+            done
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Size gate
+        run: |
+          target/release/perf-gates run --only size --client target/release/caspar-client --label head --out size.json
+          target/release/perf-gates compare --head size.json --summary gate.md
+      - if: always()
+        run: cat gate.md >> "$GITHUB_STEP_SUMMARY" || true
+
+  cpp-packages:
+    runs-on: ubuntu-latest
+    steps:
+      - name: C++ client release assets
+        env:
+          GH_TOKEN: ${{ secrets.ORACLE_SOURCE_TOKEN }}
+        run: |
+          {
+            echo "## C++ client, latest release"
+            if [ -z "$GH_TOKEN" ]; then
+              echo "No ORACLE_SOURCE_TOKEN secret: the original's releases were not read."
+            elif gh api repos/inkvolcano/casparcg-client/releases/latest > release.json 2>/dev/null; then
+              echo "$(jq -r .tag_name release.json)"
+              echo '```'
+              jq -r '.assets[] | "\(.name)\t\(.size)\t\(.size / 1048576 * 10 | floor / 10) MiB"' release.json | column -t -s $'\t'
+              echo '```'
+            else
+              echo "The original's latest release could not be read with ORACLE_SOURCE_TOKEN."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

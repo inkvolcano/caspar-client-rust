@@ -103,7 +103,7 @@ pub fn human_bytes(bytes: u64) -> String {
 
 /// Plain sha1 as lowercase hex, `QCryptographicHash::hash(..., Sha1).toHex()`.
 pub fn sha1_hex(content: &[u8]) -> String {
-    sha1_smol::Sha1::from(content).digest().to_string()
+    caspar_common::git_blob_sha::sha1_hex(content)
 }
 
 /// Ordered as a `QMap<QString, ...>` orders its keys.

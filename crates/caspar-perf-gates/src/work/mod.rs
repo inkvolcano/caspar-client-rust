@@ -4,4 +4,5 @@ pub mod fake_amcp;
 pub mod library;
 pub mod osc;
 pub mod rundown;
+pub mod size;
 pub mod window;

@@ -115,7 +115,7 @@ mod device {
         let device = cpal::default_host().default_output_device()?;
         let config = cpal::StreamConfig {
             channels: CHANNELS,
-            sample_rate: cpal::SampleRate(SAMPLE_RATE),
+            sample_rate: SAMPLE_RATE,
             buffer_size: cpal::BufferSize::Default,
         };
         let error = |e| eprintln!("Preview audio: {e}");
@@ -123,14 +123,14 @@ mod device {
         let for_i16 = shared.clone();
         let stream = device
             .build_output_stream(
-                &config,
+                config,
                 move |out: &mut [i16], _: &cpal::OutputCallbackInfo| fill(&for_i16, out, |s| s),
                 error,
                 None,
             )
             .or_else(|_| {
                 device.build_output_stream(
-                    &config,
+                    config,
                     move |out: &mut [f32], _: &cpal::OutputCallbackInfo| {
                         fill(&shared, out, |s| f32::from(s) / 32768.0)
                     },
