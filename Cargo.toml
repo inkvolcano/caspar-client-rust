@@ -67,7 +67,7 @@ tokio-tungstenite = { version = "0.30", default-features = false, features = ["h
 tracing = "0.1.44"
 unicode-segmentation = "1.12"
 uuid = { version = "1", default-features = false, features = ["std", "v4"] }
-windows-sys = "0.61"
+windows-sys = "0.101"
 x11rb = { version = "0.13", default-features = false }
 # Deflate through flate2's Rust backend (miniz_oxide, which caspar-common's
 # flate2 already builds), not zip's "deflate" (zlib-rs plus the zopfli
