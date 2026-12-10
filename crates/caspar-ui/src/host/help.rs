@@ -12,7 +12,7 @@
 //! | Show Log... | `LogViewerDialog`, one at a time | [`LogViewer`] on today's `Client_*.log` |
 //! | Collect a Bug Report... | `BugReport::collect` + a message box | [`BugReportDialog`]; Windows only in the menu, as there |
 //! | About CasparCG Client... | `AboutDialog` | [`info_dialogs::about_ui`] |
-//! | Server Status > Download Server Build... | `ServerDownloadDialog` per server | [`ServerDownloadDialog`], one window per server |
+//! | Server Status > Download Server Build... | `ServerDownloadDialog::openFor`: one window, raised on a second ask | [`ServerDownloadDialog`], one window for any server, raised on a second ask |
 //! | Server Status start/stop/restart | `ServerProcessControl` | [`SystemProcesses`] over `caspar_updater::process_control` |
 //! | Server Status "newer release" mark | `ServerReleaseWatcher` | [`ServerReleaseWatcher`] on the client's runtime |
 //!
@@ -94,8 +94,12 @@ pub struct Help {
     pub log: Option<LogViewer>,
     /// The bug report window, when open.
     pub bug_report: Option<BugReportDialog>,
-    /// One per server, by name, in the order they were opened.
+    /// Download CasparCG Server: one window, whichever server it is for
+    /// (`ServerDownloadDialog::openFor` keeps one).
     pub server_downloads: Vec<ServerDownloadDialog>,
+    /// An open window asked for again: raised and activated next frame, as
+    /// `openFor` calls `raise()` and `activateWindow()` (item 428).
+    raise: Option<egui::Id>,
     /// Server Config: one window, whichever server it is for.
     pub server_config: Option<ServerConfigWindow>,
 }
@@ -169,6 +173,7 @@ impl Help {
             bug_report: None,
             server_downloads: Vec::new(),
             server_config: None,
+            raise: None,
         }
     }
 
@@ -182,6 +187,17 @@ impl Help {
             || self.bug_report.is_some()
             || !self.server_downloads.is_empty()
             || self.server_config.is_some()
+    }
+
+    /// Whether one of the windows the original `exec()`s is open (all but
+    /// Server Download and Server Config, which it only `show()`s, so the
+    /// main window keeps its focus and keys beside them).
+    pub fn modal_open(&self) -> bool {
+        self.whats_new.is_some()
+            || self.view_help
+            || self.about
+            || self.update.is_some()
+            || self.bug_report.is_some()
     }
 
     /// `ServerReleaseWatcher::latestStable`: "2.5.1", or `None` until a
@@ -208,14 +224,12 @@ impl Help {
         self.update = Some(UpdateDialog::new(updater, self.handle.clone()));
     }
 
-    /// `ServerDownloadDialog(deviceName)`. A second ask for the same server
-    /// keeps the window already open.
+    /// `ServerDownloadDialog::openFor(deviceName)`: one window at a time;
+    /// while it is open, asking again (for any server) brings it to the
+    /// front.
     pub fn open_server_download(&mut self, server: &str) {
-        if self
-            .server_downloads
-            .iter()
-            .any(|d| d.download.device_name == server)
-        {
+        if let Some(open) = self.server_downloads.first() {
+            self.raise = Some(download_window_id(&open.download.device_name));
             return;
         }
         let download = ServerDownload::new(
@@ -264,8 +278,11 @@ impl Help {
 
     fn open_log(&mut self) {
         match self.log.as_mut() {
-            // One viewer: asking again brings it back.
-            Some(log) => log.open = true,
+            // One viewer: asking again brings it back to the front.
+            Some(log) => {
+                log.open = true;
+                self.raise = Some(caspar_panel_status::log_viewer::window_id());
+            }
             None => {
                 self.log = Some(LogViewer::new(
                     caspar_log::file::log_folder(&self.home),
@@ -329,7 +346,9 @@ impl Help {
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                 .open(&mut open)
-                .show(ctx, |ui| ok = info_dialogs::about_ui(ui, &info));
+                .show(ctx, |ui| {
+                    ok = info_dialogs::about_ui_with_logo(ui, &info, crate::window_chrome::logo())
+                });
             self.about = open && !ok;
         }
         if let Some(dialog) = self.whats_new.as_mut() {
@@ -380,10 +399,7 @@ impl Help {
         for (index, dialog) in self.server_downloads.iter_mut().enumerate() {
             let mut action = Action::None;
             egui::Window::new(dialog.title())
-                .id(egui::Id::unique((
-                    "server-download",
-                    dialog.download.device_name.as_str(),
-                )))
+                .id(download_window_id(&dialog.download.device_name))
                 .collapsible(false)
                 .default_width(680.0)
                 .show(ctx, |ui| action = dialog.ui(ui));
@@ -401,8 +417,15 @@ impl Help {
                 self.server_config = None;
             }
         }
+        if let Some(id) = self.raise.take() {
+            caspar_common::attention::raise_window(ctx, id);
+        }
         outcome
     }
+}
+
+fn download_window_id(server: &str) -> egui::Id {
+    egui::Id::unique(("server-download", server))
 }
 
 /// Runs `command` if it is one of [`COMMANDS`] and takes it off
@@ -722,6 +745,43 @@ mod tests {
         );
     }
 
+    /// `LogViewerDialog::openFor` / `ServerConfigDialog::openFor` on an open
+    /// window: `raise()` + `activateWindow()` (item 428).
+    #[test]
+    fn asking_again_raises_the_open_window() {
+        let ctx = egui::Context::default();
+        let mut help = Help::new(None);
+        let frame = |help: &mut Help| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                help.ui(ui.ctx());
+            });
+            out.textures_delta.clear();
+        };
+        let top = || ctx.memory(|m| m.areas().top_layer_id(egui::Order::Middle));
+        let log = egui::LayerId::new(
+            egui::Order::Middle,
+            caspar_panel_status::log_viewer::window_id(),
+        );
+        help.open_log();
+        frame(&mut help);
+        frame(&mut help);
+        assert_eq!(top(), Some(log));
+        help.open_server_config("Studio A");
+        frame(&mut help);
+        frame(&mut help);
+        assert_ne!(top(), Some(log), "Server Config opened over it");
+        help.open_log();
+        frame(&mut help);
+        assert_eq!(top(), Some(log), "Show Log... again raises the viewer");
+        help.open_server_config("Studio B");
+        frame(&mut help);
+        assert_ne!(top(), Some(log), "Server Config... again raises it");
+        assert_eq!(
+            help.server_config.as_ref().unwrap().dialog.device_name,
+            "Studio A"
+        );
+    }
+
     // difference: ui/what-s-new-reads-change-list
     #[test]
     fn changes_html_is_built_in_and_shown() {
@@ -782,7 +842,11 @@ mod tests {
 
         help.open_server_download("Studio A");
         help.open_server_download("Studio A");
+        // One window, as `ServerDownloadDialog::openFor` keeps: another
+        // server raises the one open (item 428).
+        help.open_server_download("Studio B");
         assert_eq!(help.server_downloads.len(), 1);
+        assert_eq!(help.raise, Some(download_window_id("Studio A")));
         assert_eq!(
             help.server_downloads[0].title(),
             "Download CasparCG Server - Studio A"

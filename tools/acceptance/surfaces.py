@@ -439,6 +439,8 @@ EXCUSED_STATUS = {
     # (RundownMovieWidget::updateOscWidget), so FrozenRules' "not at its end"
     # never applies and a clip that ended holding its last frame alarms
     # three seconds later. Known issue 72; onair/finished-clip-is-not-frozen.
+    # nick decided "fix both": a C++ build with oracle/decided_fixes/apply.py
+    # shows no such line, and this is only needed for an unpatched one.
     'FROZEN: ': 'C++ known issue 72',
 }
 

@@ -328,6 +328,15 @@ impl HostedSheets {
         }
     }
 
+    /// The resolver, runtime and settings Check Before Going Live reads
+    /// sheets through.
+    pub fn ops_link(&self) -> crate::host::ops::OpsSheetsLink {
+        crate::host::ops::OpsSheetsLink {
+            link: self.inspector_link(),
+            settings: self.settings.clone(),
+        }
+    }
+
     /// The Sheets projects the resolver reads (`SheetsProjectRegistry::getInstance()`),
     /// the same registry Settings writes to.
     pub fn projects(
@@ -432,6 +441,15 @@ impl HostedSheets {
                 } => http_log.log.response(time, &method, &url, status, &body),
             }
         }
+    }
+
+    /// A template row played (`SheetDataResolver::noteTemplatePlayed`): a
+    /// sheet template's tab is read ahead for its next play.
+    pub fn note_template_played(&self, device: &str, template: &str) {
+        self.panel
+            .model
+            .resolver
+            .note_template_played(device, template);
     }
 
     /// Sheets reads by key for the Performance panel, and the per-minute
@@ -697,6 +715,10 @@ pub fn source_of(
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
 mod tests {
     use super::*;
     use crate::config::Config;

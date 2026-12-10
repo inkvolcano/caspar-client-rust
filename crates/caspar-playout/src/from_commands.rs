@@ -822,6 +822,71 @@ mod tests {
         assert!(differing.is_empty(), "{}", differing.join("\n"));
     }
 
+    /// The other direction of the test above: a command's own values make it
+    /// through, not the item's defaults.
+    #[test]
+    fn a_changed_channel_reaches_every_item() {
+        let mut differing = Vec::new();
+        macro_rules! carried {
+            ($($command:ident => $item:ty),* $(,)?) => {$(
+                let mut command = cmd::$command::default();
+                command.set_channel(7);
+                let converted = <$item>::from(&command);
+                if converted.channel != 7 {
+                    differing.push(stringify!($command));
+                }
+            )*};
+        }
+        carried!(
+            AudioCommand => audio::AudioCommand,
+            ClearOutputCommand => clear_output::ClearOutputCommand,
+            DeckLinkInputCommand => decklink_input::DeckLinkInputCommand,
+            FadeToBlackCommand => fade_to_black::FadeToBlackCommand,
+            FileRecorderCommand => file_recorder::FileRecorderCommand,
+            HtmlCommand => html::HtmlCommand,
+            ImageScrollerCommand => image_scroller::ImageScrollerCommand,
+            MovieCommand => movie::MovieCommand,
+            NdiInputCommand => ndi_input::NdiInputCommand,
+            PrintCommand => print::PrintCommand,
+            RouteChannelCommand => route_channel::RouteChannelCommand,
+            RouteVideolayerCommand => route_videolayer::RouteVideolayerCommand,
+            SolidColorCommand => solid_color::SolidColorCommand,
+            StillCommand => still::StillCommand,
+            TemplateCommand => template::TemplateCommand,
+        );
+        assert!(differing.is_empty(), "{differing:?}");
+    }
+
+    #[test]
+    fn a_custom_command_keeps_its_texts() {
+        let mut command = cmd::CustomCommand::default();
+        command.set_channel(5);
+        command.set_play_command("PLAY 1-1 RED");
+        command.set_stop_command("STOP 1-1");
+        let item = CustomCommandItem::from(&command);
+        assert_eq!(item.base.channel, 5);
+        assert_eq!(item.play_command, "PLAY 1-1 RED");
+        assert_eq!(item.stop_command, "STOP 1-1");
+    }
+
+    #[test]
+    fn gateway_kinds_come_from_the_item_type() {
+        use caspar_common::global::rundown;
+        assert_eq!(
+            GatewayKind::from_item_type(rundown::AUTOPLAYGATEWAY),
+            Some(GatewayKind::AutoPlay)
+        );
+        assert_eq!(
+            GatewayKind::from_item_type(rundown::COMMANDGATEWAY),
+            Some(GatewayKind::Command)
+        );
+        assert_eq!(
+            GatewayKind::from_item_type(rundown::FOCUSGATEWAY),
+            Some(GatewayKind::Focus)
+        );
+        assert_eq!(GatewayKind::from_item_type("MOVIE"), None);
+    }
+
     #[test]
     fn the_channel_is_the_preview_override_when_one_is_set() {
         let mut movie = cmd::MovieCommand::default();

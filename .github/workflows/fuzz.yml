@@ -46,6 +46,9 @@ jobs:
           - http_response
           - qurl
           - rundown_reader
+          - sheet_cache_request
+          - osc_listeners
+          - osc_websocket_stream
           - qt_json
           - xml_stream
           - ptree_xml

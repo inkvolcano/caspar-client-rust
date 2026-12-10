@@ -207,6 +207,9 @@ impl Operator {
                     Options {
                         database: Some(DatabaseSource::File(database)),
                         rundown: rundown.map(|path| path(home_path.as_path())),
+                        // The snapshots are drawn with the bundled fonts
+                        // whatever emoji font the machine has.
+                        no_system_emoji: true,
                         ..Default::default()
                     },
                 );

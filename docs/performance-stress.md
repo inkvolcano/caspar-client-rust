@@ -142,6 +142,15 @@ after the window opens; memory stays at 320-345 MB throughout.
 * **The shell copied the whole rundown into `caspar-ops` every frame** for
   the Find, Readiness and Versions dialogs, open or not. Only when one is
   open now (item 119 found and fixed the same).
+* **Every movie OSC message copied its row for the on-air engine.** Editing
+  rows on air (item 324) brings the engine's copy of a row up to date
+  before each message; at full OSC rate that put the OSC phase back at
+  37 ms p95. `Playout::movie_osc_all` now copies a row once per pass, and
+  not again until the tab's rows change (`CoreRundownVm::tab_rows_settled`
+  and `tab_rows_generation`): 18 ms p95. After the latest `main` the OSC
+  phase sits just over its 16.7 ms budget (18-19 ms) and collapsing groups
+  just over its 50 ms latency budget (52-57 ms): each collapse builds its
+  tab again, which also starts the on-air row caches afresh.
 
 ## Start, auto-save, recovery and search at this size (items 287-289)
 

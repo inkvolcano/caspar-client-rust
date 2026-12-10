@@ -145,17 +145,47 @@ pub struct ResolverState {
     pub row_cache: HashMap<String, CachedRows>,
 }
 
+/// Spreadsheets whose reads are counted at once. Anything on the network can
+/// report a read of any id to the sheet cache server (`/strain?tick=1`); past
+/// this, ids with no read in the last minute are forgotten, then the one read
+/// longest ago (DIFFERENCES.md).
+pub const MAXIMUM_COUNTED_SPREADSHEETS: usize = 1024;
+/// Reads of one spreadsheet counted in one minute; older ones go first past
+/// this. Google allows 300 a minute for a whole project.
+pub const MAXIMUM_READS_PER_MINUTE: usize = 100_000;
+
 fn prune_window(stamps: &mut Vec<i64>, now: i64) {
     let cutoff = now - 60_000;
-    while stamps.first().is_some_and(|s| *s < cutoff) {
-        stamps.remove(0);
-    }
+    // The leading stamps older than the window, all at once: removing them one
+    // by one from the front costs the square of their number.
+    let old = stamps
+        .iter()
+        .position(|s| *s >= cutoff)
+        .unwrap_or(stamps.len());
+    stamps.drain(..old);
 }
 
 fn record(map: &mut BTreeMap<String, Vec<i64>>, spreadsheet_id: &str, now: i64) {
+    if !map.contains_key(spreadsheet_id) && map.len() >= MAXIMUM_COUNTED_SPREADSHEETS {
+        let cutoff = now - 60_000;
+        map.retain(|_, stamps| stamps.iter().any(|s| *s >= cutoff));
+        if map.len() >= MAXIMUM_COUNTED_SPREADSHEETS {
+            let oldest = map
+                .iter()
+                .min_by_key(|(_, stamps)| stamps.iter().max().copied().unwrap_or(i64::MIN))
+                .map(|(id, _)| id.clone());
+            if let Some(oldest) = oldest {
+                map.remove(&oldest);
+            }
+        }
+    }
     let stamps = map.entry(spreadsheet_id.to_string()).or_default();
     stamps.push(now);
     prune_window(stamps, now);
+    if stamps.len() > MAXIMUM_READS_PER_MINUTE {
+        let excess = stamps.len() - MAXIMUM_READS_PER_MINUTE;
+        stamps.drain(..excess);
+    }
 }
 
 fn count_in_window(map: &BTreeMap<String, Vec<i64>>, spreadsheet_id: &str, cutoff: i64) -> i32 {
@@ -633,7 +663,8 @@ impl SheetDataResolver {
             state: Arc::new(Mutex::new(ResolverState::new())),
             settings,
             registry,
-            http: reqwest::Client::builder()
+            http: crate::qnam_sockets(reqwest::Client::builder())
+                .proxy(crate::qt_system_proxy())
                 .user_agent("CasparCG-Client")
                 .build()
                 .expect("an HTTP client"),
@@ -678,6 +709,8 @@ impl SheetDataResolver {
         let tick = self.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(10));
+            // One catch-up tick after a sleep, as the original's QTimer.
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             interval.tick().await;
             loop {
                 interval.tick().await;

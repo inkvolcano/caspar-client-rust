@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 exclude = ["third_party"]
-members = ["crates/*", "xtask", "tests/resilience", "tests/leaks", "tests/visual/inspector", "tests/visual/library", "tests/visual/media", "tests/visual/ops", "tests/visual/text", "tests/cleartype", "tests/real_server"]
+members = ["crates/*", "xtask", "tests/resilience", "tests/leaks", "tests/visual/inspector", "tests/visual/library", "tests/visual/media", "tests/visual/ops", "tests/visual/text", "tests/cleartype", "tests/real_server", "tests/visual/release-notes"]
 
 [workspace.package]
 edition = "2021"
@@ -39,7 +39,10 @@ image = { version = "0.25.10", default-features = false, features = ["bmp", "gif
 libc = "0.2"
 log = "0.4"
 md-5 = "0.10"
+# The native macOS menu bar (item 280). macOS only; no default features (no GTK).
+muda = { version = "0.17", default-features = false }
 proptest = { version = "1.9", default-features = false, features = ["std"] }
+pulldown-cmark = { version = "0.13", default-features = false }
 raw-window-handle = "0.6"
 regex = "1.13.2"
 # tests/real_server reads the server's XML replies (item 140).
@@ -56,6 +59,7 @@ tempfile = "3"
 tokio = { version = "1.54.1", default-features = false }
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 tracing = "0.1.44"
+unicode-segmentation = "1.12"
 uuid = { version = "1", default-features = false, features = ["std", "v4"] }
 windows-sys = "0.61"
 
@@ -68,6 +72,11 @@ panic = "unwind"
 
 [profile.release]
 panic = "unwind"
+
+# Used by cargo-mutants (.cargo/mutants.toml): no debug info, so each mutant builds faster.
+[profile.mutants]
+inherits = "test"
+debug = "none"
 
 # Patched copies of egui crates. Each one lists what changed and why in its
 # PATCHES.md; docs/egui-limits.md says which limit each patch closes.

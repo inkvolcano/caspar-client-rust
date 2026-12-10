@@ -1,0 +1,8 @@
+# Clock: two clocks in a wide (520 px) column: the cards stay 130x52, centred in their halves.
+panel | Clock
+size | 520 | 93
+now | 2026-12-10T08:09:07Z
+config | ClockDualMode | true
+config | ClockShowLabels | true
+config | ClockTimezone1 | UTC
+config | ClockTimezone2 | Asia/Kolkata
