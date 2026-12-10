@@ -2214,7 +2214,7 @@ impl eframe::App for CasparApp {
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        crate::frame_stats::watchdog_begin();
+        crate::frame_stats::watchdog_begin_pass();
         self.screen.apply(ctx);
         crate::frame_stats::section("screen");
         // Runs while the window is hidden too, outside the frame's own
@@ -2226,6 +2226,7 @@ impl eframe::App for CasparApp {
             ctx.request_repaint();
         }
         crate::frame_stats::section("on-air");
+        crate::frame_stats::watchdog_pause();
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {

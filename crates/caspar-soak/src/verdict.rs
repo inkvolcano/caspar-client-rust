@@ -349,7 +349,7 @@ pub fn judge(samples: &[Sample], limits: &Limits) -> Verdict {
                 "Frame watchdog",
                 share <= limits.long_frame_share && worst <= limits.frame_ceiling_ms,
                 format!(
-                    "{long} of {frames} frames over 50 ms, longest {worst:.1} ms; allowed {:.1}% and {:.0} ms",
+                    "{long} of {frames} frames over the watchdog's budget (CASPARCG_FRAME_WATCHDOG_MS, 50 ms unless set), longest {worst:.1} ms; allowed {:.1}% and {:.0} ms",
                     limits.long_frame_share * 100.0,
                     limits.frame_ceiling_ms
                 ),

@@ -446,6 +446,30 @@ fn feed_stdin(mut stdin: ChildStdin, queue: mpsc::Receiver<Arc<[u8]>>) {
     }
 }
 
+/// How long a new stream waits for its port to come free: the player it
+/// replaces (a channel switch, the Live window opened or closed) is let go
+/// without waiting for its reader (item 268), which closes the port within
+/// one read timeout (100 ms) and its decoders' ends.
+const PORT_FREE_WAIT: Duration = Duration::from_secs(1);
+
+/// Binds the stream's port, trying again while it is in use for up to
+/// [`PORT_FREE_WAIT`] (unless the new player is stopped meanwhile).
+fn bind_stream_port(port: u16, stop: &AtomicBool) -> std::io::Result<UdpSocket> {
+    let until = Instant::now() + PORT_FREE_WAIT;
+    loop {
+        match UdpSocket::bind(("0.0.0.0", port)) {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::AddrInUse
+                    && Instant::now() < until
+                    && !stop.load(Ordering::Relaxed) =>
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            other => return other,
+        }
+    }
+}
+
 fn receive(
     backend: &FfmpegBackend,
     options: &StreamOptions,
@@ -453,7 +477,7 @@ fn receive(
 ) -> Result<(), String> {
     let port = u16::try_from(options.port)
         .map_err(|_| format!("{} is not a port a stream can arrive on.", options.port))?;
-    let socket = UdpSocket::bind(("0.0.0.0", port))
+    let socket = bind_stream_port(port, &shared.stop)
         .map_err(|e| format!("Port {port} could not be opened for the stream: {e}. Another program, or another client, may be using it."))?;
     socket
         .set_read_timeout(Some(Duration::from_millis(100)))
@@ -1389,5 +1413,19 @@ mod tests {
             ),
             ("fatal", "error", "info", "fatal")
         );
+    }
+
+    #[test]
+    fn a_new_stream_waits_for_the_port_the_old_one_is_letting_go() {
+        let held = UdpSocket::bind(("0.0.0.0", 0)).unwrap();
+        let port = held.local_addr().unwrap().port();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            drop(held);
+        });
+        let stop = AtomicBool::new(false);
+        let socket = bind_stream_port(port, &stop).expect("bound once the old reader let go");
+        assert_eq!(socket.local_addr().unwrap().port(), port);
+        release.join().unwrap();
     }
 }

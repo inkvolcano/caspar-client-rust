@@ -295,7 +295,8 @@ impl FrameWatchdog {
 
     /// [`FrameWatchdog::begin_frame`] at `now`.
     pub fn begin_frame_at(&mut self, now: Instant) {
-        if self.frame_began.is_some() {
+        if let Some(began) = self.frame_began {
+            self.shared.running().began.get_or_insert(began);
             return;
         }
         self.frame_began = Some(now);
@@ -306,6 +307,25 @@ impl FrameWatchdog {
         running.began = Some(now);
         running.after = "the start".to_string();
         running.reported = false;
+    }
+
+    /// A frame begins, and one still open is ended first, as at its last
+    /// mark. For a pass that may run without the rest of the frame: eframe
+    /// runs `App::logic` alone while the window is minimized or hidden, so
+    /// the window's `ui` (which ends the frame) does not come; each such
+    /// pass is then timed on its own instead of one frame spanning the whole
+    /// time the window was hidden.
+    pub fn begin_new_frame(&mut self) {
+        self.begin_new_frame_at(Instant::now());
+    }
+
+    /// [`FrameWatchdog::begin_new_frame`] at `now`.
+    pub fn begin_new_frame_at(&mut self, now: Instant) {
+        if self.frame_began.is_some() {
+            let last = self.last_mark;
+            self.end_frame_at(last);
+        }
+        self.begin_frame_at(now);
     }
 
     /// The part of the frame since the last mark (or the frame's start) was
@@ -328,9 +348,20 @@ impl FrameWatchdog {
                 took,
             }),
         }
+        let began = self.frame_began;
         let mut running = self.shared.running();
         running.after.clear();
         running.after.push_str(name);
+        if running.began.is_none() {
+            running.began = began;
+        }
+    }
+
+    /// The frame is open but nothing of it runs now (the window's `logic`
+    /// pass has returned and its `ui` may not come while the window is
+    /// hidden): the stall thread stops looking until the frame goes on.
+    pub fn pause(&mut self) {
+        self.shared.running().began = None;
     }
 
     /// A finer timing inside the part running now (one panel drawn).
@@ -593,5 +624,52 @@ mod tests {
         assert_eq!(budget.unwrap().budget, Duration::from_millis(20));
         let bad = Options::from_vars(vars(&[(ENABLE_VAR, "1"), (BUDGET_VAR, "x")]), false);
         assert_eq!(bad.unwrap().budget, FRAME_BUDGET);
+    }
+
+    #[test]
+    fn passes_without_the_rest_of_the_frame_are_timed_one_by_one() {
+        let mut w = FrameWatchdog::new("window", quiet(50));
+        let t = Instant::now();
+        let ms = Duration::from_millis;
+        // Minimized: `logic` alone, a second apart; one of them blocks.
+        w.begin_new_frame_at(t);
+        w.section_at("on-air", t + ms(2));
+        w.begin_new_frame_at(t + ms(1000));
+        w.section_at("on-air", t + ms(1080));
+        w.begin_new_frame_at(t + ms(2000));
+        w.section_at("on-air", t + ms(2001));
+        // Restored: the whole frame.
+        w.begin_new_frame_at(t + ms(3000));
+        w.section_at("on-air", t + ms(3001));
+        w.begin_frame_at(t + ms(3001));
+        w.section_at("dock", t + ms(3010));
+        assert_eq!(w.end_frame_at(t + ms(3010)), None);
+        let totals = w.totals();
+        assert_eq!(totals.frames, 4);
+        assert_eq!(totals.long_frames, 1, "only the pass that blocked");
+        assert_eq!(totals.worst, ms(80));
+    }
+
+    #[test]
+    fn a_paused_frame_is_not_a_stall() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("w.txt");
+        let mut w = FrameWatchdog::new(
+            "window",
+            Options {
+                budget: Duration::from_secs(60),
+                stall_after: Some(Duration::from_millis(30)),
+                file: Some(file.clone()),
+                log: false,
+            },
+        );
+        w.begin_new_frame();
+        w.section("on-air");
+        w.pause();
+        std::thread::sleep(Duration::from_millis(150));
+        w.begin_new_frame();
+        w.section("on-air");
+        w.pause();
+        assert_eq!(std::fs::read_to_string(&file).unwrap_or_default(), "");
     }
 }
