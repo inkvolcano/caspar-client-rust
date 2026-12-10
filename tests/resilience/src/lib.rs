@@ -19,6 +19,8 @@
 //! a server restart. Every line read is kept with the connection it came on
 //! and when it arrived.
 
+#![deny(missing_docs)]
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

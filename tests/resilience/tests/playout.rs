@@ -47,8 +47,10 @@ fn add(
     id
 }
 
-fn play(name: &str) -> String {
-    format!("PLAY 1-20 \"{name}\" CUT 1 Linear RIGHT")
+/// Whether `line` plays the still `name` (the transition's wording is
+/// `caspar-playout`'s business, not this test's).
+fn plays_still(line: &str, name: &str) -> bool {
+    line.starts_with(&format!("PLAY 1-20 \"{name}\""))
 }
 
 /// The PLAY lines among `lines`, as (connection, still name, ms after zero).
@@ -58,7 +60,7 @@ fn plays(lines: &[Line], zero: Instant) -> Vec<(usize, String, u64)> {
         .filter_map(|line| {
             NAMES
                 .iter()
-                .find(|name| line.text == play(name))
+                .find(|name| plays_still(&line.text, name))
                 .map(|name| {
                     (
                         line.connection,

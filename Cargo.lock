@@ -426,7 +426,7 @@ dependencies = [
  "caspar-perf",
  "criterion",
  "qtcompat",
- "socket2 0.6.5",
+ "socket2",
  "tokio",
  "tracing",
 ]
@@ -763,7 +763,7 @@ dependencies = [
 
 [[package]]
 name = "caspar-resilience"
-version = "0.1.0"
+version = "2.3.1"
 dependencies = [
  "caspar-amcp",
  "caspar-core",
