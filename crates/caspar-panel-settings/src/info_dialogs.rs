@@ -78,6 +78,46 @@ pub const NDI_URL: &str = "https://ndi.video/";
 /// The About window's title, for the host's window (`AboutDialog.ui`).
 pub const ABOUT_TITLE: &str = "About";
 
+/// `labelLogo` in `AboutDialog.ui`: 128 x 128 at 50, 18, the picture
+/// scaled to fit (`scaledContents`).
+pub const ABOUT_LOGO_RECT: egui::Rect = egui::Rect {
+    min: egui::pos2(50.0, 18.0),
+    max: egui::pos2(50.0 + 128.0, 18.0 + 128.0),
+};
+/// Where the text column starts in `AboutDialog.ui` (`labelApplicationVersion`
+/// and the labels under it, x = 233).
+pub const ABOUT_TEXT_X: f32 = 233.0;
+
+/// The About box with the logo the C++ dialog shows on its left
+/// (`labelLogo`, the window icon picture `:/Graphics/Images/CasparCG.png`).
+/// Returns true when OK is pressed.
+pub fn about_ui_with_logo(ui: &mut Ui, info: &BuildInfo, logo: egui::ImageSource<'_>) -> bool {
+    // The window's frame margin is already inside the dialog's 0, 0.
+    let margin = ui.spacing().window_margin;
+    let left = (ABOUT_LOGO_RECT.min.x - f32::from(margin.left)).max(0.0);
+    let top = (ABOUT_LOGO_RECT.min.y - f32::from(margin.top)).max(0.0);
+    let mut ok = false;
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space(left);
+        ui.vertical(|ui| {
+            ui.add_space(top);
+            ui.add(
+                egui::Image::new(logo)
+                    .fit_to_exact_size(ABOUT_LOGO_RECT.size())
+                    .sense(egui::Sense::hover()),
+            );
+        });
+        ui.add_space(ABOUT_TEXT_X - ABOUT_LOGO_RECT.max.x);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.set_max_width(261.0 + 30.0);
+            ok = about_ui(ui, info);
+        });
+    });
+    ok
+}
+
 /// Returns true when OK is pressed.
 pub fn about_ui(ui: &mut Ui, info: &BuildInfo) -> bool {
     let lines = info.lines();
