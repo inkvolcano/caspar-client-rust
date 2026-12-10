@@ -90,13 +90,22 @@ Behaviour fixed after the review of PR #366:
 
 - **Esc in a submenu closes that submenu only** (`QMenu::keyPressEvent`
   hides the menu that has the keys); its entry stays highlighted in the
-  parent, and the keyboard goes back to that entry. egui closed the whole
+  parent; keys that were in the submenu go back to that entry, and a widget
+  outside the menu (the rundown tree) keeps them. egui closed the whole
   chain. `menu::submenu` takes the Esc.
-- **Press, drag, let go.** `QMenuBar` opens a menu on the press, and
-  `QMenu` triggers the entry a button is let go over, wherever it went down
-  and for any button. The menu bar titles now open on the press and
-  `menu::Item` triggers on the release (once the pointer has moved since
-  the menu opened, as Qt ignores the release of the opening press).
+- **Press, drag, let go.** `QMenuBar` opens a menu on the press (a press
+  on the open title shuts it; the release on the title leaves it), and
+  `QMenu` triggers the entry a button is let go over when the press was the
+  menu's (`QMenuPrivate::mouseDown`): on an open menu or on the title that
+  opened it, and once the pointer has moved. A drag that began on a rundown
+  row and ends over an open menu triggers nothing.
+- **Esc in a mouse-opened menu bar menu** shuts it and leaves the bar in
+  keyboard mode with the title lit (`setKeyboardMode(true)`); the next Esc
+  leaves the bar, so it never reaches the window's shortcuts (the panic
+  clear).
+- **Submenus wait for Qt's popup delay** (`SH_Menu_SubMenuPopupDelay`,
+  #368) inside `menu::submenu`, counted from when the pointer moves on the
+  entry.
 - **Mnemonic underlines follow the platform** (`SH_UnderlineShortcut`):
   every `&x` underlined on Linux, only with Alt cues on Windows, none on
   macOS (`caspar_common::mnemonic`).
