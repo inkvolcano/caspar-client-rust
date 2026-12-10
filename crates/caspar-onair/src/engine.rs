@@ -60,63 +60,120 @@ pub enum AfterAutoPlay {
 pub enum Output<K> {
     /// One AMCP command for one server. `device` is the server's name; it
     /// was connected when the item decided to send.
-    Send { device: String, command: String },
+    Send {
+        /// The server's name, as `model.getDeviceName()` gives it.
+        device: String,
+        /// The AMCP command line, without its line end.
+        command: String,
+    },
     /// `fireAutoPlayRundownItemEvent(item)`: the rundown moves on. Once the
     /// rundown has acted on it, pass `then` to [`Engine::after_auto_play`].
-    AutoPlay { item: K, then: AfterAutoPlay },
+    AutoPlay {
+        /// The item that fired the event.
+        item: K,
+        /// What the item writes to its flags afterwards.
+        then: AfterAutoPlay,
+    },
     /// A group's Auto-Loop ran out: `ExecuteRundownItemEvent(Play, item)`.
-    GroupPlay { item: K },
+    GroupPlay {
+        /// The group to play again.
+        item: K,
+    },
     /// `setUsed(true)` on the row.
-    MarkUsed { item: K },
+    MarkUsed {
+        /// The row to mark.
+        item: K,
+    },
     /// `AutoLoopCountdownEvent` for the Activity panel.
     AutoLoopCountdown(AutoLoopCountdown),
     /// The still's progress bar: started for so many milliseconds, or
     /// stopped.
-    Progress { item: K, duration_ms: Option<i32> },
+    Progress {
+        /// The still's row.
+        item: K,
+        /// How long the bar runs, or `None` to stop it.
+        duration_ms: Option<i32>,
+    },
     /// A movie reported its position (`PlaybackProgressEvent`).
-    MovieProgress { item: K, update: MovieOscUpdate },
+    MovieProgress {
+        /// The movie's row.
+        item: K,
+        /// The position as the row shows it.
+        update: MovieOscUpdate,
+    },
     /// An audio row's set of OSC values was complete
     /// (`RundownAudioWidget::fireProgressEvent`): the Activity panel's
     /// `PlaybackProgressEvent`, and the live run sheet's clip time
     /// (`clipTime`), which counts only while the row plays. `playing` and
     /// `paused` are the row's own state, not the server's.
     AudioProgress {
+        /// The audio row.
         item: K,
+        /// The position as the row shows it.
         update: MovieOscUpdate,
+        /// Whether the row plays.
         playing: bool,
+        /// Whether the row is paused.
         paused: bool,
     },
     /// A File Recorder row's set of OSC values was complete
     /// (`RundownFileRecorderWidget::updateOscWidget`): the row's time and
     /// the Activity panel's `PlaybackProgressEvent`.
-    RecorderProgress { item: K, update: RecorderOscUpdate },
+    RecorderProgress {
+        /// The File Recorder row.
+        item: K,
+        /// The recording time as the row shows it.
+        update: RecorderOscUpdate,
+    },
     /// A File Recorder row started or stopped recording: its time turns
     /// red or back (`widgetOscTime->setRecording`).
-    Recording { item: K, on: bool },
+    Recording {
+        /// The File Recorder row.
+        item: K,
+        /// `true` when it started recording.
+        on: bool,
+    },
     /// `RundownMovieWidget::setFrozen`: the clip's time stood still while
     /// it played (`on`), or moved again or stopped (`!on`). `device` and
     /// `channel` are the item's server and effective channel.
     Frozen {
+        /// The movie's row.
         item: K,
+        /// The server the item plays on.
         device: String,
+        /// The item's effective channel.
         channel: i32,
+        /// `true` when the time stopped moving, `false` when it moved again.
         on: bool,
     },
     /// What a control item asks for besides AMCP: GPO, OSC, HTTP, a
     /// program, a key press.
-    Control { item: K, effect: ControlEffect },
+    Control {
+        /// The control item's row.
+        item: K,
+        /// What to do outside the servers.
+        effect: ControlEffect,
+    },
     /// A timer of this item panicked. Nothing it decided was sent, the item
     /// was dropped with all its timers (it starts fresh the next time it is
     /// executed), and the rest of the rundown's timers carry on. The panic
     /// is in the client log. The original would have crashed.
-    TimerFailed { item: K, message: String },
+    TimerFailed {
+        /// The item whose timer panicked.
+        item: K,
+        /// The panic's message.
+        message: String,
+    },
     /// `EventManager::fireChannelClearedEvent` from a Clear Output item:
     /// this engine's own Auto-Loops there are stopped already; the caller
     /// passes it to the other rundowns, the Shotbox and the Activity panel.
     /// `device` is the item's server.
     ChannelCleared {
+        /// The Clear Output item's server.
         device: String,
+        /// The channel cleared.
         channel: i32,
+        /// The layer cleared, or -1 for the whole channel.
         videolayer: i32,
     },
 }
@@ -173,6 +230,10 @@ impl Default for FrozenWatch {
     }
 }
 
+/// Every executed item of one rundown with its timers and auto-loops: the
+/// rundown's item widgets with their `ItemScheduler`s and
+/// `AutoLoopController`s, keyed by the caller's row key `K`. See the module
+/// documentation.
 #[derive(Debug, Clone)]
 pub struct Engine<K> {
     slots: BTreeMap<K, Slot>,
@@ -191,6 +252,7 @@ impl<K> Default for Engine<K> {
 }
 
 impl<K: Copy + Ord> Engine<K> {
+    /// An engine with no items and no timers.
     pub fn new() -> Self {
         Self::default()
     }
@@ -200,10 +262,13 @@ impl<K: Copy + Ord> Engine<K> {
         self.slots.get(&key).map(|slot| &slot.item)
     }
 
+    /// Whether the row has been executed or set, so the engine holds an
+    /// item for it.
     pub fn contains(&self, key: K) -> bool {
         self.slots.contains_key(&key)
     }
 
+    /// The rows the engine holds items for, in key order.
     pub fn keys(&self) -> impl Iterator<Item = K> + '_ {
         self.slots.keys().copied()
     }

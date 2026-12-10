@@ -13,7 +13,9 @@ use crate::env::{Env, Settings};
 /// [`Env`] over the device manager and the database.
 #[derive(Clone)]
 pub struct CoreEnv {
+    /// The client's database (`DatabaseManager`): settings, OSC outputs.
     pub database: Arc<caspar_db::Database>,
+    /// The server connections (`DeviceManager`) the items send to.
     pub devices: DeviceManager,
     /// `GpiManager::getGpiDevice()->isConnected()`, asked when a GPI Output
     /// item is played. Nothing is connected until one is set.
@@ -21,6 +23,8 @@ pub struct CoreEnv {
 }
 
 impl CoreEnv {
+    /// An environment over `database` and `devices`, with no GPI box
+    /// connected.
     pub fn new(database: Arc<caspar_db::Database>, devices: DeviceManager) -> Self {
         CoreEnv {
             database,
@@ -106,11 +110,14 @@ impl Env for CoreEnv {
 /// `RundownTreeWidget::executeCommand` asks the rest of the client.
 #[derive(Clone)]
 pub struct CoreHost {
+    /// The servers, shadows and settings the commands read.
     pub env: CoreEnv,
+    /// The client's `EventManager`, where the rundown's events go.
     pub events: Arc<EventManager>,
 }
 
 impl CoreHost {
+    /// A host over `env` that fires its events on `events`.
     pub fn new(env: CoreEnv, events: Arc<EventManager>) -> Self {
         CoreHost { env, events }
     }

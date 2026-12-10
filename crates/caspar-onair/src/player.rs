@@ -47,7 +47,12 @@ impl PlayoutSource for caspar_rundown::BasicCommand {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     /// One AMCP command for the server of that name.
-    Send { device: String, command: String },
+    Send {
+        /// The server's name.
+        device: String,
+        /// The AMCP command line, without its line end.
+        command: String,
+    },
     /// What the rundown reports and the player does not act on itself:
     /// status bar lines, activity, selection moves, cross-tab gateways.
     Rundown(Effect),
@@ -59,7 +64,9 @@ pub enum Event {
     /// carries on. `item` is the row whose timer or report failed, when
     /// known. The panic itself is in the client log.
     Fault {
+        /// The row whose timer or report failed, when known.
         item: Option<ItemId>,
+        /// The panic's message.
         message: String,
     },
 }
@@ -94,12 +101,15 @@ fn playout_type(playout: caspar_rundown::PlayoutType) -> caspar_playout::Playout
     }
 }
 
+/// A [`Playout`] with the rundown it plays inside: one rundown on air on
+/// its own, as the tests and single-rundown hosts use it.
 pub struct Player<C> {
     rundown: Rundown<C>,
     playout: Playout,
 }
 
 impl<C: PlayoutSource> Player<C> {
+    /// A player for `rundown` with nothing on air yet.
     pub fn new(rundown: Rundown<C>) -> Self {
         Player {
             rundown,
@@ -107,6 +117,7 @@ impl<C: PlayoutSource> Player<C> {
         }
     }
 
+    /// The rundown being played.
     pub fn rundown(&self) -> &Rundown<C> {
         &self.rundown
     }
@@ -117,6 +128,7 @@ impl<C: PlayoutSource> Player<C> {
         &mut self.rundown
     }
 
+    /// The items on air and their timers.
     pub fn engine(&self) -> &Engine<ItemId> {
         self.playout.engine()
     }
@@ -250,10 +262,12 @@ pub struct Playout {
 }
 
 impl Playout {
+    /// A playout with nothing on air.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The items on air and their timers.
     pub fn engine(&self) -> &Engine<ItemId> {
         &self.engine
     }

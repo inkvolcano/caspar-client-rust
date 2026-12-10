@@ -92,7 +92,7 @@ pub struct QtHints {
     pub own_min: f32,
 }
 
-/// [`QtHints`] of panel `id`; an unknown panel gets [`NATURAL_HEIGHT`].
+/// [`QtHints`] of panel `id`; an unknown panel gets 150 px for both hints.
 pub fn qt_hints(id: &str) -> QtHints {
     let (hint, min_hint, own_min) = match id {
         "AudioLevels" => (27.0, 27.0, 0.0),

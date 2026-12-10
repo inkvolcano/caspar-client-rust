@@ -41,6 +41,7 @@ use crate::timers::{SchedulerId, TimerKind};
 
 /// What an item's `executeCommand` needs besides its [`Context`].
 pub struct Outside<'a> {
+    /// The servers, shadows and settings.
     pub env: &'a dyn Env,
     /// Whether the program this item started is still running (shell
     /// command items).
@@ -56,9 +57,9 @@ macro_rules! play_item {
         /// A rundown item of any type, with the play state its widget kept.
         #[derive(Debug, Clone, PartialEq)]
         pub enum PlayItem {
-            $($layer($layer_ty),)*
-            $($mixer($mixer_ty),)*
-            $($other($other_ty),)*
+            $(#[doc = concat!("A layer item: `", stringify!($layer_ty), "`.")] $layer($layer_ty),)*
+            $(#[doc = concat!("A mixer item: `", stringify!($mixer_ty), "`.")] $mixer($mixer_ty),)*
+            $(#[doc = concat!("An item of another kind: `", stringify!($other_ty), "`.")] $other($other_ty),)*
         }
 
         $(impl From<$layer_ty> for PlayItem {
@@ -308,7 +309,10 @@ impl PlayItem {
 /// See [`PlayItem::loop_target`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoopTarget {
+    /// The item's effective channel.
     pub channel: i32,
+    /// The item's effective video layer.
     pub videolayer: i32,
+    /// Whether the item is a group; a group's loop matches any device.
     pub group: bool,
 }

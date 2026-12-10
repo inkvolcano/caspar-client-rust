@@ -15,9 +15,19 @@ use caspar_common::global::osc;
 #[derive(Debug, Clone, PartialEq)]
 pub enum MovieOscMessage {
     /// `.../foreground/file/time`: seconds into the file, and its length.
-    Time { time: f64, total: f64 },
+    Time {
+        /// Seconds into the file.
+        time: f64,
+        /// The file's length in seconds.
+        total: f64,
+    },
     /// `.../foreground/file/clip`: the in point and the length played.
-    Clip { clip_in: f64, length: f64 },
+    Clip {
+        /// The in point, in seconds.
+        clip_in: f64,
+        /// The length played, in seconds.
+        length: f64,
+    },
     /// `/channel/N/framerate`.
     FramesPerSecond(f64),
     /// `.../foreground/file/name`.
@@ -34,14 +44,21 @@ pub enum MovieOscMessage {
 /// A complete set of values: one run of `updateOscWidget`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MovieOscUpdate {
+    /// `FileModel::getTime()`: seconds into the file.
     pub time: f64,
+    /// `FileModel::getTotalTime()`: the file's length in seconds.
     pub total_time: f64,
+    /// `FileModel::getClip()`: the in point in seconds.
     pub clip: f64,
+    /// `FileModel::getTotalClip()`: the length played in seconds.
     pub total_clip: f64,
+    /// `FileModel::getFramesPerSecond()`: the channel's frame rate.
     pub frames_per_second: f64,
     /// `ClipWindow::from(...)`'s time played and time left.
     pub elapsed: f64,
+    /// The time left until the clip's out point, in seconds.
     pub remaining: f64,
+    /// The clip window's length in seconds.
     pub length: f64,
     /// The last `foreground/loop` value (`oscLoop`), kept across sets.
     pub looping: bool,
