@@ -79,16 +79,23 @@ jobs:
       # Static C runtime: the C++ zip carried the Qt DLLs beside the exe, but
       # nothing installed the Visual C++ runtime, so the exe must not need it.
       # Full debug info goes to the .pdb only; the exe is the same size either way.
-      - name: Build
+      # Paths, /Brepro and timestamps as in every release build
+      # (docs/reproducible-builds.md). The static C runtime goes in with them:
+      # the remaps come as CARGO_ENCODED_RUSTFLAGS, which cargo prefers to
+      # RUSTFLAGS, so RUSTFLAGS on a later step would be ignored.
+      - name: Reproducible environment
+        shell: bash
         env:
           RUSTFLAGS: -C target-feature=+crt-static
+        run: packaging/reproducible-env.sh >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
           CARGO_PROFILE_RELEASE_DEBUG: full
         run: cargo build --release --locked -p caspar-client --features release
 
       # CasparCG Template Push, packaged beside the client (packaging/push/).
       - name: Build Template Push
-        env:
-          RUSTFLAGS: -C target-feature=+crt-static
         run: cargo build --release --locked -p caspar-push
 
       # The NDI runtime DLL ships beside the exe, as the C++ build copied it from
