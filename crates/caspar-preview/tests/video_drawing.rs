@@ -143,7 +143,9 @@ fn qt_picture(
 fn from_frame(frame: &Frame) -> Rgb {
     let pixels = frame
         .rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| [p[0] as f32, p[1] as f32, p[2] as f32])
         .collect();
     Rgb {
