@@ -54,8 +54,10 @@ foreach ($scale in @('1', '1.5', '2.5')) {
         $stem = "$Out\qt-windows-$scale-$theme"
         # UTF-8 without a BOM, as compare.py reads it (PowerShell 5's `>`
         # writes UTF-16).
-        $lines = & $Exe "$Root\crates\caspar-ui\assets\fonts" "$Root\tests\visual\text\samples.txt" "$stem.png" `
-            $Colours[$theme][0] $Colours[$theme][1] $scale 2> "$stem.log"
+        # stderr goes to the log through cmd: PowerShell 5 with 'Stop'
+        # treats a native program's stderr line as a terminating error.
+        $lines = cmd /c "`"$Exe`" `"$Root\crates\caspar-ui\assets\fonts`" `"$Root\tests\visual\text\samples.txt`" `"$stem.png`" $($Colours[$theme][0]) $($Colours[$theme][1]) $scale 2>`"$stem.log`""
+        if ($LASTEXITCODE) { throw "text_render failed for $scale $theme" }
         [System.IO.File]::WriteAllLines("$stem.txt", [string[]]$lines, (New-Object System.Text.UTF8Encoding($false)))
         Get-Content "$stem.log"
     }
