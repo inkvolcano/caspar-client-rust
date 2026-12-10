@@ -14,7 +14,7 @@ use crate::http::{Http, Request};
 use crate::qjson;
 use crate::target::{relay_query, PushTarget};
 use base64::Engine;
-use serde_json::{Map, Value};
+use qjson::{Json, JsonObject};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 
@@ -40,7 +40,7 @@ pub struct MachineRow {
 /// Everything a load gathered, before it is a grid.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Loaded {
-    pub assignments: Map<String, Value>,
+    pub assignments: JsonObject,
     pub packs: Vec<String>,
     pub seen_machines: Vec<String>,
     pub github_blob_sha: String,
@@ -68,7 +68,7 @@ pub struct AssignmentsDialog {
     pub title: String,
     pub local_packs: Vec<String>,
 
-    pub assignments: Map<String, Value>,
+    pub assignments: JsonObject,
     pub machines: Vec<String>,
     pub packs: Vec<String>,
     pub seen_machines: Vec<String>,
@@ -99,7 +99,7 @@ impl AssignmentsDialog {
             title: format!("Assignments {} {}", crate::window::EM_DASH, target.label()),
             target,
             local_packs,
-            assignments: Map::new(),
+            assignments: JsonObject::new(),
             machines: Vec::new(),
             packs: Vec::new(),
             seen_machines: Vec::new(),
@@ -137,7 +137,7 @@ impl AssignmentsDialog {
             return;
         }
 
-        self.assignments = Map::new();
+        self.assignments = JsonObject::new();
         self.machines.clear();
         self.packs.clear();
         self.seen_machines.clear();
@@ -211,7 +211,11 @@ impl AssignmentsDialog {
         self.machines.clear();
         self.machines.push(ANY.to_string());
 
-        let mut keys: Vec<String> = self.assignments.keys().cloned().collect();
+        let mut keys: Vec<String> = self
+            .assignments
+            .iter()
+            .map(|(key, _)| key.to_string())
+            .collect();
         crate::job::sort_qt(&mut keys);
 
         for key in &keys {
@@ -304,28 +308,28 @@ impl AssignmentsDialog {
     // ---- writing it back ----
 
     /// The grid as the map both ends understand.
-    pub fn collect(&self) -> Map<String, Value> {
-        let mut map = Map::new();
+    pub fn collect(&self) -> JsonObject {
+        let mut map = JsonObject::new();
         for (index, row) in self.rows.iter().enumerate() {
             let machine = self.machines.get(index).cloned().unwrap_or_default();
             if machine.is_empty() {
                 continue;
             }
-            let assigned: Vec<Value> = self
+            let assigned: Vec<Json> = self
                 .packs
                 .iter()
                 .enumerate()
                 .filter(|(column, _)| row.ticks.get(*column).copied().unwrap_or(false))
-                .map(|(_, pack)| Value::String(pack.clone()))
+                .map(|(_, pack)| qjson::text(pack.as_str()))
                 .collect();
-            map.insert(machine, Value::Array(assigned));
+            map.insert(&machine, Json::Array(assigned));
         }
         map
     }
 
     /// The file as written: `QJsonDocument::Indented`.
     pub fn body(&self) -> Vec<u8> {
-        qjson::indented(&Value::Object(self.collect())).into_bytes()
+        qjson::indented(&Json::Object(self.collect())).into_bytes()
     }
 
     /// Save, asking first when a row has nothing ticked.
@@ -338,7 +342,7 @@ impl AssignmentsDialog {
 
         // A row with nothing ticked means that machine takes nothing. That is a
         // real instruction and worth being sure about.
-        let mut keys: Vec<String> = map.keys().cloned().collect();
+        let mut keys: Vec<String> = map.iter().map(|(key, _)| key.to_string()).collect();
         crate::job::sort_qt(&mut keys);
         let empties: Vec<String> = keys
             .iter()
@@ -473,10 +477,7 @@ pub fn load_from_relay(http: &dyn Http, target: &PushTarget) -> Result<Loaded, S
 
     let answer = qjson::object(&reply.body);
     let mut loaded = Loaded {
-        assignments: match answer.get("assignments") {
-            Some(Value::Object(map)) => map.clone(),
-            _ => Map::new(),
-        },
+        assignments: qjson::as_object(answer.get("assignments").unwrap_or(&Json::Null)),
         ..Default::default()
     };
 
@@ -557,7 +558,7 @@ pub fn load_from_github(http: &dyn Http, target: &PushTarget) -> Result<Loaded, 
     if blob.status == 200 {
         // A document that is not an object starts from empty. The original says
         // so on the status line, which the grid's own summary then replaces.
-        if let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(&blob.body) {
+        if let Some(Json::Object(map)) = qjson::parse(&blob.body) {
             loaded.assignments = map;
         }
     }
@@ -615,22 +616,19 @@ fn save_to_relay(http: &dyn Http, target: &PushTarget, body: &[u8]) -> Event {
 
 /// The commit that writes `assignments.json`.
 pub fn github_save_request(target: &PushTarget, blob_sha: &str, body: &[u8]) -> Request {
-    let mut commit = Map::new();
+    let mut commit = JsonObject::new();
+    commit.insert("message", qjson::text("Update template assignments"));
     commit.insert(
-        "message".into(),
-        Value::String("Update template assignments".into()),
-    );
-    commit.insert(
-        "content".into(),
-        Value::String(base64::engine::general_purpose::STANDARD.encode(body)),
+        "content",
+        qjson::text(base64::engine::general_purpose::STANDARD.encode(body)),
     );
 
     // Replacing a file needs the blob being replaced.
     if !blob_sha.is_empty() {
-        commit.insert("sha".into(), Value::String(blob_sha.to_string()));
+        commit.insert("sha", qjson::text(blob_sha));
     }
     if !target.branch.is_empty() {
-        commit.insert("branch".into(), Value::String(target.branch.clone()));
+        commit.insert("branch", qjson::text(target.branch.as_str()));
     }
 
     Request::new(
@@ -640,7 +638,7 @@ pub fn github_save_request(target: &PushTarget, blob_sha: &str, body: &[u8]) -> 
     .authorised(target)
     .with_body(
         "application/json",
-        qjson::compact(&Value::Object(commit)).into_bytes(),
+        qjson::compact(&Json::Object(commit)).into_bytes(),
     )
 }
 
@@ -672,10 +670,7 @@ fn save_to_github(http: &dyn Http, target: &PushTarget, blob_sha: &str, body: &[
     }
 
     // The new blob, so a second save in the same sitting does not conflict.
-    let content = match answer.get("content") {
-        Some(Value::Object(map)) => map.clone(),
-        _ => Map::new(),
-    };
+    let content = qjson::as_object(answer.get("content").unwrap_or(&Json::Null));
     Event::Saved {
         line: "Saved. Clients pick it up on their next poll.".to_string(),
         bad: false,

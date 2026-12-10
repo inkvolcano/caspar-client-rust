@@ -6,8 +6,8 @@ use crate::config::Config;
 use crate::menu::Command;
 
 use super::keys::{Combo, KeySequence, Mods};
-use super::release::Binding;
 use super::Action;
+use caspar_common::hotkey_release::Binding;
 
 /// `TriggerBank::BANK_COUNT`.
 pub const BANK_COUNT: u8 = 9;
@@ -154,6 +154,16 @@ impl PreviewModifier {
         }
     }
 
+    /// The setting's text as `updateReleaseHint` names it ("" for none).
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Shift => "Shift",
+            Self::Ctrl => "Ctrl",
+            Self::Alt => "Alt",
+            Self::None => "",
+        }
+    }
+
     /// The `modPrefix` `loadHotkeys` adds to register the held-modifier twin.
     pub fn prefix(self) -> &'static str {
         match self {
@@ -273,7 +283,7 @@ pub fn load(config: &Config) -> LoadedHotkeys {
                 let Combo { key, mods } = sequence.keys[0];
                 out.release_bindings.push(Binding {
                     key,
-                    modifiers: mods,
+                    modifiers: mods.0 as u32,
                     id,
                 });
             }
@@ -378,7 +388,10 @@ mod tests {
             .filter(|b| b.id == 0)
             .collect();
         assert_eq!(stop.len(), 2);
-        assert_eq!((stop[1].key, stop[1].modifiers), (key::F1, Mods::SHIFT));
+        assert_eq!(
+            (stop[1].key, stop[1].modifiers),
+            (key::F1, Mods::SHIFT.0 as u32)
+        );
         // The banks keep theirs.
         assert!(!loaded.shortcuts_of(Action::AssignBank(1)).is_empty());
         assert_eq!(loaded.release_key_names[2], "");
