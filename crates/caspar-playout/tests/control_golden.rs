@@ -88,12 +88,7 @@ fn mixer_lines(item: &dyn Item) -> Vec<String> {
         primary: None,
         shadows: vec![DeviceTarget::new("backup", true, PREVIEW_CHANNEL)],
     };
-    let ctx = |targets| Context {
-        targets,
-        channel_fps: Some(&[25.0]),
-        delay_type: "Frames",
-        mark_used_items: false,
-    };
+    let ctx = |targets| Context::new(targets, Some(&[25.0]));
     vec![
         line("PlayNow", &item.run(PlayoutType::PlayNow, &ctx(&own))),
         line("Shadow", &item.run(PlayoutType::PlayNow, &ctx(&shadow))),
@@ -305,12 +300,7 @@ fn case(text: &str) -> Vec<String> {
                 primary: Some(DeviceTarget::new("main", true, PREVIEW_CHANNEL)),
                 shadows: Vec::new(),
             };
-            let ctx = Context {
-                targets: &targets,
-                channel_fps: Some(&[25.0]),
-                delay_type: "Frames",
-                mark_used_items: false,
-            };
+            let ctx = Context::new(&targets, Some(&[25.0]));
             return vec![line("PlayNow", &item.execute(PlayoutType::PlayNow, &ctx))];
         }
         "Osc" => {

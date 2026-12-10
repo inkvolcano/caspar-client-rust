@@ -20,12 +20,7 @@ pub fn targets() -> Targets {
 pub const FPS: [f64; 2] = [25.0, 29.97];
 
 pub fn ctx(targets: &Targets) -> Context<'_> {
-    Context {
-        targets,
-        channel_fps: Some(&FPS),
-        delay_type: "Frames",
-        mark_used_items: false,
-    }
+    Context::new(targets, Some(&FPS))
 }
 
 pub fn base() -> ItemBase {

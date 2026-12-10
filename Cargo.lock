@@ -281,19 +281,8 @@ dependencies = [
 name = "caspar-amcp"
 version = "0.1.0"
 dependencies = [
- "caspar-common 0.1.0",
- "qtcompat 0.1.0",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "caspar-amcp"
-version = "0.1.0"
-source = "git+https://github.com/inkvolcano/caspar-client-rust?branch=port%2Famcp#4f28f04999ad340dc73c6d917cb3ef728287c43b"
-dependencies = [
- "caspar-common 0.1.0 (git+https://github.com/inkvolcano/caspar-client-rust?branch=port%2Famcp)",
- "qtcompat 0.1.0 (git+https://github.com/inkvolcano/caspar-client-rust?branch=port%2Famcp)",
+ "caspar-common",
+ "qtcompat",
  "tokio",
  "tracing",
 ]
@@ -311,17 +300,8 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "flate2",
- "qtcompat 0.1.0",
+ "qtcompat",
  "sha1_smol",
-]
-
-[[package]]
-name = "caspar-common"
-version = "0.1.0"
-source = "git+https://github.com/inkvolcano/caspar-client-rust?branch=port%2Famcp#4f28f04999ad340dc73c6d917cb3ef728287c43b"
-dependencies = [
- "chrono",
- "qtcompat 0.1.0 (git+https://github.com/inkvolcano/caspar-client-rust?branch=port%2Famcp)",
 ]
 
 [[package]]
@@ -329,7 +309,7 @@ name = "caspar-db"
 version = "0.1.0"
 dependencies = [
  "log",
- "qtcompat 0.1.0",
+ "qtcompat",
  "rusqlite",
  "sha2",
  "tempfile",
@@ -357,9 +337,9 @@ dependencies = [
 name = "caspar-playout"
 version = "0.1.0"
 dependencies = [
- "caspar-amcp 0.1.0 (git+https://github.com/inkvolcano/caspar-client-rust?branch=port%2Famcp)",
- "caspar-common 0.1.0",
- "qtcompat 0.1.0",
+ "caspar-amcp",
+ "caspar-common",
+ "qtcompat",
 ]
 
 [[package]]
@@ -369,7 +349,7 @@ dependencies = [
  "chrono",
  "eframe",
  "egui_dock",
- "qtcompat 0.1.0",
+ "qtcompat",
 ]
 
 [[package]]
@@ -2345,11 +2325,6 @@ checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 [[package]]
 name = "qtcompat"
 version = "0.1.0"
-
-[[package]]
-name = "qtcompat"
-version = "0.1.0"
-source = "git+https://github.com/inkvolcano/caspar-client-rust?branch=port%2Famcp#4f28f04999ad340dc73c6d917cb3ef728287c43b"
 
 [[package]]
 name = "quick-error"
