@@ -47,3 +47,41 @@ with the updated `ORIGINAL_COMMIT` file.
 
 The only liberty taken is `#define private public` around the original's
 headers, so the reply parser can be fed lines without a socket.
+
+## Nightly run
+
+`.github/workflows/oracle-nightly.yml` runs every oracle each night against
+the latest `main` of the original client (`tools/ci/run-oracles.sh`, which keeps
+going past a failing oracle), then runs `cargo test` against the regenerated
+golden files. A red run means the original changed behaviour or an oracle no
+longer builds against it; the golden diff and each oracle's log are in the run's
+artefacts. Run it by hand from the Actions tab with another branch or commit
+of the original. Locally: `tools/ci/run-oracles.sh /path/to/casparcg-client`.
+
+## Drift watch
+
+The "Oracle nightly" workflow rebuilds every oracle against the latest
+casparcg-client main each night and leaves the regenerated golden files in
+its work tree. Its last step, `tools/ci/golden-drift-issue.py`, keeps one
+open issue labelled `golden-drift` in step with that tree:
+
+- a golden file changed, or an oracle no longer builds: the issue is opened,
+  with the C++ commits since the golden files were made, a table of changed
+  files by crate, and each diff (gzipped golden files are shown unpacked);
+- the drift changed since the issue was written: its description is
+  rewritten and a comment says so;
+- the same drift as last night: nothing is posted;
+- everything matches again: the issue is closed.
+
+`ORIGINAL_COMMIT` and `QT_VERSION` files are provenance and never count as
+drift on their own. To close the issue, port the C++ change, run the owning
+`oracle/<name>/build.sh` and commit the regenerated golden files with it.
+The issue quotes the original's output (golden-file diffs from
+inkvolcano/casparcg-client). That is fine while both repositories are
+private; if this one is made public, the issue body should drop the diffs.
+
+To see the report locally after running the oracles:
+
+```
+tools/ci/golden-drift-issue.py --client /tmp/casparcg-client --dry-run
+```
