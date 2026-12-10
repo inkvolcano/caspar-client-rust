@@ -244,11 +244,14 @@ impl FindReplace {
         };
         let o = self.options();
         let k = self.kinds;
-        let find = self.find.clone();
+        // Borrowed, not copied: this runs for every row of every open
+        // rundown.
+        let find = &self.find;
+        let hits = &mut self.hits;
         let mut add = |kind: Kind, location: &str, text: &str| {
-            let n = rules::count(text, &find, &o);
+            let n = rules::count(text, find, &o);
             if n > 0 {
-                self.hits.push(Hit {
+                hits.push(Hit {
                     rundown: r,
                     item,
                     kind,
