@@ -2653,6 +2653,18 @@ impl eframe::App for CasparApp {
         #[cfg(feature = "webview")]
         self.hosted.media.attach_template_view(frame);
         self.os_drags.attach(frame, &ctx);
+        // The drawn Wayland frame (and the opaque fill under the panels) goes
+        // first and on its own: a panic in the rest of the frame then still
+        // leaves a window the operator can see, move and close.
+        if caspar_common::wayland_frame::drawn() {
+            let title = self.window_title.clone().unwrap_or_default();
+            let frame = &mut self.wayland_frame;
+            if let Err(caught) =
+                caspar_log::crash::catch("the window frame", || frame.show(ui, &title))
+            {
+                self.guard.record(crate::panel_guard::FRAME, caught);
+            }
+        }
         // A panic outside the panels (a menu, a dialog) skips the rest of the
         // frame rather than ending the process and playout with it.
         if let Err(caught) = caspar_log::crash::catch("the window", || self.frame(ui)) {
@@ -2820,10 +2832,6 @@ impl CasparApp {
         self.follow_menus();
         crate::frame_stats::mark("pre");
 
-        if caspar_common::wayland_frame::drawn() {
-            let title = self.window_title.clone().unwrap_or_default();
-            self.wayland_frame.show(ui, &title);
-        }
         let fired = if self.has_native_menu() {
             self.native_menu_frame(&ctx)
         } else {
@@ -3126,13 +3134,14 @@ pub fn run(options: Options) -> eframe::Result {
     // draws Qt's own frame around the contents (caspar_common::wayland_frame).
     let own_frame = caspar_common::wayland_frame::decide();
     let inner = if own_frame {
-        caspar_common::wayland_frame::outer_size(crate::window::DEFAULT_SIZE * zoom)
+        // The frame is drawn in egui points, which QT_SCALE_FACTOR zooms too.
+        caspar_common::wayland_frame::outer_size(crate::window::DEFAULT_SIZE) * zoom
     } else {
         crate::window::DEFAULT_SIZE * zoom
     };
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::shell::window_title(options.safe_start))
-        .with_decorations(!own_frame)
+        .with_decorations(!own_frame && !caspar_common::wayland_frame::frameless())
         .with_transparent(own_frame)
         // MainWindow.ui's size; the minimum comes from the layout once it is
         // built (window_chrome::min_window_size, #50).

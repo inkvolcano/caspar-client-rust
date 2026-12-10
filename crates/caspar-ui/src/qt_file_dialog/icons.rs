@@ -318,22 +318,8 @@ pub struct IconLookup {
 /// package libqt6svg6 on Debian and Ubuntu) on its library paths:
 /// `QT_PLUGIN_PATH`, then the distribution's Qt 6 plugin folder.
 pub fn qt_has_svg_icon_engine() -> bool {
-    let mut dirs: Vec<PathBuf> = std::env::var("QT_PLUGIN_PATH")
-        .unwrap_or_default()
-        .split(':')
-        .filter(|d| !d.is_empty())
-        .map(PathBuf::from)
-        .collect();
-    let multiarch = match std::env::consts::ARCH {
-        "x86_64" => "x86_64-linux-gnu",
-        "aarch64" => "aarch64-linux-gnu",
-        "arm" => "arm-linux-gnueabihf",
-        other => other,
-    };
-    dirs.push(PathBuf::from(format!("/usr/lib/{multiarch}/qt6/plugins")));
-    dirs.push(PathBuf::from("/usr/lib/qt6/plugins"));
-    dirs.push(PathBuf::from("/usr/lib64/qt6/plugins"));
-    dirs.iter()
+    super::qt_plugin_dirs()
+        .iter()
         .any(|d| d.join("iconengines/libqsvgicon.so").is_file())
 }
 

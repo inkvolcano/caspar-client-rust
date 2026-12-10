@@ -597,12 +597,6 @@ the servers. What differs:
   Show hidden files, New Folder), no completer popup under the file name, no
   size grip, and does not write `treeViewHeader` (column widths), which it
   leaves as the C++ wrote it. <!-- difference: ui/plasma-5-file-dialog-no-context-menu (no test: missing parts, nothing to drive) -->
-- **On X11 GTK desktops the GTK 3 chooser is not transient for the main
-  window.** Qt's gtk3 theme opens it in the client's process and makes it
-  transient for the Qt window (on X11; on GNOME Wayland it cannot either);
-  here it runs in a child process so the window keeps playing, and on XFCE,
-  MATE and other X11 GTK desktops the window manager places it on its own.
-  <!-- difference: ui/x11-gtk-chooser-not-transient (no test: needs a window manager) -->
 
 ## Platform habits (`src/native_menu.rs`, `src/os_clipboard.rs`, `src/pointer.rs`, `src/focus_return.rs`)
 

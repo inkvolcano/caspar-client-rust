@@ -35,7 +35,9 @@ case "$DESKTOP" in
     kde) NUMBER=60 ;;
     *) echo "gnome or kde" >&2; exit 2 ;;
 esac
-RUNTIME="${RUNTIME:-/tmp/caspar-desktop-$DESKTOP-$(id -u)}"
+# Always this folder (run.sh and drive.py look for it there), so the rm
+# below can never reach a folder the caller named.
+RUNTIME="/tmp/caspar-desktop-$DESKTOP-$(id -u)"
 rm -rf "$RUNTIME"
 mkdir -p "$RUNTIME"
 chmod 700 "$RUNTIME"

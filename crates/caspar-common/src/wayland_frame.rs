@@ -66,17 +66,37 @@ pub fn drawn() -> bool {
 /// Wayland compositor without server-side decorations, as Qt decides.
 /// winit takes Wayland whenever it can connect to one, as Qt 6.4 does, so
 /// the same connection test answers both. `QT_WAYLAND_DISABLE_WINDOWDECORATION`
-/// (no frame at all in Qt) is followed too.
+/// set to a non-zero number (Qt reads it with `toInt()`) leaves the window
+/// with no frame at all there ([`frameless`]).
 pub fn decide() -> bool {
-    let draw = match wayland_globals() {
-        Some(globals) => needs_frame(
-            &globals,
-            std::env::var_os("QT_WAYLAND_DISABLE_WINDOWDECORATION").is_some(),
-        ),
-        None => false,
+    let disabled = decoration_disabled(
+        std::env::var("QT_WAYLAND_DISABLE_WINDOWDECORATION")
+            .ok()
+            .as_deref(),
+    );
+    let (draw, frameless) = match wayland_globals() {
+        Some(globals) => (needs_frame(&globals, disabled), disabled),
+        None => (false, false),
     };
     DRAWN.store(draw, Ordering::Relaxed);
+    FRAMELESS.store(frameless, Ordering::Relaxed);
     draw
+}
+
+/// Whether the window has no frame at all: Qt on Wayland with its
+/// decorations turned off (decided in [`decide`]).
+pub fn frameless() -> bool {
+    FRAMELESS.load(Ordering::Relaxed)
+}
+
+static FRAMELESS: AtomicBool = AtomicBool::new(false);
+
+/// `qEnvironmentVariableIntValue`: a number other than 0 turns them off;
+/// anything else (unset, empty, "0", "yes") leaves them on.
+pub fn decoration_disabled(value: Option<&str>) -> bool {
+    value
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .is_some_and(|v| v != 0)
 }
 
 /// Qt's rule, from the compositor's globals.
@@ -249,7 +269,7 @@ pub fn cursor(part: Part) -> Option<CursorIcon> {
 pub struct Frame {
     pressed: Option<Part>,
     icon_png: &'static [u8],
-    icon: Option<egui::TextureHandle>,
+    icon: Option<(egui::TextureHandle, f32)>,
 }
 
 impl Frame {
@@ -322,7 +342,17 @@ impl Frame {
         let at = |r: Rect| r.translate(whole.min.to_vec2());
         // Window icon.
         let png = self.icon_png;
-        let icon = self.icon.get_or_insert_with(|| load_icon(&ctx, png));
+        // Made again when the scale changes (another monitor), as Qt paints
+        // its decoration icon at the window's current scale.
+        let ppp = ctx.pixels_per_point();
+        if self
+            .icon
+            .as_ref()
+            .is_some_and(|(_, made_for)| *made_for != ppp)
+        {
+            self.icon = None;
+        }
+        let (icon, _) = self.icon.get_or_insert_with(|| (load_icon(&ctx, png), ppp));
         let icon_rect = at(Rect::from_min_size(
             Pos2::new(SIDE + BUTTON_SPACING, 4.0),
             Vec2::splat(ICON),
@@ -478,6 +508,8 @@ fn load_icon(ctx: &egui::Context, png: &[u8]) -> egui::TextureHandle {
 
 /// Box-filter downscale of an RGBA picture to `size` square.
 pub fn area_scale(rgba: &[u8], width: usize, height: usize, size: usize) -> Vec<u8> {
+    // Averaged premultiplied, as Qt's smooth scaling of ARGB32_Premultiplied
+    // does: transparent (0,0,0,0) neighbours add no black to the edge.
     let mut out = vec![0u8; size * size * 4];
     for oy in 0..size {
         let (y0, y1) = (
@@ -493,15 +525,21 @@ pub fn area_scale(rgba: &[u8], width: usize, height: usize, size: usize) -> Vec<
             for y in y0..y1.min(height) {
                 for x in x0..x1.min(width) {
                     let p = (y * width + x) * 4;
-                    for (c, s) in sum.iter_mut().enumerate() {
-                        *s += u32::from(rgba[p + c]);
+                    let alpha = u32::from(rgba[p + 3]);
+                    for (c, s) in sum.iter_mut().take(3).enumerate() {
+                        *s += u32::from(rgba[p + c]) * alpha;
                     }
+                    sum[3] += alpha;
                 }
             }
             let n = ((y1.min(height) - y0) * (x1.min(width) - x0)).max(1) as u32;
             let o = (oy * size + ox) * 4;
-            for c in 0..4 {
-                out[o + c] = (sum[c] / n) as u8;
+            let alpha = sum[3] / n;
+            out[o + 3] = alpha as u8;
+            for c in 0..3 {
+                // Back to straight colour: the summed colour over the summed
+                // alpha (fully transparent stays 0).
+                out[o + c] = sum[c].checked_div(sum[3]).unwrap_or(0).min(255) as u8;
             }
         }
     }
@@ -686,5 +724,22 @@ mod tests {
             0u8, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 255,
         ];
         assert_eq!(area_scale(&px, 2, 2, 1), vec![127, 127, 127, 255]);
+    }
+
+    #[test]
+    fn decorations_off_as_qt_reads_the_variable() {
+        assert!(decoration_disabled(Some("1")));
+        assert!(decoration_disabled(Some("2")));
+        assert!(!decoration_disabled(Some("0")));
+        assert!(!decoration_disabled(Some("yes")));
+        assert!(!decoration_disabled(None));
+    }
+
+    #[test]
+    fn area_scale_adds_no_black_from_transparent_pixels() {
+        // A white pixel beside a transparent (0,0,0,0) one stays white, half
+        // covered.
+        let px = [255u8, 255, 255, 255, 0, 0, 0, 0];
+        assert_eq!(area_scale(&px, 2, 1, 1), vec![255, 255, 255, 127]);
     }
 }

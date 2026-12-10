@@ -145,13 +145,36 @@ pub fn wanted(env: &crate::file_dialog::Env) -> bool {
         return false;
     }
     let desktop = crate::file_dialog::desktop_environment(env);
-    let plasma6 = desktop.split(':').any(|d| d == "KDE")
+    // Plasma 6's own theme (plasma-integration) has KDE's dialog, which the
+    // portal shows; without it Qt's built-in KDE theme has none.
+    let plasma6 = env.has_theme_plugin("kde")
+        && desktop.split(':').any(|d| d == "KDE")
         && env
             .kde_session_version
             .as_deref()
             .and_then(|v| v.parse::<u32>().ok())
             .is_some_and(|v| v >= 6);
     !plasma6
+}
+
+/// Qt 6's plugin folders: `QT_PLUGIN_PATH`, then the distribution's.
+pub fn qt_plugin_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::env::var("QT_PLUGIN_PATH")
+        .unwrap_or_default()
+        .split(':')
+        .filter(|d| !d.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    let multiarch = match std::env::consts::ARCH {
+        "x86_64" => "x86_64-linux-gnu",
+        "aarch64" => "aarch64-linux-gnu",
+        "arm" => "arm-linux-gnueabihf",
+        other => other,
+    };
+    dirs.push(PathBuf::from(format!("/usr/lib/{multiarch}/qt6/plugins")));
+    dirs.push(PathBuf::from("/usr/lib/qt6/plugins"));
+    dirs.push(PathBuf::from("/usr/lib64/qt6/plugins"));
+    dirs
 }
 
 /// Set by [`child_main`] in a program that answers [`CHILD_ENV`].
@@ -372,7 +395,7 @@ mod child {
 }
 
 #[cfg(target_os = "linux")]
-mod x11 {
+pub(crate) mod x11 {
     //! Transient-for and placement over the main window, as Qt does for a
     //! dialog with a parent (`QXcbWindow::setTransientParent`,
     //! `QDialog::adjustPosition`).
@@ -393,6 +416,63 @@ mod x11 {
         let x = f32::from(at.dst_x) + (f32::from(geometry.width) - size.x) / 2.0;
         let y = f32::from(at.dst_y) + (f32::from(geometry.height) - size.y) / 2.0;
         Some(eframe::egui::Pos2::new(x.max(0.0), y.max(0.0)))
+    }
+
+    #[cfg(feature = "gtk-dialogs")]
+    /// This process's mapped top-level window (by `_NET_WM_PID`), for a
+    /// toolkit that does not hand out its X11 id.
+    pub fn window_of_this_process() -> Option<u32> {
+        let (conn, screen) = x11rb::connect(None).ok()?;
+        let root = conn.setup().roots.get(screen)?.root;
+        let pid_atom = conn
+            .intern_atom(false, b"_NET_WM_PID")
+            .ok()?
+            .reply()
+            .ok()?
+            .atom;
+        let pid = std::process::id();
+        // Clients sit under the root or one level down in a manager's frame.
+        let mut queue = vec![(root, 0)];
+        while let Some((window, depth)) = queue.pop() {
+            let Ok(Ok(tree)) = conn.query_tree(window).map(|c| c.reply()) else {
+                continue;
+            };
+            for child in tree.children {
+                let owner = conn
+                    .get_property(false, child, pid_atom, AtomEnum::CARDINAL, 0, 1)
+                    .ok()
+                    .and_then(|c| c.reply().ok())
+                    .and_then(|r| r.value32().and_then(|mut v| v.next()));
+                let mapped = conn
+                    .get_window_attributes(child)
+                    .ok()
+                    .and_then(|c| c.reply().ok())
+                    .is_some_and(|a| a.map_state == x11rb::protocol::xproto::MapState::VIEWABLE);
+                if owner == Some(pid) && mapped {
+                    return Some(child);
+                }
+                if depth < 2 {
+                    queue.push((child, depth + 1));
+                }
+            }
+        }
+        None
+    }
+
+    #[cfg(feature = "gtk-dialogs")]
+    /// `XSetTransientForHint` alone, as `QGtk3Dialog::show` does.
+    pub fn set_transient_for(own: u32, parent: u32) {
+        let Ok((conn, _)) = x11rb::connect(None) else {
+            return;
+        };
+        let _ = conn.change_property32(
+            PropMode::REPLACE,
+            own,
+            AtomEnum::WM_TRANSIENT_FOR,
+            AtomEnum::WINDOW,
+            &[parent],
+        );
+        let _ = conn.flush();
     }
 
     /// `WM_TRANSIENT_FOR`, a dialog window type and the modal state.

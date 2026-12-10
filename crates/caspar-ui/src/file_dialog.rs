@@ -215,6 +215,51 @@ pub struct Env {
     pub kde_session_version: Option<String>,
     /// Inside a Flatpak or Snap (Qt then prefers the portal).
     pub sandboxed: bool,
+    /// The Qt 6 platform theme plugins installed, by key (`gtk3`, `kde`,
+    /// `xdgdesktopportal`, ...); None when not looked up (taken as all).
+    pub theme_plugins: Option<Vec<String>>,
+}
+
+impl Env {
+    /// Whether Qt would find the platform theme plugin `key`.
+    pub fn has_theme_plugin(&self, key: &str) -> bool {
+        self.theme_plugins
+            .as_ref()
+            .is_none_or(|keys| keys.iter().any(|k| k.eq_ignore_ascii_case(key)))
+    }
+}
+
+/// The keys of the Qt 6 platform theme plugins in Qt's plugin folders
+/// (`QT_PLUGIN_PATH`, then the distribution's), from their file names:
+/// `libqgtk3.so` is `gtk3`, `libqxdgdesktopportal.so` also answers
+/// `flatpak` and `snap`, plasma-integration's `KDEPlasmaPlatformTheme6.so`
+/// is `kde`.
+pub fn qt_theme_plugins() -> Vec<String> {
+    let mut keys = Vec::new();
+    for dir in crate::qt_file_dialog::qt_plugin_dirs() {
+        let Ok(entries) = std::fs::read_dir(dir.join("platformthemes")) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Some(stem) = name.strip_suffix(".so") else {
+                continue;
+            };
+            if stem.starts_with("KDEPlasmaPlatformTheme") {
+                keys.push("kde".to_string());
+                continue;
+            }
+            let stem = stem.strip_prefix("lib").unwrap_or(stem);
+            keys.push(stem.to_string());
+            if let Some(short) = stem.strip_prefix('q') {
+                keys.push(short.to_string());
+            }
+            if stem == "qxdgdesktopportal" {
+                keys.extend(["flatpak".to_string(), "snap".to_string()]);
+            }
+        }
+    }
+    keys
 }
 
 impl Env {
@@ -228,6 +273,7 @@ impl Env {
             desktop_session: var("DESKTOP_SESSION"),
             kde_session_version: var("KDE_SESSION_VERSION"),
             sandboxed: Path::new("/.flatpak-info").exists() || var("SNAP").is_some(),
+            theme_plugins: Some(qt_theme_plugins()),
         }
     }
 }
@@ -251,8 +297,17 @@ pub fn desktop_environment(env: &Env) -> String {
 /// theme Qt 6.4 tries is `gtk3` (`QGenericUnixTheme::themeNames`, with
 /// `QT_QPA_PLATFORMTHEME` and the sandbox portal theme in front).
 pub fn qt_uses_gtk3(env: &Env) -> bool {
-    if let Some(theme) = &env.platform_theme {
+    // QT_QPA_PLATFORMTHEME goes in front, but a name with no Qt 6 plugin
+    // (qt5ct, set for Qt 5 apps) is passed over for the desktop's themes.
+    if let Some(theme) = env
+        .platform_theme
+        .as_ref()
+        .filter(|t| env.has_theme_plugin(t))
+    {
         return theme == "gtk3";
+    }
+    if !env.has_theme_plugin("gtk3") {
+        return false;
     }
     if env.sandboxed {
         return false;
@@ -286,7 +341,7 @@ pub(crate) fn show_gtk3_child(request: &crate::qt_file_dialog::Request) -> Optio
             crate::qt_file_dialog::Mode::Save => Mode::Save,
             crate::qt_file_dialog::Mode::Folder => Mode::Folder,
         };
-        gtk3::show(&dialog, mode).flatten()
+        gtk3::show(&dialog, mode, request.parent).flatten()
     }
     #[cfg(not(all(target_os = "linux", feature = "gtk-dialogs")))]
     {
@@ -303,7 +358,11 @@ mod gtk3 {
 
     /// Shows the dialog as `QGtk3FileDialogHelper` does; None when GTK
     /// cannot start (no display), so the caller falls back to rfd.
-    pub(super) fn show(settings: &FileDialog, mode: Mode) -> Option<Option<PathBuf>> {
+    pub(super) fn show(
+        settings: &FileDialog,
+        mode: Mode,
+        parent: Option<u32>,
+    ) -> Option<Option<PathBuf>> {
         // In the dialog's own process (crate::qt_file_dialog::spawn): the
         // window's thread keeps running, and its GTK (template preview) is
         // another process's.
@@ -335,8 +394,11 @@ mod gtk3 {
         dialog.set_preview_widget(&preview);
         dialog.set_preview_widget_active(false);
         dialog.connect_update_preview(move |chooser| {
+            // QGtk3FileDialogHelper::onUpdatePreview: only a regular file
+            // ("If a named pipe, this may hang").
             let picture = chooser
                 .preview_filename()
+                .filter(|file| std::fs::metadata(file).is_ok_and(|m| m.is_file()))
                 .and_then(|file| gtk::gdk_pixbuf::Pixbuf::from_file_at_size(file, 220, 220).ok());
             preview.set_from_pixbuf(picture.as_ref());
             chooser.set_preview_widget_active(picture.is_some());
@@ -369,7 +431,20 @@ mod gtk3 {
                 button.set_label("_Cancel");
             }
         }
-        // QGtk3Dialog::show: modal hint, then show and focus.
+        // QGtk3Dialog::show: on X11 transient for the Qt window
+        // (XSetTransientForHint), then the modal hint, then show and focus.
+        // GTK gives no X11 id without gdkx11, so the mapped window is found
+        // by this process's id.
+        let on_x11 =
+            gtk::gdk::Display::default().is_some_and(|d| d.type_().name() == "GdkX11Display");
+        if let (Some(parent), true) = (parent, on_x11) {
+            dialog.connect_map_event(move |_, _| {
+                if let Some(own) = crate::qt_file_dialog::x11::window_of_this_process() {
+                    crate::qt_file_dialog::x11::set_transient_for(own, parent);
+                }
+                gtk::glib::Propagation::Proceed
+            });
+        }
         dialog.set_modal(true);
         let answer = match dialog.run() {
             gtk::ResponseType::Ok => dialog.filename(),
@@ -446,6 +521,35 @@ mod tests {
         // Qt's "All Files (*)" matches every file, dot or not.
         assert_eq!(qt_filter("All Files", &["*".into()]), "All Files (*)");
         assert_eq!(pattern("*"), "*");
+    }
+
+    #[test]
+    fn platform_themes_only_count_when_qt_has_the_plugin() {
+        let installed = |keys: &[&str]| Some(keys.iter().map(|k| k.to_string()).collect());
+        // qt5ct for Qt 5 apps: Qt 6 passes over it and GNOME's gtk3 wins.
+        let qt5ct = Env {
+            platform_theme: Some("qt5ct".into()),
+            theme_plugins: installed(&["gtk3", "qgtk3", "xdgdesktopportal"]),
+            ..env("ubuntu:GNOME")
+        };
+        assert!(qt_uses_gtk3(&qt5ct));
+        // Without qt6-gtk-platformtheme Qt's GNOME theme has no dialog of
+        // its own: Qt's widget dialog.
+        let no_gtk3 = Env {
+            theme_plugins: installed(&["xdgdesktopportal"]),
+            ..env("ubuntu:GNOME")
+        };
+        assert!(!qt_uses_gtk3(&no_gtk3));
+        if cfg!(target_os = "linux") {
+            assert!(crate::qt_file_dialog::wanted(&no_gtk3));
+            // Plasma 6 without plasma-integration's Qt 6 theme.
+            let bare_plasma6 = Env {
+                kde_session_version: Some("6".into()),
+                theme_plugins: installed(&[]),
+                ..env("KDE")
+            };
+            assert!(crate::qt_file_dialog::wanted(&bare_plasma6));
+        }
     }
 
     #[test]
