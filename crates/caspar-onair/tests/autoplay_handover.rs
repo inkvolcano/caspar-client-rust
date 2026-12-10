@@ -151,6 +151,7 @@ impl Show {
     }
 }
 
+// difference: onair/report-earlier-run-does-not-move
 #[test]
 fn a_report_of_an_earlier_run_read_with_the_new_play_does_not_hand_over() {
     let mut show = Show::chain();
@@ -260,10 +261,24 @@ fn a_stale_report_with_the_same_in_point_is_still_refused() {
 }
 
 /// A chain of a clip (cut `seek` frames into its 50 fps file) and NEXT,
-/// both with AutoPlay, played; `between` runs after the PLAY, then 40 ms
+/// both with AutoPlay, on a 50p channel, played; `between` runs after the PLAY, then 40 ms
 /// in a batch with no `file/clip` reports `time` seconds into the file.
 /// Returns what was sent.
 fn start_report_without_file_clip(
+    seek: i32,
+    time: f64,
+    between: impl FnOnce(&mut Player<TestCommand>, &FakeEnv, ItemId) -> Vec<Event>,
+) -> Vec<String> {
+    let mut env = FakeEnv::new();
+    env.fps = vec![50.0];
+    start_report_on(env, 50.0, seek, time, between)
+}
+
+/// As [`start_report_without_file_clip`], on a server whose channel
+/// formats are `env`'s and whose OSC `framerate` reads `osc_fps`.
+fn start_report_on(
+    env: FakeEnv,
+    osc_fps: f64,
     seek: i32,
     time: f64,
     between: impl FnOnce(&mut Player<TestCommand>, &FakeEnv, ItemId) -> Vec<Event>,
@@ -281,7 +296,6 @@ fn start_report_without_file_clip(
     );
     tree.append(Some(chain), movie("NEXT", |c| c.auto_play = true));
     let mut player = Player::new(rundown);
-    let env = FakeEnv::new();
     let mut sent = Vec::new();
     let mut keep = |events: Vec<Event>| {
         for event in events {
@@ -303,7 +317,7 @@ fn start_report_without_file_clip(
     for message in [
         M::Name("AMB.mp4".into()),
         M::Time { time, total: 60.0 },
-        M::FramesPerSecond(50.0),
+        M::FramesPerSecond(osc_fps),
     ] {
         keep(player.movie_osc(&FakeHost, &env, 40, clip, message));
     }
@@ -334,6 +348,30 @@ fn without_file_clip_the_in_point_is_the_seek() {
 #[test]
 fn a_negative_seek_counts_from_the_start_of_the_file() {
     let sent = start_report_without_file_clip(-100, 0.04, |_, _, _| Vec::new());
+    assert!(loads_next(&sent), "{sent:?}");
+}
+
+/// On 1080i50 OSC `framerate` is the field rate, [50, 1], while Seek
+/// counts frames of the format, 25 a second. A Seek of 750 frames is 30 s
+/// in; read at 50 a second it was 15 s, so every set looked 15 s older
+/// than its run and the chain stopped.
+#[test]
+fn an_interlaced_channel_counts_seek_in_frames_not_fields() {
+    let mut env = FakeEnv::new();
+    env.fps = vec![25.0];
+    let sent = start_report_on(env, 50.0, 750, 30.04, |_, _, _| Vec::new());
+    assert!(loads_next(&sent), "{sent:?}");
+}
+
+/// 1080i5994: OSC `framerate` is [60000, 1001], 59.94 fields, while Seek
+/// counts 29.97 frames a second (`Env::seek_fps`, which reads 30000/1001
+/// for that format although its Format row says 59.94). Seek 900 is
+/// 30.03 s in; read at 59.94 it was 15 s, and the chain stopped.
+#[test]
+fn a_1080i5994_channel_counts_seek_in_frames_not_fields() {
+    let mut env = FakeEnv::new();
+    env.fps = vec![30_000.0 / 1_001.0];
+    let sent = start_report_on(env, 60_000.0 / 1_001.0, 900, 30.07, |_, _, _| Vec::new());
     assert!(loads_next(&sent), "{sent:?}");
 }
 

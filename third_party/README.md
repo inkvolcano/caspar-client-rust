@@ -11,6 +11,9 @@ limit from `docs/egui-limits.md`; every changed place is marked
 | `egui_glow` | 0.38.0 | `src/lcd.rs` (new), `lib.rs`, `painter.rs`, `shader/fragment.glsl` | Draws those glyphs with dual-source blending and Qt's gamma blend: EL-12b |
 | `epaint` | 0.38.0 | `Cargo.toml` (`unicode-bidi`), `text/text_layout.rs`, `text/text_layout_types.rs`, `text/galley_cache.rs`, `text/mod.rs`, `shapes/text_shape.rs` | Unicode bidi: right-to-left runs shaped right to left and reordered per row, Qt's cursor positions, grapheme cursor steps: EL-13, `docs/bidi-text.md` |
 | `egui` | 0.38.0 | `lib.rs`, `text_selection/visuals.rs`, `widgets/text_edit/builder.rs`, `widgets/text_edit/text_buffer.rs` | Selection in mixed-direction rows, right-to-left fields lined up on the right like `QLineEdit`, Delete removes a whole grapheme: EL-13 |
+| `epaint` | 0.38.0 | `text/font_tweak.rs`, `text/family.rs` | Colour emoji where Qt draws them on Linux: `FontTweak::skip_in_fallback`, emoji sequences to the face that has all of them (item 421, `docs/emoji.md`) |
+| `egui` | 0.38.0 | `style/text_style.rs` | The font tweak editor ignores the field above (item 421) |
+| `epaint` | 0.38.0 | `src/text/whole_pixel.rs` (new), `text/mod.rs`, `text/text_layout.rs`, `text/galley_cache.rs` | Windows GDI layout: whole-pixel advances and no kerning, switched by `set_whole_pixel_advances`, part of the galley cache key; Qt's elision tie rule for `…`: EL-12a, `docs/visual/text.md` (On Windows) |
 
 The copies drop the crates' `Cargo.lock`, benches and examples (and their
 `[[bench]]` / `[[example]]` sections); nothing else differs from the release

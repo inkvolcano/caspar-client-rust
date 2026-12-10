@@ -1053,6 +1053,63 @@ fn oracle_output(command: &mut std::process::Command) -> Option<std::process::Ou
 
 /// Runs each case in its own oracle process (four at a time), so nothing
 /// one case left running reaches the next, and joins the transcripts.
+/// The oracle's output with each run of consecutive same-millisecond
+/// `amcp` lines put in a fixed server order: Studio A, then Backup. Which
+/// server's socket the oracle reads first when both get a command in the
+/// same millisecond is loopback timing, different from run to run; each
+/// server's own sequence (all the test compares) is left as it was, and
+/// regenerated goldens come out byte-identical.
+fn fixed_server_order(text: &str) -> String {
+    fn amcp_ms(line: &str) -> Option<&str> {
+        line.strip_prefix("amcp ")?.split(' ').next()
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < lines.len() {
+        let Some(ms) = amcp_ms(lines[i]) else {
+            out.push_str(lines[i]);
+            out.push('\n');
+            i += 1;
+            continue;
+        };
+        let mut end = i + 1;
+        while end < lines.len() && amcp_ms(lines[end]) == Some(ms) {
+            end += 1;
+        }
+        let mut run = lines[i..end].to_vec();
+        let studio = format!("amcp {ms} Studio A ");
+        run.sort_by_key(|line| !line.starts_with(&studio));
+        for line in run {
+            out.push_str(line);
+            out.push('\n');
+        }
+        i = end;
+    }
+    out
+}
+
+#[test]
+fn same_millisecond_reads_come_in_a_fixed_server_order() {
+    let text = "do 0 play 0\n\
+        amcp 0 Backup PLAY 1-10 \"A\"\n\
+        amcp 0 Studio A PLAY 1-10 \"A\"\n\
+        amcp 0 Backup LOADBG 1-10 \"B\"\n\
+        amcp 0 Studio A LOADBG 1-10 \"B\"\n\
+        amcp 40 Backup STOP 1-10\n\
+        osc 200 x\n";
+    assert_eq!(
+        fixed_server_order(text),
+        "do 0 play 0\n\
+        amcp 0 Studio A PLAY 1-10 \"A\"\n\
+        amcp 0 Studio A LOADBG 1-10 \"B\"\n\
+        amcp 0 Backup PLAY 1-10 \"A\"\n\
+        amcp 0 Backup LOADBG 1-10 \"B\"\n\
+        amcp 40 Backup STOP 1-10\n\
+        osc 200 x\n"
+    );
+}
+
 fn run_oracle(oracle: &Path, cases: &[Case]) -> String {
     try_run_oracle(oracle, cases)
         .into_iter()
@@ -1094,7 +1151,9 @@ fn try_run_oracle(oracle: &Path, cases: &[Case]) -> Vec<Result<String, String>> 
                 String::from_utf8_lossy(&output.stderr)
             ));
         }
-        Ok(String::from_utf8(output.stdout).unwrap())
+        Ok(fixed_server_order(
+            &String::from_utf8(output.stdout).unwrap(),
+        ))
     };
     let mut transcripts = vec![Ok(String::new()); cases.len()];
     for (chunk, slots) in cases.chunks(4).zip(transcripts.chunks_mut(4)) {
@@ -1426,6 +1485,68 @@ fn opening_a_rundown_with_auto_loop_rows() {
         played.iter().any(|command| command.contains("CLIPS/M1_50")),
         "the original no longer plays Auto-Loop rows on open; the difference can go: {played:?}"
     );
+}
+
+/// Two Auto-Loop rows switched on in the same millisecond, one every second
+/// and one every two: from the second round on, both are due at once. The
+/// row that played (and so restarted its countdown) in the round before
+/// goes first, because Qt places a timer by when it was started and the
+/// other row's repeating timer is re-armed after that slot returns. (The
+/// oracle used to make coarse timers precise only after the pass, which put
+/// the restarted one last: a random restart case found it, seed 7.)
+#[test]
+fn auto_loop_rows_due_together_keep_qt_s_start_order() {
+    let movie = |label: &str, layer: u32, delay: u32| {
+        format!(
+            "<item><type>MOVIE</type><devicename>Studio A</devicename><label>{label}</label>\
+            <name>CLIPS/{label}_50</name><channel>1</channel><videolayer>{layer}</videolayer><delay>0</delay>\
+            <duration>0</duration>{COMMON}<transition>CUT</transition><transitionDuration>0</transitionDuration>\
+            <tween>Linear</tween><direction>RIGHT</direction><seek>0</seek><length>0</length><loop>false</loop>\
+            <freezeonload>false</freezeonload><triggeronnext>false</triggeronnext><autoplay>false</autoplay>\
+            <autoloop>false</autoloop><autoloopdelay>{delay}</autoloopdelay><color>Transparent</color><timecode></timecode></item>"
+        )
+    };
+    let case = Case {
+        name: "autoloop-same-ms".into(),
+        delay_type: "Frames".into(),
+        duration_unit: "Frames".into(),
+        xml: format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><items><allowremotetriggering>false</allowremotetriggering>{}{}</items>",
+            movie("One", 10, 1),
+            movie("Two", 20, 2)
+        ),
+        steps: vec![
+            (1000, "autoloop".into(), "0".into()),
+            (1000, "autoloop".into(), "1".into()),
+        ],
+        end: 5500,
+    };
+    // The steps alone: the rows play no movie long enough to need OSC.
+    let steps = Transcript {
+        lines: case
+            .steps
+            .iter()
+            .map(|(at, action, row)| Line::Do {
+                at: *at,
+                action: action.clone(),
+                row: row.clone(),
+            })
+            .collect(),
+        ..Transcript::default()
+    };
+    let sent = replay(&case, &steps);
+    let at_3000: Vec<&str> = sent["Studio A"]
+        .iter()
+        .filter(|(ms, _)| *ms == 3000)
+        .map(|(_, command)| command.as_str())
+        .collect();
+    assert_eq!(at_3000.len(), 2, "{sent:?}");
+    assert!(at_3000[0].contains("CLIPS/One_50"), "{at_3000:?}");
+    assert!(at_3000[1].contains("CLIPS/Two_50"), "{at_3000:?}");
+    // The original does the same, at every round (needs the oracle).
+    let Some(oracle) = oracle() else { return };
+    let transcripts = parse_transcripts(&run_oracle(&oracle, std::slice::from_ref(&case)));
+    check_all(std::slice::from_ref(&case), &transcripts, None);
 }
 
 /// Writes the golden cases and the oracle's transcript of them.

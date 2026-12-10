@@ -3,7 +3,8 @@
 Where the port does not do exactly what `SettingsDialog`, `DeviceDialog`,
 `ImportDeviceDialog`, `OscOutputDialog`, `ServerConfigDialog`,
 `LayoutEditorWidget`, `LayoutPresetBar`, `AboutDialog`, `HelpDialog`,
-`WhatsNewDialog` and `SimpleIconDialog` do, and why.
+and `WhatsNewDialog` do, and why. `SimpleIconDialog` is caspar-ops' (see its
+DIFFERENCES.md); this crate re-exports it.
 
 ## Behaviour
 
@@ -73,7 +74,10 @@ Where the port does not do exactly what `SettingsDialog`, `DeviceDialog`,
   "Segoe UI", Arial, so lines are as tall as Open Sans makes them (on Windows
   about what Segoe UI makes them); the scroll bars are egui's. Text cannot be
   selected. Its links work as in a `QTextBrowser`: a line of the contents
-  scrolls to its section; a web address opens in the browser. <!-- difference: panel-settings/what-s-new-renders-release-notes -->
+  scrolls to its section; a web address opens in the browser; Tab reaches
+  the links and Enter follows one, and screen readers hear them as links.
+  Tab reaches only the links in view (a `QTextBrowser` also scrolls to the
+  next one further down). <!-- difference: panel-settings/what-s-new-renders-release-notes -->
 - Colour pickers are egui's, not `QColorDialog`; the stored text is still
   `QColor::name(HexArgb)` form, `#aarrggbb` in lower case. <!-- difference: panel-settings/colour-pickers-egui-s-not-qcolordialog -->
 

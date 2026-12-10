@@ -11,8 +11,12 @@
 //! `tests/visual/whats-new/capture.sh` runs it beside the C++ harness on the
 //! same fixture home; see `docs/visual/whats-new.md`.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "a picture harness waits for the screen grab and its programs"
+)]
+
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 
 use caspar_core::client::DatabaseSource;
 use caspar_ui::host::help::Help;
@@ -36,7 +40,6 @@ struct Capture {
     out: PathBuf,
     at: usize,
     frame: u32,
-    pending: Arc<Mutex<bool>>,
 }
 
 impl Capture {
@@ -104,11 +107,6 @@ impl eframe::App for Capture {
             ctx.request_repaint();
             return;
         }
-        if *self.pending.lock().unwrap() {
-            self.help.ui(&ctx);
-            ctx.request_repaint();
-            return;
-        }
         if self.at == VIEWS.len() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
@@ -120,47 +118,42 @@ impl eframe::App for Capture {
             self.frame += 1;
         }
         if self.frame == 10 {
-            // The inside, as the C++ harness grabs the dialog without its
-            // title bar.
-            let rect = self
+            // The dialog is its own OS window, its inside the whole window
+            // (the C++ harness grabs the dialog without its title bar). An
+            // immediate viewport takes no Screenshot command: grab it off
+            // the screen as the splash is.
+            let window = caspar_common::os_window::viewport_id(egui::Id::unique(Some(
+                caspar_panel_settings::info_dialogs::WhatsNewDialog::TITLE,
+            )));
+            let inside = self
                 .help
                 .whats_new
                 .as_ref()
                 .expect("window open")
                 .inside_rect();
+            let on_screen = ctx
+                .input_for(window, |i| i.viewport().inner_rect)
+                .expect("the window's place");
+            let rect = inside.translate(on_screen.min.to_vec2());
             let ppp = ctx.pixels_per_point();
             let path = self.out.join(format!("{}.png", VIEWS[self.at]));
-            let pending = self.pending.clone();
-            *pending.lock().unwrap() = true;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
-                egui::ScreenshotCallback::new(move |image| {
-                    let x0 = (rect.min.x * ppp).round().max(0.0) as usize;
-                    let y0 = (rect.min.y * ppp).round().max(0.0) as usize;
-                    let x1 = ((rect.max.x * ppp).round() as usize).min(image.width());
-                    let y1 = ((rect.max.y * ppp).round() as usize).min(image.height());
-                    let mut buf = image::RgbImage::new((x1 - x0) as u32, (y1 - y0) as u32);
-                    for y in y0..y1 {
-                        for x in x0..x1 {
-                            let px = image.pixels()[y * image.width() + x];
-                            buf.put_pixel(
-                                (x - x0) as u32,
-                                (y - y0) as u32,
-                                image::Rgb([px.r(), px.g(), px.b()]),
-                            );
-                        }
-                    }
-                    buf.save(&path).expect("write screenshot");
-                    println!(
-                        "{} {}x{} at {},{}",
-                        path.display(),
-                        x1 - x0,
-                        y1 - y0,
-                        rect.min.x,
-                        rect.min.y
-                    );
-                    *pending.lock().unwrap() = false;
-                }),
-            ));
+            let (w, h) = (
+                (rect.width() * ppp).round() as u32,
+                (rect.height() * ppp).round() as u32,
+            );
+            let (x, y) = (
+                (rect.min.x * ppp).round() as i32,
+                (rect.min.y * ppp).round() as i32,
+            );
+            let status = std::process::Command::new("import")
+                .args(["-silent", "-window", "root", "-crop"])
+                .arg(format!("{w}x{h}+{x}+{y}"))
+                .arg("+repage")
+                .arg(&path)
+                .status()
+                .expect("ImageMagick import");
+            assert!(status.success());
+            println!("{} {w}x{h} at {x},{y}", path.display());
             self.frame = 0;
             self.at += 1;
         }
@@ -206,7 +199,6 @@ fn main() -> eframe::Result {
                 out,
                 at: usize::MAX,
                 frame: 0,
-                pending: Arc::new(Mutex::new(false)),
             }))
         }),
     )

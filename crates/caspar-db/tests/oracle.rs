@@ -107,7 +107,10 @@ fn every_change_script_upgrades_as_the_cpp_client_does() {
         {
             assert_same_text(&dumped, &golden(&dump_golden), &dump_golden);
         }
-        let sum = format!("{:x}", Sha256::digest(dumped.as_bytes()));
+        let sum: String = Sha256::digest(dumped.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         assert_eq!(
             sum, expected_sum,
             "starting at version {version}: the database differs from the C++ client's"

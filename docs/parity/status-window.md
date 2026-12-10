@@ -149,7 +149,7 @@ host (`hosted.rs` `ServerStatusHost for ShellHost`) every frame and is fed devic
 
 | C++ | Text | Rust | Result |
 |---|---|---|---|
-| `MainWindow` constructor | `CasparCG Client v2.3.1 build <DEV_BUILD_ID>` (+ ` - SAFE START`) | `shell::window_title(safe_start)` | OK |
+| `MainWindow` constructor | `CasparCG Client v2.3.1 build <DEV_BUILD_ID>` (+ ` - SAFE START`) | `shell::window_title(safe_start)` | differs on purpose: ` - RUST` after the build (`ui/title-says-rust`) |
 | `activeRundownChanged` | the bare title while the rundown's `baseName()` is `New Rundown`, else `<title> - <path>` | `window::title_with_rundown`, recomputed every frame in `app.rs` from the focused tab | OK (pull: follows the focused tab, which is when C++ fires the event too) |
 | Fired from | open, save, save as, new, recovery, tab switch | the focused tab's path | OK |
 
@@ -178,3 +178,11 @@ Left to other threads:
 - Other `waits for ...` stand-ins still in the window: dragging between rundowns, dropping presets,
   stored data on a template row, rundown tab moves (`rundown_vm.rs`), Inspector Invoke/Update without a
   playout taker (`host/inspector.rs`). Menu commands and hotkey actions (`app.rs`): **removed** in item 200; every command and action has a handler, which `app::sweep_tests::every_command_and_action_has_a_handler` checks, and one added without a handler is a log warning, not a status line.
+
+## Through a show (item 412)
+
+[`status-show.md`](status-show.md) plays one scripted show on both clients and compares, step by step,
+what the status line shows and for how long, the window title and the tab titles, read over AT-SPI
+(`tools/acceptance/status-show.txt`, `tools/acceptance/surfaces.py`). Everything matches except the
+C++ client's FROZEN alarm on a clip that ended on its last frame (known issue 72), which the Rust client
+does not raise.

@@ -4,6 +4,10 @@
 //! way an operator does (click, double click, a context menu action, Enter in
 //! the filter) and check what reaches the event bus. The private `view` module draws it.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::io;
 use std::path::Path;
 
@@ -79,6 +83,16 @@ pub enum MenuEntry {
     Action(MenuAction),
     /// A separator line.
     Separator,
+}
+
+/// How [`LibraryPanel::scroll_to`] brings a row into view, as Qt's
+/// `QAbstractItemView::ScrollHint`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScrollHint {
+    /// The least scrolling that shows the whole row.
+    EnsureVisible,
+    /// The row becomes the first in view.
+    PositionAtTop,
 }
 
 /// One tree: its rows, which are selected (in the order they were selected,
@@ -320,9 +334,9 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     /// Each tree's visible height and scroll offset when last drawn: what
     /// Page Up/Down move by, and where a row is out of view.
     pub(crate) tree_views: [(f32, f32); 7],
-    /// A row (page, index among the visible rows) the tree must scroll into
-    /// view on its next frame (`scrollTo` after a keyboard move).
-    pub(crate) reveal: Option<(Page, usize)>,
+    /// A row (page, row index) the tree must scroll to on its next frame,
+    /// and how (`scrollTo` after a keyboard move, or [`LibraryPanel::scroll_to`]).
+    pub(crate) reveal: Option<(Page, usize, ScrollHint)>,
     /// The tree focus the next frame gives was asked for by a click.
     pub(crate) focus_by_click: bool,
 }
@@ -414,7 +428,13 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             LibraryEvent::TemplateChanged => self.template_changed(),
             LibraryEvent::DataChanged => self.data_changed(),
             LibraryEvent::PresetChanged => self.preset_changed(),
-            _ => {}
+            // Ignored: the panel's own outputs, not inputs.
+            LibraryEvent::AddRundownItem(_)
+            | LibraryEvent::AddTemplateData { .. }
+            | LibraryEvent::AddPresetItem(_)
+            | LibraryEvent::LibraryItemSelected(_)
+            | LibraryEvent::ExportPresetMenu(_)
+            | LibraryEvent::LibraryFilterChanged(_) => {}
         }
     }
 
@@ -842,11 +862,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         if out.current_changed {
             self.current_item_changed(page);
             let tree = self.tree(page);
-            if let Some(at) = tree
-                .current()
-                .and_then(|c| tree.visible().iter().position(|&r| r == c))
-            {
-                self.reveal = Some((page, at));
+            if let Some(current) = tree.current() {
+                self.reveal = Some((page, current, ScrollHint::EnsureVisible));
             }
         }
         out
@@ -894,7 +911,14 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             ..item_view::Mods::NONE
         };
         self.key(page, &Key::Page(to), mods, 0.0);
-        self.reveal = Some((page, to));
+        self.reveal = Some((page, visible[to], ScrollHint::EnsureVisible));
+    }
+
+    /// `QAbstractItemView::scrollTo`: on its next frame, `page`'s tree
+    /// scrolls so `row` (an index into its rows) is in view as `hint` asks.
+    /// A row inside a collapsed category is not revealed.
+    pub fn scroll_to(&mut self, page: Page, row: usize, hint: ScrollHint) {
+        self.reveal = Some((page, row, hint));
     }
 
     /// `toggleExpandItem`: a click on a category opens or closes it and
@@ -943,7 +967,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 stored_data: true,
             },
             Page::Preset => LibraryEvent::AddPresetItem(item.text(col::PRESET_VALUE).to_string()),
-            _ => LibraryEvent::AddRundownItem(item.to_model()),
+            Page::Tools | Page::Audio | Page::Still | Page::Template | Page::Movie => {
+                LibraryEvent::AddRundownItem(item.to_model())
+            }
         };
         self.vm.fire(event);
     }
@@ -1090,7 +1116,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         match page {
             Page::Preset => selected.first().map(|r| drag::preset_item(r)),
             Page::Data => selected.first().map(|r| drag::data_item(r)),
-            _ => {
+            Page::Tools | Page::Audio | Page::Still | Page::Template | Page::Movie => {
                 if selected.is_empty() {
                     None
                 } else {

@@ -62,9 +62,10 @@ pub fn position(monitor: Vec2) -> egui::Pos2 {
     (((monitor - SIZE) / 2.0).max(Vec2::ZERO)).to_pos2()
 }
 
-/// The splash window: frameless, see-through around the picture, above other
-/// windows and off the task bar (`Qt::SplashScreen | Qt::FramelessWindowHint`,
-/// and `WA_TranslucentBackground` for a pixmap with alpha). Centred on
+/// The splash window: frameless, see-through around the picture and off the
+/// task bar (`Qt::SplashScreen | Qt::FramelessWindowHint`, and
+/// `WA_TranslucentBackground` for a pixmap with alpha). Not kept above other
+/// windows: the original passes no `Qt::WindowStaysOnTopHint`. Centred on
 /// `monitor` when its size is known.
 pub fn builder(monitor: Option<Vec2>) -> ViewportBuilder {
     let builder = ViewportBuilder::default()
@@ -73,8 +74,7 @@ pub fn builder(monitor: Option<Vec2>) -> ViewportBuilder {
         .with_resizable(false)
         .with_decorations(false)
         .with_transparent(true)
-        .with_taskbar(false)
-        .with_window_level(egui::WindowLevel::AlwaysOnTop);
+        .with_taskbar(false);
     match monitor {
         Some(monitor) => builder.with_position(position(monitor)),
         None => builder,
@@ -158,6 +158,7 @@ mod tests {
         assert_eq!(b.inner_size, Some(SIZE));
         assert_eq!(b.decorations, Some(false));
         assert_eq!(b.transparent, Some(true));
-        assert_eq!(b.window_level, Some(egui::WindowLevel::AlwaysOnTop));
+        // No Qt::WindowStaysOnTopHint in the original.
+        assert_eq!(b.window_level, None);
     }
 }

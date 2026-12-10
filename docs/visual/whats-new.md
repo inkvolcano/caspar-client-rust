@@ -42,8 +42,7 @@ tests/visual/whats-new/capture.sh <that binary> [out-dir]    # default target/vi
   Sans's.
 - **Scroll bars** are egui's (thin, floating) rather than the style sheet's
   16 px ones; the page keeps out from under the vertical one as Qt's does.
-- **Title bar**: egui draws the dialog's title bar inside the main window;
-  the C++ grab has none (the window manager draws it). The inside is
-  700 x 740 in both.
+- **Window**: both are their own OS window, 700 x 740 inside, with the
+  window manager's title bar; the grabs are the inside only.
 - **Content**: the Rust change list (`docs/user/CHANGES.html`) has "The Rust
   Client" section and its contents line on top of the C++ text.

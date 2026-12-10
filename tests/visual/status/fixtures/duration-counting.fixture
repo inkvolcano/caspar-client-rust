@@ -1,0 +1,6 @@
+# Duration: drop-frame notation, so the C++ counter counts (known issue 52 is only without it); grabbed a second after a 1 min 23 s item started.
+panel | Duration
+size | 300 | 190
+now | 2026-12-10T12:34:56Z
+config | UseDropFrameNotation | true
+duration | 83000

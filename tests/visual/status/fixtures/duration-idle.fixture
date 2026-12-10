@@ -1,0 +1,5 @@
+# Duration: nothing has played yet (drop-frame notation).
+panel | Duration
+size | 460 | 190
+now | 2026-12-10T12:34:56Z
+config | UseDropFrameNotation | true

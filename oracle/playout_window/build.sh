@@ -3,9 +3,10 @@
 # type, from the keys, the GPI box and OSC, and write it to
 # crates/caspar-e2e/tests/fixtures/playout_window.transcript.
 #
-#   oracle/playout_window/build.sh /path/to/casparcg-client [playout_window_more]
+#   oracle/playout_window/build.sh /path/to/casparcg-client [playout_window_pvw|playout_window_more]
 #
-# With playout_window_more it captures the follow-up scenario instead
+# With playout_window_pvw it captures the matrix again with the preview
+# redirect on (make_fixture.py --pvw). With playout_window_more it captures the follow-up scenario instead
 # (make_more.py: preview channel, movie OSC, Auto Play/Auto-Loop, GPI and
 # OSC outputs, HTTP, Shell Command, a shadow server; about 2 minutes).
 #
@@ -26,6 +27,7 @@ NAME="${2:-playout_window}"
 
 case "$NAME" in
     playout_window) python3 "$HERE/make_fixture.py" ;;
+    playout_window_pvw) python3 "$HERE/make_fixture.py" --pvw ;;
     playout_window_more) python3 "$HERE/make_more.py" ;;
     *) echo "unknown scenario $NAME" >&2; exit 2 ;;
 esac

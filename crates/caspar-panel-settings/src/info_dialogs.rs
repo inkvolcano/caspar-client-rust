@@ -1,9 +1,10 @@
-//! About, Help, What's New and the Simple Mode icon picker.
+//! About, Help and What's New, plus the Simple Mode icon picker (ported in
+//! caspar-ops, re-exported here).
 //!
 //! Source: src/Widgets/AboutDialog.{cpp,ui}, HelpDialog.{cpp,ui},
-//! WhatsNewDialog.cpp, SimpleIconDialog.cpp.
+//! WhatsNewDialog.cpp.
 
-use egui::{Pos2, Rect, RichText, Ui, Vec2};
+use egui::{Pos2, Rect, Ui, Vec2};
 
 use crate::change_list::{self, Document, Layout};
 
@@ -79,36 +80,81 @@ pub const NDI_URL: &str = "https://ndi.video/";
 /// The About window's title, for the host's window (`AboutDialog.ui`).
 pub const ABOUT_TITLE: &str = "About";
 
-/// Returns true when OK is pressed.
+/// AboutDialog.ui's size: fixed, the widgets at their `.ui` places.
+pub const ABOUT_SIZE: [f32; 2] = [541.0, 278.0];
+
+/// The original's `:/Graphics/Images/CasparCG.png`, shown at 128 px. The
+/// host installs egui's image loaders (`egui_extras::install_image_loaders`).
+pub const ABOUT_LOGO: &[u8] = include_bytes!("../assets/CasparCG.png");
+
+/// Returns true when OK is pressed. Draws at AboutDialog.ui's absolute
+/// geometry (the dialog has no layout): logo at (50, 18) 128x128, the five
+/// lines at x 233 from y 19 (the first 20 px apart, then 15), the licence
+/// text at (233, 119) 251 wide, OK at (233, 245) 75x22. Give it the whole
+/// window with no margin.
 pub fn about_ui(ui: &mut Ui, info: &BuildInfo) -> bool {
+    let origin = ui.max_rect().min;
+    let at = |x: f32, y: f32, w: f32, h: f32| {
+        egui::Rect::from_min_size(origin + egui::vec2(x, y), egui::vec2(w, h))
+    };
+    ui.put(
+        at(50.0, 18.0, 128.0, 128.0),
+        egui::Image::from_bytes("bytes://caspar-about-logo.png", ABOUT_LOGO)
+            .fit_to_exact_size(egui::vec2(128.0, 128.0)),
+    );
     let lines = info.lines();
-    ui.heading(&lines[0]);
-    for line in &lines[1..] {
-        ui.label(line);
+    let tops = [19.0, 39.0, 54.0, 69.0, 84.0];
+    for (line, top) in lines.iter().zip(tops) {
+        let mut row = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(at(233.0, top, 261.0, 16.0))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        row.add(egui::Label::new(line).extend());
     }
-    ui.add_space(8.0);
-    ui.horizontal_wrapped(|ui| {
+    let licence = at(233.0, 119.0, 251.0, 121.0);
+    let mut block = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(licence)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    block.spacing_mut().item_spacing.y = 0.0;
+    block.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.label("CasparCG Client is distributed under the GNU General Public License GPLv3 or higher, see ");
         ui.hyperlink_to("LICENSE", LICENSE_URL);
         ui.label(" for details.");
     });
-    ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
+    block.add_space(15.0);
+    block.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.label("More information is available at ");
         ui.hyperlink_to("casparcg.com", WEBSITE_URL);
         ui.label(".");
     });
-    ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
+    // The NDI line the original lacks (DIFFERENCES.md), small, beside OK
+    // where the original has nothing.
+    let mut ndi = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(at(316.0, 243.0, 215.0, 30.0))
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    ndi.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+    ndi.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        ui.label(format!("{NDI_TRADEMARK} See "));
-        ui.hyperlink_to("ndi.video", NDI_URL);
-        ui.label(".");
+        ui.label(egui::RichText::new(format!("{NDI_TRADEMARK} See ")).small());
+        ui.hyperlink_to(egui::RichText::new("ndi.video").small(), NDI_URL);
+        ui.label(egui::RichText::new(".").small());
     });
-    ui.add_space(8.0);
-    ok_row(ui)
+    // "&OK" at (233, 245), Qt::NoFocus: Alt+O and a click close it, Esc too.
+    let mut button = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(at(233.0, 245.0, 75.0, 22.0))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    let row = caspar_common::button_box::FixedRow::new().no_focus_button("&OK");
+    let r = caspar_common::dialog::fixed_row(&mut button, &row, &|_| true, true, false);
+    r.clicked.is_some() || r.rejected
 }
 
 /// The `.ui` dialogs' lone OK: right-aligned, `Qt::NoFocus` (so Enter does
@@ -124,18 +170,25 @@ pub fn ok_row(ui: &mut Ui) -> bool {
 /// The keys the Help dialog lists, as the original's text.
 pub const HELP_TEXT: &str = include_str!("help.txt");
 
-/// Returns true when OK is pressed.
+/// Returns true when OK is pressed. The text is a read-only
+/// `QPlainTextEdit` in the window's own font (not a fixed-width one), filling
+/// the dialog above the OK row.
 pub fn help_ui(ui: &mut Ui) -> bool {
+    // HelpDialog.ui's QVBoxLayout: the text view takes what the OK row
+    // (23 px, 6 px above it) leaves.
+    let button = caspar_common::dialog::push_button_metrics(ui.ctx()).map_or(23.0, |m| m.height);
+    let ok_row_height = button + caspar_common::dialog::QT_LAYOUT_SPACING;
     egui::ScrollArea::vertical()
-        .max_height(480.0)
+        .max_height((ui.available_height() - ok_row_height).max(60.0))
+        .auto_shrink([false, false])
         .show(ui, |ui| {
-            let mut text = HELP_TEXT;
             ui.add(
-                egui::TextEdit::multiline(&mut text)
+                caspar_common::text_field::TextField::multiline_read_only(HELP_TEXT)
                     .desired_width(f32::INFINITY)
-                    .font(egui::TextStyle::Monospace),
+                    .font(egui::TextStyle::Body),
             );
         });
+    ui.add_space(caspar_common::dialog::QT_LAYOUT_SPACING - ui.spacing().item_spacing.y);
     ok_row(ui)
 }
 
@@ -156,14 +209,12 @@ pub struct WhatsNewDialog {
     layout: Option<Layout>,
     /// Where the browser scrolls to next frame (a document y).
     jump: Option<Jump>,
-    /// What the window adds round its inside (title bar, frame), measured
-    /// in its first frame, and the frames it has been drawn in.
-    chrome: Vec2,
-    frames: u32,
     /// The inside as last drawn.
     inside: Rect,
     /// The browser's view width when it differed from the layout's.
     view_width: Option<f32>,
+    /// A link had the keyboard focus last frame: Enter is its, not OK's.
+    link_focus: bool,
 }
 
 /// A scroll asked for, done once the layout is known.
@@ -199,10 +250,9 @@ impl WhatsNewDialog {
             doc,
             layout: None,
             jump: None,
-            chrome: Vec2::ZERO,
-            frames: 0,
             inside: Rect::NOTHING,
             view_width: None,
+            link_focus: false,
         }
     }
 
@@ -264,56 +314,20 @@ impl WhatsNewDialog {
         );
     }
 
-    /// The dialog as the original `exec()`s it: its own window, 700 x 740
-    /// inside, centred on the main window, keeping the main window's keys
-    /// while it is up. Returns true once it is closed: OK (the tick saved),
-    /// Esc or the title bar's close (`reject`: not saved).
-    pub fn show(&mut self, ctx: &egui::Context, backend: &mut dyn SettingsBackend) -> bool {
-        caspar_common::dialog::mark_exec(ctx);
-        let mut open = true;
-        let mut closed = false;
-        let id = egui::Id::unique(Some(Self::TITLE));
-        let outer = Self::SIZE + self.chrome;
-        let mut window = egui::Window::new(Self::TITLE)
-            .id(id)
-            .collapsible(false)
-            .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(ctx.content_rect().center())
-            .default_size(outer)
-            .min_size(Vec2::new(2.0 * MARGIN + CHECK_SIZE.x + OK_SIZE.x, 120.0) + self.chrome)
-            .frame(egui::Frame::window(&ctx.global_style()).inner_margin(0.0))
-            .open(&mut open);
-        // egui sizes a window from the outside (title bar included); the
-        // original's 700 x 740 is the inside. The first frame measures what
-        // the title bar and frame add, the second sets the size from it.
-        if self.frames < 2 {
-            window = window.fixed_size(outer);
-        }
-        window.show(ctx, |ui| {
-            let active = caspar_common::dialog::window_is_active(ui, id);
-            if active && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
-                closed = true;
-            }
-            if self.ui(ui, backend) {
-                closed = true;
-            }
-        });
-        if self.frames == 0 {
-            if let Some(rect) = ctx.memory(|m| m.area_rect(id)) {
-                self.chrome = (rect.size() - self.inside.size()).max(Vec2::ZERO);
-                ctx.request_repaint();
-            }
-        }
-        self.frames = self.frames.saturating_add(1);
-        closed || !open
-    }
-
     /// Returns true when OK is pressed (and the setting saved).
     pub fn ui(&mut self, ui: &mut Ui, backend: &mut dyn SettingsBackend) -> bool {
         let whole = ui.available_rect_before_wrap();
         self.inside = whole;
         ui.allocate_rect(whole, egui::Sense::hover());
         let origin = whole.min;
+        // WhatsNewDialog: the check box is first in the focus chain, so it
+        // has the focus; OK is the default (setDefault), so Enter closes the
+        // window (a QCheckBox does not take Enter: taken here first). A link
+        // with the focus takes it instead (QTextBrowser follows it).
+        let enter = !ui.ctx().any_popup_open()
+            && !self.link_focus
+            && caspar_common::dialog::window_is_active(ui, egui::Id::unique("What's New"))
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         // Top bar: checkbox on left, OK on right.
         let row_top = origin.y + MARGIN;
         let check = Rect::from_min_size(
@@ -323,22 +337,16 @@ impl WhatsNewDialog {
             ),
             CHECK_SIZE,
         );
-        ui.put(
+        caspar_common::os_window::focus_on_open(ui.put(
             check,
             egui::Checkbox::new(&mut self.hide_on_startup, "Don't show on startup"),
-        );
+        ));
         let ok_rect = Rect::from_min_size(
             Pos2::new(whole.max.x - MARGIN - OK_SIZE.x, row_top),
             OK_SIZE,
         );
-        let mut ok = ui.put(ok_rect, egui::Button::new("OK")).clicked();
-        // `setDefault(true)`: Enter presses OK.
+        let ok = ui.put(ok_rect, egui::Button::new("OK")).clicked() || enter;
         let id = ui.scope_id().with("whats-new-browser");
-        if caspar_common::dialog::window_is_active(ui, ui.layer_id().id)
-            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
-        {
-            ok = true;
-        }
         let browser = Rect::from_min_max(
             Pos2::new(origin.x + MARGIN, row_top + OK_SIZE.y + SPACING),
             Pos2::new(whole.max.x - MARGIN, whole.max.y - MARGIN),
@@ -406,6 +414,7 @@ impl WhatsNewDialog {
         }
         let doc = &self.doc;
         let mut clicked: Option<String> = None;
+        let mut link_focus = false;
         let mut seen = viewport;
         ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
             scroll.show_viewport(ui, |ui, view| {
@@ -420,23 +429,46 @@ impl WhatsNewDialog {
                 seen = ui.clip_rect().width() - over;
                 let origin = ui.max_rect().min;
                 let page = Rect::from_min_size(origin, layout.size);
-                let response = ui.allocate_rect(page, egui::Sense::click());
-                let pointer = response.hover_pos();
-                let mut hovered = None;
+                ui.allocate_rect(page, egui::Sense::hover());
+                let mut links = Vec::new();
                 for index in layout.visible(view.min.y, view.max.y) {
-                    if let Some(href) = change_list::paint(ui, doc, layout, index, origin, pointer)
+                    for (n, link) in change_list::paint(ui, doc, layout, index, origin)
+                        .into_iter()
+                        .enumerate()
                     {
-                        hovered = Some(href);
+                        links.push((id.with((index, n)), link));
                     }
                 }
-                if let Some(href) = hovered {
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                // Each piece of a link is a link: the pointer, Tab and
+                // Enter follow it, and screen readers hear it.
+                for (link_id, link) in links {
+                    let response = ui.interact(link.rect, link_id, egui::Sense::click());
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Link, true, &link.text)
+                    });
+                    if response.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    if response.gained_focus() {
+                        response.scroll_to_me(None);
+                    }
+                    if response.has_focus() {
+                        link_focus = true;
+                        // QTextBrowser's focused link: a dotted frame.
+                        ui.painter().rect_stroke(
+                            link.rect,
+                            0.0,
+                            ui.visuals().selection.stroke,
+                            egui::StrokeKind::Inside,
+                        );
+                    }
                     if response.clicked() {
-                        clicked = Some(href);
+                        clicked = Some(link.href);
                     }
                 }
             });
         });
+        self.link_focus = link_focus;
         // The view turned out another width (the window was resized): lay
         // out again next frame.
         if (seen - viewport).abs() > 0.5 {
@@ -454,155 +486,11 @@ impl WhatsNewDialog {
 
 // ── Simple Mode icon ─────────────────────────────────────────
 
-/// The curated glyphs: playout, sport, status. Plain text, so they travel in
-/// the rundown XML.
-pub const ICONS: [&str; 36] = [
-    "\u{25b6}",
-    "\u{25a0}",
-    "\u{23ed}",
-    "\u{23f8}",
-    "\u{21ba}",
-    "\u{2716}",
-    "\u{26bd}",
-    "\u{1f7e8}",
-    "\u{1f7e5}",
-    "\u{1f9e4}",
-    "\u{1f455}",
-    "\u{1f3c6}",
-    "\u{1f4ca}",
-    "\u{1f4cb}",
-    "\u{1f4e3}",
-    "\u{1f4fa}",
-    "\u{1f3ac}",
-    "\u{1f3a5}",
-    "\u{23f1}",
-    "\u{23f3}",
-    "\u{1f501}",
-    "\u{1f514}",
-    "\u{26a0}",
-    "\u{2757}",
-    "\u{2714}",
-    "\u{2728}",
-    "\u{2b50}",
-    "\u{1f534}",
-    "\u{1f7e2}",
-    "\u{1f535}",
-    "\u{1f170}",
-    "\u{1f171}",
-    "\u{2139}",
-    "\u{1f522}",
-    "\u{1f4cd}",
-    "\u{1f3af}",
-];
-/// Icons in each row of the picker.
-pub const ICONS_PER_ROW: usize = 6;
-/// The custom field's `setMaxLength(4)`: four UTF-16 units.
-pub const CUSTOM_MAX_LENGTH: usize = 4;
-
-/// How the icon picker closed.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum IconChoice {
-    /// The icon, trimmed; empty for none.
-    Chosen(String),
-    /// Cancelled.
-    Cancelled,
-}
-
-/// The Simple Mode icon picker.
-pub struct SimpleIconDialog {
-    /// The icon set when the dialog opened.
-    pub current: String,
-    /// The custom icon text.
-    pub custom: String,
-}
-
-/// `QLineEdit::setMaxLength`: anything past the limit, in UTF-16 units, is cut.
-pub fn limit_utf16(text: &str, max: usize) -> String {
-    let mut out = String::new();
-    let mut units = 0;
-    for c in text.chars() {
-        units += c.len_utf16();
-        if units > max {
-            break;
-        }
-        out.push(c);
-    }
-    out
-}
-
-impl SimpleIconDialog {
-    /// The window title, for the host's window.
-    pub const TITLE: &'static str = "Select Icon";
-
-    /// A picker opened on the current icon.
-    pub fn new(current_icon: &str) -> Self {
-        SimpleIconDialog {
-            current: current_icon.to_string(),
-            custom: limit_utf16(current_icon, CUSTOM_MAX_LENGTH),
-        }
-    }
-
-    /// `getIcon`.
-    pub fn icon(&self) -> String {
-        self.custom.trim().to_string()
-    }
-
-    /// Draws the dialog; `Some` when it closed.
-    pub fn ui(&mut self, ui: &mut Ui) -> Option<IconChoice> {
-        let mut choice = None;
-        egui::Grid::new("icon grid")
-            .spacing([4.0, 4.0])
-            .show(ui, |ui| {
-                for (i, glyph) in ICONS.iter().enumerate() {
-                    let current = *glyph == self.current;
-                    let button = egui::Button::new(RichText::new(*glyph).size(20.0))
-                        .min_size(egui::vec2(44.0, 44.0))
-                        .stroke(if current {
-                            egui::Stroke::new(2.0, egui::Color32::from_rgb(0x50, 0xc8, 0x78))
-                        } else {
-                            egui::Stroke::new(
-                                1.0,
-                                egui::Color32::from_rgba_unmultiplied(80, 80, 80, 200),
-                            )
-                        });
-                    if ui.add(button).clicked() {
-                        self.custom = glyph.to_string();
-                        choice = Some(IconChoice::Chosen(self.icon()));
-                    }
-                    if (i + 1) % ICONS_PER_ROW == 0 {
-                        ui.end_row();
-                    }
-                }
-            });
-        ui.horizontal(|ui| {
-            ui.label("Custom:");
-            if ui
-                .add(egui::TextEdit::singleline(&mut self.custom).hint_text("text or emoji"))
-                .changed()
-            {
-                self.custom = limit_utf16(&self.custom, CUSTOM_MAX_LENGTH);
-            }
-            if ui.button("No Icon").clicked() {
-                self.custom.clear();
-                choice = Some(IconChoice::Chosen(String::new()));
-            }
-        });
-        // SimpleIconDialog: QDialogButtonBox(Ok | Cancel), the custom field first.
-        let spec = caspar_common::button_box::ButtonBoxSpec::new(&[
-            caspar_common::button_box::StandardButton::Ok,
-            caspar_common::button_box::StandardButton::Cancel,
-        ]);
-        let r = caspar_common::dialog::ButtonBox::new(&spec)
-            .field_first(true)
-            .show(ui);
-        if r.accepted {
-            choice = Some(IconChoice::Chosen(self.icon()));
-        } else if r.rejected {
-            choice = Some(IconChoice::Cancelled);
-        }
-        choice
-    }
-}
+/// The Simple Mode icon picker lives with Simple Mode (caspar-ops), which
+/// opens it from Set Icon...; it is re-exported here with the other dialogs.
+pub use caspar_ops::ui::simple_icon::{
+    limit_utf16, IconChoice, SimpleIconDialog, CUSTOM_MAX_LENGTH, ICONS, ICONS_PER_ROW,
+};
 
 #[cfg(test)]
 mod tests {
@@ -742,6 +630,64 @@ mod tests {
     }
 
     #[test]
+    fn links_take_tab_and_enter_and_reach_screen_readers() {
+        // QTextBrowser: Tab moves through the links, Enter follows the one
+        // with the focus, and each is a link to accessibility.
+        let html =
+            "<body><p>See <a href=\"https://example.com/\">the <b>site</b></a> now.</p></body>";
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut dialog = WhatsNewDialog::new(&MemoryBackend::new(), Some(html));
+        let mut backend = MemoryBackend::new();
+        let mut pass = |dialog: &mut WhatsNewDialog, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, WhatsNewDialog::SIZE)),
+                events,
+                ..Default::default()
+            };
+            let mut ok = false;
+            let mut out = ctx.run_ui(input, |ui| ok = dialog.ui(ui, &mut backend));
+            out.textures_delta.clear();
+            (ok, out)
+        };
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let (_, out) = pass(&mut dialog, Vec::new());
+        let update = out.platform_output.accesskit_update.expect("accesskit");
+        let links: Vec<Option<String>> = update
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.role() == egui::Role::Link)
+            .map(|(_, n)| n.label().map(str::to_owned))
+            .collect();
+        // "the" and "site" are two runs of one link: one link.
+        assert_eq!(links, [Some("the site".to_owned())]);
+        let mut tabs = 0;
+        while !dialog.link_focus {
+            pass(&mut dialog, vec![key(egui::Key::Tab)]);
+            tabs += 1;
+            assert!(tabs < 5, "Tab never reached the link");
+        }
+        let (ok, out) = pass(&mut dialog, vec![key(egui::Key::Enter)]);
+        assert!(!ok, "Enter on a link is not OK");
+        let opened: Vec<&str> = out
+            .platform_output
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                egui::OutputCommand::OpenUrl(u) => Some(u.url.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(opened, ["https://example.com/"]);
+    }
+
+    #[test]
     fn the_dialog_is_laid_out_like_the_original() {
         // WhatsNewDialog.cpp: resize(700, 740); the QVBoxLayout puts the
         // checkbox at (11, 13), OK at (612, 11) 77 x 23 and the browser at
@@ -787,25 +733,5 @@ mod tests {
             assert!(frames < 10_000);
         }
         assert!(frames > 1, "laid out in one frame");
-    }
-
-    #[test]
-    fn icons_are_six_rows_of_six() {
-        assert_eq!(ICONS.len(), 36);
-        assert_eq!(ICONS[0], "\u{25b6}");
-        assert_eq!(ICONS[35], "\u{1f3af}");
-    }
-
-    #[test]
-    fn custom_icons_are_four_utf16_units_trimmed() {
-        assert_eq!(limit_utf16("ABCDE", 4), "ABCD");
-        // Two astral emoji are four units.
-        assert_eq!(
-            limit_utf16("\u{1f534}\u{1f535}\u{1f7e2}", 4),
-            "\u{1f534}\u{1f535}"
-        );
-        let dialog = SimpleIconDialog::new(" GO ");
-        assert_eq!(dialog.icon(), "GO");
-        assert_eq!(SimpleIconDialog::new("TOOLONG").custom, "TOOL");
     }
 }

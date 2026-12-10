@@ -12,7 +12,7 @@
 //! | Show Log... | `LogViewerDialog`, one at a time | [`LogViewer`] on today's `Client_*.log` |
 //! | Collect a Bug Report... | `BugReport::collect` + a message box | [`BugReportDialog`]; Windows only in the menu, as there |
 //! | About CasparCG Client... | `AboutDialog` | [`info_dialogs::about_ui`] |
-//! | Server Status > Download Server Build... | `ServerDownloadDialog` per server | [`ServerDownloadDialog`], one window per server |
+//! | Server Status > Download Server Build... | `ServerDownloadDialog::openFor`: one window, raised on a second ask | [`ServerDownloadDialog`], one window for any server, raised on a second ask |
 //! | Server Status start/stop/restart | `ServerProcessControl` | [`SystemProcesses`] over `caspar_updater::process_control` |
 //! | Server Status "newer release" mark | `ServerReleaseWatcher` | [`ServerReleaseWatcher`] on the client's runtime |
 //!
@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use caspar_common::os_window::OsWindow;
 use caspar_db::Database;
 use caspar_panel_settings::host::SettingsBackend;
 use caspar_panel_settings::info_dialogs::{self, BuildInfo, WhatsNewDialog};
@@ -94,8 +95,12 @@ pub struct Help {
     pub log: Option<LogViewer>,
     /// The bug report window, when open.
     pub bug_report: Option<BugReportDialog>,
-    /// One per server, by name, in the order they were opened.
+    /// Download CasparCG Server: one window, whichever server it is for
+    /// (`ServerDownloadDialog::openFor` keeps one).
     pub server_downloads: Vec<ServerDownloadDialog>,
+    /// An open window asked for again: raised and activated next frame, as
+    /// `openFor` calls `raise()` and `activateWindow()` (item 428).
+    raise: Option<egui::Id>,
     /// Server Config: one window, whichever server it is for.
     pub server_config: Option<ServerConfigWindow>,
 }
@@ -169,6 +174,7 @@ impl Help {
             bug_report: None,
             server_downloads: Vec::new(),
             server_config: None,
+            raise: None,
         }
     }
 
@@ -182,6 +188,17 @@ impl Help {
             || self.bug_report.is_some()
             || !self.server_downloads.is_empty()
             || self.server_config.is_some()
+    }
+
+    /// Whether one of the windows the original `exec()`s is open (all but
+    /// Server Download and Server Config, which it only `show()`s, so the
+    /// main window keeps its focus and keys beside them).
+    pub fn modal_open(&self) -> bool {
+        self.whats_new.is_some()
+            || self.view_help
+            || self.about
+            || self.update.is_some()
+            || self.bug_report.is_some()
     }
 
     /// `ServerReleaseWatcher::latestStable`: "2.5.1", or `None` until a
@@ -208,14 +225,12 @@ impl Help {
         self.update = Some(UpdateDialog::new(updater, self.handle.clone()));
     }
 
-    /// `ServerDownloadDialog(deviceName)`. A second ask for the same server
-    /// keeps the window already open.
+    /// `ServerDownloadDialog::openFor(deviceName)`: one window at a time;
+    /// while it is open, asking again (for any server) brings it to the
+    /// front.
     pub fn open_server_download(&mut self, server: &str) {
-        if self
-            .server_downloads
-            .iter()
-            .any(|d| d.download.device_name == server)
-        {
+        if let Some(open) = self.server_downloads.first() {
+            self.raise = Some(download_window_id(&open.download.device_name));
             return;
         }
         let download = ServerDownload::new(
@@ -264,8 +279,11 @@ impl Help {
 
     fn open_log(&mut self) {
         match self.log.as_mut() {
-            // One viewer: asking again brings it back.
-            Some(log) => log.open = true,
+            // One viewer: asking again brings it back to the front.
+            Some(log) => {
+                log.open = true;
+                self.raise = Some(caspar_panel_status::log_viewer::window_id());
+            }
             None => {
                 self.log = Some(LogViewer::new(
                     caspar_log::file::log_folder(&self.home),
@@ -296,41 +314,52 @@ impl Help {
         if self.view_help {
             let mut open = true;
             let mut ok = false;
-            egui::Window::new("Help")
-                .collapsible(false)
-                .default_size([560.0, 520.0])
-                .open(&mut open)
+            let r = OsWindow::new("Help")
+                .behaviour(&caspar_common::dialog_behaviour::HELP)
                 .show(ctx, |ui| ok = info_dialogs::help_ui(ui));
+            open &= !r.close_requested;
             self.view_help = open && !ok;
         }
         if self.about {
             let mut open = true;
             let mut ok = false;
             let info = about_info();
-            egui::Window::new("About CasparCG Client")
-                .collapsible(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                .open(&mut open)
+            let r = OsWindow::new(info_dialogs::ABOUT_TITLE)
+                .behaviour(&caspar_common::dialog_behaviour::ABOUT)
+                .margin(0)
                 .show(ctx, |ui| ok = info_dialogs::about_ui(ui, &info));
+            open &= !r.close_requested;
             self.about = open && !ok;
         }
         if let Some(dialog) = self.whats_new.as_mut() {
-            // OK saves the tick; Esc and the title bar's close are Qt's
-            // reject: not saved.
-            if dialog.show(ctx, self.backend.as_mut()) {
+            let mut open = true;
+            let mut ok = false;
+            let backend = self.backend.as_mut();
+            let r = OsWindow::new("What's New")
+                .behaviour(&caspar_common::dialog_behaviour::WHATS_NEW)
+                .esc_rejects(true)
+                // The dialog lays out its own 11 px margins (Qt's).
+                .margin(0)
+                .show(ctx, |ui| ok = dialog.ui(ui, backend));
+            open &= !r.close_requested;
+            // The title bar's close is Qt's reject: the tick is not saved.
+            if !open || ok {
                 self.whats_new = None;
             }
         }
         if let Some(dialog) = self.update.as_mut() {
             let mut action = Action::None;
-            // No title-bar close: the dialog's own Close (or dropping it)
-            // stops a download in progress, as closing the C++ dialog
-            // aborts its reply.
-            egui::Window::new(UpdateDialog::title())
-                .collapsible(false)
-                .default_width(620.0)
+            let r = OsWindow::new(UpdateDialog::title())
+                // `setMinimumWidth(600)`, as tall as its layout (it grows
+                // when the release notes appear).
+                .behaviour(&caspar_common::dialog_behaviour::UPDATE)
+                .fit_content(true)
                 .show(ctx, |ui| action = dialog.ui(ui));
+            // The title bar's close is the dialog's reject, as its Close:
+            // dropping the dialog stops a download in progress.
+            if r.close_requested && action == Action::None {
+                action = Action::Close;
+            }
             match action {
                 Action::None => {}
                 Action::Close => self.update = None,
@@ -342,11 +371,24 @@ impl Help {
                 log.show(ctx, &mut LogHost);
             }
         }
-        if let Some(dialog) = self.bug_report.as_mut() {
+        if let Some((spec, folder)) = self.bug_report.as_ref().and_then(|d| d.message()) {
+            // BugReport::show: a QMessageBox, Open Folder and Close.
+            if let Some(answer) =
+                caspar_common::dialog::message_box(ctx, egui::Id::unique("bug-report-box"), || spec)
+            {
+                if answer.role == caspar_common::button_box::ButtonRole::Action {
+                    caspar_updater::platform::open_folder(&folder);
+                }
+                self.bug_report = None;
+            }
+        } else if let Some(dialog) = self.bug_report.as_mut() {
+            // Collecting (the C++ blocks its window meanwhile).
             let mut action = Action::None;
-            egui::Window::new("Bug Report")
-                .collapsible(false)
+            OsWindow::new("Bug Report")
+                .default_size([520.0, 300.0])
                 .resizable(false)
+                .modal(true)
+                .keep_on_close(true)
                 .show(ctx, |ui| action = dialog.ui(ui));
             if action == Action::Close {
                 self.bug_report = None;
@@ -355,14 +397,21 @@ impl Help {
         let mut closed = Vec::new();
         for (index, dialog) in self.server_downloads.iter_mut().enumerate() {
             let mut action = Action::None;
-            egui::Window::new(dialog.title())
-                .id(egui::Id::unique((
-                    "server-download",
-                    dialog.download.device_name.as_str(),
-                )))
-                .collapsible(false)
-                .default_width(680.0)
-                .show(ctx, |ui| action = dialog.ui(ui));
+            let close = OsWindow::new(dialog.title())
+                .id(download_window_id(&dialog.download.device_name))
+                .behaviour(&caspar_common::dialog_behaviour::SERVER_DOWNLOAD)
+                .keep_on_close(true)
+                .show(ctx, |ui| action = dialog.ui(ui))
+                .close_requested;
+            if close && action == Action::None {
+                action = dialog.reject();
+            }
+            if let Some(start) = dialog.take_choose_parent() {
+                // `QFileDialog::getExistingDirectory(this, "Install Into", ...)`.
+                if let Some(folder) = install_into(&start) {
+                    dialog.set_parent_folder(&folder);
+                }
+            }
             match action {
                 Action::None => {}
                 Action::Close => closed.push(index),
@@ -377,8 +426,34 @@ impl Help {
                 self.server_config = None;
             }
         }
+        if let Some(id) = self.raise.take() {
+            caspar_common::attention::raise_window(ctx, id);
+            // The dialog is a window of its own: bring that one forward.
+            ctx.send_viewport_cmd_to(
+                caspar_common::os_window::viewport_id(id),
+                egui::ViewportCommand::Focus,
+            );
+        }
         outcome
     }
+}
+
+/// Server download's Choose...: `QFileDialog::getExistingDirectory(this,
+/// "Install Into", editParent->text())`.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a native file dialog like the Server Config and Settings folder pickers; PR #291 moves them off the frame"
+)]
+fn install_into(start: &str) -> Option<String> {
+    rfd::FileDialog::new()
+        .set_title(caspar_updater::ui::INSTALL_INTO_TITLE)
+        .set_directory(start)
+        .pick_folder()
+        .map(|p| p.display().to_string())
+}
+
+fn download_window_id(server: &str) -> egui::Id {
+    egui::Id::unique(("server-download", server))
 }
 
 /// Runs `command` if it is one of [`COMMANDS`] and takes it off
@@ -698,6 +773,43 @@ mod tests {
         );
     }
 
+    /// `LogViewerDialog::openFor` / `ServerConfigDialog::openFor` on an open
+    /// window: `raise()` + `activateWindow()` (item 428).
+    #[test]
+    fn asking_again_raises_the_open_window() {
+        let ctx = egui::Context::default();
+        let mut help = Help::new(None);
+        let frame = |help: &mut Help| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                help.ui(ui.ctx());
+            });
+            out.textures_delta.clear();
+        };
+        let top = || ctx.memory(|m| m.areas().top_layer_id(egui::Order::Middle));
+        let log = egui::LayerId::new(
+            egui::Order::Middle,
+            caspar_panel_status::log_viewer::window_id(),
+        );
+        help.open_log();
+        frame(&mut help);
+        frame(&mut help);
+        assert_eq!(top(), Some(log));
+        help.open_server_config("Studio A");
+        frame(&mut help);
+        frame(&mut help);
+        assert_ne!(top(), Some(log), "Server Config opened over it");
+        help.open_log();
+        frame(&mut help);
+        assert_eq!(top(), Some(log), "Show Log... again raises the viewer");
+        help.open_server_config("Studio B");
+        frame(&mut help);
+        assert_ne!(top(), Some(log), "Server Config... again raises it");
+        assert_eq!(
+            help.server_config.as_ref().unwrap().dialog.device_name,
+            "Studio A"
+        );
+    }
+
     // difference: ui/what-s-new-reads-change-list
     #[test]
     fn changes_html_is_built_in_and_shown() {
@@ -737,7 +849,6 @@ mod tests {
         assert!(control.running_from("").is_empty());
     }
 
-    // difference: ui/help-windows-not-modal
     #[test]
     fn commands_open_their_windows_once() {
         let ctx = egui::Context::default();
@@ -758,7 +869,11 @@ mod tests {
 
         help.open_server_download("Studio A");
         help.open_server_download("Studio A");
+        // One window, as `ServerDownloadDialog::openFor` keeps: another
+        // server raises the one open (item 428).
+        help.open_server_download("Studio B");
         assert_eq!(help.server_downloads.len(), 1);
+        assert_eq!(help.raise, Some(download_window_id("Studio A")));
         assert_eq!(
             help.server_downloads[0].title(),
             "Download CasparCG Server - Studio A"
@@ -786,5 +901,57 @@ mod tests {
         help.backend.set_config("HideWhatsNew", "true");
         help.whats_new_on_startup();
         assert!(help.whats_new.is_none());
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    fn chain(help: &mut Help) -> Vec<String> {
+        let ctx = egui::Context::default();
+        caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                help.ui(ui.ctx());
+            },
+            20,
+        )
+    }
+
+    /// The chains the C++ dialogs have (dialog_behaviour.golden). A label
+    /// or text browser with links is one stop in Qt that Tab then walks link
+    /// by link; here each link is a stop, which Tab walks the same way.
+    #[test]
+    fn help_menu_dialogs_tab_order_is_qts() {
+        let ctx = egui::Context::default();
+        let mut shell = Shell::new(crate::config::Config::schema_defaults(), false);
+        let mut help = Help::new(None);
+        help.view_help = true;
+        assert_eq!(chain(&mut help).len(), 1);
+        help.view_help = false;
+        help.about = true;
+        assert_eq!(chain(&mut help), ["LICENSE", "casparcg.com", "ndi.video"]);
+        help.about = false;
+        run(Command::WhatsNew, &mut shell, &mut help, &ctx);
+        assert_eq!(&chain(&mut help)[..2], ["?", "OK"]);
+        help.whats_new = None;
+        help.open_update();
+        assert_eq!(chain(&mut help), ["Check Now", "Close"]);
+        help.update = None;
+        help.open_server_download("Studio A");
+        // The builds tree has the focus on open (its label is not
+        // reported then).
+        assert_eq!(
+            &chain(&mut help)[1..],
+            [
+                "Show pre-releases (release candidates and betas)",
+                "Release notes",
+                "?",
+                "Choose...",
+                "Point 'Studio A' at the new folder when it is installed",
+                "Close"
+            ]
+        );
     }
 }

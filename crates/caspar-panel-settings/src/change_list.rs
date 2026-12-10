@@ -1025,18 +1025,29 @@ impl Layout {
     }
 }
 
+/// Where a link was painted: one piece per line it runs over.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkArea {
+    /// Where it goes.
+    pub href: String,
+    /// The text of this piece.
+    pub text: String,
+    /// Where it is on screen.
+    pub rect: Rect,
+}
+
 /// Paints block `index` with its top-left at `origin` (the document's
-/// origin on screen). Gives the link under `pointer`, if any.
+/// origin on screen). Gives where its links went, for the browser to make
+/// them links (the pointer, Tab, Enter and screen readers).
 pub fn paint(
     ui: &Ui,
     doc: &Document,
     layout: &Layout,
     index: usize,
     origin: Pos2,
-    pointer: Option<Pos2>,
-) -> Option<String> {
+) -> Vec<LinkArea> {
     let (Some(block), Some(placed)) = (doc.blocks.get(index), layout.placed.get(index)) else {
-        return None;
+        return Vec::new();
     };
     let page = page_width(layout.width);
     let painter = ui.painter();
@@ -1074,14 +1085,14 @@ pub fn paint(
                 }
             }
             let pos = Pos2::new(x, top);
-            let hovered = pointer.and_then(|p| link_at(&galley, runs, pos, p));
+            let links = link_areas(&galley, runs, pos);
             painter.galley(pos, galley, TEXT);
-            hovered
+            links
         }
         Kind::Rule => {
             let y = (top + rule_height(ui) / LINE_HEIGHT / 2.0).round() + 0.5;
             painter.hline(left..=left + page, y, Stroke::new(1.0, RULE));
-            None
+            Vec::new()
         }
         Kind::Table(rows) => {
             let cols = match layout.columns.get(&index) {
@@ -1090,7 +1101,7 @@ pub fn paint(
             };
             let laid = table_rows(ui, rows, &cols);
             let mut y = top;
-            let mut hovered = None;
+            let mut links = Vec::new();
             let stroke = Stroke::new(1.0, TABLE_BORDER);
             let right = left
                 + cols.iter().sum::<f32>()
@@ -1108,8 +1119,8 @@ pub fn paint(
                         x + CELL_BORDER + CELL_PADDING.x,
                         y + CELL_BORDER + CELL_PADDING.y,
                     );
-                    if let (Some(p), Some(cell)) = (pointer, row.get(c)) {
-                        hovered = hovered.or_else(|| link_at(&galley, &cell.runs, pos, p));
+                    if let Some(cell) = row.get(c) {
+                        links.extend(link_areas(&galley, &cell.runs, pos));
                     }
                     painter.galley(pos, galley, TEXT);
                     painter.vline(x.round() + 0.5, y..=y + height, stroke);
@@ -1120,40 +1131,85 @@ pub fn paint(
                 y += height;
             }
             painter.hline(left..=right, y.round() + 0.5, stroke);
-            hovered
+            links
         }
     }
 }
 
-/// The link of the run under `pointer` in a galley drawn at `pos`: the
-/// glyph under it, counted through the rows, and the run holding it.
-fn link_at(galley: &Galley, runs: &[Run], pos: Pos2, pointer: Pos2) -> Option<String> {
-    let local = pointer - pos;
+/// Where the linked runs of a galley drawn at `pos` are: the glyphs of
+/// each link, counted through the rows, one rectangle per row.
+fn link_areas(galley: &Galley, runs: &[Run], pos: Pos2) -> Vec<LinkArea> {
+    // The run each character belongs to.
+    let mut owner = Vec::new();
+    for (r, run) in runs.iter().enumerate() {
+        owner.extend(std::iter::repeat_n(r, run.text.chars().count()));
+    }
+    let chars: Vec<char> = runs.iter().flat_map(|r| r.text.chars()).collect();
+    let mut out: Vec<LinkArea> = Vec::new();
     let mut index = 0usize;
-    let mut found = None;
     for placed in &galley.rows {
-        let rect = placed.rect();
-        if local.y >= rect.min.y && local.y < rect.max.y {
-            for (i, glyph) in placed.row.glyphs.iter().enumerate() {
-                let x = placed.pos.x + glyph.pos.x;
-                if local.x >= x && local.x < x + glyph.advance_width {
-                    found = Some(index + i);
+        let rows = placed.rect();
+        // The piece being gathered on this row: its run and its area.
+        let mut piece: Option<(usize, Rect, String)> = None;
+        for (i, glyph) in placed.row.glyphs.iter().enumerate() {
+            let at = index + i;
+            let run = owner.get(at).copied();
+            let href = run.and_then(|r| runs[r].href.as_ref());
+            let x = placed.pos.x + glyph.pos.x;
+            let rect = Rect::from_min_max(
+                pos + Vec2::new(x, rows.min.y),
+                pos + Vec2::new(x + glyph.advance_width, rows.max.y),
+            );
+            match (&mut piece, run, href) {
+                (Some((r, area, text)), Some(run), Some(_)) if *r == run => {
+                    *area = area.union(rect);
+                    text.extend(chars.get(at));
+                }
+                (_, Some(run), Some(_)) => {
+                    if let Some((r, rect, text)) = piece.take() {
+                        out.push(area(runs, r, rect, text));
+                    }
+                    piece = Some((run, rect, chars.get(at).iter().copied().collect()));
+                }
+                _ => {
+                    if let Some((r, rect, text)) = piece.take() {
+                        out.push(area(runs, r, rect, text));
+                    }
                 }
             }
-            break;
+        }
+        if let Some((r, rect, text)) = piece.take() {
+            out.push(area(runs, r, rect, text));
         }
         index += placed.row.glyphs.len() + usize::from(placed.ends_with_newline);
     }
-    let found = found?;
-    let mut at = 0;
-    for run in runs {
-        let len = run.text.chars().count();
-        if found < at + len {
-            return run.href.clone();
+    // A link split over runs (a styled word inside it) is one piece per row.
+    let mut merged: Vec<LinkArea> = Vec::new();
+    for link in out {
+        match merged.last_mut() {
+            Some(last)
+                if last.href == link.href
+                    && (last.rect.center().y - link.rect.center().y).abs() < 1.0
+                    && (link.rect.min.x - last.rect.max.x).abs() < 1.0 =>
+            {
+                last.rect = last.rect.union(link.rect);
+                last.text.push_str(&link.text);
+            }
+            _ => merged.push(link),
         }
-        at += len;
     }
-    None
+    for link in &mut merged {
+        link.text = link.text.trim().to_owned();
+    }
+    merged
+}
+
+fn area(runs: &[Run], run: usize, rect: Rect, text: String) -> LinkArea {
+    LinkArea {
+        href: runs[run].href.clone().unwrap_or_default(),
+        text,
+        rect,
+    }
 }
 
 #[cfg(test)]

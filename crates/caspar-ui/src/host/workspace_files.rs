@@ -114,9 +114,25 @@ impl RundownTabs for WorkspaceTabs<'_> {
             .handle_event(&Event::from(ActiveRundownChangedEvent::new(path)));
     }
 
+    fn make_active(&mut self, key: &TabId) {
+        let workspace = self.vm.workspace_mut();
+        if let Some((pane, index)) = workspace.locate(*key) {
+            workspace.set_focused_pane(pane);
+            workspace.select_tab_index(pane, index);
+        }
+        self.vm.settle();
+    }
+
     fn clear_for_reload(&mut self, key: &TabId) {
         if let Some(rundown) = self.vm.rundown_of_mut(*key) {
             rundown.remove_all_items();
+        }
+        self.vm.settle();
+    }
+
+    fn current_first_after_reload(&mut self, key: &TabId) {
+        if let Some(tab) = self.vm.workspace_mut().tab_mut(*key) {
+            tab.select_first();
         }
         self.vm.settle();
     }
@@ -136,11 +152,11 @@ mod tests {
     struct Answers(Vec<String>);
 
     impl FileDialogs for Answers {
-        fn open(&mut self, _: &FileDialog) -> String {
-            self.0.pop().unwrap_or_default()
+        fn open(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(self.0.pop().unwrap_or_default())
         }
-        fn save(&mut self, _: &FileDialog) -> String {
-            self.0.pop().unwrap_or_default()
+        fn save(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(self.0.pop().unwrap_or_default())
         }
     }
 
@@ -214,6 +230,68 @@ mod tests {
         }
         assert_eq!(vm.tab_ids(), [first]);
         assert!(!state.contains_key(&opened));
+    }
+
+    /// kill -9 recovery with every tab but the empty start tab in use: the
+    /// last copy is read into the start tab, which comes to the front first
+    /// (as a new tab would), so it takes the rundown's name and path and the
+    /// tab that was in front keeps its own (deep review of #374).
+    #[test]
+    fn recovery_into_the_empty_start_tab_names_that_tab() {
+        use crate::host::rundown_file::{Reply, RECOVERY_AFTER};
+        use caspar_common::global::rundown::MAX_NUMBER_OF_RUNDONWS;
+        use caspar_rundown_io::autosave;
+        use caspar_rundown_io::recovery::RecoveryChoice;
+
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().to_string_lossy().replace('\\', "/");
+        let start = std::time::Instant::now();
+        let mut host = RundownFiles::new(home.clone(), true, false, start);
+        let mut vm = CoreRundownVm::in_memory();
+        let mut state = TabFiles::new();
+        let first = vm.active_tab().unwrap();
+        for n in 1..MAX_NUMBER_OF_RUNDONWS {
+            let path = format!("{home}/Show {n}.xml");
+            std::fs::write(&path, RUNDOWN).unwrap();
+            let mut tabs = WorkspaceTabs::new(&mut state, &mut vm);
+            host.open(&mut tabs, &NoStore, &mut Answers(Vec::new()), &path);
+        }
+        assert_eq!(vm.tab_ids().len(), MAX_NUMBER_OF_RUNDONWS as usize);
+        let front = vm.active_tab().unwrap();
+        assert_ne!(front, first);
+        let front_path = vm
+            .workspace()
+            .tab(front)
+            .unwrap()
+            .active_rundown()
+            .to_string();
+
+        let original = format!("{home}/Late.xml");
+        let directory = autosave::directory(&home);
+        std::fs::create_dir_all(&directory).unwrap();
+        let mut payload = caspar_common::auto_save_naming::marker_line_for(&original);
+        payload.push(b'\n');
+        payload.extend_from_slice(RUNDOWN.as_bytes());
+        let stem = caspar_rundown_io::auto_save_stem_for(&original);
+        std::fs::write(format!("{directory}/{stem}.xml"), payload).unwrap();
+
+        {
+            let mut tabs = WorkspaceTabs::new(&mut state, &mut vm);
+            host.frame(&mut tabs, &NoStore, start + RECOVERY_AFTER);
+            host.answer(
+                Reply::Recovery(RecoveryChoice::Open),
+                &mut tabs,
+                &NoStore,
+                &mut Answers(Vec::new()),
+            );
+        }
+        let read = vm.workspace().tab(first).unwrap();
+        assert_eq!(read.active_rundown(), original);
+        assert_eq!(read.text(), "Late");
+        assert_eq!(vm.rundown_of(first).unwrap().tree().top_level().len(), 1);
+        let kept = vm.workspace().tab(front).unwrap();
+        assert_eq!(kept.active_rundown(), front_path);
+        assert_eq!(vm.active_tab(), Some(first));
     }
 
     #[test]
