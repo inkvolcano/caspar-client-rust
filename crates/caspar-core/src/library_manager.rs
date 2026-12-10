@@ -575,6 +575,14 @@ impl LibraryManager {
                     }
                 }
             }
+            // `CasparDevice::readMessage`'s log line. The original writes it
+            // on the GUI thread just before the slots above run for the same
+            // reply; written here, in the same order as those slots, the log
+            // shows each reply followed by what the Library made of it, as
+            // the original's does. Every server is watched here.
+            DeviceEvent::Received(line) => {
+                caspar_amcp::notify::log_received(&device.address(), device.port(), line)
+            }
             // Signals the library has no slot for.
             DeviceEvent::InfoSystemChanged(_)
             | DeviceEvent::ResponseChanged(_)

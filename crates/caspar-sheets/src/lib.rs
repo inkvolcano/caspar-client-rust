@@ -40,3 +40,17 @@ pub(crate) fn qnam_sockets(builder: reqwest::ClientBuilder) -> reqwest::ClientBu
         .tcp_keepalive_retries(None)
         .tcp_user_timeout(None)
 }
+
+/// Qt 6's system proxy for each request (`qtcompat::proxy`), in place of
+/// reqwest's own reading of the environment: the original's
+/// `QNetworkAccessManager` asked the system, and on Linux libproxy reads the
+/// variables differently from reqwest (an `https` URL falls back to
+/// `http_proxy`, `no_proxy` entries are not trimmed). SOCKS proxies are
+/// not used here (reqwest is built without SOCKS).
+pub fn qt_system_proxy() -> reqwest::Proxy {
+    reqwest::Proxy::custom(|url| {
+        qtcompat::proxy::system_proxy_for_url(url.as_str())
+            .filter(|p| p.kind == qtcompat::proxy::ProxyKind::Http)
+            .map(|p| p.url())
+    })
+}

@@ -162,6 +162,7 @@ mod tests {
 
     const PLAYING: PlayState = PlayState {
         loaded: false,
+        loaded_channel: 0,
         paused: true,
         playing: true,
     };
