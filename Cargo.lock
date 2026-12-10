@@ -764,6 +764,7 @@ version = "2.3.1"
 dependencies = [
  "base64 0.23.1",
  "caspar-perf",
+ "caspar-widgets",
  "chrono",
  "criterion",
  "egui",

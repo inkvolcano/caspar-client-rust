@@ -21,7 +21,6 @@ const SPACING: f32 = 6.0;
 /// The form: label to field, and row to row (the fields are 20 apart).
 const FORM_SPACING: f32 = 6.0;
 const FORM_ROW_SPACING: f32 = -2.0;
-const FIELD_HEIGHT: f32 = 22.0;
 /// `QDialogButtonBox` buttons: at least 80 wide, 23 high.
 const BUTTON_WIDTH: f32 = 80.0;
 const BUTTON_HEIGHT: f32 = 23.0;

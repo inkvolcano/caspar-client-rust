@@ -236,6 +236,7 @@ pub fn editable_combo<R>(
     );
     let enabled = ui.is_enabled();
     let button = ui.interact(drop_down, id.with("button"), Sense::click());
+    button.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, ""));
     let open = Popup::is_id_open(ui.ctx(), popup_id);
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
@@ -277,11 +278,10 @@ pub fn editable_combo<R>(
         };
         arrow.paint_centred(painter, drop_down.center() + Vec2::new(0.5, 0.0), s.arrow);
     }
+    // The edit covers all left of the drop-down; its margin is the padding.
+    let pad = s.combo.padding_left.max(3.0);
     let text_rect = Rect::from_min_max(
-        egui::pos2(
-            inner_rect.left() + s.combo.padding_left.max(3.0),
-            inner_rect.top(),
-        ),
+        inner_rect.min,
         egui::pos2(drop_down.left() - 1.0, inner_rect.bottom()),
     );
     let edit = crate::spin_box::put_edit(
@@ -290,8 +290,11 @@ pub fn editable_combo<R>(
         egui::TextEdit::singleline(text)
             .id(id.with("edit"))
             .frame(egui::Frame::NONE)
-            .margin(egui::Margin::ZERO)
-            .desired_width(text_rect.width())
+            .margin(egui::Margin {
+                left: pad as i8,
+                ..egui::Margin::ZERO
+            })
+            .desired_width(text_rect.width() - pad)
             .align(egui::Align2::LEFT_CENTER),
     );
     let anchor = frame.union(button.clone());

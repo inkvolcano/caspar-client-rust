@@ -117,8 +117,9 @@ impl<'a> SpinBox<'a> {
         self
     }
 
-    /// The whole width, border and buttons included. Without it the box is
-    /// as wide as `interact_size.x` or the widest value, whichever is wider.
+    /// The whole width, border and buttons included. Without it the box
+    /// takes `interact_size.x` where the layout set one (a form field), and
+    /// is otherwise as wide as its widest value.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
@@ -190,7 +191,13 @@ impl Widget for SpinBox<'_> {
         };
         let shown = text_of(value);
 
-        let width = self.width.unwrap_or_else(|| {
+        // A field width the layout set (`interact_size.x` changed from the
+        // style's) is taken as it is, as a QGridLayout cell sizes the box;
+        // otherwise the box is as wide as its widest value (`sizeHint`).
+        let laid_out = ui.spacing().interact_size.x;
+        let field =
+            (laid_out != ui.ctx().global_style().spacing.interact_size.x).then_some(laid_out);
+        let width = self.width.or(field).unwrap_or_else(|| {
             let font = egui::TextStyle::Body.resolve(ui.style());
             let widest = [self.min, self.max, value]
                 .into_iter()
@@ -204,12 +211,10 @@ impl Widget for SpinBox<'_> {
                 })
                 .fold(0.0, f32::max);
             // min-width: 50px, plus the border.
-            (widest.ceil() + 2.0 + TEXT_LEFT + 4.0 + BUTTON_WIDTH)
-                .max(52.0)
-                .max(ui.spacing().interact_size.x)
+            (widest.ceil() + 2.0 + TEXT_LEFT + 4.0 + BUTTON_WIDTH).max(52.0)
         });
         let (rect, mut response) =
-            ui.allocate_exact_size(Vec2::new(width, crate::FIELD_HEIGHT), Sense::click());
+            ui.allocate_exact_size(Vec2::new(width, crate::FIELD_HEIGHT), Sense::CLICK);
         let rect = egui::emath::GuiRounding::round_to_pixels(rect, ui.pixels_per_point());
         let enabled = ui.is_enabled();
         let inner = rect.shrink(1.0);
@@ -287,10 +292,6 @@ impl Widget for SpinBox<'_> {
         } else {
             ui.data_mut(|d| d.remove::<Held>(held_id));
         }
-        // A click on the text part focuses the line edit.
-        if response.clicked() && !up_hover && !down_hover {
-            ui.memory_mut(|m| m.request_focus(edit_id));
-        }
 
         // ---- keys and the wheel ----
         let focused = ui.memory(|m| m.has_focus(edit_id));
@@ -333,6 +334,31 @@ impl Widget for SpinBox<'_> {
             }
         }
 
+        // ---- assistive technologies (as egui's DragValue) ----
+        if enabled {
+            use egui::accesskit::{Action, ActionData};
+            let (inc, dec, set) = ui.input(|i| {
+                let set = i
+                    .accesskit_action_requests(edit_id, Action::SetValue)
+                    .filter_map(|r| match r.data {
+                        Some(ActionData::NumericValue(v)) => Some(v),
+                        _ => None,
+                    })
+                    .last();
+                (
+                    i.num_accesskit_action_requests(edit_id, Action::Increment) as i32,
+                    i.num_accesskit_action_requests(edit_id, Action::Decrement) as i32,
+                    set,
+                )
+            });
+            if inc != dec {
+                step_by(inc - dec, &mut new_value);
+            }
+            if let Some(v) = set {
+                new_value = Some(v.clamp(self.min, self.max));
+            }
+        }
+
         // ---- the line edit ----
         let buffer_id = id.with("buffer");
         let mut text = if focused {
@@ -345,10 +371,10 @@ impl Widget for SpinBox<'_> {
             // Stepping shows the stepped value, as Qt re-selects the text.
             text = text_of(new_value.unwrap_or(value));
         }
-        let text_rect = Rect::from_min_max(
-            egui::pos2(inner.left() + TEXT_LEFT - 1.0, inner.top()),
-            egui::pos2(buttons.left() - 1.0, inner.bottom()),
-        );
+        // The line edit covers the whole text part, so a click anywhere left
+        // of the buttons lands in it; its margin puts the text where Qt does.
+        let text_rect =
+            Rect::from_min_max(inner.min, egui::pos2(buttons.left() - 1.0, inner.bottom()));
 
         // Paint the frame first, so the text edit draws over it.
         if ui.is_rect_visible(rect) {
@@ -409,12 +435,13 @@ impl Widget for SpinBox<'_> {
         let edit = egui::TextEdit::singleline(&mut text)
             .id(edit_id)
             .frame(egui::Frame::NONE)
-            .margin(egui::Margin::ZERO)
-            .desired_width(text_rect.width())
+            .margin(egui::Margin {
+                left: (TEXT_LEFT - 1.0) as i8,
+                ..egui::Margin::ZERO
+            })
+            .desired_width(text_rect.width() - (TEXT_LEFT - 1.0))
             .align(egui::Align2::LEFT_CENTER);
-        // The line edit is part of the spin box: screen readers name it by
-        // the box (whose name the caller gives, e.g. `accessible_name`).
-        let edit_response = put_edit(ui, text_rect, edit).labelled_by(response.id);
+        let edit_response = put_edit(ui, text_rect, edit);
         if edit_response.changed() {
             if self
                 .special
@@ -441,9 +468,22 @@ impl Widget for SpinBox<'_> {
                 response.mark_changed();
             }
         }
-        let response = response | edit_response;
+        // To a screen reader the spin box is one control: the line edit's
+        // node, as a spin button with the value. The returned response has
+        // its id, so a name the caller gives (`accessible_name`) lands there.
+        let response = edit_response | response;
         let shown_value = (self.get_set)(None);
         response.widget_info(|| WidgetInfo::drag_value(enabled, shown_value));
+        let (min, max, step) = (self.min, self.max, self.step);
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            use egui::accesskit::Action;
+            node.set_min_numeric_value(min);
+            node.set_max_numeric_value(max);
+            node.set_numeric_value_step(step);
+            node.add_action(Action::SetValue);
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
+        });
         response
     }
 }
@@ -527,6 +567,37 @@ mod tests {
         // Wide enough for "off" and "10 min"; nothing changed.
         assert_eq!(v, 0);
         assert_eq!(shown[0], shown[1]);
+    }
+
+    #[test]
+    fn a_click_then_typing_sets_the_value() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        let r = frame(&ctx, vec![], &mut v);
+        let at = egui::pos2(r.rect.left() + 4.0, r.rect.center().y);
+        let click = |pressed: bool| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        frame(&ctx, vec![egui::Event::PointerMoved(at)], &mut v);
+        frame(&ctx, vec![click(true)], &mut v);
+        frame(&ctx, vec![click(false)], &mut v);
+        frame(&ctx, vec![], &mut v);
+        let key = |key: Key, modifiers: Modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        frame(&ctx, vec![key(Key::A, Modifiers::COMMAND)], &mut v);
+        frame(&ctx, vec![egui::Event::Text("8".into())], &mut v);
+        assert_eq!(v, 8, "the value follows the typing");
+        frame(&ctx, vec![key(Key::Enter, Modifiers::NONE)], &mut v);
+        frame(&ctx, vec![], &mut v);
+        assert_eq!(v, 8);
     }
 
     #[test]

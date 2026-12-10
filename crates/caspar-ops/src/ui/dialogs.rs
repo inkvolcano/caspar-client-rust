@@ -285,8 +285,10 @@ impl FindReplaceWindow {
                 });
                 // Match case and Whole words, a stretch, then the scope.
                 ui.horizontal(|ui| {
-                    changed |= caspar_widgets::checkbox(ui, &mut m.match_case, "Match case").changed();
-                    changed |= caspar_widgets::checkbox(ui, &mut m.whole_words, "Whole words").changed();
+                    changed |=
+                        caspar_widgets::checkbox(ui, &mut m.match_case, "Match case").changed();
+                    changed |=
+                        caspar_widgets::checkbox(ui, &mut m.whole_words, "Whole words").changed();
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         changed |= ui
                             .radio_value(&mut m.all_rundowns, true, "All open rundowns")
