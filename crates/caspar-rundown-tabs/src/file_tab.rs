@@ -21,6 +21,13 @@ impl caspar_rundown_io::Tab for Tab<Command> {
     /// `openRundown` after the file was read: `pasteXml(data, false, true)`,
     /// the hard out, then the first row is made current. The rundown's
     /// effects stay on it for the next [`Workspace::pump`](crate::Workspace::pump).
+    fn serialiser(&self) -> Option<caspar_rundown_io::Serialiser> {
+        Some(Box::new(self.rundown.save_xml_later(
+            self.rundown.allow_remote_triggering(),
+            &self.hard_out,
+        )))
+    }
+
     fn paste(&mut self, xml: &str) -> Result<(), String> {
         let result = self.rundown.open_xml(xml);
         self.hard_out = hard_out_in(xml);

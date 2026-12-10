@@ -32,6 +32,7 @@ pub mod hotkey_release;
 #[cfg(feature = "egui")]
 pub mod images;
 pub mod inspector_undo_rules;
+pub mod item_view;
 pub mod join_later;
 pub mod layout_preset;
 #[cfg(feature = "egui")]

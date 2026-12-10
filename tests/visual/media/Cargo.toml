@@ -16,5 +16,4 @@ caspar-ui = { path = "../../../crates/caspar-ui" }
 base64 = { workspace = true }
 eframe = { workspace = true }
 egui = { workspace = true }
-egui_dock = { workspace = true }
 image = { workspace = true }
