@@ -72,6 +72,10 @@ impl Services {
         self.core.disconnect(name);
     }
 
+    /// Once a frame, before anything reads from here. Work that has to happen
+    /// on the window's thread goes here (the GPI runtime's pump, for one).
+    pub fn pump(&mut self) {}
+
     /// What arrived for the window since the last frame.
     pub fn window_events(&mut self) -> Vec<WindowEvent> {
         self.window_events

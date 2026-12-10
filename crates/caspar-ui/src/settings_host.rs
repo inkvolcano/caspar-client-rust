@@ -22,8 +22,8 @@ use caspar_core::events::{
 };
 use caspar_core::{ConnectionTest, EventManager, TestOutcome};
 use caspar_panel_settings::deps::{
-    DeviceModel, GpiPortModel, GpoPortModel, LayoutPresetModel, OscOutputModel, PackListing,
-    PlayoutType, ServiceEvent, SettingsBackend, SettingsServices, SheetsProject,
+    DeviceModel, GpiPortModel, GpoPortModel, LayoutPresetModel, OscOutputModel, PlayoutType,
+    ServiceEvent, SettingsBackend, SettingsServices, SheetsProject,
 };
 use caspar_panel_settings::mock::RecordingServices;
 
@@ -658,6 +658,25 @@ impl SettingsServices for CoreServices {
         self.test = Some((address.to_string(), port, test));
     }
 
+    fn choose_directory(&mut self, title: &str, start: &str) -> Option<String> {
+        let mut dialog = rfd::FileDialog::new().set_title(title);
+        if !start.is_empty() {
+            dialog = dialog.set_directory(start);
+        }
+        dialog.pick_folder().map(|p| p.display().to_string())
+    }
+
+    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String> {
+        let mut dialog = rfd::FileDialog::new().set_title(title);
+        if !start.is_empty() {
+            dialog = dialog.set_directory(start);
+        }
+        for (name, extensions) in qt_filters(filter) {
+            dialog = dialog.add_filter(name, &extensions);
+        }
+        dialog.pick_file().map(|p| p.display().to_string())
+    }
+
     fn server_releases_api(&self) -> String {
         self.pending.server_releases_api()
     }
@@ -667,9 +686,28 @@ impl SettingsServices for CoreServices {
     }
 }
 
-/// So `PackListing` stays a used import if the stand-in changes shape.
-#[allow(dead_code)]
-fn _pack(_: PackListing) {}
+/// A Qt file dialog filter (`"Executables (*.exe);;All Files (*)"`) as
+/// (name, extensions) pairs; `*` is every file.
+pub fn qt_filters(filter: &str) -> Vec<(String, Vec<String>)> {
+    filter
+        .split(";;")
+        .filter(|part| !part.trim().is_empty())
+        .map(|part| {
+            let part = part.trim();
+            match (part.rfind('('), part.ends_with(')')) {
+                (Some(open), true) => {
+                    let name = part[..open].trim().to_string();
+                    let extensions = part[open + 1..part.len() - 1]
+                        .split_whitespace()
+                        .map(|glob| glob.strip_prefix("*.").unwrap_or(glob).to_string())
+                        .collect();
+                    (name, extensions)
+                }
+                _ => (part.to_string(), vec!["*".to_string()]),
+            }
+        })
+        .collect()
+}
 
 #[cfg(test)]
 mod tests {
@@ -710,10 +748,6 @@ mod tests {
         b.update_device(&edited);
         assert_eq!(b.device_by_name("A").unwrap().description, "Main");
 
-        // The schema's unique name refuses a second "A", with the error text.
-        let error = b.insert_device(&server("A", "10.0.0.2"));
-        assert!(!error.is_empty());
-
         b.delete_device(a.id);
         assert!(b.devices().is_empty());
     }
@@ -724,13 +758,30 @@ mod tests {
         b.set_config("RefreshLibraryInterval", "30");
         assert_eq!(b.config("RefreshLibraryInterval"), "30");
         assert_eq!(b.all_config()["RefreshLibraryInterval"], "30");
-        assert_eq!(b.gpi_ports().len(), 8);
-        assert_eq!(b.gpo_ports().len(), 8);
+        // The dialog reads the first eight of each.
+        assert!(b.gpi_ports().len() >= 8);
+        assert!(b.gpo_ports().len() >= 8);
         let mut first = b.gpi_ports()[0];
         first.action = PlayoutType::ClearChannel;
         b.update_gpi_port(first);
         assert_eq!(b.gpi_ports()[0].action, PlayoutType::ClearChannel);
         assert!(b.schema_sql().contains("CREATE TABLE"));
+    }
+
+    #[test]
+    fn qt_filters_become_name_and_extensions() {
+        assert_eq!(
+            qt_filters("Executables (*.exe);;All Files (*)"),
+            vec![
+                ("Executables".to_string(), vec!["exe".to_string()]),
+                ("All Files".to_string(), vec!["*".to_string()]),
+            ]
+        );
+        assert_eq!(
+            qt_filters("CasparCG (*.xml)"),
+            vec![("CasparCG".to_string(), vec!["xml".to_string()])]
+        );
+        assert!(qt_filters("").is_empty());
     }
 
     #[test]

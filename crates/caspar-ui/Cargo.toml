@@ -13,4 +13,5 @@ caspar-core = { path = "../caspar-core" }
 caspar-db = { path = "../caspar-db" }
 caspar-panel-settings = { path = "../caspar-panel-settings" }
 tokio = { version = "1.54.1", features = ["rt"] }
+rfd = "0.18"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }

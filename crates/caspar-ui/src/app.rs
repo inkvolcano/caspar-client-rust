@@ -120,6 +120,7 @@ impl CasparApp {
         let Some(services) = self.services.as_mut() else {
             return;
         };
+        services.pump();
         for event in services.window_events() {
             match event {
                 WindowEvent::Status(text, ms, error) => {
