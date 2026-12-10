@@ -125,7 +125,7 @@ def scenes(cpp_dir, rust_dir):
     return names
 
 
-def compare(cpp_dir, rust_dir, tol):
+def compare(cpp_dir, rust_dir, tol, allow_icons=False):
     result = []
     for name in scenes(cpp_dir, rust_dir):
         cp, rp = os.path.join(cpp_dir, name + ".jsonl"), os.path.join(rust_dir, name + ".jsonl")
@@ -152,9 +152,11 @@ def compare(cpp_dir, rust_dir, tol):
                     if c["kind"] == "label" and abs(d[0]) <= TEXT_SLACK:
                         d[0] = 0.0  # a right-aligned label moves with its width
             if max(abs(v) for v in d) > tol:
-                if c.get("icon") and abs(d[1]) <= tol and abs(d[3]) <= tol:
+                if c.get("icon") and allow_icons and abs(d[1]) <= tol and abs(d[3]) <= tol:
                     # Qt draws a standard icon beside the text (Linux only,
-                    # item 362): wider, and the row shifts. Listed apart.
+                    # item 362): wider, and the row shifts. Listed apart,
+                    # only with --allow-icons: the harnesses turn the icons
+                    # off by default, so x and width are compared too.
                     iconed.append(c.get("text", ""))
                     continue
                 off.append({"kind": c["kind"], "text": c.get("text") or c.get("for") or c.get("name", ""),
@@ -223,8 +225,10 @@ def main():
     ap.add_argument("--json")
     ap.add_argument("--tol", type=float, default=1.0)
     ap.add_argument("--title", default="Dialog geometry, C++ vs Rust")
+    ap.add_argument("--allow-icons", action="store_true",
+                    help="excuse buttons wider only by Qt's Linux button icon (a C++ run with VISUAL_BUTTON_ICONS=1)")
     a = ap.parse_args()
-    result = compare(a.cpp, a.rust, a.tol)
+    result = compare(a.cpp, a.rust, a.tol, a.allow_icons)
     text = report(result, a.tol, a.title)
     if a.out:
         with open(a.out, "w", encoding="utf-8") as f:

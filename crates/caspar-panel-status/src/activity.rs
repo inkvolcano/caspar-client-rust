@@ -624,7 +624,7 @@ impl ActivityPanel {
         let big_text = mnemonic::text(ui, BIG_BOLD, egui::TextStyle::Button, mnemonic::Place::Menu);
         let big_response = ui.checkbox(&mut big, big_text);
         let mut big_changed = big_response.changed();
-        ui.menu_button("Minimum Height", |ui| {
+        caspar_common::menu::menu_button(ui, "Minimum Height", |ui| {
             for h in MIN_HEIGHTS {
                 let label = if h == 0 {
                     "None".to_string()
