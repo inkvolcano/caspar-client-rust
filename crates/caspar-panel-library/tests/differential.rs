@@ -41,6 +41,11 @@
 //! * server template paths, so no OGraf manifest walk (oracle/library covers
 //!   OGraf naming).
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
+
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};

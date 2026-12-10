@@ -338,9 +338,9 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                     .show(ui, |ui| {
                         ui.label("Label:");
                         // The first field has the focus when it opens.
-                        caspar_common::os_window::focus_on_open(
-                            ui.text_edit_singleline(&mut form.label),
-                        );
+                        caspar_common::os_window::focus_on_open(ui.add(
+                            caspar_common::text_field::TextField::singleline(&mut form.label),
+                        ));
                         ui.end_row();
 
                         ui.label("Color:");
@@ -365,8 +365,10 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                         ui.label("Template:");
                         ui.horizontal(|ui| {
                             ui.add(
-                                egui::TextEdit::singleline(&mut form.template_name)
-                                    .hint_text("e.g. SEVILLE/card"),
+                                caspar_common::text_field::TextField::singleline(
+                                    &mut form.template_name,
+                                )
+                                .hint_text("e.g. SEVILLE/card"),
                             );
                             // The original's Template is one editable
                             // QComboBox, one Tab stop: its list button here
@@ -400,7 +402,7 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
 
                         ui.label("Data:");
                         ui.add(
-                            egui::TextEdit::singleline(&mut form.data)
+                            caspar_common::text_field::TextField::singleline(&mut form.data)
                                 .hint_text("name={NAME},number={NUMBER},card=yellow"),
                         );
                         ui.end_row();

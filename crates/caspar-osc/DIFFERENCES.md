@@ -28,6 +28,26 @@
 - **A monitor batch interval of 0 (or less) is 1 ms.** `OscRefreshRate` is
   `toInt()` of a setting; Qt's `singleShot(0)` flushed on every event-loop
   pass, and tokio's interval cannot be zero. <!-- difference: osc/monitor-batch-interval-0-or-less -->
+- **The WebSocket listener has limits.** `QWebSocketServer` took any number
+  of connections, waited for a handshake as long as the client liked and
+  accepted messages up to 2 GB, so one machine on the network could hold
+  every handle or all memory. The port (item 371) drops a handshake not
+  complete within 10 seconds, serves at most 256 connections (32 from one
+  address) and closes more as they arrive, and closes a connection that
+  sends a message or frame over 1 MiB (fragments count together). Other
+  connections are not affected. A failed accept waits 100 ms instead of
+  spinning. On purpose there is **no idle timeout** after the handshake:
+  a connected client may stay quiet as long as it likes, as
+  `QWebSocketServer` allowed, so a quiet controller (Companion, say) is
+  never dropped mid-show. Do not add one; the per-address cap bounds idle
+  connections. <!-- difference: osc/websocket-limits -->
+- **A monitor batch holds at most 65,536 paths.** Every datagram from
+  anywhere added its paths to the batch, so a flood of distinct paths grew
+  it without bound until the next flush (and `OscRefreshRate` can be large).
+  Past the limit, messages for paths already in the batch still update it;
+  others are dropped and counted in one log line per batch (a server sends
+  every path again each frame, so the next batch has them). A server
+  reports a few thousand paths. <!-- difference: osc/monitor-batch-path-cap -->
 
 Kept on purpose, though odd: a blob whose declared size runs past the end of
 its message is accepted (oscpack builds the exception and never throws it);

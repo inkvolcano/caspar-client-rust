@@ -68,6 +68,7 @@ Severity:
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
 | 59 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
+| 103 | Clock | Cosmetic | The clocks change up to a second after the real second, and now and then skip or repeat a second | always |
 | 65 | Rundown | Degraded | A 2,000-item rundown takes 1.27 GB and 17-41 s to open; under full OSC an arrow key takes 216 ms to show, one in four over a second | large shows (many rows, many servers sending OSC) |
 | 66 | Recovery | Degraded | After a crash with ten rundowns open, the tenth recovered rundown is read over the ninth and the copies are deleted | ten tabs open at a crash |
 | 67 | Auto-save | Degraded | Every auto-save holds the window 430-500 ms with nine 2,000-item rundowns, even when nothing changed | large shows with auto-save on |
@@ -85,6 +86,7 @@ Severity:
 | 95 | Rundown | On-air | Ctrl+Left on a group inside a group (with rows) crashes the client | moving an inner group out |
 | 96 | Rundown | On-air | Delete, Ctrl+X or a drag with a group and a row inside it both selected crashes the client | Ctrl+clicking a group and one of its rows |
 | 97 | Rundown | Degraded | Ctrl+Up/Down on a group empties every group inside it | moving a group that holds a group |
+| 99 | Layout | Minor | The Audio Levels loudness readout is cut to "LO"/"LU" in a column under 392 px | Audio Levels in a narrow side column, with a server |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -1129,9 +1131,10 @@ Severity:
   A reload of the rundown raises it again. Seen in the status bar show
   (`tools/acceptance/status-show.txt`, item 412) with the fake server holding
   the last frame as a 2.x server does.
-- **Fix in C++:** keep the last reported total for the frozen check (a
-  `lastTotal` member set in `timeSubscriptionReceived` next to `lastTime`,
-  passed to `isFrozen` instead of `fileModel.getTotalTime()`).
+- **Fix in C++ (decided, nick 2026-12-10: fix both):** keep the last
+  reported total for the frozen check (a `lastTotal` member set in
+  `timeSubscriptionReceived` next to `lastTime`, passed to `isFrozen` instead
+  of `fileModel.getTotalTime()`); in `oracle/decided_fixes/apply.py`.
 - **Rust:** keeps the last reported total (`FrozenWatch::total`), so a
   finished clip does not alarm (`onair/finished-clip-is-not-frozen`).
 ## 71. Shadow servers: Route Video Layer plays the wrong channel after a Load
@@ -1355,6 +1358,114 @@ Severity:
 - **Fix in C++:** clone the inner groups' rows too, as `groupItems` does
   for inner groups, or move the item with `takeChild`/`insertChild`.
 - **Rust:** `Rundown::move_item` moves the group with everything in it.
+
+## 100. Rows dropped from another program delete the rows selected where they land
+
+- **Status:** confirmed: the C++ client (main, Linux, Xvfb) and the Rust
+  client side by side, rows dragged from the Rust window onto the C++ one
+  (`crates/caspar-dnd/README.md`); a second C++ client as the source does the
+  same.
+- **Where:** `RundownTreeBaseWidget::dropMimeData` (`application/rundown-item`
+  branch). A drag from another program has no `dragSourceWidget`, so the drop
+  takes the "same-tree drop" branch: it pastes the clipboard (the source
+  program put the rows there) and then deletes `selectedItems()` of the
+  rundown it was dropped on, as if those were the rows being moved.
+- **Effect:** the rows the operator had selected in the target rundown are
+  gone, along with any of them on air or queued for autoplay. One Ctrl+Z
+  undoes the whole drop, the paste with it.
+- **Reproduce:** two clients side by side; select a row in the first; drag a
+  row from the second onto the first.
+- **Fix in C++:** when `dragSourceWidget` is null, paste and stop (a copy
+  from another program), as the cross-tree branch does for a locked source.
+- **Rust:** rows from another program land as a copy and nothing of the
+  target's is removed (`ui/rows-from-another-program-land-copy`).
+
+## 101. Ctrl-drop from another program clones the target's own selection
+
+- **Status:** suspected from reading the source; follows from KI 71.
+- **Where:** the same branch with `application/rundown-clone`: with no
+  `dragSourceWidget`, `sourceTree` is the rundown dropped on, so the clones
+  are made of its own selected rows, not of the rows dragged.
+- **Effect:** Ctrl+drag from another client places linked clones of whatever
+  was selected in the target, and nothing of what was dragged.
+- **Fix in C++:** treat a Ctrl drop from another program as a plain paste:
+  rows cannot stay linked to rows in another program.
+- **Rust:** a Ctrl drop from another program lands as a copy
+  (`ui/rows-from-another-program-land-copy`).
+## 98. Light theme: a ticked check box looks empty
+
+- **Where:** `src/Widgets/Stylesheets/Light/Default.css`:
+  `QCheckBox::indicator` has `background-color: rgba(255, 255, 255, 255)`, and
+  `QCheckBox::indicator:checked` sets `image: url(:/Graphics/Images/CheckboxChecked.png)`.
+  That image is an 11 x 11 white tick (every pixel 255, 255, 255).
+- **Effect:** in Light, every ticked check box looks unticked, for example
+  Find and Replace's "Item labels", "Template field values" and "Operator
+  notes", the Settings dialog and the Inspector. Flat and Curve draw the
+  same tick on a dark box and are fine.
+- **Fix in C++:** a dark tick image for Light, or a darker indicator
+  background when checked.
+- **Rust:** shows the tick in every theme, on purpose (nick, 2026-12-10;
+  difference `ui/light-check-box-tick-shows`). Found by item 391
+  ([docs/visual/ops-themes.md](visual/ops-themes.md)).
+## 99. Layout: the Audio Levels loudness readout is cut off in a narrow column
+
+- **Severity:** Minor (cosmetic: the loudness numbers can't be read).
+- **Where:** `src/Widgets/MainWindow.ui` gives `widgetAudioLevels` an
+  explicit `minimumSize` of 200 px. An explicit minimum takes the place of
+  the layout's own (`qSmartMinSize`), so the QSplitter column can be
+  narrower than the tab page that `AudioLevelsWidget::rebuildTabs` builds
+  (`src/Widgets/AudioLevelsWidget.cpp`): margins of 4, eight
+  `setFixedSize(32, 100)` meters and the 118 px `LoudnessReadout`, 382 px
+  in all (392 with the tab pane and panel margins). Sheets and Shotbox,
+  created in code with no such minimum, keep their 500 px for that reason.
+- **Effect:** with a server connected and the Audio Levels column under
+  about 392 px, the meters push the readout past the column's right edge,
+  so "LOUDNESS" and "LUFS S · ..." show as "LO" and "LU". Seen in the Rust
+  client on nick's PC at 250% (PR #344), which now lays the column out as
+  the C++ client does.
+- **Reproduce:** connect a server, put Audio Levels in a side column and drag
+  the column down to its 200 px minimum.
+- **Fix in C++:** drop the `minimumSize` width for `widgetAudioLevels` in
+  MainWindow.ui (or set it to 392), so the page's own minimum holds the
+  column open.
+- **Rust:** matches the C++ client (`dock::min_width` gives Audio Levels 200
+  px). If the C++ client is fixed, give Audio Levels the page's width in
+  `dock::min_width` too.
+## 102. Server Status: Download Server for another server raises the first one's window
+
+- **Severity:** Cosmetic (confusing; nothing is lost).
+- **Where:** `ServerDownloadDialog::openFor`
+  (`src/Widgets/ServerDownloadDialog.cpp`). One static `QPointer` holds the
+  window for every server; while it is open, asking for any server only
+  calls `show()`, `raise()` and `activateWindow()` on it.
+- **Effect:** with Server A's Download window open (perhaps mid-download),
+  Download CasparCG Server... on Server B brings back the window titled
+  "Download CasparCG Server - Server A" and opens nothing for B.
+  `ServerConfigDialog::openFor` does the same for Server Config, where it is
+  less surprising.
+- **Reproduce:** two servers in Server Status; ≡ > Download CasparCG
+  Server... on the first, then on the second.
+- **Fix in C++:** keep one window per server name (a `QHash<QString,
+  QPointer<ServerDownloadDialog>>`), or close the open one and open the one
+  asked for. A candidate for the C++ decisions list.
+- **Rust:** does the same as C++ (item 428, `Help::open_server_download`,
+  docs/parity/attention.md).
+## 103. Clock: the digits change anywhere in the second, and skip or repeat one
+
+- **Where:** `ClockWidget`'s constructor starts `clockTimer` with
+  `start(1000)` once, whenever the panel is built, and `updateClocks` shows
+  the second it reads at each timeout.
+- **Effect:** the digits turn over at the panel's own phase, up to a second
+  after the real second (a clock beside a studio clock lags it by a
+  different amount on every start). A 1000 ms `QTimer` is a coarse timer
+  (Qt lets it fire up to 5 % early or late), so a tick that lands just
+  either side of a second boundary shows that second twice and the next
+  never.
+- **Fix in C++:** start a single-shot timer for the time left to the next
+  whole second at every update (or use a `Qt::PreciseTimer` re-aligned each
+  tick).
+- **Rust:** the panel redraws at each whole second
+  (`panel-status/clocks-turn-over-on-the-second`). Found by item 429.
 
 ## Kept up to date
 

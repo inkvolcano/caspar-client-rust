@@ -13,6 +13,10 @@
 //! Settings again on that section. [`restart_question`] is the question asked
 //! at the end.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::collections::BTreeMap;
 use std::time::Instant;
 
@@ -622,7 +626,15 @@ impl SettingsDialog {
             Kind::Int { min, max, read, .. } => {
                 int_value(&backend.config("FontSize"), min, max, read)
             }
-            _ => 12,
+            Kind::Check { .. }
+            | Kind::Double { .. }
+            | Kind::Text { .. }
+            | Kind::Combo(_)
+            | Kind::Color { .. }
+            | Kind::Slider { .. }
+            | Kind::Group
+            | Kind::Label
+            | Kind::Custom => 12,
         };
         let mut layout_editor = LayoutEditor::new("");
         layout_editor.load(backend, env.panels);
@@ -976,13 +988,25 @@ impl SettingsDialog {
                 ui.set_width(190.0);
                 // The section list scrolls too: eleven sections and the search
                 // box are taller than a short window.
+                // Item 282: `QListWidget` scrolls whole rows, three a notch.
+                // The section rows are drawn with no gap (below).
+                let row = ui.spacing().interact_size.y.max(17.0);
                 ScrollArea::vertical()
                     .id_salt("sections")
                     .max_height(height)
+                    .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                        ui.ctx(),
+                        caspar_common::wheel::per_item_factor(row),
+                    ))
                     .show(ui, |ui| {
                         let mut text = self.search.clone();
                         if ui
-                            .add(egui::TextEdit::singleline(&mut text).hint_text("Search settings"))
+                            .add(
+                                // settingsSearch->setClearButtonEnabled(true)
+                                caspar_common::text_field::TextField::singleline(&mut text)
+                                    .hint_text("Search settings")
+                                    .clear_button(true),
+                            )
                             .accessible_name("Search settings")
                             .changed()
                         {
@@ -990,9 +1014,16 @@ impl SettingsDialog {
                         }
                         if !self.hits.is_empty() {
                             let mut chosen = None;
+                            // Another `QListWidget`: three hits a notch.
+                            let hit_row =
+                                ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
                             ScrollArea::vertical()
                                 .id_salt("hits")
                                 .max_height(height / 2.0)
+                                .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                                    ui.ctx(),
+                                    caspar_common::wheel::per_item_factor(hit_row),
+                                ))
                                 .show(ui, |ui| {
                                     let list_id = egui::Id::unique("settings-search-results");
                                     let view = item_view::stored(ui.ctx(), list_id);
@@ -1320,7 +1351,13 @@ impl SettingsDialog {
             {
                 ui.label("");
             }
-            _ => {
+            Kind::Int { .. }
+            | Kind::Double { .. }
+            | Kind::Text { .. }
+            | Kind::Combo(_)
+            | Kind::Color { .. }
+            | Kind::Slider { .. }
+            | Kind::Custom => {
                 let (text, mut tip) = self.styled(env, row, Self::label_text(row));
                 if let Some(own) = catalog::label_tip(row.id) {
                     tip = tip.replacen(&catalog::tip(row), own, 1);
@@ -1439,7 +1476,7 @@ impl SettingsDialog {
                 let placeholder = text_placeholder(env.services, row.id, placeholder);
                 let mut text = self.texts.get(row.id).cloned().unwrap_or_default();
                 let response = ui.add(
-                    egui::TextEdit::singleline(&mut text)
+                    caspar_common::text_field::TextField::singleline(&mut text)
                         .hint_text(placeholder)
                         .desired_width(320.0),
                 );
@@ -1451,7 +1488,9 @@ impl SettingsDialog {
                         self.ok_fields.text.insert("StreamParameters", text.clone());
                     }
                 }
-                if response.lost_focus() && row.id != "StreamParameters" {
+                if caspar_common::text_field::editing_finished(&response)
+                    && row.id != "StreamParameters"
+                {
                     let value = if matches!(
                         row.id,
                         "OscMonitorPort"
@@ -1777,14 +1816,18 @@ impl SettingsDialog {
     fn hotkeys_ui(&mut self, ui: &mut Ui, env: &mut Env) {
         if let Some(key) = self.hotkey_capture.clone() {
             let pressed = ui.input(|i| {
-                i.events.iter().find_map(|e| match e {
-                    egui::Event::Key {
+                i.events.iter().find_map(|e| {
+                    if let egui::Event::Key {
                         key,
                         pressed: true,
                         modifiers,
                         ..
-                    } => Some((*key, *modifiers)),
-                    _ => None,
+                    } = e
+                    {
+                        Some((*key, *modifiers))
+                    } else {
+                        None
+                    }
                 })
             });
             if let Some((k, modifiers)) = pressed {
@@ -2223,7 +2266,7 @@ impl SettingsDialog {
         let row = catalog::ROWS.iter().find(|r| r.id == key);
         let text = self.ok_fields.text.entry(key).or_default();
         let mut response = ui.add(
-            egui::TextEdit::singleline(text)
+            caspar_common::text_field::TextField::singleline(text)
                 .hint_text(placeholder)
                 .desired_width(340.0),
         );
@@ -2361,7 +2404,7 @@ impl SettingsDialog {
                         "The API key in {}/project.js. Written as you type, so a half-typed key is a half-typed key on disk. Templates pick it up the next time they load.",
                         project.folder
                     );
-                    if ui.add(egui::TextEdit::singleline(key).hint_text("Google API key")).on_hover_text(key_tip).changed() {
+                    if ui.add(caspar_common::text_field::TextField::singleline(key).hint_text("Google API key")).on_hover_text(key_tip).changed() {
                         writes.push((i, Some(key.trim().to_string()), None));
                     }
                     let tip = if *found {
@@ -2861,6 +2904,10 @@ fn table_keys(
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "tests walk egui's painted shapes, picking the few kinds they check"
+)]
 mod tests {
     use super::*;
     use crate::mock::{MemoryBackend, RecordingServices};
@@ -3066,7 +3113,7 @@ mod tests {
         dialog.write(&mut env, "Theme", "Light");
         match dialog.accept(&mut env) {
             Outcome::Accepted { restart, .. } => assert_eq!(restart, vec!["Theme".to_string()]),
-            other => panic!("{other:?}"),
+            other @ Outcome::Open | other @ Outcome::Cancelled => panic!("{other:?}"),
         }
         assert!(restart_question(&["Theme".into()]).starts_with("These changes take effect"));
     }

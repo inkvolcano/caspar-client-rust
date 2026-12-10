@@ -455,7 +455,7 @@ fn field(
         .scope(|ui| {
             red_border(ui, bad);
             ui.add(
-                egui::TextEdit::singleline(text)
+                caspar_common::text_field::TextField::singleline(text)
                     .hint_text(hint)
                     .password(password)
                     .desired_width(260.0),
@@ -550,7 +550,7 @@ impl DeviceDialog {
                         // Connection Qt::NoFocus, so Tab passes over both.
                         caspar_common::focus::click_focus(ui, |ui| {
                             ui.add(
-                                egui::TextEdit::singleline(&mut form.port)
+                                caspar_common::text_field::TextField::singleline(&mut form.port)
                                     .hint_text(DeviceForm::PORT_PLACEHOLDER)
                                     .desired_width(80.0),
                             )
@@ -591,8 +591,10 @@ impl DeviceDialog {
                     ui.label("Template path");
                     ui.horizontal(|ui| {
                         ui.add(
-                            egui::TextEdit::singleline(&mut form.template_path)
-                                .hint_text("Optional - path to template files"),
+                            caspar_common::text_field::TextField::singleline(
+                                &mut form.template_path,
+                            )
+                            .hint_text("Optional - path to template files"),
                         );
                         // The browse buttons are Qt::NoFocus in DeviceDialog.ui.
                         if caspar_common::focus::no_focus_button(ui, egui::Button::new("..."))
@@ -606,7 +608,7 @@ impl DeviceDialog {
                     ui.label("Media path");
                     ui.horizontal(|ui| {
                         ui.add(
-                            egui::TextEdit::singleline(&mut form.media_path)
+                            caspar_common::text_field::TextField::singleline(&mut form.media_path)
                                 .hint_text("Optional - path to media files"),
                         );
                         // The browse buttons are Qt::NoFocus in DeviceDialog.ui.
@@ -651,7 +653,7 @@ impl DeviceDialog {
                     ui.label("Server path");
                     ui.horizontal(|ui| {
                         ui.add(
-                            egui::TextEdit::singleline(&mut form.server_path)
+                            caspar_common::text_field::TextField::singleline(&mut form.server_path)
                                 .hint_text("Optional - casparcg.exe, or the folder holding it"),
                         );
                         // The browse buttons are Qt::NoFocus in DeviceDialog.ui.

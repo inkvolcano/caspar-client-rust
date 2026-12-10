@@ -54,6 +54,7 @@ pub struct OsWindow {
     fit_width_free: bool,
     grow: bool,
     esc: bool,
+    alert: bool,
 }
 
 /// What [`OsWindow::show`] gives back.
@@ -86,6 +87,7 @@ impl OsWindow {
             fit_width_free: false,
             grow: false,
             esc: false,
+            alert: false,
         }
     }
 
@@ -154,6 +156,13 @@ impl OsWindow {
     /// dialog that draws its own frame.
     pub fn margin(mut self, margin: i8) -> Self {
         self.margin = margin;
+        self
+    }
+
+    /// Screen readers announce the window as an alert, as Qt's
+    /// `QAccessibleMessageBox` (`AlertMessage`) does for a QMessageBox.
+    pub fn alert(mut self, alert: bool) -> Self {
+        self.alert = alert;
         self
     }
 
@@ -298,6 +307,7 @@ impl OsWindow {
         let grow = self.grow;
         let esc = self.esc;
         let modal = self.modal;
+        let alert = self.alert;
         // A fitted window with a minimum width (`setMinimumWidth`) lays out
         // at that width and takes the height it needs.
         let fit_width = self
@@ -316,6 +326,11 @@ impl OsWindow {
                         .send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 }
                 let native = class != ViewportClass::EmbeddedWindow;
+                if alert {
+                    ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+                        node.set_role(egui::accesskit::Role::AlertDialog)
+                    });
+                }
                 let inner = egui::CentralPanel::default()
                     .frame(
                         egui::Frame::new()
@@ -410,7 +425,15 @@ impl OsWindow {
             // in bold at the top, no close button (the box answers Esc).
             let title = self.title;
             let opening = opening_pass(ctx, id);
+            let mut area = egui::Modal::default_area(id);
+            if self.alert {
+                area = area.role(egui::accesskit::Role::AlertDialog);
+            }
+            // Modal, but the window behind stays as it is: no darkened
+            // backdrop (item 391).
             let inner = egui::Modal::new(id)
+                .area(area)
+                .backdrop_color(egui::Color32::TRANSPARENT)
                 .show(ctx, |ui| {
                     ui.label(egui::RichText::new(title).strong());
                     ui.add_space(6.0);

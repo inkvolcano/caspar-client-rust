@@ -187,6 +187,10 @@ pub fn qt_filters(filter: &str) -> Vec<(String, Vec<String>)> {
 }
 
 impl Pickers for NativePickers {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn open_file(&mut self, start_folder: &str, title: &str, filter: &str) -> Option<String> {
         let mut dialog = rfd::FileDialog::new()
             .set_title(title)
@@ -196,6 +200,10 @@ impl Pickers for NativePickers {
         }
         dialog.pick_file().map(|p| p.display().to_string())
     }
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
+    )]
     fn folder(&mut self, start: &str, title: &str) -> Option<String> {
         rfd::FileDialog::new()
             .set_title(title)
@@ -324,6 +332,10 @@ impl ServerConfigWindow {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "tests may wait for threads, servers and clocks"
+)]
 mod tests {
     use super::*;
     use caspar_updater::host::DeviceModel;

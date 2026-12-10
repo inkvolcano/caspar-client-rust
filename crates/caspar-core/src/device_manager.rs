@@ -342,10 +342,13 @@ impl DeviceManager {
 
     /// The connection to the server named `name`, if there is one.
     pub fn device_by_name(&self, name: &str) -> Option<SharedDevice> {
+        // A handful of servers: looked through rather than looked up, so
+        // the window's every-frame questions build no key.
         lock(&self.inner.state)
             .devices
-            .get(&QtKey(name.to_string()))
-            .cloned()
+            .iter()
+            .find(|(key, _)| key.0 == name)
+            .map(|(_, device)| device.clone())
     }
 
     /// Whether this very connection is one of the manager's servers.

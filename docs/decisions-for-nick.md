@@ -37,6 +37,7 @@ the record; this list wins where they differ.
 | Q11 | **Keep Rust; fix C++.** | C++ `RundownMovieWidget`/`RundownAudioWidget` frame rate. |
 | Q12 | **Fix in both.** | Missing `DurationUnit` reads as Milliseconds; new databases get the row; one line in the release notes. |
 | Q13 | **Keep running.** | None. |
+| Known issue 72 (FROZEN at clip end, item 412) | **Fix in both** (16:17 UTC). | None in Rust (`onair/finished-clip-is-not-frozen`); C++ `RundownMovieWidget` keeps `lastTotal` for `checkFrozen` (`oracle/decided_fixes/apply.py`). |
 | On-air edits (PR #299 rows) | **Keep Rust.** | None. |
 | Part 2 | **Keep all.** | None. |
 
