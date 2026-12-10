@@ -36,7 +36,9 @@ Removed (item 77): servers are `caspar_db::DeviceModel`, template fields
 colours come from the configurable `caspar_common::global::channel_color`
 through `channel_badge::hsl_f_name` (Qt's rounding). Since the window's
 rundown holds `caspar_commands::Command`, `ItemData` is read from the row's
-command and written back to it (`caspar-ui/src/host/ops.rs`), the Shotbox
+command and written back to it (`caspar-ui/src/host/ops.rs`) with no side
+table, so the rundown's undo snapshots carry every field caspar-ops changes
+(item 311), the Shotbox
 builds its copies with `CommandFactory`, `MissingMedia` is the
 rundown's own scan (`ReadinessScan`), `Sheets` is the Sheets panel's
 resolver and project registry (`ShellSheets`), and the as-run folder's home

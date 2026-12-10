@@ -36,9 +36,9 @@ use caspar_core::events::Event;
 use caspar_core::interfaces::DeviceEvent;
 use caspar_core::{DeviceManagerEvent, Subscription};
 use caspar_ops::host::{
-    CommandKind, ConfigStore, DeviceInfo, Devices, GroupData, ItemData, ItemId as OpsId,
-    LibraryEntry, OpsEvent, PlayoutType, Rundown as OpsRundown, SheetConnection, Sheets,
-    SheetsProject, SimpleModeProps, TemplateData, TriggerBankSource, WatchSettings,
+    CommandKind, ConfigStore, CustomCommands, DeviceInfo, Devices, GroupData, ItemData,
+    ItemId as OpsId, LibraryEntry, OpsEvent, PlayoutType, Rundown as OpsRundown, SheetConnection,
+    Sheets, SheetsProject, SimpleModeProps, TemplateData, TriggerBankSource, WatchSettings,
 };
 use caspar_ops::media_info_client::MediaInfoClient;
 use caspar_ops::rundown_versions::{RundownVersions, NOT_SAVED};
@@ -310,15 +310,6 @@ impl Sheets for ShellSheets<'_> {
 // The rundown
 // ---------------------------------------------------------------------------
 
-/// What the rundown row does not hold yet (`BasicCommand` has no template
-/// data, custom commands, watch settings or Simple Mode properties), by
-/// tab and then by row. Row ids are counted per rundown, so two tabs can
-/// both have a row 1: the tab keeps their fields apart.
-pub type Extras = HashMap<TabId, TabExtras>;
-
-/// One tab's ops-only item fields, by row id.
-pub type TabExtras = HashMap<u64, ItemData>;
-
 fn kind_of(type_name: &str) -> CommandKind {
     match type_name {
         "MOVIE" => CommandKind::Movie,
@@ -332,24 +323,27 @@ fn kind_of(type_name: &str) -> CommandKind {
     }
 }
 
-/// A row as caspar-ops sees it: the row and its command, plus the extras
-/// of the tab it is in.
-pub fn item_data(rundown: &Rundown<RowCommand>, extras: &TabExtras, id: ItemId) -> ItemData {
+/// A row as caspar-ops sees it, read from the row and its command only:
+/// everything caspar-ops changes lives in the command, so undo and redo
+/// take it back as the rundown's snapshots do in the C++ client.
+pub fn item_data(rundown: &Rundown<RowCommand>, id: ItemId) -> ItemData {
     let item = &rundown.tree().node(id).item;
     let command = &item.command;
-    let mut data = extras.get(&id.raw()).cloned().unwrap_or_default();
-    data.kind = kind_of(&item.type_name);
-    data.item_type = item.type_name.clone();
-    data.label = item.label.clone();
-    data.name = item.name.clone();
-    data.device_name = item.device_name.clone();
-    data.channel = RundownCommand::channel(command);
-    data.base_channel = command.base().base_channel();
-    data.videolayer = command.base().videolayer();
-    data.disabled = command.base().disabled();
-    data.note = command.base().note().to_string();
-    data.auto_play = RundownCommand::auto_play(command);
-    data.color = item.color.clone();
+    let mut data = ItemData {
+        kind: kind_of(&item.type_name),
+        item_type: item.type_name.clone(),
+        label: item.label.clone(),
+        name: item.name.clone(),
+        device_name: item.device_name.clone(),
+        channel: RundownCommand::channel(command),
+        base_channel: command.base().base_channel(),
+        videolayer: command.base().videolayer(),
+        disabled: command.base().disabled(),
+        note: command.base().note().to_string(),
+        auto_play: RundownCommand::auto_play(command),
+        color: item.color.clone(),
+        ..Default::default()
+    };
     // What the rundown file says about the row's Simple Mode key, its time
     // trigger and its template, so a rundown opened from disk shows its keys
     // and Find and Replace reaches its field values (item 187).
@@ -373,11 +367,32 @@ pub fn item_data(rundown: &Rundown<RowCommand>, extras: &TabExtras, id: ItemId) 
             invoke_labels: t.invoke_labels().to_vec(),
         });
     }
+    match command {
+        RowCommand::Html(h) => data.html_url = Some(h.url().to_string()),
+        RowCommand::Shell(s) => data.shell_command = Some(s.command_line().to_string()),
+        RowCommand::Custom(c) => {
+            data.custom = Some(CustomCommands {
+                stop: c.stop_command().to_string(),
+                play: c.play_command().to_string(),
+                load: c.load_command().to_string(),
+                pause: c.pause_command().to_string(),
+                next: c.next_command().to_string(),
+                update: c.update_command().to_string(),
+                invoke: c.invoke_command().to_string(),
+                preview: c.preview_command().to_string(),
+                clear: c.clear_command().to_string(),
+                clear_videolayer: c.clear_videolayer_command().to_string(),
+                clear_channel: c.clear_channel_command().to_string(),
+            })
+        }
+        _ => {}
+    }
     if item.is_group() {
         let group = data.group.get_or_insert_with(GroupData::default);
         group.treat_as_dropdown = RundownCommand::treat_as_dropdown(command);
         group.dropdown_index = RundownCommand::dropdown_index(command);
         if let RowCommand::Group(g) = command {
+            group.treat_as_shotbox = g.treat_as_shotbox();
             group.watch = WatchSettings {
                 enabled: g.watch_enabled(),
                 server: g.watch_server().to_string(),
@@ -387,8 +402,6 @@ pub fn item_data(rundown: &Rundown<RowCommand>, extras: &TabExtras, id: ItemId) 
                 seen: g.watch_seen().to_vec(),
             };
         }
-    } else {
-        data.group = None;
     }
     data
 }
@@ -453,10 +466,100 @@ fn write_ops_fields(command: &mut RowCommand, data: &ItemData) {
             g.set_watch_seen(group.watch.seen.clone());
         }
     }
+    // Find and Replace's URL, AMCP and shell lines.
+    match (&mut *command, data) {
+        (
+            RowCommand::Html(h),
+            ItemData {
+                html_url: Some(url),
+                ..
+            },
+        ) if h.url() != url => h.set_url(url),
+        (
+            RowCommand::Shell(s),
+            ItemData {
+                shell_command: Some(line),
+                ..
+            },
+        ) if s.command_line() != line => s.set_command_line(line),
+        (
+            RowCommand::Custom(c),
+            ItemData {
+                custom: Some(lines),
+                ..
+            },
+        ) => write_custom(c, lines),
+        _ => {}
+    }
     if let (Some(template), RowCommand::Template(t)) = (&data.template, command) {
         let now: Vec<_> = t.template_data_models().iter().map(ops_field).collect();
         if now != template.fields {
             t.set_template_data_models(template.fields.iter().map(command_field).collect());
+        }
+    }
+}
+
+/// A custom command item's lines, each only when it changed.
+fn write_custom(c: &mut caspar_commands::CustomCommand, lines: &CustomCommands) {
+    type Line = (
+        fn(&caspar_commands::CustomCommand) -> &str,
+        fn(&mut caspar_commands::CustomCommand, &str),
+    );
+    let pairs: [(Line, &String); 11] = [
+        (
+            (|c| c.stop_command(), |c, v| c.set_stop_command(v)),
+            &lines.stop,
+        ),
+        (
+            (|c| c.play_command(), |c, v| c.set_play_command(v)),
+            &lines.play,
+        ),
+        (
+            (|c| c.load_command(), |c, v| c.set_load_command(v)),
+            &lines.load,
+        ),
+        (
+            (|c| c.pause_command(), |c, v| c.set_pause_command(v)),
+            &lines.pause,
+        ),
+        (
+            (|c| c.next_command(), |c, v| c.set_next_command(v)),
+            &lines.next,
+        ),
+        (
+            (|c| c.update_command(), |c, v| c.set_update_command(v)),
+            &lines.update,
+        ),
+        (
+            (|c| c.invoke_command(), |c, v| c.set_invoke_command(v)),
+            &lines.invoke,
+        ),
+        (
+            (|c| c.preview_command(), |c, v| c.set_preview_command(v)),
+            &lines.preview,
+        ),
+        (
+            (|c| c.clear_command(), |c, v| c.set_clear_command(v)),
+            &lines.clear,
+        ),
+        (
+            (
+                |c| c.clear_videolayer_command(),
+                |c, v| c.set_clear_videolayer_command(v),
+            ),
+            &lines.clear_videolayer,
+        ),
+        (
+            (
+                |c| c.clear_channel_command(),
+                |c, v| c.set_clear_channel_command(v),
+            ),
+            &lines.clear_channel,
+        ),
+    ];
+    for ((get, set), value) in pairs {
+        if get(c) != value.as_str() {
+            set(c, value);
         }
     }
 }
@@ -468,7 +571,6 @@ pub struct ShellRundown<'a> {
     vm: &'a mut CoreRundownVm,
     /// The tab this view is over; `None` for the one shown.
     tab: Option<TabId>,
-    extras: &'a mut TabExtras,
     playout: &'a mut Vec<OpsPlayout>,
     ids: HashMap<u64, ItemId>,
     cache: HashMap<u64, ItemData>,
@@ -476,15 +578,9 @@ pub struct ShellRundown<'a> {
 }
 
 impl<'a> ShellRundown<'a> {
-    /// The active rundown over the view model, with its tab's extras.
-    pub fn new(
-        vm: &'a mut CoreRundownVm,
-        extras: &'a mut Extras,
-        playout: &'a mut Vec<OpsPlayout>,
-    ) -> Self {
-        let tab = shown_tab(vm);
-        let extras = extras.entry(tab).or_default();
-        Self::over(vm, None, extras, playout)
+    /// The active rundown over the view model.
+    pub fn new(vm: &'a mut CoreRundownVm, playout: &'a mut Vec<OpsPlayout>) -> Self {
+        Self::over(vm, None, playout)
     }
 
     /// A view of one tab's rundown, whichever tab is in front (the watch
@@ -493,23 +589,19 @@ impl<'a> ShellRundown<'a> {
     pub fn for_tab(
         vm: &'a mut CoreRundownVm,
         tab: TabId,
-        extras: &'a mut Extras,
         playout: &'a mut Vec<OpsPlayout>,
     ) -> Self {
-        let extras = extras.entry(tab).or_default();
-        Self::over(vm, Some(tab), extras, playout)
+        Self::over(vm, Some(tab), playout)
     }
 
     fn over(
         vm: &'a mut CoreRundownVm,
         tab: Option<TabId>,
-        extras: &'a mut TabExtras,
         playout: &'a mut Vec<OpsPlayout>,
     ) -> Self {
         let mut view = ShellRundown {
             vm,
             tab,
-            extras,
             playout,
             ids: HashMap::new(),
             cache: HashMap::new(),
@@ -546,12 +638,9 @@ impl<'a> ShellRundown<'a> {
         let ids: Vec<ItemId> = self.rd().tree().all();
         for id in ids {
             self.ids.insert(id.raw(), id);
-            let data = item_data(self.rd(), self.extras, id);
+            let data = item_data(self.rd(), id);
             self.cache.insert(id.raw(), data);
         }
-        // Rows that are gone take their extras with them.
-        let ids = &self.ids;
-        self.extras.retain(|raw, _| ids.contains_key(raw));
     }
 
     fn id(&self, item: OpsId) -> Option<ItemId> {
@@ -612,9 +701,6 @@ impl<'a> ShellRundown<'a> {
                 }
             }
         });
-        for (id, data) in changes {
-            self.extras.insert(id.raw(), data);
-        }
     }
 
     /// After a change to the tree's shape: write back, then read again.
@@ -731,7 +817,7 @@ impl OpsRundown for ShellRundown<'_> {
             return false;
         };
         self.ids.insert(id.raw(), id);
-        let data = item_data(self.rd(), self.extras, id);
+        let data = item_data(self.rd(), id);
         self.cache.insert(id.raw(), data);
         true
     }
@@ -755,27 +841,14 @@ impl OpsRundown for ShellRundown<'_> {
 pub struct ShellBanks<'a> {
     /// The rundown view model.
     pub vm: &'a CoreRundownVm,
-    /// Ops-only item fields.
-    pub extras: &'a Extras,
 }
 
 impl TriggerBankSource for ShellBanks<'_> {
     fn item_for_bank(&self, bank: i32) -> Option<ItemData> {
         let rundown = self.vm.rundown();
         let (owner, id) = rundown.banks().holder(bank)?;
-        let none = TabExtras::new();
-        let extras = self.extras.get(&shown_tab(self.vm)).unwrap_or(&none);
-        (owner == rundown.id() && rundown.tree().contains(id))
-            .then(|| item_data(rundown, extras, id))
+        (owner == rundown.id() && rundown.tree().contains(id)).then(|| item_data(rundown, id))
     }
-}
-
-/// The tab [`CoreRundownVm::rundown`] shows: the active one, or the first
-/// while no pane has a tab in front.
-fn shown_tab(vm: &CoreRundownVm) -> TabId {
-    vm.active_tab()
-        .or_else(|| vm.tab_ids().first().copied())
-        .expect("a rundown tab")
 }
 
 /// One tab's rundown as the time triggers read it: every open tab is looked
@@ -792,16 +865,14 @@ pub struct TabTriggers<'a> {
 }
 
 impl<'a> TabTriggers<'a> {
-    /// The tab's rows, with its extras.
-    pub fn new(vm: &'a CoreRundownVm, tab: TabId, extras: &Extras) -> Option<Self> {
+    /// The tab's rows.
+    pub fn new(vm: &'a CoreRundownVm, tab: TabId) -> Option<Self> {
         let rundown = vm.rundown_of(tab)?;
-        let none = TabExtras::new();
-        let extras = extras.get(&tab).unwrap_or(&none);
         let mut cache = HashMap::new();
         let mut ids = HashMap::new();
         for id in rundown.tree().all() {
             ids.insert(id.raw(), id);
-            cache.insert(id.raw(), item_data(rundown, extras, id));
+            cache.insert(id.raw(), item_data(rundown, id));
         }
         let path = vm
             .workspace()
@@ -819,10 +890,10 @@ impl<'a> TabTriggers<'a> {
     }
 
     /// Every open tab, in tab order (the order `TimeTriggers` numbers them).
-    pub fn all(vm: &'a CoreRundownVm, extras: &Extras) -> Vec<Self> {
+    pub fn all(vm: &'a CoreRundownVm) -> Vec<Self> {
         vm.tab_ids()
             .into_iter()
-            .filter_map(|tab| TabTriggers::new(vm, tab, extras))
+            .filter_map(|tab| TabTriggers::new(vm, tab))
             .collect()
     }
 
@@ -899,7 +970,7 @@ fn time_triggers_over_all_tabs(
     vm: &CoreRundownVm,
     f: impl FnOnce(&mut TimeTriggers, &mut [&mut dyn OpsRundown], &mut Vec<OpsEvent>),
 ) {
-    let mut tabs = TabTriggers::all(vm, &ops.extras);
+    let mut tabs = TabTriggers::all(vm);
     let mut views: Vec<&mut dyn OpsRundown> =
         tabs.iter_mut().map(|t| t as &mut dyn OpsRundown).collect();
     f(&mut ops.time_triggers, &mut views, &mut ops.events);
@@ -974,8 +1045,6 @@ pub struct OpsHost {
     /// Listings that arrived, looked at on the next frame, after the Library
     /// has taken them in (`QTimer::singleShot(0, ...)`).
     watch_pending: Vec<(String, Vec<caspar_common::watch_folder_rules::Media>)>,
-    /// Ops-only item fields, by row.
-    pub extras: Extras,
     playout: Vec<OpsPlayout>,
     events: Vec<OpsEvent>,
 }
@@ -1038,7 +1107,6 @@ impl OpsHost {
             watch_due: None,
             watch_listening: Vec::new(),
             watch_pending: Vec::new(),
-            extras: Extras::new(),
             playout: Vec::new(),
             events: Vec::new(),
         };
@@ -1127,10 +1195,7 @@ impl OpsHost {
     pub fn banks_ui(&mut self, ui: &mut egui::Ui, vm: &CoreRundownVm, config: OpsConfig<'_>) {
         let mut config = config;
         self.banks.banks.set_placed(true);
-        self.banks.banks.rebuild_all(&ShellBanks {
-            vm,
-            extras: &self.extras,
-        });
+        self.banks.banks.rebuild_all(&ShellBanks { vm });
         self.banks.ui(ui, &mut config);
     }
 
@@ -1142,7 +1207,7 @@ impl OpsHost {
         config: OpsConfig<'_>,
     ) {
         let mut config = config;
-        let mut rundown = ShellRundown::new(vm, &mut self.extras, &mut self.playout);
+        let mut rundown = ShellRundown::new(vm, &mut self.playout);
         // `SimpleModeWidget::rundownItemSelected`: the grid follows the
         // rundown's current row however it changed (opening a rundown makes
         // the first row current). The rundown does not put
@@ -1183,7 +1248,7 @@ impl OpsHost {
                 }
             }
             Command::RundownVersions => {
-                let rundown = ShellRundown::new(vm, &mut ops.extras, &mut ops.playout);
+                let rundown = ShellRundown::new(vm, &mut ops.playout);
                 match RundownVersions::open_for(&rundown, &shell.config) {
                     Some(model) => ops.versions = Some(RundownVersionsWindow::new(model)),
                     // `QMessageBox::information(parent, "Rundown Versions", ...)`.
@@ -1195,7 +1260,7 @@ impl OpsHost {
             Command::CheckBeforeGoingLive => {
                 let mut window = ReadinessWindow::default();
                 let missing = ReadinessScan::of(vm, services);
-                let rundown = ShellRundown::new(vm, &mut ops.extras, &mut ops.playout);
+                let rundown = ShellRundown::new(vm, &mut ops.playout);
                 ops.sheet_reads.clear();
                 window.run(
                     Some(&rundown),
@@ -1241,7 +1306,7 @@ impl OpsHost {
             return;
         }
         let mut config = config;
-        let mut rundown = ShellRundown::new(vm, &mut self.extras, &mut self.playout);
+        let mut rundown = ShellRundown::new(vm, &mut self.playout);
         if let Some(window) = self.find.as_mut() {
             if let Some((_, item)) =
                 window.show(ctx, &mut [&mut rundown], Some(0), &mut self.events)
@@ -1346,7 +1411,7 @@ impl OpsHost {
         // `apply`, a turn of the event loop after `mediaArrived`.
         for (server, media) in std::mem::take(&mut ops.watch_pending) {
             for &tab in &tabs {
-                let mut view = ShellRundown::for_tab(vm, tab, &mut ops.extras, &mut ops.playout);
+                let mut view = ShellRundown::for_tab(vm, tab, &mut ops.playout);
                 ops.watch.entry(tab).or_default().apply(
                     &media,
                     &server,
@@ -1377,7 +1442,7 @@ impl OpsHost {
             let devices = ShellDevices(Some(services));
             let mut servers = BTreeSet::new();
             for &tab in &tabs {
-                let mut view = ShellRundown::for_tab(vm, tab, &mut ops.extras, &mut ops.playout);
+                let mut view = ShellRundown::for_tab(vm, tab, &mut ops.playout);
                 servers.extend(WatchFolders::servers_to_poll(&[&mut view], &devices));
             }
             for server in servers {
@@ -1479,9 +1544,7 @@ impl OpsHost {
         if ops.last_second != Some(second) {
             let first = ops.last_second.is_none();
             ops.last_second = Some(second);
-            // A closed tab's extras go with it.
             let vm = &hosted.rundown.model;
-            ops.extras.retain(|tab, _| vm.rundown_of(*tab).is_some());
             time_triggers_over_all_tabs(ops, vm, |triggers, rundowns, events| {
                 if first {
                     triggers.start(now, rundowns, events);
@@ -1662,11 +1725,10 @@ mod tests {
     fn put_back_reloads_and_open_in_a_new_tab_goes_to_the_shell() {
         let (_, mut hosted) = setup();
         let mut playout = Vec::new();
-        let mut extras = Extras::new();
         let vm = &mut hosted.rundown.model;
         vm.take_shell_commands();
         {
-            let mut rundown = ShellRundown::new(vm, &mut extras, &mut playout);
+            let mut rundown = ShellRundown::new(vm, &mut playout);
             OpsRundown::reload(&mut rundown);
         }
         assert_eq!(vm.take_shell_commands(), vec![Command::ReloadRundown]);
@@ -1692,10 +1754,9 @@ mod tests {
     fn the_rundown_reads_through_to_caspar_ops() {
         let (_, mut hosted) = setup();
         let mut playout = Vec::new();
-        let mut extras = Extras::new();
         let vm = &mut hosted.rundown.model;
         let top = vm.rundown().tree().top_level().to_vec();
-        let rundown = ShellRundown::new(vm, &mut extras, &mut playout);
+        let rundown = ShellRundown::new(vm, &mut playout);
         let rows = rundown.depth_first();
         // Five rows, two of them in a group.
         assert_eq!(rows.len(), 6);
@@ -1716,9 +1777,8 @@ mod tests {
         let vm = &mut hosted.rundown.model;
         let first = vm.rundown().tree().top_level()[0];
         let steps = vm.rundown().undo_stack().count();
-        let mut extras = Extras::new();
         {
-            let mut rundown = ShellRundown::new(vm, &mut extras, &mut playout);
+            let mut rundown = ShellRundown::new(vm, &mut playout);
             caspar_ops::host::with_undo(&mut rundown, "Replace", |r| {
                 let data = r.item_mut(first.raw()).unwrap();
                 data.label = "Titles".into();
@@ -1726,8 +1786,14 @@ mod tests {
                 data.simple.show = true;
             });
         }
-        let tab = vm.active_tab().unwrap();
-        assert!(extras[&tab].get(&first.raw()).unwrap().simple.show);
+        assert!(vm
+            .rundown()
+            .tree()
+            .node(first)
+            .item
+            .command
+            .base()
+            .show_in_simple_mode());
         let item = &vm.rundown().tree().node(first).item;
         assert_eq!(item.label, "Titles");
         assert_eq!(item.command.base().note(), "check");
@@ -1762,7 +1828,7 @@ mod tests {
                 t.set_invokes(vec!["out()".into()]);
             }
         });
-        let data = item_data(vm.rundown(), &TabExtras::new(), template);
+        let data = item_data(vm.rundown(), template);
         assert!(data.simple.show);
         assert_eq!((data.simple.slot, data.simple.width), (3, 2));
         assert_eq!(data.simple.icon, "star");
@@ -1771,9 +1837,8 @@ mod tests {
         assert_eq!(data.template.as_ref().unwrap().invokes, ["out()"]);
 
         let mut playout = Vec::new();
-        let mut extras = Extras::new();
         {
-            let mut rundown = ShellRundown::new(vm, &mut extras, &mut playout);
+            let mut rundown = ShellRundown::new(vm, &mut playout);
             caspar_ops::host::with_undo(&mut rundown, "Replace", |r| {
                 let data = r.item_mut(template.raw()).unwrap();
                 data.simple.slot = 5;
@@ -2057,64 +2122,125 @@ mod tests {
         );
     }
 
-    /// Deep review of #148, finding 2: ops-only fields stay with their tab.
-    /// Row ids count from 1 in every rundown, so tab B's row 1 must not see
-    /// tab A's row 1 fields, and looking at B must not wipe A's.
+    /// Item 311: what caspar-ops changes lives on the command, so the
+    /// rundown's undo snapshots carry it. In the C++ client `fireAt` and the
+    /// Simple Mode properties are command properties that a rundown undo
+    /// step restores; here the same edit undoes and redoes the same way.
     #[test]
-    fn extras_stay_with_their_tab() {
+    fn fire_at_and_simple_mode_edits_undo_and_redo_like_the_rundown() {
         let (_, mut hosted) = setup();
         let mut playout = Vec::new();
-        let first_tab = hosted.rundown.model.active_tab().unwrap();
-        let a_row = hosted.rundown.model.rundown().tree().all()[0];
+        let vm = &mut hosted.rundown.model;
+        let first = vm.rundown().tree().top_level()[0];
+        // A snapshot puts the rows back with new ids: look the row up again.
+        let read = |vm: &CoreRundownVm| {
+            let first = vm.rundown().tree().top_level()[0];
+            let data = item_data(vm.rundown(), first);
+            (data.fire_at, data.simple.show, data.simple.slot)
+        };
+        let before = read(vm);
+        assert_eq!(before, (String::new(), false, before.2));
         {
-            let vm = &mut hosted.rundown.model;
-            let mut rundown = ShellRundown::new(vm, &mut hosted.ops.extras, &mut playout);
-            rundown.item_mut(a_row.raw()).unwrap().html_url = Some("http://a/".into());
+            let mut rundown = ShellRundown::new(vm, &mut playout);
+            caspar_ops::host::with_undo(&mut rundown, "Fire At", |r| {
+                let data = r.item_mut(first.raw()).unwrap();
+                data.fire_at = "21:30:00".into();
+                data.simple.show = true;
+                data.simple.slot = 7;
+            });
         }
-        let second = second_tab(&mut hosted, &["Weather", "Sports", "News", "Close"]);
-        let b_ids: Vec<u64> = hosted
-            .rundown
-            .model
-            .rundown()
-            .tree()
-            .all()
-            .iter()
-            .map(|id| id.raw())
-            .collect();
-        assert!(b_ids.contains(&a_row.raw()), "both tabs have this row id");
+        let after = ("21:30:00".to_string(), true, 7);
+        assert_eq!(read(vm), after);
+        assert!(crate::host::undo::undo(vm));
+        assert_eq!(read(vm), before, "undo takes the ops fields back");
+        // A fresh view (what the panels build each frame) sees the undone row.
         {
-            let vm = &mut hosted.rundown.model;
-            let rundown = ShellRundown::new(vm, &mut hosted.ops.extras, &mut playout);
-            assert_eq!(rundown.item(a_row.raw()).unwrap().html_url, None);
+            let first = vm.rundown().tree().top_level()[0];
+            let rundown = ShellRundown::new(vm, &mut playout);
+            let data = rundown.item(first.raw()).unwrap();
+            assert_eq!((data.fire_at.as_str(), data.simple.show), ("", false));
         }
-        assert_eq!(
-            hosted.ops.extras[&first_tab][&a_row.raw()]
-                .html_url
-                .as_deref(),
-            Some("http://a/"),
-            "the other tab's fields are kept"
-        );
-        // Back on the first tab, the row has its field again.
-        caspar_panel_rundown::RundownViewModel::apply(
-            &mut hosted.rundown.model,
-            caspar_panel_rundown::model::RundownAction::SelectTab { pane: 0, index: 0 },
-        );
-        assert_eq!(hosted.rundown.model.active_tab(), Some(first_tab));
-        {
-            let vm = &mut hosted.rundown.model;
-            let rundown = ShellRundown::new(vm, &mut hosted.ops.extras, &mut playout);
-            assert_eq!(
-                rundown.item(a_row.raw()).unwrap().html_url.as_deref(),
-                Some("http://a/")
-            );
-        }
-        // A closed tab's fields go with it at the next look at the clock.
-        hosted.rundown.model.finish_close(second);
-        hosted.ops.extras.entry(second).or_default();
-        let (mut shell, _) = setup();
-        OpsHost::pump(&mut hosted, &mut shell, None, now());
-        assert!(!hosted.ops.extras.contains_key(&second));
+        assert!(crate::host::undo::redo(vm));
+        assert_eq!(read(vm), after, "redo puts them back");
     }
+
+    /// Item 311: Find and Replace reaches a custom command's AMCP lines, an
+    /// HTML item's URL and a shell command's line on the command itself, and
+    /// a group's "treat as shotbox" is read from the group.
+    #[test]
+    fn url_amcp_and_shell_lines_live_on_the_command() {
+        use caspar_commands::{CustomCommand, HtmlCommand, ShellCommand};
+        let (_, mut hosted) = setup();
+        let mut playout = Vec::new();
+        let vm = &mut hosted.rundown.model;
+        let first = vm.rundown().tree().top_level()[0];
+        let mut custom = CustomCommand::new();
+        custom.set_play_command("PLAY 1-10 AMB");
+        let mut html = HtmlCommand::new();
+        html.set_url("http://a/");
+        let mut shell = ShellCommand::new();
+        shell.set_command_line("echo a");
+        let ids: Vec<ItemId> = [
+            ("CUSTOMCOMMAND", RowCommand::Custom(custom)),
+            ("HTML", RowCommand::Html(html)),
+            ("SHELLCOMMAND", RowCommand::Shell(shell)),
+        ]
+        .into_iter()
+        .map(|(type_name, command)| {
+            vm.edit(|r| {
+                let mut item = r.tree().node(first).item.clone();
+                item.type_name = type_name.into();
+                item.command = command;
+                r.tree_mut().append(None, item)
+            })
+        })
+        .collect();
+        {
+            let mut rundown = ShellRundown::new(vm, &mut playout);
+            assert_eq!(
+                rundown
+                    .item(ids[0].raw())
+                    .unwrap()
+                    .custom
+                    .as_ref()
+                    .unwrap()
+                    .play,
+                "PLAY 1-10 AMB"
+            );
+            caspar_ops::host::with_undo(&mut rundown, "Replace", |r| {
+                r.item_mut(ids[0].raw())
+                    .unwrap()
+                    .custom
+                    .as_mut()
+                    .unwrap()
+                    .play = "PLAY 1-10 GO".into();
+                r.item_mut(ids[1].raw()).unwrap().html_url = Some("http://b/".into());
+                r.item_mut(ids[2].raw()).unwrap().shell_command = Some("echo b".into());
+            });
+        }
+        let tree = vm.rundown().tree();
+        match &tree.node(ids[0]).item.command {
+            RowCommand::Custom(c) => assert_eq!(c.play_command(), "PLAY 1-10 GO"),
+            other => panic!("{other:?}"),
+        }
+        match &tree.node(ids[1]).item.command {
+            RowCommand::Html(h) => assert_eq!(h.url(), "http://b/"),
+            other => panic!("{other:?}"),
+        }
+        match &tree.node(ids[2]).item.command {
+            RowCommand::Shell(s) => assert_eq!(s.command_line(), "echo b"),
+            other => panic!("{other:?}"),
+        }
+        let group = vm.rundown().tree().top_level()[1];
+        vm.edit(|r| {
+            if let RowCommand::Group(g) = &mut r.tree_mut().get_mut(group).unwrap().item.command {
+                g.set_treat_as_shotbox(true);
+            }
+        });
+        let data = item_data(vm.rundown(), group);
+        assert!(data.group.unwrap().treat_as_shotbox);
+    }
+
     // difference: ops/run-writer-hears-every-command-through
     #[test]
     fn the_as_run_log_hears_every_written_command() {
@@ -2165,6 +2291,160 @@ mod tests {
         assert_eq!(
             reads[0].1.try_recv().unwrap(),
             "Sheets are not running in this window"
+        );
+    }
+
+    /// Item 312: Check Before Going Live in the window with a fixture sheet
+    /// project. The three Sheets findings of the C++ check come out on the
+    /// same rows: a template that declares a sheet with no tab, one whose
+    /// project is not found, and one whose sheet source does not answer.
+    /// A template whose sheet answers is not flagged, and two rows on one
+    /// tab are read once.
+    #[test]
+    fn check_before_going_live_flags_sheet_rows_like_the_cpp_client() {
+        use caspar_commands::TemplateCommand;
+        use std::io::{Read, Write};
+
+        // A sheet source: the Names tab answers, every other read fails.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let requests = Arc::new(Mutex::new(Vec::<String>::new()));
+        let seen = requests.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let head = String::from_utf8_lossy(&buf[..n]).to_string();
+                let line = head.lines().next().unwrap_or_default().to_string();
+                seen.lock().unwrap().push(line.clone());
+                let reply = if line.contains("sheetNumber=Names") {
+                    let body = r#"[{"Name":"Anna Smith"}]"#;
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                } else {
+                    "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                };
+                let _ = stream.write_all(reply.as_bytes());
+            }
+        });
+
+        // The server's template folder: project SHOW with its project.js.
+        let templates = tempfile::tempdir().unwrap();
+        let show = templates.path().join("SHOW");
+        std::fs::create_dir_all(&show).unwrap();
+        std::fs::write(
+            show.join("project.js"),
+            "var spreadsheetId = 'abc'; var apiKey = 'key';",
+        )
+        .unwrap();
+        let declare = |path: std::path::PathBuf, connection: &str| {
+            std::fs::write(
+                path,
+                format!("<script>window.sheetConnection = {{{connection}}};</script>"),
+            )
+            .unwrap()
+        };
+        declare(show.join("LOWER.html"), r#""tab": "Names""#);
+        declare(show.join("NAMES2.html"), r#""tab": "Names""#);
+        declare(show.join("DOWN.html"), r#""tab": "Scores""#);
+        declare(show.join("NOTAB.html"), r#""key": "Name""#);
+        declare(templates.path().join("LOOSE.html"), r#""tab": "Names""#);
+
+        let settings = Arc::new(caspar_sheets::MemorySettings::new().with("SheetsCacheUrl", &base));
+        settings.set_devices(vec![caspar_sheets::Device {
+            name: "Main".into(),
+            template_path: templates.path().to_string_lossy().into_owned(),
+        }]);
+        let settings: Arc<dyn caspar_sheets::Settings> = settings;
+        let registry = Arc::new(std::sync::RwLock::new(
+            caspar_sheets::project::SheetsProjectRegistry::new(),
+        ));
+        let resolver = caspar_sheets::resolver::SheetDataResolver::new(settings.clone(), registry);
+        resolver.set_sheets_api(&base);
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+
+        let (mut shell, mut hosted) = setup();
+        hosted.ops.sheets_link = Some(OpsSheetsLink {
+            link: crate::host::inspector::SheetsLink {
+                resolver,
+                runtime: Some(runtime.handle().clone()),
+            },
+            settings,
+        });
+        let names = [
+            "SHOW/LOWER",
+            "SHOW/NAMES2",
+            "SHOW/DOWN",
+            "SHOW/NOTAB",
+            "LOOSE",
+        ];
+        let vm = &mut hosted.rundown.model;
+        let first = vm.rundown().tree().top_level()[0];
+        for name in names {
+            vm.edit(|r| {
+                let mut item = r.tree().node(first).item.clone();
+                let mut template = TemplateCommand::new();
+                template.set_template_name(name);
+                item.type_name = "TEMPLATE".into();
+                item.name = name.into();
+                item.device_name = "Main".into();
+                item.command = RowCommand::Template(template);
+                r.tree_mut().append(None, item)
+            });
+        }
+
+        assert!(menu(&mut shell, &mut hosted, Command::CheckBeforeGoingLive));
+        let due = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while hosted
+            .ops
+            .readiness
+            .as_ref()
+            .unwrap()
+            .model
+            .waiting_for_sheets()
+        {
+            assert!(std::time::Instant::now() < due, "the sheet reads answer");
+            hosted.ops.sheet_answers();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let model = &hosted.ops.readiness.as_ref().unwrap().model;
+        let mut sheet_findings: Vec<&str> = model
+            .findings
+            .iter()
+            .filter(|f| f.kind == caspar_common::readiness_rules::Kind::Sheet)
+            .map(|f| f.text.as_str())
+            .collect();
+        sheet_findings.sort();
+        assert_eq!(sheet_findings.len(), 3, "{sheet_findings:?}");
+        assert_eq!(
+            sheet_findings[0],
+            "Its template LOOSE reads a sheet, but no sheet project is found for it."
+        );
+        assert_eq!(
+            sheet_findings[1],
+            "Its template SHOW/NOTAB declares a sheet connection with no tab, so it reads nothing."
+        );
+        assert!(
+            sheet_findings[2].starts_with("The sheet (tab Scores of SHOW) did not answer: "),
+            "{}",
+            sheet_findings[2]
+        );
+        // LOWER and NAMES2 share the Names tab: one read for both.
+        let reads = requests.lock().unwrap();
+        assert_eq!(
+            reads
+                .iter()
+                .filter(|l| l.contains("sheetNumber=Names"))
+                .count(),
+            1,
+            "{reads:?}"
         );
     }
 

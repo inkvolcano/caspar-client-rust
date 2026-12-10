@@ -192,11 +192,7 @@ impl Harness {
         window.model.find = self.find.clone();
         window.model.settings_changed();
         let mut playout = Vec::new();
-        let mut rundown = ShellRundown::new(
-            &mut hosted.rundown.model,
-            &mut hosted.ops.extras,
-            &mut playout,
-        );
+        let mut rundown = ShellRundown::new(&mut hosted.rundown.model, &mut playout);
         window.model.find_all(&[&mut rundown], Some(0));
     }
 }

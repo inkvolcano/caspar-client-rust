@@ -52,8 +52,10 @@ pub struct ShotItem {
     pub playing: bool,
 }
 
-/// Stand-in for `RundownItemFactory` with `readProperties` / `writeProperties`
-/// (caspar-commands, item 8).
+/// How the panel makes, reads and writes its copies: `RundownItemFactory`
+/// with `readProperties` / `writeProperties`. The window and the real
+/// client use [`CommandFactory`] (caspar-commands' item factory); the
+/// fields-only [`PlainFactory`] is for this crate's tests and example.
 pub trait ItemFactory {
     /// Builds an item from a Library entry, as a drop into a rundown would.
     fn create(&self, entry: &LibraryEntry) -> Option<ShotItem>;
@@ -86,8 +88,9 @@ pub trait ItemFactory {
     }
 }
 
-/// Stand-in for `AbstractPlayoutCommand::executeCommand` on a copy
-/// (caspar-playout, items 13/14).
+/// `AbstractPlayoutCommand::executeCommand` on a copy. The window's
+/// implementation hands the copy's row to the on-air engine
+/// (`caspar_onair::OnAirHost::execute_shot`).
 pub trait ShotPlayout {
     /// Plays, stops or otherwise runs the copy.
     fn execute(&mut self, item: &mut ShotItem, kind: PlayoutType);

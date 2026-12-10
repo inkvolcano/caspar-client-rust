@@ -1,0 +1,212 @@
+[
+  {
+    "path": "crates/caspar-commands/src/qt.rs",
+    "text": "",
+    "left": true,
+    "item": "309",
+    "reason": "Crate-local Qt helpers (number_i32/f32/bool, bound, mid, to_int_hex, hex2); move into qtcompat."
+  },
+  {
+    "path": "crates/caspar-ops/src/rules/qt.rs",
+    "text": "",
+    "left": true,
+    "item": "308",
+    "reason": "mid16, first_section, last_part still local; move into qtcompat."
+  },
+  {
+    "path": "crates/caspar-panel-inspector/src/qt.rs",
+    "text": "",
+    "left": true,
+    "item": "309",
+    "reason": "q_round, round_decimals, complete_base_name, right_justified, to_int, argb_hex; move into qtcompat."
+  },
+  {
+    "path": "crates/caspar-panel-rundown/src/qt.rs",
+    "text": "",
+    "left": true,
+    "item": "309",
+    "reason": "parse_qcolor, parse_style_color; QColor parsing belongs in qtcompat."
+  },
+  {
+    "path": "crates/caspar-panel-settings/src/qt.rs",
+    "text": "",
+    "left": true,
+    "item": "309",
+    "reason": "Argb/parse_hex_color, hsl_to_rgb, simplified, number, gmt_offset_text; Qt parts into qtcompat, glue renamed."
+  },
+  {
+    "path": "crates/caspar-settings/src/qt.rs",
+    "text": "",
+    "left": true,
+    "item": "309",
+    "reason": "Crate-local Qt helpers; move into qtcompat."
+  },
+  {
+    "path": "crates/caspar-rundown-io/src/qt.rs",
+    "text": "",
+    "left": true,
+    "item": "308",
+    "reason": "MD5 hex, QIODevice::Text, absolutePath, entryList, toNativeSeparators, UTF-16 order; move into qtcompat."
+  },
+  {
+    "path": "crates/caspar-rundown-io/DIFFERENCES.md",
+    "text": "## Stand-ins to remove at merge",
+    "left": true,
+    "item": "308",
+    "reason": "Heading of the open rundown-io list (src/qt.rs); goes when that list is empty."
+  },
+  {
+    "path": "crates/caspar-sheets/src/qjson.rs",
+    "text": "",
+    "left": true,
+    "item": "307",
+    "reason": "The Sheets panel's own Qt JSON writer; switch to caspar_common::qt_json."
+  },
+  {
+    "path": "crates/caspar-push/src/qjson.rs",
+    "text": "",
+    "left": true,
+    "item": "314",
+    "reason": "Facade over caspar_common::qt_json; call qt_json directly."
+  },
+  {
+    "path": "crates/caspar-settings/src/qjson.rs",
+    "text": "",
+    "left": true,
+    "item": "314",
+    "reason": "Facade over caspar_common::qt_json; call qt_json directly."
+  },
+  {
+    "path": "crates/caspar-ui/src/mock.rs",
+    "text": "//! Stand-in data for the placeholder panels, until the core crates feed them.",
+    "left": true,
+    "item": "new (after 315)",
+    "reason": "MockData: the window still keeps Open Recent's list in it; its other example data is only drawn by test harnesses. Move `recent` to the shell and keep MockData test-only."
+  },
+  {
+    "path": "crates/caspar-ui/src/a11y.rs",
+    "text": "/// The shell's panels with its stand-in data, as the window draws them",
+    "left": true,
+    "item": "new (after 315)",
+    "reason": "The a11y harness draws panels over MockData; goes with mock.rs."
+  },
+  {
+    "path": "crates/caspar-updater/src/ui.rs",
+    "text": "//! they are shown as text until a Markdown view lands in caspar-ui.",
+    "left": true,
+    "item": "new (after 315)",
+    "reason": "Release notes are plain text where the C++ client uses QTextEdit::setMarkdown."
+  },
+  {
+    "path": "crates/caspar-ops/DIFFERENCES.md",
+    "text": "## Stand-ins",
+    "left": false,
+    "item": "310-312",
+    "reason": "Heading of the note that lists the ops stand-ins removed (items 77, 310-312)."
+  },
+  {
+    "path": "crates/caspar-panel-rundown/DIFFERENCES.md",
+    "text": "- **No Qt stand-ins left.** `QColor::fromHslF` and `name()`, `qRound` and",
+    "left": false,
+    "item": "83",
+    "reason": "Says the panel's stand-ins are gone."
+  },
+  {
+    "path": "crates/caspar-panel-status/DIFFERENCES.md",
+    "text": "- **No stand-ins left.** Log lines, the channel badge colour, the",
+    "left": false,
+    "item": "83",
+    "reason": "Says the panel's stand-ins are gone."
+  },
+  {
+    "path": "crates/caspar-panel-status/tests/differences.rs",
+    "text": "/// stand-in removed by item 83): double-precision HSL at the defaults.",
+    "left": false,
+    "item": "83",
+    "reason": "Test comment about a removed stand-in."
+  },
+  {
+    "path": "crates/caspar-panel-settings/DIFFERENCES.md",
+    "text": "they are `LayoutPreset` simple-scope keys, as in the original. The stand-in",
+    "left": false,
+    "item": "202",
+    "reason": "History: the stand-in rules that missed these keys are gone."
+  },
+  {
+    "path": "crates/caspar-panel-settings/DIFFERENCES.md",
+    "text": "were a stand-in with another format. <!-- difference: panel-settings/saved-layouts-written-layoutpreset-s-json -->",
+    "left": false,
+    "item": "202",
+    "reason": "History: the old layout format is gone."
+  },
+  {
+    "path": "crates/caspar-sheets/DIFFERENCES.md",
+    "text": "takes the platform's separators as `QFileInfo` does (the stand-in took a",
+    "left": false,
+    "item": "202",
+    "reason": "History: the local complete_base_name is gone."
+  },
+  {
+    "path": "crates/caspar-rundown-io/DIFFERENCES.md",
+    "text": "Qt 6 (`qt6-base-dev`) with stand-ins for the widgets, dialogs, database and",
+    "left": false,
+    "item": "49",
+    "reason": "The C++ oracle's fakes, not client code."
+  },
+  {
+    "path": "crates/caspar-core/tests/common/mod.rs",
+    "text": "//! Stand-ins for the database and for a server, shared by the test files.",
+    "left": false,
+    "item": "test",
+    "reason": "Test fakes."
+  },
+  {
+    "path": "crates/caspar-e2e/tests/rundown_to_servers.rs",
+    "text": "// The rows hold the commands of Core/Commands, not a stand-in.",
+    "left": false,
+    "item": "test",
+    "reason": "Says the test uses the real commands."
+  },
+  {
+    "path": "crates/caspar-rundown-tabs/src/testkit.rs",
+    "text": "//! Helpers for this crate's tests: a line-based stand-in for rundown XML on",
+    "left": false,
+    "item": "test",
+    "reason": "Test-only codec (cfg(test))."
+  },
+  {
+    "path": "crates/caspar-rundown-tabs/src/testkit.rs",
+    "text": "//! The stand-in format is `items` on the first line, then optionally",
+    "left": false,
+    "item": "test",
+    "reason": "Test-only codec (cfg(test))."
+  },
+  {
+    "path": "crates/caspar-ui/src/host/drag_drop_tests.rs",
+    "text": "/// `rundown_vm::library_row` for the stand-in command.",
+    "left": false,
+    "item": "test",
+    "reason": "Drag-and-drop rules tested over caspar_rundown::BasicCommand."
+  },
+  {
+    "path": "crates/caspar-updater/tests/server_process.rs",
+    "text": "\"a stand-in server is in place\"",
+    "left": false,
+    "item": "test",
+    "reason": "Test fake server."
+  },
+  {
+    "path": "crates/caspar-ui/src/settings_host.rs",
+    "text": "// Never the recording stand-in's fixed token: whoever knows a token",
+    "left": false,
+    "item": "test",
+    "reason": "Refers to the test recorder's fixed token."
+  },
+  {
+    "path": "crates/caspar-sheets/src/resolver.rs",
+    "text": "// a stand-in for when it has not.",
+    "left": false,
+    "item": "-",
+    "reason": "Plain English: a play is counted in place of a template's own read report."
+  }
+]
