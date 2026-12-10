@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::ops::{Deref, DerefMut};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -465,6 +465,11 @@ pub struct Database {
     /// Writes that did not reach the file, until the window takes them.
     failures: Mutex<Vec<WriteFailure>>,
     failed: AtomicBool,
+    /// Moves on every write to the Device table, a new database and a
+    /// rolled-back write: [`Database::devices_revision`]. Atomic so the
+    /// window reads it every frame without waiting on the connection, which
+    /// the core thread holds across SQLite I/O.
+    devices_revision: AtomicU64,
 }
 
 /// How long a statement waits for another connection holding the file: Qt's
@@ -497,6 +502,7 @@ impl Drop for Locked<'_> {
         if pending.rolled_back {
             // The caches may hold the change that was rolled back.
             self.guard.clear_caches();
+            self.database.devices_changed();
         }
         if !pending.failures.is_empty() {
             let mut failures = self
@@ -542,6 +548,7 @@ impl Database {
             }),
             failures: Mutex::new(Vec::new()),
             failed: AtomicBool::new(false),
+            devices_revision: AtomicU64::new(0),
         }
     }
 
@@ -606,6 +613,8 @@ impl Database {
     /// carry on with this database.
     pub fn initialize(&self) -> Result<(), SqlError> {
         let mut inner = self.lock();
+        // A new or upgraded database may have other devices and formats.
+        self.devices_changed();
 
         // QSqlDatabase::tables(): a file that is not a database, is damaged
         // or is locked by another program answers no tables at all, without a
@@ -1131,6 +1140,7 @@ impl Database {
     pub fn insert_device(&self, model: &DeviceModel) -> Result<(), String> {
         let mut inner = self.lock();
         inner.devices_by_name.clear();
+        self.devices_changed();
         let conn = &inner.conn;
         transaction(conn);
         let result = log_exec(
@@ -1188,6 +1198,17 @@ impl Database {
         );
     }
 
+    /// A number that changes whenever the Device or Format table may have
+    /// changed (a device written or deleted, a server's INFO stored, a new
+    /// database): readers of either can skip reading while it stands still.
+    pub fn devices_revision(&self) -> u64 {
+        self.devices_revision.load(Ordering::Acquire)
+    }
+
+    fn devices_changed(&self) {
+        self.devices_revision.fetch_add(1, Ordering::AcqRel);
+    }
+
     /// `updateDeviceVersion`: the version of every device at the model's address.
     pub fn update_device_version(&self, model: &DeviceModel) {
         self.write_device(
@@ -1222,6 +1243,7 @@ impl Database {
     pub fn delete_device(&self, id: i32) {
         let mut inner = self.lock();
         inner.devices_by_name.clear();
+        self.devices_changed();
         let conn = &inner.conn;
         transaction(conn);
         let _ = log_exec(conn, "DELETE FROM Device WHERE Id = :Id", &[(":Id", &id)]);
@@ -1683,6 +1705,9 @@ impl Database {
     fn write_device(&self, query: &str, params: Params<'_>) {
         let mut inner = self.lock();
         inner.devices_by_name.clear();
+        // Moved while the lock is held: a reader that sees the new number
+        // waits for the lock, so reads what was written.
+        self.devices_changed();
         transaction(&inner.conn);
         let _ = log_exec(&inner.conn, query, params);
         commit(&inner.conn);

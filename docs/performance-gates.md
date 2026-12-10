@@ -35,6 +35,8 @@ drift shows too.
 | `frame_allocs_scroll` | The same while the mouse wheel scrolls the rundown | 6,500 | about 1.2x the port's 5,500 |
 | `frame_allocs_osc` | The same with 36 clips playing and their OSC at 50 Hz | 9,000 | about 1.3x the port's 7,000 |
 | `client_binary_mib` | The client binary, stripped as the packages strip it (`size` workload) | 56 MiB | no C++ figure for the binary alone; the shipped Linux build is 39 MiB plus about 4.3 MiB for the wgpu fallback (item 247), see [binary-size.md](binary-size.md) |
+| `frame_allocs_osc` | The same with 36 clips playing on each of the three servers and their OSC at 50 Hz | 9,000 | about 1.3x the port's 7,000 |
+| `client_binary_mib` | The client binary, stripped as the packages strip it (`size` workload) | 50 MiB | no C++ figure for the binary alone; the shipped Linux build is 39 MiB, see [binary-size.md](binary-size.md) |
 
 The workloads are `caspar_perf`'s, the ones the Criterion benches and the C++
 timing oracle use. The window figures come from the built `caspar-client`,
@@ -129,11 +131,13 @@ against main is what catches a new redraw loop.
 (`caspar_perf::counting_alloc`, its global allocator). The `alloc` workload
 starts `perf-gates alloc-window` as a child: the real `CasparApp`, drawn
 headless (no GPU, no X server) at 25 frames a second for 1600x1000 points,
-with three fake servers of 10,000 clips and the 2,000-item rundown open.
-After 250 warm-up frames it counts the UI thread's allocations over 100
-frames each: idle, the wheel scrolling the rundown, and 36 clips playing
-with their OSC (`/channel/n/stage/layer/n/file/...`) sent at 50 Hz to the
-window's OSC monitor port. Allocations of other threads (the AMCP devices,
+with three fake servers of 10,000 clips (each on its own loopback address,
+127.0.0.2-4, as the client tells servers apart by address) and the
+2,000-item rundown open. After 250 warm-up frames it counts the UI
+thread's allocations over 100 frames each: idle, the wheel scrolling the
+rundown, and 36 clips playing on each server with their OSC
+(`/channel/n/stage/layer/n/file/...`) sent at 50 Hz from that server's
+address to the window's OSC monitor port. Allocations of other threads (the AMCP devices,
 the OSC listener) are not counted: they do not hold the frame.
 
 What is left (about 5,000 a frame) is mostly egui's own: tessellation,
@@ -148,6 +152,8 @@ PERF_ALLOC_SITE=1 target/release/perf-gates alloc-window --sample 2000   # three
 When the gate was added, an idle frame made 15,400 allocations (3.3 MB)
 and a frame with OSC 140,000 (25 MB): every OSC progress update rebuilt
 the whole rundown view, the movie OSC subscriptions were worked out again
-every 500 ms, the time triggers rebuilt every row's data each second, two
-database queries ran every frame for the channel frame rates, and the
-rundown's timing walked each row's parents.
+every 500 ms, two database queries ran every frame for the channel frame
+rates, and the rundown's timing walked each row's parents. The time
+triggers still copy every row's label, name and Fire at once a second
+(`TabTriggers::all`, about 6,000 allocations a second with the 2,000-row
+rundown, some 250 a frame in these figures).

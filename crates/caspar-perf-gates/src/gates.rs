@@ -274,7 +274,7 @@ pub const GATES: &[Gate] = &[
         metric: "frame_allocs_osc",
         workload: "alloc",
         stat: Stat::Median,
-        what: "Heap allocations per frame with 36 clips playing and OSC at 50 Hz",
+        what: "Heap allocations per frame with 36 clips playing on each of three servers and OSC at 50 Hz",
         unit: "allocs",
         better: Better::Lower,
         margin: 0.05,

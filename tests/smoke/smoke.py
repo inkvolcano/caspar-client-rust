@@ -217,7 +217,8 @@ def run_client(args, home, work, label, server, extra_args, min_up, connect):
         if process.poll() is not None:
             fail(f"[{label}] the client exited with {process.returncode} on its own")
             return None
-        quit_file.write_text("quit\n")
+        # Empty: any words in it are menu commands to run before closing.
+        quit_file.write_text("")
         try:
             code = process.wait(timeout=args.timeout)
         except subprocess.TimeoutExpired:
