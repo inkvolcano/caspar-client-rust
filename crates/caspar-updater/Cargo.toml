@@ -3,6 +3,7 @@ name = "caspar-updater"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 description = "Client updates, CasparCG Server downloads and process control, template push and bug reports"
 
 [features]

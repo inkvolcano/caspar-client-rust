@@ -174,11 +174,19 @@ number, every command goes to every shadow).
   differently. HTTP errors keep the original wording.
 - The Sheets run sheet PDF has the same table and page layout, set in
   Helvetica.
+- **A server that vanished is noticed.** When a server is switched off or
+  unplugged without closing its connection, the client shows it disconnected
+  after about 20 seconds and reconnects when it is back. The C++ client kept
+  showing it connected for about fifteen minutes. A server that is only slow
+  to answer is never disconnected for it, as before.
 
 ## Going back to the C++ client
 
 You can go back at any time without converting anything: the database and the
-rundown files are the ones the C++ client uses.
+rundown files are the ones the C++ client uses. This is checked by
+having the C++ client's own code read what the Rust client wrote: the
+database, saved rundowns, copied rows and presets, exported preset files,
+layout presets, rundown versions, as-run logs and the Push tool's settings.
 
 - **Windows:** Help > Check for Updates > **Put Back Previous Build** restores
   the build that the last install replaced, without a download, and the Rust
@@ -209,9 +217,12 @@ the window. Until each is, do not use the Rust client for a show that needs it.
   Preview, Clear, Play Now and Panic, with their hotkeys, GPI and OSC triggers.
   Rows fired by Simple Mode, the Shotbox and time triggers are logged but not
   sent. (Work item 100.)
-- **File menu.** New, Open, Open Recent, Save, Save As, Reload and Close,
-  auto-save and the crash recovery prompt. Rundowns from the Repository do
-  open. (Item 101.)
+- ~~**File menu.** New, Open, Open Recent, Save, Save As, Reload and Close,
+  auto-save and the crash recovery prompt.~~ Joined. Until the rundown rows
+  hold the real commands, a row added or duplicated in the Rust client is
+  saved with its type's defaults (rows read from a file keep everything);
+  with one tab, New and Open replace the open rundown after the usual
+  "unsaved changes" prompt.
 - **Rundown tabs and split view.** One rundown tab for now; tabs, split panes
   and the clipboard are ported (item 50) but not yet in the window.
 - **Inspector.** Item properties cannot be edited in the window yet. (Item 102.)
@@ -222,8 +233,9 @@ the window. Until each is, do not use the Rust client for a show that needs it.
 - **Server Status** process control and release checks are empty. (The sheet
   cache and relay rows work.)
 - Services still to be joined from Settings: the relay page's Test and List
-  buttons (the relay itself polls), template push, GPI box, web server and
-  keep-awake.
+  buttons (the relay itself polls), GPI box and keep-awake. (Template push,
+  Push my changes..., Settings > Sheets, the web server address and the Live
+  Run Sheet check are joined; the live run sheet lists no rundowns yet.)
 - **Install and Put Back on macOS and Linux** are by hand, as above.
 - Keypad Enter as a hotkey (see *Keyboard*), and HTTP cookies and non-Basic
   authentication (see *Network items*) are not planned for the first release.

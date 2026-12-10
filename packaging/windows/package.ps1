@@ -21,6 +21,11 @@
 # -NdiDll puts Processing.NDI.Lib.x64.dll beside the exe, as src/Shell/CMakeLists.txt did
 # from NDI_RUNTIME_DIR_V6, so NDI works on a machine without the NDI Runtime installed.
 #
+# -Notices is THIRD-PARTY-NOTICES.txt from packaging/notices/generate.sh for the
+# same version; it goes beside the exe with the GPL text (LICENSE.txt). With
+# -NdiDll, the NDI runtime's own Processing.NDI.Lib.Licenses.txt goes too when
+# the runtime has one beside the DLL.
+#
 # SHA256SUMS.txt is written by release.yml over every platform's assets at once.
 #
 # Signing, when configured (see packaging/README.md), happens to the exe before it
@@ -29,6 +34,7 @@
 param(
     [Parameter(Mandatory)] [string] $Version,
     [Parameter(Mandatory)] [string] $Exe,
+    [Parameter(Mandatory)] [string] $Notices,
     [string] $Pdb = "",
     [string] $NdiDll = "",
     [string] $Php = "",
@@ -59,6 +65,8 @@ $symbolsName = "casparcg-client-$tag-symbols.zip"
 
 if (-not (Test-Path $Exe -PathType Leaf)) { Fail "No executable at '$Exe'. Build first." }
 if ($Pdb -ne "" -and -not (Test-Path $Pdb -PathType Leaf)) { Fail "No .pdb at '$Pdb'." }
+if (-not (Test-Path $Notices -PathType Leaf)) { Fail "No notices at '$Notices'. Run packaging/notices/generate.sh first." }
+if (-not ((Get-Content $Notices -TotalCount 10) -contains "CasparCG Client $tag")) { Fail "'$Notices' is not for $tag; regenerate it with packaging/notices/generate.sh." }
 if ($NdiDll -ne "" -and -not (Test-Path $NdiDll -PathType Leaf)) { Fail "No NDI runtime DLL at '$NdiDll'." }
 if ($Php -ne "" -and -not (Test-Path $Php -PathType Container)) { Fail "No PHP folder at '$Php'." }
 
@@ -82,7 +90,12 @@ try {
     Copy-Item $Exe $staged
     if ($NdiDll -ne "") {
         Copy-Item $NdiDll (Join-Path $inner "Processing.NDI.Lib.x64.dll")
+        $ndiLicenses = Join-Path (Split-Path $NdiDll) "Processing.NDI.Lib.Licenses.txt"
+        if (Test-Path $ndiLicenses -PathType Leaf) { Copy-Item $ndiLicenses $inner }
     }
+    # The GPL text and every third-party licence, as the C++ zip did not.
+    Copy-Item (Join-Path $PSScriptRoot "..\..\LICENSE") (Join-Path $inner "LICENSE.txt")
+    Copy-Item $Notices (Join-Path $inner "THIRD-PARTY-NOTICES.txt")
 
     # ---- signing hook -------------------------------------------------------
 
@@ -128,6 +141,9 @@ try {
     $top = @(Get-ChildItem $check)
     if ($top.Count -ne 1 -or -not $top[0].PSIsContainer) { Fail "$assetName does not hold exactly one folder." }
     if (-not (Test-Path (Join-Path $top[0].FullName "casparcg-client.exe"))) { Fail "$assetName has no casparcg-client.exe in its folder." }
+    foreach ($f in "LICENSE.txt", "THIRD-PARTY-NOTICES.txt") {
+        if (-not (Test-Path (Join-Path $top[0].FullName $f))) { Fail "$assetName has no $f beside the exe." }
+    }
     if ($NdiDll -ne "" -and -not (Test-Path (Join-Path $top[0].FullName "Processing.NDI.Lib.x64.dll"))) { Fail "$assetName has no NDI runtime DLL beside the exe." }
     Get-ChildItem $top[0].FullName | ForEach-Object { Write-Host "         $($_.Name)" }
 

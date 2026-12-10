@@ -70,7 +70,9 @@ impl PlayoutTypeExt for PlayoutType {
 /// `Action::ActionType`: what asked for a command to run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionSource {
+    /// A key press.
     KeyPress,
+    /// A GPI pulse.
     GpiPulse,
 }
 

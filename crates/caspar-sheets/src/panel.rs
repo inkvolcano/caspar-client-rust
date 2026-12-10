@@ -18,6 +18,7 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::sync::{Arc, OnceLock};
 
+/// How often the sheet is read by default, in seconds.
 pub const DEFAULT_POLL_SECONDS: i32 = 30;
 /// Flash is history; templates always use layer 1.
 pub const TEMPLATE_FLASHLAYER: i32 = 1;
@@ -35,6 +36,7 @@ pub const DEFAULT_COMPONENT_DATA_XML: &str =
     "<componentData id=\\\"#KEY\\\"><data id=\\\"text\\\" value=\\\"#VALUE\\\"/></componentData>";
 /// `Panel::DEFAULT_SHEETS_HEIGHT`, `Panel::COMPACT_SHEETS_HEIGHT`.
 pub const DEFAULT_SHEETS_HEIGHT: f32 = 320.0;
+/// The panel's height when collapsed.
 pub const COMPACT_SHEETS_HEIGHT: f32 = 25.0;
 
 /// One operator button definition, stored in `<project>/extensions.json`.
@@ -46,7 +48,9 @@ pub struct SheetsActionDef {
     pub color: String,
     /// e.g. `SEVILLE/card`.
     pub template_name: String,
+    /// The channel it plays on.
     pub channel: i32,
+    /// The video layer it plays on.
     pub videolayer: i32,
     /// `key=value,key2={COLUMN}` pairs.
     pub data: String,
@@ -69,6 +73,7 @@ impl Default for SheetsActionDef {
 }
 
 impl SheetsActionDef {
+    /// The definition as `extensions.json` stores it.
     pub fn to_json(&self) -> Value {
         let mut obj = Map::new();
         obj.insert("label".into(), Value::from(self.label.as_str()));
@@ -81,6 +86,7 @@ impl SheetsActionDef {
         Value::Object(obj)
     }
 
+    /// A definition from `extensions.json`; missing keys read as empty.
     pub fn from_json(obj: &Map<String, Value>) -> Self {
         let text = |key: &str| crate::qjson::to_string(obj.get(key));
         Self {
@@ -168,6 +174,7 @@ pub fn extensions_to_json(extensions: &Extensions) -> String {
     crate::qjson::indented(&Value::Object(root))
 }
 
+/// The button definitions in `<folder>/extensions.json`; none when unreadable.
 pub fn load_extensions(folder: &str) -> Extensions {
     match std::fs::read(Path::new(folder).join("extensions.json")) {
         Ok(bytes) => extensions_from_json(&bytes),
@@ -175,6 +182,7 @@ pub fn load_extensions(folder: &str) -> Extensions {
     }
 }
 
+/// Writes the button definitions to `<folder>/extensions.json`.
 pub fn save_extensions(folder: &str, extensions: &Extensions) -> Result<(), String> {
     std::fs::write(
         Path::new(folder).join("extensions.json"),
@@ -254,14 +262,17 @@ pub fn row_button_shown(def: &SheetsActionDef, headers: &[String], row: &[String
     !has_placeholders || any_resolved
 }
 
+/// The on-air key of row button `button` on `row`.
 pub fn row_toggle_key(project: &str, tab: &str, row: usize, button: usize) -> String {
     format!("{project}|{tab}|row{row}|{button}")
 }
 
+/// The on-air key of standalone button `button`.
 pub fn standalone_toggle_key(project: &str, tab: &str, button: usize) -> String {
     format!("{project}|{tab}|standalone|{button}")
 }
 
+/// The settings row holding a tab's hidden columns.
 pub fn hidden_columns_key(project: &str, tab: &str) -> String {
     format!("SheetsHiddenCols_{project}|{tab}")
 }
@@ -367,6 +378,7 @@ pub fn cache_rows(headers: &[String], rows: &[Vec<String>]) -> Vec<SheetRow> {
 pub trait SheetsHost: Send + Sync {
     /// The device by name is known and connected.
     fn device_connected(&self, device: &str) -> bool;
+    /// Plays `template` with `data_xml`.
     fn play_template(
         &self,
         device: &str,
@@ -376,6 +388,7 @@ pub trait SheetsHost: Send + Sync {
         template: &str,
         data_xml: &str,
     );
+    /// Sends new data to a template on air.
     fn update_template(
         &self,
         device: &str,
@@ -384,6 +397,7 @@ pub trait SheetsHost: Send + Sync {
         flash_layer: i32,
         data_xml: &str,
     );
+    /// Stops a template.
     fn stop_template(&self, device: &str, channel: i32, layer: i32, flash_layer: i32);
     /// `EventManager::fireChannelActivityEvent`.
     fn channel_activity(&self, channel: i32, layer: i32, label: &str, kind: &str, on_air: bool);
@@ -400,38 +414,57 @@ pub trait SheetsHost: Send + Sync {
 /// What a finished fetch brought back.
 #[derive(Debug, Clone)]
 pub enum Fetched {
+    /// The tab list.
     Tabs {
+        /// The tab names, or why they could not be read.
         result: Result<Vec<String>, String>,
     },
+    /// A tab's rows.
     Values {
+        /// The project read.
         project: SheetsProject,
+        /// The tab read.
         tab: String,
+        /// The headers and rows, or why they could not be read.
         result: Result<(Vec<String>, Vec<Vec<String>>), String>,
     },
 }
 
 /// The panel's state.
 pub struct SheetsPanelModel {
+    /// The settings.
     pub settings: Arc<dyn Settings>,
+    /// Where rows are read.
     pub resolver: SheetDataResolver,
+    /// The rest of the client.
     pub host: Arc<dyn SheetsHost>,
     runtime: Option<tokio::runtime::Handle>,
     sender: mpsc::Sender<Fetched>,
     receiver: mpsc::Receiver<Fetched>,
 
+    /// The projects found.
     pub projects: Vec<SheetsProject>,
+    /// The project chosen.
     pub project_index: Option<usize>,
+    /// The chosen project's tabs.
     pub tabs: Vec<String>,
+    /// The tab chosen.
     pub tab_index: Option<usize>,
+    /// Every tab's button definitions.
     pub tab_actions: Extensions,
+    /// The tab's column headers.
     pub headers: Vec<String>,
+    /// The tab's rows.
     pub rows: Vec<Vec<String>>,
     /// Which project and tab the table was drawn for.
     pub rendered_for: String,
     /// Toggle keys on air, and the `channel/layer` each plays on.
     pub lit_toggles: BTreeMap<String, String>,
+    /// The status line.
     pub status: String,
+    /// How often the tab is read, in seconds; 0 is off.
     pub poll_seconds: i32,
+    /// Whether the panel is collapsed.
     pub collapsed: bool,
     /// When the next poll is due (ms), `None` with polling off.
     next_poll: Option<i64>,
@@ -486,16 +519,19 @@ impl SheetsPanelModel {
         model
     }
 
+    /// The project chosen.
     pub fn current_project(&self) -> Option<&SheetsProject> {
         self.project_index.and_then(|i| self.projects.get(i))
     }
 
+    /// The chosen project's name; empty when none.
     pub fn project_name(&self) -> String {
         self.current_project()
             .map(|p| p.name.clone())
             .unwrap_or_default()
     }
 
+    /// The chosen tab's name; empty when none.
     pub fn current_tab(&self) -> String {
         self.tab_index
             .and_then(|i| self.tabs.get(i))
@@ -503,6 +539,7 @@ impl SheetsPanelModel {
             .unwrap_or_default()
     }
 
+    /// `project|tab`, what [`rendered_for`](Self::rendered_for) is compared with.
     pub fn render_key(&self) -> String {
         format!("{}|{}", self.project_name(), self.current_tab())
     }
@@ -512,6 +549,7 @@ impl SheetsPanelModel {
         self.generation += 1;
     }
 
+    /// Sets the status line.
     pub fn set_status(&mut self, text: impl Into<String>) {
         self.status = text.into();
     }
@@ -541,6 +579,7 @@ impl SheetsPanelModel {
         }
     }
 
+    /// Chooses project `index` and reads its tabs.
     pub fn select_project(&mut self, index: usize) {
         if index < self.projects.len() && Some(index) != self.project_index {
             self.project_index = Some(index);
@@ -557,6 +596,7 @@ impl SheetsPanelModel {
         self.fetch_tabs();
     }
 
+    /// Chooses tab `index` and reads its rows.
     pub fn select_tab(&mut self, index: usize) {
         if index < self.tabs.len() && Some(index) != self.tab_index {
             self.tab_index = Some(index);
@@ -574,6 +614,7 @@ impl SheetsPanelModel {
         self.fetch_tabs();
     }
 
+    /// Sets and saves the poll interval.
     pub fn set_poll_seconds(&mut self, seconds: i32) {
         self.poll_seconds = seconds;
         self.settings.set("SheetsPollSeconds", &seconds.to_string());
@@ -584,6 +625,7 @@ impl SheetsPanelModel {
         self.next_poll = (self.poll_seconds > 0).then(|| now + self.poll_seconds as i64 * 1000);
     }
 
+    /// Collapses or expands the panel and saves it.
     pub fn toggle_collapsed(&mut self) {
         self.collapsed = !self.collapsed;
         self.settings.set(
@@ -592,6 +634,7 @@ impl SheetsPanelModel {
         );
     }
 
+    /// Reads the chosen project's tab list in the background.
     pub fn fetch_tabs(&mut self) {
         let Some(project) = self.current_project().cloned() else {
             return;
@@ -608,6 +651,7 @@ impl SheetsPanelModel {
         });
     }
 
+    /// Reads the chosen tab's rows in the background.
     pub fn fetch_values(&mut self) {
         let Some(project) = self.current_project().cloned() else {
             return;
@@ -701,6 +745,7 @@ impl SheetsPanelModel {
         }
     }
 
+    /// The chosen tab's button definitions.
     pub fn actions(&self) -> SheetsTabActions {
         self.tab_actions
             .get(&self.current_tab())
@@ -710,6 +755,7 @@ impl SheetsPanelModel {
 
     // ---- columns ----
 
+    /// The chosen tab's hidden columns.
     pub fn hidden_columns(&self) -> BTreeSet<String> {
         if self.current_tab().is_empty() {
             return BTreeSet::new();
@@ -725,6 +771,7 @@ impl SheetsPanelModel {
             .collect()
     }
 
+    /// Hides or shows `column` and saves it.
     pub fn set_column_hidden(&mut self, column: &str, hidden: bool) {
         let mut current = self.hidden_columns();
         if hidden {
@@ -740,6 +787,7 @@ impl SheetsPanelModel {
         self.redraw();
     }
 
+    /// Shows every column.
     pub fn show_all_columns(&mut self) {
         self.settings.set(
             &hidden_columns_key(&self.project_name(), &self.current_tab()),

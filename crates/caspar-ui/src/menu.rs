@@ -10,88 +10,162 @@ use eframe::egui::{Key, KeyboardShortcut, Modifiers};
 /// Everything the menus and the hidden hotkey actions can ask for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Command {
+    /// File > New Rundown.
     NewRundown,
+    /// File > Open Rundown...
     OpenRundown,
+    /// File > Open Rundown from repository...
     OpenRundownFromRepository,
     /// One of the recent rundowns, by its place in the list.
     OpenRecent(usize),
+    /// File > Open Recent Rundown > Clear Menu.
     ClearOpenRecent,
+    /// File > Import Preset...
     ImportPreset,
+    /// File > Export Preset...
     ExportPreset,
+    /// File > Save as Preset...
     SaveAsPreset,
+    /// File > Save.
     Save,
+    /// File > Save As...
     SaveAs,
+    /// File > Rundown Versions...
     RundownVersions,
+    /// File > Export Run Sheet...
     ExportRunSheet,
+    /// File > Export As-Run Log...
     ExportAsRunLog,
+    /// File > Quit.
     Quit,
+    /// Edit > Undo.
     Undo,
+    /// Edit > Redo.
     Redo,
+    /// Edit > Find and Replace...
     FindAndReplace,
+    /// Edit > Settings...
     Settings,
+    /// View > Compact View.
     CompactView,
+    /// View > Simple Mode.
     SimpleMode,
+    /// View > Split Horizontal.
     SplitHorizontal,
+    /// View > Split Vertical.
     SplitVertical,
+    /// View > Toggle Fullscreen.
     ToggleFullscreen,
+    /// Library > Refresh Library.
     RefreshLibrary,
+    /// Rundown > Mark Item > As Used.
     MarkAsUsed,
+    /// Rundown > Mark Item > As Unused.
     MarkAsUnused,
+    /// Rundown > Mark Item > All as Used.
     MarkAllAsUsed,
+    /// Rundown > Mark Item > All as Unused.
     MarkAllAsUnused,
+    /// Rundown > Copy Item Properties.
     CopyItemProperties,
+    /// Rundown > Paste Item Properties.
     PasteItemProperties,
+    /// Rundown > Go to Top.
     GoToTop,
+    /// Rundown > Go to Bottom.
     GoToBottom,
+    /// Rundown > Allow Remote Triggering.
     AllowRemoteTriggering,
+    /// Rundown > Lock Rundown.
     LockRundown,
+    /// Rundown > Arm Time Triggers.
     ArmTimeTriggers,
+    /// Rundown > Check Before Going Live...
     CheckBeforeGoingLive,
+    /// Rundown > Presenter View On A Channel...
     PresenterViewOnChannel,
+    /// Rundown > Insert Repository Changes.
     InsertRepositoryChanges,
+    /// Rundown > Reload Rundown.
     ReloadRundown,
+    /// Rundown > Close Rundown.
     CloseRundown,
+    /// Playout > Stop.
     Stop,
+    /// Playout > Play.
     Play,
+    /// Playout > Load.
     Load,
+    /// Playout > Pause / Resume.
     PauseResume,
+    /// Playout > Next.
     Next,
+    /// Playout > Update.
     Update,
+    /// Playout > Invoke.
     Invoke,
+    /// Playout > Preview.
     Preview,
+    /// Playout > Clear.
     Clear,
+    /// Playout > Clear Video Layer.
     ClearVideoLayer,
+    /// Playout > Clear Channel.
     ClearChannel,
+    /// Playout > Play Now.
     PlayNow,
+    /// Other > Disable Commands.
     DisableCommands,
+    /// Other > Disconnect Stream.
     DisconnectStream,
+    /// Other > Sheet Cache Bypass.
     SheetCacheBypass,
+    /// Help > View Help.
     ViewHelp,
+    /// Help > What's New...
     WhatsNew,
+    /// Help > Check for Updates...
     CheckForUpdates,
+    /// Help > Show Log...
     ShowLog,
+    /// Help > Bug Report > Collect a Bug Report...
     CollectBugReport,
+    /// Help > About.
     About,
     // Hotkey-only, no menu entry.
+    /// Hotkey only: turn PVW mode on or off.
     TogglePreviewMode,
+    /// Hotkey only: turn STEP mode on or off.
     ToggleAutostepMode,
+    /// Hotkey only: the panic key, clear every channel.
     PanicClearAll,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// One menu entry.
 pub enum Entry {
+    /// A command.
     Action {
+        /// The text.
         label: &'static str,
+        /// The shortcut shown.
         shortcut: Option<&'static str>,
+        /// What it does.
         command: Command,
         /// Ticked on and off rather than run.
         checkable: bool,
+        /// Whether it can be chosen.
         enabled: bool,
+        /// Its tooltip.
         tooltip: Option<&'static str>,
     },
+    /// A separator.
     Separator,
+    /// A submenu.
     Submenu {
+        /// Its text.
         label: &'static str,
+        /// Its entries.
         entries: Vec<Entry>,
     },
     /// "Open Recent Rundown": the recently opened paths, then "Clear Menu"
@@ -100,8 +174,11 @@ pub enum Entry {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// One menu of the menu bar.
 pub struct Menu {
+    /// The menu's title.
     pub title: &'static str,
+    /// Its entries.
     pub entries: Vec<Entry>,
 }
 

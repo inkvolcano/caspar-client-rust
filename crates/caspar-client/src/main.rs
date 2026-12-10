@@ -42,7 +42,7 @@ enum Parsed {
     Help,
 }
 
-/// `QCoreApplication::applicationVersion()`: "2.3.1.<commit>", which
+/// `QCoreApplication::applicationVersion()`: `"2.3.1.<commit>"`, which
 /// `--version` prints after the name, as the C++ client's `showVersion` does.
 fn application_version() -> String {
     version::application_version()

@@ -19,6 +19,8 @@ use crate::gpi::ShellGpi;
 use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
+use crate::settings_services::sheets::SheetsServices;
+use crate::settings_services::templates::TemplateServices;
 use caspar_core::GpiUpdate;
 
 /// What the window has to act on, from the core's event bus.
@@ -31,9 +33,14 @@ pub enum WindowEvent {
     /// A menu entry switched on or off by one of `MainWindow`'s slots
     /// ([`crate::host::main_menu::changes_for`]).
     MenuEnabled(crate::menu::Command, bool),
+    /// `undoLimitChanged(int)`: Settings > Undo history limit was changed
+    /// ([`crate::host::undo::set_limit`]).
+    UndoLimit(i32),
 }
 
+/// The running client and what the window needs of it.
 pub struct Services {
+    /// The client core.
     pub core: ClientCore,
     window_events: Subscription<Event>,
     backend: DbBackend,
@@ -65,11 +72,16 @@ impl Services {
         caspar_log::set_keep_days(log_days.trim().parse().unwrap_or(0));
         let mut core = ClientCore::open(database).map_err(|e| e.to_string())?;
         let window_events = core.events.subscribe_where(|e| {
-            matches!(e, Event::Statusbar(_) | Event::RebuildLayout)
-                || crate::host::main_menu::is_menu_event(e)
+            matches!(
+                e,
+                Event::Statusbar(_) | Event::RebuildLayout | Event::UndoLimitChanged { .. }
+            ) || crate::host::main_menu::is_menu_event(e)
         });
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        // One sheet cache, project registry and live run sheet for Settings
+        // and the Sheets panel, as the original's singletons are.
+        settings_services.sheets = Some(SheetsServices::new(core.database.clone(), core.handle()));
         settings_services.updates =
             crate::settings_services::updates::UpdateServices::on_database(core.database.clone());
         // The panel is built before any server connects, so it hears every
@@ -82,6 +94,8 @@ impl Services {
             .handle()
             .map(|runtime| ShellGpi::start(&runtime, core.database.clone()));
         settings_services.gpi = gpi.as_ref().map(ShellGpi::handle);
+        settings_services.templates =
+            Some(TemplateServices::new(core.database.clone(), core.handle()));
         Ok(Self {
             core,
             window_events,
@@ -102,10 +116,12 @@ impl Services {
         self.core.servers()
     }
 
+    /// Connects to server `name`.
     pub fn connect(&self, name: &str) {
         self.core.connect(name);
     }
 
+    /// Disconnects from server `name`.
     pub fn disconnect(&self, name: &str) {
         self.core.disconnect(name);
     }
@@ -129,6 +145,11 @@ impl Services {
         self.gpi.as_mut()
     }
 
+    /// The GPI box's handle, to pulse a GPO from a GPI Output item.
+    pub fn gpi_handle(&self) -> Option<caspar_core::GpiHandle> {
+        self.gpi.as_ref().map(ShellGpi::handle)
+    }
+
     /// What the GPI box reported on this frame's [`pump`](Self::pump).
     pub fn gpi_updates(&self) -> &[GpiUpdate] {
         &self.gpi_updates
@@ -149,12 +170,19 @@ impl Services {
             .flat_map(|event| match event {
                 Event::Statusbar(s) => vec![WindowEvent::Status(s.message, s.timeout, s.is_error)],
                 Event::RebuildLayout => vec![WindowEvent::RebuildLayout],
+                Event::UndoLimitChanged { limit } => vec![WindowEvent::UndoLimit(limit)],
                 other => crate::host::main_menu::changes_for(&other)
                     .into_iter()
                     .map(|(command, on)| WindowEvent::MenuEnabled(command, on))
                     .collect(),
             })
             .collect()
+    }
+
+    /// The sheet cache, projects and live run sheet the Settings dialog
+    /// acts on; the Sheets panel is built over the same ones.
+    pub fn sheets(&self) -> Option<&SheetsServices> {
+        self.settings_services.sheets.as_ref()
     }
 
     /// Settings > `section` ("" for the first).
@@ -178,6 +206,7 @@ impl Services {
         self.settings_services.take_update_requested()
     }
 
+    /// Whether the Settings dialog is open.
     pub fn settings_open(&self) -> bool {
         self.settings.is_some()
     }

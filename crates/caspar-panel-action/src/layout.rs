@@ -21,11 +21,14 @@ pub const TEXT_MARGIN: i32 = 3;
 /// A width and height in pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Size {
+    /// Width in pixels.
     pub w: i32,
+    /// Height in pixels.
     pub h: i32,
 }
 
 impl Size {
+    /// A size `w` wide and `h` high.
     pub const fn new(w: i32, h: i32) -> Self {
         Self { w, h }
     }
@@ -34,21 +37,28 @@ impl Size {
 /// A tile's place in the list's content (before scrolling).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Rect {
+    /// Left edge.
     pub x: i32,
+    /// Top edge.
     pub y: i32,
+    /// Width.
     pub w: i32,
+    /// Height.
     pub h: i32,
 }
 
 impl Rect {
+    /// The first x past the right edge (`x + w`).
     pub fn right(&self) -> i32 {
         self.x + self.w
     }
 
+    /// The first y past the bottom edge (`y + h`).
     pub fn bottom(&self) -> i32 {
         self.y + self.h
     }
 
+    /// The horizontal centre, rounded down.
     pub fn center_x(&self) -> i32 {
         self.x + self.w / 2
     }
@@ -69,6 +79,7 @@ pub fn item_size(text: Size) -> Size {
 /// The tiles' rectangles and the size of everything they cover.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Layout {
+    /// One rectangle per tile, in list order.
     pub rects: Vec<Rect>,
     /// Content size including the trailing spacing, as the scroll range sees it.
     pub content: Size,
@@ -166,11 +177,17 @@ pub fn move_cursor(rects: &[Rect], current: Option<usize>, key: Move) -> Option<
 /// A cursor key in the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Move {
+    /// To the tile before (Left arrow).
     Left,
+    /// To the tile after (Right arrow).
     Right,
+    /// To the nearest tile in the row above.
     Up,
+    /// To the nearest tile in the row below.
     Down,
+    /// To the first tile.
     Home,
+    /// To the last tile.
     End,
 }
 

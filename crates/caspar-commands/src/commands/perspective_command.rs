@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `PerspectiveCommand`: the settings of a MIXER PERSPECTIVE item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PerspectiveCommand {
     pub(crate) base: CommandBase,
@@ -43,134 +44,161 @@ impl Default for PerspectiveCommand {
 }
 
 impl PerspectiveCommand {
+    /// Creates a `PerspectiveCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The upper-left corner, x.
     pub fn upper_left_x(&self) -> f32 {
         self.upper_left_x
     }
 
+    /// The upper-left corner, y.
     pub fn upper_left_y(&self) -> f32 {
         self.upper_left_y
     }
 
+    /// The upper-right corner, x.
     pub fn upper_right_x(&self) -> f32 {
         self.upper_right_x
     }
 
+    /// The upper-right corner, y.
     pub fn upper_right_y(&self) -> f32 {
         self.upper_right_y
     }
 
+    /// The lower-right corner, x.
     pub fn lower_right_x(&self) -> f32 {
         self.lower_right_x
     }
 
+    /// The lower-right corner, y.
     pub fn lower_right_y(&self) -> f32 {
         self.lower_right_y
     }
 
+    /// The lower-left corner, x.
     pub fn lower_left_x(&self) -> f32 {
         self.lower_left_x
     }
 
+    /// The lower-left corner, y.
     pub fn lower_left_y(&self) -> f32 {
         self.lower_left_y
     }
 
+    /// The transition duration, in frames.
     pub fn transition_duration(&self) -> i32 {
         self.transition_duration
     }
 
+    /// The tween (easing curve) of the transition.
     pub fn tween(&self) -> &str {
         &self.tween
     }
 
+    /// Whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn trigger_on_next(&self) -> bool {
         self.trigger_on_next
     }
 
+    /// Whether the MIXER change waits for a `MIXER COMMIT`.
     pub fn defer(&self) -> bool {
         self.defer
     }
 
+    /// Whether mipmapping is on.
     pub fn use_mipmap(&self) -> bool {
         self.use_mipmap
     }
 
+    /// Sets the upper-left corner, x.
     pub fn set_upper_left_x(&mut self, value: f32) {
         self.upper_left_x = value;
         self.base.signals.emit("upperLeftXChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the upper-left corner, y.
     pub fn set_upper_left_y(&mut self, value: f32) {
         self.upper_left_y = value;
         self.base.signals.emit("upperLeftYChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the upper-right corner, x.
     pub fn set_upper_right_x(&mut self, value: f32) {
         self.upper_right_x = value;
         self.base.signals.emit("upperRightXChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the upper-right corner, y.
     pub fn set_upper_right_y(&mut self, value: f32) {
         self.upper_right_y = value;
         self.base.signals.emit("upperRightYChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the lower-right corner, x.
     pub fn set_lower_right_x(&mut self, value: f32) {
         self.lower_right_x = value;
         self.base.signals.emit("lowerRightXChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the lower-right corner, y.
     pub fn set_lower_right_y(&mut self, value: f32) {
         self.lower_right_y = value;
         self.base.signals.emit("lowerRightYChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the lower-left corner, x.
     pub fn set_lower_left_x(&mut self, value: f32) {
         self.lower_left_x = value;
         self.base.signals.emit("lowerLeftXChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the lower-left corner, y.
     pub fn set_lower_left_y(&mut self, value: f32) {
         self.lower_left_y = value;
         self.base.signals.emit("lowerLeftYChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition duration, in frames.
     pub fn set_transition_duration(&mut self, value: i32) {
         self.transition_duration = value;
         self.base.signals.emit("transitionDurationChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the tween (easing curve) of the transition.
     pub fn set_tween(&mut self, value: &str) {
         self.tween = value.to_string();
         self.base.signals.emit("tweenChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the item waits for the next `Next` trigger instead of firing on play.
     pub fn set_trigger_on_next(&mut self, value: bool) {
         self.trigger_on_next = value;
         self.base.signals.emit("triggerOnNextChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the MIXER change waits for a `MIXER COMMIT`.
     pub fn set_defer(&mut self, value: bool) {
         self.defer = value;
         self.base.signals.emit("deferChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether mipmapping is on.
     pub fn set_use_mipmap(&mut self, value: bool) {
         self.use_mipmap = value;
         self.base.signals.emit("useMipmapChanged");

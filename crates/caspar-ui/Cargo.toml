@@ -3,6 +3,7 @@ name = "caspar-ui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 description = "The client's window: egui + egui_dock shell, theme, layout and panels"
 
 [features]
@@ -40,12 +41,16 @@ caspar-panel-settings = { path = "../caspar-panel-settings" }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread"] }
 rfd = { workspace = true }
 caspar-gpi = { path = "../caspar-gpi" }
+caspar-onair = { path = "../caspar-onair" }
+caspar-playout = { path = "../caspar-playout" }
 caspar-rundown = { path = "../caspar-rundown" }
 caspar-ops = { path = "../caspar-ops" }
 caspar-panel-inspector = { path = "../caspar-panel-inspector" }
 caspar-osc = { path = "../caspar-osc" }
 caspar-repository = { path = "../caspar-repository" }
 caspar-commands = { path = "../caspar-commands" }
+caspar-rundown-io = { path = "../caspar-rundown-io" }
+caspar-settings = { path = "../caspar-settings" }
 caspar-web = { path = "../caspar-web" }
 log = { workspace = true }
 chrono = { workspace = true }
@@ -56,6 +61,13 @@ caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+# tests/template_push_settings.rs reuses caspar-updater's mock GitHub.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
+serde_json = "1"
+sha1 = "0.10"
+hex = "0.4"
+base64 = "0.22"
 read-fonts = "0.46"
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "net", "io-util", "macros"] }
 # tests/panel_panic_during_autoplay.rs

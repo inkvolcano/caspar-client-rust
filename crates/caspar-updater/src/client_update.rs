@@ -33,7 +33,9 @@ pub const RELEASES_LISTED: u32 = 50;
 /// One line of the dialog's result label.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Said {
+    /// The text.
     pub text: String,
+    /// Whether it reports a problem (shown in red).
     pub problem: bool,
 }
 
@@ -56,6 +58,7 @@ pub struct UpdaterEnv {
 }
 
 impl UpdaterEnv {
+    /// This process's places, for a build of `version`.
     pub fn current(version: (i32, i32, i32, i32)) -> Self {
         UpdaterEnv {
             app_dir: platform::application_dir_path(),
@@ -91,44 +94,64 @@ impl UpdaterEnv {
 pub struct Offer {
     /// The repository it was published in.
     pub source: String,
+    /// The release tag.
     pub tag: String,
+    /// The version the tag names.
     pub version: Version,
+    /// The package's file name.
     pub asset_name: String,
+    /// Where the package downloads from.
     pub asset_url: String,
+    /// Where its checksums file downloads from.
     pub sums_url: String,
+    /// The release notes, Markdown.
     pub notes: String,
 }
 
 /// A question to put to the operator before closing the client.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Confirm {
+    /// The dialog title.
     pub title: String,
+    /// The question.
     pub text: String,
+    /// The detail text.
     pub informative: String,
+    /// The OK button's label.
     pub ok_label: String,
 }
 
 /// Which buttons may be pressed: `UpdateDialog::setBusy`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Buttons {
+    /// Check for Updates.
     pub check: bool,
+    /// Download.
     pub download: bool,
+    /// The build list.
     pub version_list: bool,
+    /// Install.
     pub install: bool,
+    /// Put Back Previous.
     pub previous: bool,
+    /// Show in Folder.
     pub reveal: bool,
     /// Install and Put Back are hidden where they cannot work.
     pub install_visible: bool,
 }
 
+/// Check for Updates (`ClientUpdater`): finding, downloading, verifying and installing client builds, without the dialog.
 pub struct ClientUpdater {
+    /// Where the running client is.
     pub env: UpdaterEnv,
     settings: Arc<dyn Settings>,
     http: Arc<dyn Http>,
 
+    /// The builds offered, newest first.
     pub offers: Vec<Offer>,
     /// The labels of the build list, one per offer.
     pub labels: Vec<String>,
+    /// The build chosen in the list.
     pub chosen: Option<usize>,
 
     found_tag: String,
@@ -142,11 +165,14 @@ pub struct ClientUpdater {
     downloaded_tag: String,
     downloaded_sha: String,
 
+    /// The result line.
     pub said: Said,
     /// The notes shown under the list, Markdown; None hides the box.
     pub notes: Option<String>,
+    /// The Download button's text.
     pub download_label: String,
     reveal_enabled: bool,
+    /// A check or download is running.
     pub busy: bool,
     /// Download progress, 0..=100, while a download runs.
     pub progress: Option<u8>,
@@ -213,6 +239,7 @@ pub fn source_was_overridden(settings: &dyn Settings) -> bool {
         && !cr::is_allowed_source_in(&stored, &[cr::ORIGINAL_SOURCE])
 }
 
+/// The `UpdateToken` setting, trimmed: a token for a private release source.
 pub fn token(settings: &dyn Settings) -> String {
     settings.get("UpdateToken").trim().to_string()
 }
@@ -252,10 +279,12 @@ pub struct CheckJob {
 
 /// What each source answered, in the order asked.
 pub struct CheckReply {
+    /// (source, reply) pairs.
     pub replies: Vec<(String, http::Reply)>,
 }
 
 impl CheckJob {
+    /// Sends every request and reads the whole replies.
     pub async fn run(self) -> CheckReply {
         let mut replies = Vec::with_capacity(self.requests.len());
         for (source, request) in self.requests {
@@ -279,7 +308,9 @@ pub struct DownloadJob {
 /// Said on the way, for a dialog to show.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JobEvent {
+    /// A line for the result label.
     Say(String),
+    /// Download progress, 0 to 100.
     Percent(u8),
 }
 
@@ -288,10 +319,14 @@ pub enum JobEvent {
 pub enum DownloadOutcome {
     /// Verified, renamed into place and recorded.
     Verified {
+        /// The package on disk.
         path: String,
+        /// The release tag.
         tag: String,
+        /// The package's SHA-256, hex.
         sha: String,
     },
+    /// Why the download was not kept.
     Problem(String),
 }
 
@@ -477,6 +512,7 @@ impl ClientUpdater {
         updater
     }
 
+    /// The release source in use (`UpdateSource`, or the default when not allowed).
     pub fn source(&self) -> String {
         source(self.settings.as_ref())
     }
@@ -490,10 +526,12 @@ impl ClientUpdater {
         }
     }
 
+    /// The running build's version.
     pub fn running(&self) -> Version {
         cr::parse(&self.env.running_version_text())
     }
 
+    /// The tooltip of the release source field.
     pub fn source_tooltip() -> &'static str {
         "Fixed in this build. A build is a program that runs on this machine, so where one may come from is not a setting."
     }
@@ -505,6 +543,7 @@ impl ClientUpdater {
         };
     }
 
+    /// Which buttons may be pressed now.
     pub fn buttons(&self) -> Buttons {
         let busy = self.busy;
         Buttons {
@@ -615,12 +654,14 @@ impl ClientUpdater {
         }
     }
 
+    /// The verified package, once downloaded; empty before.
     pub fn downloaded_path(&self) -> &str {
         &self.downloaded_path
     }
 
     // ---- which builds are there ---------------------------------------------
 
+    /// Starts a check: clears the list and returns the request to run off the UI.
     pub fn begin_check(&mut self) -> CheckJob {
         self.offers.clear();
         self.labels.clear();
@@ -921,6 +962,7 @@ impl ClientUpdater {
         }
     }
 
+    /// Takes the result of a download.
     pub fn finish_download(&mut self, outcome: DownloadOutcome) {
         self.busy = false;
         self.progress = None;
@@ -1080,12 +1122,14 @@ impl ClientUpdater {
         scripts::updater_script(&self.script_paths("apply-update.cmd"))
     }
 
+    /// The text of the script that puts the previous build back.
     pub fn restore_script_text(&self) -> String {
         scripts::restore_script(&self.script_paths("restore-previous.cmd"))
     }
 
     // ---- the build the last install replaced ------------------------------------
 
+    /// Whether an earlier install left a previous build to put back.
     pub fn has_previous_build(&self) -> bool {
         platform::exists(&platform::file_path(
             &self.env.staging_folder(),
@@ -1093,6 +1137,7 @@ impl ClientUpdater {
         ))
     }
 
+    /// Names the previous build, or empty when there is none.
     pub fn previous_build_text(&self) -> String {
         if !self.has_previous_build() {
             return String::new();
@@ -1110,6 +1155,7 @@ impl ClientUpdater {
         "an earlier build (its version was not recorded)".to_string()
     }
 
+    /// Put Back Previous's tooltip.
     pub fn previous_tooltip(&self) -> String {
         let previous = self.previous_build_text();
         if previous.is_empty() {
@@ -1121,6 +1167,7 @@ impl ClientUpdater {
         }
     }
 
+    /// The question to ask before putting the previous build back; None when there is none.
     pub fn prepare_restore(&self) -> Option<Confirm> {
         let previous = self.previous_build_text();
         if previous.is_empty() {
