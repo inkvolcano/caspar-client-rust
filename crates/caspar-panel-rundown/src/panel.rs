@@ -19,8 +19,9 @@ use crate::keys::{self, Key, KeyCommand, Modifiers};
 use crate::markers::{self, BADGE_WIDTH};
 use crate::menus::{self, ContextCommand, RundownCommand};
 use crate::model::{
-    DisplaySettings, DragPayload, Highlight, ItemId, Pane, RevealSelect, RundownAction,
-    RundownItem, RundownTab, RundownView, RundownViewModel, SplitOrientation, TabId, TabRow,
+    DisplaySettings, DragPayload, Highlight, ItemId, MouseButton, Pane, RevealSelect,
+    RundownAction, RundownItem, RundownTab, RundownView, RundownViewModel, SplitOrientation, TabId,
+    TabRow,
 };
 use crate::palette::{COLORIZE_MENU, DEFAULT_GROUP_COLOR};
 use crate::rows::{self, StatusIcon, VisibleRow};
@@ -80,6 +81,9 @@ struct ViewState {
     drags_inside: HashSet<TabId>,
     /// The panes a tab drag is over now (`QEvent::DragEnter` on a pane).
     tab_drags_over: HashSet<usize>,
+    /// The mouse on the trees: presses held and the last press, for
+    /// double clicks.
+    mouse: TreeMouse,
     /// Each tree's scroll area as last drawn: content height, view height
     /// and offset, for the Qt scroll bar beside it.
     scroll: HashMap<TabId, (f32, f32, f32)>,
@@ -117,6 +121,19 @@ struct ScrollGeometry {
     viewport: Rect,
     content_height: f32,
     offset: f32,
+}
+
+/// What the trees remember of the mouse between frames.
+#[derive(Default)]
+struct TreeMouse {
+    /// Buttons pressed on a tree and not yet released: the tree has the
+    /// mouse until they come up (Qt's implicit grab).
+    held: HashMap<MouseButton, TabId>,
+    /// A row drag started since the press: `QDrag::exec` takes the release.
+    dragging: bool,
+    /// The last press on a tree (time, button, where, tab, whether it was
+    /// already the second of a double click).
+    last_press: Option<(f64, egui::PointerButton, Pos2, TabId, bool)>,
 }
 
 /// How wide the outline over a row a held release hotkey will fire is
@@ -831,11 +848,26 @@ struct TabLook {
     close_right: f32,
     overlap: f32,
     line: Color32,
+    /// The current tab's fill where the Rundown header colour sets it.
+    selected: Option<Color32>,
     boxed: Option<caspar_common::panel_tabs::BoxedTabs>,
 }
 
 impl TabLook {
-    fn of(colors: &caspar_common::panel_tabs::TabBarColors) -> Self {
+    fn of(colors: &caspar_common::panel_tabs::TabBarColors, header: &HeaderColors) -> Self {
+        // Settings > Appearance's Rundown header colours: the current tab's
+        // fill and the line under the row.
+        let mut look = Self::of_theme(colors);
+        if let Some(block) = header.block {
+            look.selected = Some(block);
+        }
+        if let Some(line) = header.line {
+            look.line = line;
+        }
+        look
+    }
+
+    fn of_theme(colors: &caspar_common::panel_tabs::TabBarColors) -> Self {
         match colors.boxed {
             Some(boxed) => Self {
                 height: 27.0,
@@ -844,6 +876,7 @@ impl TabLook {
                 close_right: 7.0,
                 overlap: 1.0,
                 line: boxed.pane_border,
+                selected: None,
                 boxed: Some(boxed),
             },
             None => Self {
@@ -853,6 +886,7 @@ impl TabLook {
                 close_right: 10.0,
                 overlap: 0.0,
                 line: colors.pane_line,
+                selected: None,
                 boxed: None,
             },
         }
@@ -892,7 +926,8 @@ impl TabLook {
         match &self.boxed {
             Some(boxed) => {
                 let fill = if selected {
-                    boxed.selected
+                    self.selected
+                        .map_or(boxed.selected, caspar_common::panel_tabs::Gradient::solid)
                 } else if hovered {
                     boxed.hover
                 } else {
@@ -910,11 +945,39 @@ impl TabLook {
             }
             None => {
                 if selected {
-                    painter.rect_filled(rect, 0.0, colors.tab_selected);
+                    painter.rect_filled(rect, 0.0, self.selected.unwrap_or(colors.tab_selected));
                 }
             }
         }
     }
+}
+
+/// Settings > Appearance's Rundown header colours (`WidgetHeaderCSS` for
+/// `tabWidgetRundown`): the current tab's fill and text, and the line under
+/// the tab row. `None` keeps the theme's.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HeaderColors {
+    /// `#tabWidgetRundown QTabBar::tab:selected { background-color }`.
+    pub block: Option<Color32>,
+    /// `#tabWidgetRundown QTabBar::tab:selected { color }`.
+    pub text: Option<Color32>,
+    /// `#treeWidgetRundown { border-top-color }`.
+    pub line: Option<Color32>,
+}
+
+fn header_colors_id() -> Id {
+    Id::unique("caspar-panel-rundown/header-colors")
+}
+
+/// Stores the Rundown header colours for the tab rows to draw with; the
+/// window sets them every frame.
+pub fn set_header_colors(ctx: &egui::Context, colors: HeaderColors) {
+    ctx.data_mut(|d| d.insert_temp(header_colors_id(), colors));
+}
+
+fn header_colors(ctx: &egui::Context) -> HeaderColors {
+    ctx.data(|d| d.get_temp(header_colors_id()))
+        .unwrap_or_default()
 }
 
 fn tab_bar(
@@ -941,7 +1004,8 @@ fn tab_bar(
     // on the pane's line with the current one filled; in Curve and Light,
     // boxed tabs (`QTabBar::tab` with its border and gradient).
     let colors = caspar_common::panel_tabs::colors(ui.ctx());
-    let look = TabLook::of(&colors);
+    let header = header_colors(ui.ctx());
+    let look = TabLook::of(&colors, &header);
     let (bar, _) = ui.allocate_exact_size(
         vec2(ui.available_width(), look.height + 1.0),
         Sense::hover(),
@@ -1019,7 +1083,7 @@ fn tab_bar(
             );
         }
         let text_color = if selected {
-            colors.selected_text
+            header.text.unwrap_or(colors.selected_text)
         } else if hovered {
             // `QTabBar::tab:!selected:hover { color }`.
             colors.selected_text
@@ -1174,15 +1238,14 @@ fn tab_bar(
             ))
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
-    corner
-        .menu_button("\u{2261}", |ui| {
-            if view.focused_pane != pane_index {
-                actions.push(RundownAction::FocusPane(pane_index));
-            }
-            dropdown_menu(ui, view, pane, actions);
-        })
-        .response
-        .accessible_name("Menu");
+    caspar_common::menu::menu_button(&mut corner, "\u{2261}", |ui| {
+        if view.focused_pane != pane_index {
+            actions.push(RundownAction::FocusPane(pane_index));
+        }
+        dropdown_menu(ui, view, pane, actions);
+    })
+    .response
+    .accessible_name("Menu");
     slide_tabs(
         ui,
         pane_index,
@@ -1245,7 +1308,7 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
     ui.separator();
     // `aboutToShow` -> `refreshOpenRecent`: once each time it opens.
     let shown_id = ui.scope_id().with("open_recent_shown");
-    let recent = ui.menu_button("Open Recent Rundown", |ui| {
+    let recent = caspar_common::menu::menu_button(ui, "Open Recent Rundown", |ui| {
         if !ui
             .ctx()
             .data(|d| d.get_temp::<bool>(shown_id).unwrap_or(false))
@@ -1280,7 +1343,7 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         RundownCommand::SaveAs,
     );
     ui.separator();
-    ui.menu_button("Mark Item", |ui| {
+    caspar_common::menu::menu_button(ui, "Mark Item", |ui| {
         pick_rundown(ui, actions, true, "As Used", RundownCommand::MarkAsUsed);
         pick_rundown(ui, actions, true, "As Unused", RundownCommand::MarkAsUnused);
         pick_rundown(
@@ -1683,9 +1746,26 @@ fn tree_ui(
     // The drag's auto-scroll, or where the scroll bar was dragged.
     let scroll_to = scroll_to.or(state.scroll_to.remove(&tab.id));
     let mut list_ui = ui.new_child(egui::UiBuilder::new().max_rect(list_rect));
+    // The tree keeps its current row in view (`scrollTo`, ensure visible)
+    // when the current row changes, in the same paint as the new selection:
+    // egui's scroll_to_rect lands a frame later, so for one frame the
+    // selection had gone off the bottom before the list followed (item 388).
+    // A tab seen for the first time keeps the frame-later scroll below.
+    let before = state.last_current.insert(tab.id, tab.current);
+    let current_moved = before != Some(tab.current);
+    let scroll_salt = egui::IdSalt::new(("rundown-scroll", tab.id.0));
+    let scroll_to = scroll_to.or_else(|| {
+        if !current_moved || before.is_none() {
+            return None;
+        }
+        // Where the list was last frame (the area's state is stored under
+        // an id hashed from the salt more than once: read our own copy).
+        let offset = state.scroll_geometry.get(&tab.id).map_or(0.0, |g| g.offset);
+        ensure_visible(tab, offset, list_rect.height())
+    });
     let scrolled = with_offset(
         egui::ScrollArea::vertical()
-            .id_salt(("rundown-scroll", tab.id.0))
+            .id_salt(scroll_salt)
             .auto_shrink([false, false])
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
@@ -1702,9 +1782,7 @@ fn tree_ui(
         // 2,000-item rundown drawing every row cost most of the frame
         // and with it the time from F2 to the server (work item 190).
         let view = ui.clip_rect().expand(rows::OFFSCREEN_MARGIN);
-        // The tree keeps its current row in view (`scrollTo`, ensure
-        // visible) when the current row changes.
-        let current_moved = state.last_current.insert(tab.id, tab.current) != Some(tab.current);
+        let mut hits: Vec<RowHit> = Vec::new();
         for (index, row) in rows.iter().enumerate() {
             let top = ui.cursor().top();
             let height = rows::row_height(row.item, tab.compact_view);
@@ -1723,7 +1801,7 @@ fn tree_ui(
                 }
                 continue;
             }
-            let rect = row_ui(
+            let (rect, hovered) = row_ui(
                 ui,
                 RowContext {
                     tab,
@@ -1741,6 +1819,11 @@ fn tree_ui(
                 dropped_image.as_deref(),
             );
             last_row_bottom = Some(rect.bottom());
+            hits.push(RowHit {
+                item: Some(row.item.id),
+                rect: rect.intersect(ui.clip_rect()),
+                hovered,
+            });
             // A drawn row may still be in the margin below or above the
             // view, or only partly in it.
             if current_moved && tab.current == Some(row.item.id) {
@@ -1753,10 +1836,18 @@ fn tree_ui(
         // scroll range ends at the last row.
         let rest = ui.available_size().max(vec2(0.0, 0.0));
         // Not a Tab stop: the tree is (as one QTreeWidget).
-        let (_, response) = ui.allocate_exact_size(rest, Sense::CLICK);
-        if response.clicked() {
-            ui.memory_mut(|m| m.request_focus(tree_id));
-        }
+        let (rect, response) = ui.allocate_exact_size(rest, Sense::CLICK);
+        let clip = ui.clip_rect();
+        hits.push(RowHit {
+            item: None,
+            rect: rect.intersect(clip),
+            hovered: response.hovered() || response.is_pointer_button_down_on(),
+        });
+        mouse(ui, tab, tree_id, clip, &hits, state, actions);
+        // `customContextMenuRequested` is the whole tree's: under the
+        // rows too.
+        let dialog = &mut state.auto_loop_dialog;
+        response.context_menu(|ui| context_menu(ui, tab, actions, dialog));
         if let Some(payload) = dnd_hover(ui, &response) {
             if accepts(tab, &payload) {
                 // RundownTreeBaseWidget: setDropAction(Qt::CopyAction).
@@ -2160,7 +2251,7 @@ fn row_ui(
     drop_line: &mut Option<f32>,
     hovered_image: Option<&str>,
     dropped_image: Option<&str>,
-) -> Rect {
+) -> (Rect, bool) {
     let RowContext {
         tab,
         settings,
@@ -2811,33 +2902,15 @@ fn row_ui(
         );
     }
 
-    // Interaction.
+    // Interaction. Presses and releases are the tree's (see `mouse`); a
+    // double click opens or closes a group there, and playing is the
+    // shell's keys' and buttons' job.
     let mods = ui.input(|i| i.modifiers);
     let ctrl = mods.command || mods.ctrl;
-    if response.clicked() || response.secondary_clicked() {
-        ui.memory_mut(|m| m.request_focus(tree_id));
-        if !(response.secondary_clicked() && selected) {
-            actions.push(RundownAction::Select {
-                tab: tab.id,
-                item: item.id,
-                toggle: ctrl && response.clicked(),
-                extend: mods.shift && response.clicked(),
-            });
-        }
-    }
-    // A double click opens or closes a group and does nothing else
-    // (`itemDoubleClicked`); playing is the shell's keys' and buttons' job.
-    if let Some(group) = &item.group {
-        if response.double_clicked() {
-            actions.push(RundownAction::SetExpanded {
-                tab: tab.id,
-                item: item.id,
-                expanded: !group.expanded,
-            });
-        }
-    }
-    // Qt's 10 px (`startDragDistance`), not egui's 6 px or a long press.
+    // Qt's 10 px (`startDragDistance`), not egui's 6 px or a long press:
+    // a press held still keeps its release, which Qt selects on.
     if drag_look::drag_started(&response) {
+        state.mouse.dragging = true;
         let items = if selected {
             tab.selected.clone()
         } else {
@@ -2851,6 +2924,26 @@ fn row_ui(
                 linked_clone: ctrl,
             },
         );
+    }
+    // A screen reader's click on the row (Narrator Invoke, VoiceOver
+    // VO+Space) is a plain left click on it, as Qt's accessible
+    // QTreeWidgetItem press is.
+    if ui.input(|i| i.has_accesskit_action_request(response.id, egui::accesskit::Action::Click)) {
+        actions.push(RundownAction::MousePress {
+            tab: tab.id,
+            item: Some(item.id),
+            button: MouseButton::Left,
+            ctrl: false,
+            shift: false,
+            double: false,
+        });
+        actions.push(RundownAction::MouseRelease {
+            tab: tab.id,
+            item: Some(item.id),
+            button: MouseButton::Left,
+            ctrl: false,
+            shift: false,
+        });
     }
     let row_place = |pointer: Pos2| {
         let open_group = item.is_group() && item.is_expanded() && !item.children().is_empty();
@@ -2932,11 +3025,116 @@ fn row_ui(
             .on_hover_ui(|ui| reference_image_tooltip(ui, item));
     }
 
+    let hovered = response.hovered() || response.is_pointer_button_down_on();
     let context_response = response.clone();
     let dialog = &mut state.auto_loop_dialog;
     context_response.context_menu(|ui| context_menu(ui, tab, actions, dialog));
 
-    full
+    (full, hovered)
+}
+
+/// A row (or the space under the rows, `item: None`) where the pointer can
+/// press on the tree.
+struct RowHit {
+    item: Option<ItemId>,
+    rect: Rect,
+    /// The pointer is on it and not on something drawn over it (a
+    /// gateway's buttons).
+    hovered: bool,
+}
+
+/// The mouse buttons on one tree, as `QAbstractItemView` gets them: each
+/// press on a row or under the rows (any button) focuses the tree and goes
+/// to the model with the row and modifiers, the second press of a double
+/// click marked; each release of a button pressed here goes too, with the
+/// row it came up on, unless a drag took it. What they select is the
+/// model's (`caspar_rundown::mouse`).
+fn mouse(
+    ui: &Ui,
+    tab: &RundownTab,
+    tree_id: egui::Id,
+    clip: Rect,
+    hits: &[RowHit],
+    state: &mut ViewState,
+    actions: &mut Vec<RundownAction>,
+) {
+    let (events, time) = ui.input(|i| (i.events.clone(), i.time));
+    let delay = ui.ctx().options(|o| o.input_options.max_double_click_delay);
+    let distance = ui.ctx().options(|o| o.input_options.max_click_dist);
+    for event in events {
+        let egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers,
+        } = event
+        else {
+            continue;
+        };
+        let Some(which) = (match button {
+            egui::PointerButton::Primary => Some(MouseButton::Left),
+            egui::PointerButton::Secondary => Some(MouseButton::Right),
+            egui::PointerButton::Middle => Some(MouseButton::Middle),
+            egui::PointerButton::Extra1 | egui::PointerButton::Extra2 => None,
+        }) else {
+            continue;
+        };
+        let ctrl = modifiers.command || modifiers.ctrl;
+        let shift = modifiers.shift;
+        if pressed {
+            if !clip.contains(pos) {
+                continue;
+            }
+            // Rows share their edges; the lower row has the edge (egui's hover
+            // and Qt's `indexAt` both give it the lower row), so the search
+            // runs from the last drawn.
+            let Some(hit) = hits.iter().rev().find(|h| h.rect.contains(pos)) else {
+                continue;
+            };
+            if !hit.hovered {
+                continue;
+            }
+            let double = state.mouse.last_press.is_some_and(|(t, b, p, t_tab, was)| {
+                !was && b == button
+                    && t_tab == tab.id
+                    && time - t <= delay
+                    && (p - pos).length() <= distance
+            });
+            state.mouse.last_press = Some((time, button, pos, tab.id, double));
+            state.mouse.held.insert(which, tab.id);
+            state.mouse.dragging = false;
+            ui.memory_mut(|m| m.request_focus(tree_id));
+            actions.push(RundownAction::MousePress {
+                tab: tab.id,
+                item: hit.item,
+                button: which,
+                ctrl,
+                shift,
+                double,
+            });
+        } else if state.mouse.held.get(&which) == Some(&tab.id) {
+            state.mouse.held.remove(&which);
+            if std::mem::take(&mut state.mouse.dragging) {
+                continue;
+            }
+            // The tree took the focus on the press; egui hands a focusable
+            // widget's focus away on a click that is not on it (the rows
+            // are drawn over the tree's Tab stop), so it is asked for again.
+            ui.memory_mut(|m| m.request_focus(tree_id));
+            let item = hits
+                .iter()
+                .rev()
+                .find(|h| clip.contains(pos) && h.rect.contains(pos))
+                .and_then(|h| h.item);
+            actions.push(RundownAction::MouseRelease {
+                tab: tab.id,
+                item,
+                button: which,
+                ctrl,
+                shift,
+            });
+        }
+    }
 }
 
 /// `OscTimeWidget` on the row: what the shell's `OscTime` worked out.
@@ -3111,13 +3309,13 @@ fn context_menu(
     };
 
     ui.add_enabled_ui(s.tools, |ui| {
-        ui.menu_button("Tools", |ui| {
+        caspar_common::menu::menu_button(ui, "Tools", |ui| {
             for (title, entries) in [
                 ("Library", menus::TOOLS_LIBRARY),
                 ("Mixer", menus::TOOLS_MIXER),
                 ("Other", menus::TOOLS_OTHER),
             ] {
-                ui.menu_button(title, |ui| {
+                caspar_common::menu::menu_button(ui, title, |ui| {
                     for (label, item_type, icon) in entries {
                         // `addAction(QIcon(...), label)`.
                         if caspar_common::images::menu_button(ui, true, icon, label).clicked() {
@@ -3137,7 +3335,7 @@ fn context_menu(
     pick(ui, actions, s.ungroup, "Ungroup", ContextCommand::Ungroup);
     ui.separator();
     ui.add_enabled_ui(s.mark, |ui| {
-        ui.menu_button("Mark Item", |ui| {
+        caspar_common::menu::menu_button(ui, "Mark Item", |ui| {
             pick(ui, actions, true, "As Used", ContextCommand::MarkAsUsed);
             pick(ui, actions, true, "As Unused", ContextCommand::MarkAsUnused);
             pick(
@@ -3222,7 +3420,7 @@ fn context_menu(
     }
     ui.separator();
     ui.add_enabled_ui(s.colorize, |ui| {
-        ui.menu_button("Colorize Item", |ui| {
+        caspar_common::menu::menu_button(ui, "Colorize Item", |ui| {
             for entry in COLORIZE_MENU {
                 match entry {
                     None => {
@@ -3244,7 +3442,7 @@ fn context_menu(
     });
     ui.separator();
     if s.auto_loop_visible {
-        ui.menu_button("Auto-Loop", |ui| {
+        caspar_common::menu::menu_button(ui, "Auto-Loop", |ui| {
             if caspar_common::menu::check_entry(ui, true, s.auto_loop_enabled, "Enable Auto-Loop")
                 .clicked()
             {
@@ -3445,6 +3643,28 @@ pub fn search_bar_shown(ctx: &egui::Context) -> bool {
     let pass = ctx.cumulative_pass_nr();
     ctx.data(|d| d.get_temp::<u64>(search_bar_key()))
         .is_some_and(|drawn| drawn + 1 >= pass)
+}
+
+/// The offset that brings the current row into a view `view_height` tall,
+/// scrolled to `offset`, moving as little as `QAbstractItemView::scrollTo`
+/// (EnsureVisible) does; `None` when it is in view already.
+fn ensure_visible(tab: &RundownTab, offset: f32, view_height: f32) -> Option<f32> {
+    let current = tab.current?;
+    let mut top = 0.0;
+    for row in rows::visible_rows(tab) {
+        let height = rows::row_height(row.item, tab.compact_view);
+        if row.item.id == current {
+            return if top < offset {
+                Some(top)
+            } else if top + height > offset + view_height {
+                Some(top + height - view_height)
+            } else {
+                None
+            };
+        }
+        top += height;
+    }
+    None
 }
 
 #[cfg(test)]
@@ -3911,6 +4131,28 @@ mod tests {
         assert!(first.contains(&"row 0".to_string()), "{first:?}");
     }
 
+    // Qt: scrollTo(EnsureVisible) leaves a row that is in view where it is.
+    #[test]
+    fn a_new_current_row_already_in_the_scrolled_view_does_not_scroll() {
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let mut tab = long_tab(2_000);
+        tree_frame(&ctx, &tab, &mut state);
+        tab.current = Some(ItemId(1_501));
+        for _ in 0..3 {
+            tree_frame(&ctx, &tab, &mut state);
+        }
+        let offset = |state: &ViewState| state.scroll_geometry[&tab.id].offset;
+        let scrolled = offset(&state);
+        assert!(scrolled > 0.0);
+        // A few rows up, still in view.
+        tab.current = Some(ItemId(1_498));
+        for _ in 0..3 {
+            tree_frame(&ctx, &tab, &mut state);
+        }
+        assert_eq!(offset(&state), scrolled, "a row in view moves nothing");
+    }
+
     #[test]
     fn a_current_row_in_the_margin_below_the_view_is_scrolled_into_view() {
         // Rows just past the bottom edge are drawn (the off-screen margin)
@@ -3947,6 +4189,25 @@ mod tests {
         });
         tab.items = vec![empty, full];
         tab
+    }
+
+    // Qt: QAbstractItemView::scrollTo, item 388
+    #[test]
+    fn the_current_row_comes_into_view_in_the_same_frame_moving_least() {
+        let mut t = RundownTab::new(1, "");
+        t.items = (0..20).map(|i| RundownItem::new(i, "MOVIE", "m")).collect();
+        let h = rows::row_height(&t.items[0], false);
+        let view = h * 5.0;
+        t.current = Some(ItemId(2));
+        assert_eq!(ensure_visible(&t, 0.0, view), None);
+        // Just past the bottom: scrolls one row, the row at the bottom.
+        t.current = Some(ItemId(5));
+        assert_eq!(ensure_visible(&t, 0.0, view), Some(h));
+        // Above the top: the row at the top.
+        t.current = Some(ItemId(1));
+        assert_eq!(ensure_visible(&t, 3.0 * h, view), Some(h));
+        t.current = None;
+        assert_eq!(ensure_visible(&t, 0.0, view), None);
     }
 
     #[test]
@@ -4047,6 +4308,225 @@ mod tree_keys {
         });
         output.textures_delta.clear();
         actions
+    }
+
+    fn pressed(actions: &[RundownAction]) -> Vec<Option<ItemId>> {
+        actions
+            .iter()
+            .filter_map(|a| match a {
+                RundownAction::MousePress { item, .. } => Some(*item),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn released(actions: &[RundownAction]) -> Vec<Option<ItemId>> {
+        actions
+            .iter()
+            .filter_map(|a| match a {
+                RundownAction::MouseRelease { item, .. } => Some(*item),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_button_goes_to_the_model_and_a_second_press_is_a_double() {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![RundownItem::new(1, "MOVIE", "a")];
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        frame(&ctx, &tab, &mut state, Vec::new());
+        let row = pos2(200.0, 20.0);
+        let under = pos2(200.0, 300.0);
+        frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(row)]);
+        let event = |pos, button, pressed| egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::SHIFT,
+        };
+        for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
+            let press = frame(&ctx, &tab, &mut state, vec![event(row, button, true)]);
+            assert!(press.iter().any(|a| matches!(
+                a,
+                RundownAction::MousePress {
+                    item: Some(ItemId(1)),
+                    shift: true,
+                    double: false,
+                    ..
+                }
+            )));
+            frame(&ctx, &tab, &mut state, vec![event(row, button, false)]);
+            let again = frame(&ctx, &tab, &mut state, vec![event(row, button, true)]);
+            assert!(again
+                .iter()
+                .any(|a| matches!(a, RundownAction::MousePress { double: true, .. })));
+            frame(&ctx, &tab, &mut state, vec![event(row, button, false)]);
+            // Apart from the last double click.
+            for _ in 0..40 {
+                frame(&ctx, &tab, &mut state, Vec::new());
+            }
+        }
+        frame(
+            &ctx,
+            &tab,
+            &mut state,
+            vec![egui::Event::PointerMoved(under)],
+        );
+        let press = frame(
+            &ctx,
+            &tab,
+            &mut state,
+            vec![event(under, egui::PointerButton::Primary, true)],
+        );
+        assert_eq!(pressed(&press), [None], "under the rows");
+    }
+
+    /// Rows share their edges, and a press on an edge is the lower row's
+    /// (Qt's `indexAt`): no point of the tree is no row's.
+    #[test]
+    fn a_press_on_the_line_between_rows_is_the_lower_rows() {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![
+            RundownItem::new(1, "MOVIE", "a"),
+            RundownItem::new(2, "MOVIE", "b"),
+        ];
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        frame(&ctx, &tab, &mut state, Vec::new());
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut seen = Vec::new();
+        let mut y = 0.0;
+        while y < 150.0 {
+            let at = pos2(200.0, y);
+            frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(at)]);
+            let press = frame(&ctx, &tab, &mut state, vec![button(at, true)]);
+            let release = frame(&ctx, &tab, &mut state, vec![button(at, false)]);
+            let press = pressed(&press);
+            if !seen.is_empty() {
+                assert_eq!(press.len(), 1, "a press at y {y} went nowhere");
+                assert_eq!(released(&release), press, "released elsewhere at y {y}");
+            }
+            if let Some(&item) = press.first() {
+                if seen.last() != Some(&item) {
+                    seen.push(item);
+                }
+            }
+            y += 0.5;
+        }
+        assert_eq!(seen, [Some(ItemId(1)), Some(ItemId(2)), None]);
+    }
+
+    /// A press held still is a click, however long: Qt starts a row drag
+    /// only after the pointer moves `startDragDistance`, so the release
+    /// still reaches the model (it selects there).
+    #[test]
+    fn a_long_still_press_keeps_its_release_and_a_move_drags() {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![RundownItem::new(1, "MOVIE", "a")];
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        frame(&ctx, &tab, &mut state, Vec::new());
+        let row = pos2(200.0, 20.0);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(row)]);
+        frame(&ctx, &tab, &mut state, vec![button(row, true)]);
+        // 1.2 s at 60 frames a second, and a move short of the distance.
+        for step in 0..72 {
+            let at = row + vec2((step % 5) as f32, 0.0);
+            frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(at)]);
+        }
+        assert!(!state.mouse.dragging);
+        let release = frame(&ctx, &tab, &mut state, vec![button(row, false)]);
+        assert_eq!(released(&release), [Some(ItemId(1))]);
+
+        // Past the distance it is a drag, which takes the release.
+        frame(&ctx, &tab, &mut state, vec![button(row, true)]);
+        let away = row + vec2(6.0, 5.0);
+        frame(
+            &ctx,
+            &tab,
+            &mut state,
+            vec![egui::Event::PointerMoved(away)],
+        );
+        frame(
+            &ctx,
+            &tab,
+            &mut state,
+            vec![egui::Event::PointerMoved(away)],
+        );
+        assert!(state.mouse.dragging);
+        let release = frame(&ctx, &tab, &mut state, vec![button(away, false)]);
+        assert!(released(&release).is_empty());
+    }
+
+    /// A screen reader's click on a row is a left click on it.
+    #[test]
+    fn a_screen_reader_click_on_a_row_is_a_click() {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![RundownItem::new(1, "MOVIE", "a")];
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut state = ViewState::default();
+        let view = RundownView {
+            panes: Vec::new(),
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let mut run = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0))),
+                events,
+                ..Default::default()
+            };
+            let mut actions = Vec::new();
+            let mut output = ctx.run_ui(input, |ui| {
+                tree_ui(
+                    ui,
+                    &view,
+                    &tab,
+                    &Timing::default(),
+                    &mut state,
+                    &mut actions,
+                    true,
+                    0,
+                );
+            });
+            output.textures_delta.clear();
+            (actions, output.platform_output.accesskit_update)
+        };
+        let (_, update) = run(Vec::new());
+        let row = update
+            .expect("an AccessKit update")
+            .nodes
+            .into_iter()
+            .find(|(_, node)| node.role() == egui::accesskit::Role::TreeItem)
+            .map(|(id, _)| id)
+            .expect("the row's node");
+        let (actions, _) = run(vec![egui::Event::AccessKitActionRequest(
+            egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                target_node: row,
+                data: None,
+            },
+        )]);
+        assert_eq!(pressed(&actions), [Some(ItemId(1))]);
+        assert_eq!(released(&actions), [Some(ItemId(1))]);
     }
 
     fn selected(actions: &[RundownAction]) -> Vec<ItemId> {
@@ -4376,9 +4856,12 @@ mod tree_keys {
             modifiers: egui::Modifiers::NONE,
         };
         frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(row)]);
-        frame(&ctx, &tab, &mut state, vec![button(true)]);
-        let click = frame(&ctx, &tab, &mut state, vec![button(false)]);
-        assert_eq!(selected(&click), [ItemId(1)]);
+        // The row is the press's, as Qt selects on the press; the release
+        // goes to the model too.
+        let press = frame(&ctx, &tab, &mut state, vec![button(true)]);
+        assert_eq!(pressed(&press), [Some(ItemId(1))]);
+        let release = frame(&ctx, &tab, &mut state, vec![button(false)]);
+        assert_eq!(released(&release), [Some(ItemId(1))]);
         frame(&ctx, &tab, &mut state, Vec::new());
         assert!(ctx.memory(|m| m.has_focus(stable_id(("rundown-tree", tab.id.0)))));
         let group = frame(
@@ -4449,6 +4932,66 @@ mod tree_keys {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn the_rundown_header_colours_paint_the_tab_row() {
+        // WidgetHeaderCSS: `#tabWidgetRundown QTabBar::tab:selected {
+        // background-color; color }` and `#treeWidgetRundown {
+        // border-top-color }`.
+        let pane = Pane {
+            tabs: vec![
+                RundownTab::new(1, "/shows/a.xml"),
+                RundownTab::new(2, "/shows/b.xml"),
+            ],
+            current: 0,
+        };
+        let view = RundownView {
+            panes: vec![pane.clone()],
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let block = Color32::from_rgb(178, 34, 34);
+        let line = Color32::from_rgb(255, 0, 0);
+        let ctx = egui::Context::default();
+        set_header_colors(
+            &ctx,
+            HeaderColors {
+                block: Some(block),
+                text: Some(Color32::WHITE),
+                line: Some(line),
+            },
+        );
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 100.0))),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let mut actions = Vec::new();
+            tab_bar(
+                ui,
+                &view,
+                &pane,
+                0,
+                2,
+                &mut ViewState::default(),
+                &mut actions,
+            );
+        });
+        output.textures_delta.clear();
+        let fills = output.shapes.iter().any(|c| match &c.shape {
+            egui::Shape::Rect(r) => r.fill == block,
+            _ => false,
+        });
+        assert!(fills, "the current tab is filled with the block colour");
+        let lines = output.shapes.iter().any(|c| match &c.shape {
+            egui::Shape::LineSegment { stroke, .. } => stroke.color == line,
+            _ => false,
+        });
+        assert!(lines, "the line under the tab row takes the line colour");
     }
 
     fn tab_bar_texts() -> Vec<(String, Pos2)> {
