@@ -532,25 +532,24 @@ pub fn decompress(encoding: &str, data: &[u8]) -> Option<Vec<u8>> {
     let mut rest = data;
     let mut first = true;
     while !rest.is_empty() {
-        let consumed;
-        if rest.len() >= 2 && rest[0] == 0x1f && rest[1] == 0x8b {
+        let consumed = if rest.len() >= 2 && rest[0] == 0x1f && rest[1] == 0x8b {
             let mut decoder = flate2::bufread::GzDecoder::new(rest);
             decoder.read_to_end(&mut out).ok()?;
-            consumed = rest.len() - decoder.into_inner().len();
+            rest.len() - decoder.into_inner().len()
         } else if rest.len() >= 2
             && (rest[0] & 0x0f) == 8
             && ((rest[0] as u16) << 8 | rest[1] as u16).is_multiple_of(31)
         {
             let mut decoder = flate2::bufread::ZlibDecoder::new(rest);
             decoder.read_to_end(&mut out).ok()?;
-            consumed = rest.len() - decoder.into_inner().len();
+            rest.len() - decoder.into_inner().len()
         } else if first {
             let mut decoder = flate2::bufread::DeflateDecoder::new(rest);
             decoder.read_to_end(&mut out).ok()?;
             return Some(out);
         } else {
             return None;
-        }
+        };
         if consumed == 0 {
             break;
         }
