@@ -1104,6 +1104,40 @@ Severity:
   same; dropping the mix gives the correct colours. Found by item 393
   ([docs/visual/video-drawing.md](visual/video-drawing.md)).
 
+## 71. Rows dropped from another program delete the rows selected where they land
+
+- **Status:** confirmed: the C++ client (main, Linux, Xvfb) and the Rust
+  client side by side, rows dragged from the Rust window onto the C++ one
+  (`crates/caspar-dnd/README.md`); a second C++ client as the source does the
+  same.
+- **Where:** `RundownTreeBaseWidget::dropMimeData` (`application/rundown-item`
+  branch). A drag from another program has no `dragSourceWidget`, so the drop
+  takes the "same-tree drop" branch: it pastes the clipboard (the source
+  program put the rows there) and then deletes `selectedItems()` of the
+  rundown it was dropped on, as if those were the rows being moved.
+- **Effect:** the rows the operator had selected in the target rundown are
+  gone, along with any of them on air or queued for autoplay. One Ctrl+Z
+  undoes the whole drop, the paste with it.
+- **Reproduce:** two clients side by side; select a row in the first; drag a
+  row from the second onto the first.
+- **Fix in C++:** when `dragSourceWidget` is null, paste and stop (a copy
+  from another program), as the cross-tree branch does for a locked source.
+- **Rust:** rows from another program land as a copy and nothing of the
+  target's is removed (`ui/rows-from-another-program-land-copy`).
+
+## 72. Ctrl-drop from another program clones the target's own selection
+
+- **Status:** suspected from reading the source; follows from KI 71.
+- **Where:** the same branch with `application/rundown-clone`: with no
+  `dragSourceWidget`, `sourceTree` is the rundown dropped on, so the clones
+  are made of its own selected rows, not of the rows dragged.
+- **Effect:** Ctrl+drag from another client places linked clones of whatever
+  was selected in the target, and nothing of what was dragged.
+- **Fix in C++:** treat a Ctrl drop from another program as a plain paste:
+  rows cannot stay linked to rows in another program.
+- **Rust:** a Ctrl drop from another program lands as a copy
+  (`ui/rows-from-another-program-land-copy`).
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its

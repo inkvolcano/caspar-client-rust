@@ -62,6 +62,8 @@ pub struct Options {
 
 /// The client's window: the shell, its panels and the running client, as an eframe app.
 pub struct CasparApp {
+    /// Rows and Library entries dragged to and from other programs.
+    os_drags: crate::os_dnd::OsDrags,
     shell: Shell,
     menus: Vec<Menu>,
     keyboard: Keyboard,
@@ -419,6 +421,7 @@ impl CasparApp {
             panel_focus: Default::default(),
             key_record: KeyRecord::default(),
             dialogs: Box::new(NativeDialogs),
+            os_drags: Default::default(),
         };
         app.with_files(|files, tabs, store, _| {
             files.apply_settings(store, Instant::now());
@@ -2200,6 +2203,7 @@ impl Viewer<'_> {
 impl eframe::App for CasparApp {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.menu_raw_input(ctx, raw_input);
+        self.os_drags.raw_input(ctx, raw_input);
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -2227,6 +2231,7 @@ impl eframe::App for CasparApp {
         let ctx = ui.ctx().clone();
         #[cfg(feature = "webview")]
         self.hosted.media.attach_template_view(frame);
+        self.os_drags.attach(frame, &ctx);
         // A panic outside the panels (a menu, a dialog) skips the rest of the
         // frame rather than ending the process and playout with it.
         if let Err(caught) = caspar_log::crash::catch("the window", || self.frame(ui)) {
@@ -2249,6 +2254,8 @@ impl eframe::App for CasparApp {
                 ctx.request_repaint();
             }
         }
+        self.os_drags
+            .after_frame(&ctx, &mut self.hosted.rundown.model);
         self.guard.window_banner(&ctx);
         if let Some(areas) = self.visual_areas.as_mut() {
             areas.frame(&ctx);

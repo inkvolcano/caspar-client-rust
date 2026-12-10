@@ -77,6 +77,7 @@ The same picture in plain text, for a terminal:
                  /        |        |        \         \
         caspar-amcp  caspar-db  caspar-osc  caspar-gpi  caspar-repository
         caspar-ndi   caspar-web   caspar-log   caspar-screens   caspar-settings
+        caspar-dnd
                  (protocols, storage: sans-IO core + thin tokio/thread driver)
                                      |
                        caspar-common (src/Common rules)
@@ -160,6 +161,7 @@ which are regenerated and win where this table disagrees.
 | `caspar-log` | `messageHandler` in `Shell/Main.cpp`, the log files | Also `crash::catch`, used by the window and the panel guard. |
 | `caspar-settings` | `QSettings` INI, `LayoutPreset`, Push settings | Reads and writes the C++ client's settings files unchanged. |
 | `caspar-screens` | screen geometry rules | Which screen a window may open on. |
+| `caspar-dnd` | `QDrag`/`QMimeData` between programs (`QXcbDrag`, `QWindowsOleDropTarget`) | Rows and Library entries to and from other programs in Qt's MIME formats: XDND on X11, OLE on Windows; `caspar-ui::os_dnd` joins it to egui's drags. |
 
 **Protocols and storage** (sans-IO core plus a thin driver)
 

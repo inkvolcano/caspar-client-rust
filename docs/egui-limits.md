@@ -208,7 +208,7 @@ and picked the closest. What is left is in epaint's rasteriser and layout.
 |---|---|---|---|---|
 | `ui/wayland`, `screens/wayland-has-no-answer` | No screen positions on Wayland; window never moved | O | Qt's Wayland plugin reads `xdg_output` logical positions. Read them with `wayland-client` + `wayland-protocols` (`zxdg_output_manager_v1`) in caspar-screens. Moving the window stays impossible for both (compositor rule); only the cap/size logic changes. | M (EL-11) |
 | `screens/x11-scale-factor` | Scale from winit's rules, not Qt's | O | Compute the scale as Qt does (`QT_SCALE_FACTOR`, `QT_SCREEN_SCALE_FACTORS`, `Xft.dpi`, physical DPI rule, Qt 6 rounding policy `PassThrough`) and apply it with `ctx.set_zoom_factor` on top of winit's. | M (EL-11) |
-| `ui/no-drag-between-clients` (PR #343) | Rows cannot be dragged between the C++ and Rust clients | O | winit has no drag source and accepts only files. EL-14b: OS drag-and-drop for the two mime types: OLE `DoDragDrop` / `IDropTarget` on Windows, XDND on X11 (x11rb), `NSDraggingSession` on macOS, Wayland `wl_data_device`. Big for a rare use; offer to nick as low priority. | XL (EL-14b) |
+| ~~`ui/no-drag-between-clients` (PR #343)~~ | ~~Rows cannot be dragged between the C++ and Rust clients~~ Closed for Windows and Linux X11 by PR #371 (crate caspar-dnd); macOS and Wayland stay open as `ui/no-drag-between-programs-macos-wayland` | O | winit has no drag source and accepts only files. EL-14b: OS drag-and-drop for the two mime types: OLE `DoDragDrop` / `IDropTarget` on Windows, XDND on X11 (x11rb), `NSDraggingSession` on macOS, Wayland `wl_data_device`. Big for a rare use; offer to nick as low priority. | XL (EL-14b) |
 | `preview/scroll-bars-hidden-style-sheet` | Scroll bars hidden by CSS; wry has no `ShowScrollBars` | – | No visible difference (oracle/template_view/compare.sh shows none). Rewrite the entry as "same result" or delete. | S (EL-14) |
 | `panel-ndi/frames-flight-while-tile-resized` | Frames arriving during a resize are stretched textures | P | Scale the texture with the C++'s `Qt::SmoothTransformation`-equivalent (fast_image_resize) on the receiver thread until the resized frame arrives. Rarely visible. | M (EL-14) |
 
@@ -258,7 +258,7 @@ the approach because they fork or replace a toolkit part.
 | EL-10 | Own Qt-style layout instead of egui_dock | 5 rows | XL (5 d) | #342, #281 |
 | EL-13 | Text shaping, bidi, grapheme cursor, colour emoji via parley | 3 rows | XL (1-2 wk) | EL-12a |
 | EL-12b | ClearType sub-pixel text on Windows | Windows text | XL (1 wk) | #351, item 386 |
-| EL-14b | OS drag and drop between clients | 1 row | XL (1 wk) | nick: worth it? |
+| ~~EL-14b~~ | ~~OS drag and drop between clients~~ Windows + X11 done in PR #371; macOS, Wayland left | 1 row | XL (1 wk) | nick approved |
 
 Small fixes done in item 384 itself: none landed. Every S-sized row
 depends on an open PR (#272, #305, #343, #348) that changes the same code;

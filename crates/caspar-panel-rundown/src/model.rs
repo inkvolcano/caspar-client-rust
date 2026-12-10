@@ -533,6 +533,18 @@ pub enum DragPayload {
     /// Stored data from the Library (`application/library-dataitem`,
     /// `<treeWidgetData>,,name`). Only a selected template row takes it.
     LibraryData(String),
+    /// Rows dragged in from another program, the C++ client or a second
+    /// window: `application/rundown-item`, the rundown XML of the rows
+    /// (`copySelectedItems`). Empty while the drag is only over the window;
+    /// the program hands the text over at the drop. `linked_clone` is
+    /// `application/rundown-clone` beside it (Ctrl held in the other
+    /// program).
+    OtherClientRows {
+        /// The rows as rundown XML (`<items>...`).
+        xml: String,
+        /// Ctrl was held at the start of the drag.
+        linked_clone: bool,
+    },
 }
 
 impl DragPayload {
@@ -562,7 +574,14 @@ impl DragPayload {
     /// (`mimeData()->formats()`).
     pub fn formats(&self) -> &'static str {
         match self {
-            DragPayload::RundownItems { .. } => "application/rundown-item",
+            DragPayload::RundownItems { .. }
+            | DragPayload::OtherClientRows {
+                linked_clone: false,
+                ..
+            } => "application/rundown-item",
+            DragPayload::OtherClientRows {
+                linked_clone: true, ..
+            } => "application/rundown-item, application/rundown-clone",
             DragPayload::LibraryItem(_) => caspar_panel_library::drag::LIBRARY_ITEM_MIME,
             DragPayload::LibraryData(_) => caspar_panel_library::drag::LIBRARY_DATA_ITEM_MIME,
             DragPayload::ImageFile(_) => "text/uri-list",
