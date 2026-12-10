@@ -1103,6 +1103,26 @@ Severity:
   (`media::picture::qt_full_range_mix`), so both clients' previews look the
   same; dropping the mix gives the correct colours. Found by item 393
   ([docs/visual/video-drawing.md](visual/video-drawing.md)).
+## 72. A clip that ends on its last frame raises the FROZEN alarm
+
+- **Where:** `RundownMovieWidget::updateOscWidget` sets
+  `fileModel.setTotalTime(0)` (with the name, time and frame rate) every time
+  it has used a full set of OSC values, and `checkFrozen` passes
+  `fileModel.getTotalTime()` to `FrozenRules::isFrozen`.
+- **Effect:** the rule's "not at its end, where a clip that has finished holds
+  its last frame" never applies, because the total it sees is 0 almost all
+  the time. Three seconds after every clip that ends without another item
+  taking its layer, the row shows FROZEN, the status line shows
+  `FROZEN: <clip> on <server> channel <n> has not moved for three seconds`
+  in red for 8 s, and the channel's lock button flashes `!` in Server Status.
+  A reload of the rundown raises it again. Seen in the status bar show
+  (`tools/acceptance/status-show.txt`, item 412) with the fake server holding
+  the last frame as a 2.x server does.
+- **Fix in C++:** keep the last reported total for the frozen check (a
+  `lastTotal` member set in `timeSubscriptionReceived` next to `lastTime`,
+  passed to `isFrozen` instead of `fileModel.getTotalTime()`).
+- **Rust:** keeps the last reported total (`FrozenWatch::total`), so a
+  finished clip does not alarm (`onair/finished-clip-is-not-frozen`).
 
 ## Kept up to date
 

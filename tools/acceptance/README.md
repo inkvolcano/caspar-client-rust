@@ -11,6 +11,9 @@ against the same fake CasparCG server (work item 108, extending item 75).
 | `fake_caspar.py` | The AMCP server: canned VERSION/INFO/CLS/TLS, `202` for the rest, layer OSC while a movie plays, every line logged |
 | `home_diff.py`, `home-differences.txt` | The two homes compared after the show (item 415) and the differences kept |
 | `make_seed.py` | Writes `last-night.seed.xml`, the rundown the venue ran last night |
+| `status-show.txt` | The status bar show (item 412): see below |
+| `surfaces.py` | Reads the status line, window title and tabs over AT-SPI; the status show's report |
+| `with_atspi.sh` | Starts an AT-SPI bus with a screen reader announced (AccessKit builds its tree only then) |
 
 ## Phases
 
@@ -74,6 +77,47 @@ tools/acceptance/run.py --cpp ../casparcg-client/build/Shell/casparcg-client --r
 It takes about two and a half minutes and needs ports 5250, 3250 and 6250.
 Screenshots after every step, the client logs, the AMCP logs (JSON lines),
 the saved rundowns and the homes are in `target/acceptance/`.
+
+## The status bar show (item 412)
+
+`status-show.txt` is a second script for the same driver: load, play, an
+Auto Play chain, a channel lock and a refused play, Lock Rundown, a play the
+server refuses (`fault PLAY 404`), save, a Settings change (Show last action
+in statusbar), PVW and STEP toggles, reload and a new rundown. With
+`--surfaces` the driver reads each client over AT-SPI (`surfaces.py`): the
+status line every 100 ms with how long each message stays, the window title,
+and every tab title on screen at the end of each step. It writes
+`docs/parity/status-show.md`, which must say PASS:
+
+```sh
+apt-get install at-spi2-core dbus python3-pyatspi   # besides the list above
+dbus-run-session -- tools/acceptance/with_atspi.sh /usr/bin/python3.12 tools/acceptance/run.py \
+    --script tools/acceptance/status-show.txt --phases cpp,rust --surfaces \
+    --cpp ../casparcg-client/build/Shell/casparcg-client --rust target/release/caspar-client
+```
+
+About four minutes. `--phases cpp,rust` leaves out Put Back; the AMCP report
+for a script other than `show-day.txt` goes to `<out>/acceptance.md`, not
+`docs/acceptance.md`. pyatspi is built for the system Python (3.12 on Ubuntu
+24.04), hence `/usr/bin/python3.12`.
+
+The extra actions: `fault <COMMAND> <code>|off` (the fake server refuses a
+command), `press <role> <name>` (clicks a control found over AT-SPI; `A | B`
+for names that differ between the clients, `A*` for a name's start) and
+`menu <title> <entry>`. Things learnt writing them:
+
+- Qt's AT-SPI Toggle action on a checkable `QPushButton` (the Server Status
+  lock buttons are check boxes to AT-SPI) changes its checked state without
+  `clicked`, so nothing locks: `press` clicks the control's middle instead.
+- The C++ lock button's name is its text: 🔓, 🔒, or `!` while the channel
+  is frozen. The Rust one is `Venue channel 1: <state>`.
+- The C++ Settings sections are list items, the Rust ones toggle buttons; the
+  Rust menu bar and menu entries are push buttons, an entry's name followed
+  by its shortcut (`Reload Rundown Ctrl+L`).
+- The C++ status line is one rich-text label (`HH:mm:ss␣␣message`, read as
+  plain text); the Rust one is two labels after the button named Expand.
+- A Rust dock title tab over the rundown and Audio Levels panels (none in
+  C++) is reported as `[dock] <title>` and excused for #398 (item 406).
 
 ## Clicks
 
