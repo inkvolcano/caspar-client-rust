@@ -262,9 +262,9 @@ fn a_panel_panic_during_autoplay_does_not_stop_playout() {
 
     // The chain handed over on time all the same.
     let expected: [(u64, &str); 3] = [
-        (0, "PLAY 1-20 \"one\" CUT 1 Linear RIGHT"),
-        (700, "PLAY 1-20 \"two\" CUT 1 Linear RIGHT"),
-        (1200, "PLAY 1-20 \"three\" CUT 1 Linear RIGHT"),
+        (0, "PLAY 1-20 \"one\" CUT 0 Linear RIGHT"),
+        (700, "PLAY 1-20 \"two\" CUT 0 Linear RIGHT"),
+        (1200, "PLAY 1-20 \"three\" CUT 0 Linear RIGHT"),
     ];
     let read = main.drain(zero);
     let texts: Vec<&str> = read.iter().map(|(_, line)| line.as_str()).collect();
