@@ -100,6 +100,10 @@ def start_tcpdump(port, timeout=30):
     else:
         return sudo, syn
     if syn.poll() is None:
+        # Under sudo, syn is sudo: SIGKILL can't be passed on, and without a
+        # terminal the root tcpdump would outlive it. Kill tcpdump first.
+        if sudo:
+            subprocess.run(sudo + ["pkill", "-KILL", "-P", str(syn.pid)], check=False)
         syn.kill()
         syn.wait(5)
     words = said.decode(errors="replace").strip() or "(nothing on stderr)"
