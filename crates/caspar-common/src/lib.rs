@@ -9,6 +9,7 @@ pub mod timecode;
 pub mod xml;
 pub mod audio_level_track;
 pub mod clip_window;
+pub mod loudness_meter;
 pub mod meter_ballistics;
 pub mod ndi_input_rules;
 pub mod presenter_output_rules;
