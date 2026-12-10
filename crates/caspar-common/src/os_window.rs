@@ -489,8 +489,20 @@ impl OsWindow {
             .collapsible(false)
             .resizable(self.resizable)
             .open(&mut open);
-        if let Some(size) = self.size {
-            window = window.default_size(size);
+        // The dialog's own margin and, for a fixed dialog, its whole size
+        // under the drawn title bar, as the system window's client area: a
+        // fixed egui window otherwise shrinks to what its contents allocate,
+        // which cuts off what a dialog places at fixed spots (About's OK).
+        window = window.frame(
+            egui::Frame::window(&ctx.global_style()).inner_margin(egui::Margin::same(self.margin)),
+        );
+        let margins = 2.0 * f32::from(self.margin);
+        match self.size {
+            Some(size) if !self.resizable && !self.fit => {
+                window = window.fixed_size(size - Vec2::splat(margins));
+            }
+            Some(size) => window = window.default_size(size),
+            None => {}
         }
         if let Some(min) = self.min_size {
             window = window.min_size(min);
