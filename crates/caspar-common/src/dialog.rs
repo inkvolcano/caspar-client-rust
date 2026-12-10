@@ -718,6 +718,9 @@ impl MessageBox {
         if !std::mem::replace(&mut self.sounded, true) {
             crate::attention::message_box_shown(ui.ctx(), self.spec.icon);
         }
+        // QAccessibleMessageBox is an AlertMessage, as OsWindow::alert
+        // makes every other box.
+        crate::attention::alert_window(ui);
         let settled = self.spec.settle();
         let pressed = self.body(ui, &settled, true)?;
         self.answer(&settled, pressed)

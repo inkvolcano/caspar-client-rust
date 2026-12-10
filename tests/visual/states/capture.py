@@ -128,7 +128,8 @@ class Run:
 
     def env(self, home):
         return dict(os.environ, HOME=home, QT_QPA_PLATFORM="xcb", LANG="C.UTF-8", LC_ALL="C.UTF-8",
-                    TZ="UTC", QT_SCALE_FACTOR="1", QT_AUTO_SCREEN_SCALE_FACTOR="0",
+                    TZ="UTC", QT_SCALE_FACTOR=os.environ.get("STATES_SCALE", "1"),
+                    QT_AUTO_SCREEN_SCALE_FACTOR="0",
                     WINIT_X11_SCALE_FACTOR="1")
 
     def home(self, scene):

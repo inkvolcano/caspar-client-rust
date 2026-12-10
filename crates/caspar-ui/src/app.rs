@@ -3633,7 +3633,7 @@ pub fn run(options: Options) -> eframe::Result {
                 cc.egui_ctx.set_zoom_factor(zoom);
             }
             Ok(if ask {
-                Box::new(Starting::asking(cc, zoom, options)) as Box<dyn eframe::App>
+                Box::new(Starting::asking(cc, options)) as Box<dyn eframe::App>
             } else {
                 Box::new(CasparApp::new(cc, options))
             })
@@ -3649,20 +3649,19 @@ pub struct Starting {
     asking: Option<(caspar_common::dialog::MessageBox, Options)>,
     gl: Option<std::sync::Arc<eframe::glow::Context>>,
     native_cursors: Option<crate::native_cursor::NativeCursors>,
-    zoom: f32,
     sized: u8,
     app: Option<Box<CasparApp>>,
 }
 
 impl Starting {
     /// The question, waiting to build the client from `options` in the
-    /// window `cc` made, at `QT_SCALE_FACTOR` `zoom`.
-    pub fn asking(cc: &eframe::CreationContext<'_>, zoom: f32, options: Options) -> Self {
+    /// window `cc` made. `QT_SCALE_FACTOR` is already the context's zoom
+    /// factor, so viewport sizes sent from here are plain points.
+    pub fn asking(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
         Self {
             asking: Some((crate::startup::safe_start_box(), options)),
             gl: cc.gl.clone(),
             native_cursors: Some(crate::native_cursor::NativeCursors::install(cc)),
-            zoom,
             sized: 0,
             app: None,
         }
@@ -3705,8 +3704,8 @@ impl Starting {
         if self.sized < 3 && inner.is_some_and(|inner| (inner.y - used.height()).abs() > 1.0) {
             self.sized += 1;
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
-                crate::startup::QUESTION_SIZE.x * self.zoom,
-                used.height() * self.zoom,
+                crate::startup::QUESTION_SIZE.x,
+                used.height(),
             )));
         }
         answer.map(|a| a.index == crate::startup::SAFE_START_BUTTON)
@@ -3760,7 +3759,7 @@ impl eframe::App for Starting {
         )));
         ctx.send_viewport_cmd(egui::ViewportCommand::Resizable(true));
         ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(
-            crate::window::DEFAULT_SIZE * self.zoom,
+            crate::window::DEFAULT_SIZE,
         ));
         if options.fullscreen {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
@@ -5374,7 +5373,7 @@ mod starting_tests {
             ask_safe_start: true,
             ..Default::default()
         };
-        let mut starting = Starting::asking(&cc, 1.0, options.clone());
+        let mut starting = Starting::asking(&cc, options.clone());
         pass(&ctx, &mut starting, Vec::new());
         assert!(starting.app().is_none(), "the question waits");
         pass(&ctx, &mut starting, key(egui::Key::Escape));
