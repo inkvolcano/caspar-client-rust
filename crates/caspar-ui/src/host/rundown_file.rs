@@ -309,11 +309,10 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             tabs.active_rundown_changed(&path);
         }
         for text in events.status {
-            // `StatusbarEvent("")` clears the bar; the shell's bar clears
-            // itself when a message times out.
-            if !text.is_empty() {
-                self.status.push(StatusMessage::timed(text, 4000));
-            }
+            // `StatusbarEvent(text)`: three seconds. An empty one is a
+            // message too: the line shows only its time and the history
+            // keeps an empty row, as in the original.
+            self.status.push(StatusMessage::new(text));
         }
         self.warnings.extend(events.warnings);
         self.next_warning();
@@ -471,10 +470,10 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         if file.is_untitled() || file.is_repository_rundown() {
             return;
         }
-        self.status
-            .push(StatusMessage::timed("Reloading rundown...", 4000));
+        self.status.push(StatusMessage::new("Reloading rundown..."));
         tabs.clear_for_reload(&key);
         self.env_call(tabs, store, &key, |file, tab, env| file.reload(tab, env));
+        self.status.push(StatusMessage::new(""));
     }
 
     /// The window's close box or File > Quit (`MainWindow::closeEvent`).
@@ -1018,6 +1017,32 @@ mod tests {
         // Cancelled: nothing.
         s.files.open(&mut s.tabs, &s.store, &mut s.answers, "");
         assert_eq!(s.tabs.keys(), [1, 2]);
+    }
+
+    #[test]
+    fn opening_says_so_for_the_default_three_seconds_then_clears() {
+        let mut s = setup(false, false);
+        let path = s.path("Morning.xml");
+        std::fs::write(&path, ROWS).unwrap();
+        s.files.take_status();
+        s.files.open(&mut s.tabs, &s.store, &mut s.answers, &path);
+        // `StatusbarEvent("Opening rundown...")` then `StatusbarEvent("")`,
+        // each with the three-second default.
+        assert_eq!(
+            s.files.take_status(),
+            vec![
+                StatusMessage::new("Opening rundown..."),
+                StatusMessage::new("")
+            ]
+        );
+
+        s.files.reload(&mut s.tabs, &s.store);
+        let texts: Vec<_> = s.files.take_status().into_iter().map(|m| m.text).collect();
+        assert_eq!(
+            texts.first().map(String::as_str),
+            Some("Reloading rundown...")
+        );
+        assert_eq!(texts.last().map(String::as_str), Some(""));
     }
 
     #[test]

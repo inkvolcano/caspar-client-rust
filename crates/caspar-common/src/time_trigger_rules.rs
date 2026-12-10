@@ -10,11 +10,29 @@
 //! the last look and not past this one, so a second the timer arrived late for
 //! still fires once, and a time is never fired twice for the same moment.
 //!
-//! Times are local wall-clock times. A `QTime` that is not valid is `None`
-//! here; where the original builds a `QDateTime` from one, Qt takes it as
-//! midnight, and so does this.
+//! Times are local wall-clock times, but every comparison is between real
+//! instants, as `QDateTime` compares them: the rules take a zone-aware
+//! [`DateTime`], so a look that crosses a daylight-saving change is one second
+//! long, not an hour. Where the clock skips or repeats an hour the original's
+//! `QDateTime(date, time)` decides what happens, and this copies it (checked
+//! against Qt in every zone of `oracle/locale_time`):
+//!
+//! - a time in the skipped hour is not a time that day: `QDateTime` is
+//!   invalid, which compares before every real moment, so the item waits for
+//!   tomorrow. Only when the change is at midnight, so that `addDays` lands
+//!   in the gap (São Paulo until 2019), is it pushed forward to the first
+//!   moment after the gap, where it fires.
+//! - a time in the repeated hour happens twice, and fires at each. Qt on
+//!   glibc picks one of the two through `mktime`'s memory of its last call,
+//!   so whether the very first second of the repeated hour fires again, and
+//!   which of the two a countdown counts to, depend on the C library; here a
+//!   countdown counts to the next of the two that is still to come. See
+//!   `crates/caspar-ops/DIFFERENCES.md`.
+//!
+//! A `QTime` that is not valid is `None` here; where the original builds a
+//! `QDateTime` from one, Qt takes it as midnight, and so does this.
 
-use chrono::{Duration, NaiveDateTime, NaiveTime};
+use chrono::{DateTime, Duration, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
 
 /// Splits `text` as `QTime::fromString` reads `H:mm[:ss]` in the C locale:
 /// an hour of one or two ASCII digits (`HH` wants exactly two, `H` one or two,
@@ -49,30 +67,74 @@ pub fn normalised(text: &str) -> String {
     }
 }
 
-/// `QDateTime(date, time)`: an invalid time is midnight.
-fn at_on(date: chrono::NaiveDate, at: Option<NaiveTime>) -> NaiveDateTime {
-    NaiveDateTime::new(date, at.unwrap_or(NaiveTime::MIN))
+/// The moments a wall-clock time names on a day in `zone`, earliest first:
+/// none in a skipped hour, two in a repeated one.
+fn occurrences<Tz: TimeZone>(
+    zone: &Tz,
+    date: NaiveDate,
+    at: Option<NaiveTime>,
+) -> Vec<DateTime<Tz>> {
+    let wall = NaiveDateTime::new(date, at.unwrap_or(NaiveTime::MIN));
+    match zone.from_local_datetime(&wall) {
+        LocalResult::Single(one) => vec![one],
+        LocalResult::Ambiguous(first, second) => vec![first, second],
+        LocalResult::None => Vec::new(),
+    }
+}
+
+/// `QDateTime::addDays(1)` onto `date`: the same wall-clock time, and in a
+/// skipped hour Qt moves it on by the length of the gap (02:30 becomes 03:30),
+/// which is the wall time read with the offset from before the change.
+fn added_day<Tz: TimeZone>(zone: &Tz, date: NaiveDate, at: Option<NaiveTime>) -> Vec<DateTime<Tz>> {
+    let found = occurrences(zone, date, at);
+    if !found.is_empty() {
+        return found;
+    }
+    let wall = NaiveDateTime::new(date, at.unwrap_or(NaiveTime::MIN));
+    // Gaps are an hour or less in practice; a whole skipped day (Samoa 2011)
+    // is the longest there has been.
+    (1..=48)
+        .find_map(|hours| {
+            zone.from_local_datetime(&(wall - Duration::hours(hours)))
+                .earliest()
+        })
+        .map(|before| {
+            let offset = before.naive_local() - before.naive_utc();
+            vec![zone.from_utc_datetime(&(wall - offset))]
+        })
+        .unwrap_or_default()
 }
 
 /// `QDateTime::secsTo`: whole seconds, the remainder dropped toward zero.
-fn secs_to(from: NaiveDateTime, to: NaiveDateTime) -> i64 {
-    (to - from).num_milliseconds() / 1000
+fn secs_to<Tz: TimeZone>(from: &DateTime<Tz>, to: &DateTime<Tz>) -> i64 {
+    (to.clone() - from.clone()).num_milliseconds() / 1000
 }
 
 /// The next moment `at` comes round, from `now`: today, or tomorrow when it
-/// has gone by today.
-pub fn next(at: Option<NaiveTime>, now: NaiveDateTime) -> NaiveDateTime {
-    let candidate = at_on(now.date(), at);
-    if candidate <= now {
-        candidate + Duration::days(1)
-    } else {
-        candidate
+/// has gone by today (or is no time today, the clock skipping it).
+pub fn next<Tz: TimeZone>(at: Option<NaiveTime>, now: &DateTime<Tz>) -> DateTime<Tz> {
+    let zone = now.timezone();
+    let today = now.naive_local().date();
+    if let Some(still) = occurrences(&zone, today, at)
+        .into_iter()
+        .find(|moment| moment > now)
+    {
+        return still;
     }
+    let tomorrow = today.succ_opt().unwrap_or(today);
+    added_day(&zone, tomorrow, at)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| now.clone())
 }
 
 /// Due when `at` falls after the last look and at or before this one -
 /// across midnight too.
-pub fn due(at: Option<NaiveTime>, last_look: Option<NaiveDateTime>, now: NaiveDateTime) -> bool {
+pub fn due<Tz: TimeZone>(
+    at: Option<NaiveTime>,
+    last_look: Option<&DateTime<Tz>>,
+    now: &DateTime<Tz>,
+) -> bool {
     let (Some(at), Some(last_look)) = (at, last_look) else {
         return false;
     };
@@ -84,16 +146,24 @@ pub fn due(at: Option<NaiveTime>, last_look: Option<NaiveDateTime>, now: NaiveDa
     if secs_to(last_look, now) > 60 {
         return false;
     }
-    let mut moment = NaiveDateTime::new(last_look.date(), at);
-    if moment <= last_look {
-        moment += Duration::days(1);
+    let zone = now.timezone();
+    let day = last_look.naive_local().date();
+    let mut moments: Vec<DateTime<Tz>> = occurrences(&zone, day, Some(at))
+        .into_iter()
+        .filter(|moment| moment > last_look)
+        .collect();
+    if moments.is_empty() {
+        let tomorrow = day.succ_opt().unwrap_or(day);
+        moments = added_day(&zone, tomorrow, Some(at));
     }
-    moment <= now
+    moments
+        .iter()
+        .any(|moment| moment > last_look && moment <= now)
 }
 
 /// `"in 3:12"`, `"in 1:04:00"`, `"now"`.
-pub fn countdown(at: Option<NaiveTime>, now: NaiveDateTime) -> String {
-    let seconds = secs_to(now, next(at, now));
+pub fn countdown<Tz: TimeZone>(at: Option<NaiveTime>, now: &DateTime<Tz>) -> String {
+    let seconds = secs_to(now, &next(at, now));
     if seconds <= 0 {
         return "now".to_string();
     }
@@ -113,16 +183,18 @@ mod tests {
     //! due, the countdown.
 
     use super::*;
-    use chrono::NaiveDate;
+    use chrono::Utc;
 
     fn time(h: u32, m: u32, s: u32) -> NaiveTime {
         NaiveTime::from_hms_opt(h, m, s).unwrap()
     }
 
-    fn on_16th(h: u32, m: u32, s: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2026, 11, 16)
-            .unwrap()
-            .and_time(time(h, m, s))
+    fn on_16th(h: u32, m: u32, s: u32) -> DateTime<Utc> {
+        Utc.from_utc_datetime(
+            &NaiveDate::from_ymd_opt(2026, 11, 16)
+                .unwrap()
+                .and_time(time(h, m, s)),
+        )
     }
 
     #[test]
@@ -151,30 +223,30 @@ mod tests {
         let look = on_16th(19, 59, 49);
         let at = Some(time(19, 59, 50));
         assert!(
-            !due(at, Some(look), look + Duration::milliseconds(900)),
+            !due(at, Some(&look), &(look + Duration::milliseconds(900))),
             "not before its second"
         );
         assert!(
-            due(at, Some(look), look + Duration::seconds(1)),
+            due(at, Some(&look), &(look + Duration::seconds(1))),
             "due on the look that passes its second"
         );
         assert!(
-            due(at, Some(look), look + Duration::seconds(3)),
+            due(at, Some(&look), &(look + Duration::seconds(3))),
             "and when that look came a little late"
         );
         assert!(
             !due(
                 at,
-                Some(look + Duration::seconds(1)),
-                look + Duration::seconds(2)
+                Some(&(look + Duration::seconds(1))),
+                &(look + Duration::seconds(2))
             ),
             "but only once: the next look is past it"
         );
         assert!(
             !due(
                 at,
-                Some(look - Duration::seconds(3600)),
-                look + Duration::seconds(1)
+                Some(&(look - Duration::seconds(3600))),
+                &(look + Duration::seconds(1))
             ),
             "a client asleep for an hour does not fire what it slept through"
         );
@@ -183,8 +255,8 @@ mod tests {
         assert!(
             due(
                 Some(time(0, 0, 0)),
-                Some(before_midnight),
-                before_midnight + Duration::seconds(1)
+                Some(&before_midnight),
+                &(before_midnight + Duration::seconds(1))
             ),
             "a midnight time is due across the change of day"
         );
@@ -194,15 +266,15 @@ mod tests {
     fn the_countdown() {
         let at = Some(time(19, 59, 50));
         assert!(
-            countdown(at, on_16th(19, 56, 38)) == "in 3:12",
+            countdown(at, &on_16th(19, 56, 38)) == "in 3:12",
             "minutes and seconds to go"
         );
         assert!(
-            countdown(at, on_16th(18, 55, 50)) == "in 1:04:00",
+            countdown(at, &on_16th(18, 55, 50)) == "in 1:04:00",
             "hours when it is over an hour"
         );
         assert!(
-            countdown(at, on_16th(20, 0, 0)) == "in 23:59:50",
+            countdown(at, &on_16th(20, 0, 0)) == "in 23:59:50",
             "gone by today: tomorrow's"
         );
     }

@@ -20,7 +20,9 @@
 //!   items; the AMCP commands they decide are written to the servers by name
 //!   (`CasparDevice::writeMessage`), shadows included.
 //! * The control items' GPO pulses (GPI Output) go to the GPI box, their OSC
-//!   messages are sent (OSC Output), "Stop all auto-loops", "Go to top/bottom"
+//!   messages are sent (OSC Output), HTTP GET and POST requests are sent
+//!   (`caspar_web::HttpRequest`, replies to `HttpResponseLog`), Shell Command
+//!   programs run (`caspar_playout::control::shell_command`), "Stop all auto-loops", "Go to top/bottom"
 //!   and the Playout Command item's key press act on the rundown (the key
 //!   is passed on as well, for the Duration panel).
 //! * A movie row listens to its server's OSC for its channel and layer
@@ -38,6 +40,7 @@ use caspar_onair::{
     CoreEnv, CoreHost, Env, Event, MovieOscMessage, Output, Playout, PlayoutSource,
 };
 use caspar_osc::{OscSender, OscSubscription, OscSubscriptionRegistry, OscValue};
+use caspar_playout::control::shell_command::{self, ShellProcess};
 use caspar_playout::control::ControlEffect;
 use caspar_rundown::{ActionSource, Effect, Host, ItemId, PlayoutType, PlayoutTypeExt, Rundown};
 
@@ -141,6 +144,9 @@ pub struct Outside {
     /// modifier is held. A Playout Command item's key press is executed
     /// with it, as the rundown's own key handler does.
     pub preview_redirect: bool,
+    /// The runtime HTTP GET and POST items send on (the core's); without
+    /// one they send nothing.
+    pub runtime: Option<tokio::runtime::Handle>,
 }
 
 impl Outside {
@@ -151,6 +157,7 @@ impl Outside {
             host: Box::new(Offline),
             gpo: None,
             preview_redirect: false,
+            runtime: None,
         }
     }
 
@@ -168,6 +175,7 @@ impl Outside {
                 Arc::new(move |port| handle.trigger(port))
             }),
             preview_redirect: false,
+            runtime: core.handle(),
         }
     }
 
@@ -194,6 +202,15 @@ pub struct OnAirHost {
     shot_keys: BTreeMap<(String, i32, i32, String), u64>,
     /// When the movie subscriptions were last brought up to date.
     movies_synced: Option<Instant>,
+    /// Each HTTP item's `HttpRequest`: made on first use and kept, so its
+    /// connections are reused, as the widget's member is.
+    http: BTreeMap<ItemId, caspar_web::HttpRequest>,
+    /// Each Shell Command item's program still running (`this->process`),
+    /// with its command line.
+    shells: BTreeMap<ItemId, (String, ShellProcess)>,
+    /// Programs a newer run of their item replaced: still reported when
+    /// they end, as their `finished` handlers still run.
+    orphans: Vec<(ItemId, ShellProcess)>,
 }
 
 impl Default for OnAirHost {
@@ -231,7 +248,16 @@ impl OnAirHost {
             shots: caspar_onair::Engine::new(),
             shot_keys: BTreeMap::new(),
             movies_synced: None,
+            http: BTreeMap::new(),
+            shells: BTreeMap::new(),
+            orphans: Vec::new(),
         }
+    }
+
+    /// The playout actions items ran since the last call
+    /// ([`Playout::take_executed`]): the live run sheet's on-air feed.
+    pub fn take_executed(&mut self) -> Vec<(ItemId, PlayoutType)> {
+        self.playout.take_executed()
     }
 
     /// The milliseconds the timers run on.
@@ -300,6 +326,7 @@ impl OnAirHost {
                     .movie_osc(rundown, host, env, now, item, message),
             );
         }
+        events.extend(self.finished_programs());
         events.extend(self.shots.poll(env, now).into_iter().filter_map(shot_event));
         let events = self.finish(rundown, outside, events);
         let stale = self
@@ -317,6 +344,8 @@ impl OnAirHost {
     pub fn due(&self) -> bool {
         self.next_deadline().is_some_and(|due| due <= self.now_ms())
             || self.movies.waiting()
+            || !self.shells.is_empty()
+            || !self.orphans.is_empty()
             || self
                 .movies_synced
                 .is_none_or(|at| at.elapsed() >= MOVIE_RESYNC)
@@ -392,8 +421,8 @@ impl OnAirHost {
         while let Some(event) = queue.pop_front() {
             match &event {
                 Event::Send { device, command } => outside.servers.send(device, command),
-                Event::Item(Output::Control { effect, .. }) => {
-                    let more = self.control(rundown, outside, effect);
+                Event::Item(Output::Control { item, effect }) => {
+                    let more = self.control(rundown, outside, *item, effect);
                     match more {
                         Control::Done(more) => {
                             // What the effect started runs before what
@@ -410,7 +439,6 @@ impl OnAirHost {
                             }
                             continue;
                         }
-                        Control::PassOn => {}
                     }
                 }
                 _ => {}
@@ -424,6 +452,7 @@ impl OnAirHost {
         &mut self,
         rundown: &mut Rundown<C>,
         outside: &Outside,
+        item: ItemId,
         effect: &ControlEffect,
     ) -> Control {
         let now = self.now_ms();
@@ -437,10 +466,7 @@ impl OnAirHost {
                 Control::Done(Vec::new())
             }
             ControlEffect::Osc(send) => {
-                // oscpack throws on a port it cannot use; the widget catches
-                // nothing, the Rust sender reports it and the item carries on.
                 use caspar_playout::control::osc_output::OscValue as V;
-                let port = u16::try_from(send.port).unwrap_or(0);
                 let value = match &send.value {
                     V::Bool(b) => OscValue::Bool(*b),
                     V::Double(d) => OscValue::Double(*d),
@@ -448,11 +474,15 @@ impl OnAirHost {
                     V::Int(i) => OscValue::Int(*i),
                     V::String(s) => OscValue::String(s.clone()),
                 };
-                if let Err(error) =
-                    OscSender::new().send(&send.address, port, &send.path, &value, send.use_bundle)
-                {
-                    log::warn!("OSC Output to {}:{}: {error:?}", send.address, send.port);
-                }
+                // Resolving the address can block on DNS, so the sending
+                // happens on a thread of its own, in the order decided.
+                osc_output(OscOut {
+                    address: send.address.clone(),
+                    port: send.port,
+                    path: send.path.clone(),
+                    value,
+                    use_bundle: send.use_bundle,
+                });
                 Control::Done(Vec::new())
             }
             ControlEffect::StopAllAutoLoops => Control::Done(self.playout.stop_all_auto_loops()),
@@ -481,19 +511,160 @@ impl OnAirHost {
                 Control::PassOnThen(events)
             }
             ControlEffect::Statusbar(message) => {
+                Control::Done(vec![Event::Rundown(control_status(message))])
+            }
+            // request.sendGet(url, httpData) / sendPost: the reply goes to
+            // HttpResponseLog when it comes, whatever happened meanwhile.
+            ControlEffect::HttpGet { url, data } | ControlEffect::HttpPost { url, data } => {
+                let Some(runtime) = &outside.runtime else {
+                    log::debug!("HTTP item {url}: no network runtime, nothing sent");
+                    return Control::Done(Vec::new());
+                };
+                let mut query = caspar_web::UrlQuery::new();
+                for (key, value) in data {
+                    query.add_query_item(key, value);
+                }
+                let request = self.http.entry(item).or_default();
+                let _inside = runtime.enter();
+                // The reply is logged by the request itself; its handle is
+                // not needed.
+                drop(match effect {
+                    ControlEffect::HttpGet { .. } => request.send_get(url, &query),
+                    _ => request.send_post(url, &query),
+                });
+                Control::Done(Vec::new())
+            }
+            // executePlay's QProcess. With "wait for finish" this blocks the
+            // window until the program ends or its timeout, as the original
+            // blocks its GUI thread on purpose.
+            ControlEffect::ShellRun(run) => {
+                let (effects, process) = shell_command::run(run);
+                if let Some(process) = process {
+                    self.playout.set_shell_running(item, true);
+                    if let Some((_, older)) = self
+                        .shells
+                        .insert(item, (run.command_line.clone(), process))
+                    {
+                        self.orphans.push((item, older));
+                    }
+                }
+                Control::Done(playout_events(item, effects))
+            }
+            // executeStop on an item whose program is still going kills it.
+            ControlEffect::ShellKill => {
+                let Some((command_line, process)) = self.shells.get_mut(&item) else {
+                    return Control::Done(Vec::new());
+                };
+                // Already ended: its `finished` handler runs, nothing is
+                // killed.
+                if let Some(effects) = process.try_finish() {
+                    self.shells.remove(&item);
+                    self.playout.set_shell_running(item, false);
+                    return Control::Done(playout_events(item, effects));
+                }
+                process.kill();
                 Control::Done(vec![Event::Rundown(Effect::Statusbar {
-                    message: message.clone(),
+                    message: format!("Shell: killed \"{command_line}\""),
                     timeout_ms: 0,
                     error: false,
                 })])
             }
-            ControlEffect::HttpGet { .. }
-            | ControlEffect::HttpPost { .. }
-            | ControlEffect::ShellRun(_)
-            | ControlEffect::ShellKill
-            | ControlEffect::LogResponse { .. } => Control::PassOn,
+            // HttpResponseLog::getInstance().logResponse(...): the HTTP log
+            // panel shows it.
+            ControlEffect::LogResponse {
+                kind,
+                request,
+                code,
+                text,
+            } => {
+                caspar_web::HttpResponseLog::instance().log_response(kind, request, *code, text);
+                Control::Done(Vec::new())
+            }
         }
     }
+
+    /// The `finished` handlers of the programs that ended since the last
+    /// call: their log lines and status bar text, in the order they are
+    /// found.
+    fn finished_programs(&mut self) -> Vec<Event> {
+        let mut events = Vec::new();
+        let ended: Vec<ItemId> = self
+            .shells
+            .iter_mut()
+            .filter_map(|(&item, (_, process))| {
+                process.try_finish().map(|effects| {
+                    events.extend(playout_events(item, effects));
+                    item
+                })
+            })
+            .collect();
+        for item in ended {
+            self.shells.remove(&item);
+            self.playout.set_shell_running(item, false);
+        }
+        self.orphans
+            .retain_mut(|(item, process)| match process.try_finish() {
+                Some(effects) => {
+                    events.extend(playout_events(*item, effects));
+                    false
+                }
+                None => true,
+            });
+        events
+    }
+}
+
+/// One OSC Output message.
+struct OscOut {
+    address: String,
+    port: i32,
+    path: String,
+    value: OscValue,
+    use_bundle: bool,
+}
+
+/// Sends `message` on the OSC Output thread, started on first use: one
+/// thread for every item, so messages leave in the order they were decided
+/// and a slow DNS lookup never holds up the window.
+fn osc_output(message: OscOut) {
+    use std::sync::mpsc::{channel, Sender};
+    use std::sync::OnceLock;
+    static QUEUE: OnceLock<Mutex<Sender<OscOut>>> = OnceLock::new();
+    let queue = QUEUE.get_or_init(|| {
+        let (sender, receiver) = channel::<OscOut>();
+        std::thread::Builder::new()
+            .name("osc-output".into())
+            .spawn(move || {
+                let osc = OscSender::new();
+                for m in receiver {
+                    // oscpack throws on a port it cannot use; the widget
+                    // catches nothing, the Rust sender reports it and the
+                    // item carries on.
+                    let port = u16::try_from(m.port).unwrap_or(0);
+                    if let Err(error) = osc.send(&m.address, port, &m.path, &m.value, m.use_bundle)
+                    {
+                        log::warn!("OSC Output to {}:{}: {error:?}", m.address, m.port);
+                    }
+                }
+            })
+            .expect("start the OSC Output thread");
+        Mutex::new(sender)
+    });
+    let _ = lock(queue).send(message);
+}
+
+/// An item's own effects (the shell process's ends) as the events the
+/// engine would report for it.
+fn playout_events(item: ItemId, effects: Vec<caspar_playout::Effect>) -> Vec<Event> {
+    effects
+        .into_iter()
+        .filter_map(|effect| match effect {
+            caspar_playout::Effect::Control(effect) => {
+                Some(Event::Item(Output::Control { item, effect }))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// What a Shotbox item reports that the window acts on: only its
@@ -542,8 +713,6 @@ enum Control {
     Done(Vec<Event>),
     /// Done here and passed on to the panels as well, then these follow.
     PassOnThen(Vec<Event>),
-    /// For the panels.
-    PassOn,
 }
 
 /// The OSC a movie row hears (`RundownMovieWidget::configureOscSubscriptions`):
@@ -661,5 +830,32 @@ impl MovieOsc {
                 });
             self.subscriptions.insert(path, (subscription, listeners));
         }
+    }
+}
+
+/// A control item's `StatusbarEvent(text)` (the Shell Command item's): the
+/// three-second default, not an error.
+fn control_status(message: &str) -> Effect {
+    Effect::Statusbar {
+        message: message.to_string(),
+        timeout_ms: 3000,
+        error: false,
+    }
+}
+
+#[cfg(test)]
+mod control_status_tests {
+    use super::*;
+
+    #[test]
+    fn a_shell_command_message_goes_after_three_seconds() {
+        assert_eq!(
+            control_status("Shell: \"x\" exited 0"),
+            Effect::Statusbar {
+                message: "Shell: \"x\" exited 0".into(),
+                timeout_ms: 3000,
+                error: false,
+            }
+        );
     }
 }
