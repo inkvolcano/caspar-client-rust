@@ -31,6 +31,14 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
+concurrency:
+  group: symbols-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   symbolicate:
     strategy:

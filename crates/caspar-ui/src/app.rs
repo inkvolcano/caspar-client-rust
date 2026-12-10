@@ -55,6 +55,9 @@ pub struct Options {
     /// menu: the example binary's `--run=Settings`, for screenshot sweeps
     /// (tools/a11y/sweep.sh).
     pub start_commands: Vec<Command>,
+    /// When `main` began its clock (`startClock`, after the startup guard):
+    /// the start time is logged once the window is built.
+    pub started_at: Option<Instant>,
 }
 
 /// The client's window: the shell, its panels and the running client, as an eframe app.
@@ -145,6 +148,29 @@ pub struct CasparApp {
     restarting: bool,
     /// Ctrl+F6 between panels (item 120).
     panel_focus: crate::a11y::PanelFocus,
+    /// What the keyboard ran, for tests that drive the window with keys
+    /// ([`CasparApp::record_keys`]).
+    key_record: KeyRecord,
+}
+
+/// Whether the window keeps what its keys ran ([`CasparApp::record_keys`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeyRecording {
+    /// Keys run their actions and nothing is kept (always, outside tests).
+    #[default]
+    Off,
+    /// Keys run their actions, and each action is kept.
+    Record,
+    /// Each action a key comes to is kept and not run, so a test can press
+    /// every shortcut in turn without Settings opening or a file closing in
+    /// between.
+    RecordOnly,
+}
+
+#[derive(Debug, Default)]
+struct KeyRecord {
+    mode: KeyRecording,
+    ran: Vec<(Action, shortcuts::keys::Mods)>,
 }
 
 /// What a window message box is for.
@@ -212,6 +238,8 @@ impl CasparApp {
                 Err(error) => database_error = Some(error),
             }
         }
+        // windowClock: the window's own construction, after the database.
+        let window_clock = Instant::now();
         let config = options.config.unwrap_or_else(|| {
             opened
                 .as_ref()
@@ -231,6 +259,13 @@ impl CasparApp {
         let fitted_to = screen_height(&mut screen);
         let (dock, column_fit) = build_dock(&shell.config, 900.0, fitted_to);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
+        if let Some(services) = opened.as_mut() {
+            // An OSC trigger takes the next frame now, not the next timed one.
+            let ctx = cc.egui_ctx.clone();
+            services
+                .remote_triggers()
+                .set_waker(move || ctx.request_repaint());
+        }
         let help = crate::host::help::Help::new(opened.as_ref());
         if options.demo {
             hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
@@ -257,6 +292,20 @@ impl CasparApp {
                 StatusMessage::sticky(format!("Unable to open database: {error}")).important(),
             );
         }
+        // loadConfiguration: the command line, then Settings > General >
+        // Start in fullscreen.
+        let fullscreen = options.fullscreen || shell.config.get("StartFullscreen") == "true";
+        if fullscreen && !options.fullscreen {
+            cc.egui_ctx
+                .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+        }
+        if let Some(started_at) = options.started_at {
+            log::debug!(
+                "Starting the client took {} ms, of which the window took {} ms",
+                started_at.elapsed().as_millis(),
+                window_clock.elapsed().as_millis()
+            );
+        }
         let files = RundownFiles::new(
             caspar_settings::paths::home_path(),
             opened.is_some(),
@@ -271,7 +320,7 @@ impl CasparApp {
             had_focus: true,
             dock,
             column_fit,
-            status_bar_fit: crate::dock::HeightFit::default(),
+            status_bar_fit: crate::dock::HeightFit,
             data: MockData::new(),
             started: Instant::now(),
             start_commands: options.start_commands,
@@ -315,6 +364,7 @@ impl CasparApp {
             window_prompt: None,
             restarting: false,
             panel_focus: Default::default(),
+            key_record: KeyRecord::default(),
             dialogs: Box::new(NativeDialogs),
         };
         app.with_files(|files, tabs, store, _| {
@@ -832,6 +882,9 @@ impl CasparApp {
         if let Some(tab) = self.hosted.rundown_vm_mut().take_focus() {
             caspar_panel_rundown::panel::focus_tree(ctx, caspar_panel_rundown::model::TabId(tab.0));
         }
+        // OSC triggers before the frame's drawing, so what they play goes out
+        // first (work item 190), and also while the window is hidden.
+        self.remote_triggers();
         self.hosted.play(self.services.as_ref());
         if let Some(due) = self.hosted.next_due() {
             ctx.request_repaint_after(due);
@@ -885,6 +938,27 @@ impl CasparApp {
     /// operating system's dialogs. For tests that drive the window.
     pub fn set_file_dialogs(&mut self, dialogs: Box<dyn FileDialogs>) {
         self.dialogs = dialogs;
+    }
+
+    /// Keeps (and with [`KeyRecording::RecordOnly`], holds back) every action
+    /// the keyboard comes to, with the modifiers held, for tests that press
+    /// real keys in the window (tests/keys.rs). What was kept is dropped.
+    pub fn record_keys(&mut self, mode: KeyRecording) {
+        self.key_record = KeyRecord {
+            mode,
+            ran: Vec::new(),
+        };
+    }
+
+    /// The actions kept since the last call ([`CasparApp::record_keys`]).
+    pub fn take_key_actions(&mut self) -> Vec<(Action, shortcuts::keys::Mods)> {
+        std::mem::take(&mut self.key_record.ran)
+    }
+
+    /// The shell (menus' checked state, Preview and Autostep mode, the status
+    /// bar), for tests that check what a command did.
+    pub fn shell(&self) -> &Shell {
+        &self.shell
     }
 
     /// The panels the window hosts, for tests that check what a command did.
@@ -1153,8 +1227,15 @@ impl CasparApp {
 
         let situation = Situation {
             context: shortcuts::map::Context {
+                // A modal dialog is its own window in Qt: the main window's
+                // shortcuts stop while it is up. Settings on the database is
+                // the services' dialog, not `show_settings` (found by
+                // tests/keys.rs: F2 played from behind Settings).
                 main_window_active: focused
                     && !self.show_settings
+                    && !self.services.as_ref().is_some_and(Services::settings_open)
+                    && self.window_prompt.is_none()
+                    && !self.preset_dialog.is_open()
                     && !self.help.any_open()
                     && !self.repository.dialog_open()
                     && !self.files.dialog_open()
@@ -1174,6 +1255,16 @@ impl CasparApp {
             split_view: false,
             now_ms: self.started.elapsed().as_millis() as u64,
         };
+        // eframe sends Ctrl+X/C/V as Cut, Copy and Paste with no key press;
+        // outside a text field they are the keys the rundown and the
+        // shortcut map read (found by tests/keys.rs: the rundown's Ctrl+C
+        // never reached it in the real window).
+        if !ctx.text_edit_focused() {
+            ctx.input_mut(|i| {
+                let modifiers = i.modifiers;
+                shortcuts::egui_input::clipboard_keys(&mut i.events, modifiers);
+            });
+        }
         let events = ctx.input(|i| i.events.clone());
         let mut taken = vec![false; events.len()];
         let mut effects = Vec::new();
@@ -1212,11 +1303,30 @@ impl CasparApp {
                 });
             });
         }
+        // What is left goes to the focused widget. egui's text fields also
+        // edit on Ctrl+H/K/U/W (Emacs style); Qt's do not (tests/keys.rs).
+        if ctx.text_edit_focused() {
+            ctx.input_mut(|i| {
+                i.events.retain(|e| {
+                    !shortcuts::egui_input::is_emacs_edit_key(e, cfg!(target_os = "macos"))
+                })
+            });
+        }
         self.apply_key_effects(ctx, effects);
     }
 
     fn apply_key_effects(&mut self, ctx: &egui::Context, effects: Vec<shortcuts::Effect>) {
         for effect in effects {
+            if let shortcuts::Effect::Run { action, mods } = effect {
+                match self.key_record.mode {
+                    KeyRecording::Off => {}
+                    KeyRecording::Record => self.key_record.ran.push((action, mods)),
+                    KeyRecording::RecordOnly => {
+                        self.key_record.ran.push((action, mods));
+                        continue;
+                    }
+                }
+            }
             match effect {
                 shortcuts::Effect::Run {
                     action: Action::Command(Command::PanicClearAll),
@@ -1560,7 +1670,8 @@ impl CasparApp {
                     caspar_panel_settings::modal::Prompt::question(
                         "Restart the Client?",
                         caspar_panel_settings::settings_dialog::restart_question(restart),
-                    ),
+                    )
+                    .with_default(caspar_panel_settings::modal::Answer::No),
                     WindowPrompt::Restart,
                 ));
             }
@@ -1877,6 +1988,16 @@ impl eframe::App for CasparApp {
             self.guard.record(crate::panel_guard::FRAME, caught);
             ctx.request_repaint();
         }
+        // What this frame's keys, clicks, menus and OSC triggers played goes
+        // to the servers now, as the original sends from inside the key or
+        // signal handler, not at the start of the next frame, which may be
+        // up to 50 ms away (work item 190, docs/performance.md#on-air-latency).
+        if !self.shut_down {
+            self.hosted.play(self.services.as_ref());
+            if self.hosted.has_onair_events() {
+                ctx.request_repaint();
+            }
+        }
         self.guard.window_banner(&ctx);
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
@@ -2011,8 +2132,14 @@ impl CasparApp {
                     focus: &mut self.panel_focus,
                     content_heights: Vec::new(),
                 };
+                // The Status Bar has no title tab in the original.
+                crate::dock::hide_title_tabs(&mut self.dock);
                 DockArea::new(&mut self.dock)
                     .style(dock_style.clone())
+                    .hidable_tab_bars(true)
+                    // A Qt panel tab has no context menu (no Eject, Close
+                    // or Hide tab bar).
+                    .tab_context_menus(false)
                     .show_close_buttons(false)
                     .show_add_buttons(false)
                     .show_leaf_close_all_buttons(false)
@@ -2031,14 +2158,18 @@ impl CasparApp {
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
                 crate::dock::enforce_min_widths_with(&mut self.dock, clock.dual && !clock.stacked);
-                // The Status Bar grows while its history is open.
-                let status_bar = &viewer.cx.hosted.status_bar;
-                let wanted = status_bar
-                    .model
-                    .expanded
-                    .then(|| status_bar.wanted_height());
-                self.status_bar_fit
-                    .apply(&mut self.dock, "StatusBar", wanted);
+                // The Status Bar is as tall as its row (collapsed) or its
+                // history (open), as its fixed size policy makes it in Qt.
+                let margin = dock_style.tab.tab_body.inner_margin;
+                let wanted = viewer.cx.hosted.status_bar.wanted_height()
+                    + f32::from(margin.top)
+                    + f32::from(margin.bottom);
+                if self
+                    .status_bar_fit
+                    .apply(&mut self.dock, "StatusBar", wanted)
+                {
+                    ui.ctx().request_repaint();
+                }
                 (
                     std::mem::take(&mut viewer.cx.host.writes),
                     viewer.cx.rebuild_layout,
@@ -2088,7 +2219,6 @@ impl CasparApp {
             let height = ctx.content_rect().height();
             self.rebuild_dock(height);
         }
-        self.remote_triggers();
         self.rundown_tabs();
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         crate::frame_stats::mark("hosted-pump");
@@ -2417,5 +2547,65 @@ mod sweep_tests {
             caspar_panel_rundown::RundownViewModel::view(&app.hosted.rundown.model).split,
             Some(caspar_panel_rundown::model::SplitOrientation::Vertical)
         );
+    }
+}
+
+#[cfg(test)]
+mod command_line_rundown_tests {
+    use super::*;
+    use crate::config::Config;
+
+    /// `--rundown <file>`: `RundownWidget`'s constructor has made the "New
+    /// Rundown" tab, and `loadConfiguration` then fires `OpenRundownEvent`,
+    /// which adds the file's tab beside it and brings it to the front
+    /// (window-chrome item 6).
+    #[test]
+    fn a_rundown_named_on_the_command_line_opens_beside_new_rundown() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("smoke.xml");
+        std::fs::write(
+            &path,
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<items>\n    <allowremotetriggering>true</allowremotetriggering>\n</items>\n",
+        )
+        .unwrap();
+        let path = path.to_string_lossy().replace('\\', "/");
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                rundown: Some(path.clone()),
+                ..Default::default()
+            },
+        );
+        // A few frames: nothing after startup takes the empty tab away.
+        for _ in 0..3 {
+            let mut frame = eframe::Frame::_new_kittest();
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                eframe::App::logic(&mut app, ui.ctx(), &mut frame);
+                eframe::App::ui(&mut app, ui, &mut frame)
+            });
+            out.textures_delta.clear();
+        }
+        let model = &app.hosted.rundown.model;
+        let workspace = model.workspace();
+        let tabs: Vec<(String, String)> = workspace
+            .tab_order()
+            .into_iter()
+            .map(|t| {
+                let tab = workspace.tab(t).unwrap();
+                (tab.text().to_string(), tab.active_rundown().to_string())
+            })
+            .collect();
+        assert_eq!(
+            tabs,
+            [
+                ("New Rundown".to_string(), "New Rundown".to_string()),
+                ("smoke".to_string(), path.clone()),
+            ]
+        );
+        let active = model.active_tab().unwrap();
+        assert_eq!(workspace.tab(active).unwrap().text(), "smoke");
     }
 }

@@ -42,7 +42,7 @@ pub mod player;
 pub mod timers;
 
 pub use crate::core::{CoreEnv, CoreHost};
-pub use engine::{Engine, Output};
+pub use engine::{AfterAutoPlay, Engine, Output};
 pub use env::{Env, Settings};
 pub use gateway::{TabsPlayout, WindowEvent};
 pub use group::GroupItem;
