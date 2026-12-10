@@ -46,10 +46,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check out the original client
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: inkvolcano/casparcg-client
           ref: ${{ env.ORIGINAL_REF }}
@@ -118,7 +118,7 @@ jobs:
 
       - name: Upload results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: reverse-native-${{ runner.os }}
           path: oracle/reverse/build/native-out/

@@ -61,7 +61,7 @@ jobs:
     # oldest one a venue is likely to run: built here, it runs on 22.04 and on.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -128,7 +128,7 @@ jobs:
           set -e
           [ "$status" -eq 124 ] || { echo "Template Push exited with $status before 10 s"; exit 1; }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-linux
           path: dist/*
@@ -148,7 +148,7 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -232,7 +232,7 @@ jobs:
           fi
           packaging/macos/detach.sh "$MOUNT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-macos-${{ matrix.arch }}
           path: |
@@ -254,10 +254,10 @@ jobs:
       matrix:
         package: [deb, appimage]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: tests/smoke
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-linux
           path: dist
@@ -283,7 +283,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1920x1080x24"
           python3 tests/smoke/smoke.py "${{ steps.install.outputs.client }}" --work "$RUNNER_TEMP/smoke"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: smoke-linux-${{ matrix.package }}
@@ -300,10 +300,10 @@ jobs:
       matrix:
         arch: [arm64, x86_64]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: tests/smoke
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-macos-${{ matrix.arch }}
           path: dist
@@ -330,7 +330,7 @@ jobs:
           "$RUNNER_TEMP/Applications/CasparCG Client.app/Contents/MacOS/casparcg-client"
           --work "$RUNNER_TEMP/smoke"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: smoke-macos-${{ matrix.arch }}

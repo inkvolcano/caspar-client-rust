@@ -64,7 +64,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The golden files are pinned to one commit of the original; the random
       # cases run against the same one, so a failure here is the port's and
@@ -74,7 +74,7 @@ jobs:
         run: echo "commit=$(cat crates/caspar-amcp/tests/golden/ORIGINAL_COMMIT)" >> "$GITHUB_OUTPUT"
 
       - name: Check out the original client
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: inkvolcano/casparcg-client
           ref: ${{ steps.pin.outputs.commit }}

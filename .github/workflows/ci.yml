@@ -41,7 +41,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # What eframe (glow, x11, wayland) and cpal (ALSA) link against, plus a
       # virtual display and Mesa so a window can be opened in a test.
@@ -81,7 +81,7 @@ jobs:
       # drew differently from their snapshots, with a diff of each.
       - name: Upload e2e snapshot differences
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-snapshots-${{ matrix.os }}
           path: target/tmp/e2e-snapshots/
@@ -108,7 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Linux system dependencies
         run: |
           sudo apt-get update
@@ -137,7 +137,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Linux system dependencies
         run: |
           sudo apt-get update
@@ -155,7 +155,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Build output belongs in target/ or oracle/*/build/, never in git;
       # that includes Python's __pycache__.
       - name: No compiled binaries in the repository
@@ -183,7 +183,7 @@ jobs:
         checks: [advisories, "bans licenses sources"]
     continue-on-error: ${{ matrix.checks == 'advisories' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check ${{ matrix.checks }}
@@ -195,7 +195,7 @@ jobs:
   windows-cross:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-gnu
@@ -213,7 +213,7 @@ jobs:
   msrv:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Toolchain from rust-version
         id: msrv
         run: echo "version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
@@ -232,7 +232,7 @@ jobs:
   release-scripts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: packaging/test-check-build-number.sh
       - run: packaging/test-release-body.sh
 
@@ -240,7 +240,7 @@ jobs:
   tools:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 -I -m unittest discover -s tools/tests -v
 
   # Every deliberate difference (crates/*/DIFFERENCES.md) has an id and a
@@ -248,7 +248,7 @@ jobs:
   differences:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 -I tools/differences-index.py --check --allow-gaps
 
   # Items 321 and 323: the checks that keep the reviews' recurring bugs out.
@@ -259,7 +259,7 @@ jobs:
   review-checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 -I tools/ci/exhaustive-matches.py --list
       - run: python3 -I tools/ci/ui-thread-calls.py
 
@@ -270,7 +270,7 @@ jobs:
   stand-ins:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 -I tools/ci/stand-ins.py --check
 
   # docs/strings.md and docs/log-messages.md against the pinned original
@@ -279,12 +279,12 @@ jobs:
   text-audits:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Pinned original commit
         id: pin
         run: echo "commit=$(cat docs/text-audits.ORIGINAL_COMMIT)" >> "$GITHUB_OUTPUT"
       - name: Check out the original client
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: inkvolcano/casparcg-client
           ref: ${{ steps.pin.outputs.commit }}
@@ -302,12 +302,12 @@ jobs:
   notices:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about@0.9.3
       - run: packaging/notices/generate.sh v0.0.0-0 THIRD-PARTY-NOTICES.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: third-party-notices
           path: THIRD-PARTY-NOTICES.txt
@@ -317,7 +317,7 @@ jobs:
   unsafe:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 -I tools/unsafe-audit.py
       - uses: dtolnay/rust-toolchain@nightly
         with:
@@ -340,7 +340,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -351,7 +351,7 @@ jobs:
       - name: Job summary
         if: always()
         run: cat target/leaks/*.md >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: leaks-${{ github.run_id }}

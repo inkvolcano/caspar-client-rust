@@ -64,7 +64,7 @@ jobs:
         run: |
           echo "CASPAR_WORK=$RUNNER_TEMP/caspar" >> "$GITHUB_ENV"
           echo "CASPAR_SCANNER=$RUNNER_TEMP/caspar-scanner" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -90,7 +90,7 @@ jobs:
 
       - name: Keep the server's logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: real-server-logs
           path: |

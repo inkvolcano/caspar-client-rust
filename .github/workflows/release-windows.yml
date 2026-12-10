@@ -64,7 +64,7 @@ jobs:
   windows:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -113,7 +113,7 @@ jobs:
       # The installer is cached, so a pull request run doesn't depend on NDI's
       # CDN. Bump the key's suffix to fetch a newer runtime.
       - name: Cache the NDI runtime installer
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/ndi/ndi-runtime.exe
           key: ndi-6-runtime-${{ env.NDI_RUNTIME_URL }}-1
@@ -141,7 +141,7 @@ jobs:
           "dll=$dll" >> $env:GITHUB_OUTPUT
 
       - name: Relay PHP from the C++ client
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: inkvolcano/casparcg-client
           ref: ${{ env.PHP_FROM }}
@@ -208,7 +208,7 @@ jobs:
           $env:CASPAR_E2E_VERSION = "${{ steps.version.outputs.version }}"
           cargo test --locked -p caspar-updater --test end_to_end
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-windows
           path: dist/*
@@ -226,10 +226,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: tests/smoke
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-windows
           path: dist
@@ -271,7 +271,7 @@ jobs:
           GALLIUM_DRIVER: llvmpipe
         run: python tests/smoke/smoke.py "${{ steps.unpack.outputs.exe }}" --work "$env:RUNNER_TEMP\smoke"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: smoke-windows
