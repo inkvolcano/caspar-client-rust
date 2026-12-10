@@ -61,6 +61,15 @@ pub trait Servers: Env {
     fn address_of(&self, _name: &str) -> Option<String> {
         None
     }
+
+    /// `CasparDevice::resolveIpAddress()` on the server of that name: the
+    /// address its OSC comes from. `None` when there is no such server, or
+    /// while its name is still being looked up: this is asked on the
+    /// window's thread every pass, so it must never wait for DNS.
+    fn osc_address_of(&self, name: &str) -> Option<String> {
+        self.address_of(name)
+            .map(|address| caspar_repository::resolve::resolve_ip_address(&address))
+    }
 }
 
 impl Servers for CoreEnv {
@@ -72,6 +81,14 @@ impl Servers for CoreEnv {
         self.devices
             .device_by_name(name)
             .map(|device| device.address())
+    }
+
+    /// The device's own cached resolver (`caspar_amcp::resolve`), asked
+    /// without waiting.
+    fn osc_address_of(&self, name: &str) -> Option<String> {
+        self.devices
+            .device_by_name(name)
+            .and_then(|device| device.try_resolve_ip_address())
     }
 }
 
@@ -1114,10 +1131,11 @@ impl MovieOsc {
     ) {
         let mut wanted: BTreeMap<String, (Part, Vec<Owner>)> = BTreeMap::new();
         let mut listen = |owner: Owner, device: &str, channel: i32, videolayer: i32| {
-            let Some(address) = outside.servers.address_of(device) else {
+            // A name still being looked up subscribes once it resolved (the
+            // next sync); the lookup never holds up the window.
+            let Some(ip) = outside.servers.osc_address_of(device) else {
                 return;
             };
-            let ip = caspar_repository::resolve::resolve_ip_address(&address);
             let filters = caspar_onair::osc::filters(&ip, channel, videolayer);
             for (path, part) in
                 filters

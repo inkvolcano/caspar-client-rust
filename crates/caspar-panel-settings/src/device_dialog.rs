@@ -663,6 +663,7 @@ impl DeviceDialog {
     /// What the host's folder or file picker chose.
     /// The Browse buttons (`browseTemplatePath` and the others): the picker
     /// starts at what is typed, and a cancelled picker changes nothing.
+    /// Asked each frame until the picker answers.
     pub fn run_browse(&mut self, services: &mut dyn SettingsServices) {
         let chosen = match self.browse {
             None => return,
@@ -679,8 +680,9 @@ impl DeviceDialog {
             ),
         };
         match chosen {
-            Some(path) if !path.is_empty() => self.browsed(path),
-            _ => self.browse = None,
+            std::task::Poll::Pending => {}
+            std::task::Poll::Ready(Some(path)) if !path.is_empty() => self.browsed(path),
+            std::task::Poll::Ready(_) => self.browse = None,
         }
     }
 

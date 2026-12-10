@@ -157,6 +157,8 @@ struct FakeServers {
     sent: Rc<RefCell<Vec<(String, String)>>>,
     /// Where the OSC output "out" points.
     osc_port: i32,
+    /// The server's name is still being looked up; counts the asks.
+    resolving: Rc<std::cell::Cell<Option<usize>>>,
 }
 
 impl FakeServers {
@@ -211,6 +213,14 @@ impl Servers for FakeServers {
 
     fn address_of(&self, name: &str) -> Option<String> {
         (name == SERVER).then(|| "127.0.0.1".to_string())
+    }
+
+    fn osc_address_of(&self, name: &str) -> Option<String> {
+        if let Some(asked) = self.resolving.get() {
+            self.resolving.set(Some(asked + 1));
+            return None;
+        }
+        self.address_of(name)
     }
 }
 
@@ -425,6 +435,35 @@ fn a_movie_row_hears_its_server() {
     let effects = rundown_effects(&mut rundown);
     onair.frame(&mut rundown, &outside, effects);
     assert!(onair.movie_addresses().is_empty());
+}
+
+#[test]
+fn a_server_name_still_being_looked_up_never_holds_up_the_frame() {
+    let servers = FakeServers::default();
+    servers.resolving.set(Some(0));
+    let outside = outside(&servers, None);
+    let mut onair = host();
+    let (mut rundown, ids) = rundown(vec![movie("AMB")]);
+    rundown.select(Some(ids[0]), &ids[..1]);
+    onair.execute(
+        &mut rundown,
+        &outside,
+        PlayoutType::Play,
+        ActionSource::KeyPress,
+        None,
+        false,
+    );
+    onair.frame(&mut rundown, &outside, Vec::new());
+    // Played; the row's OSC waits for the answer instead of the window.
+    assert!(servers.take()[0].starts_with("PLAY 1-10"));
+    assert!(onair.movie_addresses().is_empty());
+    assert!(servers.resolving.get().unwrap() > 0);
+    // Answered: the next resync subscribes.
+    servers.resolving.set(None);
+    std::thread::sleep(std::time::Duration::from_millis(550));
+    assert!(onair.due());
+    onair.frame(&mut rundown, &outside, Vec::new());
+    assert_eq!(onair.movie_addresses().len(), 4);
 }
 
 fn rundown_effects(rundown: &mut Rundown<TestCommand>) -> Vec<caspar_rundown::Effect> {

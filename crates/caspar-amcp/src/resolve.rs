@@ -199,6 +199,31 @@ impl SharedResolver {
             .unwrap_or_default()
     }
 
+    /// The answer when it is known now (an IP, a kept answer, or a recent
+    /// failure as empty); otherwise `None`, and the lookup goes on in the
+    /// background (one at a time) for a later call. Never waits: for the
+    /// window's thread, which asks on every pass.
+    pub fn try_resolve(&self, address: &str) -> Option<String> {
+        let slot = {
+            let mut state = self.lock();
+            if let Some(known) = state.resolver.known(address, Instant::now()) {
+                return Some(known);
+            }
+            if state
+                .pending
+                .as_ref()
+                .is_some_and(|(name, _)| name == address)
+            {
+                return None;
+            }
+            let slot: Slot = Arc::new((Mutex::new(false), Condvar::new()));
+            state.pending = Some((address.to_string(), slot.clone()));
+            slot
+        };
+        self.start(address.to_string(), slot);
+        None
+    }
+
     fn start(&self, address: String, slot: Slot) {
         let job = {
             let state = Arc::clone(&self.state);
@@ -347,5 +372,47 @@ mod tests {
         assert_eq!(r.resolve("playout"), "192.168.7.7");
         assert_eq!(r.resolve("localhost"), "127.0.0.1");
         assert_eq!(r.resolve("127.1"), "127.1");
+    }
+
+    #[test]
+    fn try_resolve_never_waits_and_keeps_the_answer() {
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let calls = Arc::new(Mutex::new(0));
+        let lookup: BlockingLookup = {
+            let (gate, calls) = (gate.clone(), calls.clone());
+            Arc::new(move |_: &str| {
+                *calls.lock().unwrap() += 1;
+                let (open, signal) = &*gate;
+                let open = open.lock().unwrap();
+                drop(signal.wait_while(open, |open| !*open).unwrap());
+                None
+            })
+        };
+        // A budget far longer than the test: try_resolve must not use it.
+        let r = SharedResolver::new(lookup, Duration::from_secs(60));
+        let started = Instant::now();
+        for _ in 0..3 {
+            assert_eq!(r.try_resolve("stalled"), None);
+        }
+        assert!(started.elapsed() < Duration::from_millis(500));
+        assert_eq!(r.try_resolve("10.0.0.9"), Some("10.0.0.9".into()));
+        assert_eq!(r.try_resolve("localhost"), Some("127.0.0.1".into()));
+
+        let (open, signal) = &*gate;
+        *open.lock().unwrap() = true;
+        signal.notify_all();
+        let started = Instant::now();
+        loop {
+            match r.try_resolve("stalled") {
+                // A failure is kept as empty, for thirty seconds.
+                Some(answer) => {
+                    assert_eq!(answer, "");
+                    break;
+                }
+                None => assert!(started.elapsed() < Duration::from_secs(5)),
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(*calls.lock().unwrap(), 1);
     }
 }

@@ -14,10 +14,15 @@
 //!
 //! A `QMessageBox::exec()` blocks; an egui frame cannot. So a prompt is a
 //! [`Dialog`] this module draws each frame, and the step after it waits in
-//! `RundownFiles` until it is answered. File dialogs are native and block,
-//! as `QFileDialog` does, through [`FileDialogs`].
+//! `RundownFiles` until it is answered. File dialogs are native, through
+//! [`FileDialogs`], but do not block: `QFileDialog` ran a nested event loop
+//! that kept every timer and socket served, so the step that asked waits
+//! in `RundownFiles` and runs again once the dialog is answered
+//! ([`RundownFiles::resume`]), while the window's playout carries on
+//! ([`crate::picker`]).
 
 use std::collections::VecDeque;
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use caspar_panel_rundown::unsaved::{self, PromptKind, UnsavedPrompt};
@@ -78,19 +83,24 @@ pub trait RundownTabs {
 }
 
 /// The native file dialogs (`QFileDialog::getOpenFileName` /
-/// `getSaveFileName`). Each answers the chosen path, or an empty string.
+/// `getSaveFileName`). Each answers the chosen path, or an empty string, or
+/// [`Poll::Pending`] while the dialog is up: the caller asks again with the
+/// same dialog later ([`crate::picker`]).
 pub trait FileDialogs {
     /// `QFileDialog::getOpenFileName`.
-    fn open(&mut self, dialog: &FileDialog) -> String;
+    fn open(&mut self, dialog: &FileDialog) -> Poll<String>;
     /// `QFileDialog::getSaveFileName`.
-    fn save(&mut self, dialog: &FileDialog) -> String;
+    fn save(&mut self, dialog: &FileDialog) -> Poll<String>;
 }
 
 /// [`FileDialogs`] on the operating system's own dialogs.
 pub struct NativeDialogs;
 
 impl NativeDialogs {
-    fn dialog(dialog: &FileDialog) -> rfd::FileDialog {
+    fn dialog(
+        dialog: &FileDialog,
+        request: fn(&str) -> crate::picker::Request,
+    ) -> crate::picker::Request {
         // "Rundown (*.xml)"
         let (name, patterns) = dialog
             .filter
@@ -101,31 +111,26 @@ impl NativeDialogs {
             .split_whitespace()
             .map(|p| p.trim_start_matches("*."))
             .collect();
-        let native = rfd::FileDialog::new()
-            .set_title(dialog.title)
-            .add_filter(name, &extensions);
+        let native = request(dialog.title).filter(name, &extensions);
         // Qt takes a file name in place of the folder as the name the save
         // dialog starts on (Export Preset passes the preset's name).
         if dialog.directory.is_empty() || std::path::Path::new(&dialog.directory).is_dir() {
-            native.set_directory(&dialog.directory)
+            native.directory(&dialog.directory)
         } else {
-            native.set_file_name(&dialog.directory)
+            native.file_name(&dialog.directory)
         }
-    }
-
-    fn answer(path: Option<std::path::PathBuf>) -> String {
-        path.map(|p| p.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_default()
     }
 }
 
 impl FileDialogs for NativeDialogs {
-    fn open(&mut self, dialog: &FileDialog) -> String {
-        Self::answer(Self::dialog(dialog).pick_file())
+    fn open(&mut self, dialog: &FileDialog) -> Poll<String> {
+        let request = Self::dialog(dialog, crate::picker::Request::open_file);
+        crate::picker::ask(&request).map(crate::picker::qt_answer)
     }
 
-    fn save(&mut self, dialog: &FileDialog) -> String {
-        Self::answer(Self::dialog(dialog).save_file())
+    fn save(&mut self, dialog: &FileDialog) -> Poll<String> {
+        let request = Self::dialog(dialog, crate::picker::Request::save_file);
+        crate::picker::ask(&request).map(crate::picker::qt_answer)
     }
 }
 
@@ -199,6 +204,37 @@ enum Then {
     Open(String),
 }
 
+/// A step waiting for its file dialog's answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Waiting<K> {
+    /// File > Open Rundown... (the `path` it was asked with).
+    Open(String),
+    /// Saving `key`, then what comes after.
+    Save {
+        key: K,
+        save_as: bool,
+        then: AfterSave,
+    },
+}
+
+/// What a save that waited for its dialog goes on to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AfterSave {
+    /// Nothing (File > Save).
+    Nothing,
+    /// The tab closes ("Close Rundown" answered Yes).
+    Close,
+    /// The quit check goes on.
+    Quit,
+}
+
+/// How a save went.
+enum Saved {
+    Done(Option<SaveOutcome>),
+    /// The save dialog is up.
+    Waiting,
+}
+
 /// What the window does next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Outcome {
@@ -227,6 +263,8 @@ pub struct RundownFiles<K> {
     /// Tabs a rundown file was read into (`openRundown` got as far as
     /// `checkMissingMedia()`), oldest first.
     read: Vec<K>,
+    /// A step waiting for a file dialog.
+    waiting: Option<Waiting<K>>,
 }
 
 impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
@@ -246,6 +284,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
             status: Vec::new(),
             recent: Vec::new(),
             read: Vec::new(),
+            waiting: None,
         }
     }
 
@@ -277,9 +316,58 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         self.dialog.as_ref()
     }
 
-    /// A box is up: the window's shortcuts wait.
+    /// A box is up, or a file dialog this module asked for: the window's
+    /// shortcuts wait.
     pub fn dialog_open(&self) -> bool {
-        self.dialog.is_some()
+        self.dialog.is_some() || self.waiting.is_some()
+    }
+
+    /// A step is waiting for its file dialog.
+    pub fn waiting_for_dialog(&self) -> bool {
+        self.waiting.is_some()
+    }
+
+    /// Once a pass: the step waiting for a file dialog asks again, and goes
+    /// on once the dialog was answered.
+    pub fn resume<T: RundownTabs<Key = K>>(
+        &mut self,
+        tabs: &mut T,
+        store: &dyn Store,
+        dialogs: &mut dyn FileDialogs,
+    ) -> Outcome {
+        match self.waiting.take() {
+            None => Outcome::default(),
+            Some(Waiting::Open(path)) => {
+                self.open(tabs, store, dialogs, &path);
+                Outcome::default()
+            }
+            Some(Waiting::Save { key, save_as, then }) => {
+                match self.save_tab(tabs, store, dialogs, &key, save_as, then) {
+                    Saved::Waiting => Outcome::default(),
+                    Saved::Done(_) => self.after_save(tabs, store, dialogs, &key, then),
+                }
+            }
+        }
+    }
+
+    fn after_save<T: RundownTabs<Key = K>>(
+        &mut self,
+        tabs: &mut T,
+        store: &dyn Store,
+        dialogs: &mut dyn FileDialogs,
+        key: &K,
+        then: AfterSave,
+    ) -> Outcome {
+        match then {
+            AfterSave::Nothing => Outcome::default(),
+            AfterSave::Close => {
+                // Closed whatever came of the save, as the original.
+                self.closed(tabs, store, key);
+                self.next_warning();
+                Outcome::default()
+            }
+            AfterSave::Quit => self.step_quit(tabs, store, dialogs),
+        }
     }
 
     /// The auto-save timer, for its interval.
@@ -345,6 +433,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     }
 
     /// `RundownTreeWidget::saveRundown(saveAs)` on one tab, dialog included.
+    /// While the dialog is up the save waits, with `then` to go on to.
     fn save_tab<T: RundownTabs<Key = K>>(
         &mut self,
         tabs: &mut T,
@@ -352,14 +441,27 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         dialogs: &mut dyn FileDialogs,
         key: &K,
         save_as: bool,
-    ) -> Option<SaveOutcome> {
-        let request = self.env_call(tabs, store, key, |file, tab, env| {
+        then: AfterSave,
+    ) -> Saved {
+        let Some(request) = self.env_call(tabs, store, key, |file, tab, env| {
             file.save_request(save_as, tab, env)
-        })?;
+        }) else {
+            return Saved::Done(None);
+        };
         let path = match request {
-            SaveRequest::Nothing => return None,
+            SaveRequest::Nothing => return Saved::Done(None),
             SaveRequest::Path(path) => path,
-            SaveRequest::Ask(dialog) => dialogs.save(&dialog),
+            SaveRequest::Ask(dialog) => match dialogs.save(&dialog) {
+                Poll::Ready(path) => path,
+                Poll::Pending => {
+                    self.waiting = Some(Waiting::Save {
+                        key: key.clone(),
+                        save_as,
+                        then,
+                    });
+                    return Saved::Waiting;
+                }
+            },
         };
         let outcome = self.env_call(tabs, store, key, |file, tab, env| {
             file.save_to(&path, tab, env)
@@ -367,7 +469,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         if let Some(SaveOutcome::Saved(_)) = outcome {
             self.refresh_recent(tabs, store);
         }
-        outcome
+        Saved::Done(outcome)
     }
 
     /// File > Save / Save As... (`SaveRundownEvent`): the focused tab.
@@ -378,8 +480,14 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         dialogs: &mut dyn FileDialogs,
         save_as: bool,
     ) -> Option<SaveOutcome> {
+        if self.waiting.is_some() {
+            return None;
+        }
         let key = tabs.active()?;
-        self.save_tab(tabs, store, dialogs, &key, save_as)
+        match self.save_tab(tabs, store, dialogs, &key, save_as, AfterSave::Nothing) {
+            Saved::Done(outcome) => outcome,
+            Saved::Waiting => None,
+        }
     }
 
     /// File > New Rundown (`NewRundownEvent`).
@@ -396,9 +504,19 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         dialogs: &mut dyn FileDialogs,
         path: &str,
     ) {
+        if self.waiting.is_some() {
+            return;
+        }
+        let asked = path;
         let path = match open_request(path, store, &self.home) {
             OpenRequest::Path(path) => path,
-            OpenRequest::Ask(dialog) => dialogs.open(&dialog),
+            OpenRequest::Ask(dialog) => match dialogs.open(&dialog) {
+                Poll::Ready(path) => path,
+                Poll::Pending => {
+                    self.waiting = Some(Waiting::Open(asked.to_string()));
+                    return;
+                }
+            },
         };
         if path.is_empty() {
             return;
@@ -452,7 +570,7 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     /// `RundownWidget::deleteTabFromPane`: asks first when the tab has
     /// unsaved changes. For the tab port's close buttons too.
     pub fn close_tab<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T, store: &dyn Store, key: K) {
-        if self.dialog.is_some() {
+        if self.dialog.is_some() || self.waiting.is_some() {
             return;
         }
         let unsaved = match tabs.file(&key) {
@@ -522,6 +640,12 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         if self.quitting {
             return true;
         }
+        // A save dialog of the quit check (or of anything else) is up: the
+        // close waits for it, as the original's close box does behind a
+        // modal dialog.
+        if self.waiting.is_some() {
+            return false;
+        }
         if self.quit.is_none() {
             // A box that is up (a close prompt, the recovery offer) is
             // dropped: the quit check asks about every tab itself.
@@ -560,7 +684,11 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                     return Outcome::default();
                 }
                 QuitStep::Save(key) => {
-                    self.save_tab(tabs, store, dialogs, &key, false);
+                    if let Saved::Waiting =
+                        self.save_tab(tabs, store, dialogs, &key, false, AfterSave::Quit)
+                    {
+                        return Outcome::default();
+                    }
                 }
                 QuitStep::Abort => {
                     self.quit = None;
@@ -593,8 +721,11 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                 match answer {
                     Answer::Yes => {
                         // Closed whatever came of the save, as the original.
-                        self.save_tab(tabs, store, dialogs, &key, false);
-                        self.closed(tabs, store, &key);
+                        if let Saved::Done(_) =
+                            self.save_tab(tabs, store, dialogs, &key, false, AfterSave::Close)
+                        {
+                            self.closed(tabs, store, &key);
+                        }
                     }
                     Answer::No => self.closed(tabs, store, &key),
                     Answer::Cancel => self.after_close = None,
@@ -605,8 +736,10 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
                 let step = self.quit.as_mut().and_then(|check| check.answer(answer));
                 match step {
                     Some(QuitStep::Save(key)) => {
-                        self.save_tab(tabs, store, dialogs, &key, false);
-                        self.step_quit(tabs, store, dialogs)
+                        match self.save_tab(tabs, store, dialogs, &key, false, AfterSave::Quit) {
+                            Saved::Done(_) => self.step_quit(tabs, store, dialogs),
+                            Saved::Waiting => Outcome::default(),
+                        }
                     }
                     Some(QuitStep::Abort) => {
                         self.quit = None;
@@ -692,7 +825,8 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         }
         // QTimer's timeout is not delivered while a modal box runs its own
         // loop; neither is the tick here.
-        if self.dialog.is_none() && !self.quitting && self.timer.due(now) {
+        if self.dialog.is_none() && self.waiting.is_none() && !self.quitting && self.timer.due(now)
+        {
             let mut events = Collected::default();
             {
                 let mut env = Env {
@@ -935,21 +1069,31 @@ mod tests {
         Config(HashMap::new())
     }
 
-    /// Answers each dialog with the next path, and counts them.
+    /// Answers each dialog with the next path, and counts them. While
+    /// `held`, a dialog is up and not answered yet.
     #[derive(Default)]
     struct Answers {
         paths: VecDeque<String>,
         asked: Vec<&'static str>,
+        held: bool,
+    }
+
+    impl Answers {
+        fn next(&mut self, dialog: &FileDialog) -> Poll<String> {
+            self.asked.push(dialog.title);
+            if self.held {
+                return Poll::Pending;
+            }
+            Poll::Ready(self.paths.pop_front().unwrap_or_default())
+        }
     }
 
     impl FileDialogs for Answers {
-        fn open(&mut self, dialog: &FileDialog) -> String {
-            self.asked.push(dialog.title);
-            self.paths.pop_front().unwrap_or_default()
+        fn open(&mut self, dialog: &FileDialog) -> Poll<String> {
+            self.next(dialog)
         }
-        fn save(&mut self, dialog: &FileDialog) -> String {
-            self.asked.push(dialog.title);
-            self.paths.pop_front().unwrap_or_default()
+        fn save(&mut self, dialog: &FileDialog) -> Poll<String> {
+            self.next(dialog)
         }
     }
 
@@ -989,6 +1133,10 @@ mod tests {
             self.files
                 .close_requested(&mut self.tabs, &self.store, &mut self.answers)
         }
+        fn resume(&mut self) -> Outcome {
+            self.files
+                .resume(&mut self.tabs, &self.store, &mut self.answers)
+        }
         fn path(&self, name: &str) -> String {
             format!("{}/{name}", self.home)
         }
@@ -1024,6 +1172,91 @@ mod tests {
             .take_status()
             .iter()
             .any(|m| m.text == "Saving rundown..."));
+    }
+
+    #[test]
+    fn a_save_waits_for_its_dialog_without_blocking() {
+        let mut s = setup(false, false);
+        s.tabs.edit(1, ROWS);
+        s.answers.held = true;
+        assert_eq!(
+            s.files.save(&mut s.tabs, &s.store, &mut s.answers, false),
+            None
+        );
+        assert!(s.files.waiting_for_dialog());
+        assert!(s.files.dialog_open());
+        // Passes go by with the dialog up: nothing is saved, nothing else
+        // starts (a second Save waits for the first).
+        assert_eq!(s.resume(), Outcome::default());
+        s.files.save(&mut s.tabs, &s.store, &mut s.answers, true);
+        assert_eq!(s.tabs.path(1), caspar_rundown_io::DEFAULT_NAME);
+        // Answered: the save goes on.
+        s.answers.held = false;
+        s.answers.paths.push_back(s.path("Show"));
+        s.resume();
+        assert!(!s.files.waiting_for_dialog());
+        assert_eq!(s.tabs.path(1), s.path("Show.xml"));
+        assert_eq!(std::fs::read_to_string(s.path("Show.xml")).unwrap(), ROWS);
+    }
+
+    #[test]
+    fn open_waits_for_its_dialog_then_opens() {
+        let mut s = setup(false, false);
+        let path = s.path("Morning.xml");
+        std::fs::write(&path, ROWS).unwrap();
+        s.answers.held = true;
+        s.files.open(&mut s.tabs, &s.store, &mut s.answers, "");
+        assert_eq!(s.tabs.tabs.len(), 1);
+        s.resume();
+        assert_eq!(s.tabs.tabs.len(), 1);
+        s.answers.held = false;
+        s.answers.paths.push_back(path.clone());
+        s.resume();
+        assert_eq!(s.tabs.tabs.len(), 2);
+        assert!(!s.files.waiting_for_dialog());
+    }
+
+    #[test]
+    fn a_quit_waits_for_the_save_dialog_of_an_untitled_rundown() {
+        let mut s = setup(true, false);
+        s.files.new_rundown(&mut s.tabs, &s.store);
+        s.tabs.edit(1, ROWS);
+        s.tabs.edit(2, ROWS);
+        assert!(!s.close_requested());
+        assert_eq!(s.prompt_tab(), Some(("quit", 1)));
+        s.answers.held = true;
+        assert_eq!(s.answer(Reply::Prompt(Answer::Yes)), Outcome::default());
+        assert!(s.files.waiting_for_dialog());
+        // The close box again while the save dialog is up: nothing moves on.
+        assert!(!s.close_requested());
+        assert_eq!(s.prompt_tab(), None);
+        assert_eq!(s.resume(), Outcome::default());
+        // Saved: the quit check asks about the next one.
+        s.answers.held = false;
+        s.answers.paths.push_back(s.path("One.xml"));
+        assert_eq!(s.resume(), Outcome::default());
+        assert!(std::path::Path::new(&s.path("One.xml")).exists());
+        assert_eq!(s.prompt_tab(), Some(("quit", 2)));
+        assert_eq!(
+            s.answer(Reply::Prompt(Answer::No)),
+            Outcome { close_window: true }
+        );
+    }
+
+    #[test]
+    fn close_yes_closes_the_tab_once_its_save_dialog_is_answered() {
+        let mut s = setup(false, false);
+        s.files.new_rundown(&mut s.tabs, &s.store);
+        s.tabs.edit(2, ROWS);
+        s.files.close_rundown(&mut s.tabs, &s.store);
+        assert_eq!(s.prompt_tab(), Some(("close", 2)));
+        s.answers.held = true;
+        s.answer(Reply::Prompt(Answer::Yes));
+        assert_eq!(s.tabs.tabs.len(), 2);
+        s.answers.held = false;
+        s.resume();
+        // Cancelled dialog: closed anyway, as the original.
+        assert_eq!(s.tabs.tabs.len(), 1);
     }
 
     #[test]

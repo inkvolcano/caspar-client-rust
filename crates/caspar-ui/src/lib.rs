@@ -33,6 +33,7 @@ pub mod panel_guard;
 pub mod panels;
 pub mod panic;
 pub mod perf;
+pub mod picker;
 pub mod remote;
 pub mod repaint;
 pub mod rundown_host;

@@ -74,6 +74,8 @@ pub struct MetadataSection {
     /// `chooseReference`'s folder, remembered for the session: the next lower
     /// third is usually in the same folder.
     last_folder: String,
+    /// Choose... was pressed for this item and its file dialog is up.
+    choosing: Option<ItemId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,14 +91,22 @@ pub const FIRE_AT_TOOLTIP: &str =
 
 impl MetadataSection {
     /// `chooseReference`: a picture file, read and stored as the item's
-    /// reference picture, or a warning when it is not one.
+    /// reference picture, or a warning when it is not one. Asked again each
+    /// frame while the file dialog is up.
     fn choose_reference(&mut self, cx: &mut Ctx, item: ItemId) {
-        let Some(path) =
-            cx.host
+        self.choosing = None;
+        let path =
+            match cx
+                .host
                 .choose_file("Reference Image", &self.last_folder, &reference_filter())
-        else {
-            return;
-        };
+            {
+                Pending::Waiting => {
+                    self.choosing = Some(item);
+                    return;
+                }
+                Pending::Ready(None) => return,
+                Pending::Ready(Some(path)) => path,
+            };
         if path.is_empty() {
             return;
         }
@@ -321,6 +331,8 @@ impl Section for MetadataSection {
                     };
                     if sized(ui, &mut |ui| section::button_tip(ui, "Choose...", "Pick a picture file. You can also drop a picture file onto the row in the rundown.", true)) {
                         self.choose_reference(cx, item);
+                    } else if let Some(asked) = self.choosing {
+                        self.choose_reference(cx, asked);
                     }
                     let capture_text = if self.capturing { "Taking..." } else { "From Preview" };
                     let capturing = self.capturing;

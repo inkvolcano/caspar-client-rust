@@ -13,11 +13,17 @@ timers. See `src/lib.rs` for how the pieces map.
   started. The port counts 1000 ms per tick. The Delay and Duration timers
   (`ItemScheduler`) are precise timers in the original and are matched to the
   millisecond. <!-- difference: onair/auto-loop-ticks-exactly-once-second -->
-- **A rundown plays on its own task, not on the window's thread.** The
-  original's timers are served by the GUI event loop, so a slow repaint or a
-  modal dialog delays a scheduled play. Here the timers of a rundown are
-  served by a tokio task and are not held up by drawing. The order of
-  commands is unchanged: they are decided and written under one lock. <!-- difference: onair/rundown-plays-own-task-not-window -->
+- **The `OnAir` task plays a rundown on a tokio task of its own; the
+  client's window does not use it.** The original's timers are served by
+  the GUI event loop, so a slow repaint delays a scheduled play. The window
+  runs the same engine (`Playout`) on its own thread, as the original did
+  (caspar-ui `ui/item-timers-run-window-s-thread`): a slow frame delays a
+  play there too, while a file dialog or a minimized window does not stop
+  it (caspar-ui `ui/file-dialogs-do-not-stop-playout`,
+  `ui/hidden-window-keeps-playing`). `OnAir`, for tools and tests without a
+  window, serves its timers on a tokio task that nothing draws on. The
+  order of commands is the same either way: they are decided and written
+  under one lock. <!-- difference: onair/rundown-plays-own-task-not-window -->
 
 - **A panic in the engine does not stop the rundown.** In the original a
   crash in an item's timer slot ends the client. Here each timer runs under

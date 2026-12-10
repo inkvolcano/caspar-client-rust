@@ -532,19 +532,30 @@ impl SheetStatus {
 
 /// Runs `command` if it is one of [`COMMANDS`], after [`Shell::run`] has
 /// flipped its check mark, and takes it off `shell.queued`. Returns whether
-/// it ran. Export Run Sheet asks for the file with the system dialog.
-pub fn run(command: Command, shell: &mut Shell, hosted: &mut HostedPanels) -> bool {
+/// it ran. Export Run Sheet asks for the file with the system dialog
+/// ([`crate::picker`]); while it is up `waiting` is set and nothing is
+/// written: run the command again on a later pass.
+pub fn run(
+    command: Command,
+    shell: &mut Shell,
+    hosted: &mut HostedPanels,
+    waiting: &mut bool,
+) -> bool {
     run_with(command, shell, hosted, |suggested| {
-        let mut dialog = rfd::FileDialog::new()
-            .set_title(EXPORT_TITLE)
-            .add_filter("PDF", &["pdf"]);
+        let mut request = crate::picker::Request::save_file(EXPORT_TITLE).filter("PDF", &["pdf"]);
         if let Some(name) = suggested.file_name() {
-            dialog = dialog.set_file_name(name.to_string_lossy());
+            request = request.file_name(name.to_string_lossy());
         }
         if let Some(dir) = suggested.parent() {
-            dialog = dialog.set_directory(dir);
+            request = request.directory(dir);
         }
-        dialog.save_file()
+        match crate::picker::ask(&request) {
+            std::task::Poll::Ready(path) => path,
+            std::task::Poll::Pending => {
+                *waiting = true;
+                None
+            }
+        }
     })
 }
 
@@ -711,7 +722,12 @@ mod tests {
         assert!(!shell.is_checked(Command::SheetCacheBypass));
 
         shell.run(Command::SheetCacheBypass);
-        assert!(run(Command::SheetCacheBypass, &mut shell, &mut hosted));
+        assert!(run(
+            Command::SheetCacheBypass,
+            &mut shell,
+            &mut hosted,
+            &mut false
+        ));
         assert!(shell.queued.is_empty());
         assert_eq!(hosted.sheets.settings.get("SheetsCacheBypass"), "true");
 
@@ -724,7 +740,7 @@ mod tests {
     #[test]
     fn other_commands_are_left_alone() {
         let (mut shell, mut hosted) = setup();
-        assert!(!run(Command::GoToTop, &mut shell, &mut hosted));
+        assert!(!run(Command::GoToTop, &mut shell, &mut hosted, &mut false));
     }
 
     #[test]

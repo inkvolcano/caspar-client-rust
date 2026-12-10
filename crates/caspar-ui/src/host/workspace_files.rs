@@ -136,11 +136,11 @@ mod tests {
     struct Answers(Vec<String>);
 
     impl FileDialogs for Answers {
-        fn open(&mut self, _: &FileDialog) -> String {
-            self.0.pop().unwrap_or_default()
+        fn open(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(self.0.pop().unwrap_or_default())
         }
-        fn save(&mut self, _: &FileDialog) -> String {
-            self.0.pop().unwrap_or_default()
+        fn save(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+            std::task::Poll::Ready(self.0.pop().unwrap_or_default())
         }
     }
 

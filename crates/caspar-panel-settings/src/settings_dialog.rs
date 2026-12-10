@@ -566,6 +566,8 @@ pub struct SettingsDialog {
     prompt: Option<(Prompt, Pending)>,
     /// Where Import looks first (`./CasparCG.xml`); the host may change it.
     pub import_text: Option<String>,
+    /// Import CasparCG Servers was pressed and its file dialog is up.
+    importing: bool,
 }
 
 impl SettingsDialog {
@@ -637,6 +639,7 @@ impl SettingsDialog {
             planned_files: Vec::new(),
             prompt: None,
             import_text: None,
+            importing: false,
         };
         dialog.rescan_sheet_projects(env);
         dialog
@@ -1875,15 +1878,21 @@ impl SettingsDialog {
                 self.remove_device(env);
             }
             if ui.button("Import CasparCG Servers").clicked() {
-                if let Some(text) = self
-                    .import_text
-                    .clone()
-                    .or_else(|| import_file_text(env.services))
-                {
+                self.importing = true;
+            }
+        });
+        if self.importing {
+            let text = match self.import_text.clone() {
+                Some(text) => std::task::Poll::Ready(Some(text)),
+                None => import_file_text(env.services),
+            };
+            if let std::task::Poll::Ready(text) = text {
+                self.importing = false;
+                if let Some(text) = text {
                     self.child = Some(Child::Import(ImportDeviceDialog::new(&text)));
                 }
             }
-        });
+        }
     }
 
     fn osc_ui(&mut self, ui: &mut Ui, env: &mut Env) {
@@ -2588,16 +2597,21 @@ fn heartbeat_text(minutes: i32) -> String {
 }
 
 /// `showImportDeviceDialog`: `./CasparCG.xml` when it is there, else the file
-/// the user picks; `None` when the picker is cancelled.
-pub fn import_file_text(services: &mut dyn SettingsServices) -> Option<String> {
+/// the user picks; `None` when the picker is cancelled, pending while it is
+/// up.
+pub fn import_file_text(services: &mut dyn SettingsServices) -> std::task::Poll<Option<String>> {
     let mut path = "./CasparCG.xml".to_string();
     if !std::path::Path::new(&path).exists() {
-        path = services.choose_file("Import CasparCG Servers", "", "CasparCG (*.xml)")?;
+        match services.choose_file("Import CasparCG Servers", "", "CasparCG (*.xml)") {
+            std::task::Poll::Pending => return std::task::Poll::Pending,
+            std::task::Poll::Ready(None) => return std::task::Poll::Ready(None),
+            std::task::Poll::Ready(Some(chosen)) => path = chosen,
+        }
     }
     if path.is_empty() {
-        return None;
+        return std::task::Poll::Ready(None);
     }
-    Some(std::fs::read_to_string(&path).unwrap_or_default())
+    std::task::Poll::Ready(Some(std::fs::read_to_string(&path).unwrap_or_default()))
 }
 
 /// A colour swatch that opens a picker; `Some` when a colour was chosen.
@@ -2940,7 +2954,10 @@ mod tests {
     #[test]
     fn import_asks_for_a_file_when_there_is_none_here() {
         let mut services = RecordingServices::default();
-        assert_eq!(import_file_text(&mut services), None);
+        assert_eq!(
+            import_file_text(&mut services),
+            std::task::Poll::Ready(None)
+        );
         assert_eq!(
             services.calls,
             vec!["choose file Import CasparCG Servers  CasparCG (*.xml)"]
@@ -2964,6 +2981,33 @@ mod tests {
             services.calls[0],
             "choose directory Select Media Folder /old"
         );
+    }
+
+    #[test]
+    fn browse_waits_while_the_picker_is_up() {
+        let mut services = RecordingServices {
+            picker_up: true,
+            ..RecordingServices::default()
+        };
+        let mut dialog = DeviceDialog::new(DeviceForm::default());
+        dialog.browse = Some(crate::device_dialog::Browse::TemplatePath);
+        dialog.run_browse(&mut services);
+        dialog.run_browse(&mut services);
+        assert!(dialog.browse.is_some());
+        services.picker_up = false;
+        services.chosen_path = Some("/srv/templates".into());
+        dialog.run_browse(&mut services);
+        assert_eq!(dialog.form.template_path, "/srv/templates");
+        assert!(dialog.browse.is_none());
+    }
+
+    #[test]
+    fn import_waits_while_the_picker_is_up() {
+        let mut services = RecordingServices {
+            picker_up: true,
+            ..RecordingServices::default()
+        };
+        assert_eq!(import_file_text(&mut services), std::task::Poll::Pending);
     }
 
     // difference: panel-settings/templates-intro-shown-without-bold-markup
