@@ -310,6 +310,7 @@ impl Palette {
         // egui's dark default (2c - c^2) draws Open Sans visibly heavier than
         // the original on the dark themes.
         v.text_options.color_transfer_function = epaint::FontColorTransferFunction::Off;
+        v.text_options.font_hinting = FONT_HINTING;
         v.override_text_color = Some(c(self.text));
         v.weak_text_color = Some(c(self.text_dim));
         v.panel_fill = c(self.window);
@@ -473,6 +474,14 @@ pub fn font_size(value: &str) -> f32 {
         _ => 12.0,
     }
 }
+
+/// Whether glyph outlines are hinted (snapped to the pixel grid), as Qt
+/// draws them where the client runs: hinted on Windows (Qt 6.5's GDI engine)
+/// and on Linux desktops (fontconfig's default `hintslight`), unhinted on
+/// macOS (Core Text never hints). Measured against Qt glyph by glyph in
+/// `docs/visual/text.md`; egui's other text options (hinting target,
+/// sub-pixel binning) are closest to Qt at their defaults.
+pub const FONT_HINTING: bool = !cfg!(target_os = "macos");
 
 /// The ten Open Sans faces `loadFonts` registers, by file stem.
 pub const FACES: [(&str, &[u8]); 10] = [

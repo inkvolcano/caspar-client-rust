@@ -1337,6 +1337,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-visual-text"
+version = "2.3.1"
+dependencies = [
+ "caspar-ui",
+ "eframe",
+ "image",
+]
+
+[[package]]
 name = "caspar-web"
 version = "2.3.1"
 dependencies = [
