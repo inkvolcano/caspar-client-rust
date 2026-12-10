@@ -158,6 +158,14 @@ fn headless(
     ctx.set_fonts(theme::fonts());
     theme::apply(&ctx, theme, 12.0);
     ctx.all_styles_mut(|style| style.visuals.text_options.font_hinting = hinting);
+    // TEXT_GAMMA=<g>: try egui's `alpha = coverage^g` transfer instead of the
+    // theme's (Off), to measure it against Qt's gamma-blended text.
+    if let Some(g) = std::env::var("TEXT_GAMMA").ok().and_then(|g| g.parse::<f32>().ok()) {
+        ctx.all_styles_mut(|style| {
+            style.visuals.text_options.color_transfer_function =
+                eframe::egui::epaint::FontColorTransferFunction::Gamma(g)
+        });
+    }
     let height: f32 = samples.iter().map(|s| row(s.px)).sum();
     let mut input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(

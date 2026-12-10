@@ -29,7 +29,9 @@ concurrency:
 
 jobs:
   qt:
-    runs-on: windows-2025
+    # windows-2025 has Visual Studio 18, whose MSVC dropped the
+    # stdext::make_checked_array_iterator that Qt 6.5.3's headers use.
+    runs-on: windows-2022
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
