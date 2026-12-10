@@ -1116,6 +1116,7 @@ dependencies = [
  "caspar-panel-settings",
  "caspar-panel-status",
  "caspar-rundown",
+ "caspar-updater",
  "chrono",
  "eframe",
  "egui_dock",
