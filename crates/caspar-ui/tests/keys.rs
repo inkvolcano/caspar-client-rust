@@ -457,6 +457,53 @@ fn a_dialog_stops_the_window_shortcuts() {
     assert_eq!(w.ran(), [], "with Settings open");
 }
 
+/// Item 428: Show in Check Before Going Live selects the row and gives the
+/// keys back to the main window (`activateWindow()`), so F2 plays at once;
+/// while the check has the keys, F2 does nothing.
+#[test]
+fn readiness_show_gives_the_keys_back() {
+    // The server "fake" is known and its Library holds none of the rows'
+    // clips, so the check lists them as missing, each with its row.
+    let mut w = Window::open_with(RUNDOWN, &[], |db| {
+        db.insert_device(&caspar_db::DeviceModel::new(
+            0,
+            "fake",
+            "127.0.0.1",
+            1,
+            "",
+            "",
+            "",
+            "",
+            "No",
+            1,
+            "1080i5000",
+            0,
+            0,
+        ))
+        .expect("the server row");
+        db.update_library_media(
+            "127.0.0.1",
+            &[],
+            &[caspar_db::LibraryModel::new(
+                0, "OTHER", "OTHER", "fake", "MOVIE", 0, "",
+            )],
+        );
+    });
+    w.app.queue_command(Command::CheckBeforeGoingLive);
+    w.frames(3);
+    assert!(w.shows("Show"), "the check is open");
+    // The finding about "Two" (its server is not there), in the check's
+    // list: the window is painted last.
+    w.click_text("Two", |_| true);
+    w.app.record_keys(KeyRecording::RecordOnly);
+    w.press("F2");
+    assert_eq!(w.ran(), [], "the check has the keys");
+    w.click_text("Show", |_| true);
+    w.frames(2);
+    w.press("F2");
+    assert!(!w.ran().is_empty(), "after Show, F2 reaches the window");
+}
+
 /// Item 358: like Qt's menu bar, Alt on its own lights File, Down opens it
 /// with its first entry current and Return runs it; Esc backs out.
 #[cfg(not(target_os = "macos"))]

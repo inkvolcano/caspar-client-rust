@@ -1211,6 +1211,10 @@ pub struct OpsHost {
     find_tabs: Vec<caspar_rundown_tabs::TabId>,
     /// Readiness check, while open.
     pub readiness: Option<ReadinessWindow>,
+    /// The main window's focused widget when the check opened, given back
+    /// on Show (Qt's `activateWindow()` returns the focus to the window's
+    /// `focusWidget()`); `Some(None)` when nothing had it.
+    readiness_focus: Option<Option<egui::Id>>,
     /// Rundown versions, while open.
     pub versions: Option<RundownVersionsWindow>,
     /// Time triggers.
@@ -1316,6 +1320,7 @@ impl OpsHost {
             find: None,
             find_tabs: Vec::new(),
             readiness: None,
+            readiness_focus: None,
             versions: None,
             time_triggers: TimeTriggers::new(),
             sheets_link: None,
@@ -1719,6 +1724,10 @@ impl OpsHost {
             self.resolve_row_events(vm, tab, before);
             return;
         }
+        if self.readiness.is_some() && self.readiness_focus.is_none() {
+            // Before the check draws (and may take the focus) the first time.
+            self.readiness_focus = Some(ctx.memory(|m| m.focused()));
+        }
         let mut rundown = ShellRundown::new(vm, &mut self.playout);
         let mut activate_main = false;
         if let Some(window) = self.readiness.as_mut() {
@@ -1753,6 +1762,7 @@ impl OpsHost {
             }
             if !window.open {
                 self.readiness = None;
+                self.readiness_focus = None;
             }
         }
         if let Some(window) = self.versions.as_mut() {
@@ -1775,8 +1785,16 @@ impl OpsHost {
         let _ = &mut config;
         drop(rundown);
         if activate_main {
+            // The check stops holding the keys: F2 and the other window
+            // shortcuts work at once, as after Qt's activateWindow().
+            caspar_common::dialog::deactivate_window(ctx, ReadinessWindow::window_id());
             caspar_common::attention::activate_main_window(ctx);
-            vm.focus_active_tree();
+            match self.readiness_focus.flatten() {
+                Some(focused) => ctx.memory_mut(|m| m.request_focus(focused)),
+                // Nothing was focused (or a click on the menu bar took the
+                // focus away first): the tree, where the row was selected.
+                None => vm.focus_active_tree(),
+            }
         }
         self.resolve_row_events(vm, tab, before);
     }

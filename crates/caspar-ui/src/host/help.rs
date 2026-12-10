@@ -12,7 +12,7 @@
 //! | Show Log... | `LogViewerDialog`, one at a time | [`LogViewer`] on today's `Client_*.log` |
 //! | Collect a Bug Report... | `BugReport::collect` + a message box | [`BugReportDialog`]; Windows only in the menu, as there |
 //! | About CasparCG Client... | `AboutDialog` | [`info_dialogs::about_ui`] |
-//! | Server Status > Download Server Build... | `ServerDownloadDialog` per server | [`ServerDownloadDialog`], one window per server |
+//! | Server Status > Download Server Build... | `ServerDownloadDialog::openFor`: one window, raised on a second ask | [`ServerDownloadDialog`], one window for any server, raised on a second ask |
 //! | Server Status start/stop/restart | `ServerProcessControl` | [`SystemProcesses`] over `caspar_updater::process_control` |
 //! | Server Status "newer release" mark | `ServerReleaseWatcher` | [`ServerReleaseWatcher`] on the client's runtime |
 //!

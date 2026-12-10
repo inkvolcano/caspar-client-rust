@@ -1458,7 +1458,7 @@ impl Section for GroupSection {
                 }
                 let folders = self.folders.clone();
                 ui.add_enabled_ui(on, |ui| {
-                    ui.menu_button("\u{25be}", |ui| {
+                    let menu = ui.menu_button("\u{25be}", |ui| {
                         for folder in &folders {
                             if ui.button(folder).clicked() {
                                 self.folder = folder.clone();
@@ -1466,9 +1466,10 @@ impl Section for GroupSection {
                                 ui.close();
                             }
                         }
-                    })
-.response
-.accessible_name("Folders the server has");
+                    });
+                    // comboWatchFolder is a QComboBox (item 428).
+                    caspar_common::attention::combo_list_button(ui.ctx(), &menu);
+                    let _ = menu.response.accessible_name("Folders the server has");
                 });
             });
             ui.end_row();
@@ -2267,7 +2268,7 @@ impl Section for NdiInputSection {
                     self.source_edited(cx);
                 }
                 let sources = self.sources.clone();
-                ui.menu_button("\u{25be}", |ui| {
+                let menu = ui.menu_button("\u{25be}", |ui| {
                     for source in &sources {
                         if ui.button(source).clicked() {
                             self.source = source.clone();
@@ -2275,9 +2276,10 @@ impl Section for NdiInputSection {
                             ui.close();
                         }
                     }
-                })
-.response
-.accessible_name("NDI sources the server found");
+                });
+                // comboSource is a QComboBox (item 428).
+                caspar_common::attention::combo_list_button(ui.ctx(), &menu);
+                let _ = menu.response.accessible_name("NDI sources the server found");
                 if ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).on_hover_text("Ask this item's server which NDI sources it can see").clicked() {
                     self.find_sources(cx);
                 }
