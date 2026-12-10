@@ -6,6 +6,8 @@
 //! fixture written by `perf-fixtures` on one machine is byte for byte the one
 //! the benches build in memory on another.
 
+#![deny(missing_docs)]
+
 pub mod stress;
 
 /// Clips in the Library workloads (PERFORMANCE.md P4, P5: "10,000 clips").
@@ -24,10 +26,12 @@ pub const SOCKET_READ: usize = 64 * 1024;
 pub struct Lcg(u64);
 
 impl Lcg {
+    /// A generator starting from `seed`.
     pub fn new(seed: u64) -> Self {
         Lcg(seed)
     }
 
+    /// The next value: the high 32 bits of the next state.
     pub fn next_u32(&mut self) -> u32 {
         self.0 = self
             .0
@@ -36,6 +40,7 @@ impl Lcg {
         (self.0 >> 33) as u32
     }
 
+    /// A value in `0..n` (`next_u32() % n`).
     pub fn below(&mut self, n: u32) -> u32 {
         self.next_u32() % n
     }

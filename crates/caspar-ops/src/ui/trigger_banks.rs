@@ -6,15 +6,19 @@ use super::{channel_color, rgba};
 use crate::deps::ConfigStore;
 use crate::trigger_banks::{row_sizes, TriggerBanks, BANK_COUNT, MIN_HEIGHTS};
 
+/// The Trigger Banks panel.
 pub struct TriggerBanksPanel {
+    /// The banks.
     pub banks: TriggerBanks,
 }
 
 impl TriggerBanksPanel {
+    /// A panel over `banks`.
     pub fn new(banks: TriggerBanks) -> Self {
         Self { banks }
     }
 
+    /// Draws the panel for one frame.
     pub fn ui(&mut self, ui: &mut Ui, config: &mut dyn ConfigStore) {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Trigger Banks").strong());

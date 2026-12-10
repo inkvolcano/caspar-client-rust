@@ -12,13 +12,16 @@ pub struct FunctionKey(pub u8);
 /// item fires.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PlayoutKey {
+    /// Key.
     pub key: FunctionKey,
+    /// Whether Shift is held with it.
     pub shift: bool,
 }
 
 /// The fields `PlayoutCommand` gives the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayoutCommandItem {
+    /// State every command or item shares.
     pub base: ItemBase,
     /// A `Playout::toString` name, or `"Go to Top"` / `"Go to Bottom"`.
     pub playout_command: String,

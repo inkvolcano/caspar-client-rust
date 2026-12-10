@@ -62,6 +62,23 @@ timers. See `src/lib.rs` for how the pieces map.
   whose Auto-Loop is running leaves its row in the Activity panel showing
   the last countdown; `Engine::remove` sends nothing either.
 
+## Gateways across tabs
+
+- **Order of the other tab's commands.** In the original the cross-tab
+  signals (`requestCrossTabGateway`, `requestCrossTabGatewayRelay`) are
+  direct connections, so the other tab plays inside the call that emitted
+  them. `TabsPlayout` lets the emitting tab finish its call first. The
+  rundown emits a cross-tab gateway as the last thing it does for that
+  action, so nothing is sent between the two in either client and the
+  commands reach the servers in the same order.
+- **Endless chains are cut.** Two autoplay gateways whose exits lead into
+  each other's tab with nothing playable between them recurse in the
+  original until the stack runs out; `TabsPlayout` stops after 32 rounds
+  (and `Workspace::pump` after its own bound) and logs a warning.
+- **The row flash.** A gateway widget's `executeCommand` only flashes the
+  row when it is active (its `animation`), which is the rundown panel's to
+  draw; nothing is sent, here or there.
+
 ## Left for the layers above
 
 - **The command type.** `PlayoutSource` is implemented for the real
@@ -80,8 +97,12 @@ timers. See `src/lib.rs` for how the pieces map.
 - **Events for the panels** (activity, countdown, playback progress, the
   still's progress bar, status bar lines) come out as `Event`s; mapping
   them onto `caspar_core::EventManager` is the host's.
-- **Cross-tab autoplay and gateways**: `Effect::CrossTabGateway*` is passed
-  on untouched.
+- **Cross-tab autoplay and gateways**: `Player` and `Playout` pass
+  `Effect::CrossTabGateway*` on untouched. `gateway::TabsPlayout` (item 139)
+  is the layer that answers them: one `Playout` per tab of a
+  `caspar_rundown_tabs::Workspace`, which finds the other tab; what that
+  tab then plays goes through its own `Playout`. A window should drive its
+  rundowns through `TabsPlayout`, not one `Player` per tab.
 
 ## The oracle
 

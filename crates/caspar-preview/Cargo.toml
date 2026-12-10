@@ -1,8 +1,9 @@
 [package]
 name = "caspar-preview"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 description = "Live video, preview and audio panels of the CasparCG client"
 
 [features]

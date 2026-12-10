@@ -43,7 +43,9 @@ pub fn kind_text(kind: Kind) -> &'static str {
 /// The search's tick boxes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Options {
+    /// Whether upper and lower case must match.
     pub match_case: bool,
+    /// Whether a match must be a whole word.
     pub whole_words: bool,
 }
 

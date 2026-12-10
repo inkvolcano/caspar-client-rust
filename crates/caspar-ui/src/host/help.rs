@@ -64,6 +64,7 @@ pub const CHANGES_HTML: &str = include_str!("../../../../docs/user/CHANGES.html"
 /// What the window has to do after [`Help::ui`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
+    /// Nothing.
     None,
     /// An updater or restore script waits for this process to end.
     Quit,
@@ -83,10 +84,15 @@ pub struct Help {
     watcher: Arc<ServerReleaseWatcher>,
     /// The What's New window (`HideWhatsNew` is read when it opens).
     pub whats_new: Option<WhatsNewDialog>,
+    /// Help > View Help is open.
     pub view_help: bool,
+    /// Help > About is open.
     pub about: bool,
+    /// Check for Updates, when open.
     pub update: Option<UpdateDialog>,
+    /// The log viewer, when open.
     pub log: Option<LogViewer>,
+    /// The bug report window, when open.
     pub bug_report: Option<BugReportDialog>,
     /// One per server, by name, in the order they were opened.
     pub server_downloads: Vec<ServerDownloadDialog>,
@@ -299,12 +305,7 @@ impl Help {
         if self.about {
             let mut open = true;
             let mut ok = false;
-            let info = BuildInfo::current(
-                version::MAJOR,
-                version::MINOR,
-                version::REVISION,
-                version::DATABASE_VERSION,
-            );
+            let info = about_info();
             egui::Window::new("About CasparCG Client")
                 .collapsible(false)
                 .resizable(false)
@@ -415,15 +416,31 @@ pub fn updater_version() -> (i32, i32, i32, i32) {
     )
 }
 
-/// The first line of the bug report's about.txt.
+/// The first line of the bug report's about.txt (`MainWindow::collectBugReport`):
+/// `"CasparCG Client 2.3.1 build 322 (<commit>)"`.
 pub fn version_line() -> String {
     format!(
-        "CasparCG Client {}.{}.{} build {}",
+        "CasparCG Client {}.{}.{} build {} ({})",
         version::MAJOR,
         version::MINOR,
         version::REVISION,
-        version::DEV_BUILD_ID
+        version::DEV_BUILD_ID,
+        version::BUILD_VERSION
     )
+}
+
+/// What the About box shows: the version, and the commit and its date
+/// (`BUILD_VERSION`, `BUILD_TIMESTAMP`) as the C++ About box does.
+pub fn about_info() -> BuildInfo {
+    let mut info = BuildInfo::current(
+        version::MAJOR,
+        version::MINOR,
+        version::REVISION,
+        version::DATABASE_VERSION,
+    );
+    info.build_timestamp = version::BUILD_TIMESTAMP.to_string();
+    info.build_revision = version::BUILD_VERSION.to_string();
+    info
 }
 
 struct LogHost;
@@ -491,8 +508,11 @@ fn device_from_db(m: caspar_db::DeviceModel) -> Device {
 
 /// The Device table and the device manager.
 pub struct CoreDevices {
+    /// The database.
     pub database: Arc<Database>,
+    /// The server connections.
     pub servers: caspar_core::DeviceManager,
+    /// Where background work runs.
     pub handle: tokio::runtime::Handle,
 }
 
@@ -647,10 +667,40 @@ impl ProcessControl for SystemProcesses {
 mod tests {
     use super::*;
 
+    /// The tag a release of this build gets (release.yml checks it), the
+    /// last C++ build's tag, and what each client makes of the other.
+    #[test]
+    fn the_updater_orders_cpp_and_rust_builds_both_ways() {
+        use caspar_common::client_release::{self as cr, Direction};
+        let (major, minor, revision, build) = updater_version();
+        let rust = cr::parse(&format!("v{major}.{minor}.{revision}-{build}"));
+        let cpp = cr::parse(&format!("v2.3.1-{}", version::LAST_CPP_BUILD));
+        // A C++ venue is offered this build as an update...
+        assert_eq!(cr::direction_of(&rust, &cpp), Direction::Upgrade);
+        // ...and once on it, sees the C++ build as a rollback.
+        assert_eq!(cr::direction_of(&cpp, &rust), Direction::Rollback);
+        // The running version the updater reads parses to the same build.
+        let running = cr::parse(&format!("{major}.{minor}.{revision} build {build}"));
+        assert_eq!(cr::direction_of(&rust, &running), Direction::Same);
+    }
+
     #[test]
     fn version_matches_the_title() {
-        assert_eq!(updater_version(), (2, 3, 1, 321));
-        assert_eq!(version_line(), "CasparCG Client 2.3.1 build 321");
+        assert_eq!(updater_version(), (2, 3, 1, 322));
+        assert_eq!(
+            version_line(),
+            format!(
+                "CasparCG Client 2.3.1 build 322 ({})",
+                version::BUILD_VERSION
+            )
+        );
+        let about = about_info().lines();
+        assert_eq!(about[0], "CasparCG Client 2.3.1");
+        assert_eq!(about[2], format!("Built on {}", version::BUILD_TIMESTAMP));
+        assert_eq!(
+            about[3],
+            format!("From revision {}", version::BUILD_VERSION)
+        );
     }
 
     #[test]

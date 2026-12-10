@@ -84,3 +84,12 @@ untouched default), and deletes duplicate `Configuration` rows. That changes
 what is on disk, so it has to be one script in both clients: added to the C++
 client first and copied here, so that a database stamped 263 by either means
 the same thing to the other.
+
+## Going back to the C++ client
+
+The C++ `DatabaseManager::upgradeDatabase` only runs scripts while
+`version + 1 <= DATABASE_VERSION`, so it leaves a database at or above its own
+version untouched and starts on it without a check. A new change script
+(`ChangeScript-263` and on) must therefore land in the C++ client first and be
+copied here, never the other way round. `oracle/reverse/build.sh` shows the
+C++ client reads a database the Rust client wrote as it reads its own.

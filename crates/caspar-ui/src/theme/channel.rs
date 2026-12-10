@@ -12,9 +12,13 @@ use crate::color::{self, Rgba};
 /// The four ChannelColor settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChannelColors {
+    /// Degrees between channel hues.
     pub angle: f64,
+    /// Hue of channel 0.
     pub offset: f64,
+    /// Saturation.
     pub saturation: f64,
+    /// Lightness.
     pub lightness: f64,
 }
 

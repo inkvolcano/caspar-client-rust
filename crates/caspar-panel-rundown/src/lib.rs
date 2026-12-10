@@ -5,6 +5,8 @@
 //! `caspar-rundown`'s; this crate reads it through [`RundownViewModel`] and
 //! answers with [`RundownAction`]s.
 
+#![deny(missing_docs)]
+
 pub mod animation;
 pub mod format;
 pub mod keys;
