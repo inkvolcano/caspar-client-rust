@@ -325,6 +325,10 @@ jobs:
       - name: Text audits
         if: ${{ !cancelled() }}
         run: python3 -I tools/ci/text-audits.py target/text-audits/casparcg-client --summary "$GITHUB_STEP_SUMMARY"
+      # Tooltips go through caspar_common::tool_tip (shown on disabled widgets like Qt).
+      - name: Tooltip check
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/tooltip-check.py
       # docs/user/MANUAL.html, CHANGES.html and CHANGES.md say what the C++
       # copies say, apart from the marked Rust notes (item 416).
       - name: Manual parity
