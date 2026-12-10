@@ -419,9 +419,7 @@ impl Services {
         let r = OsWindow::new("Settings")
             // The original's `resize(1000, 740)` and `setMinimumSize(500, 400)`;
             // `exec()`ed.
-            .default_size([1000.0, 740.0])
-            .min_size([500.0, 400.0])
-            .modal(true)
+            .behaviour(&caspar_common::dialog_behaviour::SETTINGS)
             .show(ctx, |ui| {
                 outcome = dialog.ui(ui, &mut env);
             });

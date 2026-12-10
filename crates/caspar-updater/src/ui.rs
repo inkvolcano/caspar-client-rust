@@ -554,7 +554,9 @@ impl ServerDownloadDialog {
                 .selectable(true),
         );
 
-        egui::ScrollArea::vertical()
+        // The builds are one QTreeWidget, one Tab stop with the focus on open: its rows take
+        // clicks but not the focus.
+        let builds = egui::ScrollArea::vertical()
             .id_salt("server-builds")
             .max_height(260.0)
             .show(ui, |ui| {
@@ -586,7 +588,8 @@ impl ServerDownloadDialog {
                                             egui::Button::selectable(
                                                 selected,
                                                 format!("    {title}"),
-                                            ),
+                                            )
+                                            .sense(egui::Sense::CLICK),
                                         )
                                         .clicked()
                                     {
@@ -603,6 +606,12 @@ impl ServerDownloadDialog {
                         }
                     });
             });
+        caspar_common::os_window::focus_on_open(caspar_common::focus::tab_stop(
+            ui,
+            builds.inner_rect,
+            ui.scope_id().with("server-builds-tree"),
+            "Builds",
+        ));
 
         if ui
             .checkbox(
@@ -614,11 +623,18 @@ impl ServerDownloadDialog {
             self.notes = self.download.choose(self.download.chosen);
         }
 
+        // The release notes are a read-only QTextEdit: a Tab stop.
         let doc = self.notes_doc.get(&self.notes);
-        egui::ScrollArea::vertical()
+        let notes = egui::ScrollArea::vertical()
             .id_salt("server-notes")
             .max_height(160.0)
             .show(ui, |ui| caspar_common::markdown::show(ui, doc));
+        caspar_common::focus::tab_stop(
+            ui,
+            notes.inner_rect,
+            ui.scope_id().with("server-notes-text"),
+            "Release notes",
+        );
 
         ui.add_enabled_ui(!busy, |ui| {
             ui.horizontal(|ui| {

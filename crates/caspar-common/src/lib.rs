@@ -32,9 +32,12 @@ pub mod contrast;
 pub mod cursor;
 #[cfg(feature = "egui")]
 pub mod dialog;
+pub mod dialog_behaviour;
 pub mod drag_look;
 pub mod drop_rules;
 pub mod find_replace_rules;
+#[cfg(feature = "egui")]
+pub mod focus;
 pub mod frozen_rules;
 pub mod git_blob_sha;
 pub mod global;

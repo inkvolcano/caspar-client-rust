@@ -106,9 +106,7 @@ impl PresetDialog {
         let mut result = None;
         // PresetDialog.ui: fixed 290x98, `exec()`ed.
         let window = OsWindow::new("Save Preset")
-            .default_size([290.0, 98.0])
-            .resizable(false)
-            .modal(true)
+            .behaviour(&caspar_common::dialog_behaviour::PRESET)
             .show(ctx, |ui| {
                 // PresetDialog.ui's grid: the 48 px Preset picture, "Name" and
                 // the field on the first row, OK under the field on the right.
@@ -134,7 +132,10 @@ impl PresetDialog {
                             egui::StrokeKind::Outside,
                         );
                     }
-                    response.request_focus();
+                    // PresetDialog: the name has the focus when it opens.
+                    if caspar_common::os_window::opening(ui.ctx()) {
+                        response.request_focus();
+                    }
                 });
                 // "&OK" is Qt::NoFocus in PresetDialog.ui, so the dialog has no
                 // default button: Enter in the name does nothing, Alt+O and a
@@ -239,5 +240,26 @@ mod tests {
         assert_eq!(read_preset_file(&path).unwrap(), None);
 
         fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    #[test]
+    fn preset_tab_order_is_qts() {
+        // Only the name: OK is Qt::NoFocus (dialog_behaviour.golden).
+        let mut dialog = PresetDialog::new();
+        dialog.open();
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                dialog.show(ui.ctx());
+            },
+            20,
+        );
+        assert_eq!(chain.len(), 1, "{chain:?}");
     }
 }

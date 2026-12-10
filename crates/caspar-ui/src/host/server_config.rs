@@ -323,8 +323,9 @@ impl ServerConfigWindow {
         let mut request = Request::None;
         let r = OsWindow::new(self.dialog.window_title())
             .id(id)
-            .default_size([1000.0, 760.0])
+            .behaviour(&caspar_common::dialog_behaviour::SERVER_CONFIG)
             .keep_on_close(true)
+            .esc_rejects(true)
             .show(ctx, |ui| {
                 request = self.dialog.ui(ui, &CommonServerConfig, &mut self.host);
             });

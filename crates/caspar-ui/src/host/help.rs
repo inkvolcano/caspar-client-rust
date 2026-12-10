@@ -315,8 +315,7 @@ impl Help {
             let mut open = true;
             let mut ok = false;
             let r = OsWindow::new("Help")
-                .default_size([540.0, 460.0])
-                .modal(true)
+                .behaviour(&caspar_common::dialog_behaviour::HELP)
                 .show(ctx, |ui| ok = info_dialogs::help_ui(ui));
             open &= !r.close_requested;
             self.view_help = open && !ok;
@@ -326,10 +325,8 @@ impl Help {
             let mut ok = false;
             let info = about_info();
             let r = OsWindow::new(info_dialogs::ABOUT_TITLE)
-                .default_size(info_dialogs::ABOUT_SIZE)
+                .behaviour(&caspar_common::dialog_behaviour::ABOUT)
                 .margin(0)
-                .resizable(false)
-                .modal(true)
                 .show(ctx, |ui| ok = info_dialogs::about_ui(ui, &info));
             open &= !r.close_requested;
             self.about = open && !ok;
@@ -339,8 +336,8 @@ impl Help {
             let mut ok = false;
             let backend = self.backend.as_mut();
             let r = OsWindow::new("What's New")
-                .default_size([700.0, 740.0])
-                .modal(true)
+                .behaviour(&caspar_common::dialog_behaviour::WHATS_NEW)
+                .esc_rejects(true)
                 .show(ctx, |ui| ok = dialog.ui(ui, backend));
             open &= !r.close_requested;
             // The title bar's close is Qt's reject: the tick is not saved.
@@ -351,11 +348,10 @@ impl Help {
         if let Some(dialog) = self.update.as_mut() {
             let mut action = Action::None;
             let r = OsWindow::new(UpdateDialog::title())
-                // `setMinimumWidth(600)`, as tall as its layout.
-                .default_size([600.0, 160.0])
-                .min_size([600.0, 100.0])
+                // `setMinimumWidth(600)`, as tall as its layout (it grows
+                // when the release notes appear).
+                .behaviour(&caspar_common::dialog_behaviour::UPDATE)
                 .fit_content(true)
-                .modal(true)
                 .show(ctx, |ui| action = dialog.ui(ui));
             // The title bar's close is the dialog's reject, as its Close:
             // dropping the dialog stops a download in progress.
@@ -390,7 +386,7 @@ impl Help {
             let mut action = Action::None;
             let close = OsWindow::new(dialog.title())
                 .id(download_window_id(&dialog.download.device_name))
-                .default_size([760.0, 640.0])
+                .behaviour(&caspar_common::dialog_behaviour::SERVER_DOWNLOAD)
                 .keep_on_close(true)
                 .show(ctx, |ui| action = dialog.ui(ui))
                 .close_requested;
@@ -892,5 +888,57 @@ mod tests {
         help.backend.set_config("HideWhatsNew", "true");
         help.whats_new_on_startup();
         assert!(help.whats_new.is_none());
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    fn chain(help: &mut Help) -> Vec<String> {
+        let ctx = egui::Context::default();
+        caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                help.ui(ui.ctx());
+            },
+            20,
+        )
+    }
+
+    /// The chains the C++ dialogs have (dialog_behaviour.golden). A label
+    /// or text browser with links is one stop in Qt that Tab then walks link
+    /// by link; here each link is a stop, which Tab walks the same way.
+    #[test]
+    fn help_menu_dialogs_tab_order_is_qts() {
+        let ctx = egui::Context::default();
+        let mut shell = Shell::new(crate::config::Config::schema_defaults(), false);
+        let mut help = Help::new(None);
+        help.view_help = true;
+        assert_eq!(chain(&mut help).len(), 1);
+        help.view_help = false;
+        help.about = true;
+        assert_eq!(chain(&mut help), ["LICENSE", "casparcg.com", "ndi.video"]);
+        help.about = false;
+        run(Command::WhatsNew, &mut shell, &mut help, &ctx);
+        assert_eq!(&chain(&mut help)[..2], ["?", "OK"]);
+        help.whats_new = None;
+        help.open_update();
+        assert_eq!(chain(&mut help), ["Check Now", "Close"]);
+        help.update = None;
+        help.open_server_download("Studio A");
+        // The builds tree has the focus on open (its label is not
+        // reported then).
+        assert_eq!(
+            &chain(&mut help)[1..],
+            [
+                "Show pre-releases (release candidates and betas)",
+                "Release notes",
+                "?",
+                "Choose...",
+                "Point 'Studio A' at the new folder when it is installed",
+                "Close"
+            ]
+        );
     }
 }

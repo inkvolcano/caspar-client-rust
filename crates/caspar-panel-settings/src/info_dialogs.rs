@@ -547,10 +547,18 @@ impl WhatsNewDialog {
     /// Returns true when OK is pressed (and the setting saved).
     pub fn ui(&mut self, ui: &mut Ui, backend: &mut dyn SettingsBackend) -> bool {
         let mut ok = false;
+        // WhatsNewDialog: the check box is first in the focus chain, so it
+        // has the focus; OK is the default (setDefault), so Enter closes the
+        // window (a QCheckBox does not take Enter: taken here first).
+        let enter = !ui.ctx().any_popup_open()
+            && caspar_common::dialog::window_is_active(ui, egui::Id::unique("What's New"))
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         ui.horizontal(|ui| {
-            ui.checkbox(&mut self.hide_on_startup, "Don't show on startup");
+            caspar_common::os_window::focus_on_open(
+                ui.checkbox(&mut self.hide_on_startup, "Don't show on startup"),
+            );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("OK").clicked() {
+                if ui.button("OK").clicked() || enter {
                     ok = true;
                 }
             });

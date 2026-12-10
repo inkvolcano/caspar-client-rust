@@ -393,9 +393,9 @@ impl OpenRundownFromUrlDialog {
         // OpenRundownFromUrlDialog.ui: 679x521, `exec()`ed.
         let window = caspar_common::os_window::OsWindow::new(WINDOW_TITLE)
             .id(egui::Id::unique("open_rundown_from_url_dialog"))
-            .default_size(DEFAULT_SIZE)
-            .modal(true)
+            .behaviour(&caspar_common::dialog_behaviour::OPEN_FROM_URL)
             .show(ctx, |ui| {
+                // Type-ahead on the list (work item 395).
                 self.now = ui.input(|i| i.time);
                 let typed: Vec<String> = ui.input(|i| {
                     if i.modifiers.command || i.modifiers.alt || i.modifiers.ctrl {
@@ -510,9 +510,9 @@ impl OpenRundownFromUrlDialog {
                 });
                 ui.add_space(6.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // Qt::NoFocus in the .ui.
-                let ok = |t| egui::Button::new(t).sense(egui::Sense::CLICK);
-                if caspar_common::mnemonic::button(ui, ok, OK_TEXT, false).1 {
+                    // Qt::NoFocus in the .ui.
+                    let ok = |t| egui::Button::new(t).sense(egui::Sense::CLICK);
+                    if caspar_common::mnemonic::button(ui, ok, OK_TEXT, false).1 {
                         result = Some(DialogResult::Accepted);
                     }
                 });
