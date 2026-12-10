@@ -76,9 +76,8 @@ pub struct CasparApp {
     min_widths: crate::dock::MinWidths,
     /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
     layout_menu_rows: crate::panel_menu::LayoutMenuRows,
-    /// The panels' heights when the mouse went down, to see which one a drag
-    /// on a dock separator resized (`PanelResizeHandle`).
-    drag_heights: Option<BTreeMap<String, f32>>,
+    /// A drag on the separator under a panel with a resize handle.
+    height_drag: Option<HeightDrag>,
     /// What a dock cell adds to a panel's height, as last drawn.
     chrome: crate::dock::Chrome,
     /// The panels' collapsed states the dock was last built with.
@@ -218,51 +217,99 @@ fn screen_height(screen: &mut crate::window::ScreenClamp) -> i32 {
         .map_or(ASSUMED_SCREEN_HEIGHT, |h| h.round() as i32)
 }
 
-/// `PanelResizeHandle::mouseReleaseEvent`: when a drag on a dock separator
-/// ends, every panel with a resize handle whose height it changed stores its
-/// new height as `<id>PanelHeight` (at least 80, the handle's floor), so the
-/// next start, and the C++ client, lay it out the same. The height stored is
-/// the C++ panel's: the leaf less what the dock adds ([`dock::Chrome::over`]).
+/// A drag on the dock separator under a panel with a resize handle, from
+/// the press (`PanelResizeHandle::mousePressEvent`).
+#[derive(Debug)]
+struct HeightDrag {
+    /// The panel above the separator: the one the handle resizes.
+    id: String,
+    /// Its dock cell's height at the press.
+    leaf: f32,
+    /// `dragStartHeight`: the panel's own height, as the layout gives it
+    /// (its stored height fitted to the screen), not the cell's, which in
+    /// the dock also holds spare column space.
+    start: f32,
+    /// `maxColumnHeight`, at least 80.
+    max: f32,
+}
+
+/// `PanelResizeHandle`: a press on the dock separator directly under a
+/// panel with a resize handle starts a drag of that panel only; on release
+/// its new height (`dragStartHeight` plus how far the separator moved,
+/// `qBound(80, .., maxColumnHeight)`) is stored as `<id>PanelHeight` and its
+/// column keeps it ([`dock::ColumnFit::refresh`]), so a window resize, the
+/// next start and the C++ client all lay it out the same. Presses anywhere
+/// else, and separators above a panel with no handle, store nothing.
+#[allow(clippy::too_many_arguments)]
 fn store_dragged_heights(
     ctx: &egui::Context,
-    drag: &mut Option<BTreeMap<String, f32>>,
+    drag: &mut Option<HeightDrag>,
     dock: &DockState<Tab>,
+    column_fit: &mut dock::ColumnFit,
     fitted_to: i32,
     chrome: dock::Chrome,
+    grab: f32,
     host: &mut ShellHost<'_>,
 ) {
-    let (pressed, released) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.any_released()));
+    let (pressed, released, origin) = ctx.input(|i| {
+        (
+            i.pointer.any_pressed() && i.pointer.primary_pressed(),
+            i.pointer.any_released(),
+            i.pointer.press_origin(),
+        )
+    });
     if pressed {
-        *drag = Some(panel_heights(dock));
+        *drag = origin.and_then(|pos| {
+            let (id, column) = dock::panel_above_separator(dock, pos, grab)?;
+            let layout = layout::build(
+                &host.shell.config,
+                &Panels::new(&host.shell.config),
+                fitted_to,
+            );
+            if !layout.resize_handles().contains(&id.as_str()) {
+                return None;
+            }
+            let leaf = *panel_heights(dock).get(&id)?;
+            let over = chrome.over(&id);
+            let start = layout
+                .slots()
+                .into_iter()
+                .find(|s| s.id == id)
+                .and_then(|s| s.height)
+                .map_or(leaf - over, |h| h as f32);
+            Some(HeightDrag {
+                id,
+                leaf,
+                start,
+                max: (column - over).max(80.0),
+            })
+        });
     }
     if !released {
         return;
     }
-    let Some(before) = drag.take() else {
+    let Some(drag) = drag.take() else {
         return;
     };
-    let after = panel_heights(dock);
+    let Some(now) = panel_heights(dock).get(&drag.id).copied() else {
+        return;
+    };
+    let moved = now - drag.leaf;
+    if moved.abs() < 0.5 {
+        return;
+    }
+    let height = (drag.start + moved).round().clamp(80.0, drag.max.round()) as i32;
+    caspar_panel_ndi::ConfigStore::set(
+        host,
+        &format!("{}PanelHeight", drag.id),
+        &height.to_string(),
+    );
     let layout = layout::build(
         &host.shell.config,
         &Panels::new(&host.shell.config),
         fitted_to,
     );
-    let moved: Vec<(String, i32)> = layout
-        .resize_handles()
-        .into_iter()
-        .filter_map(|id| {
-            let (was, now) = (before.get(id)?, after.get(id)?);
-            ((now - was).abs() >= 0.5).then(|| {
-                (
-                    id.to_string(),
-                    ((now - chrome.over(id)).round() as i32).max(80),
-                )
-            })
-        })
-        .collect();
-    for (id, height) in moved {
-        caspar_panel_ndi::ConfigStore::set(host, &format!("{id}PanelHeight"), &height.to_string());
-    }
+    column_fit.refresh(&layout, &[drag.id.as_str()]);
 }
 
 /// Each panel's height in the dock, by id.
@@ -300,6 +347,7 @@ impl CasparApp {
     fn rebuild_dock(&mut self, height: f32) {
         self.fitted_to = screen_height(&mut self.screen);
         (self.dock, self.column_fit) = build_dock(&self.shell.config, height, self.fitted_to);
+        self.height_drag = None;
         self.screen.request();
     }
 
@@ -423,7 +471,7 @@ impl CasparApp {
             status_bar_fit: crate::dock::HeightFit,
             min_widths: crate::dock::MinWidths::default(),
             layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
-            drag_heights: None,
+            height_drag: None,
             chrome: crate::dock::Chrome::DEFAULT,
             dock_collapsed: Vec::new(),
             data: MockData::new(),
@@ -2412,10 +2460,12 @@ impl CasparApp {
                 }
                 store_dragged_heights(
                     ui.ctx(),
-                    &mut self.drag_heights,
+                    &mut self.height_drag,
                     &self.dock,
+                    &mut self.column_fit,
                     self.fitted_to,
                     chrome,
+                    (dock_style.separator.width + dock_style.separator.extra_interact_width) / 2.0,
                     &mut viewer.cx.host,
                 );
                 (
@@ -2466,21 +2516,43 @@ impl CasparApp {
                     .update_configuration(&caspar_db::ConfigurationModel::new(0, name, value));
             }
         }
-        // A panel collapsed or expanded from its own menu: the dock follows
+        // A panel collapsed or expanded from its own menu: its cell follows
         // now (the C++ panel sets its own fixed height), from the settings
-        // as stored, so the next start shows the same.
+        // as stored, so the next start shows the same. Only the panels that
+        // changed are written: the others' flags are read once at start, as
+        // the C++ widgets read theirs, and a layout applied in Settings since
+        // then keeps its own.
         let collapsed = self.hosted.collapsed_panels();
-        let collapse_changed = !self.dock_collapsed.is_empty() && collapsed != self.dock_collapsed;
-        if collapse_changed {
-            for (id, on) in &collapsed {
-                let key = format!("PanelCollapsed_{id}");
-                if (self.shell.config.get(&key) == "true") != *on {
-                    self.shell.config.set(&key, if *on { "true" } else { "" });
-                }
-            }
+        let changed: Vec<&'static str> = if self.dock_collapsed.is_empty() {
+            Vec::new()
+        } else {
+            collapsed
+                .iter()
+                .filter(|c| !self.dock_collapsed.contains(c))
+                .map(|(id, _)| *id)
+                .collect()
+        };
+        for (id, on) in collapsed.iter().filter(|(id, _)| changed.contains(id)) {
+            self.shell.config.set(
+                format!("PanelCollapsed_{id}"),
+                if *on { "true" } else { "" },
+            );
         }
         self.dock_collapsed = collapsed;
-        if rebuild_layout || collapse_changed {
+        // Only that panel's column is laid out again, as the C++ panel's own
+        // setFixedHeight does: column widths and separators moved in this
+        // session stay. A panel outside a fitted column (alone in it, or a
+        // span) needs the whole dock built again.
+        let mut rebuild = rebuild_layout;
+        if !changed.is_empty() && !rebuild {
+            let layout = layout::build(
+                &self.shell.config,
+                &Panels::new(&self.shell.config),
+                self.fitted_to,
+            );
+            rebuild = !self.column_fit.refresh(&layout, &changed);
+        }
+        if rebuild {
             let height = ctx.content_rect().height();
             self.rebuild_dock(height);
         }
