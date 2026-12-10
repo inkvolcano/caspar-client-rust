@@ -51,6 +51,7 @@ pub mod shutdown;
 pub mod smoke;
 pub mod startup;
 pub mod theme;
+pub mod visual_areas;
 pub mod window;
 
 pub use app::{run, CasparApp, KeyRecording, Options};

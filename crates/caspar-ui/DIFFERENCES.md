@@ -488,6 +488,16 @@ the servers. What differs:
   close box. The C++ client has nothing like it; unset (always, outside the
   test) nothing changes. <!-- difference: ui/caspar-smoke-quit-file-closes-window -->
 
+## Visual sweep hook (`src/visual_areas.rs`)
+
+- **`CASPAR_VISUAL_AREAS` writes where the window's dialogs and menus are.**
+  Added for the visual sweep (`tests/visual/sweep`, item 372): Qt dialogs and
+  menus are windows of their own that the harness finds with xdotool; egui
+  draws them inside the one window. When the variable is set, the window
+  writes the rectangles of its visible egui areas to the file it names
+  whenever they change. The C++ client has nothing like it; unset (always,
+  outside the harness) nothing changes. <!-- difference: ui/caspar-visual-areas-writes-dialog-rects -->
+
 ## Watch folders (`src/host/triggers.rs`)
 
 - The poll timer and the one-turn delay before a listing is applied run on

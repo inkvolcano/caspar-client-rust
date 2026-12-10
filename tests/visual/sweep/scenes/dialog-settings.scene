@@ -1,0 +1,4 @@
+# Edit > Settings... (Ctrl+,), first tab.
+key ctrl+comma
+wait 1.5
+shot dialog
