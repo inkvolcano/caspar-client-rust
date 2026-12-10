@@ -140,6 +140,29 @@ pub struct CasparApp {
     restarting: bool,
     /// Ctrl+F6 between panels (item 120).
     panel_focus: crate::a11y::PanelFocus,
+    /// What the keyboard ran, for tests that drive the window with keys
+    /// ([`CasparApp::record_keys`]).
+    key_record: KeyRecord,
+}
+
+/// Whether the window keeps what its keys ran ([`CasparApp::record_keys`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeyRecording {
+    /// Keys run their actions and nothing is kept (always, outside tests).
+    #[default]
+    Off,
+    /// Keys run their actions, and each action is kept.
+    Record,
+    /// Each action a key comes to is kept and not run, so a test can press
+    /// every shortcut in turn without Settings opening or a file closing in
+    /// between.
+    RecordOnly,
+}
+
+#[derive(Debug, Default)]
+struct KeyRecord {
+    mode: KeyRecording,
+    ran: Vec<(Action, shortcuts::keys::Mods)>,
 }
 
 /// What a window message box is for.
@@ -301,6 +324,7 @@ impl CasparApp {
             window_prompt: None,
             restarting: false,
             panel_focus: Default::default(),
+            key_record: KeyRecord::default(),
             dialogs: Box::new(NativeDialogs),
         };
         app.with_files(|files, tabs, store, _| {
@@ -857,6 +881,27 @@ impl CasparApp {
         self.dialogs = dialogs;
     }
 
+    /// Keeps (and with [`KeyRecording::RecordOnly`], holds back) every action
+    /// the keyboard comes to, with the modifiers held, for tests that press
+    /// real keys in the window (tests/keys.rs). What was kept is dropped.
+    pub fn record_keys(&mut self, mode: KeyRecording) {
+        self.key_record = KeyRecord {
+            mode,
+            ran: Vec::new(),
+        };
+    }
+
+    /// The actions kept since the last call ([`CasparApp::record_keys`]).
+    pub fn take_key_actions(&mut self) -> Vec<(Action, shortcuts::keys::Mods)> {
+        std::mem::take(&mut self.key_record.ran)
+    }
+
+    /// The shell (menus' checked state, Preview and Autostep mode, the status
+    /// bar), for tests that check what a command did.
+    pub fn shell(&self) -> &Shell {
+        &self.shell
+    }
+
     /// The panels the window hosts, for tests that check what a command did.
     pub fn hosted(&mut self) -> &mut HostedPanels {
         &mut self.hosted
@@ -1120,8 +1165,18 @@ impl CasparApp {
 
         let situation = Situation {
             context: shortcuts::map::Context {
+                // A modal dialog is its own window in Qt: the main window's
+                // shortcuts stop while it is up. Settings on the database is
+                // the services' dialog, not `show_settings` (found by
+                // tests/keys.rs: F2 played from behind Settings).
                 main_window_active: focused
                     && !self.show_settings
+                    && !self
+                        .services
+                        .as_ref()
+                        .is_some_and(Services::settings_open)
+                    && self.window_prompt.is_none()
+                    && !self.preset_dialog.is_open()
                     && !self.help.any_open()
                     && !self.repository.dialog_open()
                     && !self.files.dialog_open()
@@ -1184,6 +1239,16 @@ impl CasparApp {
 
     fn apply_key_effects(&mut self, ctx: &egui::Context, effects: Vec<shortcuts::Effect>) {
         for effect in effects {
+            if let shortcuts::Effect::Run { action, mods } = effect {
+                match self.key_record.mode {
+                    KeyRecording::Off => {}
+                    KeyRecording::Record => self.key_record.ran.push((action, mods)),
+                    KeyRecording::RecordOnly => {
+                        self.key_record.ran.push((action, mods));
+                        continue;
+                    }
+                }
+            }
             match effect {
                 shortcuts::Effect::Run {
                     action: Action::Command(Command::PanicClearAll),
