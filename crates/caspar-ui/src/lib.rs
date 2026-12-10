@@ -12,6 +12,7 @@ pub mod color;
 pub mod config;
 pub mod dock;
 pub mod gpi;
+pub mod host;
 pub mod hosted;
 pub mod layout;
 pub mod menu;
