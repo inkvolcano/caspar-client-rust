@@ -77,6 +77,9 @@ Severity:
 | 71 | Shadow | On-air | Route Video Layer sends shadow servers `PLAY <layer>-<layer>` on Play after Load | any loaded Route Video Layer row with a shadow server |
 | 73 | Preview | On-air | With PVW on, an auto-play group plays its later rows on program, and Stop leaves them there | F2 on an auto-play group in preview mode |
 | 74 | Preview | On-air | Load on the preview channel, then Play, sends a bare `PLAY` to an empty program layer | Shift+F3 then F2 on a media row |
+| 95 | Rundown | On-air | Ctrl+Left on a group inside a group (with rows) crashes the client | moving an inner group out |
+| 96 | Rundown | On-air | Delete, Ctrl+X or a drag with a group and a row inside it both selected crashes the client | Ctrl+clicking a group and one of its rows |
+| 97 | Rundown | Degraded | Ctrl+Up/Down on a group empties every group inside it | moving a group that holds a group |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -1177,6 +1180,68 @@ Severity:
   when the Play goes to another channel.
 - **Rust:** fixed (`playout/play-after-load-on-another-channel-sends-full-play`).
   Found by item 160.
+
+## 95. Rundown: Ctrl+Left on a group inside a group crashes the client
+
+- **Severity:** On-air (the client exits).
+- **Where:** `RundownTreeBaseWidget::moveItemOutOfGroup`
+  (`src/Widgets/Rundown/RundownTreeBaseWidget.cpp`). For an inner group it
+  takes the row out of its parent with `takeChild`, then clones its rows
+  from `itemWidget(child, 0)`. A row taken out of the tree has no item
+  widgets any more, so the clone is made from a null widget.
+- **Effect:** with a group inside a group current, Ctrl+Left (Move Item Out
+  of Group) ends the client with a segmentation fault, whenever the inner
+  group has rows. An empty inner group moves out fine.
+- **Reproduce:** group two rows (Ctrl+G), select both rows inside it and
+  group them again, make the inner group current and press Ctrl+Left. Found
+  by the selection oracle (`oracle/selection`, item 425), which skips the
+  step and prints "skipped (crash)".
+- **Fix in C++:** read the item widgets before `takeChild`, as the top-level
+  branch does, or clone from the command XML.
+- **Rust:** `Rundown::move_item_out_of_group` moves the inner group with its
+  rows, and the selection and current row follow the rules the oracle shows
+  for every other row.
+
+## 96. Rundown: deleting a group together with a row in it crashes the client
+
+- **Severity:** On-air (the client exits).
+- **Where:** `RundownTreeBaseWidget::removeSelectedItems` (Delete, Ctrl+X,
+  Remove, and Group, which calls it) and the same-rundown branch of
+  `dropMimeData` (a drag inside the rundown). Both walk the selected rows
+  (`selectedItems()`, in the order they were picked; the drag walks it
+  backwards) and delete each one; a group deletes its rows with it. A row
+  that was picked after its group (before it, for a drag) is then deleted a
+  second time from freed memory.
+- **Effect:** with a group and a row inside it both selected (Ctrl+click the
+  group, then a row in it), Delete or Ctrl+X ends the client with a
+  segmentation fault. A drag of a row and then its group does the same. The
+  other order works.
+- **Reproduce:** group two rows, Ctrl+click the group and then its first
+  row, press Delete. Found by the selection oracle (`oracle/selection`, item
+  425), which skips such steps and prints "skipped (crash)".
+- **Fix in C++:** skip rows whose group is also selected (or delete groups
+  last).
+- **Rust:** `Rundown::remove_selected_items` and the drop path skip rows that
+  are already gone, so the group and its rows are deleted once.
+
+## 97. Rundown: moving a group up or down empties the groups inside it
+
+- **Severity:** Degraded (rows lost from the rundown; Undo brings them back).
+- **Where:** the group branch of `RundownTreeBaseWidget::moveItemUp` and
+  `moveItemDown` (`src/Widgets/Rundown/RundownTreeBaseWidget.cpp`). The group
+  is rebuilt one row above or below by cloning its widget and the widgets of
+  its direct rows; the rows of a group inside it are never cloned, and the
+  old group is then deleted with them.
+- **Effect:** Ctrl+Up or Ctrl+Down on a group that holds a group with rows
+  leaves the inner group empty and closed. The lost rows are gone from the
+  rundown and from the next save.
+- **Reproduce:** group two rows (Ctrl+G), group the first row inside it
+  again, make the outer group current and press Ctrl+Up. Found by the
+  selection oracle (`oracle/selection`, item 425), which skips such steps
+  and prints "skipped (#97)".
+- **Fix in C++:** clone the inner groups' rows too, as `groupItems` does
+  for inner groups, or move the item with `takeChild`/`insertChild`.
+- **Rust:** `Rundown::move_item` moves the group with everything in it.
 
 ## Kept up to date
 

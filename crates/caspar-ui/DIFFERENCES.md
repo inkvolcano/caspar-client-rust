@@ -297,6 +297,16 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   order.** `insertRundownItem` placed each one at the anchor's row with paste
   offset 0 after making the previous one current, so they landed reversed.
   Every other place already kept the order. <!-- difference: ui/several-library-rows-dropped-upper-half -->
+- **Several rundown rows dragged before a row, or into a group above its
+  first row, keep their order.** `pasteXml` read the current row again for
+  each pasted row with paste offset 0, and the current row moved down as each
+  one landed above it, so rows A and B dropped before D landed as A,D,B: on
+  both sides of the drop spot. The port keeps them together and in pick
+  order. `oracle/selection` skips these drops. <!-- difference: ui/several-rows-dropped-upper-half -->
+- **A drag inside the rundowns leaves the clipboard alone.** The original
+  started every drag with `copySelectedItems`, so the dragged rows replaced
+  what had been copied or cut, and a Paste after a drag pasted them again.
+  The port's drag carries the rows itself. <!-- difference: ui/drag-leaves-clipboard-alone -->
 - **A linked clone moved by dragging stays linked.** `dropMimeData` pasted
   the moved rows without `preserveCloneLinks`, which cleared their clone
   group ids; a move is not a copy, so the port keeps them. <!-- difference: ui/linked-clone-moved-dragging-stays-linked -->

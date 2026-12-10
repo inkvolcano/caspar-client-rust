@@ -1,0 +1,650 @@
+# Hand-written cases: each operation once or more, then
+# gen_cases.py adds random ones.
+=== delete the current row in the middle
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 2 2
+key delete
+=== delete the first row
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 0 0
+key delete
+=== delete the last row
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 4 4
+key delete
+=== delete two rows, current the upper
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 3
+key delete
+=== delete two rows, current the lower
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 3 3 1
+key delete
+=== delete a row that is not current
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 3 1
+key delete
+=== delete everything
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 0 0 1 2 3 4
+key delete
+=== delete a row in a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.1 1.1
+key delete
+=== delete a group's first row
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.0 1.0
+key delete
+=== delete a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1 1
+key delete
+=== delete a group while a row in it is current
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.0 1
+key delete
+=== cut the current row
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 2 2
+key cut
+=== cut two rows
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 3
+key cut
+=== cut and paste
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1
+key cut
+select 3 3
+key paste
+=== copy and paste after the current row
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1
+key copy
+select 3 3
+key paste
+=== paste two rows
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 0 0 1
+key copy
+select 3 3
+key paste
+=== paste with nothing current
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 0 0
+key copy
+select -
+key paste
+=== paste into a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 0 0
+key copy
+select 1.0 1.0
+key paste
+=== paste a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1 1
+key copy
+select 3 3
+key paste
+=== paste with several rows selected
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 0 0
+key copy
+select 2 2 3
+key paste
+=== duplicate one row
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1
+key duplicate
+=== duplicate two rows
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key duplicate
+=== duplicate the last row
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 4 4
+key duplicate
+=== duplicate a row in a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.0 1.0
+key duplicate
+=== duplicate a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1 1
+key duplicate
+=== move up
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 2 2
+key up
+=== move up the first row
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 0 0
+key up
+=== move down
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 2 2
+key down
+=== move down the last row
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 4 4
+key down
+=== move up with two rows selected
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 2 2 3
+key up
+=== move up past a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 2 2
+key up
+=== move down past a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 0 0
+key down
+=== move up inside a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.1 1.1
+key up
+=== move up a group's first row
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.0 1.0
+key up
+=== move down a group's last row
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.1 1.1
+key down
+=== move a group up
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1 1
+key up
+=== move a row out of its group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.0 1.0
+key out
+=== move a group's only row out
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.0 1.0
+key delete
+select 1.0 1.0
+key out
+=== move a row into the group above
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 2 2
+key into
+=== move a row into a closed group above
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+collapse 1
+select 2 2
+key into
+=== group two rows
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+=== group two rows, current the lower
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 2 2 1
+key group
+=== group rows that are apart
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 3
+key group
+=== group one row
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 2 2
+key group
+=== group with the current row not selected
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 0 1 2
+key group
+=== ungroup
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1 1
+key ungroup
+=== ungroup from a row inside
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.1 1.1
+key ungroup
+=== undo a delete
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 2 2
+key delete
+key undo
+=== redo a delete
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 2 2
+key delete
+key undo
+key redo
+=== undo a move
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 2 2
+key up
+key undo
+=== undo a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+key undo
+key redo
+=== undo a paste
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1
+key copy
+key paste
+key undo
+=== drag a row down after another
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1
+drag 3 after
+=== drag a row up before another
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 3 3
+drag 1 before
+=== drag two rows
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 0 0 1
+drag 3 after
+=== drag a row to the end
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1
+drag - end
+=== drag a row into an open group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 3 3
+drag 1.0 into
+=== drag a row into an empty group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.0 1.0 1.1
+key delete
+select 3 3
+drag 1 intoempty
+=== drag a row out of a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.0 1.0
+drag 3 after
+=== add from the Library after the current row
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1
+new MOVIE F
+=== add from the Library with nothing current
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select -
+new MOVIE F
+=== add from the Library in a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.0 1.0
+new MOVIE F
+=== add from the Library with several rows selected
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 3
+new MOVIE F
+=== find and replace shows a hit
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 0 0 1
+show 3
+=== find and replace shows a hit in a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 0 0
+show 1.1
+=== reload
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 2 2
+save
+select 3 3 4
+key reload
+=== reload with nothing current
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+save
+select -
+key reload
+=== reload a rundown with a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+save
+select 1.1 1.1
+key reload
+=== close a group with a row in it current
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+select 1.1 1.1
+collapse 1
+=== open a group
+new MOVIE A
+new STILL B
+new TEMPLATE C
+new MOVIE D
+new AUDIO E
+select 1 1 2
+key group
+collapse 1
+select 0 0
+expand 1

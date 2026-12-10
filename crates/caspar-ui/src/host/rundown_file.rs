@@ -80,6 +80,10 @@ pub trait RundownTabs {
     /// `RundownTreeWidget::reloadRundown` before the file is read: rows and
     /// play state cleared.
     fn clear_for_reload(&mut self, key: &Self::Key);
+    /// `RundownTreeWidget::reloadRundown` after the file is read: the first
+    /// row is made current once more (`openRundown` already did it once), as
+    /// `setCurrentItem` selects it for the keys held.
+    fn current_first_after_reload(&mut self, _key: &Self::Key) {}
     /// The recent rundowns, newest first, for the menus that list them.
     fn set_recent(&mut self, _recent: &[String]) {}
 }
@@ -562,8 +566,9 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
         tabs.clear_for_reload(&key);
         let opened = self.env_call(tabs, store, &key, |file, tab, env| file.reload(tab, env));
         if matches!(opened, Some(Some(Opened::Read { .. }))) {
-            self.read.push(key);
+            self.read.push(key.clone());
         }
+        tabs.current_first_after_reload(&key);
         self.status.push(StatusMessage::new(""));
     }
 
