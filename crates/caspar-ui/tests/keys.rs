@@ -742,6 +742,34 @@ fn playout_keys_reach_the_server() {
     }
 }
 
+/// Down and F2 in the same frame play the row Down moved to, as Qt (one key
+/// event at a time) does: the window used to run F2 before the tree had
+/// moved the row, and played the row above.
+#[test]
+fn down_then_f2_in_one_frame_plays_the_row_below() {
+    let (port, heard) = fake_server();
+    let mut w = Window::open_with_server(RUNDOWN, &[], port);
+    w.wait_connected(&heard);
+    w.click_text("Two", |r| r.min.x < 1100.0);
+    heard.lock().unwrap().clear();
+    let key = |key, pressed| eframe::egui::Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed,
+        repeat: false,
+        modifiers: eframe::egui::Modifiers::NONE,
+    };
+    use eframe::egui::Key;
+    w.frame_with(vec![
+        key(Key::ArrowDown, true),
+        key(Key::ArrowDown, false),
+        key(Key::F2, true),
+        key(Key::F2, false),
+    ]);
+    let line = w.wait_for(&heard, |l| l.starts_with("PLAY"));
+    assert!(line.contains("GO1080P25"), "played {line}, not Three");
+}
+
 /// Esc twice clears every output when Settings > Hotkeys switches it on;
 /// once is not enough, and off (the default) Esc does nothing.
 #[test]

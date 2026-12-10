@@ -26,6 +26,7 @@ mod gateway_parity;
 pub mod gpi;
 pub mod host;
 pub mod hosted;
+pub mod key_order;
 pub mod layout;
 pub mod menu;
 pub mod mock;

@@ -3,9 +3,10 @@
 # it on the C++ one, and compare with the C++ capture. Writes the matrix
 # table (report.py) to oracle/playout_window/build/report.md.
 #
-#   oracle/playout_window/rust.sh [playout_window_more]
+#   oracle/playout_window/rust.sh [playout_window_pvw|playout_window_more]
 #
-# With playout_window_more it plays the follow-up scenario (no matrix table).
+# With another scenario name it plays that one (the matrix table only for
+# playout_window).
 #
 # Builds target/release/caspar-client; needs xvfb, xdotool and python3.
 # Exits 1 when the Rust window sent anything other than

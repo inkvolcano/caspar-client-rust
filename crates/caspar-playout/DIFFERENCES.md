@@ -30,6 +30,10 @@ Each of these is odd but something may rely on it, so it is kept and tested:
   Normal. <!-- difference: playout/embedded-blend-mode-index-out-range -->
 - A primary device that is also marked as a shadow receives every command
   twice. <!-- difference: playout/primary-device-also-marked-shadow-receives -->
+- Route Video Layer, Play after Load: the shadow servers are sent
+  `PLAY <layer>-<layer>` (the video layer where the channel belongs), the
+  item's own server `PLAY <channel>-<layer>`. Found by the playout-window
+  harness (`playout_window_pvw`); C++ known issue 64. <!-- difference: playout/route-videolayer-shadow-play-after-load -->
 
 ## Not in this crate
 

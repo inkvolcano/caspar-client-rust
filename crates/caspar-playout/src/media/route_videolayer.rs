@@ -99,9 +99,23 @@ impl RouteVideolayer {
     /// `executePlay`.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
-        let content = if self.state.loaded {
-            layer::play_loaded(c.channel, c.videolayer)
-        } else {
+        if self.state.loaded {
+            // Kept from the original: after a Load the shadow servers are
+            // sent `PLAY <layer>-<layer>`, the video layer where the channel
+            // belongs (`deviceShadow->play(getVideolayer(), getVideolayer())`,
+            // RundownRouteVideolayerWidget.cpp:340).
+            let mut out = crate::control::fanout::each_split(
+                ctx.targets,
+                |_| vec![layer::play_loaded(c.channel, c.videolayer)],
+                |_| vec![layer::play_loaded(c.videolayer, c.videolayer)],
+            );
+            if ctx.mark_used_items {
+                out.push(Effect::MarkUsed);
+            }
+            self.state.started();
+            return out;
+        }
+        let content = {
             if c.output_delay == 0 {
                 amcp::play_route_videolayer(
                     c.channel,
@@ -188,6 +202,25 @@ mod tests {
         assert_eq!(
             lines(&r.execute(PlayoutType::Load, &ctx(&t)))[0],
             "main: LOADBG 2-10 route://1-20 FRAMES_DELAY 2"
+        );
+    }
+
+    // difference: playout/route-videolayer-shadow-play-after-load
+    #[test]
+    fn play_after_load_sends_the_shadows_layer_dash_layer() {
+        let t = targets();
+        let mut r = RouteVideolayer::new(RouteVideolayerCommand {
+            channel: 2,
+            videolayer: 49,
+            from_channel: 1,
+            from_videolayer: 1,
+            ..Default::default()
+        });
+        r.execute(PlayoutType::Load, &ctx(&t));
+        assert_eq!(
+            // The scheduler's timer firing after Play.
+            lines(&r.execute_play(&ctx(&t))),
+            ["main: PLAY 2-49", "backup: PLAY 49-49"]
         );
     }
 }

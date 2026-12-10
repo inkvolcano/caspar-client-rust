@@ -67,6 +67,7 @@ Severity:
 | 51 | Activity | Minor | "No Activity" stays on screen above the rows that are playing | playing anything after a start or a clear |
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
+| 64 | Shadow | On-air | Route Video Layer sends shadow servers `PLAY <layer>-<layer>` on Play after Load | any loaded Route Video Layer row with a shadow server |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -832,6 +833,24 @@ Severity:
   (`amcp/cls_10k_clips_to_media_list`) and a refresh does not hold up a
   play: 95th percentile 39 ms (F2) and 22 ms (OSC) on the same machine.
   Found by item 190.
+
+## 64. Shadow servers: Route Video Layer plays the wrong channel after a Load
+
+- **Where:** `RundownRouteVideolayerWidget::executePlay`
+  (`RundownRouteVideolayerWidget.cpp:340`) sends each shadow server
+  `deviceShadow->play(getVideolayer(), getVideolayer())`: the video layer
+  where the channel belongs. The item's own server gets
+  `play(getChannel(), getVideolayer())`.
+- **Effect:** a Route Video Layer row that was loaded (F3) and then played
+  (F2) plays layer 49 of channel 2 on the main server but sends the backup
+  `PLAY 49-49`, which a server with fewer channels refuses and one with
+  enough channels plays on the wrong one. Route Channel does not have it.
+- **Reproduce:** a shadow server, a Route Video Layer row on layer 49; Load,
+  then Play. `oracle/playout_window/build.sh <client> playout_window_pvw`
+  records it (`shadow: PLAY 49-49`).
+- **Fix in C++:** `deviceShadow->play(this->command.getChannel(), this->command.getVideolayer())`.
+- **Rust:** kept, so the backup gets what the C++ client sends it
+  (`playout/route-videolayer-shadow-play-after-load`). Found by item 160.
 
 ## Kept up to date
 
