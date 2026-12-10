@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-484 entries: 88 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
+484 entries: 92 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
 
 ## caspar-amcp
 
@@ -624,15 +624,15 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `web/accept-encoding-gzip-deflate` [Accept-Encoding is `gzip, deflate`.](../crates/caspar-web/DIFFERENCES.md#L12) | **missing** |
-| `web/http-1-1-over-tls` [HTTP/1.1 over TLS.](../crates/caspar-web/DIFFERENCES.md#L16) | **missing** |
-| `web/control-characters-host-header-percent-encoded` [Control characters in the Host header are percent-encoded](../crates/caspar-web/DIFFERENCES.md#L20) | **missing** |
-| `web/password-item-s-url-not-logged` [A password in an item's URL is not logged](../crates/caspar-web/DIFFERENCES.md#L29) | **missing** |
+| `web/accept-encoding-gzip-deflate` [Accept-Encoding is `gzip, deflate`.](../crates/caspar-web/DIFFERENCES.md#L12) | [`get_request_bytes_match_qt`](../crates/caspar-web/src/http.rs#L628) |
+| `web/http-1-1-over-tls` [HTTP/1.1 over TLS.](../crates/caspar-web/DIFFERENCES.md#L16) | [`tls_offers_no_alpn_so_https_stays_http_1_1`](../crates/caspar-web/src/client.rs#L364) |
+| `web/control-characters-host-header-percent-encoded` [Control characters in the Host header are percent-encoded](../crates/caspar-web/DIFFERENCES.md#L20) | [`zone_id_cannot_inject_headers`](../crates/caspar-web/src/http.rs#L736) |
+| `web/password-item-s-url-not-logged` [A password in an item's URL is not logged](../crates/caspar-web/DIFFERENCES.md#L29) | [`passwords_are_not_logged`](../crates/caspar-web/src/request.rs#L124) |
 | `web/cookies` [Cookies.](../crates/caspar-web/DIFFERENCES.md#L41) | not behaviour (Not ported (yet)) |
 | `web/digest-ntlm-negotiate-authentication` [Digest, NTLM and Negotiate authentication.](../crates/caspar-web/DIFFERENCES.md#L43) | not behaviour (Not ported (yet)) |
 | `web/file-data-qrc-urls` [`file:`, `data:` and `qrc:` URLs.](../crates/caspar-web/DIFFERENCES.md#L46) | not behaviour (Not ported (yet)) |
-| `web/unicode-host-names` [Unicode host names](../crates/caspar-web/DIFFERENCES.md#L48) | not behaviour (Not ported (yet)) |
-| `web/accept-language-linux` [Accept-Language on Linux](../crates/caspar-web/DIFFERENCES.md#L51) | not behaviour (Not ported (yet)) |
+| `web/unicode-host-names` [Unicode host names](../crates/caspar-web/DIFFERENCES.md#L48) | [`qurl_matches_qt`](../crates/caspar-web/tests/url_oracle.rs#L46) |
+| `web/accept-language-linux` [Accept-Language on Linux](../crates/caspar-web/DIFFERENCES.md#L51) | [`accept_language_follows_qt`](../crates/caspar-web/src/http.rs#L646) |
 
 ## qtcompat
 
