@@ -4,6 +4,7 @@
 //
 //   amcp_oracle commands <cases>     every command builder, one call per line
 //   amcp_oracle replies  <cases>     server transcripts fed to the reply parser
+//   amcp_oracle decoding <cases>     raw socket reads through readMessage's framing
 //
 // Private members are opened up with the preprocessor so the parser can be fed
 // lines without a socket. That is the only liberty taken; the code under test
@@ -13,6 +14,7 @@
 #include <QtCore/QFile>
 #include <QtCore/QStringList>
 #include <QtCore/QTextStream>
+#include <QtCore5Compat/QTextCodec>
 
 #define private public
 #define protected public
@@ -45,7 +47,7 @@ static QString showList(const QList<QString>& items)
 }
 
 // Lines with escapes undone: \r \n \t \\ and \xNN for a raw byte.
-static QString unescape(const QString& text)
+static QByteArray unescapeBytes(const QString& text)
 {
     QByteArray bytes;
     const QByteArray utf8 = text.toUtf8();
@@ -58,10 +60,56 @@ static QString unescape(const QString& text)
             if (next == 'n') { bytes += '\n'; i++; continue; }
             if (next == 't') { bytes += '\t'; i++; continue; }
             if (next == '\\') { bytes += '\\'; i++; continue; }
+            if (next == 'x' && i + 3 < utf8.size())
+            {
+                bool ok = false;
+                const int value = utf8.mid(i + 2, 2).toInt(&ok, 16);
+                if (ok) { bytes += char(value); i += 3; continue; }
+            }
         }
         bytes += utf8[i];
     }
-    return QString::fromUtf8(bytes);
+    return bytes;
+}
+
+static QString unescape(const QString& text)
+{
+    return QString::fromUtf8(unescapeBytes(text));
+}
+
+// AmcpDevice::readMessage's framing, with the same stateful decoder: each case
+// line is the reads the socket delivered, separated by |. The loop below is
+// readMessage's own, minus the socket.
+static int decoding(const QString& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return 2;
+
+    while (!file.atEnd())
+    {
+        const QString line = QString::fromUtf8(file.readLine()).chopped(1);
+        if (line.isEmpty() || line.startsWith('#')) continue;
+
+        QTextDecoder* decoder = new QTextDecoder(QTextCodec::codecForName("UTF-8"));
+        QString fragments;
+        out << line << "\n";
+        for (const QString& chunk : line.split('|'))
+        {
+            fragments += decoder->toUnicode(unescapeBytes(chunk));
+
+            int position;
+            while ((position = fragments.indexOf("\r\n")) != -1)
+            {
+                QString l = fragments.left(position);
+                fragments.remove(0, position + 2);
+                QStringList units;
+                for (const QChar c : l) units << QString::number(c.unicode(), 16);
+                out << "  " << show(l) << " " << units.join(' ') << "\n";
+            }
+        }
+        delete decoder;
+    }
+    return 0;
 }
 
 static int commands(const QString& path)
@@ -250,5 +298,6 @@ int main(int argc, char* argv[])
     const QString mode = argv[1];
     if (mode == "commands") return commands(argv[2]);
     if (mode == "replies") return replies(argv[2]);
+    if (mode == "decoding") return decoding(argv[2]);
     return 1;
 }

@@ -1,0 +1,6 @@
+# The port's commands where it deliberately differs from the original (see
+# PORTING.md, Deliberate differences): a %N inside a name is sent as written.
+playStill|1|15|50%2 LOGO|MIX|20|Linear|RIGHT|0
+  [PLAY 1-15 "50%2 LOGO" MIX 20 Linear RIGHT]
+loadMovie|1|10|clip%1|MIX|20|Linear|RIGHT|0|0|0|0|0
+  [LOADBG 1-10 "clip%1" MIX 20 Linear RIGHT    ]

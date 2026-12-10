@@ -243,3 +243,7 @@ setLoop|1|10|1
   [CALL 1-10 LOOP 1]
 setLoop|1|10|0
   [CALL 1-10 LOOP 0]
+playStill|1|15|50%2 LOGO|MIX|20|Linear|RIGHT|0
+  [PLAY 1-15 "50MIX LOGO" 20 Linear RIGHT %7]
+loadMovie|1|10|clip%1|MIX|20|Linear|RIGHT|0|0|0|0|0
+  [LOADBG 1-10 "clipMIX" 20 Linear RIGHT     %12]

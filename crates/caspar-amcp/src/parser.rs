@@ -212,12 +212,10 @@ impl ReplyParser {
 
 /// `readMessage`'s framing: bytes in, `\r\n`-terminated lines out.
 ///
-/// The original decodes through a stateful UTF-8 `QTextDecoder`, so a
-/// character split across two reads arrives whole, and malformed bytes become
-/// U+FFFD. A lone `\n` is not a line end; it stays inside the line.
+/// A lone `\n` is not a line end; it stays inside the line.
 #[derive(Debug, Default, Clone)]
 pub struct LineDecoder {
-    pending_bytes: Vec<u8>,
+    decoder: QtUtf8Decoder,
     fragments: String,
 }
 
@@ -228,8 +226,7 @@ impl LineDecoder {
 
     /// Add what the socket delivered and take every complete line.
     pub fn push(&mut self, bytes: &[u8]) -> Vec<String> {
-        self.pending_bytes.extend_from_slice(bytes);
-        self.decode();
+        self.decoder.decode_into(bytes, &mut self.fragments);
 
         let mut lines = Vec::new();
         while let Some(position) = self.fragments.find("\r\n") {
@@ -239,33 +236,126 @@ impl LineDecoder {
         }
         lines
     }
+}
 
-    fn decode(&mut self) {
-        let mut start = 0;
-        loop {
-            match std::str::from_utf8(&self.pending_bytes[start..]) {
-                Ok(text) => {
-                    self.fragments.push_str(text);
-                    self.pending_bytes.clear();
+/// The stateful UTF-8 `QTextDecoder` the original reads through, quirks
+/// included, as measured against Qt 6.4:
+///
+/// * a byte that does not start or continue a valid character becomes one
+///   U+FFFD, and decoding restarts at the next byte - so `E2 82 41` is two
+///   replacements and an `A`, not one;
+/// * a sequence cut off by the end of a read is held for the next, provided
+///   every byte so far is a continuation byte (its validity is only judged
+///   once it is complete);
+/// * a held sequence that the next read does not complete validly becomes one
+///   U+FFFD, and the first byte of that read is lost - decoding resumes at its
+///   second byte, whatever went wrong;
+/// * a byte order mark is dropped only as the very first character.
+#[derive(Debug, Default, Clone)]
+pub struct QtUtf8Decoder {
+    held: Vec<u8>,
+    header_done: bool,
+}
+
+fn sequence_length(lead: u8) -> Option<usize> {
+    match lead {
+        0xC2..=0xDF => Some(2),
+        0xE0..=0xEF => Some(3),
+        0xF0..=0xF4 => Some(4),
+        _ => None,
+    }
+}
+
+fn is_continuation(byte: u8) -> bool {
+    (0x80..=0xBF).contains(&byte)
+}
+
+impl QtUtf8Decoder {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn decode(&mut self, bytes: &[u8]) -> String {
+        let mut out = String::new();
+        self.decode_into(bytes, &mut out);
+        out
+    }
+
+    fn emit(&mut self, c: char, out: &mut String) {
+        if !self.header_done {
+            self.header_done = true;
+            if c == '\u{FEFF}' {
+                return;
+            }
+        }
+        out.push(c);
+    }
+
+    pub fn decode_into(&mut self, bytes: &[u8], out: &mut String) {
+        let mut i = 0;
+
+        if !self.held.is_empty() {
+            let needed = sequence_length(self.held[0]).expect("only a valid lead is held");
+            let mut sequence = std::mem::take(&mut self.held);
+            let mut failed = false;
+            while sequence.len() < needed && i < bytes.len() {
+                if !is_continuation(bytes[i]) {
+                    failed = true;
+                    break;
+                }
+                sequence.push(bytes[i]);
+                i += 1;
+            }
+            if !failed && sequence.len() < needed {
+                self.held = sequence;
+                return;
+            }
+            match (!failed)
+                .then(|| std::str::from_utf8(&sequence).ok())
+                .flatten()
+            {
+                Some(text) => {
+                    let c = text.chars().next().expect("one character");
+                    self.emit(c, out);
+                }
+                None => {
+                    self.emit('\u{FFFD}', out);
+                    i = 1.min(bytes.len());
+                }
+            }
+        }
+
+        while i < bytes.len() {
+            let byte = bytes[i];
+            if byte < 0x80 {
+                self.emit(byte as char, out);
+                i += 1;
+                continue;
+            }
+            let Some(needed) = sequence_length(byte) else {
+                self.emit('\u{FFFD}', out);
+                i += 1;
+                continue;
+            };
+            let available = bytes.len() - i;
+            if available < needed {
+                if bytes[i + 1..].iter().all(|b| is_continuation(*b)) {
+                    self.held = bytes[i..].to_vec();
                     return;
                 }
-                Err(error) => {
-                    let valid = error.valid_up_to();
-                    let text = std::str::from_utf8(&self.pending_bytes[start..start + valid])
-                        .expect("valid_up_to marks valid UTF-8");
-                    self.fragments.push_str(text);
-                    match error.error_len() {
-                        Some(bad) => {
-                            self.fragments.push('\u{FFFD}');
-                            start += valid + bad;
-                        }
-                        None => {
-                            // An incomplete character at the end: keep it for
-                            // the next read.
-                            self.pending_bytes.drain(..start + valid);
-                            return;
-                        }
-                    }
+                self.emit('\u{FFFD}', out);
+                i += 1;
+                continue;
+            }
+            match std::str::from_utf8(&bytes[i..i + needed]) {
+                Ok(text) => {
+                    let c = text.chars().next().expect("one character");
+                    self.emit(c, out);
+                    i += needed;
+                }
+                Err(_) => {
+                    self.emit('\u{FFFD}', out);
+                    i += 1;
                 }
             }
         }
@@ -348,5 +438,37 @@ mod tests {
     fn malformed_bytes_become_replacement_characters() {
         let mut d = LineDecoder::new();
         assert_eq!(d.push(b"a\xffb\r\n"), ["a\u{FFFD}b"]);
+    }
+
+    /// Every case measured against Qt 6.4's QTextDecoder; the oracle's
+    /// decoder.golden covers the same ground through the line framing.
+    #[test]
+    fn decoding_matches_qt() {
+        let cases: &[(&[&[u8]], &str)] = &[
+            (&[b"\xE2\x82A"], "\u{FFFD}\u{FFFD}A"),
+            (&[b"\xE2\x82", b"A"], "\u{FFFD}"),
+            (&[b"\xE2\x82", b"AB"], "\u{FFFD}B"),
+            (&[b"\xE2", b"\x82A"], "\u{FFFD}A"),
+            (&[b"\xE2", b"\xE2\x82\xAC"], "\u{FFFD}\u{FFFD}\u{FFFD}"),
+            (&[b"\xF0\x9F", b"\x98AB"], "\u{FFFD}AB"),
+            (&[b"\xE2\x82", b"\x80\x80B"], "\u{2080}\u{FFFD}B"),
+            (&[b"\xED", b"\xA0\x80A"], "\u{FFFD}\u{FFFD}A"),
+            (&[b"\xED\xA0", b"\x80A"], "\u{FFFD}A"),
+            (&[b"\xC0"], "\u{FFFD}"),
+            (&[b"\xC0\x80A"], "\u{FFFD}\u{FFFD}A"),
+            (&[b"\xE2A"], "\u{FFFD}A"),
+            (&[b"\xF0\x9F\x98"], ""),
+            (&[b"\xF0\x9F\x98", b"\x80"], "\u{1F600}"),
+            (&[b"\xEF\xBB\xBFA"], "A"),
+            (&[b"A", b"\xEF\xBB\xBFB"], "A\u{FEFF}B"),
+            (&[b"\xEF", b"\xBB", b"\xBFA"], "A"),
+            (&[b"\xEF\xBB\xBF", b"\xEF\xBB\xBFA"], "\u{FEFF}A"),
+            (&[b"\xEF\xBB", b"A"], "\u{FFFD}"),
+        ];
+        for (chunks, wanted) in cases {
+            let mut d = QtUtf8Decoder::new();
+            let got: String = chunks.iter().map(|c| d.decode(c)).collect();
+            assert_eq!(&got, wanted, "{chunks:x?}");
+        }
     }
 }
