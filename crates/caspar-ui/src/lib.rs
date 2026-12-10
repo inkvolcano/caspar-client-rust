@@ -21,6 +21,7 @@ pub mod appearance;
 pub mod color;
 pub mod config;
 pub mod dock;
+pub mod emoji_font;
 pub mod frame_stats;
 #[cfg(test)]
 mod gateway_parity;
@@ -29,6 +30,7 @@ pub mod host;
 pub mod hosted;
 pub mod layout;
 pub mod menu;
+pub mod menu_keys;
 pub mod mock;
 pub mod ndi;
 pub mod onair_host;
@@ -51,6 +53,7 @@ pub mod shutdown;
 pub mod smoke;
 pub mod startup;
 pub mod theme;
+pub mod visual_areas;
 pub mod window;
 
 pub use app::{run, CasparApp, KeyRecording, Options};

@@ -112,6 +112,22 @@ impl<M: RundownViewModel> RundownPanel<M> {
         self.state.release_outline = colour;
     }
 
+    /// Whether the Custom Delay... box is up.
+    pub fn custom_delay_open(&self) -> bool {
+        self.state.auto_loop_dialog.is_some()
+    }
+
+    /// Opens the Custom Delay... box on `tab` at `seconds`, as its menu
+    /// entry does (for tests that need the box without the menu).
+    pub fn open_custom_delay(&mut self, tab: TabId, seconds: i32) {
+        self.state.auto_loop_dialog = Some((tab, seconds));
+    }
+
+    /// Takes the Custom Delay... box down as Cancel does.
+    pub fn close_custom_delay(&mut self) {
+        self.state.auto_loop_dialog = None;
+    }
+
     /// `RundownWidget::hideSearch` (Esc in the search field): the search is
     /// emptied and the focus goes back to the tree of the focused pane's
     /// current tab.
@@ -130,6 +146,16 @@ impl<M: RundownViewModel> RundownPanel<M> {
     /// The text in the search field.
     pub fn search_text(&self) -> &str {
         &self.state.search.text
+    }
+
+    /// The matches of the search field's text, in order.
+    pub fn search_hits(&self) -> &[crate::search::SearchHit] {
+        &self.state.search.hits
+    }
+
+    /// The label beside the search arrows: "2 of 5", "0 of 0" or nothing.
+    pub fn search_count_label(&self) -> String {
+        self.state.search.count_label()
     }
 
     /// Draws the panel for one frame and passes what was done to the model.
@@ -1159,9 +1185,6 @@ fn tree_ui(
                     dropped_image.as_deref(),
                 );
                 last_row_bottom = Some(rect.bottom());
-                if current_moved && tab.current == Some(row.item.id) {
-                    ui.scroll_to_rect(rect, None);
-                }
             }
 
             // The space under the last row: past the end of the rundown.

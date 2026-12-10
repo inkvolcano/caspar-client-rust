@@ -23,6 +23,7 @@
 //! belong to the shortcut table.
 
 pub mod channel;
+pub mod cleartype;
 pub mod contrast;
 pub mod high_contrast;
 pub mod menu_chrome;
@@ -692,6 +693,22 @@ pub const SYMBOL_FONTS: [(&str, &[u8]); 2] = [
 /// over every panel's strings is `tests/glyphs.rs`).
 pub const SYMBOLS: &str = "→↺⇄⇅⇥≡⎙⏭⏱⏳⏸⏺■▣▤▲▶▸▼▾☐☑♪⚙⚠⚡✎✔✕✖➜⟳⤒⤓⧉📷🔁🔊🔌🔒🔓🔗🖼🟢🟥🧤";
 
+/// [`fonts`] with the system colour emoji font in front of the bundled
+/// monochrome emoji in every family, so emoji draw in colour as Qt's font
+/// fallback draws them (`crate::emoji_font`).
+pub fn fonts_with_colour_emoji(font: FontData) -> FontDefinitions {
+    let mut fonts = fonts();
+    let name = crate::emoji_font::COLOUR_EMOJI;
+    fonts.font_data.insert(name.into(), Arc::new(font));
+    let mono_emoji = SYMBOL_FONTS[SYMBOL_FONTS.len() - 1].0;
+    for chain in fonts.families.values_mut() {
+        if let Some(at) = chain.iter().position(|font| font == mono_emoji) {
+            chain.insert(at, name.into());
+        }
+    }
+    fonts
+}
+
 /// `loadFonts`: every face, the body face first in the proportional family.
 /// egui's own fonts stay behind them for symbols Open Sans lacks.
 pub fn fonts() -> FontDefinitions {
@@ -736,7 +753,57 @@ pub fn fonts() -> FontDefinitions {
             fonts.families.insert(family(weight, italic), chain);
         }
     }
+    add_qt_monospace(&mut fonts);
     fonts
+}
+
+/// "Consolas, monospace" as Qt resolves it (the loudness readout): Consolas
+/// on Windows, fontconfig's monospace (DejaVu Sans Mono) on Linux, Menlo on
+/// macOS; regular as `QtMono`, bold as `QtMonoBold`, each falling back to
+/// egui's monospace chain where the system face is missing.
+fn add_qt_monospace(fonts: &mut FontDefinitions) {
+    const REGULAR: &[&str] = &[
+        "C:\\Windows\\Fonts\\consola.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf",
+        "/System/Library/Fonts/Menlo.ttc",
+    ];
+    const BOLD: &[&str] = &[
+        "C:\\Windows\\Fonts\\consolab.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+        "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSansMono-Bold.ttf",
+        "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono-Bold.ttf",
+        "/System/Library/Fonts/Menlo.ttc",
+    ];
+    let mono = fonts
+        .families
+        .get(&FontFamily::Monospace)
+        .cloned()
+        .unwrap_or_default();
+    for (name, paths, ttc_index) in [("QtMono", REGULAR, 0), ("QtMonoBold", BOLD, 1)] {
+        let mut chain = Vec::new();
+        if let Some((path, bytes)) = paths
+            .iter()
+            .find_map(|path| std::fs::read(path).ok().map(|b| (*path, b)))
+        {
+            let mut data = FontData::from_owned(bytes);
+            if path.ends_with(".ttc") {
+                data.index = ttc_index;
+            }
+            fonts.font_data.insert(name.into(), Arc::new(data));
+            // In egui's monospace face's place: the symbol fonts stay
+            // right behind the face, as in every family.
+            chain.push(name.to_string());
+            chain.extend(mono.iter().skip(1).cloned());
+            chain.extend(mono.first().cloned());
+        } else {
+            chain.extend(mono.iter().cloned());
+        }
+        fonts.families.insert(FontFamily::Name(name.into()), chain);
+    }
 }
 
 /// Applies a theme and font size to the whole UI.
@@ -773,6 +840,7 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         style.spacing.button_padding = egui::vec2(10.0, 3.0);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
+    cleartype::apply(&palette);
 }
 
 /// The colours of a side panel's own tab bar and tab page (Live, Preview,
@@ -804,7 +872,124 @@ pub fn tab_bar_colors(theme: Theme) -> caspar_common::panel_tabs::TabBarColors {
         button_hover_border: or(&["QToolButton:hover"], "border-color", palette.accent),
         button_fill: or(&["QToolButton"], "background-color", palette.base),
         button_text: c(palette.text_dim),
+        boxed: if palette.high_contrast {
+            None
+        } else {
+            boxed_tabs(sheet)
+        },
+        slider: if palette.high_contrast {
+            caspar_common::panel_tabs::SliderColors {
+                groove: c(palette.base),
+                groove_border: c(palette.border),
+                sub_page: c(palette.accent),
+                radius: 0.0,
+                handle: caspar_common::panel_tabs::Gradient::solid(c(palette.window)),
+                handle_hover: caspar_common::panel_tabs::Gradient::solid(c(palette.window)),
+                handle_border: c(palette.text),
+                handle_hover_border: c(palette.accent),
+            }
+        } else {
+            slider_colors(sheet)
+        },
+        button_glyph: c(palette.text),
     }
+}
+
+/// `QSlider::groove`, `::sub-page` and `::handle` of a theme.
+fn slider_colors(sheet: &Stylesheet) -> caspar_common::panel_tabs::SliderColors {
+    let base = caspar_common::panel_tabs::SliderColors::default();
+    let colour = |selector: &str, property: &str, fallback| {
+        sheet
+            .color(selector, property)
+            .map(|c| c.to_color32())
+            .unwrap_or(fallback)
+    };
+    let handle = sheet_gradient(sheet, "QSlider::handle").unwrap_or(base.handle);
+    caspar_common::panel_tabs::SliderColors {
+        groove: colour("QSlider::groove", "background-color", base.groove),
+        groove_border: colour("QSlider::groove", "border-color", base.groove_border),
+        sub_page: colour("QSlider::sub-page", "background-color", base.sub_page),
+        radius: sheet.px("QSlider::groove", "border-radius").unwrap_or(0.0),
+        handle,
+        handle_hover: sheet_gradient(sheet, "QSlider::handle:hover").unwrap_or(handle),
+        handle_border: colour("QSlider::handle", "border-color", base.handle_border),
+        handle_hover_border: colour(
+            "QSlider::handle:hover",
+            "border-color",
+            colour("QSlider::handle", "border-color", base.handle_hover_border),
+        ),
+    }
+}
+
+/// A `background-color` as a top/bottom gradient (a solid colour is both).
+fn sheet_gradient(
+    sheet: &Stylesheet,
+    selector: &str,
+) -> Option<caspar_common::panel_tabs::Gradient> {
+    let fill = sheet.fill(selector, "background-color")?;
+    let (top, bottom) = match &fill {
+        Fill::Linear { start, end, .. } if start[1] > end[1] => (fill.at(1.0), fill.at(0.0)),
+        _ => (fill.at(0.0), fill.at(1.0)),
+    };
+    Some(caspar_common::panel_tabs::Gradient {
+        top: top.to_color32(),
+        bottom: bottom.to_color32(),
+    })
+}
+
+/// Curve's and Light's boxed tabs, read from `QTabBar::tab`,
+/// `QTabWidget::pane` and `QToolButton`; `None` where the pane has no
+/// visible border (Flat).
+fn boxed_tabs(sheet: &Stylesheet) -> Option<caspar_common::panel_tabs::BoxedTabs> {
+    use caspar_common::panel_tabs::{BoxedTabs, Gradient};
+    const PANE: &str = "QTabWidget::pane";
+    const TAB: &str = "QTabBar::tab";
+    let pane_border = sheet.color(PANE, "border-color").filter(|c| c.a > 0)?;
+    if sheet.px(PANE, "border-width").unwrap_or(0.0) <= 0.0 {
+        return None;
+    }
+    let gradient = |selector: &str| -> Option<Gradient> { sheet_gradient(sheet, selector) };
+    let tab = gradient(TAB)?;
+    let px = |selector: &str, property: &str| sheet.px(selector, property).unwrap_or(0.0);
+    let border_width = px(TAB, "border-width");
+    let head = border_width + px(TAB, "padding-top") + px(TAB, "min-height");
+    let below = border_width
+        + sheet
+            .px("QTabBar::tab:!selected", "padding-bottom")
+            .unwrap_or(px(TAB, "padding-bottom"));
+    let below_selected = sheet
+        .px("QTabBar::tab:selected", "padding-bottom")
+        .unwrap_or(px(TAB, "padding-bottom"));
+    let below_selected_own = sheet
+        .px("#tabWidgetLive QTabBar::tab:selected", "padding-bottom")
+        .unwrap_or(below_selected);
+    let button = gradient("QToolButton").unwrap_or(tab);
+    Some(BoxedTabs {
+        border: sheet
+            .color(TAB, "border-color")
+            .unwrap_or(pane_border)
+            .to_color32(),
+        radius: px(TAB, "border-top-left-radius"),
+        pad_x: px(TAB, "padding-left"),
+        head,
+        below,
+        below_selected,
+        below_selected_own,
+        tab,
+        selected: gradient("QTabBar::tab:selected").unwrap_or(tab),
+        hover: gradient("QTabBar::tab:!selected:hover").unwrap_or(tab),
+        own_selected: sheet
+            .color(
+                "#tabWidgetAudioLevels QTabBar::tab:selected",
+                "background-color",
+            )
+            .map(|c| c.to_color32())
+            .unwrap_or(tab.top),
+        pane_border: pane_border.to_color32(),
+        button,
+        button_hover: gradient("QToolButton:hover").unwrap_or(button),
+        live_button_image: sheet.get("#toolButtonLiveDropdown", "image").is_some(),
+    })
 }
 
 /// A theme's colour as egui wants it; for panels that paint by hand.
