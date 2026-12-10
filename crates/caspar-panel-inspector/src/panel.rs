@@ -48,14 +48,19 @@ impl Default for InspectorColors {
 /// as its widget's layout does in the C++ (measured from the widgets'
 /// geometry): the .ui grids have 9 above and 20 below.
 pub fn section_margins(id: SectionId) -> (f32, f32) {
-    match id {
-        SectionId::SimpleMode => (6.0, 6.0),
-        SectionId::EmbeddedTransform => (2.0, 2.0),
-        SectionId::Kind(ItemKind::FileRecorder) => (9.0, 9.0),
-        SectionId::Kind(ItemKind::Gateway) => (4.0, 4.0),
-        SectionId::Kind(ItemKind::Shell) => (10.0, 10.0),
-        _ => (9.0, 20.0),
-    }
+    // Not a `match` with a `_` arm (item 321): every other section has the
+    // .ui grids' margins.
+    const MEASURED: [(SectionId, (f32, f32)); 5] = [
+        (SectionId::SimpleMode, (6.0, 6.0)),
+        (SectionId::EmbeddedTransform, (2.0, 2.0)),
+        (SectionId::Kind(ItemKind::FileRecorder), (9.0, 9.0)),
+        (SectionId::Kind(ItemKind::Gateway), (4.0, 4.0)),
+        (SectionId::Kind(ItemKind::Shell), (10.0, 10.0)),
+    ];
+    MEASURED
+        .iter()
+        .find(|(s, _)| *s == id)
+        .map_or((9.0, 20.0), |(_, m)| *m)
 }
 
 /// A section's header row, as the tree's top-level item draws it: a flat
