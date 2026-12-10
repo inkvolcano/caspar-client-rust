@@ -127,6 +127,12 @@ pub fn describe(info: &wgpu::AdapterInfo) -> String {
 pub fn wgpu_configuration() -> WgpuConfiguration {
     let mut configuration = WgpuConfiguration::default();
     if let WgpuSetup::CreateNew(create_new) = &mut configuration.wgpu_setup {
+        // No debug layer or validation, in debug builds either: with them
+        // the Vulkan loader's notes on a machine without a Vulkan driver
+        // ("Possibly missing Vulkan driver?") reach the log as errors while
+        // wgpu goes on to Direct3D 12. WGPU_DEBUG=1 / WGPU_VALIDATION=1
+        // still turn them on.
+        create_new.instance_descriptor.flags = wgpu::InstanceFlags::empty().with_env();
         create_new.native_adapter_selector = Some(Arc::new(|adapters, surface| {
             let usable: Vec<&wgpu::Adapter> = adapters
                 .iter()
