@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-526 entries: 448 of 464 behaviour entries have a test, 17 cannot be tested in CI, 45 are not behaviour.
+525 entries: 447 of 463 behaviour entries have a test, 17 cannot be tested in CI, 45 are not behaviour.
 
 ## caspar-amcp
 
@@ -79,9 +79,8 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `common/server-config-whitespace-values-survives-save` [Server config whitespace in values survives a save](../crates/caspar-common/DIFFERENCES.md#L50) | [`character_references_survive_write`](../crates/caspar-common/src/server_config_xml.rs#L505) |
 | `common/server-config-namespaces-survive-save` [Server config namespaces survive a save](../crates/caspar-common/DIFFERENCES.md#L60) | [`namespaces_survive_write`](../crates/caspar-common/src/server_config_xml.rs#L527) |
 | `common/invalid-qdatetime-none` [An invalid `QDateTime` is `None`](../crates/caspar-common/DIFFERENCES.md#L70) | [`an_unreadable_date_is_none`](../crates/caspar-common/tests/differences.rs#L91) |
-| `common/server-config-error-wording` [Server config error wording](../crates/caspar-common/DIFFERENCES.md#L96) | [`random_batch_b_and_c_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L264) |
-| `common/format-length-infinite` [An infinite length](../crates/caspar-common/DIFFERENCES.md#L104) | [`random_batch_a_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L244) |
-| `common/as-run-line-refused-command-not-compared` [The as-run line after a refused command](../crates/caspar-common/DIFFERENCES.md#L108) | [`random_batch_a_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L245) |
+| `common/server-config-error-wording` [Server config error wording](../crates/caspar-common/DIFFERENCES.md#L96) | [`random_batch_b_and_c_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L251) |
+| `common/as-run-line-refused-command-not-compared` [The as-run line after a refused command](../crates/caspar-common/DIFFERENCES.md#L104) | [`random_batch_a_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L243) |
 
 ## caspar-core
 
