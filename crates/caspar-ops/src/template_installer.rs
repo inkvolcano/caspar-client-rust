@@ -451,26 +451,9 @@ pub fn host_name() -> String {
     gethostname::gethostname().to_string_lossy().into_owned()
 }
 
-/// `QSysInfo::prettyProductName()`: on Linux the os-release PRETTY_NAME, as Qt
-/// reads it; elsewhere the platform's name.
+/// `QSysInfo::prettyProductName()` ([`crate::sysinfo`]).
 pub fn pretty_product_name() -> String {
-    if cfg!(target_os = "linux") {
-        if let Ok(text) = fs::read_to_string("/etc/os-release") {
-            for line in text.lines() {
-                if let Some(v) = line.strip_prefix("PRETTY_NAME=") {
-                    return v.trim_matches('"').to_string();
-                }
-            }
-        }
-        return "Linux".into();
-    }
-    if cfg!(windows) {
-        "Windows".into()
-    } else if cfg!(target_os = "macos") {
-        "macOS".into()
-    } else {
-        std::env::consts::OS.into()
-    }
+    crate::sysinfo::pretty_product_name()
 }
 
 /// Who this client is, for a pusher that has only an address to go on.

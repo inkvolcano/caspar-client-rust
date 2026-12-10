@@ -934,6 +934,7 @@ dependencies = [
  "flate2",
  "gethostname",
  "log",
+ "objc2-foundation 0.3.2",
  "qtcompat",
  "roxmltree",
  "serde_json",
