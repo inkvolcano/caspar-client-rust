@@ -65,12 +65,12 @@ impl Dialogs {
 }
 
 impl FileDialogs for Dialogs {
-    fn open(&mut self, dialog: &FileDialog) -> String {
-        self.next(dialog)
+    fn open(&mut self, dialog: &FileDialog) -> std::task::Poll<String> {
+        std::task::Poll::Ready(self.next(dialog))
     }
 
-    fn save(&mut self, dialog: &FileDialog) -> String {
-        self.next(dialog)
+    fn save(&mut self, dialog: &FileDialog) -> std::task::Poll<String> {
+        std::task::Poll::Ready(self.next(dialog))
     }
 }
 

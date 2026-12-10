@@ -48,6 +48,8 @@ const DATA_WAIT: Duration = Duration::from_secs(3);
 
 pub struct Backend {
     conn: Arc<RustConnection>,
+    root: Window,
+    window: Window,
     proxy: Window,
     wake: u32,
     shared: Arc<Shared>,
@@ -166,6 +168,8 @@ impl Backend {
         );
         Some(Self {
             conn,
+            root,
+            window,
             proxy,
             wake,
             shared,
@@ -203,6 +207,24 @@ impl Backend {
 
     pub fn dragging(&self) -> bool {
         self.shared.dragging.load(Ordering::Acquire)
+    }
+
+    /// Follows the pointer's children down from the root: the window is
+    /// under the pointer only if the path reaches it (another program's
+    /// window on top of ours ends the path elsewhere).
+    pub fn pointer_over_own_window(&self) -> Option<bool> {
+        let mut at = self.root;
+        for _ in 0..16 {
+            if at == self.window {
+                return Some(true);
+            }
+            let child = self.conn.query_pointer(at).ok()?.reply().ok()?.child;
+            if child == NONE {
+                return Some(false);
+            }
+            at = child;
+        }
+        Some(false)
     }
 
     pub fn take_source_end(&mut self) -> Option<SourceEnd> {

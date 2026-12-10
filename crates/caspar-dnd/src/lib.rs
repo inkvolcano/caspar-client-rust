@@ -230,6 +230,14 @@ impl OsDnd {
         self.inner.dragging()
     }
 
+    /// Whether the top window under the pointer is this one: `Some(false)`
+    /// when another program's window covers the spot, even inside this
+    /// window's rectangle. `None` where the window system cannot say
+    /// (Wayland, no backend); the caller then goes by the window's rect.
+    pub fn pointer_over_own_window(&self) -> Option<bool> {
+        self.inner.pointer_over_own_window()
+    }
+
     /// How the last drag ended, once.
     pub fn take_source_end(&mut self) -> Option<SourceEnd> {
         self.inner.take_source_end()

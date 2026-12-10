@@ -44,6 +44,7 @@ pub mod text_control;
 #[cfg(feature = "url")]
 pub mod url;
 pub mod utf8;
+pub mod xml_utils;
 
 pub use string::Utf16Key;
 pub use utf8::{from_utf8, Utf8Decoder};
