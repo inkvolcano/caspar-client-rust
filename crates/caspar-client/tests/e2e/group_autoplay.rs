@@ -42,7 +42,7 @@ fn a_grouped_autoplay_chain_hands_over_when_each_duration_ends() {
     op.select_row("Group", Modifiers::NONE);
     op.toggle("Auto play");
     assert!(op.is_ticked("Auto play"));
-    let area = op.rundown_area();
+    let area = op.rows_area();
     op.snapshot("group_autoplay", area);
 
     let mark = op.server.mark();

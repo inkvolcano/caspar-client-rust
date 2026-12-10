@@ -50,7 +50,7 @@ fn a_saved_rundown_opens_again_with_the_same_rows_and_plays_the_same() {
     op.will_choose(&file);
     op.press(ctrl(), Key::O);
     op.wait_for("the saved rows", |op| op.rundown_rows() == saved);
-    let area = op.rundown_area();
+    let area = op.rows_area();
     op.snapshot("save_reopen_opened", area);
 
     let mark = op.server.mark();

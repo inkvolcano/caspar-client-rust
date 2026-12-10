@@ -43,7 +43,7 @@ fn clips_dragged_from_the_library_become_rows_that_play_their_clip() {
     );
     // Dropping is an edit of the rundown only.
     op.expect_no_more_amcp(mark, &[]);
-    let area = op.rundown_area();
+    let area = op.rows_area();
     op.snapshot("library_drop", area);
 
     // Each row plays the clip it was made from, where it was dropped.

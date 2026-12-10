@@ -50,7 +50,7 @@ seconds in a debug build.
 - **Pictures.** `common::SoftRenderer` fills egui's triangles on the CPU, so
   a picture needs no GPU, no X server and no Xvfb, and is the same on every
   machine. `Operator::snapshot` crops it to a part of the window that holds
-  no clock and compares it with `snapshots/<name>.png` (a few channel steps of
+  no clock (the rows themselves, not the space under them) and compares it with `snapshots/<name>.png` (a few channel steps of
   tolerance for float rounding). On a difference it writes the new picture
   and a diff under `target/tmp/e2e-snapshots/`, which CI uploads.
 

@@ -441,6 +441,19 @@ impl Operator {
             .rect()
     }
 
+    /// The rundown's rows, top to the bottom of the last one: what a
+    /// picture of the rundown holds (the empty space under them changes
+    /// with the panels around it).
+    pub fn rows_area(&self) -> Rect {
+        let mut area = self.rundown_area();
+        area.max.y = self
+            .harness
+            .query_all_by_role(Role::TreeItem)
+            .map(|row| row.rect().max.y)
+            .fold(area.min.y, f32::max);
+        area
+    }
+
     /// A point in the empty part of the rundown, below its last row: a drop
     /// there adds at the end.
     pub fn rundown_end(&self) -> Pos2 {

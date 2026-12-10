@@ -57,7 +57,7 @@ fn delete_and_inspector_edits_undo_and_redo_in_order() {
     assert_eq!(undo_entry(&mut op), removed);
     op.press(ctrl(), Key::Z);
     assert_eq!(op.rundown_rows(), both);
-    let area = op.rundown_area();
+    let area = op.rows_area();
     op.snapshot("undo_redo_restored", area);
 
     // Ctrl+Y: the row goes again, then the label comes back.
