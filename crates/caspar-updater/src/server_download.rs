@@ -433,7 +433,10 @@ pub fn unzip(zip_path: &str, target: &str) -> Result<(), String> {
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
         let Some(relative) = entry.enclosed_name() else {
-            return Err(format!("{}: Path contains '..'", entry.name()));
+            return Err(format!(
+                "{}: Path contains '..'",
+                entry.name().unwrap_or_default()
+            ));
         };
         let out = std::path::Path::new(target).join(relative);
         if entry.is_dir() {

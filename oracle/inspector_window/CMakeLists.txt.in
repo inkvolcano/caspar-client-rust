@@ -1,0 +1,19 @@
+# Added to a copy of the client's src/ by build.sh, beside Shell/: the oracle
+# links the client's own libraries the way the shell does.
+cmake_minimum_required(VERSION 3.16)
+project(inspector_window_oracle LANGUAGES C CXX)
+set(CMAKE_INCLUDE_CURRENT_DIR ON)
+set(CMAKE_AUTOMOC ON)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Sql Widgets Core5Compat Test)
+qt_add_executable(inspector_window_oracle inspector_window_oracle.cpp)
+add_external_dependencies(inspector_window_oracle)
+set(AUTOGEN_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/../Widgets/widgets_autogen/include)
+target_include_directories(inspector_window_oracle PRIVATE
+    ${CMAKE_CURRENT_BINARY_DIR}/../Common
+    ${CMAKE_CURRENT_BINARY_DIR}/../Widgets
+    ${AUTOGEN_INCLUDE_DIR}
+    ../Caspar ../Common ../Core ../Gpi ../Osc ../Repository ../Web ../Widgets)
+target_link_libraries(inspector_window_oracle PRIVATE
+    caspar common core gpi ndi osc repository web widgets
+    Qt::Core Qt::Gui Qt::Multimedia Qt::Network Qt::Sql Qt::Widgets Qt::Core5Compat Qt::WebSockets Qt::Test
+    ${Boost_LIBRARIES} ${LIBVLC_LIBRARY} ${LIBVLCCORE_LIBRARY})
