@@ -196,8 +196,8 @@ fn show_help(program: &str) {
 }
 
 fn main() -> ExitCode {
-    // `startClock.start()`: "Starting the client took N ms" is timed from here.
-    caspar_ui::perf::mark_process_start();
+    // `QElapsedTimer startClock`: the startup line counts from here.
+    caspar_ui::frame_stats::mark_process_start();
     // `AppNap appNap;` on Q_OS_MAC: held until main returns.
     #[cfg(target_os = "macos")]
     let _app_nap = app_nap::AppNap::new();

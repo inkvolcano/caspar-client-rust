@@ -313,9 +313,19 @@ impl AudioMeter {
         if ui.is_rect_visible(rect) {
             self.paint(ui, rect);
         }
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(FALL_INTERVAL_MS));
+        // The bar and the peak fall on their own; a silent meter has
+        // nothing to animate, and a new reading wakes the window itself.
+        if self.is_moving() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(FALL_INTERVAL_MS));
+        }
         response
+    }
+
+    /// Whether the bar or the peak is above silence, so still falling or
+    /// waiting to go stale.
+    pub fn is_moving(&self) -> bool {
+        self.meter.level() > DB_MIN || self.meter.peak() > DB_MIN
     }
 
     fn paint(&self, ui: &Ui, rect: Rect) {
@@ -400,6 +410,31 @@ mod tests {
         assert_eq!(peak_block(0.0), 9);
         assert_eq!(peak_block(-61.0), 0);
         assert_eq!(peak_block(-30.0), 5);
+    }
+
+    #[test]
+    fn only_a_meter_above_silence_asks_for_frames() {
+        let mocks = Mocks::default();
+        mocks.devices.add("Main", 2, true);
+        let mut meter = AudioMeter::new(mocks.services());
+        meter.configure_for_device(1, "Main", 1);
+        meter.pump(0);
+        assert!(!meter.is_moving(), "a silent meter sleeps");
+
+        mocks.osc.send(
+            "127.0.0.1/channel/1/mixer/audio/volume",
+            vec![value_for(-10.0)],
+        );
+        meter.pump(1000);
+        assert!(meter.is_moving());
+
+        // No more readings: stale after a second, then bar and peak fall.
+        let mut now = 1000;
+        while meter.is_moving() && now < 20_000 {
+            now += 40;
+            meter.pump(now);
+        }
+        assert!(!meter.is_moving(), "fallen to silence by {now} ms");
     }
 
     #[test]
