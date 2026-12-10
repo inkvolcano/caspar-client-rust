@@ -17,14 +17,23 @@ fn rect(r: &RECT) -> Rect {
     Rect::new(r.left, r.top, r.right - r.left, r.bottom - r.top)
 }
 
+/// The `MONITORENUMPROC`. A panic in here cannot unwind into Windows: the
+/// `system` ABI aborts instead.
+///
+/// # Safety
+///
+/// `data` must be the `*mut Vec<Screen>` that [`query`] passes, which nothing
+/// else uses while `EnumDisplayMonitors` runs.
 unsafe extern "system" fn each(monitor: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
-    // SAFETY: `data` is the `&mut Vec<Screen>` that `query` passed in, alive
-    // for the whole EnumDisplayMonitors call.
+    // SAFETY: the function's contract: `data` is `query`'s `screens`, alive
+    // and not otherwise borrowed for the whole EnumDisplayMonitors call,
+    // which calls this on `query`'s thread, one monitor at a time.
     let screens = unsafe { &mut *(data as *mut Vec<Screen>) };
-    // SAFETY: plain C structs; all-zero is a valid value.
-    let mut info: MONITORINFOEXW = unsafe { std::mem::zeroed() };
+    let mut info = MONITORINFOEXW::default();
     info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
-    // SAFETY: `info` is a MONITORINFOEXW with cbSize set, as the call asks.
+    // SAFETY: `monitor` is the handle Windows just gave the callback; `info`
+    // is a MONITORINFOEXW whose cbSize says so, which lets the call write the
+    // whole struct (device name included) through the MONITORINFO pointer.
     if unsafe {
         GetMonitorInfoW(
             monitor,
@@ -35,7 +44,7 @@ unsafe extern "system" fn each(monitor: HMONITOR, _: HDC, _: *mut RECT, data: LP
         return 1;
     }
     let (mut dpi_x, mut dpi_y) = (0u32, 0u32);
-    // SAFETY: valid monitor handle and out pointers.
+    // SAFETY: the monitor handle from Windows; two u32 out-values of ours.
     let scale = (unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) }
         >= 0
         && dpi_x > 0)
@@ -57,7 +66,10 @@ unsafe extern "system" fn each(monitor: HMONITOR, _: HDC, _: *mut RECT, data: LP
 
 pub fn query() -> Option<Screens> {
     let mut screens: Vec<Screen> = Vec::new();
-    // SAFETY: the callback only touches `screens` while the call runs.
+    // SAFETY: no DC and no clip rectangle (null: every monitor); `each` has
+    // the MONITORENUMPROC signature and its contract holds: `screens` is
+    // passed as its `data`, outlives the call and is not touched here until
+    // the call returns.
     let ok = unsafe {
         EnumDisplayMonitors(
             std::ptr::null_mut(),
@@ -70,4 +82,25 @@ pub fn query() -> Option<Screens> {
         screens,
         units: Units::Physical,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Exercises the callback and its `data` pointer: a desktop session has
+    /// at least one monitor, with a name and a non-empty rectangle, and a
+    /// headless one gives back an empty list rather than garbage.
+    #[test]
+    fn monitors_come_back_whole() {
+        let Some(found) = query() else {
+            return;
+        };
+        for screen in &found.screens {
+            assert!(!screen.name.is_empty());
+            assert!(!screen.name.contains('\0'));
+            assert!(screen.geometry.width > 0 && screen.geometry.height > 0);
+        }
+        assert!(found.screens.iter().filter(|s| s.primary).count() <= 1);
+    }
 }

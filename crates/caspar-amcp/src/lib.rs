@@ -13,6 +13,7 @@
 //!   five-second reconnect.
 
 #![deny(missing_docs)]
+#![forbid(unsafe_code)]
 
 pub mod commands;
 pub mod connection;

@@ -2,6 +2,7 @@
 name = "caspar-ui"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "The client's window: egui + egui_dock shell, theme, layout and panels"

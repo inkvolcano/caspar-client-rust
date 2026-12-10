@@ -102,7 +102,7 @@ port does. The as-run writer (file per day, lines across the change) and
 rundown version names (read back, newest first, which a save removes) match
 too; version names in the skipped hour are versions here and not in the
 original (caspar-common DIFFERENCES). The C++ behaviour is in
-`docs/known-issues-in-cpp-client.md` #37-#39.
+`docs/known-issues-in-cpp-client.md` #45-#47.
 
 Fixed in the port, not differences: a 03:00:00 trigger never fired on the
 spring night (the one-hour look was past the one-minute catch-up), and every

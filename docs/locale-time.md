@@ -88,4 +88,4 @@ cases (`gen_cases.py`) through the original's rules with `TZ=` set, and
 
 Everything matches except where Qt asks glibc which of two moments a repeated
 wall time is (`crates/caspar-ops/DIFFERENCES.md`). What the C++ client gets
-wrong on those nights is `docs/known-issues-in-cpp-client.md` #37-#39.
+wrong on those nights is `docs/known-issues-in-cpp-client.md` #45-#47.
