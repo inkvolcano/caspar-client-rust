@@ -81,6 +81,10 @@ struct FrozenWatch {
     /// `fileModel.getTotalTime()` as last reported.
     total: f64,
     frozen: bool,
+    /// What the layer's last name message said: `Some(true)` while it
+    /// plays this item's file. Times count only then, so another file on
+    /// the same layer neither freezes nor thaws this row.
+    own_file: Option<bool>,
 }
 
 impl Default for FrozenWatch {
@@ -90,6 +94,7 @@ impl Default for FrozenWatch {
             last_change: None,
             total: 0.0,
             frozen: false,
+            own_file: None,
         }
     }
 }
@@ -499,9 +504,31 @@ impl<K: Copy + Ord> Engine<K> {
         else {
             return out;
         };
-        // `timeSubscriptionReceived`: the time message on its own, whatever
-        // file the rest of the set names.
-        if let crate::osc::MovieOscMessage::Time { time, total } = &message {
+        // `timeSubscriptionReceived`: the time message on its own, counted
+        // while the layer names this item's file (`osc::names_file`).
+        if let crate::osc::MovieOscMessage::Name(name) = &message {
+            let own = crate::osc::names_file(name, &movie.command.video_name);
+            watch.own_file = Some(own);
+            if !own {
+                // Another file took the layer: this clip is not on air there
+                // to freeze.
+                self.timers.stop(key, TimerKind::FrozenCheck);
+                watch.last_change = None;
+                watch.last_time = -1.0;
+                if watch.frozen {
+                    watch.frozen = false;
+                    out.push(Output::Frozen {
+                        item: key,
+                        device: device.clone(),
+                        channel: movie.command.channel,
+                        on: false,
+                    });
+                }
+            }
+        }
+        if let (crate::osc::MovieOscMessage::Time { time, total }, Some(true)) =
+            (&message, watch.own_file)
+        {
             let (time, total) = (*time, *total);
             watch.total = total;
             if time != watch.last_time {

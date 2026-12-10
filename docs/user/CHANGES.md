@@ -21,6 +21,10 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - The NDI panel and NDI inputs work on macOS and Linux too when the NDI Runtime is installed; the client looks for it in the same places and in `NDI_RUNTIME_DIR_V6`
 - **CasparCG Template Push** now comes with every release, beside the client: `CasparCG Template Push.exe` in the Windows zip, `CasparCG Template Push.app` in the macOS disk image and `casparcg-template-push` in the Linux package
 
+### Windows
+- Runs on Windows 10 and Windows 11, and on Windows 11 on ARM (the x64 build runs there under Windows' own emulation)
+- HTML template previews use the Microsoft Edge WebView2 Runtime, which Windows 11 and an up-to-date Windows 10 already have. Without it the Preview panel says what to install, and everything else works as normal
+
 ### Fixed on the way
 These were faults in the previous client that the rewrite found and does not repeat:
 - **A server stops answering after an error.** After a `400 ERROR` reply the client never processed another reply from that server until it was restarted. Every reply is now handled
@@ -34,6 +38,10 @@ These were faults in the previous client that the rewrite found and does not rep
 - **Database.** A GPI port whose action this version does not know is skipped and logged instead of closing the client at startup, and a server address containing a quote no longer empties the Library
 - **Layout.** A spanning panel listed in two columns no longer stops the window from opening, and a span running into the main column is laid out as intended
 - **Open Recent Rundown.** A rundown whose path contains the word "Clear" is listed again
+- **Closing the split view.** After the split was closed from the second pane, the rundown that had been active there kept answering the playout keys together with the one now in front, until the next change of tab. Only the rundown in front answers now
+- **Saving to a place that cannot be written.** When a rundown cannot be saved (the folder is gone, the share is read-only, the disk is full) the client now says so and the rundown keeps its file; it used to say nothing and rename the tab after a file that was never written
+- **Recovery copies of rundowns with the same name.** Two unsaved rundowns, or two rundowns called the same in different folders, each get a recovery copy; they used to overwrite each other's, so only one came back after a crash
+- **Damaged recovery copies.** A recovery copy that cannot be opened is kept and offered again at the next start instead of being deleted with the ones that opened
 - **Saving to a place that cannot be written.** When a rundown cannot be saved (the folder is gone, the share is read-only, the disk is full) the client now says so and the rundown keeps its file; it used to say nothing and rename the tab after a file that was never written
 - **Recovery copies of rundowns with the same name.** Two unsaved rundowns, or two rundowns called the same in different folders, each get a recovery copy; they used to overwrite each other's, so only one came back after a crash
 - **Damaged recovery copies.** A recovery copy that cannot be opened is kept and offered again at the next start instead of being deleted with the ones that opened

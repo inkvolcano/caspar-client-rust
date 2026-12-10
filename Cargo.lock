@@ -606,8 +606,10 @@ dependencies = [
  "caspar-db",
  "caspar-ops",
  "chrono",
+ "chrono-tz",
  "eframe",
  "egui",
+ "flate2",
  "gethostname",
  "log",
  "qtcompat",
@@ -826,11 +828,13 @@ dependencies = [
 name = "caspar-rundown-tabs"
 version = "2.3.1"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "caspar-core",
  "caspar-db",
  "caspar-panel-rundown",
  "caspar-rundown",
+ "caspar-rundown-io",
  "caspar-web",
  "qtcompat",
  "tempfile",
@@ -908,6 +912,7 @@ dependencies = [
 name = "caspar-ui"
 version = "2.3.1"
 dependencies = [
+ "arboard",
  "base64 0.22.1",
  "caspar-amcp",
  "caspar-commands",
@@ -931,6 +936,7 @@ dependencies = [
  "caspar-repository",
  "caspar-rundown",
  "caspar-rundown-io",
+ "caspar-rundown-tabs",
  "caspar-screens",
  "caspar-settings",
  "caspar-sheets",

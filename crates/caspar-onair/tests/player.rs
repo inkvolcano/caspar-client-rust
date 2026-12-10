@@ -768,7 +768,20 @@ fn a_playing_clip_whose_time_stands_still_is_frozen() {
             })
             .collect()
     };
+    let name = |stage: &mut Stage, file: &str| {
+        let events =
+            stage
+                .player
+                .movie_osc(&FakeHost, &stage.env, stage.now, a, M::Name(file.into()));
+        stage.record(events);
+    };
     stage.press(PlayoutType::Play, a);
+    // Times count once the layer names this item's file.
+    stage.run_until(500);
+    time(&mut stage, 0.5);
+    stage.run_until(4000);
+    assert_eq!(frozen(&stage), []);
+    name(&mut stage, "A.MOV");
     stage.run_until(1000);
     time(&mut stage, 1.0);
     stage.run_until(2000);
@@ -786,10 +799,27 @@ fn a_playing_clip_whose_time_stands_still_is_frozen() {
     time(&mut stage, 2.04);
     assert_eq!(frozen(&stage), [(5000, true), (7000, false)]);
 
+    // Another file on the layer: this row is not what stands still there.
+    stage.run_until(11_000);
+    assert_eq!(
+        frozen(&stage),
+        [(5000, true), (7000, false), (10_000, true)]
+    );
+    name(&mut stage, "other.mov");
+    assert_eq!(
+        frozen(&stage),
+        [(5000, true), (7000, false), (10_000, true), (11_000, false)]
+    );
+    time(&mut stage, 5.0);
+    stage.run_until(20_000);
+    assert_eq!(frozen(&stage).len(), 4);
+    name(&mut stage, "a.mov");
+    time(&mut stage, 2.08);
+
     // Paused: the time standing still is not a freeze.
     stage.press(PlayoutType::PauseResume, a);
-    stage.run_until(20_000);
-    assert_eq!(frozen(&stage), [(5000, true), (7000, false)]);
+    stage.run_until(40_000);
+    assert_eq!(frozen(&stage).len(), 4);
 }
 
 #[test]
