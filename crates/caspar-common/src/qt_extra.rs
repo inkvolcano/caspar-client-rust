@@ -31,6 +31,58 @@ pub(crate) fn simplified(text: &str) -> String {
         .join(" ")
 }
 
+/// `QDir::cleanPath`: separators collapsed, `.` dropped, `..` taken back
+/// where there is something to take back, no trailing separator. On Windows,
+/// backslashes count as separators and a drive or UNC prefix stays.
+pub(crate) fn clean_path(path: &str) -> String {
+    if path.is_empty() {
+        return String::new();
+    }
+    let path = if cfg!(windows) {
+        path.replace('\\', "/")
+    } else {
+        path.to_string()
+    };
+
+    let (prefix, rest) = if cfg!(windows) && path.starts_with("//") {
+        ("//", &path[2..])
+    } else if cfg!(windows)
+        && path.len() >= 2
+        && path.as_bytes()[0].is_ascii_alphabetic()
+        && path.as_bytes()[1] == b':'
+    {
+        if path[2..].starts_with('/') {
+            (&path[..3], &path[3..])
+        } else {
+            (&path[..2], &path[2..])
+        }
+    } else if path.starts_with('/') {
+        ("/", &path[1..])
+    } else {
+        ("", &path[..])
+    };
+
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in rest.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => match segments.last() {
+                Some(&last) if last != ".." => {
+                    segments.pop();
+                }
+                _ => segments.push(".."),
+            },
+            other => segments.push(other),
+        }
+    }
+
+    let joined = segments.join("/");
+    if prefix.is_empty() && joined.is_empty() {
+        return ".".to_string();
+    }
+    format!("{prefix}{joined}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -40,6 +92,36 @@ mod tests {
         assert_eq!(to_percent_encoding("abc 1&2"), "abc%201%262");
         assert_eq!(to_percent_encoding("A-z_0.9~"), "A-z_0.9~");
         assert_eq!(to_percent_encoding("é/"), "%C3%A9%2F");
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn clean_path_matches_qt_on_unix() {
+        // What Qt 6.4.2 printed for QDir::cleanPath on Linux.
+        let cases = [
+            ("/tmp/", "/tmp"),
+            ("/tmp/../tmp/./x", "/tmp/x"),
+            ("//tmp", "/tmp"),
+            ("/", "/"),
+            ("/tmp//a/", "/tmp/a"),
+            ("C:/x/../y", "C:/y"),
+            ("/a/b/..", "/a"),
+            ("a/../../b", "../b"),
+            ("../a", "../a"),
+            ("./a/./b/", "a/b"),
+            ("a//b", "a/b"),
+            ("", ""),
+            (".", "."),
+            ("/..", "/.."),
+            ("/../a", "/../a"),
+            ("a/..", "."),
+            ("//server/share/../x", "/server/x"),
+            ("c:/../x", "x"),
+            ("a\\b", "a\\b"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(clean_path(input), expected, "{input}");
+        }
     }
 
     #[test]

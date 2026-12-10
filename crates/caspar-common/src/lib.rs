@@ -19,6 +19,8 @@ pub mod ograf_manifest;
 pub mod presenter_output_rules;
 pub mod reference_capture_rules;
 pub mod reference_image;
+pub mod template_root;
+pub mod template_scan;
 pub mod watch_folder_rules;
 mod qt_extra;
 pub mod qt_json;
