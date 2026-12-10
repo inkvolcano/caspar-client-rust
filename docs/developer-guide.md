@@ -205,6 +205,8 @@ which are regenerated and win where this table disagrees.
 | `caspar-e2e` | End-to-end tests across the crates, against fake servers and the on-air smoke show. |
 | `caspar-soak` | Hours of a looping rundown; run nightly (`.github/workflows/soak.yml`). |
 | `caspar-perf-gates` | CI performance gates: startup, a 2,000-item rundown, a 10,000-clip Library, OSC at 50 Hz and an idle window, against main and budgets (`.github/workflows/perf.yml`, [performance-gates.md](performance-gates.md)). |
+| `caspar-resilience` (`tests/resilience`) | A fake server that drops, stalls and refuses, and the client's connections against it. |
+| `caspar-leaks` (`tests/leaks`) | Opens and closes rundowns, tabs, dialogs, the Live stream and server connections 1,000 times each; memory, threads, descriptors, child processes and egui textures must come back (CI job `leaks`). |
 
 `oracle/` is not a crate: it is C++ that compiles the original. See
 [Oracles](#oracles).
