@@ -50,6 +50,10 @@ pub enum Stage {
     /// counts the query's placeholders against a statement that has none and
     /// reports only "Parameter count mismatch", without SQLite's message.
     Bind,
+    /// A statement without placeholders that went through
+    /// `QSqlQuery::prepare` and would not prepare: `exec()` then has no query
+    /// to run and says so, without SQLite's message.
+    NoQuery,
 }
 
 impl SqlError {
@@ -59,6 +63,7 @@ impl SqlError {
             Stage::Prepare => "Unable to execute statement",
             Stage::Step => "Unable to fetch row",
             Stage::Bind => return "Parameter count mismatch".to_string(),
+            Stage::NoQuery => return "No query Unable to fetch row".to_string(),
         };
         if self.message.is_empty() {
             driver.to_string()
@@ -1072,21 +1077,29 @@ impl Database {
         devices: &[String],
     ) -> Vec<LibraryModel> {
         if filter.is_empty() && devices.is_empty() {
-            log::error!("Failed to execute sql query: , Error:  No query Unable to fetch row");
+            // Nothing was prepared; exec() had no query (checked on Qt 6.4).
+            log::error!("Failed to execute sql query: , Error: No query Unable to fetch row");
             return Vec::new();
         }
 
         let device_names: Vec<String> = (0..devices.len()).map(|i| format!(":D{i}")).collect();
-        let mut query = format!(
+        let head = format!(
             "{LIBRARY_COLUMNS}WHERE l.DeviceId = d.Id AND l.TypeId = t.Id AND {type_condition}"
         );
+        let mut query = head.clone();
+        // The statement as the C++ built it, addresses pasted between quotes,
+        // for the log.
+        let mut shown = head;
         if !filter.is_empty() {
             query.push_str(" AND l.Name LIKE :Name");
+            shown.push_str(" AND l.Name LIKE :Name");
         }
         if !devices.is_empty() {
             query.push_str(&format!(" AND d.Address IN ({})", device_names.join(", ")));
+            shown.push_str(&format!(" AND d.Address IN ('{}')", devices.join("', '")));
         }
         query.push_str(" ORDER BY l.Name, l.DeviceId");
+        shown.push_str(" ORDER BY l.Name, l.DeviceId");
 
         let pattern = like(filter);
         let mut params: Vec<(&str, &dyn ToSql)> = Vec::new();
@@ -1096,7 +1109,23 @@ impl Database {
         for (name, address) in device_names.iter().zip(devices) {
             params.push((name.as_str(), address));
         }
-        self.library(&query, &params)
+        let inner = self.lock();
+        match try_select(&inner.conn, &query, &params, library_row) {
+            Ok(rows) => rows,
+            Err((mut error, rows)) => {
+                error.query = shown;
+                if matches!(error.stage, Stage::Prepare | Stage::Bind) {
+                    // The C++ statement had a placeholder only for the filter.
+                    error.stage = if filter.is_empty() {
+                        Stage::NoQuery
+                    } else {
+                        Stage::Bind
+                    };
+                }
+                log::error!("{error}");
+                rows
+            }
+        }
     }
 
     /// `getLibraryMediaByFilter`.

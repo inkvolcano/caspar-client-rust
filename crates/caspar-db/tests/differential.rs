@@ -892,7 +892,6 @@ fn script_line(script: &str, call: usize) -> &str {
     windows,
     ignore = "a new database on Windows also gets a Localhost device"
 )]
-// difference: db/kept-failing-query-no-placeholders-c
 fn random_sequences_match_the_cpp_database_manager() {
     let mut checked = 0;
     for seed in SEEDS {
