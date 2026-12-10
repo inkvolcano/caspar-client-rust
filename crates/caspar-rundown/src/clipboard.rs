@@ -140,6 +140,7 @@ impl<C: RundownCommand> Rundown<C> {
                 None => self.tree.child_count(parent),
             };
             let id = self.tree.insert_data(parent, index, data, 2);
+            self.note_read(id);
             if !options.preserve_clone_links {
                 for row in self.tree.subtree(id) {
                     self.tree.command_mut(row).set_clone_group_id("");

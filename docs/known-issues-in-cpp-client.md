@@ -394,11 +394,16 @@ Severity:
 - **Effect:** every edit to a linked Template clone adds another copy of all
   its template data rows to the other members, so after a few edits a clone
   sends the same `<componentData>` fields several times; HTTP items send their
-  key/value pairs several times. Opening a rundown is not affected (the
-  commands start empty).
-- **Rust:** kept as the original does it (caspar-commands DIFFERENCES.md), so
-  files and behaviour match. Fixing it means clearing the models before
-  reading, in both clients; nick to decide.
+  key/value pairs several times. Opening, pasting or undoing also triggers it:
+  every row read with a clone group id queues a sync of its group
+  (`RundownWidgetHelper::setupCloneSupport` hooks `propertyChanged` before
+  `readProperties` runs), so opening a rundown with two linked Template clones
+  holding one data row each leaves them with three and two rows
+  (`oracle/clone_sync`, case `opening-two-template-clones`).
+- **Rust:** kept as the original does it (caspar-commands DIFFERENCES.md;
+  `caspar_rundown::clone_sync` runs the syncs at the same moments), so files
+  and behaviour match. Fixing it means clearing the models before reading, in
+  both clients; nick to decide.
 
 ## Kept up to date
 

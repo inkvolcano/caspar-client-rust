@@ -1,0 +1,100 @@
+# Linked clones: what reaches the other members of a clone group, and when.
+# Steps are explained at the top of oracle/clone_sync/clone_sync_oracle.cpp.
+
+=== opening-two-template-clones
+# Opening a rundown: each read row queues a sync of its group (known issue
+# #29: template data rows are appended, not replaced).
+read 1 TEMPLATE <clonegroupid>g1</clonegroupid><templatename>LT</templatename><templatedata><componentdata><id>f0</id><value>x</value></componentdata></templatedata>
+read 1 TEMPLATE <clonegroupid>g1</clonegroupid><templatename>LT</templatename><templatedata><componentdata><id>f0</id><value>x</value></componentdata></templatedata>
+pass
+templatename 0 NEW
+pass
+templatedata 1 f0=y;f1=z
+pass
+
+=== movie-clones-in-two-tabs
+read 1 MOVIE <clonegroupid>g2</clonegroupid><channel>1</channel>
+read 2 MOVIE <clonegroupid>g2</clonegroupid><channel>1</channel>
+read 2 MOVIE <clonegroupid>g2</clonegroupid><channel>1</channel>
+pass
+channel 2 5
+channel 2 6
+pass
+channel 0 3
+channel 1 4
+pass
+
+=== unlink-dissolves-a-pair
+read 1 MOVIE <clonegroupid>g3</clonegroupid>
+read 1 MOVIE <clonegroupid>g3</clonegroupid>
+pass
+unlink 0
+pass
+channel 1 4
+pass
+channel 0 7
+pass
+
+=== removing-members
+read 1 MOVIE <clonegroupid>g4</clonegroupid>
+read 1 MOVIE <clonegroupid>g4</clonegroupid>
+read 1 MOVIE <clonegroupid>g4</clonegroupid>
+pass
+destroy 1
+pass
+channel 0 2
+pass
+destroy 0
+pass
+channel 2 8
+pass
+
+=== linking-does-not-sync
+read 1 TEMPLATE <templatename>A</templatename><templatedata><componentdata><id>f0</id><value>a</value></componentdata></templatedata>
+read 1 TEMPLATE <templatename>B</templatename><templatedata><componentdata><id>f0</id><value>b</value></componentdata></templatedata>
+pass
+link 0 g5
+link 1 g5
+pass
+templatename 0 T
+pass
+
+=== http-rows
+read 1 HTTPGET <clonegroupid>g6</clonegroupid><url>http://a/</url><httpdata><componentdata><key>k</key><value>v</value></componentdata></httpdata>
+read 1 HTTPGET <clonegroupid>g6</clonegroupid><url>http://a/</url><httpdata><componentdata><key>k</key><value>v</value></componentdata></httpdata>
+pass
+channel 0 2
+pass
+
+=== edit-then-unlink-in-one-pass
+read 1 MOVIE <clonegroupid>g7</clonegroupid>
+read 1 MOVIE <clonegroupid>g7</clonegroupid>
+pass
+channel 0 9
+unlink 0
+pass
+
+=== plain-paste-of-a-lone-clone
+# A plain paste reads the copied row with its clone group id and then clears
+# it, so the pasted row joins and leaves the group at once.
+read 1 MOVIE <clonegroupid>g8</clonegroupid>
+pass
+read 1 MOVIE <clonegroupid>g8</clonegroupid><channel>3</channel>
+unlink 1
+pass
+
+=== volume
+read 1 VOLUME <clonegroupid>g9</clonegroupid>
+read 2 VOLUME <clonegroupid>g9</clonegroupid>
+pass
+volume 0 0.5
+pass
+
+=== a-removed-row-does-not-sync
+read 1 MOVIE <clonegroupid>g10</clonegroupid>
+read 1 MOVIE <clonegroupid>g10</clonegroupid>
+read 1 MOVIE <clonegroupid>g10</clonegroupid>
+pass
+channel 0 6
+destroy 0
+pass

@@ -189,6 +189,12 @@ impl Command {
     pub fn take_signals(&mut self) -> Vec<&'static str> {
         self.base_mut().signals.take()
     }
+
+    /// The signals emitted since they were last taken, each with its place in
+    /// the order of every command's signals (see [`crate::signals`]).
+    pub fn take_signals_in_sequence(&mut self) -> Vec<(u64, &'static str)> {
+        self.base_mut().signals.take_in_sequence()
+    }
 }
 
 impl std::ops::Deref for Command {
