@@ -76,6 +76,7 @@ impl DataFolder {
         }
     }
 
+    /// The root.
     pub fn root(&self) -> &PathBuf {
         &self.root
     }

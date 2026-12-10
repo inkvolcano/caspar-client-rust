@@ -11,13 +11,17 @@ use crate::services::presenter_output_rules as rules;
 use crate::services::{Services, Settings};
 use egui::Ui;
 
+/// The dialog's title.
 pub const TITLE: &str = "Presenter View On A Channel";
+/// The dialog's width.
 pub const WIDTH: f32 = 560.0;
 
+/// The text at the top of the dialog.
 pub const ABOUT: &str = "The presenter view - what is on air with its countdown, and what comes next with its note - \
                          played by a server on one of its channels, for a confidence monitor. It fills the whole \
                          picture: choose a channel that goes to a monitor, not to air.";
 
+/// The Serve check box's tooltip.
 pub const SERVE_TOOLTIP: &str = "Turns on Settings > General > Serve a live run sheet on the network.\n\
                                  Anyone on the network can then open the run sheet; it changes nothing.";
 
@@ -46,6 +50,7 @@ fn last_place(settings: &dyn Settings) -> Option<Place> {
     })
 }
 
+/// The Presenter View On A Channel dialog: plays the live run sheet's presenter page on a server channel.
 pub struct PresenterOutputDialog {
     services: Services,
     servers: Vec<String>,
@@ -111,42 +116,54 @@ impl PresenterOutputDialog {
         dialog
     }
 
+    /// The servers in the combo box.
     pub fn servers(&self) -> &[String] {
         &self.servers
     }
+    /// The server chosen.
     pub fn current_server(&self) -> &str {
         self.servers
             .get(self.server_index)
             .map(String::as_str)
             .unwrap_or("")
     }
+    /// The channel chosen.
     pub fn channel(&self) -> i32 {
         self.channel
     }
+    /// The highest channel the chosen server has.
     pub fn channel_max(&self) -> i32 {
         self.channel_max
     }
+    /// The layer chosen.
     pub fn layer(&self) -> i32 {
         self.layer
     }
+    /// What the serving line says.
     pub fn serving_label(&self) -> &str {
         &self.serving_label
     }
+    /// Whether the Serve check box is shown.
     pub fn serve_visible(&self) -> bool {
         self.serve_visible
     }
+    /// The status line.
     pub fn status(&self) -> &str {
         &self.status
     }
+    /// Whether On can be pressed.
     pub fn on_enabled(&self) -> bool {
         self.on_enabled
     }
+    /// Whether Off can be pressed.
     pub fn off_enabled(&self) -> bool {
         self.off_enabled
     }
+    /// Off's text.
     pub fn off_text(&self) -> &str {
         &self.off_text
     }
+    /// Whether the dialog is open.
     pub fn is_open(&self) -> bool {
         self.open
     }
@@ -160,6 +177,7 @@ impl PresenterOutputDialog {
         }
     }
 
+    /// Chooses the channel, clamped to the server's channels.
     pub fn set_channel(&mut self, channel: i32) {
         let channel = channel.clamp(1, self.channel_max);
         if channel != self.channel {
@@ -168,6 +186,7 @@ impl PresenterOutputDialog {
         }
     }
 
+    /// Chooses the layer, clamped to 0..=9999.
     pub fn set_layer(&mut self, layer: i32) {
         self.layer = layer.clamp(0, 9999);
     }
@@ -211,6 +230,7 @@ impl PresenterOutputDialog {
         self.refresh();
     }
 
+    /// Reads the run sheet server's state and updates the dialog.
     pub fn refresh(&mut self) {
         let run_sheet = &self.services.run_sheet;
         let port = run_sheet.configured_port();
@@ -361,6 +381,7 @@ impl PresenterOutputDialog {
         self.open
     }
 
+    /// Draws the dialog for one frame.
     pub fn ui(&mut self, ui: &mut Ui) {
         ui.label(ABOUT);
 

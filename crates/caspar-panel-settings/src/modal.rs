@@ -5,35 +5,52 @@
 use egui::{Context, Id, Modal, RichText};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// Which buttons a prompt shows.
 pub enum Buttons {
+    /// OK.
     Ok,
+    /// Yes and No.
     YesNo,
+    /// Yes and Cancel.
     YesCancel,
+    /// Save, Discard and Cancel.
     SaveDiscardCancel,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// A message box or input box.
 pub struct Prompt {
+    /// Window title.
     pub title: String,
+    /// Message text.
     pub text: String,
+    /// Buttons shown.
     pub buttons: Buttons,
     /// `Some` for an input dialog: the text being typed.
     pub input: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// The button pressed.
 pub enum Answer {
+    /// OK.
     Ok,
+    /// Yes.
     Yes,
+    /// No.
     No,
+    /// Cancel.
     Cancel,
+    /// Save.
     Save,
+    /// Discard.
     Discard,
     /// An input dialog's OK, with the text.
     Text(String),
 }
 
 impl Prompt {
+    /// An information box with OK.
     pub fn info(title: &str, text: impl Into<String>) -> Self {
         Prompt {
             title: title.into(),
@@ -43,6 +60,7 @@ impl Prompt {
         }
     }
 
+    /// A Yes/No question.
     pub fn question(title: &str, text: impl Into<String>) -> Self {
         Prompt {
             title: title.into(),
@@ -52,6 +70,7 @@ impl Prompt {
         }
     }
 
+    /// An input box with a label and a starting value.
     pub fn input(title: &str, label: impl Into<String>, value: impl Into<String>) -> Self {
         Prompt {
             title: title.into(),
@@ -61,6 +80,7 @@ impl Prompt {
         }
     }
 
+    /// The same prompt with other buttons.
     pub fn with_buttons(mut self, buttons: Buttons) -> Self {
         self.buttons = buttons;
         self

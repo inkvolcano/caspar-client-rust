@@ -10,21 +10,28 @@ use eframe::egui::Color32;
 /// An unpremultiplied colour, as Qt keeps it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rgba {
+    /// Red.
     pub r: u8,
+    /// Green.
     pub g: u8,
+    /// Blue.
     pub b: u8,
+    /// Alpha.
     pub a: u8,
 }
 
 impl Rgba {
+    /// A colour from its four channels.
     pub const fn new(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self { r, g, b, a }
     }
 
+    /// An opaque colour.
     pub const fn opaque(r: u8, g: u8, b: u8) -> Self {
         Self::new(r, g, b, 255)
     }
 
+    /// The colour for egui.
     pub fn to_color32(self) -> Color32 {
         Color32::from_rgba_unmultiplied(self.r, self.g, self.b, self.a)
     }

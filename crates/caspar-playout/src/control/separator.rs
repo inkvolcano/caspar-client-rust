@@ -5,6 +5,7 @@ use super::ItemBase;
 /// A separator carries nothing beyond the common fields.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SeparatorItem {
+    /// State every command or item shares.
     pub base: ItemBase,
 }
 

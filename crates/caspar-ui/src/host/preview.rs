@@ -86,6 +86,7 @@ pub struct CoreDevices {
 }
 
 impl CoreDevices {
+    /// Devices over the core's device manager.
     pub fn new(devices: DeviceManager) -> Self {
         let added_removed = Mutex::new(devices.subscribe());
         Self {
@@ -236,6 +237,7 @@ pub struct ConfigFiles {
 }
 
 impl ConfigFiles {
+    /// Server config files over the core's device manager.
     pub fn new(devices: DeviceManager) -> Self {
         Self { devices }
     }
@@ -290,11 +292,14 @@ pub struct RunSheet {
 
 /// How the shell's `SheetCacheServer` is reached.
 pub struct RunSheetLink {
+    /// Whether the run sheet server is running.
     pub is_running: Box<dyn Fn() -> bool + Send + Sync>,
+    /// Starts the run sheet server.
     pub start: Box<dyn Fn() + Send + Sync>,
 }
 
 impl RunSheet {
+    /// A run sheet service over these settings.
     pub fn new(settings: Arc<dyn svc::Settings>) -> Self {
         Self {
             settings,
@@ -302,6 +307,7 @@ impl RunSheet {
         }
     }
 
+    /// Connects the live run sheet server.
     pub fn attach(&self, link: RunSheetLink) {
         *self.server.lock().unwrap_or_else(|p| p.into_inner()) = Some(link);
     }
@@ -458,13 +464,18 @@ fn rundown_selection(
 
 // ---- the panels -----------------------------------------------------------
 
+/// The Preview, Live and Audio Levels panels and what they run on.
 pub struct MediaPanels {
     /// What the panels run on; also what the Inspector's reference capture
     /// (`caspar_preview::reference_capture`) is started with.
     pub services: Services,
+    /// Loudness monitors.
     pub monitors: Arc<LoudnessMonitors>,
+    /// Preview panel.
     pub preview: PreviewPanel,
+    /// Live panel.
     pub live: LivePanel,
+    /// Audio Levels panel.
     pub levels: AudioLevelsPanel,
     /// Rundown > Presenter View On A Channel..., while open.
     pub presenter: Option<PresenterOutputDialog>,
@@ -480,6 +491,7 @@ pub struct MediaPanels {
 }
 
 impl MediaPanels {
+    /// The panels over these services.
     pub fn new(
         config: &Config,
         client: Option<&crate::services::Services>,
@@ -568,6 +580,14 @@ impl MediaPanels {
         }
     }
 
+    /// `CloseApplicationEvent`, as the window closes: the Live panel stops
+    /// its stream (the server is told to remove the stream consumer) and lets
+    /// its decoder go. Called straight from the quit, as Qt's direct
+    /// connection runs it inside `closeEvent`.
+    pub fn close_application(&mut self) {
+        self.live.close_application();
+    }
+
     /// `rundownItemSelected`: the rundown's current item, when it changed.
     pub fn follow_rundown(&mut self, rundown: &CoreRundownVm) {
         let selection = rundown_selection(rundown);
@@ -627,6 +647,7 @@ impl MediaPanels {
         }
     }
 
+    /// Whether a panel is collapsed.
     pub fn is_collapsed(&self, kind: PanelKind) -> bool {
         match kind {
             PanelKind::Preview => self.preview.is_collapsed(),

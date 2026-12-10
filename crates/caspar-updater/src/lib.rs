@@ -6,6 +6,8 @@
 //! network: requests go through [`http::Http`], which the tests script. The
 //! egui dialogs are behind the `ui` feature.
 
+#![deny(missing_docs)]
+
 pub mod bug_report;
 pub mod client_update;
 pub mod deps;

@@ -180,15 +180,22 @@ fn run(name: &str, a: &[String]) -> Answer {
             None => "invalid".to_string(),
         }),
         "triggers.normalised" => one(triggers::normalised(&a[0])),
-        "triggers.next" => one(date_time_text(Some(triggers::next(
-            time(&a[0]),
-            date_time(&a[1]),
-        )))),
+        // The oracle runs in UTC; tests/locale_time in caspar-ui covers zones.
+        "triggers.next" => one(date_time_text(Some(
+            triggers::next(time(&a[0]), &date_time(&a[1]).and_utc()).naive_utc(),
+        ))),
         "triggers.due" => {
-            let last = (a[1] != "invalid").then(|| date_time(&a[1]));
-            one(yes(triggers::due(time(&a[0]), last, date_time(&a[2]))))
+            let last = (a[1] != "invalid").then(|| date_time(&a[1]).and_utc());
+            one(yes(triggers::due(
+                time(&a[0]),
+                last.as_ref(),
+                &date_time(&a[2]).and_utc(),
+            )))
         }
-        "triggers.countdown" => one(triggers::countdown(time(&a[0]), date_time(&a[1]))),
+        "triggers.countdown" => one(triggers::countdown(
+            time(&a[0]),
+            &date_time(&a[1]).and_utc(),
+        )),
 
         "asrun.words" => text(as_run_log::words(&a[0])),
         "asrun.fromCommand" => match as_run_log::from_command(&a[0]) {

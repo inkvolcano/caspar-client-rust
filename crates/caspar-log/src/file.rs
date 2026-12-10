@@ -58,6 +58,7 @@ pub struct DailyLog {
 }
 
 impl DailyLog {
+    /// Creates a `DailyLog` from the given parts.
     pub fn new(folder: PathBuf) -> Self {
         DailyLog {
             folder,
@@ -67,6 +68,7 @@ impl DailyLog {
         }
     }
 
+    /// The folder.
     pub fn folder(&self) -> &Path {
         &self.folder
     }

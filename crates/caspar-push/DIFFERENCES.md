@@ -36,3 +36,12 @@ Kept on purpose, though odd:
   against `"//"`).
 - Clear's confirmation says "relay" even when the target is a repository.
 - Removal failures quote the relay's `error` field, never GitHub's `message`.
+- **It ships in the release packages.** The C++ tool's docs say it "sits beside
+  the client", but none of the C++ packages carried it: `src/Push` has no
+  `install()` rule, so the deb and the dmg left it out, and the Windows zip
+  copies `build\Release` while the tool built to `build\Push\Release`. The Rust
+  packages put it beside the client in the Windows zip (`CasparCG Template
+  Push.exe`), the deb (`/usr/bin/casparcg-template-push`) and the dmg
+  (`CasparCG Template Push.app`); see `packaging/push/`. On macOS it is an app
+  bundle, where the C++ target (no `MACOSX_BUNDLE`) was a bare executable. Like
+  the original it has no icon, no desktop entry and no Start menu shortcut.

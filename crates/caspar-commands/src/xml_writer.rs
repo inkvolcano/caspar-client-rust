@@ -71,6 +71,7 @@ impl XmlWriter {
         }
     }
 
+    /// `QXmlStreamWriter::writeStartDocument`.
     pub fn write_start_document(&mut self) {
         self.finish_start_element(false);
         self.out.push_str("<?xml version=\"1.0");
@@ -80,6 +81,7 @@ impl XmlWriter {
         self.out.push_str("\"?>");
     }
 
+    /// `QXmlStreamWriter::writeStartElement`.
     pub fn write_start_element(&mut self, name: &str) {
         if !self.finish_start_element(false) && self.auto_formatting {
             self.write_indent(self.tags.len());
@@ -91,6 +93,7 @@ impl XmlWriter {
         self.last_was_start_element = true;
     }
 
+    /// `QXmlStreamWriter::writeEndElement`.
     pub fn write_end_element(&mut self) {
         let Some(name) = self.tags.last().cloned() else {
             return;
@@ -113,17 +116,20 @@ impl XmlWriter {
         self.out.push('>');
     }
 
+    /// `QXmlStreamWriter::writeCharacters`: `text`, escaped.
     pub fn write_characters(&mut self, text: &str) {
         self.finish_start_element(true);
         escape_into(&mut self.out, text);
     }
 
+    /// `QXmlStreamWriter::writeTextElement`.
     pub fn write_text_element(&mut self, name: &str, text: &str) {
         self.write_start_element(name);
         self.write_characters(text);
         self.write_end_element();
     }
 
+    /// `QXmlStreamWriter::writeEndDocument`: closes every open element.
     pub fn write_end_document(&mut self) {
         while !self.tags.is_empty() {
             self.write_end_element();

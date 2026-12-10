@@ -10,10 +10,13 @@ pub trait AudioSink: Send {
     fn write(&mut self, interleaved: &[i16]) -> usize;
     /// Drop what is queued (a seek, a stop).
     fn clear(&mut self);
+    /// Mutes or unmutes.
     fn set_muted(&mut self, muted: bool);
 }
 
+/// The sample rate the sink takes.
 pub const SAMPLE_RATE: u32 = 48000;
+/// The channels the sink takes.
 pub const CHANNELS: u16 = 2;
 
 /// The default output device, or `None` when there is none or this build has

@@ -27,8 +27,11 @@ pub struct Entry {
 /// `LogLines::Filter`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Filter {
+    /// Every entry.
     Everything,
+    /// Warnings and errors only.
     WarningsAndErrors,
+    /// Errors only.
     Errors,
 }
 
@@ -75,6 +78,7 @@ pub struct Reader {
 }
 
 impl Reader {
+    /// Creates a `Reader` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }

@@ -68,6 +68,7 @@ pub struct ScannerPorts {
 }
 
 impl ScannerPorts {
+    /// Creates a `ScannerPorts` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }

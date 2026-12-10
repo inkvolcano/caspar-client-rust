@@ -8,7 +8,9 @@ use caspar_amcp::commands as c;
 /// The fields `KeyerCommand` gives the widget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeyerItem {
+    /// State every command or item shares.
     pub base: ItemBase,
+    /// Whether the MIXER change waits for a `MIXER COMMIT`.
     pub defer: bool,
 }
 

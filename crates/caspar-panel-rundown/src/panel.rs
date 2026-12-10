@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 
+use caspar_common::contrast::readable_text_egui;
 use egui::{pos2, vec2, Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
 
 use crate::animation::{active_color, autostep_color, Flash, AUTOPLAY_HIGHLIGHT};
@@ -37,7 +38,6 @@ const INDENTATION: f32 = 20.0;
 const TIMING_BAR_HEIGHT: f32 = 24.0;
 const DROP_LINE: Color32 = Color32::from_rgb(45, 140, 255);
 const TEXT: Color32 = Color32::from_rgb(220, 220, 220);
-const DIM_TEXT: Color32 = Color32::from_rgba_premultiplied(180, 180, 180, 200);
 
 /// Per-panel state that is the view's own: what is typed, what is flashing.
 #[derive(Default)]
@@ -51,11 +51,13 @@ struct ViewState {
 
 /// The rundown panel over a model.
 pub struct RundownPanel<M: RundownViewModel> {
+    /// The model.
     pub model: M,
     state: ViewState,
 }
 
 impl<M: RundownViewModel> RundownPanel<M> {
+    /// A panel over `model`.
     pub fn new(model: M) -> Self {
         Self {
             model,
@@ -63,6 +65,7 @@ impl<M: RundownViewModel> RundownPanel<M> {
         }
     }
 
+    /// Draws the panel for one frame and passes what was done to the model.
     pub fn ui(&mut self, ui: &mut Ui) {
         let Self { model, state } = self;
         let mut actions = Vec::new();
@@ -714,6 +717,13 @@ fn faded(color: Color32, opacity: f32) -> Color32 {
     color.gamma_multiply(opacity)
 }
 
+/// `top` painted over the opaque `under`.
+fn blend(top: Color32, under: Color32) -> Color32 {
+    let [r, g, b, _] =
+        caspar_common::contrast::over(top.to_srgba_unmultiplied(), under.to_srgba_unmultiplied());
+    Color32::from_rgb(r, g, b)
+}
+
 fn rgba(c: Rgba) -> Color32 {
     crate::qt::to_egui(c)
 }
@@ -768,11 +778,8 @@ fn row_ui(
     if index % 2 == 1 {
         painter.rect_filled(full, 0.0, ui.visuals().faint_bg_color);
     }
-    painter.rect_filled(
-        rect,
-        0.0,
-        faded(rgba(parse_style_color(&item.color)), frame_opacity),
-    );
+    let item_fill = rgba(parse_style_color(&item.color));
+    painter.rect_filled(rect, 0.0, faded(item_fill, frame_opacity));
     match item.highlight {
         Highlight::None => {}
         Highlight::AutoPlay => {
@@ -786,14 +793,24 @@ fn row_ui(
             );
         }
     }
-    if selected {
-        let fill = ui
-            .visuals()
+    let selection_fill =
+        ui.visuals()
             .selection
             .bg_fill
             .gamma_multiply(if focused { 0.45 } else { 0.25 });
-        painter.rect_filled(full, 0.0, fill);
+    if selected {
+        painter.rect_filled(full, 0.0, selection_fill);
     }
+    // Text on the row: the theme's text colour as the original's QLabel
+    // has it (the fixed grey was unreadable on the Light theme), switched to
+    // black or white where the row's own colour, or the selection over it,
+    // would drop it below WCAG AA.
+    let mut shown = blend(item_fill, ui.visuals().extreme_bg_color);
+    if selected {
+        shown = blend(selection_fill, shown);
+    }
+    let row_text = readable_text_egui(ui.visuals().text_color(), shown, shown);
+    let dim_text = readable_text_egui(ui.visuals().weak_text_color(), shown, shown);
 
     // The channel badge.
     let badge_rect = Rect::from_min_size(rect.min, vec2(BADGE_WIDTH, height));
@@ -892,7 +909,7 @@ fn row_ui(
     let label_color = if item.disabled {
         Color32::from_rgba_unmultiplied(140, 140, 140, 200)
     } else {
-        TEXT
+        row_text
     };
     let shell = rows::shell_command_label(item, settings.allow_shell_commands);
     let mut label_job = egui::text::LayoutJob::single_section(
@@ -910,7 +927,7 @@ fn row_ui(
     label_job.wrap.max_width = (rect.width() - LABEL_X - ACTIVE_STRIP).max(10.0);
     let galley = ui.fonts_mut(|f| f.layout_job(label_job));
     let label_rect = Rect::from_min_size(at(LABEL_X, 2.0), galley.size());
-    painter.galley(at(LABEL_X, 2.0), galley, TEXT);
+    painter.galley(at(LABEL_X, 2.0), galley, row_text);
     if let Some((_, tooltip)) = shell.filter(|(_, tip)| !tip.is_empty()) {
         ui.interact(
             label_rect,
@@ -1024,7 +1041,7 @@ fn row_ui(
                     Align2::LEFT_CENTER,
                     text,
                     small.clone(),
-                    faded(DIM_TEXT, frame_opacity),
+                    faded(dim_text, frame_opacity),
                 );
             }
         }
@@ -1040,7 +1057,7 @@ fn row_ui(
                 Align2::LEFT_TOP,
                 text,
                 small.clone(),
-                faded(DIM_TEXT, frame_opacity),
+                faded(dim_text, frame_opacity),
             );
         }
         let computed = timing.group_lengths.get(&item.id).copied().unwrap_or(0.0);
@@ -1051,7 +1068,7 @@ fn row_ui(
                 Align2::LEFT_TOP,
                 length,
                 small.clone(),
-                faded(DIM_TEXT, frame_opacity),
+                faded(dim_text, frame_opacity),
             );
         }
         if !group.notes.is_empty() {
@@ -1060,7 +1077,7 @@ fn row_ui(
                 Align2::LEFT_TOP,
                 &group.notes,
                 small.clone(),
-                faded(DIM_TEXT, frame_opacity),
+                faded(dim_text, frame_opacity),
             );
         }
     }
@@ -1163,7 +1180,7 @@ fn row_ui(
         x -= w;
         let r = Rect::from_min_size(pos2(x, rect.top() + 2.0), vec2(w, icon.min(height - 4.0)));
         match status {
-            StatusIcon::OscTime => osc_time(&painter, r, item),
+            StatusIcon::OscTime => osc_time(&painter, r, item, row_text),
             StatusIcon::Gpi { connected } => {
                 let color = if connected {
                     Color32::from_rgb(102, 187, 106)
@@ -1184,7 +1201,7 @@ fn row_ui(
                     Align2::CENTER_CENTER,
                     "\u{23ed}",
                     FontId::proportional(icon * 0.5),
-                    TEXT,
+                    row_text,
                 );
             }
             StatusIcon::Loop => {
@@ -1193,7 +1210,7 @@ fn row_ui(
                     Align2::CENTER_CENTER,
                     "\u{1f501}",
                     FontId::proportional(icon * 0.5),
-                    TEXT,
+                    row_text,
                 );
             }
             StatusIcon::Disconnected => {
@@ -1329,14 +1346,14 @@ fn row_ui(
 }
 
 /// `OscTimeWidget`, as much of it as a row needs until item 18 ports it.
-fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem) {
+fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32) {
     let Some(playback) = &item.playback else {
         return;
     };
     let color = if playback.paused {
         Color32::from_rgb(255, 190, 60)
     } else {
-        TEXT
+        text
     };
     painter.text(
         pos2(r.right() - 4.0, r.top() + 2.0),
@@ -1361,7 +1378,7 @@ fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem) {
             Align2::LEFT_TOP,
             "\u{1f501}",
             FontId::proportional(11.0),
-            TEXT,
+            text,
         );
     }
 }
@@ -1670,7 +1687,9 @@ fn timing_bar(
         let response = ui.add(
             egui::TextEdit::singleline(buffer)
                 .id(edit_id)
-                .hint_text("none")
+                // In the bar's own font: the hint otherwise takes the body
+                // font and, at a large font size, is cut off by the bar.
+                .hint_text(egui::RichText::new("none").font(font.clone()))
                 .desired_width(72.0)
                 .font(font.clone()),
         );
