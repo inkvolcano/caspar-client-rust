@@ -51,6 +51,15 @@ env:
   # fails the job instead of running. Move both together.
   MESA_DIST_WIN_SHA256: de1ec45c906164de2c046288a8969e83cf2d51d031dc8dfd1f9371bb31cd6755
 
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md). Called from another workflow, the caller's name
+# keeps this group apart from the caller's own.
+concurrency:
+  group: release-windows-${{ github.event.pull_request.number || github.sha }}-${{ github.workflow }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   windows:
     runs-on: windows-2022

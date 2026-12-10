@@ -517,6 +517,20 @@ mod tests {
         assert_eq!(s.config.get("SimpleMode"), "false");
     }
 
+    // difference: ui/window-follows-database-after-ok
+    #[test]
+    fn reload_appearance_takes_theme_font_and_border_from_the_configuration() {
+        let mut s = shell();
+        assert_eq!(s.theme, Theme::Flat);
+        s.config.set("Theme", "Light");
+        s.config.set("FontSize", "16");
+        s.config.set("ShowPreviewBorder", "false");
+        s.reload_appearance();
+        assert_eq!(s.theme, Theme::Light);
+        assert_eq!(s.font_px, 16.0);
+        assert!(!s.show_preview_border);
+    }
+
     #[test]
     fn panic_window_is_clamped() {
         let mut s = shell();

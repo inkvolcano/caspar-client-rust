@@ -20,6 +20,14 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request cancels the run it replaces, so the
+# runner queue only holds runs of current code. Runs on main, schedules and
+# dispatches are never cancelled: every merge commit gets a result
+# (docs/testing/flakes.md).
+concurrency:
+  group: fuzz-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   fuzz:
     runs-on: ubuntu-latest

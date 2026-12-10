@@ -204,6 +204,7 @@ mod tests {
     use super::super::testing::*;
     use super::*;
 
+    // difference: playout/solid-colour-fade-black-items-schedule
     #[test]
     fn load_is_scheduled_and_next_always_plays() {
         let t = targets();

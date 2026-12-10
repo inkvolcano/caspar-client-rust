@@ -395,6 +395,7 @@ impl Palette {
         // egui's dark default (2c - c^2) draws Open Sans visibly heavier than
         // the original on the dark themes.
         v.text_options.color_transfer_function = epaint::FontColorTransferFunction::Off;
+        v.text_options.font_hinting = FONT_HINTING;
         v.override_text_color = Some(c(self.text));
         v.weak_text_color = Some(c(self.text_dim));
         v.panel_fill = c(self.window);
@@ -459,12 +460,22 @@ impl Palette {
         dock.tab_bar.corner_radius = CornerRadius::ZERO;
         dock.tab_bar.height = tab_bar_height(style);
         dock.separator.width = 4.0;
+        // egui_dock keeps both sides of every split at least `extra` tall
+        // (175 px by default), which evens out a column of short panels.
+        // A Qt column lets a panel be as short as its own size; here the
+        // floor is a panel showing just its tab bar.
+        dock.separator.extra = dock.tab_bar.height;
         dock.separator.color_idle = c(self.window);
         dock.separator.color_hovered = c(self.border);
         dock.separator.color_dragged = c(self.accent);
         dock.tab.tab_body.bg_fill = c(self.window);
         dock.tab.tab_body.stroke = Stroke::NONE;
         dock.tab.tab_body.corner_radius = CornerRadius::ZERO;
+        // A leaf without a title tab (`dock::NO_TITLE_TAB`) shows nothing
+        // in its place: no show-tab-bar triangle, no drag strip.
+        dock.buttons.show_tab_bar_size = 0.0;
+        dock.buttons.show_tab_bar_hover_expand = 0.0;
+        dock.tab.tab_body.hidden_tab_bar_drag_height = Some(0.0);
         dock.tab.hline_below_active_tab_name = false;
         dock.tab.active.bg_fill = c(self.tab_selected);
         dock.tab.active.text_color = c(if self.high_contrast {
@@ -562,6 +573,14 @@ pub fn font_size(value: &str) -> f32 {
         _ => 12.0,
     }
 }
+
+/// Whether glyph outlines are hinted (snapped to the pixel grid), as Qt
+/// draws them where the client runs: hinted on Windows (Qt 6.5's GDI engine)
+/// and on Linux desktops (fontconfig's default `hintslight`), unhinted on
+/// macOS (Core Text never hints). Measured against Qt glyph by glyph in
+/// `docs/visual/text.md`; egui's other text options (hinting target,
+/// sub-pixel binning) are closest to Qt at their defaults.
+pub const FONT_HINTING: bool = !cfg!(target_os = "macos");
 
 /// The ten Open Sans faces `loadFonts` registers, by file stem.
 pub const FACES: [(&str, &[u8]); 10] = [
@@ -821,12 +840,94 @@ pub fn color(c: Rgba) -> Color32 {
 mod tests {
     use super::*;
 
+    // difference: ui/unknown-theme-values-flat
+    #[test]
+    fn a_dock_split_lets_a_panel_be_as_short_as_its_tab_bar() {
+        // egui_dock's default floor (175 px each side of a split) evened out
+        // the side columns, hiding the Inspector's Label field.
+        for theme in Theme::ALL {
+            let dock = theme.palette().dock_style(&egui::Style::default());
+            assert_eq!(
+                dock.separator.extra,
+                dock.tab_bar.height,
+                "{}",
+                theme.name()
+            );
+        }
+    }
+
     #[test]
     fn theme_names_round_trip() {
         for theme in Theme::ALL {
             assert_eq!(Theme::from_config(theme.name()), theme);
         }
         assert_eq!(Theme::from_config(""), Theme::Flat);
+        // A name with no stylesheet folder: Qt's unstyled look in the C++,
+        // Flat here.
+        assert_eq!(Theme::from_config("Fancy"), Theme::Flat);
+        assert_eq!(Theme::from_config("curve"), Theme::Flat);
+    }
+
+    // difference: ui/egui-s-ctrl-zoom-off
+    // difference: ui/os-light-dark-setting-does-not
+    #[test]
+    fn apply_turns_zoom_off_and_pins_the_theme_preference() {
+        for theme in Theme::ALL {
+            let ctx = egui::Context::default();
+            apply(&ctx, theme, 12.0);
+            let (zoom, pref) = ctx.options(|o| (o.zoom_with_keyboard, o.theme_preference));
+            assert!(!zoom, "{theme:?}: Ctrl +/- belongs to the shortcut table");
+            let want = if theme.effective_palette().dark {
+                egui::ThemePreference::Dark
+            } else {
+                egui::ThemePreference::Light
+            };
+            assert_eq!(pref, want, "{theme:?}");
+            // Both of egui's styles are the theme's, so whatever the OS says
+            // the same colours are drawn.
+            let dark = ctx.style_of(egui::Theme::Dark).visuals.panel_fill;
+            let light = ctx.style_of(egui::Theme::Light).visuals.panel_fill;
+            assert_eq!(dark, light, "{theme:?}");
+            assert_eq!(
+                dark,
+                theme.effective_palette().window.to_color32(),
+                "{theme:?}"
+            );
+        }
+    }
+
+    // difference: ui/text-blended-linearly
+    #[test]
+    fn text_is_blended_linearly_on_every_theme() {
+        for theme in Theme::ALL {
+            assert_eq!(
+                theme
+                    .palette()
+                    .visuals()
+                    .text_options
+                    .color_transfer_function,
+                epaint::FontColorTransferFunction::Off,
+                "{theme:?}"
+            );
+        }
+    }
+
+    // difference: ui/dock-tab-bar-grows-font-size
+    #[test]
+    fn the_dock_tab_bar_grows_with_the_font_size() {
+        let height = |px: f32| {
+            let ctx = egui::Context::default();
+            apply(&ctx, Theme::Flat, px);
+            Theme::Flat
+                .palette()
+                .dock_style(&ctx.global_style())
+                .tab_bar
+                .height
+        };
+        assert_eq!(height(12.0), 21.0, "the original's 21 px at the default");
+        assert_eq!(height(10.0), 21.0, "never below the original's");
+        assert!(height(24.0) > 30.0, "{}", height(24.0));
+        assert!(height(18.0) > height(12.0));
     }
 
     #[test]
@@ -844,6 +945,7 @@ mod tests {
         assert_eq!(p.radius, 0);
     }
 
+    // difference: ui/gradients-egui-widgets-flat
     #[test]
     fn curve_flattens_gradients_to_their_middle() {
         let p = Theme::Curve.palette();
@@ -855,6 +957,7 @@ mod tests {
         assert_eq!(p.button, button.representative());
     }
 
+    // difference: panel-rundown/selection-alternating-row-colours
     #[test]
     fn rundown_tree_colours_are_each_themes_rules() {
         use caspar_panel_rundown::qt::Rgba as Q;
@@ -976,6 +1079,7 @@ mod tests {
         }
     }
 
+    // difference: ui/symbols-emoji-come-from-bundled-fonts
     /// Every symbol is in one of the symbol fonts.
     #[test]
     fn the_symbol_fonts_have_their_glyphs() {

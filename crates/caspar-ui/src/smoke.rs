@@ -96,12 +96,14 @@ impl Smoke {
 mod tests {
     use super::*;
 
+    // difference: ui/caspar-smoke-quit-file-closes-window
     #[test]
     fn unset_or_empty_is_off() {
         assert!(Smoke::new(None).is_none());
         assert!(Smoke::new(Some(PathBuf::new())).is_none());
     }
 
+    // difference: ui/caspar-smoke-quit-file-closes-window
     #[test]
     fn due_once_after_the_file_appears() {
         let dir = std::env::temp_dir().join(format!("caspar-smoke-{}", std::process::id()));

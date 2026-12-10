@@ -59,6 +59,7 @@ fn add(
     id
 }
 
+// difference: onair/panic-engine-does-not-stop-rundown
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_write_that_panics_does_not_stop_the_chain() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

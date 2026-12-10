@@ -434,6 +434,7 @@ mod tests {
         }
     }
 
+    // difference: sheets/live-run-sheet
     #[test]
     fn fired_item_counts_down_and_unsaved_rundown_is_untitled() {
         let sheet = LiveRunSheet::new(Arc::new(MemorySettings::new()));
@@ -473,6 +474,25 @@ mod tests {
         sheet.note_executed(9, "Main", 0, PlayoutType::ClearChannel, 1, 7_000);
         let json = String::from_utf8(sheet.snapshot_of(&views, &[], 7_000, "x")).unwrap();
         assert!(!json.contains("\"primary\""), "{json}");
+    }
+
+    // difference: sheets/complete-base-name-qtcompat-file-info
+    #[test]
+    fn a_rundowns_name_takes_the_platforms_separators() {
+        let sheet = LiveRunSheet::new(Arc::new(MemorySettings::new()));
+        let views = vec![RundownView {
+            path: "C:\\shows\\Evening.news.xml".into(),
+            items: vec![item(1, "Opener", 1.0)],
+            ..Default::default()
+        }];
+        let json = String::from_utf8(sheet.snapshot_of(&views, &[], 0, "x")).unwrap();
+        // QFileInfo: a backslash separates only on Windows.
+        let name = if cfg!(windows) {
+            "Evening.news"
+        } else {
+            "C:\\\\shows\\\\Evening.news"
+        };
+        assert!(json.contains(&format!("\"name\":\"{name}\"")), "{json}");
     }
 
     #[test]

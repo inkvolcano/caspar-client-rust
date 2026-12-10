@@ -18,6 +18,9 @@ use tokio::net::TcpStream;
 
 fn scrub(bytes: &[u8], sandbox: &str) -> Vec<u8> {
     let text = String::from_utf8_lossy(bytes).into_owned();
+    // The port allows X-Template-Token in CORS preflights, the original does
+    // not (DIFFERENCES.md); the rest of every answer is compared as it is.
+    let text = text.replace("Accept, Origin, X-Template-Token\r\n", "Accept, Origin\r\n");
     let before = text.clone();
     let mut t = text.replace(sandbox, "<sandbox>");
     t = Regex::new(r#""(at|newest)": ?"[^"]*""#)
@@ -439,6 +442,7 @@ async fn the_http_parser_survives_a_real_socket() {
     r.server.stop();
 }
 
+// difference: sheets/cache-server-limits
 #[test]
 fn a_request_announcing_too_large_a_body_is_dropped() {
     use caspar_sheets::cache_server::{parse_request, Parsed, MAX_BODY};
@@ -454,6 +458,7 @@ fn a_request_announcing_too_large_a_body_is_dropped() {
 /// Not in the original (DIFFERENCES.md): a web page's script reaches the
 /// server from loopback too, so a request carrying `Origin` needs the token,
 /// and wrong tokens sent to /bypass count towards the push lockout.
+// difference: sheets/bypass-from-web-page-needs-token
 #[tokio::test(flavor = "multi_thread")]
 async fn bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled() {
     let r = start(
@@ -487,6 +492,12 @@ async fn bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled() {
         200,
         "a tool on this machine (no browser headers) still needs no token"
     );
+    let from_page_to = |target: &str, token: &str| {
+        let mut raw = request("GET", target, Some(token), b"");
+        let at = raw.len() - 2;
+        raw.splice(at..at, b"Origin: https://example.com\r\n".iter().copied());
+        raw
+    };
     let fetched = |site: &str| {
         let mut raw = request("GET", "/bypass?on=1", None, b"");
         let at = raw.len() - 2;
@@ -520,9 +531,138 @@ async fn bypass_from_a_web_page_needs_the_token_and_guesses_are_throttled() {
         "five wrong tokens lock the address out, even before the right one"
     );
     assert_eq!(
-        status_of(&send_raw(port, &request("GET", "/templates", Some(TOKEN), b""), 3000).await),
+        status_of(&send_raw(port, &from_page_to("/templates", TOKEN), 3000).await),
         429,
-        "the same lockout as template push"
+        "the same lockout as template push, for pages"
+    );
+    r.server.stop();
+}
+
+/// A page's wrong guesses from loopback lock out pages, not this machine: a
+/// tool or a typed URL needs no token, so the lockout does not apply to it.
+// difference: sheets/bypass-from-web-page-needs-token
+#[tokio::test(flavor = "multi_thread")]
+async fn the_push_lockout_never_stops_this_machine_changing_bypass() {
+    let r = start(
+        true,
+        &[
+            ("TemplatePushEnabled", "true"),
+            ("TemplatePushToken", TOKEN),
+        ],
+    )
+    .await;
+    let port = r.port;
+    let mut from_page = request("GET", "/bypass?on=1", Some("guess"), b"");
+    let at = from_page.len() - 2;
+    from_page.splice(at..at, b"Origin: https://example.com\r\n".iter().copied());
+    for _ in 0..5 {
+        assert_eq!(status_of(&send_raw(port, &from_page, 3000).await), 403);
+    }
+    assert_eq!(
+        status_of(&send_raw(port, &from_page, 3000).await),
+        429,
+        "loopback is locked out for pages"
+    );
+
+    assert_eq!(
+        status_of(&send_raw(port, &request("GET", "/bypass?on=1", None, b""), 3000).await),
+        200,
+        "a tool on this machine with no token still flips it"
+    );
+    assert_eq!(r.settings.get("SheetsCacheBypass"), "true");
+    let mut typed = request("GET", "/bypass?on=0", None, b"");
+    let at = typed.len() - 2;
+    typed.splice(at..at, b"Sec-Fetch-Site: none\r\n".iter().copied());
+    assert_eq!(
+        status_of(&send_raw(port, &typed, 3000).await),
+        200,
+        "a typed URL in this machine's browser still flips it"
+    );
+    assert_eq!(r.settings.get("SheetsCacheBypass"), "false");
+    assert_eq!(
+        status_of(
+            &send_raw(
+                port,
+                &request("GET", "/bypass?on=1", Some("stale"), b""),
+                3000
+            )
+            .await
+        ),
+        200,
+        "a tool that sends an old token is still this machine, and is not counted"
+    );
+    r.server.stop();
+}
+
+/// A browser asks before sending X-Template-Token across origins; the
+/// preflight's answer has to name it, or no page can push templates.
+// difference: sheets/cors-allows-template-token
+#[tokio::test(flavor = "multi_thread")]
+async fn cors_preflight_allows_the_template_token() {
+    let r = start(true, &[("TemplatePushEnabled", "true")]).await;
+    let mut preflight = request("OPTIONS", "/templates/pack/index.html", None, b"");
+    let at = preflight.len() - 2;
+    preflight.splice(
+        at..at,
+        b"Origin: http://pusher.local\r\nAccess-Control-Request-Method: PUT\r\nAccess-Control-Request-Headers: x-template-token\r\n"
+            .iter()
+            .copied(),
+    );
+    let answer = String::from_utf8_lossy(&send_raw(r.port, &preflight, 3000).await).into_owned();
+    assert!(answer.starts_with("HTTP/1.1 204"), "{answer}");
+    let allowed = answer
+        .lines()
+        .find_map(|l| l.strip_prefix("Access-Control-Allow-Headers: "))
+        .expect("an Allow-Headers line");
+    assert!(
+        allowed
+            .split(", ")
+            .any(|h| h.eq_ignore_ascii_case("X-Template-Token")),
+        "{allowed}"
+    );
+    r.server.stop();
+}
+
+/// A page in the operator's browser and the Push tool both come from
+/// loopback. A page's wrong guesses lock out pages only, so a drive-by page
+/// cannot stop the show's template push.
+// difference: sheets/page-guesses-lock-out-pages-only
+#[tokio::test(flavor = "multi_thread")]
+async fn a_web_page_cannot_lock_the_push_tool_out() {
+    let r = start(
+        true,
+        &[
+            ("TemplatePushEnabled", "true"),
+            ("TemplatePushToken", TOKEN),
+        ],
+    )
+    .await;
+    let port = r.port;
+    let from_page = |target: &str, token: &str| {
+        let mut raw = request("GET", target, Some(token), b"");
+        let at = raw.len() - 2;
+        raw.splice(at..at, b"Origin: http://evil.example\r\n".iter().copied());
+        raw
+    };
+    for target in [
+        "/templates",
+        "/bypass?on=1",
+        "/templates",
+        "/bypass?on=1",
+        "/templates",
+    ] {
+        let status = status_of(&send_raw(port, &from_page(target, "guess"), 3000).await);
+        assert!(status == 401 || status == 403, "{target}: {status}");
+    }
+    assert_eq!(
+        status_of(&send_raw(port, &from_page("/templates", TOKEN), 3000).await),
+        429,
+        "pages are locked out"
+    );
+    assert_eq!(
+        status_of(&send_raw(port, &request("GET", "/templates", Some(TOKEN), b""), 3000).await),
+        200,
+        "the Push tool on this machine, with the right token, is not"
     );
     r.server.stop();
 }

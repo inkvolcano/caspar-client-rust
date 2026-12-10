@@ -684,6 +684,15 @@ Severity:
   walks its groups by index, so the nested call is safe: the row is deleted,
   the pair dissolves and, as the nested call in the original does, the
   single-member group dissolves too.
+- **More ways in** (found by `oracle/clone_factory`, item 206): anything that
+  unregisters a command while a single-member group exists, not only a
+  delete: Unlink Clone, a plain paste of a linked row (it joins the group on
+  reading and leaves it when its link is cleared), and closing the rundown
+  (every row is deleted). Single-member groups arise in normal use too:
+  Paste as Linked Clones after the copied row was deleted pastes a row
+  linked to a group nobody else is in. The oracle skips such steps and says
+  "skipped (#39)"; the port runs them.
+
 ## 48. Repository: a byte order mark after a reconnect hides a message
 
 - **Where:** `RrupDevice` creates its UTF-8 `QTextDecoder` once and keeps it
@@ -804,6 +813,25 @@ Severity:
   as its stylesheets say. Even with the files in, Light draws the Library's
   Tools category labels white on white (`docs/visual/library.md`). Found by
   the visual parity run (item 183).
+
+## 55. Library: a refresh holds back hotkeys and OSC triggers for up to half a second
+
+- **Where:** `CasparDevice::sendNotification` parses the `CLS` reply on the
+  GUI thread, line by line through `MediaListing::parseLine`, which builds a
+  `QRegularExpression("\\s+")` for every line (`docs/performance.md`:
+  249 ms for 10,000 clips). `AutoRefreshLibrary` repeats it every interval.
+- **Effect:** while a refresh is being parsed, nothing else on the GUI thread
+  runs: an F2 or an OSC remote trigger that arrives then reaches the server
+  only afterwards. Measured with `tools/latency/run.py` (10,000 clips,
+  refreshing every second, 2,000-item rundown): F2 to the first AMCP byte
+  10 ms median but 452 ms at the 95th percentile, OSC 1.5 ms median and
+  385 ms at the 95th percentile.
+- **Fix in C++:** a static regular expression in `parseLine` (or splitting by
+  hand), and parsing the reply off the GUI thread.
+- **Rust:** the same reply takes 11.5 ms to parse
+  (`amcp/cls_10k_clips_to_media_list`) and a refresh does not hold up a
+  play: 95th percentile 39 ms (F2) and 22 ms (OSC) on the same machine.
+  Found by item 190.
 
 ## Kept up to date
 

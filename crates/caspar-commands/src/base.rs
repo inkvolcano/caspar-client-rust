@@ -241,7 +241,8 @@ impl CommandBase {
     /// cannot point at its owner.
     pub fn set_clone_group_id(&mut self, clone_group_id: &str) {
         self.clone_group_id = clone_group_id.to_string();
-        self.signals.emit("cloneGroupIdChanged");
+        self.signals
+            .emit_linked("cloneGroupIdChanged", !clone_group_id.is_empty());
     }
 
     /// `AbstractCommand::readProperties`.

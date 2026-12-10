@@ -129,6 +129,100 @@ impl PanelFocus {
     }
 }
 
+/// Names the dock splitters (egui_dock's resize handles between panels) after
+/// the panels either side, "Between Library and Rundown", so a screen reader
+/// does not announce a bare separator. egui_dock already makes them focusable
+/// splitters that the arrow keys and AccessKit's increment, decrement and
+/// set-value actions move; only the name was missing. The sides are the
+/// nearest panel region markers ([`PanelFocus::region`]) left and right of a
+/// vertical splitter, above and below a horizontal one. Call once per frame
+/// after the panels have drawn.
+pub fn name_splitters(ctx: &egui::Context) {
+    let names: Vec<(egui::Id, String)> = ctx.viewport(|v| {
+        let pass = &v.this_pass;
+        let Some(state) = pass.accesskit_state.as_ref() else {
+            return Vec::new();
+        };
+        let nodes = &state.nodes;
+        let mut panes: Vec<(egui::Rect, String)> = Vec::new();
+        let mut splitters: Vec<(egui::Id, egui::Rect)> = Vec::new();
+        for layer in pass.widgets.layer_ids() {
+            for w in pass.widgets.get_layer(layer) {
+                let Some(node) = nodes.get(&w.id) else {
+                    continue;
+                };
+                match node.role() {
+                    Role::Pane => {
+                        if let Some(label) = node.label() {
+                            panes.push((w.rect, label.to_owned()));
+                        }
+                    }
+                    Role::Splitter if node.label().is_none() && !node.is_hidden() => {
+                        splitters.push((w.id, w.rect));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        splitters
+            .into_iter()
+            .map(|(id, rect)| (id, splitter_name(rect, &panes)))
+            .collect()
+    });
+    for (id, name) in names {
+        ctx.accesskit_node_builder(id, |node| node.set_label(name));
+    }
+}
+
+/// The name of a splitter at `rect` among the panel regions `panes`.
+fn splitter_name(rect: egui::Rect, panes: &[(egui::Rect, String)]) -> String {
+    const SLACK: f32 = 4.0;
+    let vertical = rect.height() >= rect.width();
+    let mut before: Option<(f32, &str)> = None;
+    let mut after: Option<(f32, &str)> = None;
+    for (pane, name) in panes {
+        if vertical {
+            // Regions are a line at the top of each panel's body.
+            if pane.top() < rect.top() - SLACK || pane.top() > rect.bottom() {
+                continue;
+            }
+            if pane.right() <= rect.center().x + SLACK {
+                let d = rect.center().x - pane.right();
+                if before.is_none_or(|(b, _)| d < b - 0.5) {
+                    before = Some((d, name));
+                }
+            } else if pane.left() >= rect.center().x - SLACK {
+                let d = pane.left() - rect.center().x;
+                if after.is_none_or(|(a, _)| d < a - 0.5) {
+                    after = Some((d, name));
+                }
+            }
+        } else {
+            let x = pane.center().x;
+            if x < rect.left() - SLACK || x > rect.right() + SLACK {
+                continue;
+            }
+            if pane.top() <= rect.center().y {
+                let d = rect.center().y - pane.top();
+                if before.is_none_or(|(b, _)| d < b) {
+                    before = Some((d, name));
+                }
+            } else {
+                let d = pane.top() - rect.center().y;
+                if after.is_none_or(|(a, _)| d < a) {
+                    after = Some((d, name));
+                }
+            }
+        }
+    }
+    match (before, after) {
+        (Some((_, a)), Some((_, b))) => format!("Between {a} and {b}"),
+        (Some((_, a)), None) => format!("Beside {a}"),
+        (None, Some((_, b))) => format!("Beside {b}"),
+        (None, None) => "Panel divider".to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -409,6 +503,7 @@ mod tests {
         assert_eq!(audit(&tree), vec![]);
     }
 
+    // difference: ui/item-120
     /// Every panel the layout can place, the rundown and Simple Mode: no
     /// control without a name.
     #[test]
@@ -429,6 +524,34 @@ mod tests {
         );
     }
 
+    /// The B1-B9 indicators are labels with their state, as the original's
+    /// QLabels were, not buttons that do nothing: banks are assigned with the
+    /// bank hotkeys (Ctrl+1..9).
+    #[test]
+    fn trigger_bank_indicators_read_as_status() {
+        let draw = |ui: &mut egui::Ui, cx: &mut PanelContext<'_>| {
+            panels::draw(PanelKind::TriggerBanks, ui, cx)
+        };
+        let mut h = Harness::new();
+        h.frame(Vec::new(), &draw);
+        let tree = h.frame(Vec::new(), &draw);
+        let named = |role: Role, prefix: &str| {
+            tree.nodes
+                .iter()
+                .filter(|(_, n)| {
+                    n.role() == role && n.label().is_some_and(|l| l.starts_with(prefix))
+                })
+                .count()
+        };
+        assert_eq!(named(Role::Label, "Bank "), 9, "one label per bank");
+        assert_eq!(named(Role::Button, "B"), 0, "no inert buttons");
+        assert!(tree.nodes.iter().all(|(_, n)| n.role() != Role::Label
+            || !n.label().is_some_and(|l| l.starts_with("Bank 1"))
+            || n.label() == Some("Bank 1: empty")
+            || n.label() == Some("Bank 1: assigned")));
+    }
+
+    // difference: ui/item-120
     /// Ctrl+F6 walks the panels in layout order and wraps; Ctrl+Shift+F6
     /// goes back; focus lands on the panel's region marker.
     #[test]
@@ -518,5 +641,68 @@ mod tests {
         assert_eq!(focus.step(&names, Step::Previous, true), Some("B"));
         assert_eq!(focus.step(&names, Step::Next, false), Some("A"));
         assert_eq!(focus.step(&[], Step::Next, true), None);
+    }
+
+    /// A dock as the window lays one out: Library left, Rundown right over
+    /// Inspector, each panel drawing its region marker.
+    struct Tabs<'a>(&'a mut PanelFocus);
+
+    impl egui_dock::TabViewer for Tabs<'_> {
+        type Tab = String;
+        fn id(&mut self, tab: &mut String) -> egui::Id {
+            egui::Id::unique(("a11y-test-tab", tab.as_str()))
+        }
+        fn title(&mut self, tab: &mut String) -> egui::WidgetText {
+            tab.as_str().into()
+        }
+        fn ui(&mut self, ui: &mut egui::Ui, tab: &mut String) {
+            self.0.region(ui, tab);
+            let _ = ui.button(format!("{tab} button"));
+        }
+    }
+
+    #[test]
+    fn dock_splitters_are_named_after_the_panels_beside_them() {
+        use egui_dock::{DockArea, DockState, NodeIndex};
+        let ctx = context();
+        let mut dock = DockState::new(vec!["Library".to_owned()]);
+        let tree = dock.main_surface_mut();
+        let [_, right] = tree.split_right(NodeIndex::root(), 0.3, vec!["Rundown".to_owned()]);
+        tree.split_below(right, 0.6, vec!["Inspector".to_owned()]);
+        let mut focus = PanelFocus::default();
+        let mut draw = |ctx: &egui::Context| {
+            frame(ctx, |ui| {
+                DockArea::new(&mut dock).show_inside(ui, &mut Tabs(&mut focus));
+                name_splitters(ui.ctx());
+            })
+        };
+        draw(&ctx);
+        let tree = draw(&ctx);
+        let mut splitters: Vec<String> = tree
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.role() == Role::Splitter && !n.is_hidden())
+            .map(|(_, n)| n.label().unwrap_or("(unnamed)").to_owned())
+            .collect();
+        splitters.sort();
+        assert_eq!(
+            splitters,
+            [
+                "Between Library and Rundown",
+                "Between Rundown and Inspector"
+            ]
+        );
+        assert!(audit(&tree).is_empty(), "{:?}", audit(&tree));
+    }
+
+    #[test]
+    fn a_splitter_with_no_panel_beside_it_still_has_a_name() {
+        let r = egui::Rect::from_min_size(egui::pos2(100.0, 0.0), egui::vec2(4.0, 300.0));
+        assert_eq!(splitter_name(r, &[]), "Panel divider");
+        let left = egui::Rect::from_min_size(egui::pos2(0.0, 30.0), egui::vec2(98.0, 0.0));
+        assert_eq!(
+            splitter_name(r, &[(left, "Clock".to_owned())]),
+            "Beside Clock"
+        );
     }
 }

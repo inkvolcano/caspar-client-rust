@@ -8,20 +8,15 @@ wave and update the statuses at the top of the script. Line counts are text line
 
 ## Not yet owned by any work item
 
-| File | Lines | What is missing |
-|---|---:|---|
-| `src/Widgets/Action/ActionWidget.cpp` | 68 | the Action panel (in MainWindow.ui) and its AddActionItemEvent |
-| `src/Widgets/Action/ActionWidget.h` | 17 | the Action panel (in MainWindow.ui) and its AddActionItemEvent |
-| `src/Widgets/Action/ActionWidget.ui` | 85 | the Action panel (in MainWindow.ui) and its AddActionItemEvent |
-| `src/Widgets/Rundown/OpenRundownFromUrlDialog.cpp` | 91 | Open Rundown from URL dialog and its download |
-| `src/Widgets/Rundown/OpenRundownFromUrlDialog.h` | 39 | Open Rundown from URL dialog and its download |
-| `src/Widgets/Rundown/OpenRundownFromUrlDialog.ui` | 120 | Open Rundown from URL dialog and its download |
-| `src/Widgets/Rundown/RundownItemFactory.cpp` | 106 | item type name -> item mapping; needs a Rust registry (item 8 or 17) |
-| `src/Widgets/Rundown/RundownItemFactory.h` | 22 | item type name -> item mapping; needs a Rust registry (item 8 or 17) |
-| `src/Widgets/Rundown/RundownWidgetHelper.h` | 761 | pure helpers (formatTimecode, humanReadableDuration, formatDelay, formatDuration, timecodeToSeconds, getChannelFps) fit caspar-common; badges/styles/config cache/pixmaps fit item 17. Item 10 has only logPlayoutAction names and the channel-lock check |
-| `tools/check-all.py` | 273 | one command running every suite; the Rust side needs a CI equivalent |
-| `tools/check-panels.py` | 115 | panel id -> widget check; must become a Rust test once panels are wired (item 29) |
-| `tools/check-settings-tabs.py` | 76 | every Settings tab scrolls; a test for caspar-panel-settings |
+None.
+
+## Claimed, but the behaviour is missing
+
+None.
+
+## Integration: ported but not reachable in the client
+
+None. Every ported crate is reachable from the window; remaining parity work is in docs/parity/ and docs/visual/.
 
 ## By work item
 
@@ -30,43 +25,46 @@ wave and update the statuses at the top of the script. Line counts are text line
 | amcp | caspar-amcp | main (#1, #4) | 13 | 1,603 |
 | common0 | caspar-common (Timecode, Xml, MediaListing, StreamCommand) | main | 11 | 1,508 |
 | 1 | caspar-common batch A: rundown and operating rules | main (#7) | 49 | 3,792 |
-| 2 | caspar-common batch B: media, audio, templates | started | 48 | 5,916 |
-| 3 | caspar-common batch C: app, layout, releases, server config | started | 43 | 6,835 |
-| 4 | caspar-osc (replaces lib/oscpack) | PR #8 | 56 | 7,441 |
+| 2 | caspar-common batch B: media, audio, templates | main (#14) | 48 | 5,916 |
+| 3 | caspar-common batch C: app, layout, releases, server config | main (#28) | 43 | 6,835 |
+| 4 | caspar-osc (replaces lib/oscpack) | main (#8, #29) | 56 | 7,441 |
 | 5 | caspar-gpi | main (#5) | 7 | 1,311 |
-| 6 | caspar-web + caspar-repository | started | 14 | 583 |
+| 6 | caspar-web + caspar-repository | main (#23) | 14 | 583 |
 | 7 | caspar-db (Sql, DatabaseManager, Core/Models) | main (#3) | 101 | 4,394 |
-| 8 | caspar-commands (45 command types, XML) | started | 109 | 8,926 |
+| 8 | caspar-commands (45 command types, XML) | main (#64) | 109 | 8,926 |
 | 9 | caspar-ndi (runtime-loaded SDK) | main (#2) | 23 | 4,128 |
-| 10 | caspar-rundown (rundown logic without widgets) | started | 10 | 1,719 |
+| 10 | caspar-rundown (rundown logic without widgets) | main (#26) | 10 | 1,719 |
 | 11 | caspar-ui + caspar-client (shell, MainWindow, styles, assets) | main (#6) | 254 | 11,034 |
-| 12 | caspar-core (event bus, managers, events) | started | 163 | 4,482 |
-| 13 | caspar-playout media items | started | 45 | 19,526 |
-| 14 | caspar-playout control items | started | 90 | 27,486 |
-| 15 | caspar-panel-inspector | started | 151 | 27,600 |
-| 16 | caspar-panel-library | started | 23 | 3,653 |
-| 17 | caspar-panel-rundown (view) | started | 16 | 12,111 |
-| 18 | caspar-panel-status | started | 27 | 5,652 |
-| 19 | caspar-panel-settings | started | 32 | 12,852 |
-| 20 | caspar-preview (live, preview, audio) | started | 41 | 6,408 |
-| 21 | caspar-sheets (+ tools/php wire format) | started | 37 | 9,632 |
-| 22 | caspar-ops (simple mode, shotbox, triggers) | started | 32 | 6,351 |
-| 23 | caspar-updater (updates, server mgmt, bug reports) | started | 23 | 5,350 |
-| 24 | caspar-push (second binary) | started | 10 | 2,954 |
-| 34 | packaging: Windows | backlog | 12 | 1,275 |
-| 35 | packaging: macOS and Linux | backlog | 3 | 150 |
-| 39 | docs | backlog | 3 | 345 |
+| 12 | caspar-core (event bus, managers, events) | main (#19, #54) | 161 | 4,453 |
+| 13 | caspar-playout media items | main (#12) | 45 | 19,526 |
+| 14 | caspar-playout control items | main (#13) | 90 | 27,486 |
+| 15 | caspar-panel-inspector | main (#40) | 151 | 27,600 |
+| 16 | caspar-panel-library | main (#17, #39) | 23 | 3,653 |
+| 17 | caspar-panel-rundown (view) | main (#21) | 16 | 12,111 |
+| 18 | caspar-panel-status | main (#24) | 27 | 5,652 |
+| 19 | caspar-panel-settings | main (#37) | 32 | 12,852 |
+| 20 | caspar-preview (live, preview, audio) | main (#68) | 41 | 6,408 |
+| 21 | caspar-sheets (+ tools/php wire format) | main (#58) | 37 | 9,632 |
+| 22 | caspar-ops (simple mode, shotbox, triggers) | main (#31) | 32 | 6,351 |
+| 23 | caspar-updater (updates, server mgmt, bug reports) | main (#35); end to end in PR #74 | 23 | 5,350 |
+| 24 | caspar-push (second binary) | main (#18) | 10 | 2,954 |
+| 34 | packaging: Windows | main (#33) | 12 | 1,275 |
+| 35 | packaging: macOS and Linux | main (#16) | 3 | 150 |
+| 39 | docs | main (#36) | 2 | 162 |
+| 57 | RundownWidgetHelper -> caspar-common::rundown_helper | main (#34) | 1 | 761 |
+| 57b | RundownItemFactory -> caspar-commands::item_factory | main (#72) | 2 | 128 |
+| 58 | OpenRundownFromUrlDialog -> caspar-panel-rundown::open_from_url | main (#66) | 3 | 250 |
+| 59 | caspar-panel-action | main (#56) | 5 | 199 |
+| 60 | tool invariants as Rust tests (cargo xtask check) | main (#65) | 4 | 647 |
 | n/a | not ported on purpose | n/a | 11 | 1,006 |
 
-Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source lines covered by an item, not a measure of how complete each PR is; see the per-item notes.
+Merged: 206,790 lines (99.5%). In open PRs: 0 lines (0.0%). These are source lines covered by an item, not a measure of how complete each PR is; see the per-item notes.
 
 ## Per-item notes
 
-- **5** (caspar-gpi): GpiManager glue is item 12's.
-- **9** (caspar-ndi (runtime-loaded SDK)): NdiSourceQuery (NDI LIST) is item 20's; NdiInputRules is item 2's. Audio playback is behind the `playback` feature.
-- **11** (caspar-ui + caspar-client (shell, MainWindow, styles, assets)): Bundles 3 of the 10 OpenSans weights (Bold, Regular, Semibold); the italics, Light and ExtraBold are not used yet. Panels are placeholders until item 29. PanelRegistry/PanelFit are temporary copies until item 3 merges.
-- **7** (caspar-db (Sql, DatabaseManager, Core/Models)): Playout::PlayoutType is a local copy until item 3 merges.
-- **10** (caspar-rundown (rundown logic without widgets)): Branch claude/project-thread-hsncch, no PR yet. Covers the logic of RundownGroupWidget (not its painting), RundownUndoCommands, AbstractRundownWidget (as a trait), AutoLoopController and ItemScheduler. It emits Effect::Execute; turning that into what each item type sends is items 13/14, wired up in item 28.
+- **10** (caspar-rundown (rundown logic without widgets)): Emits Effect::Execute; turning that into what each item type sends is items 13/14, wired up by item 28. Cross-tab gateways are answered by whoever holds all tabs (see ANALYSIS.md).
+- **11** (caspar-ui + caspar-client (shell, MainWindow, styles, assets)): The shell hosts every panel and service crate; App Nap (src/Shell/Mac) is in caspar-client since #78.
+- **6** (caspar-web + caspar-repository): caspar-web: cookies, Digest/NTLM/Negotiate auth and file:/data:/qrc: URLs are not ported (DIFFERENCES.md).
 
 ## Not ported on purpose
 
@@ -172,7 +170,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 2: caspar-common batch B: media, audio, templates (started), 48 files</summary>
+<details><summary>Item 2: caspar-common batch B: media, audio, templates (main (#14)), 48 files</summary>
 
 - `src/Common/AudioLevelTrack.h` (142)
 - `src/Common/ClipWindow.h` (38)
@@ -225,7 +223,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 3: caspar-common batch C: app, layout, releases, server config (started), 43 files</summary>
+<details><summary>Item 3: caspar-common batch C: app, layout, releases, server config (main (#28)), 43 files</summary>
 
 - `src/Common/BugReportRules.h` (120)
 - `src/Common/ChannelBadge.h` (30)
@@ -273,7 +271,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 4: caspar-osc (replaces lib/oscpack) (PR #8), 56 files</summary>
+<details><summary>Item 4: caspar-osc (replaces lib/oscpack) (main (#8, #29)), 56 files</summary>
 
 - `src/Core/OscSubscription.cpp` (24)
 - `src/Core/OscSubscription.h` (26)
@@ -346,7 +344,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 6: caspar-web + caspar-repository (started), 14 files</summary>
+<details><summary>Item 6: caspar-web + caspar-repository (main (#23)), 14 files</summary>
 
 - `src/Repository/CMakeLists.txt` (28)
 - `src/Repository/RepositoryDevice.cpp` (92)
@@ -471,7 +469,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 8: caspar-commands (45 command types, XML) (started), 109 files</summary>
+<details><summary>Item 8: caspar-commands (45 command types, XML) (main (#64)), 109 files</summary>
 
 - `src/Core/Animations/ActiveAnimation.cpp` (65)
 - `src/Core/Animations/ActiveAnimation.h` (36)
@@ -613,7 +611,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 10: caspar-rundown (rundown logic without widgets) (started), 10 files</summary>
+<details><summary>Item 10: caspar-rundown (rundown logic without widgets) (main (#26)), 10 files</summary>
 
 - `src/Widgets/Rundown/AbstractRundownWidget.cpp` (45)
 - `src/Widgets/Rundown/AbstractRundownWidget.h` (51)
@@ -668,7 +666,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 12: caspar-core (event bus, managers, events) (started), 163 files</summary>
+<details><summary>Item 12: caspar-core (event bus, managers, events) (main (#19, #54)), 161 files</summary>
 
 - `src/Core/DeviceManager.cpp` (295)
 - `src/Core/DeviceManager.h` (67)
@@ -684,8 +682,6 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 - `src/Core/OscWebSocketManager.h` (27)
 - `src/Core/ThumbnailWorker.cpp` (89)
 - `src/Core/ThumbnailWorker.h` (46)
-- `src/Core/Events/Action/AddActionItemEvent.cpp` (13)
-- `src/Core/Events/Action/AddActionItemEvent.h` (16)
 - `src/Core/Events/AddPresetItemEvent.cpp` (13)
 - `src/Core/Events/AddPresetItemEvent.h` (16)
 - `src/Core/Events/CloseApplicationEvent.cpp` (7)
@@ -836,7 +832,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 13: caspar-playout media items (started), 45 files</summary>
+<details><summary>Item 13: caspar-playout media items (main (#12)), 45 files</summary>
 
 - `src/Widgets/Rundown/RundownAudioWidget.cpp` (1087)
 - `src/Widgets/Rundown/RundownAudioWidget.h` (161)
@@ -886,7 +882,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 14: caspar-playout control items (started), 90 files</summary>
+<details><summary>Item 14: caspar-playout control items (main (#13)), 90 files</summary>
 
 - `src/Widgets/Rundown/RundownAnchorWidget.cpp` (698)
 - `src/Widgets/Rundown/RundownAnchorWidget.h` (111)
@@ -981,7 +977,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 15: caspar-panel-inspector (started), 151 files</summary>
+<details><summary>Item 15: caspar-panel-inspector (main (#40)), 151 files</summary>
 
 - `src/Widgets/Inspector/DialogPosition.h` (32)
 - `src/Widgets/Inspector/HttpDataTreeBaseWidget.cpp` (100)
@@ -1137,7 +1133,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 16: caspar-panel-library (started), 23 files</summary>
+<details><summary>Item 16: caspar-panel-library (main (#17, #39)), 23 files</summary>
 
 - `src/Widgets/Library/AudioTreeBaseWidget.cpp` (64)
 - `src/Widgets/Library/AudioTreeBaseWidget.h` (30)
@@ -1165,7 +1161,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 17: caspar-panel-rundown (view) (started), 16 files</summary>
+<details><summary>Item 17: caspar-panel-rundown (view) (main (#21)), 16 files</summary>
 
 - `src/Widgets/Rundown/MissingMediaScanner.cpp` (281)
 - `src/Widgets/Rundown/MissingMediaScanner.h` (77)
@@ -1186,7 +1182,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 18: caspar-panel-status (started), 27 files</summary>
+<details><summary>Item 18: caspar-panel-status (main (#24)), 27 files</summary>
 
 - `src/Widgets/ActivityPanelWidget.cpp` (987)
 - `src/Widgets/ActivityPanelWidget.h` (105)
@@ -1218,7 +1214,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 19: caspar-panel-settings (started), 32 files</summary>
+<details><summary>Item 19: caspar-panel-settings (main (#37)), 32 files</summary>
 
 - `src/Widgets/AboutDialog.cpp` (24)
 - `src/Widgets/AboutDialog.h` (15)
@@ -1255,7 +1251,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 20: caspar-preview (live, preview, audio) (started), 41 files</summary>
+<details><summary>Item 20: caspar-preview (live, preview, audio) (main (#68)), 41 files</summary>
 
 - `src/Widgets/AudioLevelsWidget.cpp` (122)
 - `src/Widgets/AudioLevelsWidget.h` (34)
@@ -1301,7 +1297,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 21: caspar-sheets (+ tools/php wire format) (started), 37 files</summary>
+<details><summary>Item 21: caspar-sheets (+ tools/php wire format) (main (#58)), 37 files</summary>
 
 - `src/Widgets/LiveRunSheet.cpp` (272)
 - `src/Widgets/LiveRunSheet.h` (71)
@@ -1343,7 +1339,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 22: caspar-ops (simple mode, shotbox, triggers) (started), 32 files</summary>
+<details><summary>Item 22: caspar-ops (simple mode, shotbox, triggers) (main (#31)), 32 files</summary>
 
 - `src/Widgets/AsRunLogWriter.cpp` (108)
 - `src/Widgets/AsRunLogWriter.h` (35)
@@ -1380,7 +1376,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 23: caspar-updater (updates, server mgmt, bug reports) (started), 23 files</summary>
+<details><summary>Item 23: caspar-updater (updates, server mgmt, bug reports) (main (#35); end to end in PR #74), 23 files</summary>
 
 - `src/Widgets/BugReport.cpp` (439)
 - `src/Widgets/BugReport.h` (46)
@@ -1408,7 +1404,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 24: caspar-push (second binary) (started), 10 files</summary>
+<details><summary>Item 24: caspar-push (second binary) (main (#18)), 10 files</summary>
 
 - `src/Push/AssignmentsDialog.cpp` (594)
 - `src/Push/AssignmentsDialog.h` (97)
@@ -1423,7 +1419,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 34: packaging: Windows (backlog), 12 files</summary>
+<details><summary>Item 34: packaging: Windows (main (#33)), 12 files</summary>
 
 - `src/CMakeLists.txt` (86)
 - `src/Packaging.cmake` (114)
@@ -1440,7 +1436,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 35: packaging: macOS and Linux (backlog), 3 files</summary>
+<details><summary>Item 35: packaging: macOS and Linux (main (#16)), 3 files</summary>
 
 - `tools/build-boost-macos.sh` (34)
 - `tools/build-linux.sh` (33)
@@ -1448,11 +1444,50 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 
 </details>
 
-<details><summary>Item 39: docs (backlog), 3 files</summary>
+<details><summary>Item 39: docs (main (#36)), 2 files</summary>
 
 - `tools/README.md` (55)
-- `tools/check-changelog.py` (183)
 - `tools/release-notes.py` (107)
+
+</details>
+
+<details><summary>Item 57: RundownWidgetHelper -> caspar-common::rundown_helper (main (#34)), 1 files</summary>
+
+- `src/Widgets/Rundown/RundownWidgetHelper.h` (761)
+
+</details>
+
+<details><summary>Item 57b: RundownItemFactory -> caspar-commands::item_factory (main (#72)), 2 files</summary>
+
+- `src/Widgets/Rundown/RundownItemFactory.cpp` (106)
+- `src/Widgets/Rundown/RundownItemFactory.h` (22)
+
+</details>
+
+<details><summary>Item 58: OpenRundownFromUrlDialog -> caspar-panel-rundown::open_from_url (main (#66)), 3 files</summary>
+
+- `src/Widgets/Rundown/OpenRundownFromUrlDialog.cpp` (91)
+- `src/Widgets/Rundown/OpenRundownFromUrlDialog.h` (39)
+- `src/Widgets/Rundown/OpenRundownFromUrlDialog.ui` (120)
+
+</details>
+
+<details><summary>Item 59: caspar-panel-action (main (#56)), 5 files</summary>
+
+- `src/Core/Events/Action/AddActionItemEvent.cpp` (13)
+- `src/Core/Events/Action/AddActionItemEvent.h` (16)
+- `src/Widgets/Action/ActionWidget.cpp` (68)
+- `src/Widgets/Action/ActionWidget.h` (17)
+- `src/Widgets/Action/ActionWidget.ui` (85)
+
+</details>
+
+<details><summary>Item 60: tool invariants as Rust tests (cargo xtask check) (main (#65)), 4 files</summary>
+
+- `tools/check-all.py` (273)
+- `tools/check-changelog.py` (183)
+- `tools/check-panels.py` (115)
+- `tools/check-settings-tabs.py` (76)
 
 </details>
 

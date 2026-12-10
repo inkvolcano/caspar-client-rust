@@ -11,12 +11,15 @@ pub mod as_run_log;
 pub mod audio_level_track;
 pub mod auto_save_naming;
 pub mod bug_report_rules;
+pub mod button_box;
 pub mod channel_badge;
 pub mod check_in_target;
 pub mod child_process;
 pub mod client_release;
 pub mod clip_window;
 pub mod contrast;
+#[cfg(feature = "egui")]
+pub mod dialog;
 pub mod drop_rules;
 pub mod find_replace_rules;
 pub mod frozen_rules;
@@ -34,6 +37,8 @@ pub mod loudness_meter;
 pub mod media_check;
 pub mod media_info_summary;
 pub mod media_listing;
+#[cfg(feature = "egui")]
+pub mod menu;
 pub mod meter_ballistics;
 pub mod ndi_input_rules;
 pub mod ograf_library;

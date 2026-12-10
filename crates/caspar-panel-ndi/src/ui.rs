@@ -320,25 +320,27 @@ impl NdiPanelView {
                     ui.add_enabled(false, egui::Button::new(NO_SOURCES_FOUND));
                 }
                 for entry in &entries {
-                    let clicked = if entry.checked {
-                        ui.radio(true, &entry.source.name).clicked()
-                    } else {
-                        ui.button(&entry.source.name).clicked()
-                    };
+                    // Only the connected source is checkable (and checked).
+                    let clicked = caspar_common::menu::check_entry(
+                        ui,
+                        true,
+                        entry.checked,
+                        &entry.source.name,
+                    )
+                    .clicked();
                     if clicked {
                         actions.push(Action::Connect(index, entry.source.clone()));
                         ui.close();
                     }
                 }
             });
-            if ui.button("Disconnect").clicked() {
+            if caspar_common::menu::entry_in_checked_menu(ui, true, "Disconnect").clicked() {
                 actions.push(Action::Disconnect(index));
                 ui.close();
             }
             ui.separator();
-            let mut on = muted;
-            if ui.checkbox(&mut on, "Mute").clicked() {
-                actions.push(Action::Mute(index, on));
+            if caspar_common::menu::check_entry(ui, true, muted, "Mute").clicked() {
+                actions.push(Action::Mute(index, !muted));
                 ui.close();
             }
         });
@@ -366,10 +368,7 @@ fn upload<'a>(
     let fresh = !matches!(slot, Some((s, _, m)) if *s == serial && *m == scaling);
     if fresh {
         let image = color_image(frame);
-        let options = match scaling {
-            TransformationMode::Fast => TextureOptions::NEAREST,
-            TransformationMode::Smooth => TextureOptions::LINEAR,
-        };
+        let options = texture_options(scaling);
         match slot {
             Some((s, handle, m)) => {
                 handle.set(image, options);
@@ -431,10 +430,33 @@ fn draw_notice(ui: &mut Ui, notice: Notice) {
     }
 }
 
+/// How a frame's texture is sampled when drawn at the tile's size: the
+/// C++'s `QPixmap::scaled` scaling mode, Smooth linear and Fast nearest.
+fn texture_options(scaling: TransformationMode) -> TextureOptions {
+    match scaling {
+        TransformationMode::Fast => TextureOptions::NEAREST,
+        TransformationMode::Smooth => TextureOptions::LINEAR,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    // difference: panel-ndi/frames-flight-while-tile-resized
+    #[test]
+    fn frames_in_flight_sample_by_the_scaling_mode() {
+        assert_eq!(
+            texture_options(TransformationMode::Smooth),
+            TextureOptions::LINEAR
+        );
+        assert_eq!(
+            texture_options(TransformationMode::Fast),
+            TextureOptions::NEAREST
+        );
+    }
+
+    // difference: panel-ndi/frames-flight-while-tile-resized
     #[test]
     fn frames_fit_keeping_their_aspect() {
         assert_eq!(

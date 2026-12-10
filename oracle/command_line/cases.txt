@@ -1,0 +1,78 @@
+# One case per line: the arguments after the program name, split on spaces.
+# <empty> is an empty argument. Lines starting with # are comments.
+
+--help
+-h
+--help-all
+-v
+--version
+-h -v
+--version --nope
+-f
+-m
+-fm
+-mf
+-fmr x.xml
+-rshow.xml
+-r=show.xml
+-t=foo
+--rundown=a=b
+--rundown x.xml
+--r x
+-r
+--rundown
+-r -f
+-r -- x
+-rf
+-ft
+--help -r
+--sqlitepath <empty>
+--sqlitepath=
+-r a -r b
+-m -m
+--nope
+--nope -x
+-fx -y
+-x=1
+-fullscreen
+--fullscreen=1
+-f=1
+--=x
+---f
+-
+--
+-- -f
+pos -f
+show.xml
+-?
+-style fusion -f
+-style=fusion -m
+--style fusion -f
+-style
+-reverse -f
+--reverse
+-platformtheme gtk3 -f
+-qwindowtitle Show -f
+-qwindowgeometry 100x100 -f
+-qwindowicon a.png
+-platformpluginpath /nowhere -f
+-plugin evdev -f
+-testability -f
+-session abc_def -f
+-session
+-stylesheet a.qss -f
+-stylesheet=a.qss -f
+-stylesheet
+-widgetcount -f
+-qdevel -qdebug -f
+-qmljsdebugger=port:1234 -f
+-qmljsdebugger port:1234 -f
+-qmljsdebugger
+-geometry 100x100 -f
+-title Show -f
+-icon a.png -f
+-name show -f
+-nograb -dograb -f
+-visual 0x21 -f
+-r -style
+-f -qwindowtitle
