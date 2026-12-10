@@ -706,6 +706,43 @@ fn cases(seed: u64, scale: usize) -> Vec<String> {
             format!("ace\t{}", hex(domain(r).as_bytes()))
         });
     }
+    // Items 308/309: base-16 toInt and the QString shaping helpers. Last, so
+    // the cases above keep their seeds.
+    add(1500, &mut rng, &|r| {
+        let pool = [
+            "0", "1", "7", "9", "a", "F", "f", "x", "X", "0x", "0X", "-", "+", " ", "\t", "g",
+            "ff", "7fffffff", "80000000", "ffffffff", "\u{a0}", "\u{0}", ".",
+        ];
+        format!("toi16\t{}", hex(r.string(&pool, 5).as_bytes()))
+    });
+    add(1500, &mut rng, &|r| {
+        let pool = [
+            "a",
+            "B",
+            " ",
+            "  ",
+            "\t",
+            "\n",
+            "\u{a0}",
+            "\u{2003}",
+            "\u{3000}",
+            "\u{85}",
+            "/",
+            "::",
+            ".",
+            "é",
+            "ß",
+            "😀",
+            "\u{1d400}",
+            "x",
+        ];
+        format!(
+            "qstr\t{}\t{}\t{}",
+            hex(r.string(&pool, 8).as_bytes()),
+            r.below(6),
+            r.below(6)
+        )
+    });
     out
 }
 
@@ -769,6 +806,42 @@ fn port_answer(case: &str) -> String {
                     d => format!("0|{:x}", d.to_bits()),
                 },
             }
+        }
+        "toi16" => {
+            let s = text(a[1]);
+            let i = qtcompat::to_int_base(&s, 16);
+            let l = qtcompat::to_long_long_base(&s, 16);
+            format!(
+                "{}|{}|{}|{}",
+                i.is_some() as u8,
+                i.unwrap_or(0),
+                l.is_some() as u8,
+                l.unwrap_or(0)
+            )
+        }
+        "qstr" => {
+            use qtcompat::string;
+            let s = text(a[1]);
+            let pos: usize = a[2].parse().unwrap();
+            let n: usize = a[3].parse().unwrap();
+            // mid() that would cut a surrogate pair is left out: a Rust
+            // String cannot hold half of one.
+            let units: Vec<u16> = s.encode_utf16().collect();
+            let cuts = |i: usize| i > 0 && i < units.len() && (0xDC00..0xE000).contains(&units[i]);
+            let mid = if cuts(pos) || cuts(pos + n) {
+                "*".to_string()
+            } else {
+                hex(string::mid_utf16(&s, pos, Some(n)).as_bytes())
+            };
+            [
+                hex(string::simplified(&s).as_bytes()),
+                hex(qtcompat::case::to_upper(&s).as_bytes()),
+                hex(string::right_justified(&s, n, '0').as_bytes()),
+                mid,
+                hex(string::section_first_str(&s, "::").as_bytes()),
+                hex(string::section_last(&s, '/').as_bytes()),
+            ]
+            .join("|")
         }
         "toi" => {
             let s = text(a[1]);
@@ -878,6 +951,8 @@ fn compare(pairs: &[(String, String)], what: &str) {
         if op != "num"
             && op != "tod"
             && op != "toi"
+            && op != "toi16"
+            && op != "qstr"
             && op != "host"
             && op != "pct"
             && !cfg!(feature = "url")

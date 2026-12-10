@@ -33,6 +33,7 @@ use caspar_ui::shortcuts::field::{self, Focus};
 use caspar_ui::shortcuts::keys::{KeySequence, Mods};
 use caspar_ui::shortcuts::Action;
 use caspar_ui::KeyRecording;
+use eframe::egui::Key;
 
 use harness::Window;
 
@@ -451,6 +452,44 @@ fn a_dialog_stops_the_window_shortcuts() {
     assert_eq!(w.ran(), [], "with Settings open");
 }
 
+/// Item 358: like Qt's menu bar, Alt on its own lights File, Down opens it
+/// with its first entry current and Return runs it; Esc backs out.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn alt_opens_the_menu_bar_without_a_mouse() {
+    // An entry only the File menu paints.
+    const FILE_ENTRY: &str = "Open Rundown from repository...";
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.frames(3);
+    let tabs = w.app.hosted().rundown.model.tab_ids().len();
+    // Alt, Down, Esc, Esc: nothing ran, the menu is gone.
+    w.tap_alt();
+    w.key(Key::ArrowDown);
+    assert!(w.shows(FILE_ENTRY), "Alt, Down opened File");
+    w.key(Key::Escape);
+    w.key(Key::Escape);
+    assert!(!w.shows(FILE_ENTRY), "Esc, Esc closed it");
+    assert_eq!(w.app.hosted().rundown.model.tab_ids().len(), tabs);
+    // Alt, Down, Return: File > New Rundown.
+    w.tap_alt();
+    w.key(Key::ArrowDown);
+    w.key(Key::Enter);
+    w.frames(2);
+    assert!(!w.shows(FILE_ENTRY), "the menu closed");
+    assert_eq!(
+        w.app.hosted().rundown.model.tab_ids().len(),
+        tabs + 1,
+        "Return ran New Rundown"
+    );
+    // Alt, Right, Down: Edit is open, not File.
+    w.tap_alt();
+    w.key(Key::ArrowRight);
+    w.key(Key::ArrowDown);
+    assert!(!w.shows(FILE_ENTRY));
+    w.key(Key::Escape);
+    w.key(Key::Escape);
+}
+
 // ---------------------------------------------------------------------------
 // What the keys do, run for real.
 
@@ -779,6 +818,11 @@ fn panic_clear_needs_two_escapes() {
     w.press("Esc");
     w.press("Esc");
     w.frames(10);
+    // The eaten Esc leaves the field its keys, as Qt's does.
+    assert!(
+        w.ctx().text_edit_focused(),
+        "the Library filter kept the focus"
+    );
     assert_eq!(w.ran(), [], "Esc is ambiguous in the main window");
     assert!(
         !heard.lock().unwrap().iter().any(|l| l.starts_with("CLEAR")),
@@ -1002,7 +1046,7 @@ fn name_fields_take_no_commas_or_colons() {
     w.press("Ctrl+,");
     w.frames(3);
     w.click_text("Servers", |r| r.min.x < 400.0);
-    w.click_text("Add CasparCG Server", |_| true);
+    w.click_named("Add CasparCG Server");
     w.frames(2);
     w.click_beside("Name", 120.0);
     w.type_text("Studio,A:1");
@@ -1011,7 +1055,7 @@ fn name_fields_take_no_commas_or_colons() {
     w.press("Esc");
     w.frames(2);
     w.click_text("Control", |r| r.min.x < 400.0);
-    w.click_text("Add OSC Output", |_| true);
+    w.click_named("Add OSC Output");
     w.frames(2);
     w.click_beside("Name", 120.0);
     w.type_text("Out,1:2");
@@ -1159,6 +1203,9 @@ mod harness {
         pub app: CasparApp,
         frame: eframe::Frame,
         texts: Vec<(String, Rect)>,
+        /// AccessKit names and boxes of the last frame (buttons that show a
+        /// picture, not text, are found by these).
+        named: Vec<(String, Rect)>,
         frames: u64,
         held: Modifiers,
         _turn: MutexGuard<'static, ()>,
@@ -1229,6 +1276,7 @@ mod harness {
             let path = home.join(format!("rundown-{n}.xml"));
             std::fs::write(&path, rundown).expect("the rundown file");
             let ctx = Context::default();
+            ctx.enable_accesskit();
             let cc = eframe::CreationContext::_new_kittest(ctx.clone());
             let mut app = CasparApp::new(
                 &cc,
@@ -1244,6 +1292,7 @@ mod harness {
                 app,
                 frame: eframe::Frame::_new_kittest(),
                 texts: Vec::new(),
+                named: Vec::new(),
                 frames: 0,
                 held: Modifiers::NONE,
                 _turn: turn,
@@ -1280,6 +1329,9 @@ mod harness {
             info.monitor_size = Some(Vec2::new(2560.0, 1440.0));
             info.inner_rect = Some(Rect::from_min_size(Pos2::ZERO, SIZE));
             info.focused = Some(true);
+            // eframe hands the raw input to the app before egui sees it
+            // (the Alt menu bar keys live there).
+            eframe::App::raw_input_hook(&mut self.app, &self.ctx, &mut input);
             let app = &mut self.app;
             let frame = &mut self.frame;
             let mut output = self.ctx.run_ui(input, |ui| {
@@ -1287,6 +1339,22 @@ mod harness {
                 eframe::App::ui(app, ui, frame);
             });
             output.textures_delta.clear();
+            if let Some(update) = output.platform_output.accesskit_update.take() {
+                self.named = update
+                    .nodes
+                    .iter()
+                    .filter_map(|(_, node)| {
+                        let b = node.bounds()?;
+                        Some((
+                            node.label()?.to_string(),
+                            Rect::from_min_max(
+                                Pos2::new(b.x0 as f32, b.y0 as f32),
+                                Pos2::new(b.x1 as f32, b.y1 as f32),
+                            ),
+                        ))
+                    })
+                    .collect();
+            }
             self.texts.clear();
             for clipped in &output.shapes {
                 collect_texts(&clipped.shape, clipped.clip_rect, &mut self.texts);
@@ -1389,6 +1457,25 @@ mod harness {
             }
         }
 
+        /// Alt pressed and let go on its own, as eframe sends it.
+        pub fn tap_alt(&mut self) {
+            self.held = Modifiers::ALT;
+            let down = self.key_event(Key::AltLeft, true);
+            self.frame_with(vec![Event::ModifiersChanged(self.held), down]);
+            let up = self.key_event(Key::AltLeft, false);
+            self.held = Modifiers::NONE;
+            self.frame_with(vec![up, Event::ModifiersChanged(self.held)]);
+        }
+
+        /// A plain key pressed and let go.
+        pub fn key(&mut self, key: Key) {
+            let down = self.key_event(key, true);
+            self.frame_with(vec![down]);
+            let up = self.key_event(key, false);
+            self.frame_with(vec![up]);
+            self.frames(2);
+        }
+
         /// Types `text` into whatever has the focus.
         pub fn type_text(&mut self, text: &str) {
             self.frame_with(vec![Event::Text(text.to_string())]);
@@ -1415,6 +1502,24 @@ mod harness {
                     panic!(
                         "no {label:?} on screen: {:?}",
                         self.texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+                    )
+                });
+            self.click(rect.center());
+        }
+
+        /// Clicks the control screen readers hear as `name` (a tool button
+        /// with a picture and a tool tip, no painted text).
+        pub fn click_named(&mut self, name: &str) {
+            let rect = self
+                .named
+                .iter()
+                .rev()
+                .find(|(n, _)| n == name)
+                .map(|(_, r)| *r)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "nothing named {name:?}: {:?}",
+                        self.named.iter().map(|(n, _)| n).collect::<Vec<_>>()
                     )
                 });
             self.click(rect.center());

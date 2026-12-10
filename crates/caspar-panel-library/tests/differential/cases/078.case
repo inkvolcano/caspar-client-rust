@@ -1,0 +1,21 @@
+config|OgrafEnabled|false
+config|LibrarySortBy|
+server|34|studio|127.0.0.5|No
+item|1799|Ǆ|34|1|45|01:48:25:25|-1|20160308000046
+item|4571|-ǆж|34|0|41|06:34:45:02|2000|20110202014322
+item|4964|σ|34|1|38|a:b:c:d|473151275649|20280713033941
+item|3499|カ%goss|34|2|46|00:25:35:21|-1|\z
+item|1929|Ж2𐐨|34|5|2|02:35:25:04|0|
+item|3086|𝔄/clipカ|34|3|4|0:0:0:0|-1|20190124060427
+item|4453|Ａ|34|3|35|01:12:15:03|0|\z
+item|179|a b/ⅻⅻ|34|1|47|02:50:35:05|0|abc
+preset|98|SSopenerａ|
+preset|20|Ⅻ|<items/>
+preset|46|amb10|<items><item/></items>
+preset|88|A2ass|
+preset|60|clips/ΩssǄ_|
+step|sort|newest
+step|filter|
+step|sort|longest
+step|sort|newest
+step|filter|1
