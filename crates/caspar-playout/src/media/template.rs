@@ -24,9 +24,9 @@ pub enum NewlineBehavior {
     /// 0: removed.
     Ignore,
     /// 1: kept, so `Xml::encode` writes them as `&#10;`.
-    #[default]
     InnerText,
-    /// 2: replaced with `<br>`.
+    /// 2: replaced with `<br>`; the default (`Template::DEFAULT_NEWLINE_BEHAVIOR`).
+    #[default]
     InnerHtml,
 }
 
@@ -694,6 +694,7 @@ mod tests {
     fn data_as_xml_newlines_entities_and_uppercase() {
         let base = TemplateData {
             models: vec![("f0".into(), "a & b\r\nc\\".into())],
+            newline_behavior: NewlineBehavior::InnerText,
             ..Default::default()
         };
         let value = |d: &TemplateData| {
