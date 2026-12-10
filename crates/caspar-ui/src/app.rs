@@ -4576,14 +4576,15 @@ mod rundown_menu_open_recent_tests {
 fn mark_taken_text(events: &[egui::Event], taken: &mut [bool]) {
     let mut pending = false;
     for (index, event) in events.iter().enumerate() {
-        match event {
-            egui::Event::Key { pressed: true, .. } => pending = taken[index],
-            egui::Event::Key { .. } => {}
-            egui::Event::Text(_) if pending => {
-                taken[index] = true;
-                pending = false;
+        if let egui::Event::Key { pressed, .. } = event {
+            if *pressed {
+                pending = taken[index];
             }
-            _ => pending = false,
+        } else {
+            if pending && matches!(event, egui::Event::Text(_)) {
+                taken[index] = true;
+            }
+            pending = false;
         }
     }
 }

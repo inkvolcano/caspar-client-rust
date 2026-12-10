@@ -1611,8 +1611,10 @@ impl HostedPanels {
                     | Output::TimerFailed { .. },
                 ) => {}
                 // Ignored: the player passes a Clear Output's clear on as
-                // `Effect::ChannelCleared` (above).
+                // `Effect::ChannelCleared` (above), and a group's duration
+                // as `Effect::DurationChanged`.
                 Event::Item(Output::ChannelCleared { .. })
+                | Event::Item(Output::DurationChanged { .. })
                 | Event::Item(Output::Control {
                     effect: caspar_playout::control::ControlEffect::ChannelCleared { .. },
                     ..

@@ -1667,6 +1667,8 @@ fn stopping_a_shell_command_kills_its_program_only_while_it_runs() {
     assert_eq!(kills(&mut playout), 1);
     playout.set_shell_running(s, false);
     assert_eq!(kills(&mut playout), 0);
+}
+
 /// `RundownGroupWidget::executeCommand`: a group with a duration played
 /// from the rundown starts the Duration (iNews) panel's count; its Stop
 /// resets it, and every clear resets it, duration or not. A group without
