@@ -15,6 +15,8 @@
 #include <QtCore/QStringDecoder>
 #include <QtCore/QStringList>
 #include <QtGui/QColor>
+#include <QtGui/QPalette>
+#include <QtGui/private/qcssparser_p.h>
 
 #include <cmath>
 #include <cstdint>
@@ -39,6 +41,65 @@ static void line(const char *op, const QByteArray &a, const QByteArray &b, const
 }
 
 static int sign(int v) { return v < 0 ? -1 : v > 0 ? 1 : 0; }
+
+// A style-sheet colour as the client's rules use one: "* { color: V; }",
+// read with QCss::Declaration::colorValue, as QStyleSheetStyle reads
+// color, background-color and border-*-color.
+static QByteArray cssColor(const QString &value)
+{
+    QCss::Parser parser(QString("* { color: %1; }").arg(value));
+    QCss::StyleSheet sheet;
+    if (!parser.parse(&sheet) || sheet.styleRules.size() != 1)
+        return "invalid";
+    for (const QCss::Declaration &d : sheet.styleRules.at(0).declarations)
+    {
+        if (d.d->property != QLatin1String("color"))
+            continue;
+        const QColor c = d.colorValue(QPalette());
+        return c.isValid() ? c.name(QColor::HexArgb).toUtf8() : QByteArray("invalid");
+    }
+    return "invalid";
+}
+
+static QString cssPick(const std::vector<const char *> &from) { return QString::fromLatin1(from[next() % from.size()]); }
+
+// A random colour value: mostly rgb()/rgba()/hsv()/hsl() with numbers in the
+// forms Qt's CSS scanner tells apart, plus names, hex and junk.
+static QString cssRandom()
+{
+    const std::vector<const char *> names = {"rgb", "rgba", "hsv", "hsva", "hsl", "hsla", "RGB", "Rgba", "rgbx", "rgbaa", "rg", "hsb"};
+    const std::vector<const char *> numbers = {"0", "1", "2", "255", "256", "-1", "+5", "-0", "0.5", ".5", "1.", "1.5", "0.25", "2.5", "3.5",
+        "0.999", "1.0", "1.4", "100", "359", "360", "300", "50%", "100%", "0%", "-10%", "12.5%", "1e2", "5px", "99999999999",
+        "128", "70", "115", "195", "200", "-.5", "+.5", "1.6"};
+    const std::vector<const char *> separators = {",", ", ", " ,", " , ", " ", "/", "  ,  ", ",/*c*/", ",,"};
+    const std::vector<const char *> whole = {"red", "Red", "transparent", "TRANSPARENT", "none", "#fff", "#dce6c828", "#zzz", "#-12", "\"red\"",
+        "'#102030'", "dark blue", "darkblue", "red !important", "red!important", "red blue", "red,", "#fff #000", "5", "50%", "10px",
+        "rgb (1,2,3)", "url(x)", "", " ", "/* x */ red", "red /* x */", "-red", "\\72 ed", "r\\65 d", "!important"};
+    if (next() % 6 == 0)
+        return cssPick(whole);
+    // Mostly well formed, so the number rules are reached: the right count
+    // for the name, commas, and plain integers in range.
+    const QString name = next() % 4 ? cssPick({"rgb", "rgba", "hsv", "hsva", "hsl", "hsla"}) : cssPick(names);
+    QString text = name + "(";
+    if (next() % 8 == 0)
+        text += " ";
+    const int count = next() % 4 ? (name.endsWith(QLatin1Char('a')) ? 4 : 3) : 2 + next() % 4;
+    for (int i = 0; i < count; i++)
+    {
+        if (i)
+            text += next() % 3 ? QString(", ") : cssPick(separators);
+        text += next() % 2 ? QString::number(next() % (i == 3 && next() % 2 ? 2 : 300)) : cssPick(numbers);
+    }
+    if (next() % 8 == 0)
+        text += " ";
+    if (next() % 15)
+        text += ")";
+    if (next() % 10 == 0)
+        text += cssPick({" ", " !important", " x", ")", ",1"});
+    if (next() % 12 == 0)
+        text = " " + text;
+    return text;
+}
 
 int main()
 {
@@ -288,5 +349,20 @@ int main()
         line("absolute_path", hex(p), "-", hex(QFileInfo(p).absolutePath()));
     for (const QByteArray &b : bytes)
         line("md5", hex(b), "-", QCryptographicHash::hash(b, QCryptographicHash::Md5).toHex());
+    // Style-sheet colours (QCss parseColorValue), as theme rules, Global.h
+    // and the header/clock colour settings reach Qt.
+    QStringList cssColors = {
+        "rgba(70, 115, 195, 255)", "rgba(70,150,210,112)", "rgb(1,2,3)", "rgba(1,2,3)", "rgb(1,2,3,4)", "rgba(1,2,3,0.5)",
+        "rgba(1,2,3,1)", "rgba(1,2,3,1.0)", "rgba(1,2,3,0)", "rgba(1,2,3,2)", "rgba(1,2,3,50%)", "rgb(50%,0%,100%)",
+        "rgb(1.5,2.5,3.4)", "rgb(256,0,0)", "rgb(-1,0,0)", "hsv(120,255,255)", "hsva(120,255,255,128)", "hsl(120,255,128)",
+        "hsla(0,0,0,0)", "hsv(360,1,1)", "hsv(-1,0,200)", "hsl(50%,50%,50%)", "RGB(1,2,3)", "rgb(1 2 3)", "rgb(1/2/3)",
+        "rgb(1,2,3", "palette(highlight)", "#fff", "#80ff0000", "red", "Transparent", "\"red\"", "red !important", "red blue",
+        "Dark Blue", "darkblue", "#zzz", "5", "", "rgba(220, 220, 220, 230)", "rgba(55, 55, 55, 255)", "hsv(359, 255, 255)",
+    };
+    for (int i = 0; i < 1500; i++)
+        cssColors << cssRandom();
+    for (const QString &c : cssColors)
+        line("css", hex(c), "-", cssColor(c));
+
     return 0;
 }

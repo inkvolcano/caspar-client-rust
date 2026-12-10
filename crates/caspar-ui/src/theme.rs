@@ -29,6 +29,7 @@ pub mod menu_chrome;
 pub mod qss;
 pub mod semantic;
 
+use crate::color::ToColor32;
 use eframe::egui::{
     self, epaint, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Pos2, Rect,
     Stroke, TextStyle,
@@ -328,7 +329,7 @@ impl Palette {
         let base = mid(sheet, &["QTreeWidget"], "background-color").unwrap_or(window);
         let border = sheet
             .first(&["QTreeWidget", "QLineEdit", "QWidget"], "border-color")
-            .and_then(crate::color::parse)
+            .and_then(qtcompat::color::from_style_sheet)
             .unwrap_or(transparent);
         let hover = sheet
             .color("QPushButton:hover", "border-color")

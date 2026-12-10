@@ -36,6 +36,9 @@ pub fn q_round_f32(d: f32) -> i32 {
     }
 }
 
+mod css;
+pub use css::from_style_sheet;
+
 /// An 8-bit colour with alpha, unpremultiplied, as `QColor::red()`,
 /// `green()`, `blue()` and `alpha()` report it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -183,6 +186,13 @@ pub fn from_hsl_f(h: f64, s: f64, l: f64) -> Rgba {
     let saturation = q_round_f32(s * u16::MAX as f32) as u32;
     let lightness = q_round_f32(l * u16::MAX as f32) as u32;
 
+    let rgb = hsl16_to_rgb16(hue, saturation, lightness);
+    Rgba::new(div_257(rgb[0]), div_257(rgb[1]), div_257(rgb[2]), 255)
+}
+
+/// `QColor::toRgb()` of an HSL colour from its 16-bit components (hue in
+/// hundredths of a degree, `u16::MAX` for achromatic).
+pub(crate) fn hsl16_to_rgb16(hue: u32, saturation: u32, lightness: u32) -> [u32; 3] {
     let mut rgb = [0u32; 3];
     if saturation == 0 || hue == u16::MAX as u32 {
         rgb = [lightness; 3];
@@ -231,7 +241,7 @@ pub fn from_hsl_f(h: f64, s: f64, l: f64) -> Rgba {
         }
     }
 
-    Rgba::new(div_257(rgb[0]), div_257(rgb[1]), div_257(rgb[2]), 255)
+    rgb
 }
 
 #[cfg(test)]
