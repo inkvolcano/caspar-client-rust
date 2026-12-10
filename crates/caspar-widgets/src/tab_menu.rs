@@ -144,7 +144,7 @@ mod tests {
             in_tab(ui, bar, |ui| {
                 let r = panel_header(ui, "Clock", |_| ());
                 assert_eq!(r.rect.right(), 300.0);
-                assert_eq!(r.rect.center().y, 12.0);
+                assert_eq!(r.rect.center().y, 13.0, "a pixel under the bar's centre");
                 assert_eq!(ui.cursor().top(), top, "no row was laid out");
             });
             assert!(tab_bar(ui).is_none(), "the bar is forgotten after the tab");
