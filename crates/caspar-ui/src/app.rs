@@ -2658,6 +2658,7 @@ impl CasparApp {
                     .settings
                     .clone();
                 settings.tree = self.shell.theme.rundown_tree_colors();
+                settings.tab_row = self.shell.theme.rundown_tab_row();
                 vm.set_settings(settings);
             }
         }
@@ -2750,27 +2751,34 @@ struct Viewer<'a> {
 }
 
 /// The Appearance header colours for a panel in [`dock::OWN_TAB_WIDGET`]
-/// (it draws its tab bar with `caspar_common::panel_tabs`); none for the
-/// others, whose title tab the dock paints with [`Viewer::tab_look`]. The
-/// high-contrast palette keeps the theme's marking, as `tab_look` does.
+/// (it draws its tab bar with `caspar_common::panel_tabs`) and for the
+/// rundown's own tab row (`#tabWidgetRundown`, its header owner); none for
+/// the others, whose title tab the dock paints with [`Viewer::tab_look`].
+/// The high-contrast palette keeps the theme's marking, as `tab_look` does.
 fn own_tab_widget_header(
     tab: &Tab,
     cx: &PanelContext<'_>,
 ) -> caspar_common::panel_tabs::HeaderColors {
-    let Tab::Panel(id) = tab else {
-        return Default::default();
-    };
     let shell = &cx.host.shell;
-    if !dock::OWN_TAB_WIDGET.contains(&id.as_str()) || shell.theme.effective_palette().high_contrast
-    {
+    if shell.theme.effective_palette().high_contrast {
         return Default::default();
     }
-    let colors = shell.appearance.header(HeaderOwner::Panel(id));
+    let (owner, own_block) = match tab {
+        Tab::Panel(id) if dock::OWN_TAB_WIDGET.contains(&id.as_str()) => (
+            HeaderOwner::Panel(id),
+            shell.appearance.block_is_panels_own(id),
+        ),
+        // `WidgetHeaderCSS` writes `#tabWidgetRundown QTabBar::tab:selected`
+        // for the rundown's own colour: it beats the theme's tab rule.
+        Tab::Rundown => (HeaderOwner::Rundown, true),
+        Tab::Panel(_) | Tab::SimpleMode => return Default::default(),
+    };
+    let colors = shell.appearance.header(owner);
     caspar_common::panel_tabs::HeaderColors {
         line: colors.line.map(|c| c.to_color32()),
         block: colors.block.map(|c| c.to_color32()),
         text: colors.text.map(|c| c.to_color32()),
-        own_block: shell.appearance.block_is_panels_own(id),
+        own_block,
     }
 }
 

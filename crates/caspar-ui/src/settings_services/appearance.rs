@@ -162,6 +162,7 @@ pub fn display_settings(config: &Config) -> DisplaySettings {
             _ => 30,
         },
         tree: crate::theme::Theme::from_config(config.get("Theme")).rundown_tree_colors(),
+        tab_row: crate::theme::Theme::from_config(config.get("Theme")).rundown_tab_row(),
     }
 }
 
@@ -171,9 +172,10 @@ fn refresh_rundown(config: &Config, hosted: &mut HostedPanels) {
     let vm = hosted.rundown_vm_mut();
     let mut settings = display_settings(config);
     settings.preview_redirect = vm.view().settings.preview_redirect;
-    // The rows keep the running theme's colours: a stored Theme shows only
+    // The rows keep the running theme's colours and tab row: a stored Theme shows only
     // after a restart, like the rest of the window (ui/window-follows-database-after-ok).
     settings.tree = vm.view().settings.tree;
+    settings.tab_row = vm.view().settings.tab_row;
     vm.set_settings(settings);
     vm.set_factory_settings(caspar_commands::item_factory::FactorySettings::from_config(
         |key| config.get(key).to_string(),

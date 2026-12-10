@@ -179,7 +179,7 @@ impl Chrome {
         // A panel without a title tab (`NO_TITLE_TAB`) is a bare widget in
         // the column: no bar, no page margins. One that draws its own tab
         // widget (`OWN_TAB_WIDGET`) has its header inside the C++ height.
-        if NO_TITLE_TAB.contains(&id) || OWN_TAB_WIDGET.contains(&id) {
+        if bare(id) {
             return 0.0;
         }
         if header_in_tab_bar(id) {
@@ -1097,14 +1097,28 @@ pub const NO_TITLE_TAB: &[&str] = &[
 /// where Qt's does and the panels under them are not pushed down.
 pub const OWN_TAB_WIDGET: &[&str] = &["Library", "AudioLevels"];
 
+/// Whether panel `id` sits in its box with no title tab and no page of the
+/// dock's: [`NO_TITLE_TAB`], [`OWN_TAB_WIDGET`], and the rundown and Simple
+/// Mode. `RundownWidget` starts with its search bar and its own tab row (the
+/// rundowns) straight in the main column, and `SimpleModeWidget` takes the
+/// column alone (MainWindow.cpp puts both in containers with no margins);
+/// a title tab over them put the first rundown row 34 px lower than the
+/// C++ client's (item 406).
+pub fn bare(id: &str) -> bool {
+    NO_TITLE_TAB.contains(&id)
+        || OWN_TAB_WIDGET.contains(&id)
+        || id == Tab::Rundown.key()
+        || id == Tab::SimpleMode.key()
+}
+
+/// `SimpleModeWidget`'s own `mainLayout->setContentsMargins(4, 4, 4, 4)`
+/// round its grid, which the bare box keeps (SimpleModeWidget.cpp: the
+/// cells are sized from the scroll area inside them).
+pub const SIMPLE_MODE_MARGIN: f32 = 4.0;
+
 /// Whether `tab` is drawn under a title tab.
 pub fn has_title_tab(tab: &Tab) -> bool {
-    match tab {
-        Tab::Panel(id) => {
-            !NO_TITLE_TAB.contains(&id.as_str()) && !OWN_TAB_WIDGET.contains(&id.as_str())
-        }
-        Tab::Rundown | Tab::SimpleMode => true,
-    }
+    !bare(tab.key())
 }
 
 /// What a drag in progress started from.
@@ -1759,10 +1773,7 @@ impl PanelDock {
         for piece in &geometry.pieces {
             match piece {
                 Piece::Panel { tab, rect } => {
-                    let frame = match tab {
-                        Tab::Panel(id) => PanelFrame::for_panel(*rect, id, style),
-                        _ => PanelFrame::new(*rect, has_title_tab(tab), style),
-                    };
+                    let frame = PanelFrame::for_panel(*rect, tab.key(), style);
                     draw(ui, tab, &frame);
                 }
                 Piece::Handle { handle, rect } => {
@@ -2016,7 +2027,7 @@ impl FrameStyle {
     /// the gap over the tab widget, the bar, the pane frame and the page
     /// margins. A panel `height` px tall inside is this much more as a leaf.
     pub fn around(&self, id: &str) -> f32 {
-        if NO_TITLE_TAB.contains(&id) || OWN_TAB_WIDGET.contains(&id) {
+        if bare(id) {
             return 0.0;
         }
         let page = match qt_page(id) {
@@ -2065,7 +2076,12 @@ impl PanelFrame {
     /// The frame of panel `id` in `rect`: its C++ `QTabWidget` ([`qt_page`])
     /// where ported, else as [`PanelFrame::new`].
     pub fn for_panel(rect: Rect, id: &str, style: &FrameStyle) -> Self {
-        if NO_TITLE_TAB.contains(&id) || OWN_TAB_WIDGET.contains(&id) {
+        if id == Tab::SimpleMode.key() {
+            let mut frame = Self::new(rect, false, style);
+            frame.content = rect.shrink(SIMPLE_MODE_MARGIN);
+            return frame;
+        }
+        if bare(id) {
             return Self::new(rect, false, style);
         }
         match qt_page(id) {
@@ -2978,6 +2994,31 @@ mod tests {
         let bare = PanelFrame::new(r, false, &style);
         assert_eq!(bare.content, r);
         assert_eq!(bare.bar.height(), 0.0);
+    }
+
+    // Item 406: the rundown and Simple Mode have no title tab (their C++
+    // widgets sit in the column with no margins); Simple Mode keeps its own
+    // 4 px layout margins round the grid.
+    #[test]
+    fn the_rundown_and_simple_mode_have_no_title_tab() {
+        let style = FrameStyle::plain(&egui::Style::default());
+        let rect = Rect::from_min_size(egui::pos2(209.0, 26.0), egui::vec2(975.0, 920.0));
+        for tab in [Tab::Rundown, Tab::SimpleMode] {
+            assert!(!has_title_tab(&tab), "{tab:?}");
+            assert_eq!(Chrome::DEFAULT.over(tab.key()), 0.0, "{tab:?}");
+            let frame = PanelFrame::for_panel(rect, tab.key(), &style);
+            assert_eq!(frame.bar.height(), 0.0, "{tab:?}");
+            assert_eq!(frame.page, rect, "{tab:?}");
+        }
+        assert_eq!(
+            PanelFrame::for_panel(rect, Tab::Rundown.key(), &style).content,
+            rect
+        );
+        assert_eq!(
+            PanelFrame::for_panel(rect, Tab::SimpleMode.key(), &style).content,
+            rect.shrink(SIMPLE_MODE_MARGIN)
+        );
+        assert!(has_title_tab(&Tab::Panel("Inspector".into())));
     }
 
     #[test]
