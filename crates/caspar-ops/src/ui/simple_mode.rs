@@ -86,7 +86,10 @@ impl SimpleModePanel {
         }
 
         let mut acts = Vec::new();
+        // The QScrollArea fills the panel: the grid sits at its top left and
+        // the scroll bars are at the panel's edges, not the grid's.
         egui::ScrollArea::both()
+            .auto_shrink([false, false])
             .max_height(viewport.1.max(0) as f32)
             .show(ui, |ui| {
                 if self.grid.no_rundown {
@@ -328,7 +331,14 @@ impl SimpleModePanel {
                 response.context_menu(|ui| {
                     ui.menu_button("Label Size", |ui| {
                         for (name, value) in LABEL_SIZES {
-                            if ui.radio(d.simple.label_size == value, name).clicked() {
+                            if caspar_common::menu::check_entry(
+                                ui,
+                                true,
+                                d.simple.label_size == value,
+                                name,
+                            )
+                            .clicked()
+                            {
                                 acts.push(Act::LabelSize(item, value));
                                 ui.close();
                             }
@@ -337,7 +347,14 @@ impl SimpleModePanel {
                     ui.menu_button("Button Size", |ui| {
                         ui.menu_button("Width", |ui| {
                             for (name, value) in WIDTHS {
-                                if ui.radio(d.simple.width.max(1) == value, name).clicked() {
+                                if caspar_common::menu::check_entry(
+                                    ui,
+                                    true,
+                                    d.simple.width.max(1) == value,
+                                    name,
+                                )
+                                .clicked()
+                                {
                                     acts.push(Act::Width(item, value));
                                     ui.close();
                                 }
@@ -345,7 +362,14 @@ impl SimpleModePanel {
                         });
                         ui.menu_button("Height", |ui| {
                             for (name, value) in HEIGHTS {
-                                if ui.radio(d.simple.height == value, name).clicked() {
+                                if caspar_common::menu::check_entry(
+                                    ui,
+                                    true,
+                                    d.simple.height == value,
+                                    name,
+                                )
+                                .clicked()
+                                {
                                     acts.push(Act::Height(item, value));
                                     ui.close();
                                 }

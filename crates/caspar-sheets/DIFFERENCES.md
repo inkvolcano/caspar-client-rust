@@ -73,6 +73,13 @@ installed, and are skipped when it is not.
   on another origin and no web page could push templates. Otherwise the
   answers are the original's bytes (`tests/golden_server.rs` compares them
   with that one header put back). <!-- difference: sheets/cors-allows-template-token -->
+- **A web page's wrong tokens lock out web pages only.** The push lockout
+  counts wrong tokens per address. A page in this machine's browser comes
+  from loopback, like the operator's Push tool, so requests a page started
+  (`Origin`, or `Sec-Fetch-Site` other than `none`) are counted under
+  `<address> (web page)`. A drive-by page can then lock out pages, but not the
+  Push tool's `/templates` requests. The original has one count per address,
+  but no page could send the token there. <!-- difference: sheets/page-guesses-lock-out-pages-only -->
 - **Listening on every network** is dual stack on every platform, as Qt's
   `QHostAddress::Any` is (a plain `::` socket would be IPv6-only on Windows). <!-- difference: sheets/listening-every-network -->
 - **The run sheet PDF** is drawn by the port's own small PDF writer

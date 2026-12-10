@@ -8,7 +8,9 @@
 use std::path::Path;
 use std::process::Command;
 
-use caspar_docs::release_notes::{base_commit, notes_from_diff, notes_since};
+use caspar_docs::release_notes::{
+    base_commit, notes_from_diff, notes_since, CHANGELOG, VERSION_FILE,
+};
 
 #[test]
 fn every_diff_gives_the_originals_notes() {
@@ -127,6 +129,108 @@ fn notes_since_a_build_in_either_spelling() {
         );
         assert_eq!(notes_since(repo, file, "CHANGES.md", 99), "");
     }
+}
+
+/// The Rust repository's own shape: the changelog arrives carried over from
+/// the C++ client with a Rust section on top, the build moves 321 -> 322
+/// after more Rust lines, and more come after 322.
+#[test]
+fn notes_since_the_last_cpp_build_are_the_whole_rust_section() {
+    let file = "crates/caspar-ui/src/shell.rs";
+    let version = |build: u32| {
+        format!(
+            "pub mod version {{\n    pub const DEV_BUILD_ID: &str = \"{build}\";\n    pub const LAST_CPP_BUILD: u32 = 321;\n}}\n"
+        )
+    };
+    let dir = tempdir::TempDir::new();
+    let repo = dir.path();
+    git(repo, &["init", "-q"]);
+    let cpp_part = "## Nestable Groups\n\n- groups in groups\n";
+    commit(
+        repo,
+        &[
+            (file, &version(321)),
+            (
+                "CHANGES.md",
+                &format!(
+                    "# Changelog\n\n---\n\n## The Rust Client\n\n- rewritten\n\n---\n\n{cpp_part}"
+                ),
+            ),
+        ],
+        "carried over",
+    );
+    commit(
+        repo,
+        &[
+            (file, &version(322)),
+            (
+                "CHANGES.md",
+                &format!("# Changelog\n\n---\n\n## The Rust Client\n\n- rewritten\n- linux\n\n---\n\n{cpp_part}"),
+            ),
+        ],
+        "build 322",
+    );
+    commit(
+        repo,
+        &[(
+            "CHANGES.md",
+            &format!("# Changelog\n\n---\n\n## The Rust Client\n\n- rewritten\n- linux\n\n### Fixed\n- a fix\n\n---\n\n{cpp_part}"),
+        )],
+        "after 322",
+    );
+    // The rule under the section comes too, as the original gives it for a
+    // section that gained lines (`notes_since_a_build_in_either_spelling`).
+    let whole = "### The Rust Client\n\n- rewritten\n- linux\n\n#### Fixed\n- a fix\n\n---";
+    assert_eq!(notes_since(repo, file, "CHANGES.md", 321), whole);
+    // A venue on an older C++ build gets the same: the C++ changes between
+    // are in the notes of the C++ releases the update window also shows.
+    assert_eq!(notes_since(repo, file, "CHANGES.md", 318), whole);
+    // After the first Rust build, from its commit as before.
+    assert_eq!(notes_since(repo, file, "CHANGES.md", 322), "");
+}
+
+#[test]
+fn version_file_and_section_helpers() {
+    use caspar_docs::release_notes::{last_cpp_build, without_section};
+    assert_eq!(
+        last_cpp_build("    pub const LAST_CPP_BUILD: u32 = 321;\n"),
+        Some(321)
+    );
+    assert_eq!(last_cpp_build("#define DEV_BUILD_ID \"321\"\n"), None);
+    assert_eq!(
+        without_section("# C\n\n## A\n- a\n\n## B\n- b\n", "A"),
+        "# C\n\n## B\n- b\n"
+    );
+}
+
+/// The shipped changelog: since the last C++ build, the notes are the Rust
+/// section and nothing from the C++ sections below it.
+#[test]
+fn the_real_changelog_since_the_last_cpp_build() {
+    let root = caspar_docs::repository_root();
+    if !root.join(".git").exists() {
+        return; // a source package, not a checkout
+    }
+    let shallow = std::process::Command::new("git")
+        .args([
+            "-C",
+            root.to_str().unwrap(),
+            "rev-parse",
+            "--is-shallow-repository",
+        ])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
+        .unwrap_or(true);
+    if shallow {
+        return; // CI's default checkout has no history to read
+    }
+    let notes = notes_since(&root, VERSION_FILE, CHANGELOG, 321);
+    assert!(notes.starts_with("### The Rust Client\n"), "{notes}");
+    assert_eq!(
+        notes.matches("\n### ").count(),
+        0,
+        "one section only:\n{notes}"
+    );
 }
 
 /// Just enough of a temporary directory, removed on drop.

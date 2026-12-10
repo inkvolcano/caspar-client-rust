@@ -1,0 +1,412 @@
+== discard
+== select 0
+== key F3
+LOADBG 1-10 "CG1080I50" CUT 0 Linear RIGHT
+shadow: LOADBG 1-10 "CG1080I50" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-10
+shadow: PLAY 1-10
+== key F4
+PAUSE 1-10
+shadow: PAUSE 1-10
+== key F4
+PLAY 1-10
+shadow: PLAY 1-10
+== key F5
+== key F6
+== key F7
+== key F8
+PLAY 2-10 "CG1080I50" CUT 0 Linear RIGHT
+== key F1
+STOP 1-10
+shadow: STOP 1-10
+== pulse 2
+PLAY 1-10 "CG1080I50" CUT 0 Linear RIGHT
+shadow: PLAY 1-10 "CG1080I50" CUT 0 Linear RIGHT
+== key F10
+CLEAR 1-10
+shadow: CLEAR 1-10
+== key F11
+CLEAR 1-10
+shadow: CLEAR 1-10
+== keyheld shift F2
+== keyheld shift F3
+LOADBG 2-10 "CG1080I50" CUT 0 Linear RIGHT
+shadow: LOADBG 2-10 "CG1080I50" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-10
+shadow: PLAY 1-10
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+shadow: CLEAR 1
+shadow: MIXER 1 CLEAR
+== select 1
+== key F3
+LOADBG 1-11 "AMB" CUT 0 Linear RIGHT
+shadow: LOADBG 1-11 "AMB" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-11
+shadow: PLAY 1-11
+== key F4
+PAUSE 1-11
+shadow: PAUSE 1-11
+== key F4
+RESUME 1-11
+shadow: RESUME 1-11
+== key F5
+== key F6
+PLAY 1-11 "AMB" CUT 0 Linear RIGHT
+shadow: PLAY 1-11 "AMB" CUT 0 Linear RIGHT
+== key F7
+== key F8
+PLAY 2-11 "AMB" CUT 0 Linear RIGHT
+== key F1
+STOP 1-11
+shadow: STOP 1-11
+== pulse 2
+PLAY 1-11 "AMB" CUT 0 Linear RIGHT
+shadow: PLAY 1-11 "AMB" CUT 0 Linear RIGHT
+== key F10
+CLEAR 1-11
+shadow: CLEAR 1-11
+== key F11
+CLEAR 1-11
+shadow: CLEAR 1-11
+== keyheld shift F2
+== keyheld shift F3
+LOADBG 2-11 "AMB" CUT 0 Linear RIGHT
+shadow: LOADBG 2-11 "AMB" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-11
+shadow: PLAY 1-11
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+shadow: CLEAR 1
+shadow: MIXER 1 CLEAR
+== select 2
+== key F3
+CG 1-12 ADD 1 CASPAR_TEXT "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+shadow: CG 1-12 ADD 1 CASPAR_TEXT "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+== key F2
+CG 1-12 PLAY 1
+shadow: CG 1-12 PLAY 1
+== key F4
+== key F4
+== key F5
+CG 1-12 NEXT 1
+shadow: CG 1-12 NEXT 1
+== key F6
+CG 1-12 UPDATE 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+shadow: CG 1-12 UPDATE 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+== key F7
+CG 1-12 INVOKE 1 ""
+shadow: CG 1-12 INVOKE 1 ""
+== key F8
+== key F1
+CG 1-12 STOP 1
+shadow: CG 1-12 STOP 1
+== pulse 2
+CG 1-12 ADD 1 "CASPAR_TEXT" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+shadow: CG 1-12 ADD 1 "CASPAR_TEXT" 1 "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+== key F10
+CG 1-12 REMOVE 1
+shadow: CG 1-12 REMOVE 1
+== key F11
+CLEAR 1-12
+shadow: CLEAR 1-12
+== keyheld shift F2
+== keyheld shift F3
+CG 2-12 ADD 1 CASPAR_TEXT "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+shadow: CG 2-12 ADD 1 CASPAR_TEXT "0" "<templateData><componentData id=\"f0\"><data id=\"text\" value=\"Jane Doe\"/></componentData></templateData>"
+== key F2
+CG 1-12 PLAY 1
+shadow: CG 1-12 PLAY 1
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+shadow: CLEAR 1
+shadow: MIXER 1 CLEAR
+== select 3
+== key F2
+PLAY 1-13 "AMB" CUT 0 Linear RIGHT
+shadow: PLAY 1-13 "AMB" CUT 0 Linear RIGHT
+== wait 1000
+== movie 1 13 AMB.mov 1 2 0 2 25
+== wait 500
+== movie 1 13 AMB.mov 1.96 2 0 2 25
+PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
+shadow: PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
+== wait 1500
+== movie 1 22 GO1080P25.mov 1 2 0 2 25
+== wait 500
+== movie 1 22 GO1080P25.mov 1.96 2 0 2 25
+PLAY 1-14 "CG1080I50" CUT 0 Linear RIGHT
+shadow: PLAY 1-14 "CG1080I50" CUT 0 Linear RIGHT
+== wait 2500
+== key F1
+STOP 1-13
+shadow: STOP 1-13
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+shadow: CLEAR 1
+shadow: MIXER 1 CLEAR
+== select 4
+== key F3
+LOADBG 1-22 "GO1080P25" CUT 0 Linear RIGHT
+shadow: LOADBG 1-22 "GO1080P25" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
+shadow: PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
+== key F4
+PAUSE 1-22
+shadow: PAUSE 1-22
+== key F4
+RESUME 1-22
+shadow: RESUME 1-22
+== key F5
+PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
+shadow: PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
+== key F6
+LOADBG 1-22 "GO1080P25" CUT 0 Linear RIGHT    AUTO
+shadow: LOADBG 1-22 "GO1080P25" CUT 0 Linear RIGHT    AUTO
+== key F7
+== key F8
+PLAY 2-22 "GO1080P25" CUT 0 Linear RIGHT
+== key F1
+STOP 1-22
+shadow: STOP 1-22
+== pulse 2
+LOADBG 1-22 "GO1080P25" CUT 0 Linear RIGHT    AUTO
+shadow: LOADBG 1-22 "GO1080P25" CUT 0 Linear RIGHT    AUTO
+== key F10
+CLEAR 1-22
+shadow: CLEAR 1-22
+== key F11
+CLEAR 1-22
+shadow: CLEAR 1-22
+== keyheld shift F2
+PLAY 2-22 "GO1080P25" CUT 0 Linear RIGHT
+shadow: PLAY 2-22 "GO1080P25" CUT 0 Linear RIGHT
+== keyheld shift F3
+LOADBG 2-22 "GO1080P25" CUT 0 Linear RIGHT
+shadow: LOADBG 2-22 "GO1080P25" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
+shadow: PLAY 1-22 "GO1080P25" CUT 0 Linear RIGHT
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+shadow: CLEAR 1
+shadow: MIXER 1 CLEAR
+== select 5
+== key F3
+LOADBG 1-14 "CG1080I50" CUT 0 Linear RIGHT
+shadow: LOADBG 1-14 "CG1080I50" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-14
+shadow: PLAY 1-14
+== key F4
+== key F4
+== key F5
+== key F6
+== key F7
+== key F8
+PLAY 2-14 "CG1080I50" CUT 0 Linear RIGHT
+== key F1
+STOP 1-14
+shadow: STOP 1-14
+== pulse 2
+PLAY 1-14 "CG1080I50" CUT 0 Linear RIGHT
+shadow: PLAY 1-14 "CG1080I50" CUT 0 Linear RIGHT
+== key F10
+CLEAR 1-14
+shadow: CLEAR 1-14
+== key F11
+CLEAR 1-14
+shadow: CLEAR 1-14
+== keyheld shift F2
+== keyheld shift F3
+LOADBG 2-14 "CG1080I50" CUT 0 Linear RIGHT
+shadow: LOADBG 2-14 "CG1080I50" CUT 0 Linear RIGHT
+== key F2
+PLAY 1-14
+shadow: PLAY 1-14
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+shadow: CLEAR 1
+shadow: MIXER 1 CLEAR
+== select 6
+== mark
+== key F2
+PLAY 1-15 "AMB" CUT 0 Linear RIGHT	+0
+shadow: PLAY 1-15 "AMB" CUT 0 Linear RIGHT
+== wait 2500
+PLAY 1-15 "AMB" CUT 0 Linear RIGHT	+1000
+PLAY 1-15 "AMB" CUT 0 Linear RIGHT	+2000
+PLAY 1-15 "AMB" CUT 0 Linear RIGHT	+3000
+shadow: PLAY 1-15 "AMB" CUT 0 Linear RIGHT
+shadow: PLAY 1-15 "AMB" CUT 0 Linear RIGHT
+shadow: PLAY 1-15 "AMB" CUT 0 Linear RIGHT
+== unmark
+== key F1
+STOP 1-15
+shadow: STOP 1-15
+== wait 1500
+== key F12
+CLEAR 1
+MIXER 1 CLEAR
+shadow: CLEAR 1
+shadow: MIXER 1 CLEAR
+== select 7
+== key F3
+== key F2
+gpo: 21
+gpo: 20
+== key F4
+== key F4
+== key F5
+== key F6
+gpo: 21
+gpo: 20
+== key F7
+== key F8
+== key F1
+== pulse 2
+CLEAR 2-16
+gpo: 21
+gpo: 20
+== key F10
+== key F11
+== keyheld shift F2
+gpo: 21
+gpo: 20
+== keyheld shift F3
+== key F2
+CLEAR 2-16
+gpo: 21
+gpo: 20
+== key F12
+== select 8
+== key F3
+== key F2
+osc: /test/text ,s "hello"
+== key F4
+== key F4
+== key F5
+== key F6
+osc: /test/text ,s "hello"
+== key F7
+== key F8
+== key F1
+== pulse 2
+CLEAR 2-17
+osc: /test/text ,s "hello"
+== key F10
+== key F11
+== keyheld shift F2
+osc: /test/text ,s "hello"
+== keyheld shift F3
+== key F2
+CLEAR 2-17
+osc: /test/text ,s "hello"
+== key F12
+== select 9
+== key F3
+== key F2
+osc: #bundle /test/count ,i 42
+== key F4
+== key F4
+== key F5
+== key F6
+osc: #bundle /test/count ,i 42
+== key F7
+== key F8
+== key F1
+== pulse 2
+CLEAR 2-18
+osc: #bundle /test/count ,i 42
+== key F10
+== key F11
+== keyheld shift F2
+osc: #bundle /test/count ,i 42
+== keyheld shift F3
+== key F2
+CLEAR 2-18
+osc: #bundle /test/count ,i 42
+== key F12
+== select 10
+== key F3
+== key F2
+http: GET /get  
+== key F4
+== key F4
+== key F5
+== key F6
+http: GET /get  
+== key F7
+== key F8
+== key F1
+== pulse 2
+CLEAR 2-19
+http: GET /get  
+== key F10
+== key F11
+== keyheld shift F2
+http: GET /get  
+== keyheld shift F3
+== key F2
+CLEAR 2-19
+http: GET /get  
+== key F12
+== select 11
+== key F3
+== key F2
+http: POST /post application/x-www-form-urlencoded event=played
+== key F4
+== key F4
+== key F5
+== key F6
+http: POST /post application/x-www-form-urlencoded event=played
+== key F7
+== key F8
+== key F1
+== pulse 2
+CLEAR 2-20
+http: POST /post application/x-www-form-urlencoded event=played
+== key F10
+== key F11
+== keyheld shift F2
+http: POST /post application/x-www-form-urlencoded event=played
+== keyheld shift F3
+== key F2
+CLEAR 2-20
+http: POST /post application/x-www-form-urlencoded event=played
+== key F12
+== select 12
+== key F3
+== key F2
+shell: ran
+== key F4
+== key F4
+== key F5
+== key F6
+shell: ran
+== key F7
+== key F8
+== key F1
+== pulse 2
+CLEAR 2-21
+shell: ran
+== key F10
+== key F11
+== keyheld shift F2
+shell: ran
+== keyheld shift F3
+== key F2
+CLEAR 2-21
+shell: ran
+== key F12

@@ -24,6 +24,11 @@
 //! [`TabsPlayout`] is that loop: one [`Playout`] per tab, the workspace
 //! answering what crosses tabs, until nothing more comes out.
 //!
+//! The window (caspar-ui) runs this same loop over players of its own, one
+//! per tab, which also carry movie OSC, the panic guard and the run sheet's
+//! feed (`HostedPanels::follow_gateways`); its `gateway_parity` tests check
+//! the two against each other.
+//!
 //! In the original the cross-tab signals are direct connections, so the
 //! other tab plays in the middle of the call that emitted them. Here it
 //! plays once the emitting tab's call has finished. The rundown emits a
@@ -39,11 +44,12 @@ use crate::env::Env;
 use crate::osc::MovieOscMessage;
 use crate::player::{Event, Playout, PlayoutSource};
 
-/// How many rounds of tab-to-tab hand-overs one call follows. Each round is
+/// How many rounds of tab-to-tab hand-overs one call follows (here and in
+/// the window's own loop). Each round is
 /// a whole `Workspace::pump`, which has its own bound; this one stops a
 /// chain that keeps coming back through the on-air layer (two autoplay
 /// gateways whose exits lead into each other's tab).
-const MAX_ROUNDS: usize = 32;
+pub const MAX_ROUNDS: usize = 32;
 
 /// What a window's rundowns report, in order.
 #[derive(Debug, Clone, PartialEq)]
@@ -249,12 +255,21 @@ impl TabsPlayout {
         mut outs: Vec<Out>,
     ) -> Vec<WindowEvent> {
         let mut events = Vec::new();
+        // The last gateway handed to the workspace, for the warning when a
+        // chain is cut.
+        let mut gateway = String::new();
         for round in 0.. {
             // What the tabs reported: the workspace's part to it, the rest
             // out.
             for (tab, event) in pending.drain(..) {
                 match event {
                     Event::Rundown(effect) if for_workspace(&effect) => {
+                        if let Effect::CrossTabGateway { gateway_id, .. }
+                        | Effect::CrossTabGatewayRelay { gateway_id, .. }
+                        | Effect::CrossTabFocusGateway { gateway_id, .. } = &effect
+                        {
+                            gateway.clone_from(gateway_id);
+                        }
                         workspace.rundown_effects(tab, vec![effect]);
                     }
                     event => events.push(WindowEvent::Tab { tab, event }),
@@ -284,7 +299,9 @@ impl TabsPlayout {
                 break;
             }
             if round == MAX_ROUNDS {
-                tracing::warn!("Gateways keep leading from tab to tab; chain cut");
+                tracing::warn!(
+                    "Gateways keep leading from tab to tab; chain cut at gateway \"{gateway}\""
+                );
                 break;
             }
 

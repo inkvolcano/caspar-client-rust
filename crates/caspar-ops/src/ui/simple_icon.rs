@@ -137,14 +137,19 @@ impl SimpleIconDialog {
                 choice = Some(IconChoice::Chosen(String::new()));
             }
         });
-        ui.horizontal(|ui| {
-            if ui.button("OK").clicked() {
-                choice = Some(IconChoice::Chosen(self.icon()));
-            }
-            if ui.button("Cancel").clicked() {
-                choice = Some(IconChoice::Cancelled);
-            }
-        });
+        // SimpleIconDialog: QDialogButtonBox(Ok | Cancel), the custom field first.
+        let spec = caspar_common::button_box::ButtonBoxSpec::new(&[
+            caspar_common::button_box::StandardButton::Ok,
+            caspar_common::button_box::StandardButton::Cancel,
+        ]);
+        let r = caspar_common::dialog::ButtonBox::new(&spec)
+            .field_first(true)
+            .show(ui);
+        if r.accepted {
+            choice = Some(IconChoice::Chosen(self.icon()));
+        } else if r.rejected {
+            choice = Some(IconChoice::Cancelled);
+        }
         choice
     }
 }

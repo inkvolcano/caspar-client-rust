@@ -66,7 +66,9 @@ DIFFERENCES.md); this crate re-exports it.
   the Windows package ships the NDI runtime; the original's About box has only
   the GPL and casparcg.com lines (`AboutDialog.ui`). <!-- difference: panel-settings/about-adds-line-under-casparcg-com -->
 - What's New renders the release notes as simplified HTML blocks (headings,
-  paragraphs, list items), not a full `QTextBrowser`. <!-- difference: panel-settings/what-s-new-renders-release-notes -->
+  paragraphs, list items), not a full `QTextBrowser`. Its links work as in a
+  `QTextBrowser`: a line of the contents scrolls to its section; a web
+  address opens in the browser. <!-- difference: panel-settings/what-s-new-renders-release-notes -->
 - The Templates intro is shown without its bold markup. <!-- difference: panel-settings/templates-intro-shown-without-bold-markup -->
 - Colour pickers are egui's, not `QColorDialog`; the stored text is still
   `QColor::name(HexArgb)` form, `#aarrggbb` in lower case. <!-- difference: panel-settings/colour-pickers-egui-s-not-qcolordialog -->
