@@ -2,6 +2,7 @@
 name = "caspar-soak"
 version = "0.1.0"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "Soak test: the client's core, on-air engine, OSC, GPI and library against a fake CasparCG server for hours, checking memory, threads, handles and AMCP latency do not grow"

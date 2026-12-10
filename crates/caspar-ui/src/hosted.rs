@@ -169,6 +169,8 @@ pub struct HostedPanels {
     pub action: crate::host::action::HostedAction,
     /// The Inspector and Simple Mode inspector, on the hosted rundown.
     pub inspector: crate::host::inspector::InspectorHosting,
+    /// The Live Run Sheet's view of the open rundowns.
+    pub live_run_sheet: crate::host::live_run_sheet::LiveRunSheetHost,
 }
 
 fn collapsed(config: &Config, id: &str) -> bool {
@@ -232,6 +234,11 @@ impl HostedPanels {
             config.get("ShowSTEPButton"),
             config.get("DisconnectMode"),
         ));
+        let media = crate::host::preview::MediaPanels::new(config, services, safe_start);
+        let sheets = crate::host::sheets::HostedSheets::new(services, safe_start);
+        let live_run_sheet =
+            crate::host::live_run_sheet::LiveRunSheetHost::new(sheets.services.clone());
+        live_run_sheet.live.set_monitors(media.monitors.clone());
         let mut hosted = HostedPanels {
             library,
             rundown,
@@ -243,7 +250,7 @@ impl HostedPanels {
             performance: PerformancePanel::new(collapsed(config, "Performance")),
             server_status,
             ndi: crate::ndi::panel(config, safe_start),
-            media: crate::host::preview::MediaPanels::new(config, services, safe_start),
+            media,
             shell_compact: false,
             onair: BTreeMap::new(),
             shots: crate::onair_host::OnAirHost::new(),
@@ -252,11 +259,12 @@ impl HostedPanels {
             http_responses: caspar_web::HttpResponseLog::instance().subscribe(),
             preview_redirect: false,
             ops: crate::host::ops::OpsHost::new(config, services, safe_start),
-            sheets: crate::host::sheets::HostedSheets::new(services, safe_start),
+            sheets,
             action: crate::host::action::HostedAction::new(crate::theme::Theme::from_config(
                 config.get("Theme"),
             )),
             inspector: crate::host::inspector::InspectorHosting::new(),
+            live_run_sheet,
         };
         let links = crate::host::inspector::InspectorLinks {
             media_info: Some(hosted.ops.media_info.clone()),
@@ -596,6 +604,23 @@ impl HostedPanels {
                 _ => {}
             }
         }
+        // What went on and off air, for the live run sheet.
+        for (&tab, onair) in self.onair.iter_mut() {
+            let executed = onair.take_executed();
+            if executed.is_empty() {
+                continue;
+            }
+            use caspar_panel_rundown::RundownViewModel;
+            let view = self.rundown.model.view();
+            let tab = caspar_panel_rundown::model::TabId(tab.0);
+            for (item, action) in executed {
+                self.live_run_sheet
+                    .note_executed(view, tab, item.raw(), action, now_ms);
+            }
+        }
+        self.live_run_sheet.sync(&self.rundown.model, now_ms);
+        self.sheets
+            .pump(&mut self.activity, &mut self.http_log, &time, now_ms);
         status
     }
 

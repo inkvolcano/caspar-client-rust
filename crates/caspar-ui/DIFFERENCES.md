@@ -112,8 +112,12 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   and shared with the Sheets panel, as the original's singletons are, so a key or `local` flag
   written in Settings is what the panel and resolver read next. `restart_web_server` is stop
   then start; the start retries the port for up to a second while the old listener is dropped.
-  The live run sheet is served, but no rundowns are handed to it yet (`LiveRunSheet::set_view`
-  and `note_executed` are for the rundown host).
+- **The live run sheet reads a copy of the open rundowns** (`host/live_run_sheet.rs` `LiveViews`), taken
+  at most every 250 ms while the setting is on, where the original walked the widgets on each
+  request. Every pane's tabs are listed; the focused pane's current tab is the one on screen.
+  Countdowns start from every `Execute`/`ExecutePlay` the on-air player acts on
+  (`caspar_onair::Playout::take_executed` -> `note_executed`); the item is looked up by id in the
+  open tabs, the first tab holding it wins.
 - **Layout presets are not written from Settings yet.** Their JSON comes with caspar-common
   batch C; the dialog's stand-in rules would put another format into a real database, so
   `DbBackend` refuses those three writes until then (reading works).

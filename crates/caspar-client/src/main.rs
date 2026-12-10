@@ -7,6 +7,11 @@
 //! crash records (`caspar-log`), the startup guard and its safe start prompt,
 //! and the library, device, OSC and GPI managers (`caspar_core::ClientCore`,
 //! `caspar_ui::services`).
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 
 use std::process::ExitCode;
 
@@ -16,6 +21,7 @@ use std::process::ExitCode;
 compile_error!("caspar-client must be built with panic = \"unwind\" (docs/panics.md)");
 
 #[cfg(target_os = "macos")]
+#[allow(unsafe_code)] // endActivity: see docs/unsafe.md
 mod app_nap;
 
 use std::path::PathBuf;
@@ -148,11 +154,13 @@ fn client_alive(pid: u32) -> bool {
 
 /// `QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ShiftModifier)`
 /// before any window exists. Only Windows can say; elsewhere it is false.
+#[allow(unsafe_code)] // GetAsyncKeyState: see docs/unsafe.md
 fn shift_held() -> bool {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_SHIFT};
-        // SAFETY: GetAsyncKeyState takes a virtual key code and reads state.
+        // SAFETY: GetAsyncKeyState takes a virtual key code by value, has no
+        // pointers and no preconditions; it returns 0 when it cannot tell.
         (unsafe { GetAsyncKeyState(i32::from(VK_SHIFT)) } as u16 & 0x8000) != 0
     }
     #[cfg(not(windows))]

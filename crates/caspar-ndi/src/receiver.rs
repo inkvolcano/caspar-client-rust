@@ -253,15 +253,19 @@ impl NdiReceiver {
         };
 
         log::debug!("NDI Receiver: [2] Calling recv_create_v3");
-        // SAFETY (all calls below): SDK functions with these signatures; the
-        // instance is used on this thread only and destroyed before returning,
-        // and every captured frame is freed exactly once.
+        // SAFETY: `recv_create_v3` has this signature (checked against the
+        // SDK header by the layout oracle). `settings` and the two CStrings
+        // its pointers borrow outlive the call; the SDK copies what it keeps.
         let recv = unsafe { recv_create(&settings) };
         if recv.is_null() {
             log::warn!("NDI Receiver: Failed to create receiver for {name}");
             emit(ReceiverEvent::Finished);
             return;
         }
+        // From here `recv` is a live instance owned by this thread: it is
+        // passed to no other thread and destroyed once, after the loop. Every
+        // frame `capture` fills is freed exactly once, before the next
+        // capture overwrites the struct that describes it.
 
         log::debug!("NDI Receiver: [3] Receiver created, entering capture loop");
         emit(ReceiverEvent::ConnectionStateChanged(true));
@@ -282,6 +286,8 @@ impl NdiReceiver {
         let mut output: Option<Box<dyn AudioOutput>> = None;
 
         while !controls.stop.load(Ordering::SeqCst) {
+            // SAFETY: `recv` is live (see above); the three out-structs are
+            // ours and every frame the last capture filled has been freed.
             let kind = unsafe { capture(recv, &mut video, &mut audio, &mut metadata, 100) };
 
             match kind {
@@ -297,52 +303,66 @@ impl NdiReceiver {
                         );
                     }
 
-                    if video.p_data.is_null()
-                        || video.xres <= 0
-                        || video.yres <= 0
-                        || video.line_stride_in_bytes <= 0
-                    {
-                        log::warn!("NDI Receiver: Invalid video frame, skipping");
-                        unsafe { free_video(recv, &video) };
-                        continue;
-                    }
-
-                    // Frame rate limiting: skip frames if emitting too fast.
-                    let limit = controls.fps_limit.load(Ordering::SeqCst);
-                    if limit > 0 {
-                        let now = elapsed_ms();
-                        if now - last_frame_emit_ms < i64::from(1000 / limit) {
-                            unsafe { free_video(recv, &video) };
-                            continue;
+                    // Every way out of this block falls through to the one
+                    // free below.
+                    'frame: {
+                        if video.p_data.is_null()
+                            || video.xres <= 0
+                            || video.yres <= 0
+                            || video.line_stride_in_bytes <= 0
+                        {
+                            log::warn!("NDI Receiver: Invalid video frame, skipping");
+                            break 'frame;
                         }
-                        last_frame_emit_ms = now;
-                    }
 
-                    // The viewer has not drawn the last frame yet: this one is
-                    // dropped here, before it is copied, rather than queued
-                    // behind it.
-                    if controls.frame_pending.swap(true, Ordering::SeqCst) {
-                        unsafe { free_video(recv, &video) };
-                        continue;
-                    }
+                        // Frame rate limiting: skip frames if emitting too fast.
+                        let limit = controls.fps_limit.load(Ordering::SeqCst);
+                        if limit > 0 {
+                            let now = elapsed_ms();
+                            if now - last_frame_emit_ms < i64::from(1000 / limit) {
+                                break 'frame;
+                            }
+                            last_frame_emit_ms = now;
+                        }
 
-                    // Scaled here to the size the viewer shows it at, so the GUI
-                    // thread is spared converting and scaling full frames; with
-                    // no size known yet the full frame is copied. Either way the
-                    // NDI frame can be freed after.
-                    let frame = unsafe { copy_frame(&video) };
-                    let width = controls.target_width.load(Ordering::SeqCst);
-                    let height = controls.target_height.load(Ordering::SeqCst);
-                    let mode =
-                        TransformationMode::from_qt(controls.scaling_mode.load(Ordering::SeqCst));
-                    let frame = if width > 0 && height > 0 {
-                        scale_frame(frame, width, height, mode)
-                    } else {
-                        frame
-                    };
-                    emit(ReceiverEvent::VideoFrame(frame));
+                        // The viewer has not drawn the last frame yet: this one
+                        // is dropped here, before it is copied, rather than
+                        // queued behind it.
+                        if controls.frame_pending.swap(true, Ordering::SeqCst) {
+                            break 'frame;
+                        }
+
+                        // Scaled here to the size the viewer shows it at, so
+                        // the GUI thread is spared converting and scaling full
+                        // frames; with no size known yet the full frame is
+                        // copied. Either way the NDI frame can be freed after.
+                        // SAFETY: a video frame the SDK just captured, not yet
+                        // freed, with p_data non-null and positive sizes
+                        // (checked above): the SDK gives `yres` rows of
+                        // `line_stride_in_bytes` bytes.
+                        let bytes = unsafe { frame_bytes(&video) };
+                        let frame = copy_frame(
+                            bytes,
+                            video.xres as usize,
+                            video.yres as usize,
+                            video.line_stride_in_bytes as usize,
+                        );
+                        let width = controls.target_width.load(Ordering::SeqCst);
+                        let height = controls.target_height.load(Ordering::SeqCst);
+                        let mode = TransformationMode::from_qt(
+                            controls.scaling_mode.load(Ordering::SeqCst),
+                        );
+                        let frame = if width > 0 && height > 0 {
+                            scale_frame(frame, width, height, mode)
+                        } else {
+                            frame
+                        };
+                        emit(ReceiverEvent::VideoFrame(frame));
+                        frame_count += 1;
+                    }
+                    // SAFETY: the frame `capture` just filled, freed once; the
+                    // copy above no longer borrows it.
                     unsafe { free_video(recv, &video) };
-                    frame_count += 1;
                 }
 
                 frame_type::AUDIO => {
@@ -379,6 +399,10 @@ impl NdiReceiver {
                                 reference_level: 0,
                                 p_data: loudness_int.as_mut_ptr(),
                             };
+                            // SAFETY: `audio` is the frame just captured and
+                            // not yet freed; `pcm.p_data` points at
+                            // `samples * channels` i32s (resized above), all
+                            // the conversion writes.
                             if unsafe { to_32s(&audio, &mut pcm) } {
                                 loudness_float.clear();
                                 loudness_float
@@ -422,6 +446,10 @@ impl NdiReceiver {
                                         reference_level: 20,
                                         p_data: pcm_buf.as_mut_ptr(),
                                     };
+                                    // SAFETY: `audio` is the frame just
+                                    // captured; `pcm_buf` holds
+                                    // `samples * src_channels` i16s and
+                                    // outlives the call.
                                     unsafe { to_16s(&audio, &mut pcm) };
                                     out.write(&first_two_channels(
                                         pcm_buf,
@@ -433,6 +461,8 @@ impl NdiReceiver {
                         }
                     }
 
+                    // SAFETY: the audio frame just captured, freed once; the
+                    // conversions above copied out of it.
                     unsafe { free_audio(recv, &audio) };
                 }
 
@@ -441,6 +471,7 @@ impl NdiReceiver {
                     emit(ReceiverEvent::ConnectionStateChanged(false));
                 }
 
+                // SAFETY: the metadata frame just captured, freed once.
                 frame_type::METADATA => unsafe { free_metadata(recv, &metadata) },
 
                 _ => {}
@@ -449,6 +480,8 @@ impl NdiReceiver {
 
         log::debug!("NDI Receiver: [4] Capture loop ended, cleaning up");
         emit(ReceiverEvent::ConnectionStateChanged(false));
+        // SAFETY: `recv` is live, every captured frame has been freed, and
+        // it is not used after this.
         unsafe { recv_destroy(recv) };
         log::debug!("NDI Receiver: [5] Disconnected from {name}");
 
@@ -524,20 +557,42 @@ pub(crate) fn first_two_channels(pcm: Vec<i16>, channels: usize, samples: usize)
     stereo
 }
 
-/// Copy a BGRX/BGRA frame out of NDI's buffer into tight rows.
+/// The bytes of a captured video frame that [`copy_frame`] reads: every
+/// stride but the last, then as much of the last row as holds pixels.
 ///
 /// # Safety
 ///
-/// `video.p_data` must point to `yres` rows of `line_stride_in_bytes` bytes,
-/// each holding at least `xres` four-byte pixels.
-unsafe fn copy_frame(video: &VideoFrameV2) -> VideoFrame {
-    let width = video.xres as usize;
-    let height = video.yres as usize;
-    let stride = video.line_stride_in_bytes as usize;
+/// `video` must describe a frame the SDK captured and has not been given back
+/// yet, with a non-null `p_data` and positive `xres`, `yres` and
+/// `line_stride_in_bytes`: NDI then guarantees `yres` rows of
+/// `line_stride_in_bytes` bytes at `p_data`. The slice must not outlive the
+/// free of that frame.
+unsafe fn frame_bytes(video: &VideoFrameV2) -> &[u8] {
+    let len = frame_len(
+        video.xres as usize,
+        video.yres as usize,
+        video.line_stride_in_bytes as usize,
+    );
+    // SAFETY: the caller's contract: `len` is at most `yres * stride`, all
+    // readable and left alone by NDI until the frame is freed.
+    unsafe { std::slice::from_raw_parts(video.p_data, len) }
+}
+
+/// How many bytes of a `height`-row frame [`copy_frame`] reads.
+fn frame_len(width: usize, height: usize, stride: usize) -> usize {
+    (height - 1) * stride + (width * 4).min(stride)
+}
+
+/// Copy a BGRX/BGRA frame out of NDI's buffer into tight rows.
+///
+/// `bytes` holds `height` rows `stride` bytes apart (the last one may stop
+/// where its pixels end, see [`frame_len`]).
+fn copy_frame(bytes: &[u8], width: usize, height: usize, stride: usize) -> VideoFrame {
     let row = width * 4;
     let mut data = Vec::with_capacity(row * height);
     for y in 0..height {
-        let line = std::slice::from_raw_parts(video.p_data.add(y * stride), row.min(stride));
+        let start = y * stride;
+        let line = &bytes[start..start + row.min(stride)];
         data.extend_from_slice(line);
         // A stride shorter than a row of pixels is a malformed frame; QImage
         // would read past it. Pad rather than read memory NDI did not give us.
@@ -570,6 +625,69 @@ fn scale_frame(frame: VideoFrame, width: i32, height: i32, mode: TransformationM
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A frame as NDI hands it over, in a buffer exactly `yres * stride`
+    /// long, so Miri flags any read past it.
+    fn ndi_frame(xres: i32, yres: i32, stride: i32, buffer: &mut [u8]) -> VideoFrameV2 {
+        assert_eq!(buffer.len(), (yres * stride) as usize);
+        VideoFrameV2 {
+            xres,
+            yres,
+            line_stride_in_bytes: stride,
+            p_data: buffer.as_mut_ptr(),
+            ..VideoFrameV2::default()
+        }
+    }
+
+    #[test]
+    fn padded_rows_are_copied_tight() {
+        // 2x2 pixels, 12-byte stride: 4 bytes of padding per row.
+        let mut buffer: Vec<u8> = (0..24).collect();
+        let video = ndi_frame(2, 2, 12, &mut buffer);
+        // SAFETY: `video` describes `buffer`, which outlives `bytes`.
+        let bytes = unsafe { frame_bytes(&video) };
+        assert_eq!(bytes.len(), 12 + 8);
+        let frame = copy_frame(bytes, 2, 2, 12);
+        assert_eq!((frame.width, frame.height), (2, 2));
+        assert_eq!(
+            frame.data,
+            [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 16, 17, 18, 19]
+        );
+    }
+
+    #[test]
+    fn tight_rows_read_the_whole_buffer_and_no_more() {
+        let mut buffer: Vec<u8> = (0..48).collect();
+        let video = ndi_frame(4, 3, 16, &mut buffer);
+        // SAFETY: as above.
+        let bytes = unsafe { frame_bytes(&video) };
+        assert_eq!(bytes.len(), buffer.len());
+        assert_eq!(copy_frame(bytes, 4, 3, 16).data, buffer);
+    }
+
+    #[test]
+    fn a_stride_shorter_than_a_row_is_padded_not_overread() {
+        // 3 pixels (12 bytes) a row but only 8 bytes between rows.
+        let mut buffer: Vec<u8> = (1..=16).collect();
+        let video = ndi_frame(3, 2, 8, &mut buffer);
+        // SAFETY: as above.
+        let bytes = unsafe { frame_bytes(&video) };
+        assert_eq!(bytes.len(), 16);
+        let frame = copy_frame(bytes, 3, 2, 8);
+        assert_eq!(frame.data.len(), 24);
+        assert_eq!(&frame.data[..12], &[1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0]);
+        assert_eq!(
+            &frame.data[12..],
+            &[9, 10, 11, 12, 13, 14, 15, 16, 0, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn one_row_frames() {
+        assert_eq!(frame_len(1, 1, 4), 4);
+        assert_eq!(frame_len(1, 1, 64), 4);
+        assert_eq!(frame_len(16, 1, 64), 64);
+    }
 
     #[test]
     fn mono_and_stereo_play_as_they_come() {

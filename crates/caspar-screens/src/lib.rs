@@ -26,6 +26,11 @@
 //! `caspar_panel_inspector::dialog_position` clamps them to the window.
 
 #![deny(missing_docs)]
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 
 mod platform;
 mod rules;
