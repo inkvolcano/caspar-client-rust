@@ -3018,6 +3018,11 @@ mod tests {
         let base = r.tree().item(clip).command.base();
         assert_eq!((base.base_channel(), base.videolayer()), (3, 40));
         assert_eq!(r.undo_stack().undo_text(), Some("Add Item"));
+        // `treeWidgetRundown->setFocus()`: F2 plays the new row next
+        // (the keyboard-only show, work item 358).
+        let active = vm.active_tab();
+        assert!(active.is_some());
+        assert_eq!(vm.take_focus(), active);
     }
 
     /// `RundownItemFactory`: the movie widget puts the Library item's name

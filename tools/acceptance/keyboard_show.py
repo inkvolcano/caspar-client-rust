@@ -80,7 +80,7 @@ def read_script(path):
                 raise SystemExit('%s:%d: an action before the first step' % (path, number))
             elif word == 'expect':
                 steps[-1].expect.append(rest)
-            elif word in ('key', 'type', 'focus', 'rows', 'osc', 'wait', 'save', 'menu-quit'):
+            elif word in ('key', 'type', 'focus', 'rows', 'osc', 'wait', 'save', 'exit', 'title'):
                 steps[-1].actions.append((word, rest))
             else:
                 raise SystemExit('%s:%d: unknown action %r' % (path, number, word))
@@ -152,13 +152,16 @@ class KeyboardSession(run.Session):
             if self.focus_on(step, 'rundown'):
                 self.keys(['Home'] + ['Down'] * int(rest))
                 time.sleep(0.2)
-        elif word == 'menu-quit':
-            self.keys(['alt', 'Up', 'Up', 'Return'])
+        elif word == 'title':
+            name = run.x('getwindowname', self.window)
+            if rest not in name:
+                self.note(step, 'the window title is %r, not one with %r' % (name, rest))
+        elif word == 'exit':
             try:
                 self.process.wait(15)
             except subprocess.TimeoutExpired:
                 boxes = [name for _, name in run.other_windows(self.window)]
-                self.note(step, 'File > Quit by keys did not quit within 15 s (open: %s); closed by the harness' % (
+                self.note(step, 'did not exit within 15 s (other windows: %s); closed by the harness' % (
                     ', '.join(boxes) or 'none'))
                 self.quit(step)
         else:
@@ -175,7 +178,7 @@ class KeyboardSession(run.Session):
             if index:
                 self.server.record({'step': step.id})
             for word, rest in step.actions:
-                if self.process.poll() is not None:
+                if self.process.poll() is not None and word != 'exit':
                     self.note(step.id, 'the client had exited')
                     break
                 self.act(step.id, word, rest)
@@ -341,7 +344,7 @@ def judge(results, steps):
         except OSError:
             saved[phase] = ''
     results['file_checks'] = [
-        ('Rust saved the same bytes as C++', results['file_rust'] == results['file_cpp']),
+        ('Rust saved the same bytes as C++ (answered Yes when quitting)', results['file_rust'] == results['file_cpp']),
         ('C++ saved the new row', '<label>Second bumper</label>' in saved['cpp']),
         ('Rust saved the new row', '<label>Second bumper</label>' in saved['rust']),
     ]

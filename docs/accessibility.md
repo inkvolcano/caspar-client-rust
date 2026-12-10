@@ -77,6 +77,27 @@ How the Rust client works with screen readers and the keyboard (work item
     empty", and each bank row reads "Bank 3", its label and "Channel and
     layer 1-10". Banks are assigned from the keyboard with the bank hotkeys,
     Ctrl+1 to Ctrl+9 by default (Settings > Hotkeys, `HotkeyBank1`..`9`).
+  - **The menu bar by keyboard** (Windows and Linux; macOS has the system's
+    menu bar). Alt pressed and let go on its own lights File, as
+    `QMenuBar` does: Left and Right walk the titles, Down, Up, Return or
+    Space open the menu with its first entry current, Right opens a
+    submenu or the next menu, Left goes back, Return runs the entry, Esc
+    closes the menu and Esc or Alt again leaves the bar, giving the focus
+    back where it was. While the bar has the keyboard the window shortcuts
+    stop (`caspar_ui::menu_keys`, test `alt_opens_the_menu_bar_without_a_mouse`).
+  - **The Menu key** on a focused Library tree opens the current row's
+    context menu under it (Add item, Add image, Delete...), as Qt's
+    `contextMenuEvent` from the keyboard does. Home and End go to the first
+    and last row. After Add item the focus goes to the rundown, as
+    `treeWidgetRundown->setFocus()` does in the original.
+  - **Inspector lists** (Server, Transition, Tween...) take Up, Down, Home and
+    End while closed, picking the item without opening the list, as a
+    closed `QComboBox` does.
+  - **Message boxes** answer a button's underlined letter alone, as
+    `QMessageBox` does: the Quit box (Yes, No, Cancel) has no default
+    button in either client, so Y, N or Esc answer it.
+  - The Shotbox is not reachable by keyboard, as in the original (its
+    buttons are `Qt::NoFocus`; items reach it by drag and drop).
   - Picture-only widgets that are not Tab stops in Qt are not here either: the
     Preview picture, the audio meters and the loudness readout. They read as an
     image and meters.

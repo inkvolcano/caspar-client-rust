@@ -22,13 +22,14 @@
 #   wait <ms>            let the client work (default after each step: 1200)
 #   expect <amcp line>   a line the C++ client must send in this step
 #   save                 Ctrl+S, then wait for the rundown file to change
-#   menu-quit            the File menu's Quit by keys (Alt, Up, Up, Return),
-#                        then wait for the client to exit
+#   title <text>        the main window's title must have <text> in it
+#   exit                 wait for the client to exit
 
 step open "Alt, File, Open Recent Rundown, the first path"
 wait 2000
 key alt Down Down Down Down Right Return
 wait 2500
+title last-night.xml
 expect VERSION SERVER
 expect CLS
 
@@ -84,5 +85,8 @@ step panic "Esc, Esc with the panic clear switched on (the search bar is always 
 rows 0
 key Escape Escape
 
-step quit "File > Quit by keys"
-menu-quit
+step quit "File > Quit by keys; Y (Yes) saves the bank assignment"
+key alt Up Up Return
+wait 1000
+key y
+exit

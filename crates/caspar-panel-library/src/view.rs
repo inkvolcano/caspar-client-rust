@@ -745,6 +745,68 @@ mod tests {
         );
     }
 
+    fn key(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// Item 358: the Menu key on a focused tree opens the current row's
+    /// context menu below it, as Qt's `contextMenuEvent` from the keyboard
+    /// does; Down and Return then add the item.
+    #[test]
+    fn the_menu_key_opens_the_row_menu_and_return_adds_the_item() {
+        let ctx = egui::Context::default();
+        let mut panel = LibraryPanel::new(MockViewModel::new());
+        frame(&ctx, &mut panel, Vec::new());
+        frame(&ctx, &mut panel, Vec::new());
+        let (first, _) = frame(&ctx, &mut panel, vec![tab()]).expect("focus");
+        assert_eq!(first, tree_focus_id(Page::Tools));
+        // Home is a category (no menu); Down is its first tool.
+        frame(&ctx, &mut panel, vec![key(egui::Key::Home)]);
+        frame(&ctx, &mut panel, vec![key(egui::Key::ArrowDown)]);
+        MockViewModel::deliver(&mut panel);
+        frame(&ctx, &mut panel, vec![key(egui::Key::Menu)]);
+        let texts = painted_after(&ctx, &mut panel);
+        assert!(texts.iter().any(|t| t == "Add item"), "{texts:?}");
+        frame(&ctx, &mut panel, vec![key(egui::Key::ArrowDown)]);
+        frame(&ctx, &mut panel, vec![key(egui::Key::Enter)]);
+        let fired = MockViewModel::deliver(&mut panel);
+        assert!(
+            fired
+                .iter()
+                .any(|e| matches!(e, crate::events::LibraryEvent::AddRundownItem(_))),
+            "{fired:?}"
+        );
+        let texts = painted_after(&ctx, &mut panel);
+        assert!(!texts.iter().any(|t| t == "Add item"), "menu closed");
+    }
+
+    /// The texts one more frame of `panel` paints in `ctx`.
+    fn painted_after(ctx: &egui::Context, panel: &mut LibraryPanel<MockViewModel>) -> Vec<String> {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(400.0, 700.0),
+            )),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| panel.ui(ui));
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Draws one frame with the body font at `size` px and returns the
     /// tree row heights, the tool box header height and the spin box sizes.
     fn sizes_at(size: f32) -> (f32, f32, f32, Vec2, Vec2) {

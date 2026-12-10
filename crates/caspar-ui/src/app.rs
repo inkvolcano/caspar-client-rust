@@ -1602,33 +1602,33 @@ impl CasparApp {
             .ui(ui, |ui| {
                 for (index, menu) in menus.iter().enumerate() {
                     let highlighted = self.lit_title == Some(index) || keyboard == Some(index);
-                    let (now, _, id) =
-                        chrome.title(ui, menu.title, highlighted, |ui| {
-                            // `editMenu` `aboutToShow` -> `InspectorUndo::commit`:
-                            // the Undo the menu offers is the edit in progress.
-                            if menu.entries.iter().any(|e| {
-                                matches!(
-                                    e,
-                                    Entry::Action {
-                                        command: Command::Undo,
-                                        ..
-                                    }
-                                )
-                            }) {
-                                crate::host::undo::about_to_show_edit_menu(
-                                    &mut self.hosted.rundown.model,
-                                );
-                                self.follow_undo();
-                            }
-                            self.menu_entries(ui, &chrome, &menu.entries, &mut fired);
-                        });
+                    let (now, _, id) = chrome.title(ui, menu.title, highlighted, |ui| {
+                        // `editMenu` `aboutToShow` -> `InspectorUndo::commit`:
+                        // the Undo the menu offers is the edit in progress.
+                        if menu.entries.iter().any(|e| {
+                            matches!(
+                                e,
+                                Entry::Action {
+                                    command: Command::Undo,
+                                    ..
+                                }
+                            )
+                        }) {
+                            crate::host::undo::about_to_show_edit_menu(
+                                &mut self.hosted.rundown.model,
+                            );
+                            self.follow_undo();
+                        }
+                        self.menu_entries(ui, &chrome, &menu.entries, &mut fired);
+                    });
                     titles.push(id);
                     if now {
                         lit = Some(index);
                     }
                 }
             });
-        self.menu_keys.after_bar(ui.ctx(), titles, !fired.is_empty());
+        self.menu_keys
+            .after_bar(ui.ctx(), titles, !fired.is_empty());
         if lit != self.lit_title {
             self.lit_title = lit;
             ui.ctx().request_repaint();
@@ -2126,6 +2126,11 @@ impl eframe::App for CasparApp {
 }
 
 impl CasparApp {
+    /// Where the keyboard is in the menu bar (tests).
+    pub fn menu_mode(&self) -> crate::menu_keys::Mode {
+        self.menu_keys.mode()
+    }
+
     /// The menu bar's keys ([`crate::menu_keys`]), before egui reads the
     /// input. Not on macOS, where the system's menu bar has them.
     pub fn menu_raw_input(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {

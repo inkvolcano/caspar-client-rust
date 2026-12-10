@@ -52,6 +52,9 @@ pub struct MenuKeys {
     /// The menu was opened this frame or the last: egui needs a frame to
     /// show it before it can tell whether it closed.
     opened_at: u64,
+    /// Highlight the first entry once the menu is past its first frame
+    /// (egui lays a new popup out in a sizing pass that takes no keys).
+    pending_down: Option<Event>,
 }
 
 impl Default for MenuKeys {
@@ -65,6 +68,7 @@ impl Default for MenuKeys {
             return_focus: None,
             open_request: None,
             opened_at: 0,
+            pending_down: None,
         }
     }
 }
@@ -106,7 +110,14 @@ impl MenuKeys {
             self.alt_alone = false;
             return;
         }
-        let mut out = Vec::with_capacity(raw.events.len());
+        let mut out = Vec::with_capacity(raw.events.len() + 1);
+        if matches!(self.mode, Mode::Open(_)) && ctx.cumulative_pass_nr() > self.opened_at {
+            // egui focuses a menu's first entry when Down comes with the
+            // focus on the menu's own button.
+            if let Some(down) = self.pending_down.take() {
+                out.push(down);
+            }
+        }
         for event in std::mem::take(&mut raw.events) {
             match &event {
                 Event::ModifiersChanged(m) => {
@@ -125,6 +136,9 @@ impl MenuKeys {
                     }
                     out.push(event);
                 }
+                // eframe reports a modifier going down as its own key too;
+                // the change of modifiers above is what counts for those.
+                Event::Key { key, .. } if is_modifier(*key) => out.push(event),
                 Event::Key { pressed: true, .. }
                 | Event::Text(_)
                 | Event::PointerButton { pressed: true, .. }
@@ -192,9 +206,7 @@ impl MenuKeys {
                     Key::ArrowRight => self.bar_move(ctx, (i + 1) % count),
                     Key::ArrowDown | Key::ArrowUp | Key::Enter | Key::Space => {
                         self.open(ctx, i);
-                        // egui focuses the first entry when Down comes with
-                        // the focus on the menu's own button.
-                        out.push(down(event));
+                        self.pending_down = Some(down(event));
                     }
                     Key::Escape => self.leave(ctx, true),
                     // QMenuBar: any other key leaves the bar and is not
@@ -229,13 +241,13 @@ impl MenuKeys {
                     {
                         let next = (i + 1) % count;
                         self.open(ctx, next);
-                        out.push(down(event));
+                        self.pending_down = Some(down(event));
                         true
                     }
                     Key::ArrowLeft if in_top => {
                         let previous = (i + count - 1) % count;
                         self.open(ctx, previous);
-                        out.push(down(event));
+                        self.pending_down = Some(down(event));
                         true
                     }
                     _ => false,
@@ -255,6 +267,8 @@ impl MenuKeys {
         self.open_request = Some(index);
         self.opened_at = ctx.cumulative_pass_nr();
         self.focus_title(ctx, index);
+        // The frame after this one highlights the first entry.
+        ctx.request_repaint();
     }
 
     fn focus_title(&self, ctx: &egui::Context, index: usize) {
@@ -280,6 +294,7 @@ impl MenuKeys {
         }
         self.mode = Mode::Off;
         self.open_request = None;
+        self.pending_down = None;
         let back = self.return_focus.take();
         ctx.memory_mut(|m| match (restore, back) {
             (true, Some(id)) => m.request_focus(id),
@@ -317,7 +332,8 @@ impl MenuKeys {
                 .titles
                 .get(i)
                 .is_some_and(|t| egui::Popup::is_id_open(ctx, popup_of(*t)));
-            let settling = ctx.cumulative_pass_nr() <= self.opened_at + 1;
+            let settling =
+                self.pending_down.is_some() || ctx.cumulative_pass_nr() <= self.opened_at + 1;
             if fired || (!open && !settling) {
                 self.leave(ctx, true);
             }
@@ -331,6 +347,20 @@ impl MenuKeys {
             }
         }
     }
+}
+
+fn is_modifier(key: Key) -> bool {
+    matches!(
+        key,
+        Key::ShiftLeft
+            | Key::ShiftRight
+            | Key::ControlLeft
+            | Key::ControlRight
+            | Key::AltLeft
+            | Key::AltRight
+            | Key::SuperLeft
+            | Key::SuperRight
+    )
 }
 
 /// `event` as an ArrowDown press with no modifiers.
