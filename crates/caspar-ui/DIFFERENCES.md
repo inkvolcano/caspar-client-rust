@@ -437,3 +437,24 @@ the servers. What differs:
   startup line's two numbers to the file it names, for the CI performance
   gates (`crates/caspar-perf-gates`, item 189). The C++ client has nothing
   like it; unset, nothing is written. <!-- difference: ui/caspar-perf-first-frame-file -->
+
+## Nothing blocks the window's thread (item 268, `docs/ui-thread.md`)
+
+- **The missing-media scan looks at the folders off the window's thread**
+  (`src/host/missing_media.rs`, `MissingMediaScans`). The original scanned
+  on the GUI thread, stat'ing every row's file in its server's media folder
+  (often a share), so a large rundown on a slow share held the window. Here
+  the marks and the status line come in the frame after a `missing-media`
+  thread ends, usually the next one; a newer request for the same tab
+  replaces one still running. Check Before Going Live still scans before it
+  opens, as the dialog needs the answer. <!-- difference: ui/missing-media-scan-off-window-thread -->
+- **The as-run log is written off the window's thread** (`caspar_ops::as_run_writer::AsRunThread`).
+  The original wrote and flushed each line on the GUI thread, and opened the
+  day's file and pruned old ones there; the folder may be a NAS. The lines,
+  their times (when the command was sent) and the files are the same; they
+  reach the disk a moment later, in order. <!-- difference: ui/as-run-log-written-off-window-thread -->
+- **`CASPARCG_FRAME_WATCHDOG`** (on in debug builds; `_FILE`, `_MS`): any
+  frame over 50 ms is logged with the part of the frame and the panel that
+  ran long, and a frame still running after a second is logged while it
+  runs (`caspar_log::watchdog`). The C++ client has nothing like it; in a
+  release build without the variables nothing changes. <!-- difference: ui/frame-watchdog -->

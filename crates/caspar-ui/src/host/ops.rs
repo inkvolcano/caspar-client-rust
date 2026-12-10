@@ -48,7 +48,7 @@ use caspar_ops::ui::dialogs::{FindReplaceWindow, ReadinessWindow, RundownVersion
 use caspar_ops::ui::shotbox::{ShotboxContext, ShotboxPanel};
 use caspar_ops::ui::simple_mode::{SimpleModeContext, SimpleModePanel};
 use caspar_ops::ui::trigger_banks::TriggerBanksPanel;
-use caspar_ops::{as_run_writer::AsRunWriter, keep_awake, safe_start};
+use caspar_ops::{as_run_writer::AsRunThread, keep_awake, safe_start};
 use caspar_rundown::{ItemId, Rundown, RundownCommand};
 use caspar_rundown_tabs::TabId;
 use chrono::{DateTime, Local};
@@ -791,8 +791,9 @@ pub struct OpsHost {
     pub time_triggers: TimeTriggers,
     /// The second the time triggers last looked at the clock.
     last_second: Option<i64>,
-    /// As-run log writer.
-    pub as_run: AsRunWriter,
+    /// As-run log writer, writing on a thread of its own (the folder may be
+    /// on a NAS).
+    pub as_run: AsRunThread,
     /// Every server's written commands: (address, port, subscription).
     written: Vec<(String, i32, Subscription<String>)>,
     /// `MediaInfoClient::getInstance()`: the Inspector asks it, a Library
@@ -852,7 +853,7 @@ impl OpsHost {
             versions: None,
             time_triggers: TimeTriggers::new(),
             last_second: None,
-            as_run: AsRunWriter::new(),
+            as_run: AsRunThread::new(),
             written: Vec::new(),
             media_info: Arc::new(Mutex::new(MediaInfoClient::new())),
             refreshes: None,
@@ -1801,6 +1802,8 @@ mod tests {
         written.publish("PLAY 1-10 \"AMB\" LOOP ".into());
         written.publish("INFO 1".into());
         OpsHost::pump(&mut hosted, &mut shell, None, now());
+        // Written on the as-run thread (item 268): wait for it.
+        hosted.ops.as_run.flush();
         let text = std::fs::read_to_string(dir.path().join("AsRun_2026-12-10.csv")).unwrap();
         // One line, for the playout command only, by address:port (no
         // server of that name).

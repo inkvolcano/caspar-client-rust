@@ -28,6 +28,7 @@ pub mod file;
 pub mod frames;
 pub mod line;
 pub mod logger;
+pub mod watchdog;
 
 pub use file::{log_folder, prune, DailyLog};
 pub use line::{format_line, Level};

@@ -183,10 +183,33 @@ impl std::fmt::Debug for TrackedChild {
     }
 }
 
+/// How long dropping a [`TrackedChild`] waits for the killed program on the
+/// dropping thread before the rest of the wait moves to a thread of its own.
+pub const DROP_WAIT: Duration = Duration::from_millis(20);
+
 impl Drop for TrackedChild {
-    /// `~QProcess`: kill what still runs and wait for it.
+    /// `~QProcess`: kill what still runs and wait for it. The window often
+    /// drops these (a Shell Command row removed, the preview seeking), and
+    /// `~QProcess` blocked the GUI thread for as long as the program took to
+    /// end, up to 30 s: here the dropping thread waits [`DROP_WAIT`] at most
+    /// and a `child-reaper` thread waits out the rest. The program stays
+    /// tracked until then, so [`kill_all`] at quit still waits for it.
     fn drop(&mut self) {
-        self.inner.kill_and_wait(WAIT_AFTER_KILL);
+        if self.inner.kill_and_wait(DROP_WAIT) {
+            return;
+        }
+        let inner = Arc::clone(&self.inner);
+        let reaper = std::thread::Builder::new()
+            .name("child-reaper".into())
+            .spawn(move || {
+                // Killed already, and warned about if it had to be.
+                if inner.wait_for(WAIT_AFTER_KILL).is_none() {
+                    log::warn!("{} did not end after it was killed", inner.program);
+                }
+            });
+        if reaper.is_err() {
+            self.inner.wait_for(WAIT_AFTER_KILL);
+        }
     }
 }
 
@@ -249,16 +272,24 @@ mod tests {
 
     // One test, so the global registry is not shared between threads of
     // the test harness while counting.
+    // difference: common/tracked-child-drop-waits-briefly
     #[test]
     fn drop_and_kill_all_leave_nothing_running() {
         let mut quick = TrackedChild::spawn(&mut sleeper(), true).unwrap();
         quick.kill().unwrap();
         assert!(quick.wait_for(Duration::from_secs(10)).is_some());
 
-        let start = Instant::now();
         let dropped = TrackedChild::spawn(&mut sleeper(), false).unwrap();
+        let start = Instant::now();
         drop(dropped);
-        assert!(start.elapsed() < Duration::from_secs(10));
+        // At most DROP_WAIT on the dropping thread, however long the
+        // program takes to end; the scheduler gets some slack.
+        assert!(start.elapsed() < DROP_WAIT + Duration::from_millis(500));
+        let end = Instant::now() + Duration::from_secs(10);
+        while running() > 0 && Instant::now() < end {
+            std::thread::sleep(POLL);
+        }
+        assert_eq!(running(), 0, "the reaper waited the dropped program out");
 
         let a = TrackedChild::spawn(&mut sleeper(), true).unwrap();
         let b = TrackedChild::spawn(&mut sleeper(), false).unwrap();
