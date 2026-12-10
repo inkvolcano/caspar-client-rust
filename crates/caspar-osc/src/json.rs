@@ -441,10 +441,26 @@ mod tests {
             b"{\"a\":tru",
             b"{\"a\":12",
             b"[\"abc",
+            b"[\"\\u00",
+            b"[\"\\u",
             b"{\"abc",
         ] {
             assert_eq!(from_json(text), None, "{}", String::from_utf8_lossy(text));
         }
+    }
+
+    #[test]
+    fn the_last_utf16_code_point_is_one_unit() {
+        let units = |doc: &[u8]| match from_json(doc) {
+            Some(JsonValue::Array(v)) => match &v[0] {
+                JsonValue::String(s) => s.clone(),
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(units(b"[\"\\uffff\"]"), [0xffff]);
+        assert_eq!(units("[\"\u{10000}\"]".as_bytes()), [0xd800, 0xdc00]);
+        assert_eq!(units(b"[\"\\u0041\"]"), [0x41]);
     }
 
     #[test]

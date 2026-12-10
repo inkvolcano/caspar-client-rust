@@ -81,3 +81,36 @@ fn after_auto_play_writes_each_kind_of_item_as_its_widget_did() {
     engine.after_auto_play(5, AfterAutoPlay::Nothing);
     assert_eq!(engine.item(5), Some(&PlayItem::Movie(armed_movie())));
 }
+
+#[test]
+fn window_events_name_only_their_commands() {
+    use caspar_onair::gateway::{sent, WindowEvent};
+    use caspar_onair::Event;
+    use caspar_rundown_tabs::TabId;
+    let events = vec![
+        WindowEvent::Tab {
+            tab: TabId(1),
+            event: Event::Send {
+                device: "main".into(),
+                command: "PLAY 1-10 \"AMB\"".into(),
+            },
+        },
+        WindowEvent::Tab {
+            tab: TabId(2),
+            event: Event::Rundown(caspar_rundown::Effect::StructureChanged),
+        },
+        WindowEvent::Tab {
+            tab: TabId(2),
+            event: Event::Send {
+                device: "backup".into(),
+                command: "STOP 1-10".into(),
+            },
+        },
+    ];
+    assert_eq!(events[0].sent(), Some(("main", "PLAY 1-10 \"AMB\"")));
+    assert_eq!(events[1].sent(), None);
+    assert_eq!(
+        sent(&events),
+        [("main", "PLAY 1-10 \"AMB\""), ("backup", "STOP 1-10")]
+    );
+}

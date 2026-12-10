@@ -71,7 +71,13 @@ jobs:
             echo "No changed code in the mutation-tested crates." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          cargo mutants $scope --shard ${{ matrix.shard }}/4 --no-shuffle -j 2 -o mutants-out
+          # Exit code 2 (missed mutants) is judged by the next step.
+          cargo mutants $scope --shard ${{ matrix.shard }}/4 --no-shuffle -j 2 -o mutants-out || [ $? -eq 2 ]
+
+      - name: New survivors
+        run: |
+          [ -d mutants-out/mutants.out ] || exit 0
+          python3 tools/mutants/check-missed.py mutants-out/mutants.out
 
       - name: Job summary
         if: always()

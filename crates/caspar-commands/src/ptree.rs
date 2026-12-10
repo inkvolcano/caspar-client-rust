@@ -841,6 +841,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn put_replaces_the_first_child_of_that_key_or_adds_one() {
+        let mut pt = Ptree::new();
+        pt.put("a", "1");
+        pt.put("b", "2");
+        pt.put("a", "3");
+        pt.put("c", "4");
+        let pairs: Vec<(&str, &str)> = pt
+            .children
+            .iter()
+            .map(|(k, c)| (k.as_str(), c.data.as_str()))
+            .collect();
+        assert_eq!(pairs, [("a", "3"), ("b", "2"), ("c", "4")]);
+    }
+
+    #[test]
     fn text_next_to_elements_keeps_its_spaces() {
         let pt = read_xml("<r>  a <k>v</k> b  </r>").unwrap();
         assert_eq!(pt.get_child("r").unwrap().data, "  a  b  ");
