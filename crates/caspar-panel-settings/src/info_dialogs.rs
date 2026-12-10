@@ -5,7 +5,6 @@
 //! WhatsNewDialog.cpp.
 
 use caspar_common::qt_chrome::QtScrollArea as _;
-use caspar_common::tool_tip::QtToolTip;
 use egui::{Pos2, Rect, Ui, Vec2};
 
 use crate::change_list::{self, Document, Layout};
