@@ -24,6 +24,11 @@ Ported from `src/Core` at inkvolcano/casparcg-client `073ece65`: `EventManager`,
   `EventManager::fire(event)`. The ones that did more than emit are still methods.
 - **`LibraryManager` is driven, not signalled.** Its slots are methods; `run()` (a tokio
   task) or `pump()` (the caller's own loop) calls them one at a time, as the GUI thread did.
+- **OSC events reach the registry through one dispatcher.** The original's listeners call
+  `OscSubscriptionRegistry::getInstance().dispatch` themselves, on the main thread. The
+  `caspar-osc` listeners send events down a channel; `osc::OscDispatcher` is its other end and
+  calls `dispatch`, driven by `run()` (a tokio task) or `pump()` (the caller's own loop). The
+  registry is the one handed to `OscListeners::new`, not a global.
 - **`GpiManager::reinitialize` is async**, because `caspar_gpi::GpiDevice::reset` is.
 
 ## Behaviour
@@ -31,6 +36,13 @@ Ported from `src/Core` at inkvolcano/casparcg-client `073ece65`: `EventManager`,
 - **`OscDeviceManager` holds a real sender.** The original sets `oscSender` to a null
   pointer and never creates one; OSC Output items call `send` through null, which works only
   because `OscSender::send` touches no member.
+- **A negative `OscRefreshRate` still delivers monitor events.** In the original
+  `QTimer::singleShot` refuses a negative time ("Timers cannot have negative timeouts"), the
+  batch is never handed over and every monitor subscription (timecode, audio levels) stays
+  silent until the setting is put right and the client restarted. Here it is treated like 0:
+  `caspar-osc` hands a batch over every millisecond.
+- **Starting an OSC listener that is already running stops the first one.** The original
+  leaks it, still bound and still delivering. Nothing starts a listener twice.
 - **`GpiManager::reinitialize` before `initialize` initializes.** The original dereferences
   a null device.
 - **An `INFO` line of one word gives no channel format.** The original indexes
@@ -73,4 +85,6 @@ of each type starts with) and `rundown_types.golden`.
 - `src/qt.rs`: `QtKey` (a `QMap<QString, _>` key ordered by UTF-16 code unit) and `to_int`
   (`QString::toInt()` without `ok`) belong in `qtcompat`.
 - `deps::rundown` and `deps::osc_defaults` stand in for caspar-common batch C (`Global.h`);
-  the OSC listener traits for caspar-osc; `CommandRef` for caspar-commands.
+  `CommandRef` for caspar-commands. The database, server, GPI and OSC traits in `deps` are
+  implemented for the real crates (`caspar_db::Database`, `AmcpDevice`, `caspar_gpi::GpiDevice`,
+  `osc::OscListeners`); `tests/end_to_end.rs` runs all of them together.

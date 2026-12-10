@@ -1,13 +1,13 @@
 //! What this crate uses of the crates beneath it.
 //!
-//! The models are the real ones, re-exported. The database, a server and the
-//! GPI box are traits, so the managers can be tested without a file, a socket
-//! or a serial port; each trait is implemented here for the real type.
+//! The models are the real ones, re-exported. The database, a server, the
+//! GPI box and the OSC listeners are traits, so the managers can be tested
+//! without a file, a socket or a serial port; each trait is implemented for
+//! the real type, here or in [`crate::amcp_device`] and [`crate::osc`].
 //!
-//! Three crates are not merged yet. The part of each that is used here is a
+//! Two crates are not merged yet. The part of each that is used here is a
 //! stand-in, and says which crate replaces it: the item type names and OSC
-//! defaults (caspar-common, batch C), the OSC listeners (caspar-osc) and a
-//! command (caspar-commands).
+//! defaults (caspar-common, batch C) and a command (caspar-commands).
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -302,25 +302,31 @@ impl GpiDevice for caspar_gpi::GpiDevice {
 }
 
 // ---------------------------------------------------------------------------
-// caspar-osc (wave 1, item 4, not merged): the listeners and the sender
+// caspar-osc: the listeners and the sender
 // ---------------------------------------------------------------------------
 
+pub use caspar_osc::{OscEvent, OscSender, OscSubscription, OscSubscriptionRegistry, OscValue};
+
 /// `OscMonitorListener`: what the servers report about themselves.
+/// [`UdpMonitorListener`](crate::osc::UdpMonitorListener) is the real one.
 pub trait OscMonitorListener: Send + Sync {
     fn start(&self, port: i32, batch_interval: i32);
 }
 
 /// `OscControlListener`: remote triggering.
+/// [`UdpControlListener`](crate::osc::UdpControlListener) is the real one.
 pub trait OscControlListener: Send + Sync {
     fn start(&self, port: i32, batch_interval: i32);
 }
 
 /// `OscWebSocketListener`: remote triggering over a WebSocket.
+/// [`WebSocketListener`](crate::osc::WebSocketListener) is the real one.
 pub trait OscWebSocketListener: Send + Sync {
     fn start(&self, port: i32);
 }
 
 /// Builds what `OscDeviceManager` owns.
+/// [`OscListeners`](crate::osc::OscListeners) builds the real ones.
 pub trait OscFactory {
     type Sender;
     type Monitor: OscMonitorListener;

@@ -21,8 +21,9 @@
 //!   `tokio::time`, so tests run against a paused clock.
 //!
 //! [`deps`] is what this crate uses of the crates beneath it: the database,
-//! a server and the GPI box as traits (implemented for the real types), and
-//! stand-ins for the three crates that are not merged yet.
+//! a server, the GPI box and the OSC listeners as traits (implemented for the
+//! real types: see [`amcp_device`] and [`osc`]), and stand-ins for the two
+//! crates that are not merged yet.
 
 pub mod amcp_device;
 pub mod bus;
@@ -32,6 +33,7 @@ pub mod event_manager;
 pub mod events;
 pub mod gpi_manager;
 pub mod library_manager;
+pub mod osc;
 pub mod osc_device_manager;
 pub mod osc_websocket_manager;
 pub mod thumbnail_worker;
@@ -45,6 +47,7 @@ pub use event_manager::EventManager;
 pub use events::Event;
 pub use gpi_manager::GpiManager;
 pub use library_manager::LibraryManager;
+pub use osc::{OscDispatcher, OscListeners};
 pub use osc_device_manager::OscDeviceManager;
 pub use osc_websocket_manager::OscWebSocketManager;
 pub use thumbnail_worker::ThumbnailWorker;
