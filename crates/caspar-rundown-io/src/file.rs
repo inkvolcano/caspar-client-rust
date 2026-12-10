@@ -290,7 +290,8 @@ impl RundownFile {
         let data = tab.serialise();
         keep_version(&path, &data, env.now, versions_kept(env));
 
-        let _ = fs::remove_file(&path);
+        // QFile::remove: refuses a read-only file on Windows.
+        let _ = qtcompat::file::remove(&path);
 
         match fs::File::create(&path).and_then(|mut file| file.write_all(&data)) {
             Ok(()) => {
