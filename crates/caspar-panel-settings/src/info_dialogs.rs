@@ -106,7 +106,17 @@ pub fn about_ui(ui: &mut Ui, info: &BuildInfo) -> bool {
         ui.label(".");
     });
     ui.add_space(8.0);
-    ui.button("OK").clicked()
+    ok_row(ui)
+}
+
+/// The `.ui` dialogs' lone OK: right-aligned, `Qt::NoFocus` (so Enter does
+/// nothing), Alt+O presses it and Esc closes the dialog. True when closed.
+pub fn ok_row(ui: &mut Ui) -> bool {
+    let row = caspar_common::button_box::FixedRow::new()
+        .stretch()
+        .no_focus_button("&OK");
+    let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, true, false);
+    r.clicked.is_some() || r.rejected
 }
 
 /// The keys the Help dialog lists, as the original's text.
@@ -124,7 +134,7 @@ pub fn help_ui(ui: &mut Ui) -> bool {
                     .font(egui::TextStyle::Monospace),
             );
         });
-    ui.button("OK").clicked()
+    ok_row(ui)
 }
 
 // ── What's New ───────────────────────────────────────────────
@@ -758,14 +768,19 @@ impl SimpleIconDialog {
                 choice = Some(IconChoice::Chosen(String::new()));
             }
         });
-        ui.horizontal(|ui| {
-            if ui.button("OK").clicked() {
-                choice = Some(IconChoice::Chosen(self.icon()));
-            }
-            if ui.button("Cancel").clicked() {
-                choice = Some(IconChoice::Cancelled);
-            }
-        });
+        // SimpleIconDialog: QDialogButtonBox(Ok | Cancel), the custom field first.
+        let spec = caspar_common::button_box::ButtonBoxSpec::new(&[
+            caspar_common::button_box::StandardButton::Ok,
+            caspar_common::button_box::StandardButton::Cancel,
+        ]);
+        let r = caspar_common::dialog::ButtonBox::new(&spec)
+            .field_first(true)
+            .show(ui);
+        if r.accepted {
+            choice = Some(IconChoice::Chosen(self.icon()));
+        } else if r.rejected {
+            choice = Some(IconChoice::Cancelled);
+        }
         choice
     }
 }

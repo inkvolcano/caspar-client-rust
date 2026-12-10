@@ -130,3 +130,13 @@ original dialog against a local server). What differs:
   Stored item colours are unchanged. <!-- difference: panel-rundown/row-text-follows-theme-contrast -->
 - The Hard out field's "none" hint is in the bar's own 11 px font, so a large
   font size setting does not push it out of the bar. <!-- difference: panel-rundown/hard-out-field-s-none-hint -->
+
+## Context menu (item 232)
+
+- **Colorize Item, Save as Preset... and Remove follow the selection.**
+  `customContextMenuRequested` disables entries by position, and its positions
+  were not moved on when Add Gateway Exit was inserted: `actions().at(16)`,
+  `at(18)` and `at(20)` are now separators, so in the original those three
+  entries stay enabled with nothing selected and in a repository rundown (where
+  Remove then removes rows the repository owns). The port disables them where
+  the original's comments say it means to. <!-- difference: panel-rundown/colorize-item-save-preset-remove-follow -->

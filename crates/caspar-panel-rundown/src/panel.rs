@@ -173,21 +173,21 @@ fn custom_delay_dialog(
                     .range(custom_delay::MIN..=custom_delay::MAX)
                     .speed(1),
             );
-            if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            let _ = field;
+            // QInputDialog::getInt: OK | Cancel in the platform's order; the
+            // spin box has focus, so Enter is OK; Esc cancels.
+            use caspar_common::button_box::{ButtonBoxSpec, StandardButton};
+            let spec = ButtonBoxSpec::new(&[StandardButton::Ok, StandardButton::Cancel]);
+            let r = caspar_common::dialog::ButtonBox::new(&spec)
+                .field_first(true)
+                .show(ui);
+            if r.accepted {
                 (done, ok) = (true, true);
+            } else if r.rejected {
+                done = true;
             }
-            ui.horizontal(|ui| {
-                if ui.button("OK").clicked() {
-                    (done, ok) = (true, true);
-                }
-                if ui.button("Cancel").clicked() {
-                    done = true;
-                }
-            });
         });
-    if modal.should_close() {
-        done = true;
-    }
+    let _ = modal;
     if done {
         if ok {
             actions.push(RundownAction::ContextMenu {
@@ -2005,7 +2005,7 @@ fn context_menu(
                     }
                     Some((name, color)) => {
                         let checked = s.checked_color == Some(*name);
-                        if ui.selectable_label(checked, *name).clicked() {
+                        if caspar_common::menu::check_entry(ui, true, checked, name).clicked() {
                             actions.push(RundownAction::ContextMenu {
                                 tab: tab.id,
                                 command: ContextCommand::Colorize(color),
@@ -2020,8 +2020,7 @@ fn context_menu(
     ui.separator();
     if s.auto_loop_visible {
         ui.menu_button("Auto-Loop", |ui| {
-            if ui
-                .selectable_label(s.auto_loop_enabled, "Enable Auto-Loop")
+            if caspar_common::menu::check_entry(ui, true, s.auto_loop_enabled, "Enable Auto-Loop")
                 .clicked()
             {
                 actions.push(RundownAction::ContextMenu {
@@ -2033,8 +2032,7 @@ fn context_menu(
             ui.separator();
             for seconds in [5, 10, 30, 60] {
                 let text = format!("Every {seconds} seconds");
-                if ui
-                    .selectable_label(s.auto_loop_delay == seconds, text)
+                if caspar_common::menu::check_entry(ui, true, s.auto_loop_delay == seconds, &text)
                     .clicked()
                 {
                     actions.push(RundownAction::ContextMenu {
@@ -2045,7 +2043,7 @@ fn context_menu(
                 }
             }
             ui.separator();
-            if ui.button("Custom Delay...").clicked() {
+            if caspar_common::menu::entry_in_checked_menu(ui, true, "Custom Delay...").clicked() {
                 // Seeded with the first selected row's delay, as the
                 // submenu's ticks are.
                 *auto_loop_dialog = Some((tab.id, menus::custom_delay::start(s.auto_loop_delay)));

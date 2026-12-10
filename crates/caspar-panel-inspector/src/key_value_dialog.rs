@@ -197,15 +197,18 @@ impl KeyValueDialog {
                         ui.end_row();
                     }
                 });
-            ui.horizontal(|ui| {
-                let alt_o = ui.input(|i| i.modifiers.alt && i.key_pressed(egui::Key::O));
-                if ui.button("OK").clicked() || alt_o {
-                    if let Some(result) = self.accept() {
-                        outcome = DialogOutcome::Accepted(result);
-                    }
+            // "&OK" after a spacer, focusable: as the first auto-default
+            // button after the fields it is the default, so Enter in a field
+            // presses it; Alt+O too, and Esc rejects.
+            let row = caspar_common::button_box::FixedRow::new()
+                .stretch()
+                .button("&OK");
+            let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, true, true);
+            if r.clicked.is_some() {
+                if let Some(result) = self.accept() {
+                    outcome = DialogOutcome::Accepted(result);
                 }
-            });
-            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            } else if r.rejected {
                 outcome = DialogOutcome::Rejected;
             }
         });

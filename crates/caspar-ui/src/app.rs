@@ -1639,7 +1639,8 @@ impl CasparApp {
                     caspar_panel_settings::modal::Prompt::question(
                         "Restart the Client?",
                         caspar_panel_settings::settings_dialog::restart_question(restart),
-                    ),
+                    )
+                    .with_default(caspar_panel_settings::modal::Answer::No),
                     WindowPrompt::Restart,
                 ));
             }
