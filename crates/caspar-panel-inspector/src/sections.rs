@@ -1445,7 +1445,7 @@ impl Section for GroupSection {
                 }
                 let folders = self.folders.clone();
                 ui.add_enabled_ui(on, |ui| {
-                    ui.menu_button("\u{25be}", |ui| {
+                    caspar_common::menu::menu_button(ui, "\u{25be}", |ui| {
                         for folder in &folders {
                             if ui.button(folder).clicked() {
                                 self.folder = folder.clone();
@@ -2242,7 +2242,7 @@ impl Section for NdiInputSection {
                     self.source_edited(cx);
                 }
                 let sources = self.sources.clone();
-                ui.menu_button("\u{25be}", |ui| {
+                caspar_common::menu::menu_button(ui, "\u{25be}", |ui| {
                     for source in &sources {
                         if ui.button(source).clicked() {
                             self.source = source.clone();

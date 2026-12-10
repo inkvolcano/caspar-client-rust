@@ -437,23 +437,23 @@ pub mod ui {
         let get = |name: &str| rows.get(name).cloned().unwrap_or_default();
         let state = MenuState::read(&get, panel_id);
 
-        ui.menu_button(SIZE_MODE, |ui| {
+        crate::menu::menu_button(ui, SIZE_MODE, |ui| {
             for (label, value) in SIZE_MODES {
-                if ui.radio(state.size_mode == value, label).clicked() {
+                if crate::menu::radio_entry(ui, state.size_mode == value, label).clicked() {
                     push(ui, panel_id, Action::SizeMode(value));
                 }
             }
-            ui.separator();
+            crate::menu::separator(ui);
             ui.add_enabled(false, egui::Button::new(SETTINGS_HINT));
         });
-        ui.menu_button(ANCHOR, |ui| {
+        crate::menu::menu_button(ui, ANCHOR, |ui| {
             for (label, value) in ANCHORS {
-                if ui.radio(state.anchor == value, label).clicked() {
+                if crate::menu::radio_entry(ui, state.anchor == value, label).clicked() {
                     push(ui, panel_id, Action::Anchor(value));
                 }
             }
         });
-        ui.menu_button(MOVE, |ui| {
+        crate::menu::menu_button(ui, MOVE, |ui| {
             for (enabled, label, action) in [
                 (state.move_up, MOVE_UP, Action::MoveUp),
                 (state.move_down, MOVE_DOWN, Action::MoveDown),
@@ -462,7 +462,7 @@ pub mod ui {
                     push(ui, panel_id, action);
                 }
             }
-            ui.separator();
+            crate::menu::separator(ui);
             for (enabled, label, action) in [
                 (state.move_left, MOVE_LEFT, Action::MoveLeft),
                 (state.move_right, MOVE_RIGHT, Action::MoveRight),
@@ -473,7 +473,7 @@ pub mod ui {
             }
         });
 
-        ui.separator();
+        crate::menu::separator(ui);
         // Hidden actions take no room in a QMenu, so only the shown ones are drawn.
         let span_less = state.span_less.map(|label| (label, Action::SpanLess));
         for (label, action) in [
@@ -485,12 +485,12 @@ pub mod ui {
         .into_iter()
         .flatten()
         {
-            if ui.button(label).clicked() {
+            if crate::menu::entry(ui, label).clicked() {
                 push(ui, panel_id, action);
             }
         }
         // The panel's own `addSeparator()` after `addMoveActions`.
-        ui.separator();
+        crate::menu::separator(ui);
     }
 }
 

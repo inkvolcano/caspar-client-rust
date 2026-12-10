@@ -205,8 +205,9 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 `docs/visual/window-chrome.md`.
 
-- **Light's open menu title is a darker blue.** Qt draws Fusion's highlight
-  (#308cc6) under white text there, 3.6:1. It is darkened, keeping its hue,
+- **Light's open menu title and lit menu entry are a darker blue.** Qt draws
+  Fusion's highlight (#308cc6) under white text there, 3.6:1 (the lit entry of
+  every menu too, item 382). It is darkened, keeping its hue,
   until the text meets WCAG AA, as item 121 does for other text on colour. <!-- difference: ui/light-open-menu-title-darker-blue -->
 - **Light's menus are wide enough for their shortcuts.** The C++ menus cut
   them off ("Shift" for `Shift+C`); egui sizes the menu to its entries. <!-- difference: ui/light-menus-wide-enough-shortcuts (no test: egui sizes a popup to its entries; the window-chrome screenshots, which need the C++ app, show it) -->

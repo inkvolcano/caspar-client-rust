@@ -398,38 +398,38 @@ impl LivePanel {
             .plain_selected()
             .show(ui, |ui| {
                 caspar_common::panel_layout_menu::ui::entries(ui, "Live");
-                ui.menu_button("Connect to", |ui| {
+                caspar_common::menu::menu_button(ui, "Connect to", |ui| {
                     for entry in &entries {
                         if ui.button(&entry.label).clicked() {
                             picked = Some(Picked::Connect(entry.clone()));
                             ui.close();
                         }
                     }
-                    ui.separator();
+                    caspar_common::menu::separator(ui);
                     if ui.button("Disconnect").clicked() {
                         picked = Some(Picked::Disconnect);
                         ui.close();
                     }
                 });
-                ui.separator();
-                ui.menu_button("Audio", |ui| {
-                    ui.menu_button("Audio Track", |ui| {
+                caspar_common::menu::separator(ui);
+                caspar_common::menu::menu_button(ui, "Audio", |ui| {
+                    caspar_common::menu::menu_button(ui, "Audio Track", |ui| {
                         for (track, current) in &tracks {
                             if widgets::check_entry(ui, *current, &track.name) {
                                 picked = Some(Picked::Track(track.id));
                             }
                         }
                     });
-                    ui.separator();
+                    caspar_common::menu::separator(ui);
                     if widgets::check_entry(ui, muted, "Mute") {
                         picked = Some(Picked::Mute(!muted));
                     }
                 });
-                ui.separator();
+                caspar_common::menu::separator(ui);
                 if widgets::check_entry(ui, window_mode, "Window Mode") {
                     picked = Some(Picked::WindowMode);
                 }
-                ui.separator();
+                caspar_common::menu::separator(ui);
                 if widgets::expand_collapse_entry(ui, collapsed) {
                     picked = Some(Picked::ExpandCollapse);
                 }

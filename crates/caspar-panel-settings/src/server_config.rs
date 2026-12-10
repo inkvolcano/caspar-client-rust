@@ -1448,13 +1448,13 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                 ui.horizontal(|ui| {
                     let ok = self.document.ok && !self.busy;
                     ui.add_enabled_ui(ok, |ui| {
-                        ui.menu_button("Add", |ui| {
+                        caspar_common::menu::menu_button(ui, "Add", |ui| {
                             let mut chosen = None;
                             let mut submenu: Option<String> = None;
                             let entries = self.add_menu(api);
                             for (sub, label, kind, owner) in &entries {
                                 if label.is_empty() {
-                                    ui.separator();
+                                    caspar_common::menu::separator(ui);
                                     continue;
                                 }
                                 match sub {
@@ -1465,7 +1465,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                                                 .iter()
                                                 .filter(|e| e.0.as_deref() == Some(name.as_str()))
                                                 .collect();
-                                            ui.menu_button(name, |ui| {
+                                            caspar_common::menu::menu_button(ui, name, |ui| {
                                                 for (_, label, kind, owner) in subs {
                                                     if ui.button(label).clicked() {
                                                         chosen =
@@ -1503,7 +1503,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
                     }
                 });
             });
-            ui.separator();
+            caspar_common::menu::separator(ui);
             // In a column of its own: inside the row the form's fields were
             // laid out side by side, and the window grew off the screen.
             ui.vertical(|ui| {
@@ -1517,7 +1517,7 @@ impl<A: ServerConfigApi> ServerConfigDialog<A> {
             });
         });
 
-        ui.separator();
+        caspar_common::menu::separator(ui);
         let title = problems_title(&self.problems);
         egui::CollapsingHeader::new(title)
             .default_open(true)

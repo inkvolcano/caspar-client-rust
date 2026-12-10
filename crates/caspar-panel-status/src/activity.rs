@@ -607,25 +607,24 @@ impl ActivityPanel {
     pub fn menu(&mut self, ui: &mut egui::Ui, host: &mut dyn ActivityHost) {
         caspar_common::panel_layout_menu::ui::entries(ui, "Activity");
         let mut show = self.model.settings.show_no_activity;
-        if ui.checkbox(&mut show, "Show No Activity").changed() {
+        if caspar_common::menu::toggle_entry(ui, &mut show, "Show No Activity") {
             self.model.settings.show_no_activity = show;
             host.save_setting("ShowNoActivity", if show { "true" } else { "false" });
         }
         let mut big = self.model.settings.big_bold;
-        if ui.checkbox(&mut big, "Big & Bold Mode").changed() {
+        if caspar_common::menu::toggle_entry(ui, &mut big, "Big & Bold Mode") {
             host.save_setting("BigBoldMode", if big { "true" } else { "false" });
             host.set_big_bold_mode(big);
             self.model.set_big_bold(big);
         }
-        ui.menu_button("Minimum Height", |ui| {
+        caspar_common::menu::menu_button(ui, "Minimum Height", |ui| {
             for h in MIN_HEIGHTS {
                 let label = if h == 0 {
                     "None".to_string()
                 } else {
                     format!("{h} px")
                 };
-                if ui
-                    .radio(self.model.settings.min_height == h, label)
+                if caspar_common::menu::radio_entry(ui, self.model.settings.min_height == h, label)
                     .clicked()
                 {
                     self.model.settings.min_height = h;
@@ -633,9 +632,8 @@ impl ActivityPanel {
                 }
             }
         });
-        ui.separator();
-        if ui
-            .button(if self.collapsed { "Expand" } else { "Collapse" })
+        caspar_common::menu::separator(ui);
+        if caspar_common::menu::entry(ui, if self.collapsed { "Expand" } else { "Collapse" })
             .clicked()
         {
             self.collapsed = !self.collapsed;

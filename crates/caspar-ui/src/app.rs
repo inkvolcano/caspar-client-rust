@@ -1490,36 +1490,32 @@ impl CasparApp {
         }
     }
 
-    fn menu_entries(
-        &mut self,
-        ui: &mut Ui,
-        chrome: &MenuChrome,
-        entries: &[Entry],
-        fired: &mut Vec<Command>,
-    ) {
+    fn menu_entries(&mut self, ui: &mut Ui, entries: &[Entry], fired: &mut Vec<Command>) {
         for entry in entries {
             match entry {
                 Entry::Separator => {
-                    chrome.separator(ui);
+                    caspar_common::menu::separator(ui);
                 }
                 Entry::Submenu { label, entries } => {
-                    ui.menu_button(*label, |ui| self.menu_entries(ui, chrome, entries, fired));
+                    caspar_common::menu::submenu(ui, label, |ui| {
+                        self.menu_entries(ui, entries, fired)
+                    });
                 }
                 Entry::OpenRecent => {
-                    ui.menu_button("Open Recent Rundown", |ui| {
+                    caspar_common::menu::submenu(ui, "Open Recent Rundown", |ui| {
                         // `openRecentMenuHovered`: the list is read again each
                         // time the submenu shows.
                         if let Some(services) = &self.services {
                             self.data.recent = services.core.database.get_open_recent();
                         }
                         for (i, path) in self.data.recent.iter().enumerate() {
-                            if ui.button(path).clicked() {
+                            if caspar_common::menu::entry(ui, path).clicked() {
                                 fired.push(Command::OpenRecent(i));
                             }
                         }
                         if !self.data.recent.is_empty() {
-                            chrome.separator(ui);
-                            if ui.button("Clear Menu").clicked() {
+                            caspar_common::menu::separator(ui);
+                            if caspar_common::menu::entry(ui, "Clear Menu").clicked() {
                                 fired.push(Command::ClearOpenRecent);
                             }
                         }
@@ -1559,20 +1555,20 @@ impl CasparApp {
                             None,
                         ),
                     };
-                    // The text sits in `QMenu::item`'s 20 px left padding; a
-                    // checkable entry's indicator is drawn there.
-                    let mut button = egui::Button::new(label);
-                    if let Some(keys) = hotkey {
-                        button = button.shortcut_text(keys);
-                    } else if let Some(text) = shortcut {
-                        button = button.shortcut_text(menu_shortcut_text(ui, text));
-                    }
+                    // Laid out as QMenu lays out a QAction: check column,
+                    // text, then the menu's shortcut column.
+                    let keys = match hotkey {
+                        Some(keys) => Some(keys),
+                        None => shortcut.map(|text| menu_shortcut_text(ui, text)),
+                    };
                     let enabled = self.menu_enabled.get(command).copied().unwrap_or(*enabled);
-                    let mut response = ui.add_enabled(enabled, button);
+                    let mut item = caspar_common::menu::Item::new(&label)
+                        .shortcut(keys.as_deref())
+                        .enabled(enabled);
                     if *checkable {
-                        let checked = self.shell.is_checked(*command);
-                        chrome.paint_indicator(ui, response.rect, checked, enabled);
+                        item = item.checkable(self.shell.is_checked(*command));
                     }
+                    let mut response = item.ui(ui);
                     if let Some(tip) = tooltip {
                         response = response.on_hover_text(*tip).on_disabled_hover_text(*tip);
                     }
@@ -1590,9 +1586,7 @@ impl CasparApp {
         let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
         chrome.paint_bar_line(ui, ui.max_rect());
         let bar_style = chrome;
-        let menu_style = chrome;
-        let config = egui::containers::menu::MenuConfig::new()
-            .style(move |style: &mut egui::Style| menu_style.apply_menu(style));
+        let config = caspar_common::menu::config_with(chrome.look());
         let mut lit = None;
         egui::MenuBar::new()
             .config(config)
@@ -1617,7 +1611,15 @@ impl CasparApp {
                                 );
                                 self.follow_undo();
                             }
-                            self.menu_entries(ui, &chrome, &menu.entries, &mut fired);
+                            // `#menuView::item, #menuRundown::item, #menuOther::item
+                            // { padding-left: 0px; }`
+                            if matches!(menu.title, "View" | "Rundown" | "Other") {
+                                caspar_common::menu::set_menu_look(
+                                    ui,
+                                    chrome.look().with_padding_left(0.0),
+                                );
+                            }
+                            self.menu_entries(ui, &menu.entries, &mut fired);
                         });
                     if now {
                         lit = Some(index);
@@ -2171,6 +2173,8 @@ impl CasparApp {
         crate::frame_stats::mark("pre");
 
         let chrome = MenuChrome::of(self.shell.theme, &self.shell.theme.effective_palette());
+        // Every menu of the window (bar, ≡, right-click) in the theme's QMenu look.
+        caspar_common::menu::provide(&ctx, chrome.look());
         let fired = egui::Panel::top("menu-bar")
             .frame(chrome.bar_frame())
             .exact_size(chrome.bar_height)

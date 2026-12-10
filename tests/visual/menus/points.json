@@ -1,0 +1,185 @@
+{
+ "_comment": "Window-relative points per client (item 382). Measured on the Flat window at 1460x950 with the smoke rundown.",
+ "park": [
+  740,
+  700
+ ],
+ "rundown_row": {
+  "cpp": [
+   330,
+   128
+  ],
+  "rust": [
+   420,
+   164
+  ]
+ },
+ "rundown_tab": {
+  "cpp": [
+   385,
+   63
+  ],
+  "rust": [
+   470,
+   96
+  ]
+ },
+ "rundown_menu": {
+  "cpp": [
+   1172,
+   63
+  ],
+  "rust": [
+   1167,
+   96
+  ]
+ },
+ "library_tool": {
+  "cpp": [
+   67,
+   277
+  ],
+  "rust": [
+   72,
+   317
+  ]
+ },
+ "library_menu": {
+  "cpp": [
+   192,
+   189
+  ],
+  "rust": [
+   279,
+   221
+  ]
+ },
+ "levels_menu": {
+  "cpp": [
+   192,
+   38
+  ],
+  "rust": [
+   274,
+   66
+  ]
+ },
+ "clock": {
+  "cpp": [
+   1320,
+   95
+  ],
+  "rust": [
+   1320,
+   95
+  ]
+ },
+ "clock_menu": {
+  "cpp": [
+   1444,
+   39
+  ],
+  "rust": [
+   1444,
+   36
+  ]
+ },
+ "status_menu": {
+  "cpp": [
+   1444,
+   135
+  ],
+  "rust": [
+   1444,
+   141
+  ]
+ },
+ "server_menu": {
+  "cpp": [
+   1439,
+   160
+  ],
+  "rust": [
+   1438,
+   169
+  ]
+ },
+ "activity_menu": {
+  "cpp": [
+   1444,
+   315
+  ],
+  "rust": [
+   1444,
+   319
+  ]
+ },
+ "banks_menu": {
+  "cpp": [
+   1444,
+   508
+  ],
+  "rust": [
+   1436,
+   521
+  ]
+ },
+ "http_menu": {
+  "cpp": [
+   1444,
+   567
+  ],
+  "rust": [
+   1444,
+   584
+  ]
+ },
+ "inspector_menu": {
+  "cpp": [
+   1444,
+   770
+  ],
+  "rust": [
+   1435,
+   824
+  ]
+ },
+ "search_field": {
+  "cpp": [
+   500,
+   41
+  ],
+  "rust": [
+   600,
+   66
+  ]
+ },
+ "help_bug": [
+  400,
+  140
+ ],
+ "rundown_mark": [
+  220,
+  34
+ ],
+ "row_colorize": {
+  "cpp": [
+   390,
+   408
+  ],
+  "rust": [
+   480,
+   444
+  ]
+ },
+ "library_size": {
+  "cpp": [
+   215,
+   200
+  ],
+  "rust": [
+   300,
+   232
+  ]
+ }
+}

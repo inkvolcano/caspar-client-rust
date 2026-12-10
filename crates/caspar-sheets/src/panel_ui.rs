@@ -60,17 +60,17 @@ impl SheetsPanel {
     }
 
     fn menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button("\u{2261}", |ui| {
+        caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
             caspar_common::panel_layout_menu::ui::entries(ui, "Sheets");
-            if ui.button("Refresh Projects").clicked() {
+            if caspar_common::menu::entry(ui, "Refresh Projects").clicked() {
                 self.model.discover_projects();
                 ui.close();
             }
-            if ui.button("Edit Actions...").clicked() {
+            if caspar_common::menu::entry(ui, "Edit Actions...").clicked() {
                 self.edit_actions();
                 ui.close();
             }
-            ui.menu_button("Columns", |ui| {
+            caspar_common::menu::menu_button(ui, "Columns", |ui| {
                 let columns = self.model.column_menu();
                 if self.model.headers.is_empty() {
                     ui.add_enabled(false, egui::Button::new("(No columns loaded)"));
@@ -78,23 +78,23 @@ impl SheetsPanel {
                 }
                 for (name, shown) in columns {
                     let mut checked = shown;
-                    if ui.checkbox(&mut checked, &name).changed() {
+                    if caspar_common::menu::toggle_entry(ui, &mut checked, &name) {
                         self.model.set_column_hidden(&name, !checked);
                     }
                 }
-                ui.separator();
-                if ui.button("Show All").clicked() {
+                caspar_common::menu::separator(ui);
+                if caspar_common::menu::entry(ui, "Show All").clicked() {
                     self.model.show_all_columns();
                     ui.close();
                 }
             });
-            ui.separator();
+            caspar_common::menu::separator(ui);
             let label = if self.model.collapsed {
                 "Expand"
             } else {
                 "Collapse"
             };
-            if ui.button(label).clicked() {
+            if caspar_common::menu::entry(ui, label).clicked() {
                 self.model.toggle_collapsed();
                 ui.close();
             }

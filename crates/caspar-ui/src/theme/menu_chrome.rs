@@ -10,7 +10,7 @@
 
 use eframe::egui::{
     self, containers::menu::MenuButton, Color32, CornerRadius, InnerResponse, Margin, Rect,
-    Response, RichText, Sense, Shape, Stroke, Style, Ui,
+    Response, RichText, Shape, Stroke, Style, Ui,
 };
 
 use super::{Palette, Theme};
@@ -52,6 +52,8 @@ pub struct MenuChrome {
     pub menu_selection: Color32,
     /// Text of the highlighted entry.
     pub menu_hover_text: Color32,
+    /// `QMenu::item:disabled { color }`.
+    pub menu_disabled_text: Color32,
     /// An entry's height: `padding-top: 3px` + `padding-bottom: 4px` + the
     /// line, 24 px at the 12 px font.
     pub item_height: f32,
@@ -93,6 +95,7 @@ impl MenuChrome {
             menu_text: c(palette.text),
             menu_selection: c(palette.menu_selection),
             menu_hover_text: c(palette.text),
+            menu_disabled_text: c(palette.text).gamma_multiply(0.5),
             item_height: 24.0,
             item_padding: 20.0,
             separator: &FLAT_SEPARATOR,
@@ -118,6 +121,7 @@ impl MenuChrome {
                 menu_text: Color32::from_rgb(190, 190, 190),
                 menu_selection: Color32::from_rgb(70, 115, 195).gamma_multiply(64.0 / 255.0),
                 menu_hover_text: Color32::WHITE,
+                menu_disabled_text: Color32::from_rgb(128, 128, 128),
                 separator: &FLAT_SEPARATOR,
                 ..base
             },
@@ -151,8 +155,10 @@ impl MenuChrome {
                 menu_fill: Color32::WHITE,
                 menu_border: Some(Color32::from_rgb(171, 171, 171)),
                 menu_text: Color32::from_rgb(34, 34, 34),
-                menu_selection: Color32::from_rgb(200, 220, 255),
-                menu_hover_text: Color32::from_rgb(34, 34, 34),
+                // The lit entry is Fusion's highlight with white text too
+                // (right-click menus measured in tests/visual/menus).
+                menu_selection: Color32::from_rgb(48, 140, 198),
+                menu_hover_text: Color32::WHITE,
                 separator: &LIGHT_SEPARATOR,
                 // Fusion's entries are a pixel taller.
                 item_height: 25.0,
@@ -172,6 +178,11 @@ impl MenuChrome {
         if ratio(rgb(self.open_text), rgb(self.open_fill)) < AA_TEXT {
             let [r, g, b, _] = adjusted(rgb(self.open_fill), rgb(self.open_text), AA_TEXT);
             self.open_fill = Color32::from_rgb(r, g, b);
+        }
+        if ratio(rgb(self.menu_hover_text), rgb(self.menu_selection)) < AA_TEXT {
+            let [r, g, b, _] =
+                adjusted(rgb(self.menu_selection), rgb(self.menu_hover_text), AA_TEXT);
+            self.menu_selection = Color32::from_rgb(r, g, b);
         }
         self
     }
@@ -247,86 +258,32 @@ impl MenuChrome {
         (now, inner)
     }
 
+    /// The `QMenu` look of this theme, for every menu of the window: the
+    /// bar's, the panels' ≡ menus and the right-click menus
+    /// (`caspar_common::menu`).
+    pub fn look(&self) -> caspar_common::menu::MenuLook {
+        let mut separator = [None, None];
+        for (slot, colour) in separator.iter_mut().zip(self.separator) {
+            *slot = Some(*colour);
+        }
+        caspar_common::menu::MenuLook {
+            fill: self.menu_fill,
+            border: self.menu_border,
+            text: self.menu_text,
+            disabled_text: self.menu_disabled_text,
+            selection: self.menu_selection,
+            hover_text: self.menu_hover_text,
+            item_height: self.item_height,
+            padding_left: self.item_padding,
+            padding_right: 19.0,
+            separator,
+            indicator_box: self.indicator_box,
+        }
+    }
+
     /// The style of the menus the bar opens and their submenus.
     pub fn apply_menu(&self, style: &mut Style) {
-        egui::containers::menu::menu_style(style);
-        let v = &mut style.visuals;
-        v.override_text_color = None;
-        v.window_fill = self.menu_fill;
-        v.window_stroke = self
-            .menu_border
-            .map_or(Stroke::NONE, |c| Stroke::new(1.0, c));
-        v.window_corner_radius = CornerRadius::ZERO;
-        v.menu_corner_radius = CornerRadius::ZERO;
-        v.popup_shadow = egui::epaint::Shadow::NONE;
-        v.widgets.noninteractive.fg_stroke.color = self.menu_text;
-        v.widgets.inactive.fg_stroke.color = self.menu_text;
-        for state in [
-            &mut v.widgets.hovered,
-            &mut v.widgets.active,
-            &mut v.widgets.open,
-        ] {
-            state.bg_fill = self.menu_selection;
-            state.weak_bg_fill = self.menu_selection;
-            state.bg_stroke = Stroke::NONE;
-            state.corner_radius = CornerRadius::ZERO;
-            state.expansion = 0.0;
-            state.fg_stroke.color = self.menu_hover_text;
-        }
-        let sp = &mut style.spacing;
-        sp.menu_margin = Margin::ZERO;
-        sp.item_spacing.y = 0.0;
-        sp.button_padding = egui::vec2(self.item_padding, 0.0);
-        sp.interact_size.y = self.item_height;
-    }
-
-    /// A menu separator: the theme's lines across the menu, nothing more.
-    pub fn separator(&self, ui: &mut Ui) {
-        let rows = self.separator.len() as f32;
-        // As egui's own separator: no width in the sizing pass, so the line
-        // does not widen the menu.
-        let width = if ui.is_sizing_pass() {
-            0.0
-        } else {
-            ui.available_width()
-        };
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, rows), Sense::hover());
-        for (i, colour) in self.separator.iter().enumerate() {
-            let y = rect.top() + i as f32;
-            let row = Rect::from_min_max(
-                egui::pos2(rect.left(), y),
-                egui::pos2(rect.right(), y + 1.0),
-            );
-            ui.painter().rect_filled(row, CornerRadius::ZERO, *colour);
-        }
-    }
-
-    /// The check indicator in the left padding of a checkable entry.
-    pub fn paint_indicator(&self, ui: &Ui, entry: Rect, checked: bool, enabled: bool) {
-        let painter = ui.painter();
-        let mut ink = self.menu_text;
-        if !enabled {
-            ink = ink.gamma_multiply(0.5);
-        }
-        let cy = entry.center().y.round();
-        let left = entry.left() + 4.0;
-        if self.indicator_box {
-            let b = Rect::from_min_size(egui::pos2(left, cy - 6.0), egui::vec2(12.0, 12.0));
-            painter.rect_filled(b, CornerRadius::ZERO, Color32::WHITE);
-            painter.rect_stroke(
-                b,
-                CornerRadius::ZERO,
-                Stroke::new(1.0, Color32::from_rgb(171, 171, 171)),
-                egui::StrokeKind::Inside,
-            );
-        }
-        if checked {
-            let p = |x: f32, y: f32| egui::pos2(left + x, cy + y);
-            painter.line(
-                vec![p(2.5, 0.0), p(5.0, 3.0), p(10.0, -3.5)],
-                Stroke::new(1.6, ink),
-            );
-        }
+        self.look().apply(style);
     }
 }
 
@@ -344,6 +301,7 @@ mod tests {
                 (chrome.title, chrome.bar),
                 (chrome.open_text, chrome.open_fill),
                 (chrome.menu_text, chrome.menu_fill),
+                (chrome.menu_hover_text, chrome.menu_selection),
             ] {
                 let ratio = caspar_common::contrast::ratio(rgb(text), rgb(fill));
                 assert!(

@@ -99,12 +99,25 @@ Disconnect, separator, Mute (checkable). Same; the checkable look is fixed.
   C++ client. Server Status' process menu and Server Config's Add menu are
   button menus, and each panel's ≡ menu is a dock menu; those belong to the
   window chrome work (item 208, docs/visual).
-- Qt gives every `QLineEdit`/`QTextEdit` its standard Undo/Redo/Cut/Copy/
-  Paste/Delete/Select All menu. egui text fields have none; the keyboard
-  shortcuts do the same. Not ported.
+- Qt gives every `QLineEdit`/`QTextEdit` its standard menu: &Undo, &Redo,
+  Cu&t, &Copy, &Paste, Delete and Select All, with their shortcuts and
+  enabled as the field's state allows (`tests/visual/menus` scene
+  `Flat-field`). egui text fields have none; the keyboard shortcuts do the
+  same. Still open after item 382: egui keeps a field's text outside the
+  widget, so a window-wide menu cannot tell whether Undo or Select All
+  applies; it needs a shared field widget (see `docs/visual/menus.md`).
 
 ## Fixed here
 
 - Checkable entries (Colorize Item, Auto-Loop delays, Simple Mode label and
   button sizes, NDI sources and Mute) were drawn as egui checkboxes or
   radio buttons; they are now drawn as QMenu draws a checkable action.
+
+## Item 382: every menu drawn as QMenu draws it
+
+All of these menus (and the menu bar's, and every panel's ≡ menu) now go
+through `caspar_common::menu`: the theme's `QMenu` look (fill, frame,
+highlight, 20/19 px item padding, separators) for every popup, the check
+column, Qt's shortcut column, the chevron submenu arrow, `&` mnemonics, no
+highlight under the pointer until it moves, and the menu one pixel above the
+pointer. Pictures: `docs/visual/menus.md`.

@@ -468,7 +468,7 @@ fn tab_bar(
             }
             let menu = tabs::tab_menu(index, pane.tabs.len(), split);
             if menu != tabs::TabMenu::default() {
-                response.context_menu(|ui| {
+                caspar_common::menu::context_menu(&response, |ui| {
                     if menu.move_left && ui.button("Move Left").clicked() {
                         actions.push(RundownAction::MoveTab {
                             pane: pane_index,
@@ -487,7 +487,7 @@ fn tab_bar(
                     }
                     if menu.move_to_other_pane {
                         if menu.move_left || menu.move_right {
-                            ui.separator();
+                            caspar_common::menu::separator(ui);
                         }
                         if ui.button("Move to Other Pane").clicked() {
                             actions.push(RundownAction::MoveTabToOtherPane {
@@ -519,7 +519,7 @@ fn tab_bar(
         }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.menu_button("\u{2261}", |ui| {
+            caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
                 if view.focused_pane != pane_index {
                     actions.push(RundownAction::FocusPane(pane_index));
                 }
@@ -579,8 +579,8 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         "Open Rundown from repository...",
         RundownCommand::OpenFromRepository,
     );
-    ui.separator();
-    ui.menu_button("Open Recent Rundown", |ui| {
+    caspar_common::menu::separator(ui);
+    caspar_common::menu::menu_button(ui, "Open Recent Rundown", |ui| {
         for path in &view.recent {
             pick_rundown(
                 ui,
@@ -591,11 +591,11 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
             );
         }
         if !view.recent.is_empty() {
-            ui.separator();
+            caspar_common::menu::separator(ui);
             pick_rundown(ui, actions, true, "Clear Menu", RundownCommand::ClearRecent);
         }
     });
-    ui.separator();
+    caspar_common::menu::separator(ui);
     pick_rundown(ui, actions, view.menu.save, "Save", RundownCommand::Save);
     pick_rundown(
         ui,
@@ -604,8 +604,8 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         "Save As...",
         RundownCommand::SaveAs,
     );
-    ui.separator();
-    ui.menu_button("Mark Item", |ui| {
+    caspar_common::menu::separator(ui);
+    caspar_common::menu::menu_button(ui, "Mark Item", |ui| {
         pick_rundown(ui, actions, true, "As Used", RundownCommand::MarkAsUsed);
         pick_rundown(ui, actions, true, "As Unused", RundownCommand::MarkAsUnused);
         pick_rundown(
@@ -623,7 +623,7 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
             RundownCommand::MarkAllAsUnused,
         );
     });
-    ui.separator();
+    caspar_common::menu::separator(ui);
     pick_rundown(
         ui,
         actions,
@@ -645,33 +645,32 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         "Paste Item Properties (No Data)",
         RundownCommand::PasteItemPropertiesNoData,
     );
-    ui.separator();
+    caspar_common::menu::separator(ui);
     let compact = tab.is_some_and(|t| t.compact_view);
     let remote = tab.is_some_and(|t| t.allow_remote_triggering);
     let locked = tab.is_some_and(|t| t.locked);
-    if ui.selectable_label(compact, "Compact View").clicked() {
+    // Checkable QActions: a tick in the check column, as QMenu draws them.
+    if caspar_common::menu::check_entry(ui, true, compact, "Compact View").clicked() {
         actions.push(RundownAction::Rundown(RundownCommand::CompactView(
             !compact,
         )));
-        ui.close();
     }
-    if ui
-        .add_enabled(
-            view.menu.allow_remote_triggering,
-            egui::Button::selectable(remote, "Allow Remote Triggering"),
-        )
-        .clicked()
+    if caspar_common::menu::check_entry(
+        ui,
+        view.menu.allow_remote_triggering,
+        remote,
+        "Allow Remote Triggering",
+    )
+    .clicked()
     {
         actions.push(RundownAction::Rundown(
             RundownCommand::AllowRemoteTriggering(!remote),
         ));
-        ui.close();
     }
-    if ui.selectable_label(locked, "Lock Rundown").clicked() {
+    if caspar_common::menu::check_entry(ui, true, locked, "Lock Rundown").clicked() {
         actions.push(RundownAction::Rundown(RundownCommand::Lock(!locked)));
-        ui.close();
     }
-    ui.separator();
+    caspar_common::menu::separator(ui);
     pick_rundown(
         ui,
         actions,
@@ -679,7 +678,7 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         "Insert Repository Changes",
         RundownCommand::InsertRepositoryChanges,
     );
-    ui.separator();
+    caspar_common::menu::separator(ui);
     pick_rundown(
         ui,
         actions,
@@ -687,9 +686,9 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         "Reload Rundown",
         RundownCommand::Reload,
     );
-    ui.separator();
+    caspar_common::menu::separator(ui);
     pick_rundown(ui, actions, true, "Close Rundown", RundownCommand::Close);
-    ui.separator();
+    caspar_common::menu::separator(ui);
     if view.split.is_none() {
         pick_rundown(
             ui,
@@ -717,9 +716,12 @@ fn pick_rundown(
     text: &str,
     command: RundownCommand,
 ) {
-    if ui.add_enabled(enabled, egui::Button::new(text)).clicked() {
+    if caspar_common::menu::Item::new(text)
+        .enabled(enabled)
+        .ui(ui)
+        .clicked()
+    {
         actions.push(RundownAction::Rundown(command));
-        ui.close();
     }
 }
 
@@ -1851,7 +1853,9 @@ fn row_ui(
 
     let context_response = response.clone();
     let dialog = &mut state.auto_loop_dialog;
-    context_response.context_menu(|ui| context_menu(ui, tab, actions, dialog));
+    caspar_common::menu::context_menu(&context_response, |ui| {
+        context_menu(ui, tab, actions, dialog)
+    });
 
     full
 }
@@ -2004,20 +2008,23 @@ fn context_menu(
                 enabled: bool,
                 text: &str,
                 command: ContextCommand| {
-        if ui.add_enabled(enabled, egui::Button::new(text)).clicked() {
+        if caspar_common::menu::Item::new(text)
+            .enabled(enabled)
+            .ui(ui)
+            .clicked()
+        {
             actions.push(RundownAction::ContextMenu { tab: id, command });
-            ui.close();
         }
     };
 
     ui.add_enabled_ui(s.tools, |ui| {
-        ui.menu_button("Tools", |ui| {
+        caspar_common::menu::menu_button(ui, "Tools", |ui| {
             for (title, entries) in [
                 ("Library", menus::TOOLS_LIBRARY),
                 ("Mixer", menus::TOOLS_MIXER),
                 ("Other", menus::TOOLS_OTHER),
             ] {
-                ui.menu_button(title, |ui| {
+                caspar_common::menu::menu_button(ui, title, |ui| {
                     for (label, item_type) in entries {
                         pick(ui, actions, true, label, ContextCommand::AddItem(item_type));
                     }
@@ -2025,12 +2032,12 @@ fn context_menu(
             }
         });
     });
-    ui.separator();
+    caspar_common::menu::separator(ui);
     pick(ui, actions, s.group, "Group", ContextCommand::Group);
     pick(ui, actions, s.ungroup, "Ungroup", ContextCommand::Ungroup);
-    ui.separator();
+    caspar_common::menu::separator(ui);
     ui.add_enabled_ui(s.mark, |ui| {
-        ui.menu_button("Mark Item", |ui| {
+        caspar_common::menu::menu_button(ui, "Mark Item", |ui| {
             pick(ui, actions, true, "As Used", ContextCommand::MarkAsUsed);
             pick(ui, actions, true, "As Unused", ContextCommand::MarkAsUnused);
             pick(
@@ -2049,7 +2056,7 @@ fn context_menu(
             );
         });
     });
-    ui.separator();
+    caspar_common::menu::separator(ui);
     pick(
         ui,
         actions,
@@ -2072,7 +2079,7 @@ fn context_menu(
         ContextCommand::PastePropertiesNoData,
     );
     if s.clone_entries_visible {
-        ui.separator();
+        caspar_common::menu::separator(ui);
         pick(
             ui,
             actions,
@@ -2088,7 +2095,7 @@ fn context_menu(
             ContextCommand::UnlinkClone,
         );
     }
-    ui.separator();
+    caspar_common::menu::separator(ui);
     pick(
         ui,
         actions,
@@ -2104,7 +2111,7 @@ fn context_menu(
         ContextCommand::ExtractTransforms,
     );
     if s.add_gateway_exit_visible {
-        ui.separator();
+        caspar_common::menu::separator(ui);
         pick(
             ui,
             actions,
@@ -2113,13 +2120,13 @@ fn context_menu(
             ContextCommand::AddGatewayExit,
         );
     }
-    ui.separator();
+    caspar_common::menu::separator(ui);
     ui.add_enabled_ui(s.colorize, |ui| {
-        ui.menu_button("Colorize Item", |ui| {
+        caspar_common::menu::menu_button(ui, "Colorize Item", |ui| {
             for entry in COLORIZE_MENU {
                 match entry {
                     None => {
-                        ui.separator();
+                        caspar_common::menu::separator(ui);
                     }
                     Some((name, color)) => {
                         let checked = s.checked_color == Some(*name);
@@ -2135,9 +2142,9 @@ fn context_menu(
             }
         });
     });
-    ui.separator();
+    caspar_common::menu::separator(ui);
     if s.auto_loop_visible {
-        ui.menu_button("Auto-Loop", |ui| {
+        caspar_common::menu::menu_button(ui, "Auto-Loop", |ui| {
             if caspar_common::menu::check_entry(ui, true, s.auto_loop_enabled, "Enable Auto-Loop")
                 .clicked()
             {
@@ -2147,7 +2154,7 @@ fn context_menu(
                 });
                 ui.close();
             }
-            ui.separator();
+            caspar_common::menu::separator(ui);
             for (seconds, text) in menus::AUTO_LOOP_DELAYS {
                 if caspar_common::menu::check_entry(ui, true, s.auto_loop_delay == seconds, text)
                     .clicked()
@@ -2159,7 +2166,7 @@ fn context_menu(
                     ui.close();
                 }
             }
-            ui.separator();
+            caspar_common::menu::separator(ui);
             if caspar_common::menu::entry_in_checked_menu(ui, true, "Custom Delay...").clicked() {
                 // Seeded with the first selected row's delay, as the
                 // submenu's ticks are.
@@ -2167,7 +2174,7 @@ fn context_menu(
                 ui.close();
             }
         });
-        ui.separator();
+        caspar_common::menu::separator(ui);
     }
     pick(
         ui,
@@ -2176,7 +2183,7 @@ fn context_menu(
         "Save as Preset...",
         ContextCommand::SaveAsPreset,
     );
-    ui.separator();
+    caspar_common::menu::separator(ui);
     pick(ui, actions, s.remove, "Remove", ContextCommand::Remove);
 }
 

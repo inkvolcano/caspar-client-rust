@@ -1391,6 +1391,7 @@ impl ServerStatusPanel {
                 ui.add_enabled_ui(busy.is_none(), |ui| {
                     let button = egui::Button::new("").min_size(egui::vec2(22.0, 20.0)).fill(rgba(60, 60, 60, 200)).stroke(egui::Stroke::new(1.0, border));
                     let response = egui::containers::menu::MenuButton::from_button(button)
+                        .config(caspar_common::menu::config(ui.ctx()))
                         .ui(ui, |ui| {
                             let items = process_menu(
                                 host.process_control(),
@@ -1404,7 +1405,7 @@ impl ServerStatusPanel {
                                         ui.add_enabled(false, egui::Button::new(text));
                                     }
                                     MenuItem::Separator => {
-                                        ui.separator();
+                                        caspar_common::menu::separator(ui);
                                     }
                                     MenuItem::Action { label, action, enabled } => {
                                         if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {

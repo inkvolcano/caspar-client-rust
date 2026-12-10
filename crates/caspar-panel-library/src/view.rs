@@ -63,7 +63,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                     Sense::hover(),
                 )
                 .0;
-            ui.separator();
+            caspar_common::menu::separator(ui);
             rect
         });
         let channel_row = ui
@@ -138,7 +138,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
 
     fn header_ui(&mut self, ui: &mut Ui) {
         self.header_row_ui(ui);
-        ui.separator();
+        caspar_common::menu::separator(ui);
     }
 
     fn header_row_ui(&mut self, ui: &mut Ui) {
@@ -154,7 +154,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// Collapse / Expand. Drawn in the header row, or by a host that shows
     /// the title in its own tab bar (see [`LibraryPanel::set_own_header`]).
     pub fn menu_button(&mut self, ui: &mut Ui) -> egui::Response {
-        ui.menu_button("\u{2261}", |ui| {
+        caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
             caspar_common::panel_layout_menu::ui::entries(ui, "Library");
             let text = if self.collapsed { "Expand" } else { "Collapse" };
             if ui.button(text).clicked() {
@@ -285,7 +285,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         let mut secondary: Option<usize> = None;
         let mut drag_started: Option<usize> = None;
         let mut chosen: Option<MenuAction> = None;
-        let menu = self.context_menu(page);
+        let mut menu = self.context_menu(page);
 
         egui::ScrollArea::vertical()
             .id_salt(page.tree_name())
@@ -311,22 +311,27 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                     }
                     if response.secondary_clicked() {
                         secondary = Some(row);
+                        // Qt selects the row under a right click before the
+                        // menu opens, so the menu is the one for that row.
+                        self.secondary_click(page, row);
+                        menu = self.context_menu(page);
                     }
                     if response.drag_started() {
                         drag_started = Some(row);
                     }
                     if let Some(entries) = &menu {
                         if self.tree(page).is_selected(row) {
-                            response.context_menu(|ui| {
+                            caspar_common::menu::context_menu(&response, |ui| {
                                 for entry in entries {
                                     match entry {
                                         MenuEntry::Separator => {
-                                            ui.separator();
+                                            caspar_common::menu::separator(ui);
                                         }
                                         MenuEntry::Action(action) => {
-                                            if ui.button(action.text()).clicked() {
+                                            if caspar_common::menu::entry(ui, action.text())
+                                                .clicked()
+                                            {
                                                 chosen = Some(*action);
-                                                ui.close();
                                             }
                                         }
                                     }
@@ -347,9 +352,6 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             // Qt sends the click before the double click.
             self.click(page, row, Modifiers::NONE);
             self.double_click(page, row);
-        }
-        if let Some(row) = secondary {
-            self.secondary_click(page, row);
         }
         if let Some(action) = chosen {
             self.menu_action(page, action);

@@ -251,7 +251,7 @@ impl SimpleModePanel {
                 if response.clicked() {
                     acts.push(Act::Select(item));
                 }
-                response.context_menu(|ui| {
+                caspar_common::menu::context_menu(&response, |ui| {
                     if ui.button("Remove from Grid").clicked() {
                         acts.push(Act::Remove(item));
                         ui.close();
@@ -269,7 +269,7 @@ impl SimpleModePanel {
                 if response.clicked() {
                     acts.push(Act::Shotbox(item));
                 }
-                response.context_menu(|ui| {
+                caspar_common::menu::context_menu(&response, |ui| {
                     if ui.button("Remove from Grid").clicked() {
                         acts.push(Act::Remove(item));
                         ui.close();
@@ -307,7 +307,7 @@ impl SimpleModePanel {
                                 });
                             })
                             .response;
-                        row_response.context_menu(|ui| {
+                        caspar_common::menu::context_menu(&row_response, |ui| {
                             if ui.button("Take out of Shotbox").clicked() {
                                 acts.push(Act::TakeOut(row));
                                 ui.close();
@@ -327,8 +327,8 @@ impl SimpleModePanel {
                 if response.clicked() {
                     acts.push(Act::Select(item));
                 }
-                response.context_menu(|ui| {
-                    ui.menu_button("Label Size", |ui| {
+                caspar_common::menu::context_menu(&response, |ui| {
+                    caspar_common::menu::menu_button(ui, "Label Size", |ui| {
                         for (name, value) in LABEL_SIZES {
                             if caspar_common::menu::check_entry(
                                 ui,
@@ -343,8 +343,8 @@ impl SimpleModePanel {
                             }
                         }
                     });
-                    ui.menu_button("Button Size", |ui| {
-                        ui.menu_button("Width", |ui| {
+                    caspar_common::menu::menu_button(ui, "Button Size", |ui| {
+                        caspar_common::menu::menu_button(ui, "Width", |ui| {
                             for (name, value) in WIDTHS {
                                 if caspar_common::menu::check_entry(
                                     ui,
@@ -359,7 +359,7 @@ impl SimpleModePanel {
                                 }
                             }
                         });
-                        ui.menu_button("Height", |ui| {
+                        caspar_common::menu::menu_button(ui, "Height", |ui| {
                             for (name, value) in HEIGHTS {
                                 if caspar_common::menu::check_entry(
                                     ui,
@@ -379,7 +379,7 @@ impl SimpleModePanel {
                         acts.push(Act::Icon(item));
                         ui.close();
                     }
-                    ui.separator();
+                    caspar_common::menu::separator(ui);
                     if ui.button("Remove from Grid").clicked() {
                         acts.push(Act::Remove(item));
                         ui.close();

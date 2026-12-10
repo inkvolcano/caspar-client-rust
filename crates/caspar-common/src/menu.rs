@@ -1,57 +1,677 @@
-//! Menu entries drawn as `QMenu` draws `QAction`s, for the context menus.
+//! Menus drawn as the C++ client's `QMenu` draws them, for every menu of the
+//! client: the menu bar's menus, the panels' ≡ menus and every right-click
+//! menu (item 382).
 //!
-//! A checkable action (`setCheckable(true)`) shows a check mark in a column
-//! at the left while it is checked and nothing there while it is not; the
-//! text stays in the same place either way. egui's `radio`, `checkbox` and
-//! `selectable_label` each look different, so every context menu uses
-//! [`check_entry`] for checkable actions instead.
+//! Two parts:
+//!
+//! - [`MenuLook`]: the theme's `QMenu` stylesheet (fill, frame, highlight,
+//!   item padding, separators). The window [`provide`]s it once per frame;
+//!   [`context_menu`], [`menu_button`] and [`config`] open popups in it, so a
+//!   right-click menu in any panel crate looks like the menu bar's menus.
+//!   Submenus inherit it.
+//! - [`Item`]: one `QAction` laid out as `QStyleSheetStyle` lays out a menu
+//!   item. Measured on the C++ client (`tests/visual/menus`):
+//!   - the text starts at the item's `padding-left`, plus a 26 px check
+//!     column (`QMenu::indicator`: 7 + 12 + 7) when any action of the menu is
+//!     checkable; the column is kept for every entry of that menu;
+//!   - a check mark sits at 7..19 px from the menu's left edge whatever the
+//!     padding;
+//!   - shortcut texts are left aligned in one column, `padding-right` plus the
+//!     widest shortcut from the right edge; an entry with a shortcut is 12 px
+//!     wider than its text (`QCommonStyle`'s tab gap), and the menu is as wide
+//!     as its widest entry plus that column;
+//!   - a submenu's arrow is a small chevron at the right edge.
+//!
+//! The menu-wide facts (check column, shortcut column width) are gathered as
+//! the entries are drawn and used from the next pass on; egui's first,
+//! invisible sizing pass of a new popup collects them.
 
-use egui::{Response, Stroke, Ui, Vec2};
+use egui::containers::menu::{find_menu_root, MenuButton, MenuConfig, SubMenu};
+use egui::{
+    Color32, Context, CornerRadius, Id, InnerResponse, Margin, Rect, Response, Role, Sense, Stroke,
+    Style, TextStyle, TextWrapMode, Ui, Vec2, WidgetInfo, WidgetText,
+};
 
-/// Width of the check column.
-pub const CHECK_COLUMN: f32 = 16.0;
+/// Width of the check column (`QMenu::indicator`: `padding-left: 7px`,
+/// `width: 12px`, `padding-right: 7px`).
+pub const CHECK_COLUMN: f32 = 26.0;
+/// Left edge of a check mark, from the menu's edge.
+pub const CHECK_LEFT: f32 = 7.0;
+/// `QCommonStyle` adds this to an entry whose text holds a `\t` shortcut.
+pub const SHORTCUT_GAP: f32 = 12.0;
 
-/// A checkable menu action: a check mark when `checked`, then `text`.
-/// Returns the click response; the caller toggles or sets what it stands for
-/// and closes the menu.
-pub fn check_entry(ui: &mut Ui, enabled: bool, checked: bool, text: &str) -> Response {
-    let button = egui::Button::new(text)
-        .frame(false)
-        .min_size(Vec2::new(ui.available_width(), 0.0));
-    let padding = ui.spacing().button_padding;
-    // Room for the check column on the left of the text.
-    let response = ui
-        .scope(|ui| {
-            ui.spacing_mut().button_padding.x = padding.x + CHECK_COLUMN;
-            ui.add_enabled(enabled, button.selected(false))
-        })
-        .inner;
-    if checked {
-        let rect = response.rect;
-        let c = egui::pos2(
-            rect.left() + padding.x + CHECK_COLUMN / 2.0 - 1.0,
-            rect.center().y,
-        );
-        let colour = if enabled {
-            ui.visuals().text_color()
-        } else {
-            ui.visuals().weak_text_color()
-        };
-        ui.painter().line(
-            vec![
-                c + Vec2::new(-4.0, 0.0),
-                c + Vec2::new(-1.0, 3.5),
-                c + Vec2::new(5.0, -4.0),
-            ],
-            Stroke::new(1.6, colour),
-        );
-    }
-    response
+/// How the theme's `QMenu` looks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MenuLook {
+    /// `QMenu { background-color }` as drawn.
+    pub fill: Color32,
+    /// The menu's 1 px frame, if any.
+    pub border: Option<Color32>,
+    /// `QMenu::item { color }`.
+    pub text: Color32,
+    /// `QMenu::item:disabled { color }`.
+    pub disabled_text: Color32,
+    /// `QMenu::item:selected { background-color }`.
+    pub selection: Color32,
+    /// Text of the highlighted entry.
+    pub hover_text: Color32,
+    /// An entry's height (`padding-top` + `padding-bottom` + the line).
+    pub item_height: f32,
+    /// `QMenu::item { padding-left }`.
+    pub padding_left: f32,
+    /// `QMenu::item { padding-right }`.
+    pub padding_right: f32,
+    /// Separator rows, top to bottom; `None` ends the list.
+    pub separator: [Option<Color32>; 2],
+    /// Fusion's empty box beside every checkable entry (Light).
+    pub indicator_box: bool,
 }
 
-/// A plain menu action whose text lines up with [`check_entry`]s in the same
-/// menu (Qt keeps the check column for every action of a menu that has a
-/// checkable one).
-pub fn entry_in_checked_menu(ui: &mut Ui, enabled: bool, text: &str) -> Response {
-    check_entry(ui, enabled, false, text)
+impl Default for MenuLook {
+    /// The Flat theme's (`Widgets/Stylesheets/Flat/Default.css`).
+    fn default() -> Self {
+        MenuLook {
+            fill: Color32::from_rgb(35, 35, 35),
+            border: None,
+            text: Color32::from_rgb(190, 190, 190),
+            disabled_text: Color32::from_rgb(128, 128, 128),
+            selection: Color32::from_rgb(70, 115, 195).gamma_multiply(64.0 / 255.0),
+            hover_text: Color32::WHITE,
+            item_height: 24.0,
+            padding_left: 20.0,
+            padding_right: 19.0,
+            separator: [Some(Color32::from_rgb(45, 45, 45)), None],
+            indicator_box: false,
+        }
+    }
+}
+
+impl MenuLook {
+    /// The same look with another `padding-left` (the stylesheets set 0 on
+    /// `#menuView`, `#menuRundown` and `#menuOther`).
+    pub fn with_padding_left(self, padding_left: f32) -> MenuLook {
+        MenuLook {
+            padding_left,
+            ..self
+        }
+    }
+
+    /// The style of a menu popup in this look.
+    pub fn apply(&self, style: &mut Style) {
+        egui::containers::menu::menu_style(style);
+        let v = &mut style.visuals;
+        v.override_text_color = None;
+        v.window_fill = self.fill;
+        v.panel_fill = self.fill;
+        v.window_stroke = self.border.map_or(Stroke::NONE, |c| Stroke::new(1.0, c));
+        v.window_corner_radius = CornerRadius::ZERO;
+        v.menu_corner_radius = CornerRadius::ZERO;
+        v.popup_shadow = egui::epaint::Shadow::NONE;
+        v.widgets.noninteractive.fg_stroke.color = self.text;
+        v.widgets.inactive.fg_stroke.color = self.text;
+        for state in [
+            &mut v.widgets.hovered,
+            &mut v.widgets.active,
+            &mut v.widgets.open,
+        ] {
+            state.bg_fill = self.selection;
+            state.weak_bg_fill = self.selection;
+            state.bg_stroke = Stroke::NONE;
+            state.corner_radius = CornerRadius::ZERO;
+            state.expansion = 0.0;
+            state.fg_stroke.color = self.hover_text;
+        }
+        let sp = &mut style.spacing;
+        sp.menu_margin = Margin::ZERO;
+        sp.item_spacing.y = 0.0;
+        sp.button_padding = egui::vec2(self.padding_left, 0.0);
+        sp.interact_size.y = self.item_height;
+    }
+
+    fn separator_rows(&self) -> usize {
+        self.separator.iter().take_while(|c| c.is_some()).count()
+    }
+}
+
+fn look_id() -> Id {
+    Id::unique("caspar_common::menu::look")
+}
+
+/// Sets the look every menu opened through this module uses. The window
+/// calls it once per frame, before the panels draw.
+pub fn provide(ctx: &Context, look: MenuLook) {
+    ctx.data_mut(|d| d.insert_temp(look_id(), look));
+}
+
+/// The provided look, or Flat's.
+pub fn look(ctx: &Context) -> MenuLook {
+    ctx.data(|d| d.get_temp(look_id())).unwrap_or_default()
+}
+
+fn menu_look_id(menu: Id) -> Id {
+    menu.with("caspar_common::menu::menu_look")
+}
+
+/// The look of the menu `ui` is in: its own (a menu bar menu with another
+/// padding) or the provided one.
+fn look_in(ui: &Ui) -> MenuLook {
+    let root = find_menu_root(ui).unique_id;
+    ui.data(|d| d.get_temp(menu_look_id(root)))
+        .unwrap_or_else(|| look(ui.ctx()))
+}
+
+/// Gives the menu `ui` is in its own look (call it first thing in the
+/// menu's contents).
+pub fn set_menu_look(ui: &mut Ui, look: MenuLook) {
+    let root = find_menu_root(ui).unique_id;
+    ui.data_mut(|d| d.insert_temp(menu_look_id(root), look));
+    look.apply(ui.style_mut());
+}
+
+/// A menu config in `look`: its style, submenus flush with their menu.
+pub fn config_with(look: MenuLook) -> MenuConfig {
+    MenuConfig::new()
+        .style(move |style: &mut Style| look.apply(style))
+        .submenu_gap(0.0)
+}
+
+/// A menu config in the provided look.
+pub fn config(ctx: &Context) -> MenuConfig {
+    config_with(look(ctx))
+}
+
+/// `response`'s right-click menu, in the provided look.
+pub fn context_menu(
+    response: &Response,
+    add_contents: impl FnOnce(&mut Ui),
+) -> Option<InnerResponse<()>> {
+    let look = look(&response.ctx);
+    egui::Popup::context_menu(response)
+        // QMenu::popup lands one pixel above the pointer (measured on the
+        // rundown tree's right-click menu).
+        .gap(-1.0)
+        .style(move |style: &mut Style| look.apply(style))
+        .info(
+            egui::UiStackInfo::new(egui::UiKind::Menu)
+                .with_tag_value(MenuConfig::MENU_CONFIG_TAG, config_with(look)),
+        )
+        .show(add_contents)
+}
+
+/// `ui.menu_button`, in the provided look: a submenu entry inside a menu, a
+/// button that opens a menu elsewhere (the panels' ≡ buttons).
+pub fn menu_button<R>(
+    ui: &mut Ui,
+    text: impl Into<WidgetText>,
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) -> InnerResponse<Option<R>> {
+    if egui::containers::menu::is_in_menu(ui) {
+        let text: WidgetText = text.into();
+        return submenu(ui, text.text(), add_contents);
+    }
+    button_menu(ui, egui::Button::new(text), add_contents)
+}
+
+/// `button` opening a menu in the provided look.
+pub fn button_menu<'a, R>(
+    ui: &mut Ui,
+    button: egui::Button<'a>,
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) -> InnerResponse<Option<R>> {
+    let (response, inner) = MenuButton::from_button(button)
+        .config(config(ui.ctx()))
+        .ui(ui, add_contents);
+    InnerResponse::new(inner.map(|i| i.inner), response)
+}
+
+/// What a menu learnt about its entries: whether any is checkable and the
+/// widest shortcut.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Columns {
+    checkable: bool,
+    shortcut: f32,
+}
+
+impl Columns {
+    fn union(self, other: Columns) -> Columns {
+        Columns {
+            checkable: self.checkable || other.checkable,
+            shortcut: self.shortcut.max(other.shortcut),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Gathered {
+    pass: u64,
+    current: Columns,
+    previous: Columns,
+    /// The pointer moved since the menu opened. `QMenu` lights the entry
+    /// under the pointer only once the pointer moves, so a right-click menu,
+    /// which opens under the pointer, opens with nothing lit and no submenu
+    /// open.
+    moved: bool,
+}
+
+/// Records `entry` for the menu `ui` is in and returns the columns to lay
+/// it out with (last pass's, widened by what this pass has seen so far) and
+/// whether the pointer has moved since the menu opened.
+fn columns(ui: &Ui, entry: Columns) -> (Columns, bool) {
+    let id = find_menu_root(ui)
+        .unique_id
+        .with("caspar_common::menu::columns");
+    let pass = ui.ctx().cumulative_pass_nr();
+    let moved_now = ui.input(|i| i.pointer.delta() != Vec2::ZERO);
+    ui.data_mut(|d| {
+        let g = d.get_temp_mut_or_default::<Gathered>(id);
+        if g.pass != pass {
+            if g.pass + 1 < pass {
+                // Not shown on the last pass: the menu opened again.
+                g.moved = false;
+            }
+            g.previous = g.current;
+            g.current = Columns::default();
+            g.pass = pass;
+        }
+        g.moved |= moved_now;
+        g.current = g.current.union(entry);
+        (g.previous.union(g.current), g.moved)
+    })
+}
+
+/// One menu entry (`QAction`).
+#[derive(Clone, Debug)]
+pub struct Item<'a> {
+    text: &'a str,
+    shortcut: Option<&'a str>,
+    enabled: bool,
+    checked: Option<bool>,
+    submenu: bool,
+}
+
+impl<'a> Item<'a> {
+    /// A plain entry.
+    pub fn new(text: &'a str) -> Self {
+        Item {
+            text,
+            shortcut: None,
+            enabled: true,
+            checked: None,
+            submenu: false,
+        }
+    }
+
+    /// The shortcut text shown in the shortcut column.
+    pub fn shortcut(mut self, shortcut: Option<&'a str>) -> Self {
+        self.shortcut = shortcut.filter(|s| !s.is_empty());
+        self
+    }
+
+    /// Greyed out and inert when `false`.
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// A checkable action (`setCheckable(true)`), checked or not.
+    pub fn checkable(mut self, checked: bool) -> Self {
+        self.checked = Some(checked);
+        self
+    }
+
+    /// Draws the entry. A click closes the menu (as `QMenu` does).
+    pub fn ui(self, ui: &mut Ui) -> Response {
+        let response = self.draw(ui, false);
+        if response.clicked() {
+            ui.close();
+        }
+        response
+    }
+
+    fn draw(mut self, ui: &mut Ui, open: bool) -> Response {
+        // `add_enabled_ui` around an entry greys it as `setEnabled(false)` does.
+        self.enabled &= ui.is_enabled();
+        let look = look_in(ui);
+        let galley = |ui: &Ui, text: &str| {
+            WidgetText::from(text).into_galley(
+                ui,
+                Some(TextWrapMode::Extend),
+                f32::INFINITY,
+                TextStyle::Button,
+            )
+        };
+        let (shown, mnemonic) = mnemonic(self.text);
+        let text = galley(ui, &shown);
+        let shortcut = self.shortcut.map(|s| galley(ui, s));
+        let (cols, moved) = columns(
+            ui,
+            Columns {
+                checkable: self.checked.is_some(),
+                shortcut: shortcut.as_ref().map_or(0.0, |g| g.size().x),
+            },
+        );
+        let check = if cols.checkable { CHECK_COLUMN } else { 0.0 };
+        let gap = if shortcut.is_some() {
+            SHORTCUT_GAP
+        } else {
+            0.0
+        };
+        let width =
+            look.padding_left + check + text.size().x + gap + cols.shortcut + look.padding_right;
+        let sense = if self.enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        let response = ui.allocate_response(Vec2::new(width, look.item_height), sense);
+        let kind = if self.checked.is_some() {
+            Role::CheckBox
+        } else {
+            Role::Button
+        };
+        response.widget_info(|| match self.checked {
+            Some(checked) => WidgetInfo::selected(kind, self.enabled, checked, &shown),
+            None => WidgetInfo::labeled(kind, self.enabled, &shown),
+        });
+        if !ui.is_rect_visible(response.rect) {
+            return response;
+        }
+        let rect = response.rect;
+        let lit = self.enabled && (open || (moved && response.hovered()) || response.has_focus());
+        let painter = ui.painter();
+        if lit {
+            painter.rect_filled(rect, CornerRadius::ZERO, look.selection);
+        }
+        let ink = if !self.enabled {
+            look.disabled_text
+        } else if lit {
+            look.hover_text
+        } else {
+            look.text
+        };
+        let cy = rect.center().y;
+        let left = rect.left() + look.padding_left + check;
+        let text_pos = egui::pos2(left, (cy - text.size().y / 2.0).floor());
+        if let Some(index) = mnemonic {
+            // Qt underlines the mnemonic character in menus.
+            let a = text.pos_from_cursor(egui::text::CCursor::new(index));
+            let b = text.pos_from_cursor(egui::text::CCursor::new(index + 1));
+            let y = (text_pos.y + a.bottom() - 2.0).round() + 0.5;
+            painter.line_segment(
+                [
+                    egui::pos2(text_pos.x + a.left(), y),
+                    egui::pos2(text_pos.x + b.left(), y),
+                ],
+                Stroke::new(1.0, ink),
+            );
+        }
+        painter.galley(text_pos, text, ink);
+        if let Some(sc) = shortcut {
+            let x = rect.right() - look.padding_right - cols.shortcut;
+            painter.galley(egui::pos2(x, (cy - sc.size().y / 2.0).floor()), sc, ink);
+        }
+        if let Some(checked) = self.checked {
+            paint_check(ui, &look, rect, checked, ink);
+        }
+        if self.submenu {
+            paint_arrow(ui, rect, ink);
+        }
+        response
+    }
+}
+
+/// `QAction` text with its mnemonic taken out: `&x` shows `x` underlined,
+/// `&&` shows one `&` (`qt_strippedText` / `QFontMetrics` with
+/// `Qt::TextShowMnemonic`). Returns the text and the char index to underline.
+pub fn mnemonic(text: &str) -> (String, Option<usize>) {
+    let mut out = String::with_capacity(text.len());
+    let mut underline = None;
+    let mut chars = text.chars().peekable();
+    let mut count = 0;
+    while let Some(c) = chars.next() {
+        if c == '&' {
+            match chars.next() {
+                Some('&') => {
+                    out.push('&');
+                    count += 1;
+                }
+                Some(next) => {
+                    if underline.is_none() {
+                        underline = Some(count);
+                    }
+                    out.push(next);
+                    count += 1;
+                }
+                None => {}
+            }
+        } else {
+            out.push(c);
+            count += 1;
+        }
+    }
+    (out, underline)
+}
+
+fn paint_check(ui: &Ui, look: &MenuLook, entry: Rect, checked: bool, ink: Color32) {
+    let painter = ui.painter();
+    let cy = entry.center().y.round();
+    let left = entry.left() + CHECK_LEFT;
+    if look.indicator_box {
+        let b = Rect::from_min_size(egui::pos2(left, cy - 6.0), egui::vec2(12.0, 12.0));
+        painter.rect_filled(b, CornerRadius::ZERO, Color32::WHITE);
+        painter.rect_stroke(
+            b,
+            CornerRadius::ZERO,
+            Stroke::new(1.0, Color32::from_rgb(171, 171, 171)),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if checked {
+        // The tick Qt draws in the 12 px indicator: a short stroke down to
+        // the bottom left third, a long one up to the top right.
+        let p = |x: f32, y: f32| egui::pos2(left + x, cy + y);
+        painter.line(
+            vec![p(1.0, 0.0), p(4.5, 3.5), p(11.0, -4.0)],
+            Stroke::new(2.0, ink),
+        );
+    }
+}
+
+fn paint_arrow(ui: &Ui, entry: Rect, ink: Color32) {
+    // Qt's submenu arrow: a chevron at the entry's right edge.
+    let cy = entry.center().y.round() + 0.5;
+    let r = entry.right() - 3.0;
+    ui.painter().line(
+        vec![
+            egui::pos2(r - 4.0, cy - 4.0),
+            egui::pos2(r, cy),
+            egui::pos2(r - 4.0, cy + 4.0),
+        ],
+        Stroke::new(1.5, ink),
+    );
+}
+
+/// A submenu entry (`QMenu::addMenu`) and the submenu it opens on hover.
+pub fn submenu<R>(
+    ui: &mut Ui,
+    text: &str,
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) -> InnerResponse<Option<R>> {
+    let my_id = ui.next_auto_id();
+    let open = egui::containers::menu::MenuState::from_ui(ui, |state, _| {
+        state.open_item == Some(SubMenu::id_from_widget_id(my_id))
+    });
+    let item = Item {
+        submenu: true,
+        ..Item::new(text)
+    };
+    let response = item.draw(ui, open);
+    // A submenu opens on hover only once the pointer has moved (see `Gathered::moved`).
+    let (_, moved) = columns(ui, Columns::default());
+    if !moved && !open && !response.has_focus() {
+        return InnerResponse::new(None, response);
+    }
+    let inner = SubMenu::new().show(ui, &response, add_contents);
+    InnerResponse::new(inner.map(|i| i.inner), response)
+}
+
+/// A menu separator: the look's lines across the menu (`QMenu::separator`).
+/// Outside a menu it is egui's own separator.
+pub fn separator(ui: &mut Ui) {
+    if !egui::containers::menu::is_in_menu(ui) {
+        ui.separator();
+        return;
+    }
+    let look = look_in(ui);
+    let rows = look.separator_rows().max(1);
+    // As egui's own separator: no width in the sizing pass, so the line
+    // does not widen the menu.
+    let width = if ui.is_sizing_pass() {
+        0.0
+    } else {
+        ui.available_width()
+    };
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, rows as f32), Sense::hover());
+    for (i, colour) in look.separator.iter().flatten().enumerate() {
+        let y = rect.top() + i as f32;
+        let row = Rect::from_min_max(
+            egui::pos2(rect.left(), y),
+            egui::pos2(rect.right(), y + 1.0),
+        );
+        ui.painter().rect_filled(row, CornerRadius::ZERO, *colour);
+    }
+}
+
+/// A checkable menu action: a check mark in the check column when
+/// `checked`, then `text`. Returns the click response; the caller toggles or
+/// sets what it stands for.
+pub fn check_entry(ui: &mut Ui, enabled: bool, checked: bool, text: impl AsRef<str>) -> Response {
+    Item::new(text.as_ref())
+        .enabled(enabled)
+        .checkable(checked)
+        .ui(ui)
+}
+
+/// An action of an exclusive `QActionGroup` (one of a set of choices),
+/// checked when it is the current one. The stylesheets draw it with the same
+/// tick as any checkable action.
+pub fn radio_entry(ui: &mut Ui, checked: bool, text: impl AsRef<str>) -> Response {
+    check_entry(ui, true, checked, text)
+}
+
+/// A checkable action bound to `value`: flips it when picked and returns
+/// whether it did (`ui.checkbox(..).changed()` drawn the `QMenu` way).
+pub fn toggle_entry(ui: &mut Ui, value: &mut bool, text: impl AsRef<str>) -> bool {
+    let picked = check_entry(ui, true, *value, text).clicked();
+    if picked {
+        *value = !*value;
+    }
+    picked
+}
+
+/// A plain menu action. In a menu with checkable actions its text lines up
+/// with theirs, as Qt keeps the check column for every action of such a menu.
+pub fn entry_in_checked_menu(ui: &mut Ui, enabled: bool, text: impl AsRef<str>) -> Response {
+    Item::new(text.as_ref()).enabled(enabled).ui(ui)
+}
+
+/// A plain menu action (`ui.button` in a menu, drawn the Qt way).
+pub fn entry(ui: &mut Ui, text: impl AsRef<str>) -> Response {
+    Item::new(text.as_ref()).ui(ui)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(look: MenuLook, f: impl Fn(&mut Ui) + 'static) -> Vec<Rect> {
+        let ctx = Context::default();
+        let rects = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        for _ in 0..3 {
+            let r = rects.clone();
+            let mut out = ctx.run_ui(Default::default(), |ui| {
+                provide(ui.ctx(), look);
+                let resp = ui.button("open");
+                egui::Popup::menu(&resp)
+                    .open(true)
+                    .style(move |s: &mut Style| look.apply(s))
+                    .show(|ui| {
+                        f(ui);
+                        r.lock().unwrap().clear();
+                        r.lock().unwrap().push(ui.min_rect());
+                    });
+            });
+            out.textures_delta.clear();
+        }
+        let out = rects.lock().unwrap().clone();
+        out
+    }
+
+    #[test]
+    fn mnemonics_as_qt_shows_them() {
+        assert_eq!(
+            mnemonic("Big & Bold Mode"),
+            ("Big  Bold Mode".into(), Some(4))
+        );
+        assert_eq!(mnemonic("&Undo"), ("Undo".into(), Some(0)));
+        assert_eq!(mnemonic("Fish && Chips"), ("Fish & Chips".into(), None));
+        assert_eq!(mnemonic("Save"), ("Save".into(), None));
+        assert_eq!(mnemonic("Trailing&"), ("Trailing".into(), None));
+    }
+
+    #[test]
+    fn a_checkable_entry_adds_the_check_column_to_the_whole_menu() {
+        let plain = run(MenuLook::default(), |ui| {
+            entry(ui, "Remove");
+        });
+        let checked = run(MenuLook::default(), |ui| {
+            entry(ui, "Remove");
+            check_entry(ui, true, true, "Remove");
+        });
+        let w = |r: &[Rect]| r[0].width();
+        assert_eq!(w(&checked) - w(&plain), CHECK_COLUMN);
+    }
+
+    #[test]
+    fn shortcuts_widen_the_menu_by_the_gap_and_the_widest_shortcut() {
+        let look = MenuLook::default();
+        let ctx = Context::default();
+        let mut width = 0.0;
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            width = WidgetText::from("Ctrl+Shift+S")
+                .into_galley(
+                    ui,
+                    Some(TextWrapMode::Extend),
+                    f32::INFINITY,
+                    TextStyle::Button,
+                )
+                .size()
+                .x;
+        });
+        out.textures_delta.clear();
+        let without = run(look, |ui| {
+            entry(ui, "Save As...");
+        });
+        let with = run(look, |ui| {
+            Item::new("Save As...")
+                .shortcut(Some("Ctrl+Shift+S"))
+                .ui(ui);
+        });
+        let diff = with[0].width() - without[0].width();
+        assert!(
+            (diff - (SHORTCUT_GAP + width)).abs() < 0.01,
+            "{diff} vs {width}"
+        );
+    }
+
+    #[test]
+    fn padding_left_zero_moves_the_text_not_the_check_column() {
+        let a = run(MenuLook::default().with_padding_left(0.0), |ui| {
+            check_entry(ui, true, true, "Lock Rundown");
+        });
+        let b = run(MenuLook::default(), |ui| {
+            check_entry(ui, true, true, "Lock Rundown");
+        });
+        assert_eq!(b[0].width() - a[0].width(), 20.0);
+    }
 }

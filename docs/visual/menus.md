@@ -1,0 +1,83 @@
+# Visual parity: every menu
+
+Work item 382. Extends [window-chrome.md](window-chrome.md) from the eight
+menu bar menus to every menu the client opens: the menu bar's menus and their
+submenus, the right-click menus (rundown row, rundown tab, Library tree, Clock,
+text field) and every panel's ≡ menu with its Size Mode / Anchor / Move
+submenus, in Flat (all of them) and Curve and Light (the most used ones).
+
+Each picture is C++ on the left, Rust in the middle and the difference on the
+right (magenta where a pixel differs by more than 24 in any channel). The
+panels themselves still differ in places (other items own their insides); look
+at the menus.
+
+## How to run it
+
+```sh
+git clone --recurse-submodules https://github.com/inkvolcano/casparcg-client ../casparcg-client
+tests/visual/menus/run.sh ../casparcg-client
+```
+
+`run.sh` builds both clients, starts one Xvfb screen per client so both run at
+once, and runs `capture.py` on each, then window-chrome's `compare.py`. A
+scene in `scenes.txt` is a theme and a list of steps: `menu=<title>` clicks a
+menu bar title, `hover=`, `click=` and `rclick=` move, click or right-click at
+a point, `key=` presses keys. Points are named in `points.json` with each
+client's own coordinates (the two windows do not put every panel on the same
+pixels yet), or given as `x,y`. The picture is the screen from the window's
+corner, so a menu that leaves the window (the C++ ≡ menus of the right-hand
+column do) is in it.
+
+## What the C++ menus do, measured
+
+Qt 6.4 with the client's stylesheets (`QMenu`, `QMenu::item`,
+`QMenu::indicator`, `QMenu::separator` rules), read off the C++ pictures:
+
+| What | C++ (Qt) |
+|---|---|
+| Entry height | 24 px (`padding-top: 3px`, `padding-bottom: 4px`, 17 px line); Light 25 |
+| Text start | `padding-left` (20 px; 0 for `#menuView`, `#menuRundown`, `#menuOther`) plus a 26 px check column when any action of that menu is checkable; every entry of such a menu moves |
+| Check mark | a tick 12 px wide at 7 px from the menu's left edge, whatever the padding; exclusive groups (`QActionGroup`) draw the same tick |
+| Shortcuts | left-aligned in one column that starts `padding-right` (19 px) plus the widest shortcut from the right edge; an entry with a shortcut is 12 px wider than its text (`QCommonStyle`), so a menu is its widest entry plus that column |
+| Submenu arrow | a thin chevron against the right edge |
+| Separators | Flat one 45 grey row, Curve two (40 over 69), Light 195 over white |
+| Mnemonics | `&x` shows `x` underlined, also where it was not meant: Activity's "Big & Bold Mode" shows "Big _Bold Mode" (an underlined space) |
+| Right-click menu | top-left corner one pixel above the pointer; nothing is lit and no submenu opens until the pointer moves |
+| Frame | Flat none, Curve 1 px 42 grey, Light 1 px 171 grey; square corners, no shadow, no margin |
+
+## What changed in the Rust client
+
+Before this item only the menu bar's menus followed the C++ look. Right-click
+and ≡ menus were egui's own popups (rounded frame, shadow, 6 px margins, egui
+separators with space around them, egui check boxes and radio buttons for
+checkable actions), shortcut texts were right-aligned per entry, the View,
+Rundown and Other menus had the wrong text indent, and the arrows were egui's
+filled triangles.
+
+Now `caspar_common::menu` draws every menu:
+
+- the window gives it the theme's `QMenu` look once per frame
+  (`MenuChrome::look`, `menu::provide`); `menu::context_menu`,
+  `menu::menu_button` and `menu::config` open every popup in it, and
+  submenus inherit it;
+- `menu::Item` lays an entry out as above (check column for the whole menu,
+  shortcut column, tick, chevron, mnemonic underline, no highlight before the
+  pointer moves); `check_entry`, `radio_entry`, `toggle_entry`, `entry`,
+  `submenu` and `separator` are the short forms every panel uses.
+
+Found on the way: the Library tree opened no right-click menu on the first
+right click of a row that was not selected yet (Qt selects the row, then opens
+the menu). Fixed.
+
+## Still different
+
+- **Text fields have no right-click menu.** Qt gives every `QLineEdit` its
+  standard Undo, Redo, Cut, Copy, Paste, Delete, Select All menu (scene
+  `Flat-field`). egui keeps a field's text outside the widget, so a menu
+  added from the window cannot tell which entries are enabled; it needs a
+  shared text field widget that every panel uses. Left for a follow-up item.
+- **A menu stays inside the window** (`common/menus-stay-inside-the-window`
+  in `crates/caspar-common/DIFFERENCES.md`): Qt's ≡ menus in the right-hand
+  column open past the window's edge, egui's flip to the left of the button.
+- Panels whose ≡ button or rows sit elsewhere (items 181-188 own the
+  panels) open their menus a few pixels away from where the C++ ones open.

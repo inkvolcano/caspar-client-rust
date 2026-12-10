@@ -235,12 +235,12 @@ impl ClockPanel {
             "ClockTimezone2"
         };
         let mut chosen: Option<(Zone, String)> = None;
-        if ui.button("Local").clicked() {
+        if caspar_common::menu::entry(ui, "Local").clicked() {
             chosen = Some((Zone::Local, "Local".into()));
         }
-        ui.separator();
+        caspar_common::menu::separator(ui);
         for (label, id) in timezone_menu() {
-            if ui.button(label).clicked() {
+            if caspar_common::menu::entry(ui, label).clicked() {
                 chosen = Some((Zone::parse(&id), id));
             }
         }
@@ -258,11 +258,14 @@ impl ClockPanel {
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn ClockHost) {
         style::panel_header(ui, "Clock", |ui| {
             caspar_common::panel_layout_menu::ui::entries(ui, "Clock");
-            ui.menu_button("Clock 1 Timezone", |ui| self.zone_menu(ui, host, 1));
-            ui.menu_button("Clock 2 Timezone", |ui| self.zone_menu(ui, host, 2));
-            ui.separator();
-            if ui
-                .button(if self.collapsed { "Expand" } else { "Collapse" })
+            caspar_common::menu::menu_button(ui, "Clock 1 Timezone", |ui| {
+                self.zone_menu(ui, host, 1)
+            });
+            caspar_common::menu::menu_button(ui, "Clock 2 Timezone", |ui| {
+                self.zone_menu(ui, host, 2)
+            });
+            caspar_common::menu::separator(ui);
+            if caspar_common::menu::entry(ui, if self.collapsed { "Expand" } else { "Collapse" })
                 .clicked()
             {
                 self.collapsed = !self.collapsed;

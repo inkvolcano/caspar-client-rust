@@ -65,6 +65,7 @@ pub fn menu_button<R>(
 ) -> egui::Response {
     let button = egui::Button::new("").min_size(egui::vec2(22.0, 22.0));
     let response = egui::containers::menu::MenuButton::from_button(button)
+        .config(caspar_common::menu::config(ui.ctx()))
         .ui(ui, add_contents)
         .0
         // The icon is painted, so the button has no text to read out.

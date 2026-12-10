@@ -23,23 +23,29 @@ impl TriggerBanksPanel {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Trigger Banks").strong());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.menu_button("\u{2261}", |ui| {
+                caspar_common::menu::menu_button(ui, "\u{2261}", |ui| {
                     caspar_common::panel_layout_menu::ui::entries(ui, "TriggerBanks");
-                    ui.menu_button("Minimum Height", |ui| {
+                    caspar_common::menu::menu_button(ui, "Minimum Height", |ui| {
                         for h in MIN_HEIGHTS {
                             let text = if h == 0 {
                                 "None".to_string()
                             } else {
                                 format!("{h} px")
                             };
-                            if ui.radio(self.banks.min_height == h, text).clicked() {
+                            if caspar_common::menu::radio_entry(
+                                ui,
+                                self.banks.min_height == h,
+                                text,
+                            )
+                            .clicked()
+                            {
                                 self.banks.set_min_height(config, h);
                                 ui.close();
                             }
                         }
                     });
-                    ui.separator();
-                    if ui.button(self.banks.collapse_action_text()).clicked() {
+                    caspar_common::menu::separator(ui);
+                    if caspar_common::menu::entry(ui, self.banks.collapse_action_text()).clicked() {
                         self.banks.toggle_collapse();
                         ui.close();
                     }
