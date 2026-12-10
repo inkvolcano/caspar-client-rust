@@ -34,6 +34,8 @@ windows-sys = { workspace = true, features = ["Win32_System_Power"] }
 [dev-dependencies]
 caspar-ops = { path = ".", features = ["mock"] }
 tempfile = { workspace = true }
+chrono-tz = { workspace = true }
+flate2 = { workspace = true }
 eframe = { workspace = true }
 
 [[example]]
