@@ -156,15 +156,20 @@ fn child_processes() -> Option<i64> {
 
 /// How far each metric may end above the baseline.
 ///
-/// The second half of the run is read five times over (every tenth), and a
-/// metric still climbing there fails even inside its limit, when either
-/// - two or more of those tenths each grew by more than an eighth of the
-///   limit (a leak that starts late, or a staircase of steps), or
-/// - every one of them grew by more than a sixteenth of the limit (a steady
-///   leak: 41 heap bytes a cycle is caught, about 41 KB over the run).
+/// The second half of the run is read every tenth (500, 600, ... 1,000),
+/// and a metric still climbing there fails even inside its limit, when
+/// either
+/// - two or more of those readings set a new high for the second half by
+///   more than an eighth of the limit (a leak that starts late, or a
+///   staircase of steps), or
+/// - it grew by more than five sixteenths of the limit from the 500
+///   reading to the 1,000 one, rising in at least four of the five tenths
+///   (a steady leak: from about 41 heap bytes a cycle, about 41 KB over the
+///   run, even with one noisy reading).
 ///
-/// A single step, such as a timer firing once part way through, lands in
-/// one tenth and is not a climb.
+/// A single step, such as a timer firing once part way through, makes one
+/// new high and is not a climb; nor is a transient that comes back to a
+/// level already seen.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     /// Live heap, bytes.
@@ -284,8 +289,20 @@ fn failures(baseline: &Reading, late: &[Reading], last: &Reading, limits: &Limit
         if steps.is_empty() {
             continue;
         }
-        let big = steps.iter().filter(|g| **g > limit / 8).count();
-        let steady = steps.iter().all(|g| *g > limit / 16);
+        // New highs only: a reading that merely gets back to a level the
+        // second half already had (a transient seen twice) is not a climb.
+        let mut high = values[0];
+        let mut big = 0;
+        for value in &values[1..] {
+            if value - high > limit / 8 {
+                big += 1;
+            }
+            high = high.max(*value);
+        }
+        // Judged on the net growth, so one noisy reading cannot hide it.
+        let net = values[values.len() - 1] - values[0];
+        let rising = steps.iter().filter(|g| **g > 0).count();
+        let steady = net > limit * 5 / 16 && rising + 1 >= steps.len();
         if big >= 2 || steady {
             let list: Vec<String> = steps.iter().map(|g| format!("{g:+}")).collect();
             out.push(format!(
@@ -505,6 +522,27 @@ mod tests {
     fn a_staircase_fails() {
         // 20,000-byte steps at 260, 510 and 760.
         let report = run(|n| 20_000 * [260, 510, 760].iter().filter(|s| n >= **s).count() as i64);
+        let f = report.failures();
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(f[0].contains("still climbing"), "{f:?}");
+    }
+
+    #[test]
+    fn a_transient_seen_twice_is_not_a_climb() {
+        // The CI readings with the same transient back at the 1,000 reading.
+        let table = [0, 0, 0, 0, 0, 0, 193_011, 192_928, 192_928, 51_173, 192_928];
+        let mut report = run(|n| table[n / 100]);
+        report.last = reading(1_051_173, 4);
+        assert!(report.failures().is_empty(), "{:?}", report.failures());
+        // A buffer alive only at the 600 and 800 readings, heap back at 0.
+        let report = run(|n| if n == 600 || n == 800 { 20_000 } else { 0 });
+        assert!(report.failures().is_empty(), "{:?}", report.failures());
+    }
+
+    #[test]
+    fn a_steady_leak_with_one_noisy_reading_fails() {
+        // 60 bytes a cycle, and 2 KB more alive only at the 700 reading.
+        let report = run(|n| 60 * n as i64 + if n == 700 { 2_000 } else { 0 });
         let f = report.failures();
         assert_eq!(f.len(), 1, "{f:?}");
         assert!(f[0].contains("still climbing"), "{f:?}");

@@ -17,11 +17,20 @@ The run warms up for 50 cycles first (caches, fonts, the first allocation
 of every pool), then reads a baseline, runs the cycles with a reading every
 tenth of the way, and reads again once threads and sockets have had up to
 ten seconds to go. Within its limit a reading still fails as "still
-climbing" when, over the five tenths of the second half (500 to 1,000), two
-or more tenths each grew by more than an eighth of the limit (a leak that
-starts late, a staircase), or every tenth grew by more than a sixteenth (a
-steady leak: about 41 heap bytes a cycle or more). A single step part way
-through (a timer firing once) lands in one tenth and passes. The table of readings is printed and written to
+climbing" when, over the second half (the 500 to 1,000 readings), two or
+more readings set a new high by more than an eighth of the limit (a leak
+that starts late, a staircase), or it grew by more than five sixteenths of
+the limit while rising in at least four of the five tenths (a steady leak:
+about 41 heap bytes a cycle or more). A single step part way through, or a
+transient that comes back to a level already seen, passes.
+
+The window runs with What's New's start-up offer off and the daily server
+release check off (`ServerReleaseCheck=false`): both fire on timers (10 s,
+60 s) part way through a run, and the release check's request (a lookup
+thread, a socket, the release list it keeps) showed in CI as a one-off
+step of about 50 KB, a thread and a descriptor.
+
+The table of readings is printed and written to
 `target/leaks/<scenario>.md` (the CI job puts it in the run's summary).
 
 | Test | What opens and closes |
