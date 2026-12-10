@@ -205,11 +205,11 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 );
                 ui.label("CH");
                 let mut channel = self.drop_channel;
-                if ui
-                    .add_sized(
-                        spin_size(ui, CHANNEL_SPIN_SIZE),
-                        egui::DragValue::new(&mut channel).range(1..=99),
-                    )
+                let response = ui.add_sized(
+                    spin_size(ui, CHANNEL_SPIN_SIZE),
+                    egui::DragValue::new(&mut channel).range(1..=99),
+                );
+                if caspar_common::text_menu::stepped(response, &mut channel, 1..=99, 1.0)
                     .accessible_name("Default channel")
                     .changed()
                 {
@@ -217,11 +217,11 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 }
                 ui.label("L");
                 let mut layer = self.drop_videolayer;
-                if ui
-                    .add_sized(
-                        spin_size(ui, LAYER_SPIN_SIZE),
-                        egui::DragValue::new(&mut layer).range(1..=999),
-                    )
+                let response = ui.add_sized(
+                    spin_size(ui, LAYER_SPIN_SIZE),
+                    egui::DragValue::new(&mut layer).range(1..=999),
+                );
+                if caspar_common::text_menu::stepped(response, &mut layer, 1..=999, 1.0)
                     .accessible_name("Default video layer")
                     .changed()
                 {

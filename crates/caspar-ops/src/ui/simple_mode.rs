@@ -555,17 +555,17 @@ impl SimpleModePanel {
                     .size(11.0)
                     .color(rgba(170, 170, 170, 200)),
             );
-            let c = ui
-                .add(DragValue::new(&mut columns).range(1..=12))
+            let c = ui.add(DragValue::new(&mut columns).range(1..=12));
+            let c = caspar_common::text_menu::stepped(c, &mut columns, 1..=12, 1.0)
                 .on_hover_text("Columns");
             ui.label(
                 RichText::new("\u{d7}")
                     .size(11.0)
                     .color(rgba(170, 170, 170, 200)),
             );
-            let r = ui
-                .add(DragValue::new(&mut rows).range(1..=12))
-                .on_hover_text("Rows");
+            let r = ui.add(DragValue::new(&mut rows).range(1..=12));
+            let r =
+                caspar_common::text_menu::stepped(r, &mut rows, 1..=12, 1.0).on_hover_text("Rows");
             if c.changed() || r.changed() {
                 set_grid_size(cx.config, columns, rows);
                 self.dirty = true;

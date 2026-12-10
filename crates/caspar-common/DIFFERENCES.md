@@ -128,6 +128,31 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   the wait to a `child-reaper` thread; the program stays tracked, so the
   quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->
 
+## Release notes Markdown (`markdown`, item 328)
+
+Checked by `oracle/markdown/build.sh`, which runs Qt's own
+`QTextEdit::setMarkdown` (as `UpdateDialog` and `ServerDownloadDialog` call it)
+over the real release bodies from casparcg-builds and the build 322 notes;
+`tests/markdown.rs` holds every block and fragment to it, and
+`tests/visual/release-notes/run.sh` puts the pictures side by side
+([docs/visual/release-notes.md](../../docs/visual/release-notes.md)). The
+oracle runs Qt 6.4.2; the Windows client ships Qt 6.5.3.
+
+- **Raw HTML in the notes is dropped.** Qt 6.4's importer loses the rest of the
+  paragraph, and every block after it, once an inline tag such as `<br>`
+  appears; the port keeps the text and drops only the tags. Release notes hold
+  no HTML. <!-- difference: common/markdown-raw-html-dropped -->
+- **Two Qt 6.4 importer slips are not copied.** A task list item's tick mark
+  stays on every block after it (it shows nowhere, as only list items draw
+  one), and a table straight after a horizontal rule gets an empty first cell
+  with its header text in a block of its own. The port marks only task items
+  and reads that table like any other. <!-- difference: common/markdown-qt-6-4-slips-not-copied -->
+- **Links in release notes open in the browser.** The original's notes box is
+  a read-only `QTextEdit`, whose only interaction is selecting text, so a link
+  there is blue but does nothing on a click (checked by the oracle). The port
+  opens it in a new browser tab and shows a hand pointer over it. nick's
+  decision (2026-12-10). <!-- difference: common/markdown-links-open -->
+
 ## Context menus from the keyboard (item 423, `context_key.rs`, `text_menu.rs`)
 
 See `docs/parity/context-menu-keys.md` for the Qt rules followed.
@@ -142,8 +167,13 @@ See `docs/parity/context-menu-keys.md` for the Qt rules followed.
   Copy, Paste, Delete or Ctrl+A to the field, so what each entry does is
   what that key does in the field (egui's undo groups typing differently
   from Qt's, see the `caspar-ui` undo entries). <!-- difference: common/text-menu-entries-are-keys -->
+- **Redo is lost once the cursor moves.** egui's field undo records the
+  cursor with the text, so moving the cursor after an Undo drops what Redo
+  could bring back; Qt keeps it until the next edit. The menu's Undo and Redo
+  are enabled only when they would change the text, as in Qt, and one Undo
+  skips the cursor-only steps egui keeps in between. <!-- difference: common/text-menu-redo-lost-on-cursor-move (no test: an egui limit in TextEdit's undoer; the enable rule is tested by undo_and_redo_count_only_text_changes) -->
 
-## Left for later
+## Left for later (item 423)
 
 - Menus opened from the keyboard and the text field menus use egui's menu
   look until PR #366 (`caspar_common::menu` drawn like QMenu) merges; then

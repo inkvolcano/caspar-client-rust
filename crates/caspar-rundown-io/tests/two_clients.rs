@@ -42,6 +42,7 @@ impl Store for NoStore {
         Vec::new()
     }
     fn insert_open_recent(&self, _path: &str) {}
+    fn delete_open_recent(&self) {}
 }
 
 #[derive(Default)]

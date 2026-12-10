@@ -557,6 +557,32 @@ fn context_menus_from_the_keyboard() {
     assert!(w.ctx().text_edit_focused(), "the field has the keys again");
 }
 
+/// Item 423 review: the text menu's entries are calls on the field in Qt
+/// (`QLineEdit::selectAll()`), not keys: the Ctrl in the Ctrl+A the Rust menu
+/// gives the field must not hold the preview modifier (Ctrl here), or the
+/// next Shotbox/OSC play would go to the preview channel.
+#[test]
+fn text_menu_entries_hold_no_preview_modifier() {
+    let mut w = Window::open(RUNDOWN, &[("PreviewModifier", "Ctrl")]);
+    w.frames(3);
+    caspar_common::context_key::set_platform(w.ctx(), caspar_common::context_key::Platform::Linux);
+    w.click_text("Filter the Library", |_| true);
+    w.type_text("abc");
+    w.frames(2);
+    w.key(Key::Menu);
+    assert!(w.shows("Select All"));
+    // Up: Select All; Return gives the field Ctrl+A.
+    w.key(Key::ArrowUp);
+    w.key(Key::Enter);
+    w.frames(3);
+    assert!(!w.shows("Select All"), "the menu closed");
+    assert!(
+        !w.app.shell().preview_modifier_held,
+        "the menu's Ctrl+A is no Ctrl held"
+    );
+    assert!(!w.app.shell().preview_redirect());
+}
+
 /// Item 423: with another Preview Modifier, Shift+F10 is no shortcut, and
 /// on Windows it opens the focused widget's context menu instead of being
 /// a key (Windows' `WM_CONTEXTMENU`); elsewhere it stays a plain key.

@@ -1383,9 +1383,15 @@ impl SettingsDialog {
             } => {
                 if row.id == "FontSize" {
                     let mut size = self.font_size;
-                    if ui
-                        .add(DragValue::new(&mut size).range(min..=max).suffix(suffix))
-                        .changed()
+                    let response =
+                        ui.add(DragValue::new(&mut size).range(min..=max).suffix(suffix));
+                    if caspar_common::text_menu::stepped(
+                        response,
+                        &mut size,
+                        min..=max,
+                        step as f64,
+                    )
+                    .changed()
                     {
                         self.font_size = size;
                         self.session.font_size_changed(size, Instant::now());
@@ -1399,6 +1405,8 @@ impl SettingsDialog {
                         .speed(step as f64 / 4.0)
                         .suffix(suffix),
                 );
+                let response =
+                    caspar_common::text_menu::stepped(response, &mut value, min..=max, step as f64);
                 if response.changed() {
                     self.write(env, row.id, &value.to_string());
                 }
@@ -1420,6 +1428,9 @@ impl SettingsDialog {
                         .fixed_decimals(1)
                         .suffix(suffix),
                 );
+                // `setSingleStep(0.5)` (SettingsDialog.cpp addDoubleSetting).
+                let response =
+                    caspar_common::text_menu::stepped(response, &mut value, min..=max, 0.5);
                 if response.changed() {
                     let text = qtcompat::fmt_f(value, 1);
                     self.write(env, row.id, &text);
@@ -1701,9 +1712,8 @@ impl SettingsDialog {
             "StreamQuality" => {
                 let stored = qtcompat::to_int(&env.backend.config("StreamQuality")).unwrap_or(0);
                 let mut quality = (100 - stored).clamp(0, 100);
-                if ui
-                    .add(DragValue::new(&mut quality).range(0..=100))
-                    .changed()
+                let response = ui.add(DragValue::new(&mut quality).range(0..=100));
+                if caspar_common::text_menu::stepped(response, &mut quality, 0..=100, 1.0).changed()
                 {
                     self.write(env, "StreamQuality", &(100 - quality).to_string());
                 }
@@ -1885,6 +1895,8 @@ impl SettingsDialog {
                     .speed(25.0)
                     .suffix(" ms"),
             );
+            // `setSingleStep(100)` (SettingsDialog.cpp).
+            let response = caspar_common::text_menu::stepped(response, &mut ms, 200..=3000, 100.0);
             if response.changed() {
                 env.backend.set_config("PanicDoubleEscMs", &ms.to_string());
             }
@@ -2113,7 +2125,8 @@ impl SettingsDialog {
                         });
                     ui.horizontal(|ui| {
                         ui.label("Pulse Length:");
-                        ui.add(DragValue::new(&mut pulse).range(1..=10000));
+                        let response = ui.add(DragValue::new(&mut pulse).range(1..=10000));
+                        caspar_common::text_menu::stepped(response, &mut pulse, 1..=10000, 1.0);
                         ui.label("milliseconds");
                     });
                     self.set_gpo(env, i, edge == 0, pulse);
@@ -2241,12 +2254,13 @@ impl SettingsDialog {
         suffix: &str,
     ) {
         let value = self.ok_fields.int.entry(key).or_insert(min);
-        ui.add(
+        let response = ui.add(
             DragValue::new(value)
                 .range(min..=max)
                 .speed((step as f64 / 4.0).max(0.25))
                 .suffix(suffix),
         );
+        caspar_common::text_menu::stepped(response, value, min..=max, step as f64);
     }
 
     fn ok_check(&mut self, ui: &mut Ui, key: &'static str) {
@@ -2614,7 +2628,8 @@ impl SettingsDialog {
                 ui.label("Report at least every:");
                 ui.horizontal(|ui| {
                     let value = self.ok_fields.int.entry("RelayCheckInHeartbeat").or_insert(0);
-                    ui.add(heartbeat_spin(value))
+                    let response = ui.add(heartbeat_spin(value));
+                    caspar_common::text_menu::stepped(response, value, 0..=10080, 1.0)
                         .on_hover_text(catalog::row("RelayCheckInHeartbeat").tip);
                     test_check_in = ui
                         .button("Test")

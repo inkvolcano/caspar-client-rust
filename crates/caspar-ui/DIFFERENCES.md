@@ -29,6 +29,11 @@
 - **Links read on every theme.** The original painted links in Qt's default
   link blue; here they are the theme's accent, lightened or darkened just
   enough to reach WCAG AA on dialogs (`Palette::link`). <!-- difference: ui/links-read-every-theme -->
+- **A ticked check box shows its tick in Light.** The C++ Light style sheet
+  draws `QCheckBox::indicator` white and puts `CheckboxChecked.png`, a white
+  tick, on it, so a ticked box looks empty (C++ known issue 98). Here the tick
+  is drawn in the theme's text colour and reads on the box in every theme.
+  nick chose this on 2026-12-10 (item 391). <!-- difference: ui/light-check-box-tick-shows -->
 - **The dock tab bar grows with the font size.** 22 px at the 12 px default
   (24 in Curve), as the original; at other sizes Qt's font height plus the tab's padding. <!-- difference: ui/dock-tab-bar-grows-font-size -->
 
@@ -93,9 +98,6 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   or a drop on the Inspector's template data table. The C++ `InspectorUndo`
   only sees presses and keys in the Inspector, so there the change joined the
   field edit in progress, or was not undoable at all. <!-- difference: ui/stored-data-from-library-one-undo-step -->
-  row (`HostedPanels::ops_playout`). Stored data dropped on a template row
-  becomes one undo step ("Edit <item>"); the C++ `InspectorUndo` only sees
-  gestures in the Inspector, so there the drop is not undoable. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
 - **Inspector network answers.** The Media line, NDI LIST and the
   expected-row box answer on worker threads and the panel polls them each
   frame; the original's callbacks arrive on the GUI thread instead, with the
@@ -287,6 +289,21 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
 - **A drop and the rows it takes from the same rundown are one undo step**
   ("Drag & Drop"), as in the original. A drop from another rundown is one step
   in each of the two rundowns, since each has its own history. <!-- difference: ui/drop-rows-takes-from-same-rundown -->
+- **Rows from another program land as a copy** (`drop_from_other_program`,
+  `src/os_dnd.rs`). Rows dragged in from the C++ client or a second window
+  are pasted where they were aimed, as one undo step, and the program they
+  came from keeps them, as in the original. The original also deleted the
+  rows selected in the rundown dropped on, and a Ctrl drop cloned that
+  rundown's own selection (C++ KI 100, 101); here nothing of the target's is
+  removed and a Ctrl drop is a copy, since rows cannot stay linked to rows
+  in another program. <!-- difference: ui/rows-from-another-program-land-copy -->
+- **Answering another program's drag.** The source is told "copy" wherever
+  the pointer is over the window, from the formats alone; the original asked
+  the widget under the pointer, so a locked rundown showed the "no" cursor
+  before the drop. The drop itself is refused there with the same status
+  message. <!-- difference: ui/other-program-drag-answered-by-formats (no test: needs a second program's drag cursor) -->
+- **On macOS and under Wayland, nothing is dragged between programs yet**
+  (EL-14b in `docs/egui-limits.md`): drags stay inside the window. <!-- difference: ui/no-drag-between-programs-macos-wayland (no test: no backend to test) -->
 
 ## Rundown files (`src/host/rundown_file.rs`, `src/host/workspace_files.rs`)
 

@@ -175,9 +175,13 @@ fn row_flags(rundown: &Rundown<Cmd>) -> u64 {
     let mut stack: Vec<ItemId> = tree.top_level().to_vec();
     while let Some(id) = stack.pop() {
         let node = tree.node(id);
-        let flags =
-            u64::from(node.active) | u64::from(node.used) << 1 | u64::from(node.expanded) << 2;
-        hash = (hash.rotate_left(7) ^ (id.raw() << 3 | flags)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let flags = u64::from(node.active)
+            | u64::from(node.used) << 1
+            | u64::from(node.expanded) << 2
+            // The autoplay / autostep tint moves with the engine too.
+            | u64::from(rundown.auto_play_highlight() == Some(id)) << 3
+            | u64::from(rundown.autostep_highlight() == Some(id)) << 4;
+        hash = (hash.rotate_left(7) ^ (id.raw() << 5 | flags)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         stack.extend_from_slice(node.children());
     }
     hash
@@ -236,6 +240,9 @@ pub struct CoreRundownVm {
     /// Open Recent entries of the rundown's own menu, by path, for the
     /// window's file host to open.
     recent_opens: Vec<String>,
+    /// The rundown's Open Recent submenu opened: the window reads the list
+    /// from the database again.
+    recent_shown: bool,
     fired: Vec<Event>,
     effects: Vec<(TabId, Effect)>,
     files: Vec<FileRequest>,
@@ -369,6 +376,7 @@ impl CoreRundownVm {
             missing_checks: Vec::new(),
             shell_commands: Vec::new(),
             recent_opens: Vec::new(),
+            recent_shown: false,
             fired: Vec::new(),
             effects: Vec::new(),
             files: Vec::new(),
@@ -519,6 +527,13 @@ impl CoreRundownVm {
     /// tab's rows may have changed.
     pub fn tab_rows_generation(&self, tab: TabId) -> u64 {
         self.tab_generations.get(&tab).copied().unwrap_or(0)
+    }
+
+    /// Whether the rows of `tab` were built after its last edit: until they
+    /// are, [`CoreRundownVm::tab_rows_generation`] does not say yet that
+    /// the tab changed.
+    pub fn tab_rows_settled(&self, tab: TabId) -> bool {
+        !self.stale_all && !self.stale.contains(&tab)
     }
 
     /// The tab Edit > Undo and Redo act on: the undo group's active stack
@@ -674,8 +689,24 @@ impl CoreRundownVm {
     /// Panics if the tab is not open.
     pub fn edit_tab<R>(&mut self, tab: TabId, f: impl FnOnce(&mut Rundown<Cmd>) -> R) -> R {
         let r = f(&mut self.workspace.tab_mut(tab).expect("an open tab").rundown);
-        self.settle();
+        // Only this tab's rows: an F2 must not build every tab again.
+        self.stale.insert(tab);
+        self.clones_due = true;
+        self.refresh();
         r
+    }
+
+    /// [`CoreRundownVm::edit_tab`] for every open tab, building the view
+    /// once.
+    pub fn edit_each_tab(&mut self, mut f: impl FnMut(&mut Rundown<Cmd>)) {
+        for tab in self.workspace.tab_order() {
+            if let Some(entry) = self.workspace.tab_mut(tab) {
+                f(&mut entry.rundown);
+            }
+        }
+        self.stale_all = true;
+        self.clones_due = true;
+        self.refresh();
     }
 
     /// `RundownTreeWidget::assignBank` (Settings > Hotkeys "Trigger Bank
@@ -1285,6 +1316,11 @@ impl CoreRundownVm {
         self.view.recent = recent;
     }
 
+    /// The Open Recent list the rundown's own menu shows.
+    pub fn recent(&self) -> &[String] {
+        &self.view.recent
+    }
+
     // ----- what the shell does for the workspace -----
 
     /// An event somebody else fired on the bus. `AddRudnownItemEvent` (a
@@ -1485,7 +1521,9 @@ impl CoreRundownVm {
         // Not `with_rundowns`: a pass that found no changed row changed
         // nothing, and must not have every row of every tab built again.
         let signals = self.each_rundown(|rundowns| clones.pump(rundowns));
-        if !signals.is_empty() {
+        // A sync of rows read from XML (undo, paste, open) rewrites the
+        // siblings with their signals blocked: no signal tells of it.
+        if !signals.is_empty() || clones.synced() {
             self.stale_all = true;
         }
         for warning in clones.take_warnings() {
@@ -1661,6 +1699,12 @@ impl CoreRundownVm {
     /// first, for the file host to open as File > Open Recent does.
     pub fn take_recent_opens(&mut self) -> Vec<String> {
         std::mem::take(&mut self.recent_opens)
+    }
+
+    /// The rundown's Open Recent submenu opened since the last call
+    /// (`refreshOpenRecent`): the window reads the list again.
+    pub fn take_recent_shown(&mut self) -> bool {
+        std::mem::take(&mut self.recent_shown)
     }
 
     /// How many times a row was selected from the panel, a click on the
@@ -2221,6 +2265,7 @@ impl CoreRundownVm {
             // index into the list shown here could name another file.
             MenuCommand::OpenRecent(path) => self.recent_opens.push(path),
             MenuCommand::ClearRecent => self.shell_commands.push(Shell::ClearOpenRecent),
+            MenuCommand::RecentShown => self.recent_shown = true,
             MenuCommand::Save => self.shell_commands.push(Shell::Save),
             MenuCommand::SaveAs => self.shell_commands.push(Shell::SaveAs),
             MenuCommand::Reload => self.shell_commands.push(Shell::ReloadRundown),
@@ -2365,8 +2410,55 @@ impl CoreRundownVm {
                 }
                 None => {}
             },
+            DragPayload::OtherClientRows { xml, .. } => {
+                use caspar_rundown_tabs::XmlCodec;
+                // `dndData.contains("<items>")`: anything else is not rows.
+                if !xml.contains("<items>") {
+                    return;
+                }
+                let Ok(document) = CommandCodec.read(&xml) else {
+                    return;
+                };
+                let Some(r) = self.rundown_of_mut(target) else {
+                    return;
+                };
+                let outcome = drag_drop::drop_from_other_program(
+                    r,
+                    &document.items,
+                    document.allow_remote_triggering,
+                    anchor,
+                    place,
+                );
+                if !outcome.notice.is_empty() {
+                    self.messages
+                        .push(crate::shell::StatusMessage::new(outcome.notice));
+                }
+            }
             DragPayload::ImageFile(_) | DragPayload::LibraryData(_) => {}
         }
+    }
+
+    /// `RundownTreeBaseWidget::mouseMoveEvent`: a drag of rows has begun.
+    /// The dragged rows are selected and copied (`copySelectedItems`), so
+    /// the clipboard holds them as it does in the original after any drag,
+    /// and the copied rundown XML is returned: it is what the drag carries
+    /// to other programs (`application/rundown-item`). A C++ rundown that
+    /// takes the drop reads the clipboard, not the drag.
+    pub fn drag_started(&mut self, tab: ViewTab, items: &[ViewId]) -> Option<String> {
+        let tab = self.tab_of(tab);
+        let rows: Vec<ItemId> = items.iter().filter_map(|&i| self.id_of(tab, i)).collect();
+        if rows.is_empty() {
+            return None;
+        }
+        let r = self.rundown_of_mut(tab)?;
+        if r.selected() != rows.as_slice() {
+            r.select(rows.first().copied(), &rows);
+        }
+        if !self.workspace.copy_selected_items(tab) {
+            return None;
+        }
+        self.settle();
+        Some(self.workspace.clipboard_text())
     }
 }
 

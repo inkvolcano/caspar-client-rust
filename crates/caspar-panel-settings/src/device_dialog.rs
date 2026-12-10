@@ -613,9 +613,15 @@ impl DeviceDialog {
                         {
                             form.set_preview(on);
                         }
-                        ui.add_enabled(
+                        let response = ui.add_enabled(
                             form.preview,
                             egui::DragValue::new(&mut form.preview_channel).range(1..=99),
+                        );
+                        caspar_common::text_menu::stepped(
+                            response,
+                            &mut form.preview_channel,
+                            1..=99,
+                            1.0,
                         );
                     });
                     ui.end_row();
@@ -625,9 +631,15 @@ impl DeviceDialog {
                         if ui.checkbox(&mut on, "Locked on channel").changed() {
                             form.set_locked(on);
                         }
-                        ui.add_enabled(
+                        let response = ui.add_enabled(
                             form.locked,
                             egui::DragValue::new(&mut form.locked_channel).range(1..=99),
+                        );
+                        caspar_common::text_menu::stepped(
+                            response,
+                            &mut form.locked_channel,
+                            1..=99,
+                            1.0,
                         );
                     });
                     ui.end_row();

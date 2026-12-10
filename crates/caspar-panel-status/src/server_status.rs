@@ -1428,13 +1428,21 @@ impl ServerStatusPanel {
                         })
                         .0;
                     crate::icons::paint(ui.painter(), response.rect.shrink(5.0), crate::icons::Icon::Menu, text_colour);
-                    response.accessible_name(tooltip.clone()).on_hover_text(tooltip);
+                    // Named after its server: with two servers a screen reader
+                    // otherwise reads the same tooltip twice (item 327).
+                    response
+                        .accessible_name(format!("{}: {}", server.name, tooltip))
+                        .on_hover_text(tooltip);
                 });
 
                 if self.model.settings.disconnect_mode != "hidden" {
                     let text = if server.connected { "Disconnect" } else { "Connect" };
                     let button = style::small_button(text, rgba(60, 60, 60, 200), style::ROW_TEXT, 9.0);
-                    if ui.add(button).clicked() {
+                    if ui
+                        .add(button)
+                        .accessible_name(format!("{text} {}", server.name))
+                        .clicked()
+                    {
                         if server.connected {
                             if self.model.settings.disconnect_mode == "ask" {
                                 self.dialog = Some(Dialog::Confirm {
@@ -1640,7 +1648,8 @@ impl ServerStatusPanel {
                 let modal = egui::Modal::new(ui.scope_id().with("timed-lock")).show(&ctx, |ui| {
                     ui.heading("Timed Channel Lock");
                     ui.label(format!("Lock Ch{channel} for how many minutes?"));
-                    ui.add(egui::DragValue::new(&mut minutes).range(1..=120));
+                    let response = ui.add(egui::DragValue::new(&mut minutes).range(1..=120));
+                    caspar_common::text_menu::stepped(response, &mut minutes, 1..=120, 1.0);
                     // QInputDialog::getInt: OK | Cancel in the platform's
                     // order, the spin box has focus, Enter is OK, Esc Cancel.
                     use caspar_common::button_box::{ButtonBoxSpec, StandardButton};

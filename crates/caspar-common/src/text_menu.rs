@@ -180,7 +180,8 @@ pub fn entries(field: &Field, platform: Platform, bound: &Bound) -> Vec<Entry> {
             Act::SelectAll,
             "&Select All",
             key_text(Act::SelectAll, platform),
-            select_all,
+            // A new action `contextMenuEvent` never disables.
+            true,
         ));
         menu.push(Entry::separator());
         menu.push(entry(Act::StepUp, "&Step up", None, up));
@@ -283,6 +284,29 @@ pub fn events_for(act: Act, platform: Platform, clipboard: &dyn Fn() -> String) 
     }
 }
 
+/// Makes the `DragValue` just added a spin box for its context menu
+/// (`QAbstractSpinBox::contextMenuEvent`): the menu gets Step up and Step
+/// down, enabled as `stepEnabled` says, and one chosen steps `value` by
+/// `step` within `range` as `stepBy` does, marking the response changed.
+/// Call it right after `ui.add(DragValue::new(&mut value)..)`. A double
+/// spin box rounds the result to its decimals itself.
+pub fn stepped<N: egui::emath::Numeric>(
+    mut response: egui::Response,
+    value: &mut N,
+    range: std::ops::RangeInclusive<N>,
+    step: f64,
+) -> egui::Response {
+    let (min, max) = (range.start().to_f64(), range.end().to_f64());
+    let now = value.to_f64();
+    if let Some(up) = spin(&response.ctx, response.id, now < max, now > min) {
+        let next = if up { now + step } else { now - step };
+        let next = next.clamp(min, max);
+        *value = N::from_f64(if N::INTEGRAL { next.round() } else { next });
+        response.mark_changed();
+    }
+    response
+}
+
 /// A spin box says so each frame, so that its field's menu has the steps:
 /// `up`/`down` whether it can step that way now. Returns the step the menu
 /// chose for it (true = up), to be done in this frame.
@@ -319,6 +343,8 @@ struct Open {
     /// The field's selection: egui drops it from a field without the
     /// focus, Qt keeps it while the menu is up, and the entry acts on it.
     range: Option<CCursorRange>,
+    /// egui undo steps to the nearest state with other text (Undo, Redo).
+    steps: (usize, usize),
 }
 
 /// A menu to open once the field has the focus (a right click focuses the
@@ -362,6 +388,8 @@ impl TextMenu {
     pub(crate) fn input_hook(&mut self, ctx: &Context, input: &mut egui::RawInput) {
         if let Some((field, events)) = self.replay.take() {
             if ctx.memory(|m| m.has_focus(field)) || ctx.memory(|m| m.focused().is_none()) {
+                let pass = ctx.cumulative_pass_nr();
+                ctx.data_mut(|d| d.insert_temp(replayed_id(), (pass, events.clone())));
                 input.events.extend(events);
             }
         }
@@ -499,10 +527,15 @@ impl TextMenu {
                     text.clone(),
                 );
                 let undoer = state.undoer();
-                (undoer.has_undo(&current), undoer.has_redo(&current))
+                (
+                    text_steps(&undoer, &current, false),
+                    text_steps(&undoer, &current, true),
+                )
             }
-            None => (false, false),
+            None => (None, None),
         };
+        let steps = (undo.unwrap_or(0), redo.unwrap_or(0));
+        let (undo, redo) = (undo.is_some(), redo.is_some());
         let row = ctx.global_style().text_styles[&egui::TextStyle::Body].size;
         let field_state = Field {
             read_only,
@@ -543,6 +576,7 @@ impl TextMenu {
             entries,
             shown: 0,
             range,
+            steps,
         });
     }
 
@@ -609,6 +643,7 @@ impl TextMenu {
             return;
         }
         let field = open.field;
+        let steps = open.steps;
         self.open = None;
         egui::Popup::close_id(&ctx, id);
         match chosen {
@@ -617,7 +652,15 @@ impl TextMenu {
                 ctx.memory_mut(|m| m.request_focus(field));
             }
             Some(act) => {
-                let events = events_for(act, platform, &*self.clipboard);
+                let mut events = events_for(act, platform, &*self.clipboard);
+                // One egui undo step may only move the cursor; Qt's Undo
+                // and Redo always change the text.
+                let times = match act {
+                    Act::Undo => steps.0,
+                    Act::Redo => steps.1,
+                    _ => 1,
+                };
+                events = std::iter::repeat_n(events, times.max(1)).flatten().collect();
                 self.replay = Some((field, events));
                 ctx.memory_mut(|m| m.request_focus(field));
             }
@@ -625,6 +668,49 @@ impl TextMenu {
         }
         ctx.request_repaint();
     }
+}
+
+/// The events the menu put into this pass's input for its chosen entry. They
+/// stand for a call on the field (`QLineEdit::undo()` and so on), not for
+/// keys the user pressed, so the window's key handling skips them.
+pub fn replayed(ctx: &Context) -> Vec<Event> {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<(u64, Vec<Event>)>(replayed_id()))
+        .filter(|(at, _)| *at == pass)
+        .map(|(_, events)| events)
+        .unwrap_or_default()
+}
+
+fn replayed_id() -> Id {
+    Id::NULL.with("caspar-text-menu-replayed")
+}
+
+/// How many egui undo (or redo) steps reach a state whose text differs from
+/// `current`'s: egui records cursor moves as steps too, Qt only edits.
+fn text_steps(
+    undoer: &egui::util::undoer::Undoer<(CCursorRange, String)>,
+    current: &(CCursorRange, String),
+    redo: bool,
+) -> Option<usize> {
+    let mut undoer = undoer.clone();
+    let mut at = current.clone();
+    for step in 1..=undoer_limit() {
+        let next = if redo {
+            undoer.redo(&at)
+        } else {
+            undoer.undo(&at)
+        }?
+        .clone();
+        if next.1 != current.1 {
+            return Some(step);
+        }
+        at = next;
+    }
+    None
+}
+
+fn undoer_limit() -> usize {
+    egui::util::undoer::Settings::default().max_undos
 }
 
 fn menu_id(field: Id) -> Id {
@@ -1040,9 +1126,7 @@ mod tests {
             let mut out = ctx.run_ui(input, |ui| {
                 let response = ui.add(egui::DragValue::new(value).range(0..=10));
                 *id = Some(response.id);
-                if let Some(up) = spin(ui.ctx(), response.id, *value < 10, *value > 0) {
-                    *value += if up { 1 } else { -1 };
-                }
+                stepped(response, value, 0..=10, 1.0);
                 context_key::end_frame(ui);
             });
             out.textures_delta.clear();
@@ -1074,5 +1158,56 @@ mod tests {
         run(vec![Event::Text("d".into())], &mut value, &mut id);
         run(Vec::new(), &mut value, &mut id);
         assert_eq!(value, 9);
+    }
+
+    /// Review of item 423: Qt enables Undo and Redo only when they change
+    /// the text; egui's undoer also keeps cursor-only steps, which the menu
+    /// counts past (and Undo then takes them all at once).
+    #[test]
+    // difference: common/text-menu-redo-lost-on-cursor-move
+    fn undo_and_redo_count_only_text_changes() {
+        type U = egui::util::undoer::Undoer<(CCursorRange, String)>;
+        let at = |n| CCursorRange::one(CCursor::new(n));
+        let empty = (at(0), String::new());
+        let typed = (at(2), "ab".to_string());
+        let moved = (at(0), "ab".to_string());
+        let mut undoer = U::default();
+        undoer.add_undo(&empty);
+        undoer.add_undo(&typed);
+        undoer.add_undo(&moved);
+        assert_eq!(text_steps(&undoer, &moved, false), Some(2));
+        assert_eq!(text_steps(&undoer, &moved, true), None);
+        // Undone twice: back at the empty text, Redo brings "ab" in one step.
+        let mut back = undoer.clone();
+        let one = back.undo(&moved).cloned().expect("one");
+        let two = back.undo(&one).cloned().expect("two");
+        assert_eq!(two.1, "");
+        assert_eq!(text_steps(&back, &two, true), Some(1));
+        // Only a selection made in an unedited field: nothing to undo.
+        let mut fresh = U::default();
+        fresh.add_undo(&moved);
+        let selected = (
+            CCursorRange::two(CCursor::new(0), CCursor::new(2)),
+            "ab".to_string(),
+        );
+        assert!(fresh.has_undo(&selected), "egui counts the selection");
+        assert_eq!(text_steps(&fresh, &selected, false), None);
+    }
+
+    /// Review of item 423: the spin box's `&Select All` is a new action Qt
+    /// never disables, also with all the text selected.
+    #[test]
+    fn the_spin_box_select_all_is_always_enabled() {
+        let field = Field {
+            all_selected: true,
+            spin: Some((true, true)),
+            ..Field::default()
+        };
+        let entries = entries(&field, Platform::Linux, &Bound::default());
+        let select_all = entries
+            .iter()
+            .find(|e| e.act == Some(Act::SelectAll))
+            .expect("select all");
+        assert!(select_all.enabled);
     }
 }

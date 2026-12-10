@@ -445,6 +445,8 @@ pub fn double_spin(
             .fixed_decimals(decimals)
             .suffix(suffix.to_string()),
     );
+    // `QDoubleSpinBox`'s menu steps by `singleStep` too (work item 423).
+    let response = caspar_common::text_menu::stepped(response, value, min..=max, step);
     probe(ui, &response);
     if response.changed() {
         *value = crate::widget_values::round_decimals(*value, decimals);
