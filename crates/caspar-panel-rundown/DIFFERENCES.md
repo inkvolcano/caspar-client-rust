@@ -31,9 +31,6 @@ why.
 
 ## Layout
 
-- **Go to top / bottom buttons** sit at the right of the tab bar instead of
-  inside the ends of the scroll bar, and are always shown. egui's scroll area
-  has no place for widgets in its bar. <!-- difference: panel-rundown/go-top-bottom-buttons -->
 - **Selection and alternating-row colours** are the theme's own rules
   (`DisplaySettings::tree`, which the shell reads from the stylesheets). The
   visual comparison with the original is docs/visual/rundown.md; what it
