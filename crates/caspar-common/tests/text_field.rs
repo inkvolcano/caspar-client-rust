@@ -541,37 +541,206 @@ fn the_right_click_menu_is_qts_and_its_entries_work() {
     assert_eq!(m.text, "hello");
 }
 
-/// An input method's pre-edit is egui's to show and replace: the commit
-/// replaces it where it is, and the engine (Qt's `text()`) never holds it,
-/// also not when the pre-edit ends in the frame of the commit.
-#[test]
-fn an_input_method_commit_replaces_its_pre_edit() {
-    let mut m = Mouse::new("Two");
-    let end = egui::pos2(m.xs[3] + 20.0, m.y);
-    m.click(end, egui::PointerButton::Primary);
-    let preedit = |text: &str| {
-        Event::Ime(egui::ImeEvent::Preedit {
-            text: text.into(),
-            active_range_chars: None,
-        })
+// ── Deep review batch 12 ──────────────────────────────────────────
+
+fn line_window(text: &str) -> Window {
+    window(text, false)
+}
+
+fn window(text: &str, multiline: bool) -> Window {
+    let mut w = Window {
+        ctx: egui::Context::default(),
+        text: text.to_string(),
+        multiline,
+        read_only: false,
+        password: false,
+        tab_focus: false,
+        max: None,
+        validator: None,
+        clipboard: Arc::new(Mutex::new(String::new())),
+        field_id: egui::Id::NULL.with("field"),
+        after_id: egui::Id::NULL,
+        before_id: egui::Id::NULL,
     };
-    m.frame(vec![preedit("c")]);
-    m.frame(vec![preedit("ce")]);
-    assert_eq!(m.text, "Twoce", "egui shows the pre-edit");
-    m.frame(vec![
-        preedit(""),
-        Event::Ime(egui::ImeEvent::Commit("测".into())),
-    ]);
-    m.frame(vec![]);
-    assert_eq!(m.text, "Two测");
-    assert_eq!(m.selection(), (4, 4));
-    // The engine took the commit: Backspace deletes it, not "ce".
-    m.frame(vec![Event::Key {
-        key: Key::Backspace,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: Modifiers::NONE,
-    }]);
-    assert_eq!(m.text, "Two");
+    set_key_scheme(&w.ctx, Scheme::Windows);
+    w.frame(vec![], Modifiers::default());
+    w
+}
+
+fn focused_line_window(text: &str) -> Window {
+    let mut w = line_window(text);
+    w.ctx.memory_mut(|m| m.request_focus(w.field_id));
+    w.frame(vec![], Modifiers::default());
+    w
+}
+
+#[test]
+fn only_committed_input_method_text_goes_in() {
+    let mut w = focused_line_window("");
+    // A composition in progress is the input method's, not the field's.
+    for preedit in ["n", "ni", "nih", "你"] {
+        w.frame(
+            vec![Event::Ime(egui::ImeEvent::Preedit {
+                text: preedit.to_string(),
+                active_range_chars: None,
+            })],
+            Modifiers::default(),
+        );
+        assert_eq!(w.text, "", "preedit {preedit}");
+    }
+    w.frame(
+        vec![Event::Ime(egui::ImeEvent::Commit("你好".to_string()))],
+        Modifiers::default(),
+    );
+    assert_eq!(w.text, "你好");
+    // One insert: one Ctrl+Z takes it back.
+    let ctrl = Modifiers {
+        ctrl: true,
+        command: true,
+        ..Default::default()
+    };
+    w.frame(vec![key_event(Key::Z, ctrl)], ctrl);
+    assert_eq!(w.text, "");
+}
+
+#[test]
+fn tab_into_a_line_edit_selects_all_of_it() {
+    let mut w = line_window("hello");
+    w.ctx.memory_mut(|m| m.request_focus(w.before_id));
+    w.frame(vec![], Modifiers::default());
+    assert_eq!(w.focus(), "before");
+    w.frame(
+        vec![key_event(Key::Tab, Modifiers::default())],
+        Modifiers::default(),
+    );
+    w.frame(vec![], Modifiers::default());
+    assert_eq!(w.focus(), "field");
+    let (cursor, anchor) = w.state();
+    assert_eq!((anchor.min(cursor), anchor.max(cursor)), (0, 5));
+    // Typing replaces it.
+    w.frame(vec![Event::Text("x".into())], Modifiers::default());
+    assert_eq!(w.text, "x");
+}
+
+#[test]
+fn copy_reaches_egui_too_so_paste_in_another_field_gets_it() {
+    let mut w = focused_line_window("hello");
+    // The shell's own clipboard hook is installed, as in the window.
+    let shell = Arc::new(Mutex::new(String::new()));
+    let s = shell.clone();
+    caspar_common::text_field::set_clipboard_writer(
+        &w.ctx,
+        Arc::new(move |t: &str| *s.lock().unwrap() = t.to_string()),
+    );
+    let ctrl = Modifiers {
+        ctrl: true,
+        command: true,
+        ..Default::default()
+    };
+    w.frame(vec![key_event(Key::A, ctrl)], ctrl);
+    w.frame(vec![Event::Copy], ctrl);
+    assert_eq!(*shell.lock().unwrap(), "hello");
+    // egui's copy (what egui-winit's clipboard and its Paste event hold).
+    assert_eq!(*w.clipboard.lock().unwrap(), "hello");
+    let mut other = focused_line_window("");
+    let pasted = w.clipboard.lock().unwrap().clone();
+    other.frame(vec![Event::Paste(pasted)], ctrl);
+    assert_eq!(other.text, "hello");
+}
+
+#[test]
+fn redo_after_two_pastes_keeps_the_cursor_in_the_text() {
+    // Qt leaves the cursor one past the end here; a Backspace then must not
+    // panic (difference qtcompat/line-control-redo-cursor-clamped).
+    let mut w = focused_line_window("ab");
+    let ctrl = Modifiers {
+        ctrl: true,
+        command: true,
+        ..Default::default()
+    };
+    w.frame(vec![Event::Paste("x y".into())], ctrl);
+    w.frame(vec![Event::Paste("x y".into())], ctrl);
+    w.frame(vec![key_event(Key::Z, ctrl)], ctrl);
+    w.frame(vec![key_event(Key::Z, ctrl)], ctrl);
+    assert_eq!(w.text, "ab");
+    w.frame(vec![key_event(Key::Y, ctrl)], ctrl);
+    assert_eq!(w.text, "abx y");
+    assert!(w.state().0 <= 5);
+    w.frame(
+        vec![key_event(Key::Backspace, Modifiers::default())],
+        Modifiers::default(),
+    );
+    assert_eq!(w.text, "abx ");
+}
+
+#[test]
+fn the_composition_is_drawn_at_the_cursor_and_replaces_the_selection() {
+    let mut w = focused_line_window("ab");
+    let ctrl = Modifiers {
+        ctrl: true,
+        command: true,
+        ..Default::default()
+    };
+    // Select "b", then compose: Qt removes the selection first.
+    w.frame(
+        vec![key_event(
+            Key::ArrowLeft,
+            Modifiers {
+                shift: true,
+                ..Default::default()
+            },
+        )],
+        Modifiers::default(),
+    );
+    w.frame(
+        vec![Event::Ime(egui::ImeEvent::Preedit {
+            text: "ni".into(),
+            active_range_chars: None,
+        })],
+        Modifiers::default(),
+    );
+    assert_eq!(w.text, "a");
+    // egui shows "a" + "ni", caret after the composition.
+    assert_eq!(w.state(), (3, 3));
+    w.frame(
+        vec![Event::Ime(egui::ImeEvent::Commit("你".into()))],
+        Modifiers::default(),
+    );
+    assert_eq!(w.text, "a你");
+    assert_eq!(w.state(), (2, 2));
+    // A line edit undoes the removed selection and the commit as one step
+    // (Qt 6.4.2, probed with QInputMethodEvent).
+    w.frame(vec![key_event(Key::Z, ctrl)], ctrl);
+    assert_eq!(w.text, "ab");
+}
+
+#[test]
+fn a_plain_text_edit_undoes_a_composition_over_a_selection_in_two_steps() {
+    let mut w = window("ab", true);
+    w.ctx.memory_mut(|m| m.request_focus(w.field_id));
+    w.frame(vec![], Modifiers::default());
+    let ctrl = Modifiers {
+        ctrl: true,
+        command: true,
+        ..Default::default()
+    };
+    w.frame(vec![key_event(Key::A, ctrl)], ctrl);
+    w.frame(
+        vec![Event::Ime(egui::ImeEvent::Preedit {
+            text: "ni".into(),
+            active_range_chars: None,
+        })],
+        Modifiers::default(),
+    );
+    assert_eq!(w.text, "");
+    w.frame(
+        vec![Event::Ime(egui::ImeEvent::Commit("你".into()))],
+        Modifiers::default(),
+    );
+    assert_eq!(w.text, "你");
+    // QPlainTextEdit (Qt 6.4.2): the insert, then the removed selection.
+    w.frame(vec![key_event(Key::Z, ctrl)], ctrl);
+    assert_eq!(w.text, "");
+    w.frame(vec![key_event(Key::Z, ctrl)], ctrl);
+    assert_eq!(w.text, "ab");
 }

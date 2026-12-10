@@ -604,31 +604,21 @@ impl SettingsServices for CoreServices {
         self.test = Some((address.to_string(), port, test));
     }
 
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
-    )]
-    fn choose_directory(&mut self, title: &str, start: &str) -> Option<String> {
-        let mut dialog = rfd::FileDialog::new().set_title(title);
-        if !start.is_empty() {
-            dialog = dialog.set_directory(start);
-        }
-        dialog.pick_folder().map(|p| p.display().to_string())
+    fn choose_directory(&mut self, title: &str, start: &str) -> std::task::Poll<Option<String>> {
+        let request = crate::picker::Request::folder(title).directory(start);
+        crate::picker::ask(&request).map(|p| p.map(|p| p.display().to_string()))
     }
 
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "a native file dialog; PR #291 (Keep playout running behind file dialogs) moves it off the frame"
-    )]
-    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String> {
-        let mut dialog = rfd::FileDialog::new().set_title(title);
-        if !start.is_empty() {
-            dialog = dialog.set_directory(start);
-        }
-        for (name, extensions) in qt_filters(filter) {
-            dialog = dialog.add_filter(name, &extensions);
-        }
-        dialog.pick_file().map(|p| p.display().to_string())
+    fn choose_file(
+        &mut self,
+        title: &str,
+        start: &str,
+        filter: &str,
+    ) -> std::task::Poll<Option<String>> {
+        let request = crate::picker::Request::open_file(title)
+            .directory(start)
+            .qt_filter(filter);
+        crate::picker::ask(&request).map(|p| p.map(|p| p.display().to_string()))
     }
 
     /// Drop a Test Connection still waiting, and its device's retries: the

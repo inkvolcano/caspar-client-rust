@@ -22,11 +22,11 @@ const SIZE: Vec2 = Vec2::new(1460.0, 950.0);
 struct Answers(std::sync::Arc<std::sync::Mutex<VecDeque<String>>>);
 
 impl FileDialogs for Answers {
-    fn open(&mut self, _: &FileDialog) -> String {
-        self.0.lock().unwrap().pop_front().unwrap_or_default()
+    fn open(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+        std::task::Poll::Ready(self.0.lock().unwrap().pop_front().unwrap_or_default())
     }
-    fn save(&mut self, _: &FileDialog) -> String {
-        self.0.lock().unwrap().pop_front().unwrap_or_default()
+    fn save(&mut self, _: &FileDialog) -> std::task::Poll<String> {
+        std::task::Poll::Ready(self.0.lock().unwrap().pop_front().unwrap_or_default())
     }
 }
 

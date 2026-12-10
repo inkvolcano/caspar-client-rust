@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use caspar_common::item_view;
+use caspar_common::os_window::OsWindow;
 use caspar_widgets::SpinBox;
 use egui::{Color32, RichText, ScrollArea, Ui};
 
@@ -597,6 +598,8 @@ pub struct SettingsDialog {
     prompt: Option<(Prompt, Pending)>,
     /// Where Import looks first (`./CasparCG.xml`); the host may change it.
     pub import_text: Option<String>,
+    /// Import CasparCG Servers was pressed and its file dialog is up.
+    importing: bool,
 }
 
 impl SettingsDialog {
@@ -678,6 +681,7 @@ impl SettingsDialog {
             planned_files: Vec::new(),
             prompt: None,
             import_text: None,
+            importing: false,
         };
         dialog.rescan_sheet_projects(env);
         dialog
@@ -1167,12 +1171,13 @@ impl SettingsDialog {
             Child::Device(dialog, id) => {
                 let mut open = true;
                 let mut closed = None;
-                egui::Window::new(dialog.form.title())
-                    .collapsible(false)
-                    .open(&mut open)
+                // DeviceDialog.ui: fixed 472x370, `exec()`ed.
+                let r = OsWindow::new(dialog.form.title())
+                    .behaviour(&caspar_common::dialog_behaviour::DEVICE)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui, env.backend, env.services);
                     });
+                open &= !r.close_requested;
                 if closed == Some(Closed::Accepted) {
                     match id {
                         None => {
@@ -1205,12 +1210,13 @@ impl SettingsDialog {
             Child::Osc(dialog, id) => {
                 let mut open = true;
                 let mut closed = None;
-                egui::Window::new(dialog.form.title())
-                    .collapsible(false)
-                    .open(&mut open)
+                // OscOutputDialog.ui: fixed 450x147, `exec()`ed.
+                let r = OsWindow::new(dialog.form.title())
+                    .behaviour(&caspar_common::dialog_behaviour::OSC_OUTPUT)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui, env.backend);
                     });
+                open &= !r.close_requested;
                 if closed == Some(Closed::Accepted) {
                     match id {
                         None => env.backend.insert_osc_output(&dialog.form.model(0)),
@@ -1223,12 +1229,13 @@ impl SettingsDialog {
             Child::Import(dialog) => {
                 let mut open = true;
                 let mut closed = None;
-                egui::Window::new("Import CasparCG Servers")
-                    .collapsible(false)
-                    .open(&mut open)
+                // ImportDeviceDialog.ui: 680x520, `exec()`ed.
+                let r = OsWindow::new("Import CasparCG Servers")
+                    .behaviour(&caspar_common::dialog_behaviour::IMPORT_DEVICE)
                     .show(ui.ctx(), |ui| {
                         closed = dialog.ui(ui);
                     });
+                open &= !r.close_requested;
                 if closed == Some(Closed::Accepted) {
                     for model in dialog.chosen() {
                         env.backend
@@ -2069,15 +2076,21 @@ impl SettingsDialog {
                 })
                 .inner;
             if import {
-                if let Some(text) = self
-                    .import_text
-                    .clone()
-                    .or_else(|| import_file_text(env.services))
-                {
+                self.importing = true;
+            }
+        });
+        if self.importing {
+            let text = match self.import_text.clone() {
+                Some(text) => std::task::Poll::Ready(Some(text)),
+                None => import_file_text(env.services),
+            };
+            if let std::task::Poll::Ready(text) = text {
+                self.importing = false;
+                if let Some(text) = text {
                     self.child = Some(Child::Import(ImportDeviceDialog::new(&text)));
                 }
             }
-        });
+        }
     }
 
     fn osc_ui(&mut self, ui: &mut Ui, env: &mut Env) {
@@ -2821,18 +2834,23 @@ fn list_button(ui: &mut Ui, enabled: bool, name: &str, tip: &str) -> bool {
 }
 
 /// `showImportDeviceDialog`: `./CasparCG.xml` when it is there, else the file
-/// the user picks; `None` when the picker is cancelled.
-pub fn import_file_text(services: &mut dyn SettingsServices) -> Option<String> {
+/// the user picks; `None` when the picker is cancelled, pending while it is
+/// up.
+pub fn import_file_text(services: &mut dyn SettingsServices) -> std::task::Poll<Option<String>> {
     let mut path = "./CasparCG.xml".to_string();
     if !std::path::Path::new(&path).exists() {
-        path = services.choose_file("Import CasparCG Servers", "", "CasparCG (*.xml)")?;
+        match services.choose_file("Import CasparCG Servers", "", "CasparCG (*.xml)") {
+            std::task::Poll::Pending => return std::task::Poll::Pending,
+            std::task::Poll::Ready(None) => return std::task::Poll::Ready(None),
+            std::task::Poll::Ready(Some(chosen)) => path = chosen,
+        }
     }
     if path.is_empty() {
-        return None;
+        return std::task::Poll::Ready(None);
     }
-    Some(crate::device_dialog::read_import_file(
+    std::task::Poll::Ready(Some(crate::device_dialog::read_import_file(
         &std::fs::read(&path).unwrap_or_default(),
-    ))
+    )))
 }
 
 /// A colour swatch that opens a picker; `Some` when a colour was chosen.
@@ -3298,7 +3316,10 @@ mod tests {
     #[test]
     fn import_asks_for_a_file_when_there_is_none_here() {
         let mut services = RecordingServices::default();
-        assert_eq!(import_file_text(&mut services), None);
+        assert_eq!(
+            import_file_text(&mut services),
+            std::task::Poll::Ready(None)
+        );
         assert_eq!(
             services.calls,
             vec!["choose file Import CasparCG Servers  CasparCG (*.xml)"]
@@ -3322,6 +3343,33 @@ mod tests {
             services.calls[0],
             "choose directory Select Media Folder /old"
         );
+    }
+
+    #[test]
+    fn browse_waits_while_the_picker_is_up() {
+        let mut services = RecordingServices {
+            picker_up: true,
+            ..RecordingServices::default()
+        };
+        let mut dialog = DeviceDialog::new(DeviceForm::default());
+        dialog.browse = Some(crate::device_dialog::Browse::TemplatePath);
+        dialog.run_browse(&mut services);
+        dialog.run_browse(&mut services);
+        assert!(dialog.browse.is_some());
+        services.picker_up = false;
+        services.chosen_path = Some("/srv/templates".into());
+        dialog.run_browse(&mut services);
+        assert_eq!(dialog.form.template_path, "/srv/templates");
+        assert!(dialog.browse.is_none());
+    }
+
+    #[test]
+    fn import_waits_while_the_picker_is_up() {
+        let mut services = RecordingServices {
+            picker_up: true,
+            ..RecordingServices::default()
+        };
+        assert_eq!(import_file_text(&mut services), std::task::Poll::Pending);
     }
 
     #[test]

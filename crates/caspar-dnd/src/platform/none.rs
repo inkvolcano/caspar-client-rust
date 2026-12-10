@@ -24,6 +24,9 @@ impl Backend {
     pub fn dragging(&self) -> bool {
         false
     }
+    pub fn pointer_over_own_window(&self) -> Option<bool> {
+        None
+    }
     pub fn take_source_end(&mut self) -> Option<SourceEnd> {
         None
     }
