@@ -315,3 +315,120 @@ async fn what_is_still_buffered_at_a_disconnect_is_sent_first() {
     assert_eq!(all.len(), big.len() + 2 + "REMOVE 1 SCREEN\r\n".len());
     assert!(all.ends_with(b"\r\nREMOVE 1 SCREEN\r\n"));
 }
+
+/// Quit (item 355): `close` writes what is still buffered, closes like a
+/// disconnect, and the task ends although the handle is still held, so the
+/// runtime has nothing of it left to cancel. In every state of the task.
+#[tokio::test]
+async fn close_ends_the_task_in_every_state() {
+    async fn ended(events: &mut UnboundedReceiver<ConnectionEvent>) {
+        assert_eq!(next(events).await, up(false));
+        let end = timeout(Duration::from_secs(5), events.recv()).await;
+        assert_eq!(end.expect("the task ends in time"), None);
+    }
+
+    // Idle.
+    let (connection, mut events) = AmcpConnection::spawn("127.0.0.1", 1);
+    connection.close();
+    ended(&mut events).await;
+
+    // Between attempts, with nothing listening.
+    let port = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let (connection, mut events) = AmcpConnection::spawn("127.0.0.1", port);
+    connection.connect();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    connection.close();
+    ended(&mut events).await;
+
+    // Connected, with a write just before the close: it still goes out.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (connection, mut events) = AmcpConnection::spawn("127.0.0.1", port);
+    connection.connect();
+    let (socket, _) = listener.accept().await.unwrap();
+    assert_eq!(next(&mut events).await, up(true));
+    connection.write("REMOVE 1 STREAM");
+    connection.close();
+    assert_eq!(
+        next(&mut events).await,
+        ConnectionEvent::MessageWritten("REMOVE 1 STREAM".into())
+    );
+    ended(&mut events).await;
+    let mut line = String::new();
+    BufReader::new(socket).read_line(&mut line).await.unwrap();
+    assert_eq!(line, "REMOVE 1 STREAM\r\n");
+    assert!(!connection.is_connected());
+    // Later calls on the handle do nothing.
+    connection.connect();
+    connection.write("PLAY 1");
+}
+
+/// Item 355: the window, the on-air timers and the panels write on one
+/// connection from several threads at once. Every line reaches the server
+/// whole and once, each thread's in its order, also while the server reads
+/// slowly (the task's write buffer fills and drains between the writes).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn writes_from_many_threads_arrive_whole_and_in_each_threads_order() {
+    const THREADS: usize = 6;
+    const EACH: usize = 300;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (connection, mut events) = AmcpConnection::spawn("127.0.0.1", port);
+    connection.connect();
+    let (socket, _) = listener.accept().await.unwrap();
+    assert_eq!(next(&mut events).await, up(true));
+
+    // A slow reader: small reads with pauses, so the client buffers.
+    let reader = tokio::spawn(async move {
+        let mut read = BufReader::with_capacity(64, socket);
+        let mut lines = Vec::new();
+        while lines.len() < THREADS * EACH {
+            let mut line = String::new();
+            if read.read_line(&mut line).await.unwrap() == 0 {
+                break;
+            }
+            if lines.len() % 97 == 0 {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            lines.push(line);
+        }
+        lines
+    });
+
+    let writers: Vec<_> = (0..THREADS)
+        .map(|t| {
+            let connection = connection.clone();
+            std::thread::spawn(move || {
+                for i in 0..EACH {
+                    // Long enough that a line spans several socket writes.
+                    connection.write(format!("CG {t}-{i} ADD 1 \"{}\" 1", "x".repeat(200)));
+                }
+            })
+        })
+        .collect();
+    for writer in writers {
+        writer.join().unwrap();
+    }
+
+    let lines = timeout(Duration::from_secs(30), reader)
+        .await
+        .expect("every line in time")
+        .unwrap();
+    assert_eq!(lines.len(), THREADS * EACH);
+    let mut next_of = [0usize; THREADS];
+    for line in &lines {
+        let body = line.strip_suffix("\r\n").expect("a whole line");
+        let id = body
+            .strip_prefix("CG ")
+            .and_then(|rest| rest.split(' ').next())
+            .expect("not torn");
+        let (t, i) = id.split_once('-').unwrap();
+        let (t, i): (usize, usize) = (t.parse().unwrap(), i.parse().unwrap());
+        assert_eq!(i, next_of[t], "thread {t}'s writes out of order");
+        next_of[t] += 1;
+        assert_eq!(body.len(), format!("CG {t}-{i} ADD 1 \"\" 1").len() + 200);
+    }
+}

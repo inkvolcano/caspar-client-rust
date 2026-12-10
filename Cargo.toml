@@ -39,6 +39,7 @@ hex = "0.4.3"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png"] }
 libc = "0.2"
 log = "0.4"
+loom = { version = "0.7", features = ["futures"] }
 md-5 = "0.11"
 # The native macOS menu bar (item 280). macOS only; no default features (no GTK).
 muda = { version = "0.17", default-features = false }

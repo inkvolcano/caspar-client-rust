@@ -11,10 +11,9 @@
 //! into [`GpiUpdate`]s once per frame ([`GpiRuntime::pump`]).
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+// std and tokio, or loom's under `--cfg caspar_loom` (tests/loom.rs).
+use crate::sync::shim::{mpsc, Arc as FlagArc, AtomicBool, Ordering};
 use std::sync::Arc;
-
-use tokio::sync::mpsc;
 
 use caspar_gpi::SerialOpener;
 
@@ -58,7 +57,7 @@ pub enum GpiCommand {
 #[derive(Clone)]
 pub struct GpiHandle {
     commands: mpsc::UnboundedSender<GpiCommand>,
-    connected: Arc<AtomicBool>,
+    connected: FlagArc<AtomicBool>,
 }
 
 impl GpiHandle {
@@ -213,7 +212,7 @@ impl GpiRuntime {
         Self {
             handle: GpiHandle {
                 commands,
-                connected: Arc::new(AtomicBool::new(false)),
+                connected: FlagArc::new(AtomicBool::new(false)),
             },
             events,
             bindings,
