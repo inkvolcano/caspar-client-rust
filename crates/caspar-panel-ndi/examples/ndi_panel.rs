@@ -140,7 +140,7 @@ fn main() -> eframe::Result {
         },
         move |ui, _frame| {
             eframe::egui::CentralPanel::default().show(ui, |ui| {
-                view.ui(ui, &mut config, None);
+                view.ui(ui, &mut config);
             });
         },
     )

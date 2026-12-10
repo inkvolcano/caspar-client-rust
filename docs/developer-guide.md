@@ -118,6 +118,12 @@ see all of it.
   while playout and the server connections, which run on tokio, carry on.
   Every profile keeps `panic = "unwind"` for this. See
   [panics.md](panics.md).
+- **Nothing on the window's thread waits.** File and network I/O, joins,
+  process waits and device opens run on a thread of their own and come back
+  through a channel the next frame reads; GPI and OSC triggers reach the
+  rundowns in the frame loop, so a stalled frame stalls them too. The frame
+  watchdog (`caspar_log::watchdog`, on in debug builds) logs any frame over
+  50 ms with the part that ran long. See [ui-thread.md](ui-thread.md).
 - **Unsafe code only where Rust cannot check.** Most crates
   `#![forbid(unsafe_code)]`; the eight that call NDI, Win32, CoreFoundation
   or libc allow it in one module each, with a `SAFETY:` comment on every

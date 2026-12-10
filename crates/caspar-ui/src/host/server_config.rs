@@ -43,7 +43,10 @@ impl ShellServerHost {
 
     /// The answer of a restart that has finished since the last look.
     pub fn take_finished(&self) -> Option<String> {
-        self.finished.lock().unwrap().take()
+        self.finished
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
     }
 }
 
@@ -137,7 +140,9 @@ impl ServerHost for ShellServerHost {
         let ctx = self.ctx.clone();
         self.handle.spawn(async move {
             let problem = pc::stop_then_start(processes.as_ref(), &stop, &start).await;
-            *finished.lock().unwrap() = Some(problem);
+            *finished
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(problem);
             if let Some(ctx) = ctx {
                 ctx.request_repaint();
             }
@@ -570,7 +575,12 @@ mod tests {
         host.stop_then_start(Vec::new(), Vec::new());
         rt.block_on(async {
             for _ in 0..100 {
-                if host.finished.lock().unwrap().is_some() {
+                if host
+                    .finished
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .is_some()
+                {
                     break;
                 }
                 tokio::task::yield_now().await;

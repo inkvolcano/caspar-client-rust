@@ -741,6 +741,16 @@ mod tests {
             vec![("CasparCG".to_string(), vec!["xml".to_string()])]
         );
         assert!(qt_filters("").is_empty());
+        // The two export dialogs keep the C++ filter text and still get the
+        // same native filter as before.
+        assert_eq!(
+            qt_filters(crate::host::sheets::EXPORT_FILTER),
+            vec![("PDF".to_string(), vec!["pdf".to_string()])]
+        );
+        assert_eq!(
+            qt_filters(crate::host::as_run_export::FILTER),
+            vec![("CSV files".to_string(), vec!["csv".to_string()])]
+        );
     }
 
     #[test]

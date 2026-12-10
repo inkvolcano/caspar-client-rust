@@ -437,9 +437,12 @@ impl DeviceManager {
     /// Lock a channel for `duration_secs`, then unlock it. Reports what is
     /// left once a second while it runs.
     ///
-    /// The countdown runs by itself when called inside a tokio runtime.
-    /// Outside one, call [`timed_lock_tick_update`](Self::timed_lock_tick_update)
-    /// once a second.
+    /// The countdown runs by itself: on the tokio runtime when called inside
+    /// one, otherwise on a thread of its own (the window calls this from its
+    /// UI thread, which has no runtime, and must not have to tick it: a lock
+    /// that never ran out kept the channel locked for good).
+    /// [`timed_lock_tick_update`](Self::timed_lock_tick_update) may still be
+    /// called by hand.
     pub fn set_timed_channel_lock(&self, device_name: &str, channel: i32, duration_secs: i32) {
         let mut state = lock(&self.inner.state);
 
@@ -467,7 +470,10 @@ impl DeviceManager {
         if !state.tick_active {
             state.tick_active = true;
             state.tick_generation += 1;
-            self.spawn_ticker(state.tick_generation);
+            if !self.spawn_ticker(state.tick_generation) {
+                // Try again with the next timed lock rather than never.
+                state.tick_active = false;
+            }
         }
 
         self.inner
@@ -545,11 +551,35 @@ impl DeviceManager {
 
     /// The original's one-second `QTimer`, for as long as `generation` is the
     /// running one.
-    fn spawn_ticker(&self, generation: u64) {
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            return;
-        };
+    /// False when no timer could be started.
+    fn spawn_ticker(&self, generation: u64) -> bool {
         let inner: Weak<Inner> = Arc::downgrade(&self.inner);
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            let spawned = std::thread::Builder::new()
+                .name("timed-channel-locks".into())
+                .spawn(move || {
+                    let mut next = Instant::now() + TIMED_LOCK_TICK;
+                    loop {
+                        std::thread::sleep(next.saturating_duration_since(Instant::now()));
+                        next += TIMED_LOCK_TICK;
+                        let Some(inner) = inner.upgrade() else {
+                            return;
+                        };
+                        {
+                            let state = lock(&inner.state);
+                            if !state.tick_active || state.tick_generation != generation {
+                                return;
+                            }
+                        }
+                        DeviceManager { inner }.timed_lock_tick_update();
+                    }
+                });
+            if let Err(error) = spawned {
+                tracing::warn!("Could not start the timed channel lock timer: {error}");
+                return false;
+            }
+            return true;
+        };
         runtime.spawn(async move {
             let mut ticks =
                 tokio::time::interval_at(Instant::now() + TIMED_LOCK_TICK, TIMED_LOCK_TICK);
@@ -567,5 +597,6 @@ impl DeviceManager {
                 DeviceManager { inner }.timed_lock_tick_update();
             }
         });
+        true
     }
 }

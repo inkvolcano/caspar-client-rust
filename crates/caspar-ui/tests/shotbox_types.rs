@@ -239,6 +239,52 @@ fn a_still_from_the_shotbox_stops_after_its_duration() {
     assert_eq!(servers.take(), ["STOP 1-30"]);
 }
 
+/// A copy's Auto-Loop reports its countdown for the Activity panel, as
+/// the hidden widget's `AutoLoopController` fires
+/// `AutoLoopCountdownEvent`; a clear on its channel stops it and reports
+/// that too. A Clear Output copy's clear comes out for the rundowns.
+#[test]
+fn a_shotbox_copys_auto_loop_reports_its_countdown_and_a_clear_stops_it() {
+    use caspar_onair::{Event, Output};
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    let mut row = new_row("STILL");
+    if let caspar_commands::Command::Still(still) = &mut row.command {
+        still.set_auto_loop(true);
+    }
+    let countdowns = |events: &[Event]| -> Vec<bool> {
+        events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Item(Output::AutoLoopCountdown(c)) => Some(c.active),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut events = onair.execute_shot(&row, PlayoutType::Play, &outside);
+    events.extend(onair.frame(&mut nothing, &outside, Vec::new()));
+    assert_eq!(countdowns(&events), [true]);
+    let events = onair.shot_channel_cleared(&outside, SERVER, 1, -1);
+    assert_eq!(countdowns(&events), [false]);
+
+    let mut clear = new_row("CLEAROUTPUT");
+    if let caspar_commands::Command::ClearOutput(c) = &mut clear.command {
+        c.set_clear_channel(true);
+    }
+    let mut events = onair.execute_shot(&clear, PlayoutType::Play, &outside);
+    events.extend(onair.frame(&mut nothing, &outside, Vec::new()));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::Rundown(caspar_rundown::Effect::ChannelCleared {
+            channel: 1,
+            videolayer: -1,
+            ..
+        })
+    )));
+}
+
 #[test]
 fn a_playout_command_copy_asks_the_rundowns_for_its_key() {
     let servers = FakeServers::default();

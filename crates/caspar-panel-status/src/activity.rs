@@ -605,6 +605,7 @@ impl ActivityPanel {
 
     /// The ≡ menu.
     pub fn menu(&mut self, ui: &mut egui::Ui, host: &mut dyn ActivityHost) {
+        caspar_common::panel_layout_menu::ui::entries(ui, "Activity");
         let mut show = self.model.settings.show_no_activity;
         if ui.checkbox(&mut show, "Show No Activity").changed() {
             self.model.settings.show_no_activity = show;

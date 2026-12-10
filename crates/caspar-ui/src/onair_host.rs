@@ -297,6 +297,12 @@ pub struct OnAirHost {
     /// Programs a newer run of their item replaced: still reported when
     /// they end, as their `finished` handlers still run.
     orphans: Vec<(Owner, ShellProcess)>,
+    /// What programs that ended reported, found outside a frame by
+    /// [`poll_programs`](OnAirHost::poll_programs), for the next frame.
+    ended: Vec<Event>,
+    /// The rundown the rows belong to: another one (the tab's file was
+    /// opened again) has rows of its own, so the old rows' programs go.
+    rundown: Option<caspar_rundown::RundownId>,
 }
 
 impl Default for OnAirHost {
@@ -343,6 +349,8 @@ impl OnAirHost {
             http: BTreeMap::new(),
             shells: BTreeMap::new(),
             orphans: Vec::new(),
+            ended: Vec::new(),
+            rundown: None,
         }
     }
 
@@ -383,6 +391,7 @@ impl OnAirHost {
     ) -> Vec<Event> {
         self.drop_programs_of_gone_rows(rundown);
         let now = self.now_ms();
+        self.playout.set_preview_redirect(outside.preview_redirect);
         let events = self.playout.execute(
             rundown,
             outside.host.as_ref(),
@@ -407,6 +416,7 @@ impl OnAirHost {
         effects: Vec<Effect>,
     ) -> Vec<Event> {
         let now = self.now_ms();
+        self.playout.set_preview_redirect(outside.preview_redirect);
         let (host, env) = (outside.host.as_ref(), outside.servers.as_ref());
         if !effects.is_empty() {
             self.movies_synced = None;
@@ -430,6 +440,7 @@ impl OnAirHost {
             }
         }
         events.extend(self.playout.poll(rundown, host, env, now));
+        events.append(&mut self.ended);
         events.extend(self.finished_programs());
         shot_outputs.extend(self.shots.poll(env, now));
         let mut events = self.finish(rundown, outside, events);
@@ -449,11 +460,21 @@ impl OnAirHost {
     pub fn due(&self) -> bool {
         self.next_deadline().is_some_and(|due| due <= self.now_ms())
             || self.movies.waiting()
-            || !self.shells.is_empty()
-            || !self.orphans.is_empty()
+            || !self.ended.is_empty()
             || self
                 .movies_synced
                 .is_none_or(|at| at.elapsed() >= MOVIE_RESYNC)
+    }
+
+    /// Looks whether a program a Shell Command started has ended, without
+    /// touching the rundown; what it reported waits for the next
+    /// [`frame`](Self::frame), which [`due`](Self::due) then asks for.
+    pub fn poll_programs(&mut self) {
+        if self.shells.is_empty() && self.orphans.is_empty() {
+            return;
+        }
+        let ended = self.finished_programs();
+        self.ended.extend(ended);
     }
 
     /// How long until the next timer of any item, to ask for a repaint then.
@@ -601,9 +622,21 @@ impl OnAirHost {
         self.shot_outputs(outside, outputs)
     }
 
-    /// `EventManager::channelCleared` fired by another rundown (or the
-    /// Shotbox), as this rundown's widgets hear it: the auto-loops on that
-    /// channel (or layer) stop.
+    /// `EventManager::channelCleared` as the Shotbox's hidden widgets hear
+    /// it, fired by a rundown.
+    pub fn shot_channel_cleared(
+        &mut self,
+        outside: &Outside,
+        device: &str,
+        channel: i32,
+        videolayer: i32,
+    ) -> Vec<Event> {
+        let outputs = self.shots.channel_cleared(device, channel, videolayer);
+        self.shot_outputs(outside, outputs)
+    }
+
+    /// `EventManager::channelCleared` as this rundown's widgets hear it,
+    /// fired by another rundown or the Shotbox.
     pub fn channel_cleared<C: PlayoutSource>(
         &mut self,
         rundown: &mut Rundown<C>,
@@ -614,18 +647,6 @@ impl OnAirHost {
     ) -> Vec<Event> {
         let events = self.playout.channel_cleared(device, channel, videolayer);
         self.finish(rundown, outside, events)
-    }
-
-    /// `EventManager::channelCleared` as the Shotbox's hidden widgets hear it.
-    pub fn shot_channel_cleared(
-        &mut self,
-        outside: &Outside,
-        device: &str,
-        channel: i32,
-        videolayer: i32,
-    ) -> Vec<Event> {
-        let outputs = self.shots.channel_cleared(device, channel, videolayer);
-        self.shot_outputs(outside, outputs)
     }
 
     /// `EventManager::stopAllAutoLoops` as this rundown's widgets hear it.
@@ -666,6 +687,9 @@ impl OnAirHost {
                     | effect @ ControlEffect::LogResponse { .. } => {
                         events.extend(self.local_control(Owner::Shot(item), outside, &effect))
                     }
+                    // Ignored: the engine turns it into
+                    // `Output::ChannelCleared` (below).
+                    ControlEffect::ChannelCleared { .. } => {}
                 },
                 Output::TimerFailed { message, .. } => {
                     events.push(Event::Fault {
@@ -683,6 +707,22 @@ impl OnAirHost {
                         });
                     }
                 }
+                // `fireAutoLoopCountdownEvent` from a copy's controller: the
+                // Activity panel lists it, as it does a rundown row's.
+                Output::AutoLoopCountdown(countdown) => {
+                    events.push(Event::Item(Output::AutoLoopCountdown(countdown)))
+                }
+                // A Shotbox Clear Output's `fireChannelClearedEvent`: the
+                // copies' own loops stopped; the rundowns hear it too.
+                Output::ChannelCleared {
+                    device,
+                    channel,
+                    videolayer,
+                } => events.push(Event::Rundown(Effect::ChannelCleared {
+                    device,
+                    channel,
+                    videolayer,
+                })),
                 Output::Frozen {
                     item,
                     device,
@@ -701,12 +741,6 @@ impl OnAirHost {
                         channel,
                         on,
                     });
-                }
-                // The hidden widget's `AutoLoopCountdownEvent` goes through
-                // the `EventManager` like a rundown row's, so the Activity
-                // panel shows a looping shot's countdown too.
-                Output::AutoLoopCountdown(countdown) => {
-                    events.push(Event::Item(Output::AutoLoopCountdown(countdown)))
                 }
                 // Ignored: the row's own displays and the autoplay hand-over
                 // belong to a rundown the copy is not in.
@@ -815,6 +849,9 @@ impl OnAirHost {
             | effect @ ControlEffect::LogResponse { .. } => {
                 Control::Done(self.local_control(Owner::Row(item), outside, effect))
             }
+            // The engine turns it into `Output::ChannelCleared`; it never
+            // comes out as a control effect.
+            ControlEffect::ChannelCleared { .. } => Control::Done(Vec::new()),
         }
     }
 
@@ -849,14 +886,33 @@ impl OnAirHost {
                 };
                 // Resolving the address can block on DNS, so the sending
                 // happens on a thread of its own, in the order decided.
-                osc_output(OscOut {
+                let queued = osc_output(OscOut {
                     address: send.address.clone(),
                     port: send.port,
                     path: send.path.clone(),
                     value,
                     use_bundle: send.use_bundle,
                 });
-                Vec::new()
+                match queued {
+                    Ok(()) => Vec::new(),
+                    // The original sends from the item itself, so every cue
+                    // is tried; here the operator is told this one was not.
+                    Err(error) => {
+                        log::error!(
+                            "OSC Output to {}:{} not sent: {error}",
+                            send.address,
+                            send.port
+                        );
+                        vec![Event::Rundown(Effect::Statusbar {
+                            message: format!(
+                                "OSC Output to {}:{} not sent: {error}",
+                                send.address, send.port
+                            ),
+                            timeout_ms: 3000,
+                            error: true,
+                        })]
+                    }
+                }
             }
             ControlEffect::Statusbar(message) => vec![Event::Rundown(control_status(message))],
             // request.sendGet(url, httpData) / sendPost: the reply goes to
@@ -899,7 +955,7 @@ impl OnAirHost {
             }
             // executeStop on an item whose program is still going kills it.
             ControlEffect::ShellKill => {
-                let Some((command_line, process)) = self.shells.get_mut(&owner) else {
+                let Some((_, process)) = self.shells.get_mut(&owner) else {
                     return Vec::new();
                 };
                 // Already ended: its `finished` handler runs, nothing is
@@ -909,12 +965,10 @@ impl OnAirHost {
                     self.set_shell_running(owner, false);
                     return self.owner_events(owner, effects);
                 }
+                // The item's own Statusbar effect, right after this one,
+                // says "Shell: killed".
                 process.kill();
-                vec![Event::Rundown(Effect::Statusbar {
-                    message: format!("Shell: killed \"{command_line}\""),
-                    timeout_ms: 0,
-                    error: false,
-                })]
+                Vec::new()
             }
             // HttpResponseLog::getInstance().logResponse(...): the HTTP log
             // panel shows it.
@@ -932,6 +986,9 @@ impl OnAirHost {
             ControlEffect::StopAllAutoLoops
             | ControlEffect::RundownGoTo { .. }
             | ControlEffect::ExecutePlayoutCommand(_) => Vec::new(),
+            // The engine turns it into `Output::ChannelCleared`; it never
+            // comes out as a control effect.
+            ControlEffect::ChannelCleared { .. } => Vec::new(),
         }
     }
 
@@ -942,8 +999,15 @@ impl OnAirHost {
     /// handlers never run. Kept, they would run on with no row left whose
     /// Stop reaches them.
     fn drop_programs_of_gone_rows<C: PlayoutSource>(&mut self, rundown: &Rundown<C>) {
-        let gone =
-            |owner: &Owner| matches!(owner, Owner::Row(item) if !rundown.tree().contains(*item));
+        // Another rundown in the tab (its file opened again) numbers its
+        // rows afresh: none of the old rows' programs are its rows'.
+        let same = self
+            .rundown
+            .replace(rundown.id())
+            .is_none_or(|old| old == rundown.id());
+        let gone = |owner: &Owner| matches!(owner, Owner::Row(item) if !same || !rundown.tree().contains(*item));
+        // Its HTTP client goes with the widget too.
+        self.http.retain(|owner, _| !gone(owner));
         let dropped: Vec<Owner> = self.shells.keys().copied().filter(gone).collect();
         for owner in dropped {
             self.shells.remove(&owner);
@@ -1023,13 +1087,13 @@ struct OscOut {
 
 /// Sends `message` on the OSC Output thread, started on first use: one
 /// thread for every item, so messages leave in the order they were decided
-/// and a slow DNS lookup never holds up the window.
-fn osc_output(message: OscOut) {
-    use std::sync::mpsc::{channel, Sender};
-    use std::sync::OnceLock;
-    static QUEUE: OnceLock<Mutex<Sender<OscOut>>> = OnceLock::new();
-    let queue = QUEUE.get_or_init(|| {
-        let (sender, receiver) = channel::<OscOut>();
+/// and a slow DNS lookup never holds up the window. `Err` says why the
+/// message could not be queued (the thread could not start); the next
+/// message tries to start it again.
+fn osc_output(message: OscOut) -> Result<(), String> {
+    use std::sync::mpsc::Sender;
+    static QUEUE: Mutex<Option<Sender<OscOut>>> = Mutex::new(None);
+    queue_osc_output(&QUEUE, message, |receiver| {
         std::thread::Builder::new()
             .name("osc-output".into())
             .spawn(move || {
@@ -1045,10 +1109,75 @@ fn osc_output(message: OscOut) {
                     }
                 }
             })
-            .expect("start the OSC Output thread");
-        Mutex::new(sender)
-    });
-    let _ = lock(queue).send(message);
+            .map(drop)
+    })
+}
+
+/// The queueing of [`osc_output`], with the thread start passed in. A start
+/// that failed is not kept, and a queue whose thread is gone is replaced, so
+/// a moment without threads costs only the messages sent during it.
+fn queue_osc_output<T>(
+    queue: &Mutex<Option<std::sync::mpsc::Sender<T>>>,
+    message: T,
+    start: impl Fn(std::sync::mpsc::Receiver<T>) -> std::io::Result<()>,
+) -> Result<(), String> {
+    let mut queue = lock(queue);
+    let mut message = message;
+    // Twice at most: the first send can find the old thread gone.
+    for _ in 0..2 {
+        if queue.is_none() {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            start(receiver).map_err(|error| error.to_string())?;
+            *queue = Some(sender);
+        }
+        let Some(sender) = queue.as_ref() else {
+            break;
+        };
+        match sender.send(message) {
+            Ok(()) => return Ok(()),
+            Err(std::sync::mpsc::SendError(back)) => {
+                message = back;
+                *queue = None;
+            }
+        }
+    }
+    Err("the OSC Output thread stopped".to_string())
+}
+
+#[cfg(test)]
+mod osc_output_tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::sync::mpsc::{Receiver, Sender};
+
+    #[test]
+    fn a_thread_that_could_not_start_is_tried_again_with_the_next_message() {
+        let queue: Mutex<Option<Sender<i32>>> = Mutex::new(None);
+        let kept: Mutex<Option<Receiver<i32>>> = Mutex::new(None);
+        let fail = Cell::new(true);
+        let start = |receiver: Receiver<i32>| {
+            if fail.get() {
+                return Err(std::io::Error::other("no threads"));
+            }
+            *lock(&kept) = Some(receiver);
+            Ok(())
+        };
+        let error = queue_osc_output(&queue, 1, start).unwrap_err();
+        assert!(error.contains("no threads"), "{error}");
+        assert!(lock(&queue).is_none(), "a failed start is not kept");
+
+        fail.set(false);
+        queue_osc_output(&queue, 2, start).unwrap();
+        queue_osc_output(&queue, 3, start).unwrap();
+        let received: Vec<i32> = lock(&kept).as_ref().unwrap().try_iter().collect();
+        assert_eq!(received, [2, 3]);
+
+        // The thread ended: the next message starts a new one.
+        *lock(&kept) = None;
+        queue_osc_output(&queue, 4, start).unwrap();
+        let received: Vec<i32> = lock(&kept).as_ref().unwrap().try_iter().collect();
+        assert_eq!(received, [4]);
+    }
 }
 
 /// An item's own effects (the shell process's ends) as the events the
