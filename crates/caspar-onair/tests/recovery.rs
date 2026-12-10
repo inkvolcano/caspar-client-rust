@@ -176,7 +176,7 @@ fn chain(stage: &mut Stage) -> ItemId {
 fn chain_sent() -> Vec<(u64, String)> {
     [(0, "one"), (700, "two"), (1200, "three")]
         .into_iter()
-        .map(|(at, name)| (at, format!("main: PLAY 1-20 \"{name}\" CUT 1 Linear RIGHT")))
+        .map(|(at, name)| (at, format!("main: PLAY 1-20 \"{name}\" CUT 0 Linear RIGHT")))
         .collect()
 }
 
@@ -219,7 +219,7 @@ fn a_timer_that_panics_is_dropped_and_the_chain_plays_on() {
         stage.sent.last().unwrap(),
         &(
             3300,
-            "faulty: PLAY 1-10 \"bad\" CUT 1 Linear RIGHT".to_string()
+            "faulty: PLAY 1-10 \"bad\" CUT 0 Linear RIGHT".to_string()
         )
     );
 }
@@ -249,7 +249,7 @@ fn a_report_that_panics_is_dropped_and_other_timers_run() {
             chain_sent()[0].clone(),
             (
                 1000,
-                "main: PLAY 1-10 \"later\" CUT 1 Linear RIGHT".to_string()
+                "main: PLAY 1-10 \"later\" CUT 0 Linear RIGHT".to_string()
             ),
         ]
     );

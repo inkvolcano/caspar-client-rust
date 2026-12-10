@@ -154,7 +154,7 @@ async fn a_write_that_panics_does_not_stop_the_chain() {
     let texts: Vec<String> = read.iter().map(|(_, l)| l.clone()).collect();
     let wanted: Vec<String> = expected
         .iter()
-        .map(|(_, n)| format!("PLAY 1-20 \"{n}\" CUT 1 Linear RIGHT"))
+        .map(|(_, n)| format!("PLAY 1-20 \"{n}\" CUT 0 Linear RIGHT"))
         .collect();
     assert_eq!(texts, wanted);
     for ((at, line), (due, _)) in read.iter().zip(&expected) {
