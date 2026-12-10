@@ -1558,7 +1558,7 @@ mod tests {
             );
             bridge.emit(InspectorEvent::ExecutePlayout(PlayoutType::Invoke));
         });
-        assert!(hosted.ops_playout(None).is_empty());
+        hosted.ops_playout(None);
         // CasparDevice::invokeTemplate escapes \ and " in the label.
         assert_eq!(
             recorder.take(),

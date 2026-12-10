@@ -21,7 +21,7 @@ use caspar_panel_settings::device_dialog::{
 use caspar_ui::host::server_config::{ServerConfigWindow, ShellServerHost};
 use caspar_ui::services::Services;
 use caspar_ui::theme::{self, Theme};
-use caspar_updater::host::{Device, Devices};
+use caspar_updater::host::{DeviceModel as Device, Devices};
 use caspar_updater::process_control::System;
 use eframe::egui;
 
@@ -128,19 +128,7 @@ impl Capture {
             }
             View::ServerConfig => {
                 let devices = self.services.with_settings(|env, _| {
-                    env.backend
-                        .devices()
-                        .into_iter()
-                        .map(|d| Device {
-                            name: d.name,
-                            address: d.address,
-                            port: d.port,
-                            version: d.version,
-                            template_path: String::new(),
-                            media_path: String::new(),
-                            server_path: d.server_path,
-                        })
-                        .collect::<Vec<_>>()
+                    env.backend.devices()
                 });
                 let devices = DbDevices(devices);
                 let server = devices.0[0].name.clone();
