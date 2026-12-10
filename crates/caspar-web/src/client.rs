@@ -797,3 +797,13 @@ impl Client {
         }
     }
 }
+
+#[cfg(test)]
+mod tls_tests {
+    // difference: web/http-1-1-over-tls
+    #[test]
+    fn tls_offers_no_alpn_so_https_stays_http_1_1() {
+        // No ALPN list: the server cannot pick h2, which Qt 6 would offer.
+        assert!(super::tls_config().alpn_protocols.is_empty());
+    }
+}

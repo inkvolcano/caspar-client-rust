@@ -372,6 +372,7 @@ async fn version_and_channels_are_written_to_the_database() {
     );
 }
 
+// difference: core/info-line-one-word-gives-no
 #[tokio::test(start_paused = true)]
 async fn an_info_line_with_no_format_is_counted_but_gives_no_format() {
     let (rig, mut library, device, _spy) = one_server();
@@ -406,6 +407,7 @@ async fn media_new_on_the_server_is_inserted_and_media_gone_is_deleted() {
     assert_eq!(names(spy.drain()), vec!["mediaChanged"]);
 }
 
+// difference: core/media-row-no-date-stored-null
 #[tokio::test(start_paused = true)]
 async fn an_inserted_media_row_carries_what_the_server_said() {
     use caspar_core::interfaces::Store;
@@ -469,7 +471,11 @@ async fn an_inserted_media_row_carries_what_the_server_said() {
     let device = FakeDevice::new("10.0.0.1", 5250);
 
     library.media_changed(
-        &[media("AMB", "MOVIE", 6445960, "20260202000000")],
+        &[
+            media("AMB", "MOVIE", 6445960, "20260202000000"),
+            // A listing with no date (or an empty one): stored as NULL.
+            media("NODATE", "STILL", 10, ""),
+        ],
         &shared(&device),
     );
     library.template_changed(
@@ -500,6 +506,17 @@ async fn an_inserted_media_row_carries_what_the_server_said() {
                 timecode: "00:00:10:00".to_string(),
                 size: 6445960,
                 timestamp: Some("20260202000000".to_string()),
+            },
+            LibraryModel {
+                id: 0,
+                label: "NODATE".to_string(),
+                name: "NODATE".to_string(),
+                device_name: String::new(),
+                r#type: "STILL".to_string(),
+                thumbnail_id: 0,
+                timecode: "00:00:10:00".to_string(),
+                size: 10,
+                timestamp: None,
             },
             LibraryModel::new(0, "LOWER/THIRD", "LOWER/THIRD", "", "TEMPLATE", 0, ""),
             LibraryModel::new(0, "SCORES", "SCORES", "", "DATA", 0, ""),
@@ -666,6 +683,7 @@ async fn names_are_compared_exactly() {
     );
 }
 
+// difference: core/removed-server-let-go-hand
 #[tokio::test(start_paused = true)]
 async fn a_removed_server_has_every_library_tree_rebuilt_and_is_no_longer_heard() {
     let (rig, mut library, device, mut spy) = one_server();
@@ -799,6 +817,7 @@ async fn an_unanswered_request_is_given_up_on_after_two_seconds() {
     assert!(rig.database.take_writes().is_empty());
 }
 
+// difference: core/thumbnail-answer-arrives-after-two-seconds
 #[tokio::test(start_paused = true)]
 async fn a_late_answer_is_stored_once_under_the_name_asked_for_last() {
     // Kept from the original: the answer carries no name, so it is taken to
@@ -948,6 +967,7 @@ async fn each_thumbnail_list_gets_its_own_worker() {
 
 // -- Running on a task --------------------------------------------------------
 
+// difference: core/librarymanager-driven-not-signalled
 #[tokio::test(start_paused = true)]
 async fn run_drives_the_manager_without_being_pumped() {
     let rig = Rig::new();
@@ -1041,4 +1061,23 @@ async fn a_down_signal_behind_which_the_server_is_up_again_asks_nothing() {
     device.come_up();
     library.pump();
     assert_eq!(device.take_calls(), EVERYTHING);
+}
+
+// difference: core/auto-refresh-interval-0-refreshes-without
+#[tokio::test(start_paused = true)]
+async fn an_interval_of_zero_refreshes_without_pause() {
+    let (rig, mut library, device, _spy) = one_server();
+    // Each refresh sets the interval from settings again, so both say 0.
+    rig.database.set("RefreshLibraryInterval", "0");
+    rig.events.fire(AutoRefreshLibraryEvent::new(true, 0));
+    library.pump();
+    assert!(library.auto_refresh_active());
+    for _ in 0..3 {
+        // Due again at once: every pump without time passing refreshes.
+        let calls = device.take_calls();
+        assert!(!calls.is_empty());
+        assert!(calls.chunks(EVERYTHING.len()).all(|c| c == EVERYTHING));
+        assert_eq!(library.next_deadline(), Some(tokio::time::Instant::now()));
+        wait(&mut library, 0).await;
+    }
 }

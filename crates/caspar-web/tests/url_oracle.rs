@@ -43,6 +43,7 @@ fn describe(tag: &str, u: &QUrl) -> String {
     )
 }
 
+// difference: web/unicode-host-names
 #[test]
 fn qurl_matches_qt() {
     // CASPAR_WEB_URL_GOLDEN points at a larger oracle run when fuzzing:
