@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 55d0ea4624c2060bb41e97a497ab89cd2d45f502adfe4046de6d85160f320fb2 # shrinks to start = 0, ops = [RemoveAll, GatewayExit { row: 0, label: 0 }]

@@ -17,8 +17,6 @@ MediaInfoClient and TemplateInstaller (work item 22).
   platforms. Hidden files are skipped, as QDir does by default. <!-- difference: ops/template-installer-listings -->
 - **Time trigger badges and watch-folder "gone" state** are keyed by
   (rundown index, item id) instead of by widget pointer. <!-- difference: ops/time-trigger-badges-watch-folder-gone -->
-- **Simple mode icon picker** is a text field until the icon dialog
-  (work item 19) lands. <!-- difference: ops/simple-mode-icon-picker -->
 - **Simple Mode draws one grid.** In the window-chrome pictures (item 188)
   the C++ client shows a second, small 4x3 grid and the "No items flagged"
   hint over the top-left cells of the real grid: what looks like the grid
@@ -60,8 +58,19 @@ Still open:
 - `as_run_writer::home()` uses `std::env::home_dir()`. Switch to
   `caspar_settings::paths::home_path` (the `QDir::homePath()` port, now on
   main) so the AsRun, Logs and AutoSave folders resolve through one function. <!-- difference: ops/run-writer-home-uses-std-env -->
-- `media_info_client::fetch` is a blocking std HTTP GET. caspar-web now
-  runs in the window (the HTTP items use it); this fetch has not moved to it. <!-- difference: ops/media-info-client-fetch-blocking-std -->
+
+## Done by item 306
+
+- **Media info goes through caspar-web.** `media_info_client::fetch` was a
+  blocking std HTTP GET on a thread per request. It is now async on
+  `caspar_web::Client`, the `QNetworkAccessManager` port, run on the core's
+  Tokio runtime: the request bytes Qt sends (Keep-Alive, `gzip, deflate`,
+  Accept-Language, `Mozilla/5.0`), kept-alive connections and Qt's six
+  channels per host, redirects and gzip/deflate answers, and
+  `setTransferTimeout(3000)` (a scanner that accepts and never answers ends
+  after 3 s with "did not answer"; one that sent its head keeps the status,
+  so the line says "no details"). A cancelled or timed-out fetch frees its
+  channel. `tests/media_info_fetch.rs` runs it against fake scanners. <!-- difference: ops/media-info-fetch-shared-http-client -->
 
 ## In the shell (item 77)
 

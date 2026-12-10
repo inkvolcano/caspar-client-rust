@@ -50,6 +50,7 @@ impl Duration {
         }
         self.duration = event.duration as i64;
         self.started = Some(now);
+        log::debug!("DurationWidget::durationChanged {}", self.total_text());
     }
 
     /// Stop, Clear, Clear videolayer and Clear channel end the countdown.
@@ -187,6 +188,18 @@ pub const PANEL_MIN_SIZE: egui::Vec2 = egui::vec2(200.0, 190.0);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_duration_is_logged_as_the_original() {
+        caspar_log::capture::start();
+        let mut d = Duration::new(false);
+        d.duration_changed(DurationChanged { duration: 0 }, 0);
+        d.duration_changed(DurationChanged { duration: 65_000 }, 0);
+        assert_eq!(
+            caspar_log::capture::taken(),
+            ["[D] DurationWidget::durationChanged 00:01:05:00"]
+        );
+    }
 
     #[test]
     fn counts_down_and_stops() {

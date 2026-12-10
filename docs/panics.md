@@ -91,6 +91,58 @@ A hand-over that failed is lost: the autoplay chain stops on the item that
 was playing, and the operator plays the next one to go on. Retrying it
 automatically could send the same command twice.
 
+## The on-air path should not need any of this
+
+The catches above are a safety net. Item 267 audited every `unwrap`,
+`expect`, `unreachable!` and indexing in `caspar-onair`, `caspar-amcp`,
+`caspar-core`, `caspar-rundown`, `caspar-rundown-tabs`,
+`caspar-ui/src/onair_host.rs` and the window's host modules, and two
+random tests play shows while everything that can go wrong does:
+
+- `crates/caspar-onair/tests/no_panics.rs`: one rundown of every item type
+  (the e2e fixtures plus rows of all 46 types), every playout action from
+  keys and GPI, with or without the preview redirect, while rows are
+  removed, moved, grouped, cut, pasted, undone and redone under running
+  timers, servers drop and come back with odd frame rates, and OSC values,
+  auto-play reports, Auto-Loop changes, bank presses and exit-button clicks
+  arrive for rows that are gone.
+- `crates/caspar-e2e/tests/no_panics_tabs.rs`: three tabs with autoplay
+  chains and all three gateway kinds leading between them, played through
+  `TabsPlayout`, while tabs open and close.
+
+Either fails on a panic, and on an `Event::Fault`, which is a panic caught
+by the net. For a longer run that lists every distinct place instead of
+stopping at the first:
+`cargo test -p caspar-onair --test no_panics survey -- --ignored --nocapture`
+(`SURVEY_RUNS`, default 2,000), and
+`PROPTEST_CASES=30000 cargo test -p caspar-e2e --test no_panics_tabs`.
+
+What they found, all fixed: an exit button clicked on a removed gateway row
+and the disabled check on a removed row (panics); a command gateway that
+leads back to itself (endless recursion, a stack overflow no catch can
+stop); autoplay gateways that lead round in a circle (an endless loop on the
+UI thread). See `crates/caspar-rundown/DIFFERENCES.md` for the last two.
+The review of #280 added rundown XML nested thousands of levels deep (the
+parser recursed per level: now an error past `ptree::MAX_DEPTH`, 256) and an
+OSC Output thread that could not start (now tried again with the next cue,
+and the operator is told in the status bar). C++ counterparts are in
+`docs/known-issues-in-cpp-client.md` 60-62.
+
+What stays, each with the reason it cannot be reached:
+
+- `Tree::node`, `item`, `command` and their `_mut` forms panic on an id that
+  is not in the tree. They are for ids just taken from the tree; everything
+  that takes an id from outside (a timer, OSC, a button, the Inspector)
+  checks with `Tree::get` or `contains` first.
+- `CoreRundownVm::rundown` and `edit` expect a tab: the workspace never
+  lets the last tab go (`Workspace::finish_close` refuses it too).
+- Mutexes are locked with `unwrap_or_else(PoisonError::into_inner)` on the
+  on-air path, so a panic elsewhere while a lock was held does not turn
+  every later lock into a panic.
+- The Help menu's and the repository's own tokio runtimes `expect` to
+  start: they are built on first use, off the on-air path, and fail only
+  when the system has no threads left.
+
 ## Not covered
 
 - A panic in `OnAir::execute` and the other calls the window makes is caught

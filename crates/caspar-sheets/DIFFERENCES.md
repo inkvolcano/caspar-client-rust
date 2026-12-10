@@ -68,7 +68,8 @@ installed, and are skipped when it is not.
   five-tries lockout as `/templates`, so it is no quicker way to guess the
   token. A typed URL, curl or a tool on this machine still needs no token,
   and the lockout never applies to it: a page's wrong guesses from loopback
-  lock out pages, not the operator.
+  lock out pages, not the operator. The right token on `/bypass` clears the
+  address's count of wrong ones, as it does on `/templates`.
   See docs/security.md. <!-- difference: sheets/bypass-from-web-page-needs-token -->
 - **CORS preflights allow `X-Template-Token`.** Every answer's
   `Access-Control-Allow-Headers` ends `, X-Template-Token`; the original's
