@@ -1,0 +1,21 @@
+[package]
+name = "caspar-settings"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Where the C++ client and its Push tool keep their settings, read and written the way Qt does: QSettings INI, Windows registry and macOS preferences, the data folder, and named layouts"
+
+[dependencies]
+qtcompat = { path = "../qtcompat" }
+serde_json = "1"
+plist = "1"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-foundation-sys = "0.8"
+
+[dev-dependencies]
+tempfile = "3"

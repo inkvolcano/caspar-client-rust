@@ -21,3 +21,33 @@
 - **`%N` inside names is not re-substituted** (as everywhere in the port): NDI
   source names, presenter URLs and template data are formatted directly rather
   than through chained `QString::arg`.
+
+## Batch C (app, layout, release and server config rules)
+
+Checked by `oracle/common_batch_c/build.sh`, which runs the original headers
+(Qt 6.4.2) over about 21,000 inputs; `tests/oracle_batch_c.rs` replays them all
+and every output matches.
+
+- **`%N` inside fields is not re-substituted** (`client_release::record_text`,
+  `server_releases::unique_folder`). The original builds the download record
+  and the "name (2)" folder with chained `QString::arg`, so a tag, asset or
+  folder name holding `%1` would have it replaced by the next field. The port
+  writes each field as it is.
+- **Equal keys keep their input order** where the original uses `std::sort`
+  (dump files by date, builds by date, release notes by version, nightly
+  branches). `std::sort` leaves ties in an unspecified order; the port's sort
+  is stable. `ServerConfigSchema::check` used `std::stable_sort` and is the same.
+- **Half a surrogate pair becomes U+FFFD** (`layout_preset::sanitise_name`).
+  Cutting a name at 60 UTF-16 units can split an emoji; Qt keeps the high half,
+  which a Rust `String` cannot hold. Qt writes that half as U+FFFD when it saves
+  the name as UTF-8, so the stored text is the same.
+- **The config reader is a re-implementation of `QXmlStreamReader`, not a
+  port of its generated parser** (`xml_stream.rs`, used by
+  `server_config_xml::parse`). Well-formed files read the same, and every
+  damaged file in the oracle (each cut of the shipped config and a large one,
+  plus 600 with a character dropped) gives Qt's error text and line number.
+  For damage the oracle does not cover, the message can be worded differently
+  from Qt's (Qt lists the tokens its LALR tables expected). Entities declared in
+  an internal DTD subset are expanded as plain text, never re-read as markup.
+- **An invalid `QDateTime` is `None`** (`startup_guard`, `server_releases`):
+  same decisions, different representation.
