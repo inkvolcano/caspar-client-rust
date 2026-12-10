@@ -58,6 +58,17 @@ gzip -n -9 < "$OUT/auth_scenarios.txt" > "$AUTHDIR/scenarios.txt.gz"
 gzip -n -9 < "$OUT/auth_golden.txt" > "$AUTHDIR/golden.txt.gz"
 gzip -n -9 < "$OUT/auth_variants.txt" > "$AUTHDIR/variants.txt.gz"
 
+# Hand-written credential-cache sequences (item 364, mutation testing)
+CASES="$DATA/differential-auth-cases"
+mkdir -p "$CASES"
+python3 "$HERE/auth_cases.py" > "$CASES/scenarios.txt"
+for run in 1 2 3 4 5; do
+    LANG=C LC_ALL= LANGUAGE= QT_LOGGING_RULES='*.debug=false;*.warning=false' WEB_ORACLE_SETTLE_MS=40 \
+        "$OUT/web_http_oracle" "$CASES/scenarios.txt" > "$OUT/cases_run$run.txt"
+done
+python3 "$HERE/web_http_variants.py" "$CASES/golden.txt" "$CASES/variants.txt" \
+    "$OUT/cases_run1.txt" "$OUT/cases_run2.txt" "$OUT/cases_run3.txt" "$OUT/cases_run4.txt" "$OUT/cases_run5.txt"
+
 # QLocale(name).name() for http::qlocale_name (item 364)
 g++ -std=c++17 -fPIC -O1 -w "$HERE/locale_oracle.cpp" -o "$OUT/locale_oracle" $(pkg-config --cflags --libs Qt6Core)
 "$OUT/locale_oracle" en nl de fr es it pt sv da nb no nn fi is pl cs sk sl hr sr hu ro bg el tr ru uk et lv lt \

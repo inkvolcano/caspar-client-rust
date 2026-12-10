@@ -901,5 +901,100 @@ mod auth_tests {
         assert_eq!(realm(br#"realm="x", qop="auth""#), "x");
         assert_eq!(realm(br#"realm="x", qop="""#), "x");
         assert_eq!(realm(br#"realm="x", qop=auth"#), "x");
+        // Trailing blanks, or a last name with no '=', end the options.
+        assert_eq!(realm(b"realm=x, "), "x");
+        assert_eq!(realm(b"realm=x,\r\n"), "x");
+        assert_eq!(realm(b"realm=x, stale"), "x");
+    }
+}
+
+#[cfg(test)]
+mod pool_tests {
+    //! Added by mutation testing (item 364): which channel a request takes.
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::net::TcpListener;
+
+    /// A keep-alive server that answers every request after `delay` and
+    /// counts the connections it accepted.
+    async fn slow_server(delay: Duration) -> (u16, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let count = accepted.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut pending = Vec::new();
+                    let mut buf = [0u8; 4096];
+                    loop {
+                        while let Some(end) = pending.windows(4).position(|w| w == b"\r\n\r\n") {
+                            let close = pending.starts_with(b"GET /close ");
+                            pending.drain(..end + 4);
+                            tokio::time::sleep(delay).await;
+                            let reply: &[u8] = if close {
+                                b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 2\r\n\r\nok"
+                            } else {
+                                b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+                            };
+                            if socket.write_all(reply).await.is_err() || close {
+                                return;
+                            }
+                        }
+                        match socket.read(&mut buf).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => pending.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                });
+            }
+        });
+        (port, accepted)
+    }
+
+    /// Two requests at once take two channels; the next two reuse both
+    /// connections, as QHttpNetworkConnection prefers an idle connected channel.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn parallel_requests_use_and_keep_one_connection_each() {
+        let (port, accepted) = slow_server(Duration::from_millis(300)).await;
+        let client = Arc::new(Client::with_accept_language("en".into()));
+        let url = QUrl::parse(&format!("http://127.0.0.1:{port}/x"));
+        for _ in 0..2 {
+            let (a, b) = tokio::join!(
+                client.execute(Method::Get, url.clone(), None),
+                client.execute(Method::Get, url.clone(), None)
+            );
+            assert_eq!((a.status, b.status), (200, 200));
+        }
+        assert_eq!(accepted.load(Ordering::SeqCst), 2);
+        let reply = client.execute(Method::Get, url, None).await;
+        assert_eq!(reply.body, "ok");
+        assert_eq!(
+            accepted.load(Ordering::SeqCst),
+            2,
+            "a sequential request reuses one"
+        );
+    }
+
+    /// A request takes an idle channel that is still connected before an
+    /// idle one whose connection was closed.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_idle_connected_channel_comes_first() {
+        let (port, accepted) = slow_server(Duration::from_millis(300)).await;
+        let client = Arc::new(Client::with_accept_language("en".into()));
+        let url = |path: &str| QUrl::parse(&format!("http://127.0.0.1:{port}{path}"));
+        let (a, b) = tokio::join!(
+            client.execute(Method::Get, url("/close"), None),
+            client.execute(Method::Get, url("/x"), None)
+        );
+        assert_eq!((a.status, b.status), (200, 200));
+        assert_eq!(accepted.load(Ordering::SeqCst), 2);
+        client.execute(Method::Get, url("/x"), None).await;
+        assert_eq!(
+            accepted.load(Ordering::SeqCst),
+            2,
+            "the kept connection is reused"
+        );
     }
 }
