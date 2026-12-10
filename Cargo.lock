@@ -970,6 +970,7 @@ dependencies = [
 name = "caspar-panel-action"
 version = "2.3.1"
 dependencies = [
+ "caspar-common",
  "eframe",
  "egui",
 ]

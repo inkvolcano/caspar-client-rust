@@ -9,6 +9,8 @@ use crate::host::{
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::qt::bound;
 use crate::section::{self, Ctx, Section, DIM, FIREBRICK};
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::qt_chrome::QtTip as _;
 
 // ---------------------------------------------------------------------------
 // Metadata
@@ -263,12 +265,12 @@ impl Section for MetadataSection {
             if let Some((text, known)) = &self.media_text {
                 layout.label(ui, "Media", true);
                 let colour = if *known { ui.visuals().text_color() } else { DIM };
-                ui.colored_label(colour, text).on_hover_text("What the server's media scanner found for this file.");
+                ui.colored_label(colour, text).qt_tip("What the server's media scanner found for this file.");
                 ui.end_row();
             }
 
             if let Some(item) = item {
-                layout.label(ui, "Reference", true).on_hover_text("A picture of what this item puts on air, shown when you hover its row in the rundown.");
+                layout.label(ui, "Reference", true).qt_tip("A picture of what this item puts on air, shown when you hover its row in the rundown.");
                 ui.allocate_ui_with_layout(egui::vec2(layout.field_w, 72.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
                     ui.set_min_width(layout.field_w);
                     let picture = cx.get(item, "referenceImage").as_text();
@@ -284,7 +286,7 @@ impl Section for MetadataSection {
                             let [w, h] = texture.resolution();
                             let (hw, hh) = caspar_common::reference_image::hover_size(Some((w as i32, h as i32)));
                             ui.add(egui::Image::new(texture).fit_to_exact_size(size - egui::vec2(2.0, 2.0)))
-                                .on_hover_ui(|ui| {
+                                .qt_tip_ui(|ui| {
                                     ui.add(egui::Image::new(texture).fit_to_exact_size(egui::vec2(hw as f32, hh as f32)));
                                 });
                         }
@@ -300,7 +302,7 @@ impl Section for MetadataSection {
                                 egui::TextStyle::Small.resolve(ui.style()),
                                 DIM,
                             );
-                            response.on_hover_text("Choose a picture, or drop a picture file onto the row in the rundown.");
+                            response.qt_tip("Choose a picture, or drop a picture file onto the row in the rundown.");
                         }
                     }
                     // The three buttons share what the picture leaves, as a
@@ -357,7 +359,7 @@ impl Section for MetadataSection {
 
                 ui.vertical(|ui| {
                     ui.add_space(4.0);
-                    layout.label(ui, "Notes", true).on_hover_text("A note for whoever runs this rundown, shown when you hover the row.");
+                    layout.label(ui, "Notes", true).qt_tip("A note for whoever runs this rundown, shown when you hover the row.");
                 });
                 self.show_note(cx);
                 let response = ui.add(
@@ -372,10 +374,10 @@ impl Section for MetadataSection {
                 }
                 ui.end_row();
 
-                layout.label(ui, "Fire at", true).on_hover_text(FIRE_AT_TOOLTIP);
+                layout.label(ui, "Fire at", true).qt_tip(FIRE_AT_TOOLTIP);
                 let warn = self.fire_at_invalid.then_some(egui::Color32::from_rgb(220, 60, 60));
                 let tip = if self.fire_at_invalid { "Not a time of day - write it as hh:mm:ss or hh:mm, e.g. 19:59:50." } else { FIRE_AT_TOOLTIP };
-                let response = layout.field(ui, |ui| section::line_edit(ui, &mut self.fire_at, true, warn, "hh:mm:ss - plays at that time while time triggers are armed")).on_hover_text(tip);
+                let response = layout.field(ui, |ui| section::line_edit(ui, &mut self.fire_at, true, warn, "hh:mm:ss - plays at that time while time triggers are armed")).qt_tip(tip);
                 if response.lost_focus() {
                     self.save_fire_at(cx);
                 }
@@ -438,7 +440,7 @@ impl Section for SimpleModeSection {
             section::FormLayout::new(ui, ["Button", "Invokes", "Dropdown", "Shotbox"], 0.0);
         egui::Grid::new("inspector-simple-mode").num_columns(2).show(ui, |ui| {
             layout.label(ui, "Button", true);
-            let r = ui.add_enabled(any, egui::Checkbox::new(&mut self.show_as_button, "Show as button")).on_hover_text("Show this item as a button on the Simple Mode grid");
+            let r = ui.add_enabled(any, egui::Checkbox::new(&mut self.show_as_button, "Show as button")).qt_tip("Show this item as a button on the Simple Mode grid");
             crate::undo::probe(ui, &r);
             if r.changed() {
                 if let Some(item) = item {
@@ -447,7 +449,7 @@ impl Section for SimpleModeSection {
             }
             ui.end_row();
             layout.label(ui, "", true);
-            let r = ui.add_enabled(any, egui::Checkbox::new(&mut self.next_button, "Show next button")).on_hover_text("Add a Next control to this item's button");
+            let r = ui.add_enabled(any, egui::Checkbox::new(&mut self.next_button, "Show next button")).qt_tip("Add a Next control to this item's button");
             crate::undo::probe(ui, &r);
             if r.changed() {
                 if let Some(item) = item {
@@ -458,7 +460,7 @@ impl Section for SimpleModeSection {
             layout.label(ui, "Invokes", true);
             let r = ui
                 .add_enabled(any && template, egui::Checkbox::new(&mut self.group_invokes, "Show invokes on group button"))
-                .on_hover_text("When this template sits inside a group, show its labeled invokes as sub-buttons on the group's button");
+                .qt_tip("When this template sits inside a group, show its labeled invokes as sub-buttons on the group's button");
             crate::undo::probe(ui, &r);
             if r.changed() {
                 if let Some(item) = item {
@@ -469,7 +471,7 @@ impl Section for SimpleModeSection {
             layout.label(ui, "Dropdown", true);
             let r = ui
                 .add_enabled(any && group, egui::Checkbox::new(&mut self.dropdown, "Treat as dropdown"))
-                .on_hover_text("Treat this group as a list to choose from: playing the group fires only the selected child");
+                .qt_tip("Treat this group as a list to choose from: playing the group fires only the selected child");
             crate::undo::probe(ui, &r);
             if r.changed() {
                 if let Some(item) = item.filter(|_| group) {
@@ -483,7 +485,7 @@ impl Section for SimpleModeSection {
             }
             ui.end_row();
             layout.label(ui, "Shotbox", true);
-            let r = ui.add_enabled(any && group, egui::Checkbox::new(&mut self.shotbox, "Treat as shotbox")).on_hover_text(
+            let r = ui.add_enabled(any && group, egui::Checkbox::new(&mut self.shotbox, "Treat as shotbox")).qt_tip(
                 "Show this group as one key holding a row per child: the child's label on the\nleft, its own controls on the right.\n\n\
                  The group itself never fires. Each row fires its own child, on that child's\nchannel and layer. Put an item in with the Move button on the grid.",
             );
@@ -1419,7 +1421,7 @@ impl Section for GroupSection {
             ui.end_row();
 
             layout.label(ui, "Watch Folder", true);
-            let r = ui.checkbox(&mut self.watch, "Add new files from a media folder").on_hover_text(
+            let r = ui.checkbox(&mut self.watch, "Add new files from a media folder").qt_tip(
                 "New clips, stills and audio files in a folder inside the server's media become items at\n\
                  the end of this group. Deleted items are not put back; a file that disappears leaves\n\
                  its item, marked missing.",
@@ -1439,7 +1441,7 @@ impl Section for GroupSection {
             layout.field(ui, |ui| {
                 let edit_w = layout.field_w - 22.0 - ui.spacing().item_spacing.x;
                 let r = section::field_of_width(ui, edit_w, |ui| section::line_edit(ui, &mut self.folder, on, None, ""))
-                    .on_hover_text("A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too.");
+                    .qt_tip("A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too.");
                 if r.lost_focus() {
                     changed = true;
                 }
@@ -1469,7 +1471,7 @@ impl Section for GroupSection {
             layout.label(ui, "", true);
             let r = ui
                 .add_enabled(on, egui::Checkbox::new(&mut self.existing, "Also add the files already there"))
-                .on_hover_text("When the watch starts or its folder changes. Off: only files that arrive from now on.");
+                .qt_tip("When the watch starts or its folder changes. Off: only files that arrive from now on.");
             crate::undo::probe(ui, &r);
             ui.end_row();
             if changed {
@@ -1684,7 +1686,7 @@ pub fn key_value_table(
             egui::ScrollArea::vertical()
                 .id_salt(id)
                 .max_height(row_height * max_rows as f32)
-                .show(ui, |ui| {
+                .show_qt(ui, |ui| {
                     egui::Grid::new(id)
                         .num_columns(if stepper { 3 } else { 2 })
                         .striped(true)
@@ -2233,7 +2235,7 @@ impl Section for NdiInputSection {
                 let r = section::leaving(ui, 80.0, |ui| {
                     section::line_edit(ui, &mut self.source, true, None, "MACHINE (Source)")
                 })
-                .on_hover_text(
+                .qt_tip(
                     "The NDI source to play, as the server lists it: MACHINE (Source).\nPick one the server found, or type a name for a source that is not up yet.",
                 );
                 // A typed name is taken when the field is left or Enter is pressed,
@@ -2253,7 +2255,7 @@ impl Section for NdiInputSection {
                 })
 .response
 .accessible_name("NDI sources the server found");
-                if ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).on_hover_text("Ask this item's server which NDI sources it can see").clicked() {
+                if ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).qt_tip("Ask this item's server which NDI sources it can see").clicked() {
                     self.find_sources(cx);
                 }
             });
@@ -2264,7 +2266,7 @@ impl Section for NdiInputSection {
             ui.label("");
             let response = ui
                 .checkbox(&mut self.low_bandwidth, "Low bandwidth")
-                .on_hover_text("Receive the source's low-bandwidth stream (a smaller picture), for a\nmultiviewer or a busy network. The server's LOW_BANDWIDTH option.");
+                .qt_tip("Receive the source's low-bandwidth stream (a smaller picture), for a\nmultiviewer or a busy network. The server's LOW_BANDWIDTH option.");
             crate::undo::probe(ui, &response);
             if response.changed() {
                 if let Some(item) = item {

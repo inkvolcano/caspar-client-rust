@@ -1,6 +1,7 @@
 //! `src/Widgets/HttpResponsePanelWidget`: the responses of HTTP GET/POST items
 //! and, optionally, a line per playout action.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
 use std::collections::VecDeque;
 
 use egui::RichText;
@@ -186,7 +187,7 @@ impl HttpLogPanel {
             egui::ScrollArea::vertical()
                 .stick_to_bottom(true)
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
+                .show_qt(ui, |ui| {
                     ui.add(egui::Label::new(RichText::new(self.log.text())).selectable(true));
                 });
         });

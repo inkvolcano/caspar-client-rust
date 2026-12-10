@@ -11,6 +11,8 @@ use crate::button_box::{
     BoxButton, ButtonBoxSpec, ButtonRole, FixedRow, Icon, Keys, MessageSpec, Settled, Slot,
     StandardButton, HIDE_DETAILS, MAC_GAP, SHOW_DETAILS,
 };
+use crate::qt_chrome::QtScrollArea as _;
+use crate::qt_chrome::QtTip as _;
 use egui::{
     Align, Color32, Context, Id, Key, Layout, Modifiers, RichText, Sense, Stroke, Ui, Vec2,
 };
@@ -60,11 +62,8 @@ pub fn button_row_sized(
             let on = enabled(i);
             let mut response = ui.add_enabled(on, button);
             if !b.tooltip.is_empty() {
-                response = if on {
-                    response.on_hover_text(&b.tooltip)
-                } else {
-                    response.on_disabled_hover_text(&b.tooltip)
-                };
+                // Qt shows a tip on a disabled button too.
+                response = response.qt_tip(&b.tooltip);
             }
             if response.has_focus() {
                 out.focused = Some(i);
@@ -436,7 +435,7 @@ impl MessageBox {
                 let mut text = self.spec.detailed.as_str();
                 egui::ScrollArea::vertical()
                     .max_height(160.0)
-                    .show(ui, |ui| {
+                    .show_qt(ui, |ui| {
                         ui.add(egui::TextEdit::multiline(&mut text).desired_width(f32::INFINITY));
                     });
             }

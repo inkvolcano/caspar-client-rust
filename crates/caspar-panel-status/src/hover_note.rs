@@ -5,6 +5,7 @@
 //! egui draws every frame from the item's current values, so there is nothing
 //! to keep in step when the note or picture changes.
 
+use caspar_common::qt_chrome::QtTip as _;
 use egui::{Color32, RichText};
 
 use crate::style::rgba;
@@ -68,11 +69,11 @@ pub fn attach(
         return if hint.is_empty() {
             response
         } else {
-            response.on_hover_text(hint)
+            response.qt_tip(hint)
         };
     }
 
-    response.on_hover_ui(|ui| {
+    response.qt_tip_ui(|ui| {
         ui.set_max_width(384.0);
         if let (true, Some(texture)) = (has_picture, picture) {
             ui.add(egui::Image::new((texture, egui::vec2(320.0, 180.0))).max_width(384.0));

@@ -2,6 +2,7 @@
 //!
 //!     cargo run -p caspar-panel-status --example status
 
+use caspar_common::qt_chrome::QtScrollArea as _;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -401,7 +402,7 @@ impl eframe::App for App {
         egui::Panel::right("right")
             .default_size(380.0)
             .show(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
+                egui::ScrollArea::vertical().show_qt(ui, |ui| {
                     self.server.ui(ui, &mut self.mock);
                     ui.separator();
                     self.activity.ui(ui, &mut self.mock);

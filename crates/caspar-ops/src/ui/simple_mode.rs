@@ -1,6 +1,8 @@
 //! The Simple Mode view: the grid of keys and the bar under it (grid size,
 //! Move, Remove, hint). Arrow keys walk the cursor while the panel has focus.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::qt_chrome::QtTip as _;
 use egui::{
     Align2, Button, Color32, CornerRadius, DragValue, FontId, Key, Rect, RichText, Sense, Stroke,
     StrokeKind, Ui, UiBuilder, Vec2,
@@ -90,7 +92,7 @@ impl SimpleModePanel {
         egui::ScrollArea::both()
             .auto_shrink([false, false])
             .max_height(viewport.1.max(0) as f32)
-            .show(ui, |ui| {
+            .show_qt(ui, |ui| {
                 if self.grid.no_rundown {
                     ui.centered_and_justified(|ui| ui.label("No rundown open."));
                     return;
@@ -505,7 +507,7 @@ impl SimpleModePanel {
                             egui::ComboBox::from_id_salt(("dropdown", item))
                                 .width(body.width())
                                 .show_index(ui, &mut index, choices.len(), |i| choices[i].clone())
-                                .on_hover_text("Choose which item in this group Play/F2 fires");
+                                .qt_tip("Choose which item in this group Play/F2 fires");
                             if index != chosen {
                                 acts.push(Act::Dropdown(item, index as i32));
                             }
@@ -532,7 +534,7 @@ impl SimpleModePanel {
                     }
                 });
                 if !d.note.is_empty() {
-                    response.on_hover_text(&d.note);
+                    response.qt_tip(&d.note);
                 }
             }
         }
@@ -548,7 +550,7 @@ impl SimpleModePanel {
             );
             let c = ui
                 .add(DragValue::new(&mut columns).range(1..=12))
-                .on_hover_text("Columns");
+                .qt_tip("Columns");
             ui.label(
                 RichText::new("\u{d7}")
                     .size(11.0)
@@ -556,7 +558,7 @@ impl SimpleModePanel {
             );
             let r = ui
                 .add(DragValue::new(&mut rows).range(1..=12))
-                .on_hover_text("Rows");
+                .qt_tip("Rows");
             if c.changed() || r.changed() {
                 set_grid_size(cx.config, columns, rows);
                 self.dirty = true;
@@ -566,7 +568,7 @@ impl SimpleModePanel {
             let mut moving = self.grid.move_mode;
             if ui
                 .add_enabled(has, egui::Button::selectable(moving, "Move"))
-                .on_hover_text("Move the selected button: press, then click a free slot")
+                .qt_tip("Move the selected button: press, then click a free slot")
                 .clicked()
             {
                 moving = !moving;
@@ -575,7 +577,7 @@ impl SimpleModePanel {
             ui.add_space(12.0);
             if ui
                 .add_enabled(has, Button::new("Remove").fill(rgba(110, 45, 45, 220)))
-                .on_hover_text(
+                .qt_tip(
                     "Remove the selected button from the grid (the rundown item itself is kept)",
                 )
                 .clicked()

@@ -52,6 +52,8 @@ pub mod panel_registry;
 pub mod panel_tabs;
 pub mod playout;
 pub mod presenter_output_rules;
+#[cfg(feature = "egui")]
+pub mod qt_chrome;
 pub mod qt_json;
 pub mod readiness_rules;
 pub mod reference_capture_rules;

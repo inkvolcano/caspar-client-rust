@@ -4,6 +4,8 @@
 //! Source: src/Widgets/DeviceDialog.{cpp,ui}, OscOutputDialog.{cpp,ui},
 //! ImportDeviceDialog.{cpp,ui}.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::qt_chrome::QtTip as _;
 use egui::{Color32, Ui};
 
 use crate::host::{DeviceModel, OscOutputModel, SettingsBackend, SettingsServices};
@@ -574,7 +576,7 @@ impl DeviceDialog {
                     );
                     if ui
                         .button("...")
-                        .on_hover_text("Browse for template folder")
+                        .qt_tip("Browse for template folder")
                         .clicked()
                     {
                         self.browse = Some(Browse::TemplatePath);
@@ -587,11 +589,7 @@ impl DeviceDialog {
                         egui::TextEdit::singleline(&mut form.media_path)
                             .hint_text("Optional - path to media files"),
                     );
-                    if ui
-                        .button("...")
-                        .on_hover_text("Browse for media folder")
-                        .clicked()
-                    {
+                    if ui.button("...").qt_tip("Browse for media folder").clicked() {
                         self.browse = Some(Browse::MediaPath);
                     }
                 });
@@ -634,7 +632,7 @@ impl DeviceDialog {
                     );
                     if ui
                         .button("...")
-                        .on_hover_text("Browse for server executable")
+                        .qt_tip("Browse for server executable")
                         .clicked()
                     {
                         self.browse = Some(Browse::ServerPath);
@@ -818,7 +816,7 @@ impl ImportDeviceDialog {
         let mut closed = None;
         egui::ScrollArea::vertical()
             .max_height(300.0)
-            .show(ui, |ui| {
+            .show_qt(ui, |ui| {
                 egui::Grid::new("import grid")
                     .striped(true)
                     .num_columns(2)

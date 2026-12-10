@@ -23,6 +23,7 @@
 //! belong to the shortcut table.
 
 pub mod channel;
+pub mod chrome;
 pub mod contrast;
 pub mod high_contrast;
 pub mod menu_chrome;
@@ -797,6 +798,7 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         style.spacing.button_padding = egui::vec2(10.0, 3.0);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
+    caspar_common::qt_chrome::install(ctx, chrome::chrome(theme, &palette, font_px));
 }
 
 /// The colours of a side panel's own tab bar and tab page (Live, Preview,

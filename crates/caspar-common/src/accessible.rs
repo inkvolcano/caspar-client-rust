@@ -13,6 +13,7 @@
 //! - [`audit`]: the controls in a frame's tree with no name; the panel tests
 //!   fail on any.
 
+use crate::qt_chrome::QtTip as _;
 use egui::accesskit::{Node, NodeId, Role, TreeUpdate};
 use egui::Response;
 use std::collections::HashMap;
@@ -38,7 +39,7 @@ impl Accessible for Response {
         response.ctx.accesskit_node_builder(response.id, |node| {
             node.set_description(text.to_owned());
         });
-        response.on_hover_text(text.to_owned())
+        response.qt_tip(text.to_owned())
     }
 
     fn named(self, name: &str) -> Self {

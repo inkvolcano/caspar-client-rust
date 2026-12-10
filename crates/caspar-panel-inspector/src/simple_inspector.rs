@@ -4,6 +4,8 @@
 use crate::host::{InspectorEvent, ItemId, ItemKind, KeyValue, PlayoutType, Value};
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::section::{self, Ctx, Section};
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::qt_chrome::QtTip as _;
 
 /// `Panel::DEFAULT_SIMPLE_INSPECTOR_HEIGHT`.
 pub const DEFAULT_HEIGHT: f32 = 320.0;
@@ -206,13 +208,10 @@ impl Section for SimpleInspector {
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.template {
-                    remove = ui
-                        .button("-")
-                        .on_hover_text("Remove selected key")
-                        .clicked();
+                    remove = ui.button("-").qt_tip("Remove selected key").clicked();
                     add = ui
                         .button("+")
-                        .on_hover_text("Add a key/value (with edit mode)")
+                        .qt_tip("Add a key/value (with edit mode)")
                         .clicked();
                 }
                 let update = egui::Button::new(
@@ -224,7 +223,7 @@ impl Section for SimpleInspector {
                 .fill(egui::Color32::from_rgba_unmultiplied(50, 80, 120, 220));
                 if ui
                     .add_enabled(enabled, update)
-                    .on_hover_text("Send the key/values below to the on-air template")
+                    .qt_tip("Send the key/values below to the on-air template")
                     .clicked()
                 {
                     self.update_clicked(cx);
@@ -237,7 +236,7 @@ impl Section for SimpleInspector {
         if self.template {
             egui::ScrollArea::vertical()
                 .id_salt("simple-inspector-data")
-                .show(ui, |ui| {
+                .show_qt(ui, |ui| {
                     egui::Grid::new("simple-inspector-data-grid")
                         .num_columns(2)
                         .striped(true)

@@ -3,6 +3,8 @@
 //! Source: src/Widgets/AboutDialog.{cpp,ui}, HelpDialog.{cpp,ui},
 //! WhatsNewDialog.cpp, SimpleIconDialog.cpp.
 
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::qt_chrome::QtTip as _;
 use egui::{RichText, Ui};
 
 use crate::host::SettingsBackend;
@@ -126,7 +128,7 @@ pub const HELP_TEXT: &str = include_str!("help.txt");
 pub fn help_ui(ui: &mut Ui) -> bool {
     egui::ScrollArea::vertical()
         .max_height(480.0)
-        .show(ui, |ui| {
+        .show_qt(ui, |ui| {
             let mut text = HELP_TEXT;
             ui.add(
                 egui::TextEdit::multiline(&mut text)
@@ -521,7 +523,7 @@ impl WhatsNewDialog {
             self.jump = None;
         }
         let heights = &mut self.heights;
-        scroll.show_viewport(ui, |ui, viewport| {
+        scroll.show_viewport_qt(ui, |ui, viewport| {
             let width = ui.available_width();
             let gap = ui.spacing().item_spacing.y;
             let origin = ui.max_rect().min;
@@ -593,7 +595,7 @@ fn draw_text(ui: &mut Ui, text: RichText, runs: &[Span]) -> Option<String> {
                     let link = if href.starts_with('#') {
                         link
                     } else {
-                        link.on_hover_text(href.as_str())
+                        link.qt_tip(href.as_str())
                     };
                     if link.clicked() {
                         clicked = Some(href.clone());

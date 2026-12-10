@@ -6,6 +6,8 @@
 //! time; and the filter row (filter, sort, device filter).
 
 use caspar_common::media_listing::SortBy;
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::qt_chrome::QtTip as _;
 use egui::{Align, Color32, Layout, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 
 use caspar_common::text_fit;
@@ -290,7 +292,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         egui::ScrollArea::vertical()
             .id_salt(page.tree_name())
             .auto_shrink([false, false])
-            .show_rows(ui, row_height(ui, page), visible.len(), |ui, range| {
+            .show_rows_qt(ui, row_height(ui, page), visible.len(), |ui, range| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for &row in &visible[range] {
                     let response = self.row_ui(ui, page, row, enabled);
@@ -476,7 +478,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         );
 
         match &item.tooltip {
-            Some(tip) => response.on_hover_text(tip),
+            Some(tip) => response.qt_tip(tip),
             None => response,
         }
     }
@@ -534,7 +536,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                     }
                 })
                 .response
-                .on_hover_text(SORT_TOOLTIP);
+                .qt_tip(SORT_TOOLTIP);
             // comboBoxSort->setFocusPolicy(Qt::NoFocus): Tab passes over it.
             self.sort_combo_id = Some(sort_response.id);
             if sort_response.has_focus() {
