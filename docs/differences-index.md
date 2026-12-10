@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-484 entries: 63 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
+484 entries: 75 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
 
 ## caspar-amcp
 
@@ -122,18 +122,18 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `log/line-format-yyyy-mm-dd-hh` [Line format `[yyyy-MM-dd hh:mm:ss.zzz] [<thread id, hex>] [D\|I\|W\|C\|F] message`, local time, the message wri...](../crates/caspar-log/DIFFERENCES.md#L11) | **missing** |
-| `log/retention-nothing-pruned-until-logdays-setting` [Retention: nothing is pruned until the `LogDays` setting is known (`caspar_log::set_keep_days`, 0 or less m...](../crates/caspar-log/DIFFERENCES.md#L15) | **missing** |
-| `log/qfatal-caspar-log-fatal-writes-f` [`qFatal` (`caspar_log::fatal`) writes an `[F]` line and aborts.](../crates/caspar-log/DIFFERENCES.md#L18) | **missing** |
-| `log/thread-id-pthread-self-unix-windows` [The thread id is `pthread_self()` on Unix and the Windows thread id on Windows, as `QThread::currentThreadI...](../crates/caspar-log/DIFFERENCES.md#L19) | **missing** |
-| `log/levels-come-from-log-facade` [Levels come from the `log` facade.](../crates/caspar-log/DIFFERENCES.md#L24) | **missing** |
-| `log/library-chatter-held-back` [Library chatter is held back.](../crates/caspar-log/DIFFERENCES.md#L28) | **missing** |
-| `log/panic-written-log` [A panic is written to the log.](../crates/caspar-log/DIFFERENCES.md#L33) | **missing** |
-| `log/panic-does-not-end-client-itself` [A panic does not end the client by itself.](../crates/caspar-log/DIFFERENCES.md#L38) | **missing** |
-| `log/place-panics-again-written-short` [A place that panics again is written short.](../crates/caspar-log/DIFFERENCES.md#L49) | **missing** |
-| `log/client-writes-own-crash-dumps-windows` [The client writes its own crash dumps on Windows.](../crates/caspar-log/DIFFERENCES.md#L53) | **missing** |
-| `log/tools-read-crash-dump-ps1-read` [`tools/read-crash-dump.ps1` is the `read-crash-dump` binary](../crates/caspar-log/DIFFERENCES.md#L62) | **missing** |
-| `log/panic-s-report-ends-frames-module` [A panic's report ends with its frames as `module+offset`](../crates/caspar-log/DIFFERENCES.md#L73) | **missing** |
+| `log/line-format-yyyy-mm-dd-hh` [Line format `[yyyy-MM-dd hh:mm:ss.zzz] [<thread id, hex>] [D\|I\|W\|C\|F] message`, local time, the message wri...](../crates/caspar-log/DIFFERENCES.md#L11) | [`line_shape`](../crates/caspar-log/src/line.rs#L100)<br>[`keep_thirty_days`](../crates/caspar-log/tests/oracle.rs#L151) |
+| `log/retention-nothing-pruned-until-logdays-setting` [Retention: nothing is pruned until the `LogDays` setting is known (`caspar_log::set_keep_days`, 0 or less m...](../crates/caspar-log/DIFFERENCES.md#L15) | [`pruned_at_midnight_once_the_setting_is_known`](../crates/caspar-log/src/file.rs#L159)<br>[`keep_days_unknown_prunes_nothing`](../crates/caspar-log/tests/oracle.rs#L145)<br>[`keep_thirty_days`](../crates/caspar-log/tests/oracle.rs#L152) |
+| `log/qfatal-caspar-log-fatal-writes-f` [`qFatal` (`caspar_log::fatal`) writes an `[F]` line and aborts.](../crates/caspar-log/DIFFERENCES.md#L18) | [`fatal_line`](../crates/caspar-log/tests/oracle.rs#L158) |
+| `log/thread-id-pthread-self-unix-windows` [The thread id is `pthread_self()` on Unix and the Windows thread id on Windows, as `QThread::currentThreadI...](../crates/caspar-log/DIFFERENCES.md#L19) | [`thread_ids_are_per_thread_and_stable`](../crates/caspar-log/src/line.rs#L89) |
+| `log/levels-come-from-log-facade` [Levels come from the `log` facade.](../crates/caspar-log/DIFFERENCES.md#L24) | [`which_records_are_written`](../crates/caspar-log/src/logger.rs#L169)<br>[`log_and_tracing_reach_the_file`](../crates/caspar-log/src/logger.rs#L182) |
+| `log/library-chatter-held-back` [Library chatter is held back.](../crates/caspar-log/DIFFERENCES.md#L28) | [`which_records_are_written`](../crates/caspar-log/src/logger.rs#L170) |
+| `log/panic-written-log` [A panic is written to the log.](../crates/caspar-log/DIFFERENCES.md#L33) | [`a_panic_is_an_f_entry`](../crates/caspar-log/tests/panic.rs#L6) |
+| `log/panic-does-not-end-client-itself` [A panic does not end the client by itself.](../crates/caspar-log/DIFFERENCES.md#L38) | [`catch_returns_the_value_or_the_panic`](../crates/caspar-log/src/crash.rs#L722)<br>[`a_caught_panic_is_a_c_entry_and_repeats_are_short`](../crates/caspar-log/tests/caught.rs#L12) |
+| `log/place-panics-again-written-short` [A place that panics again is written short.](../crates/caspar-log/DIFFERENCES.md#L49) | [`repeats_write_the_first_and_then_powers_of_two`](../crates/caspar-log/src/crash.rs#L686)<br>[`a_caught_panic_is_a_c_entry_and_repeats_are_short`](../crates/caspar-log/tests/caught.rs#L13) |
+| `log/client-writes-own-crash-dumps-windows` [The client writes its own crash dumps on Windows.](../crates/caspar-log/DIFFERENCES.md#L53) | [`dump_names_are_client_dumps`](../crates/caspar-log/src/crash.rs#L638)<br>[`writes_a_minidump`](../crates/caspar-log/src/crash.rs#L741) |
+| `log/tools-read-crash-dump-ps1-read` [`tools/read-crash-dump.ps1` is the `read-crash-dump` binary](../crates/caspar-log/DIFFERENCES.md#L62) | [`release_names`](../crates/caspar-log/src/bin/read-crash-dump.rs#L273)<br>[`arguments`](../crates/caspar-log/src/bin/read-crash-dump.rs#L296) |
+| `log/panic-s-report-ends-frames-module` [A panic's report ends with its frames as `module+offset`](../crates/caspar-log/DIFFERENCES.md#L73) | [`frames_are_in_this_executable`](../crates/caspar-log/src/frames.rs#L257)<br>[`block_shape`](../crates/caspar-log/src/frames.rs#L270) |
 
 ## caspar-onair
 
