@@ -1,0 +1,5 @@
+<items>
+<item><type>MOVIE</type><label>read</label></item>
+<item><type>GROUP</type><label>added, then reading stops</label></item>
+<item><type>MOVIE</type><label>never reached</label></item>
+</items>
