@@ -114,7 +114,9 @@ impl Library {
         let core = &services.core;
         let devices = core.devices.clone();
         let mut panel = LibraryPanel::new(
-            DbViewModel::new(core.database.clone()).with_devices(move || devices.device_models()),
+            DbViewModel::new(core.database.clone())
+                .with_devices(move || devices.device_models())
+                .with_background_reads(caspar_core::wake::wake),
         );
         // The Device table as DeviceManager::initialize read it, so the
         // server filter lists what the original's deviceAdded calls did.
@@ -159,6 +161,21 @@ impl Library {
     }
 
     /// The name the Export Preset dialog suggests, or `None` when no preset
+    /// How many clips the media pages list (audio, stills, movies).
+    pub fn listed_clips(&self) -> usize {
+        use caspar_panel_library::Page;
+        let count = |tree: &dyn Fn(Page) -> usize| {
+            [Page::Audio, Page::Still, Page::Movie]
+                .into_iter()
+                .map(tree)
+                .sum()
+        };
+        match self {
+            Library::Mock(panel) => count(&|p| panel.tree(p).rows.len()),
+            Library::Db { panel, .. } => count(&|p| panel.tree(p).rows.len()),
+        }
+    }
+
     /// is selected (`exportPreset` returns).
     pub fn export_preset_name(&self) -> Option<String> {
         match self {
@@ -228,8 +245,10 @@ impl Library {
 
     /// One frame's events: the bus with a database, the mock's queue
     /// without. Returns what the Library asked of the other panels, oldest
-    /// first.
-    pub fn pump(&mut self, services: Option<&Services>) -> Vec<LibraryRequest> {
+    /// first, and whether the panel changed what it shows (a list rebuilt
+    /// after a refresh, the server filter, the lock), so the window draws it
+    /// at once (item 427).
+    pub fn pump(&mut self, services: Option<&Services>) -> (Vec<LibraryRequest>, bool) {
         match (self, services) {
             (
                 Library::Db {
@@ -240,18 +259,25 @@ impl Library {
                 },
                 Some(services),
             ) => {
-                caspar_panel_library::bridge::pump(panel, &services.core.events, bus, devices);
-                requests
+                let changed =
+                    caspar_panel_library::bridge::pump(panel, &services.core.events, bus, devices);
+                let requests = requests
                     .drain()
                     .iter()
                     .filter_map(LibraryRequest::from_event)
-                    .collect()
+                    .collect();
+                (requests, changed)
             }
-            (Library::Mock(panel), _) => MockViewModel::deliver(panel)
-                .iter()
-                .filter_map(LibraryRequest::from_panel)
-                .collect(),
-            (Library::Db { .. }, None) => Vec::new(),
+            (Library::Mock(panel), _) => {
+                let fired = MockViewModel::deliver(panel);
+                let changed = !fired.is_empty();
+                let requests = fired
+                    .iter()
+                    .filter_map(LibraryRequest::from_panel)
+                    .collect();
+                (requests, changed)
+            }
+            (Library::Db { .. }, None) => (Vec::new(), false),
         }
     }
 }
@@ -306,6 +332,11 @@ pub struct HostedPanels {
     /// `HttpResponseLog::responseReceived`: the replies of HTTP items and
     /// the ends of Shell Command programs, for the HTTP log panel.
     http_responses: std::sync::mpsc::Receiver<caspar_web::HttpResponse>,
+    /// The clock of the panels the original ran on `QTimer` and
+    /// `QElapsedTimer` (status bar message timeouts, the Duration
+    /// countdown): monotonic, so a wall clock jump (NTP, someone setting the
+    /// time) does not stretch or cut them. See `docs/clocks.md`.
+    pub mono: Monotonic,
     /// Replies heard, with the time they were heard (HttpResponsePanelWidget
     /// stamps them on receipt), for the HTTP log at the next frame.
     http_received: Vec<(String, caspar_web::HttpResponse)>,
@@ -326,6 +357,10 @@ pub struct HostedPanels {
     /// Rescans after a Library refresh, when `RescanAfterLibraryRefresh` is
     /// on (off by default, as the C++ has none).
     pub rescan: crate::host::rescan::RescanAfterRefresh,
+    /// The last [`pump`](Self::pump) changed what the Library shows: the
+    /// window asks for a frame at once (the pump runs after the dock is
+    /// drawn).
+    pub library_changed: bool,
     /// Where items play instead of the window's servers: tests point this at
     /// a recorder to see the AMCP the window writes. `None` in the client.
     pub(crate) outside_override: Option<OutsideFactory>,
@@ -456,6 +491,7 @@ impl HostedPanels {
             crate::host::live_run_sheet::LiveRunSheetHost::new(sheets.services.clone());
         live_run_sheet.live.set_monitors(media.monitors.clone());
         let mut hosted = HostedPanels {
+            mono: Monotonic::default(),
             library,
             rundown,
             status_bar: StatusBar::default(),
@@ -485,6 +521,7 @@ impl HostedPanels {
             inspector: crate::host::inspector::InspectorHosting::new(),
             live_run_sheet,
             rescan: crate::host::rescan::RescanAfterRefresh::new(),
+            library_changed: false,
             outside_override: None,
             missing_media: Default::default(),
         };
@@ -495,6 +532,7 @@ impl HostedPanels {
             sheets: Some(hosted.sheets.inspector_link()),
         };
         hosted.inspector.link(links);
+        hosted.ops.sheets_link = Some(hosted.sheets.ops_link());
         // Presenter View's Serve starts the Sheets cache server, which
         // serves the live run sheet.
         if let Some(run_sheet) = &hosted.media.run_sheet {
@@ -510,7 +548,7 @@ impl HostedPanels {
         messages: Vec<StatusMessage>,
         now: chrono::DateTime<chrono::Local>,
     ) {
-        let now_ms = now.timestamp_millis();
+        let mono = self.mono.now_ms();
         let time = clock_text(now);
         for m in messages {
             let event = Statusbar {
@@ -520,7 +558,7 @@ impl HostedPanels {
                     .map_or(0, |t| t.as_millis().min(i32::MAX as u128) as i32),
                 is_error: m.important,
             };
-            self.status_bar.model.message(&event, &time, now_ms);
+            self.status_bar.model.message(&event, &time, mono);
         }
     }
 
@@ -687,8 +725,14 @@ impl HostedPanels {
             }
         }
         let onair = self.onair.entry(tab).or_default();
-        let rundown = self.rundown.model.rundown_of_mut(tab)?;
-        let events = onair.frame(rundown, outside, effects);
+        onair.set_rows_generation(self.rundown.model.tab_rows_generation(tab));
+        let played = !effects.is_empty();
+        let events = self.rundown.model.play_on(
+            tab,
+            |rundown| onair.frame(rundown, outside, effects),
+            // A row changes only with something to show for it.
+            |events| played || !events.is_empty(),
+        )?;
         self.played(tab, events)
     }
 
@@ -819,8 +863,10 @@ impl HostedPanels {
         if !for_tabs.is_empty() {
             vm.workspace_mut().rundown_effects(tab, for_tabs);
         }
+        // Only the tabs a played row changed are built again
+        // (`CoreRundownVm::play_on`, `workspace_mut` for the cross-tab ones).
         if !quiet {
-            vm.settle();
+            vm.refresh();
         }
         crossing
     }
@@ -1158,7 +1204,9 @@ impl HostedPanels {
                             timeout: 8000,
                             is_error: true,
                         };
-                        self.status_bar.model.message(&event, time, now_ms);
+                        self.status_bar
+                            .model
+                            .message(&event, time, self.mono.now_ms());
                     }
                 }
             }
@@ -1244,7 +1292,9 @@ impl HostedPanels {
         let now_ms = now.timestamp_millis();
         let time = clock_text(now);
         let mut status = Vec::new();
-        let requests = self.library.pump(services);
+        let (requests, library_changed) = self.library.pump(services);
+        self.library_changed = library_changed;
+        crate::frame_stats::mark("library-pump");
         let (channel, videolayer) = self.library.drop_target();
         self.rundown.model.set_library_drop(channel, videolayer);
         self.library_requests(requests);
@@ -1255,7 +1305,9 @@ impl HostedPanels {
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
         let missing = self.missing_media.pump(&mut self.rundown.model, services);
+        crate::frame_stats::mark("rundown-pump");
         self.play(services);
+        crate::frame_stats::mark("play");
         for (tab, gone) in self.rundown.model.take_gone_frozen() {
             if let Ok(mut outputs) =
                 caspar_preview::frozen_outputs::FrozenOutputs::instance().lock()
@@ -1315,7 +1367,9 @@ impl HostedPanels {
                 }) => {
                     let shown = tab.and_then(|tab| self.frozen(tab, item, &device, channel, on));
                     if let Some(event) = shown {
-                        self.status_bar.model.message(&event, &time, now_ms);
+                        self.status_bar
+                            .model
+                            .message(&event, &time, self.mono.now_ms());
                     }
                 }
                 Event::Item(Output::MovieProgress { item, update }) => {
@@ -1462,7 +1516,9 @@ impl HostedPanels {
                     timeout: timeout_ms,
                     is_error: error,
                 };
-                self.status_bar.model.message(&event, time, now_ms);
+                self.status_bar
+                    .model
+                    .message(&event, time, self.mono.now_ms());
             }
             E::ChannelActivity {
                 channel,
@@ -1492,7 +1548,7 @@ impl HostedPanels {
                 .playout_action(time, &action, &label, &device, channel, videolayer),
             E::DurationChanged { duration } => self
                 .duration
-                .duration_changed(DurationChanged { duration }, now_ms),
+                .duration_changed(DurationChanged { duration }, self.mono.now_ms()),
             // ActivityPanelWidget::channelCleared, in its turn among the
             // rows played.
             E::ChannelCleared {
@@ -1571,6 +1627,37 @@ pub struct ShellHost<'a> {
     /// The sheet cache and the relay, for the Server Status panel's rows.
     /// `None` in tests.
     pub sheets: Option<crate::host::sheets::SheetStatus>,
+}
+
+/// Milliseconds on a monotonic clock (`QElapsedTimer`, what `QTimer` runs
+/// on), from when the window was made. Tests move it on with
+/// [`Monotonic::advance`].
+#[derive(Debug, Clone)]
+pub struct Monotonic {
+    started: std::time::Instant,
+    offset_ms: i64,
+}
+
+impl Default for Monotonic {
+    fn default() -> Self {
+        Monotonic {
+            started: std::time::Instant::now(),
+            // Never 0: the panels take 0 as "not started".
+            offset_ms: 1,
+        }
+    }
+}
+
+impl Monotonic {
+    /// Now.
+    pub fn now_ms(&self) -> i64 {
+        self.started.elapsed().as_millis() as i64 + self.offset_ms
+    }
+
+    /// Moves the clock on by `ms`, as if that much time had passed.
+    pub fn advance(&mut self, ms: i64) {
+        self.offset_ms += ms;
+    }
 }
 
 /// The server a lock on every server is kept under in `Shell::locked`.
@@ -2171,6 +2258,69 @@ mod tests {
         let _ = panels;
     }
 
+    /// A Library refresh (what LibraryManager fires once a server's list
+    /// changed) is applied in the pump and flagged, so the window draws it at
+    /// once instead of at its idle poll (item 427; what the panel keeps
+    /// across it is caspar-panel-library's refresh oracle test). Other bus
+    /// traffic does not ask for a frame.
+    #[test]
+    fn a_library_refresh_asks_for_a_frame_at_once() {
+        use caspar_panel_library::Page;
+        let services =
+            Services::start(&caspar_core::client::DatabaseSource::Memory).expect("database");
+        let db = services.core.database.clone();
+        db.insert_device(&caspar_db::DeviceModel {
+            name: "Studio".into(),
+            address: "127.0.0.1".into(),
+            port: 5250,
+            shadow: "No".into(),
+            ..Default::default()
+        })
+        .expect("device");
+        let clip = |name: &str| caspar_db::LibraryModel {
+            name: name.into(),
+            label: name.into(),
+            device_name: "Studio".into(),
+            r#type: "MOVIE".into(),
+            ..Default::default()
+        };
+        let clips: Vec<_> = (0..50).map(|i| clip(&format!("CLIP{i:02}"))).collect();
+        db.update_library_media("127.0.0.1", &[], &clips);
+
+        let mut panels = HostedPanels::new(&Config::schema_defaults(), Some(&services), false);
+        panels.pump(chrono::Local::now(), Some(&services));
+        let Library::Db { panel, .. } = &mut panels.library else {
+            panic!("a database Library");
+        };
+        panel.set_page(Page::Movie);
+        assert_eq!(panel.tree(Page::Movie).rows.len(), 50);
+
+        // Nothing for the Library: no frame asked for.
+        services
+            .core
+            .events
+            .fire(caspar_core::events::StatusbarEvent::new("hello"));
+        panels.pump(chrono::Local::now(), Some(&services));
+        assert!(!panels.library_changed);
+
+        // The server gained a clip.
+        db.update_library_media("127.0.0.1", &[], &[clip("AAA")]);
+        services
+            .core
+            .events
+            .fire(caspar_core::events::MediaChangedEvent::default());
+        panels.pump(chrono::Local::now(), Some(&services));
+        assert!(panels.library_changed);
+        let Library::Db { panel, .. } = &panels.library else {
+            panic!("a database Library");
+        };
+        assert_eq!(panel.tree(Page::Movie).rows.len(), 51);
+        assert_eq!(panel.page(), Page::Movie);
+
+        panels.pump(chrono::Local::now(), Some(&services));
+        assert!(!panels.library_changed);
+    }
+
     /// With a database the Library reads it and the Server Status buttons
     /// reach the device manager.
     #[test]
@@ -2356,12 +2506,51 @@ mod tests {
         let current = panels
             .status_bar
             .model
-            .current(now.timestamp_millis())
+            .current(panels.mono.now_ms())
             .cloned()
             .unwrap();
         assert_eq!(current.message, "second");
         assert!(current.is_error);
         assert_eq!(panels.status_bar.model.history().count(), 2);
+    }
+
+    /// Work item 296: the original cleared a status message with a QTimer
+    /// and counted the Duration panel down with a QElapsedTimer, both
+    /// monotonic. The wall clock jumping (NTP, an operator setting the time)
+    /// neither keeps a message up nor ends a countdown early.
+    #[test]
+    fn status_timeouts_and_duration_ignore_wall_clock_jumps() {
+        let config = Config::schema_defaults();
+        let mut panels = HostedPanels::new(&config, None, false);
+        let at = |h| {
+            chrono::Local
+                .with_ymd_and_hms(2026, 12, 10, h, 0, 0)
+                .unwrap()
+        };
+        panels.post_status(vec![StatusMessage::timed("saved", 3000)], at(20));
+        // The clock goes back an hour: the message still goes after 3 s.
+        panels.pump(at(19), None);
+        panels.mono.advance(2000);
+        assert!(panels
+            .status_bar
+            .model
+            .current(panels.mono.now_ms())
+            .is_some());
+        panels.mono.advance(1500);
+        assert!(panels
+            .status_bar
+            .model
+            .current(panels.mono.now_ms())
+            .is_none());
+
+        // A 10 s countdown, then the clock jumps forward a day: still 10 s.
+        panels
+            .duration
+            .duration_changed(DurationChanged { duration: 10_000 }, panels.mono.now_ms());
+        panels.pump(at(20) + chrono::Duration::days(1), None);
+        panels.mono.advance(4000);
+        let left = panels.duration.remaining(panels.mono.now_ms()).unwrap();
+        assert!((5_900..=6_000).contains(&left), "{left} ms left");
     }
 }
 

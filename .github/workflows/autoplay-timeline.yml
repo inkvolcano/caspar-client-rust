@@ -7,6 +7,10 @@
 # millisecond: 60 cases on a pull request, 2,000 at night, with a fresh seed
 # every run. A failure prints DIFF_SEED and each differing case's text;
 # replay one with AUTOPLAY_CASES=<file> (oracle/autoplay/README.md).
+# Then the wider random shows (work item 348: more item types, gateways
+# anywhere, every key at random and clustered times): 30 on a pull request,
+# 1,500 at night. Their failures are shrunk to a minimal show against the
+# oracle and uploaded as the shrunk-shows artifact.
 
 name: Autoplay timeline
 
@@ -18,6 +22,9 @@ on:
       - "crates/caspar-playout/**"
       - "crates/caspar-rundown/**"
       - "crates/caspar-commands/**"
+      - "crates/caspar-common/**"
+      - "crates/caspar-amcp/**"
+      - "crates/qtcompat/**"
       - "oracle/autoplay/**"
       - "Cargo.lock"
       - ".github/workflows/autoplay-timeline.yml"
@@ -27,6 +34,9 @@ on:
       - "crates/caspar-playout/**"
       - "crates/caspar-rundown/**"
       - "crates/caspar-commands/**"
+      - "crates/caspar-common/**"
+      - "crates/caspar-amcp/**"
+      - "crates/qtcompat/**"
       - "oracle/autoplay/**"
       - "Cargo.lock"
       - ".github/workflows/autoplay-timeline.yml"
@@ -37,6 +47,9 @@ on:
       cases:
         description: "Random cases"
         default: "2000"
+      shows:
+        description: "Random shows (item 348)"
+        default: "1500"
       seed:
         description: "DIFF_SEED to replay (empty for a fresh one)"
         default: ""
@@ -45,8 +58,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: autoplay-timeline-${{ github.ref }}
-  cancel-in-progress: true
+  # Pull requests cancel their own older runs; a push to main never cancels
+  # the nightly sweep or a manual run.
+  group: autoplay-timeline-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   timeline:
@@ -97,4 +112,24 @@ jobs:
         run: |
           # An empty DIFF_SEED means a fresh seed; the test prints it.
           [ -n "$DIFF_SEED" ] || unset DIFF_SEED
-          cargo test -p caspar-onair --test timeline_oracle -- --nocapture
+          cargo test -p caspar-onair --test timeline_oracle -- --nocapture --skip random_shows
+
+      - name: Random shows against the original, failures shrunk
+        if: ${{ !cancelled() }}
+        env:
+          AUTOPLAY_ORACLE: ${{ runner.temp }}/autoplay/autoplay_oracle
+          DIFF_REQUIRE_ORACLE: "1"
+          SHOW_CASES: ${{ inputs.shows || (github.event_name == 'schedule' && '1500') || '30' }}
+          DIFF_SEED: ${{ inputs.seed }}
+          SHOW_FAILURES: ${{ runner.temp }}/shrunk-shows.cases
+        run: |
+          [ -n "$DIFF_SEED" ] || unset DIFF_SEED
+          cargo test -p caspar-onair --test timeline_oracle random_shows -- --nocapture
+
+      - name: Upload the shrunk shows
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: shrunk-shows
+          path: ${{ runner.temp }}/shrunk-shows.cases
+          if-no-files-found: ignore

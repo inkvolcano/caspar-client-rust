@@ -1,0 +1,37 @@
+# Lines oracle/server_errors/compare.py does not count as differences, with
+# the reason. <id> cpp-only|rust-only <regular expression>.
+#
+# Start-up lines from the platform or the start itself, not from any reply:
+# the same on a start where every reply is OK.
+startup cpp-only ^log: \[W\] (PulseAudioService|QStandardPaths: XDG_RUNTIME_DIR|Warning: "Failed to connect: Connection refused")
+startup cpp-only ^log: \[W\] No DeviceModel found for name: Server$
+startup cpp-only ^log: \[C\] Failed to execute sql query: INSERT INTO OpenRecent
+startup rust-only ^log: \[W\] (XRandR reported|error setting XSETTINGS)
+startup rust-only ^log: \[W\] The last session did not close normally$
+startup cpp-only ^log: \[W\] The last session did not close normally$
+# C++ issue 13: half a line read before a drop is glued to the first line
+# after the reconnect, so the VERSION reply's second line is read as a reply.
+cpp-issue-13 cpp-only ^log: \[D\] Received message from [^ ]+: 2\.3\.3 LTS\\r\\n$
+# C++ issue 2 when one listing is refused and the rest are answered: the
+# reply after the refusal is read with the refusal's line in front of it.
+# - VERSION refused: the INFO reply's header is read as a channel, so the
+#   server is saved with 2 channels, channel 1 "INFO" (issue 68); the lookups
+#   of that format warn, and the refusal stays on the Server Status line.
+cpp-issue-68 cpp-only ^log: \[W\] QSqlQuery::value: not positioned on a valid record$
+cpp-issue-2 cpp-only:VERSION_501 ^ui[+-] text: 501 VERSION FAILED$
+cpp-issue-2 cpp-only:VERSION_404 ^ui[+-] text: 404 VERSION ERROR$
+# - INFO refused: the same, the refusal stays (the Rust line goes when the
+#   next listing comes in, as the C++ StandingFailures rule says it should).
+cpp-issue-2 cpp-only:INFO_501 ^ui[+-] text: 501 (INFO|VERSION) FAILED$
+cpp-issue-2 cpp-only:INFO_404 ^ui[+-] text: 404 (INFO|VERSION) ERROR$
+cpp-issue-2 cpp-only:CLS_501 ^ui- text: 501 INFO FAILED$
+cpp-issue-2 cpp-only:CLS_404 ^ui- text: 404 INFO ERROR$
+# - CLS refused (the stale _media case): the TLS reply's header becomes a
+#   template named "200 TLS OK" (issue 69), seen once TLS is the one refused.
+cpp-issue-69 cpp-only ^ui[+-] text: 200 TLS OK$
+# - DATA LIST refused: the C++ Server Status line shows nothing; the Rust
+#   line shows the refusal.
+cpp-issue-69 rust-only:DATA_501 ^ui\+ text: 501 DATA LIST FAILED$
+cpp-issue-69 rust-only:DATA_404 ^ui\+ text: 404 DATA LIST ERROR$
+cpp-issue-69 rust-only:THUMBNAIL_501 ^ui- text: 501 DATA LIST FAILED$
+cpp-issue-69 rust-only:THUMBNAIL_404 ^ui- text: 404 DATA LIST ERROR$

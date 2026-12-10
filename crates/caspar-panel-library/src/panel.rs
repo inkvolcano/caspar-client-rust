@@ -81,6 +81,16 @@ pub enum MenuEntry {
     Separator,
 }
 
+/// How [`LibraryPanel::scroll_to`] brings a row into view, as Qt's
+/// `QAbstractItemView::ScrollHint`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScrollHint {
+    /// The least scrolling that shows the whole row.
+    EnsureVisible,
+    /// The row becomes the first in view.
+    PositionAtTop,
+}
+
 /// One tree: its rows, which are selected (in the order they were selected,
 /// as `selectedItems()` returns them), the current row and the anchor for
 /// Shift: a [`caspar_common::item_view::ItemView`], which handles keys and
@@ -313,14 +323,24 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     /// original's `QTabWidget` corner widget is.
     pub(crate) own_header: bool,
     loaded: bool,
+    /// The media read running on another thread, if any.
+    media_read: Option<MediaRead>,
+    /// Media reads started so far; only the latest one's rows are shown.
+    media_reads: u64,
     /// Each tree's visible height and scroll offset when last drawn: what
     /// Page Up/Down move by, and where a row is out of view.
     pub(crate) tree_views: [(f32, f32); 7],
-    /// A row (page, index among the visible rows) the tree must scroll into
-    /// view on its next frame (`scrollTo` after a keyboard move).
-    pub(crate) reveal: Option<(Page, usize)>,
+    /// A row (page, row index) the tree must scroll to on its next frame,
+    /// and how (`scrollTo` after a keyboard move, or [`LibraryPanel::scroll_to`]).
+    pub(crate) reveal: Option<(Page, usize, ScrollHint)>,
     /// The tree focus the next frame gives was asked for by a click.
     pub(crate) focus_by_click: bool,
+}
+
+/// A media read on another thread: its number, and where its rows come.
+struct MediaRead {
+    number: u64,
+    rows: std::sync::mpsc::Receiver<rows::MediaRows>,
 }
 
 impl<V: LibraryViewModel> LibraryPanel<V> {
@@ -358,6 +378,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             style: crate::style::LibraryStyle::default(),
             own_header: true,
             loaded: false,
+            media_read: None,
+            media_reads: 0,
             tree_views: [(0.0, 0.0); 7],
             reveal: None,
             focus_by_click: false,
@@ -598,7 +620,42 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     }
 
     /// `mediaChanged`: Audio, Images and Videos rebuilt.
+    ///
+    /// With a big library (a [`crate::view_model::MediaReader`] that holds
+    /// [`BACKGROUND_FROM`](crate::view_model::MediaReader::BACKGROUND_FROM)
+    /// rows or more) the read, the sort and the rows are made on another
+    /// thread and the lists change when they are ready
+    /// ([`LibraryPanel::poll_media`]); until then the old rows stay. A read
+    /// started later wins over one still running.
     pub fn media_changed(&mut self) {
+        let devices = self.device_addresses();
+        if let Some(reader) = self
+            .vm
+            .media_reader()
+            .filter(|r| r.size() >= <dyn crate::view_model::MediaReader>::BACKGROUND_FROM)
+        {
+            self.media_reads += 1;
+            let number = self.media_reads;
+            let filter = self.filter.clone();
+            let sort_by = SortBy::from_key(&self.vm.configuration("LibrarySortBy"));
+            let drop_frame = self.use_drop_frame_notation;
+            let (send, rows) = std::sync::mpsc::channel();
+            let spawned = std::thread::Builder::new()
+                .name("library-read".into())
+                .spawn(move || {
+                    let mut models = reader.media(&filter, &devices);
+                    rows::apply_sort(&mut models, sort_by);
+                    let _ = send.send(rows::media_rows(&models, drop_frame));
+                    reader.wake();
+                });
+            if spawned.is_ok() {
+                self.media_read = Some(MediaRead { number, rows });
+                return;
+            }
+        }
+        // Anything read here supersedes a read still running elsewhere.
+        self.media_reads += 1;
+        self.media_read = None;
         let devices = self.device_addresses();
         let mut models = if self.filter.is_empty() && devices.is_empty() {
             self.vm.library_media()
@@ -612,6 +669,10 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         );
 
         let media = rows::media_rows(&models, self.use_drop_frame_notation);
+        self.show_media(media);
+    }
+
+    fn show_media(&mut self, media: rows::MediaRows) {
         self.trees[Page::Audio.index()].replace(media.audio);
         self.trees[Page::Still.index()].replace(media.still);
         self.trees[Page::Movie.index()].replace(media.movie);
@@ -619,6 +680,35 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         self.set_title(Page::Audio);
         self.set_title(Page::Still);
         self.set_title(Page::Movie);
+    }
+
+    /// Shows the rows of a media read that finished on another thread
+    /// ([`LibraryPanel::media_changed`]). The shell calls it every frame;
+    /// drawing the panel does too. Returns whether the lists changed.
+    pub fn poll_media(&mut self) -> bool {
+        let Some(read) = &self.media_read else {
+            return false;
+        };
+        match read.rows.try_recv() {
+            Ok(media) => {
+                let latest = read.number == self.media_reads;
+                self.media_read = None;
+                if latest {
+                    self.show_media(media);
+                }
+                latest
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => false,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.media_read = None;
+                false
+            }
+        }
+    }
+
+    /// Whether a media read is still running on another thread.
+    pub fn media_pending(&self) -> bool {
+        self.media_read.is_some()
     }
 
     /// `templateChanged`: Templates rebuilt, OGraf graphics appended.
@@ -762,11 +852,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         if out.current_changed {
             self.current_item_changed(page);
             let tree = self.tree(page);
-            if let Some(at) = tree
-                .current()
-                .and_then(|c| tree.visible().iter().position(|&r| r == c))
-            {
-                self.reveal = Some((page, at));
+            if let Some(current) = tree.current() {
+                self.reveal = Some((page, current, ScrollHint::EnsureVisible));
             }
         }
         out
@@ -814,7 +901,14 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             ..item_view::Mods::NONE
         };
         self.key(page, &Key::Page(to), mods, 0.0);
-        self.reveal = Some((page, to));
+        self.reveal = Some((page, visible[to], ScrollHint::EnsureVisible));
+    }
+
+    /// `QAbstractItemView::scrollTo`: on its next frame, `page`'s tree
+    /// scrolls so `row` (an index into its rows) is in view as `hint` asks.
+    /// A row inside a collapsed category is not revealed.
+    pub fn scroll_to(&mut self, page: Page, row: usize, hint: ScrollHint) {
+        self.reveal = Some((page, row, hint));
     }
 
     /// `toggleExpandItem`: a click on a category opens or closes it and

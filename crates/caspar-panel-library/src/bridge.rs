@@ -59,12 +59,17 @@ pub fn from_core(event: &Event) -> Option<LibraryEvent> {
 }
 
 /// Everything `LibraryWidget` connects to on `EventManager`: the four lists'
-/// `*Changed` events and `repositoryRundown`.
-pub fn deliver<M: LibraryViewModel>(panel: &mut LibraryPanel<M>, event: &Event) {
+/// `*Changed` events and `repositoryRundown`. Returns whether the event was
+/// one of them.
+pub fn deliver<M: LibraryViewModel>(panel: &mut LibraryPanel<M>, event: &Event) -> bool {
     if let Event::RepositoryRundown(e) = event {
         panel.on_repository_rundown(e.repository_rundown);
+        true
     } else if let Some(event) = from_core(event) {
         panel.handle(&event);
+        true
+    } else {
+        false
     }
 }
 
@@ -83,14 +88,21 @@ pub fn deliver_device<M: LibraryViewModel>(
 /// One frame's worth of traffic: what the panel fired goes on the bus, then
 /// everything waiting for it comes back in, until both sides are quiet (the
 /// panel's `*Changed` events come straight back to it, as in the original).
+///
+/// Returns whether anything reached the panel that it shows (a list rebuilt,
+/// the server filter changed, the lock): the window then draws again at
+/// once, so a refresh is on screen in the next frame rather than at the
+/// window's idle poll.
 pub fn pump(
     panel: &mut LibraryPanel<DbViewModel>,
     events: &EventManager,
     bus: &mut Subscription<Event>,
     devices: &mut Subscription<DeviceManagerEvent>,
-) {
+) -> bool {
+    let mut changed = panel.poll_media();
     for event in devices.drain() {
         deliver_device(panel, &event);
+        changed = true;
     }
     // The panel's handlers only re-read lists, so this settles in two or
     // three rounds. The cap turns a handler that starts re-firing into a
@@ -110,7 +122,8 @@ pub fn pump(
             break;
         }
         for event in &incoming {
-            deliver(panel, event);
+            changed |= deliver(panel, event);
         }
     }
+    changed
 }

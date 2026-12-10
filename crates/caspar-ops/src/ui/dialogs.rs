@@ -186,13 +186,22 @@ fn list_view(
         }
     }
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body).id_salt(salt));
+    // Rows touch, as a QTreeWidget's do; set before the scroll area, which
+    // counts the spacing into each row's height.
+    child.spacing_mut().item_spacing.y = 0.0;
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .max_height(body.height())
-        .show(&mut child, |ui| {
-            // Rows touch, as a QTreeWidget's do.
-            ui.spacing_mut().item_spacing.y = 0.0;
-            for (r, cells) in rows.iter().enumerate() {
+        // Only the rows in view are laid out: Find All over a big show lists
+        // a thousand rows and more, which cost every frame 20 ms while the
+        // window was open (item 289).
+        .show_rows(&mut child, ROW_HEIGHT, rows.len(), |ui, in_view| {
+            for (r, cells) in rows
+                .iter()
+                .enumerate()
+                .skip(in_view.start)
+                .take(in_view.len())
+            {
                 let (row_rect, response) = ui.allocate_exact_size(
                     egui::vec2(body.width(), ROW_HEIGHT),
                     egui::Sense::click(),
@@ -307,8 +316,27 @@ impl Default for FindReplaceWindow {
     }
 }
 
+/// What a frame of [`FindReplaceWindow::ui`] asks the host to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FindReplaceClick {
+    /// Nothing.
+    #[default]
+    None,
+    /// Find All was pressed: call [`FindReplace::find_all`] with the
+    /// rundowns the options name.
+    FindAll,
+    /// Replace All was pressed: call [`FindReplace::replace_all`].
+    ReplaceAll,
+    /// Show (or a double click) on a row: bring this rundown and row
+    /// forward.
+    Show(ShowTarget),
+}
+
 impl FindReplaceWindow {
-    /// Draws the window; returns the row Show asks for.
+    /// Draws the window; returns the row Show asks for. The rundowns are
+    /// only read when Find All or Replace All is pressed: a host that would
+    /// have to build them for every frame should use
+    /// [`FindReplaceWindow::ui`] and build them on the click.
     pub fn show(
         &mut self,
         ctx: &Context,
@@ -316,8 +344,27 @@ impl FindReplaceWindow {
         on_screen: Option<usize>,
         events: &mut Vec<OpsEvent>,
     ) -> Option<ShowTarget> {
+        match self.ui(ctx) {
+            FindReplaceClick::None => None,
+            FindReplaceClick::FindAll => {
+                self.model.find_all(rundowns, on_screen);
+                None
+            }
+            FindReplaceClick::ReplaceAll => {
+                self.model.replace_all(rundowns, on_screen, events);
+                None
+            }
+            FindReplaceClick::Show(target) => Some(target),
+        }
+    }
+
+    /// Draws the window; says which button was pressed. The host runs Find
+    /// All and Replace All itself, after this returns, over the rundowns it
+    /// builds then.
+    pub fn ui(&mut self, ctx: &Context) -> FindReplaceClick {
         let mut open = self.open;
         let mut show = None;
+        let mut click = FindReplaceClick::None;
         let mut close = false;
         egui::Window::new("Find and Replace")
             .open(&mut open)
@@ -346,10 +393,10 @@ impl FindReplaceWindow {
                 if r.rejected {
                     close = true;
                 } else if r.clicked == Some(b_replace) {
-                    m.replace_all(rundowns, on_screen, events);
+                    click = FindReplaceClick::ReplaceAll;
                     self.selected = None;
                 } else if r.clicked == Some(b_find) {
-                    m.find_all(rundowns, on_screen);
+                    click = FindReplaceClick::FindAll;
                     self.selected = None;
                 } else if r.clicked == Some(b_show) {
                     show = self.selected.and_then(|i| m.target_of_row(i));
@@ -441,7 +488,10 @@ impl FindReplaceWindow {
             open = false;
         }
         self.open = open;
-        show
+        match show {
+            Some(target) => FindReplaceClick::Show(target),
+            None => click,
+        }
     }
 }
 

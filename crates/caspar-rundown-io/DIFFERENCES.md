@@ -56,6 +56,26 @@ Each of these is a section of `tests/scenario.txt` whose output is pinned in
   ("Damaged.xml.restoring could not be read."). The port loads the bytes
   directly and names the copy ("Damaged.xml"). <!-- difference: rundown-io/message-damaged-recovery-copy-names-copy -->
 
+- **Two clients on one home keep their own recovery copies.** Nothing stops a
+  second client (C++ or Rust) from starting, and both use the one AutoSave
+  folder. In the original a clean quit (or Delete in the recovery prompt, or
+  turning auto-save off) of one client removes every copy, the other's live
+  ones too; two rundowns of one name in the two clients overwrite each
+  other's copy; and a client started while another runs offers that
+  client's live copies as a crash's and removes them after Open. The port
+  keeps a `Session` per running client (`src/session.rs`): a hidden
+  `.session-<id>.lock` it holds locked and a `.session-<id>.copies` list.
+  Copies another running client lists are never offered, removed or
+  written over, a copy no running Rust client lists (a C++ client's, or a
+  crash's not yet recovered) is never written over, and when a client ends
+  without a clean quit its lock goes and its copies are offered at the next
+  start; another client's clean quit or auto-save keeps them until Open or
+  Delete in that offer deals with them. A copy someone else removed or wrote
+  since is no longer counted as this client's.
+  The C++ client does not see these files and behaves as it always did, so
+  next to a C++ client only the Rust side is protected. Section "two clients
+  on one home" of `tests/scenario.txt`, `tests/two_clients.rs` (work item 292). <!-- difference: rundown-io/two-clients-keep-their-copies -->
+
 ## Kept, though odd
 
 - A recovered rundown that never had a file is listed as "New Rundown" in the
