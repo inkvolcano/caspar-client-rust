@@ -183,6 +183,14 @@ impl CasparApp {
         }
         match self.shell.run(command) {
             Effect::None => {
+                if crate::host::commands::run(
+                    command,
+                    &mut self.shell,
+                    &mut self.hosted,
+                    self.services.as_ref(),
+                ) {
+                    return;
+                }
                 if let Some(&queued) = self.shell.queued.last() {
                     if queued == command {
                         self.shell.status.push(StatusMessage::timed(
@@ -726,6 +734,7 @@ impl eframe::App for CasparApp {
             });
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         self.shell.status.extend(produced);
+        crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
         // The meters and the clock move.

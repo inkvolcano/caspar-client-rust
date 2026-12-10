@@ -200,6 +200,10 @@ pub trait CasparDevice: Send + Sync {
     /// `THUMBNAIL RETRIEVE "name"`.
     fn retrieve_thumbnail(&self, name: &str);
 
+    /// `setDisableCommands`: while set, nothing is written to the server
+    /// (Other > Disable Commands).
+    fn set_disable_commands(&self, disable: bool);
+
     /// The device's signals from now on.
     fn subscribe(&self) -> Subscription<DeviceEvent>;
 }
