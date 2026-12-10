@@ -18,6 +18,7 @@
 //! SDK's Debugging Tools) for the crashing thread's stack.
 //!
 //! Read-only: it changes nothing on this machine but that one cache folder.
+#![deny(missing_docs)]
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};

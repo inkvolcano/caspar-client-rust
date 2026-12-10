@@ -1,6 +1,7 @@
 //! The behaviour DIFFERENCES.md lists as deliberate, one test per entry.
 
-use caspar_settings::{datastream, mac, qjson, Settings, Value};
+use caspar_common::qt_json::{self, JsonValue};
+use caspar_settings::{datastream, mac, Settings, Value};
 use std::path::Path;
 
 fn text(path: &Path) -> String {
@@ -128,12 +129,12 @@ fn a_cfnumber_that_fits_an_int_reads_as_one() {
 // difference: settings/json-parsing
 #[test]
 fn a_lone_surrogate_escape_reads_as_a_replacement_character() {
-    let doc = qjson::parse(br#"["\ud83c", "\ud83c\udfac"]"#).unwrap();
-    let qjson::Json::Array(items) = doc else {
+    let doc = qt_json::document(br#"["\ud83c", "\ud83c\udfac"]"#).unwrap();
+    let qt_json::Json::Array(items) = doc else {
         panic!("an array");
     };
-    assert_eq!(qjson::to_string(items.first()), "\u{fffd}");
-    assert_eq!(qjson::to_string(items.get(1)), "\u{1f3ac}");
+    assert_eq!(items.first().str().to_string(), "\u{fffd}");
+    assert_eq!(items.get(1).str().to_string(), "\u{1f3ac}");
 }
 
 // difference: settings/one-process-one-file-two-qsettings
@@ -149,7 +150,58 @@ fn a_second_settings_sees_what_the_file_says() {
     assert_eq!(b.value("n").unwrap().to_int(), Some(42));
 }
 
-// difference: settings/qdir-homepath-windows
+/// `QDir::homePath()` on Windows takes the profile folder Windows reports
+/// first, and each fallback only when its folder exists, as Qt does.
+#[test]
+fn windows_home_follows_qt_order_and_skips_missing_folders() {
+    use caspar_settings::paths::windows_home;
+    let env = |pairs: &'static [(&'static str, &'static str)]| {
+        move |name: &str| {
+            pairs
+                .iter()
+                .find(|(k, _)| *k == name)
+                .map(|(_, v)| v.to_string())
+        }
+    };
+    let existing: &[&str] = &[r"C:\Users\Ann", r"D:\Home", r"E:\h"];
+    let exists = |p: &str| existing.contains(&p);
+    let all = env(&[
+        ("USERPROFILE", r"D:\Home"),
+        ("HOMEDRIVE", "E:"),
+        ("HOMEPATH", r"\h"),
+        ("HOME", r"C:\Users\Ann"),
+        ("SystemDrive", "F:"),
+    ]);
+
+    // The profile folder wins over a %USERPROFILE% that was changed.
+    assert_eq!(
+        windows_home(Some(r"C:\Users\Ann".into()), all, exists),
+        "C:/Users/Ann"
+    );
+    // A profile folder that is not there falls back to %USERPROFILE%.
+    assert_eq!(
+        windows_home(Some(r"C:\Gone".into()), all, exists),
+        "D:/Home"
+    );
+    // A %USERPROFILE% that is not there falls back to HOMEDRIVE + HOMEPATH.
+    let moved = env(&[
+        ("USERPROFILE", r"Z:\nowhere"),
+        ("HOMEDRIVE", "E:"),
+        ("HOMEPATH", r"\h"),
+    ]);
+    assert_eq!(windows_home(None, moved, exists), "E:/h");
+    // Then %HOME%, then the system drive's root, "c:/" when that is unset.
+    assert_eq!(
+        windows_home(None, env(&[("HOME", r"D:\Home")]), exists),
+        "D:/Home"
+    );
+    assert_eq!(
+        windows_home(None, env(&[("SystemDrive", "F:")]), exists),
+        "F:/"
+    );
+    assert_eq!(windows_home(None, env(&[]), exists), "c:/");
+}
+
 #[cfg(windows)]
 #[test]
 fn home_is_the_user_profile_variable() {

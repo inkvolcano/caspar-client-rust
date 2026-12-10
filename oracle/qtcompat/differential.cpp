@@ -10,6 +10,10 @@
 //                                every precision in PRECISIONS, shortest
 //   tod  <text>                  toDouble(&ok): ok, and the value bits (also when not ok)
 //   toi  <text>                  toInt(&ok), toLongLong(&ok), toInt()
+//   toi16 <text>                 toInt(&ok, 16), toLongLong(&ok, 16)
+//   qstr <text> <pos> <n>        simplified(), toUpper(), rightJustified(n, '0'),
+//                                mid(pos, n) ("*" when it cuts a surrogate pair),
+//                                section("::", 0, 0), section('/', -1)
 //   url  <text>                  QUrl(text) in TolerantMode, as describe() lists
 //   urle <bytes>                 QUrl::fromEncoded(bytes)
 //   res  <base> <relative>       QUrl(base).resolved(QUrl(relative))
@@ -137,6 +141,24 @@ int main()
             const int i = s.toInt(&ok1);
             const qlonglong l = s.toLongLong(&ok2);
             out = num(ok1) + "|" + num(i) + "|" + num(ok2) + "|" + num(l) + "|" + num(s.toInt());
+        }
+        else if (op == "toi16")
+        {
+            const QString s = unhex(a[1]);
+            bool ok1 = false, ok2 = false;
+            const int i = s.toInt(&ok1, 16);
+            const qlonglong l = s.toLongLong(&ok2, 16);
+            out = num(ok1) + "|" + num(i) + "|" + num(ok2) + "|" + num(l);
+        }
+        else if (op == "qstr")
+        {
+            const QString s = unhex(a[1]);
+            const int pos = std::stoi(a[2]);
+            const int n = std::stoi(a[3]);
+            auto cuts = [&](int i) { return i > 0 && i < s.size() && s.at(i).isLowSurrogate(); };
+            out = hex(s.simplified()) + "|" + hex(s.toUpper()) + "|" + hex(s.rightJustified(n, QChar('0'))) + "|"
+                + (cuts(pos) || cuts(pos + n) ? QByteArray("*") : hex(s.mid(pos, n))) + "|"
+                + hex(s.section(QStringLiteral("::"), 0, 0)) + "|" + hex(s.section(QChar('/'), -1));
         }
         else if (op == "url")
             out = describe(QUrl(unhex(a[1])));

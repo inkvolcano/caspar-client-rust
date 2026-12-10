@@ -130,8 +130,8 @@ What it shows about the original, all matched by the Rust window:
   (`PLAY 1-72`), and Stop then stops all of them on the preview channel (C++ known issue 66). The
   Rust port keeps the whole chain on the preview channel
   (`rundown/pvw-auto-play-chain-stays-on-preview`), so its delays count at 59.94 fps there too:
-  Chain 2 and 3 play at +300 ms instead of +500 and +600 (the durations are milliseconds, as
-  `DurationUnit` is not Frames).
+  Chain 2 and 3 play at +300 ms instead of +500 and +600 (the durations count as milliseconds in
+  both clients here).
 - A looping auto-play group's stills replay at their duration taken as milliseconds, whatever
   `DelayType` says (400 frames replay every 400 ms).
 - `INFO` replies set the stored channel formats of every device with that address

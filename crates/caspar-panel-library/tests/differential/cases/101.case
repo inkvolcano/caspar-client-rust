@@ -1,0 +1,11 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|True
+config|LibrarySortBy|longest
+item|2132|Ünï/ı1010|43|2|41|01:20:02:07|4000|\z
+item|3497|😀i'😀|41|5|\z|02:33:40:08|31272058468|20250220014550
+item|4262|bカ|42|1|17| 1:00:00:00|4000|\z
+item|4823|10|41|2|35||174188585004|
+item|1868|clips/OPENER.|42|3|6|02:11:26:19|642653498103|20040719231917
+item|2523|.Ⅻ|42|1|11|-1:00:00:00|844337815769|
+step|server|0
+step|sort|newest

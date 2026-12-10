@@ -2,8 +2,9 @@
 //! a row that flashes white and settles to the channel's colour when the item
 //! plays, and the colours the original styles it with.
 
+use crate::colours::parse_qcolor;
 use crate::palette::channel_color::ChannelColorSettings;
-use crate::qt::{parse_qcolor, Rgba};
+use qtcompat::color::Rgba;
 
 /// The flash runs 350 ms, its value falling linearly from 255 to 0.
 pub const FLASH_MS: f64 = 350.0;
