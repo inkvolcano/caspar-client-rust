@@ -798,6 +798,7 @@ dependencies = [
  "caspar-perf",
  "chrono",
  "criterion",
+ "egui",
  "flate2",
  "image",
  "qtcompat",
