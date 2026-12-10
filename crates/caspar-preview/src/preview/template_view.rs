@@ -27,7 +27,7 @@ pub trait TemplateView {
 }
 
 #[cfg(feature = "webview")]
-pub use self::wry_view::WryTemplateView;
+pub use self::wry_view::{unavailable_reason, web_view_version, WryTemplateView};
 
 #[cfg(feature = "webview")]
 mod wry_view {
@@ -46,15 +46,41 @@ mod wry_view {
         wanted: Option<String>,
     }
 
+    /// The system web view's version, such as `WebView2 131.0.2903.70`, or
+    /// why there is none.
+    pub fn web_view_version() -> Result<String, String> {
+        wry::webview_version().map_err(|e| e.to_string())
+    }
+
+    /// The end of the Preview panel's no-web-view message after
+    /// [`WryTemplateView::new`] failed: on Windows, whether the WebView2
+    /// Runtime is missing (the usual case on a Windows 10 machine that never
+    /// had Edge updated) or present but would not start.
+    pub fn unavailable_reason() -> &'static str {
+        if cfg!(windows) && wry::webview_version().is_err() {
+            crate::preview::NO_WEBVIEW2_RUNTIME
+        } else {
+            crate::preview::WEB_VIEW_FAILED
+        }
+    }
+
     impl WryTemplateView {
         /// Make the view inside `window`. On Linux this needs an X11 window
         /// and GTK, which is initialised here.
-        pub fn new(window: &impl raw_window_handle::HasWindowHandle) -> Result<Self, String> {
+        ///
+        /// `data_folder` is where the web view keeps its profile. WebView2
+        /// needs one it can write: by default it uses a folder beside the exe,
+        /// which fails when the client is unpacked under Program Files.
+        pub fn new(
+            window: &impl raw_window_handle::HasWindowHandle,
+            data_folder: Option<std::path::PathBuf>,
+        ) -> Result<Self, String> {
             #[cfg(target_os = "linux")]
             gtk::init().map_err(|e| e.to_string())?;
 
             let (sender, finished) = mpsc::channel();
-            let view = wry::WebViewBuilder::new()
+            let mut context = wry::WebContext::new(data_folder);
+            let view = wry::WebViewBuilder::new_with_web_context(&mut context)
                 .with_background_color((0, 0, 0, 255))
                 .with_visible(false)
                 .with_on_page_load_handler(move |event, url| {

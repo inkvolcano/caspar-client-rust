@@ -621,9 +621,29 @@ impl MediaPanels {
             return;
         }
         self.template_view_tried = true;
-        match caspar_preview::preview::template_view::WryTemplateView::new(window) {
-            Ok(view) => self.preview.set_template_view(Box::new(view)),
-            Err(error) => log::warn!("No web view for template previews: {error}"),
+        use caspar_preview::preview::template_view as web;
+        // WebView2's profile goes with the client's other files in
+        // ~/.CasparCG/Client, not beside the exe (often not writable).
+        let data_folder = cfg!(windows).then(|| {
+            caspar_core::client::client_directory(&caspar_core::client::home_dir()).join("WebView2")
+        });
+        match web::WryTemplateView::new(window, data_folder) {
+            Ok(view) => {
+                match web::web_view_version() {
+                    Ok(version) => log::info!("Web view for template previews: {version}"),
+                    Err(error) => {
+                        log::info!("Web view for template previews, version unknown: {error}")
+                    }
+                }
+                self.preview.set_template_view(Box::new(view));
+            }
+            // As the original without WebEngine: template and OGraf previews
+            // say why, everything else works (work item 148).
+            Err(error) => {
+                log::warn!("No web view for template previews: {error}");
+                self.preview
+                    .set_template_view_unavailable(web::unavailable_reason());
+            }
         }
     }
 
