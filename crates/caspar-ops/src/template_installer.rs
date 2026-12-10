@@ -452,26 +452,9 @@ pub fn host_name() -> String {
     gethostname::gethostname().to_string_lossy().into_owned()
 }
 
-/// `QSysInfo::prettyProductName()`: on Linux the os-release PRETTY_NAME, as Qt
-/// reads it; elsewhere the platform's name.
+/// `QSysInfo::prettyProductName()` ([`crate::sysinfo`]).
 pub fn pretty_product_name() -> String {
-    if cfg!(target_os = "linux") {
-        if let Ok(text) = fs::read_to_string("/etc/os-release") {
-            for line in text.lines() {
-                if let Some(v) = line.strip_prefix("PRETTY_NAME=") {
-                    return v.trim_matches('"').to_string();
-                }
-            }
-        }
-        return "Linux".into();
-    }
-    if cfg!(windows) {
-        "Windows".into()
-    } else if cfg!(target_os = "macos") {
-        "macOS".into()
-    } else {
-        std::env::consts::OS.into()
-    }
+    crate::sysinfo::pretty_product_name()
 }
 
 /// Who this client is, for a pusher that has only an address to go on.
@@ -490,6 +473,10 @@ pub fn identify(config: &dyn ConfigStore, root: &str) -> Json {
 
 const MAXIMUM_FAILURES: i32 = 5;
 const BLOCK_MS: i64 = 5 * 60 * 1000;
+/// Addresses tracked at once. Past this, addresses that are not blocked are
+/// forgotten first, so many addresses each sending one wrong token cannot
+/// grow the table without end (DIFFERENCES.md).
+pub const MAXIMUM_TRACKED_PEERS: usize = 4096;
 
 #[derive(Debug, Clone, Copy, Default)]
 struct Attempts {
@@ -533,6 +520,19 @@ impl Throttle {
 
     /// Counts a bad token from `peer` at `now_ms`.
     pub fn note_bad_token_at(&mut self, peer: &str, now_ms: i64) {
+        if !self.attempts.contains_key(peer) && self.attempts.len() >= MAXIMUM_TRACKED_PEERS {
+            self.attempts.retain(|_, a| a.blocked_until > now_ms);
+            if self.attempts.len() >= MAXIMUM_TRACKED_PEERS {
+                let soonest = self
+                    .attempts
+                    .iter()
+                    .min_by_key(|(_, a)| a.blocked_until)
+                    .map(|(p, _)| p.clone());
+                if let Some(soonest) = soonest {
+                    self.attempts.remove(&soonest);
+                }
+            }
+        }
         let attempts = self.attempts.entry(peer.to_string()).or_default();
         attempts.failures += 1;
         if attempts.failures >= MAXIMUM_FAILURES {
@@ -602,6 +602,23 @@ mod tests {
         assert_eq!(templates_root(&config, &devices), "/data/t");
         assert!(is_enabled(&config));
         assert_eq!(token(&config), "secret");
+    }
+
+    /// Not in the original (DIFFERENCES.md): one wrong token from each of
+    /// very many addresses does not grow the table without end, and a
+    /// blocked address stays blocked.
+    // difference: ops/token-lockout-table-bounded
+    #[test]
+    fn the_lockout_table_is_bounded() {
+        let mut t = Throttle::new();
+        for _ in 0..5 {
+            t.note_bad_token_at("blocked", 1000);
+        }
+        for i in 0..MAXIMUM_TRACKED_PEERS * 3 {
+            t.note_bad_token_at(&format!("10.0.{}.{}", i / 256, i % 256), 2000);
+        }
+        assert!(t.attempts.len() <= MAXIMUM_TRACKED_PEERS);
+        assert!(t.is_throttled_at("blocked", 3000));
     }
 
     #[test]

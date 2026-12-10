@@ -22,20 +22,29 @@ use std::cmp::Ordering;
 pub mod case;
 pub mod color;
 pub mod dir;
+pub mod edit_menu;
+pub mod file;
 pub mod file_info;
 pub mod hash;
 pub mod io;
 pub mod ip;
+pub mod key_bindings;
+pub mod line_control;
 #[cfg(feature = "net")]
 pub mod net;
 pub mod percent;
+pub mod proxy;
 pub mod qchar;
 mod qchar_tables;
 pub mod size;
+pub mod socket;
 pub mod string;
+pub mod text_boundary;
+pub mod text_control;
 #[cfg(feature = "url")]
 pub mod url;
 pub mod utf8;
+pub mod xml_utils;
 
 pub use string::Utf16Key;
 pub use utf8::{from_utf8, Utf8Decoder};

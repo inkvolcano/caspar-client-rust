@@ -118,10 +118,10 @@ hr {
 
 <p>Complete reference for the CasparCG Client application. This manual covers all panels, features, keyboard shortcuts, and configuration options.</p>
 
-<div class="note">
+<!--rust--><div class="note">
 <b>This is the manual of the Rust client.</b> The client has been rewritten in Rust and works as described here: the same panels, rundowns and settings, and the same database and rundown files, so a machine can move between the previous client and this one in either direction. Where the two differ, a note says so. <b>Help &gt; What's New</b> lists the faults the rewrite fixed on the way.
 </div>
-
+<!--/rust-->
 <div class="toc">
 <b>Table of Contents</b>
 <a href="#overview">1. Overview</a>
@@ -193,14 +193,14 @@ hr {
 
 <h3>Requirements</h3>
 <ul>
-<li>Windows 10 or later (64-bit), macOS, or a 64-bit Linux desktop</li>
+<li>Windows 10 or later (64-bit)<!--rust-->, macOS, or a 64-bit Linux desktop<!--/rust--></li>
 <li>CasparCG Server 2.2+ running on localhost or a network machine</li>
 <li>Optional: NDI Runtime for live video monitoring</li>
 </ul>
 
 <h3>First Launch</h3>
 <ol>
-<li>Launch <code>casparcg-client.exe</code></li>
+<li>Launch <code>casparcg-client.exe</code><!--rust--> (on macOS the <b>CasparCG Client</b> app, on Linux <code>casparcg-client</code>)<!--/rust--></li>
 <li>The client auto-creates a default device ("Localhost" at 127.0.0.1:5250)</li>
 <li>Start your CasparCG Server &mdash; the client will auto-connect</li>
 <li>The Library panel refreshes with available media from the server</li>
@@ -231,7 +231,7 @@ hr {
 <tr><td>Preview</td><td>Thumbnail preview with local video playback and zoom</td></tr>
 <tr><td>Audio Levels</td><td>8-channel audio meters per server channel</td></tr>
 <tr><td>NDI</td><td>Live video monitoring via NDI (up to 9 outputs)</td></tr>
-<tr><td>Live</td><td>The server's output, streamed to the client and shown with VLC. Since build 318 the stream is capped at 25 frames a second and scaled cheaply (the window at 1280 wide), about half the server CPU it used to cost; Settings &gt; Control &gt; Live Stream &gt; Try: has the original settings.</td></tr>
+<tr><td>Live</td><td>The server's output, streamed to the client and shown with <!--cpp:VLC--><!--rust-->FFmpeg (the previous client used VLC)<!--/rust-->. Since build 318 the stream is capped at 25 frames a second and scaled cheaply (the window at 1280 wide), about half the server CPU it used to cost; Settings &gt; Control &gt; Live Stream &gt; Try: has the original settings.</td></tr>
 <tr><td>Clock</td><td>Dual-timezone LCD clock display</td></tr>
 <tr><td>Server Status</td><td>Connection status, channel locks, PVW/STEP toggles</td></tr>
 <tr><td>Activity</td><td>Live "now playing" with progress bars and countdown timers</td></tr>
@@ -377,7 +377,7 @@ hr {
 <tr><td>Separator</td><td>Visual divider (not executable)</td></tr>
 <tr><td>GPI Output</td><td>Trigger a GPI (General Purpose Interface) output signal</td></tr>
 <tr><td>OSC Output</td><td>Send an OSC message to an external device</td></tr>
-<tr><td>HTTP GET/POST</td><td>Make HTTP requests (useful for API integrations)</td></tr>
+<tr><td>HTTP GET/POST</td><td>Make HTTP requests (useful for API integrations)<!--rust-->. Cookies are not kept between requests and only Basic authentication (credentials in the URL) is supported; <code>file:</code> and <code>data:</code> addresses are refused<!--/rust--></td></tr>
 <tr><td>Playout Command</td><td>Special server commands (custom AMCP)</td></tr>
 <tr><td>Custom Command</td><td>Send a raw AMCP command string</td></tr>
 <tr><td>Print</td><td>Capture a frame to an image file</td></tr>
@@ -552,6 +552,7 @@ hr {
 <li><b>Search box</b> &mdash; type to filter items by name</li>
 <li><b>CH / L spinboxes</b> &mdash; set the default channel and layer for dragged items</li>
 <li><b>Device filter</b> &mdash; filter by connected server</li>
+<!--rust--><li><b>Sort</b> &mdash; the order of the lists. The previous client applied the stored order but, through a fault, never showed this control</li><!--/rust-->
 </ul>
 
 <h3>Refreshing</h3>
@@ -677,7 +678,7 @@ The channel is the server's preview channel, or the item's own channel when the 
 <p>With <b>Movies</b> switched on and the server's <b>Media path</b> configured, the panel plays the file locally with transport controls (play/pause, seek slider, time display).</p>
 
 <h3>Templates</h3>
-<p>With <b>Templates</b> switched on, a selected template is rendered at the channel's own size and scaled to fit the panel, and is sent the item's own fields exactly as they would go to air. Pressing Play on the item plays it in the panel as well.</p>
+<p>With <b>Templates</b> switched on, a selected template is rendered at the channel's own size and scaled to fit the panel, and is sent the item's own fields exactly as they would go to air. Pressing Play on the item plays it in the panel as well.<!--rust--> The template is drawn by the system's own web view: Edge WebView2 on Windows (Chromium, as before), WebKit on macOS and Linux, where a template that relies on Chromium-only features may look different in the panel; on air nothing changes.<!--/rust--></p>
 
 <h3>Content Zoom</h3>
 <ul>
@@ -712,7 +713,7 @@ The channel is the server's preview channel, or the item's own channel when the 
 
 <h3>Setup</h3>
 <ol>
-<li>Install the free <a href="https://ndi.video/for-developers/ndi-sdk/">NDI Runtime</a> (Windows, macOS or Linux; the client also looks in the folder named by <code>NDI_RUNTIME_DIR_V6</code>)</li>
+<li>Install the free <a href="https://ndi.video/for-developers/ndi-sdk/">NDI Runtime</a><!--rust--> (Windows, macOS or Linux; the client also looks in the folder named by <code>NDI_RUNTIME_DIR_V6</code>)<!--/rust--></li>
 <li>Configure an NDI consumer on your CasparCG server channel</li>
 <li>Right-click a viewer &gt; Set Source to select the NDI source</li>
 </ol>
@@ -805,7 +806,7 @@ The channel is the server's preview channel, or the item's own channel when the 
 <ul>
 <li>The list shows the stable releases, the pre-releases if <i>Show pre-releases</i> is ticked, and the newest five nightly builds of each branch. Choosing one shows its notes.</li>
 <li><b>Install into</b> is the folder the new build's own folder is made in; by default the one holding the current server. Every build gets a new folder (<code>CasparCG Server 2.5.1</code>); an existing folder is never written into.</li>
-<li>A release is checked against the SHA-256 GitHub publishes for it; a nightly, which has none, for its full size and for being a zip. Then it is unpacked with Windows' own <code>tar.exe</code>.</li>
+<li>A release is checked against the SHA-256 GitHub publishes for it; a nightly, which has none, for its full size and for being a zip. Then it is unpacked <!--cpp:with Windows' own <code>tar.exe</code>--><!--rust-->by the client itself (the previous client used Windows' own <code>tar.exe</code>), which also works where <code>tar.exe</code> is missing; an entry that would land outside the new folder is refused<!--/rust-->.</li>
 <li><b>Keep this server's casparcg.config</b> writes a dated backup beside the current config (<code>casparcg.config.YYYY-MM-DD.bak</code>), then copies it into the new folder. The new build's own config is kept as <code>casparcg.config.shipped</code>. Relative media, template, data and font paths are pointed at the old folder, and listed.</li>
 <li><b>Point this server at the new folder</b> changes the server path in Settings. If the old server is running, the client asks whether to stop it and its scanner and start the new ones.</li>
 <li>To go back, set the server path to the old folder again in Settings &gt; Devices; nothing in it was changed.</li>
@@ -870,6 +871,7 @@ The channel is the server's preview channel, or the item's own channel when the 
 </table>
 
 <p>Values are color-coded: green (normal), yellow (moderate), red (high).</p>
+<!--rust--><p>The figures are shown on macOS and Linux as well, as a share of the whole machine; the previous client showed them on Windows only.</p><!--/rust-->
 
 <hr>
 
@@ -1093,6 +1095,7 @@ The channel is the server's preview channel, or the item's own channel when the 
 <tr><td><kbd>Ctrl+R</kbd></td><td>Refresh library</td></tr>
 <tr><td><kbd>Ctrl+L</kbd> / <kbd>Ctrl+W</kbd></td><td>Reload / close rundown</td></tr>
 <tr><td><kbd>Escape</kbd> twice within half a second</td><td>Panic (clear all outputs)</td></tr>
+<!--rust--><tr><td><kbd>Ctrl+F6</kbd> / <kbd>Ctrl+Shift+F6</kbd></td><td>Move the keyboard to the next / previous panel, bringing its tab to the front (new; a hotkey bound to the same key wins)</td></tr><!--/rust-->
 </table>
 
 <p>The playout keys, trigger banks, preview toggle and autostep toggle can be changed in Settings &gt; Hotkeys. The editing and navigation keys, and the double Escape, are fixed.</p>
@@ -1169,6 +1172,7 @@ The channel is the server's preview channel, or the item's own channel when the 
 
 <h3>Hotkeys</h3>
 <p>All playout actions with primary + alternate key bindings. Restore defaults button to reset all.</p>
+<!--rust--><p>To set a key, press its button (<b>Press a key...</b>) and then the key: Esc keeps the old key, Backspace clears it. The keypad's Enter cannot be told apart from Return, so a hotkey set to it by the previous client is shown but cannot fire: rebind it.</p><!--/rust-->
 
 <h3>Devices</h3>
 <p>Add, edit, remove CasparCG server connections. Each device has:</p>
@@ -1240,7 +1244,7 @@ The channel is the server's preview channel, or the item's own channel when the 
 <li>Nothing is uploaded. The folder stays on your machine until you send it.</li>
 <li>It works on Windows only, for now, which the menu says as well.</li>
 <li>The client keeps its daily log files for 30 days, so a report covers the last month at most.</li>
-<li>It includes the client's newest crash dumps from the last two weeks, up to three (from <code>%LOCALAPPDATA%\CrashDumps</code>). With the release's <code>casparcg-client.pdb</code>, a dump shows the line the crash happened on - releases from build 294 carry it as <code>casparcg-client-&lt;tag&gt;-symbols.zip</code>, and <code>tools\read-crash-dump.ps1</code> fetches it and prints the stack. A dump over 300 MB is named, not copied.</li>
+<li>It includes the client's newest crash dumps from the last two weeks, up to three (from <code>%LOCALAPPDATA%\CrashDumps</code>). With the release's <code>casparcg-client.pdb</code>, a dump shows the line the crash happened on - releases from build 294 carry it as <code>casparcg-client-&lt;tag&gt;-symbols.zip</code>, and <code>tools\read-crash-dump.ps1</code> fetches it and prints the stack<!--rust--> (for this client, <code>cargo xtask symbolicate</code> reads a dump, a log or a whole bug report folder on any system, and the macOS and Linux releases carry their symbols as <code>casparcg-client-&lt;tag&gt;-&lt;platform&gt;-symbols.tar.xz</code>)<!--/rust-->. A dump over 300 MB is named, not copied.</li>
 </ul>
 
 <h3>Reading the log in the client</h3>

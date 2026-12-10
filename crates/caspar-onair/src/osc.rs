@@ -3,6 +3,8 @@
 //!
 //! `RundownMovieWidget` subscribes to four addresses for its channel and
 //! layer ([`filters`]) and keeps the last value of each in a `FileModel`.
+//! It also listens on the layer's `foreground/loop` ([`loop_filter`]),
+//! whose value completes no set but goes with every progress report.
 //! Once a set is complete - a time, a frame rate and the name of *this*
 //! file - `updateOscWidget` runs, and the set is cleared for the next one.
 //! That is where a movie with AutoPlay tells the rundown that it has
@@ -77,6 +79,32 @@ impl MovieOscUpdate {
     }
 }
 
+/// A channel format's frame rate, the unit Seek counts in, from its name
+/// and its Format table rate. An interlaced format named `<lines>i<rate>`
+/// is named by its field rate (`1080i5000`: 50 fields, 25 frames a
+/// second), so its frame rate is half that, 30000/1001 for `1080i5994`.
+/// The table has 25 and 30 for 1080i5000 and 1080i6000 but 59.94, the
+/// field rate, for 1080i5994. Any other format keeps the table's rate.
+pub fn format_frame_rate(format: &str, table_fps: f64) -> f64 {
+    let Some((lines, rate)) = format.split_once('i') else {
+        return table_fps;
+    };
+    if lines.is_empty()
+        || !lines.bytes().all(|b| b.is_ascii_digit())
+        || rate.len() != 4
+        || !rate.bytes().all(|b| b.is_ascii_digit())
+    {
+        return table_fps;
+    }
+    match rate {
+        "5994" => 30_000.0 / 1_001.0,
+        "2997" => 15_000.0 / 1_001.0,
+        _ => rate
+            .parse::<f64>()
+            .map_or(table_fps, |fields| fields / 200.0),
+    }
+}
+
 /// How long a clip has played, from `file/time` and the Seek (in frames)
 /// it was started with, for a set with no `file/clip`. A negative Seek
 /// counts as 0.
@@ -105,6 +133,11 @@ pub struct MovieOsc {
 /// without case. Every reader of a movie's OSC goes through this one rule.
 pub fn names_file(osc_name: &str, item_name: &str) -> bool {
     let stem = osc_name.rfind('.').map_or(osc_name, |dot| &osc_name[..dot]);
+    // Asked several times a frame per playing clip: ASCII names (nearly
+    // all) are compared without making lower-case copies.
+    if stem.is_ascii() && item_name.is_ascii() {
+        return stem.eq_ignore_ascii_case(item_name);
+    }
     stem.to_lowercase() == item_name.to_lowercase()
 }
 
@@ -131,6 +164,13 @@ pub fn from_this_run(elapsed: f64, since_run_ms: u64) -> bool {
 }
 
 impl MovieOsc {
+    /// `FileModel::getClip()` and `getTotalClip()`: the last `file/clip`'s
+    /// in point and length played, in seconds (0 before any). Nothing clears
+    /// them, as in the original.
+    pub fn clip(&self) -> (f64, f64) {
+        (self.clip, self.total_clip)
+    }
+
     /// Takes one message. `item_name` is the item's file name
     /// (`LibraryModel::getName`): a name message for another file is
     /// dropped, compared without the extension and without case.
@@ -425,6 +465,24 @@ mod tests {
     }
 
     #[test]
+    fn interlaced_formats_count_frames_not_fields() {
+        assert_eq!(format_frame_rate("1080i5000", 25.0), 25.0);
+        assert_eq!(format_frame_rate("1080i6000", 30.0), 30.0);
+        // The table says 59.94: the field rate.
+        assert_eq!(format_frame_rate("1080i5994", 59.94), 30_000.0 / 1_001.0);
+        for (format, fps) in [
+            ("PAL", 25.0),
+            ("NTSC", 29.97),
+            ("720p5994", 59.94),
+            ("1080p5000", 50.0),
+            ("dci1080p2500", 25.0),
+            ("4kDCIp5994", 59.94),
+        ] {
+            assert_eq!(format_frame_rate(format, fps), fps, "{format}");
+        }
+    }
+
+    #[test]
     fn played_from_seek_takes_a_negative_seek_as_zero() {
         assert_eq!(played_from_seek(30.5, 1_500, 50.0), 0.5);
         assert_eq!(played_from_seek(0.5, -100, 50.0), 0.5);
@@ -442,6 +500,37 @@ mod tests {
             None
         );
         osc.receive(MovieOscMessage::Name("amb.mp4".into()), "AMB")
+    }
+
+    #[test]
+    fn a_set_needs_a_time_and_a_rate_above_zero() {
+        assert_eq!(feed(&mut MovieOsc::default(), 0.0), None);
+        let mut osc = MovieOsc::default();
+        osc.receive(MovieOscMessage::FramesPerSecond(25.0), "AMB");
+        osc.receive(
+            MovieOscMessage::Time {
+                time: 4.0,
+                total: 0.0,
+            },
+            "AMB",
+        );
+        assert_eq!(
+            osc.receive(MovieOscMessage::Name("amb.mp4".into()), "AMB"),
+            None
+        );
+        let mut osc = MovieOsc::default();
+        osc.receive(MovieOscMessage::FramesPerSecond(0.0), "AMB");
+        osc.receive(
+            MovieOscMessage::Time {
+                time: 4.0,
+                total: 10.0,
+            },
+            "AMB",
+        );
+        assert_eq!(
+            osc.receive(MovieOscMessage::Name("amb.mp4".into()), "AMB"),
+            None
+        );
     }
 
     #[test]
@@ -522,6 +611,7 @@ mod tests {
         assert!(!names_file("CARD.png", "AMB"));
     }
 
+    // difference: onair/frame-rate-server-s-fraction
     #[test]
     fn the_frame_rate_is_the_servers_fraction() {
         assert_eq!(frames_per_second(50.0, Some(1.0)), 50.0);

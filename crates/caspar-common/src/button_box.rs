@@ -244,6 +244,17 @@ impl StandardButton {
     }
 }
 
+/// Whether button `&` mnemonics are shortcuts here. Qt turns them off on
+/// macOS (`qt_sequence_no_mnemonics`; the client never turns them back on),
+/// so a button's letter there presses nothing.
+pub const MNEMONICS: bool = !cfg!(target_os = "macos");
+
+/// The mnemonic letter of a text with Qt's `&` marker (`&Yes` -> 'Y',
+/// `N&o to All` -> 'O'), upper case; `&&` is a plain `&`.
+pub fn mnemonic_of(text: &str) -> Option<char> {
+    crate::mnemonic::key_of(text)
+}
+
 /// Removes Qt's `&` mnemonic markers (`&&` stays one `&`).
 pub fn strip_mnemonic(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -266,6 +277,9 @@ pub fn strip_mnemonic(text: &str) -> String {
 pub struct BoxButton {
     /// The text, without mnemonic.
     pub text: String,
+    /// The text as Qt has it, with its `&` mnemonic (`&Yes`): what is drawn
+    /// (underlined) and what Alt+letter answers to (crate::mnemonic).
+    pub label: String,
     /// Its role.
     pub role: ButtonRole,
     /// The standard button it is, if it is one.
@@ -284,6 +298,7 @@ impl BoxButton {
     pub fn standard(button: StandardButton, layout: ButtonLayout) -> Self {
         BoxButton {
             text: button.text(layout),
+            label: button.text_with_mnemonic(layout).to_string(),
             role: button.role(),
             standard: Some(button),
             focusable: true,
@@ -293,8 +308,10 @@ impl BoxButton {
 
     /// A button with its own text (`addButton(text, role)`).
     pub fn custom(text: impl Into<String>, role: ButtonRole) -> Self {
+        let label = text.into();
         BoxButton {
-            text: strip_mnemonic(&text.into()),
+            text: strip_mnemonic(&label),
+            label,
             role,
             standard: None,
             focusable: true,
@@ -757,7 +774,9 @@ impl MessageSpec {
     /// `button(which)->setText(text)`.
     pub fn rename(mut self, button: StandardButton, text: impl Into<String>) -> Self {
         if let Some(i) = self.find(button) {
-            self.buttons[i].text = strip_mnemonic(&text.into());
+            let label = text.into();
+            self.buttons[i].text = strip_mnemonic(&label);
+            self.buttons[i].label = label;
         }
         self
     }
@@ -983,18 +1002,7 @@ impl FixedRow {
 
     /// The mnemonic letter of a button (`&OK` -> 'O'), upper case.
     pub fn mnemonic(&self, index: usize) -> Option<char> {
-        let text = self.mnemonics.get(index)?;
-        let mut chars = text.chars();
-        while let Some(c) = chars.next() {
-            if c == '&' {
-                match chars.next() {
-                    Some('&') => continue,
-                    Some(m) => return Some(m.to_ascii_uppercase()),
-                    None => return None,
-                }
-            }
-        }
-        None
+        crate::mnemonic::key_of(self.mnemonics.get(index)?)
     }
 }
 

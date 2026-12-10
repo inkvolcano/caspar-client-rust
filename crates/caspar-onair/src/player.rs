@@ -24,6 +24,12 @@ pub trait PlayoutSource: RundownCommand {
     /// applied). `None` for a type that does nothing when executed.
     fn play_item(item: &Item<Self>) -> Option<PlayItem>;
 
+    /// Whether [`play_item`](Self::play_item) is a movie, without building
+    /// it: the window asks this of every row twice a second.
+    fn is_movie(item: &Item<Self>) -> bool {
+        matches!(Self::play_item(item), Some(PlayItem::Movie(_)))
+    }
+
     /// Called on the row's own command right after an Invoke was executed
     /// on it. `play_item` copies, so anything the widget consumes from the
     /// command while it executes has to be consumed here: a template's
@@ -34,22 +40,13 @@ pub trait PlayoutSource: RundownCommand {
     /// A movie row's clip and Loop as its command says now, without building
     /// the whole item (asked for every movie OSC message). `None` for a row
     /// that is not a movie.
-    fn movie_name_and_loop(item: &Item<Self>) -> Option<(String, bool)> {
+    fn movie_name_and_loop(item: &Item<Self>) -> Option<(std::borrow::Cow<'_, str>, bool)> {
         match Self::play_item(item)? {
-            PlayItem::Movie(movie) => Some((movie.command.video_name, movie.command.looping)),
+            PlayItem::Movie(movie) => {
+                Some((movie.command.video_name.into(), movie.command.looping))
+            }
             _ => None,
         }
-    }
-}
-
-/// The rundown's stand-in command carries no item fields (no clip, no
-/// template), so its rows play nothing: executing one still runs the
-/// rundown's own rules (selection, autoplay queue, activity), and no item
-/// sends anything. The real command type (`caspar_commands::Command`)
-/// plays.
-impl PlayoutSource for caspar_rundown::BasicCommand {
-    fn play_item(_item: &Item<Self>) -> Option<PlayItem> {
-        None
     }
 }
 
@@ -141,6 +138,12 @@ impl<C: PlayoutSource> Player<C> {
     /// The items on air and their timers.
     pub fn engine(&self) -> &Engine<ItemId> {
         self.playout.engine()
+    }
+
+    /// See [`Engine::without_earlier_run_guard`]: for the timeline oracle.
+    #[doc(hidden)]
+    pub fn without_earlier_run_guard(&mut self) {
+        self.playout.engine.without_earlier_run_guard();
     }
 
     /// See [`Playout::execute`].
@@ -269,6 +272,23 @@ pub struct Playout {
     /// true)`, which redirects to the preview channel only while the PVW
     /// toggle is on or the preview modifier is held.
     preview_redirect: bool,
+    /// Rows whose running loop was ended by clearing their Auto-Loop box.
+    /// An Undo that brings the box back restarts the loop, as the C++ row
+    /// rebuilt with Auto-Loop on does (see [`Effect::Rebuilt`]).
+    unticked_while_running: std::collections::HashSet<ItemId>,
+    /// Rows removed while their loop counted down (Delete, Cut, a drag):
+    /// an Undo that brings the row back restarts it, as the C++ row rebuilt
+    /// with Auto-Loop on does.
+    removed_while_running: std::collections::HashSet<ItemId>,
+    /// What one batch of effects carries from one restore to the next when
+    /// several restores reach on-air together: rows (by the id the earlier
+    /// restore gave them, already gone again) whose loop was running, and
+    /// rows unticked while running. Emptied once the batch is handled.
+    carried_running: std::collections::HashSet<ItemId>,
+    carried_unticked: std::collections::HashSet<ItemId>,
+    /// The rows [`Playout::movie_osc_all`] copied while the caller's row
+    /// number stayed the one kept here.
+    copied: Option<(u64, std::collections::HashSet<ItemId>)>,
 }
 
 impl Playout {
@@ -452,7 +472,7 @@ impl Playout {
             if let Some((device, fresh)) = current(rundown, item) {
                 self.engine.set_item(item, &device, fresh);
             }
-        } else if let Some((name, _)) = rundown
+        } else if let Some((name, looping)) = rundown
             .tree()
             .get(item)
             .and_then(|node| C::movie_name_and_loop(&node.item))
@@ -460,11 +480,49 @@ impl Playout {
             // The row compares the layer's file with its clip as it is now
             // (`model.getName()` in `nameSubscriptionReceived`): a playing
             // row given another clip in the Inspector no longer hands over
-            // at the end of the clip still on air.
-            self.engine.set_movie_name(item, &name);
+            // at the end of the clip still on air. Its Loop is brought up to
+            // date too (after the check above sent a switch made while it
+            // played), so OSC that turns it playing notes the Loop it has.
+            self.engine.set_movie_name_and_loop(item, &name, looping);
         }
         let outputs = self.engine.movie_osc(item, message, env, now_ms);
         self.handle(rundown, outputs, host, env, now_ms, &mut events);
+        events
+    }
+
+    /// [`Playout::movie_osc`] for every message the rows heard since the
+    /// last pass, in order. Nothing can edit a row in the middle of one
+    /// pass, so each row's copy is brought up to date once, before its
+    /// first message: copying the row for every message cost a large show
+    /// with OSC at full rate several milliseconds a frame.
+    ///
+    /// `rows` is a number the caller changes whenever a row of `rundown`
+    /// may have been edited (`None`: unknown). While it stays the same, a
+    /// row copied in an earlier pass is not copied again.
+    pub fn movie_osc_all<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        host: &dyn Host,
+        env: &dyn Env,
+        now_ms: u64,
+        rows: Option<u64>,
+        messages: impl IntoIterator<Item = (ItemId, MovieOscMessage)>,
+    ) -> Vec<Event> {
+        let mut fresh = match (rows, self.copied.take()) {
+            (Some(now), Some((then, copied))) if now == then => copied,
+            _ => std::collections::HashSet::new(),
+        };
+        let mut events = Vec::new();
+        for (item, message) in messages {
+            if fresh.insert(item) {
+                if let Some((device, row)) = current(rundown, item) {
+                    self.engine.set_item(item, &device, row);
+                }
+            }
+            let outputs = self.engine.movie_osc(item, message, env, now_ms);
+            self.handle(rundown, outputs, host, env, now_ms, &mut events);
+        }
+        self.copied = rows.map(|rows| (rows, fresh));
         events
     }
 
@@ -517,6 +575,7 @@ impl Playout {
         item: ItemId,
         auto_loop: bool,
     ) -> Vec<Event> {
+        self.note_auto_loop_switch(item, auto_loop);
         let mut events = Vec::new();
         self.loop_check(rundown, host, env, now_ms, item, &mut events);
         if let Some((device, fresh)) = current(rundown, item) {
@@ -559,6 +618,16 @@ impl Playout {
             .collect()
     }
 
+    /// Notes a row whose box is cleared while its loop counts down (and
+    /// forgets it when the box is ticked again).
+    fn note_auto_loop_switch(&mut self, item: ItemId, auto_loop: bool) {
+        if auto_loop {
+            self.unticked_while_running.remove(&item);
+        } else if self.engine.auto_loop_active(item) {
+            self.unticked_while_running.insert(item);
+        }
+    }
+
     fn drain<C: PlayoutSource>(
         &mut self,
         rundown: &mut Rundown<C>,
@@ -570,6 +639,8 @@ impl Playout {
         loop {
             let effects = rundown.take_effects();
             if effects.is_empty() {
+                self.carried_running.clear();
+                self.carried_unticked.clear();
                 return;
             }
             self.effects(rundown, host, env, now_ms, effects, events);
@@ -640,6 +711,7 @@ impl Playout {
                 // The row's widget hears its command's `autoLoopChanged`
                 // (the context menu's Enable Auto-Loop).
                 Effect::AutoLoopChanged { item, auto_loop } => {
+                    self.note_auto_loop_switch(item, auto_loop);
                     if let Some((device, fresh)) = current(rundown, item) {
                         self.engine.set_item(item, &device, fresh);
                     }
@@ -672,8 +744,60 @@ impl Playout {
                     self.handle(rundown, outputs, host, env, now_ms, events);
                     events.push(Event::Rundown(effect));
                 }
+                // Undo/Redo rebuilt the rows. The C++ rows read their
+                // commands, and `setAutoLoop(true)` restarts each looping
+                // row's countdown. Here a loop that was counting down (or was
+                // ended by the box this step put back) starts again on the
+                // row at its place; a row that was never playing waits for
+                // Play, as an opened rundown does (DIFFERENCES.md
+                // `onair/auto-loop-starts-when-item-played`).
+                Effect::Rebuilt { ref rows } => {
+                    for &(old, new) in rows {
+                        let running = self.engine.auto_loop_active(old)
+                            || self.carried_running.contains(&old)
+                            || self.removed_while_running.contains(&old);
+                        let unticked = self.unticked_while_running.contains(&old)
+                            || self.carried_unticked.contains(&old);
+                        let Some(node) = rundown.tree().get(new) else {
+                            // Rebuilt again by a later restore in this batch:
+                            // carried to that one.
+                            if running {
+                                self.carried_running.insert(new);
+                            }
+                            if unticked {
+                                self.carried_unticked.insert(new);
+                            }
+                            continue;
+                        };
+                        let on = node.item.command.auto_loop().is_some_and(|(on, _)| on);
+                        if !on {
+                            if running || unticked {
+                                // Redo of an untick: Undo brings it back.
+                                self.unticked_while_running.insert(new);
+                            }
+                            continue;
+                        }
+                        let disabled = rundown.tree().command(new).disabled();
+                        if !(running || unticked) || disabled {
+                            continue;
+                        }
+                        if let Some((device, fresh)) = current(rundown, new) {
+                            self.engine.set_item(new, &device, fresh);
+                            let outputs = self.engine.set_auto_loop(new, true, env, now_ms);
+                            self.handle(rundown, outputs, host, env, now_ms, events);
+                        }
+                    }
+                    events.push(Event::Rundown(effect));
+                }
                 Effect::StructureChanged => {
+                    for id in self.engine.keys().collect::<Vec<_>>() {
+                        if !rundown.tree().contains(id) && self.engine.auto_loop_active(id) {
+                            self.removed_while_running.insert(id);
+                        }
+                    }
                     self.engine.retain(|id| rundown.tree().contains(id));
+                    self.unticked_while_running
+                        .retain(|&id| rundown.tree().contains(id));
                     events.push(Event::Rundown(effect));
                 }
                 other => events.push(Event::Rundown(other)),
@@ -755,6 +879,9 @@ impl Playout {
                     channel,
                     videolayer,
                 })),
+                Output::DurationChanged { duration } => {
+                    events.push(Event::Rundown(Effect::DurationChanged { duration }))
+                }
                 Output::TimerFailed { item, message } => events.push(Event::Fault {
                     item: Some(item),
                     message,
@@ -768,7 +895,10 @@ impl Playout {
 /// The row an output is about, if it names one.
 fn output_item(output: &Output<ItemId>) -> Option<ItemId> {
     match output {
-        Output::Send { .. } | Output::AutoLoopCountdown(_) | Output::ChannelCleared { .. } => None,
+        Output::Send { .. }
+        | Output::AutoLoopCountdown(_)
+        | Output::ChannelCleared { .. }
+        | Output::DurationChanged { .. } => None,
         Output::AutoPlay { item, .. }
         | Output::GroupPlay { item }
         | Output::MarkUsed { item }

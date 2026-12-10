@@ -67,10 +67,13 @@ pub struct FetchRequest {
 }
 
 impl FetchRequest {
-    /// The request URL (`QUrl::setHost` puts an IPv6 address in brackets).
+    /// The request URL (`QUrl::setHost` puts an IPv6 address in brackets,
+    /// and writes a zone id's `%` as `%25`, RFC 6874: Windows names
+    /// link-local addresses `fe80::1%12`).
     pub fn url(&self) -> String {
         if self.host.contains(':') && !self.host.starts_with('[') {
-            format!("http://[{}]:{}{}", self.host, self.port, self.path)
+            let host = self.host.replace('%', "%25");
+            format!("http://[{host}]:{}{}", self.port, self.path)
         } else {
             format!("http://{}:{}{}", self.host, self.port, self.path)
         }
@@ -99,6 +102,8 @@ pub struct MediaInfoClient {
     /// `this->network`: one `QNetworkAccessManager` for every scanner
     /// request, made on first use.
     network: OnceLock<Arc<caspar_web::Client>>,
+    /// See [`MediaInfoClient::forgotten`].
+    forgotten: u64,
 }
 
 impl std::fmt::Debug for MediaInfoClient {
@@ -127,6 +132,15 @@ impl MediaInfoClient {
     /// describing the old one.
     pub fn forget(&mut self) {
         self.cache.clear();
+        self.forgotten += 1;
+    }
+
+    /// How many times [`MediaInfoClient::forget`] has run. A host that holds
+    /// answers before handing them to [`MediaInfoClient::answered`] drops
+    /// the ones that came in before a forget, as the C++ cache (written when
+    /// the answer arrives) had them cleared.
+    pub fn forgotten(&self) -> u64 {
+        self.forgotten
     }
 
     /// What is known about `name` on `device`, or what to fetch.
@@ -134,6 +148,29 @@ impl MediaInfoClient {
         &self,
         devices: &dyn Devices,
         scanner_port: u16,
+        device_name: &str,
+        media_name: &str,
+        still: bool,
+        now_ms: i64,
+    ) -> Lookup {
+        self.request_with(
+            devices,
+            || scanner_port,
+            device_name,
+            media_name,
+            still,
+            now_ms,
+        )
+    }
+
+    /// [`request`](Self::request) with the scanner's port asked for only when
+    /// there is something to fetch, as `ServerConfigFile::scannerPort` is
+    /// called only then: it looks the server up again, and a server that is
+    /// not there is logged once per lookup.
+    pub fn request_with(
+        &self,
+        devices: &dyn Devices,
+        scanner_port: impl FnOnce() -> u16,
         device_name: &str,
         media_name: &str,
         still: bool,
@@ -172,7 +209,7 @@ impl MediaInfoClient {
         Lookup::Fetch(FetchRequest {
             key,
             host,
-            port: scanner_port,
+            port: scanner_port(),
             path: encode_path(&format!("/media/info/{upper}")),
             still,
         })
@@ -241,6 +278,25 @@ pub async fn fetch(
 
 #[cfg(test)]
 mod tests {
+
+    /// `QUrl::setHost("fe80::1%12")`: the URL is valid and names the
+    /// same host, zone id and all (deep review on #289).
+    #[test]
+    fn an_ipv6_zone_id_makes_a_valid_url() {
+        let request = FetchRequest {
+            key: String::new(),
+            host: "fe80::1%12".into(),
+            port: 8000,
+            path: "/cinf/AMB".into(),
+            still: false,
+        };
+        assert_eq!(request.url(), "http://[fe80::1%2512]:8000/cinf/AMB");
+        let url = QUrl::parse(&request.url());
+        assert!(url.is_valid());
+        assert_eq!(url.host(), "fe80::1%12");
+        assert_eq!(url.port_or(80), 8000);
+    }
+
     use super::*;
     use crate::host::DeviceInfo;
     use crate::mock::MockDevices;
