@@ -2705,6 +2705,7 @@ mod tests {
             pane: 0,
             tab: caspar_panel_rundown::model::TabId(first.0),
             item: logo,
+            select: Default::default(),
         });
         assert_eq!(vm.active_tab(), Some(first));
         let pane = &vm.view().panes[0];
