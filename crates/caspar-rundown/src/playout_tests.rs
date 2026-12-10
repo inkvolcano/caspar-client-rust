@@ -1044,3 +1044,38 @@ fn a_template_does_not_stand_for_a_collapsed_group_that_goes_up_first() {
         assert_eq!(label(&r, r.current_auto_play()), current, "{outline}");
     }
 }
+
+#[test]
+fn in_preview_mode_without_a_preview_channel_the_items_own_is_checked() {
+    let mut r = build("a");
+    let h = TestHost {
+        preview: 0,
+        locked: vec![("srv", 1)],
+        ..host()
+    };
+    assert_eq!(
+        statusbar(&fx(&mut r, &h, "a", Play, true)),
+        ["Channel 1 is locked on srv"]
+    );
+}
+
+#[test]
+fn removing_another_row_keeps_the_chain_where_it_is() {
+    let mut r = build("a:G[am:x am:y] b c");
+    let h = host();
+    run(&mut r, &h, "G", Play);
+    assert_eq!(label(&r, r.current_auto_play()), "x");
+    let highlights = (r.auto_play_highlight(), r.autostep_highlight());
+    pick(&mut r, "b");
+    r.remove_selected_items();
+    assert_eq!(label(&r, r.current_auto_play()), "x");
+    assert_eq!(
+        (r.auto_play_highlight(), r.autostep_highlight()),
+        highlights
+    );
+    assert_eq!(queues(&r), [["x", "y"]]);
+    // Removing the row the chain is at forgets it.
+    pick(&mut r, "x");
+    r.remove_selected_items();
+    assert_eq!(r.current_auto_play(), None);
+}
