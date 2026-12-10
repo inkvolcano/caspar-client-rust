@@ -10,10 +10,40 @@
 
 use std::collections::BTreeMap;
 
+use eframe::egui;
 use egui_dock::{DockState, Node, NodeIndex, Split, SurfaceIndex};
 
 use crate::layout::{ColumnContent, ColumnItem, CompoundRow, Layout, PanelSlot};
 use caspar_common::panel_registry;
+
+/// Draws `add` (a panel's ≡ menu button) at the right end of the dock tab
+/// bar above the tab body `ui` is drawing in, where the original's
+/// `QTabWidget::setCornerWidget` puts it. Panels whose title is the dock tab
+/// use this instead of a header row of their own, so the window shows one
+/// header per panel, as Qt does (item 183).
+///
+/// The tab bar is found from the body: it sits right above the body's clip
+/// rect, [`crate::theme::tab_bar_height`] tall.
+pub fn tab_bar_corner(ui: &egui::Ui, id: egui::Id, add: impl FnOnce(&mut egui::Ui)) {
+    const BUTTON: f32 = 22.0;
+    let style = ui.ctx().global_style();
+    let bar = crate::theme::tab_bar_height(&style);
+    // The body's clip rect is the whole tab body, margins included.
+    let body = ui.clip_rect();
+    let bar_top = body.top() - bar;
+    let right = body.right() - 2.0;
+    let pos = egui::pos2(right, bar_top + ((bar - BUTTON) / 2.0).max(0.0));
+    egui::Area::new(id)
+        .order(egui::Order::Middle)
+        .pivot(egui::Align2::RIGHT_TOP)
+        .fixed_pos(pos)
+        .constrain(false)
+        .show(ui.ctx(), |ui| {
+            ui.spacing_mut().button_padding = egui::vec2(6.0, 1.0);
+            ui.spacing_mut().interact_size.y = BUTTON;
+            add(ui);
+        });
+}
 
 /// What a dock tab shows.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

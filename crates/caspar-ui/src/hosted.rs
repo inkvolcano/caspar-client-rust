@@ -182,11 +182,33 @@ impl Library {
         }
     }
 
-    /// Draws the panel for one frame.
+    /// Draws the panel for one frame: its title is the dock tab, so its
+    /// ≡ menu goes in the tab bar ([`crate::dock::tab_bar_corner`]) and
+    /// its own header row is off, as the original has one header.
     pub fn ui(&mut self, ui: &mut eframe::egui::Ui) {
+        fn draw<V: caspar_panel_library::LibraryViewModel>(
+            panel: &mut LibraryPanel<V>,
+            ui: &mut eframe::egui::Ui,
+        ) {
+            panel.set_own_header(false);
+            panel.ui(ui);
+            crate::dock::tab_bar_corner(ui, ui.scope_id().with("library-menu"), |ui| {
+                panel.menu_button(ui);
+            });
+        }
         match self {
-            Library::Mock(panel) => panel.ui(ui),
-            Library::Db { panel, .. } => panel.ui(ui),
+            Library::Mock(panel) => draw(panel, ui),
+            Library::Db { panel, .. } => draw(panel, ui),
+        }
+    }
+
+    /// Paints the panel in `theme`, with the `LibrarySectionLineColor`
+    /// setting (empty when unset).
+    pub fn set_theme(&mut self, theme: crate::theme::Theme, section_line: &str) {
+        let style = crate::host::library_style::library_style(theme, section_line);
+        match self {
+            Library::Mock(panel) => panel.set_style(style),
+            Library::Db { panel, .. } => panel.set_style(style),
         }
     }
 
@@ -722,6 +744,7 @@ impl HostedPanels {
         self.library_requests(requests);
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
+        let missing = crate::host::missing_media::pump(&mut self.rundown.model, services);
         self.play(services);
         for (tab, gone) in self.rundown.model.take_gone_frozen() {
             if let Ok(mut outputs) =
@@ -741,6 +764,7 @@ impl HostedPanels {
             );
         }
         status.extend(messages);
+        status.extend(missing);
         let mut effects = Vec::new();
         for (tab, event) in events {
             use caspar_onair::{Event, Output};

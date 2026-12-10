@@ -81,6 +81,8 @@ pub struct CasparApp {
     whats_new_pending: bool,
     show_settings: bool,
     styled: Option<(theme::Theme, f32, Option<theme::Palette>)>,
+    /// The theme and section line the Library was last painted for.
+    library_styled: Option<(theme::Theme, String)>,
     fullscreen: bool,
     services: Option<Services>,
     /// The markers, until the start counts as finished.
@@ -269,6 +271,7 @@ impl CasparApp {
             whats_new_pending: true,
             show_settings: false,
             styled: None,
+            library_styled: None,
             fullscreen,
             repository: match opened.as_ref().and_then(|s| s.core.handle()) {
                 Some(handle) => RepositoryHost::on_runtime(handle),
@@ -309,6 +312,7 @@ impl CasparApp {
             app.with_files(|files, tabs, store, dialogs| {
                 files.open(tabs, store, dialogs, &rundown)
             });
+            app.hosted.rundown.model.focus_active_tree();
         }
         app
     }
@@ -328,10 +332,20 @@ impl CasparApp {
             Some(services) => &*services.core.database,
             None => &NoStore,
         };
+        if let Some(services) = &self.services {
+            // The rows' frame rates, read when rundowns are opened, made or
+            // reloaded.
+            let table = channel_fps(&services.core.database);
+            self.hosted.rundown.model.set_channel_fps(table);
+        }
         let mut tabs = WorkspaceTabs::new(&mut self.tab_files, &mut self.hosted.rundown.model);
         let result = f(&mut self.files, &mut tabs, store, self.dialogs.as_mut());
         let status = self.files.take_status();
         self.shell.status.extend(status);
+        // `openRundown` ends with `checkMissingMedia()`: scanned next frame.
+        for tab in self.files.take_read() {
+            self.hosted.rundown.model.check_missing_media_later(tab);
+        }
         result
     }
 
@@ -363,7 +377,8 @@ impl CasparApp {
                 self.with_files(|files, tabs, store, _| files.new_rundown(tabs, store))
             }
             Command::OpenRundown => {
-                self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, ""))
+                self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, ""));
+                self.hosted.rundown.model.focus_active_tree();
             }
             Command::OpenRecent(i) => {
                 // The list as the submenu last showed it.
@@ -371,6 +386,7 @@ impl CasparApp {
                     self.with_files(|files, tabs, store, dialogs| {
                         files.open(tabs, store, dialogs, &path)
                     });
+                    self.hosted.rundown.model.focus_active_tree();
                 }
             }
             Command::ClearOpenRecent => {
@@ -765,6 +781,27 @@ impl CasparApp {
                 vm.settle();
             }
         }
+        if let Some(services) = self.services.as_mut() {
+            // The rows' server and GPI icons follow the connections.
+            let names = self.hosted.rundown_vm_mut().device_names();
+            let servers = names
+                .into_iter()
+                .filter(|name| {
+                    services
+                        .core
+                        .devices
+                        .device_by_name(name)
+                        .is_some_and(|d| d.is_connected())
+                })
+                .collect();
+            let gpi = services.gpi().is_some_and(|g| g.is_connected());
+            self.hosted
+                .rundown_vm_mut()
+                .set_connections(crate::rundown_vm::Connections { servers, gpi });
+        }
+        if let Some(tab) = self.hosted.rundown_vm_mut().take_focus() {
+            caspar_panel_rundown::panel::focus_tree(ctx, caspar_panel_rundown::model::TabId(tab.0));
+        }
         self.hosted.play(self.services.as_ref());
         if let Some(due) = self.hosted.next_due() {
             ctx.request_repaint_after(due);
@@ -950,6 +987,14 @@ impl CasparApp {
         if self.styled != Some(wanted) {
             theme::apply(ctx, wanted.0, wanted.1);
             self.styled = Some(wanted);
+        }
+        let library = (
+            self.shell.theme,
+            self.shell.appearance.library_section_line.clone(),
+        );
+        if self.library_styled.as_ref() != Some(&library) {
+            self.hosted.library.set_theme(library.0, &library.1);
+            self.library_styled = Some(library);
         }
     }
 
@@ -1569,6 +1614,29 @@ impl CasparApp {
             }
         }
     }
+}
+
+/// Each server's channel rates by name, channel 1 first: its
+/// `ChannelFormats` (comma-separated) looked up in the Format table
+/// (`RundownWidgetHelper::getChannelFps`).
+fn channel_fps(database: &caspar_db::Database) -> std::collections::HashMap<String, Vec<f64>> {
+    let formats: std::collections::HashMap<String, f64> = database
+        .get_formats()
+        .into_iter()
+        .map(|f| (f.name, f.frames_per_second.trim().parse().unwrap_or(0.0)))
+        .collect();
+    database
+        .get_devices()
+        .into_iter()
+        .map(|d| {
+            let rates = d
+                .channel_formats
+                .split(',')
+                .map(|name| formats.get(name).copied().unwrap_or(0.0))
+                .collect();
+            (d.name, rates)
+        })
+        .collect()
 }
 
 /// The active rundown's path (`ActiveRundownChangedEvent`): the current tab
