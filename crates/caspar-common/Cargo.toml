@@ -6,15 +6,15 @@ license.workspace = true
 publish = false
 
 [dependencies]
-base64 = "0.23.1"
-egui = { version = "0.38", optional = true }
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
-flate2 = "1.1.11"
-image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "gif"] }
+base64 = { workspace = true }
+egui = { workspace = true, optional = true }
+chrono = { workspace = true }
+flate2 = { workspace = true }
+image = { workspace = true }
 qtcompat = { path = "../qtcompat" }
-regex = "1.13.2"
-serde_json = "1.0.157"
-sha1_smol = "1.0.1"
+regex = { workspace = true }
+serde_json = { workspace = true }
+sha1_smol = { workspace = true }
 
 [features]
 # Small egui widgets that stand in for Qt widget behaviour (QLineEdit clear
@@ -22,7 +22,7 @@ sha1_smol = "1.0.1"
 egui = ["dep:egui"]
 
 [dev-dependencies]
-criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+criterion = { workspace = true }
 caspar-perf = { path = "../caspar-perf" }
 
 [[bench]]

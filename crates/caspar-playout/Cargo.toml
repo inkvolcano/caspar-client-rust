@@ -7,5 +7,6 @@ publish = false
 
 [dependencies]
 caspar-amcp = { path = "../caspar-amcp" }
+caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common" }
 qtcompat = { path = "../qtcompat" }

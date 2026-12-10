@@ -5,9 +5,17 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to the same branch or PR replaces the run in progress, so the
+# queue does not fill up with superseded runs.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:
+      # One OS failing must not hide the others' results.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}

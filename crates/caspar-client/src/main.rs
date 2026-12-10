@@ -10,6 +10,11 @@
 
 use std::process::ExitCode;
 
+// A panic in a panel is caught so playout carries on (caspar_ui::panel_guard);
+// with `abort` it would end the process. See docs/panics.md.
+#[cfg(panic = "abort")]
+compile_error!("caspar-client must be built with panic = \"unwind\" (docs/panics.md)");
+
 #[cfg(target_os = "macos")]
 mod app_nap;
 

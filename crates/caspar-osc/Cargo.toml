@@ -8,12 +8,12 @@ publish = false
 repository.workspace = true
 
 [dependencies]
-futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
-log = "0.4"
+futures-util = { workspace = true, features = ["sink"] }
+log = { workspace = true }
 qtcompat = { path = "../qtcompat", features = ["net"] }
-socket2 = { version = "0.5", features = ["all"] }
-tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
-tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+socket2 = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
+tokio-tungstenite = { workspace = true }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }

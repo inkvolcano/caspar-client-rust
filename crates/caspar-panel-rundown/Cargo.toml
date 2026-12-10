@@ -9,11 +9,23 @@ publish = false
 [dependencies]
 caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-web = { path = "../caspar-web" }
-md-5 = "0.10"
-tokio = { version = "1", features = ["rt", "sync"] }
-egui = "0.38"
+md-5 = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync"] }
+egui = { workspace = true }
 qtcompat = { path = "../qtcompat", features = ["url"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "net", "io-util", "macros", "time"] }
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+tokio = { workspace = true, features = [
+    "rt",
+    "rt-multi-thread",
+    "sync",
+    "net",
+    "io-util",
+    "macros",
+    "time",
+] }
+eframe = { workspace = true }
+
+# md-5 is imported as `md5`, which cargo-machete does not map back.
+[package.metadata.cargo-machete]
+ignored = ["md-5"]

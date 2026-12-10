@@ -301,7 +301,7 @@ impl OutputSection {
         if self.channel as usize > formats.len() {
             return 50.0;
         }
-        let fps = cx.host.format(formats[self.channel as usize - 1]).fps;
+        let fps = crate::deps::format_fps(&cx.host.format(formats[self.channel as usize - 1]));
         if fps > 0.0 {
             fps
         } else {
@@ -562,7 +562,7 @@ impl Section for OutputSection {
         if !self.allow_remote {
             self.remote_id_enabled = false;
         }
-        self.fill_target_combo(cx, &sel.library.kind, "");
+        self.fill_target_combo(cx, &sel.library.r#type, "");
 
         let rules = output_rules(sel.kind);
         self.device_enabled = rules.device;
@@ -628,7 +628,7 @@ impl Section for OutputSection {
         self.allow_remote = false;
         self.remote_id.clear();
         self.bank.clear();
-        self.fill_target_combo(cx, &library.kind.clone(), "");
+        self.fill_target_combo(cx, &library.r#type.clone(), "");
     }
 
     fn empty_rundown(&mut self, _cx: &mut Ctx) {
@@ -652,7 +652,7 @@ impl Section for OutputSection {
             return;
         };
         if !device.is_empty() {
-            self.fill_target_combo(cx, &model.kind, device);
+            self.fill_target_combo(cx, &model.r#type, device);
         }
     }
 
@@ -660,7 +660,7 @@ impl Section for OutputSection {
         // Stale whether or not an item is selected right now.
         self.target_names.clear();
         if let Some(model) = self.model.clone() {
-            self.fill_target_combo(cx, &model.kind, "");
+            self.fill_target_combo(cx, &model.r#type, "");
         }
     }
 

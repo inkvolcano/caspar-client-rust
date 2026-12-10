@@ -17,11 +17,19 @@ caspar-core = { path = "../caspar-core" }
 caspar-db = { path = "../caspar-db" }
 caspar-rundown = { path = "../caspar-rundown" }
 qtcompat = { path = "../qtcompat" }
-tracing = "0.1.44"
+tracing = { workspace = true }
 caspar-panel-rundown = { path = "../caspar-panel-rundown", optional = true }
 caspar-web = { path = "../caspar-web", optional = true }
-tokio = { version = "1.54.1", features = ["rt", "sync"], optional = true }
+tokio = { workspace = true, features = ["rt", "sync"], optional = true }
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "sync", "net", "io-util", "macros", "time"] }
-tempfile = "3"
+tokio = { workspace = true, features = [
+    "rt",
+    "rt-multi-thread",
+    "sync",
+    "net",
+    "io-util",
+    "macros",
+    "time",
+] }
+tempfile = { workspace = true }

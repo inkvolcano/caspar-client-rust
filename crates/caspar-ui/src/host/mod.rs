@@ -5,7 +5,9 @@
 pub mod action;
 pub mod commands;
 pub mod help;
+pub mod inspector;
 pub mod ops;
 pub mod preview;
 pub mod repository;
+pub mod server_config;
 pub mod sheets;

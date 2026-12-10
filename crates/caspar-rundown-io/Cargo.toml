@@ -11,9 +11,13 @@ caspar-common = { path = "../caspar-common" }
 caspar-db = { path = "../caspar-db" }
 caspar-ops = { path = "../caspar-ops", default-features = false }
 qtcompat = { path = "../qtcompat" }
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
-log = "0.4"
-md-5 = "0.10"
+chrono = { workspace = true }
+log = { workspace = true }
+md-5 = { workspace = true }
 
 [dev-dependencies]
-tempfile = "3"
+tempfile = { workspace = true }
+
+# md-5 is imported as `md5`, which cargo-machete does not map back.
+[package.metadata.cargo-machete]
+ignored = ["md-5"]

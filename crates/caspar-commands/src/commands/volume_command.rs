@@ -15,7 +15,9 @@ pub struct VolumeCommand {
 impl Default for VolumeCommand {
     fn default() -> Self {
         VolumeCommand {
-            base: CommandBase::default(),
+            base: CommandBase::on_videolayer(
+                caspar_common::global::output::DEFAULT_AUDIO_VIDEOLAYER,
+            ),
             volume: defaults::mixer::DEFAULT_VOLUME,
             transition_duration: defaults::mixer::DEFAULT_DURATION,
             tween: defaults::mixer::DEFAULT_TWEEN.to_string(),
