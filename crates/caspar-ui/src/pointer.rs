@@ -97,6 +97,10 @@ impl Habits {
             let input = &mut o.input_options;
             input.max_double_click_delay = self.double_click.as_secs_f64();
             input.max_click_dist = self.drag_distance;
+            // Qt has no time limit on a click: a press held still and let go
+            // is a click however long it was held, and only moving
+            // `startDragDistance` starts a drag (egui: 0.8 s held is a drag).
+            input.max_click_duration = f64::INFINITY;
             input.line_scroll_speed = self.notch();
             // Alt+wheel is sideways in Qt (the platform swaps the axes);
             // Shift+wheel pages ([`Habits::rewrite_wheel`]).
@@ -356,6 +360,52 @@ mod tests {
         let before = raw.events.clone();
         h.rewrite_wheel(&mut raw);
         assert_eq!(raw.events, before);
+    }
+
+    /// A press that moves less than Qt's drag distance, or is held still for
+    /// seconds, is still a click when let go, as in Qt.
+    #[test]
+    fn a_held_or_wobbly_press_is_still_a_click() {
+        for (wobble, held) in [
+            (egui::vec2(8.0, 0.0), 0.1),
+            (egui::vec2(5.0, 5.0), 0.1),
+            (egui::vec2(0.0, 0.0), 2.0),
+        ] {
+            let ctx = egui::Context::default();
+            Habits::default().apply(&ctx);
+            let at = egui::pos2(50.0, 20.0);
+            let mut clicked = false;
+            let mut frame = |events: Vec<Event>, time: f64| {
+                let raw = RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        Vec2::new(400.0, 200.0),
+                    )),
+                    events,
+                    time: Some(time),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(raw, |ui| {
+                    let r = ui.add_sized(
+                        [300.0, 40.0],
+                        egui::Button::new("row").sense(egui::Sense::click_and_drag()),
+                    );
+                    clicked |= r.clicked();
+                });
+                out.textures_delta.clear();
+            };
+            let button = |pos, pressed| Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            frame(vec![Event::PointerMoved(at)], 0.0);
+            frame(vec![button(at, true)], 0.1);
+            frame(vec![Event::PointerMoved(at + wobble)], 0.1 + held / 2.0);
+            frame(vec![button(at + wobble, false)], 0.1 + held);
+            assert!(clicked, "wobble {wobble:?}, held {held} s");
+        }
     }
 
     /// A list of `rows` rows `row_height` tall in a 600 px view, scrolled by

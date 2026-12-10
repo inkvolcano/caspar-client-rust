@@ -184,7 +184,10 @@ async fn a_message_in_fragments_is_dispatched_whole() {
             .unwrap();
         // A ping between fragments is allowed and answered.
         if i == 1 {
-            socket.send(Message::Ping(b"p".to_vec())).await.unwrap();
+            socket
+                .send(Message::Ping(b"p".to_vec().into()))
+                .await
+                .unwrap();
         }
     }
     let event = next(&mut events).await;
@@ -246,4 +249,70 @@ fn a_monitor_batch_holds_a_bounded_number_of_paths() {
     assert_eq!(monitor.dropped(), 0);
     monitor.process_packet(&control_datagram("/channel/4"), Ipv4Addr::LOCALHOST);
     assert_eq!(monitor.take_batch().len(), 1);
+}
+
+/// A masked text frame as a client sends it.
+fn client_text_frame(text: &str) -> Vec<u8> {
+    let mask = [0x12, 0x34, 0x56, 0x78];
+    let payload = text.as_bytes();
+    assert!(payload.len() < 126);
+    let mut frame = vec![0x81, 0x80 | payload.len() as u8];
+    frame.extend_from_slice(&mask);
+    frame.extend(payload.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]));
+    frame
+}
+
+// QWebSocketServer upgrades any request whose Sec-WebSocket-Key is present
+// and non-empty; tungstenite 0.30 refuses a key that is not 16 bytes of
+// base64. Controllers with a hand-made handshake must keep working.
+#[tokio::test]
+async fn a_hand_made_key_is_upgraded_as_qt_upgrades_it() {
+    let (tx, mut events) = unbounded_channel();
+    let listener = bind_websocket_with_limits(0, tx, limits()).unwrap();
+    let port = listener.local_addr().port();
+
+    let mut socket = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    // The request and a first frame in one write: the frame must not be lost.
+    let mut bytes = b"GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: casparcg\r\nSec-WebSocket-Version: 13\r\n\r\n".to_vec();
+    bytes.extend(client_text_frame(PLAY));
+    socket.write_all(&bytes).await.unwrap();
+
+    let mut response = Vec::new();
+    while !response.windows(4).any(|w| w == b"\r\n\r\n") {
+        let mut byte = [0u8; 1];
+        socket.read_exact(&mut byte).await.unwrap();
+        response.push(byte[0]);
+    }
+    let response = String::from_utf8(response).unwrap();
+    assert!(response.starts_with("HTTP/1.1 101"), "{response}");
+    let accept = tokio_tungstenite::tungstenite::handshake::derive_accept_key(b"casparcg");
+    assert!(
+        response.contains(&format!("Sec-WebSocket-Accept: {accept}\r\n")),
+        "{response}"
+    );
+    assert_eq!(next(&mut events).await.path, "/control/abc/play");
+
+    socket
+        .write_all(&client_text_frame(
+            r#"{"path":"/control/abc/stop","args":[1]}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(next(&mut events).await.path, "/control/abc/stop");
+}
+
+#[tokio::test]
+async fn an_empty_key_is_still_refused() {
+    let (tx, _events) = unbounded_channel();
+    let listener = bind_websocket_with_limits(0, tx, limits()).unwrap();
+    let port = listener.local_addr().port();
+    let mut socket = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    socket
+        .write_all(b"GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: \r\nSec-WebSocket-Version: 13\r\n\r\n")
+        .await
+        .unwrap();
+    let mut answer = Vec::new();
+    let read = tokio::time::timeout(Duration::from_secs(5), socket.read_to_end(&mut answer)).await;
+    assert!(read.is_ok(), "the listener closes the connection");
+    assert!(!String::from_utf8_lossy(&answer).starts_with("HTTP/1.1 101"));
 }

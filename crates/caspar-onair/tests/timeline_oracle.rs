@@ -1053,6 +1053,63 @@ fn oracle_output(command: &mut std::process::Command) -> Option<std::process::Ou
 
 /// Runs each case in its own oracle process (four at a time), so nothing
 /// one case left running reaches the next, and joins the transcripts.
+/// The oracle's output with each run of consecutive same-millisecond
+/// `amcp` lines put in a fixed server order: Studio A, then Backup. Which
+/// server's socket the oracle reads first when both get a command in the
+/// same millisecond is loopback timing, different from run to run; each
+/// server's own sequence (all the test compares) is left as it was, and
+/// regenerated goldens come out byte-identical.
+fn fixed_server_order(text: &str) -> String {
+    fn amcp_ms(line: &str) -> Option<&str> {
+        line.strip_prefix("amcp ")?.split(' ').next()
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < lines.len() {
+        let Some(ms) = amcp_ms(lines[i]) else {
+            out.push_str(lines[i]);
+            out.push('\n');
+            i += 1;
+            continue;
+        };
+        let mut end = i + 1;
+        while end < lines.len() && amcp_ms(lines[end]) == Some(ms) {
+            end += 1;
+        }
+        let mut run = lines[i..end].to_vec();
+        let studio = format!("amcp {ms} Studio A ");
+        run.sort_by_key(|line| !line.starts_with(&studio));
+        for line in run {
+            out.push_str(line);
+            out.push('\n');
+        }
+        i = end;
+    }
+    out
+}
+
+#[test]
+fn same_millisecond_reads_come_in_a_fixed_server_order() {
+    let text = "do 0 play 0\n\
+        amcp 0 Backup PLAY 1-10 \"A\"\n\
+        amcp 0 Studio A PLAY 1-10 \"A\"\n\
+        amcp 0 Backup LOADBG 1-10 \"B\"\n\
+        amcp 0 Studio A LOADBG 1-10 \"B\"\n\
+        amcp 40 Backup STOP 1-10\n\
+        osc 200 x\n";
+    assert_eq!(
+        fixed_server_order(text),
+        "do 0 play 0\n\
+        amcp 0 Studio A PLAY 1-10 \"A\"\n\
+        amcp 0 Studio A LOADBG 1-10 \"B\"\n\
+        amcp 0 Backup PLAY 1-10 \"A\"\n\
+        amcp 0 Backup LOADBG 1-10 \"B\"\n\
+        amcp 40 Backup STOP 1-10\n\
+        osc 200 x\n"
+    );
+}
+
 fn run_oracle(oracle: &Path, cases: &[Case]) -> String {
     try_run_oracle(oracle, cases)
         .into_iter()
@@ -1094,7 +1151,9 @@ fn try_run_oracle(oracle: &Path, cases: &[Case]) -> Vec<Result<String, String>> 
                 String::from_utf8_lossy(&output.stderr)
             ));
         }
-        Ok(String::from_utf8(output.stdout).unwrap())
+        Ok(fixed_server_order(
+            &String::from_utf8(output.stdout).unwrap(),
+        ))
     };
     let mut transcripts = vec![Ok(String::new()); cases.len()];
     for (chunk, slots) in cases.chunks(4).zip(transcripts.chunks_mut(4)) {

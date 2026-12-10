@@ -247,7 +247,7 @@ fn text(rng: &mut SplitMix, extra: &[&str], max_pieces: i64) -> String {
         if !extra.is_empty() && rng.chance(60) {
             s.push_str(rng.pick::<&str>(extra));
         } else {
-            s.push_str(rng.pick(COMMON));
+            s.push_str(rng.pick::<&str>(COMMON));
         }
     }
     s
@@ -500,7 +500,7 @@ fn case(rng: &mut SplitMix) -> (&'static str, Value) {
             for _ in 0..rng.range(0, 8) {
                 let line = text(rng, NDI_LINE, 5);
                 reply.push_str(&line);
-                reply.push_str(rng.pick(&["\r\n", "\n", "\r\n", "", "\r"]));
+                reply.push_str(rng.pick::<&str>(&["\r\n", "\n", "\r\n", "", "\r"]));
             }
             ("ndiList", json!([reply]))
         }

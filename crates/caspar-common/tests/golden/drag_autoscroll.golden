@@ -1,0 +1,69 @@
+case bottom-edge viewport=386x300 max=2700 page=300 hpage=386 value=0
+enter 200 150 -> idle value=0
+move 200 295 -> running value=0
+ticks 1 3 6 10 15 15 stop
+move 200 296 -> running value=15
+ticks 16 18 21 25 30 30 stop
+move 200 299 -> running value=30
+ticks 31 33 36 40 45 51 51 stop
+leave -> idle value=51
+case top-edge viewport=386x300 max=2700 page=300 hpage=386 value=500
+enter 200 5 -> running value=500
+ticks 499 497 494 490 485 485 stop
+move 200 0 -> running value=485
+ticks 484 482 479 475 470 464 464 stop
+move 200 15 -> running value=464
+ticks 463 463 stop
+move 200 16 -> idle value=463
+ticks
+case moves-restart viewport=386x300 max=2700 page=300 hpage=386 value=0
+enter 200 290 -> running value=0
+ticks 1 3
+move 200 291 -> running value=3
+ticks 4 6
+move 200 292 -> running value=6
+ticks 7 9
+move 200 150 -> running value=9
+ticks 9 stop
+case margin-edges viewport=386x300 max=2700 page=300 hpage=386 value=100
+enter 200 283 -> idle value=100
+ticks
+move 200 284 -> running value=100
+ticks 101 101 stop
+move 200 16 -> idle value=101
+ticks
+move 200 15 -> running value=101
+ticks 100 100 stop
+case sides viewport=386x300 max=2700 page=300 hpage=386 value=100
+enter 3 150 -> running value=100
+ticks 100 stop
+move 380 150 -> running value=100
+ticks 100 stop
+move 3 295 -> running value=100
+ticks 101 103 106 110 115 115 stop
+case clamp-bottom viewport=386x300 max=300 page=300 hpage=386 value=290
+enter 200 299 -> running value=290
+ticks 291 293 296 300 300 stop
+case clamp-top viewport=386x300 max=300 page=300 hpage=386 value=4
+enter 200 0 -> running value=4
+ticks 3 1 0 0 stop
+case fits viewport=400x300 max=0 page=300 hpage=400 value=0
+enter 200 299 -> running value=0
+ticks 0 stop
+case leave-stops viewport=386x300 max=2700 page=300 hpage=386 value=0
+enter 200 299 -> running value=0
+ticks 1 3
+leave -> idle value=3
+ticks
+case drop-stops viewport=386x300 max=2700 page=300 hpage=386 value=0
+enter 200 299 -> running value=0
+ticks 1 3
+drop 200 299 -> idle value=3
+ticks
+case tall-rows viewport=486x600 max=4200 page=600 hpage=486 value=1000
+enter 250 599 -> running value=1000
+ticks 1001 1003 1006 1010 1015 1021 1021 stop
+move 250 598 -> running value=1021
+ticks 1022 1024 1027 1031 1036 1036 stop
+move 250 1 -> running value=1036
+ticks 1035 1033 1030 1026 1021 1021 stop

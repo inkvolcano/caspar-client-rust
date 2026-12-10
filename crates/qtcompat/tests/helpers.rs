@@ -3,7 +3,7 @@
 //! same helpers are in `tests/golden/qt.txt` (`oracle/qtcompat`); these keep
 //! the hand-picked cases the callers relied on.
 
-use qtcompat::{color, dir, file_info, hash, io, qchar, string};
+use qtcompat::{color, file_info, hash, io, qchar, string};
 
 #[test]
 fn shortest_forms() {
@@ -57,7 +57,7 @@ fn absolute_path_is_the_cleaned_folder() {
         file_info::absolute_path("/shows//er/./Show.xml"),
         "/shows/er"
     );
-    assert_eq!(dir::to_native_separators("/a/b"), "/a/b");
+    assert_eq!(qtcompat::dir::to_native_separators("/a/b"), "/a/b");
 }
 
 #[test]

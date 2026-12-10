@@ -517,10 +517,10 @@ fn tls_config() -> Arc<rustls::ClientConfig> {
             for cert in rustls_native_certs::load_native_certs().certs {
                 let _ = roots.add(cert);
             }
-            // ring rather than aws-lc-rs: no C toolchain beyond the system
-            // compiler is needed on Windows and macOS
-            #[allow(deprecated)]
-            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            // aws-lc-rs, the provider reqwest (updater, sheets) builds in, so
+            // the binary carries one provider; rustls deprecates ring (no
+            // post-quantum key exchange).
+            let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
             let config = rustls::ClientConfig::builder_with_provider(provider)
                 .with_safe_default_protocol_versions()
                 .expect("TLS protocol versions")
@@ -1032,7 +1032,15 @@ impl Client {
                 .await
             {
                 Outcome::Done(head, raw_body) => (head, raw_body),
-                Outcome::Failed => return failed(status),
+                // A head that arrived before the connection broke still
+                // counts, as `HttpStatusCodeAttribute` is set once the head
+                // is read in Qt.
+                Outcome::Failed => {
+                    return failed(match progress.status() {
+                        0 => status,
+                        received => received,
+                    })
+                }
             };
             status = head.status as i32;
 
@@ -1224,5 +1232,262 @@ mod tls_tests {
     fn tls_offers_no_alpn_so_https_stays_http_1_1() {
         // No ALPN list: the server cannot pick h2, which Qt 6 would offer.
         assert!(super::tls_config().alpn_protocols.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod auth_tests {
+    //! Unit checks added for mutation testing (docs/mutants.md): the
+    //! authenticator bookkeeping that the Qt differential only reaches
+    //! through whole requests.
+    use super::*;
+
+    #[test]
+    fn authenticator_getters_read_what_was_set() {
+        let mut auth = Authenticator::default();
+        assert_eq!((auth.user(), auth.password(), auth.realm()), ("", "", ""));
+        auth.set_user("ops");
+        auth.set_password("secret");
+        auth.data().realm = "caspar".to_string();
+        assert_eq!(auth.user(), "ops");
+        assert_eq!(auth.password(), "secret");
+        assert_eq!(auth.realm(), "caspar");
+    }
+
+    #[test]
+    fn detach_starts_a_finished_exchange_again() {
+        let mut auth = Authenticator::default();
+        auth.data().phase = Phase::Done;
+        auth.detach();
+        assert_eq!(auth.phase(), Phase::Start);
+        // QAuthenticator::detach leaves any other phase alone.
+        let mut fresh = Authenticator::default();
+        fresh.detach();
+        assert_eq!(fresh.phase(), Phase::Start);
+    }
+
+    #[test]
+    fn copy_credentials_fills_every_other_channel() {
+        let mut host = HostConnection::new();
+        host.channels[0].authenticator.set_user("first");
+        host.channels[2].authenticator.set_user("ops");
+        host.channels[2].authenticator.set_password("old");
+        host.copy_credentials(Some(0), "ops", "secret");
+        assert_eq!(
+            host.channels[0].authenticator.user(),
+            "first",
+            "the source is skipped"
+        );
+        assert_eq!(host.channels[0].authenticator.password(), "");
+        for channel in &host.channels[1..] {
+            assert_eq!(channel.authenticator.user(), "ops");
+            assert_eq!(channel.authenticator.password(), "secret");
+        }
+        // A channel whose phase was Done keeps it when nothing changes:
+        // setUser/setPassword only detach on a real change.
+        host.channels[3].authenticator.data().phase = Phase::Done;
+        host.copy_credentials(None, "ops", "secret");
+        assert_eq!(host.channels[3].authenticator.phase(), Phase::Done);
+        assert_eq!(host.channels[0].authenticator.user(), "ops");
+    }
+
+    #[test]
+    fn key_user_encodes_like_qurl_set_user_name() {
+        assert_eq!(key_user(""), "");
+        assert_eq!(key_user("ops"), "ops");
+        assert_eq!(key_user("a:b@c/d?e#f[g]"), "a%3Ab%40c%2Fd%3Fe%23f%5Bg%5D");
+        // A valid escape stays; a broken one gets its % encoded.
+        assert_eq!(key_user("a%41"), "a%41");
+        assert_eq!(key_user("a%4"), "a%254");
+        assert_eq!(key_user("a%4g"), "a%254g");
+        assert_eq!(key_user("a%g4"), "a%25g4");
+        assert_eq!(key_user("%"), "%25");
+        assert_eq!(key_user("x%%41"), "x%25%41");
+    }
+    #[test]
+    fn challenge_realm_reads_like_qt() {
+        let realm = |s: &[u8]| challenge_realm(s);
+        assert_eq!(realm(b""), "");
+        assert_eq!(realm(br#"realm="caspar""#), "caspar");
+        assert_eq!(realm(b" \r\n realm=\"caspar\""), "caspar");
+        assert_eq!(realm(b"realm=caspar, charset=UTF-8"), "caspar");
+        assert_eq!(realm(b"realm=caspar"), "caspar");
+        assert_eq!(realm(br#"charset="UTF-8", realm="a\"b""#), "a\"b");
+        assert_eq!(realm(br#"realm=a\,b,x=1"#), "a,b");
+        // A backslash as the very last byte is kept.
+        assert_eq!(realm(br#"realm="ab\"#), "ab\\");
+        assert_eq!(realm(b"realm="), "");
+        assert_eq!(realm(b"realm=\""), "");
+        assert_eq!(realm(br#"realm="x" junk, nonce=1"#), "x");
+        assert_eq!(realm(br#"realm="x",realm="y""#), "y");
+        assert_eq!(realm(br#"nonce="1",realm="x""#), "x");
+        assert_eq!(realm(b"realm=\"\xe9t\xe9\""), "\u{e9}t\u{e9}");
+        // qop without "auth" means Qt will not answer the challenge.
+        assert_eq!(realm(br#"realm="x", qop="auth-int""#), "");
+        assert_eq!(realm(br#"realm="x", qop="auth-int,auth""#), "x");
+        assert_eq!(realm(br#"realm="x", qop="auth""#), "x");
+        assert_eq!(realm(br#"realm="x", qop="""#), "x");
+        assert_eq!(realm(br#"realm="x", qop=auth"#), "x");
+        // Trailing blanks, or a last name with no '=', end the options.
+        assert_eq!(realm(b"realm=x, "), "x");
+        assert_eq!(realm(b"realm=x,\r\n"), "x");
+        assert_eq!(realm(b"realm=x, stale"), "x");
+    }
+}
+
+#[cfg(test)]
+mod pool_tests {
+    //! Added by mutation testing (item 364): which channel a request takes.
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::net::TcpListener;
+
+    /// A keep-alive server that answers every request after `delay` and
+    /// counts the connections it accepted.
+    async fn slow_server(delay: Duration) -> (u16, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let count = accepted.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut pending = Vec::new();
+                    let mut buf = [0u8; 4096];
+                    loop {
+                        while let Some(end) = pending.windows(4).position(|w| w == b"\r\n\r\n") {
+                            let close = pending.starts_with(b"GET /close ");
+                            // answers as if it kept the connection, then drops it
+                            let drop_after = pending.starts_with(b"GET /drop ");
+                            pending.drain(..end + 4);
+                            tokio::time::sleep(delay).await;
+                            let reply: &[u8] = if close {
+                                b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 2\r\n\r\nok"
+                            } else {
+                                b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+                            };
+                            if socket.write_all(reply).await.is_err() || close || drop_after {
+                                return;
+                            }
+                        }
+                        match socket.read(&mut buf).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => pending.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                });
+            }
+        });
+        (port, accepted)
+    }
+
+    /// Two requests at once take two channels; the next two reuse both
+    /// connections, as QHttpNetworkConnection prefers an idle connected channel.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn parallel_requests_use_and_keep_one_connection_each() {
+        let (port, accepted) = slow_server(Duration::from_millis(300)).await;
+        let client = Arc::new(Client::with_accept_language("en".into()));
+        let url = QUrl::parse(&format!("http://127.0.0.1:{port}/x"));
+        for _ in 0..2 {
+            let (a, b) = tokio::join!(
+                client.execute(Method::Get, url.clone(), None),
+                client.execute(Method::Get, url.clone(), None)
+            );
+            assert_eq!((a.status, b.status), (200, 200));
+        }
+        assert_eq!(accepted.load(Ordering::SeqCst), 2);
+        let reply = client.execute(Method::Get, url, None).await;
+        assert_eq!(reply.body, "ok");
+        assert_eq!(
+            accepted.load(Ordering::SeqCst),
+            2,
+            "a sequential request reuses one"
+        );
+    }
+
+    /// A request takes an idle channel that is still connected before an
+    /// idle one whose connection was closed.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_idle_connected_channel_comes_first() {
+        let (port, accepted) = slow_server(Duration::from_millis(300)).await;
+        let client = Arc::new(Client::with_accept_language("en".into()));
+        let url = |path: &str| QUrl::parse(&format!("http://127.0.0.1:{port}{path}"));
+        let (a, b) = tokio::join!(
+            client.execute(Method::Get, url("/close"), None),
+            client.execute(Method::Get, url("/x"), None)
+        );
+        assert_eq!((a.status, b.status), (200, 200));
+        assert_eq!(accepted.load(Ordering::SeqCst), 2);
+        client.execute(Method::Get, url("/x"), None).await;
+        assert_eq!(
+            accepted.load(Ordering::SeqCst),
+            2,
+            "the kept connection is reused"
+        );
+    }
+
+    /// A kept connection the server has since dropped is retried once on a
+    /// new one, as Qt's channel reconnect does; the caller sees no error.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_dropped_kept_connection_is_retried_on_a_new_one() {
+        let (port, accepted) = slow_server(Duration::ZERO).await;
+        let client = Client::with_accept_language("en".into());
+        let url = |path: &str| QUrl::parse(&format!("http://127.0.0.1:{port}{path}"));
+        assert_eq!(
+            client.execute(Method::Get, url("/drop"), None).await.status,
+            200
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let reply = client.execute(Method::Get, url("/x"), None).await;
+        assert_eq!((reply.status, reply.body.as_str()), (200, "ok"));
+        assert_eq!(accepted.load(Ordering::SeqCst), 2);
+    }
+
+    /// Only http and https are fetched (Qt 6 has no ftp); nothing is sent.
+    #[tokio::test]
+    async fn other_schemes_fail_without_connecting() {
+        let (port, accepted) = slow_server(Duration::ZERO).await;
+        let client = Client::with_accept_language("en".into());
+        for scheme in ["ftp", "file", "ws"] {
+            let url = QUrl::parse(&format!("{scheme}://127.0.0.1:{port}/x"));
+            let reply = client.execute(Method::Get, url, None).await;
+            assert_eq!((reply.status, reply.body.as_str()), (0, ""), "{scheme}");
+        }
+        assert_eq!(accepted.load(Ordering::SeqCst), 0);
+    }
+
+    /// `HttpRequest::with_client` really uses the client it is given: its
+    /// Accept-Language goes on the wire.
+    #[tokio::test]
+    async fn a_given_client_s_accept_language_is_sent() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut buf = [0u8; 4096];
+            while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = socket.read(&mut buf).await.unwrap();
+                request.extend_from_slice(&buf[..n]);
+            }
+            let _ = socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                .await;
+            String::from_utf8_lossy(&request).into_owned()
+        });
+        let request = crate::HttpRequest::with_client(Client::with_accept_language("zz-QQ".into()));
+        let reply = request
+            .send_get(
+                &format!("http://127.0.0.1:{port}/x"),
+                &crate::UrlQuery::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(reply.status, 200);
+        assert!(seen
+            .await
+            .unwrap()
+            .contains("\r\nAccept-Language: zz-QQ\r\n"));
     }
 }

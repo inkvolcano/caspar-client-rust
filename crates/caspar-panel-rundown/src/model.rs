@@ -213,6 +213,10 @@ pub struct RundownItem {
     pub playback: Option<Playback>,
     /// An audio row's clip time, while it plays.
     pub audio_time: Option<AudioTime>,
+    /// A movie row's in and out point texts from its last play, kept once
+    /// the display goes back to the start time (`OscTimeWidget::reset`
+    /// leaves the two labels as `setInOutTime` wrote them).
+    pub stopped_in_out: Option<(String, String)>,
     /// For a gateway or its exit.
     pub gateway: Option<Gateway>,
     /// For a group.
@@ -277,6 +281,7 @@ impl RundownItem {
             clip: None,
             playback: None,
             audio_time: None,
+            stopped_in_out: None,
             gateway: None,
             group: None,
             highlight: Highlight::None,
@@ -327,7 +332,9 @@ pub struct RundownTab {
     pub items: Vec<RundownItem>,
     /// The current (focused) item.
     pub current: Option<ItemId>,
-    /// The selected items.
+    /// The selected items, in the order the operator picked them
+    /// (`QTreeWidget::selectedItems()`): a row drag carries them in this
+    /// order and the context menu reads its first Auto-Loop row from it.
     pub selected: Vec<ItemId>,
     /// Repository changes are waiting: Insert Repository Changes is enabled.
     pub repository_changes_pending: bool,
@@ -335,6 +342,25 @@ pub struct RundownTab {
     /// template, group), for the context menu's Auto-Loop submenu. A row
     /// missing here shows the defaults (off, 5 seconds).
     pub auto_loops: std::collections::HashMap<ItemId, crate::menus::AutoLoop>,
+    /// The last `scrollToItem` the rundown asked for. The tree acts on each
+    /// new [`ScrollRequest::serial`] once, whether the row was current
+    /// already or not.
+    pub scroll_request: Option<ScrollRequest>,
+}
+
+/// `QTreeWidget::scrollToItem(item, hint)` asked of a tab's tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScrollRequest {
+    /// Counts up with each request, so a repeat of the same one still acts.
+    pub serial: u64,
+    /// The row.
+    pub item: ItemId,
+    /// Where the row goes.
+    pub hint: caspar_common::scroll_to::ScrollHint,
+    /// The current row when it was asked. Qt scrolls at once, also on a
+    /// hidden tree; if the current row has moved since, the tree then
+    /// scrolls on to that row, so the current row wins.
+    pub current: Option<ItemId>,
 }
 
 impl RundownTab {
@@ -353,6 +379,7 @@ impl RundownTab {
             selected: Vec::new(),
             repository_changes_pending: false,
             auto_loops: std::collections::HashMap::new(),
+            scroll_request: None,
         }
     }
 
@@ -449,6 +476,8 @@ pub struct DisplaySettings {
     pub gateway_recheck_seconds: u32,
     /// The theme's colours for the tree's rows and selection.
     pub tree: crate::palette::TreeColors,
+    /// The theme's geometry for the tab row over the tree.
+    pub tab_row: crate::palette::TabRowMetrics,
 }
 
 impl Default for DisplaySettings {
@@ -468,6 +497,7 @@ impl Default for DisplaySettings {
             disable_in_and_out_points: true,
             gateway_recheck_seconds: 30,
             tree: crate::palette::TreeColors::default(),
+            tab_row: crate::palette::TabRowMetrics::default(),
         }
     }
 }
@@ -618,10 +648,51 @@ impl DragPayload {
 /// Which item of the Tools menu was picked: the `Rundown::` type to add.
 pub type NewItemType = &'static str;
 
+/// A mouse button on the tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MouseButton {
+    /// The left (primary) button.
+    Left,
+    /// The right (secondary) button.
+    Right,
+    /// The middle button.
+    Middle,
+}
+
 /// A request from the view. The model decides what each one does.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RundownAction {
     // Selection and playout.
+    /// A mouse button went down on the tree (`mousePressEvent`; the second
+    /// press of a double click is `double`). The model selects as Qt's
+    /// item view does: see `caspar_rundown::mouse`.
+    MousePress {
+        /// In this tab.
+        tab: TabId,
+        /// The row under the pointer, `None` under the last row.
+        item: Option<ItemId>,
+        /// The button.
+        button: MouseButton,
+        /// Ctrl (Command on macOS) was held.
+        ctrl: bool,
+        /// Shift was held.
+        shift: bool,
+        /// The second press of a double click.
+        double: bool,
+    },
+    /// A mouse button came up over the tree (`mouseReleaseEvent`).
+    MouseRelease {
+        /// In this tab.
+        tab: TabId,
+        /// The row under the pointer, `None` under the last row.
+        item: Option<ItemId>,
+        /// The button.
+        button: MouseButton,
+        /// Ctrl (Command on macOS) was held.
+        ctrl: bool,
+        /// Shift was held.
+        shift: bool,
+    },
     /// Click a row.
     Select {
         /// In this tab.
@@ -648,6 +719,12 @@ pub enum RundownAction {
         tab: TabId,
         /// What it asks for.
         command: crate::keys::KeyCommand,
+        /// The modifiers the key event carried. Qt's selection model reads
+        /// `keyboardModifiers()` while the key is handled, so the row the
+        /// command makes current is selected with these held, not with what
+        /// is held at the end of the frame (Ctrl released in the same frame
+        /// as Ctrl+Up). `None`: what the host holds now.
+        held: Option<crate::keys::Modifiers>,
     },
     /// Go to the first or last row.
     GoToEdge {

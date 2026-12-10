@@ -86,6 +86,12 @@ pub enum Output<K> {
     },
     /// `AutoLoopCountdownEvent` for the Activity panel.
     AutoLoopCountdown(AutoLoopCountdown),
+    /// `DurationChangedEvent` for the Duration (iNews) panel, in
+    /// milliseconds; 0 resets it. A group sends it on Play, Stop and clears.
+    DurationChanged {
+        /// Duration, in milliseconds.
+        duration: i32,
+    },
     /// The still's progress bar: started for so many milliseconds, or
     /// stopped.
     Progress {
@@ -495,18 +501,27 @@ impl<K: Copy + Ord> Engine<K> {
             item: PlayItem::Movie(movie),
             device,
             frozen: watch,
+            osc,
             ..
         }) = self.slots.get_mut(&key)
         else {
             return;
         };
+        // A clip holds its last frame at its out point, which is the file's
+        // end only when it has no Length: the end rule is judged against the
+        // out point that `file/clip` gives (decided fix for C++ known issue
+        // 72, trimmed clips too).
+        let (clip_in, clip_length) = osc.clip();
+        let out_point =
+            caspar_common::clip_window::from(watch.last_time, watch.total, clip_in, clip_length)
+                .out;
         // The rules take 0 as "never moved"; the engine's clock starts at 0,
         // so both times are counted from 1.
         let now = caspar_common::frozen_rules::is_frozen(
             now_ms as i64 + 1,
             watch.last_change.map_or(0, |at| at as i64 + 1),
             watch.last_time,
-            watch.total,
+            out_point,
             movie.state.playing,
             movie.state.paused,
             env.settings().frozen_after_ms,
@@ -908,6 +923,7 @@ impl<K: Copy + Ord> Engine<K> {
         }
         let Some(Slot {
             item: PlayItem::Movie(movie),
+            device,
             osc,
             run,
             foreign_time,
@@ -927,10 +943,29 @@ impl<K: Copy + Ord> Engine<K> {
         // A negative Seek from a hand-edited rundown is taken as 0: the
         // server cannot start before the first frame, and a negative in
         // point would make every set look older than the run.
+        //
+        // Seek counts frames of the channel's format (25 a second on
+        // 1080i50), but OSC `framerate` is the field rate on an interlaced
+        // channel (50), so the channel's frame rate from its format is
+        // used (`Env::seek_fps`; 30000/1001 on 1080i5994, whose Format
+        // row says 59.94), and the OSC rate only when the format gives none.
         let played = if update.total_clip > 0.0 {
             update.elapsed
         } else {
-            crate::osc::played_from_seek(update.time, movie.sent_seek, update.frames_per_second)
+            let format_fps = env
+                .seek_fps(device)
+                .and_then(|rates| {
+                    let index = usize::try_from(movie.command.channel)
+                        .ok()?
+                        .checked_sub(1)?;
+                    rates.get(index).copied()
+                })
+                .filter(|fps| *fps > 0.0);
+            crate::osc::played_from_seek(
+                update.time,
+                movie.sent_seek,
+                format_fps.unwrap_or(update.frames_per_second),
+            )
         };
         // A set whose time came while the layer named another file (the
         // clip before this one, until this file's name arrives in the same
@@ -1163,6 +1198,7 @@ impl<K: Copy + Ord> Engine<K> {
                 item: key,
                 duration_ms: None,
             }),
+            Effect::DurationChanged { duration } => out.push(Output::DurationChanged { duration }),
             Effect::Control(ControlEffect::StopAllAutoLoops) => {
                 // The event reaches every item of every rundown; this
                 // engine's own are stopped here, and the output lets the

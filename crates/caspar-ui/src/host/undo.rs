@@ -288,10 +288,11 @@ mod tests {
 
     fn key(hosted: &mut HostedPanels, command: KeyCommand) {
         let tab = tab(hosted);
-        hosted
-            .rundown
-            .model
-            .apply(RundownAction::Key { tab, command });
+        hosted.rundown.model.apply(RundownAction::Key {
+            tab,
+            command,
+            held: None,
+        });
     }
 
     /// One Inspector gesture on a field: a press on it, then the writes.

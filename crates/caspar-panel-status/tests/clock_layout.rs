@@ -16,9 +16,13 @@ fn visual() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/visual/status")
 }
 
-/// The C++ content area's top in the grab (below the 1 px top margin and
-/// the tab bar).
+/// Where the dock puts the Clock's content in the panel, as the C++ page
+/// does: 1 px gap, 22 px tab bar and 1 px pane frame above, the pane frame
+/// and the 1 px page margin at each side. `caspar_ui::dock`'s test
+/// `a_ported_panel_frame_is_the_cpp_tab_widget` pins the same numbers on
+/// `PanelFrame::for_panel("Clock")`.
 const CONTENT_TOP: f32 = 24.0;
+const CONTENT_SIDE: f32 = 2.0;
 
 struct Fixture {
     width: f32,
@@ -78,7 +82,7 @@ fn cards_sit_where_clockwidget_puts_them() {
     ] {
         let f = fixture(name);
         let height = f.settings.expanded_height() as f32 - 25.0;
-        let layout = card_layout(&f.settings, f.width, height);
+        let layout = card_layout(&f.settings, f.width - 2.0 * CONTENT_SIDE, height);
         let cpp = golden(name);
 
         // The digits: 40x44 LCDs at x 3, 45 and 87 in each frame, y 4.
@@ -86,7 +90,12 @@ fn cards_sit_where_clockwidget_puts_them() {
             .cards
             .iter()
             .flat_map(|c| {
-                [3.0, 45.0, 87.0].map(|x| (c.frame.left() + x, c.frame.top() + 4.0 + CONTENT_TOP))
+                [3.0, 45.0, 87.0].map(|x| {
+                    (
+                        c.frame.left() + x + CONTENT_SIDE,
+                        c.frame.top() + 4.0 + CONTENT_TOP,
+                    )
+                })
             })
             .collect();
         let mut theirs: Vec<(f32, f32)> = cpp
@@ -107,7 +116,11 @@ fn cards_sit_where_clockwidget_puts_them() {
             match (card.label, found) {
                 (Some(label), Some(r)) => {
                     assert_eq!(
-                        (label.left(), label.top() + CONTENT_TOP, label.height()),
+                        (
+                            label.left() + CONTENT_SIDE,
+                            label.top() + CONTENT_TOP,
+                            label.height()
+                        ),
                         (r.1, r.2, r.4),
                         "{name}: label {text}"
                     );

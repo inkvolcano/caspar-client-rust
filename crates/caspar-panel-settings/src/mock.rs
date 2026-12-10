@@ -191,6 +191,8 @@ impl SettingsBackend for MemoryBackend {
 pub struct RecordingServices {
     /// What the file and folder pickers answer.
     pub chosen_path: Option<String>,
+    /// The pickers' dialogs are up and not answered yet.
+    pub picker_up: bool,
     /// Calls made, by name.
     pub calls: Vec<String>,
     /// Events the next poll returns.
@@ -460,13 +462,24 @@ impl SettingsServices for RecordingServices {
     fn open_update_dialog(&mut self) {
         self.note("update dialog");
     }
-    fn choose_directory(&mut self, title: &str, start: &str) -> Option<String> {
+    fn choose_directory(&mut self, title: &str, start: &str) -> std::task::Poll<Option<String>> {
         self.note(format!("choose directory {title} {start}"));
-        self.chosen_path.clone()
+        if self.picker_up {
+            return std::task::Poll::Pending;
+        }
+        std::task::Poll::Ready(self.chosen_path.clone())
     }
-    fn choose_file(&mut self, title: &str, start: &str, filter: &str) -> Option<String> {
+    fn choose_file(
+        &mut self,
+        title: &str,
+        start: &str,
+        filter: &str,
+    ) -> std::task::Poll<Option<String>> {
         self.note(format!("choose file {title} {start} {filter}"));
-        self.chosen_path.clone()
+        if self.picker_up {
+            return std::task::Poll::Pending;
+        }
+        std::task::Poll::Ready(self.chosen_path.clone())
     }
     fn cancel_test(&mut self) {
         self.note("cancel test");

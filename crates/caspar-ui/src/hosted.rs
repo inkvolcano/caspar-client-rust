@@ -243,6 +243,14 @@ impl Library {
         }
     }
 
+    /// The current row of the page on show (`currentItem`).
+    pub fn current_row(&self) -> Option<usize> {
+        match self {
+            Library::Mock(panel) => panel.tree(panel.page()).current(),
+            Library::Db { panel, .. } => panel.tree(panel.page()).current(),
+        }
+    }
+
     /// The name the Export Preset dialog suggests, or `None` when no preset
     /// How many clips the media pages list (audio, stills, movies).
     pub fn listed_clips(&self) -> usize {
@@ -940,6 +948,11 @@ impl HostedPanels {
         let before = self.onair_events.len();
         self.note_clears(Some(tab), &events);
         for event in events {
+            // `scrollToItem`: for the tab's tree, and on to the panels
+            // like any other effect.
+            if let caspar_onair::Event::Rundown(E::ScrollTo { item, hint }) = &event {
+                self.rundown.model.request_scroll(tab, *item, *hint);
+            }
             match event {
                 caspar_onair::Event::Rundown(
                     effect @ (E::CrossTabGateway { .. }
@@ -992,6 +1005,7 @@ impl HostedPanels {
             | E::AllowRemoteTriggering { .. }
             | E::RepositoryRundown { .. }
             | E::StructureChanged
+            | E::Rebuilt { .. }
             | E::ItemsChanged
             | E::BankAssignmentChanged { .. }
             | E::AutoLoopChanged { .. }
@@ -1113,11 +1127,8 @@ impl HostedPanels {
         for request in self.shots.take_shot_requests() {
             match request {
                 ControlEffect::ExecutePlayoutCommand(key) => {
-                    // DurationWidget::executePlayoutCommand hears it too.
-                    let qt_key = crate::shortcuts::keys::key::F1 + i32::from(key.key.0) - 1;
-                    if crate::shortcuts::contexts::duration_resets(qt_key) {
-                        self.duration.reset();
-                    }
+                    // No Duration reset: DurationWidget's executePlayoutCommand
+                    // slot is never connected in the C++.
                     if let Some(playout) =
                         caspar_rundown::PlayoutType::from_function_key(key.key.0, key.shift)
                     {
@@ -1584,19 +1595,15 @@ impl HostedPanels {
                         self.rundown.model.set_recording(tab, item, on);
                     }
                 }
-                // DurationWidget::executePlayoutCommand: a Playout Command
-                // item's F1, F10, F11 or F12 resets the bar. (The Playout
-                // menu's events carry no key and never reset it.) The other
-                // control effects are done by the on-air host.
+                // A Playout Command item's keys do not reset the Duration
+                // panel: DurationWidget's executePlayoutCommand slot is never
+                // connected in the C++ (its connect is commented out); only
+                // a group's DurationChangedEvent drives it. The control
+                // effect itself is done by the on-air host.
                 Event::Item(Output::Control {
-                    effect: caspar_playout::control::ControlEffect::ExecutePlayoutCommand(key),
+                    effect: caspar_playout::control::ControlEffect::ExecutePlayoutCommand(_),
                     ..
-                }) => {
-                    let qt_key = crate::shortcuts::keys::key::F1 + i32::from(key.key.0) - 1;
-                    if crate::shortcuts::contexts::duration_resets(qt_key) {
-                        self.duration.reset();
-                    }
-                }
+                }) => {}
                 // Ignored: the row's progress bar and used mark are the
                 // rundown panel's (the used mark is already on the row),
                 // the other control effects were done by the on-air host,
@@ -1610,8 +1617,10 @@ impl HostedPanels {
                     | Output::TimerFailed { .. },
                 ) => {}
                 // Ignored: the player passes a Clear Output's clear on as
-                // `Effect::ChannelCleared` (above).
+                // `Effect::ChannelCleared` (above), and a group's duration
+                // as `Effect::DurationChanged`.
                 Event::Item(Output::ChannelCleared { .. })
+                | Event::Item(Output::DurationChanged { .. })
                 | Event::Item(Output::Control {
                     effect: caspar_playout::control::ControlEffect::ChannelCleared { .. },
                     ..
@@ -1784,6 +1793,7 @@ impl HostedPanels {
             | E::GatewayExitsChanged { .. }
             | E::BankAssignmentChanged { .. }
             | E::StructureChanged
+            | E::Rebuilt { .. }
             | E::ItemsChanged => {}
             // Ignored: the workspace answered these before the pump
             // (cross-tab gateways, the Rundown menu's switches).
@@ -2227,8 +2237,6 @@ impl PerformanceHost for PerformanceHostOf<'_, '_> {
     }
 }
 
-/// A Shotbox copy's key in `FrozenOutputs`: the top bit set, so it never
-/// meets a rundown row's.
 /// `RundownAudioWidget::fireProgressEvent`'s `PlaybackProgressEvent`:
 /// the time from the in point (`oscTime - oscClip`), and the server's
 /// paused and loop flags.
@@ -2291,6 +2299,8 @@ fn auto_loop_countdown_event(
     }
 }
 
+/// A Shotbox copy's key in `FrozenOutputs`: the top bit set, so it never
+/// meets a rundown row's.
 fn shot_frozen_source(key: u64) -> u64 {
     (1 << 63) | key
 }
@@ -2915,6 +2925,59 @@ mod stop_all_tests {
         for _ in 0..3 {
             hosted.play(None);
         }
+    }
+
+    /// `RundownTreeBaseWidget::selectEdgeItem` scrolls the last row to the
+    /// bottom of the tree (`PositionAtBottom`), also when it was current
+    /// already: the rundown's `scrollToItem` reaches the tab's tree.
+    #[test]
+    fn go_to_bottom_reaches_the_tree_as_a_scroll_request() {
+        use caspar_panel_rundown::keys::KeyCommand;
+        use caspar_panel_rundown::model::RundownAction;
+        use caspar_panel_rundown::RundownViewModel;
+        let config = Config::schema_defaults();
+        let mut hosted = crate::hosted::HostedPanels::new(&config, None, false);
+        let mut vm = CoreRundownVm::default();
+        let last = vm.edit(|r| {
+            let mut last = None;
+            for i in 0..5 {
+                let name = format!("Row {i}");
+                last = Some(r.insert_item(
+                    crate::rundown_vm::new_item("STILL", &name, "", "Studio A").unwrap(),
+                    Place::AfterCurrent,
+                ));
+            }
+            last.unwrap()
+        });
+        hosted.rundown.model = vm;
+        hosted.play(None);
+        let view_tab = |hosted: &crate::hosted::HostedPanels| {
+            let view = hosted.rundown.model.view();
+            view.panes[0].tabs[view.panes[0].current].clone()
+        };
+        let tab = view_tab(&hosted).id;
+        let mut serials = Vec::new();
+        for _ in 0..2 {
+            hosted.rundown.model.apply(RundownAction::Key {
+                tab,
+                command: KeyCommand::GoToBottom,
+                held: None,
+            });
+            hosted.play(None);
+            let request = view_tab(&hosted).scroll_request.expect("a scroll request");
+            assert_eq!(request.item.0, last.raw());
+            assert_eq!(request.hint, caspar_rundown::ScrollHint::PositionAtBottom);
+            serials.push(request.serial);
+        }
+        assert_ne!(serials[0], serials[1], "the second press scrolls again");
+        hosted.rundown.model.apply(RundownAction::Key {
+            tab,
+            command: KeyCommand::GoToTop,
+            held: None,
+        });
+        hosted.play(None);
+        let request = view_tab(&hosted).scroll_request.unwrap();
+        assert_eq!(request.hint, caspar_rundown::ScrollHint::PositionAtTop);
     }
 
     /// Item 321: a template row's play reaches the Sheets resolver

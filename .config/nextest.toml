@@ -1,0 +1,36 @@
+# cargo-nextest settings (docs/testing/ci-speed.md). Locally `cargo nextest run`
+# uses the default profile; CI uses `--profile ci`.
+
+[profile.default]
+# Left out of nextest (whole binaries are not even listed), and run by
+# `cargo test` in a CI step of their own, "Tests outside nextest" (ci.yml);
+# keep that step's list and this one the same:
+# - `harness = false` targets, which do not answer nextest's `--list`;
+# - tests that drive the X pointer and keyboard with XTest. nextest runs tests
+#   as separate processes at once, so a `static Mutex` no longer makes them
+#   take turns, and every other test's window on the same Xvfb display can sit
+#   under the pointer, or (Shift held through XTest) make another test's
+#   client start in safe mode. They get a display of their own in that step.
+default-filter = """
+not (
+    (package(caspar-updater) & binary(end_to_end))
+  | (package(caspar-cleartype) & binary(opengl))
+  | (package(caspar-ui) & binary(mac_menu_bar))
+  | (package(caspar-ui) & binary(native_dialog_window))
+  | (package(caspar-dnd) & binary(x11_xdnd))
+  | (package(caspar-client) & kind(bin) & test(/shift/))
+)
+"""
+
+[profile.ci]
+# Run every test even after a failure, as `cargo test --no-fail-fast` did.
+fail-fast = false
+# Report a test as slow after a minute, kill it after ten: a hung window test
+# fails by name instead of running into the job's timeout.
+slow-timeout = { period = "60s", terminate-after = 10 }
+# No retries: a flaky test must show as red (docs/testing/flakes.md).
+retries = 0
+# Print the output of failing tests at the end, where the log is read.
+failure-output = "immediate-final"
+status-level = "fail"
+final-status-level = "slow"

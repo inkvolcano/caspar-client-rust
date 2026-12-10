@@ -309,12 +309,19 @@ impl LayoutEditor {
             for (i, column) in self.columns.iter().enumerate() {
                 // Keyed by the column, not its place, so focus follows a move.
                 let id = egui::Id::unique(("layout-editor-column", &self.key_prefix, column));
-                let response = ui.dnd_drag_source(id, ColumnDrag(i), |ui| {
-                    ui.add(
-                        egui::Button::new(column_display_name(column)).sense(egui::Sense::hover()),
-                    );
-                });
-                let response = response.response;
+                // `QListWidget::startDrag`: the column stays in the list and
+                // its picture follows the cursor where it was grabbed.
+                let response = caspar_common::drag_look::list_drag_source(
+                    ui,
+                    id,
+                    || ColumnDrag(i),
+                    |ui| {
+                        ui.add(
+                            egui::Button::new(column_display_name(column))
+                                .sense(egui::Sense::hover()),
+                        );
+                    },
+                );
                 // The drag handle is read out as the column it carries.
                 response.widget_info(|| {
                     egui::WidgetInfo::labeled(
@@ -501,21 +508,27 @@ fn panel_list(
         ui.set_min_width(120.0);
         ui.vertical(|ui| {
             ui.strong(title);
-            let (zone, payload) =
-                ui.dnd_drop_zone::<PanelDrag, _>(egui::Frame::default().inner_margin(4.0), |ui| {
+            // The list box (a framed `QListWidget`), drawn as egui's drop
+            // zone draws itself at rest; it takes drops without changing
+            // colour.
+            let rest = ui.visuals().widgets.inactive;
+            let zone = egui::Frame::default()
+                .inner_margin(4.0)
+                .fill(rest.bg_fill)
+                .stroke(rest.bg_stroke)
+                .show(ui, |ui| {
                     ui.set_min_height(120.0);
                     for (i, id) in ids.iter().enumerate() {
                         // Keyed by the panel alone, so focus follows it to
                         // another list.
-                        let response = ui
-                            .dnd_drag_source(
-                                egui::Id::unique(("layout-editor-panel", salt, id)),
-                                PanelDrag(id.clone()),
-                                |ui| {
-                                    ui.label(catalog.display_name(id));
-                                },
-                            )
-                            .response;
+                        let response = caspar_common::drag_look::list_drag_source(
+                            ui,
+                            egui::Id::unique(("layout-editor-panel", salt, id)),
+                            || PanelDrag(id.clone()),
+                            |ui| {
+                                ui.label(catalog.display_name(id));
+                            },
+                        );
                         // The drag handle is read out as the panel it carries.
                         response.widget_info(|| {
                             egui::WidgetInfo::labeled(
@@ -539,6 +552,7 @@ fn panel_list(
                         }
                     }
                 });
+            let payload = zone.response.dnd_release_payload::<PanelDrag>();
             if zone.response.dnd_hover_payload::<PanelDrag>().is_some() {
                 caspar_common::cursor::drop_here(ui.ctx(), QtCursor::DragMove);
             }

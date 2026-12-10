@@ -13,7 +13,6 @@ use caspar_common::text_fit;
 
 use crate::style::{MEDIA_ROW_HEIGHT, TOOLBOX_TAB_HEIGHT, TOOL_ROW_HEIGHT};
 
-use crate::drag::LibraryDrag;
 use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers, ScrollHint};
 use crate::rows::{col, Page};
 use crate::view_model::LibraryViewModel;
@@ -147,7 +146,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, page.initial_title())
         });
-        if response.gained_focus() {
+        // egui's gained_focus misses focus given back between frames (the
+        // menu bar or a context menu closing), so compare with our own note.
+        if response.has_focus() && self.focus != Some(page) {
             self.focus = Some(page);
             // Tab (not a click) into a tree with no current row: its first
             // row becomes current, unselected (`focusInEvent`).
@@ -177,7 +178,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// plain button, for a host that draws the panel's title itself (see
     /// [`LibraryPanel::set_own_header`]).
     pub fn menu_button(&mut self, ui: &mut Ui) -> egui::Response {
-        ui.menu_button("\u{2261}", |ui| self.menu_entries(ui))
+        caspar_common::menu::menu_button(ui, "\u{2261}", |ui| self.menu_entries(ui))
             .response
             .accessible_name("Menu")
     }
@@ -371,32 +372,74 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 ui.ctx(),
                 caspar_common::wheel::list_factor(height),
             ));
-        // `scrollTo(current, EnsureVisible)` after a keyboard move: the least
-        // scrolling that shows the whole row.
+        // A press scrolls its row into view only after Qt's delay, and a key
+        // to the tree stops that (`delayedAutoScroll`).
+        let now = ui.input(|i| i.time);
+        if self.pressed.is_some_and(|(p, ..)| p == page)
+            && ui.memory(|m| m.has_focus(tree_focus_id(page)))
+            && ui.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))
+            })
+        {
+            self.pressed = None;
+        }
+        if let Some((_, row, at)) = self.pressed.filter(|(p, ..)| *p == page) {
+            let due = at + caspar_common::scroll_to::delayed_auto_scroll_ms() as f64 / 1000.0;
+            if now >= due {
+                self.pressed = None;
+                if self.tree(page).current() == Some(row) {
+                    self.reveal = Some((page, row, ScrollHint::EnsureVisible));
+                }
+            } else {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_secs_f64(due - now));
+            }
+        }
+        // `scrollTo(row, hint)` after a keyboard move, a delayed press scroll
+        // or [`LibraryPanel::scroll_to`], as `QTreeView::scrollTo` works it
+        // out (`caspar_common::scroll_to`, item 424).
         if let Some((_, row, hint)) = self.reveal.take_if(|(p, _, _)| *p == page) {
             if let Some(to) = visible.iter().position(|&r| r == row) {
                 let (viewport, offset) = self.tree_views[page.index()];
-                let top = to as f32 * height;
-                match hint {
-                    ScrollHint::PositionAtTop => {
-                        area = area.vertical_scroll_offset(top);
-                    }
-                    ScrollHint::EnsureVisible if top < offset => {
-                        area = area.vertical_scroll_offset(top);
-                    }
-                    ScrollHint::EnsureVisible if top + height > offset + viewport => {
-                        area = area.vertical_scroll_offset(top + height - viewport);
-                    }
-                    ScrollHint::EnsureVisible => {}
+                // Only `treeWidgetTool` is `ScrollPerPixel`
+                // (LibraryWidget.ui); the media trees keep Qt's default
+                // `ScrollPerItem`.
+                let y = if page == Page::Tools {
+                    caspar_common::scroll_to::tree_offset(
+                        to as f32 * height,
+                        height,
+                        offset,
+                        viewport,
+                        visible.len() as f32 * height,
+                        hint,
+                    )
+                } else {
+                    caspar_common::scroll_to::tree_offset_per_item(
+                        to,
+                        visible.len(),
+                        height,
+                        offset,
+                        viewport,
+                        hint,
+                    )
+                };
+                if let Some(y) = y {
+                    area = area.vertical_scroll_offset(y);
                 }
             }
         }
+        let mut pressed: Option<usize> = None;
         let scrolled = area.show_rows(ui, height, visible.len(), |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for &row in &visible[range] {
                 let response = self.row_ui(ui, page, row, enabled);
                 if !enabled {
                     continue;
+                }
+                if response.contains_pointer() && ui.input(|i| i.pointer.any_pressed()) {
+                    pressed = Some(row);
                 }
                 if response.double_clicked() {
                     double_clicked = Some(row);
@@ -413,7 +456,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 if response.secondary_clicked() {
                     secondary = Some(row);
                 }
-                if response.drag_started() {
+                // Qt's 10 px, not egui's 6 px or a long press.
+                if caspar_common::drag_look::drag_started(&response) {
                     drag_started = Some(row);
                 }
                 if let Some(entries) = &menu {
@@ -449,6 +493,22 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             scrolled.inner_rect.height(),
             scrolled.state.clamped_offset().y,
         );
+        if let Some(row) = pressed {
+            // The second press of a double click on the same row cancels
+            // the delayed scroll (Qt's `mouseDoubleClickEvent`).
+            self.pressed = match self.pressed {
+                Some((p, r, at))
+                    if caspar_common::scroll_to::is_double_press(
+                        p == page && r == row,
+                        at,
+                        now,
+                    ) =>
+                {
+                    None
+                }
+                _ => Some((page, row, now)),
+            };
+        }
 
         if clicked.is_some() || double_clicked.is_some() || secondary.is_some() {
             if !ui.memory(|m| m.has_focus(tree_focus_id(page))) {
@@ -476,24 +536,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             }
         }
 
-        // What is being dragged, beside the pointer.
-        if let Some(payload) = egui::DragAndDrop::payload::<LibraryDrag>(ui.ctx()) {
-            if let Some(pos) = ui.ctx().pointer_interact_pos() {
-                let count = payload.data.split(';').count();
-                let label = if count == 1 {
-                    "1 item".to_string()
-                } else {
-                    format!("{count} items")
-                };
-                egui::Area::new(ui.scope_id().with("caspar-library-drag"))
-                    .order(egui::Order::Tooltip)
-                    .fixed_pos(pos + Vec2::new(12.0, 8.0))
-                    .interactable(false)
-                    .show(ui.ctx(), |ui| {
-                        egui::Frame::popup(ui.style()).show(ui, |ui| ui.label(label));
-                    });
-            }
-        }
+        // Nothing travels with the cursor but the drag cursor: the Library
+        // trees' QDrag has no pixmap (see caspar_common::drag_look).
     }
 
     fn row_ui(&self, ui: &mut Ui, page: Page, row: usize, enabled: bool) -> egui::Response {
@@ -702,6 +746,11 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
 
     fn keyboard(&mut self, ui: &mut Ui) {
         let Some(page) = self.focus else { return };
+        // An open menu (the right-click one keeps the tree focused) has the
+        // keyboard, as a QMenu grabs it: the tree behind sees no keys.
+        if egui::Popup::is_any_open(ui.ctx()) {
+            return;
+        }
         let tree = tree_focus_id(page);
         if page != self.page
             || ui
@@ -877,6 +926,100 @@ mod tests {
         }
     }
 
+    /// A click on a row cut by the bottom edge makes it current at once, but
+    /// the tree scrolls it into view only after Qt's delay
+    /// (`delayedAutoScroll`: double-click interval + 100 ms), item 424.
+    #[test]
+    fn a_clicked_row_scrolls_into_view_after_qts_delay() {
+        for double in [false, true] {
+            clicked_row_scrolls(double);
+        }
+    }
+
+    /// A click on a cut-off row scrolls it in after Qt's delay; a double
+    /// click does not scroll it at all (`mouseDoubleClickEvent` clears
+    /// `pressedIndex`, so the delayed scroll finds nothing to do).
+    fn clicked_row_scrolls(double: bool) {
+        use crate::view_model::{DeviceModel, LibraryModel};
+        let delay = caspar_common::scroll_to::delayed_auto_scroll_ms() as f64 / 1000.0;
+        let mut vm = MockViewModel::new();
+        vm.devices = vec![DeviceModel {
+            name: "Studio".into(),
+            address: "10.0.0.1".into(),
+            shadow: "No".into(),
+            ..DeviceModel::default()
+        }];
+        vm.library = (0..200)
+            .map(|i| {
+                let name = format!("CLIP{i:03}");
+                LibraryModel::new(i, &name, &name, "Studio", "MOVIE", 0, "")
+            })
+            .collect();
+        let mut panel = LibraryPanel::new(vm);
+        panel.load_library();
+        MockViewModel::deliver(&mut panel);
+        panel.set_page(Page::Movie);
+        let ctx = egui::Context::default();
+        let at = |time: f64, events: Vec<egui::Event>| egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(400.0, 600.0),
+            )),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        let run = |panel: &mut LibraryPanel<MockViewModel>, input| {
+            let mut out = ctx.run_ui(input, |ui| panel.ui(ui));
+            out.textures_delta.clear();
+        };
+        run(&mut panel, at(0.0, Vec::new()));
+        run(&mut panel, at(0.1, Vec::new()));
+        let (viewport, offset) = panel.tree_views[Page::Movie.index()];
+        assert_eq!(offset, 0.0);
+        let pos = egui::pos2(100.0, panel.tree_rect.top() + viewport - 2.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        run(
+            &mut panel,
+            at(1.0, vec![egui::Event::PointerMoved(pos), button(true)]),
+        );
+        run(&mut panel, at(1.05, vec![button(false)]));
+        if double {
+            run(&mut panel, at(1.07, vec![button(true)]));
+            run(&mut panel, at(1.09, vec![button(false)]));
+        }
+        let current = panel
+            .tree(Page::Movie)
+            .current()
+            .expect("clicked row current");
+        run(&mut panel, at(1.1, Vec::new()));
+        assert_eq!(panel.tree_views[Page::Movie.index()].1, 0.0, "not at once");
+        run(&mut panel, at(1.0 + delay - 0.02, Vec::new()));
+        assert_eq!(
+            panel.tree_views[Page::Movie.index()].1,
+            0.0,
+            "not before the delay"
+        );
+        run(&mut panel, at(1.0 + delay, Vec::new()));
+        run(&mut panel, at(1.0 + delay + 0.05, Vec::new()));
+        // Past the delay counted from the second press too.
+        run(&mut panel, at(1.0 + delay + 0.2, Vec::new()));
+        run(&mut panel, at(1.0 + delay + 0.25, Vec::new()));
+        let (_, offset) = panel.tree_views[Page::Movie.index()];
+        if double {
+            assert_eq!(offset, 0.0, "a double click does not scroll");
+            assert!(panel.pressed.is_none());
+        } else {
+            assert!(offset > 0.0, "scrolled to row {current}");
+        }
+        assert_eq!(panel.tree(Page::Movie).current(), Some(current));
+    }
+
     /// Page Up/Down on a Library tree move by its visible height
     /// (`QTreeView::moveCursor`) at two window heights, scroll the row into
     /// view, and with Shift extend the selection (extended selection).
@@ -938,13 +1081,14 @@ mod tests {
                 "{height}"
             );
             assert_eq!(panel.tree(Page::Movie).selection(), [per_page]);
-            // Scrolled so the new row shows, at the bottom.
+            // Scrolled so the new row shows, at the bottom: the media trees
+            // scroll per item in Qt, so the view's top row is the first one
+            // that leaves the new row whole at the bottom (here row 1).
             frame_at(&ctx, &mut panel, Vec::new(), height);
             let (_, offset) = panel.tree_views[Page::Movie.index()];
-            let bottom = (per_page + 1) as f32 * rh;
             assert!(
-                offset > 0.0 && bottom <= offset + viewport + 0.5,
-                "{offset} {bottom} {viewport}"
+                (offset - rh.round()).abs() <= 0.5,
+                "{offset} {rh} {viewport}"
             );
             // Shift+Page Down: from the anchor to a page further.
             frame_at(
@@ -1009,6 +1153,12 @@ mod tests {
         );
         let texts = painted_after(&ctx, &mut panel);
         assert!(!texts.iter().any(|t| t == "Add item"), "menu closed");
+        // The tree has the keyboard again (QApplication::closePopup gives
+        // the focus back): Down goes to the next tool.
+        let at = panel.tree(Page::Tools).current();
+        frame(&ctx, &mut panel, vec![key(egui::Key::ArrowDown)]);
+        frame(&ctx, &mut panel, Vec::new());
+        assert_ne!(panel.tree(Page::Tools).current(), at, "focus came back");
     }
 
     /// The texts one more frame of `panel` paints in `ctx`.

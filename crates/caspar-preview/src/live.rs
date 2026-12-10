@@ -100,6 +100,9 @@ pub struct LivePanel {
     audio_tracks: Vec<AudioTrack>,
     current_track: i32,
     surface: VideoSurface,
+    /// Key events the Live window got while it had the keyboard, for the
+    /// main window's application shortcuts ([`LivePanel::take_window_keys`]).
+    window_keys: Vec<egui::Event>,
 }
 
 impl LivePanel {
@@ -128,6 +131,7 @@ impl LivePanel {
             audio_tracks: Vec::new(),
             current_track: -1,
             surface: VideoSurface::default(),
+            window_keys: Vec::new(),
         }
     }
 
@@ -404,7 +408,7 @@ impl LivePanel {
             .live_button()
             .show(ui, |ui| {
                 caspar_common::panel_layout_menu::ui::entries(ui, "Live");
-                ui.menu_button("Connect to", |ui| {
+                caspar_common::menu::menu_button(ui, "Connect to", |ui| {
                     for entry in &entries {
                         if ui.button(&entry.label).clicked() {
                             picked = Some(Picked::Connect(entry.clone()));
@@ -418,8 +422,8 @@ impl LivePanel {
                     }
                 });
                 ui.separator();
-                ui.menu_button("Audio", |ui| {
-                    ui.menu_button("Audio Track", |ui| {
+                caspar_common::menu::menu_button(ui, "Audio", |ui| {
+                    caspar_common::menu::menu_button(ui, "Audio Track", |ui| {
                         for (track, current) in &tracks {
                             if widgets::check_entry(ui, *current, &track.name) {
                                 picked = Some(Picked::Track(track.id));
@@ -452,11 +456,22 @@ impl LivePanel {
         }
     }
 
+    /// The key presses and releases the Live window had since the last
+    /// call. The Live window is a modeless top-level `QDialog`, so Qt fires
+    /// the client's `Qt::ApplicationShortcut`s (the double-Esc panic clear,
+    /// Toggle Preview and Autostep Mode, next and previous rundown tab) from
+    /// it; the window runs them through its shortcut map as from a modeless
+    /// dialog.
+    pub fn take_window_keys(&mut self) -> Vec<egui::Event> {
+        std::mem::take(&mut self.window_keys)
+    }
+
     /// The Live window: 1280 by 720, titled "Live", with minimise, maximise
     /// and close. Closing it leaves window mode.
     fn dialog_window(&mut self, ctx: &egui::Context) {
         let builder = egui::ViewportBuilder::default()
             .with_title("Live")
+            .with_app_id(caspar_common::DESKTOP_APP_ID)
             .with_inner_size([1280.0, 720.0])
             .with_fullscreen(self.dialog.is_fullscreen());
         let surface = &self.surface;
@@ -466,9 +481,25 @@ impl LivePanel {
             |ui, _| {
                 let rect = ui.max_rect();
                 surface.paint(ui, rect);
-                ui.input(|i| i.viewport().close_requested())
+                let keys: Vec<egui::Event> = ui.input(|i| {
+                    if !i.focused {
+                        return Vec::new();
+                    }
+                    i.events
+                        .iter()
+                        .filter(|e| matches!(e, egui::Event::Key { .. }))
+                        .cloned()
+                        .collect()
+                });
+                (ui.input(|i| i.viewport().close_requested()), keys)
             },
         );
+        let (close, keys) = close;
+        if !keys.is_empty() {
+            self.window_keys.extend(keys);
+            // The main window reads them on its next pass.
+            ctx.request_repaint();
+        }
         if close {
             self.toggle_window_mode();
         }
