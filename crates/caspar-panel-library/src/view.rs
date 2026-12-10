@@ -12,7 +12,6 @@ use caspar_common::text_fit;
 
 use crate::style::{MEDIA_ROW_HEIGHT, TOOLBOX_TAB_HEIGHT, TOOL_ROW_HEIGHT};
 
-use crate::drag::LibraryDrag;
 use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers};
 use crate::rows::{col, Page};
 use crate::view_model::LibraryViewModel;
@@ -324,7 +323,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 if response.secondary_clicked() {
                     secondary = Some(row);
                 }
-                if response.drag_started() {
+                // Qt's 10 px, not egui's 6 px or a long press.
+                if caspar_common::drag_look::drag_started(&response) {
                     drag_started = Some(row);
                 }
                 if let Some(entries) = &menu {
@@ -376,24 +376,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             }
         }
 
-        // What is being dragged, beside the pointer.
-        if let Some(payload) = egui::DragAndDrop::payload::<LibraryDrag>(ui.ctx()) {
-            if let Some(pos) = ui.ctx().pointer_interact_pos() {
-                let count = payload.data.split(';').count();
-                let label = if count == 1 {
-                    "1 item".to_string()
-                } else {
-                    format!("{count} items")
-                };
-                egui::Area::new(ui.scope_id().with("caspar-library-drag"))
-                    .order(egui::Order::Tooltip)
-                    .fixed_pos(pos + Vec2::new(12.0, 8.0))
-                    .interactable(false)
-                    .show(ui.ctx(), |ui| {
-                        egui::Frame::popup(ui.style()).show(ui, |ui| ui.label(label));
-                    });
-            }
-        }
+        // Nothing travels with the cursor but the drag cursor: the Library
+        // trees' QDrag has no pixmap (see caspar_common::drag_look).
     }
 
     fn row_ui(&self, ui: &mut Ui, page: Page, row: usize, enabled: bool) -> egui::Response {

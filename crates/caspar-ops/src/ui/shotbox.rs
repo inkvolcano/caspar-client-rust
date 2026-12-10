@@ -3,6 +3,7 @@
 //! rundown items and Library entries are dropped onto it by the shell, which
 //! calls [`Shotbox::drop_items`](crate::shotbox::Shotbox::drop_items).
 
+use caspar_common::drag_look;
 use egui::{Align, Button, Frame, Layout, RichText, Sense, Stroke, Ui, Vec2};
 
 use super::{badge_text, channel_color, chip, rgba};
@@ -163,6 +164,9 @@ impl ShotboxPanel {
                 (rgba(45, 45, 45, 180), rgba(70, 70, 70, 200))
             };
             let label = label_of(&row.data);
+            // What the row paints, for the picture that follows the cursor
+            // while it is dragged.
+            let painted_from = drag_look::mark(ui.ctx(), ui.layer_id());
             let frame = Frame::new()
                 .fill(fill)
                 .stroke(Stroke::new(1.0, border))
@@ -222,7 +226,26 @@ impl ShotboxPanel {
                     Sense::click_and_drag(),
                 )
                 .on_hover_text("Drag to reorder. Right-click to remove.");
-            response.dnd_set_drag_payload(RowDrag(i));
+            // `QApplication::startDragDistance()`, and the row's own picture
+            // (`frame->grab()`) at Qt's default hot spot: its top left 10 px
+            // right of and below the cursor.
+            if drag_look::drag_started(&response) {
+                egui::DragAndDrop::set_payload(ui.ctx(), RowDrag(i));
+            }
+            if egui::DragAndDrop::payload::<RowDrag>(ui.ctx()).is_some_and(|d| d.0 == i) {
+                if let Some(pointer) = ui.ctx().pointer_latest_pos() {
+                    let painted_to = drag_look::mark(ui.ctx(), ui.layer_id());
+                    drag_look::show_picture(
+                        ui.ctx(),
+                        ui.scope_id().with(("shotbox-row-picture", i)),
+                        ui.layer_id(),
+                        (painted_from, painted_to),
+                        frame.response.rect.min,
+                        pointer,
+                        Vec2::from(drag_look::DEFAULT_HOT_SPOT),
+                    );
+                }
+            }
             if let Some(from) = response.dnd_release_payload::<RowDrag>() {
                 moved = Some((from.0, i));
             }

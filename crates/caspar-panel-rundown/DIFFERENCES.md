@@ -86,8 +86,6 @@ missing here is now drawn; where the port still differs:
 - **Library drags reach the rundown.** The rundown reads the Library's own
   drag payload (`DragPayload::from_dnd`), so it depends on
   `caspar-panel-library` for that one type. <!-- difference: panel-rundown/library-drags-reach-rundown -->
-- **Stored data dropped on a template row** outlines the row while it hovers;
-  the original gave no sign. <!-- difference: panel-rundown/stored-data-dropped-template-row -->
 
 ## Open Rundown from URL (`open_from_url`)
 
