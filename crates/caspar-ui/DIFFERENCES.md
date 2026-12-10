@@ -47,6 +47,23 @@
 
 ## Keyboard (`src/shortcuts.rs`)
 
+Under other keyboard layouts the shortcuts follow Qt's `possibleKeys`
+(`egui_input::possible_keys`), checked against Qt's own xkb code on eight
+layouts (`tests/keyboard_layouts.rs`, `oracle/keyboard_layouts`). While an
+input method composes, its keys reach no shortcut, as in Qt
+(`egui_input::Composition`). Where they differ:
+
+- **A key whose character egui has no key for is the key at that place on a
+  US keyboard.** egui-winit does this so Ctrl+C works on Cyrillic and Greek
+  layouts (Qt does the same there). On Latin layouts Qt does not: Ctrl with
+  AZERTY's `$` key does nothing in the original, here it is Ctrl+] (next
+  rundown tab); Ctrl+AltGr with a letter is Ctrl with that letter here.
+  The window cannot tell, because eframe passes on only egui's key. <!-- difference: ui/layout-keys-without-egui-key -->
+- **On AZERTY the banks are Ctrl+& ... Ctrl+ç (the digit keys without
+  Shift).** Qt makes them Ctrl+Shift with the digit key, where the digits
+  are. egui reports AZERTY's Shift+& the same way as a US keyboard's Shift+2
+  (`@`, which egui has no key for), so taking Shift off would also fire the
+  banks from Ctrl+Shift+2 on US keyboards, where Qt fires nothing. <!-- difference: ui/azerty-banks-without-shift -->
 - **No keypad flag, one Enter.** egui does not say whether a key came from the
   keypad, and reports Return and the keypad's Enter both as `Enter`. The Rust
   client sees every key as a main-keyboard key and every Enter as Return.
@@ -198,6 +215,46 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
   does. <!-- difference: ui/edit-undo-redo-rundown-copy-paste -->
 
+## Text in other scripts (egui's text layout)
+
+Labels, names and notes in any script are stored, copied, pasted and saved
+exactly (`caspar-commands/tests/text_round_trip.rs`, and the rundown XML and
+database differentials against the C++ client). Names too long for their
+place are cut as Qt cuts them: Library rows and Simple Mode labels end in
+"…" between whole characters (`caspar_widgets::elide_right`), rundown labels
+are cut at the row's edge with no "…" (the original's label is a 5000 px
+`QLabel`). How they are drawn differs, because egui lays text out glyph by
+glyph with no shaping engine, where Qt uses HarfBuzz and the Unicode
+bidirectional algorithm:
+
+- **Right-to-left text is drawn left to right.** Hebrew and Arabic letters
+  appear in the order they are stored, mixed lines are not reordered, and
+  bidi controls (U+202E, U+2067) do nothing. Arabic letters are not joined
+  (each shows its isolated form), and Indic conjuncts and Thai marks are not
+  formed. Typing and the cursor follow the stored order too. <!-- difference: ui/no-bidi-or-shaping (no test: egui has no bidi or shaping engine; seen by eye) -->
+- **Emoji are one-colour, and sequences are drawn as their parts.** A ZWJ
+  family shows as its people side by side, a flag as two letter boxes, a
+  skin tone as a separate swatch; Qt (with a colour emoji font installed)
+  draws each as one picture. Combining accents are drawn over the letter
+  without the font's mark positioning, so stacked accents can overlap. <!-- difference: ui/emoji-sequences-drawn-as-parts (no test: egui draws one glyph per character; seen by eye) -->
+- **The text cursor steps over characters, not graphemes.** In a text
+  field the arrow keys and Backspace can land between a letter and its
+  combining accent or inside an emoji sequence, where Qt moves over the
+  whole cluster. <!-- difference: ui/cursor-steps-characters (no test: egui's TextEdit cursor; seen by hand) -->
+
+## Number fields (`src/number_locale.rs`)
+
+Every spin box shows and reads numbers in the system locale, as the
+original's `QSpinBox`es do (`0,500` under `nl_NL`); files, the database and
+AMCP keep C-locale numbers (`a_comma_locale_shows_commas_and_saves_points`).
+
+- **On Windows and macOS only the separators come from the OS.** Qt asks the
+  OS's region format for every number symbol; here the decimal and group
+  separators are the OS's (`GetLocaleInfoEx`, `NSLocale.currentLocale`, so a
+  user's own choice is followed), while the minus sign and digits come from
+  Qt's locale table for the region format's name. Linux reads
+  `LC_ALL`/`LC_NUMERIC`/`LANG` exactly as Qt does. <!-- difference: ui/number-locale-other-symbols-from-table (no test: needs a changed region setting on Windows or macOS) -->
+
 ## Window (`src/app.rs`, `src/window.rs`, `src/dock.rs`)
 
 Found by the method-level parity audit (`tools/method-parity-shell.py`,
@@ -207,13 +264,6 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   `WM_NCHITTEST` itself so the top 6 px of the client area resize the window
   (Windows 11's border is 1 px). winit draws the system frame and its own
   hit-testing, so the extra zone is not there. <!-- difference: ui/no-nativeevent-resize-zone (no test: Windows window-manager hit testing; nothing to call in a test) -->
-- **No `PanelResizeHandle`.** The original puts a drag handle under each
-  fixed-height side panel. The dock's own splitters resize here, with
-  `dock::enforce_min_widths` and the layout's panel heights. <!-- difference: ui/no-panelresizehandle -->
-- **No `WheelGuard`.** It stops a wheel over an unfocused spin box, combo box
-  or slider from changing it and passes the wheel to the scroll area. egui's
-  combo boxes, drag values and sliders take no wheel input, so the page
-  scrolls already. <!-- difference: ui/no-wheelguard -->
 - **Settings > Start in fullscreen** is honoured as `loadConfiguration` does,
   besides `-f`. **File > Open Recent Rundown** reads the database's list each
   time it opens and **Clear Menu** deletes it there (`openRecentMenuHovered`,
@@ -231,8 +281,8 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   them off ("Shift" for `Shift+C`); egui sizes the menu to its entries. <!-- difference: ui/light-menus-wide-enough-shortcuts (no test: egui sizes a popup to its entries; the window-chrome screenshots, which need the C++ app, show it) -->
 - **A panel listed in two layout columns** shows once, in the last column, as
   the original's reparenting leaves it; the layout model still lists it in
-  both (`layout::build` matches the C++ data), and `dock::plan` drops the
-  earlier one. <!-- difference: ui/panel-listed-two-layout-columns -->
+  both (`layout::build` matches the C++ data), and `dock::PanelDock::new`
+  drops the earlier one. <!-- difference: ui/panel-listed-two-layout-columns -->
 
 ## Startup guard and OSC remote triggering (`src/startup.rs`, `src/remote.rs`)
 
@@ -339,6 +389,22 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   the changes. Here the rundown stays open (and a New/Open waiting on it is
   dropped), or the quit stops as if Cancel was pressed; the warning about
   the failed save stays up, and the recovery copies are untouched. <!-- difference: ui/unsaved-yes-not-saved-stays-open -->
+- **Auto-save writes on another thread.** `autoSaveTick` serialised every
+  tab on the GUI thread each tick, to compare it with the last copy (430 ms
+  with nine 2,000-row tabs even when nothing changed, 500 ms writing them
+  all, in the C++ client). The window copies two tabs' rows a frame and
+  serialises, compares and writes them on an "auto-save" thread, never over
+  a crashed run's kept copies; the copies, the
+  status message and the rules for which tabs are written are the
+  original's. A tab closed while its copy is written leaves no copy behind.
+  <!-- difference: ui/auto-save-on-another-thread -->
+- **Recovery fills the empty start tab once the window is full.** The
+  original opened a new tab for every copy; with ten copies and the empty
+  tab every start opens, the tenth found no room, was read into the ninth
+  recovered tab instead, and then every copy was deleted, so one rundown
+  was lost. The window reads it into the empty, never-saved tab, and a copy
+  that still finds no tab is kept for the next start.
+  <!-- difference: ui/recovery-fills-the-empty-tab -->
 
 ## Menu enabling, Export As-Run Log, sheet cache and relay (`src/host/main_menu.rs`, `src/host/as_run_export.rs`, `src/host/sheets.rs`)
 
@@ -384,9 +450,10 @@ Remote Desktop session or a monitor coming and going:
   session) or while the window is minimized (Windows reports it at -32000,-32000). <!-- difference: ui/window-untouched-without-screens -->
 - **The Live window comes back from an unplugged monitor** too, to the middle of the primary
   screen, as the main window does. <!-- difference: ui/other-windows-brought-back -->
-- **Columns squeezed by a narrow window come back.** The column minimums (`dock::MinWidths`) remember
-  the width each column had before the window narrowed and give it back when the window widens, as
-  a QSplitter column with no stretch keeps its width. A column dragged meanwhile keeps where it was
+- **Columns squeezed by a narrow window come back.** A side column keeps its own width
+  (`dock::PanelDock::column_widths`): a window narrower than the columns squeezes them only for as
+  long as it is narrow, and they are as wide as before when it widens, as a QSplitter column with no
+  stretch keeps its width. A column dragged meanwhile keeps where it was
   dropped (within its minimum). <!-- difference: ui/columns-come-back-after-narrow-window -->
 - **A new window's frame is fitted inside the work area.** The window shrinks so that its frame
   (title bar and borders) fits, not only its inside, and a window that opens past the right or
@@ -414,11 +481,13 @@ Remote Desktop session or a monitor coming and going:
 - **A Shell Command item set to wait blocks the window** until its program
   ends or times out, as the original blocks its GUI thread on purpose. Item
   timers, GPI and OSC wait with it, as they did. <!-- difference: ui/shell-command-item-set-wait-blocks -->
-- **A Shell Command's output is what it wrote by the time it exits**, read
-  for up to 50 ms after the exit. Qt reads what is buffered at that moment.
-  A program it started that keeps the output pipe open (`cmd /c start ...`,
-  `sh -c "... &"`) holds neither the window nor the report. What that
-  program writes later is read and dropped, where Qt closes the pipe. <!-- difference: ui/shell-command-s-output-what-wrote -->
+- **A Shell Command's output is what it wrote by the time it exits.** When
+  the end is seen, what is waiting in the pipe is read at once and the pipe
+  is closed, as Qt's `_q_processDied` reads what is available before
+  `finished`. A program it started that keeps the output pipe open
+  (`cmd /c start ...`, `sh -c "... &"`) holds neither the window nor the
+  report, and gets a broken pipe at its next write. The reader thread lets
+  its end go within 50 ms (Qt closes it at once). <!-- difference: ui/shell-command-s-output-what-wrote -->
 - **The time triggers, watch folders and as-run log run on the clock while
   the window is hidden** (`OpsHost::background` from `App::logic`), and
   HTTP log lines are stamped when the reply arrives. <!-- difference: ui/time-triggers-watch-folders-run-log -->
@@ -490,6 +559,16 @@ the servers. What differs:
   close box. The C++ client has nothing like it; unset (always, outside the
   test) nothing changes. <!-- difference: ui/caspar-smoke-quit-file-closes-window -->
 
+## Visual sweep hook (`src/visual_areas.rs`)
+
+- **`CASPAR_VISUAL_AREAS` writes where the window's dialogs and menus are.**
+  Added for the visual sweep (`tests/visual/sweep`, item 372): Qt dialogs and
+  menus are windows of their own that the harness finds with xdotool; egui
+  draws them inside the one window. When the variable is set, the window
+  writes the rectangles of its visible egui areas to the file it names
+  whenever they change. The C++ client has nothing like it; unset (always,
+  outside the harness) nothing changes. <!-- difference: ui/caspar-visual-areas-writes-dialog-rects -->
+
 ## Watch folders (`src/host/triggers.rs`)
 
 - The poll timer and the one-turn delay before a listing is applied run on
@@ -508,6 +587,10 @@ the servers. What differs:
   startup line's two numbers to the file it names, for the CI performance
   gates (`crates/caspar-perf-gates`, item 189). The C++ client has nothing
   like it; unset, nothing is written. <!-- difference: ui/caspar-perf-first-frame-file -->
+- **`CASPAR_PERF_MILESTONES_FILE`** (with `CASPAR_PERF_LIBRARY_CLIPS`)
+  makes the window add `servers_connected <ms>` and `library_listed <ms>`
+  to the file it names, for the cold-start gate (items 287). Unset, nothing
+  is written. <!-- difference: ui/caspar-perf-milestones-file -->
 
 ## Nothing blocks the window's thread (item 268, `docs/ui-thread.md`)
 

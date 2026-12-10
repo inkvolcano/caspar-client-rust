@@ -33,6 +33,11 @@ int main()
     ranges("LETTER_OR_NUMBER", [](char32_t c) { return QChar::isLetterOrNumber(c); });
     ranges("DIGIT", [](char32_t c) { return QChar::isDigit(c); });
     ranges("SPACE", [](char32_t c) { return QChar::isSpace(c); });
+    // The strong directions QString::isRightToLeft looks for (item 276).
+    ranges("DIR_L", [](char32_t c) { return QChar::direction(c) == QChar::DirL; });
+    ranges("DIR_R_AL", [](char32_t c) {
+        return QChar::direction(c) == QChar::DirR || QChar::direction(c) == QChar::DirAL;
+    });
 
     // Simple case folding: every code point that folds to another.
     std::printf("pub(crate) static CASE_FOLD: &[(u32, u32)] = &[\n");

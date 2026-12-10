@@ -22,16 +22,21 @@ use std::cmp::Ordering;
 pub mod case;
 pub mod color;
 pub mod dir;
+pub mod file;
 pub mod file_info;
 pub mod hash;
 pub mod io;
 pub mod ip;
+pub mod locale;
+#[rustfmt::skip]
+mod locale_data;
 #[cfg(feature = "net")]
 pub mod net;
 pub mod percent;
 pub mod qchar;
 mod qchar_tables;
 pub mod size;
+pub mod spin;
 pub mod string;
 #[cfg(feature = "url")]
 pub mod url;

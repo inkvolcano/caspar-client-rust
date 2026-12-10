@@ -42,6 +42,10 @@ g++ -std=c++17 -O1 -fPIC -w $DEFINES $INCLUDES \
 HOME_DIR="$(mktemp -d)"
 trap 'rm -rf "$HOME_DIR"' EXIT
 GOLDEN="$ROOT/crates/caspar-ui/tests/golden"
+# Item 278: every spin box, for oracle/number_fields.
+SPIN_FIELDS=1 HOME="$HOME_DIR" QT_QPA_PLATFORM=offscreen "$OUT/settings_window_oracle" \
+    > "$ROOT/crates/caspar-ui/tests/golden/number_fields/settings.txt" 2> "$OUT/settings_spin.log"
+rm -rf "${HOME_DIR:?}"/* "${HOME_DIR:?}"/.[!.]* 2>/dev/null || true
 HOME="$HOME_DIR" QT_QPA_PLATFORM=offscreen "$OUT/settings_window_oracle" > "$GOLDEN/settings_window.golden" 2> "$OUT/settings_window.log"
 (cd "$CLIENT" && git rev-parse HEAD) > "$GOLDEN/settings_window.ORIGINAL_COMMIT"
 echo "$(grep -vc '^#' "$GOLDEN/settings_window.golden") inputs written to $GOLDEN/settings_window.golden"
