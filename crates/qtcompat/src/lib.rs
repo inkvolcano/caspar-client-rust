@@ -10,6 +10,8 @@
 //! Every function in this crate is checked against the real Qt by the oracle in
 //! `oracle/`, which compiles the original C++ and prints what it produces.
 
+#![deny(missing_docs)]
+
 use std::cmp::Ordering;
 
 /// `QString::arg(double)` with its defaults: `%g` with six significant digits.
@@ -99,6 +101,28 @@ pub fn compare_utf16(left: &str, right: &str) -> Ordering {
 /// `QString::compare(a, b, Qt::CaseInsensitive)`: code units compared after
 /// folding each one's case.
 pub fn compare_case_insensitive(left: &str, right: &str) -> Ordering {
+    // ASCII first, a byte at a time: that is nearly every clip name, and
+    // going through UTF-16 and Unicode case tables for it made sorting the
+    // Library by name five times slower than Qt (docs/performance.md). At the
+    // first byte that is not ASCII on either side, both sides are at the same
+    // character boundary and the same UTF-16 position, so the rest is
+    // compared the full way.
+    let (l, r) = (left.as_bytes(), right.as_bytes());
+    let mut i = 0;
+    while i < l.len() && i < r.len() {
+        let (a, b) = (l[i], r[i]);
+        if a >= 0x80 || b >= 0x80 {
+            return compare_case_insensitive_utf16(&left[i..], &right[i..]);
+        }
+        match a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()) {
+            Ordering::Equal => i += 1,
+            other => return other,
+        }
+    }
+    l.len().cmp(&r.len())
+}
+
+fn compare_case_insensitive_utf16(left: &str, right: &str) -> Ordering {
     let fold = |unit: u16| -> u32 {
         // Qt folds per UTF-16 unit with its own tables; for every character it
         // can fold that is the simple lowercase mapping.
@@ -198,6 +222,47 @@ mod tests {
         assert_eq!(checksum(b"123456789"), 36974);
         assert_eq!(checksum(b""), 0);
         assert_eq!(checksum(b"test.mov"), 37730);
+    }
+
+    #[test]
+    fn case_insensitive_ascii_fast_path_agrees_with_the_full_comparison() {
+        let words = [
+            "",
+            "a",
+            "A",
+            "ab",
+            "aB",
+            "Ab",
+            "abc",
+            "Café",
+            "CAFÉ",
+            "cafe",
+            "café x",
+            "Über",
+            "über",
+            "uber",
+            "テロップ",
+            "テロップ 2",
+            "\u{212A}elvin",
+            "kelvin",
+            "KELVIN",
+            "z",
+            "Z~",
+            "z_",
+            "[",
+            "`",
+            "\u{1F3AC} clip",
+            "\u{FF41}",
+        ];
+        for l in words {
+            for r in words {
+                assert_eq!(
+                    compare_case_insensitive(l, r),
+                    compare_case_insensitive_utf16(l, r),
+                    "{l:?} vs {r:?}"
+                );
+            }
+        }
     }
 
     #[test]

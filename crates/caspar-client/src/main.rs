@@ -1,13 +1,17 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
 //! CasparCG Client: the application entry (`src/Shell/Main.cpp`).
 //!
-//! Ported so far: the command line, the window and the fullscreen start.
-//! Waiting on other crates: the database (`--sqlitepath`, `--dbmemory` are
-//! parsed but the configuration is the new-database defaults until
-//! `caspar-db` lands), the log file and its retention, the startup guard and
-//! safe start prompt, and starting the device, OSC, GPI and library managers.
+//! Ported so far: the command line, the window, the fullscreen start, the
+//! database (`--sqlitepath`, `--dbmemory`, `~/.CasparCG/Client/Database.s3db`)
+//! and the library and device managers. Waiting on other crates: the log file
+//! and its retention, the startup guard and safe start prompt, and starting
+//! the OSC and GPI managers.
 
 use std::process::ExitCode;
 
+use std::path::PathBuf;
+
+use caspar_core::client::{database_location, DatabaseSource};
 use caspar_ui::shell::{version, APPLICATION_NAME};
 
 /// `CommandLineArgs`.
@@ -109,6 +113,23 @@ fn parse(args: &[String]) -> Parsed {
     }
 }
 
+/// The user's home folder, as `QDir::homePath` gives it.
+fn home_dir() -> PathBuf {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// `loadDatabase`: in memory with `--dbmemory`, else `--sqlitepath`, else
+/// `~/.CasparCG/Client/Database.s3db`.
+fn database_source(args: &CommandLineArgs, home: PathBuf) -> DatabaseSource {
+    if args.dbmemory {
+        DatabaseSource::Memory
+    } else {
+        DatabaseSource::File(database_location(&home, args.sqlitepath.as_deref()))
+    }
+}
+
 fn show_help(program: &str) {
     println!("Usage: {program} [options]\n\n{HELP}");
 }
@@ -138,15 +159,14 @@ fn main() -> ExitCode {
         }
     };
 
-    if args.dbmemory || args.sqlitepath.is_some() {
-        eprintln!("The database is not ported yet: starting with the defaults of a new database.");
-    }
+    let database = database_source(&args, home_dir());
 
     let options = caspar_ui::Options {
         config: None,
         safe_start: false,
         fullscreen: args.fullscreen,
         rundown: args.rundown,
+        database: Some(database),
     };
     match caspar_ui::run(options) {
         Ok(()) => ExitCode::SUCCESS,
@@ -200,6 +220,27 @@ mod tests {
             panic!()
         };
         assert_eq!(args.rundown.as_deref(), Some("show.xml"));
+    }
+
+    #[test]
+    fn the_database_is_where_load_database_puts_it() {
+        let home = PathBuf::from("/home/op");
+        let Parsed::Ok(args) = p(&[]) else { panic!() };
+        assert_eq!(
+            database_source(&args, home.clone()),
+            DatabaseSource::File("/home/op/.CasparCG/Client/Database.s3db".into())
+        );
+        let Parsed::Ok(args) = p(&["-t", "/tmp/x.s3db"]) else {
+            panic!()
+        };
+        assert_eq!(
+            database_source(&args, home.clone()),
+            DatabaseSource::File("/tmp/x.s3db".into())
+        );
+        let Parsed::Ok(args) = p(&["-m", "-t", "/tmp/x.s3db"]) else {
+            panic!()
+        };
+        assert_eq!(database_source(&args, home), DatabaseSource::Memory);
     }
 
     #[test]

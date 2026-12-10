@@ -1,0 +1,2725 @@
+//! The Settings window (`SettingsDialog`): every section, drawn from
+//! [`crate::catalog::ROWS`] where the original used `add*Setting` helpers, and
+//! by hand where it built a tab by hand.
+//!
+//! Most settings are written the moment they change (write-through), as in the
+//! original; Cancel puts them all back from [`Session`]. The fields the original
+//! saves only on OK (Sheets, Templates, Simple Mode, Panel Sizing, the stream
+//! parameters) are held in [`OkFields`] until then.
+//!
+//! The window that opens it runs the loop `MainWindow::showSettingsDialog`
+//! runs: on [`Outcome::Accepted`] it collects [`Outcome::restart`], and when
+//! `reopen` is not empty it calls [`Session::apply_pending_reset`] and opens
+//! Settings again on that section. [`restart_question`] is the question asked
+//! at the end.
+
+use std::collections::BTreeMap;
+use std::time::Instant;
+
+use egui::{Color32, ComboBox, DragValue, RichText, ScrollArea, Ui};
+
+use crate::appearance::ChannelColor;
+use crate::catalog::{self, IntRead, Kind, Read, Row, SECTIONS};
+use crate::deps::{
+    GpiPortModel, GpoPortModel, LayoutRules, PanelCatalog, PlayoutType, ServiceEvent,
+    SettingsBackend, SettingsServices, SheetsProject, SCOPE_PANEL, SCOPE_SIMPLE,
+};
+use crate::device_dialog::{
+    Closed, DeviceDialog, DeviceForm, ImportDeviceDialog, OscOutputDialog, OscOutputForm,
+};
+use crate::layout_editor::{LayoutEditor, LayoutPresetBar};
+use crate::modal::{Answer, Buttons, Prompt};
+use crate::qt::{self, Argb};
+use crate::session::{self, PackItem, SearchHit, Session};
+
+/// The colour of a row whose setting differs from a new installation
+/// (`*[settingChanged="true"] { color: rgb(110, 170, 255); }`).
+pub const CHANGED_COLOR: Color32 = Color32::from_rgb(110, 170, 255);
+const HELP_COLOR: Color32 = Color32::from_rgb(150, 150, 150);
+
+/// The line under the pages.
+pub const INFO_LINE: &str = "* takes effect when the client starts again; OK offers to restart it. Blue: changed from \
+                             the default. Server, GPI and OSC output lists save as you change them.";
+
+/// The GPI action combo's items (SettingsDialog.ui), in
+/// `Playout::enumConstants()` order.
+pub const GPI_ACTIONS: &[&str] = &[
+    "Stop",
+    "Play",
+    "PlayNow",
+    "Pause/Resume",
+    "Load",
+    "Next",
+    "Update",
+    "Invoke",
+    "Preview",
+    "Clear",
+    "ClearVideoLayer",
+    "ClearChannel",
+];
+pub const EDGES: &[&str] = &["Rising Edge", "Falling Edge"];
+
+/// The device list's columns (SettingsDialog.ui), after the hidden id column
+/// and the icon column.
+pub const DEVICE_COLUMNS: &[&str] = &[
+    "Name",
+    "Address",
+    "Port",
+    "Description",
+    "Username",
+    "Password",
+    "Version",
+    "Shadow",
+    "Channels",
+    "Channel Formats",
+    "Preview Channel",
+    "Locked Channel",
+];
+pub const OSC_OUTPUT_COLUMNS: &[&str] = &["Name", "Address", "Port", "Description"];
+
+/// The question the main window asks after Settings closes with settings that
+/// are read only at startup changed.
+pub fn restart_question(keys: &[String]) -> String {
+    format!(
+        "These changes take effect when the client starts again:\n\n{}\n\nRestart it now? Rundowns with unsaved \
+         changes are asked about first.",
+        keys.join(", ")
+    )
+}
+
+// ── Reading and writing a row ────────────────────────────────
+
+/// Whether a check box row is ticked for what is stored.
+pub fn check_value(stored: &str, on: &str, off: &str, read: Read) -> bool {
+    match read {
+        Read::IsOn => stored == on,
+        Read::UnsetOrOn => stored.is_empty() || stored == on,
+        Read::NotOff => stored != off,
+    }
+}
+
+/// What a spin box row shows for what is stored.
+pub fn int_value(stored: &str, min: i32, max: i32, read: IntRead) -> i32 {
+    match read {
+        IntRead::Strict(def) => match qtcompat::to_int(stored) {
+            Some(v) if v >= min && v <= max => v,
+            _ => def,
+        },
+        IntRead::Clamp(def) => {
+            if stored.is_empty() {
+                def.clamp(min, max)
+            } else {
+                qtcompat::to_int(stored).unwrap_or(0).clamp(min, max)
+            }
+        }
+    }
+}
+
+/// What `addDoubleSetting` shows for what is stored.
+pub fn double_value(stored: &str, min: f64, max: f64, default: f64) -> f64 {
+    match qtcompat::to_double(stored) {
+        Some(v) if v >= min && v <= max => v,
+        _ => default,
+    }
+}
+
+/// The index a combo row shows: the stored value, else the row's default, else
+/// the first item.
+pub fn combo_index(items: &[(&str, &str)], stored: &str, default: Option<&str>) -> usize {
+    items
+        .iter()
+        .position(|(_, data)| *data == stored)
+        .or_else(|| default.and_then(|d| items.iter().position(|(_, data)| *data == d)))
+        .unwrap_or(0)
+}
+
+/// A colour row's colour.
+pub fn color_value(stored: &str, default: Argb) -> Argb {
+    qt::parse_hex_color(stored).unwrap_or(default)
+}
+
+/// A slider row's position: the stored value times the divisor, or the
+/// default position when nothing usable is stored (`loadSlider`).
+pub fn slider_position(stored: &str, min: i32, max: i32, default: i32, divisor: f64) -> i32 {
+    match qtcompat::to_double(stored) {
+        Some(v) => ((v * divisor).round() as i32).clamp(min, max),
+        None => default,
+    }
+}
+
+/// The text beside a slider.
+pub fn slider_text(position: i32, divisor: f64) -> String {
+    if divisor > 1.0 {
+        qtcompat::fmt_f(position as f64 / divisor, 1)
+    } else {
+        position.to_string()
+    }
+}
+
+/// What a channel colour slider writes: `QString::number(v / divisor)`.
+pub fn slider_stored(position: i32, divisor: f64) -> String {
+    qt::number(position as f64 / divisor)
+}
+
+/// A key sequence in `QKeySequence::toString()` (portable) form, for the
+/// platform this runs on.
+pub fn key_sequence_text(modifiers: egui::Modifiers, key: egui::Key) -> String {
+    key_sequence_text_for(modifiers, key, cfg!(target_os = "macos"))
+}
+
+/// Stand-in for `caspar_ui::shortcuts::keys` (PR #38, checked against Qt
+/// byte for byte): swap to that once it sits in a crate panels may use.
+///
+/// Qt writes `Meta+Ctrl+Alt+Shift+Key`. On macOS Qt's `Ctrl` is the Command
+/// key and its `Meta` is the physical Control key, so the same keypress stores
+/// the same text in both clients.
+pub fn key_sequence_text_for(modifiers: egui::Modifiers, key: egui::Key, mac: bool) -> String {
+    let (ctrl, meta) = if mac {
+        (modifiers.mac_cmd, modifiers.ctrl)
+    } else {
+        (modifiers.ctrl, modifiers.mac_cmd)
+    };
+    let mut text = String::new();
+    if meta {
+        text.push_str("Meta+");
+    }
+    if ctrl {
+        text.push_str("Ctrl+");
+    }
+    if modifiers.alt {
+        text.push_str("Alt+");
+    }
+    if modifiers.shift {
+        text.push_str("Shift+");
+    }
+    text.push_str(&qt_key_name(key));
+    text
+}
+
+fn qt_key_name(key: egui::Key) -> String {
+    use egui::Key;
+    match key {
+        Key::Escape => "Esc".into(),
+        Key::Enter => "Return".into(),
+        Key::Backspace => "Backspace".into(),
+        Key::Delete => "Del".into(),
+        Key::Insert => "Ins".into(),
+        Key::PageUp => "PgUp".into(),
+        Key::PageDown => "PgDown".into(),
+        Key::ArrowUp => "Up".into(),
+        Key::ArrowDown => "Down".into(),
+        Key::ArrowLeft => "Left".into(),
+        Key::ArrowRight => "Right".into(),
+        Key::Space => "Space".into(),
+        Key::Tab => "Tab".into(),
+        Key::Home => "Home".into(),
+        Key::End => "End".into(),
+        Key::Num0 => "0".into(),
+        Key::Num1 => "1".into(),
+        Key::Num2 => "2".into(),
+        Key::Num3 => "3".into(),
+        Key::Num4 => "4".into(),
+        Key::Num5 => "5".into(),
+        Key::Num6 => "6".into(),
+        Key::Num7 => "7".into(),
+        Key::Num8 => "8".into(),
+        Key::Num9 => "9".into(),
+        Key::Minus => "-".into(),
+        Key::Plus => "+".into(),
+        Key::Equals => "=".into(),
+        Key::Comma => ",".into(),
+        Key::Period => ".".into(),
+        Key::Slash => "/".into(),
+        Key::Backslash => "\\".into(),
+        Key::Semicolon => ";".into(),
+        Key::OpenBracket => "[".into(),
+        Key::CloseBracket => "]".into(),
+        Key::Backtick => "`".into(),
+        Key::Quote => "'".into(),
+        other => other.name().to_string(),
+    }
+}
+
+/// What a setting drives besides the database, run after it is written
+/// (the slots and `applied` callbacks of the original).
+pub fn after_write(key: &str, backend: &dyn SettingsBackend, services: &mut dyn SettingsServices) {
+    match key {
+        "AutoRefreshLibrary" | "RefreshLibraryInterval" => {
+            let on = backend.config("AutoRefreshLibrary") == "true";
+            let interval = qtcompat::to_int(&backend.config("RefreshLibraryInterval")).unwrap_or(0);
+            services.fire_auto_refresh_library(on, interval * 1000);
+        }
+        "ShowThumbnailTooltip" | "ReverseOscTime" | "MarkUsedItems" | "UseFreezeOnLoad" => {
+            services.invalidate_rundown_config();
+        }
+        "DurationFormat" => services.fire_unit_settings_changed(),
+        "DelayType" | "DurationUnit" => {
+            services.invalidate_rundown_config();
+            services.fire_unit_settings_changed();
+        }
+        "UndoHistoryLimit" => {
+            let limit = qtcompat::to_int(&backend.config(key)).unwrap_or(50);
+            services.fire_undo_limit_changed(limit);
+        }
+        "MeterClipLevel" => {
+            let db = qtcompat::to_double(&backend.config(key)).unwrap_or(-0.1);
+            services.set_meter_clip_db(db);
+        }
+        "ReferencePictureSource" => {
+            let value = backend.config(key);
+            services.set_reference_source(&value);
+        }
+        "GpiSerialPort" | "GpiBaudRate" => services.reinitialize_gpi(),
+        "WebServerAddress" => services.restart_web_server(),
+        "CustomizeWidgetHeaders" => services.appearance_changed(),
+        _ if key.starts_with("Header") => services.appearance_changed(),
+        _ => {
+            if let Some(row) = catalog::ROWS.iter().find(|r| r.id == key) {
+                if matches!(row.kind, Kind::Color { .. }) {
+                    services.appearance_changed();
+                }
+            }
+        }
+    }
+}
+
+/// The OSC input ports: an empty field writes the default port.
+pub fn osc_port_text(key: &str, typed: &str) -> String {
+    let typed = typed.trim();
+    if !typed.is_empty() {
+        return typed.to_string();
+    }
+    match key {
+        "OscMonitorPort" => "6250",
+        "OscControlPort" => "3250",
+        "OscWebSocketPort" => "4250",
+        "StreamPort" => "9250",
+        "RepositoryPort" => "8250",
+        _ => "",
+    }
+    .to_string()
+}
+
+// ── Fields saved on OK ───────────────────────────────────────
+
+/// The fields the original keeps in widgets and writes in its `accepted`
+/// handlers.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OkFields {
+    pub text: BTreeMap<&'static str, String>,
+    pub int: BTreeMap<&'static str, i32>,
+    pub check: BTreeMap<&'static str, bool>,
+    pub relay_packs: Vec<PackItem>,
+    pub relay_packs_line: String,
+    pub update_source: String,
+    pub panel_sizes: Vec<(String, String, String)>,
+}
+
+/// (key, min, max, step, suffix, fallback when the stored number is not above 0).
+pub const SHEETS_INTS: &[(&str, i32, i32, i32, &str, i32)] = &[
+    ("SheetsQuotaPerMinute", 1, 6000, 1, "", 60),
+    ("SheetsHostCachePort", 1, 65535, 1, "", 3000),
+    ("SheetsWarmStaleSeconds", 1, 3600, 1, " s", 30),
+    ("SheetsWarmSpacingMs", 0, 60000, 100, " ms", 1500),
+];
+
+impl OkFields {
+    pub fn load(
+        backend: &dyn SettingsBackend,
+        services: &dyn SettingsServices,
+        panels: &dyn PanelCatalog,
+    ) -> Self {
+        let mut f = OkFields::default();
+        let config = |key: &str| backend.config(key);
+        for key in [
+            "SheetsCacheUrl",
+            "SheetsCacheDirectory",
+            "SheetsStrainReportUrl",
+            "TemplatePushPath",
+            "RelayGitHubApi",
+            "StreamParameters",
+        ] {
+            f.text.insert(key, config(key));
+        }
+        f.text
+            .insert("TemplatePushToken", services.template_push_token());
+        f.text.insert("RelayUrl", services.relay_url());
+        f.text.insert("RelayToken", services.relay_token());
+        f.text
+            .insert("RelayCheckInUrl", services.relay_check_in_url());
+        f.text
+            .insert("RelayCheckInToken", services.relay_check_in_token());
+        f.text.insert("UpdateToken", services.update_token());
+        f.text.insert("RelayPushToken", services.repo_push_token());
+
+        for (key, min, max, _, _, fallback) in SHEETS_INTS {
+            let v = qtcompat::to_int(&config(key)).unwrap_or(0);
+            f.int.insert(
+                key,
+                if v > 0 {
+                    v.clamp(*min, *max)
+                } else {
+                    *fallback
+                },
+            );
+        }
+        f.int.insert(
+            "RelayPollMinutes",
+            services.relay_poll_minutes().clamp(1, 1440),
+        );
+        f.int.insert(
+            "RelayFilesPerPoll",
+            services.relay_files_per_poll().clamp(1, 5000),
+        );
+        f.int.insert(
+            "RelayCheckInHeartbeat",
+            services.relay_heartbeat_minutes().clamp(0, 10080),
+        );
+
+        f.check
+            .insert("SheetsHostCache", config("SheetsHostCache") == "true");
+        f.check
+            .insert("SheetsCacheBypass", config("SheetsCacheBypass") == "true");
+        f.check
+            .insert("TemplatePushEnabled", services.template_push_enabled());
+        f.check.insert("RelayEnabled", services.relay_enabled());
+        f.check
+            .insert("RelayPacksLocal", services.relay_packs_decided_locally());
+        f.check.insert("RelayMaster", services.repo_is_master());
+        for key in ["SimpleModeShowPlayStop", "SimpleModeShowPreview"] {
+            let v = config(key);
+            f.check.insert(key, v.is_empty() || v == "true");
+        }
+        f.check
+            .insert("ShowEmptyPanels", config("ShowEmptyPanels") == "true");
+
+        let (items, line) = session::saved_pack_list(&services.relay_pack_filter());
+        f.relay_packs = items;
+        f.relay_packs_line = line;
+        f.update_source = services.update_source();
+        f.panel_sizes = panel_sizing(backend, panels);
+        f
+    }
+
+    fn text(&self, key: &str) -> String {
+        self.text
+            .get(key)
+            .map(|t| t.trim().to_string())
+            .unwrap_or_default()
+    }
+
+    fn flag(&self, key: &str) -> &'static str {
+        if self.check.get(key).copied().unwrap_or(false) {
+            "true"
+        } else {
+            "false"
+        }
+    }
+
+    fn number(&self, key: &str) -> String {
+        self.int.get(key).copied().unwrap_or(0).to_string()
+    }
+
+    /// The Templates tab's `accepted` handler.
+    pub fn write_templates(
+        &self,
+        backend: &mut dyn SettingsBackend,
+        services: &mut dyn SettingsServices,
+    ) {
+        backend.set_config("TemplatePushEnabled", self.flag("TemplatePushEnabled"));
+        backend.set_config("TemplatePushToken", &self.text("TemplatePushToken"));
+        backend.set_config("TemplatePushPath", &self.text("TemplatePushPath"));
+        backend.set_config("RelayEnabled", self.flag("RelayEnabled"));
+        backend.set_config("RelayUrl", &self.text("RelayUrl"));
+        backend.set_config("RelayToken", &self.text("RelayToken"));
+        backend.set_config("RelayPollMinutes", &self.number("RelayPollMinutes"));
+        backend.set_config("RelayFilesPerPoll", &self.number("RelayFilesPerPoll"));
+        backend.set_config("RelayGitHubApi", &self.text("RelayGitHubApi"));
+        if !services.update_sources().is_empty() {
+            backend.set_config("UpdateSource", &self.update_source);
+        }
+        backend.set_config("RelayPacks", &session::relay_packs_text(&self.relay_packs));
+        backend.set_config("RelayPacksLocal", self.flag("RelayPacksLocal"));
+        backend.set_config("RelayCheckInUrl", &self.text("RelayCheckInUrl"));
+        backend.set_config("RelayCheckInToken", &self.text("RelayCheckInToken"));
+        backend.set_config(
+            "RelayCheckInHeartbeat",
+            &self.number("RelayCheckInHeartbeat"),
+        );
+        backend.set_config("UpdateToken", &self.text("UpdateToken"));
+        backend.set_config("RelayMaster", self.flag("RelayMaster"));
+        backend.set_config("RelayPushToken", &self.text("RelayPushToken"));
+        services.restart_web_server();
+        services.relay_start();
+    }
+
+    /// The Sheets tab's `accepted` handler.
+    pub fn write_sheets(
+        &self,
+        backend: &mut dyn SettingsBackend,
+        services: &mut dyn SettingsServices,
+    ) {
+        backend.set_config("SheetsCacheUrl", &self.text("SheetsCacheUrl"));
+        backend.set_config("SheetsQuotaPerMinute", &self.number("SheetsQuotaPerMinute"));
+        backend.set_config("SheetsStrainReportUrl", &self.text("SheetsStrainReportUrl"));
+        backend.set_config("SheetsHostCache", self.flag("SheetsHostCache"));
+        backend.set_config("SheetsHostCachePort", &self.number("SheetsHostCachePort"));
+        backend.set_config("SheetsCacheDirectory", &self.text("SheetsCacheDirectory"));
+        backend.set_config("SheetsCacheBypass", self.flag("SheetsCacheBypass"));
+        backend.set_config(
+            "SheetsWarmStaleSeconds",
+            &self.number("SheetsWarmStaleSeconds"),
+        );
+        backend.set_config("SheetsWarmSpacingMs", &self.number("SheetsWarmSpacingMs"));
+        services.restart_web_server();
+    }
+
+    /// What Test and Check now write first: they act on what is typed.
+    pub fn apply_relay_fields(&self, backend: &mut dyn SettingsBackend) {
+        backend.set_config("RelayUrl", &self.text("RelayUrl"));
+        backend.set_config("RelayToken", &self.text("RelayToken"));
+        backend.set_config("RelayPacks", &session::relay_packs_text(&self.relay_packs));
+    }
+}
+
+/// The Panel Sizing rows: (panel id, shown name, mode). Legacy panels are
+/// listed only when shown, or when a layout already places them.
+pub fn panel_sizing(
+    backend: &dyn SettingsBackend,
+    panels: &dyn PanelCatalog,
+) -> Vec<(String, String, String)> {
+    let show_legacy = backend.config("ShowLegacyPanels") == "true";
+    let mut keys = panels.column_keys(false);
+    keys.extend(panels.column_keys(true));
+    let placed: Vec<String> = keys.iter().map(|k| backend.config(k)).collect();
+    panels
+        .all()
+        .into_iter()
+        .filter(|p| !p.legacy || show_legacy || panels.is_placed(&p.id, &placed))
+        .map(|p| {
+            let mut mode = backend.config(&format!("PanelSizeMode_{}", p.id));
+            if mode.is_empty() {
+                mode = p.default_size_mode.clone();
+            }
+            (p.id, p.display_name, mode)
+        })
+        .collect()
+}
+
+// ── The dialog ───────────────────────────────────────────────
+
+/// Everything the dialog reaches, for one frame.
+pub struct Env<'a> {
+    pub backend: &'a mut dyn SettingsBackend,
+    pub services: &'a mut dyn SettingsServices,
+    pub rules: &'a dyn LayoutRules,
+    pub panels: &'a dyn PanelCatalog,
+}
+
+/// How the window ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Still open.
+    Open,
+    /// OK. `restart` are the startup-only settings changed; `reopen` is the
+    /// section to open again on after a Reset Section ("" for none).
+    Accepted {
+        restart: Vec<String>,
+        reopen: String,
+    },
+    Cancelled,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Pending {
+    Reset(String),
+    ClearSheetCache,
+    PushMessage,
+    Nothing,
+}
+
+enum Child {
+    Device(DeviceDialog, Option<i32>),
+    Osc(OscOutputDialog, Option<i32>),
+    Import(ImportDeviceDialog),
+}
+
+pub struct SettingsDialog {
+    pub session: Session,
+    pub section: usize,
+    pub part: usize,
+    pub search: String,
+    pub hits: Vec<SearchHit>,
+    /// The row a search result jumped to, drawn highlighted.
+    pub found: Option<String>,
+    pub ok_fields: OkFields,
+    texts: BTreeMap<String, String>,
+    font_size: i32,
+    sliders: BTreeMap<&'static str, i32>,
+    hotkey_capture: Option<String>,
+    gpi: Vec<GpiPortModel>,
+    gpo: Vec<GpoPortModel>,
+    device_selected: Option<i32>,
+    osc_selected: Option<i32>,
+    child: Option<Child>,
+    layout_editor: LayoutEditor,
+    simple_editor: LayoutEditor,
+    layout_bar: LayoutPresetBar,
+    simple_bar: LayoutPresetBar,
+    sheet_projects: Vec<(SheetsProject, String, bool, bool)>,
+    relay_status: String,
+    check_in_status: String,
+    push_status: String,
+    planned_files: Vec<String>,
+    prompt: Option<(Prompt, Pending)>,
+    /// Where Import looks first (`./CasparCG.xml`); the host may change it.
+    pub import_text: Option<String>,
+}
+
+impl SettingsDialog {
+    /// Opens on `section` ("" for the first).
+    pub fn open(env: &mut Env, section: &str) -> Self {
+        let session = Session::open(env.backend, env.rules);
+        let backend: &dyn SettingsBackend = env.backend;
+        let ok_fields = OkFields::load(backend, env.services, env.panels);
+        let mut texts = BTreeMap::new();
+        for row in catalog::ROWS {
+            if let Kind::Text { .. } = row.kind {
+                texts.insert(row.id.to_string(), backend.config(row.id));
+            }
+        }
+        let mut sliders = BTreeMap::new();
+        for row in catalog::ROWS {
+            if let Kind::Slider {
+                min,
+                max,
+                default,
+                divisor,
+            } = row.kind
+            {
+                sliders.insert(
+                    row.id,
+                    slider_position(&backend.config(row.id), min, max, default, divisor),
+                );
+            }
+        }
+        let font_size = match catalog::row("FontSize").kind {
+            Kind::Int { min, max, read, .. } => {
+                int_value(&backend.config("FontSize"), min, max, read)
+            }
+            _ => 12,
+        };
+        let mut layout_editor = LayoutEditor::new("");
+        layout_editor.load(backend, env.panels);
+        let mut simple_editor = LayoutEditor::new("Simple");
+        simple_editor.load(backend, env.panels);
+        let section_index = SECTIONS
+            .iter()
+            .position(|(name, _)| *name == section)
+            .unwrap_or(0);
+        let mut dialog = SettingsDialog {
+            session,
+            section: section_index,
+            part: 0,
+            search: String::new(),
+            hits: Vec::new(),
+            found: None,
+            ok_fields,
+            texts,
+            font_size,
+            sliders,
+            hotkey_capture: None,
+            gpi: backend.gpi_ports(),
+            gpo: backend.gpo_ports(),
+            device_selected: None,
+            osc_selected: None,
+            child: None,
+            layout_editor,
+            simple_editor,
+            layout_bar: LayoutPresetBar::new(SCOPE_PANEL, backend),
+            simple_bar: LayoutPresetBar::new(SCOPE_SIMPLE, backend),
+            sheet_projects: Vec::new(),
+            relay_status: env.services.relay_last_summary(),
+            check_in_status: String::new(),
+            push_status: String::new(),
+            planned_files: Vec::new(),
+            prompt: None,
+            import_text: None,
+        };
+        dialog.rescan_sheet_projects(env);
+        dialog
+    }
+
+    pub fn section_name(&self) -> &'static str {
+        SECTIONS[self.section].0
+    }
+
+    pub fn part_name(&self) -> &'static str {
+        let parts = SECTIONS[self.section].1;
+        parts[self.part.min(parts.len() - 1)]
+    }
+
+    /// Opens the section and part a search result names.
+    pub fn go_to(&mut self, hit: &SearchHit) {
+        if let Some(s) = SECTIONS.iter().position(|(name, _)| *name == hit.section) {
+            self.section = s;
+            self.part = SECTIONS[s]
+                .1
+                .iter()
+                .position(|p| *p == hit.part)
+                .unwrap_or(0);
+        }
+        self.found = Some(hit.id.clone());
+    }
+
+    pub fn set_search(&mut self, text: &str, backend: &dyn SettingsBackend) {
+        self.search = text.to_string();
+        let customize = backend.config("CustomizeWidgetHeaders") == "true";
+        self.hits = if text.trim().is_empty() {
+            Vec::new()
+        } else {
+            session::search(text, customize)
+        };
+    }
+
+    fn rescan_sheet_projects(&mut self, env: &mut Env) {
+        let projects = env.services.discover_sheet_projects();
+        self.sheet_projects = projects
+            .into_iter()
+            .map(|p| {
+                let (local, found) = env.services.read_local_flag(&p.folder);
+                let key = env.services.read_api_key(&p.folder);
+                (p, key, local, found)
+            })
+            .collect();
+    }
+
+    /// Writes one setting and runs what it drives.
+    pub fn write(&mut self, env: &mut Env, key: &str, value: &str) {
+        env.backend.set_config(key, value);
+        after_write(key, env.backend, env.services);
+    }
+
+    /// OK: the `accepted` handlers, in the order the original connects them.
+    pub fn accept(&mut self, env: &mut Env) -> Outcome {
+        self.ok_fields.write_templates(env.backend, env.services);
+        self.ok_fields.write_sheets(env.backend, env.services);
+        let params = self.ok_fields.text("StreamParameters");
+        env.backend.set_config("StreamParameters", &params);
+        self.session.flush(env.backend, env.services);
+        self.layout_editor.save(env.backend);
+        self.simple_editor.save(env.backend);
+        env.backend.set_config(
+            "SimpleModeShowPlayStop",
+            self.ok_fields.flag("SimpleModeShowPlayStop"),
+        );
+        env.backend.set_config(
+            "SimpleModeShowPreview",
+            self.ok_fields.flag("SimpleModeShowPreview"),
+        );
+        for (id, _, mode) in &self.ok_fields.panel_sizes {
+            env.backend.set_config(&format!("PanelSizeMode_{id}"), mode);
+        }
+        env.backend
+            .set_config("ShowEmptyPanels", self.ok_fields.flag("ShowEmptyPanels"));
+        if self.session.layout_changed(env.backend, env.rules) {
+            env.services.fire_rebuild_layout();
+        }
+        Outcome::Accepted {
+            restart: self.session.restart_needed(env.backend),
+            reopen: self.session.reopen_section().to_string(),
+        }
+    }
+
+    /// Cancel, Esc or the window's close button.
+    pub fn cancel(&mut self, env: &mut Env) -> Outcome {
+        self.session.discard_pending();
+        self.session.cancel(env.backend, env.services);
+        Outcome::Cancelled
+    }
+
+    /// Restore Defaults on the Hotkeys tab.
+    pub fn restore_default_hotkeys(&mut self, env: &mut Env) {
+        for (key, value) in catalog::hotkey_defaults() {
+            env.backend.set_config(&key, &value);
+        }
+        env.backend.set_config("PreviewModifier", "Shift");
+        env.backend.set_config("PanicDoubleEsc", "false");
+        env.backend.set_config("HotkeyOnRelease", "false");
+        env.backend.set_config("PreviewFreezeTemplate", "false");
+        env.services.hotkeys_changed();
+    }
+
+    /// A GPI row changed: written, the port set up, the rundown told.
+    pub fn set_gpi(&mut self, env: &mut Env, index: usize, rising_edge: bool, action: PlayoutType) {
+        let port = GpiPortModel {
+            port: self.gpi[index].port,
+            rising_edge,
+            action,
+        };
+        if self.gpi[index] == port {
+            return;
+        }
+        self.gpi[index] = port;
+        env.backend.update_gpi_port(port);
+        env.services.setup_gpi_port(port.port, rising_edge);
+        env.services.gpi_binding_changed(port.port, action);
+    }
+
+    pub fn set_gpo(&mut self, env: &mut Env, index: usize, rising_edge: bool, pulse: i32) {
+        let port = GpoPortModel {
+            port: self.gpo[index].port,
+            rising_edge,
+            pulse_length_millis: pulse,
+        };
+        if self.gpo[index] == port {
+            return;
+        }
+        self.gpo[index] = port;
+        env.backend.update_gpo_port(port);
+        env.services.setup_gpo_port(port.port, pulse, rising_edge);
+    }
+
+    /// Remove CasparCG Server.
+    pub fn remove_device(&mut self, env: &mut Env) {
+        if let Some(id) = self.device_selected.take() {
+            env.backend.delete_device(id);
+            env.services.fire_refresh_library();
+        }
+    }
+
+    pub fn remove_osc_output(&mut self, env: &mut Env) {
+        if let Some(id) = self.osc_selected.take() {
+            env.backend.delete_osc_output(id);
+            env.services.fire_osc_output_changed();
+        }
+    }
+
+    /// What the services reported since the last frame.
+    pub fn handle_events(&mut self, env: &mut Env) {
+        for event in env.services.poll() {
+            match event {
+                ServiceEvent::RelayProgress(line) => self.relay_status = line,
+                ServiceEvent::PacksListed {
+                    packs,
+                    assigned_here,
+                    source_assigns,
+                    error,
+                } => {
+                    if !error.is_empty() {
+                        self.ok_fields.relay_packs_line =
+                            format!("Could not list the packs: {error}");
+                        continue;
+                    }
+                    let saved = env.services.relay_pack_filter();
+                    let (items, line) = session::fill_relay_pack_list(
+                        &self.ok_fields.relay_packs,
+                        &saved,
+                        &packs,
+                        &assigned_here,
+                        source_assigns,
+                    );
+                    self.ok_fields.relay_packs = items;
+                    self.ok_fields.relay_packs_line = line;
+                }
+                ServiceEvent::CheckInTested { line, .. } => self.check_in_status = line,
+                ServiceEvent::PublishProgress(line) => self.push_status = line,
+                ServiceEvent::PublishPlanned { files, problem } => {
+                    if !problem.is_empty() {
+                        self.push_status = problem;
+                    } else if files.is_empty() {
+                        self.push_status =
+                            "Nothing differs: the repository already has everything this machine has.".into();
+                    } else {
+                        let question =
+                            session::push_question(&files, &env.services.relay_source_label());
+                        self.planned_files = files;
+                        self.prompt = Some((
+                            Prompt::input("Push to the source", question, ""),
+                            Pending::PushMessage,
+                        ));
+                    }
+                }
+                ServiceEvent::Pushed { summary, .. } => self.push_status = summary,
+                ServiceEvent::ConnectionTested {
+                    address,
+                    port,
+                    connected,
+                } => {
+                    if let Some(Child::Device(dialog, _)) = self.child.as_mut() {
+                        dialog.connection_tested(&address, port, connected);
+                    }
+                }
+            }
+        }
+    }
+
+    fn answer(&mut self, env: &mut Env, pending: Pending, answer: Answer) -> Option<Outcome> {
+        match (pending, answer) {
+            (Pending::Reset(section), Answer::Yes) => {
+                self.session.request_reset(&section);
+                return Some(self.accept(env));
+            }
+            (Pending::ClearSheetCache, Answer::Yes) => match env.services.clear_sheet_cache() {
+                Ok(removed) => env.services.status(
+                    &format!("Cleared {removed} cached sheet file(s)"),
+                    0,
+                    false,
+                ),
+                Err(error) => env.services.status(&error, 8000, true),
+            },
+            (Pending::PushMessage, Answer::Text(message)) if !message.trim().is_empty() => {
+                env.services.repo_push(message.trim());
+            }
+            (Pending::PushMessage, _) => self.push_status = "Not pushed.".into(),
+            _ => {}
+        }
+        None
+    }
+
+    /// Draws the window's contents. The host puts it in a window or viewport
+    /// and closes that on anything but [`Outcome::Open`].
+    pub fn ui(&mut self, ui: &mut Ui, env: &mut Env) -> Outcome {
+        self.handle_events(env);
+        let now = Instant::now();
+        self.session.tick(now, env.backend, env.services);
+        if self.session.has_pending() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(50));
+        }
+
+        if let Some((prompt, pending)) = self.prompt.as_mut() {
+            if let Some(answer) = prompt.show(ui.ctx(), ui.scope_id().with("settings prompt")) {
+                let pending = std::mem::replace(pending, Pending::Nothing);
+                self.prompt = None;
+                if let Some(outcome) = self.answer(env, pending, answer) {
+                    return outcome;
+                }
+            }
+        }
+        self.child_ui(ui, env);
+
+        let mut outcome = Outcome::Open;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(self.section_name()).heading());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("OK").clicked() {
+                    outcome = self.accept(env);
+                }
+                if ui.button("Cancel").clicked()
+                    || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                        && self.hotkey_capture.is_none()
+                        && self.prompt.is_none()
+                        && self.child.is_none()
+                {
+                    outcome = self.cancel(env);
+                }
+                let question = self.session.reset_question(self.section_name());
+                let reset = ui.add_enabled(
+                    question.is_some(),
+                    egui::Button::new("Reset Section to Defaults"),
+                );
+                if reset.clicked() {
+                    if let Some(q) = question {
+                        self.prompt = Some((
+                            Prompt::question("Reset Section to Defaults", q),
+                            Pending::Reset(self.section_name().to_string()),
+                        ));
+                    }
+                }
+            });
+        });
+        if outcome != Outcome::Open {
+            return outcome;
+        }
+        ui.separator();
+
+        let bottom = 24.0;
+        let height = (ui.available_height() - bottom).max(100.0);
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(170.0);
+                let mut text = self.search.clone();
+                if ui
+                    .add(egui::TextEdit::singleline(&mut text).hint_text("Search settings"))
+                    .changed()
+                {
+                    self.set_search(&text, env.backend);
+                }
+                if !self.hits.is_empty() {
+                    let mut chosen = None;
+                    ScrollArea::vertical()
+                        .id_salt("hits")
+                        .max_height(height / 2.0)
+                        .show(ui, |ui| {
+                            for hit in &self.hits {
+                                if ui.selectable_label(false, &hit.line).clicked() {
+                                    chosen = Some(hit.clone());
+                                }
+                            }
+                        });
+                    if let Some(hit) = chosen {
+                        self.go_to(&hit);
+                    }
+                    ui.separator();
+                }
+                for (i, (name, _)) in SECTIONS.iter().enumerate() {
+                    if ui.selectable_label(self.section == i, *name).clicked() {
+                        self.section = i;
+                        self.part = 0;
+                        self.found = None;
+                    }
+                }
+            });
+            ui.separator();
+            ui.vertical(|ui| {
+                let parts = SECTIONS[self.section].1;
+                if parts.len() > 1 {
+                    ui.horizontal(|ui| {
+                        for (i, part) in parts.iter().enumerate() {
+                            if ui.selectable_label(self.part == i, *part).clicked() {
+                                self.part = i;
+                            }
+                        }
+                    });
+                    ui.separator();
+                }
+                ScrollArea::vertical()
+                    .id_salt(("page", self.section, self.part))
+                    .max_height(height)
+                    .show(ui, |ui| {
+                        self.page_ui(ui, env);
+                    });
+            });
+        });
+        ui.separator();
+        ui.label(RichText::new(INFO_LINE).small().color(HELP_COLOR));
+        outcome
+    }
+
+    fn child_ui(&mut self, ui: &mut Ui, env: &mut Env) {
+        let Some(child) = self.child.as_mut() else {
+            return;
+        };
+        let done = match child {
+            Child::Device(dialog, id) => {
+                let mut open = true;
+                let mut closed = None;
+                egui::Window::new(dialog.form.title())
+                    .collapsible(false)
+                    .open(&mut open)
+                    .show(ui.ctx(), |ui| {
+                        closed = dialog.ui(ui, env.backend, env.services);
+                    });
+                if closed == Some(Closed::Accepted) {
+                    match id {
+                        None => {
+                            let error = env.backend.insert_device(&dialog.form.new_model());
+                            if !error.is_empty() {
+                                self.prompt = Some((
+                                    Prompt::info(
+                                        "Add Device",
+                                        format!("Failed to add device to database.\n\n{error}"),
+                                    ),
+                                    Pending::Nothing,
+                                ));
+                            }
+                        }
+                        Some(id) => {
+                            if let Some(existing) = env.backend.device_by_id(*id) {
+                                env.backend
+                                    .update_device(&dialog.form.updated_model(&existing));
+                            }
+                        }
+                    }
+                    env.services.fire_refresh_library();
+                }
+                closed.is_some() || !open
+            }
+            Child::Osc(dialog, id) => {
+                let mut open = true;
+                let mut closed = None;
+                egui::Window::new(dialog.form.title())
+                    .collapsible(false)
+                    .open(&mut open)
+                    .show(ui.ctx(), |ui| {
+                        closed = dialog.ui(ui, env.backend);
+                    });
+                if closed == Some(Closed::Accepted) {
+                    match id {
+                        None => env.backend.insert_osc_output(&dialog.form.model(0)),
+                        Some(id) => env.backend.update_osc_output(&dialog.form.model(*id)),
+                    }
+                    env.services.fire_osc_output_changed();
+                }
+                closed.is_some() || !open
+            }
+            Child::Import(dialog) => {
+                let mut open = true;
+                let mut closed = None;
+                egui::Window::new("Import CasparCG Servers")
+                    .collapsible(false)
+                    .open(&mut open)
+                    .show(ui.ctx(), |ui| {
+                        closed = dialog.ui(ui);
+                    });
+                if closed == Some(Closed::Accepted) {
+                    for model in dialog.chosen() {
+                        env.backend
+                            .insert_device(&crate::device_dialog::imported_model(&model));
+                    }
+                    env.services.fire_refresh_library();
+                }
+                closed.is_some() || !open
+            }
+        };
+        if done {
+            self.child = None;
+        }
+    }
+
+    fn page_ui(&mut self, ui: &mut Ui, env: &mut Env) {
+        match self.part_name() {
+            "Hotkeys" => self.hotkeys_ui(ui, env),
+            "Servers" => self.servers_ui(ui, env),
+            "OSC" => self.osc_ui(ui, env),
+            "GPI" => self.gpi_ui(ui, env),
+            "Layout" => self.layout_ui(ui, env),
+            "Simple Mode" => self.simple_ui(ui, env),
+            "Sheets" => self.sheets_ui(ui, env),
+            "Templates" => self.templates_ui(ui, env),
+            part => self.rows_ui(ui, env, part),
+        }
+    }
+
+    // ── Pages drawn from the catalogue ──────────────────────
+
+    fn rows_ui(&mut self, ui: &mut Ui, env: &mut Env, part: &str) {
+        let rows: Vec<&'static Row> = catalog::ROWS.iter().filter(|r| r.part == part).collect();
+        let legacy = env.backend.config("PreviewLegacyMode") != "false";
+        egui::Grid::new(("rows", part))
+            .num_columns(2)
+            .spacing([12.0, 6.0])
+            .show(ui, |ui| {
+                for row in rows {
+                    let disabled = part == "Preview"
+                        && legacy
+                        && matches!(
+                            row.id,
+                            "PreviewShowStills"
+                                | "PreviewShowMovies"
+                                | "PreviewAutoPlayVideo"
+                                | "PreviewAudioMeters"
+                                | "PreviewTemplates"
+                        )
+                        || row.id == "PreviewTemplates"
+                            && !env.services.template_rendering_available();
+                    ui.add_enabled_ui(!disabled, |ui| self.row_label(ui, env, row));
+                    ui.add_enabled_ui(!disabled, |ui| self.row_editor(ui, env, row));
+                    ui.end_row();
+                }
+            });
+    }
+
+    fn label_text(row: &Row) -> String {
+        let mut text = row.label.to_string();
+        if catalog::RESTART_KEYS.contains(&row.id) && !text.ends_with(" *") {
+            text.push_str(" *");
+        }
+        text
+    }
+
+    fn changed(&self, env: &Env, key: &str) -> Option<String> {
+        self.session.changed_from_default(env.backend, key)
+    }
+
+    fn styled(&self, env: &Env, row: &Row, text: String) -> (RichText, String) {
+        let mut rich = RichText::new(text);
+        let mut tip = row.tip.to_string();
+        if let Some(key) = row.key() {
+            if let Some(def) = self.changed(env, key) {
+                rich = rich.color(CHANGED_COLOR);
+                if !tip.is_empty() {
+                    tip.push_str("\n\n");
+                }
+                tip.push_str(&Session::changed_note(&def));
+            }
+        }
+        if self.found.as_deref() == Some(row.id) {
+            rich = rich.background_color(Color32::from_rgba_unmultiplied(230, 200, 40, 60));
+        }
+        (rich, tip)
+    }
+
+    fn row_label(&mut self, ui: &mut Ui, env: &mut Env, row: &'static Row) {
+        match row.kind {
+            Kind::Group => {
+                ui.label(RichText::new(row.label).strong());
+            }
+            Kind::Check { .. } => {
+                ui.label("");
+            }
+            Kind::Custom
+                if matches!(row.id, "KeepAwake" | "LiveRunSheet" | "ServerReleaseNotice") =>
+            {
+                ui.label("");
+            }
+            _ => {
+                let (text, tip) = self.styled(env, row, Self::label_text(row));
+                let response = ui.label(text);
+                if !tip.is_empty() {
+                    response.on_hover_text(tip);
+                }
+            }
+        }
+    }
+
+    fn row_editor(&mut self, ui: &mut Ui, env: &mut Env, row: &'static Row) {
+        match row.kind {
+            Kind::Group => {}
+            Kind::Label => {
+                if row.part != "Preview" {
+                    ui.label(RichText::new(row.label).color(HELP_COLOR));
+                }
+            }
+            Kind::Check { on, off, read } => {
+                let mut checked = check_value(&env.backend.config(row.id), on, off, read);
+                let (text, tip) = self.styled(env, row, Self::label_text(row));
+                let response = ui.checkbox(&mut checked, text);
+                if response.changed() {
+                    self.write(env, row.id, if checked { on } else { off });
+                }
+                if !tip.is_empty() {
+                    response.on_hover_text(tip);
+                }
+            }
+            Kind::Int {
+                min,
+                max,
+                step,
+                suffix,
+                read,
+            } => {
+                if row.id == "FontSize" {
+                    let mut size = self.font_size;
+                    if ui
+                        .add(DragValue::new(&mut size).range(min..=max).suffix(suffix))
+                        .changed()
+                    {
+                        self.font_size = size;
+                        self.session.font_size_changed(size, Instant::now());
+                    }
+                    return;
+                }
+                let mut value = int_value(&env.backend.config(row.id), min, max, read);
+                let response = ui.add(
+                    DragValue::new(&mut value)
+                        .range(min..=max)
+                        .speed(step as f64 / 4.0)
+                        .suffix(suffix),
+                );
+                if response.changed() {
+                    self.write(env, row.id, &value.to_string());
+                }
+                if !row.tip.is_empty() {
+                    response.on_hover_text(row.tip);
+                }
+            }
+            Kind::Double {
+                min,
+                max,
+                suffix,
+                default,
+            } => {
+                let mut value = double_value(&env.backend.config(row.id), min, max, default);
+                let response = ui.add(
+                    DragValue::new(&mut value)
+                        .range(min..=max)
+                        .speed(0.1)
+                        .fixed_decimals(1)
+                        .suffix(suffix),
+                );
+                if response.changed() {
+                    let text = qtcompat::fmt_f(value, 1);
+                    self.write(env, row.id, &text);
+                    if row.id == "LoudnessTarget" {
+                        // The standard combo follows (`showPreset`).
+                    }
+                }
+                if !row.tip.is_empty() {
+                    response.on_hover_text(row.tip);
+                }
+            }
+            Kind::Text { placeholder } => {
+                let mut text = self.texts.get(row.id).cloned().unwrap_or_default();
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut text)
+                        .hint_text(placeholder)
+                        .desired_width(320.0),
+                );
+                if response.changed() {
+                    self.texts.insert(row.id.to_string(), text.clone());
+                }
+                if response.lost_focus() {
+                    let value = if matches!(
+                        row.id,
+                        "OscMonitorPort"
+                            | "OscControlPort"
+                            | "OscWebSocketPort"
+                            | "StreamPort"
+                            | "RepositoryPort"
+                    ) {
+                        osc_port_text(row.id, &text)
+                    } else {
+                        text.trim().to_string()
+                    };
+                    if value != env.backend.config(row.id) {
+                        self.write(env, row.id, &value);
+                    }
+                    self.texts.insert(row.id.to_string(), value);
+                }
+                if !row.tip.is_empty() {
+                    response.on_hover_text(row.tip);
+                }
+            }
+            Kind::Combo(items) => {
+                let stored = env.backend.config(row.id);
+                let mut index = combo_index(items, &stored, row.tag);
+                let before = index;
+                ComboBox::from_id_salt(row.id)
+                    .selected_text(items[index].0)
+                    .show_ui(ui, |ui| {
+                        for (i, (shown, _)) in items.iter().enumerate() {
+                            ui.selectable_value(&mut index, i, *shown);
+                        }
+                    });
+                if index != before {
+                    self.write(env, row.id, items[index].1);
+                }
+            }
+            Kind::Color { alpha, default } => {
+                let color = color_value(&env.backend.config(row.id), default);
+                if let Some(chosen) = color_button(ui, color, alpha) {
+                    self.write(env, row.id, &chosen.name_argb());
+                }
+            }
+            Kind::Slider {
+                min, max, divisor, ..
+            } => {
+                let mut position = self.sliders.get(row.id).copied().unwrap_or(min);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(egui::Slider::new(&mut position, min..=max).show_value(false))
+                        .changed()
+                    {
+                        self.sliders.insert(row.id, position);
+                        self.session.slider_changed(
+                            row.id,
+                            slider_stored(position, divisor),
+                            Instant::now(),
+                        );
+                    }
+                    ui.label(slider_text(position, divisor));
+                });
+            }
+            Kind::Custom => self.custom_row(ui, env, row),
+        }
+    }
+
+    fn channel_color(&self) -> ChannelColor {
+        let get = |id: &str| self.sliders.get(id).copied().unwrap_or(0) as f64;
+        ChannelColor {
+            angle: get("ChannelColorAngle") / 10.0,
+            offset: get("ChannelColorOffset"),
+            saturation: get("ChannelColorSaturation") / 100.0,
+            lightness: get("ChannelColorLightness") / 100.0,
+        }
+    }
+
+    fn custom_row(&mut self, ui: &mut Ui, env: &mut Env, row: &'static Row) {
+        match row.id {
+            "DeleteThumbnails" => {
+                if ui.button("Delete").clicked() {
+                    env.services.status("Deleting thumbnails...", 0, false);
+                    env.backend.delete_thumbnails();
+                    env.services.status("", 0, false);
+                }
+            }
+            "KeepAwake" => {
+                let mut on = env.services.keep_awake_enabled();
+                let (text, tip) = self.styled(env, row, row.label.to_string());
+                if ui.checkbox(&mut on, text).on_hover_text(tip).changed() {
+                    env.services.set_keep_awake(on);
+                }
+            }
+            "LiveRunSheet" => {
+                let mut on = env.services.live_run_sheet_enabled();
+                let tip = session::live_run_sheet_tip(
+                    &env.services.local_ipv4_addresses(),
+                    env.services.sheet_cache_port(),
+                );
+                let (text, _) = self.styled(env, row, row.label.to_string());
+                if ui.checkbox(&mut on, text).on_hover_text(tip).changed() {
+                    env.services.set_live_run_sheet(on);
+                    if on {
+                        env.services.start_web_server();
+                    }
+                }
+            }
+            "ServerReleaseNotice" => {
+                let mut on = env.services.server_release_notice_enabled();
+                if ui
+                    .checkbox(&mut on, row.label)
+                    .on_hover_text(row.tip)
+                    .changed()
+                {
+                    env.services.set_server_release_notice(on);
+                }
+            }
+            "WebServerAddress" => {
+                let (items, mut index) = session::web_server_choices(
+                    &env.services.local_ipv4_addresses(),
+                    &env.backend.config("WebServerAddress"),
+                );
+                let before = index;
+                ComboBox::from_id_salt("WebServerAddress")
+                    .selected_text(items[index].0.clone())
+                    .show_ui(ui, |ui| {
+                        for (i, (shown, _)) in items.iter().enumerate() {
+                            ui.selectable_value(&mut index, i, shown);
+                        }
+                    });
+                if index != before {
+                    let value = items[index].1.clone();
+                    self.write(env, "WebServerAddress", &value);
+                }
+            }
+            "LoudnessPreset" => {
+                let target =
+                    double_value(&env.backend.config("LoudnessTarget"), -40.0, -5.0, -23.0);
+                let mut index = catalog::loudness_preset_index(target);
+                let before = index;
+                ComboBox::from_id_salt("LoudnessPreset")
+                    .selected_text(catalog::LOUDNESS_PRESETS[index].0)
+                    .show_ui(ui, |ui| {
+                        for (i, (shown, _)) in catalog::LOUDNESS_PRESETS.iter().enumerate() {
+                            ui.selectable_value(&mut index, i, *shown);
+                        }
+                    });
+                if index != before {
+                    let value = catalog::LOUDNESS_PRESETS[index].1;
+                    if !value.is_nan() {
+                        self.write(env, "LoudnessTarget", &qtcompat::fmt_f(value, 1));
+                    }
+                }
+            }
+            "ClockTimezone1" | "ClockTimezone2" => {
+                let specials: &[&str] = if row.id == "ClockTimezone1" {
+                    &["Local"]
+                } else {
+                    &["UTC", "Local"]
+                };
+                let fallback = row.tag.unwrap_or("Local");
+                let mut stored = env.backend.config(row.id);
+                if stored.is_empty() {
+                    stored = fallback.to_string();
+                }
+                let shown = stored.clone();
+                let mut chosen = None;
+                ComboBox::from_id_salt(row.id)
+                    .selected_text(shown)
+                    .width(260.0)
+                    .show_ui(ui, |ui| {
+                        for (text, data) in session::time_zone_choices(specials, chrono::Utc::now())
+                        {
+                            if ui.selectable_label(data == stored, text).clicked() {
+                                chosen = Some(data);
+                            }
+                        }
+                    });
+                if let Some(data) = chosen {
+                    self.write(env, row.id, &data);
+                }
+            }
+            "k.preview" => {
+                let colors = self.channel_color();
+                ui.horizontal(|ui| {
+                    for ch in 1..=5 {
+                        let c = colors.color(ch);
+                        egui::Frame::new()
+                            .fill(Color32::from_rgb(c.r, c.g, c.b))
+                            .corner_radius(3.0)
+                            .show(ui, |ui| {
+                                ui.label(
+                                    RichText::new(format!(" {ch} "))
+                                        .color(Color32::WHITE)
+                                        .strong(),
+                                );
+                            });
+                    }
+                });
+            }
+            "k.master" | "k.rundown" => {
+                let customize = env.backend.config("CustomizeWidgetHeaders") == "true";
+                let rows = catalog::header_rows();
+                let wanted: Vec<_> = if row.id == "k.master" {
+                    rows.into_iter().take(1).collect()
+                } else {
+                    let mut rest: Vec<_> = rows.into_iter().skip(1).collect();
+                    if !customize {
+                        rest.truncate(1);
+                    }
+                    rest
+                };
+                ui.vertical(|ui| {
+                    for (label, keys) in wanted {
+                        ui.horizontal(|ui| {
+                            if !label.ends_with(':') || label.starts_with(' ') {
+                                ui.label(label.trim());
+                            }
+                            let defaults = [
+                                catalog::HEADER_LINE_DEFAULT,
+                                catalog::HEADER_BLOCK_DEFAULT,
+                                catalog::HEADER_TEXT_DEFAULT,
+                            ];
+                            for ((key, def), name) in
+                                keys.iter().zip(defaults).zip(["Line", "Block", "Text"])
+                            {
+                                ui.label(name);
+                                let color = color_value(&env.backend.config(key), def);
+                                if let Some(chosen) = color_button(ui, color, false) {
+                                    self.write(env, key, &chosen.name_argb());
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+            "StreamQuality" => {
+                let stored = qtcompat::to_int(&env.backend.config("StreamQuality")).unwrap_or(0);
+                let mut quality = (100 - stored).clamp(0, 100);
+                if ui
+                    .add(DragValue::new(&mut quality).range(0..=100))
+                    .changed()
+                {
+                    self.write(env, "StreamQuality", &(100 - quality).to_string());
+                }
+            }
+            "t.try" => {
+                let presets = env.services.stream_presets();
+                let mut chosen = None;
+                ComboBox::from_id_salt("stream preset")
+                    .selected_text("")
+                    .width(300.0)
+                    .show_ui(ui, |ui| {
+                        for (name, parameters, note) in &presets {
+                            if ui
+                                .selectable_label(false, name)
+                                .on_hover_text(note)
+                                .clicked()
+                            {
+                                chosen = Some(parameters.clone());
+                            }
+                        }
+                    });
+                if let Some(parameters) = chosen {
+                    self.ok_fields.text.insert("StreamParameters", parameters);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // ── Hand-built pages ────────────────────────────────────
+
+    fn hotkeys_ui(&mut self, ui: &mut Ui, env: &mut Env) {
+        if let Some(key) = self.hotkey_capture.clone() {
+            let pressed = ui.input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some((*key, *modifiers)),
+                    _ => None,
+                })
+            });
+            if let Some((k, modifiers)) = pressed {
+                let text = if k == egui::Key::Escape && modifiers.is_none() {
+                    env.backend.config(&key)
+                } else if k == egui::Key::Backspace && modifiers.is_none() {
+                    String::new()
+                } else {
+                    key_sequence_text(modifiers, k)
+                };
+                env.backend.set_config(&key, &text);
+                env.services.hotkeys_changed();
+                self.hotkey_capture = None;
+            }
+        }
+        egui::Grid::new("hotkeys")
+            .num_columns(3)
+            .spacing([12.0, 4.0])
+            .show(ui, |ui| {
+                ui.label(RichText::new("Action").strong());
+                ui.label(RichText::new("Primary Hotkey").strong());
+                ui.label(RichText::new("Alternative Hotkey").strong());
+                ui.end_row();
+                for (shown, suffix, _) in catalog::HOTKEYS {
+                    ui.label(*shown);
+                    for key in [format!("Hotkey{suffix}"), format!("Hotkey{suffix}Alt")] {
+                        let capturing = self.hotkey_capture.as_deref() == Some(key.as_str());
+                        let text = if capturing {
+                            "Press a key...".to_string()
+                        } else {
+                            env.backend.config(&key)
+                        };
+                        if ui
+                            .add(
+                                egui::Button::new(text)
+                                    .min_size(egui::vec2(140.0, 0.0))
+                                    .selected(capturing),
+                            )
+                            .clicked()
+                        {
+                            self.hotkey_capture = Some(key.clone());
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
+        if ui.button("Restore Defaults").clicked() {
+            self.restore_default_hotkeys(env);
+        }
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.label("Preview Modifier Key (hold):");
+            let stored = env.backend.config("PreviewModifier");
+            let mut current = if stored.is_empty() {
+                "Shift".to_string()
+            } else {
+                stored.clone()
+            };
+            ComboBox::from_id_salt("PreviewModifier")
+                .selected_text(current.clone())
+                .show_ui(ui, |ui| {
+                    for m in catalog::PREVIEW_MODIFIERS {
+                        ui.selectable_value(&mut current, m.to_string(), *m);
+                    }
+                });
+            if current != stored && !(stored.is_empty() && current == "Shift") {
+                env.backend.set_config("PreviewModifier", &current);
+                env.services.hotkeys_changed();
+            }
+        });
+        let mut release = env.backend.config("HotkeyOnRelease") == "true";
+        if ui
+            .checkbox(&mut release, catalog::row("HotkeyOnRelease").label)
+            .changed()
+        {
+            env.backend
+                .set_config("HotkeyOnRelease", if release { "true" } else { "false" });
+            env.services.hotkeys_changed();
+        }
+        ui.label(RichText::new(catalog::row("h.releasehelp").label).color(HELP_COLOR));
+        let mut panic = env.backend.config("PanicDoubleEsc") == "true";
+        if ui
+            .checkbox(&mut panic, catalog::row("PanicDoubleEsc").label)
+            .changed()
+        {
+            env.backend
+                .set_config("PanicDoubleEsc", if panic { "true" } else { "false" });
+            env.services.hotkeys_changed();
+        }
+        ui.horizontal(|ui| {
+            ui.label("Second Esc within:");
+            let mut ms = int_value(
+                &env.backend.config("PanicDoubleEscMs"),
+                200,
+                3000,
+                IntRead::Strict(500),
+            );
+            let response = ui.add(
+                DragValue::new(&mut ms)
+                    .range(200..=3000)
+                    .speed(25.0)
+                    .suffix(" ms"),
+            );
+            if response.changed() {
+                env.backend.set_config("PanicDoubleEscMs", &ms.to_string());
+            }
+            response.on_hover_text(catalog::row("PanicDoubleEscMs").tip);
+        });
+        ui.label(RichText::new(catalog::row("h.panichelp").label).color(HELP_COLOR));
+    }
+
+    fn servers_ui(&mut self, ui: &mut Ui, env: &mut Env) {
+        ui.label(RichText::new("CasparCG").strong());
+        let devices = env.backend.devices();
+        let mut open = None;
+        ScrollArea::horizontal().id_salt("devices").show(ui, |ui| {
+            egui::Grid::new("device list")
+                .striped(true)
+                .num_columns(DEVICE_COLUMNS.len())
+                .show(ui, |ui| {
+                    for column in DEVICE_COLUMNS {
+                        ui.label(RichText::new(*column).strong());
+                    }
+                    ui.end_row();
+                    for d in &devices {
+                        let selected = self.device_selected == Some(d.id);
+                        let response = ui.selectable_label(selected, &d.name);
+                        if response.clicked() {
+                            self.device_selected = Some(d.id);
+                        }
+                        if response.double_clicked() {
+                            open = Some(d.clone());
+                        }
+                        ui.label(&d.address);
+                        ui.label(d.port.to_string());
+                        ui.label(&d.description);
+                        ui.label(&d.username);
+                        ui.label("*".repeat(d.password.chars().count()));
+                        ui.label(&d.version);
+                        ui.label(&d.shadow);
+                        ui.label(if d.channels > 0 {
+                            d.channels.to_string()
+                        } else {
+                            String::new()
+                        });
+                        ui.label(&d.channel_formats);
+                        ui.label(if d.preview_channel > 0 {
+                            d.preview_channel.to_string()
+                        } else {
+                            String::new()
+                        });
+                        ui.label(if d.locked_channel > 0 {
+                            d.locked_channel.to_string()
+                        } else {
+                            String::new()
+                        });
+                        ui.end_row();
+                    }
+                });
+        });
+        if let Some(model) = open {
+            self.child = Some(Child::Device(
+                DeviceDialog::new(DeviceForm::edit(&model)),
+                Some(model.id),
+            ));
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Add CasparCG Server").clicked() {
+                self.child = Some(Child::Device(
+                    DeviceDialog::new(DeviceForm::default()),
+                    None,
+                ));
+            }
+            if ui
+                .add_enabled(
+                    self.device_selected.is_some(),
+                    egui::Button::new("Remove CasparCG Server"),
+                )
+                .clicked()
+            {
+                self.remove_device(env);
+            }
+            if ui.button("Import CasparCG Servers").clicked() {
+                if let Some(text) = self
+                    .import_text
+                    .clone()
+                    .or_else(|| import_file_text(env.services))
+                {
+                    self.child = Some(Child::Import(ImportDeviceDialog::new(&text)));
+                }
+            }
+        });
+    }
+
+    fn osc_ui(&mut self, ui: &mut Ui, env: &mut Env) {
+        self.rows_ui(ui, env, "OSC");
+        let outputs = env.backend.osc_outputs();
+        let mut open = None;
+        egui::Grid::new("osc outputs")
+            .striped(true)
+            .num_columns(4)
+            .show(ui, |ui| {
+                for column in OSC_OUTPUT_COLUMNS {
+                    ui.label(RichText::new(*column).strong());
+                }
+                ui.end_row();
+                for o in &outputs {
+                    let response = ui.selectable_label(self.osc_selected == Some(o.id), &o.name);
+                    if response.clicked() {
+                        self.osc_selected = Some(o.id);
+                    }
+                    if response.double_clicked() {
+                        open = Some(o.clone());
+                    }
+                    ui.label(&o.address);
+                    ui.label(o.port.to_string());
+                    ui.label(&o.description);
+                    ui.end_row();
+                }
+            });
+        if let Some(model) = open {
+            // The original looks the row up again by address.
+            let model = env
+                .backend
+                .osc_output_by_address(&model.address)
+                .unwrap_or(model);
+            self.child = Some(Child::Osc(
+                OscOutputDialog::new(OscOutputForm::edit(&model)),
+                Some(model.id),
+            ));
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Add OSC Output").clicked() {
+                self.child = Some(Child::Osc(
+                    OscOutputDialog::new(OscOutputForm::default()),
+                    None,
+                ));
+            }
+            if ui
+                .add_enabled(
+                    self.osc_selected.is_some(),
+                    egui::Button::new("Remove OSC Output"),
+                )
+                .clicked()
+            {
+                self.remove_osc_output(env);
+            }
+        });
+    }
+
+    fn gpi_ui(&mut self, ui: &mut Ui, env: &mut Env) {
+        ui.label(RichText::new("GPI Input").strong());
+        egui::Grid::new("gpi inputs").num_columns(3).show(ui, |ui| {
+            for i in 0..self.gpi.len() {
+                ui.label(format!("GPI Input {}:", i + 1));
+                let port = self.gpi[i];
+                let mut edge = if port.rising_edge { 0 } else { 1 };
+                let mut action = port.action.index();
+                ComboBox::from_id_salt(("gpi edge", i))
+                    .selected_text(EDGES[edge])
+                    .show_ui(ui, |ui| {
+                        for (n, e) in EDGES.iter().enumerate() {
+                            ui.selectable_value(&mut edge, n, *e);
+                        }
+                    });
+                ComboBox::from_id_salt(("gpi action", i))
+                    .selected_text(GPI_ACTIONS[action])
+                    .show_ui(ui, |ui| {
+                        for (n, a) in GPI_ACTIONS.iter().enumerate() {
+                            ui.selectable_value(&mut action, n, *a);
+                        }
+                    });
+                self.set_gpi(env, i, edge == 0, PlayoutType::ALL[action]);
+                ui.end_row();
+            }
+        });
+        ui.add_space(8.0);
+        ui.label(RichText::new("GPI Output").strong());
+        egui::Grid::new("gpo outputs")
+            .num_columns(3)
+            .show(ui, |ui| {
+                for i in 0..self.gpo.len() {
+                    ui.label(format!("GPI Output {}:", i + 1));
+                    let port = self.gpo[i];
+                    let mut edge = if port.rising_edge { 0 } else { 1 };
+                    let mut pulse = port.pulse_length_millis;
+                    ComboBox::from_id_salt(("gpo edge", i))
+                        .selected_text(EDGES[edge])
+                        .show_ui(ui, |ui| {
+                            for (n, e) in EDGES.iter().enumerate() {
+                                ui.selectable_value(&mut edge, n, *e);
+                            }
+                        });
+                    ui.horizontal(|ui| {
+                        ui.label("Pulse Length:");
+                        ui.add(DragValue::new(&mut pulse).range(1..=10000));
+                        ui.label("milliseconds");
+                    });
+                    self.set_gpo(env, i, edge == 0, pulse);
+                    ui.end_row();
+                }
+            });
+        ui.add_space(8.0);
+        ui.label(RichText::new("GPI Device").strong());
+        egui::Grid::new("gpi device").num_columns(2).show(ui, |ui| {
+            for id in ["GpiSerialPort", "GpiBaudRate"] {
+                let row = catalog::row(id);
+                self.row_label(ui, env, row);
+                self.row_editor(ui, env, row);
+                ui.end_row();
+            }
+        });
+    }
+
+    fn layout_ui(&mut self, ui: &mut Ui, env: &mut Env) {
+        ui.label(RichText::new("Saved Layouts").strong());
+        if self.layout_bar.ui(ui, env.backend, env.rules, env.services) {
+            self.layout_editor.load(env.backend, env.panels);
+            self.ok_fields.panel_sizes = panel_sizing(env.backend, env.panels);
+            self.ok_fields.check.insert(
+                "ShowEmptyPanels",
+                env.backend.config("ShowEmptyPanels") == "true",
+            );
+            env.services.fire_rebuild_layout();
+        }
+        ui.separator();
+        ui.label("Column Order (drag to reorder):");
+        self.layout_editor.ui(ui, env.panels);
+        ui.label(
+            RichText::new("Drag widgets between panels. Changes apply on restart.")
+                .color(HELP_COLOR),
+        );
+        ui.separator();
+        ui.label(RichText::new("Panel Sizing").strong());
+        egui::Grid::new("panel sizing")
+            .num_columns(2)
+            .show(ui, |ui| {
+                ui.label("Panel");
+                ui.label("Size Mode");
+                ui.end_row();
+                for (id, name, mode) in self.ok_fields.panel_sizes.iter_mut() {
+                    ui.label(name.as_str());
+                    let mut index = catalog::SIZE_MODES
+                        .iter()
+                        .position(|(_, d)| d == mode)
+                        .unwrap_or(0);
+                    ComboBox::from_id_salt(("size", id.as_str()))
+                        .selected_text(catalog::SIZE_MODES[index].0)
+                        .show_ui(ui, |ui| {
+                            for (n, (shown, _)) in catalog::SIZE_MODES.iter().enumerate() {
+                                ui.selectable_value(&mut index, n, *shown);
+                            }
+                        });
+                    *mode = catalog::SIZE_MODES[index].1.to_string();
+                    ui.end_row();
+                }
+            });
+        let mut empty = self
+            .ok_fields
+            .check
+            .get("ShowEmptyPanels")
+            .copied()
+            .unwrap_or(false);
+        if ui
+            .checkbox(&mut empty, "Show empty panel columns")
+            .changed()
+        {
+            self.ok_fields.check.insert("ShowEmptyPanels", empty);
+        }
+        let row = catalog::row("ShowLegacyPanels");
+        let mut legacy = env.backend.config("ShowLegacyPanels") == "true";
+        if ui
+            .checkbox(&mut legacy, row.label)
+            .on_hover_text(row.tip)
+            .changed()
+        {
+            env.backend
+                .set_config("ShowLegacyPanels", if legacy { "true" } else { "false" });
+            self.layout_editor.load(env.backend, env.panels);
+            self.simple_editor.load(env.backend, env.panels);
+        }
+    }
+
+    fn simple_ui(&mut self, ui: &mut Ui, env: &mut Env) {
+        ui.label(catalog::row("m.intro").label);
+        if self.simple_bar.ui(ui, env.backend, env.rules, env.services) {
+            self.simple_editor.load(env.backend, env.panels);
+            env.services.fire_rebuild_layout();
+        }
+        self.simple_editor.ui(ui, env.panels);
+        ui.separator();
+        ui.label(RichText::new("Button Grid").strong());
+        ui.horizontal(|ui| {
+            for key in ["SimpleModeShowPlayStop", "SimpleModeShowPreview"] {
+                let row = catalog::row(key);
+                let mut on = self.ok_fields.check.get(key).copied().unwrap_or(true);
+                let mut response = ui.checkbox(&mut on, row.label);
+                if !row.tip.is_empty() {
+                    response = response.on_hover_text(row.tip);
+                }
+                if response.changed() {
+                    self.ok_fields.check.insert(key, on);
+                }
+            }
+        });
+    }
+
+    fn ok_text(&mut self, ui: &mut Ui, key: &'static str, placeholder: &str) {
+        let row = catalog::ROWS.iter().find(|r| r.id == key);
+        let text = self.ok_fields.text.entry(key).or_default();
+        let mut response = ui.add(
+            egui::TextEdit::singleline(text)
+                .hint_text(placeholder)
+                .desired_width(340.0),
+        );
+        if let Some(row) = row {
+            if !row.tip.is_empty() {
+                response = response.on_hover_text(row.tip);
+            }
+        }
+        let _ = response;
+    }
+
+    fn ok_int(
+        &mut self,
+        ui: &mut Ui,
+        key: &'static str,
+        min: i32,
+        max: i32,
+        step: i32,
+        suffix: &str,
+    ) {
+        let value = self.ok_fields.int.entry(key).or_insert(min);
+        ui.add(
+            DragValue::new(value)
+                .range(min..=max)
+                .speed((step as f64 / 4.0).max(0.25))
+                .suffix(suffix),
+        );
+    }
+
+    fn ok_check(&mut self, ui: &mut Ui, key: &'static str) {
+        let row = catalog::row(key);
+        let on = self.ok_fields.check.entry(key).or_insert(false);
+        let response = ui.checkbox(on, row.label);
+        if !row.tip.is_empty() {
+            response.on_hover_text(row.tip);
+        }
+    }
+
+    fn group(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
+        ui.add_space(6.0);
+        ui.label(RichText::new(title).strong());
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        });
+    }
+
+    fn sheets_ui(&mut self, ui: &mut Ui, env: &mut Env) {
+        Self::group(ui, "Cache Service", |ui| {
+            egui::Grid::new("sheets cache")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    ui.label("Service URL:");
+                    self.ok_text(
+                        ui,
+                        "SheetsCacheUrl",
+                        "http://localhost:3000/local_server.php",
+                    );
+                    ui.end_row();
+                    ui.label("Reads per minute:");
+                    self.ok_int(ui, "SheetsQuotaPerMinute", 1, 6000, 1, "");
+                    ui.end_row();
+                });
+        });
+        let app_dir = env.services.application_dir();
+        let mut clear = false;
+        let (button_text, enabled) = {
+            let (count, bytes) = env.services.cached_sheet_count();
+            session::sheet_cache_button(count, bytes)
+        };
+        Self::group(ui, "Host The Cache In This Client", |ui| {
+            self.ok_check(ui, "SheetsHostCache");
+            egui::Grid::new("sheets host")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    ui.label("Port:");
+                    self.ok_int(ui, "SheetsHostCachePort", 1, 65535, 1, "");
+                    ui.end_row();
+                    ui.label("Cache folder:");
+                    self.ok_text(
+                        ui,
+                        "SheetsCacheDirectory",
+                        &format!("{app_dir}/sheets_data"),
+                    );
+                    ui.end_row();
+                });
+            self.ok_check(ui, "SheetsCacheBypass");
+            clear = ui
+                .add_enabled(enabled, egui::Button::new(button_text))
+                .clicked();
+        });
+        if clear {
+            let (count, bytes) = env.services.cached_sheet_count();
+            if count == 0 {
+                env.services
+                    .status("The sheet cache is already empty", 0, false);
+            } else {
+                let size = session::sheet_cache_button(count, bytes).0;
+                self.prompt = Some((
+                    Prompt::question(
+                        "Clear Sheet Cache",
+                        format!("Delete {count} cached sheet file(s)?\n\n{size}"),
+                    )
+                    .with_buttons(Buttons::YesCancel),
+                    Pending::ClearSheetCache,
+                ));
+            }
+        }
+        let mut rescan = false;
+        let mut writes: Vec<(usize, Option<String>, Option<bool>)> = Vec::new();
+        Self::group(ui, "Template Projects", |ui| {
+            ui.label(RichText::new(catalog::row("e.projectshelp").label).color(HELP_COLOR));
+            if self.sheet_projects.is_empty() {
+                ui.label(
+                    RichText::new("No project.js found under any device's template path.")
+                        .color(Color32::from_rgba_unmultiplied(140, 140, 140, 200)),
+                );
+            }
+            for (i, (project, key, local, found)) in self.sheet_projects.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.label(&project.name).on_hover_text(&project.folder);
+                    if ui.add(egui::TextEdit::singleline(key).hint_text("Google API key")).changed() {
+                        writes.push((i, Some(key.trim().to_string()), None));
+                    }
+                    let tip = if *found {
+                        format!(
+                            "local = {} \u{2014} ticked, this project's templates read the cache at localhost",
+                            if *local { "true" } else { "false" }
+                        )
+                    } else {
+                        format!(
+                            "No 'local = true/false' in {}/project.js, so there is nothing to switch.",
+                            project.folder
+                        )
+                    };
+                    let mut on = *local;
+                    if ui.add_enabled(*found, egui::Checkbox::new(&mut on, "Use cache")).on_hover_text(tip).changed() {
+                        writes.push((i, None, Some(on)));
+                    }
+                });
+            }
+            rescan = ui.button("Rescan").clicked();
+        });
+        for (i, key, local) in writes {
+            let (project, _, current, _) = &mut self.sheet_projects[i];
+            if let Some(key) = key {
+                if let Err(error) = env.services.write_api_key(&project.folder, &key) {
+                    env.services.status(&error, 6000, true);
+                }
+            }
+            if let Some(on) = local {
+                match env.services.write_local_flag(&project.folder, on) {
+                    Ok(()) => {
+                        *current = on;
+                        let line = format!(
+                            "{}: local = {}",
+                            project.name,
+                            if on { "true" } else { "false" }
+                        );
+                        env.services.status(&line, 0, false);
+                    }
+                    Err(error) => env.services.status(&error, 6000, true),
+                }
+            }
+        }
+        if rescan {
+            self.rescan_sheet_projects(env);
+        }
+        Self::group(ui, "Warming", |ui| {
+            egui::Grid::new("sheets warm")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    ui.label("Treat a tab as stale after:");
+                    self.ok_int(ui, "SheetsWarmStaleSeconds", 1, 3600, 1, " s");
+                    ui.end_row();
+                    ui.label("Space refreshes by:");
+                    self.ok_int(ui, "SheetsWarmSpacingMs", 0, 60000, 100, " ms");
+                    ui.end_row();
+                });
+            ui.label(RichText::new(catalog::row("e.warmhelp").label).color(HELP_COLOR));
+        });
+        Self::group(ui, "Strain Reporting", |ui| {
+            ui.label(RichText::new(catalog::row("e.strainhelp").label).color(HELP_COLOR));
+            ui.horizontal(|ui| {
+                ui.label("Report to URL:");
+                self.ok_text(
+                    ui,
+                    "SheetsStrainReportUrl",
+                    "leave empty to publish nothing",
+                );
+            });
+        });
+    }
+
+    fn templates_ui(&mut self, ui: &mut Ui, env: &mut Env) {
+        ui.label(RichText::new(strip_tags(catalog::row("x.intro").label)).color(HELP_COLOR));
+        let root = env.services.templates_root();
+        let mut generate = false;
+        Self::group(ui, "Accept Template Pushes", |ui| {
+            self.ok_check(ui, "TemplatePushEnabled");
+            egui::Grid::new("push").num_columns(2).show(ui, |ui| {
+                ui.label("Token:");
+                ui.horizontal(|ui| {
+                    self.ok_text(ui, "TemplatePushToken", "press Generate");
+                    generate = ui.button("Generate").clicked();
+                });
+                ui.end_row();
+                ui.label("Install into:");
+                self.ok_text(ui, "TemplatePushPath", &root);
+                ui.end_row();
+            });
+            ui.label(RichText::new(catalog::row("x.pushhelp").label).color(HELP_COLOR));
+        });
+        if generate {
+            let token = env.services.new_token();
+            self.ok_fields.text.insert("TemplatePushToken", token);
+        }
+
+        let (mut test, mut check_now, mut get_packs) = (false, false, false);
+        Self::group(ui, "Pull Packs From A Relay Or GitHub", |ui| {
+            self.ok_check(ui, "RelayEnabled");
+            egui::Grid::new("relay").num_columns(2).show(ui, |ui| {
+                ui.label("Source:");
+                self.ok_text(
+                    ui,
+                    "RelayUrl",
+                    "https://example.com/relay/relay.php   or   github:owner/repo",
+                );
+                ui.end_row();
+                ui.label("Token:");
+                self.ok_text(
+                    ui,
+                    "RelayToken",
+                    "read-only token for whichever source is above",
+                );
+                ui.end_row();
+                ui.label("");
+                ui.label(RichText::new(catalog::row("x.tokenhelp").label).color(HELP_COLOR));
+                ui.end_row();
+                ui.label("Check every:");
+                ui.horizontal(|ui| {
+                    self.ok_int(ui, "RelayPollMinutes", 1, 1440, 1, " min");
+                    ui.label("Files per check:");
+                    self.ok_int(ui, "RelayFilesPerPoll", 1, 5000, 1, "");
+                    ui.label("GitHub API:");
+                    self.ok_text(ui, "RelayGitHubApi", "https://api.github.com");
+                });
+                ui.end_row();
+                ui.label("Packs:");
+                ui.horizontal_top(|ui| {
+                    ScrollArea::vertical()
+                        .id_salt("packs")
+                        .max_height(120.0)
+                        .show(ui, |ui| {
+                            for item in self.ok_fields.relay_packs.iter_mut() {
+                                ui.checkbox(&mut item.ticked, &item.text);
+                            }
+                        });
+                    get_packs = ui.button("Get packs").clicked();
+                });
+                ui.end_row();
+                ui.label("");
+                ui.label(RichText::new(&self.ok_fields.relay_packs_line).color(HELP_COLOR));
+                ui.end_row();
+            });
+            self.ok_check(ui, "RelayPacksLocal");
+            ui.horizontal(|ui| {
+                test = ui.button("Test").clicked();
+                check_now = ui.button("Check now").clicked();
+            });
+            ui.label(RichText::new(catalog::row("x.private").label).strong());
+            ui.label(RichText::new(catalog::row("x.relayhelp").label).color(HELP_COLOR));
+            ui.label(&self.relay_status);
+        });
+        if test {
+            self.ok_fields.apply_relay_fields(env.backend);
+            self.relay_status = "Asking the relay...".into();
+            env.services.relay_ping();
+        }
+        if check_now {
+            self.ok_fields.apply_relay_fields(env.backend);
+            if !env.services.relay_check_now() {
+                self.relay_status = "Already checking, or nothing is configured.".into();
+            }
+        }
+        if get_packs {
+            self.ok_fields.apply_relay_fields(env.backend);
+            self.ok_fields.relay_packs_line = "Asking the source...".into();
+            env.services.relay_list_packs();
+        }
+
+        let mut push = false;
+        Self::group(ui, "Push From This Client (Master)", |ui| {
+            self.ok_check(ui, "RelayMaster");
+            ui.horizontal(|ui| {
+                ui.label("Write token:");
+                self.ok_text(
+                    ui,
+                    "RelayPushToken",
+                    "a second GitHub token with Contents: read and write - not the pull token",
+                );
+            });
+            let master = self
+                .ok_fields
+                .check
+                .get("RelayMaster")
+                .copied()
+                .unwrap_or(false);
+            push = ui
+                .add_enabled(master, egui::Button::new("Push my changes..."))
+                .clicked();
+            ui.label(RichText::new(catalog::row("x.masterhelp").label).color(HELP_COLOR));
+            ui.label(&self.push_status);
+        });
+        if push {
+            env.backend
+                .set_config("RelayMaster", self.ok_fields.flag("RelayMaster"));
+            env.backend
+                .set_config("RelayPushToken", &self.ok_fields.text("RelayPushToken"));
+            self.push_status = "Reading the repository...".into();
+            env.services.repo_prepare();
+        }
+
+        let mut test_check_in = false;
+        Self::group(ui, "Report Back To A Relay", |ui| {
+            egui::Grid::new("checkin").num_columns(2).show(ui, |ui| {
+                ui.label("Report to:");
+                self.ok_text(
+                    ui,
+                    "RelayCheckInUrl",
+                    "optional - a relay address, for the estate view",
+                );
+                ui.end_row();
+                ui.label("Download token:");
+                self.ok_text(
+                    ui,
+                    "RelayCheckInToken",
+                    "the relay's DOWNLOAD_TOKEN, from line 60 of relay.php - not the GitHub token",
+                );
+                ui.end_row();
+                ui.label("Report at least every:");
+                ui.horizontal(|ui| {
+                    self.ok_int(ui, "RelayCheckInHeartbeat", 0, 10080, 1, " minutes");
+                    test_check_in = ui.button("Test").clicked();
+                });
+                ui.end_row();
+            });
+            ui.label(&self.check_in_status);
+            ui.label(RichText::new(catalog::row("x.checkinhelp").label).color(HELP_COLOR));
+        });
+        if test_check_in {
+            env.backend
+                .set_config("RelayCheckInUrl", &self.ok_fields.text("RelayCheckInUrl"));
+            env.backend.set_config(
+                "RelayCheckInToken",
+                &self.ok_fields.text("RelayCheckInToken"),
+            );
+            self.check_in_status = "Asking the relay...".into();
+            env.services.relay_ping_check_in();
+        }
+
+        let sources = env.services.update_sources();
+        let mut check_updates = false;
+        Self::group(ui, "Update This Client", |ui| {
+            egui::Grid::new("update").num_columns(2).show(ui, |ui| {
+                ui.label("Update source:");
+                ComboBox::from_id_salt("UpdateSource")
+                    .selected_text(self.ok_fields.update_source.clone())
+                    .width(300.0)
+                    .show_ui(ui, |ui| {
+                        for source in &sources {
+                            ui.selectable_value(
+                                &mut self.ok_fields.update_source,
+                                source.clone(),
+                                source,
+                            );
+                        }
+                    });
+                ui.end_row();
+                ui.label("Update token:");
+                self.ok_text(
+                    ui,
+                    "UpdateToken",
+                    "only needed if that repository is private",
+                );
+                ui.end_row();
+            });
+            check_updates = ui.button("Check for Updates...").clicked();
+            ui.label(RichText::new(catalog::row("x.updatehelp").label).color(HELP_COLOR));
+        });
+        if check_updates {
+            env.services.open_update_dialog();
+        }
+    }
+}
+
+/// `showImportDeviceDialog`: `./CasparCG.xml` when it is there, else the file
+/// the user picks; `None` when the picker is cancelled.
+pub fn import_file_text(services: &mut dyn SettingsServices) -> Option<String> {
+    let mut path = "./CasparCG.xml".to_string();
+    if !std::path::Path::new(&path).exists() {
+        path = services.choose_file("Import CasparCG Servers", "", "CasparCG (*.xml)")?;
+    }
+    if path.is_empty() {
+        return None;
+    }
+    Some(std::fs::read_to_string(&path).unwrap_or_default())
+}
+
+/// A colour swatch that opens a picker; `Some` when a colour was chosen.
+fn color_button(ui: &mut Ui, color: Argb, alpha: bool) -> Option<Argb> {
+    let mut rgba = Color32::from_rgba_unmultiplied(
+        color.r,
+        color.g,
+        color.b,
+        if alpha { color.a } else { 255 },
+    );
+    let alpha_mode = if alpha {
+        egui::color_picker::Alpha::BlendOrAdditive
+    } else {
+        egui::color_picker::Alpha::Opaque
+    };
+    let response = egui::color_picker::color_edit_button_srgba(ui, &mut rgba, alpha_mode);
+    if response.changed() {
+        let [r, g, b, a] = rgba.to_srgba_unmultiplied();
+        Some(Argb::rgba(r, g, b, if alpha { a } else { 255 }))
+    } else {
+        None
+    }
+}
+
+/// The intro's rich text as plain lines: tags dropped, `<br>` kept as breaks.
+pub fn strip_tags(html: &str) -> String {
+    let html = html.replace("<br>", "\n").replace("&mdash;", "\u{2014}");
+    let mut out = String::new();
+    let mut in_tag = false;
+    for c in html.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mock::{FixedPanels, MemoryBackend, RecordingServices, SimpleLayoutRules};
+
+    struct Fixture {
+        backend: MemoryBackend,
+        services: RecordingServices,
+        rules: SimpleLayoutRules,
+        panels: FixedPanels,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            Fixture {
+                backend: MemoryBackend::new(),
+                services: RecordingServices::default(),
+                rules: SimpleLayoutRules,
+                panels: FixedPanels,
+            }
+        }
+
+        fn env(&mut self) -> Env<'_> {
+            Env {
+                backend: &mut self.backend,
+                services: &mut self.services,
+                rules: &self.rules,
+                panels: &self.panels,
+            }
+        }
+    }
+
+    #[test]
+    fn check_boxes_read_like_the_original() {
+        assert!(!check_value("", "true", "false", Read::IsOn));
+        assert!(check_value("", "true", "false", Read::UnsetOrOn));
+        assert!(!check_value("no", "true", "false", Read::UnsetOrOn));
+        assert!(check_value("", "grow", "fit", Read::NotOff));
+        assert!(!check_value("fit", "grow", "fit", Read::NotOff));
+    }
+
+    #[test]
+    fn spin_boxes_fall_back_or_clamp() {
+        assert_eq!(int_value("", 1, 200, IntRead::Strict(10)), 10);
+        assert_eq!(int_value("500", 1, 200, IntRead::Strict(10)), 10);
+        assert_eq!(int_value("abc", 1, 200, IntRead::Strict(10)), 10);
+        assert_eq!(int_value("20", 1, 200, IntRead::Strict(10)), 20);
+        assert_eq!(int_value("", 50, 1000, IntRead::Clamp(200)), 200);
+        assert_eq!(int_value("abc", 50, 1000, IntRead::Clamp(200)), 50);
+        assert_eq!(int_value("5000", 50, 1000, IntRead::Clamp(200)), 1000);
+        assert_eq!(double_value("-0.5", -20.0, 0.0, -0.1), -0.5);
+        assert_eq!(double_value("3", -20.0, 0.0, -0.1), -0.1);
+    }
+
+    #[test]
+    fn combos_fall_back_to_the_default() {
+        let units = catalog::DELAY_UNITS;
+        assert_eq!(combo_index(units, "Frames", Some("Milliseconds")), 0);
+        assert_eq!(combo_index(units, "", Some("Milliseconds")), 1);
+        assert_eq!(combo_index(units, "junk", None), 0);
+    }
+
+    #[test]
+    fn sliders_store_the_real_value() {
+        assert_eq!(slider_position("137.5", 0, 3600, 1375, 10.0), 1375);
+        assert_eq!(slider_position("", 0, 3600, 1375, 10.0), 1375);
+        assert_eq!(slider_position("0.65", 0, 100, 65, 100.0), 65);
+        assert_eq!(slider_text(1375, 10.0), "137.5");
+        assert_eq!(slider_text(120, 1.0), "120");
+        assert_eq!(slider_stored(65, 100.0), "0.65");
+        assert_eq!(slider_stored(1200, 10.0), "120");
+    }
+
+    #[test]
+    fn key_sequences_read_like_qt() {
+        use egui::{Key, Modifiers};
+        assert_eq!(key_sequence_text(Modifiers::NONE, Key::F1), "F1");
+        assert_eq!(
+            key_sequence_text(Modifiers::CTRL | Modifiers::SHIFT, Key::N),
+            "Ctrl+Shift+N"
+        );
+        assert_eq!(key_sequence_text(Modifiers::CTRL, Key::Num1), "Ctrl+1");
+        assert_eq!(key_sequence_text(Modifiers::ALT, Key::Delete), "Alt+Del");
+        // QKeySequence(Ctrl|Alt|Shift|Meta|Key_A).toString() == "Meta+Ctrl+Alt+Shift+A"
+        let all = Modifiers {
+            alt: true,
+            ctrl: true,
+            shift: true,
+            mac_cmd: true,
+            command: true,
+        };
+        assert_eq!(
+            key_sequence_text_for(all, Key::A, false),
+            "Meta+Ctrl+Alt+Shift+A"
+        );
+        assert_eq!(
+            key_sequence_text_for(all, Key::A, true),
+            "Meta+Ctrl+Alt+Shift+A"
+        );
+        // On a Mac, Command+S is Qt's Ctrl+S and Control+S is Qt's Meta+S.
+        let cmd = Modifiers {
+            mac_cmd: true,
+            command: true,
+            ..Modifiers::NONE
+        };
+        assert_eq!(key_sequence_text_for(cmd, Key::S, true), "Ctrl+S");
+        assert_eq!(
+            key_sequence_text_for(Modifiers::CTRL, Key::S, true),
+            "Meta+S"
+        );
+        assert_eq!(
+            key_sequence_text_for(Modifiers::CTRL, Key::F1, false),
+            "Ctrl+F1"
+        );
+    }
+
+    #[test]
+    fn empty_ports_write_their_defaults() {
+        assert_eq!(osc_port_text("OscMonitorPort", "  "), "6250");
+        assert_eq!(osc_port_text("OscControlPort", ""), "3250");
+        assert_eq!(osc_port_text("OscWebSocketPort", ""), "4250");
+        assert_eq!(osc_port_text("OscMonitorPort", " 7000 "), "7000");
+    }
+
+    #[test]
+    fn writes_drive_what_they_drive() {
+        let mut f = Fixture::new();
+        f.backend.set_config("AutoRefreshLibrary", "true");
+        f.backend.set_config("RefreshLibraryInterval", "30");
+        after_write("RefreshLibraryInterval", &f.backend, &mut f.services);
+        after_write("DelayType", &f.backend, &mut f.services);
+        after_write("PVWButtonColor", &f.backend, &mut f.services);
+        after_write("Theme", &f.backend, &mut f.services);
+        assert_eq!(
+            f.services.calls,
+            vec![
+                "auto refresh library true 30000",
+                "invalidate rundown config",
+                "unit settings changed",
+                "appearance changed",
+            ]
+        );
+    }
+
+    #[test]
+    fn ok_fields_fall_back_when_not_above_zero() {
+        let mut f = Fixture::new();
+        f.backend.set_config("SheetsWarmSpacingMs", "0");
+        f.backend.set_config("SheetsQuotaPerMinute", "120");
+        let fields = OkFields::load(&f.backend, &f.services, &f.panels);
+        assert_eq!(fields.int["SheetsWarmSpacingMs"], 1500);
+        assert_eq!(fields.int["SheetsQuotaPerMinute"], 120);
+        assert_eq!(fields.int["SheetsHostCachePort"], 3000);
+        assert!(fields.check["SimpleModeShowPlayStop"]);
+        assert!(!fields.check["ShowEmptyPanels"]);
+    }
+
+    #[test]
+    fn ok_writes_the_ok_only_fields_and_rebuilds_only_for_layout() {
+        let mut f = Fixture::new();
+        // A first OK on a fresh database writes the layout keys (as the
+        // original's saveToConfig does); the second has nothing to rebuild.
+        {
+            let mut env = f.env();
+            SettingsDialog::open(&mut env, "").accept(&mut env);
+        }
+        f.services.calls.clear();
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "");
+        dialog
+            .ok_fields
+            .text
+            .insert("SheetsCacheUrl", "  http://cache/  ".into());
+        dialog
+            .ok_fields
+            .check
+            .insert("SimpleModeShowPreview", false);
+        dialog
+            .ok_fields
+            .text
+            .insert("StreamParameters", " -codec x ".into());
+        let outcome = dialog.accept(&mut env);
+        assert_eq!(
+            outcome,
+            Outcome::Accepted {
+                restart: vec![],
+                reopen: String::new()
+            }
+        );
+        assert_eq!(f.backend.config("SheetsCacheUrl"), "http://cache/");
+        assert_eq!(f.backend.config("SimpleModeShowPreview"), "false");
+        assert_eq!(f.backend.config("StreamParameters"), "-codec x");
+        assert_eq!(f.backend.config("SheetsWarmStaleSeconds"), "30");
+        assert!(!f.services.calls.iter().any(|c| c == "rebuild layout"));
+    }
+
+    #[test]
+    fn startup_settings_ask_for_a_restart() {
+        let mut f = Fixture::new();
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "General");
+        dialog.write(&mut env, "Theme", "Light");
+        match dialog.accept(&mut env) {
+            Outcome::Accepted { restart, .. } => assert_eq!(restart, vec!["Theme".to_string()]),
+            other => panic!("{other:?}"),
+        }
+        assert!(restart_question(&["Theme".into()]).starts_with("These changes take effect"));
+    }
+
+    #[test]
+    fn cancel_puts_settings_back() {
+        let mut f = Fixture::new();
+        f.backend.set_config("UndoHistoryLimit", "50");
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "Rundown");
+        assert_eq!(dialog.section_name(), "Rundown");
+        dialog.write(&mut env, "UndoHistoryLimit", "70");
+        assert_eq!(dialog.cancel(&mut env), Outcome::Cancelled);
+        assert_eq!(f.backend.config("UndoHistoryLimit"), "50");
+    }
+
+    #[test]
+    fn reset_section_accepts_and_names_the_section() {
+        let mut f = Fixture::new();
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "Audio");
+        let outcome = dialog
+            .answer(&mut env, Pending::Reset("Audio".into()), Answer::Yes)
+            .unwrap();
+        assert_eq!(
+            outcome,
+            Outcome::Accepted {
+                restart: vec![],
+                reopen: "Audio".into()
+            }
+        );
+    }
+
+    #[test]
+    fn restore_default_hotkeys_resets_the_toggles_too() {
+        let mut f = Fixture::new();
+        f.backend.set_config("HotkeyStop", "F9");
+        f.backend.set_config("PanicDoubleEsc", "true");
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "Hotkeys");
+        dialog.restore_default_hotkeys(&mut env);
+        assert_eq!(f.backend.config("HotkeyStop"), "F1");
+        assert_eq!(f.backend.config("HotkeyToggleAutostep"), "Ctrl+Shift+N");
+        assert_eq!(f.backend.config("PanicDoubleEsc"), "false");
+        assert_eq!(f.backend.config("PreviewModifier"), "Shift");
+        assert!(f.services.calls.iter().any(|c| c == "hotkeys changed"));
+    }
+
+    #[test]
+    fn a_gpi_change_is_written_once() {
+        let mut f = Fixture::new();
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "Control");
+        let before = dialog.gpi[2];
+        dialog.set_gpi(&mut env, 2, before.rising_edge, before.action);
+        dialog.set_gpi(&mut env, 2, !before.rising_edge, PlayoutType::Clear);
+        let calls: Vec<_> = f
+            .services
+            .calls
+            .iter()
+            .filter(|c| c.starts_with("setup gpi"))
+            .collect();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(f.backend.gpi_ports()[2].action, PlayoutType::Clear);
+    }
+
+    #[test]
+    fn search_jumps_to_the_part() {
+        let mut f = Fixture::new();
+        let mut env = f.env();
+        let mut dialog = SettingsDialog::open(&mut env, "");
+        dialog.set_search("bandwidth", env.backend);
+        let hit = dialog.hits.first().cloned().expect("a hit");
+        dialog.go_to(&hit);
+        assert_eq!(dialog.section_name(), "Panels");
+        assert_eq!(dialog.part_name(), "Panels");
+        assert_eq!(dialog.found.as_deref(), Some("NdiBandwidth"));
+    }
+
+    #[test]
+    fn import_asks_for_a_file_when_there_is_none_here() {
+        let mut services = RecordingServices::default();
+        assert_eq!(import_file_text(&mut services), None);
+        assert_eq!(
+            services.calls,
+            vec!["choose file Import CasparCG Servers  CasparCG (*.xml)"]
+        );
+    }
+
+    #[test]
+    fn browse_fills_the_field_and_cancel_leaves_it() {
+        let mut services = RecordingServices::default();
+        let mut dialog = DeviceDialog::new(DeviceForm::default());
+        dialog.form.media_path = "/old".into();
+        dialog.browse = Some(crate::device_dialog::Browse::MediaPath);
+        dialog.run_browse(&mut services);
+        assert_eq!(dialog.form.media_path, "/old");
+        assert!(dialog.browse.is_none());
+        services.chosen_path = Some("/srv/media".into());
+        dialog.browse = Some(crate::device_dialog::Browse::MediaPath);
+        dialog.run_browse(&mut services);
+        assert_eq!(dialog.form.media_path, "/srv/media");
+        assert_eq!(
+            services.calls[0],
+            "choose directory Select Media Folder /old"
+        );
+    }
+
+    #[test]
+    fn the_intro_loses_its_tags() {
+        assert_eq!(
+            strip_tags("<b>push</b> is &mdash; x<br>y"),
+            "push is \u{2014} x\ny"
+        );
+    }
+}

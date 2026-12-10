@@ -1,0 +1,577 @@
+//! Check for Updates, end to end against a scripted GitHub: what is offered,
+//! what is said, what is sent, and that nothing unverified is ever kept.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use caspar_updater::client_update::{ClientUpdater, UpdaterEnv};
+use caspar_updater::deps::Settings;
+use caspar_updater::http::scripted::ScriptedHttp;
+use sha2::{Digest, Sha256};
+
+#[derive(Default)]
+struct MapSettings(Mutex<HashMap<String, String>>);
+
+impl MapSettings {
+    fn with(pairs: &[(&str, &str)]) -> Arc<Self> {
+        let s = MapSettings::default();
+        for (k, v) in pairs {
+            s.set(k, v);
+        }
+        Arc::new(s)
+    }
+}
+
+impl Settings for MapSettings {
+    fn get(&self, name: &str) -> String {
+        self.0
+            .lock()
+            .unwrap()
+            .get(name)
+            .cloned()
+            .unwrap_or_default()
+    }
+    fn set(&self, name: &str, value: &str) {
+        self.0.lock().unwrap().insert(name.into(), value.into());
+    }
+}
+
+const API: &str = "https://api.github.com/repos/inkvolcano/casparcg-builds/releases?per_page=50";
+const PACKAGE: &[u8] = b"PK\x03\x04 pretend this is build 209 of the client";
+
+fn env(dir: &tempfile::TempDir, can_install: bool) -> UpdaterEnv {
+    let app = dir
+        .path()
+        .join("install")
+        .to_string_lossy()
+        .replace('\\', "/");
+    std::fs::create_dir_all(&app).unwrap();
+    UpdaterEnv {
+        app_exe: format!("{app}/casparcg-client.exe"),
+        app_dir: app,
+        home: dir.path().join("home").to_string_lossy().replace('\\', "/"),
+        version: (2, 3, 1, 208),
+        platform: "windows".into(),
+        can_install,
+    }
+}
+
+fn sha(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
+
+fn release(tag: &str, notes: &str, with_sums: bool) -> String {
+    let asset = format!("casparcg-client-{tag}-windows.zip");
+    let mut assets = vec![
+        format!(r#"{{"name":"{asset}","url":"https://api.github.com/assets/{tag}/zip"}}"#),
+        format!(
+            r#"{{"name":"casparcg-client-{tag}-symbols.zip","url":"https://api.github.com/assets/{tag}/symbols"}}"#
+        ),
+    ];
+    if with_sums {
+        assets.push(format!(
+            r#"{{"name":"SHA256SUMS.txt","url":"https://api.github.com/assets/{tag}/sums"}}"#
+        ));
+    }
+    format!(
+        r#"{{"tag_name":"{tag}","draft":false,"prerelease":false,"body":{},"assets":[{}]}}"#,
+        serde_json::to_string(notes).unwrap(),
+        assets.join(",")
+    )
+}
+
+fn github(releases: &[String]) -> ScriptedHttp {
+    let http = ScriptedHttp::new();
+    http.route("GET", API, 200, format!("[{}]", releases.join(",")));
+    http
+}
+
+fn updater(
+    dir: &tempfile::TempDir,
+    settings: Arc<MapSettings>,
+    http: &ScriptedHttp,
+) -> ClientUpdater {
+    ClientUpdater::new(env(dir, true), settings, Arc::new(http.clone()))
+}
+
+#[tokio::test]
+async fn every_published_build_is_offered_newest_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let http = github(&[
+        release("v2.3.1-207", "## What's new\n\n- old", true),
+        release(
+            "v2.3.1-210",
+            "## What's new\n\n- ten\n\n## Fixes\n- x",
+            true,
+        ),
+        release("v2.3.1-208", "running", true),
+        release("v2.3.1-209", "## What's new\n\n- nine", true),
+        r#"{"tag_name":"v2.3.1-211","draft":false,"prerelease":true,"assets":[]}"#.to_string(),
+        r#"{"tag_name":"v9.9.9","draft":true,"assets":[]}"#.to_string(),
+        r#"{"tag_name":"not a version","assets":[{"name":"x-windows.zip"}]}"#.to_string(),
+    ]);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    assert_eq!(u.said.text, "Nothing has been checked yet.");
+
+    u.check().await;
+
+    assert_eq!(
+        u.labels,
+        vec![
+            "2.3.1 build 210  (newest)",
+            "2.3.1 build 209  (newer)",
+            "2.3.1 build 208  (running now)",
+            "2.3.1 build 207  (older: roll back)",
+        ],
+        "drafts, pre-releases and unreadable tags are left out"
+    );
+    assert_eq!(
+        u.said.text,
+        "2.3.1 build 210 is available. You are on 2.3.1 build 208."
+    );
+    assert_eq!(
+        u.notes.as_deref(),
+        Some("# What's new\n\n## 2.3.1 build 210\n\n- ten\n\n## 2.3.1 build 209\n\n- nine"),
+        "an operator two builds behind sees both builds' news, newest first"
+    );
+    assert!(u.buttons().download);
+
+    // The request, header for header, as the original sends it.
+    let request = &http.requests()[0];
+    assert_eq!(request.url, API);
+    assert_eq!(
+        request.headers,
+        vec![
+            (
+                "Accept".to_string(),
+                "application/vnd.github+json".to_string()
+            ),
+            ("X-GitHub-Api-Version".to_string(), "2022-11-28".to_string()),
+            ("User-Agent".to_string(), "CasparCG-Client".to_string()),
+        ],
+        "a public repository is asked without a token"
+    );
+
+    u.choose(3);
+    assert_eq!(u.download_label, "Download to Roll Back");
+    assert!(u
+        .said
+        .text
+        .starts_with("2.3.1 build 207 is older than the build running now, 2.3.1 build 208."));
+    assert_eq!(
+        u.notes.as_deref(),
+        Some("## What's new\n\n- old"),
+        "a rollback shows its own notes"
+    );
+
+    u.choose(2);
+    assert_eq!(u.said.text, "2.3.1 build 208 is the build running now.");
+    assert!(
+        !u.buttons().download,
+        "the running build is not downloaded again"
+    );
+}
+
+#[tokio::test]
+async fn up_to_date_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let http = github(&[release("v2.3.1-208", "", true)]);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    assert_eq!(
+        u.said.text,
+        "Up to date. 2.3.1 build 208 is the newest published build. Choose an older one in the list to roll back."
+    );
+    assert_eq!(u.notes, None, "no notes, no notes box");
+}
+
+#[tokio::test]
+async fn failures_are_said_in_the_originals_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = MapSettings::with(&[("UpdateToken", " secret ")]);
+
+    for (status, said) in [
+        (404, "No such repository, or it is private and needs a token."),
+        (401, "The token was refused. It needs read access to that repository."),
+        (403, "The token was refused. It needs read access to that repository."),
+        (
+            500,
+            "Could not reach it: Error transferring https://api.github.com/repos/inkvolcano/casparcg-builds/releases?per_page=50 - server replied: Internal Server Error",
+        ),
+    ] {
+        let http = ScriptedHttp::new();
+        http.route("GET", API, status, "{}");
+        let mut u = updater(&dir, settings.clone(), &http);
+        u.check().await;
+        assert_eq!(u.said.text, said);
+        assert!(u.said.problem);
+        assert_eq!(
+            http.requests()[0].header_value("Authorization"),
+            Some("Bearer secret"),
+            "a token is sent trimmed"
+        );
+    }
+
+    let http = ScriptedHttp::new();
+    let mut u = updater(&dir, settings.clone(), &http);
+    u.check().await;
+    assert_eq!(u.said.text, "Could not reach it: Connection refused");
+
+    let http = github(&[]);
+    let mut u = updater(&dir, settings.clone(), &http);
+    u.check().await;
+    assert_eq!(
+        u.said.text,
+        "That repository has published no releases yet."
+    );
+
+    let http =
+        github(&[r#"{"tag_name":"v2.3.1-300","assets":[{"name":"casparcg-client.deb"}]}"#.into()]);
+    let mut u = updater(&dir, settings, &http);
+    u.check().await;
+    assert_eq!(
+        u.said.text,
+        "Nothing published there has a package for windows."
+    );
+}
+
+#[tokio::test]
+async fn a_source_off_the_list_is_ignored_and_said_to_be() {
+    let dir = tempfile::tempdir().unwrap();
+    let http = github(&[release("v2.3.1-209", "", true)]);
+    let mut u = updater(
+        &dir,
+        MapSettings::with(&[("UpdateSource", "github:evil/builds")]),
+        &http,
+    );
+    assert!(u.said.problem);
+    assert!(u
+        .said
+        .text
+        .starts_with("A different update source is configured, and is being ignored"));
+    assert_eq!(u.source(), "inkvolcano/casparcg-builds");
+    u.check().await;
+    assert_eq!(
+        http.requests()[0].url,
+        API,
+        "the fixed source is asked, not the configured one"
+    );
+
+    let u = updater(
+        &dir,
+        MapSettings::with(&[("UpdateSource", "github:InkVolcano/casparcg-builds@main")]),
+        &http,
+    );
+    assert_eq!(
+        u.source(),
+        "InkVolcano/casparcg-builds",
+        "an allowed source in another case is honoured"
+    );
+    assert!(!u.said.problem);
+}
+
+#[tokio::test]
+async fn a_verified_download_is_kept_and_remembered() {
+    let dir = tempfile::tempdir().unwrap();
+    let asset = "casparcg-client-v2.3.1-209-windows.zip";
+    let http = github(&[release("v2.3.1-209", "", true)]);
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/sums",
+        200,
+        format!("{}  {asset}\n{}  other.zip\n", sha(PACKAGE), "0".repeat(64)),
+    );
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/zip",
+        200,
+        PACKAGE,
+    );
+    let settings = MapSettings::with(&[]);
+    let mut u = updater(&dir, settings.clone(), &http);
+    u.check().await;
+    u.download().await;
+
+    assert!(!u.said.problem, "{}", u.said.text);
+    assert!(u
+        .said
+        .text
+        .starts_with("Downloaded and verified.\n\nInstall and Restart will close the client"));
+    let staging = u.env.staging_folder();
+    let kept = format!("{staging}/{asset}");
+    assert_eq!(std::fs::read(&kept).unwrap(), PACKAGE);
+    assert!(!std::path::Path::new(&format!("{kept}.part")).exists());
+    assert!(u.buttons().install && u.buttons().reveal);
+
+    let requests = http.requests();
+    assert_eq!(
+        requests[1].headers,
+        vec![
+            ("Accept".to_string(), "application/octet-stream".to_string()),
+            ("User-Agent".to_string(), "CasparCG-Client".to_string()),
+        ],
+        "the checksums are asked for as bytes"
+    );
+    assert_eq!(
+        requests[2].url,
+        "https://api.github.com/assets/v2.3.1-209/zip"
+    );
+
+    let record = std::fs::read_to_string(format!("{staging}/downloaded.txt")).unwrap();
+    assert!(record.starts_with(&format!(
+        "tag=v2.3.1-209\nasset={asset}\nsha256={}\nsize={}\nwhen=",
+        sha(PACKAGE),
+        PACKAGE.len()
+    )));
+
+    // Opened again: the download is offered straight away, and checked again
+    // before it would be installed.
+    let mut again = updater(&dir, settings, &http);
+    assert!(again
+        .said
+        .text
+        .starts_with("2.3.1 build 209 was downloaded and verified on "));
+    assert!(again
+        .said
+        .text
+        .ends_with("Install and Restart puts it in place; it is checked again first."));
+    assert!(again.buttons().install);
+    let confirm = again
+        .prepare_install()
+        .expect("a verified package is offered");
+    assert_eq!(confirm.title, "Install and restart");
+    assert_eq!(
+        confirm.text,
+        "Close the client and install 2.3.1 build 209?"
+    );
+    assert_eq!(confirm.ok_label, "Close and install");
+
+    // Changed on disk since: refused.
+    std::fs::write(&kept, b"PK tampered").unwrap();
+    assert!(again.prepare_install().is_none());
+    assert_eq!(
+        again.said.text,
+        "The downloaded package has changed since it was verified, so it will not be installed. Download it again."
+    );
+    assert!(!again.buttons().install);
+}
+
+#[tokio::test]
+async fn a_download_that_does_not_match_is_thrown_away_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    let asset = "casparcg-client-v2.3.1-209-windows.zip";
+    let http = github(&[release("v2.3.1-209", "", true)]);
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/sums",
+        200,
+        format!("{}  {asset}\n", sha(b"something else")),
+    );
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/zip",
+        200,
+        PACKAGE,
+    );
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    u.download().await;
+
+    assert_eq!(
+        u.said.text,
+        "The download does not match the checksum the release published, so it has been thrown away. Nothing was kept."
+    );
+    let staging = u.env.staging_folder();
+    let left: Vec<_> = std::fs::read_dir(&staging)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert!(
+        left.is_empty(),
+        "nothing at all is left in the updates folder: {left:?}"
+    );
+    assert!(!u.buttons().install);
+}
+
+#[tokio::test]
+async fn no_checksums_no_download() {
+    let dir = tempfile::tempdir().unwrap();
+    let http = github(&[release("v2.3.1-209", "", false)]);
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    u.download().await;
+    assert_eq!(
+        u.said.text,
+        "That release publishes no SHA256SUMS.txt, so the download cannot be verified. Refusing rather than installing on trust."
+    );
+    assert_eq!(
+        http.requests().len(),
+        1,
+        "not one byte of the package was asked for"
+    );
+
+    // A sums file without the package's line.
+    let http = github(&[release("v2.3.1-209", "", true)]);
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/sums",
+        200,
+        "# empty\n",
+    );
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    u.download().await;
+    assert_eq!(
+        u.said.text,
+        "The checksums file has no usable entry for casparcg-client-v2.3.1-209-windows.zip, so there is nothing to verify against."
+    );
+
+    // The sums file cannot be fetched.
+    let http = github(&[release("v2.3.1-209", "", true)]);
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/sums",
+        404,
+        "",
+    );
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    u.download().await;
+    assert!(u
+        .said
+        .text
+        .starts_with("Could not fetch the checksums: Error transferring"));
+}
+
+#[tokio::test]
+async fn a_failed_transfer_keeps_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let asset = "casparcg-client-v2.3.1-209-windows.zip";
+    let http = github(&[release("v2.3.1-209", "", true)]);
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/sums",
+        200,
+        format!("{}  {asset}\n", sha(PACKAGE)),
+    );
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/zip",
+        502,
+        "Bad gateway page",
+    );
+    let mut u = updater(&dir, MapSettings::with(&[]), &http);
+    u.check().await;
+    u.download().await;
+    assert_eq!(
+        u.said.text,
+        "The download failed: Error transferring https://api.github.com/assets/v2.3.1-209/zip - server replied: Bad Gateway"
+    );
+    assert_eq!(
+        std::fs::read_dir(u.env.staging_folder()).unwrap().count(),
+        0
+    );
+}
+
+#[tokio::test]
+async fn leftovers_and_the_running_build() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = env(&dir, true);
+    let staging = e.staging_folder();
+    std::fs::write(format!("{staging}/half.zip.part"), b"half").unwrap();
+    std::fs::write(
+        format!("{staging}/casparcg-client-v2.3.1-208-windows.zip"),
+        PACKAGE,
+    )
+    .unwrap();
+    std::fs::write(
+        format!("{staging}/downloaded.txt"),
+        format!(
+            "tag=v2.3.1-208\nasset=casparcg-client-v2.3.1-208-windows.zip\nsha256={}\nsize={}\nwhen=\n",
+            sha(PACKAGE),
+            PACKAGE.len()
+        ),
+    )
+    .unwrap();
+
+    let u = ClientUpdater::new(e, MapSettings::with(&[]), Arc::new(ScriptedHttp::new()));
+    assert!(
+        !std::path::Path::new(&format!("{staging}/half.zip.part")).exists(),
+        "a part file is cleared away"
+    );
+    assert_eq!(
+        u.said.text,
+        "The build downloaded earlier, 2.3.1 build 208, is the one running now."
+    );
+    assert!(!u.buttons().install && u.buttons().reveal);
+}
+
+#[tokio::test]
+async fn off_windows_it_downloads_and_stops() {
+    let dir = tempfile::tempdir().unwrap();
+    let asset = "casparcg-client-v2.3.1-209-windows.zip";
+    let http = github(&[release("v2.3.1-209", "", true)]);
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/sums",
+        200,
+        format!("{}  {asset}\n", sha(PACKAGE)),
+    );
+    http.route(
+        "GET",
+        "https://api.github.com/assets/v2.3.1-209/zip",
+        200,
+        PACKAGE,
+    );
+    let mut u = ClientUpdater::new(
+        env(&dir, false),
+        MapSettings::with(&[]),
+        Arc::new(http.clone()),
+    );
+    assert!(!u.buttons().install_visible);
+    u.check().await;
+    u.download().await;
+    let staging = u.env.staging_folder();
+    assert_eq!(
+        u.said.text,
+        format!("Downloaded and verified.\n\nInstalling from this window works on Windows only, for now. Install it by hand from {staging}.")
+    );
+}
+
+#[test]
+fn the_previous_build_is_named_from_its_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = env(&dir, true);
+    let staging = e.staging_folder();
+    let u = ClientUpdater::new(
+        e.clone(),
+        MapSettings::with(&[]),
+        Arc::new(ScriptedHttp::new()),
+    );
+    assert_eq!(u.previous_build_text(), "");
+    assert!(u.prepare_restore().is_none());
+    assert!(u.previous_tooltip().starts_with("Nothing to put back yet."));
+
+    std::fs::create_dir_all(format!("{staging}/previous")).unwrap();
+    std::fs::write(format!("{staging}/previous/casparcg-client.exe"), b"old").unwrap();
+    assert_eq!(
+        u.previous_build_text(),
+        "an earlier build (its version was not recorded)"
+    );
+
+    std::fs::write(
+        format!("{staging}/previous/update-backup-of.txt"),
+        b"2.3.1 build 207 \r\n",
+    )
+    .unwrap();
+    assert_eq!(u.previous_build_text(), "2.3.1 build 207");
+    let confirm = u.prepare_restore().unwrap();
+    assert_eq!(
+        confirm.text,
+        "Close the client and put back 2.3.1 build 207?"
+    );
+    assert!(confirm
+        .informative
+        .contains("The build running now, 2.3.1 build 208, is kept in its place"));
+}

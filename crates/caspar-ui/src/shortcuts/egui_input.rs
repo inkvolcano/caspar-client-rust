@@ -1,0 +1,220 @@
+//! egui's keys and modifiers as the Qt codes the rules use.
+//!
+//! egui cannot tell the keypad's keys from the main ones (no `Num+`), nor
+//! Return from the keypad's Enter: both arrive as `Key::Enter`, given here as
+//! `Key_Return`. That is listed in DIFFERENCES.md.
+
+use eframe::egui::{Key, Modifiers};
+
+use super::keys::{key, Mods};
+
+/// Qt's modifiers from egui's. `Ctrl` is the platform's command key, as Qt
+/// makes it: Command on macOS, where Control becomes `Meta`.
+pub fn mods(m: Modifiers) -> Mods {
+    let mut out = Mods::NONE;
+    if m.shift {
+        out |= Mods::SHIFT;
+    }
+    if m.alt {
+        out |= Mods::ALT;
+    }
+    if m.command {
+        out |= Mods::CTRL;
+    }
+    if cfg!(target_os = "macos") && m.ctrl {
+        out |= Mods::META;
+    }
+    out
+}
+
+/// The Qt key code for an egui key, or `None` for keys Qt has no code for.
+pub fn qt_key(k: Key) -> Option<i32> {
+    use Key::*;
+    let ascii = |c: u8| Some(i32::from(c));
+    match k {
+        ArrowDown => Some(key::DOWN),
+        ArrowLeft => Some(key::LEFT),
+        ArrowRight => Some(key::RIGHT),
+        ArrowUp => Some(key::UP),
+        Escape => Some(key::ESCAPE),
+        Tab => Some(key::TAB),
+        Backspace => Some(key::BACKSPACE),
+        Enter => Some(key::RETURN),
+        Space => Some(key::SPACE),
+        Insert => Some(key::INSERT),
+        Delete => Some(key::DELETE),
+        Home => Some(key::HOME),
+        End => Some(key::END),
+        PageUp => Some(key::PAGE_UP),
+        PageDown => Some(key::PAGE_DOWN),
+        Copy => Some(key::COPY),
+        Cut => Some(key::CUT),
+        Paste => Some(key::PASTE),
+        Colon => ascii(b':'),
+        Comma => ascii(b','),
+        Backslash => ascii(b'\\'),
+        Slash => ascii(b'/'),
+        Pipe => ascii(b'|'),
+        Questionmark => ascii(b'?'),
+        Exclamationmark => ascii(b'!'),
+        OpenBracket => ascii(b'['),
+        CloseBracket => ascii(b']'),
+        OpenCurlyBracket => ascii(b'{'),
+        CloseCurlyBracket => ascii(b'}'),
+        Backtick => ascii(b'`'),
+        Minus => ascii(b'-'),
+        Period => ascii(b'.'),
+        Plus => ascii(b'+'),
+        Equals => ascii(b'='),
+        Semicolon => ascii(b';'),
+        Quote => ascii(b'\''),
+        Num0 => ascii(b'0'),
+        Num1 => ascii(b'1'),
+        Num2 => ascii(b'2'),
+        Num3 => ascii(b'3'),
+        Num4 => ascii(b'4'),
+        Num5 => ascii(b'5'),
+        Num6 => ascii(b'6'),
+        Num7 => ascii(b'7'),
+        Num8 => ascii(b'8'),
+        Num9 => ascii(b'9'),
+        A => ascii(b'A'),
+        B => ascii(b'B'),
+        C => ascii(b'C'),
+        D => ascii(b'D'),
+        E => ascii(b'E'),
+        F => ascii(b'F'),
+        G => ascii(b'G'),
+        H => ascii(b'H'),
+        I => ascii(b'I'),
+        J => ascii(b'J'),
+        K => ascii(b'K'),
+        L => ascii(b'L'),
+        M => ascii(b'M'),
+        N => ascii(b'N'),
+        O => ascii(b'O'),
+        P => ascii(b'P'),
+        Q => ascii(b'Q'),
+        R => ascii(b'R'),
+        S => ascii(b'S'),
+        T => ascii(b'T'),
+        U => ascii(b'U'),
+        V => ascii(b'V'),
+        W => ascii(b'W'),
+        X => ascii(b'X'),
+        Y => ascii(b'Y'),
+        Z => ascii(b'Z'),
+        F1 => Some(key::F1),
+        F2 => Some(key::F1 + 1),
+        F3 => Some(key::F1 + 2),
+        F4 => Some(key::F1 + 3),
+        F5 => Some(key::F1 + 4),
+        F6 => Some(key::F1 + 5),
+        F7 => Some(key::F1 + 6),
+        F8 => Some(key::F1 + 7),
+        F9 => Some(key::F1 + 8),
+        F10 => Some(key::F1 + 9),
+        F11 => Some(key::F1 + 10),
+        F12 => Some(key::F1 + 11),
+        F13 => Some(key::F1 + 12),
+        F14 => Some(key::F1 + 13),
+        F15 => Some(key::F1 + 14),
+        F16 => Some(key::F1 + 15),
+        F17 => Some(key::F1 + 16),
+        F18 => Some(key::F1 + 17),
+        F19 => Some(key::F1 + 18),
+        F20 => Some(key::F1 + 19),
+        F21 => Some(key::F1 + 20),
+        F22 => Some(key::F1 + 21),
+        F23 => Some(key::F1 + 22),
+        F24 => Some(key::F1 + 23),
+        F25 => Some(key::F1 + 24),
+        F26 => Some(key::F1 + 25),
+        F27 => Some(key::F1 + 26),
+        F28 => Some(key::F1 + 27),
+        F29 => Some(key::F1 + 28),
+        F30 => Some(key::F1 + 29),
+        F31 => Some(key::F1 + 30),
+        F32 => Some(key::F1 + 31),
+        F33 => Some(key::F1 + 32),
+        F34 => Some(key::F1 + 33),
+        F35 => Some(key::F35),
+        BrowserBack => Some(key::BACK),
+        BrowserForward => Some(key::FORWARD),
+        BrowserRefresh => Some(key::REFRESH),
+        BrowserSearch => Some(key::SEARCH),
+        BrowserHome => Some(key::HOME_PAGE),
+        BrowserFavorites => Some(key::FAVORITES),
+        BrowserStop => Some(key::STOP),
+        MediaPlayPause => Some(key::MEDIA_TOGGLE_PLAY_PAUSE),
+        MediaTrackNext => Some(key::MEDIA_NEXT),
+        MediaTrackPrevious => Some(key::MEDIA_PREVIOUS),
+        MediaStop => Some(key::MEDIA_STOP),
+        AudioVolumeMute => Some(key::VOLUME_MUTE),
+        AudioVolumeDown => Some(key::VOLUME_DOWN),
+        AudioVolumeUp => Some(key::VOLUME_UP),
+        LaunchMail => Some(key::LAUNCH_MAIL),
+        LaunchApp1 => Some(key::LAUNCH_0),
+        LaunchApp2 => Some(key::LAUNCH_1),
+        // Qt on macOS reports Command as Key_Control and Control as Key_Meta.
+        ShiftLeft | ShiftRight => Some(key::SHIFT),
+        ControlLeft | ControlRight => Some(if cfg!(target_os = "macos") {
+            key::META
+        } else {
+            key::CONTROL
+        }),
+        SuperLeft | SuperRight => Some(if cfg!(target_os = "macos") {
+            key::CONTROL
+        } else {
+            key::META
+        }),
+        AltLeft | AltRight => Some(key::ALT),
+        CapsLock => Some(key::CAPS_LOCK),
+        NumLock => Some(key::NUM_LOCK),
+        ScrollLock => Some(key::SCROLL_LOCK),
+        PrintScreen => Some(key::PRINT),
+        Pause => Some(key::PAUSE),
+        Menu => Some(key::MENU),
+        Help => Some(key::HELP),
+        Clear => Some(key::CLEAR),
+        Eject => Some(key::EJECT),
+        Power => Some(key::POWER_OFF),
+        Sleep => Some(key::SLEEP),
+        _ => None,
+    }
+}
+
+/// Shift+Tab: Qt reports it as `Key_Backtab` with Shift held.
+pub fn qt_key_with(k: Key, m: Modifiers) -> Option<i32> {
+    if k == Key::Tab && m.shift {
+        return Some(key::BACKTAB);
+    }
+    qt_key(k)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shortcuts::keys::{key_name, KeySequence};
+
+    #[test]
+    fn every_egui_key_qt_knows_has_a_portable_name() {
+        for k in Key::ALL {
+            if let Some(code) = qt_key(*k) {
+                let name = key_name(code).unwrap_or_else(|| panic!("{k:?} has no name"));
+                // And reads back as the same key.
+                let back = KeySequence::from_portable(&name);
+                assert_eq!(back.keys[0].key, code, "{k:?} {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn command_is_ctrl() {
+        assert_eq!(
+            mods(Modifiers::COMMAND | Modifiers::SHIFT),
+            Mods::CTRL | Mods::SHIFT
+        );
+        assert_eq!(qt_key_with(Key::Tab, Modifiers::SHIFT), Some(key::BACKTAB));
+    }
+}

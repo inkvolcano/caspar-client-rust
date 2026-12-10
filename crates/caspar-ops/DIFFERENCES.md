@@ -31,9 +31,12 @@ MediaInfoClient and TemplateInstaller (work item 22).
 
 - `src/deps.rs`: traits for config, devices, rundown view, trigger banks,
   missing media and Sheets. Replace with caspar-db / caspar-core types.
-- `src/rules/media_info_summary.rs`, `src/rules/watch_folder.rs`
-  (caspar-common item 2), `src/rules/git_blob_sha.rs` (item 3) and
-  `src/rules/qt.rs` (qtcompat).
+- `src/rules/qt.rs` (qtcompat).
+- `as_run_writer::home()` uses `std::env::home_dir()`. Switch to
+  `caspar_settings::paths` (the `QDir::homePath()` port) when it lands, so
+  the AsRun, Logs and AutoSave folders resolve through one function.
+- When wiring the as-run writer into caspar-core, pass the **untrimmed**
+  `ConnectionEvent::MessageWritten` text, as the original logs it.
 - `media_info_client::fetch` is a blocking std HTTP GET; swap for the shared
   HTTP client once caspar-web is wired in.
 
@@ -41,4 +44,4 @@ MediaInfoClient and TemplateInstaller (work item 22).
 
 `oracle/ops/build.sh <casparcg-client checkout>` builds the original
 TemplateInstaller and rules against Qt 6.4 (`qt6-base-dev`) and rewrites
-`tests/golden/ops_oracle.txt`.
+`tests/golden/ops_oracle.txt`, `ORIGINAL_COMMIT` and `QT_VERSION`.
