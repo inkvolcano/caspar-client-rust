@@ -1,0 +1,104 @@
+name: real-server
+
+# The client's engine, Library and OSC against the official CasparCG Server
+# 2.4.3 and its media scanner, headless. See tests/real_server/README.md.
+
+# Only for changes to what these tests run through: each run installs the
+# server. The nightly run covers everything else.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/real-server.yml"
+      - "tests/real_server/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "crates/qtcompat/**"
+      - "crates/caspar-amcp/**"
+      - "crates/caspar-commands/**"
+      - "crates/caspar-common/**"
+      - "crates/caspar-core/**"
+      - "crates/caspar-db/**"
+      - "crates/caspar-onair/**"
+      - "crates/caspar-osc/**"
+      - "crates/caspar-playout/**"
+      - "crates/caspar-rundown/**"
+  pull_request:
+    paths:
+      - ".github/workflows/real-server.yml"
+      - "tests/real_server/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "crates/qtcompat/**"
+      - "crates/caspar-amcp/**"
+      - "crates/caspar-commands/**"
+      - "crates/caspar-common/**"
+      - "crates/caspar-core/**"
+      - "crates/caspar-db/**"
+      - "crates/caspar-onair/**"
+      - "crates/caspar-osc/**"
+      - "crates/caspar-playout/**"
+      - "crates/caspar-rundown/**"
+  schedule:
+    # Nightly, so a change on the server side of the download (a release
+    # asset replaced, a package dependency gone) shows up without a PR.
+    - cron: "40 3 * * *"
+  workflow_dispatch:
+
+# A newer push to the same pull request cancels the run it replaces. Pushes to
+# main share one group: a running main run finishes, a newer merge replaces one
+# still waiting. Schedules and dispatches are never cancelled; they used to share
+# main's ref group, so a merge could cancel the nightly (docs/testing/ci-speed.md).
+concurrency:
+  group: real-server-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  real-server:
+    # The server package is built for Ubuntu 24.04 (noble).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      # The runner context is not available in a job's env, so the folders
+      # are set here.
+      - name: Work folders
+        run: |
+          echo "CASPAR_WORK=$RUNNER_TEMP/caspar" >> "$GITHUB_ENV"
+          echo "CASPAR_SCANNER=$RUNNER_TEMP/caspar-scanner" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install CasparCG Server 2.4.3, its CEF and the media scanner
+        run: sudo tests/real_server/server/install.sh "$CASPAR_SCANNER"
+
+      # Built while nothing else runs, so the server's timings below are not
+      # competing with the compiler.
+      - name: Build the tests
+        run: cargo test -p caspar-real-server --no-run
+
+      - name: Start the server
+        run: tests/real_server/server/start.sh "$CASPAR_WORK" "$CASPAR_SCANNER/scanner"
+
+      - name: Run the tests against it
+        run: cargo test -p caspar-real-server -- --ignored --test-threads=1 --nocapture
+
+      - name: Stop the server
+        if: always()
+        run: tests/real_server/server/stop.sh "$CASPAR_WORK"
+
+      - name: Keep the server's logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-server-logs
+          path: |
+            ${{ runner.temp }}/caspar/server.log
+            ${{ runner.temp }}/caspar/scanner.log
+            ${{ runner.temp }}/caspar/log/
+          if-no-files-found: ignore

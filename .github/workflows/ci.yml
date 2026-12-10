@@ -98,6 +98,15 @@ jobs:
       - name: Updater end to end (harness = false)
         if: ${{ !cancelled() }}
         run: cargo test --workspace ${{ matrix.features }} --test end_to_end
+      # Item 134: pictures the operator tests (crates/caspar-client/tests/e2e)
+      # drew differently from their snapshots, with a diff of each.
+      - name: Upload e2e snapshot differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-snapshots-${{ matrix.os }}
+          path: target/tmp/e2e-snapshots/
+          if-no-files-found: ignore
       # Item 132: rundowns, recovery, the database and the update scripts in
       # non-ASCII, long, UNC, OneDrive and read-only folders, run by name so
       # a failure here is easy to find (docs/windows-paths.md).
@@ -177,7 +186,7 @@ jobs:
   # The quick checks that need no Rust build, in one job: each used to be a
   # job of its own, and every job waits for a runner of its own in a queue
   # that has held hundreds of runs (docs/testing/ci-speed.md). Every check is
-  # still its own step, so a red one is named in the run.
+  # still its own step, so a red one is named in the run (text-audits too).
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -224,6 +233,24 @@ jobs:
       - name: Differences index
         if: ${{ !cancelled() }}
         run: python3 -I tools/differences-index.py --check --allow-gaps
+      # docs/strings.md and docs/log-messages.md against the pinned original
+      # (docs/text-audits.ORIGINAL_COMMIT): fails when a user-visible string or a
+      # log line that was ported goes missing again (item 255).
+      - name: Pinned original commit
+        if: ${{ !cancelled() }}
+        id: pin
+        run: echo "commit=$(cat docs/text-audits.ORIGINAL_COMMIT)" >> "$GITHUB_OUTPUT"
+      - name: Check out the original client
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v4
+        with:
+          repository: inkvolcano/casparcg-client
+          ref: ${{ steps.pin.outputs.commit }}
+          path: target/text-audits/casparcg-client
+          token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
+      - name: Text audits
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/text-audits.py target/text-audits/casparcg-client --summary "$GITHUB_STEP_SUMMARY"
       # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
       # built into the client has an accepted licence and a licence text, and
       # about.toml accepts the same licences as deny.toml. Without this a new

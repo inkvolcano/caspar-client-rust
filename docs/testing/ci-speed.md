@@ -10,10 +10,10 @@ jobs at once, so what matters is how many *jobs* each push queues:
 
 | Per push to a pull request | Before | After |
 |---|---|---|
-| `ci` jobs | 16 (3 test, doc, hygiene, 2 deny, windows-cross, msrv, release-scripts, tools, differences, notices, unsafe, leaks) | 9 (3 test, doc, windows-cross, msrv, checks, unsafe, leaks) |
+| `ci` jobs | 17 (3 test, doc, hygiene, 2 deny, windows-cross, msrv, release-scripts, tools, differences, text-audits, notices, unsafe, leaks) | 9 (3 test, doc, windows-cross, msrv, checks, unsafe, leaks) |
 | `Fuzz` jobs | 10 (one per target, ~1 min build + 1 min fuzzing each) | 2 (half the targets each) |
 | `Coverage`, `Perf gates`, `Latency` | 3 | 3, none for a Markdown-only change |
-| Total | 29 | 14 |
+| Total | 30 | 14 |
 
 Main pushes queued one run per merge and every one had to finish, so with a
 merge every few minutes main's runs only grew; each waited behind the last.
@@ -58,7 +58,7 @@ nextest problem.
   Developers keep full debug info locally.
 - **One `checks` job** for the steps that need no Rust build (binaries in git,
   cargo-deny, release scripts, Python tool tests, differences index,
-  third-party notices). Each is still its own step with
+  third-party notices, text audits). Each is still its own step with
   `if: ${{ !cancelled() }}`, so one red step does not hide the others; cargo-deny
   advisories keep `continue-on-error`.
 - **Fuzz**: one job per target only nightly and by hand (unchanged there,
@@ -71,7 +71,7 @@ nextest problem.
   of every merge. Pull requests still cancel their older run; schedules,
   dispatches and releases are never cancelled. `latency.yml` and
   `autoplay-timeline.yml` grouped by `github.ref` with cancel-in-progress, so a
-  merge cancelled the nightly and the main run before it (the bug
+  merge cancelled the nightly and the main run before it (as did `real-server.yml` and `oracle-qt.yml`) (the bug
   `flakes.md` describes for ci); they follow the rule now.
 - **Caches**: only main (and schedules, dispatches, tags) save a rust-cache.
   `windows-cross`, `msrv`, `unsafe`, `leaks`, `coverage`, the fuzz,

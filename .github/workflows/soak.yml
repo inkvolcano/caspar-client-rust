@@ -37,6 +37,10 @@ jobs:
         run: cargo build --release --locked -p caspar-soak
 
       - name: Soak for ${{ env.DURATION }}
+        env:
+          # Every frame of the stand-in frame loop over 50 ms, with the part
+          # that ran long (caspar-log watchdog, item 268).
+          CASPARCG_FRAME_WATCHDOG_FILE: soak/long-frames.txt
         run: >
           target/release/caspar-soak
           --duration "$DURATION"

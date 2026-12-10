@@ -1,0 +1,79 @@
+# Runs oracle/shortcuts/platform_oracle.cpp under Qt on Linux and macOS and
+# checks that the committed golden file for that OS is what Qt says. The Rust
+# test held_keys_read_like_qt_on_each_os reads both files on every OS, so the
+# macOS rules (Command is Qt's Ctrl, Control is Qt's Meta) are proven by Qt
+# on a Mac and checked in every CI run. Needs no checkout of the original.
+
+name: Shortcuts oracle
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "oracle/shortcuts/platform_oracle.cpp"
+      - "crates/caspar-ui/tests/golden/shortcuts/platform-*.golden"
+      - "crates/caspar-ui/src/shortcuts/**"
+      - ".github/workflows/shortcuts-oracle.yml"
+  pull_request:
+    paths:
+      - "oracle/shortcuts/platform_oracle.cpp"
+      - "crates/caspar-ui/tests/golden/shortcuts/platform-*.golden"
+      - "crates/caspar-ui/src/shortcuts/**"
+      - ".github/workflows/shortcuts-oracle.yml"
+  schedule:
+    # Weekly, so a change in Qt's rules on a new runner image shows up.
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the run it replaces. Pushes to
+# main share one group: a running main run finishes, a newer merge replaces one
+# still waiting. Schedules and dispatches are never cancelled
+# (docs/testing/ci-speed.md).
+concurrency:
+  group: shortcuts-oracle-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            golden: linux
+          - os: macos-latest
+            golden: macos
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ pkg-config qt6-base-dev
+
+      - name: Install Qt 6 (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install qt pkgconf
+          echo "PKG_CONFIG_PATH=$(brew --prefix qt)/lib/pkgconfig" >> "$GITHUB_ENV"
+
+      - name: Build the platform oracle
+        run: |
+          mkdir -p build
+          c++ -std=c++17 -O1 $(pkg-config --cflags Qt6Gui) \
+            -o build/platform_oracle oracle/shortcuts/platform_oracle.cpp \
+            $(pkg-config --libs Qt6Gui)
+          pkg-config --modversion Qt6Gui
+
+      - name: Compare with the golden file
+        run: |
+          golden=crates/caspar-ui/tests/golden/shortcuts/platform-${{ matrix.golden }}.golden
+          build/platform_oracle > build/platform.out
+          cat build/platform.out
+          diff -u "$golden" build/platform.out

@@ -82,6 +82,10 @@ impl PanelGuard {
     /// Files a panic under `key`: [`FRAME`] for one outside the panels,
     /// caught by the window around the whole frame.
     pub fn record(&mut self, key: &str, caught: Caught) {
+        // `Application::notify`'s line for an exception out of an event
+        // handler, the original's counterpart of a panic caught here. The
+        // full report (place, backtrace) is the crash line before it.
+        log::error!("Exception thrown: {}", caught.message);
         let times = self.counts.entry(key.to_string()).or_default();
         *times += 1;
         self.crashed.insert(
@@ -233,11 +237,15 @@ mod tests {
         assert!(error_lines("X", guard.crash("x").unwrap())[0].contains("(2 times)"));
     }
 
+    // difference: ui/exception-thrown-after-panic-report
     #[test]
     fn a_frame_that_panics_is_filed_under_the_window() {
         let mut guard = PanelGuard::new();
         let caught = crash::catch("the window", || panic!("menu")).unwrap_err();
+        caspar_log::capture::start();
         guard.record(FRAME, caught);
+        // `Application::notify`'s line.
+        assert_eq!(caspar_log::capture::taken(), ["[C] Exception thrown: menu"]);
         let crash = guard.crash(FRAME).unwrap();
         assert!(banner_text(crash).contains("Playout carries on. menu"));
     }
