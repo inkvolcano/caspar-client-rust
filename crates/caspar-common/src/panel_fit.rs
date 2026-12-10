@@ -48,6 +48,7 @@ mod tests {
     //! Ported from `tools/test-layout.cpp`. The numbers are from a real
     //! database: an Inspector stored at 962 px with a Clock, a Server Status
     //! and an Activity panel in the same column, opened on a 1080p screen.
+    #![allow(clippy::assertions_on_constants)] // the original checks its own premises too
 
     use super::*;
 
@@ -62,25 +63,53 @@ mod tests {
 
     #[test]
     fn nothing_is_touched_when_it_already_fits() {
-        assert_eq!(fit_panel_height(150, panel_column_scale(150, LAPTOP)), 150, "one small panel");
-        assert_eq!(fit_panel_height(498, panel_column_scale(498, LAPTOP)), 498, "one large panel");
-        assert_eq!(column_total(&[150, 153, 150, 201], LAPTOP), 654, "a column that fits keeps every pixel");
-        assert_eq!(panel_column_scale(654, LAPTOP), 1.0, "and is not scaled at all");
+        assert_eq!(
+            fit_panel_height(150, panel_column_scale(150, LAPTOP)),
+            150,
+            "one small panel"
+        );
+        assert_eq!(
+            fit_panel_height(498, panel_column_scale(498, LAPTOP)),
+            498,
+            "one large panel"
+        );
+        assert_eq!(
+            column_total(&[150, 153, 150, 201], LAPTOP),
+            654,
+            "a column that fits keeps every pixel"
+        );
+        assert_eq!(
+            panel_column_scale(654, LAPTOP),
+            1.0,
+            "and is not scaled at all"
+        );
     }
 
     #[test]
     fn the_column_from_the_real_database() {
         let total = column_total(&[962, 150, 153, 150], LAPTOP);
-        assert!(962 + 150 + 153 + 150 > LAPTOP, "the stored heights really do not fit");
-        assert!(total <= LAPTOP, "the laid-out column fits: {total} <= {LAPTOP}");
+        assert!(
+            962 + 150 + 153 + 150 > LAPTOP,
+            "the stored heights really do not fit"
+        );
+        assert!(
+            total <= LAPTOP,
+            "the laid-out column fits: {total} <= {LAPTOP}"
+        );
         // The version that decided each panel on its own produced 1160 here.
-        assert!(total < 1160, "and beats deciding each panel alone: {total} < 1160");
+        assert!(
+            total < 1160,
+            "and beats deciding each panel alone: {total} < 1160"
+        );
     }
 
     #[test]
     fn the_two_columns_from_that_machines_own_layout() {
         let total = column_total(&[962], LAPTOP);
-        assert!(962 + CHROME > LAPTOP, "the Inspector alone really does not fit");
+        assert!(
+            962 + CHROME > LAPTOP,
+            "the Inspector alone really does not fit"
+        );
         assert!(total <= LAPTOP - CHROME, "and is brought inside: {total}");
         assert!(total > 900, "giving up almost nothing: {total} of 962");
 
@@ -88,10 +117,22 @@ mod tests {
         assert!(946 + CHROME > LAPTOP, "that column does not fit either");
         assert!(total <= LAPTOP - CHROME, "and is brought inside: {total}");
         let scale = panel_column_scale(946, LAPTOP);
-        assert!(fit_panel_height(495, scale) >= 320, "Sheets stays above its designed 320");
-        assert!(fit_panel_height(150, scale) >= 58, "the Clock stays above its designed 58");
-        assert!(fit_panel_height(148, scale) >= 110, "Performance stays above its designed 110");
-        assert!(total > 900, "and the column gives up under 5 per cent: {total} of 946");
+        assert!(
+            fit_panel_height(495, scale) >= 320,
+            "Sheets stays above its designed 320"
+        );
+        assert!(
+            fit_panel_height(150, scale) >= 58,
+            "the Clock stays above its designed 58"
+        );
+        assert!(
+            fit_panel_height(148, scale) >= 110,
+            "Performance stays above its designed 110"
+        );
+        assert!(
+            total > 900,
+            "and the column gives up under 5 per cent: {total} of 946"
+        );
     }
 
     #[test]
@@ -99,24 +140,57 @@ mod tests {
         let scale = panel_column_scale(1415, LAPTOP);
         let inspector = fit_panel_height(962, scale);
         let clock = fit_panel_height(150, scale);
-        assert!(inspector > clock * 3, "the Inspector is still much the largest");
-        assert!(clock >= FLOOR, "and the small ones are not crushed below the floor");
-        assert!(inspector < 962, "while the one that caused the problem did give something up");
+        assert!(
+            inspector > clock * 3,
+            "the Inspector is still much the largest"
+        );
+        assert!(
+            clock >= FLOOR,
+            "and the small ones are not crushed below the floor"
+        );
+        assert!(
+            inspector < 962,
+            "while the one that caused the problem did give something up"
+        );
     }
 
     #[test]
     fn nothing_is_reduced_to_nothing() {
-        assert_eq!(fit_panel_height(500, 0.01), FLOOR, "a savage factor still leaves the floor");
-        assert_eq!(fit_panel_height(40, 0.5), FLOOR, "a panel under the floor is raised to it, not halved");
-        assert_eq!(fit_panel_height(0, 0.5), 0, "nothing stored stays nothing stored");
+        assert_eq!(
+            fit_panel_height(500, 0.01),
+            FLOOR,
+            "a savage factor still leaves the floor"
+        );
+        assert_eq!(
+            fit_panel_height(40, 0.5),
+            FLOOR,
+            "a panel under the floor is raised to it, not halved"
+        );
+        assert_eq!(
+            fit_panel_height(0, 0.5),
+            0,
+            "nothing stored stays nothing stored"
+        );
     }
 
     #[test]
     fn when_there_is_nothing_to_measure_against() {
-        assert_eq!(panel_column_scale(1415, 0), 1.0, "an unknown screen height changes nothing");
+        assert_eq!(
+            panel_column_scale(1415, 0),
+            1.0,
+            "an unknown screen height changes nothing"
+        );
         assert_eq!(panel_column_scale(1415, -1), 1.0, "nor does a nonsense one");
-        assert_eq!(panel_column_scale(0, LAPTOP), 1.0, "nor does a column that wants nothing");
-        assert_eq!(fit_panel_height(962, 1.0), 962, "a factor of one is a no-op");
+        assert_eq!(
+            panel_column_scale(0, LAPTOP),
+            1.0,
+            "nor does a column that wants nothing"
+        );
+        assert_eq!(
+            fit_panel_height(962, 1.0),
+            962,
+            "a factor of one is a no-op"
+        );
     }
 
     #[test]
@@ -125,12 +199,18 @@ mod tests {
         let on_laptop = column_total(&column, LAPTOP);
         let on_big = column_total(&column, BIG);
         assert!(on_big >= on_laptop, "a larger screen never allows less");
-        assert_eq!(on_big, 1415, "and a big enough one leaves the stored heights alone");
+        assert_eq!(
+            on_big, 1415,
+            "and a big enough one leaves the stored heights alone"
+        );
     }
 
     #[test]
     fn a_column_of_many_panels_still_fits() {
         let total = column_total(&[300; 10], LAPTOP);
-        assert!(total <= LAPTOP, "ten panels wanting 3000 px fit in {LAPTOP}: got {total}");
+        assert!(
+            total <= LAPTOP,
+            "ten panels wanting 3000 px fit in {LAPTOP}: got {total}"
+        );
     }
 }

@@ -57,7 +57,10 @@ pub fn redaction_statements() -> Vec<&'static str> {
 pub fn log_file_names(today: NaiveDate) -> [String; 2] {
     [
         format!("Client_{}.log", today.format("%Y-%m-%d")),
-        format!("Client_{}.log", (today - Duration::days(1)).format("%Y-%m-%d")),
+        format!(
+            "Client_{}.log",
+            (today - Duration::days(1)).format("%Y-%m-%d")
+        ),
     ]
 }
 
@@ -107,7 +110,7 @@ pub fn choose_dumps(
     now: NaiveDateTime,
     mut skipped: Option<&mut Vec<String>>,
 ) -> Vec<DumpFile> {
-    files.sort_by(|a, b| b.modified.cmp(&a.modified));
+    files.sort_by_key(|f| std::cmp::Reverse(f.modified));
 
     let mut chosen = Vec::new();
     for file in files {
@@ -152,54 +155,105 @@ mod tests {
     #[test]
     fn secrets() {
         for name in [
-            "RelayToken", "RelayCheckInToken", "RelayPushToken", "UpdateToken",
-            "TemplatePushToken", "SheetsApiKey", "NdiPassword", "RelaySecret",
+            "RelayToken",
+            "RelayCheckInToken",
+            "RelayPushToken",
+            "UpdateToken",
+            "TemplatePushToken",
+            "SheetsApiKey",
+            "NdiPassword",
+            "RelaySecret",
         ] {
             assert!(is_secret_setting(name), "{name} is a secret");
         }
         for name in [
-            "HotkeyPreview", "MeterPeakHold", "RelayUrl", "RelayPacks", "PreviewLegacyMode",
-            "SheetsCacheUrl", "RundownRepository", "FontSize",
+            "HotkeyPreview",
+            "MeterPeakHold",
+            "RelayUrl",
+            "RelayPacks",
+            "PreviewLegacyMode",
+            "SheetsCacheUrl",
+            "RundownRepository",
+            "FontSize",
         ] {
             assert!(!is_secret_setting(name), "{name} is not");
         }
 
         let sql = redaction_statements();
         assert_eq!(sql.len(), 2, "two statements: settings and devices");
-        assert!(sql[0].contains("Configuration") && sql[0].contains("<redacted>"), "settings are overwritten, not deleted");
+        assert!(
+            sql[0].contains("Configuration") && sql[0].contains("<redacted>"),
+            "settings are overwritten, not deleted"
+        );
         for word in ["%Token%", "%ApiKey%", "%Password%", "%Secret%"] {
-            assert!(sql[0].contains(word), "the SQL matches {word}, the same as the rule");
+            assert!(
+                sql[0].contains(word),
+                "the SQL matches {word}, the same as the rule"
+            );
         }
-        assert!(sql[1].contains("Device") && sql[1].contains("Password"), "device passwords are cleared");
+        assert!(
+            sql[1].contains("Device") && sql[1].contains("Password"),
+            "device passwords are cleared"
+        );
     }
 
     #[test]
     fn files_and_folders() {
         let date = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
         let logs = log_file_names(date(2026, 9, 15));
-        assert_eq!(logs, ["Client_2026-09-15.log", "Client_2026-09-14.log"], "today's log and yesterday's");
-        assert_eq!(log_file_names(date(2026, 1, 1))[1], "Client_2025-12-31.log", "yesterday crosses the year");
+        assert_eq!(
+            logs,
+            ["Client_2026-09-15.log", "Client_2026-09-14.log"],
+            "today's log and yesterday's"
+        );
+        assert_eq!(
+            log_file_names(date(2026, 1, 1))[1],
+            "Client_2025-12-31.log",
+            "yesterday crosses the year"
+        );
         assert_eq!(
             report_folder_name(date(2026, 9, 15).and_hms_opt(9, 5, 0).unwrap()),
             "casparcg-bugreport-20260915-0905",
             "the folder is named by the minute"
         );
-        assert!(is_client_crash_folder("AppCrash_casparcg-client._61fc5d42"), "the client's WER folder is recognised");
-        assert!(!is_client_crash_folder("AppCrash_casparcg.exe_1234"), "the server's is not");
-        assert!(!is_client_crash_folder("Kernel_0_cab_1"), "nor anything else");
-        assert!(is_client_event("Faulting application name: casparcg-client.exe"), "a client fault is ours");
-        assert!(!is_client_event("Faulting application name: chrome.exe"), "another program's is not");
+        assert!(
+            is_client_crash_folder("AppCrash_casparcg-client._61fc5d42"),
+            "the client's WER folder is recognised"
+        );
+        assert!(
+            !is_client_crash_folder("AppCrash_casparcg.exe_1234"),
+            "the server's is not"
+        );
+        assert!(
+            !is_client_crash_folder("Kernel_0_cab_1"),
+            "nor anything else"
+        );
+        assert!(
+            is_client_event("Faulting application name: casparcg-client.exe"),
+            "a client fault is ours"
+        );
+        assert!(
+            !is_client_event("Faulting application name: chrome.exe"),
+            "another program's is not"
+        );
     }
 
     #[test]
     fn crash_dumps() {
-        assert!(is_client_dump("casparcg-client.exe.14952.dmp"), "the client's dump, as Windows names it");
         assert!(
-            !is_client_dump("casparcg.exe.1234.dmp") && !is_client_dump("casparcg-client.exe.14952.txt"),
+            is_client_dump("casparcg-client.exe.14952.dmp"),
+            "the client's dump, as Windows names it"
+        );
+        assert!(
+            !is_client_dump("casparcg.exe.1234.dmp")
+                && !is_client_dump("casparcg-client.exe.14952.txt"),
             "not the server's, not another file"
         );
 
-        let now = NaiveDate::from_ymd_opt(2026, 11, 16).unwrap().and_hms_opt(12, 0, 0).unwrap();
+        let now = NaiveDate::from_ymd_opt(2026, 11, 16)
+            .unwrap()
+            .and_hms_opt(12, 0, 0)
+            .unwrap();
         let dump = |name: &str, megabytes: i64, when: NaiveDateTime| DumpFile {
             name: name.to_string(),
             size: megabytes * 1024 * 1024,
@@ -207,8 +261,16 @@ mod tests {
         };
         let dumps = vec![
             dump("casparcg-client.exe.1.dmp", 40, now - Duration::days(1)),
-            dump("casparcg-client.exe.2.dmp", 40, now - Duration::seconds(3600)),
-            dump("casparcg-client.exe.3.dmp", 900, now - Duration::seconds(60)),
+            dump(
+                "casparcg-client.exe.2.dmp",
+                40,
+                now - Duration::seconds(3600),
+            ),
+            dump(
+                "casparcg-client.exe.3.dmp",
+                900,
+                now - Duration::seconds(60),
+            ),
             dump("casparcg-client.exe.4.dmp", 40, now - Duration::days(2)),
             dump("casparcg-client.exe.5.dmp", 40, now - Duration::days(3)),
             dump("casparcg-client.exe.6.dmp", 40, now - Duration::days(30)),
@@ -219,7 +281,11 @@ mod tests {
         let names: Vec<&str> = chosen.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(
             names,
-            ["casparcg-client.exe.2.dmp", "casparcg-client.exe.1.dmp", "casparcg-client.exe.4.dmp"],
+            [
+                "casparcg-client.exe.2.dmp",
+                "casparcg-client.exe.1.dmp",
+                "casparcg-client.exe.4.dmp"
+            ],
             "the newest three that are small enough, newest first"
         );
         assert!(

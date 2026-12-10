@@ -1,0 +1,656 @@
+//! The parts of `QXmlStreamReader` the config editor depends on, as a pull
+//! parser over a string.
+//!
+//! `ServerConfigXml::parse` keeps whatever tokens Qt's reader hands it, so the
+//! tree it builds (and the file written back from it) depends on details of
+//! that reader. These were checked against Qt 6.4:
+//!
+//! - text between tags is one `Characters` token with entity and character
+//!   references resolved; `\r\n` and a lone `\r` become `\n`;
+//! - a CDATA section is a token of its own, never "whitespace", even if blank;
+//! - "whitespace" is only space, tab, newline and carriage return;
+//! - attribute values have their references resolved and each literal tab,
+//!   newline, carriage return or `\r\n` turned into one space;
+//! - namespace declarations are not attributes, an element's `name()` is its
+//!   local name, and an undeclared prefix is an error;
+//! - entities declared in an internal DTD subset are expanded (as text);
+//! - a second root element is "Extra content at end of document.".
+//!
+//! Errors carry Qt's message and the line the reader had reached. The common
+//! ones are worded exactly as Qt words them; a few rarer malformations get a
+//! message of the same kind but not necessarily the same words.
+
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Token {
+    StartElement {
+        /// The local name, as `QXmlStreamReader::name()`.
+        name: String,
+        /// `prefix:name`, as written.
+        qualified_name: String,
+        /// Qualified name and value, in file order, without namespace
+        /// declarations.
+        attributes: Vec<(String, String)>,
+    },
+    EndElement,
+    Characters {
+        text: String,
+        whitespace: bool,
+    },
+    Comment(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct XmlError {
+    pub message: String,
+    pub line: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Prolog,
+    Content,
+    Epilog,
+    Done,
+}
+
+pub(crate) struct Reader {
+    chars: Vec<char>,
+    pos: usize,
+    line: usize,
+    stage: Stage,
+    /// Open elements: qualified name and the namespace prefixes they declared.
+    open: Vec<(String, Vec<String>)>,
+    prefixes: HashMap<String, usize>,
+    entities: HashMap<String, String>,
+    pending: Vec<Token>,
+}
+
+fn is_xml_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\r')
+}
+
+fn is_name_start(c: char) -> bool {
+    c.is_alphabetic() || c == '_' || c == ':' || (c as u32) >= 0x80
+}
+
+fn is_name_char(c: char) -> bool {
+    is_name_start(c) || c.is_ascii_digit() || c == '-' || c == '.' || c == '\u{b7}'
+}
+
+/// How Qt names a character it did not expect in its messages.
+fn describe_char(c: Option<char>) -> String {
+    match c {
+        None => "end of document".to_string(),
+        Some(c) if c.is_ascii_digit() => "[0-9]".to_string(),
+        Some(c) => c.to_string(),
+    }
+}
+
+impl Reader {
+    pub(crate) fn new(text: &str) -> Self {
+        let mut chars: Vec<char> = text.chars().collect();
+        if chars.first() == Some(&'\u{feff}') {
+            chars.remove(0);
+        }
+        Self {
+            chars,
+            pos: 0,
+            line: 1,
+            stage: Stage::Prolog,
+            open: Vec::new(),
+            prefixes: HashMap::new(),
+            entities: HashMap::new(),
+            pending: Vec::new(),
+        }
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.chars.get(self.pos).copied()
+    }
+
+    fn peek_at(&self, offset: usize) -> Option<char> {
+        self.chars.get(self.pos + offset).copied()
+    }
+
+    fn starts_with(&self, text: &str) -> bool {
+        text.chars()
+            .enumerate()
+            .all(|(i, c)| self.peek_at(i) == Some(c))
+    }
+
+    /// Takes one character, counting lines as Qt does (`\r\n` once, a lone
+    /// `\r` once).
+    fn bump(&mut self) -> Option<char> {
+        let c = self.peek()?;
+        self.pos += 1;
+        if c == '\n' || (c == '\r' && self.peek() != Some('\n')) {
+            self.line += 1;
+        }
+        Some(c)
+    }
+
+    fn advance(&mut self, count: usize) {
+        for _ in 0..count {
+            self.bump();
+        }
+    }
+
+    fn error<T>(&self, message: impl Into<String>) -> Result<T, XmlError> {
+        Err(XmlError {
+            message: message.into(),
+            line: self.line,
+        })
+    }
+
+    fn premature<T>(&self) -> Result<T, XmlError> {
+        self.error("Premature end of document.")
+    }
+
+    fn skip_space(&mut self) {
+        while self.peek().is_some_and(is_xml_space) {
+            self.bump();
+        }
+    }
+
+    fn read_name(&mut self) -> Result<String, XmlError> {
+        match self.peek() {
+            Some(c) if is_name_start(c) => {}
+            None => return self.premature(),
+            other => {
+                return self.error(format!("Unexpected '{}'.", describe_char(other)));
+            }
+        }
+        let mut name = String::new();
+        while let Some(c) = self.peek().filter(|&c| is_name_char(c)) {
+            name.push(c);
+            self.bump();
+        }
+        Ok(name)
+    }
+
+    fn expect(&mut self, wanted: char) -> Result<(), XmlError> {
+        match self.peek() {
+            Some(c) if c == wanted => {
+                self.bump();
+                Ok(())
+            }
+            None => self.premature(),
+            other => self.error(format!(
+                "Expected '{}', but got '{}'.",
+                wanted,
+                describe_char(other)
+            )),
+        }
+    }
+
+    /// `&...;` after the `&`: the text it stands for.
+    fn read_reference(&mut self) -> Result<String, XmlError> {
+        if self.peek() == Some('#') {
+            self.bump();
+            let hex = self.peek() == Some('x');
+            if hex {
+                self.bump();
+            }
+            let mut digits = String::new();
+            while let Some(c) = self.peek().filter(|c| {
+                if hex {
+                    c.is_ascii_hexdigit()
+                } else {
+                    c.is_ascii_digit()
+                }
+            }) {
+                digits.push(c);
+                self.bump();
+            }
+            self.expect(';')?;
+            let value = u32::from_str_radix(&digits, if hex { 16 } else { 10 }).ok();
+            return match value.and_then(char::from_u32) {
+                Some(c) if c != '\0' => Ok(c.to_string()),
+                _ => self.error("Invalid character reference."),
+            };
+        }
+        let name = self.read_name()?;
+        self.expect(';')?;
+        match name.as_str() {
+            "amp" => Ok("&".into()),
+            "lt" => Ok("<".into()),
+            "gt" => Ok(">".into()),
+            "quot" => Ok("\"".into()),
+            "apos" => Ok("'".into()),
+            _ => match self.entities.get(&name) {
+                Some(value) => Ok(value.clone()),
+                None => self.error(format!("Entity '{name}' not declared.")),
+            },
+        }
+    }
+
+    fn read_comment(&mut self) -> Result<Token, XmlError> {
+        self.advance(4); // <!--
+        let mut text = String::new();
+        loop {
+            if self.starts_with("--") {
+                self.advance(2);
+                return match self.peek() {
+                    Some('>') => {
+                        self.bump();
+                        Ok(Token::Comment(text))
+                    }
+                    None => self.premature(),
+                    other => {
+                        self.error(format!("Expected '>', but got '{}'.", describe_char(other)))
+                    }
+                };
+            }
+            match self.peek() {
+                None => return self.premature(),
+                Some('\r') => {
+                    self.bump();
+                    if self.peek() == Some('\n') {
+                        self.bump();
+                    }
+                    text.push('\n');
+                }
+                Some(c) => {
+                    self.bump();
+                    text.push(c);
+                }
+            }
+        }
+    }
+
+    fn skip_processing_instruction(&mut self) -> Result<(), XmlError> {
+        self.advance(2); // <?
+        while !self.starts_with("?>") {
+            if self.bump().is_none() {
+                return self.premature();
+            }
+        }
+        self.advance(2);
+        Ok(())
+    }
+
+    fn read_quoted(&mut self) -> Result<String, XmlError> {
+        let quote = match self.peek() {
+            Some(q @ ('"' | '\'')) => q,
+            None => return self.premature(),
+            other => {
+                return self.error(format!(
+                    "Expected '\"' or ''', but got '{}'.",
+                    describe_char(other)
+                ));
+            }
+        };
+        self.bump();
+        let mut value = String::new();
+        loop {
+            match self.bump() {
+                None => return self.premature(),
+                Some(c) if c == quote => return Ok(value),
+                Some(c) => value.push(c),
+            }
+        }
+    }
+
+    /// `<!DOCTYPE ...>`, keeping the general entities of an internal subset.
+    fn read_doctype(&mut self) -> Result<(), XmlError> {
+        self.advance(9); // <!DOCTYPE
+        loop {
+            match self.peek() {
+                None => return self.premature(),
+                Some('>') => {
+                    self.bump();
+                    return Ok(());
+                }
+                Some('"' | '\'') => {
+                    self.read_quoted()?;
+                }
+                Some('[') => {
+                    self.bump();
+                    loop {
+                        self.skip_space();
+                        if self.peek() == Some(']') {
+                            self.bump();
+                            break;
+                        }
+                        if self.starts_with("<!ENTITY") {
+                            self.advance(8);
+                            self.skip_space();
+                            let parameter = self.peek() == Some('%');
+                            if parameter {
+                                self.bump();
+                                self.skip_space();
+                            }
+                            let name = self.read_name()?;
+                            self.skip_space();
+                            if matches!(self.peek(), Some('"' | '\'')) {
+                                let value = self.read_quoted()?;
+                                if !parameter {
+                                    self.entities.entry(name).or_insert(value);
+                                }
+                            }
+                            while self.peek().is_some_and(|c| c != '>') {
+                                if matches!(self.peek(), Some('"' | '\'')) {
+                                    self.read_quoted()?;
+                                } else {
+                                    self.bump();
+                                }
+                            }
+                            self.expect('>')?;
+                        } else if self.starts_with("<!--") {
+                            self.read_comment()?;
+                        } else if self.starts_with("<?") {
+                            self.skip_processing_instruction()?;
+                        } else if self.starts_with("<!") {
+                            while self.peek().is_some_and(|c| c != '>') {
+                                if matches!(self.peek(), Some('"' | '\'')) {
+                                    self.read_quoted()?;
+                                } else {
+                                    self.bump();
+                                }
+                            }
+                            self.expect('>')?;
+                        } else if self.peek().is_none() {
+                            return self.premature();
+                        } else {
+                            let c = self.peek();
+                            return self.error(format!("Unexpected '{}'.", describe_char(c)));
+                        }
+                    }
+                }
+                Some(_) => {
+                    self.bump();
+                }
+            }
+        }
+    }
+
+    fn resolve_prefix(&self, qualified: &str) -> Result<(), XmlError> {
+        if let Some((prefix, _)) = qualified.split_once(':') {
+            if prefix != "xml" && prefix != "xmlns" && !self.prefixes.contains_key(prefix) {
+                return self.error(format!("Namespace prefix '{prefix}' not declared"));
+            }
+        }
+        Ok(())
+    }
+
+    fn read_start_tag(&mut self) -> Result<(), XmlError> {
+        self.bump(); // <
+        let qualified_name = match self.peek() {
+            Some(c) if is_name_start(c) => self.read_name()?,
+            None => return self.premature(),
+            other => {
+                return self.error(format!(
+                    "Expected '?', '!', or '[a-zA-Z]', but got '{}'.",
+                    describe_char(other)
+                ));
+            }
+        };
+
+        let mut raw: Vec<(String, String)> = Vec::new();
+        let empty;
+        loop {
+            let had_space = self.peek().is_some_and(is_xml_space);
+            self.skip_space();
+            match self.peek() {
+                None => return self.premature(),
+                Some('>') => {
+                    self.bump();
+                    empty = false;
+                    break;
+                }
+                Some('/') => {
+                    self.bump();
+                    self.expect('>')?;
+                    empty = true;
+                    break;
+                }
+                Some(c) if is_name_start(c) && had_space => {
+                    let name = self.read_name()?;
+                    self.skip_space();
+                    self.expect('=')?;
+                    self.skip_space();
+                    let value = self.read_attribute_value()?;
+                    if raw.iter().any(|(n, _)| *n == name) {
+                        return self.error(format!("Attribute '{name}' redefined."));
+                    }
+                    raw.push((name, value));
+                }
+                other => {
+                    return self.error(format!("Unexpected '{}'.", describe_char(other)));
+                }
+            }
+        }
+
+        // Namespace declarations scope over this element and its content.
+        let mut declared = Vec::new();
+        let mut attributes = Vec::new();
+        for (name, value) in raw {
+            if name == "xmlns" {
+                continue;
+            }
+            if let Some(prefix) = name.strip_prefix("xmlns:") {
+                *self.prefixes.entry(prefix.to_string()).or_insert(0) += 1;
+                declared.push(prefix.to_string());
+                continue;
+            }
+            attributes.push((name, value));
+        }
+        self.resolve_prefix(&qualified_name)?;
+        for (name, _) in &attributes {
+            self.resolve_prefix(name)?;
+        }
+
+        let name = match qualified_name.split_once(':') {
+            Some((_, local)) => local.to_string(),
+            None => qualified_name.clone(),
+        };
+        self.pending.push(Token::StartElement {
+            name,
+            qualified_name: qualified_name.clone(),
+            attributes,
+        });
+        self.open.push((qualified_name, declared));
+        self.stage = Stage::Content;
+        if empty {
+            self.close_element();
+        }
+        Ok(())
+    }
+
+    fn read_attribute_value(&mut self) -> Result<String, XmlError> {
+        let quote = match self.peek() {
+            Some(q @ ('"' | '\'')) => q,
+            None => return self.premature(),
+            other => {
+                return self.error(format!(
+                    "Expected '\"' or ''', but got '{}'.",
+                    describe_char(other)
+                ));
+            }
+        };
+        self.bump();
+        let mut value = String::new();
+        loop {
+            match self.peek() {
+                None => return self.premature(),
+                Some(c) if c == quote => {
+                    self.bump();
+                    return Ok(value);
+                }
+                Some('<') => return self.error("Unexpected '<'."),
+                Some('&') => {
+                    self.bump();
+                    value.push_str(&self.read_reference()?);
+                }
+                Some('\r') => {
+                    self.bump();
+                    if self.peek() == Some('\n') {
+                        self.bump();
+                    }
+                    value.push(' ');
+                }
+                Some('\t' | '\n') => {
+                    self.bump();
+                    value.push(' ');
+                }
+                Some(c) => {
+                    self.bump();
+                    value.push(c);
+                }
+            }
+        }
+    }
+
+    fn close_element(&mut self) {
+        if let Some((_, declared)) = self.open.pop() {
+            for prefix in declared {
+                if let Some(count) = self.prefixes.get_mut(&prefix) {
+                    *count -= 1;
+                    if *count == 0 {
+                        self.prefixes.remove(&prefix);
+                    }
+                }
+            }
+        }
+        self.pending.push(Token::EndElement);
+        if self.open.is_empty() {
+            self.stage = Stage::Epilog;
+        }
+    }
+
+    fn read_end_tag(&mut self) -> Result<(), XmlError> {
+        self.advance(2); // </
+        let name = self.read_name()?;
+        self.skip_space();
+        self.expect('>')?;
+        match self.open.last() {
+            Some((open, _)) if *open == name => {
+                self.close_element();
+                Ok(())
+            }
+            _ => self.error("Opening and ending tag mismatch."),
+        }
+    }
+
+    fn read_text(&mut self) -> Result<(), XmlError> {
+        let mut text = String::new();
+        loop {
+            match self.peek() {
+                None | Some('<') => break,
+                Some('&') => {
+                    self.bump();
+                    text.push_str(&self.read_reference()?);
+                }
+                Some('\r') => {
+                    self.bump();
+                    if self.peek() == Some('\n') {
+                        self.bump();
+                    }
+                    text.push('\n');
+                }
+                Some(']') if self.starts_with("]]>") => {
+                    self.advance(2);
+                    return self.error("Sequence ']]>' not allowed in content.");
+                }
+                Some(c) => {
+                    self.bump();
+                    text.push(c);
+                }
+            }
+        }
+        if !text.is_empty() {
+            let whitespace = text.chars().all(is_xml_space);
+            self.pending.push(Token::Characters { text, whitespace });
+        }
+        Ok(())
+    }
+
+    fn read_cdata(&mut self) -> Result<(), XmlError> {
+        self.advance(9); // <![CDATA[
+        let mut text = String::new();
+        while !self.starts_with("]]>") {
+            match self.bump() {
+                None => return self.premature(),
+                Some('\r') => {
+                    if self.peek() == Some('\n') {
+                        self.bump();
+                    }
+                    text.push('\n');
+                }
+                Some(c) => text.push(c),
+            }
+        }
+        self.advance(3);
+        self.pending.push(Token::Characters {
+            text,
+            whitespace: false,
+        });
+        Ok(())
+    }
+
+    fn step(&mut self) -> Result<(), XmlError> {
+        match self.stage {
+            Stage::Done => Ok(()),
+            Stage::Prolog | Stage::Epilog => {
+                self.skip_space();
+                if self.peek().is_none() {
+                    if self.stage == Stage::Prolog {
+                        return self.premature();
+                    }
+                    self.stage = Stage::Done;
+                    return Ok(());
+                }
+                if self.starts_with("<!--") {
+                    let comment = self.read_comment()?;
+                    self.pending.push(comment);
+                    Ok(())
+                } else if self.starts_with("<?") {
+                    self.skip_processing_instruction()
+                } else if self.stage == Stage::Prolog && self.starts_with("<!DOCTYPE") {
+                    self.read_doctype()
+                } else if self.stage == Stage::Epilog {
+                    self.error("Extra content at end of document.")
+                } else if self.peek() == Some('<') {
+                    self.read_start_tag()
+                } else {
+                    self.error("Start tag expected.")
+                }
+            }
+            Stage::Content => {
+                if self.peek().is_none() {
+                    return self.premature();
+                }
+                if self.starts_with("</") {
+                    self.read_end_tag()
+                } else if self.starts_with("<!--") {
+                    let comment = self.read_comment()?;
+                    self.pending.push(comment);
+                    Ok(())
+                } else if self.starts_with("<![CDATA[") {
+                    self.read_cdata()
+                } else if self.starts_with("<?") {
+                    self.skip_processing_instruction()
+                } else if self.peek() == Some('<') {
+                    self.read_start_tag()
+                } else {
+                    self.read_text()
+                }
+            }
+        }
+    }
+
+    /// The next token, `Ok(None)` at the end of the document.
+    pub(crate) fn next_token(&mut self) -> Result<Option<Token>, XmlError> {
+        loop {
+            if !self.pending.is_empty() {
+                return Ok(Some(self.pending.remove(0)));
+            }
+            if self.stage == Stage::Done {
+                return Ok(None);
+            }
+            self.step()?;
+        }
+    }
+}

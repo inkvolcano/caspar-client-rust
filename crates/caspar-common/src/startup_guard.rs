@@ -132,25 +132,59 @@ mod tests {
             parsed.present && parsed.pid == 14952 && parsed.when == when && parsed.build == "293",
             "a marker reads back what was written"
         );
-        assert_eq!(marker_text(14952, when, "293"), "pid=14952\nwhen=2026-11-16T09:54:01\nbuild=293\n");
+        assert_eq!(
+            marker_text(14952, when, "293"),
+            "pid=14952\nwhen=2026-11-16T09:54:01\nbuild=293\n"
+        );
 
         let broken = parse_marker("pid=");
-        assert!(broken.present && broken.pid == 0, "a half-written marker still counts as there");
+        assert!(
+            broken.present && broken.pid == 0,
+            "a half-written marker still counts as there"
+        );
 
         let none = Marker::default();
         let alive = |pid: u32| pid == 7000;
 
         let starting = parse_marker(&marker_text(14952, when, "293"));
         let session = parse_marker(&marker_text(14952, when, "293"));
-        assert_eq!(judge(&none, &none, alive), Last::Clean, "no markers: the last session closed normally");
-        assert_eq!(judge(&starting, &none, alive), Last::StartFailed, "a starting marker left behind: the last start did not finish");
-        assert_eq!(judge(&starting, &session, alive), Last::StartFailed, "both left: the start failing is what matters");
-        assert_eq!(judge(&none, &session, alive), Last::DidNotClose, "a running marker left behind: it did not close normally");
-        assert_eq!(judge(&broken, &none, alive), Last::StartFailed, "a half-written starting marker is a failed start");
+        assert_eq!(
+            judge(&none, &none, alive),
+            Last::Clean,
+            "no markers: the last session closed normally"
+        );
+        assert_eq!(
+            judge(&starting, &none, alive),
+            Last::StartFailed,
+            "a starting marker left behind: the last start did not finish"
+        );
+        assert_eq!(
+            judge(&starting, &session, alive),
+            Last::StartFailed,
+            "both left: the start failing is what matters"
+        );
+        assert_eq!(
+            judge(&none, &session, alive),
+            Last::DidNotClose,
+            "a running marker left behind: it did not close normally"
+        );
+        assert_eq!(
+            judge(&broken, &none, alive),
+            Last::StartFailed,
+            "a half-written starting marker is a failed start"
+        );
 
         let other = parse_marker(&marker_text(7000, when, "293"));
-        assert_eq!(judge(&other, &none, alive), Last::Clean, "a starting marker of a client that is running now is not a crash");
-        assert_eq!(judge(&none, &other, alive), Last::Clean, "nor is its running marker");
+        assert_eq!(
+            judge(&other, &none, alive),
+            Last::Clean,
+            "a starting marker of a client that is running now is not a crash"
+        );
+        assert_eq!(
+            judge(&none, &other, alive),
+            Last::Clean,
+            "nor is its running marker"
+        );
 
         assert!(
             safe_start_skips().len() == 5 && safe_start_skips().join(" ").contains("NDI"),

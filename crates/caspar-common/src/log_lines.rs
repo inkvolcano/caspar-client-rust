@@ -175,7 +175,10 @@ mod tests {
     #[test]
     fn log_lines() {
         let log = LOG;
-        assert!(log.contains("\r\n    second line"), "the continuation line keeps its indent");
+        assert!(
+            log.contains("\r\n    second line"),
+            "the continuation line keeps its indent"
+        );
 
         let entries = parse(log);
         assert_eq!(entries.len(), 5, "five entries: {}", entries.len());
@@ -186,7 +189,8 @@ mod tests {
             "time, level and message read"
         );
         assert_eq!(
-            entries[3].text, "Failed to execute sql query: SELECT 1\n    second line of the same message",
+            entries[3].text,
+            "Failed to execute sql query: SELECT 1\n    second line of the same message",
             "a line without a head belongs to the entry before it"
         );
 
@@ -196,9 +200,15 @@ mod tests {
             errors += passes(entry, Filter::Errors, "") as i32;
             matching += passes(entry, Filter::Everything, "  STARTING ") as i32;
         }
-        assert!(warnings == 2 && errors == 1, "warnings and errors: 2; errors only: 1");
+        assert!(
+            warnings == 2 && errors == 1,
+            "warnings and errors: 2; errors only: 1"
+        );
         assert_eq!(matching, 2, "search ignores case and the spaces around it");
-        assert!(passes(&entries[3], Filter::Errors, "second line"), "and finds a word on a continuation line");
+        assert!(
+            passes(&entries[3], Filter::Errors, "second line"),
+            "and finds a word on a continuation line"
+        );
 
         // Following a log that is still being written: text arrives in pieces,
         // cut anywhere - here in the middle of the second line, then of the
@@ -214,7 +224,9 @@ mod tests {
         followed.extend(reader.feed(&log[140..290]));
         followed.extend(reader.feed(&log[290..]));
         assert!(
-            reader.peek().is_some_and(|e| e.text.starts_with("Starting the client took")),
+            reader
+                .peek()
+                .is_some_and(|e| e.text.starts_with("Starting the client took")),
             "the entry still being written can be seen before it is finished"
         );
         followed.extend(reader.flush());
@@ -229,6 +241,10 @@ mod tests {
             format(&entries[1]).starts_with("09:38:23.785  W  QObject::connect"),
             "shown with its time, level and message"
         );
-        assert_eq!(parse("not a log line\n")[0].level, '?', "text that is not an entry is still shown");
+        assert_eq!(
+            parse("not a log line\n")[0].level,
+            '?',
+            "text that is not an entry is still shown"
+        );
     }
 }

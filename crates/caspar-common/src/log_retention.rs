@@ -16,8 +16,7 @@ pub const KEEP_DAYS: i32 = 30;
 /// the name is not one.
 pub fn date_of(file_name: &str) -> Option<NaiveDate> {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
-    let pattern =
-        PATTERN.get_or_init(|| Regex::new(r"^Client_(\d{4}-\d{2}-\d{2})\.log$").unwrap());
+    let pattern = PATTERN.get_or_init(|| Regex::new(r"^Client_(\d{4}-\d{2}-\d{2})\.log$").unwrap());
     let captures = pattern.captures(file_name)?;
     parse_yyyy_mm_dd(&captures[1])
 }
@@ -64,11 +63,27 @@ mod tests {
     #[test]
     fn log_retention() {
         let today = NaiveDate::from_ymd_opt(2026, 9, 16).unwrap();
-        assert_eq!(date_of("Client_2026-09-16.log"), Some(today), "a client log name gives its date");
-        assert!(date_of("Client_2026-13-40.log").is_none(), "a name with an impossible date is not a log");
-        assert!(date_of("client_2026-09-16.log").is_none(), "nor is a different case");
-        assert!(date_of("Client_2026-09-16.log.bak").is_none(), "nor a renamed copy");
-        assert!(date_of("Server_2026-09-16.log").is_none(), "nor another program's log");
+        assert_eq!(
+            date_of("Client_2026-09-16.log"),
+            Some(today),
+            "a client log name gives its date"
+        );
+        assert!(
+            date_of("Client_2026-13-40.log").is_none(),
+            "a name with an impossible date is not a log"
+        );
+        assert!(
+            date_of("client_2026-09-16.log").is_none(),
+            "nor is a different case"
+        );
+        assert!(
+            date_of("Client_2026-09-16.log.bak").is_none(),
+            "nor a renamed copy"
+        );
+        assert!(
+            date_of("Server_2026-09-16.log").is_none(),
+            "nor another program's log"
+        );
 
         let folder = [
             "Client_2026-09-16.log",     // today
@@ -87,13 +102,27 @@ mod tests {
                 && old.contains(&"Client_2025-01-01.log".to_string()),
             "the 31-day-old and the year-old one"
         );
-        assert!(!old.contains(&"Client_2026-08-17.log".to_string()), "the file from exactly 30 days ago is kept");
-        assert!(!old.contains(&"Client_2026-10-01.log".to_string()), "a file dated in the future is kept");
         assert!(
-            !old.iter().any(|n| n == "notes.txt" || n == "Client_2025-01-01.log.txt" || n == "Client_2025-02-30.log"),
+            !old.contains(&"Client_2026-08-17.log".to_string()),
+            "the file from exactly 30 days ago is kept"
+        );
+        assert!(
+            !old.contains(&"Client_2026-10-01.log".to_string()),
+            "a file dated in the future is kept"
+        );
+        assert!(
+            !old.iter().any(|n| n == "notes.txt"
+                || n == "Client_2025-01-01.log.txt"
+                || n == "Client_2025-02-30.log"),
             "nothing that is not a client log is ever returned"
         );
-        assert!(expired(&folder, None, KEEP_DAYS).is_empty(), "without a valid today nothing is deleted");
-        assert!(expired(&folder, Some(today), 0).is_empty(), "and a keep of 0 days deletes nothing rather than everything");
+        assert!(
+            expired(&folder, None, KEEP_DAYS).is_empty(),
+            "without a valid today nothing is deleted"
+        );
+        assert!(
+            expired(&folder, Some(today), 0).is_empty(),
+            "and a keep of 0 days deletes nothing rather than everything"
+        );
     }
 }

@@ -59,15 +59,23 @@ pub mod osc {
     pub const COMPACT_PAUSE_X: i32 = 102;
     pub const COMPACT_PAUSE_Y: i32 = 0;
     pub const DEFAULT_TIME: &str = "00:00:00:00";
-    pub const FILERECORDER_FRAME_FILTER: &str = "#IPADDRESS#/channel/#CHANNEL#/output/port/#PORT#/file/frame";
-    pub const FILERECORDER_FPS_FILTER: &str = "#IPADDRESS#/channel/#CHANNEL#/output/port/#PORT#/file/fps";
-    pub const FILERECORDER_PATH_FILTER: &str = "#IPADDRESS#/channel/#CHANNEL#/output/port/#PORT#/file/path";
+    pub const FILERECORDER_FRAME_FILTER: &str =
+        "#IPADDRESS#/channel/#CHANNEL#/output/port/#PORT#/file/frame";
+    pub const FILERECORDER_FPS_FILTER: &str =
+        "#IPADDRESS#/channel/#CHANNEL#/output/port/#PORT#/file/fps";
+    pub const FILERECORDER_PATH_FILTER: &str =
+        "#IPADDRESS#/channel/#CHANNEL#/output/port/#PORT#/file/path";
     pub const VIDEOLAYER_FPS_FILTER: &str = "#IPADDRESS#/channel/#CHANNEL#/framerate";
-    pub const VIDEOLAYER_TIME_FILTER: &str = "#IPADDRESS#/channel/#CHANNEL#/stage/layer/#VIDEOLAYER#/foreground/file/time";
-    pub const VIDEOLAYER_CLIP_FILTER: &str = "#IPADDRESS#/channel/#CHANNEL#/stage/layer/#VIDEOLAYER#/foreground/file/clip";
-    pub const VIDEOLAYER_NAME_FILTER: &str = "#IPADDRESS#/channel/#CHANNEL#/stage/layer/#VIDEOLAYER#/foreground/file/name";
-    pub const VIDEOLAYER_PAUSED_FILTER: &str = "#IPADDRESS#/channel/#CHANNEL#/stage/layer/#VIDEOLAYER#/foreground/paused";
-    pub const VIDEOLAYER_LOOP_FILTER: &str = "#IPADDRESS#/channel/#CHANNEL#/stage/layer/#VIDEOLAYER#/foreground/loop";
+    pub const VIDEOLAYER_TIME_FILTER: &str =
+        "#IPADDRESS#/channel/#CHANNEL#/stage/layer/#VIDEOLAYER#/foreground/file/time";
+    pub const VIDEOLAYER_CLIP_FILTER: &str =
+        "#IPADDRESS#/channel/#CHANNEL#/stage/layer/#VIDEOLAYER#/foreground/file/clip";
+    pub const VIDEOLAYER_NAME_FILTER: &str =
+        "#IPADDRESS#/channel/#CHANNEL#/stage/layer/#VIDEOLAYER#/foreground/file/name";
+    pub const VIDEOLAYER_PAUSED_FILTER: &str =
+        "#IPADDRESS#/channel/#CHANNEL#/stage/layer/#VIDEOLAYER#/foreground/paused";
+    pub const VIDEOLAYER_LOOP_FILTER: &str =
+        "#IPADDRESS#/channel/#CHANNEL#/stage/layer/#VIDEOLAYER#/foreground/loop";
     pub const AUDIOCHANNEL_FILTER: &str = "#IPADDRESS#/channel/#CHANNEL#/mixer/audio/volume";
     pub const ITEM_CONTROL_STOP_FILTER: &str = "/control/#UID#/stop";
     pub const ITEM_CONTROL_PLAY_FILTER: &str = "/control/#UID#/play";
@@ -375,7 +383,8 @@ pub mod file_recorder {
     pub const DEFAULT_DNXHD_CODEC: &str = "dnxhd";
     pub const DEFAULT_H264_CODEC: &str = "h264";
     pub const DEFAULT_DNXHD_PRESET: &str = "-codec:v dnxhd -b:v 120M -flags:v +ilme+ildct -threads:v 4 -filter:v format=yuv422p,interlace";
-    pub const DEFAULT_H264_PRESET: &str = "-codec:v libx264 -flags:v +ilme+ildct -threads:v 4 -filter:v interlace -preset:v veryfast";
+    pub const DEFAULT_H264_PRESET: &str =
+        "-codec:v libx264 -flags:v +ilme+ildct -threads:v 4 -filter:v interlace -preset:v veryfast";
     pub const DEFAULT_CODEC: &str = DEFAULT_DNXHD_CODEC;
     pub const DEFAULT_PRESET: &str = DEFAULT_DNXHD_PRESET;
     pub const DEFAULT_WITH_ALPHA: bool = false;
@@ -677,13 +686,16 @@ pub mod color_cache {
             self.text_overrides.get(panel).cloned().unwrap_or_default()
         }
         pub fn set_line_override(&mut self, panel: &str, value: &str) {
-            self.line_overrides.insert(panel.to_string(), value.to_string());
+            self.line_overrides
+                .insert(panel.to_string(), value.to_string());
         }
         pub fn set_block_override(&mut self, panel: &str, value: &str) {
-            self.block_overrides.insert(panel.to_string(), value.to_string());
+            self.block_overrides
+                .insert(panel.to_string(), value.to_string());
         }
         pub fn set_text_override(&mut self, panel: &str, value: &str) {
-            self.text_overrides.insert(panel.to_string(), value.to_string());
+            self.text_overrides
+                .insert(panel.to_string(), value.to_string());
         }
     }
 

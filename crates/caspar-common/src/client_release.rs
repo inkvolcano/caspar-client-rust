@@ -122,8 +122,17 @@ pub fn is_newer(candidate: &Version, running: &Version) -> bool {
     if !candidate.valid || !running.valid {
         return false;
     }
-    (candidate.major, candidate.minor, candidate.revision, candidate.build)
-        > (running.major, running.minor, running.revision, running.build)
+    (
+        candidate.major,
+        candidate.minor,
+        candidate.revision,
+        candidate.build,
+    ) > (
+        running.major,
+        running.minor,
+        running.revision,
+        running.build,
+    )
 }
 
 /// `ClientRelease::describe`: `2.3.1 build 206`, `2.3.1`, `build 206` or
@@ -313,7 +322,10 @@ pub fn is_plain_file_name(name: &str) -> bool {
 /// `ClientRelease::isSha256Hex`: 64 lower-case hex digits (any Unicode decimal
 /// digit passes the digit test, as `QChar::isDigit` does).
 pub fn is_sha256_hex(hash: &str) -> bool {
-    utf16_len(hash) == 64 && hash.chars().all(|c| is_digit(c) || ('a'..='f').contains(&c))
+    utf16_len(hash) == 64
+        && hash
+            .chars()
+            .all(|c| is_digit(c) || ('a'..='f').contains(&c))
 }
 
 /// `ClientRelease::recordText`: plain `name=value` lines.
@@ -433,14 +445,24 @@ mod tests {
         assert_eq!(upstream.major, 2, "major");
         assert_eq!(upstream.minor, 3, "minor");
         assert_eq!(upstream.revision, 1, "revision");
-        assert_eq!(upstream.build, 0, "and no build, because an upstream tag carries none");
+        assert_eq!(
+            upstream.build, 0,
+            "and no build, because an upstream tag carries none"
+        );
         let bare = parse("2.3.1");
         assert!(bare.valid && bare.revision == 1, "the same without the v");
-        assert_eq!(parse("v2.3.1-206").build, 206, "a fork tag carries the build");
+        assert_eq!(
+            parse("v2.3.1-206").build,
+            206,
+            "a fork tag carries the build"
+        );
         assert_eq!(parse("v2.3.1-build206").build, 206, "spelled out, too");
         let title_bar = parse("2.3.1 build 206");
         assert_eq!(title_bar.build, 206, "and the form the window title uses");
-        assert_eq!(title_bar.major, 2, "without the build being read as the major version");
+        assert_eq!(
+            title_bar.major, 2,
+            "without the build being read as the major version"
+        );
     }
 
     #[test]
@@ -450,18 +472,27 @@ mod tests {
         assert_eq!(build_only.build, 206, "as a build");
         assert_eq!(build_only.major, 0, "and not as a major version");
         let running = parse("2.3.1 build 206");
-        assert!(!is_newer(&build_only, &running), "so it does not read as newer than the build it names");
+        assert!(
+            !is_newer(&build_only, &running),
+            "so it does not read as newer than the build it names"
+        );
     }
 
     #[test]
     fn an_unreadable_tag_is_never_newer() {
         let nonsense = parse("nightly");
-        assert!(!nonsense.valid, "a tag with no numbers in it is not a version");
+        assert!(
+            !nonsense.valid,
+            "a tag with no numbers in it is not a version"
+        );
         let running = parse("2.3.1 build 206");
         assert!(!is_newer(&nonsense, &running), "and is never newer");
         assert!(!is_newer(&parse(""), &running), "nor is an empty tag");
         assert!(!is_newer(&parse("   "), &running), "nor a blank one");
-        assert!(!is_newer(&parse("v9.9.9"), &parse("")), "an unknown running version is never behind");
+        assert!(
+            !is_newer(&parse("v9.9.9"), &parse("")),
+            "an unknown running version is never behind"
+        );
     }
 
     #[test]
@@ -478,11 +509,23 @@ mod tests {
     fn the_build_decides_when_nothing_else_moved() {
         let running = parse("2.3.1 build 206");
         let published = parse("v2.3.1-210");
-        assert!(is_newer(&published, &running), "a newer build alone is newer");
+        assert!(
+            is_newer(&published, &running),
+            "a newer build alone is newer"
+        );
         assert!(!is_newer(&running, &published), "and the older one is not");
-        assert!(!is_newer(&running, &running), "and a build is not newer than itself");
-        assert!(!is_newer(&parse("v2.3.1"), &running), "an upstream tag of the same version is not an update");
-        assert!(is_newer(&parse("v2.4.0"), &running), "a newer upstream version is");
+        assert!(
+            !is_newer(&running, &running),
+            "and a build is not newer than itself"
+        );
+        assert!(
+            !is_newer(&parse("v2.3.1"), &running),
+            "an upstream tag of the same version is not an update"
+        );
+        assert!(
+            is_newer(&parse("v2.4.0"), &running),
+            "a newer upstream version is"
+        );
     }
 
     #[test]
@@ -494,21 +537,56 @@ mod tests {
             "casparcg-client-v2.3.1-windows.zip",
             "SHA256SUMS.txt",
         ];
-        assert_eq!(asset_for("windows", &assets), Some("casparcg-client-v2.3.1-windows.zip"), "Windows takes the zip");
-        assert_eq!(asset_for("linux", &assets), Some("casparcg-client-v2.3.1-ubuntu22.deb"), "Linux takes the deb");
-        assert_eq!(asset_for("macos-arm64", &assets), Some("casparcg-client-v2.3.1-macos-arm64.dmg"), "an arm Mac takes the arm build");
-        assert_eq!(asset_for("macos-x86_64", &assets), Some("casparcg-client-v2.3.1-macos-x86_64.dmg"), "and an intel Mac the intel one");
+        assert_eq!(
+            asset_for("windows", &assets),
+            Some("casparcg-client-v2.3.1-windows.zip"),
+            "Windows takes the zip"
+        );
+        assert_eq!(
+            asset_for("linux", &assets),
+            Some("casparcg-client-v2.3.1-ubuntu22.deb"),
+            "Linux takes the deb"
+        );
+        assert_eq!(
+            asset_for("macos-arm64", &assets),
+            Some("casparcg-client-v2.3.1-macos-arm64.dmg"),
+            "an arm Mac takes the arm build"
+        );
+        assert_eq!(
+            asset_for("macos-x86_64", &assets),
+            Some("casparcg-client-v2.3.1-macos-x86_64.dmg"),
+            "and an intel Mac the intel one"
+        );
 
         let with_symbols = [
             "casparcg-client-v2.3.1-294-symbols.zip",
             "casparcg-client-v2.3.1-294-windows.zip",
             "SHA256SUMS.txt",
         ];
-        assert_eq!(asset_for("windows", &with_symbols), Some("casparcg-client-v2.3.1-294-windows.zip"), "the symbols are never taken for the client");
-        assert!(!"casparcg-client-v2.3.1-294-symbols.zip".contains("windows"), "and their name has no \"windows\", which builds up to 293 match on");
-        assert_eq!(asset_for("macos-arm64", &["casparcg-client-v2.3.1-macos-x86_64.dmg"]), None, "an arm Mac is given nothing rather than the intel build");
-        assert_eq!(asset_for("windows", &["SHA256SUMS.txt"]), None, "the sums file is never chosen as a package");
-        assert_eq!(asset_for::<&str>("windows", &[]), None, "a release with no assets offers nothing");
+        assert_eq!(
+            asset_for("windows", &with_symbols),
+            Some("casparcg-client-v2.3.1-294-windows.zip"),
+            "the symbols are never taken for the client"
+        );
+        assert!(
+            !"casparcg-client-v2.3.1-294-symbols.zip".contains("windows"),
+            "and their name has no \"windows\", which builds up to 293 match on"
+        );
+        assert_eq!(
+            asset_for("macos-arm64", &["casparcg-client-v2.3.1-macos-x86_64.dmg"]),
+            None,
+            "an arm Mac is given nothing rather than the intel build"
+        );
+        assert_eq!(
+            asset_for("windows", &["SHA256SUMS.txt"]),
+            None,
+            "the sums file is never chosen as a package"
+        );
+        assert_eq!(
+            asset_for::<&str>("windows", &[]),
+            None,
+            "a release with no assets offers nothing"
+        );
     }
 
     #[test]
@@ -519,11 +597,31 @@ mod tests {
             "install-update.cmd",
             "server-php.zip",
         ];
-        assert_eq!(asset_for("windows", &assets), Some("casparcg-client-v2.3.1-211-windows.zip"), "the client build is still the one chosen");
-        assert_eq!(asset_for("windows", &["server-php.zip"]), None, "the PHP archive is never chosen, even though it is also a zip");
-        assert_eq!(asset_for("windows", &["install-update.cmd"]), None, "and neither is the standalone updater");
-        assert_eq!(asset_for("macos-arm64", &assets), None, "a platform with no build in the release is offered nothing at all");
-        assert_eq!(asset_for("linux", &assets), None, "and so is one with no package of its own");
+        assert_eq!(
+            asset_for("windows", &assets),
+            Some("casparcg-client-v2.3.1-211-windows.zip"),
+            "the client build is still the one chosen"
+        );
+        assert_eq!(
+            asset_for("windows", &["server-php.zip"]),
+            None,
+            "the PHP archive is never chosen, even though it is also a zip"
+        );
+        assert_eq!(
+            asset_for("windows", &["install-update.cmd"]),
+            None,
+            "and neither is the standalone updater"
+        );
+        assert_eq!(
+            asset_for("macos-arm64", &assets),
+            None,
+            "a platform with no build in the release is offered nothing at all"
+        );
+        assert_eq!(
+            asset_for("linux", &assets),
+            None,
+            "and so is one with no package of its own"
+        );
     }
 
     #[test]
@@ -536,55 +634,150 @@ mod tests {
             Some("1111222233334444555566667777888899990000aaaabbbbccccddddeeeeffff"),
             "the hash for the asset being downloaded"
         );
-        assert_eq!(sha256_for("casparcg-client-v2.3.1-linux.deb", sums), None, "and nothing for an asset the file does not mention");
+        assert_eq!(
+            sha256_for("casparcg-client-v2.3.1-linux.deb", sums),
+            None,
+            "and nothing for an asset the file does not mention"
+        );
     }
 
     #[test]
     fn a_malformed_sums_file_verifies_nothing() {
-        assert_eq!(sha256_for("app.zip", "deadbeef  app.zip"), None, "a hash that is too short is not a hash");
-        assert_eq!(sha256_for("app.zip", &format!("{}  app.zip", "z".repeat(64))), None, "nor is one that is the right length but not hexadecimal");
-        assert_eq!(sha256_for("app.zip", ""), None, "an empty file has no hashes");
-        assert_eq!(sha256_for("app.zip", "app.zip"), None, "and a line with no hash on it is not one");
+        assert_eq!(
+            sha256_for("app.zip", "deadbeef  app.zip"),
+            None,
+            "a hash that is too short is not a hash"
+        );
+        assert_eq!(
+            sha256_for("app.zip", &format!("{}  app.zip", "z".repeat(64))),
+            None,
+            "nor is one that is the right length but not hexadecimal"
+        );
+        assert_eq!(
+            sha256_for("app.zip", ""),
+            None,
+            "an empty file has no hashes"
+        );
+        assert_eq!(
+            sha256_for("app.zip", "app.zip"),
+            None,
+            "and a line with no hash on it is not one"
+        );
     }
 
     #[test]
     fn the_sums_file_is_read_the_way_coreutils_writes_it() {
         let hash = "1".repeat(64);
-        assert_eq!(sha256_for("app.zip", &format!("{hash} *app.zip")), Some(hash.clone()), "the star of binary mode is not part of the name");
-        assert_eq!(sha256_for("app.zip", &format!("{hash}  ./dist/app.zip")), Some(hash.clone()), "a leading path is ignored");
-        assert_eq!(sha256_for("app.zip", &format!("{hash}  dist\\app.zip")), Some(hash.clone()), "including a Windows one");
-        assert_eq!(sha256_for("app.zip", &format!("{}  app.zip", "A".repeat(64))), Some("a".repeat(64)), "a hash is returned lower case");
+        assert_eq!(
+            sha256_for("app.zip", &format!("{hash} *app.zip")),
+            Some(hash.clone()),
+            "the star of binary mode is not part of the name"
+        );
+        assert_eq!(
+            sha256_for("app.zip", &format!("{hash}  ./dist/app.zip")),
+            Some(hash.clone()),
+            "a leading path is ignored"
+        );
+        assert_eq!(
+            sha256_for("app.zip", &format!("{hash}  dist\\app.zip")),
+            Some(hash.clone()),
+            "including a Windows one"
+        );
+        assert_eq!(
+            sha256_for("app.zip", &format!("{}  app.zip", "A".repeat(64))),
+            Some("a".repeat(64)),
+            "a hash is returned lower case"
+        );
     }
 
     #[test]
     fn a_version_can_be_shown_back() {
-        assert_eq!(describe(&parse("v2.3.1-206")), "2.3.1 build 206", "a full version reads as the title bar does");
-        assert_eq!(describe(&parse("v2.3.1")), "2.3.1", "one with no build does not invent one");
-        assert_eq!(describe(&parse("build-206")), "build 206", "and a build-only release says so");
-        assert_eq!(describe(&parse("nightly")), "unknown", "something unreadable says so rather than showing zeroes");
+        assert_eq!(
+            describe(&parse("v2.3.1-206")),
+            "2.3.1 build 206",
+            "a full version reads as the title bar does"
+        );
+        assert_eq!(
+            describe(&parse("v2.3.1")),
+            "2.3.1",
+            "one with no build does not invent one"
+        );
+        assert_eq!(
+            describe(&parse("build-206")),
+            "build 206",
+            "and a build-only release says so"
+        );
+        assert_eq!(
+            describe(&parse("nightly")),
+            "unknown",
+            "something unreadable says so rather than showing zeroes"
+        );
     }
 
     #[test]
     fn builds_come_from_one_known_place() {
-        assert!(!allowed_sources().is_empty(), "there is somewhere to fetch from");
-        assert!(is_allowed_source(default_source()), "and the default is itself allowed, or nothing could ever be fetched");
-        assert!(is_allowed_source("inkvolcano/casparcg-builds"), "the builds repository is allowed");
-        assert!(!is_allowed_source("attacker/casparcg-builds"), "the same repository name under another owner is not");
-        assert!(!is_allowed_source("inkvolcano/casparcg-client"), "nor is another repository of the same owner");
+        assert!(
+            !allowed_sources().is_empty(),
+            "there is somewhere to fetch from"
+        );
+        assert!(
+            is_allowed_source(default_source()),
+            "and the default is itself allowed, or nothing could ever be fetched"
+        );
+        assert!(
+            is_allowed_source("inkvolcano/casparcg-builds"),
+            "the builds repository is allowed"
+        );
+        assert!(
+            !is_allowed_source("attacker/casparcg-builds"),
+            "the same repository name under another owner is not"
+        );
+        assert!(
+            !is_allowed_source("inkvolcano/casparcg-client"),
+            "nor is another repository of the same owner"
+        );
         assert!(!is_allowed_source(""), "nor is nothing at all");
         assert!(!is_allowed_source("   "), "nor blank space");
-        assert!(!is_allowed_source("inkvolcano/casparcg-builds-evil"), "and neither does a name that merely starts the same way");
-        assert!(!is_allowed_source("evil.com/inkvolcano/casparcg-builds"), "nor one with the allowed name buried inside it");
+        assert!(
+            !is_allowed_source("inkvolcano/casparcg-builds-evil"),
+            "and neither does a name that merely starts the same way"
+        );
+        assert!(
+            !is_allowed_source("evil.com/inkvolcano/casparcg-builds"),
+            "nor one with the allowed name buried inside it"
+        );
     }
 
     #[test]
     fn a_source_is_read_however_it_was_written() {
-        assert_eq!(normalise_source("github:inkvolcano/casparcg-builds"), "inkvolcano/casparcg-builds", "the github: prefix is stripped");
-        assert_eq!(normalise_source("  inkvolcano/casparcg-builds  "), "inkvolcano/casparcg-builds", "and surrounding space");
-        assert_eq!(normalise_source("github:inkvolcano/casparcg-builds@main"), "inkvolcano/casparcg-builds", "a branch means nothing to a release");
-        assert_eq!(normalise_source("inkvolcano/casparcg-builds/"), "inkvolcano/casparcg-builds", "and a trailing slash is not part of the name");
-        assert!(is_allowed_source("InkVolcano/CasparCG-Builds"), "capitalisation does not decide whether a source is allowed");
-        assert!(is_allowed_source("github:inkvolcano/casparcg-builds@main"), "and a fully written one is still allowed");
+        assert_eq!(
+            normalise_source("github:inkvolcano/casparcg-builds"),
+            "inkvolcano/casparcg-builds",
+            "the github: prefix is stripped"
+        );
+        assert_eq!(
+            normalise_source("  inkvolcano/casparcg-builds  "),
+            "inkvolcano/casparcg-builds",
+            "and surrounding space"
+        );
+        assert_eq!(
+            normalise_source("github:inkvolcano/casparcg-builds@main"),
+            "inkvolcano/casparcg-builds",
+            "a branch means nothing to a release"
+        );
+        assert_eq!(
+            normalise_source("inkvolcano/casparcg-builds/"),
+            "inkvolcano/casparcg-builds",
+            "and a trailing slash is not part of the name"
+        );
+        assert!(
+            is_allowed_source("InkVolcano/CasparCG-Builds"),
+            "capitalisation does not decide whether a source is allowed"
+        );
+        assert!(
+            is_allowed_source("github:inkvolcano/casparcg-builds@main"),
+            "and a fully written one is still allowed"
+        );
     }
 
     #[test]
@@ -599,14 +792,43 @@ mod tests {
     #[test]
     fn every_published_build_is_a_choice() {
         let running = parse("2.3.1 build 235");
-        assert_eq!(direction_of(&parse("v2.3.1-236"), &running), Direction::Upgrade, "a later build is an upgrade");
-        assert_eq!(direction_of(&parse("v2.3.1-233"), &running), Direction::Rollback, "an earlier build is a rollback");
-        assert_eq!(direction_of(&parse("v2.3.1-235"), &running), Direction::Same, "the running build is neither");
-        assert_eq!(direction_of(&parse("v2.3.1-99"), &running), Direction::Rollback, "build 99 is older than 235, numerically");
-        assert_eq!(direction_of(&parse("nightly"), &running), Direction::Unknown, "a tag nobody can read is neither, and so never offered");
-        assert!(choice_label(&parse("v2.3.1-236"), &running, true).contains("newest"), "the newest build says so in the list");
-        assert!(choice_label(&parse("v2.3.1-233"), &running, false).contains("roll back"), "an older build says what choosing it does");
-        assert!(choice_label(&parse("v2.3.1-235"), &running, false).contains("running now"), "and the running build is marked");
+        assert_eq!(
+            direction_of(&parse("v2.3.1-236"), &running),
+            Direction::Upgrade,
+            "a later build is an upgrade"
+        );
+        assert_eq!(
+            direction_of(&parse("v2.3.1-233"), &running),
+            Direction::Rollback,
+            "an earlier build is a rollback"
+        );
+        assert_eq!(
+            direction_of(&parse("v2.3.1-235"), &running),
+            Direction::Same,
+            "the running build is neither"
+        );
+        assert_eq!(
+            direction_of(&parse("v2.3.1-99"), &running),
+            Direction::Rollback,
+            "build 99 is older than 235, numerically"
+        );
+        assert_eq!(
+            direction_of(&parse("nightly"), &running),
+            Direction::Unknown,
+            "a tag nobody can read is neither, and so never offered"
+        );
+        assert!(
+            choice_label(&parse("v2.3.1-236"), &running, true).contains("newest"),
+            "the newest build says so in the list"
+        );
+        assert!(
+            choice_label(&parse("v2.3.1-233"), &running, false).contains("roll back"),
+            "an older build says what choosing it does"
+        );
+        assert!(
+            choice_label(&parse("v2.3.1-235"), &running, false).contains("running now"),
+            "and the running build is marked"
+        );
     }
 
     #[test]
@@ -622,29 +844,57 @@ mod tests {
         let back = parse_record(&record_text(&record));
         assert!(back.valid, "a record reads back as valid");
         assert!(
-            back.tag == record.tag && back.asset == record.asset && back.sha256 == record.sha256
-                && back.size == record.size && back.when == record.when,
+            back.tag == record.tag
+                && back.asset == record.asset
+                && back.sha256 == record.sha256
+                && back.size == record.size
+                && back.when == record.when,
             "with every field as written"
         );
-        assert!(parse_record(&record_text(&record).replace('\n', "\r\n")).valid, "and survives Windows line endings");
+        assert!(
+            parse_record(&record_text(&record).replace('\n', "\r\n")).valid,
+            "and survives Windows line endings"
+        );
 
         let bad = |change: &dyn Fn(&mut DownloadRecord)| {
             let mut r = record.clone();
             change(&mut r);
             parse_record(&record_text(&r)).valid
         };
-        assert!(!bad(&|r| r.asset = "..\\..\\casparcg-client.exe".into()), "a record naming a file outside the updates folder is no record");
-        assert!(!bad(&|r| r.asset = "C:casparcg.zip".into()), "nor one with a drive in it");
-        assert!(!bad(&|r| r.sha256 = "abc".into()), "nor one with a short hash");
+        assert!(
+            !bad(&|r| r.asset = "..\\..\\casparcg-client.exe".into()),
+            "a record naming a file outside the updates folder is no record"
+        );
+        assert!(
+            !bad(&|r| r.asset = "C:casparcg.zip".into()),
+            "nor one with a drive in it"
+        );
+        assert!(
+            !bad(&|r| r.sha256 = "abc".into()),
+            "nor one with a short hash"
+        );
         assert!(!bad(&|r| r.size = 0), "nor one with no size");
-        assert!(!bad(&|r| r.tag = "nightly".into()), "nor one whose build is unreadable");
-        assert!(!parse_record("tag=v2.3.1-236\n").valid, "and half a record is none");
+        assert!(
+            !bad(&|r| r.tag = "nightly".into()),
+            "nor one whose build is unreadable"
+        );
+        assert!(
+            !parse_record("tag=v2.3.1-236\n").valid,
+            "and half a record is none"
+        );
         assert_eq!(
-            parse_record(&format!("tag=v2.3.1-236\nasset=a.zip\nsha256={}\nsize=5\n", "A".repeat(64))).sha256,
+            parse_record(&format!(
+                "tag=v2.3.1-236\nasset=a.zip\nsha256={}\nsize=5\n",
+                "A".repeat(64)
+            ))
+            .sha256,
             "a".repeat(64),
             "a hash is read in lower case"
         );
-        assert!(is_plain_file_name("casparcg-client-v2.3.1-236-windows.zip"), "a package name is a plain name");
+        assert!(
+            is_plain_file_name("casparcg-client-v2.3.1-236-windows.zip"),
+            "a package name is a plain name"
+        );
         assert!(!is_plain_file_name(".hidden"), "a dot file is not");
         assert!(!is_plain_file_name("sub/file.zip"), "nor a path");
     }
@@ -670,20 +920,31 @@ mod tests {
             "What's new is the text under its heading, and stops at the next heading"
         );
         assert!(
-            super::whats_new("Build 282 of the client, 2.3.1.\n\nVerified against SHA256SUMS.txt").is_empty(),
+            super::whats_new("Build 282 of the client, 2.3.1.\n\nVerified against SHA256SUMS.txt")
+                .is_empty(),
             "a release published before notes were written has none"
         );
         assert!(
-            super::whats_new("## What\u{2019}s New\r\n\r\n- curly quote, Windows lines\r\n").contains("curly quote"),
+            super::whats_new("## What\u{2019}s New\r\n\r\n- curly quote, Windows lines\r\n")
+                .contains("curly quote"),
             "a typographic apostrophe and Windows line endings are read too"
         );
 
-        let notes = |tag: &str, text: &str| PublishedNotes { version: parse(tag), notes: text.into() };
+        let notes = |tag: &str, text: &str| PublishedNotes {
+            version: parse(tag),
+            notes: text.into(),
+        };
         let releases = [
             notes("v2.3.1-285", published285),
-            notes("v2.3.1-284", "## What's new since build 282\n\n### Pictures on items\n\n## Installing\n\nx"),
+            notes(
+                "v2.3.1-284",
+                "## What's new since build 282\n\n### Pictures on items\n\n## Installing\n\nx",
+            ),
             notes("v2.3.1-282", "Build 282 of the client."),
-            notes("v2.3.1-266", "## What's new since build 260\n\n### Server menu\n"),
+            notes(
+                "v2.3.1-266",
+                "## What's new since build 260\n\n### Server menu\n",
+            ),
         ];
         let from_old = whats_new_since(&releases, &parse("v2.3.1-285"), &parse("2.3.1 build 266"));
         assert!(
@@ -691,13 +952,22 @@ mod tests {
             "an operator two builds behind sees both builds' What's new"
         );
         assert!(from_old.find("285") < from_old.find("284"), "newest first");
-        assert!(!from_old.contains("Server menu"), "but not what the running build already has");
+        assert!(
+            !from_old.contains("Server menu"),
+            "but not what the running build already has"
+        );
         let one_step = whats_new_since(&releases, &parse("v2.3.1-284"), &parse("2.3.1 build 282"));
         assert!(
             one_step.contains("Pictures on items") && !one_step.contains("Reference Pictures"),
             "choosing an older newer build stops at that build"
         );
-        assert!(whats_new_since(&releases, &parse("v2.3.1-282"), &parse("2.3.1 build 285")).is_empty(), "rolling back shows no What's new");
-        assert!(whats_new_since(&releases, &parse("v2.3.1-282"), &parse("2.3.1 build 266")).is_empty(), "nor does a build whose releases carry none");
+        assert!(
+            whats_new_since(&releases, &parse("v2.3.1-282"), &parse("2.3.1 build 285")).is_empty(),
+            "rolling back shows no What's new"
+        );
+        assert!(
+            whats_new_since(&releases, &parse("v2.3.1-282"), &parse("2.3.1 build 266")).is_empty(),
+            "nor does a build whose releases carry none"
+        );
     }
 }

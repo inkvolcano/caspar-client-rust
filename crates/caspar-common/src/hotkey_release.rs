@@ -182,61 +182,162 @@ mod tests {
     fn hotkeys_on_release() {
         // F2 is Play (0), with its Shift+F2 twin for the preview modifier; F1 is Stop (1).
         let bindings = [
-            Binding { key: key::F2, modifiers: modifier::NONE, id: 0 },
-            Binding { key: key::F2, modifiers: modifier::SHIFT, id: 0 },
-            Binding { key: key::F1, modifiers: modifier::NONE, id: 1 },
+            Binding {
+                key: key::F2,
+                modifiers: modifier::NONE,
+                id: 0,
+            },
+            Binding {
+                key: key::F2,
+                modifiers: modifier::SHIFT,
+                id: 0,
+            },
+            Binding {
+                key: key::F1,
+                modifiers: modifier::NONE,
+                id: 1,
+            },
         ];
-        assert_eq!(match_binding(&bindings, key::F2, modifier::NONE), 0, "F2 is Play");
-        assert_eq!(match_binding(&bindings, key::F2, modifier::SHIFT), 0, "Shift+F2 is Play too");
-        assert_eq!(match_binding(&bindings, key::F2, modifier::CONTROL), -1, "Ctrl+F2 is nothing");
-        assert_eq!(match_binding(&bindings, key::F1, modifier::KEYPAD), 1, "the keypad flag is not part of a hotkey");
-        assert_eq!(match_binding(&bindings, key::A, modifier::NONE), -1, "an unbound key is nothing");
+        assert_eq!(
+            match_binding(&bindings, key::F2, modifier::NONE),
+            0,
+            "F2 is Play"
+        );
+        assert_eq!(
+            match_binding(&bindings, key::F2, modifier::SHIFT),
+            0,
+            "Shift+F2 is Play too"
+        );
+        assert_eq!(
+            match_binding(&bindings, key::F2, modifier::CONTROL),
+            -1,
+            "Ctrl+F2 is nothing"
+        );
+        assert_eq!(
+            match_binding(&bindings, key::F1, modifier::KEYPAD),
+            1,
+            "the keypad flag is not part of a hotkey"
+        );
+        assert_eq!(
+            match_binding(&bindings, key::A, modifier::NONE),
+            -1,
+            "an unbound key is nothing"
+        );
 
         // Press and let go: it fires on the release, not the press.
         let mut a = Arming::new();
-        assert!(a.press(key::F2, false, 0) == Outcome::Armed && a.is_armed(), "pressing F2 arms Play");
-        assert_eq!(a.press(key::F2, true, 0), Outcome::Swallowed, "holding it repeats nothing");
-        assert_eq!(a.release(key::F2, true), (Outcome::Swallowed, -1), "a repeat's release fires nothing");
-        assert_eq!(a.release(key::F2, false), (Outcome::Fired, 0), "letting go fires Play");
+        assert!(
+            a.press(key::F2, false, 0) == Outcome::Armed && a.is_armed(),
+            "pressing F2 arms Play"
+        );
+        assert_eq!(
+            a.press(key::F2, true, 0),
+            Outcome::Swallowed,
+            "holding it repeats nothing"
+        );
+        assert_eq!(
+            a.release(key::F2, true),
+            (Outcome::Swallowed, -1),
+            "a repeat's release fires nothing"
+        );
+        assert_eq!(
+            a.release(key::F2, false),
+            (Outcome::Fired, 0),
+            "letting go fires Play"
+        );
         assert!(!a.is_armed(), "and nothing is held after");
-        assert_eq!(a.release(key::F2, false), (Outcome::Ignored, -1), "a second release fires nothing");
+        assert_eq!(
+            a.release(key::F2, false),
+            (Outcome::Ignored, -1),
+            "a second release fires nothing"
+        );
 
         // Esc while holding: nothing fires, and holding on does not arm it again.
         let mut b = Arming::new();
         b.press(key::F2, false, 0);
-        assert!(b.press(key::ESCAPE, false, -1) == Outcome::Cancelled && !b.is_armed(), "Esc while holding cancels");
-        assert!(b.press(key::F2, true, 0) == Outcome::Swallowed && !b.is_armed(), "the held key's repeats do not arm it again");
-        assert_eq!(b.release(key::F2, false), (Outcome::Ignored, -1), "letting go after Esc fires nothing");
-        assert_eq!(b.press(key::F2, false, 0), Outcome::Armed, "the next press is a new one");
+        assert!(
+            b.press(key::ESCAPE, false, -1) == Outcome::Cancelled && !b.is_armed(),
+            "Esc while holding cancels"
+        );
+        assert!(
+            b.press(key::F2, true, 0) == Outcome::Swallowed && !b.is_armed(),
+            "the held key's repeats do not arm it again"
+        );
+        assert_eq!(
+            b.release(key::F2, false),
+            (Outcome::Ignored, -1),
+            "letting go after Esc fires nothing"
+        );
+        assert_eq!(
+            b.press(key::F2, false, 0),
+            Outcome::Armed,
+            "the next press is a new one"
+        );
 
         // Shift while holding: passed on, so the preview modifier is seen; it fires on release.
         let mut c = Arming::new();
         c.press(key::F2, false, 0);
-        assert!(c.press(key::SHIFT, false, -1) == Outcome::Ignored && c.is_armed(), "Shift while holding goes on to the preview modifier");
-        assert!(c.release(key::SHIFT, false).0 == Outcome::Ignored && c.is_armed(), "and letting go of it changes nothing held");
-        assert_eq!(c.release(key::F2, false), (Outcome::Fired, 0), "the release still fires");
+        assert!(
+            c.press(key::SHIFT, false, -1) == Outcome::Ignored && c.is_armed(),
+            "Shift while holding goes on to the preview modifier"
+        );
+        assert!(
+            c.release(key::SHIFT, false).0 == Outcome::Ignored && c.is_armed(),
+            "and letting go of it changes nothing held"
+        );
+        assert_eq!(
+            c.release(key::F2, false),
+            (Outcome::Fired, 0),
+            "the release still fires"
+        );
 
         // Another hotkey while holding replaces the first.
         let mut d = Arming::new();
         d.press(key::F2, false, 0);
-        assert!(d.press(key::F1, false, 1) == Outcome::Armed && d.armed_action() == 1, "pressing F1 while holding F2 means Stop");
-        assert_eq!(d.release(key::F2, false), (Outcome::Ignored, -1), "letting go of F2 then fires nothing");
-        assert_eq!(d.release(key::F1, false), (Outcome::Fired, 1), "letting go of F1 fires Stop");
+        assert!(
+            d.press(key::F1, false, 1) == Outcome::Armed && d.armed_action() == 1,
+            "pressing F1 while holding F2 means Stop"
+        );
+        assert_eq!(
+            d.release(key::F2, false),
+            (Outcome::Ignored, -1),
+            "letting go of F2 then fires nothing"
+        );
+        assert_eq!(
+            d.release(key::F1, false),
+            (Outcome::Fired, 1),
+            "letting go of F1 fires Stop"
+        );
 
         // Other keys while holding go on as usual.
         let mut e = Arming::new();
         e.press(key::F2, false, 0);
-        assert!(e.press(key::A, false, -1) == Outcome::Ignored && e.is_armed(), "a plain key while holding goes on and keeps it held");
+        assert!(
+            e.press(key::A, false, -1) == Outcome::Ignored && e.is_armed(),
+            "a plain key while holding goes on and keeps it held"
+        );
 
         // The window losing the keyboard.
         let mut f = Arming::new();
         f.press(key::F2, false, 0);
         f.reset();
-        assert_eq!(f.release(key::F2, false), (Outcome::Ignored, -1), "a release after losing focus fires nothing");
+        assert_eq!(
+            f.release(key::F2, false),
+            (Outcome::Ignored, -1),
+            "a release after losing focus fires nothing"
+        );
 
         // Nothing held: other keys pass, Esc passes (it may be a hotkey of its own).
         let mut g = Arming::new();
-        assert_eq!(g.press(key::ESCAPE, false, -1), Outcome::Ignored, "Esc with nothing held is just Esc");
-        assert_eq!(g.press(key::ESCAPE, false, 5), Outcome::Armed, "or a hotkey, if Esc is bound");
+        assert_eq!(
+            g.press(key::ESCAPE, false, -1),
+            Outcome::Ignored,
+            "Esc with nothing held is just Esc"
+        );
+        assert_eq!(
+            g.press(key::ESCAPE, false, 5),
+            Outcome::Armed,
+            "or a hotkey, if Esc is bound"
+        );
     }
 }

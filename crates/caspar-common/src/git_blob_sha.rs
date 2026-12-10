@@ -13,10 +13,7 @@ pub fn git_blob_sha_of(content: &[u8]) -> String {
     let mut hash = Sha1::new();
     hash.update(format!("blob {}\0", content.len()).as_bytes());
     hash.update(content);
-    hash.finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[cfg(test)]
@@ -26,8 +23,16 @@ mod tests {
     // Each value is what `git hash-object` prints for the same bytes.
     #[test]
     fn matches_git_hash_object() {
-        assert_eq!(git_blob_sha_of(b""), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "the empty file");
-        assert_eq!(git_blob_sha_of(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a", "text");
+        assert_eq!(
+            git_blob_sha_of(b""),
+            "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "the empty file"
+        );
+        assert_eq!(
+            git_blob_sha_of(b"hello\n"),
+            "ce013625030ba8dba906f756967f9e9ca394464a",
+            "text"
+        );
         assert_eq!(
             git_blob_sha_of(&[0u8, 1, 2, 255, 254, b'\n', 0]),
             git_hash_object(&[0u8, 1, 2, 255, 254, b'\n', 0]),

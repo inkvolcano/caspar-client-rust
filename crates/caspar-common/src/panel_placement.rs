@@ -41,7 +41,10 @@ mod tests {
         let columns = ["Library,Preview", "", "Inspector , Clock", "Activity"];
         assert!(is_placed("Library", &columns));
         assert!(is_placed("clock", &columns), "case is ignored");
-        assert!(is_placed(" Activity ", &columns), "so are spaces around the id");
+        assert!(
+            is_placed(" Activity ", &columns),
+            "so are spaces around the id"
+        );
         assert!(!is_placed("TriggerBanks", &columns));
         assert!(!is_placed("", &columns), "an empty id is never placed");
         assert!(!is_placed("Lib", &columns), "a prefix is not the id");

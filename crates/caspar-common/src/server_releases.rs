@@ -125,7 +125,7 @@ fn parse_github_time(text: &str) -> Option<NaiveDateTime> {
 /// Newest first, by date; an unreadable date last. Equal dates keep their
 /// order (the original's `std::sort` left that unspecified).
 fn sort_newest_first(builds: &mut [Build]) {
-    builds.sort_by(|a, b| b.date.cmp(&a.date));
+    builds.sort_by_key(|b| std::cmp::Reverse(b.date));
 }
 
 /// `ServerReleases::parseGitHubReleases`: the Windows zip of every non-draft
@@ -137,7 +137,8 @@ pub fn parse_github_releases(json: &[u8]) -> Vec<Build> {
     let Ok(Value::Array(releases)) = serde_json::from_slice::<Value>(json) else {
         return builds;
     };
-    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    let string =
+        |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_string();
     let boolean = |v: &Value, key: &str| v.get(key).and_then(Value::as_bool).unwrap_or(false);
 
     for release in releases.iter().filter(|r| r.is_object()) {
@@ -401,7 +402,11 @@ pub fn carry_config(xml: &str, old_folder: &str) -> CarriedConfig {
         let whole = m.get(0).unwrap();
         if m[1] != m[4] {
             // Not a match for PCRE at this start; try the next character.
-            at = whole.start() + xml[whole.start()..].chars().next().map_or(1, char::len_utf8);
+            at = whole.start()
+                + xml[whole.start()..]
+                    .chars()
+                    .next()
+                    .map_or(1, char::len_utf8);
             continue;
         }
         at = whole.end();
@@ -419,9 +424,12 @@ pub fn carry_config(xml: &str, old_folder: &str) -> CarriedConfig {
         out.push_str(&xml[last..value.start()]);
         out.push_str(&absolute);
         last = value.end();
-        carried
-            .changed
-            .push(format!("{}: {} -> {}", &m[1], value.as_str().trim(), absolute));
+        carried.changed.push(format!(
+            "{}: {} -> {}",
+            &m[1],
+            value.as_str().trim(),
+            absolute
+        ));
     }
     out.push_str(&xml[last..]);
 
@@ -462,13 +470,33 @@ mod tests {
     #[test]
     fn server_releases() {
         assert_eq!(version_from_tag("v2.5.1-stable"), "2.5.1", "a stable tag");
-        assert_eq!(version_from_tag("v2.4.0-rc1"), "2.4.0 rc1", "a release candidate");
-        assert_eq!(version_from_tag("v2.3.3-lts-stable"), "2.3.3 lts", "an LTS release");
+        assert_eq!(
+            version_from_tag("v2.4.0-rc1"),
+            "2.4.0 rc1",
+            "a release candidate"
+        );
+        assert_eq!(
+            version_from_tag("v2.3.3-lts-stable"),
+            "2.3.3 lts",
+            "an LTS release"
+        );
 
         let releases = parse_github_releases(JSON.as_bytes());
-        assert_eq!(releases.len(), 2, "drafts and releases without a Windows zip are left out");
-        assert!(releases[0].version == "2.5.1" && releases[0].kind == Kind::Stable, "newest first, stable");
-        assert!(releases[0].url.ends_with("casparcg-server-v2.5.1-windows.zip"), "the Windows zip, not the .deb");
+        assert_eq!(
+            releases.len(),
+            2,
+            "drafts and releases without a Windows zip are left out"
+        );
+        assert!(
+            releases[0].version == "2.5.1" && releases[0].kind == Kind::Stable,
+            "newest first, stable"
+        );
+        assert!(
+            releases[0]
+                .url
+                .ends_with("casparcg-server-v2.5.1-windows.zip"),
+            "the Windows zip, not the .deb"
+        );
         assert_eq!(
             releases[0].sha256, "c0756f53f49908fba94f17a43b83d45fd275201e24ab1676530d7bb26832efc6",
             "GitHub's SHA-256, lower case"
@@ -482,7 +510,11 @@ mod tests {
         let root = "<pre>      <a href=\"?C=N;O=A\">Name</a>  <hr>      <a href=\"/builds/\">Parent Directory</a>   -\n\
             \x20     <a href=\"master/\">master/</a>                 2026-10-15 13:48    -   \n\
             \x20     <a href=\"v2.5.x/\">v2.5.x/</a>                 2026-10-14 15:54    -   \n";
-        assert_eq!(parse_nightly_branches(root), ["master", "v2.5.x"], "the branch folders, not the parent");
+        assert_eq!(
+            parse_nightly_branches(root),
+            ["master", "v2.5.x"],
+            "the branch folders, not the parent"
+        );
 
         let mut index = String::new();
         for i in 0..7 {
@@ -493,26 +525,61 @@ mod tests {
             );
         }
         index += "      <a href=\"casparcg-server-2.6.0~master-noble+fe19ac0.zip\">casparcg-server-2.6.0~master-noble+fe19ac0.zip</a>  2026-10-15 13:46  129M  \n";
-        let nightlies = parse_nightly_index(&index, "master", &format!("{NIGHTLY_ROOT}master/"), NIGHTLIES_PER_BRANCH);
-        assert_eq!(nightlies.len(), NIGHTLIES_PER_BRANCH, "the newest five, Windows only");
-        assert_eq!(nightlies[0].date.unwrap().date(), NaiveDate::from_ymd_opt(2026, 10, 16).unwrap(), "newest first");
+        let nightlies = parse_nightly_index(
+            &index,
+            "master",
+            &format!("{NIGHTLY_ROOT}master/"),
+            NIGHTLIES_PER_BRANCH,
+        );
+        assert_eq!(
+            nightlies.len(),
+            NIGHTLIES_PER_BRANCH,
+            "the newest five, Windows only"
+        );
+        assert_eq!(
+            nightlies[0].date.unwrap().date(),
+            NaiveDate::from_ymd_opt(2026, 10, 16).unwrap(),
+            "newest first"
+        );
         assert_eq!(nightlies[0].commit, "6fe19ac", "with its short commit");
         assert!(
-            nightlies[0].url.starts_with("https://casparcg.com/builds/CasparCG%20Server/master/casparcg-server-"),
+            nightlies[0].url.starts_with(
+                "https://casparcg.com/builds/CasparCG%20Server/master/casparcg-server-"
+            ),
             "and its address"
         );
         assert_eq!(nightlies[0].title, "master nightly 2026-10-16 (6fe19ac)");
         assert!(
-            listing_size("296M") == 296 * 1024 * 1024 && listing_size("1.5G") > 1_500_000_000 && listing_size("x") == 0,
+            listing_size("296M") == 296 * 1024 * 1024
+                && listing_size("1.5G") > 1_500_000_000
+                && listing_size("x") == 0,
             "listing sizes"
         );
 
-        assert_eq!(folder_name(&releases[0]), "CasparCG Server 2.5.1", "a release's folder");
-        assert_eq!(folder_name(&nightlies[0]), "CasparCG Server master 2026-10-16 6fe19ac", "a nightly's folder");
-        let odd = Build { version: "2.5:1/x?".into(), ..Build::default() };
-        assert_eq!(folder_name(&odd), "CasparCG Server 2.5_1_x_", "nothing Windows refuses in a folder name");
+        assert_eq!(
+            folder_name(&releases[0]),
+            "CasparCG Server 2.5.1",
+            "a release's folder"
+        );
+        assert_eq!(
+            folder_name(&nightlies[0]),
+            "CasparCG Server master 2026-10-16 6fe19ac",
+            "a nightly's folder"
+        );
+        let odd = Build {
+            version: "2.5:1/x?".into(),
+            ..Build::default()
+        };
+        assert_eq!(
+            folder_name(&odd),
+            "CasparCG Server 2.5_1_x_",
+            "nothing Windows refuses in a folder name"
+        );
 
-        let taken = ["C:/CasparCG/CasparCG Server 2.5.1", "C:/CasparCG/CasparCG Server 2.5.1 (2)"];
+        let taken = [
+            "C:/CasparCG/CasparCG Server 2.5.1",
+            "C:/CasparCG/CasparCG Server 2.5.1 (2)",
+        ];
         let exists = |path: &str| taken.contains(&path);
         assert_eq!(
             unique_folder("C:/CasparCG", "CasparCG Server 2.4.3", exists).as_deref(),
@@ -525,9 +592,20 @@ mod tests {
             "an existing install is never written over"
         );
 
-        assert_eq!(config_backup_name(NaiveDate::from_ymd_opt(2026, 10, 20).unwrap()), "casparcg.config.2026-10-20.bak", "the dated backup");
-        let when = NaiveDate::from_ymd_opt(2026, 10, 20).unwrap().and_hms_opt(14, 32, 5).unwrap();
-        assert_eq!(config_backup_name_at(when, |_| false), "casparcg.config.2026-10-20.bak", "the first backup of the day");
+        assert_eq!(
+            config_backup_name(NaiveDate::from_ymd_opt(2026, 10, 20).unwrap()),
+            "casparcg.config.2026-10-20.bak",
+            "the dated backup"
+        );
+        let when = NaiveDate::from_ymd_opt(2026, 10, 20)
+            .unwrap()
+            .and_hms_opt(14, 32, 5)
+            .unwrap();
+        assert_eq!(
+            config_backup_name_at(when, |_| false),
+            "casparcg.config.2026-10-20.bak",
+            "the first backup of the day"
+        );
         assert_eq!(
             config_backup_name_at(when, |name| name == "casparcg.config.2026-10-20.bak"),
             "casparcg.config.2026-10-20_143205.bak",
@@ -539,8 +617,12 @@ mod tests {
             "master first, then the newest release branch"
         );
         assert!(
-            is_relative_config_path("media/") && is_relative_config_path("./data") && !is_relative_config_path("C:/CasparCG/media/")
-                && !is_relative_config_path("//nas/media") && !is_relative_config_path("d:\\x") && !is_relative_config_path(""),
+            is_relative_config_path("media/")
+                && is_relative_config_path("./data")
+                && !is_relative_config_path("C:/CasparCG/media/")
+                && !is_relative_config_path("//nas/media")
+                && !is_relative_config_path("d:\\x")
+                && !is_relative_config_path(""),
             "which config paths are relative"
         );
 
@@ -549,38 +631,85 @@ mod tests {
             \x20       <data-path>data/</data-path>\n        <template-path>template/</template-path>\n    </paths>\n\
             \x20   <!-- <media-path>x/</media-path> is fine in a comment -->\n</configuration>\n";
         let carried = carry_config(shipped, "C:\\CasparCG\\CasparCG Server");
-        assert!(carried.xml.contains("<media-path>C:/CasparCG/CasparCG Server/media/</media-path>"), "a relative media path points at the old folder");
         assert!(
-            carried.xml.contains("<template-path>C:/CasparCG/CasparCG Server/template/</template-path>")
-                && carried.xml.contains("<data-path>C:/CasparCG/CasparCG Server/data/</data-path>"),
+            carried
+                .xml
+                .contains("<media-path>C:/CasparCG/CasparCG Server/media/</media-path>"),
+            "a relative media path points at the old folder"
+        );
+        assert!(
+            carried
+                .xml
+                .contains("<template-path>C:/CasparCG/CasparCG Server/template/</template-path>")
+                && carried
+                    .xml
+                    .contains("<data-path>C:/CasparCG/CasparCG Server/data/</data-path>"),
             "and the template and data paths"
         );
-        assert!(carried.xml.contains("<log-path disable=\"false\">log/</log-path>"), "the log path stays with the new server");
-        assert!(carried.xml.contains("<!-- <media-path>x/</media-path>"), "an example in a comment is not a setting");
         assert!(
-            carried.changed.len() == 3 && carried.changed[0] == "media-path: media/ -> C:/CasparCG/CasparCG Server/media/",
+            carried
+                .xml
+                .contains("<log-path disable=\"false\">log/</log-path>"),
+            "the log path stays with the new server"
+        );
+        assert!(
+            carried.xml.contains("<!-- <media-path>x/</media-path>"),
+            "an example in a comment is not a setting"
+        );
+        assert!(
+            carried.changed.len() == 3
+                && carried.changed[0] == "media-path: media/ -> C:/CasparCG/CasparCG Server/media/",
             "each change is named: {}",
             carried.changed.join(" | ")
         );
         let local = "<paths>\n        <media-path>C:/CasparCG/media/</media-path>\n        <log-path>log/</log-path>\n\
             \x20       <template-path>C:/CasparCG/templates/</template-path>\n</paths>";
         let kept = carry_config(local, "C:/CasparCG/CasparCG Server/");
-        assert!(kept.xml == local && kept.changed.is_empty(), "absolute paths and everything else are left exactly as written");
+        assert!(
+            kept.xml == local && kept.changed.is_empty(),
+            "absolute paths and everything else are left exactly as written"
+        );
 
-        assert!(is_newer_version("2.5.1", "2.5.0 7a5e4e2 Stable"), "2.5.1 is newer than a 2.5.0 server");
-        assert!(!is_newer_version("2.5.1", "2.5.1 ec38d94 Stable"), "not than the same version");
-        assert!(!is_newer_version("2.5.1", "2.6.0 fe19ac0 Dev"), "a server on the next version's nightly is not behind");
-        assert!(is_newer_version("2.5.0", "2.4.3 fd9168c Stable") && is_newer_version("2.10.0", "2.9.9"), "minor and two-digit versions compare as numbers");
-        assert!(!is_newer_version("2.5.1", "") && !is_newer_version("2.5.1", "unknown"), "a server that has not said what it is gets no notice");
-        assert_eq!(newest_stable(&releases).version, "2.5.1", "the newest stable of the list, not a pre-release");
-        assert!(newest_stable(&[]).version.is_empty(), "none of an empty list");
+        assert!(
+            is_newer_version("2.5.1", "2.5.0 7a5e4e2 Stable"),
+            "2.5.1 is newer than a 2.5.0 server"
+        );
+        assert!(
+            !is_newer_version("2.5.1", "2.5.1 ec38d94 Stable"),
+            "not than the same version"
+        );
+        assert!(
+            !is_newer_version("2.5.1", "2.6.0 fe19ac0 Dev"),
+            "a server on the next version's nightly is not behind"
+        );
+        assert!(
+            is_newer_version("2.5.0", "2.4.3 fd9168c Stable")
+                && is_newer_version("2.10.0", "2.9.9"),
+            "minor and two-digit versions compare as numbers"
+        );
+        assert!(
+            !is_newer_version("2.5.1", "") && !is_newer_version("2.5.1", "unknown"),
+            "a server that has not said what it is gets no notice"
+        );
+        assert_eq!(
+            newest_stable(&releases).version,
+            "2.5.1",
+            "the newest stable of the list, not a pre-release"
+        );
+        assert!(
+            newest_stable(&[]).version.is_empty(),
+            "none of an empty list"
+        );
     }
 
     #[test]
     fn a_mismatched_closing_tag_is_not_an_element() {
         let xml = "<media-path>media/</data-path><data-path>data/</data-path>";
         let carried = carry_config(xml, "C:/old");
-        assert_eq!(carried.xml, "<media-path>media/</data-path><data-path>C:/old/data/</data-path>");
+        assert_eq!(
+            carried.xml,
+            "<media-path>media/</data-path><data-path>C:/old/data/</data-path>"
+        );
         assert_eq!(carried.changed, ["data-path: data/ -> C:/old/data/"]);
     }
 }

@@ -8,7 +8,6 @@ pub mod stream_command;
 pub mod timecode;
 pub mod xml;
 
-mod qchar;
 pub mod bug_report_rules;
 pub mod channel_badge;
 pub mod client_release;
@@ -22,5 +21,9 @@ pub mod panel_fit;
 pub mod panel_placement;
 pub mod panel_registry;
 pub mod playout;
+mod qchar;
+pub mod server_config_schema;
+pub mod server_config_xml;
 pub mod server_releases;
 pub mod startup_guard;
+mod xml_stream;
