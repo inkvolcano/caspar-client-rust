@@ -38,10 +38,11 @@ Kept on purpose, although odd:
 
 Checked against Qt renders of the original in `docs/visual/library.md`.
 
-- **One header in the window.** The panel's own "Library ≡" row is drawn
-  only when the host asks for it (`set_own_header`); the shell turns it off
-  because its dock tab already reads "Library", and draws
-  `menu_button` in the tab bar instead, as Qt's tab widget corner. <!-- difference: panel-library/one-header-window -->
+- **One header in the window.** The panel draws `tabWidgetLibrary`'s own
+  tab bar ("Library" tab, ≡ corner button) as the original does, and the
+  shell gives it a bare box with no dock tab over it (item 418). A host that
+  shows the title itself can turn the bar off (`set_own_header(false)`) and
+  draw `menu_button` instead; the original has no such switch. <!-- difference: panel-library/one-header-window -->
 - **Light's Tools category rows** use the theme's text colour. The original
   sets them white in `LibraryWidget.ui` while Light's
   `QTreeView::item:has-children` paints them white, so its "Library" and

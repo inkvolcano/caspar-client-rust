@@ -150,8 +150,9 @@ impl Chrome {
     /// What panel `id`'s leaf has on top of the C++ panel's height.
     pub fn over(&self, id: &str) -> f32 {
         // A panel without a title tab (`NO_TITLE_TAB`) is a bare widget in
-        // the column: no bar, no page margins.
-        if NO_TITLE_TAB.contains(&id) {
+        // the column: no bar, no page margins. One that draws its own tab
+        // widget (`OWN_TAB_WIDGET`) has its header inside the C++ height.
+        if NO_TITLE_TAB.contains(&id) || OWN_TAB_WIDGET.contains(&id) {
             return 0.0;
         }
         let own = self.tab_bar + self.body_margin;
@@ -174,7 +175,7 @@ pub const CPP_HEADER: f32 = 25.0;
 pub fn header_in_tab_bar(id: &str) -> bool {
     matches!(
         id,
-        "Clock" | "ServerStatus" | "Activity" | "HttpLog" | "Performance" | "Library"
+        "Clock" | "ServerStatus" | "Activity" | "HttpLog" | "Performance"
     )
 }
 
@@ -825,12 +826,15 @@ impl Geometry {
 }
 
 /// The narrowest a panel may be. MainWindow.ui gives every panel a 200 px
-/// minimum; LibraryWidget.ui's own is 290 px, which wins. The Sheets and
-/// Shotbox panels' layouts need 500 px (measured from the C++ window by
-/// tests/visual/layouts, item 376: a column holding either is 500 wide).
+/// minimum. LibraryWidget.ui's own 290 px does not count in the window:
+/// MainWindow's `setupUi` sets `widgetLibrary`'s `minimumSize` after the
+/// widget's constructor set its own, so the C++ Library column is 200 wide
+/// (item 418, measured by tests/visual/sweep and tools/layout-probe). The
+/// Sheets and Shotbox panels' layouts need 500 px (measured from the C++
+/// window by tests/visual/layouts, item 376: a column holding either is 500
+/// wide).
 pub fn min_width(tab: &Tab) -> f32 {
     match tab {
-        Tab::Panel(id) if id == "Library" => 290.0,
         Tab::Panel(id) if id == "Sheets" || id == "Shotbox" => 500.0,
         Tab::Panel(_) => 200.0,
         Tab::Rundown | Tab::SimpleMode => 0.0,
@@ -847,10 +851,20 @@ pub const CLOCK_SIDE_BY_SIDE_MIN_WIDTH: f32 = 130.0 * 2.0 + 1.0 + 2.0 + 8.0;
 /// drawn above or around it (window-chrome item 7).
 pub const NO_TITLE_TAB: &[&str] = &["StatusBar"];
 
+/// Panels that draw their own `QTabWidget`, tabs, ≡ corner button and pane
+/// included, as the C++ widget is one (`LibraryWidget` builds
+/// `tabWidgetLibrary` round its page; Audio Levels' tabs are its channels,
+/// `tabWidgetAudioLevels`; item 418). The dock gives them their bare box:
+/// no title tab of its own over them and no page margins, so the page sits
+/// where Qt's does and the panels under them are not pushed down.
+pub const OWN_TAB_WIDGET: &[&str] = &["Library", "AudioLevels"];
+
 /// Whether `tab` is drawn under a title tab.
 pub fn has_title_tab(tab: &Tab) -> bool {
     match tab {
-        Tab::Panel(id) => !NO_TITLE_TAB.contains(&id.as_str()),
+        Tab::Panel(id) => {
+            !NO_TITLE_TAB.contains(&id.as_str()) && !OWN_TAB_WIDGET.contains(&id.as_str())
+        }
         Tab::Rundown | Tab::SimpleMode => true,
     }
 }
@@ -1940,16 +1954,17 @@ mod tests {
         let d = dock(&[]);
         let g = d.geometry(window(), Chrome::DEFAULT);
         let widths: Vec<f32> = g.columns.iter().map(|r| r.width()).collect();
-        // The left column has the Library (290 px minimum), the right one
-        // 200; two 6 px splitter handles between.
-        assert_eq!(widths[0], 290.0);
+        // Both side columns are 200 px (MainWindow.ui's minimum, the
+        // Library's too, as the C++ window measures); two 6 px splitter
+        // handles between.
+        assert_eq!(widths[0], 200.0);
         assert_eq!(widths[2], 200.0);
-        assert_eq!(widths[1], 1452.0 - 290.0 - 200.0 - 2.0 * SPLITTER_HANDLE);
+        assert_eq!(widths[1], 1452.0 - 200.0 - 200.0 - 2.0 * SPLITTER_HANDLE);
         assert_eq!(g.columns[2].right(), window().right());
         // A wider window: only the rundown grows.
         let wide = Rect::from_min_size(window().min, vec2(1852.0, 916.0));
         let g = d.geometry(wide, Chrome::DEFAULT);
-        assert_eq!(g.columns[0].width(), 290.0);
+        assert_eq!(g.columns[0].width(), 200.0);
         assert_eq!(g.columns[2].width(), 200.0);
     }
 
@@ -1985,9 +2000,9 @@ mod tests {
         assert_eq!(library_width(&d, 1460.0), 365.0);
         // A side column keeps its pixels while the rundown gives way.
         assert_eq!(library_width(&d, 1024.0), 365.0);
-        // Narrower than the column: squeezed, never below the Library's 290.
+        // Narrower than the column: squeezed, never below the Library's 200.
         assert_eq!(library_width(&d, 300.0), 294.0);
-        assert_eq!(library_width(&d, 200.0), 290.0);
+        assert_eq!(library_width(&d, 150.0), 200.0);
         // Wide again: the width it had, nothing was forgotten.
         assert_eq!(library_width(&d, 1460.0), 365.0);
     }
@@ -2026,8 +2041,8 @@ mod tests {
         });
         d.drag_to(&g, at.center() - vec2(1000.0, 0.0));
         d.drag = None;
-        assert_eq!(library_width(&d, 1024.0), 290.0);
-        assert_eq!(library_width(&d, 2000.0), 290.0);
+        assert_eq!(library_width(&d, 1024.0), 200.0);
+        assert_eq!(library_width(&d, 2000.0), 200.0);
     }
 
     #[test]
@@ -2214,7 +2229,25 @@ mod tests {
         let g = d.geometry(window(), Chrome::DEFAULT);
         assert_eq!(rect(&g, "StatusBar").height(), 220.0);
         assert!(!has_title_tab(&Tab::Panel("StatusBar".into())));
-        assert!(has_title_tab(&Tab::Panel("Library".into())));
+        assert!(has_title_tab(&Tab::Panel("Clock".into())));
+    }
+
+    #[test]
+    fn the_library_draws_its_own_tab_widget_in_a_bare_box() {
+        // LibraryWidget is its own QTabWidget (item 418): no dock tab over
+        // it, no page margins, and its C++ height already has the header.
+        let library = Tab::Panel("Library".into());
+        assert!(!has_title_tab(&library));
+        assert_eq!(Chrome::DEFAULT.over("Library"), 0.0);
+        let style = FrameStyle::plain(&egui::Style::default());
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(290.0, 640.0));
+        let frame = PanelFrame::new(rect, has_title_tab(&library), &style);
+        assert_eq!(frame.content, rect, "the page starts at the box's edge");
+        assert_eq!(frame.bar.height(), 0.0);
+        // Audio Levels' channel tabs are its tab widget's: no "Audio Levels"
+        // dock tab over them.
+        assert!(!has_title_tab(&Tab::Panel("AudioLevels".into())));
+        assert_eq!(Chrome::DEFAULT.over("AudioLevels"), 0.0);
     }
 
     #[test]

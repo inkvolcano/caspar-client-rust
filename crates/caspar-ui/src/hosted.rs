@@ -188,23 +188,13 @@ impl Library {
         }
     }
 
-    /// Draws the panel for one frame: its title is the dock tab, so its
-    /// ≡ menu goes in the tab bar ([`crate::dock::tab_bar_corner`]) and
-    /// its own header row is off, as the original has one header.
+    /// Draws the panel for one frame. It is its own `QTabWidget`
+    /// (`tabWidgetLibrary`, with the ≡ in its corner), so the dock gives it
+    /// a bare box ([`crate::dock::OWN_TAB_WIDGET`]).
     pub fn ui(&mut self, ui: &mut eframe::egui::Ui) {
-        fn draw<V: caspar_panel_library::LibraryViewModel>(
-            panel: &mut LibraryPanel<V>,
-            ui: &mut eframe::egui::Ui,
-        ) {
-            panel.set_own_header(false);
-            panel.ui(ui);
-            crate::dock::tab_bar_corner(ui, ui.scope_id().with("library-menu"), |ui| {
-                panel.menu_button(ui);
-            });
-        }
         match self {
-            Library::Mock(panel) => draw(panel, ui),
-            Library::Db { panel, .. } => draw(panel, ui),
+            Library::Mock(panel) => panel.ui(ui),
+            Library::Db { panel, .. } => panel.ui(ui),
         }
     }
 
