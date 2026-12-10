@@ -1,6 +1,7 @@
-//! In-memory stand-ins for the database, the services, the layout rules and the
-//! panel registry: for the tests and the example window. Not used by the
-//! client itself.
+//! In-memory test doubles for the database and the services: for the tests,
+//! the example window, and `caspar-ui`'s record of service calls it does not
+//! serve yet. The panel registry and layout preset rules are the
+//! real ones, in [`crate::rules`].
 
 use std::collections::BTreeMap;
 
@@ -229,8 +230,13 @@ impl SettingsServices for RecordingServices {
     fn hotkeys_changed(&mut self) {
         self.note("hotkeys changed");
     }
+    /// egui's own text for the shortcut: enough for the dialog's tests and
+    /// the example. The client stores Qt's text through `caspar_ui`.
+    fn key_sequence_text(&self, modifiers: egui::Modifiers, key: egui::Key) -> String {
+        egui::KeyboardShortcut::new(modifiers, key).format(&egui::ModifierNames::NAMES, false)
+    }
     fn gpi_binding_changed(&mut self, gpi: i32, action: PlayoutType) {
-        self.note(format!("gpi binding {gpi} {}", action.text()));
+        self.note(format!("gpi binding {gpi} {}", action.as_str()));
     }
     fn appearance_changed(&mut self) {
         self.note("appearance changed");
@@ -448,113 +454,5 @@ impl SettingsServices for RecordingServices {
     }
     fn server_nightlies_root(&self) -> String {
         "https://builds.casparcg.com/".into()
-    }
-}
-
-/// `LayoutPreset.h` reduced to what the tests need: the two scopes own their
-/// column order, their four panels and (panel scope) the sizing keys.
-#[derive(Clone, Debug, Default)]
-pub struct SimpleLayoutRules;
-
-impl LayoutRules for SimpleLayoutRules {
-    fn keys_for(&self, scope: &str) -> Vec<String> {
-        let prefix = if scope == SCOPE_SIMPLE { "Simple" } else { "" };
-        let mut keys = vec![format!("{prefix}LayoutColumnOrder")];
-        for n in 1..=4 {
-            keys.push(format!("{prefix}LayoutPanel{n}"));
-        }
-        if scope == SCOPE_PANEL {
-            keys.push("ShowEmptyPanels".into());
-            for panel in ["Library", "Inspector", "Preview"] {
-                keys.push(format!("PanelSizeMode_{panel}"));
-            }
-        }
-        keys
-    }
-    fn serialise(&self, values: &BTreeMap<String, String>) -> String {
-        values
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-    fn deserialise(&self, json: &str, scope: &str) -> BTreeMap<String, String> {
-        let keys = self.keys_for(scope);
-        json.lines()
-            .filter_map(|line| line.split_once('='))
-            .filter(|(k, _)| keys.iter().any(|key| key == k))
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect()
-    }
-    fn sanitise_name(&self, name: &str) -> String {
-        crate::qt::simplified(name).chars().take(60).collect()
-    }
-    fn same_name(&self, left: &str, right: &str) -> bool {
-        left.trim().eq_ignore_ascii_case(right.trim())
-    }
-}
-
-/// A panel registry with the panels the default layout uses, and iNews as the
-/// one legacy panel.
-#[derive(Clone, Debug, Default)]
-pub struct FixedPanels;
-
-const PANELS: &[(&str, &str, &str, bool)] = &[
-    ("AudioLevels", "Audio Levels", "resizable", false),
-    ("Preview", "Preview", "resizable", false),
-    ("Library", "Library", "expanding", false),
-    ("Duration", "iNews", "fixed", true),
-    ("StatusBar", "Status Bar", "fixed", false),
-    ("Clock", "Clock", "fixed", false),
-    ("ServerStatus", "Server Status", "fixed", false),
-    ("Activity", "Activity", "expanding", false),
-    ("TriggerBanks", "Trigger Banks", "fixed", false),
-    ("NDI", "NDI", "resizable", false),
-    ("Performance", "Performance", "fixed", false),
-    ("HttpLog", "Http Log", "resizable", false),
-    ("Inspector", "Inspector", "expanding", false),
-];
-
-impl PanelCatalog for FixedPanels {
-    fn all(&self) -> Vec<PanelEntry> {
-        PANELS
-            .iter()
-            .map(|(id, name, mode, legacy)| PanelEntry {
-                id: id.to_string(),
-                display_name: name.to_string(),
-                default_size_mode: mode.to_string(),
-                legacy: *legacy,
-            })
-            .collect()
-    }
-    fn offered_ids(&self, include_legacy: bool) -> Vec<String> {
-        PANELS
-            .iter()
-            .filter(|p| include_legacy || !p.3)
-            .map(|p| p.0.to_string())
-            .collect()
-    }
-    fn display_name(&self, id: &str) -> String {
-        PANELS
-            .iter()
-            .find(|p| p.0 == id)
-            .map(|p| p.1.to_string())
-            .unwrap_or_else(|| id.to_string())
-    }
-    fn default_size_mode(&self, id: &str) -> String {
-        PANELS
-            .iter()
-            .find(|p| p.0 == id)
-            .map(|p| p.2.to_string())
-            .unwrap_or_else(|| "fixed".into())
-    }
-    fn column_keys(&self, simple_mode: bool) -> Vec<String> {
-        let prefix = if simple_mode { "Simple" } else { "" };
-        (1..=4).map(|n| format!("{prefix}LayoutPanel{n}")).collect()
-    }
-    fn is_placed(&self, panel_id: &str, column_contents: &[String]) -> bool {
-        column_contents
-            .iter()
-            .any(|c| c.split(',').any(|p| p.trim() == panel_id))
     }
 }

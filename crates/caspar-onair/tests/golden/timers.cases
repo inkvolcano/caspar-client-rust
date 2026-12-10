@@ -1,0 +1,97 @@
+# Scenarios for oracle/caspar-onair/timer_oracle.cpp; see its header for the
+# format. Times are chosen so that a timer served up to 20 ms late still
+# rounds to the same 50 ms.
+
+units Milliseconds Milliseconds
+
+case a zero delay fires after the slot, in the order scheduled
+at 100 play 3 0 0 0
+at 100 play 1 0 0 0
+at 100 play 2 0 0 0
+end 300
+
+case scheduling again moves an item behind the others
+at 100 play 1 0 0 0
+at 100 play 2 0 0 0
+at 100 play 1 0 0 0
+end 300
+
+case the earlier deadline goes first whatever the order scheduled
+at 100 play 1 300 0 0
+at 100 play 2 100 0 0
+at 100 play 3 200 0 0
+end 600
+
+case stop comes a duration after the play, counted from the schedule
+at 100 play 1 200 300 0
+at 100 play 2 0 200 0
+end 800
+
+case scheduling again drops the stop that was waiting
+at 100 play 1 0 300 0
+at 200 play 1 0 0 0
+end 700
+
+case cancel stops play, stop and update
+at 100 play 1 200 200 0
+at 100 update 1 100 0
+at 150 cancel 1
+at 150 play 2 100 0 0
+end 600
+
+case an update leaves play and stop alone, and a play cancels the update
+at 100 play 1 300 200 0
+at 100 update 1 100 0
+at 100 update 2 400 0
+at 200 play 2 100 0 0
+end 800
+
+case an update scheduled twice fires once
+at 100 update 1 100 0
+at 150 update 1 100 0
+end 500
+
+units Frames Frames
+
+case frames at 25 and at the 29 that 29.97 arrives as
+at 100 play 1 25 25 25
+at 100 play 2 30 0 29
+at 100 update 3 10 50
+end 2300
+
+case frames with no frame rate fire at once and never stop
+at 100 play 1 50 50 0
+at 100 update 1 50 0
+end 400
+
+units Frames Milliseconds
+
+case delay in frames, duration in milliseconds
+at 100 play 1 50 400 50
+end 1700
+
+units Milliseconds Milliseconds
+
+case an auto-loop counts down once a second and fires at zero
+at 100 loop 1 2
+end 4400
+
+case stopping a loop ends it, and stopping it again says nothing
+at 100 loop 1 3
+at 1400 loopstop 1
+at 1500 loopstop 1
+end 2400
+
+case restarting a loop starts its second over
+at 100 loop 1 2
+at 700 loop 1 2
+end 3000
+
+case a loop delay below one second is one second
+at 100 loop 1 0
+end 2400
+
+case two loops tick in the order they were started
+at 100 loop 2 1
+at 100 loop 1 1
+end 1400

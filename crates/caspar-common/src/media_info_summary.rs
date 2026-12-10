@@ -93,11 +93,11 @@ pub fn rate_text(fps: f64) -> String {
     ];
     for rate in COMMON {
         if (fps - rate).abs() < 0.02 {
-            return crate::qt_extra::fmt_g(rate);
+            return qtcompat::fmt_g(rate);
         }
     }
     // QString::number(fps, 'f', 2).remove(QRegularExpression("\\.?0+$"))
-    let text = crate::qt_extra::fmt_f(fps, 2);
+    let text = qtcompat::fmt_f(fps, 2);
     if text.ends_with('0') {
         let stripped = text.trim_end_matches('0');
         return stripped.strip_suffix('.').unwrap_or(stripped).to_string();

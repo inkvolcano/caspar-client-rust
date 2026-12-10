@@ -312,7 +312,7 @@ impl RundownItemSelectedEvent {
 }
 
 /// `Core/Events/AutoLoopCountdownEvent`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct AutoLoopCountdownEvent {
     /// Channel on the server.
     pub channel: i32,
@@ -528,7 +528,7 @@ impl ExecuteRundownItemEvent {
 }
 
 /// `Core/Events/PlaybackProgressEvent`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct PlaybackProgressEvent {
     /// Channel on the server.
     pub channel: i32,

@@ -5,21 +5,24 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use caspar_core::events::{
+    AutoLoopCountdownEvent as AutoLoopCountdown, ChannelActivityEvent as ChannelActivity,
+    DurationChangedEvent as DurationChanged, PlaybackProgressEvent as PlaybackProgress,
+    StatusbarEvent as Statusbar,
+};
 use caspar_panel_status::activity::{ActivityHost, ActivityPanel, ActivitySettings};
 use caspar_panel_status::clock::{ClockHost, ClockPanel, ClockSettings};
-use caspar_panel_status::deps::events::{
-    AutoLoopCountdown, ChannelActivity, DurationChanged, PlaybackProgress, Statusbar,
-};
-use caspar_panel_status::deps::process_control::{ProcessControl, Running};
 use caspar_panel_status::duration::Duration;
 use caspar_panel_status::http_log::{HttpLog, HttpLogHost, HttpLogPanel};
 use caspar_panel_status::log_viewer::{LogViewer, LogViewerHost};
 use caspar_panel_status::osc_time::OscTime;
 use caspar_panel_status::performance::{PerformanceHost, PerformancePanel, SheetsKeyUsage};
+use caspar_panel_status::server_status::ProcessControl;
 use caspar_panel_status::server_status::{
     CacheStatus, RelayStatus, ServerInfo, ServerStatusHost, ServerStatusPanel, ServerStatusSettings,
 };
 use caspar_panel_status::status_bar::StatusBar;
+use caspar_updater::process_control::Running;
 use chrono::{DateTime, NaiveDate, Utc};
 use eframe::egui;
 

@@ -22,6 +22,8 @@ pub struct AmcpDevice {
     signals: Bus<DeviceEvent>,
     /// Every command as it was really written, for the activity log.
     written: Bus<String>,
+    /// `resolveIpAddress`'s remembered answer.
+    resolved: Resolved,
 }
 
 impl AmcpDevice {
@@ -52,6 +54,7 @@ impl AmcpDevice {
             port,
             signals,
             written,
+            resolved: Resolved::default(),
         })
     }
 
@@ -71,6 +74,79 @@ impl AmcpDevice {
     }
 }
 
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+/// `CasparDevice::resolveIpAddress`: an address that is already an IP is
+/// itself ("localhost" is 127.0.0.1); a name is looked up once and the answer
+/// kept while the address stays the same. A failed lookup is kept for thirty
+/// seconds, then tried again, so a name that starts resolving (DNS back, the
+/// venue network up) is found within half a minute without every call in
+/// between waiting on the network.
+#[derive(Default)]
+struct Resolved {
+    state: std::sync::Mutex<ResolvedState>,
+}
+
+#[derive(Default)]
+struct ResolvedState {
+    resolved_for: String,
+    resolved_to: String,
+    failed_for: String,
+    failed_at: i64,
+}
+
+impl Resolved {
+    fn resolve(&self, address: &str, now: i64) -> String {
+        self.resolve_with(address, now, |name| {
+            use std::net::ToSocketAddrs;
+            (name, 0)
+                .to_socket_addrs()
+                .ok()
+                .and_then(|mut found| found.next())
+                .map(|a| a.ip().to_string())
+        })
+    }
+
+    fn resolve_with(
+        &self,
+        address: &str,
+        now: i64,
+        lookup: impl FnOnce(&str) -> Option<String>,
+    ) -> String {
+        if address == "localhost" {
+            return "127.0.0.1".to_string();
+        }
+        // QHostAddress(address).isNull() is false for an IPv4 or IPv6 address.
+        if address.parse::<std::net::IpAddr>().is_ok() {
+            return address.to_string();
+        }
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        if state.resolved_for == address {
+            return state.resolved_to.clone();
+        }
+        if state.failed_for == address && now - state.failed_at < 30_000 {
+            return String::new();
+        }
+        match lookup(address) {
+            Some(ip) => {
+                state.failed_for.clear();
+                state.resolved_for = address.to_string();
+                state.resolved_to = ip.clone();
+                ip
+            }
+            None => {
+                state.failed_for = address.to_string();
+                state.failed_at = now;
+                String::new()
+            }
+        }
+    }
+}
+
 impl CasparDevice for AmcpDevice {
     fn address(&self) -> String {
         self.connection.address().to_string()
@@ -82,6 +158,14 @@ impl CasparDevice for AmcpDevice {
 
     fn is_connected(&self) -> bool {
         self.connection.is_connected()
+    }
+
+    fn local_address(&self) -> String {
+        self.connection.local_address()
+    }
+
+    fn resolve_ip_address(&self) -> String {
+        self.resolved.resolve(self.connection.address(), now_ms())
     }
 
     fn connect_device(&self) {
@@ -124,7 +208,60 @@ impl CasparDevice for AmcpDevice {
         self.connection.set_disable_commands(disable);
     }
 
+    fn write(&self, command: &str) {
+        self.connection.write(command);
+    }
+
     fn subscribe(&self) -> Subscription<DeviceEvent> {
         self.signals.subscribe()
+    }
+
+    fn subscribe_written(&self) -> Option<Subscription<String>> {
+        Some(self.written.subscribe())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Resolved;
+    use std::cell::Cell;
+
+    #[test]
+    fn an_ip_address_and_localhost_are_not_looked_up() {
+        let r = Resolved::default();
+        let never = |_: &str| -> Option<String> { panic!("looked up") };
+        assert_eq!(r.resolve_with("10.0.0.5", 0, never), "10.0.0.5");
+        assert_eq!(r.resolve_with("::1", 0, never), "::1");
+        assert_eq!(r.resolve_with("localhost", 0, never), "127.0.0.1");
+    }
+
+    #[test]
+    fn a_name_is_looked_up_once() {
+        let r = Resolved::default();
+        let calls = Cell::new(0);
+        let lookup = |_: &str| {
+            calls.set(calls.get() + 1);
+            Some("192.168.1.20".to_string())
+        };
+        assert_eq!(r.resolve_with("caspar1", 0, lookup), "192.168.1.20");
+        assert_eq!(r.resolve_with("caspar1", 1, lookup), "192.168.1.20");
+        assert_eq!(calls.get(), 1);
+    }
+
+    #[test]
+    fn a_failure_is_kept_for_thirty_seconds() {
+        let r = Resolved::default();
+        let calls = Cell::new(0);
+        let fail = |_: &str| {
+            calls.set(calls.get() + 1);
+            None
+        };
+        assert_eq!(r.resolve_with("gone", 1_000, fail), "");
+        assert_eq!(r.resolve_with("gone", 30_999, fail), "");
+        assert_eq!(calls.get(), 1);
+        assert_eq!(
+            r.resolve_with("gone", 31_000, |_| Some("10.1.1.1".into())),
+            "10.1.1.1"
+        );
     }
 }

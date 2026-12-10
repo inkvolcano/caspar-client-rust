@@ -13,10 +13,8 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value as Json;
-
 use crate::ini::Key;
-use crate::qjson;
+use crate::qjson::{self, Json, JsonObject};
 use caspar_common::panel_registry;
 
 /// Stored in the `Scope` column; on disk, so never renamed.
@@ -76,10 +74,10 @@ pub fn keys_for(scope: &str) -> Vec<String> {
 /// `LayoutPreset::serialise`: a compact JSON object of strings, keys in QMap
 /// (UTF-16) order.
 pub fn serialise(values: &BTreeMap<String, String>) -> String {
-    let object: serde_json::Map<String, Json> = values
-        .iter()
-        .map(|(k, v)| (k.clone(), Json::String(v.clone())))
-        .collect();
+    let mut object = JsonObject::new();
+    for (k, v) in values {
+        object.insert(k, Json::String(v.clone()));
+    }
     String::from_utf8(qjson::to_compact(&Json::Object(object)))
         .expect("the JSON writer produces UTF-8")
 }
