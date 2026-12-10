@@ -73,3 +73,7 @@ path = "tests/windows_paths/main.rs"
 [[test]]
 name = "e2e"
 path = "tests/e2e/main.rs"
+
+# A test holds Shift through XTEST under Xvfb.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
+x11rb = { version = "0.13", default-features = false, features = ["xtest"] }

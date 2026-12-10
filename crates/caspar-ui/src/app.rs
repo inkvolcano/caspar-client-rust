@@ -354,6 +354,8 @@ impl CasparApp {
         }
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        // Links open in the browser like QDesktopServices::openUrl.
+        cc.egui_ctx.add_plugin(crate::open_url::OpenUrls::system());
         crate::rundown_vm::install_text_field_clipboard(&cc.egui_ctx);
         let mut opened = None;
         let mut database_error = None;
@@ -381,6 +383,10 @@ impl CasparApp {
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
         let mut screen = crate::window::ScreenClamp::default();
+        if fullscreen {
+            // Not placed until it leaves fullscreen, as the C++ window.
+            screen.start_fullscreen();
+        }
         let fitted_to = screen_height(&mut screen);
         let dock = build_dock(&shell.config, fitted_to);
         let min_size = min_size_for(&shell.config, &dock);
@@ -2638,6 +2644,7 @@ impl CasparApp {
                 self.help.open_update();
             }
         }
+        self.help.theme = self.shell.theme;
         if self.help.ui(ctx) == crate::host::help::Outcome::Quit {
             // The updater script waits for this process; quit as File > Quit.
             self.execute(ctx, Command::Quit);

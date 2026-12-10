@@ -245,7 +245,10 @@ async fn an_unreachable_sheet_falls_back_to_the_copy_held() {
 
     assert_eq!(
         resolver.fetch_rows(&project("S1"), "Other", true).await,
-        Err("Sheet unreachable: server replied: 404 Not Found".into())
+        // `reply->errorString()` (SheetDataResolver.cpp), the key redacted.
+        Err(format!(
+            "Sheet unreachable: Error transferring {address}/v4/spreadsheets/S1/values/Other?key=REDACTED - server replied: X"
+        ))
     );
     assert_eq!(
         resolver.fetch_rows(&project("S1"), "Empty", true).await,
