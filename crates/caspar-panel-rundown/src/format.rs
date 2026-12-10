@@ -165,6 +165,10 @@ pub fn movie_label(label: &str) -> String {
     label.rsplit('/').next().unwrap_or("").to_string()
 }
 
+/// The tooltip of a group row's length (`labelLength`).
+pub const GROUP_LENGTH_TOOLTIP: &str =
+    "How long this group runs: the items in it, or its own Duration when one is typed.";
+
 /// `RundownGroupWidget::setComputedLength`: what the group row says about its
 /// length. Empty when there is nothing to say.
 pub fn group_length_text(computed_seconds: f64, duration_ms: i32) -> String {
@@ -320,7 +324,7 @@ pub fn ends_label(now_seconds: i32, remaining_seconds: f64) -> String {
     format!(
         "Ends {}",
         caspar_common::rundown_timing::format_time_of_day(
-            now_seconds + crate::qt::q_round(remaining_seconds)
+            now_seconds + qtcompat::color::q_round(remaining_seconds)
         )
     )
 }
@@ -331,12 +335,12 @@ pub struct OverUnder {
     /// "On time", or how far over or under.
     pub text: String,
     /// The colour it is written in.
-    pub color: crate::qt::Rgba,
+    pub color: qtcompat::color::Rgba,
 }
 
 /// The over/under label for `over` seconds past the hard out.
 pub fn over_under(over: f64) -> OverUnder {
-    use crate::qt::Rgba;
+    use qtcompat::color::Rgba;
     if over.abs() < 1.0 {
         OverUnder {
             text: "On time".to_string(),

@@ -1,0 +1,16 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|false
+config|LibrarySortBy|largest
+server|2|studio|127.0.0.5|No
+item|3877|𝔄/٣ⅻ|2|5|\z|82:02:14:29|4000|
+preset|47|Opener|<items><item/></items>
+preset|50|İİ|<items><item/></items>
+preset|35|007|<items/>
+preset|78|a b/２a|
+preset|12|SS|<items/>
+preset|36|NEWS/2025/ａclip2|<items/>
+step|sort|name
+step|server|2
+step|server|1
+step|filter|𝔄/
+step|filter|

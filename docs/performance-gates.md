@@ -27,6 +27,7 @@ drift shows too.
 | `idle_cpu_percent` | The window with the 2,000-item rundown, left alone: CPU over the idle period | 75 % | no C++ figure; see "Idle CPU" below |
 | `idle_rss_mb` | Its resident memory at the end | 400 MB | about 2x the port today |
 | `idle_rss_growth_mb` | Its memory growth over the idle period | 16 MB | no leaks (PERFORMANCE.md); same budget for the hour-long nightly run |
+| `idle_long_frames` | Frames over 50 ms the window's frame watchdog wrote in the idle period | 3 | nothing may block the window's thread (item 268, [ui-thread.md](ui-thread.md)); a busy runner may preempt the odd frame |
 | `client_binary_mib` | The client binary, stripped as the packages strip it (`size` workload) | 50 MiB | no C++ figure for the binary alone; the shipped Linux build is 39 MiB, see [binary-size.md](binary-size.md) |
 
 The workloads are `caspar_perf`'s, the ones the Criterion benches and the C++

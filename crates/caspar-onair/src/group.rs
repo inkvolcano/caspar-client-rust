@@ -8,11 +8,17 @@ use caspar_playout::{Effect, PlayoutType};
 /// The fields of `GroupCommand` the widget's `executeCommand` reads.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GroupItem {
+    /// `getChannel()`.
     pub channel: i32,
+    /// `getVideolayer()`.
     pub videolayer: i32,
+    /// `getDuration()`.
     pub duration: i32,
+    /// `getDisabled()`: a disabled group does not loop.
     pub disabled: bool,
+    /// `getAutoLoop()`.
     pub auto_loop: bool,
+    /// `getAutoLoopDelay()`, the wait before the group plays again.
     pub auto_loop_delay: i32,
     /// The group's label, which the countdown shows.
     pub label: String,

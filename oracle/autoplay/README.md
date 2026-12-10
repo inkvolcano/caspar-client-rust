@@ -8,7 +8,8 @@ is compared command for command, to the millisecond
 
 - `build.sh <casparcg-client> [--no-golden]` builds `autoplay_oracle` with the
   original's CMake (`hook.cmake` adds the target) and, unless `--no-golden`,
-  writes `crates/caspar-onair/tests/golden/timeline.{cases,transcript,ORIGINAL_COMMIT}`.
+  writes `crates/caspar-onair/tests/golden/timeline.{cases,transcript,ORIGINAL_COMMIT}`
+  and the edit matrix's `edits.{cases,transcript}`.
 - `AUTOPLAY_ORACLE=oracle/autoplay/build/autoplay_oracle cargo test -p caspar-onair --test timeline_oracle`
   also runs fresh random cases (`DIFF_CASES`, default 40; `DIFF_SEED` to
   replay; `DIFF_REQUIRE_ORACLE=1` in CI).
@@ -73,6 +74,36 @@ end <ms>
 A row is its path of indexes from the top: `1` is the second top-level row,
 `1.0` its first child.
 
+Two more steps take a server down and up again (work item 325): `at <ms>
+down main|backup` closes every connection of that server, stops it
+listening (an attempt is refused) and forgets what it played; `at <ms> up
+main|backup` listens on the same port again, with nothing playing. The
+client's own reconnect timer brings it back.
+
+**Edits** (work item 324, `crates/caspar-onair/tests/timeline_oracle/edits.rs`):
+the operator changing rows while they play. `<rows>` is one path or several
+joined by commas (the first is current); each edit selects them first.
+
+```
+at <ms> set <row> <property> <value>  an Inspector field: channel, videolayer,
+                                      delay, duration, target (the clip, as
+                                      TargetChangedEvent), loop, autoPlay
+at <ms> delete <rows>                 Delete (removeSelectedItems)
+at <ms> group <rows>                  Ctrl+G
+at <ms> ungroup <row>                 Ctrl+U
+at <ms> into <row> / outof <row>      Ctrl+Right / Ctrl+Left
+at <ms> copy <rows>                   Ctrl+C
+at <ms> paste <row>                   Ctrl+V after that row
+at <ms> pasteprops <rows>             Paste Item Properties
+at <ms> undo / redo                   the rundown's undo stack
+at <ms> reload                        Reload Rundown (the file as saved)
+at <ms> close                         the tab closes: its widget is deleted
+```
+
+The rows the original moves are copies of the old ones (`cloneItem`), so
+their timers die; the port keeps them. Those cases are held to a twin case
+without the move (`KEPT` in `edits.rs`, `onair/moved-row-keeps-its-timers`).
+
 ## Transcript
 
 ```
@@ -81,6 +112,8 @@ pre <server> <command>                read before the case began (expected: none
 do <ms> <action> <row>                a step, when it was taken
 osc <ms> <address> f:<float>|s:<text>...   a dispatched OSC message
 amcp <ms> <server> <command>          a command a server read
+state <ms> main|backup up|down        the client saw that server's connection
+                                      change (CasparDevice::connectionStateChanged)
 end <name>
 ```
 
@@ -114,3 +147,26 @@ Kept in the port on purpose (`crates/caspar-onair/DIFFERENCES.md`):
   rundown's handler has set them.
 - A movie row collects OSC from the moment the rundown opens, so its end of
   clip is seen one report (200 ms) after a fresh row would see it.
+
+## Server restarts
+
+`random_restarts_match_the_oracle` and the golden
+`tests/golden/restart.{cases,transcript,ORIGINAL_COMMIT}` are random cases
+with one or two outages of Studio A (and now and then of Backup) while the
+rundown plays. The port's player is told what the original saw of each
+connection (the `state` lines: every row's `executePlay` checks
+`isConnected()`) and must send the same commands; `expected_states` checks
+the original's `state` lines against the reconnect rule the port's
+connection follows (one 5 s timer started with each attempt, never
+restarted while it runs). A connect is counted at the oracle's next event
+(at most 200 ms on), as it takes a moment of real time. What the original
+does:
+
+- the rundown's timers run on through the outage (AutoPlay hand-overs,
+  Duration STOP, Auto-Loop, group loops, gateways); a command due while the
+  server is down is not sent, and nothing is sent later to make up for it;
+- after the reconnect the client asks only its usual connect questions and
+  the rows carry on from where their timers are;
+- a movie chain waiting for its clip's end over OSC waits on, as the
+  restarted server (which forgot its layers here) reports nothing for that
+  layer.

@@ -92,7 +92,12 @@ mod playback {
         if !ready_rx.recv().unwrap_or(false) {
             return None;
         }
-        log::debug!("NDI Receiver: Audio sink started");
+        // The original logs the QIODevice's address; the queue the stream
+        // reads from is this port's counterpart.
+        log::debug!(
+            "NDI Receiver: Audio sink started, device={:p}",
+            Arc::as_ptr(&queue)
+        );
         Some(Box::new(CpalOutput {
             queue,
             capacity,

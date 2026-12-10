@@ -16,6 +16,7 @@
 //! settings, which are a fresh database's configuration rows as in the C++
 //! harness. Servers, thumbnails and OSC are the crate's in-memory stand-ins
 //! holding the scene's rows; no server is connected.
+#![deny(missing_docs)]
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -198,7 +199,7 @@ fn draw(panel: &mut Panel, ui: &mut egui::Ui, db: &mut Arc<Database>) {
         Panel::Preview(p) => p.ui(ui),
         Panel::Levels(p) => p.ui(ui),
         Panel::Ndi(p) => {
-            p.ui(ui, db as &mut dyn ConfigStore, None);
+            p.ui(ui, db as &mut dyn ConfigStore);
         }
         Panel::Presenter(p) => p.ui(ui),
     }

@@ -13,7 +13,6 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
-pub mod json;
 pub mod listener;
 pub mod outbound;
 pub mod packet;

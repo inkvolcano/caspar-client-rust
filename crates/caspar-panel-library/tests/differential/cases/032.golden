@@ -1,0 +1,44 @@
+== loaded
+servers|All|0|All=1|S 1=0|a,b=0
+filter||0
+sort|newest
+page|Audio (1)
+row|news007A|3482|news007A|S 1|AUDIO|0|02:39:47:10
+page|Images (3)
+row|カ1|1394|カ1|S 1|STILL|27|02:14:10:17
+row|0|2009|0|a,b|STILL|9|01:11:04:16
+row|ǄSS|1120|ǄSS|a,b|STILL|27|00:45:21:19
+page|Templates (1)
+row|_/NEWS|900|_/NEWS|a,b|TEMPLATE|39|
+page|Videos (3)
+row|😀SSCLIP|4941|😀SSCLIP|a,b|MOVIE|21|88:28:21:10
+row|a b/ǆ10ClipǄ|4705|a b/ǆ10ClipǄ|S 1|MOVIE|46|96:17:57:04
+row|éNEWS|732|éNEWS|S 1|MOVIE|0|
+page|Stored Data (1)
+row|NEWS/2025/ﬀЖ|2541|NEWS/2025/ﬀЖ|a,b|DATA|35|00:00:10
+page|Presets (5)
+row|%/aǄａ|20|<items><item/></items>
+row|clips/|22|
+row|жÉé|27|<items/>
+row|𝔄/ⅻCLIPÉǆ|42|<items><item/></items>
+row|Openerb١٢opener|55|<items><item/></items>
+== server\p2
+servers|a,b|1|All=0|S 1=0|a,b=1
+filter||0
+sort|newest
+page|Audio (0)
+page|Images (2)
+row|0|2009|0|a,b|STILL|9|01:11:04:16
+row|ǄSS|1120|ǄSS|a,b|STILL|27|00:45:21:19
+page|Templates (1)
+row|_/NEWS|900|_/NEWS|a,b|TEMPLATE|39|
+page|Videos (1)
+row|😀SSCLIP|4941|😀SSCLIP|a,b|MOVIE|21|88:28:21:10
+page|Stored Data (1)
+row|NEWS/2025/ﬀЖ|2541|NEWS/2025/ﬀЖ|a,b|DATA|35|00:00:10
+page|Presets (5)
+row|%/aǄａ|20|<items><item/></items>
+row|clips/|22|
+row|жÉé|27|<items/>
+row|𝔄/ⅻCLIPÉǆ|42|<items><item/></items>
+row|Openerb١٢opener|55|<items><item/></items>

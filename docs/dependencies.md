@@ -18,7 +18,11 @@ and adds only the features it needs on top of the workspace's. Rules:
 - The workspace entry turns default features off wherever our crates turned
   them off (`chrono`, `criterion`, `eframe`, `futures-util`, `image`,
   `reqwest`, `tokio`, `tokio-tungstenite`), so members can only add features.
-  `eframe` stays `default_fonts, glow, wayland, x11`: `deny.toml` bans wgpu.
+  `eframe` stays `default_fonts, glow, system_fonts, wayland, x11`: `deny.toml`
+  bans wgpu. `system_fonts` is egui's system font provider (fontique over
+  DirectWrite, CoreText or fontconfig, which it dlopens): characters no
+  bundled font has, such as Japanese, Chinese and Korean, come from the
+  system's fallback, as Qt's do (`crates/caspar-ui/tests/cjk_fonts.rs`).
 - `caspar-preview` keeps its own `egui = { version = "0.38", default-features
   = false }` line because inherited dependencies cannot turn defaults off. The
   version must move with the workspace one.
@@ -146,8 +150,9 @@ tungstenite picks the `sha1` line and a split leaves two digest stacks. An egui 
 
 The workspace declares its minimum supported Rust in the root `Cargo.toml`
 (`rust-version`, inherited by every crate with `rust-version.workspace =
-true`). It is 1.95 because egui 0.38, egui_dock 0.23 and sysinfo 0.40 need
-it; our own code builds on it too. The `msrv` job in `ci.yml` runs `cargo
+true`). It is 1.96 because parlance 0.1 (fontique, which eframe's system
+fonts bring in for CJK labels) needs it; egui 0.38, egui_dock 0.23 and
+sysinfo 0.40 need 1.95. Our own code builds on it too. The `msrv` job in `ci.yml` runs `cargo
 check --workspace --all-targets --locked` on exactly that toolchain, so:
 
 - a dependency update that needs a newer Rust fails `msrv`. Either hold the
@@ -162,5 +167,5 @@ check --workspace --all-targets --locked` on exactly that toolchain, so:
 Tools that are installed rather than built into the client (cargo-machete,
 cargo-about, cargo-fuzz on nightly) are not held to the MSRV.
 
-Check locally with `rustup toolchain install 1.95 --profile minimal` and
-`cargo +1.95 check --workspace --all-targets --locked`.
+Check locally with `rustup toolchain install 1.96 --profile minimal` and
+`cargo +1.96 check --workspace --all-targets --locked`.

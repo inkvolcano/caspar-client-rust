@@ -12,8 +12,37 @@ use caspar_common::drop_rules::Place;
 pub struct ItemId(pub u64);
 
 /// A rundown tab's identity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TabId(pub u64);
+
+/// One row of one open rundown tab: the key of anything the panel keeps
+/// about a row between frames (work item 337).
+///
+/// An [`ItemId`] names a row of *one* rundown: every tab counts its rows
+/// from 1, so the same number names a row in each open tab. State kept by a
+/// bare id (a flash, the last play count seen) leaked into another tab's
+/// row of the same number after a tab switch, where each C++
+/// `RundownTreeWidget` keeps its own. This is the panel's counterpart of
+/// caspar-ui's `TabItem` (item 322), over the panel's own id types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TabRow {
+    /// The tab the row is in.
+    pub tab: TabId,
+    /// The row, within that tab's rundown.
+    pub item: ItemId,
+}
+
+impl TabRow {
+    /// The row `item` of tab `tab`.
+    pub fn new(tab: TabId, item: ItemId) -> Self {
+        TabRow { tab, item }
+    }
+
+    /// The row, when it is in `tab`; `None` for a row of another tab.
+    pub fn in_tab(self, tab: TabId) -> Option<ItemId> {
+        (self.tab == tab).then_some(self.item)
+    }
+}
 
 /// Where the row draws attention to itself, beyond being selected.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -57,6 +86,25 @@ pub struct Playback {
     pub in_text: String,
     /// The out point (`labelOscOutTime`); empty when hidden.
     pub out_text: String,
+    /// A File Recorder's display (`setRecordOnly(true)`): the time alone,
+    /// no bar and no in and out points. It is not a clip playing.
+    pub record_only: bool,
+    /// A File Recorder that records now: its time is red
+    /// (`setRecording(true)`).
+    pub recording: bool,
+}
+
+/// An audio row's clip as its server reports it while the row plays
+/// (`RundownAudioWidget::clipTime`). The row shows no time of its own; the
+/// live run sheet counts the clip down from it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct AudioTime {
+    /// Seconds into the file (`file/time`).
+    pub elapsed: f64,
+    /// The file's length in seconds.
+    pub total: f64,
+    /// Whether the row is paused.
+    pub paused: bool,
 }
 
 /// A gateway or its exit: the badge shows arrows instead of a channel.
@@ -151,6 +199,8 @@ pub struct RundownItem {
     pub clip: Option<ClipTiming>,
     /// What is playing, while it plays.
     pub playback: Option<Playback>,
+    /// An audio row's clip time, while it plays.
+    pub audio_time: Option<AudioTime>,
     /// For a gateway or its exit.
     pub gateway: Option<Gateway>,
     /// For a group.
@@ -212,6 +262,7 @@ impl RundownItem {
             gpi_output_port: None,
             clip: None,
             playback: None,
+            audio_time: None,
             gateway: None,
             group: None,
             highlight: Highlight::None,
@@ -507,6 +558,17 @@ impl DragPayload {
         }
     }
 
+    /// The drag's MIME type, as the original's log lines name it
+    /// (`mimeData()->formats()`).
+    pub fn formats(&self) -> &'static str {
+        match self {
+            DragPayload::RundownItems { .. } => "application/rundown-item",
+            DragPayload::LibraryItem(_) => caspar_panel_library::drag::LIBRARY_ITEM_MIME,
+            DragPayload::LibraryData(_) => caspar_panel_library::drag::LIBRARY_DATA_ITEM_MIME,
+            DragPayload::ImageFile(_) => "text/uri-list",
+        }
+    }
+
     /// `RundownTemplateWidget::dropEvent`: the stored data's name, when the
     /// payload is stored data.
     pub fn template_data(&self) -> Option<String> {
@@ -678,11 +740,13 @@ pub enum RundownAction {
 
     // Search lands on a row in some tab.
     /// Show a row: switch to its tab and scroll to it.
+    /// A tab that is no longer in that pane is left alone, as in the
+    /// original's `navigateToSearchResult`.
     Reveal {
         /// In this pane.
         pane: usize,
         /// This tab.
-        tab_index: usize,
+        tab: TabId,
         /// This item.
         item: ItemId,
     },

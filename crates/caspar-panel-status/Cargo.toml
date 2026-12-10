@@ -14,10 +14,12 @@ caspar-updater = { path = "../caspar-updater" }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 egui = { workspace = true }
+log = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 # Only the process table (System::refresh_processes_specifics): no disks,
 # networks, GPUs, users or sensors (on Windows those pull in WMI).
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 
 [dev-dependencies]
+caspar-log = { path = "../caspar-log" }
 eframe = { workspace = true }

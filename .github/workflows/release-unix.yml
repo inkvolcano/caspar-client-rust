@@ -82,42 +82,16 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q libasound2-dev libwebkit2gtk-4.1-dev
 
-      # Line tables (function, file and line; no locals), split off by the
-      # Symbols step: the packages ship without them.
-      - name: Build
-        env:
-          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
-        run: cargo build --release --locked -p caspar-client --features release
-
-      # Before packaging: this takes the debug info out of the binary that
-      # make-deb.sh and make-appimage.sh then package.
-      - name: Symbols
-        run: packaging/symbols.sh linux-x86_64 "$VERSION" target/release/caspar-client dist
-      # CasparCG Template Push, packaged beside the client (packaging/push/).
-      - name: Build Template Push
-        run: cargo build --release --locked -p caspar-push
-
-      # THIRD-PARTY-NOTICES.txt for every package this job makes (packaging/notices).
+      # cargo-about for the THIRD-PARTY-NOTICES.txt every package carries
+      # (packaging/notices); appimagetool validates the desktop file with
+      # desktop-file-utils and refuses without it.
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about@0.9.3
-      - name: Third-party notices
-        shell: bash
-        run: |
-          packaging/notices/generate.sh "$VERSION" "$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt"
-          echo "THIRD_PARTY_NOTICES=$RUNNER_TEMP/THIRD-PARTY-NOTICES.txt" >> "$GITHUB_ENV"
-
-      # appimagetool validates the desktop file and refuses without this.
       - name: Install packaging tools
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q desktop-file-utils
-          desktop-file-validate packaging/linux/casparcg-client.desktop
-
-      - name: Package deb
-        env:
-          PUSH_BINARY: target/release/caspar-push
-        run: packaging/linux/make-deb.sh "$VERSION" target/release/caspar-client dist
 
       - name: Fetch appimagetool
         run: |
@@ -126,8 +100,14 @@ jobs:
           echo "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  $RUNNER_TEMP/appimagetool" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/appimagetool"
 
-      - name: Package AppImage
-        run: APPIMAGETOOL="$RUNNER_TEMP/appimagetool" packaging/linux/make-appimage.sh "$VERSION" target/release/caspar-client dist
+      # The client with line tables, its symbols split off before packaging,
+      # Template Push, the notices, the deb and the AppImage, in the
+      # reproducible environment (packaging/reproducible-env.sh): the same
+      # script the reproducible job builds twice and compares.
+      - name: Build and package
+        env:
+          APPIMAGETOOL: ${{ runner.temp }}/appimagetool
+        run: packaging/linux/build-release.sh "$VERSION" dist
 
       # Install the deb the way a venue would, so a missing Depends shows here
       # and not on a playout machine, then open the window for a few seconds.
@@ -188,6 +168,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-macos-${{ matrix.arch }}
+
+      # Paths, linker and timestamps as in every release build
+      # (docs/reproducible-builds.md).
+      - name: Reproducible environment
+        run: packaging/reproducible-env.sh >> "$GITHUB_ENV"
 
       # Line tables left in the object files (unpacked), which the Symbols
       # step gathers into a dSYM with dsymutil.
