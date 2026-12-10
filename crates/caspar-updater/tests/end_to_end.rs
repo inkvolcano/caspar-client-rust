@@ -31,8 +31,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use caspar_common::client_release as cr;
 use caspar_updater::client_update::{ClientUpdater, UpdaterEnv};
-use caspar_updater::deps::client_release as cr;
 use caspar_updater::deps::Settings;
 use caspar_updater::http::ReqwestHttp;
 use release_server::{sha256sums, Asset, Release, ReleaseServer, Serve, TOKEN};
@@ -270,7 +270,7 @@ fn publish_history(server: &ReleaseServer, repo: &str, rust_package: Vec<u8>) {
 }
 
 fn source() -> String {
-    cr::default_source()
+    cr::default_source().to_string()
 }
 
 fn staging(env: &UpdaterEnv) -> PathBuf {

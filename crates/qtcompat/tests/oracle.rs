@@ -110,6 +110,16 @@ fn qtcompat_matches_qt() {
                 let d: f64 = a.parse().unwrap();
                 format!("{},{}", color::q_round(d), color::q_round64(d))
             }
+            "shortest" => {
+                qtcompat::fmt_shortest(f64::from_bits(u64::from_str_radix(a, 16).unwrap()))
+            }
+            "scaled" => {
+                let n =
+                    |t: &str| -> Vec<i32> { t.split(',').map(|x| x.parse().unwrap()).collect() };
+                let (s, t) = (n(a), n(b));
+                let (w, h) = qtcompat::size::scaled_keep_aspect(s[0], s[1], t[0], t[1]);
+                format!("{w},{h}")
+            }
             other => panic!("unknown op {other}"),
         };
         checked += 1;
