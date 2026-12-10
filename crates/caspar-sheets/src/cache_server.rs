@@ -775,6 +775,7 @@ pub fn join(base: &str, name: &str) -> String {
 mod bind_tests {
     use super::*;
 
+    // difference: sheets/listening-every-network
     #[tokio::test]
     async fn every_network_takes_ipv4_too() {
         let listener = qtcompat::net::listen_any(0).unwrap();
