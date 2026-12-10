@@ -69,6 +69,9 @@ impl AmcpDevice {
             }
         });
 
+        // Panels ask for the address as an IP on the window's thread when
+        // they build their OSC filters; look it up now so they find it.
+        resolver.prefetch(address);
         Arc::new(Self {
             connection,
             port,
@@ -128,12 +131,20 @@ impl CasparDevice for AmcpDevice {
         self.resolved.resolve(self.connection.address())
     }
 
+    fn try_resolve_ip_address(&self) -> Option<String> {
+        self.resolved.try_resolve(self.connection.address())
+    }
+
     fn connect_device(&self) {
         self.connection.connect();
     }
 
     fn disconnect_device(&self) {
         self.connection.disconnect();
+    }
+
+    fn close_device(&self) {
+        self.connection.close();
     }
 
     fn refresh_server_version(&self) {

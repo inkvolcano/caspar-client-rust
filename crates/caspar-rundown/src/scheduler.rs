@@ -73,6 +73,14 @@ pub fn play_and_stop(
     duration_unit: TimeUnit,
     frames_per_second: f64,
 ) -> Schedule {
+    if (frames_per_second as i32) <= 0 {
+        if delay_unit == TimeUnit::Frames {
+            log::error!("When delay type is frames, fps must be specified");
+        }
+        if duration_unit == TimeUnit::Frames {
+            log::error!("When duration unit is frames, fps must be specified");
+        }
+    }
     let delay_ms = to_milliseconds(delay, delay_unit, frames_per_second);
     let duration_ms = to_milliseconds(duration, duration_unit, frames_per_second);
     Schedule {
@@ -83,6 +91,9 @@ pub fn play_and_stop(
 
 /// `scheduleUpdate`: how long to wait before an update is sent.
 pub fn update(delay: i32, delay_unit: TimeUnit, frames_per_second: f64) -> i32 {
+    if delay_unit == TimeUnit::Frames && (frames_per_second as i32) <= 0 {
+        log::error!("When delay type is frames, fps must be specified");
+    }
     to_milliseconds(delay, delay_unit, frames_per_second)
 }
 
@@ -169,6 +180,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_update_waits_its_delay_from_now_and_idles_the_scheduler_only_when_all_are_off() {
+        assert_eq!(update(50, TimeUnit::Frames, 25.0), 2000);
+        assert_eq!(update(1234, TimeUnit::Milliseconds, 25.0), 1234);
+
+        let mut scheduler = ItemScheduler::new();
+        assert!(scheduler.is_idle());
+        scheduler.schedule_update(1000, 300);
+        assert!(!scheduler.is_idle());
+        assert_eq!(scheduler.next_deadline(), Some(1300));
+        scheduler.cancel();
+        assert!(scheduler.is_idle());
+
+        // Play only, and stop only once play has fired.
+        scheduler.schedule_play_and_stop(
+            0,
+            Schedule {
+                play_after_ms: 100,
+                stop_after_ms: None,
+            },
+        );
+        assert!(!scheduler.is_idle());
+        let mut stop_only = ItemScheduler::new();
+        stop_only.schedule_play_and_stop(
+            0,
+            Schedule {
+                play_after_ms: 0,
+                stop_after_ms: Some(500),
+            },
+        );
+        stop_only.play_at = None;
+        assert!(!stop_only.is_idle());
+    }
+
+    #[test]
     fn units_from_settings() {
         assert_eq!(TimeUnit::from_setting("Frames"), TimeUnit::Frames);
         assert_eq!(
@@ -198,6 +243,30 @@ mod tests {
     fn frames_without_a_frame_rate_are_nothing() {
         assert_eq!(to_milliseconds(30, TimeUnit::Frames, 0.0), 0);
         assert_eq!(to_milliseconds(30, TimeUnit::Milliseconds, 0.0), 30);
+    }
+
+    #[test]
+    fn frames_without_a_frame_rate_say_so_as_the_original() {
+        caspar_log::capture::start();
+        let none = play_and_stop(10, 20, TimeUnit::Frames, TimeUnit::Frames, 0.5);
+        assert_eq!(
+            none,
+            Schedule {
+                play_after_ms: 0,
+                stop_after_ms: None
+            }
+        );
+        update(10, TimeUnit::Frames, 0.0);
+        play_and_stop(10, 20, TimeUnit::Milliseconds, TimeUnit::Milliseconds, 0.0);
+        play_and_stop(10, 20, TimeUnit::Frames, TimeUnit::Frames, 25.0);
+        assert_eq!(
+            caspar_log::capture::taken(),
+            [
+                "[C] When delay type is frames, fps must be specified",
+                "[C] When duration unit is frames, fps must be specified",
+                "[C] When delay type is frames, fps must be specified",
+            ]
+        );
     }
 
     #[test]

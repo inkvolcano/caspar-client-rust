@@ -1,0 +1,89 @@
+# The names auto-save and the recent-rundowns list depend on, per operating
+# system. oracle/rundown_io/build.sh runs these through the original
+# (names_oracle.cpp) into tests/golden/names.txt; tests/names.rs checks the
+# port against the column of the system it runs on.
+
+# Recovery copy names
+stem 
+stem New Rundown
+stem Show.xml
+stem /shows/Show.xml
+stem /shows/Show.XML
+stem /shows/Show
+stem /shows/show.tar.xml
+stem /shows/.hidden.xml
+stem /shows/.xml
+stem /shows/..xml
+stem /shows/...xml
+stem /shows/../../etc/passwd
+stem /shows/  spaced  .xml
+stem /shows/tab\there.xml
+stem /shows/new\nline.xml
+stem /shows/é🎬-_x y.xml
+stem /shows/Ünïcödé Šhøw.xml
+stem /shows/e\xcc\x81 decomposed.xml
+stem /shows/日本語のショー.xml
+stem /shows/عرض.xml
+stem /shows/٣٤ digits.xml
+stem /shows/x²³.xml
+stem /shows/emoji 🎬🎥.xml
+stem /shows/a:b*c?d"e<f>g|h.xml
+stem /shows/100%.xml
+stem /shows/#1 show.xml
+stem /shows/trailing.
+stem /shows/dir/
+stem C:/shows/Tonight.xml
+stem C:\\shows\\Back.xml
+stem C:\\shows/Mixed\\Seps.xml
+stem C:Tonight.xml
+stem C:
+stem D:\\
+stem \\\\server\\share\\Venue Show.xml
+stem //server/share/Venue Show.xml
+stem \\\\?\\C:\\long\\Path.xml
+stem shows\\Relative.xml
+stem http://example.com/rundowns/Show.xml
+stem https://example.com/rundowns/Show.xml?token=a.b
+stem file:///C:/shows/Url.xml
+stem /shows/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.xml
+stem /shows/ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé.xml
+
+# The marker line in front of a recovery copy, and reading it back
+marker 
+marker New Rundown
+marker /shows/Show.xml
+marker C:/shows/Tonight.xml
+marker C:\\shows\\Back.xml
+marker \\\\server\\share\\Venue Show.xml
+marker /shows/We ird --> name%20.x.xml
+marker /shows/new\nline.xml
+marker /shows/é🎬-_x y.xml
+marker /shows/~user/a+b=c&d.xml
+marker http://example.com/rundowns/Show.xml?a=1&b=2
+
+# First lines as they may be found on disk
+line <!-- casparcg-client autosave of:  -->
+line <!-- casparcg-client autosave of: C%3A%2Fshows%2FB.xml -->
+line <!-- casparcg-client autosave of: C:/plain/Not Encoded.xml -->
+line <!-- casparcg-client autosave of: %zz%4 -->
+line <!-- casparcg-client autosave of: %FF%FE -->
+line <!-- casparcg-client autosave of: a --> b -->
+line <!-- casparcg-client autosave of: -->
+line <!-- casparcg-client autosave of:-->
+line <!-- casparcg-client autosave of: x -->\r
+line <!-- casparcg-client autosave of: x --
+line <?xml version="1.0"?>
+line \xef\xbb\xbf<!-- casparcg-client autosave of: bom -->
+line 
+
+# Where the files live (QDir::homePath)
+home /home/nick
+home /home/nick/
+home /home//nick
+home /home/./nick/../nick
+home /
+home //
+home relative/home
+home /home/ünïcode
+home 
+home unset

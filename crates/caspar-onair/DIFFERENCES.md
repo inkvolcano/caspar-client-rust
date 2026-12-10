@@ -6,6 +6,22 @@ timers. See `src/lib.rs` for how the pieces map.
 
 ## Deliberate differences
 
+- **An Auto-Loop starts when the item is played, not when the rundown is
+  opened.** In the original, reading a group (or movie, still or template)
+  with Auto-Loop on calls its `autoLoopChanged(true)` slot, which starts the
+  loop's countdown: the moment the rundown is opened, the item starts playing
+  to air by itself, again and again, before anyone presses Play
+  (`docs/known-issues-in-cpp-client.md` #55, captured from the C++ app in
+  item 221). The port starts the loop when the item is played or when its
+  Auto-Loop is switched on (the context menu or the Inspector, which start
+  the countdown at once in the original too, even on a row never played or
+  on a disabled group), and never when a rundown is opened (nick chose to
+  keep this, 2026-12-10). Undo and Redo rebuild the rows the same way
+  (`restoreFromSnapshot`): there the port restarts the countdown of every
+  row whose loop was running (a row the undone step removed included), and
+  of a row whose running loop the undone step ended by clearing its box, as
+  the C++ does; a row that was never playing waits for Play here too. <!-- difference: onair/auto-loop-starts-when-item-played -->
+
 - **The Auto-Loop ticks exactly once a second.** `AutoLoopController`'s 1 Hz
   timer is a default (coarse) `QTimer`, which Qt lets run up to 5% off so it
   can share wake-ups: on the oracle's run a two second loop fired after
@@ -13,15 +29,25 @@ timers. See `src/lib.rs` for how the pieces map.
   started. The port counts 1000 ms per tick. The Delay and Duration timers
   (`ItemScheduler`) are precise timers in the original and are matched to the
   millisecond. <!-- difference: onair/auto-loop-ticks-exactly-once-second -->
-- **A rundown plays on its own task, not on the window's thread.** The
-  original's timers are served by the GUI event loop, so a slow repaint or a
-  modal dialog delays a scheduled play. Here the timers of a rundown are
-  served by a tokio task and are not held up by drawing. The order of
-  commands is unchanged: they are decided and written under one lock. <!-- difference: onair/rundown-plays-own-task-not-window -->
+- **The `OnAir` task plays a rundown on a tokio task of its own; the
+  client's window does not use it.** The original's timers are served by
+  the GUI event loop, so a slow repaint delays a scheduled play. The window
+  runs the same engine (`Playout`) on its own thread, as the original did
+  (caspar-ui `ui/item-timers-run-window-s-thread`): a slow frame delays a
+  play there too, while a file dialog or a minimized window does not stop
+  it (caspar-ui `ui/file-dialogs-do-not-stop-playout`,
+  `ui/hidden-window-keeps-playing`). `OnAir`, for tools and tests without a
+  window, serves its timers on a tokio task that nothing draws on. The
+  order of commands is the same either way: they are decided and written
+  under one lock. <!-- difference: onair/rundown-plays-own-task-not-window -->
+- **The frozen-clip alarm ignores wall clock changes.** The original's
+  `RundownMovieWidget::checkFrozen` compares wall clock times, so setting the
+  clock back while a clip plays hid its alarm (known issue 79). The engine
+  measures both times on its monotonic clock. See docs/clocks.md. <!-- difference: onair/frozen-alarm-monotonic (no test: the engine has no wall clock to move) -->
 
 - **A panic in the engine does not stop the rundown.** In the original a
   crash in an item's timer slot ends the client. Here each timer runs under
-  `caspar_log::crash::catch` (`Engine::poll_with`): one that panics sends
+  `caspar_log::crash::catch` (`Engine::fire_one`): one that panics sends
   nothing of what it decided, its item is dropped with all its timers (it
   starts fresh the next time it is executed), it comes out as
   `Output::TimerFailed` / `Event::Fault`, and every other timer runs when
@@ -31,24 +57,20 @@ timers. See `src/lib.rs` for how the pieces map.
   lost: an autoplay chain stops on the item that was playing, as if Stop
   had been pressed on the rest. Tests: `tests/recovery.rs`,
   `tests/recovery_onair.rs`. <!-- difference: onair/panic-engine-does-not-stop-rundown -->
-- **A report of an earlier run does not move the AutoPlay chain** (issue #194).
-  `RundownMovieWidget::updateOscWidget` takes any complete set for the item's file as the
-  current run's, so batches of an earlier run of the same file on that layer, still on their
-  way or read in the same pass as the new `PLAY`, could fire the start report and then the
-  end-of-clip hand-over at once. The engine notes when each run starts (`Movie::runs`, counted
-  by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
-  played longer than it has been since then, with half a second and 1 % of slack
-  (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
-  the start of the file: `file/clip`'s in point, or the item's Seek before the run's first
-  `file/clip` and from a server that sends none. Such a set still shows as progress. A new run also starts the
-  half-collected set afresh, where the widget's `FileModel` kept the last run's values.
-  `tests/autoplay_handover.rs` pins it. <!-- difference: onair/report-earlier-run-does-not-move -->
 - **Frozen clips follow the item's own file.** `RundownMovieWidget::timeSubscriptionReceived` counts
   every time message on the item's layer, whatever file is playing there, so a row whose clip was
   replaced by another file on the same layer is neither flagged nor cleared by its own clip. The
   engine counts a time only while the layer's last name message names the item's file
   (`osc::names_file`, the same rule the movie's progress and autoplay use), and another file taking
   the layer clears the row's FROZEN state. <!-- difference: onair/frozen-clips-follow-item-s-own -->
+- **A clip that ended on its last frame is not frozen.** `RundownMovieWidget::updateOscWidget`
+  clears the clip's total time after each OSC update, so the frozen check's "not at its end" rule
+  never applies and the original raises the FROZEN alarm three seconds after every clip that ends
+  holding its last frame (known issue 72). The engine keeps the last reported total
+  (`FrozenWatch::total`) and judges the end against the clip's out point from `file/clip`
+  (`ClipWindow::from(...).out`), so a clip with a Length that stops on its out point does not
+  alarm either. nick decided to fix both clients (2026-12-10). Found by the status bar show (item 412,
+  `docs/parity/status-show.md`). <!-- difference: onair/finished-clip-is-not-frozen -->
 - **The frame rate is the server's fraction.** `RundownMovieWidget::fpsSubscriptionReceived` reads
   only the first value of `/channel/N/framerate`, which a 2.x server sends as
   `[numerator * field_count, denominator]`. On a 59.94 channel that is 60000, so the end-of-clip
@@ -62,11 +84,50 @@ timers. See `src/lib.rs` for how the pieces map.
   is emitted from `readProperties`), so a rundown saved with Auto-Loop on
   starts playing those rows as soon as it is opened. The port opens it
   quietly; Auto-Loop runs once the operator switches it on or plays the
-  row. Test: `opening_a_rundown_with_auto_loop_rows` in
-  `tests/timeline_oracle.rs`. <!-- difference: onair/autoloop-on-open -->
+  row. Undo and Redo read every row again from the snapshot too; there the
+  port restarts the loops that were running, counting afresh, as the
+  original does (`edit-loop-undo-delete` in the edit matrix now matches it),
+  and only a row that was never playing waits. Tests:
+  `opening_a_rundown_with_auto_loop_rows` and
+  `golden_edits_match_the_original` in `tests/timeline_oracle.rs`. <!-- difference: onair/autoloop-on-open -->
+- **A row moved while on air keeps its timers.** The original moves a row
+  (Move Into Group, Move Out of Group, Group, Ungroup) by building a new
+  widget from a copy of it and deleting the old one, so a still or template
+  moved while it waits for its Duration STOP stays on air for good, a delayed
+  command never goes out, an Auto-Loop countdown starts again, and every
+  playing movie that is moved sends `CALL <channel>-<layer> LOOP <its Loop>`.
+  The port moves the row itself: its timers run on as if it had not moved,
+  and nothing is sent. What a move changes in both (an autoplay group that is
+  ungrouped stops handing over, a movie moved out of a playing group is
+  played again after it) is the same. C++ known issue 63. Test:
+  `golden_edits_match_the_original` (`timeline_oracle/edits.rs`, `KEPT`). <!-- difference: onair/moved-row-keeps-its-timers -->
+- **Paste Item Properties and the Inspector act on what changed.** Pasting
+  properties onto a playing movie reads the copy into its command, and the
+  Inspector's Loop box sets Loop on every selected movie
+  (`InspectorSelection::apply`); the command's setters signal even when a
+  value stays the same, so the original sends `CALL ... LOOP` with an
+  unchanged Loop (for each playing row, the Inspector's row first, then in
+  selection order) and starts the row's Auto-Loop countdown again. The port
+  sends the CALL only for rows whose Loop changed (in the order the rows
+  were created) and keeps
+  the countdown. Test:
+  `golden_edits_match_the_original` (`edit-loop-paste-props`). <!-- difference: onair/paste-properties-acts-on-changes -->
+
 
 ## Original behaviour kept on purpose
 
+- **Editing a row on air** (work item 324, `tests/timeline_oracle/edits.rs`,
+  69 cases against the original's widgets): a pending Duration STOP, delayed
+  command, Auto-Loop restart or AutoPlay hand-over reads the row as it is
+  when it fires, so a layer, channel or clip changed in between is where the
+  STOP or the replay goes; a Duration changed after Play does not move the
+  STOP already timed; switching a playing movie's Loop sends
+  `CALL <channel>-<layer> LOOP` at once (`Engine::loop_changed`); a playing
+  movie given another clip no longer hands over at the end of the clip on
+  air (its file is not the row's any more); deleting a row, deleting its
+  group, closing its tab, reloading the rundown and Undo/Redo (which rebuild
+  every row) drop every pending timer of the rows they take away, and the
+  rows that come back are not playing. Test: `golden_edits_match_the_original`. <!-- difference: onair/editing-on-air-matches -->
 - **A delay of 0 is not "now".** Play on an item with no delay starts a
   zero-interval timer; the command goes out on the next pass of the event
   loop, after every other item the same key press reached has been
@@ -150,10 +211,12 @@ What this crate hands on, and where it is done now.
 - **The command type.** `PlayoutSource` is implemented for the real
   `caspar_commands::Command` in `src/from_commands.rs` (item 28); this
   crate's tests use their own command type. <!-- difference: onair/command-type -->
-- **OSC subscriptions.** `osc::filters` gives the four addresses a movie
-  listens to and `Player::movie_osc` takes the values. The window's
-  `OnAirHost` (`caspar-ui/src/onair_host.rs`) subscribes them in the
-  `OscSubscriptionRegistry` for each movie row's server, channel and layer. <!-- difference: onair/osc-subscriptions -->
+- **OSC subscriptions.** `osc::filters` gives the four addresses whose
+  values make up a set, and `osc::loop_filter` the layer's
+  `foreground/loop` (`loopSubscription`); `Player::movie_osc` takes the
+  values. The window's `OnAirHost` (`caspar-ui/src/onair_host.rs`)
+  subscribes all five in the `OscSubscriptionRegistry` for each movie row's
+  and Shotbox movie's server, channel and layer. <!-- difference: onair/osc-subscriptions -->
 - **What control items ask for besides AMCP** (GPO pulse, OSC out, HTTP,
   programs, key presses, Go To Top/Bottom) comes out as
   `Event::Item(Output::Control { .. })`; `OnAirHost` carries it out. Stop
@@ -164,12 +227,6 @@ What this crate hands on, and where it is done now.
   window's `HostedPanels` (`caspar-ui/src/hosted.rs`) hands to the panels. <!-- difference: onair/events-panels -->
 - **Cross-tab autoplay and gateways**: `Player` and `Playout` pass
   `Effect::CrossTabGateway*` on untouched. `gateway::TabsPlayout` (item 139)
-  answers them with one `Playout` per tab of a
-  `caspar_rundown_tabs::Workspace` (used by `caspar-e2e`'s gateway tests).
-  The window does the same without it: each tab has its own `OnAirHost`,
-  and `HostedPanels::played` hands the cross-tab effects to the window's
-  `Workspace`, which executes them in the other tab at its next pump, where
-  that tab's own player plays them. <!-- difference: onair/cross-tab-autoplay-gateways -->
   is the layer that answers them: one `Playout` per tab of a
   `caspar_rundown_tabs::Workspace`, which finds the other tab; what that
   tab then plays goes through its own `Playout`. The window (caspar-ui)
@@ -186,13 +243,14 @@ What this crate hands on, and where it is done now.
   by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
   played longer than it has been since then, with half a second and 1 % of slack
   (`osc::from_this_run`). The time played is counted from the in point, as `file/time` counts from
-  the start of the file: `file/clip`'s in point, or the item's Seek before the run's first
+  the start of the file: `file/clip`'s in point, or the Seek sent with the file (`Movie::sent_seek`, in frames of the channel's format, not the OSC field rate; a negative Seek counts as 0) before the run's first
   `file/clip` and from a server that sends none. Such a set still shows as progress. The half-collected set is kept across runs, as the
   widget's `FileModel` keeps it, so reports fire in the same batch as in the original. A set
   whose time came while the layer named another file (the clip before, until this file's name
   arrives in the same batch) is not of an earlier run of this file and moves the chain as in
   the original. `tests/autoplay_handover.rs` pins it; `tests/timeline_oracle.rs` excuses a
-  case that parts from the original after such a report, and only then. <!-- difference: onair/report-earlier-run-does-not-move -->
+  case that parts from the original only when, with this guard switched off
+  (`Engine::without_earlier_run_guard`), the port sends exactly what the original sent. <!-- difference: onair/report-earlier-run-does-not-move -->
 
 ## The oracle
 

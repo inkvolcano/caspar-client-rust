@@ -48,7 +48,6 @@ pub fn tab_menu(index: usize, tab_count: usize, split: bool) -> TabMenu {
 mod tests {
     use super::*;
 
-    // difference: panel-rundown/tab-close-buttons
     #[test]
     fn closing() {
         assert_eq!(close_effect(true, 1, 3), CloseEffect::CloseSplit);

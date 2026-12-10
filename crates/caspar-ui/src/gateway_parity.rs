@@ -220,6 +220,8 @@ enum Step {
     /// A key on a row of a tab (that tab is brought to the front first, as
     /// the key reaches the rundown in front).
     Press(usize, &'static str, PlayoutType),
+    /// A GPI pulse bound to an action: every tab runs it on its current row.
+    Gpi(PlayoutType),
     /// The "← Return" button of a gateway exit in a tab.
     Return(usize, &'static str),
     /// Time passes, in steps of [`STEP_MS`].
@@ -271,6 +273,26 @@ fn through_tabs_playout(rundowns: &[&[String]], steps: &[Step]) -> Seen {
                 // A Play goes out from a zero-length timer, in the same pass.
                 let events = on_air.poll(workspace, &Desk, &studio, now);
                 take(now, &studio, events);
+            }
+            Step::Gpi(playout) => {
+                for &tab in &ids {
+                    let events = on_air.execute(
+                        workspace,
+                        tab,
+                        &Desk,
+                        &studio,
+                        now,
+                        *playout,
+                        ActionSource::GpiPulse,
+                        None,
+                        false,
+                    );
+                    take(now, &studio, events);
+                    while on_air.next_deadline().is_some_and(|due| due <= now) {
+                        let events = on_air.poll(workspace, &Desk, &studio, now);
+                        take(now, &studio, events);
+                    }
+                }
             }
             Step::Return(tab, gateway_id) => {
                 let events = on_air
@@ -330,6 +352,22 @@ fn through_the_window(rundowns: &[&[String]], steps: &[Step]) -> Seen {
                 });
                 let item = row_in(hosted.rundown.model.workspace(), ids[*tab], label);
                 hosted.execute_playout(None, *playout, ActionSource::KeyPress, Some(item), false);
+                passes(&mut hosted);
+                take(step_no, &mut sent);
+            }
+            Step::Gpi(playout) => {
+                // As `App::playout` delivers it, also while hidden.
+                let db = match playout {
+                    PlayoutType::Play => caspar_db::PlayoutType::Play,
+                    PlayoutType::Stop => caspar_db::PlayoutType::Stop,
+                    PlayoutType::Next => caspar_db::PlayoutType::Next,
+                    other => panic!("no GPI binding in these tests for {other:?}"),
+                };
+                let pulse = caspar_core::GpiUpdate::Pulse {
+                    port: 1,
+                    playout: db,
+                };
+                hosted.gpi_pulses(None, &[pulse], &Desk, false);
                 passes(&mut hosted);
                 take(step_no, &mut sent);
             }
@@ -600,4 +638,77 @@ fn the_return_button_goes_back_to_the_entrance_in_another_tab() {
         assert_eq!(seen.front, Some(0), "{kind}");
         assert_eq!(seen.current[0].as_deref(), Some("r1 entrance"), "{kind}");
     }
+}
+
+// ---------------------------------------------------------------------------
+// A GPI pulse on a gateway: the pulse reaches the rundowns, not their
+// players, so the gateway waits in the workspace until the window follows it
+// ---------------------------------------------------------------------------
+
+/// The row with "Allow GPI" on.
+fn gpi(row: String) -> String {
+    row.replace("<allowgpi>false</allowgpi>", "<allowgpi>true</allowgpi>")
+}
+
+#[test]
+fn a_gpi_pulse_on_a_gateway_crosses_tabs_while_the_window_is_hidden() {
+    for kind in [AUTOPLAY, COMMAND, FOCUS] {
+        for playout in [PlayoutType::Play, PlayoutType::Stop, PlayoutType::Next] {
+            let first = [gpi(gateway(kind, "p1", None))];
+            let second = [
+                still("Top", 0, false),
+                gateway(kind, "p1", Some("Exit A")),
+                still("Remote target", 0, false),
+            ];
+            let seen = same(&[&first, &second], &[Step::Gpi(playout), Step::Wait(3)]);
+            // A Command Gateway hands the pulse's action to the row after
+            // its exit; the other two move the selection to their exit.
+            assert_eq!(seen.front, Some(1), "{kind} {playout:?}");
+            let landed = if kind == COMMAND {
+                "Remote target"
+            } else {
+                "p1 Exit A"
+            };
+            assert_eq!(
+                seen.current[1].as_deref(),
+                Some(landed),
+                "{kind} {playout:?}"
+            );
+            if kind == COMMAND && playout == PlayoutType::Play {
+                assert_eq!(seen.sent, [(0, play("Remote target"))]);
+            }
+        }
+    }
+}
+
+/// `RundownTreeWidget.cpp:147` connects every tree to the box in tab order,
+/// and a Command Gateway's relay is a direct connection: by the time the
+/// exit's tab hears the pulse, its current row is already the row after the
+/// exit, so a GPI row it stood on before does not play.
+#[test]
+fn a_gpi_relay_moves_the_other_tab_before_that_tab_hears_the_pulse() {
+    let first = [gpi(gateway(COMMAND, "c1", None))];
+    let second = [
+        gpi(still("Bug", 0, false)),
+        gateway(COMMAND, "c1", Some("Exit A")),
+        still("Remote target", 0, false),
+    ];
+    let seen = same(
+        &[&first, &second],
+        &[Step::Gpi(PlayoutType::Play), Step::Wait(3)],
+    );
+    assert_eq!(seen.sent, [(0, play("Remote target"))]);
+    assert_eq!(seen.current[1].as_deref(), Some("Remote target"));
+}
+
+/// Two tabs on GPI rows: each pulse reaches them in tab order.
+#[test]
+fn a_gpi_pulse_plays_every_tab_s_row_in_tab_order() {
+    let first = [gpi(still("One", 0, false))];
+    let second = [gpi(still("Two", 0, false))];
+    let seen = same(
+        &[&first, &second],
+        &[Step::Gpi(PlayoutType::Play), Step::Wait(1)],
+    );
+    assert_eq!(seen.sent, [(0, play("One")), (0, play("Two"))]);
 }

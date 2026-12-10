@@ -74,6 +74,7 @@ fn options(port: i32) -> StreamOptions {
         network_cache_ms: "300".to_string(),
         no_audio: true,
         muted: false,
+        height_hint: 0,
     }
 }
 

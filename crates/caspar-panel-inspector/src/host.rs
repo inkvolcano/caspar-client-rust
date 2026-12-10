@@ -512,9 +512,16 @@ pub trait InspectorHost {
         None
     }
     /// `QFileDialog::getOpenFileName` with this caption, start folder and Qt
-    /// filter (`"Pictures (*.png *.jpg)"`): `None` when cancelled.
-    fn choose_file(&mut self, _title: &str, _start: &str, _filter: &str) -> Option<String> {
-        None
+    /// filter (`"Pictures (*.png *.jpg)"`): `None` when cancelled. Waiting
+    /// while the dialog is up (the window does not stop behind it); polled
+    /// with the same arguments until ready.
+    fn choose_file(
+        &mut self,
+        _title: &str,
+        _start: &str,
+        _filter: &str,
+    ) -> Pending<Option<String>> {
+        Pending::Ready(None)
     }
     /// `ReferenceCapture::capture`; polled until ready: picture, problem, how.
     fn capture_reference(
@@ -535,6 +542,12 @@ pub trait InspectorHost {
     /// The media names the Library has for `server`, for watch folders.
     fn watch_library_names(&self, _server: &str) -> Vec<String> {
         Vec::new()
+    }
+    /// The folders the group's watch folder box lists for `server`
+    /// (`WatchFolderRules::foldersOf(libraryNames(server))`). A host that
+    /// keeps the names can keep these with them.
+    fn watch_folders(&self, server: &str) -> Vec<String> {
+        watch_folder_rules::folders_of(&self.watch_library_names(server))
     }
     /// How often watch folders are checked, in seconds.
     fn watch_interval_seconds(&self) -> i32 {

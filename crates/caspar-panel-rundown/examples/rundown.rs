@@ -71,6 +71,7 @@ impl RundownViewModel for Mock {
             RundownAction::Key {
                 tab,
                 command: KeyCommand::Copy,
+                ..
             } => {
                 if let Some(t) = self.tab_mut(tab) {
                     let ids: Vec<ItemId> = t.walk().iter().map(|(i, _)| i.id).collect();
@@ -83,6 +84,38 @@ impl RundownViewModel for Mock {
                     if let Some(row) = t.current.and_then(|c| item_mut(&mut t.items, c)) {
                         row.active = true;
                         row.play_count += 1;
+                    }
+                }
+            }
+            // A mock of the real selection rules (caspar_rundown::mouse):
+            // a left press selects (Ctrl toggles), a double click opens or
+            // closes a group.
+            RundownAction::MousePress {
+                tab,
+                item: Some(item),
+                button: MouseButton::Left,
+                ctrl,
+                double,
+                ..
+            } => {
+                if let Some(t) = self.tab_mut(tab) {
+                    if double {
+                        if let Some(group) =
+                            item_mut(&mut t.items, item).and_then(|i| i.group.as_mut())
+                        {
+                            group.expanded = !group.expanded;
+                        }
+                        return;
+                    }
+                    t.current = Some(item);
+                    if ctrl {
+                        if let Some(at) = t.selected.iter().position(|i| *i == item) {
+                            t.selected.remove(at);
+                        } else {
+                            t.selected.push(item);
+                        }
+                    } else {
+                        t.selected = vec![item];
                     }
                 }
             }
@@ -101,6 +134,7 @@ impl RundownViewModel for Mock {
             RundownAction::Key {
                 tab,
                 command: KeyCommand::ToggleDisable,
+                ..
             } => {
                 if let Some(t) = self.tab_mut(tab) {
                     for id in t.selected.clone() {
@@ -173,10 +207,12 @@ impl RundownViewModel for Mock {
                 self.view.focused_pane = 0;
             }
             RundownAction::Reveal {
-                pane,
-                tab_index,
-                item,
+                pane, tab, item, ..
             } => {
+                let Some(tab_index) = self.view.panes[pane].tabs.iter().position(|t| t.id == tab)
+                else {
+                    return;
+                };
                 self.view.panes[pane].current = tab_index;
                 let t = &mut self.view.panes[pane].tabs[tab_index];
                 t.current = Some(item);
@@ -215,6 +251,7 @@ fn mock() -> Mock {
         length_seconds: 105.0,
         in_text: "00:00:00:00".into(),
         out_text: "00:01:45:00".into(),
+        ..Default::default()
     });
     playing.missing_media = Some("Interview is not in the Library of Server 1".into());
     playing.frozen = true;

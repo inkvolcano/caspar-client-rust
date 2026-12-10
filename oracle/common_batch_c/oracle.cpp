@@ -190,16 +190,72 @@ static void release()
                           { "revision", v.revision }, { "build", v.build }, { "text", v.text },
                           { "describe", ClientRelease::describe(v) } });
     }
-    const QStringList sources = { "github:InkVolcano/casparcg-builds@x", "GITHUB: inkvolcano/casparcg-builds//", "@", "a@b@c", "/" };
+    const QStringList sources = { "github:InkVolcano/casparcg-builds@x", "GITHUB: inkvolcano/casparcg-builds//", "@", "a@b@c", "/",
+                                  "someone/else", "inkvolcano/casparcg-builds-evil", "", "inkvolcano/casparcg-builds/extra" };
     for (const QString& source : sources)
         put(QJsonObject{ { "k", "source" }, { "in", source }, { "out", ClientRelease::normaliseSource(source) },
                           { "allowed", ClientRelease::isAllowedSource(source) } });
     const QString hash(64, '1');
     const QStringList sums = { hash + "  app.zip", hash + "\tapp.zip", "  " + hash + "  app.zip  ", hash + " *dir/sub\\app.zip",
                                QString(64, QChar(0x0661)) + "  app.zip", QString(64, 'F') + "  app.zip", "# " + hash + "  app.zip",
-                               hash + "  App.zip", hash + "app.zip" };
+                               hash + "  App.zip", hash + "app.zip",
+                               // mutation testing (item 364): more line shapes
+                               " " + hash + " app.zip", hash + " other.zip\n" + QString(64, '2') + " app.zip", "\n\n" + hash + "  app.zip\r\n",
+                               hash + "  /abs/app.zip", hash + "  app.zip.part", QString(63, '1') + "  app.zip", QString(65, '1') + "  app.zip",
+                               "nohash", " app.zip", hash + " " };
     for (const QString& file : sums)
         put(QJsonObject{ { "k", "sha" }, { "in", file }, { "out", ClientRelease::sha256For("app.zip", file) } });
+
+    // Mutation testing (item 364): the asset picked per platform, the label
+    // a build gets, and download records.
+    const QList<QStringList> assetLists = {
+        { "casparcg-client-v2.3.1-209-windows.zip", "casparcg-client-v2.3.1-209-symbols.zip", "SHA256SUMS.txt" },
+        { "SHA256SUMS.txt", "casparcg-client-windows.zip.sha256", "casparcg-client-windows.zip.asc", "client-symbols-windows.zip",
+          "client-windows.pdb", "client-WINDOWS.ZIP", "client-windows.zip" },
+        { "client.deb", "client.DEB", "client-linux.tar.gz" },
+        { "client-arm64.dmg", "client-x86_64.dmg", "client.dmg" },
+        { "client-x86_64.dmg", "client-ARM64.DMG" },
+        { "notes.txt", "client-windows.txt", "symbols.deb", "client.windows.zip.asc" },
+        { "client-windows-sha256.zip", "client-windows.zip" },
+        {},
+    };
+    for (const QString& platform : { "windows", "linux", "macos-arm64", "macos-x86_64", "other" })
+        for (const QStringList& names : assetLists)
+            put(QJsonObject{ { "k", "asset" }, { "platform", platform }, { "in", QJsonArray::fromStringList(names) },
+                              { "out", ClientRelease::assetFor(platform, names) } });
+
+    const QStringList labelTags = { "v2.3.1-208", "v2.3.1-209", "v2.3.1-207", "v2.3.2", "nonsense" };
+    for (const QString& candidate : labelTags)
+        for (const QString& running : { "v2.3.1-208", "nonsense" })
+            for (bool newest : { false, true })
+                put(QJsonObject{ { "k", "label" }, { "in", candidate }, { "running", running }, { "newest", newest },
+                                  { "out", ClientRelease::choiceLabel(ClientRelease::parse(candidate), ClientRelease::parse(running), newest) } });
+
+    const QString h64(64, 'a');
+    const QStringList records = {
+        "tag=v2.3.1-209\nasset=a.zip\nsha256=" + h64 + "\nsize=10\nwhen=2026-12-10 10:00\n",
+        "  tag = v2.3.1-209 \r\nasset= a.zip\nsha256=" + h64.toUpper() + "\nsize= 10\nwhen=\n",
+        "=x\ntag=v2.3.1-209\nasset=a.zip\nsha256=" + h64 + "\nsize=10\n",
+        "tag=v2.3.1-209\nasset=a.zip\nsha256=" + h64 + "\nsize=0\n",
+        "tag=v2.3.1-209\nasset=a.zip\nsha256=" + h64 + "\nsize=-5\n",
+        "tag=v2.3.1-209\nasset=a.zip\nsha256=" + h64 + "\nsize=ten\n",
+        "tag=v2.3.1-209\nasset=dir/a.zip\nsha256=" + h64 + "\nsize=10\n",
+        "tag=v2.3.1-209\nasset=.a.zip\nsha256=" + h64 + "\nsize=10\n",
+        "tag=v2.3.1-209\nasset=a\x01.zip\nsha256=" + h64 + "\nsize=10\n",
+        "tag=v2.3.1-209\nasset=a\x1f.zip\nsha256=" + h64 + "\nsize=10\n",
+        "tag=v2.3.1-209\nasset=a .zip\nsha256=" + h64 + "\nsize=10\n",
+        "tag=v2.3.1-209\nasset=c:a.zip\nsha256=" + h64 + "\nsize=10\n",
+        "tag=nonsense\nasset=a.zip\nsha256=" + h64 + "\nsize=10\n",
+        "tag=v2.3.1-209\nasset=a.zip\nsha256=" + QString(63, 'a') + "\nsize=10\n",
+        "tag=v2.3.1-209\nsha256=" + h64 + "\nsize=10\n",
+        "",
+    };
+    for (const QString& text : records)
+    {
+        const ClientRelease::DownloadRecord r = ClientRelease::parseRecord(text);
+        put(QJsonObject{ { "k", "record" }, { "in", text }, { "valid", r.valid }, { "tag", r.tag }, { "asset", r.asset },
+                          { "sha256", r.sha256 }, { "size", QString::number(r.size) }, { "when", r.when } });
+    }
 }
 
 static void logLines()

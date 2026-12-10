@@ -1,0 +1,167 @@
+# The rundown search bar, step by step (oracle/rundown_search, tests/rundown_search.rs).
+# Each case starts on the fixture: tab A (One, Two, group Opening collapsed
+# with Intro and Café, Three), tab B (Ending, STRASSE); One current, the tree
+# focused. Steps: key <keys>, type <text>, click next|prev|clear|field|other,
+# click row <label>, tab <name>, panic on (the panic double-Esc switched on,
+# first step only).
+
+case incremental search, label then name, case-insensitive
+key Ctrl+F
+type t
+type w
+key Ctrl+F
+type amb
+type _
+
+case enter, keypad enter and the modifiers all go to the next match
+key Ctrl+F
+type o
+key Return
+key KP_Enter
+key Shift+Return
+key Ctrl+Return
+key Return
+key Return
+key Return
+
+case modifiers held on Enter or an arrow change the selection as Qt's
+key Ctrl+F
+type amb
+key Ctrl+Return
+key Ctrl+Return
+key Shift+Return
+key Return
+key Shift+Return
+
+case the arrows wrap both ways
+key Ctrl+F
+type amb
+click prev
+click prev
+click prev
+click next
+click next
+
+case keys the bar does not take
+key Ctrl+F
+type amb
+key Down
+key Up
+key F3
+key Shift+F3
+key Ctrl+G
+
+case a match in a collapsed group opens it
+key Ctrl+F
+type caf
+key Ctrl+F
+type intro
+
+case matches in another tab bring it to the front
+key Ctrl+F
+type e
+key Return
+key Return
+key Return
+key Return
+
+case accents and sharp s are not folded
+key Ctrl+F
+type cafe
+key Ctrl+F
+type CAFÉ
+key Ctrl+F
+type strasse
+key Ctrl+F
+type STRAẞE
+
+case nothing found
+key Ctrl+F
+type zzz
+key Return
+click next
+click prev
+key Esc
+
+case escape from the field
+key Ctrl+F
+type two
+key Esc
+
+case escape from the tree
+key Ctrl+F
+type three
+click row One
+key Esc
+
+case escape with the focus elsewhere in the window
+key Ctrl+F
+type two
+click other
+key Esc
+
+case escape on an empty bar
+key Esc
+click field
+key Esc
+
+case the clear button
+key Ctrl+F
+type two
+click clear
+
+case ctrl+f again selects the text
+key Ctrl+F
+type two
+click row One
+key Ctrl+F
+type three
+
+case tab from the field to the arrows
+key Ctrl+F
+type amb
+key Tab
+key Space
+key Tab
+key Space
+key Tab
+
+case typing after a match goes back to the first
+key Ctrl+F
+type o
+key Return
+key Return
+type n
+
+# With the panic double-Esc on, Esc is the panic's and the search bar's:
+# Qt calls that ambiguous and neither fires, wherever the focus is.
+case panic on: escape from the field
+panic on
+key Ctrl+F
+type two
+key Esc
+key Esc
+
+case panic on: escape from the tree
+panic on
+key Ctrl+F
+type three
+click row One
+key Esc
+key Esc
+
+case panic on: escape with the focus elsewhere in the window
+panic on
+key Ctrl+F
+type two
+click other
+key Esc
+key Esc
+
+case panic on: escape on an empty bar
+panic on
+key Esc
+key Esc
+click field
+key Esc
+key Esc

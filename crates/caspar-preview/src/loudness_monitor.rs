@@ -48,6 +48,8 @@ pub struct LoudnessMonitor {
     last_osc_ms: i64,
 
     last_tick_ms: i64,
+    /// Changes reported by `poll`, for [`LoudnessMonitor::ticks`].
+    ticks: u64,
     changes: u64,
 }
 
@@ -72,6 +74,7 @@ impl LoudnessMonitor {
             estimate: PeakEstimate::new(),
             last_osc_ms: 0,
             last_tick_ms: 0,
+            ticks: 0,
             changes: 0,
         }
     }
@@ -232,7 +235,15 @@ impl LoudnessMonitor {
         }
         self.last_tick_ms = now;
         self.tick(now);
+        self.ticks += 1;
         true
+    }
+
+    /// How many times [`poll`](Self::poll) has reported a change: a readout
+    /// redraws its texts when this moves, as the original's labels change only
+    /// on the monitor's `changed` signal.
+    pub fn ticks(&self) -> u64 {
+        self.ticks
     }
 
     fn tick(&mut self, now: i64) {

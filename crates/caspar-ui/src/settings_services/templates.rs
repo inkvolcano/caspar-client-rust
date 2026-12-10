@@ -77,6 +77,10 @@ enum Runner {
 }
 
 impl Runner {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "block_on runs on the thread spawned just above, not the UI thread"
+    )]
     fn run(&self, work: impl std::future::Future<Output = ()> + Send + 'static) {
         match self {
             Runner::Runtime(handle) => {

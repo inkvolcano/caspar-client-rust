@@ -1,0 +1,104 @@
+== loaded
+servers|All|0|All=1|Backup=0|Ünïcode=0|Ω=0|Ünïcode=0
+filter||0
+sort|name
+page|Audio (2)
+row|_Aİ|2821|_Aİ|x|AUDIO|49|00:27:35:27
+row|𝔄éσⅫ|222|𝔄éσⅫ|Ünïcode|AUDIO|0|
+page|Images (2)
+row|CLIPnews|4238|CLIPnews|Backup|STILL|0|0:0:0:0
+row|Ⅻςbopener|2545|Ⅻςbopener|Ω|STILL|13|01:00:28:18
+page|Templates (3)
+row|%/AMBéカⅻ|145|%/AMBéカⅻ|Ünïcode|TEMPLATE|21|00.00.10.00
+row|CLIPS/%|380|CLIPS/%|Ünïcode|TEMPLATE|5|78:52:08:04
+row|ж２Ⅻ|4694|ж２Ⅻ|Ünïcode|TEMPLATE|30|02:39:06:18
+page|Videos (7)
+row|%/i-|1516|%/i-|x|MOVIE|27|02:55:22:02
+row|CLIPǆ|885|CLIPǆ|Ω|MOVIE|49|01:54:55:26
+row|ZЖǄb|211|ZЖǄb|Backup|MOVIE|48|01:14:36:27
+row|_/жⅻ'２|2660|_/жⅻ'２|x|MOVIE|13|00:36:28:19
+row|ss２|4872|ss２|Backup|MOVIE|21|00:22:36:21
+row|ß２ωB|4982|ß２ωB|Backup|MOVIE|38|-1:00:00:00
+row|Ａopener|13|Ａopener|Ünïcode|MOVIE|0|02:06:44:19
+page|Stored Data (5)
+row|NEWS/2025/go|2097|NEWS/2025/go|Ω|DATA|1|
+row|clips/ss𝔄2١٢|4051|clips/ss𝔄2١٢|Backup|DATA|0|28:01:54:16
+row|zAMB|924|zAMB|x|DATA|44|01:07:37:17
+row|É𐐨newsカ|2338|É𐐨newsカ|Backup|DATA|28|99999999999:0:0:0
+row|日本ss|981|日本ss|Ünïcode|DATA|28|a:b:c:d
+page|Presets (4)
+row|Opener|34|<items><item/></items>
+row|zＡⅻNEWS|44|<items/>
+row|2ǆ𐐨Ж|76|
+row|_'２|96|<items/>
+== filter\pR
+servers|All|0|All=1|Backup=0|Ünïcode=0|Ω=0|Ünïcode=0
+filter|R|1
+sort|name
+page|Audio (0)
+page|Images (1)
+row|Ⅻςbopener|2545|Ⅻςbopener|Ω|STILL|13|01:00:28:18
+page|Templates (0)
+page|Videos (1)
+row|Ａopener|13|Ａopener|Ünïcode|MOVIE|0|02:06:44:19
+page|Stored Data (0)
+page|Presets (1)
+row|Opener|34|<items><item/></items>
+== sort\pnewest
+servers|All|0|All=1|Backup=0|Ünïcode=0|Ω=0|Ünïcode=0
+filter|R|1
+sort|newest
+page|Audio (0)
+page|Images (1)
+row|Ⅻςbopener|2545|Ⅻςbopener|Ω|STILL|13|01:00:28:18
+page|Templates (0)
+page|Videos (1)
+row|Ａopener|13|Ａopener|Ünïcode|MOVIE|0|02:06:44:19
+page|Stored Data (0)
+page|Presets (1)
+row|Opener|34|<items><item/></items>
+== filter\pЖ
+servers|All|0|All=1|Backup=0|Ünïcode=0|Ω=0|Ünïcode=0
+filter|Ж|1
+sort|newest
+page|Audio (0)
+page|Images (0)
+page|Templates (0)
+page|Videos (1)
+row|ZЖǄb|211|ZЖǄb|Backup|MOVIE|48|01:14:36:27
+page|Stored Data (0)
+page|Presets (1)
+row|2ǆ𐐨Ж|76|
+== filter\p_
+servers|All|0|All=1|Backup=0|Ünïcode=0|Ω=0|Ünïcode=0
+filter|_|1
+sort|newest
+page|Audio (2)
+row|_Aİ|2821|_Aİ|x|AUDIO|49|00:27:35:27
+row|𝔄éσⅫ|222|𝔄éσⅫ|Ünïcode|AUDIO|0|
+page|Images (2)
+row|CLIPnews|4238|CLIPnews|Backup|STILL|0|0:0:0:0
+row|Ⅻςbopener|2545|Ⅻςbopener|Ω|STILL|13|01:00:28:18
+page|Templates (3)
+row|%/AMBéカⅻ|145|%/AMBéカⅻ|Ünïcode|TEMPLATE|21|00.00.10.00
+row|CLIPS/%|380|CLIPS/%|Ünïcode|TEMPLATE|5|78:52:08:04
+row|ж２Ⅻ|4694|ж２Ⅻ|Ünïcode|TEMPLATE|30|02:39:06:18
+page|Videos (7)
+row|ss２|4872|ss２|Backup|MOVIE|21|00:22:36:21
+row|Ａopener|13|Ａopener|Ünïcode|MOVIE|0|02:06:44:19
+row|ß２ωB|4982|ß２ωB|Backup|MOVIE|38|-1:00:00:00
+row|%/i-|1516|%/i-|x|MOVIE|27|02:55:22:02
+row|_/жⅻ'２|2660|_/жⅻ'２|x|MOVIE|13|00:36:28:19
+row|CLIPǆ|885|CLIPǆ|Ω|MOVIE|49|01:54:55:26
+row|ZЖǄb|211|ZЖǄb|Backup|MOVIE|48|01:14:36:27
+page|Stored Data (5)
+row|NEWS/2025/go|2097|NEWS/2025/go|Ω|DATA|1|
+row|clips/ss𝔄2١٢|4051|clips/ss𝔄2١٢|Backup|DATA|0|28:01:54:16
+row|zAMB|924|zAMB|x|DATA|44|01:07:37:17
+row|É𐐨newsカ|2338|É𐐨newsカ|Backup|DATA|28|99999999999:0:0:0
+row|日本ss|981|日本ss|Ünïcode|DATA|28|a:b:c:d
+page|Presets (4)
+row|2ǆ𐐨Ж|76|
+row|Opener|34|<items><item/></items>
+row|_'２|96|<items/>
+row|zＡⅻNEWS|44|<items/>

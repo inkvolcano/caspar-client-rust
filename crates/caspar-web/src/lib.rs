@@ -16,7 +16,7 @@ pub mod http;
 pub mod request;
 pub mod response_log;
 
-pub use client::Reply;
+pub use client::{Client, RawReply, Reply};
 pub use qtcompat::url::UrlQuery;
 pub use request::HttpRequest;
 pub use response_log::{HttpResponse, HttpResponseLog};

@@ -1,0 +1,15 @@
+mod:CTRL	Ctrl+A	Ctrl+A
+mod:META	Meta+A	Meta+A
+mod:ALT	Alt+A	Alt+A
+mod:SHIFT	Shift+A	Shift+A
+mod:CTRL+SHIFT	Ctrl+Shift+N	Ctrl+Shift+N
+mod:META+CTRL	Meta+Ctrl+S	Meta+Ctrl+S
+mod:ALL	Meta+Ctrl+Alt+Shift+A	Meta+Ctrl+Alt+Shift+A
+key:Control	Control	Control
+key:Meta	Meta	Meta
+key:Alt	Alt	Alt
+key:Shift	Shift	Shift
+std:Save	Ctrl+S	Ctrl+S
+std:Copy	Ctrl+C	Ctrl+C
+std:Undo	Ctrl+Z	Ctrl+Z
+std:New	Ctrl+N	Ctrl+N

@@ -1,13 +1,15 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "xtask", "tests/resilience", "tests/leaks", "tests/visual/inspector", "tests/visual/library", "tests/visual/media", "tests/visual/ops", "tests/visual/text"]
+exclude = ["third_party"]
+members = ["crates/*", "xtask", "tests/resilience", "tests/leaks", "tests/visual/inspector", "tests/visual/library", "tests/visual/media", "tests/visual/ops", "tests/visual/text", "tests/cleartype", "tests/real_server", "tests/visual/release-notes"]
 
 [workspace.package]
 edition = "2021"
-# The oldest Rust that builds the workspace (MSRV). egui 0.38, egui_dock 0.23
-# and sysinfo 0.40 need 1.95; CI checks it in the `msrv` job. Raise it only
-# with a dependency that needs it, see docs/dependencies.md.
-rust-version = "1.95"
+# The oldest Rust that builds the workspace (MSRV). parlance 0.1 (fontique,
+# under eframe's system fonts for CJK labels) needs 1.96; egui 0.38
+# and sysinfo 0.40 need 1.95. CI checks it in the `msrv` job.
+# Raise it only with a dependency that needs it, see docs/dependencies.md.
+rust-version = "1.96"
 license = "GPL-3.0-only"
 # The client's version, MAJOR.MINOR.REVISION of caspar-ui's shell::version
 # (the port of Version.h; a test there keeps the two equal). The build number
@@ -18,15 +20,18 @@ repository = "https://github.com/inkvolcano/caspar-client-rust"
 # Versions shared by more than one crate. Crates opt in with `name = { workspace = true }`
 # and add their own features; see docs/dependencies.md.
 [workspace.dependencies]
+# The system colour emoji font (caspar-ui colour_emoji.rs); same as eframe's system_fonts.
+fontique = { version = "0.13.0", default-features = false, features = ["system", "fontconfig-dlopen"] }
 backtrace = "0.3"
 base64 = "0.23"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 chrono-tz = "0.10.4"
-cpal = "0.15"
+cpal = "0.18"
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "system_fonts", "wayland", "x11"] }
+dirs = "7"
 egui = "0.38"
-egui_dock = "0.23"
+egui_kittest = { version = "0.38", default-features = false }
 flate2 = "1.1.11"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 gethostname = "1.1.0"
@@ -34,25 +39,45 @@ hex = "0.4.3"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png"] }
 libc = "0.2"
 log = "0.4"
-md-5 = "0.10"
+loom = { version = "0.7", features = ["futures"] }
+md-5 = "0.11"
+# The native macOS menu bar (item 280). macOS only; no default features (no GTK).
+muda = { version = "0.17", default-features = false }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
 proptest = { version = "1.9", default-features = false, features = ["std"] }
+pulldown-cmark = { version = "0.13", default-features = false }
 raw-window-handle = "0.6"
 regex = "1.13.2"
+# tests/real_server reads the server's XML replies (item 140).
+roxmltree = "0.21.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 rfd = "0.18"
-roxmltree = "0.21.2"
+# aws-lc-rs, the provider reqwest builds in too, so the client carries one
+# crypto provider and not two (ring is deprecated in rustls: no post-quantum
+# key exchange).
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde_json = "1.0.157"
-sha1 = "0.10"
-sha1_smol = "1.0.1"
-sha2 = "0.10"
+# caspar-ui qt_file_dialog: icon theme SVGs (breeze) as Qt draws them.
+resvg = { version = "0.45", default-features = false }
+sha1 = "0.11"
+sha2 = "0.11"
 socket2 = { version = "0.6", features = ["all"] }
 tempfile = "3"
 tokio = { version = "1.54.1", default-features = false }
-tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 tracing = "0.1.44"
+unicode-segmentation = "1.12"
 uuid = { version = "1", default-features = false, features = ["std", "v4"] }
+# winit already links it; caspar-ui asks the compositor for its globals.
+wayland-client = "0.31"
 windows-sys = "0.61"
+x11rb = { version = "0.14", default-features = false }
+# Deflate through flate2's Rust backend (miniz_oxide, which caspar-common's
+# flate2 already builds), not zip's "deflate" (zlib-rs plus the zopfli
+# compressor): the client only reads zips.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 # Panics unwind in every profile, never abort: the window catches a panic in
 # a panel's drawing code (caspar_ui::panel_guard) so that timers, autoplay and
@@ -63,3 +88,16 @@ panic = "unwind"
 
 [profile.release]
 panic = "unwind"
+
+# Used by cargo-mutants (.cargo/mutants.toml): no debug info, so each mutant builds faster.
+[profile.mutants]
+inherits = "test"
+debug = "none"
+
+# Patched copies of egui crates. Each one lists what changed and why in its
+# PATCHES.md; docs/egui-limits.md says which limit each patch closes.
+[patch.crates-io]
+eframe = { path = "third_party/eframe" }
+egui = { path = "third_party/egui" }
+epaint = { path = "third_party/epaint" }
+egui_glow = { path = "third_party/egui_glow" }

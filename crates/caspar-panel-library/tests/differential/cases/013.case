@@ -1,0 +1,23 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|true
+config|LibrarySortBy| Newest 
+server|25|S%1|127.0.0.3|No
+server|10|a,b|127.0.0.3|No
+item|3996|bσİ日本|25|4|9223372036854775807|01:36:57:03|0|20250230120000
+item|3192|a b/𐐨２|10|2|40|02:20:32:13|-1|20260409223455
+item|611|ébéカ|25|5|31|00:46:02:23|506467664881|20251201120000
+item|2305|go２Clipé|10|2|\z|00:00:50:07|895965647820|20141014005051
+item|809|CLIPS/bΩ10|10|4|6||2000|\z
+item|1434|CLIPS/σ%|25|1|22|78:54:33:07|-1|20251200120000
+preset|36|𐐀|
+preset|23|a|
+preset|42|Clip|<items/>
+preset|92|'|<items/>
+preset|59|news|<items/>
+preset|65|9|<items/>
+step|server|3
+step|filter|ω
+step|sort|name
+step|filter| b/𐐨
+step|sort|longest
+step|filter|o２cl

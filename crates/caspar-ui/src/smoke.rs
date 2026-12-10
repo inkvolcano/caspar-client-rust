@@ -6,7 +6,9 @@
 //! that file a few times a second; once it is there, one log line says which
 //! rundown is open, how many items it has and which servers are connected,
 //! and the window closes through the normal close path (as the window's
-//! close button would). Without the variable this does nothing and costs
+//! close button would); menu commands the file names (`Save`) run first.
+//! `CASPAR_SMOKE_COMMANDS` runs menu commands once the window is up. Without
+//! the variables this does nothing and costs
 //! nothing: the C++ client has no such hook.
 
 use std::path::PathBuf;
@@ -14,6 +16,53 @@ use std::time::Duration;
 
 /// The variable naming the file whose appearance closes the window.
 pub const QUIT_FILE_VAR: &str = "CASPAR_SMOKE_QUIT_FILE";
+
+/// The variable naming menu commands to run once the window is up, comma
+/// separated, by their [`Command`](crate::menu::Command) names
+/// (`ArmTimeTriggers`): for the window soak (`caspar-soak window`), which
+/// must arm the time triggers with nobody at the menu.
+pub const COMMANDS_VAR: &str = "CASPAR_SMOKE_COMMANDS";
+
+/// The menu commands [`COMMANDS_VAR`] names, in its order; names that are
+/// no menu command are logged and left out. Empty when it is unset.
+pub fn start_commands_from_env() -> Vec<crate::menu::Command> {
+    commands_named(&std::env::var(COMMANDS_VAR).unwrap_or_default())
+}
+
+fn commands_named(list: &str) -> Vec<crate::menu::Command> {
+    fn walk(entries: &[crate::menu::Entry], out: &mut Vec<crate::menu::Command>) {
+        for entry in entries {
+            match entry {
+                crate::menu::Entry::Action { command, .. } => out.push(*command),
+                crate::menu::Entry::Submenu { entries, .. } => walk(entries, out),
+                crate::menu::Entry::Separator | crate::menu::Entry::OpenRecent => {}
+            }
+        }
+    }
+    let names: Vec<&str> = list
+        .split(',')
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .collect();
+    if names.is_empty() {
+        return Vec::new();
+    }
+    let mut all = Vec::new();
+    for menu in crate::menu::menu_bar() {
+        walk(&menu.entries, &mut all);
+    }
+    names
+        .iter()
+        .filter_map(|name| {
+            let found = all.iter().find(|c| format!("{c:?}") == *name).copied();
+            match found {
+                Some(_) => log::info!("Smoke test: runs {name} once the window is up"),
+                None => log::warn!("Smoke test: no menu command {name}"),
+            }
+            found
+        })
+        .collect()
+}
 
 /// How often the window looks for the file.
 const POLL: Duration = Duration::from_millis(200);
@@ -57,6 +106,7 @@ impl Report {
 #[derive(Debug)]
 pub struct Smoke {
     quit_file: PathBuf,
+    ran_commands: bool,
     closing: bool,
 }
 
@@ -72,24 +122,45 @@ impl Smoke {
         log::info!("Smoke test: closes when {} appears", quit_file.display());
         Some(Self {
             quit_file,
+            ran_commands: false,
             closing: false,
         })
     }
 
-    /// Whether the window should close now. True once, the first frame after
-    /// the file appears; until then asks for a frame again shortly, so an
-    /// idle window keeps looking.
-    pub fn due(&mut self, ctx: &eframe::egui::Context) -> bool {
+    /// What the window should do now. The first frame after the file
+    /// appears: run the menu commands the file names (one per line or comma
+    /// separated, such as `Save`), when it names any; the frame after (or
+    /// at once, when it names none): close, once. Until the file appears,
+    /// asks for a frame again shortly, so an idle window keeps looking.
+    pub fn due(&mut self, ctx: &eframe::egui::Context) -> Option<Step> {
         if self.closing {
-            return false;
+            return None;
         }
         if self.quit_file.exists() {
+            if !self.ran_commands {
+                self.ran_commands = true;
+                let text = std::fs::read_to_string(&self.quit_file).unwrap_or_default();
+                let commands = commands_named(&text.replace(['\n', '\r'], ","));
+                if !commands.is_empty() {
+                    ctx.request_repaint();
+                    return Some(Step::Run(commands));
+                }
+            }
             self.closing = true;
-            return true;
+            return Some(Step::Close);
         }
         ctx.request_repaint_after(POLL);
-        false
+        None
     }
+}
+
+/// What [`Smoke::due`] asks of the window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Step {
+    /// Run these menu commands (the quit file named them), then ask again.
+    Run(Vec<crate::menu::Command>),
+    /// Log the report and close.
+    Close,
 }
 
 #[cfg(test)]
@@ -112,11 +183,31 @@ mod tests {
         let _ = std::fs::remove_file(&file);
         let mut smoke = Smoke::new(Some(file.clone())).unwrap();
         let ctx = eframe::egui::Context::default();
-        assert!(!smoke.due(&ctx));
+        assert_eq!(smoke.due(&ctx), None);
         std::fs::write(&file, b"").unwrap();
-        assert!(smoke.due(&ctx));
-        assert!(!smoke.due(&ctx), "only once");
+        assert_eq!(smoke.due(&ctx), Some(Step::Close));
+        assert_eq!(smoke.due(&ctx), None, "only once");
+        // A file naming commands runs them first, then closes.
+        let mut smoke = Smoke::new(Some(file.clone())).unwrap();
+        std::fs::write(&file, b"Save\n").unwrap();
+        assert_eq!(
+            smoke.due(&ctx),
+            Some(Step::Run(vec![crate::menu::Command::Save]))
+        );
+        assert_eq!(smoke.due(&ctx), Some(Step::Close));
+        assert_eq!(smoke.due(&ctx), None);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // difference: ui/caspar-smoke-quit-file-closes-window
+    #[test]
+    fn commands_by_their_names() {
+        use crate::menu::Command;
+        assert_eq!(commands_named(""), Vec::<Command>::new());
+        assert_eq!(
+            commands_named("ArmTimeTriggers, NoSuchThing,Save"),
+            vec![Command::ArmTimeTriggers, Command::Save]
+        );
     }
 
     #[test]

@@ -36,6 +36,14 @@
 //!     cargo test -p caspar-onair --test timeline_oracle
 //! ```
 //!
+//! The same two runs again with servers restarting mid-show (work item 325):
+//! `golden_restarts_match_the_original` (`tests/golden/restart.*`) and
+//! `random_restarts_match_the_oracle`. The oracle's `down`/`up` steps stop
+//! and restart a server; its `state` lines say when the original saw the
+//! connection go and come back, which the replay gives the player as each
+//! target's `connected`, and `check_reconnects` holds against the reconnect
+//! rule the port's connection follows.
+//!
 //! `DIFF_CASES` sets the number of cases (default 40), `DIFF_SEED` replays a
 //! run (printed on failure), `AUTOPLAY_CASES=<file>` runs the cases in a
 //! file instead (a failure prints each case's text) and `DIFF_REQUIRE_ORACLE=1` turns a missing
@@ -47,11 +55,18 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use caspar_commands::Command;
+
+#[path = "timeline_oracle/edits.rs"]
+mod edits;
 use caspar_onair::{osc, Env, Event, MovieOscMessage, Player, Settings};
 use caspar_playout::{DeviceTarget, Targets};
 use caspar_rundown::{
     ActionSource, CommandRundown, Host, ItemId, PlayoutType, RundownCommand, TriggerBanks,
 };
+
+/// Wider random shows and the shrinker (work item 348).
+#[path = "timeline_oracle/shows.rs"]
+mod shows;
 
 const MAIN: &str = "Studio A";
 const BACKUP: &str = "Backup";
@@ -106,7 +121,8 @@ fn parse_cases(text: &str) -> Vec<Case> {
             }
             "xml" => current.xml = rest.to_string(),
             "at" => {
-                let mut words = rest.split(' ');
+                // The row and, for an edit, what follows it.
+                let mut words = rest.splitn(3, ' ');
                 let at = words.next().unwrap().parse().unwrap();
                 let action = words.next().unwrap().to_string();
                 let row = words.next().unwrap_or_default().to_string();
@@ -394,6 +410,8 @@ fn random_case(name: String, rng: &mut Rng) -> Case {
     } else {
         0
     };
+    // The same row may be switched on twice: a loop already counting down
+    // restarts its countdown, as in the original.
     for _ in 0..loops {
         let at = generator.rng.range(0, end / 2);
         let row = generator.rng.pick(&generator.rows).clone();
@@ -441,6 +459,9 @@ enum Line {
         path: String,
         args: Vec<Arg>,
     },
+    /// A server's connection went down or came back (the original's
+    /// `connectionStateChanged`).
+    State { at: u64, server: String, up: bool },
 }
 
 #[derive(Debug, Default)]
@@ -500,6 +521,20 @@ fn parse_transcripts(text: &str) -> BTreeMap<String, Transcript> {
                     .push((at.parse().unwrap(), command.to_string()));
             }
             "pre" => current.pre.push(rest.to_string()),
+            "state" => {
+                let mut words = rest.split(' ');
+                let at = words.next().unwrap().parse().unwrap();
+                let server = match words.next() {
+                    Some("backup") => BACKUP,
+                    _ => MAIN,
+                };
+                let up = words.next() == Some("up");
+                current.lines.push(Line::State {
+                    at,
+                    server: server.to_string(),
+                    up,
+                });
+            }
             _ => {}
         }
     }
@@ -512,13 +547,22 @@ fn parse_transcripts(text: &str) -> BTreeMap<String, Transcript> {
 
 struct Studio {
     settings: Settings,
+    /// Each server's `CasparDevice::isConnected()` as the original saw it
+    /// (the transcript's `state` lines); up unless a line said otherwise.
+    down: BTreeMap<String, bool>,
+}
+
+impl Studio {
+    fn connected(&self, server: &str) -> bool {
+        !self.down.get(server).copied().unwrap_or(false)
+    }
 }
 
 impl Env for Studio {
     fn targets(&self, device: &str) -> Targets {
         Targets {
-            primary: (device == MAIN).then(|| DeviceTarget::new(MAIN, true, 0)),
-            shadows: vec![DeviceTarget::new(BACKUP, true, 0)],
+            primary: (device == MAIN).then(|| DeviceTarget::new(MAIN, self.connected(MAIN), 0)),
+            shadows: vec![DeviceTarget::new(BACKUP, self.connected(BACKUP), 0)],
         }
     }
     fn channel_fps(&self, device: &str) -> Option<Vec<f64>> {
@@ -633,6 +677,8 @@ struct Run {
     player: Player<Command>,
     studio: Studio,
     sent: BTreeMap<String, Vec<(u64, String)>>,
+    /// The edit steps' state (edits.rs).
+    edit: edits::EditState,
 }
 
 impl Run {
@@ -649,6 +695,10 @@ impl Run {
     }
 
     fn run_until(&mut self, until: u64) {
+        if self.edit.closed {
+            // The tab was closed: its rows and their timers are gone.
+            return;
+        }
         while let Some(due) = self.player.next_deadline().filter(|&due| due <= until) {
             let events = self.player.poll(&Desk, &self.studio, due);
             self.record(due, events);
@@ -659,12 +709,21 @@ impl Run {
 /// Plays `case` on the port with the oracle's steps and OSC, and returns
 /// what each server got.
 fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, String)>> {
+    replay_with(case, transcript, true)
+}
+
+/// [`replay`], with the engine's earlier-run guard (issue #194) on or off.
+fn replay_with(
+    case: &Case,
+    transcript: &Transcript,
+    earlier_run_guard: bool,
+) -> BTreeMap<String, Vec<(u64, String)>> {
     let mut rundown = CommandRundown::new(TriggerBanks::default());
     rundown
         .open_xml(&case.xml)
         .expect("the case's rundown opens");
     rundown.take_effects();
-    let subscribed = subscriptions(&rundown);
+    let mut subscribed = subscriptions(&rundown);
     let mut run = Run {
         player: Player::new(rundown),
         studio: Studio {
@@ -673,9 +732,14 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
                 duration_unit: case.duration_unit.clone(),
                 ..Settings::default()
             },
+            down: BTreeMap::new(),
         },
         sent: BTreeMap::new(),
+        edit: edits::EditState::default(),
     };
+    if !earlier_run_guard {
+        run.player.without_earlier_run_guard();
+    }
 
     // The oracle runs its event loop up to a moment once, then takes every
     // step of that moment back to back - an OSC batch is one slot, so the
@@ -683,13 +747,28 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
     let mut ran_until = None;
     for line in &transcript.lines {
         let at = match line {
-            Line::Do { at, .. } | Line::Osc { at, .. } => *at,
+            Line::Do { at, .. } | Line::Osc { at, .. } | Line::State { at, .. } => *at,
         };
         if ran_until != Some(at) {
             run.run_until(at);
             ran_until = Some(at);
         }
+        if run.edit.closed {
+            continue;
+        }
         match line {
+            Line::State { server, up, .. } => {
+                run.studio.down.insert(server.clone(), !up);
+            }
+            Line::Do { action, .. } if action == "down" || action == "up" => {
+                // The server itself; what the client saw of it is the
+                // `state` line that follows.
+            }
+            Line::Do { at, action, row } if edits::is_edit(action) => {
+                edits::apply(&mut run, case, *at, action, row);
+                // The rows (re)subscribe their OSC addresses as they are now.
+                subscribed = subscriptions(run.player.rundown());
+            }
             Line::Do { at, action, row } => {
                 let Some(item) = find_row(run.player.rundown(), row) else {
                     continue;
@@ -747,83 +826,23 @@ fn replay(case: &Case, transcript: &Transcript) -> BTreeMap<String, Vec<(u64, St
 enum Parted {
     /// A difference: the report to print.
     Differs(String),
-    /// The original took a report of an earlier run of a file as the new
-    /// run's before the first difference (issue #194), which the port
-    /// deliberately does not.
+    /// The deliberate difference of issue #194 and nothing else: the port
+    /// differs, and with its earlier-run guard off it matches the original
+    /// exactly, on every server.
     EarlierRun,
 }
 
-/// Whether, by `until_ms`, the server reported a movie layer as further
-/// into its file than the time since the file's last LOADBG, LOAD or PLAY
-/// allows (`osc::from_this_run`): a report of an earlier run of the same
-/// file, which the original acts on and the port deliberately ignores
-/// (issue #194). The command's time stands for the run's start; with a
-/// delay the run started earlier, so this errs on the side of excusing.
-fn stale_run_report(transcript: &Transcript, until_ms: u64) -> bool {
-    let sent = transcript.amcp.get(MAIN).cloned().unwrap_or_default();
-    // Per layer: the file it names, and its last time with the file named
-    // when it came. A set completes on whichever message comes last, so a
-    // name can complete one with a time of the run before.
-    let mut names: BTreeMap<String, String> = BTreeMap::new();
-    let mut times: BTreeMap<String, (f32, Option<String>)> = BTreeMap::new();
-    let stale = |at: u64, layer: &str, name: &str, time: f32| {
-        let target = format!("1-{layer}");
-        let started = sent.iter().rev().find(|(sent_at, command)| {
-            let mut words = command.split_whitespace();
-            *sent_at <= at
-                && matches!(words.next(), Some("PLAY" | "LOADBG" | "LOAD"))
-                && words.next() == Some(target.as_str())
-                && words
-                    .next()
-                    .is_some_and(|file| file.trim_matches('"').eq_ignore_ascii_case(name))
-        });
-        started.is_some_and(|(started, _)| {
-            !caspar_onair::osc::from_this_run(f64::from(time), at - started)
-        })
-    };
-    for line in &transcript.lines {
-        let Line::Osc { at, path, args } = line else {
-            continue;
-        };
-        if *at > until_ms {
-            break;
-        }
-        let Some(rest) = path.split("/stage/layer/").nth(1) else {
-            continue;
-        };
-        let Some((layer, field)) = rest.split_once('/') else {
-            continue;
-        };
-        match (field, args.first()) {
-            ("foreground/file/name", Some(Arg::S(name))) => {
-                let stem = name
-                    .rsplit_once('.')
-                    .map_or(name.as_str(), |(stem, _)| stem);
-                names.insert(layer.to_string(), stem.to_string());
-                // A time of another file makes a mixed set, which the port
-                // takes as the original does.
-                if let Some((time, Some(of))) = times.get(layer) {
-                    if of.eq_ignore_ascii_case(stem) && stale(*at, layer, stem, *time) {
-                        return true;
-                    }
-                }
-            }
-            ("foreground/file/time", Some(Arg::F(time))) => {
-                let name = names.get(layer).cloned();
-                if let Some(name) = &name {
-                    if stale(*at, layer, name, *time) {
-                        return true;
-                    }
-                }
-                times.insert(layer.to_string(), (*time, name));
-            }
-            _ => {}
-        }
-    }
-    false
+fn compare(case: &Case, transcript: &Transcript) -> Option<Parted> {
+    compare_with(case, transcript, &transcript.amcp)
 }
 
-fn compare(case: &Case, transcript: &Transcript) -> Option<Parted> {
+/// [`compare`], the port held to `original` instead of the transcript's
+/// own AMCP (a kept difference, `edits::KEPT`).
+fn compare_with(
+    case: &Case,
+    transcript: &Transcript,
+    original: &BTreeMap<String, Vec<(u64, String)>>,
+) -> Option<Parted> {
     let mut report = String::new();
     if !transcript.pre.is_empty() {
         let _ = writeln!(
@@ -834,7 +853,7 @@ fn compare(case: &Case, transcript: &Transcript) -> Option<Parted> {
     }
     let ours = replay(case, transcript);
     for server in [MAIN, BACKUP] {
-        let expected = transcript.amcp.get(server).cloned().unwrap_or_default();
+        let expected = original.get(server).cloned().unwrap_or_default();
         let actual = ours.get(server).cloned().unwrap_or_default();
         if expected == actual {
             continue;
@@ -844,17 +863,6 @@ fn compare(case: &Case, transcript: &Transcript) -> Option<Parted> {
             .zip(&actual)
             .position(|(a, b)| a != b)
             .unwrap_or(expected.len().min(actual.len()));
-        let first_ms = [expected.get(first), actual.get(first)]
-            .into_iter()
-            .flatten()
-            .map(|(at, _)| *at)
-            .min()
-            .unwrap_or(u64::MAX);
-        if report.is_empty() && stale_run_report(transcript, first_ms) {
-            // The deliberate difference of issue #194: past this point the
-            // two are expected to part.
-            return Some(Parted::EarlierRun);
-        }
         let _ = writeln!(report, "{server}: first difference at command {first}");
         let from = first.saturating_sub(3);
         let show = |list: &[(u64, String)]| {
@@ -867,6 +875,23 @@ fn compare(case: &Case, transcript: &Transcript) -> Option<Parted> {
         };
         let _ = writeln!(report, "  original:\n{}", show(&expected));
         let _ = writeln!(report, "  port:\n{}", show(&actual));
+    }
+    // The original acts on a report of an earlier run of the same file
+    // (issue #194) and the port deliberately does not. Such a case is
+    // excused only when that guard is the whole difference: with it off,
+    // the port must send exactly what the original sent.
+    if !report.is_empty() && transcript.pre.is_empty() {
+        let unguarded = replay_with(case, transcript, false);
+        let same = [MAIN, BACKUP].iter().all(|server| {
+            original.get(*server).map(Vec::as_slice).unwrap_or_default()
+                == unguarded
+                    .get(*server)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default()
+        });
+        if same {
+            return Some(Parted::EarlierRun);
+        }
     }
     if report.is_empty() {
         None
@@ -890,7 +915,40 @@ fn check_all(cases: &[Case], transcripts: &BTreeMap<String, Transcript>, seed: O
             .get(&case.name)
             .unwrap_or_else(|| panic!("no transcript for case {}", case.name));
         commands += transcript.amcp.values().map(Vec::len).sum::<usize>();
-        match compare(case, transcript) {
+        let kept = edits::KEPT.iter().find(|(name, _, _)| *name == case.name);
+        let parted = match kept {
+            Some((_, twin, difference)) => {
+                let twin_case = cases.iter().find(|c| c.name == *twin);
+                let twin_transcript = transcripts.get(*twin);
+                match (twin_case, twin_transcript) {
+                    (Some(_), Some(twin_transcript)) => {
+                        let expected = edits::kept_expectation(case, twin_transcript);
+                        if expected == transcript.amcp {
+                            failures.push(format!(
+                                "case {}: the original now does what the port does; the \
+                                 difference {difference} can go for it\n",
+                                case.name
+                            ));
+                            None
+                        } else {
+                            compare_with(case, transcript, &expected)
+                        }
+                    }
+                    // The case was run on its own (AUTOPLAY_CASES): it says
+                    // nothing without its twin, so the run must not pass.
+                    _ => {
+                        failures.push(format!(
+                            "case {}: is held to {twin} ({difference}), which is not in this \
+                             run; add the twin's case (edits::cases) to the file\n",
+                            case.name
+                        ));
+                        None
+                    }
+                }
+            }
+            None => compare(case, transcript),
+        };
+        match parted {
             Some(Parted::Differs(report)) => failures.push(report),
             Some(Parted::EarlierRun) => earlier_run.push(case.name.as_str()),
             None => {}
@@ -898,7 +956,7 @@ fn check_all(cases: &[Case], transcripts: &BTreeMap<String, Transcript>, seed: O
     }
     eprintln!(
         "{} cases, {commands} commands from the original, {} differ; \
-         {} part where the original takes a report of an earlier run (issue #194): {earlier_run:?}",
+         {} part only by the earlier-run guard (issue #194; exact match with it off): {earlier_run:?}",
         cases.len(),
         failures.len(),
         earlier_run.len()
@@ -947,33 +1005,157 @@ fn oracle() -> Option<PathBuf> {
     }
 }
 
+/// How long one case may take the oracle (its clock is virtual, so a case
+/// takes well under a second unless the original never goes idle).
+const ORACLE_CASE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Runs the oracle on one case and collects what it wrote; `None` when it
+/// was still running after [`ORACLE_CASE_TIMEOUT`] (it is killed).
+fn oracle_output(command: &mut std::process::Command) -> Option<std::process::Output> {
+    use std::io::Read as _;
+    let mut child = command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("the oracle runs");
+    // Drained on threads so a full pipe never stalls the oracle.
+    let mut stdout = child.stdout.take().unwrap();
+    let mut stderr = child.stderr.take().unwrap();
+    let out = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stdout.read_to_end(&mut bytes);
+        bytes
+    });
+    let err = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stderr.read_to_end(&mut bytes);
+        bytes
+    });
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("the oracle can be waited for") {
+            break status;
+        }
+        if started.elapsed() > ORACLE_CASE_TIMEOUT {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    Some(std::process::Output {
+        status,
+        stdout: out.join().unwrap(),
+        stderr: err.join().unwrap(),
+    })
+}
+
 /// Runs each case in its own oracle process (four at a time), so nothing
 /// one case left running reaches the next, and joins the transcripts.
+/// The oracle's output with each run of consecutive same-millisecond
+/// `amcp` lines put in a fixed server order: Studio A, then Backup. Which
+/// server's socket the oracle reads first when both get a command in the
+/// same millisecond is loopback timing, different from run to run; each
+/// server's own sequence (all the test compares) is left as it was, and
+/// regenerated goldens come out byte-identical.
+fn fixed_server_order(text: &str) -> String {
+    fn amcp_ms(line: &str) -> Option<&str> {
+        line.strip_prefix("amcp ")?.split(' ').next()
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < lines.len() {
+        let Some(ms) = amcp_ms(lines[i]) else {
+            out.push_str(lines[i]);
+            out.push('\n');
+            i += 1;
+            continue;
+        };
+        let mut end = i + 1;
+        while end < lines.len() && amcp_ms(lines[end]) == Some(ms) {
+            end += 1;
+        }
+        let mut run = lines[i..end].to_vec();
+        let studio = format!("amcp {ms} Studio A ");
+        run.sort_by_key(|line| !line.starts_with(&studio));
+        for line in run {
+            out.push_str(line);
+            out.push('\n');
+        }
+        i = end;
+    }
+    out
+}
+
+#[test]
+fn same_millisecond_reads_come_in_a_fixed_server_order() {
+    let text = "do 0 play 0\n\
+        amcp 0 Backup PLAY 1-10 \"A\"\n\
+        amcp 0 Studio A PLAY 1-10 \"A\"\n\
+        amcp 0 Backup LOADBG 1-10 \"B\"\n\
+        amcp 0 Studio A LOADBG 1-10 \"B\"\n\
+        amcp 40 Backup STOP 1-10\n\
+        osc 200 x\n";
+    assert_eq!(
+        fixed_server_order(text),
+        "do 0 play 0\n\
+        amcp 0 Studio A PLAY 1-10 \"A\"\n\
+        amcp 0 Studio A LOADBG 1-10 \"B\"\n\
+        amcp 0 Backup PLAY 1-10 \"A\"\n\
+        amcp 0 Backup LOADBG 1-10 \"B\"\n\
+        amcp 40 Backup STOP 1-10\n\
+        osc 200 x\n"
+    );
+}
+
 fn run_oracle(oracle: &Path, cases: &[Case]) -> String {
+    try_run_oracle(oracle, cases)
+        .into_iter()
+        .zip(cases)
+        .map(|(transcript, case)| {
+            transcript.unwrap_or_else(|error| {
+                let mut text = String::new();
+                case.write(&mut text);
+                panic!("{error}:\n{text}")
+            })
+        })
+        .collect()
+}
+
+/// [`run_oracle`] without panicking: each case's transcript, or why the
+/// oracle gave none (it hung or failed). For the shrinker, whose tries may
+/// make a show the original cannot finish.
+fn try_run_oracle(oracle: &Path, cases: &[Case]) -> Vec<Result<String, String>> {
     let folder = tempfile::tempdir().unwrap();
-    let run_one = |case: &Case| -> String {
+    let run_one = |case: &Case| -> Result<String, String> {
         let mut text = String::new();
         case.write(&mut text);
         let home = folder.path().join(&case.name);
         std::fs::create_dir_all(&home).unwrap();
         let file = home.join("timeline.cases");
         std::fs::write(&file, &text).unwrap();
-        let output = std::process::Command::new(oracle)
-            .arg(&file)
-            .env("QT_QPA_PLATFORM", "offscreen")
-            .env("HOME", &home)
-            .env("XDG_RUNTIME_DIR", &home)
-            .output()
-            .expect("the oracle runs");
-        assert!(
-            output.status.success(),
-            "the oracle failed on case {}: {}",
-            case.name,
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8(output.stdout).unwrap()
+        let output = oracle_output(
+            std::process::Command::new(oracle)
+                .arg(&file)
+                .env("QT_QPA_PLATFORM", "offscreen")
+                .env("HOME", &home)
+                .env("XDG_RUNTIME_DIR", &home),
+        )
+        .ok_or_else(|| format!("the oracle hung on case {}", case.name))?;
+        if !output.status.success() {
+            return Err(format!(
+                "the oracle failed on case {}: {}",
+                case.name,
+                String::from_utf8_lossy(&output.stderr)
+            ));
+        }
+        Ok(fixed_server_order(
+            &String::from_utf8(output.stdout).unwrap(),
+        ))
     };
-    let mut transcripts = vec![String::new(); cases.len()];
+    let mut transcripts = vec![Ok(String::new()); cases.len()];
     for (chunk, slots) in cases.chunks(4).zip(transcripts.chunks_mut(4)) {
         std::thread::scope(|scope| {
             let handles: Vec<_> = chunk
@@ -988,7 +1170,7 @@ fn run_oracle(oracle: &Path, cases: &[Case]) -> String {
             }
         });
     }
-    transcripts.concat()
+    transcripts
 }
 
 fn random_cases(seed: u64, count: usize) -> Vec<Case> {
@@ -997,6 +1179,145 @@ fn random_cases(seed: u64, count: usize) -> Vec<Case> {
         .map(|i| random_case(format!("random-{i}"), &mut rng))
         .collect()
 }
+
+/// A random case with server restarts in the middle (work item 325): the
+/// server that plays goes down once or twice and comes back on the same
+/// port with nothing playing, and now and then the shadow does too. Autoplay
+/// chains, group loops, Auto-Loop, Duration STOP and gateways are running
+/// while it happens.
+fn restart_case(name: String, rng: &mut Rng) -> Case {
+    let mut case = random_case(name, rng);
+    let outages = if rng.chance(25) { 2 } else { 1 };
+    let mut from = 300;
+    for _ in 0..outages {
+        let down = rng.range(from, from + 9_000);
+        let up = down + rng.range(100, 9_000);
+        case.steps
+            .push((down, "down".to_string(), "main".to_string()));
+        case.steps.push((up, "up".to_string(), "main".to_string()));
+        from = up + 6_000;
+    }
+    if rng.chance(25) {
+        let down = rng.range(300, 15_000);
+        let up = down + rng.range(100, 6_000);
+        case.steps
+            .push((down, "down".to_string(), "backup".to_string()));
+        case.steps
+            .push((up, "up".to_string(), "backup".to_string()));
+    }
+    case.steps.sort_by_key(|step| step.0);
+    case.end = case.end.max(from + 2_000);
+    case
+}
+
+fn restart_cases(seed: u64, count: usize) -> Vec<Case> {
+    let mut rng = Rng(seed);
+    (0..count)
+        .map(|i| restart_case(format!("restart-{i}"), &mut rng))
+        .collect()
+}
+
+/// What the original's connection does across a restart, which the port's
+/// `caspar_amcp` connection does too (tests/resilience): the drop is seen at
+/// once; one reconnect timer, started with each attempt and not restarted
+/// while it runs (`AmcpDevice::scheduleReconnect`), tries again 5 s after the
+/// attempt that made the connection or 5 s after the drop, whichever is later,
+/// then every 5 s.
+fn expected_states(steps: &[(u64, bool)], end: u64) -> Vec<(u64, bool)> {
+    let mut states = Vec::new();
+    let mut server_up = true;
+    let mut connected = true;
+    let mut timer: Option<u64> = None;
+    let mut steps = steps.iter().peekable();
+    loop {
+        let next_step = steps.peek().map(|(at, _)| *at);
+        match (next_step, timer) {
+            // The timer first when both fall on the same millisecond: the
+            // oracle runs the timers due by then before it takes its steps,
+            // so an `up` at the moment of an attempt comes too late for it.
+            (Some(at), due) if due.is_none_or(|due| at < due) => {
+                let (_, up) = *steps.next().unwrap();
+                server_up = up;
+                if !up && connected {
+                    connected = false;
+                    states.push((at, false));
+                    timer.get_or_insert(at + RECONNECT_MS);
+                }
+            }
+            (_, Some(due)) if due <= end => {
+                timer = None;
+                if !connected {
+                    timer = Some(due + RECONNECT_MS);
+                    if server_up {
+                        connected = true;
+                        states.push((due, true));
+                    }
+                }
+            }
+            _ => break,
+        }
+    }
+    states
+}
+
+fn check_reconnects(case: &Case, transcript: &Transcript) {
+    for server in ["main", "backup"] {
+        let name = if server == "main" { MAIN } else { BACKUP };
+        let steps: Vec<(u64, bool)> = case
+            .steps
+            .iter()
+            .filter(|(_, action, row)| (action == "down" || action == "up") && row == server)
+            .map(|(at, action, _)| (*at, action == "up"))
+            .collect();
+        let states: Vec<(u64, bool)> = transcript
+            .lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::State { at, server, up } if server == name => Some((*at, *up)),
+                _ => None,
+            })
+            .collect();
+        let expected = expected_states(&steps, case.end);
+        // The connect itself takes a moment of real time, which the
+        // oracle's clock can only count as the next thing it does (an OSC
+        // batch at most 200 ms on).
+        let close = states.len() == expected.len()
+            && states
+                .iter()
+                .zip(&expected)
+                .all(|((at, up), (want, want_up))| {
+                    up == want_up && *at >= *want && *at <= want + if *up { 200 } else { 0 }
+                });
+        assert!(
+            close,
+            "case {}: when the original saw {server} go and come back (steps {steps:?}):\n  \
+             original {states:?}\n  expected {expected:?}",
+            case.name
+        );
+    }
+}
+
+/// An `up` at the very moment of a retry is too late for it: the original
+/// is back 5 s later (seen in the oracle: down 1000, up 6000, back at
+/// 11000). A second `down` before `up` changes nothing.
+#[test]
+fn an_up_at_the_moment_of_a_retry_waits_for_the_next() {
+    assert_eq!(
+        expected_states(&[(1_000, false), (6_000, true)], 20_000),
+        vec![(1_000, false), (11_000, true)]
+    );
+    assert_eq!(
+        expected_states(&[(1_000, false), (2_000, false), (3_000, true)], 20_000),
+        vec![(1_000, false), (6_000, true)]
+    );
+}
+
+/// The original's reconnect timer (`AmcpDevice::scheduleReconnect`).
+const RECONNECT_MS: u64 = 5_000;
+
+/// The restart golden cases: this many, from this seed.
+const RESTART_SEED: u64 = 325;
+const RESTART_CASES: usize = 40;
 
 /// The golden cases: this many, from this seed.
 const GOLDEN_SEED: u64 = 205;
@@ -1059,6 +1380,61 @@ fn random_timelines_match_the_oracle() {
     check_all(&cases, &transcripts, Some(seed));
 }
 
+#[test]
+fn golden_restarts_match_the_original() {
+    let cases = parse_cases(&std::fs::read_to_string(golden("restart.cases")).unwrap());
+    let transcripts =
+        parse_transcripts(&std::fs::read_to_string(golden("restart.transcript")).unwrap());
+    assert_eq!(cases.len(), RESTART_CASES);
+    for case in &cases {
+        check_reconnects(case, &transcripts[&case.name]);
+    }
+    check_all(&cases, &transcripts, None);
+}
+
+#[test]
+fn the_restart_cases_are_the_generator_s() {
+    let mut text = String::new();
+    for case in restart_cases(RESTART_SEED, RESTART_CASES) {
+        case.write(&mut text);
+    }
+    assert_eq!(
+        text,
+        std::fs::read_to_string(golden("restart.cases")).unwrap(),
+        "the generator changed: run oracle/autoplay/build.sh"
+    );
+}
+
+#[test]
+fn random_restarts_match_the_oracle() {
+    let Some(oracle) = oracle() else {
+        eprintln!(
+            "AUTOPLAY_ORACLE not set: no random restart cases (see oracle/autoplay/README.md)"
+        );
+        return;
+    };
+    let count = std::env::var("DIFF_CASES")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(40);
+    let seed = std::env::var("DIFF_SEED")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos() as u64
+        });
+    eprintln!("DIFF_SEED={seed}");
+    let cases = restart_cases(seed, count);
+    let transcripts = parse_transcripts(&run_oracle(&oracle, &cases));
+    for case in &cases {
+        check_reconnects(case, &transcripts[&case.name]);
+    }
+    check_all(&cases, &transcripts, Some(seed));
+}
+
 /// A deliberate difference, pinned: the original arms a row's Auto-Loop
 /// while it reads the row from the file (`autoLoopChanged` is emitted from
 /// `readProperties`), so opening a rundown that was saved with Auto-Loop on
@@ -1111,6 +1487,68 @@ fn opening_a_rundown_with_auto_loop_rows() {
     );
 }
 
+/// Two Auto-Loop rows switched on in the same millisecond, one every second
+/// and one every two: from the second round on, both are due at once. The
+/// row that played (and so restarted its countdown) in the round before
+/// goes first, because Qt places a timer by when it was started and the
+/// other row's repeating timer is re-armed after that slot returns. (The
+/// oracle used to make coarse timers precise only after the pass, which put
+/// the restarted one last: a random restart case found it, seed 7.)
+#[test]
+fn auto_loop_rows_due_together_keep_qt_s_start_order() {
+    let movie = |label: &str, layer: u32, delay: u32| {
+        format!(
+            "<item><type>MOVIE</type><devicename>Studio A</devicename><label>{label}</label>\
+            <name>CLIPS/{label}_50</name><channel>1</channel><videolayer>{layer}</videolayer><delay>0</delay>\
+            <duration>0</duration>{COMMON}<transition>CUT</transition><transitionDuration>0</transitionDuration>\
+            <tween>Linear</tween><direction>RIGHT</direction><seek>0</seek><length>0</length><loop>false</loop>\
+            <freezeonload>false</freezeonload><triggeronnext>false</triggeronnext><autoplay>false</autoplay>\
+            <autoloop>false</autoloop><autoloopdelay>{delay}</autoloopdelay><color>Transparent</color><timecode></timecode></item>"
+        )
+    };
+    let case = Case {
+        name: "autoloop-same-ms".into(),
+        delay_type: "Frames".into(),
+        duration_unit: "Frames".into(),
+        xml: format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><items><allowremotetriggering>false</allowremotetriggering>{}{}</items>",
+            movie("One", 10, 1),
+            movie("Two", 20, 2)
+        ),
+        steps: vec![
+            (1000, "autoloop".into(), "0".into()),
+            (1000, "autoloop".into(), "1".into()),
+        ],
+        end: 5500,
+    };
+    // The steps alone: the rows play no movie long enough to need OSC.
+    let steps = Transcript {
+        lines: case
+            .steps
+            .iter()
+            .map(|(at, action, row)| Line::Do {
+                at: *at,
+                action: action.clone(),
+                row: row.clone(),
+            })
+            .collect(),
+        ..Transcript::default()
+    };
+    let sent = replay(&case, &steps);
+    let at_3000: Vec<&str> = sent["Studio A"]
+        .iter()
+        .filter(|(ms, _)| *ms == 3000)
+        .map(|(_, command)| command.as_str())
+        .collect();
+    assert_eq!(at_3000.len(), 2, "{sent:?}");
+    assert!(at_3000[0].contains("CLIPS/One_50"), "{at_3000:?}");
+    assert!(at_3000[1].contains("CLIPS/Two_50"), "{at_3000:?}");
+    // The original does the same, at every round (needs the oracle).
+    let Some(oracle) = oracle() else { return };
+    let transcripts = parse_transcripts(&run_oracle(&oracle, std::slice::from_ref(&case)));
+    check_all(std::slice::from_ref(&case), &transcripts, None);
+}
+
 /// Writes the golden cases and the oracle's transcript of them.
 #[test]
 #[ignore = "rewrites the golden files; run by oracle/autoplay/build.sh"]
@@ -1124,4 +1562,66 @@ fn regenerate_golden() {
     let transcript = run_oracle(&oracle, &cases);
     std::fs::write(golden("timeline.cases"), text).unwrap();
     std::fs::write(golden("timeline.transcript"), transcript).unwrap();
+
+    let cases = restart_cases(RESTART_SEED, RESTART_CASES);
+    let mut text = String::new();
+    for case in &cases {
+        case.write(&mut text);
+    }
+    let transcript = run_oracle(&oracle, &cases);
+    std::fs::write(golden("restart.cases"), text).unwrap();
+    std::fs::write(golden("restart.transcript"), transcript).unwrap();
+
+    let cases = edits::cases();
+    let mut text = String::new();
+    for case in &cases {
+        case.write(&mut text);
+    }
+    let transcript = run_oracle(&oracle, &cases);
+    std::fs::write(golden("edits.cases"), text).unwrap();
+    std::fs::write(golden("edits.transcript"), transcript).unwrap();
+}
+
+/// Editing rows while they are on air (work item 324, edits.rs): the
+/// original's AMCP for every edit of the matrix, as the oracle wrote it.
+// difference: onair/moved-row-keeps-its-timers
+// difference: onair/paste-properties-acts-on-changes
+// difference: onair/autoloop-on-open
+// difference: onair/editing-on-air-matches
+#[test]
+fn golden_edits_match_the_original() {
+    let cases = parse_cases(&std::fs::read_to_string(golden("edits.cases")).unwrap());
+    let transcripts =
+        parse_transcripts(&std::fs::read_to_string(golden("edits.transcript")).unwrap());
+    check_all(&cases, &transcripts, None);
+}
+
+#[test]
+fn the_golden_edit_cases_are_the_matrix() {
+    let mut text = String::new();
+    for case in edits::cases() {
+        case.write(&mut text);
+    }
+    assert_eq!(
+        text,
+        std::fs::read_to_string(golden("edits.cases")).unwrap(),
+        "the edit matrix changed: run oracle/autoplay/build.sh"
+    );
+}
+
+/// The edit matrix through the compiled oracle (needs AUTOPLAY_ORACLE).
+#[test]
+fn edits_match_the_oracle() {
+    let Some(oracle) = oracle() else {
+        eprintln!(
+            "AUTOPLAY_ORACLE not set: the edit matrix is checked against the golden files only"
+        );
+        return;
+    };
+    let cases = match std::env::var_os("AUTOPLAY_CASES") {
+        Some(file) => parse_cases(&std::fs::read_to_string(file).unwrap()),
+        None => edits::cases(),
+    };
+    let transcripts = parse_transcripts(&run_oracle(&oracle, &cases));
+    check_all(&cases, &transcripts, None);
 }
