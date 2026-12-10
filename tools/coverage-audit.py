@@ -22,17 +22,17 @@ from collections import defaultdict
 ITEMS = {
     "amcp": ("caspar-amcp", "main (#1, #4)"),
     "common0": ("caspar-common (Timecode, Xml, MediaListing, StreamCommand)", "main"),
-    1: ("caspar-common batch A: rundown and operating rules", "PR #7"),
+    1: ("caspar-common batch A: rundown and operating rules", "main (#7)"),
     2: ("caspar-common batch B: media, audio, templates", "started"),
     3: ("caspar-common batch C: app, layout, releases, server config", "started"),
-    4: ("caspar-osc (replaces lib/oscpack)", "started"),
-    5: ("caspar-gpi", "PR #5"),
+    4: ("caspar-osc (replaces lib/oscpack)", "PR #8"),
+    5: ("caspar-gpi", "main (#5)"),
     6: ("caspar-web + caspar-repository", "started"),
-    7: ("caspar-db (Sql, DatabaseManager, Core/Models)", "PR #3"),
+    7: ("caspar-db (Sql, DatabaseManager, Core/Models)", "main (#3)"),
     8: ("caspar-commands (45 command types, XML)", "started"),
-    9: ("caspar-ndi (runtime-loaded SDK)", "PR #2"),
+    9: ("caspar-ndi (runtime-loaded SDK)", "main (#2)"),
     10: ("caspar-rundown (rundown logic without widgets)", "started"),
-    11: ("caspar-ui + caspar-client (shell, MainWindow, styles, assets)", "PR #6"),
+    11: ("caspar-ui + caspar-client (shell, MainWindow, styles, assets)", "main (#6)"),
     12: ("caspar-core (event bus, managers, events)", "started"),
     13: ("caspar-playout media items", "started"),
     14: ("caspar-playout control items", "started"),
@@ -52,7 +52,8 @@ ITEMS = {
     "n/a": ("not ported on purpose", "n/a"),
 }
 
-# Files that are C++-tooling only. Each has a reason; they get no Rust counterpart.
+# Files that are C++-tooling only. Each has a reason; they get no Rust counterpart. Deliberate behaviour
+# differences of ported code are in crates/<name>/DIFFERENCES.md, not here.
 NOT_PORTED = {
     "tools/syntax-check.py": "compiles changed C++ with /Zs; cargo check does this",
     "tools/check-loops.py": "C++ dangling-temporary lint; the borrow checker rejects it",

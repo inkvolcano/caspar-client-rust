@@ -39,16 +39,16 @@ wave and update the statuses at the top of the script. Line counts are text line
 |---|---|---|---:|---:|
 | amcp | caspar-amcp | main (#1, #4) | 13 | 1,603 |
 | common0 | caspar-common (Timecode, Xml, MediaListing, StreamCommand) | main | 11 | 1,508 |
-| 1 | caspar-common batch A: rundown and operating rules | PR #7 | 49 | 3,792 |
+| 1 | caspar-common batch A: rundown and operating rules | main (#7) | 49 | 3,792 |
 | 2 | caspar-common batch B: media, audio, templates | started | 48 | 5,916 |
 | 3 | caspar-common batch C: app, layout, releases, server config | started | 43 | 6,835 |
-| 4 | caspar-osc (replaces lib/oscpack) | started | 56 | 7,441 |
-| 5 | caspar-gpi | PR #5 | 7 | 1,311 |
+| 4 | caspar-osc (replaces lib/oscpack) | PR #8 | 56 | 7,441 |
+| 5 | caspar-gpi | main (#5) | 7 | 1,311 |
 | 6 | caspar-web + caspar-repository | started | 14 | 583 |
-| 7 | caspar-db (Sql, DatabaseManager, Core/Models) | PR #3 | 101 | 4,394 |
+| 7 | caspar-db (Sql, DatabaseManager, Core/Models) | main (#3) | 101 | 4,394 |
 | 8 | caspar-commands (45 command types, XML) | started | 109 | 8,926 |
-| 9 | caspar-ndi (runtime-loaded SDK) | PR #2 | 23 | 4,128 |
-| 11 | caspar-ui + caspar-client (shell, MainWindow, styles, assets) | PR #6 | 254 | 11,034 |
+| 9 | caspar-ndi (runtime-loaded SDK) | main (#2) | 23 | 4,128 |
+| 11 | caspar-ui + caspar-client (shell, MainWindow, styles, assets) | main (#6) | 254 | 11,034 |
 | 12 | caspar-core (event bus, managers, events) | started | 163 | 4,482 |
 | 13 | caspar-playout media items | started | 45 | 19,526 |
 | 14 | caspar-playout control items | started | 90 | 27,486 |
@@ -67,7 +67,7 @@ wave and update the statuses at the top of the script. Line counts are text line
 | 39 | docs | backlog | 3 | 345 |
 | n/a | not ported on purpose | n/a | 11 | 1,006 |
 
-Merged: 3,111 lines (1.5%). In open PRs: 24,659 lines (11.9%). These are source lines covered by an item, not a measure of how complete each PR is; see the per-item notes.
+Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source lines covered by an item, not a measure of how complete each PR is; see the per-item notes.
 
 ## Per-item notes
 
@@ -127,7 +127,7 @@ Merged: 3,111 lines (1.5%). In open PRs: 24,659 lines (11.9%). These are source 
 
 </details>
 
-<details><summary>Item 1: caspar-common batch A: rundown and operating rules (PR #7), 49 files</summary>
+<details><summary>Item 1: caspar-common batch A: rundown and operating rules (main (#7)), 49 files</summary>
 
 - `src/Common/AsRunLog.h` (252)
 - `src/Common/AutoSaveNaming.h` (84)
@@ -282,7 +282,7 @@ Merged: 3,111 lines (1.5%). In open PRs: 24,659 lines (11.9%). These are source 
 
 </details>
 
-<details><summary>Item 4: caspar-osc (replaces lib/oscpack) (started), 56 files</summary>
+<details><summary>Item 4: caspar-osc (replaces lib/oscpack) (PR #8), 56 files</summary>
 
 - `src/Core/OscSubscription.cpp` (24)
 - `src/Core/OscSubscription.h` (26)
@@ -343,7 +343,7 @@ Merged: 3,111 lines (1.5%). In open PRs: 24,659 lines (11.9%). These are source 
 
 </details>
 
-<details><summary>Item 5: caspar-gpi (PR #5), 7 files</summary>
+<details><summary>Item 5: caspar-gpi (main (#5)), 7 files</summary>
 
 - `src/Gpi/CMakeLists.txt` (28)
 - `src/Gpi/GpiDevice.cpp` (62)
@@ -374,7 +374,7 @@ Merged: 3,111 lines (1.5%). In open PRs: 24,659 lines (11.9%). These are source 
 
 </details>
 
-<details><summary>Item 7: caspar-db (Sql, DatabaseManager, Core/Models) (PR #3), 101 files</summary>
+<details><summary>Item 7: caspar-db (Sql, DatabaseManager, Core/Models) (main (#3)), 101 files</summary>
 
 - `src/Core/Core.qrc` (60)
 - `src/Core/DatabaseManager.cpp` (1838)
@@ -594,7 +594,7 @@ Merged: 3,111 lines (1.5%). In open PRs: 24,659 lines (11.9%). These are source 
 
 </details>
 
-<details><summary>Item 9: caspar-ndi (runtime-loaded SDK) (PR #2), 23 files</summary>
+<details><summary>Item 9: caspar-ndi (runtime-loaded SDK) (main (#2)), 23 files</summary>
 
 - `src/Ndi/CMakeLists.txt` (28)
 - `src/Ndi/NdiManager.cpp` (260)
@@ -622,7 +622,7 @@ Merged: 3,111 lines (1.5%). In open PRs: 24,659 lines (11.9%). These are source 
 
 </details>
 
-<details><summary>Item 11: caspar-ui + caspar-client (shell, MainWindow, styles, assets) (PR #6), 254 files</summary>
+<details><summary>Item 11: caspar-ui + caspar-client (shell, MainWindow, styles, assets) (main (#6)), 254 files</summary>
 
 - `src/Shell/Application.cpp` (23)
 - `src/Shell/Application.h` (15)
