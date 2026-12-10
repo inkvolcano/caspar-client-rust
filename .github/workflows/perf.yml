@@ -13,8 +13,12 @@ name: Performance gates
 
 on:
   pull_request:
+    # A change to Markdown only (docs, DIFFERENCES.md) builds and runs nothing
+    # this workflow measures (docs/testing/ci-speed.md).
+    paths-ignore: ["**/*.md"]
   push:
     branches: [main]
+    paths-ignore: ["**/*.md"]
   schedule:
     - cron: "41 2 * * *"
   workflow_dispatch:
@@ -54,6 +58,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
+          save-if: ${{ github.event_name != 'pull_request' }}
           key: perf
 
       - name: Build this pull request
@@ -120,6 +126,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # Pull requests restore the cache but never save one (docs/testing/ci-speed.md).
+          save-if: ${{ github.event_name != 'pull_request' }}
           key: perf
       - name: Build
         run: cargo build --release --locked -p caspar-client -p caspar-perf-gates

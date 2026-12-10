@@ -221,6 +221,8 @@ pub struct Probe {
     pub color_space: String,
     /// The picture's `color_range` tag, empty when it has none.
     pub color_range: String,
+    /// The picture's pixel format (`yuv420p`, `rgba`, ...).
+    pub pix_fmt: String,
 }
 
 impl Probe {
@@ -237,10 +239,9 @@ impl Probe {
     /// The filter a clip's pictures go through for the Preview panel: Qt's
     /// colour matrix and range for this picture ([`picture::clip_filter`]).
     pub fn clip_filter(&self) -> String {
-        picture::clip_filter(
-            ColourMatrix::of(&self.color_space, self.height),
-            picture::ffmpeg_range(&self.color_range),
-        )
+        let matrix = (!picture::is_rgb(&self.pix_fmt, &self.color_space))
+            .then(|| ColourMatrix::of(&self.color_space, self.height));
+        picture::clip_filter(matrix, picture::ffmpeg_range(&self.color_range))
     }
 }
 
@@ -289,6 +290,7 @@ impl Probe {
                     let tag = |key: &str| stream[key].as_str().unwrap_or("").to_string();
                     probe.color_space = tag("color_space");
                     probe.color_range = tag("color_range");
+                    probe.pix_fmt = tag("pix_fmt");
                     probe.frame_rate = [&stream["avg_frame_rate"], &stream["r_frame_rate"]]
                         .iter()
                         .filter_map(|v| v.as_str().and_then(rational))
@@ -373,6 +375,10 @@ struct StreamShared {
     last_picture: Mutex<Option<Instant>>,
     /// The height of the newest picture, 0 before the first.
     picture_height: std::sync::atomic::AtomicU32,
+    /// Which video decoder's pictures are shown. A decoder started to put
+    /// the colour matrix right takes over with its first picture; until then
+    /// the one before it goes on showing the stream.
+    generation: std::sync::atomic::AtomicU32,
 }
 
 /// A stream played through `ffmpeg`.
@@ -393,6 +399,7 @@ impl FfmpegStreamPlayer {
             error: Mutex::new(None),
             last_picture: Mutex::new(None),
             picture_height: std::sync::atomic::AtomicU32::new(0),
+            generation: std::sync::atomic::AtomicU32::new(0),
         });
 
         let for_thread = shared.clone();
@@ -558,6 +565,10 @@ fn receive(
     let mut held: Vec<Arc<[u8]>> = Vec::new();
     let mut video: Option<Fed> = None;
     let mut matrix = picture::stream_matrix_guess(options.height_hint);
+    // A decoder started with the right matrix, not yet showing pictures.
+    let mut pending: Option<(Fed, u32, Instant)> = None;
+    let mut next_generation = 0u32;
+    let mut gave_up = false;
     let mut audio: Option<(Fed, i32)> = None;
     let mut buffer = vec![0u8; 65536];
 
@@ -600,26 +611,43 @@ fn receive(
                         .collect();
                     *shared.tracks.lock().unwrap() = tracks;
 
-                    let fed = start_stream_video(backend, options, matrix, shared)?;
+                    let fed = start_stream_video(backend, options, matrix, 0, shared)?;
                     for earlier in &held {
                         fed.send(earlier);
                     }
                     video = Some(fed);
                 }
             } else {
-                // The first picture says how tall the stream is; a matrix
-                // guessed wrong is put right once, by a new decoder (it
-                // starts at the next key frame, within a second for the
-                // built-in streams).
-                let height = shared.picture_height.load(Ordering::Relaxed);
-                if height > 0 && ColourMatrix::of("", height) != matrix {
-                    matrix = ColourMatrix::of("", height);
-                    shared.picture_height.store(0, Ordering::Relaxed);
-                    // The old decoder is killed before the new one starts.
-                    drop(video.take());
-                    video = Some(start_stream_video(backend, options, matrix, shared)?);
+                // The first picture says how tall the stream is. A matrix
+                // guessed wrong is put right by a second decoder, which takes
+                // over with its first picture; the first one goes on showing
+                // the stream until then, because a stream whose key frames
+                // or parameter sets are rare (the "Original" preset: x264's
+                // 250-frame interval, headers sent once) may give the second
+                // one nothing to decode for a long time, or ever. libVLC
+                // chose inside its one decoder and never stopped.
+                if let Some((_, generation, since)) = &pending {
+                    if shared.generation.load(Ordering::Acquire) == *generation {
+                        video = pending.take().map(|(fed, _, _)| fed);
+                    } else if since.elapsed() > PENDING_DECODER_LIMIT {
+                        // Nothing decodable came: the picture stays as it is.
+                        pending = None;
+                        gave_up = true;
+                    }
+                } else if !gave_up {
+                    let height = shared.picture_height.load(Ordering::Relaxed);
+                    if height > 0 && ColourMatrix::of("", height) != matrix {
+                        matrix = ColourMatrix::of("", height);
+                        next_generation += 1;
+                        let fed =
+                            start_stream_video(backend, options, matrix, next_generation, shared)?;
+                        pending = Some((fed, next_generation, Instant::now()));
+                    }
                 }
                 if let Some(fed) = &video {
+                    fed.send(&data);
+                }
+                if let Some((fed, _, _)) = &pending {
                     fed.send(&data);
                 }
             }
@@ -659,9 +687,13 @@ fn stream_video_command(
     ]);
     // As little waiting as a decoder can do: this is a monitor, and a second
     // behind the output is a second too late to be one.
+    // No `-fflags nobuffer`: it throws away the packets read while the
+    // stream is being probed, which is the first key frame. With the
+    // built-in parameters the next one is a second later; with x264's
+    // default interval ("Original" preset) ten, and with parameter sets sent
+    // once, never. libVLC kept them. The probe is 32 KB, so keeping it costs
+    // no noticeable delay.
     c.args([
-        "-fflags",
-        "nobuffer",
         "-flags",
         "low_delay",
         "-probesize",
@@ -696,10 +728,15 @@ fn stream_video_command(
     c
 }
 
+/// How long a decoder started to correct the colour matrix may take to show
+/// its first picture before it is given up and the stream stays as it is.
+const PENDING_DECODER_LIMIT: Duration = Duration::from_secs(30);
+
 fn start_stream_video(
     backend: &FfmpegBackend,
     options: &StreamOptions,
     matrix: ColourMatrix,
+    generation: u32,
     shared: &Arc<StreamShared>,
 ) -> Result<Fed, String> {
     let (fed, stdout) =
@@ -712,16 +749,22 @@ fn start_stream_video(
     let for_reader = shared.clone();
     std::thread::Builder::new()
         .name("LiveStreamVideo".to_string())
-        .spawn(move || read_stream_pictures(stdout, &for_reader))
+        .spawn(move || read_stream_pictures(stdout, &for_reader, generation))
         .map_err(|e| e.to_string())?;
     Ok(fed)
 }
 
-fn read_stream_pictures(stdout: std::process::ChildStdout, shared: &StreamShared) {
+fn read_stream_pictures(stdout: std::process::ChildStdout, shared: &StreamShared, generation: u32) {
     let mut reader = BufReader::with_capacity(1 << 20, stdout);
     while !shared.pictures.cancelled.load(Ordering::Relaxed) {
         match pam::read_frame(&mut reader) {
             Ok(Some(frame)) => {
+                // A newer decoder takes over with its first picture; an
+                // older one's pictures are no longer shown.
+                let current = shared.generation.fetch_max(generation, Ordering::AcqRel);
+                if generation < current {
+                    continue;
+                }
                 shared.picture_height.store(frame.height, Ordering::Relaxed);
                 shared.pictures.publish(frame);
                 *shared.last_picture.lock().unwrap() = Some(Instant::now());
@@ -729,7 +772,9 @@ fn read_stream_pictures(stdout: std::process::ChildStdout, shared: &StreamShared
             _ => break,
         }
     }
-    shared.pictures.ended.store(true, Ordering::Relaxed);
+    if shared.generation.load(Ordering::Acquire) == generation {
+        shared.pictures.ended.store(true, Ordering::Relaxed);
+    }
 }
 
 fn start_stream_audio(

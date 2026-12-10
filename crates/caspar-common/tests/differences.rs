@@ -109,3 +109,16 @@ fn an_unreadable_date_is_none() {
     let marker = parse_marker("pid=12\nwhen=2026-12-10T08:00:00\nbuild=330\n");
     assert!(marker.when.is_some());
 }
+
+// difference: common/delayed-scroll-default-double-click
+#[test]
+fn a_pressed_row_scrolls_after_the_default_double_click_interval() {
+    use caspar_common::scroll_to::{delayed_auto_scroll_ms, double_click_interval_ms};
+    let interval = if cfg!(any(windows, target_os = "macos")) {
+        500
+    } else {
+        400
+    };
+    assert_eq!(double_click_interval_ms(), interval);
+    assert_eq!(delayed_auto_scroll_ms(), interval + 100);
+}

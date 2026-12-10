@@ -164,6 +164,13 @@ pub fn from_this_run(elapsed: f64, since_run_ms: u64) -> bool {
 }
 
 impl MovieOsc {
+    /// `FileModel::getClip()` and `getTotalClip()`: the last `file/clip`'s
+    /// in point and length played, in seconds (0 before any). Nothing clears
+    /// them, as in the original.
+    pub fn clip(&self) -> (f64, f64) {
+        (self.clip, self.total_clip)
+    }
+
     /// Takes one message. `item_name` is the item's file name
     /// (`LibraryModel::getName`): a name message for another file is
     /// dropped, compared without the extension and without case.
