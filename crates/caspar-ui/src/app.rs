@@ -2473,6 +2473,7 @@ impl CasparApp {
             || self.repository.dialog_open()
             || self.as_run_export.is_open()
             || caspar_common::dialog::modal_box_open(ctx)
+            || self.dialog_covers(ctx)
     }
 
     /// Quit ([`crate::shutdown`]): once, after the window agreed to close.
