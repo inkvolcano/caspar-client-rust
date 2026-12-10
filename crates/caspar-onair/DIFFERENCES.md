@@ -215,12 +215,6 @@ What this crate hands on, and where it is done now.
   window's `HostedPanels` (`caspar-ui/src/hosted.rs`) hands to the panels. <!-- difference: onair/events-panels -->
 - **Cross-tab autoplay and gateways**: `Player` and `Playout` pass
   `Effect::CrossTabGateway*` on untouched. `gateway::TabsPlayout` (item 139)
-  answers them with one `Playout` per tab of a
-  `caspar_rundown_tabs::Workspace` (used by `caspar-e2e`'s gateway tests).
-  The window does the same without it: each tab has its own `OnAirHost`,
-  and `HostedPanels::played` hands the cross-tab effects to the window's
-  `Workspace`, which executes them in the other tab at its next pump, where
-  that tab's own player plays them. <!-- difference: onair/cross-tab-autoplay-gateways -->
   is the layer that answers them: one `Playout` per tab of a
   `caspar_rundown_tabs::Workspace`, which finds the other tab; what that
   tab then plays goes through its own `Playout`. The window (caspar-ui)

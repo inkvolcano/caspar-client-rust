@@ -40,8 +40,6 @@ why.
   moves when it is let go on another tab (`tab_drop`), where `QTabBar` slid
   it live; dragged onto the other split pane it moves there, as in the
   original. <!-- difference: panel-rundown/tabs-dragged-dropped-not-slid -->
-- **Selection and alternating-row colours** come from the egui theme; the
-  original's came from the application style sheet, which the shell ports. <!-- difference: panel-rundown/selection-alternating-row-colours-2 -->
 - **Selection and alternating-row colours** are the theme's own rules
   (`DisplaySettings::tree`, which the shell reads from the stylesheets). The
   visual comparison with the original is docs/visual/rundown.md; what it

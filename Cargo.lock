@@ -1054,6 +1054,7 @@ dependencies = [
  "caspar-common",
  "caspar-db",
  "caspar-log",
+ "caspar-ops",
  "caspar-sheets",
  "chrono",
  "chrono-tz",

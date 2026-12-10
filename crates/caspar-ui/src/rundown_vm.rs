@@ -725,12 +725,18 @@ impl CoreRundownVm {
 
     /// The active rundown's file or URL (`activeRundown`).
     pub fn path(&self) -> String {
-        self.active_tab()
-            .and_then(|t| self.workspace.tab(t))
-            .map_or_else(
-                || NEW_RUNDOWN.to_string(),
-                |t| t.active_rundown().to_string(),
-            )
+        match self.active_tab() {
+            Some(tab) => self.path_of(tab),
+            None => NEW_RUNDOWN.to_string(),
+        }
+    }
+
+    /// One tab's file, or the new-rundown name when it has none.
+    pub fn path_of(&self, tab: TabId) -> String {
+        self.workspace.tab(tab).map_or_else(
+            || NEW_RUNDOWN.to_string(),
+            |t| t.active_rundown().to_string(),
+        )
     }
 
     /// The active tab's title (file name, lock and remote marks included).
@@ -1239,6 +1245,11 @@ impl CoreRundownVm {
     /// cache, read again when Settings change).
     pub fn set_factory_settings(&mut self, factory: FactorySettings) {
         self.factory = factory;
+    }
+
+    /// What new rows are built with (`RundownItemFactory`'s settings).
+    pub fn factory_settings(&self) -> FactorySettings {
+        self.factory
     }
 
     /// The Library panel's channel and layer selectors, which a dropped
