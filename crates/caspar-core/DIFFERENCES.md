@@ -76,9 +76,6 @@ Ported from `src/Core` at inkvolcano/casparcg-client `073ece65`: `EventManager`,
 - **A thumbnail whose server has settings but no connection is dropped** like one whose
   server is gone. The original dereferences null; the two maps are kept together, so this
   cannot be reached in either. <!-- difference: core/thumbnail-whose-server-has-settings-but (no test: unreachable in both clients: the two maps are kept together) -->
-- **A media row with no date is stored with a NULL timestamp.** The original stores NULL
-  when the listing had no date field and `''` when it had an empty one. `caspar_amcp::CasparMedia`
-  has an empty string for both; NULL is by far the usual case and is what is written. <!-- difference: core/media-row-no-date-stored-null -->
 - **A removed server is let go of by hand.** The original's connections end when the removed
   `CasparDevice` is destroyed. Here something else may still hold it, so `LibraryManager`
   stops listening when `DeviceRemoved` arrives; signals from it still queued are dropped. <!-- difference: core/removed-server-let-go-hand -->

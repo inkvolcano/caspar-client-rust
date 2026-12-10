@@ -27,6 +27,8 @@ One commit each; the entry is gone and a test pins the C++ behaviour.
 | `rundown-tabs/paste-linked-clones-rewrites-clipboard-copy` (follow-up) | Paste as Linked Clones writes the clipboard back through Boost's `write_xml`, as the original (`ptree::write_xml`, `rundown_xml::relink_clipboard`). | `oracle/ptree_write` against Boost 1.83 on every `ptree.cases` document plus new ones. |
 | `db/kept-failing-query-no-placeholders-c` (follow-up) | A library filter query that does not prepare logs the statement the C++ built and "No query Unable to fetch row" / "Parameter count mismatch"; the no-query line lost a stray space. | Qt 6.4.2 QSQLITE, `caspar-db/tests/failing_query_log.rs`. |
 | `settings/fallback-files-keys`, `settings/no-lock-file` (follow-up) | Linux `QSettings` reads the organisation and `$XDG_CONFIG_DIRS` fallbacks (`FallbackSettings`), and INI writes take Qt's `QLockFile`. | Checked against Qt 6.4.2 (`caspar-settings/tests/fallbacks.rs` values; lock waits both ways). |
+| `db/kept-timecode-clip-without-length-c` (follow-up) | A clip without a length stores a NULL `Library.Timecode`, as the C++ null `QString` does (`LibraryModel::timecode_null`, `with_timecode`). `core/media-row-no-date-stored-null` was stale: the C++ timestamp is never empty, so it is gone. | `caspar-db/tests/differences.rs`, `caspar-core/tests/library_manager.rs`. |
+| `web/accept-language-linux` (follow-up) | Accept-Language on Linux comes from Qt 6.4.2's own locale table and lookup rule (`qt_locales.rs`, generated), including `qlocale_unix`'s fallback. | `oracle/locale_names` (550 cases, 0 differences). |
 
 ## Fixable, left for the main thread
 
@@ -35,11 +37,9 @@ with an open PR. Estimates include re-running the oracle.
 
 | Entry | Work | Estimate | Recommendation |
 |---|---|---|---|
-| `core/media-row-no-date-stored-null`, `db/kept-timecode-clip-without-length-c` | Store `''` vs NULL exactly as the C++ does; needs `CasparMedia` and `LibraryModel` to tell "missing" from "empty". Both clients read either back the same. | 1-2 h each | Keep: no reader can tell. |
 | `settings/ini-files-windows` | Case-insensitive keys and file order for INI on Windows. Nothing uses an INI file on Windows. | 2 h | Keep. |
 | `settings/dates`, `settings/datetime-types-crate-does-not-decode` | Decode plist dates and `@DateTime`/QtGui `@Variant` types instead of keeping bytes. Same bytes for anything Qt wrote. | 3-4 h | Keep. |
 | `updater/operating-system-line-about-txt-approximated` | Port `QSysInfo::prettyProductName()` fully (rare Windows editions, macOS names). Bug report text only. | 2 h | Keep. |
-| `web/accept-language-linux` | Use CLDR likely-subtags in full, as Qt does, instead of a table of common languages. | 2 h | Keep unless an HTTP endpoint keys on it. |
 | `web/unicode-host-names`, `qtcompat/georgian-capitals-unassigned-code-points-host` | Ship Qt 6.4's Unicode 14 UTS #46 table instead of the `idna` crate's newer one. | 3 h | Keep: only Georgian capitals and unassigned code points differ. |
 | `web/http-1-1-over-tls` | Negotiate HTTP/2 by ALPN for `https`, as Qt 6 does. Request content is the same. | 4 h | Keep. |
 | `common/config-reader-re-implementation-qxmlstreamreader-not`, `common/server-config-error-wording` | Port Qt's generated LALR XML grammar so every malformed server config gets Qt's message and line (47 of 2,000 random documents differ today). | 1-2 days | Keep: both refuse the same files. |

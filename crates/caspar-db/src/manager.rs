@@ -281,6 +281,7 @@ fn library_row(row: &Row<'_>) -> LibraryModel {
         r#type: text(row, 3),
         thumbnail_id: int(row, 4),
         timecode: text(row, 5),
+        timecode_null: row.get_ref(5).is_ok_and(|v| v == ValueRef::Null),
         size: long(row, 6),
         timestamp: opt_text(row, 7),
     }
@@ -1738,7 +1739,7 @@ impl Inner {
                     (":DeviceId", &device_id),
                     (":TypeId", type_id),
                     (":ThumbnailId", &model.thumbnail_id),
-                    (":Timecode", &model.timecode),
+                    (":Timecode", &(!model.timecode_null).then_some(&model.timecode)),
                     (":Size", &model.size),
                     (":Timestamp", &model.timestamp),
                 ],

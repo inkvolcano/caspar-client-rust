@@ -407,7 +407,7 @@ async fn media_new_on_the_server_is_inserted_and_media_gone_is_deleted() {
     assert_eq!(names(spy.drain()), vec!["mediaChanged"]);
 }
 
-// difference: core/media-row-no-date-stored-null
+// Library rows keep the C++ null-ness of the date and the timecode.
 #[tokio::test(start_paused = true)]
 async fn an_inserted_media_row_carries_what_the_server_said() {
     use caspar_core::interfaces::Store;
@@ -473,8 +473,15 @@ async fn an_inserted_media_row_carries_what_the_server_said() {
     library.media_changed(
         &[
             media("AMB", "MOVIE", 6445960, "20260202000000"),
-            // A listing with no date (or an empty one): stored as NULL.
+            // A listing with no date: the C++ entry's timestamp is a null
+            // QString (an empty field cannot reach it: the fields are split
+            // with SkipEmptyParts), stored as NULL.
             media("NODATE", "STILL", 10, ""),
+            // No length: a null timecode, stored as NULL too.
+            CasparMedia {
+                timecode: String::new(),
+                ..media("NOLENGTH", "AUDIO", 3, "")
+            },
         ],
         &shared(&device),
     );
@@ -504,6 +511,7 @@ async fn an_inserted_media_row_carries_what_the_server_said() {
                 r#type: "MOVIE".to_string(),
                 thumbnail_id: 0,
                 timecode: "00:00:10:00".to_string(),
+                timecode_null: false,
                 size: 6445960,
                 timestamp: Some("20260202000000".to_string()),
             },
@@ -515,9 +523,13 @@ async fn an_inserted_media_row_carries_what_the_server_said() {
                 r#type: "STILL".to_string(),
                 thumbnail_id: 0,
                 timecode: "00:00:10:00".to_string(),
+                timecode_null: false,
                 size: 10,
                 timestamp: None,
             },
+            LibraryModel::new(0, "NOLENGTH", "NOLENGTH", "", "AUDIO", 0, "")
+                .with_timecode(None)
+                .with_details(3, None),
             LibraryModel::new(0, "LOWER/THIRD", "LOWER/THIRD", "", "TEMPLATE", 0, ""),
             LibraryModel::new(0, "SCORES", "SCORES", "", "DATA", 0, ""),
         ]
