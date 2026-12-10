@@ -581,6 +581,27 @@ fn the_last_tab_of_the_primary_pane_closes_the_split_too() {
     assert_eq!(w.total_tab_count(), 2);
 }
 
+/// Deep review of #148, finding 4: however a pane's last tab gets closed
+/// (here the host closes it directly, as an answered close prompt does),
+/// the split goes and no pane is left empty with nothing active.
+#[test]
+fn closing_a_panes_last_tab_directly_closes_the_split() {
+    for focused in [Secondary, Primary] {
+        let (mut w, _, tabs) = with_tabs(2);
+        w.split_horizontal();
+        assert_eq!(w.pane_tabs(Secondary), [tabs[1]]);
+        w.set_focused_pane(focused);
+        let closing = w.current_tab(focused).unwrap();
+        w.finish_close(closing);
+        assert!(!w.is_split(), "{focused:?}");
+        assert_eq!(w.focused_pane(), Primary);
+        let left: Vec<TabId> = tabs.iter().copied().filter(|&t| t != closing).collect();
+        assert_eq!(w.pane_tabs(Primary), left);
+        assert_eq!(w.active_tab(), Some(left[0]));
+        assert_eq!(w.active_tabs(), [left[0]]);
+    }
+}
+
 #[test]
 fn a_tab_moved_to_the_other_pane_becomes_current_there() {
     let (mut w, _, tabs) = with_tabs(3);

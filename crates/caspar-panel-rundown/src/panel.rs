@@ -1249,7 +1249,7 @@ fn row_ui(
     if let Some((_, tooltip)) = shell.filter(|(_, tip)| !tip.is_empty()) {
         ui.interact(
             label_rect,
-            stable_id(("rundown-label", item.id.0)),
+            stable_id(("rundown-label", tab.id.0, item.id.0)),
             Sense::hover(),
         )
         .on_hover_text(tooltip);
@@ -1272,10 +1272,14 @@ fn row_ui(
             font,
             Color32::WHITE,
         );
-        ui.interact(r, stable_id(("rundown-frozen", item.id.0)), Sense::hover())
-            .on_hover_text(
-                "The server's time for this clip has not moved for three seconds while it plays.",
-            );
+        ui.interact(
+            r,
+            stable_id(("rundown-frozen", tab.id.0, item.id.0)),
+            Sense::hover(),
+        )
+        .on_hover_text(
+            "The server's time for this clip has not moved for three seconds while it plays.",
+        );
     }
 
     // Dropped by the on-air engine after an error (no C++ counterpart: the
@@ -1305,8 +1309,12 @@ fn row_ui(
             font,
             Color32::WHITE,
         );
-        ui.interact(r, stable_id(("rundown-stopped", item.id.0)), Sense::hover())
-            .on_hover_text(detail.as_str());
+        ui.interact(
+            r,
+            stable_id(("rundown-stopped", tab.id.0, item.id.0)),
+            Sense::hover(),
+        )
+        .on_hover_text(detail.as_str());
     }
 
     // A gateway's buttons under its label (`rebuildExitButtons`).
@@ -1354,7 +1362,11 @@ fn row_ui(
                 faded(text_color, frame_opacity),
             );
             let clicked = ui
-                .interact(r, stable_id(("rundown-exit", item.id.0, n)), Sense::click())
+                .interact(
+                    r,
+                    stable_id(("rundown-exit", tab.id.0, item.id.0, n)),
+                    Sense::click(),
+                )
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                 .clicked();
             if clicked {
@@ -1487,10 +1499,13 @@ fn row_ui(
             FontId::proportional(10.0),
             rgba(mark.color),
         );
-        let mark_response =
-            ui.interact(r, stable_id(("rundown-mark", item.id.0, n)), Sense::hover());
+        let mark_response = ui.interact(
+            r,
+            stable_id(("rundown-mark", tab.id.0, item.id.0, n)),
+            Sense::hover(),
+        );
         if mark.glyph == "\u{1f5bc}" {
-            mark_response.on_hover_ui(|ui| reference_image_tooltip(ui, item));
+            mark_response.on_hover_ui(|ui| reference_image_tooltip(ui, tab.id, item));
         } else if !mark.tooltip.is_empty() {
             mark_response.on_hover_text(mark.tooltip);
         }
@@ -1695,7 +1710,7 @@ fn row_ui(
     if !item.reference_image.is_empty() || !item.note.trim().is_empty() {
         response
             .clone()
-            .on_hover_ui(|ui| reference_image_tooltip(ui, item));
+            .on_hover_ui(|ui| reference_image_tooltip(ui, tab.id, item));
     }
 
     let context_response = response.clone();
@@ -1743,15 +1758,32 @@ fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32)
     }
 }
 
-fn reference_image_tooltip(ui: &mut Ui, item: &RundownItem) {
+fn reference_image_tooltip(ui: &mut Ui, tab: TabId, item: &RundownItem) {
     if let Some((mime, bytes)) = decode_data_uri(&item.reference_image) {
-        let uri = format!("bytes://rundown-reference-{}.{}", item.id.0, mime);
+        let uri = reference_image_uri(tab, item, &mime);
         ui.add(egui::Image::from_bytes(uri, bytes).max_size(vec2(320.0, 240.0)));
     }
     let note = item.note.trim();
     if !note.is_empty() {
         ui.label(note);
     }
+}
+
+/// The name egui keeps a row's decoded reference image under. egui caches
+/// images by this name, so it holds the tab (row ids count from 1 in every
+/// rundown, so another tab's row 1 must not show this one's picture) and the
+/// picture itself (a row given a new picture must not show the old one).
+pub fn reference_image_uri(tab: TabId, item: &RundownItem, extension: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    item.reference_image.hash(&mut hasher);
+    format!(
+        "bytes://rundown-reference-{}-{}-{:016x}.{}",
+        tab.0,
+        item.id.0,
+        hasher.finish(),
+        extension
+    )
 }
 
 /// A `data:image/...;base64,` URI as (extension, bytes).
@@ -2116,6 +2148,28 @@ mod tests {
     }
 
     use super::*;
+
+    /// Deep review of #148: egui keeps decoded reference images by name, so
+    /// row 1 of two tabs, and a row given a new picture, need names of
+    /// their own, or hovering shows another row's picture.
+    #[test]
+    fn reference_images_are_cached_per_tab_and_per_picture() {
+        let mut item = RundownItem::new(1, "STILL", "Logo");
+        item.reference_image = "data:image/png;base64,AAAA".into();
+        let a = reference_image_uri(TabId(1), &item, "png");
+        assert_eq!(a, reference_image_uri(TabId(1), &item, "png"), "stable");
+        assert_ne!(
+            a,
+            reference_image_uri(TabId(2), &item, "png"),
+            "another tab"
+        );
+        item.reference_image = "data:image/png;base64,BBBB".into();
+        assert_ne!(
+            a,
+            reference_image_uri(TabId(1), &item, "png"),
+            "another picture"
+        );
+    }
 
     #[test]
     fn a_dragged_tab_moves_along_its_bar_or_to_the_other_pane() {

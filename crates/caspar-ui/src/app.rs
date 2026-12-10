@@ -441,6 +441,15 @@ impl CasparApp {
         true
     }
 
+    /// Open Recent in the rundown's own menu: the chosen path opens as
+    /// File > Open Recent opens one.
+    fn open_recent_from_rundown(&mut self) {
+        for path in self.hosted.rundown_vm_mut().take_recent_opens() {
+            self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, &path));
+            self.hosted.rundown.model.focus_active_tree();
+        }
+    }
+
     /// The window's own message boxes: the information boxes the window's
     /// parts asked for, one at a time, and `Restart the Client?`.
     fn window_prompts(&mut self, ctx: &egui::Context) {
@@ -2027,6 +2036,7 @@ impl CasparApp {
         for command in self.hosted.rundown_vm_mut().take_shell_commands() {
             self.execute(&ctx, command);
         }
+        self.open_recent_from_rundown();
         for path in self.hosted.ops.take_open_requests() {
             self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, &path));
         }
@@ -2073,6 +2083,7 @@ impl CasparApp {
         for command in self.hosted.rundown_vm_mut().take_shell_commands() {
             self.execute(&ctx, command);
         }
+        self.open_recent_from_rundown();
         // A field with a label just left of it is read out by that label's
         // text, as Qt's form layouts name their fields.
         caspar_common::accessible::name_from_neighbours(&ctx);
@@ -2173,6 +2184,33 @@ mod window_prompt_tests {
             .status
             .iter()
             .any(|m| m.text == NOT_RESTARTED && m.timeout == Some(Duration::from_secs(4))));
+    }
+
+    /// Deep review of #148, finding 5: Open Recent in the rundown panel's
+    /// menu opens the path the operator clicked, in the window, not what
+    /// the File menu's (possibly stale) list holds at that index.
+    #[test]
+    fn open_recent_in_the_rundown_menu_opens_that_file() {
+        use caspar_panel_rundown::menus::RundownCommand as MenuCommand;
+        use caspar_panel_rundown::model::RundownAction;
+        use caspar_panel_rundown::RundownViewModel;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Late show.xml");
+        std::fs::write(&path, "<items></items>").unwrap();
+        let path = path.to_string_lossy().to_string();
+        let (ctx, mut app) = app();
+        // The File menu's list was last read before this file was in it.
+        app.data.recent = vec!["/nowhere/Old.xml".into()];
+        let vm = app.hosted.rundown_vm_mut();
+        vm.set_recent(vec!["/nowhere/Other.xml".into(), path.clone()]);
+        let before = vm.tab_ids().len();
+        vm.apply(RundownAction::Rundown(MenuCommand::OpenRecent(
+            path.clone(),
+        )));
+        frame(&ctx, &mut app);
+        let vm = app.hosted.rundown_vm_mut();
+        assert_eq!(vm.tab_ids().len(), before + 1);
+        assert_eq!(vm.path(), path);
     }
 
     #[test]

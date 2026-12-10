@@ -529,19 +529,44 @@ impl HostedPanels {
         item: Option<caspar_rundown::ItemId>,
         preview_active: bool,
     ) {
+        // The rundown in front (`RundownWidget` hands the event to its
+        // current tab).
+        let tab = self.rundown.model.active_tab();
+        self.execute_playout_in(services, tab, playout, source, item, preview_active);
+    }
+
+    /// The tabs of the on-air events waiting for the panels, for tests.
+    #[cfg(test)]
+    pub(crate) fn onair_event_tabs(&self) -> Vec<Option<TabId>> {
+        self.onair_events.iter().map(|(tab, _)| *tab).collect()
+    }
+
+    /// [`HostedPanels::execute_playout`] on one tab's rundown (a time
+    /// trigger fires in whichever tab holds its row); `None` is the tab in
+    /// front.
+    pub fn execute_playout_in(
+        &mut self,
+        services: Option<&Services>,
+        tab: Option<TabId>,
+        playout: caspar_rundown::PlayoutType,
+        source: caspar_rundown::ActionSource,
+        item: Option<caspar_rundown::ItemId>,
+        preview_active: bool,
+    ) {
         // What the rundown reported before this goes first.
         self.play(services);
         let outside = outside_for(&self.outside_override, services, self.preview_redirect);
-        // The rundown in front (`RundownWidget` hands the event to its
-        // current tab).
-        let Some(tab) = self.rundown.model.active_tab() else {
+        let Some(tab) = tab.or_else(|| self.rundown.model.active_tab()) else {
             return;
         };
+        if self.rundown.model.rundown_of(tab).is_none() {
+            return;
+        }
         if let Some(item) = item {
             self.rundown.model.clear_stopped(tab, item);
         }
         let onair = self.onair.entry(tab).or_default();
-        let events = self.rundown.model.edit(|rundown| {
+        let events = self.rundown.model.edit_tab(tab, |rundown| {
             onair.execute(rundown, &outside, playout, source, item, preview_active)
         });
         self.played(tab, events);
@@ -622,23 +647,32 @@ impl HostedPanels {
         for request in self.ops.take_playout() {
             match request {
                 OpsPlayout::Item {
+                    tab,
                     item,
                     kind,
                     allow_preview_redirect,
                 } => {
                     let preview = allow_preview_redirect && self.preview_redirect;
-                    self.execute_playout(
+                    self.execute_playout_in(
                         services,
+                        tab,
                         kind,
                         ActionSource::KeyPress,
                         Some(item),
                         preview,
                     );
                 }
-                OpsPlayout::Invoke { item, function } => {
+                OpsPlayout::Invoke {
+                    tab,
+                    item,
+                    function,
+                } => {
                     // `setPendingInvokeOverride(function)` on the template
                     // row, then Invoke; playing it takes the override.
-                    self.rundown.model.edit(|r| {
+                    let Some(tab) = tab.or_else(|| self.rundown.model.active_tab()) else {
+                        continue;
+                    };
+                    self.rundown.model.edit_tab(tab, |r| {
                         if r.tree().contains(item) {
                             if let caspar_commands::Command::Template(t) =
                                 r.tree_mut().command_mut(item)
@@ -647,8 +681,9 @@ impl HostedPanels {
                             }
                         }
                     });
-                    self.execute_playout(
+                    self.execute_playout_in(
                         services,
+                        Some(tab),
                         caspar_rundown::PlayoutType::Invoke,
                         ActionSource::KeyPress,
                         Some(item),
