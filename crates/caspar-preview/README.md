@@ -136,28 +136,32 @@ in the original.
 
 ## What stands in for crates not merged yet (`src/deps.rs`)
 
-- **Rules** (`src/deps/*.rs`): local ports of `Common/AudioLevelTrack.h`,
-  `MeterBallistics.h`, `LoudnessMeter.h`, `TemplatePreviewData.h`,
-  `PresenterOutputRules.h`, `ReferenceCaptureRules.h`, `ReferenceImage.h`,
-  `NdiInputRules.h`, each with the checks of its `tools/test-*.cpp`. They
-  stand in for the modules of the same name in `caspar-common`; swap for a
-  `use` when those land. (`FrozenRules` and `StreamCommand` are already in
-  `caspar-common` and are used from there.)
+- **Rules**: `Common/AudioLevelTrack.h`, `MeterBallistics.h`,
+  `LoudnessMeter.h`, `TemplatePreviewData.h`, `PresenterOutputRules.h`,
+  `ReferenceCaptureRules.h`, `ReferenceImage.h`, `NdiInputRules.h`,
+  `FrozenRules.h` and `StreamCommand.h` come from `caspar-common` (re-exported
+  through `deps` so the panels have one place to look). This crate first
+  carried its own ports of the first eight; they were dropped for
+  `caspar-common`'s once those merged, and this crate's 589 oracle cases pass
+  against them unchanged.
 - **Services** (traits): `Settings`, `Library`, `Devices`, `OscHub`,
   `NdiRuntime`, `ServerConfig`, `RunSheetServer`, `OgrafLibrary`,
   `SelectedCommand`. Each says in `deps.rs` which crate will implement it.
   `deps::mock` has in-memory versions.
 - **`src/qt.rs`**: Qt helpers this crate needed and `qtcompat` does not have:
-  `QJsonDocument::toJson(Compact)`, `QString::number(x, 'f', n)` with Qt's
-  rounding, `QUrl::toPercentEncoding`, `QSize::scaled(KeepAspectRatio)`. For
-  the owner of `qtcompat`: **`qtcompat::fmt_f` rounds exact ties to even,
-  Qt rounds them away from zero** (`50.625` is `"50.63"` in Qt); the version
-  here is checked against Qt 6.4.
+  `QString::number(x, 'f', n)` with Qt's rounding, `QUrl::toPercentEncoding`,
+  `QSize::scaled(KeepAspectRatio)`. For the owner of `qtcompat`:
+  **`qtcompat::fmt_f` rounds exact ties to even, Qt rounds them away from
+  zero** (`50.625` is `"50.63"` in Qt); the version here is checked against
+  Qt 6.4.
 
 ## Tests
 
-- `cargo test -p caspar-preview`: 147 unit tests, the ported checks included,
-  each module naming the `tools/test-*.cpp` it came from.
+- `cargo test -p caspar-preview`: 100 unit tests of the panels and helpers,
+  against in-memory services and a scripted media backend. (The checks of
+  `tools/test-meter`, `test-loudness`, `test-preview`, `test-templatepreview`,
+  `test-presenteroutput`, `test-referencecapture` and `test-ndiinput` are in
+  `caspar-common` with the rules they test.)
 - `tests/golden.rs`: 589 cases written by the original C++ (`Common` headers
   compiled against Qt 6.4.2 by `oracle/preview/build.sh`) and compared byte
   for byte.

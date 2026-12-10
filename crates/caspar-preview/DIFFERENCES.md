@@ -36,10 +36,6 @@ covers it, byte for byte.
 - **Media names with `[`, `?` or `*` are matched literally.** The original
   passes the name to `QDir` as a wildcard, so `clip [v2]` never finds
   `clip [v2].mov`.
-- **`window.debugData` is parsed with a strict JSON parser.** Qt's accepts a
-  few things JSON does not (`.5`, `1.`, raw tabs in strings). A template
-  whose sample data is not JSON even after turning `'` into `"` gets no
-  `update()` in both; the set of "not JSON" is slightly larger here.
 - **Transport and menu glyphs are painted** (▶ ⏸ ■ ≡): egui's built-in fonts
   do not have them all.
 

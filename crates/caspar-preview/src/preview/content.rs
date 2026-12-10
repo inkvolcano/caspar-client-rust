@@ -2,7 +2,9 @@
 //! the 150 % zoom on double-click, the audio meters drawn over the picture and
 //! the placeholder that says why an empty box is empty.
 
-use crate::deps::audio_level_track::DB_MIN;
+use crate::deps::audio_level_track::AudioLevelTrack;
+
+const DB_MIN: f64 = AudioLevelTrack::DB_MIN;
 use crate::media::Frame;
 use crate::widgets::{rgb, rgba};
 use egui::{
