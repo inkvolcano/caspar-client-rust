@@ -3,8 +3,8 @@
 //! position, so scrubbing and pausing both show the right thing and nothing
 //! can drift. Everything is local; no server is involved.
 
-use crate::deps::audio_level_track::AudioLevelTrack;
 use crate::media::{AudioDecode, AudioDecodeEvent, MediaBackend};
+use crate::services::audio_level_track::AudioLevelTrack;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

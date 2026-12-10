@@ -30,106 +30,6 @@ use caspar_panel_settings::deps::{
 };
 use caspar_panel_settings::mock::RecordingServices;
 
-// ── Models across the two crates ─────────────────────────────
-
-fn device_from_db(m: caspar_db::DeviceModel) -> DeviceModel {
-    DeviceModel {
-        id: m.id,
-        name: m.name,
-        address: m.address,
-        port: m.port,
-        username: m.username,
-        password: m.password,
-        description: m.description,
-        version: m.version,
-        shadow: m.shadow,
-        channels: m.channels,
-        channel_formats: m.channel_formats,
-        preview_channel: m.preview_channel,
-        locked_channel: m.locked_channel,
-        template_path: m.template_path,
-        media_path: m.media_path,
-        server_path: m.server_path,
-    }
-}
-
-fn device_to_db(m: &DeviceModel) -> caspar_db::DeviceModel {
-    caspar_db::DeviceModel {
-        id: m.id,
-        name: m.name.clone(),
-        address: m.address.clone(),
-        port: m.port,
-        username: m.username.clone(),
-        password: m.password.clone(),
-        description: m.description.clone(),
-        version: m.version.clone(),
-        shadow: m.shadow.clone(),
-        channels: m.channels,
-        channel_formats: m.channel_formats.clone(),
-        preview_channel: m.preview_channel,
-        locked_channel: m.locked_channel,
-        template_path: m.template_path.clone(),
-        media_path: m.media_path.clone(),
-        server_path: m.server_path.clone(),
-    }
-}
-
-fn osc_from_db(m: caspar_db::OscOutputModel) -> OscOutputModel {
-    OscOutputModel {
-        id: m.id,
-        name: m.name,
-        address: m.address,
-        port: m.port,
-        description: m.description,
-    }
-}
-
-fn osc_to_db(m: &OscOutputModel) -> caspar_db::OscOutputModel {
-    caspar_db::OscOutputModel {
-        id: m.id,
-        name: m.name.clone(),
-        address: m.address.clone(),
-        port: m.port,
-        description: m.description.clone(),
-    }
-}
-
-fn playout_from_db(p: caspar_db::PlayoutType) -> PlayoutType {
-    use caspar_db::PlayoutType as D;
-    match p {
-        D::Stop => PlayoutType::Stop,
-        D::Play => PlayoutType::Play,
-        D::PlayNow => PlayoutType::PlayNow,
-        D::PauseResume => PlayoutType::PauseResume,
-        D::Load => PlayoutType::Load,
-        D::Next => PlayoutType::Next,
-        D::Update => PlayoutType::Update,
-        D::Invoke => PlayoutType::Invoke,
-        D::Preview => PlayoutType::Preview,
-        D::Clear => PlayoutType::Clear,
-        D::ClearVideoLayer => PlayoutType::ClearVideoLayer,
-        D::ClearChannel => PlayoutType::ClearChannel,
-    }
-}
-
-fn playout_to_db(p: PlayoutType) -> caspar_db::PlayoutType {
-    use caspar_db::PlayoutType as D;
-    match p {
-        PlayoutType::Stop => D::Stop,
-        PlayoutType::Play => D::Play,
-        PlayoutType::PlayNow => D::PlayNow,
-        PlayoutType::PauseResume => D::PauseResume,
-        PlayoutType::Load => D::Load,
-        PlayoutType::Next => D::Next,
-        PlayoutType::Update => D::Update,
-        PlayoutType::Invoke => D::Invoke,
-        PlayoutType::Preview => D::Preview,
-        PlayoutType::Clear => D::Clear,
-        PlayoutType::ClearVideoLayer => D::ClearVideoLayer,
-        PlayoutType::ClearChannel => D::ClearChannel,
-    }
-}
-
 /// The original's lookups return an empty model when nothing matches.
 fn found<T>(model: T, name: &str) -> Option<T> {
     (!name.is_empty()).then_some(model)
@@ -140,19 +40,11 @@ fn found<T>(model: T, name: &str) -> Option<T> {
 /// `DatabaseManager` for the settings dialogs.
 pub struct DbBackend {
     pub database: Arc<caspar_db::Database>,
-    /// Layout presets are written in `LayoutPreset.h`'s JSON, which comes
-    /// with caspar-common batch C. Until then the dialog's layout rules are a
-    /// stand-in, and what it would write is not the original's format, so
-    /// preset writes are refused here rather than put in a real database.
-    pub layout_preset_writes: bool,
 }
 
 impl DbBackend {
     pub fn new(database: Arc<caspar_db::Database>) -> Self {
-        Self {
-            database,
-            layout_preset_writes: false,
-        }
+        Self { database }
     }
 }
 
@@ -175,40 +67,36 @@ impl SettingsBackend for DbBackend {
     }
 
     fn devices(&self) -> Vec<DeviceModel> {
-        self.database
-            .get_devices()
-            .into_iter()
-            .map(device_from_db)
-            .collect()
+        self.database.get_devices().into_iter().collect()
     }
 
     fn device_by_id(&self, id: i32) -> Option<DeviceModel> {
         let model = self.database.get_device_by_id(id);
         let name = model.name.clone();
-        found(device_from_db(model), &name)
+        found(model, &name)
     }
 
     fn device_by_name(&self, name: &str) -> Option<DeviceModel> {
         let model = self.database.get_device_by_name(name);
         let name = model.name.clone();
-        found(device_from_db(model), &name)
+        found(model, &name)
     }
 
     fn device_by_address(&self, address: &str) -> Option<DeviceModel> {
         let model = self.database.get_device_by_address(address);
         let name = model.name.clone();
-        found(device_from_db(model), &name)
+        found(model, &name)
     }
 
     fn insert_device(&mut self, device: &DeviceModel) -> String {
         self.database
-            .insert_device(&device_to_db(device))
+            .insert_device(device)
             .err()
             .unwrap_or_default()
     }
 
     fn update_device(&mut self, device: &DeviceModel) {
-        self.database.update_device(&device_to_db(device));
+        self.database.update_device(device);
     }
 
     fn delete_device(&mut self, id: i32) {
@@ -220,31 +108,27 @@ impl SettingsBackend for DbBackend {
     }
 
     fn osc_outputs(&self) -> Vec<OscOutputModel> {
-        self.database
-            .get_osc_outputs()
-            .into_iter()
-            .map(osc_from_db)
-            .collect()
+        self.database.get_osc_outputs().into_iter().collect()
     }
 
     fn osc_output_by_name(&self, name: &str) -> Option<OscOutputModel> {
         let model = self.database.get_osc_output_by_name(name);
         let name = model.name.clone();
-        found(osc_from_db(model), &name)
+        found(model, &name)
     }
 
     fn osc_output_by_address(&self, address: &str) -> Option<OscOutputModel> {
         let model = self.database.get_osc_output_by_address(address);
         let name = model.name.clone();
-        found(osc_from_db(model), &name)
+        found(model, &name)
     }
 
     fn insert_osc_output(&mut self, output: &OscOutputModel) {
-        self.database.insert_osc_output(&osc_to_db(output));
+        self.database.insert_osc_output(output);
     }
 
     fn update_osc_output(&mut self, output: &OscOutputModel) {
-        self.database.update_osc_output(&osc_to_db(output));
+        self.database.update_osc_output(output);
     }
 
     fn delete_osc_output(&mut self, id: i32) {
@@ -252,74 +136,35 @@ impl SettingsBackend for DbBackend {
     }
 
     fn gpi_ports(&self) -> Vec<GpiPortModel> {
-        self.database
-            .get_gpi_ports()
-            .into_iter()
-            .map(|p| GpiPortModel {
-                port: p.port,
-                rising_edge: p.rising_edge,
-                action: playout_from_db(p.action),
-            })
-            .collect()
+        self.database.get_gpi_ports()
     }
 
     fn gpo_ports(&self) -> Vec<GpoPortModel> {
-        self.database
-            .get_gpo_ports()
-            .into_iter()
-            .map(|p| GpoPortModel {
-                port: p.port,
-                rising_edge: p.rising_edge,
-                pulse_length_millis: p.pulse_length_millis,
-            })
-            .collect()
+        self.database.get_gpo_ports()
     }
 
     fn update_gpi_port(&mut self, port: GpiPortModel) {
-        self.database.update_gpi_port(&caspar_db::GpiPortModel::new(
-            port.port,
-            port.rising_edge,
-            playout_to_db(port.action),
-        ));
+        self.database.update_gpi_port(&port);
     }
 
     fn update_gpo_port(&mut self, port: GpoPortModel) {
-        self.database.update_gpo_port(&caspar_db::GpoPortModel::new(
-            port.port,
-            port.rising_edge,
-            port.pulse_length_millis,
-        ));
+        self.database.update_gpo_port(&port);
     }
 
     fn layout_presets(&self, scope: &str) -> Vec<LayoutPresetModel> {
-        self.database
-            .get_layout_presets(scope)
-            .into_iter()
-            .map(|p| LayoutPresetModel {
-                id: p.id,
-                name: p.name,
-                scope: p.scope,
-                data: p.data,
-            })
-            .collect()
+        self.database.get_layout_presets(scope)
     }
 
     fn save_layout_preset(&mut self, name: &str, scope: &str, data: &str) {
-        if self.layout_preset_writes {
-            self.database.save_layout_preset(name, scope, data);
-        }
+        self.database.save_layout_preset(name, scope, data);
     }
 
     fn rename_layout_preset(&mut self, id: i32, name: &str) {
-        if self.layout_preset_writes {
-            self.database.rename_layout_preset(id, name);
-        }
+        self.database.rename_layout_preset(id, name);
     }
 
     fn delete_layout_preset(&mut self, id: i32) {
-        if self.layout_preset_writes {
-            self.database.delete_layout_preset(id);
-        }
+        self.database.delete_layout_preset(id);
     }
 }
 
@@ -337,6 +182,9 @@ pub struct CoreServices {
     pub gpi_bindings: Vec<(i32, caspar_db::PlayoutType)>,
     /// `hotkeyChanged()` was emitted and the window has not reloaded yet.
     hotkeys_changed: bool,
+    /// Check for Updates... was pressed and the window has not opened the
+    /// update dialog yet.
+    update_requested: bool,
     /// The services not ported yet.
     pub pending: RecordingServices,
 }
@@ -350,6 +198,7 @@ impl CoreServices {
             gpi: None,
             gpi_bindings: Vec::new(),
             hotkeys_changed: false,
+            update_requested: false,
             pending: RecordingServices::default(),
         }
     }
@@ -363,6 +212,11 @@ impl CoreServices {
     /// reloads its hotkeys then, as `MainWindow::hotkeyChanged` does.
     pub fn take_hotkeys_changed(&mut self) -> bool {
         std::mem::take(&mut self.hotkeys_changed)
+    }
+
+    /// Whether Check for Updates... was pressed since the last call.
+    pub fn take_update_requested(&mut self) -> bool {
+        std::mem::take(&mut self.update_requested)
     }
 }
 
@@ -419,9 +273,17 @@ impl SettingsServices for CoreServices {
         self.hotkeys_changed = true;
     }
 
+    fn key_sequence_text(
+        &self,
+        modifiers: eframe::egui::Modifiers,
+        key: eframe::egui::Key,
+    ) -> String {
+        crate::shortcuts::egui_input::portable_text(key, modifiers)
+    }
+
     fn gpi_binding_changed(&mut self, gpi: i32, action: PlayoutType) {
         if self.gpi.is_some() {
-            self.gpi_bindings.push((gpi, playout_to_db(action)));
+            self.gpi_bindings.push((gpi, (action)));
         } else {
             self.pending.gpi_binding_changed(gpi, action);
         }
@@ -673,8 +535,10 @@ impl SettingsServices for CoreServices {
         self.pending.update_token()
     }
 
+    /// The window opens the Help menu's update dialog
+    /// ([`crate::host::help::Help::open_update`]).
     fn open_update_dialog(&mut self) {
-        self.pending.open_update_dialog();
+        self.update_requested = true;
     }
 
     /// `DeviceDialog::testConnection`: a new device each press, replacing
@@ -834,10 +698,27 @@ mod tests {
     }
 
     #[test]
-    fn layout_presets_are_not_written_in_a_stand_in_format() {
+    fn layout_presets_are_saved_in_layout_presets_json() {
+        use caspar_panel_settings::deps::LayoutRules;
+        use caspar_panel_settings::rules::CommonLayoutRules;
+        let mut values = BTreeMap::new();
+        values.insert("LayoutPanel1".to_string(), "Library".to_string());
+        let data = CommonLayoutRules.serialise(&values);
+        assert_eq!(data, r#"{"LayoutPanel1":"Library"}"#);
+
         let mut b = backend();
-        b.save_layout_preset("Mine", "panel", "LayoutPanel1=Library");
-        assert!(b.layout_presets("panel").iter().all(|p| p.name != "Mine"));
+        b.save_layout_preset("Mine", "panel", &data);
+        let saved = b.layout_presets("panel");
+        let mine = saved.iter().find(|p| p.name == "Mine").expect("saved");
+        assert_eq!(mine.data, data);
+        assert_eq!(CommonLayoutRules.deserialise(&mine.data, "panel"), values);
+
+        b.rename_layout_preset(mine.id, "Show");
+        let renamed = b.layout_presets("panel");
+        assert!(renamed.iter().any(|p| p.name == "Show"));
+        let id = renamed.iter().find(|p| p.name == "Show").unwrap().id;
+        b.delete_layout_preset(id);
+        assert!(b.layout_presets("panel").iter().all(|p| p.name != "Show"));
     }
 
     #[test]
