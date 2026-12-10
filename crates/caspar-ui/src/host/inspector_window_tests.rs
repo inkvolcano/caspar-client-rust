@@ -608,9 +608,10 @@ impl Window {
                 let opener = if field.role == Role::TextInput {
                     self.seen
                         .iter()
-                        .filter(|s| s.role == Role::Button && s.text == "\u{25be}")
+                        .filter(|s| s.role == Role::Button)
                         .filter(|s| (s.rect.center().y - field.rect.center().y).abs() < 4.0)
-                        .find(|s| s.rect.min.x >= field.rect.max.x - 1.0)
+                        .filter(|s| s.rect.min.x >= field.rect.max.x - 1.0)
+                        .min_by(|a, b| a.rect.min.x.total_cmp(&b.rect.min.x))
                         .map(|s| s.rect.center())
                         .ok_or("no list button beside the box")?
                 } else {
