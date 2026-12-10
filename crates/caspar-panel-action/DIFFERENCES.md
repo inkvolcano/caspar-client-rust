@@ -10,7 +10,7 @@ The port is the same placeholder, checked against Qt by
 
 Differences:
 
-- `ActionList::handle(&AddActionItemEvent)` adds a tile. The original has no
+- `ActionList::add_item` (the host's handler for `AddActionItemEvent`) adds a tile. The original has no
   handler. Nothing calls it unless the shell wires it, so behaviour is the
   same. <!-- difference: panel-action/actionlist-handle-addactionitemevent-adds-tile-original -->
 - Labels are measured with egui's fonts. The layout rules are Qt's, but a
@@ -23,7 +23,5 @@ Differences:
   Qt scroll-bar width free (17 px Flat, 12 px Curve/Light), as Qt does, so
   tiles wrap where they did in the original. <!-- difference: panel-action/vertical-scroll-bar-egui-s-wrap -->
 
-Stand-in to move at merge: `event::AddActionItemEvent` belongs in
-`caspar-core`'s `events` module, which now has it
-(`Event::AddActionItemEvent`); this crate's own copy, which caspar-ui's
-`host/action.rs` uses, is still to be dropped.
+The event is `caspar_core::events::AddActionItemEvent`; this crate takes its
+action text (`ActionList::add_item`), so it needs no caspar-core dependency.

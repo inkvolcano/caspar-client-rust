@@ -587,7 +587,7 @@ Same name in caspar-core: `EventManager`, `EventManager::initialize`, `EventMana
 
 ### Core/Events/Action/AddActionItemEvent.h
 
-Same name in caspar-panel-action: `AddActionItemEvent`, `AddActionItemEvent::getAction`.
+Same name in caspar-core: `AddActionItemEvent`, `AddActionItemEvent::getAction`.
 
 ### Core/Events/AddPresetItemEvent.h
 
