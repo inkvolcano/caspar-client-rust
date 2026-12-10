@@ -237,8 +237,21 @@ impl CoreRundownVm {
 
     /// Sets a row's colour.
     pub fn set_color(&mut self, id: ItemId, color: &str) {
-        self.colors.insert(id, color.to_string());
-        self.rebuild();
+        self.set_colors([(id, color.to_string())]);
+    }
+
+    /// Sets many rows' colours with one rebuild of the view. Opening a
+    /// rundown sets every row's colour; one rebuild per row made opening
+    /// 2,000 rows take seconds (work item 189's startup gate).
+    pub fn set_colors(&mut self, colors: impl IntoIterator<Item = (ItemId, String)>) {
+        let mut any = false;
+        for (id, color) in colors {
+            self.colors.insert(id, color);
+            any = true;
+        }
+        if any {
+            self.rebuild();
+        }
     }
 
     /// Turns compact view on or off.

@@ -204,6 +204,7 @@ which are regenerated and win where this table disagrees.
 | `caspar-docs` | Changelog check and the `release-notes` binary (`tools/check-changelog.py`, `tools/release-notes.py`). |
 | `caspar-e2e` | End-to-end tests across the crates, against fake servers and the on-air smoke show. |
 | `caspar-soak` | Hours of a looping rundown; run nightly (`.github/workflows/soak.yml`). |
+| `caspar-perf-gates` | CI performance gates: startup, a 2,000-item rundown, a 10,000-clip Library, OSC at 50 Hz and an idle window, against main and budgets (`.github/workflows/perf.yml`, [performance-gates.md](performance-gates.md)). |
 
 `oracle/` is not a crate: it is C++ that compiles the original. See
 [Oracles](#oracles).

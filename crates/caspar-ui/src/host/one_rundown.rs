@@ -201,10 +201,22 @@ impl OneTabRows<'_> {
     /// Remembers what each new row was read as, walking the rows and the
     /// read items side by side.
     fn remember(&mut self, ids: &[ItemId], read: &[ItemData]) {
+        let mut colors = Vec::new();
+        self.remember_rows(ids, read, &mut colors);
+        // One rebuild of the view for the whole paste, not one per row.
+        self.vm.set_colors(colors);
+    }
+
+    fn remember_rows(
+        &mut self,
+        ids: &[ItemId],
+        read: &[ItemData],
+        colors: &mut Vec<(ItemId, String)>,
+    ) {
         for (&id, data) in ids.iter().zip(read) {
             let children = self.vm.rundown().tree().children(Some(id)).to_vec();
-            self.remember(&children, &data.children);
-            self.vm.set_color(id, &data.color);
+            self.remember_rows(&children, &data.children, colors);
+            colors.push((id, data.color.clone()));
             let mut data = data.clone();
             data.children.clear();
             self.rows.read.insert(id, data);

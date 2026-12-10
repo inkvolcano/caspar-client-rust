@@ -334,12 +334,15 @@ impl<'a> ShellRundown<'a> {
                 }
             }
         });
+        let mut colors = Vec::new();
         for (id, data) in changes {
             if self.vm.color(id).unwrap_or_default() != data.color {
-                self.vm.set_color(id, &data.color);
+                colors.push((id, data.color.clone()));
             }
             self.extras.insert(id.raw(), data);
         }
+        // One rebuild of the view, however many rows changed colour.
+        self.vm.set_colors(colors);
     }
 
     /// After a change to the tree's shape: write back, then read again.

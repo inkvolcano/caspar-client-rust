@@ -124,6 +124,12 @@ it has one:
 
 ## Not measured yet
 
+Startup, a 2,000-item rundown opened in the window, a Library load through
+the real core, OSC at 50 Hz and an idle window are now measured on every pull
+request by the CI performance gates (`docs/performance-gates.md`, item 189),
+against main and against budgets from the figures here. The C++ side of the
+items below is still not timed on the same machine.
+
 These need code that has not been ported or merged yet; the benches go in as
 those crates land.
 

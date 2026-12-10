@@ -23,6 +23,7 @@ pub mod ndi;
 pub mod onair_host;
 pub mod panel_guard;
 pub mod panels;
+pub mod perf;
 pub mod remote;
 pub mod rundown_host;
 pub mod rundown_vm;

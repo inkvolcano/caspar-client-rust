@@ -1,0 +1,113 @@
+# Performance gates in CI
+
+Work item 189. `docs/performance.md` compares the port with the C++ client
+once, on one machine. The gates keep it there: every pull request is
+measured against main on the same runner, and fails when it makes the
+client measurably slower or bigger, or goes over a budget taken from the
+C++ client's own figures. Main and a nightly run are recorded, so a slow
+drift shows too.
+
+* Crate: `crates/caspar-perf-gates` (binary `perf-gates`). The gates, their
+  margins and budgets are the `GATES` table in `src/gates.rs`.
+* Workflow: `.github/workflows/perf.yml` (Linux, `ubuntu-latest`, under
+  Xvfb).
+* History: `history.jsonl` and `HISTORY.md` on the `perf-history` branch.
+
+## What is measured
+
+| Gate | What | Budget | Where the budget comes from |
+|---|---|---:|---|
+| `startup_first_frame_ms` | Start of the process to the first frame, database already made, no rundown | 1,000 ms | the C++ logs it (P22b, build 271) but has no figure; about 8x the port today |
+| `startup_rundown_2000_ms` | The same with a 2,000-item rundown on the command line | 1,000 ms | about 4x the port today |
+| `rundown_open_2000_ms` | File > Open of the 2,000-item rundown: read, decode, rows built, hard out read | 150 ms | the C++ logs "Building N rundown items took M ms" from 150 ms (build 269) |
+| `library_load_10k_ms` | The real core (DeviceManager, AmcpDevice, LibraryManager, SQLite) connecting to a server with 10,000 clips, until the Library is stored | 401 ms | the C++ on the same machine: CLS to list 254 + DB write 143 + compare 4 ms (P5) |
+| `library_read_10k_ms` | The 10,000 rows read back for the Library panel | 53 ms | the C++ `get_library_media_10k`, 53.2 ms (P2: 26-29 ms) |
+| `osc_50hz_dropped` | OSC updates lost: 200 paths at 50 Hz (10,000 messages a second, P38's load) into the real monitor listener and registry, 60 subscriptions (P27c) | 0 | none may be lost |
+| `osc_50hz_cpu_ms_per_s` | CPU spent receiving, batching and dispatching that OSC | 37.4 ms/s | P38: 33 ms/s at 10,000 messages/s, plus P27c's 4.4 ms/s |
+| `idle_cpu_percent` | The window with the 2,000-item rundown, left alone: CPU over the idle period | 150 % | no C++ figure; see "Idle CPU" below |
+| `idle_rss_mb` | Its resident memory at the end | 400 MB | about 2x the port today |
+| `idle_rss_growth_mb` | Its memory growth over the idle period | 16 MB | no leaks (PERFORMANCE.md); same budget for the hour-long nightly run |
+
+The workloads are `caspar_perf`'s, the ones the Criterion benches and the C++
+timing oracle use. The window figures come from the built `caspar-client`,
+started in a home folder of its own; it reports its first frame through
+`CASPAR_PERF_FIRST_FRAME_FILE` (caspar-ui `src/perf.rs`, which also logs the
+C++ client's "Starting the client took N ms" line).
+
+## How a pull request is judged
+
+A gate fails when this build's figure is
+
+* over the gate's **budget**, or
+* worse than main's by more than its **margin**: above
+  `main * (1 + margin) + slack`. The slack keeps figures near zero from
+  failing on noise.
+
+Main is the merge base, built in the same job. `tools/perf/pr-gates.sh` runs
+main and the PR in turns (main, PR, main, PR) and pools each side's rounds.
+Work done inside `perf-gates` on fixed input (the rundown and Library gates)
+is compared by its fastest round, since every slower round is the runner's
+noise; the window, idle and OSC figures by their median. When a gate fails,
+the workloads behind it are run once more on both sides and compared again:
+one noisy round does not fail a PR, a real regression fails twice. The table
+is in the job summary, and the JSON files are kept as the run's artifact.
+
+Until main has the gates (the PR that adds them), a PR is judged on the
+budgets only.
+
+## Main and nightly
+
+Every push to main is measured once and appended to `history.jsonl` on the
+`perf-history` branch, with `HISTORY.md` (the last 60 runs) rendered from it.
+The nightly run (02:41 UTC, or by hand with any idle period) leaves the window
+idle for an hour, so `idle_rss_growth_mb` covers "after an hour", and is
+compared with the last five nightly runs. Both record their run even when a
+gate fails, then fail the job so it is seen.
+
+## Running it yourself
+
+```
+sudo apt install xvfb libxkbcommon-x11-0 libgl1-mesa-dri
+cargo build --release -p caspar-client -p caspar-perf-gates
+xvfb-run -a -s "-screen 0 1920x1080x24" target/release/perf-gates run --out mine.json
+target/release/perf-gates run --out quick.json --only rundown,library,osc   # no window
+target/release/perf-gates compare --head mine.json [--base main.json]
+```
+
+`--only` takes `rundown`, `library`, `osc`, `startup` and `idle`;
+`--rounds`, `--quick-rounds`, `--osc-seconds` and `--idle-seconds` change
+how long each runs. A whole PR run, both sides:
+`xvfb-run -a tools/perf/pr-gates.sh <pr-bin-dir> <main-bin-dir> out/`.
+
+## Changing a gate
+
+Budgets and margins live in `GATES` (`src/gates.rs`) with the reason for
+each, and the report prints that reason. Raise a budget only with the
+reason written there: a slower figure that is the price of a fix is a fine
+reason, "CI was red" is not. A new gate needs a workload in `src/work/`, an
+entry in `GATES` and a row in the table above.
+
+## What the gates found when they were added
+
+* **Opening a 2,000-item rundown took 2.6-3.5 s in the window** against
+  0.05 s for the same rows in `caspar-rundown`: the shell rebuilt the whole
+  rundown view once per row while remembering each row's colour
+  (`OneTabRows::remember` calling `CoreRundownVm::set_color`). One rebuild
+  per paste now (`set_colors`): about 0.1 s, and starting with that rundown
+  takes 0.27 s instead of 2.6 s.
+* **An idle window redrew nonstop**, as fast as the display allowed (230 %
+  CPU under Xvfb): the window title was sent to egui every frame, and every
+  viewport command asks egui for another frame. It is sent only when it
+  changes now.
+
+## Idle CPU
+
+The runner has no GPU: under Xvfb every frame is drawn in software
+(llvmpipe), and the window still asks for a frame every 50 ms (app.rs, "The
+meters and the clock move"), which also pumps the core's events into the
+window. That is why the idle figure is 80-100 % of a core on CI; the same
+frames drawn by a GPU cost a few per cent. The budget is set above today's
+figure and the margin against main is what guards it. Bringing it down
+means the core waking the window when an event arrives (and the meters and
+clocks asking for their own frames) instead of the fixed 50 ms tick; that
+also touches on-air latency (item 190), so it is a change of its own.

@@ -98,6 +98,10 @@ pub struct CasparApp {
     menu_enabled: BTreeMap<Command, bool>,
     /// The packaged-build smoke test's quit hook, when its variable is set.
     smoke: Option<crate::smoke::Smoke>,
+    /// "Starting the client took N ms", at the first frame ([`crate::perf`]).
+    first_frame: Option<crate::perf::FirstFrame>,
+    /// The window title last sent, so it is only sent when it changes.
+    sent_title: Option<String>,
     /// Menu entries whose text changed since the menus were built
     /// (`QAction::setText`): Undo and Redo name their step.
     menu_labels: BTreeMap<Command, String>,
@@ -147,6 +151,7 @@ impl CasparApp {
 
     /// Builds the window from `options`.
     pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
+        let window_started = Instant::now();
         cc.egui_ctx.set_fonts(theme::fonts());
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
@@ -241,6 +246,8 @@ impl CasparApp {
             notices,
             menu_enabled: BTreeMap::new(),
             smoke: crate::smoke::Smoke::from_env(),
+            first_frame: None,
+            sent_title: None,
             menu_labels: BTreeMap::new(),
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
@@ -259,6 +266,7 @@ impl CasparApp {
                 files.open(tabs, store, dialogs, &rundown)
             });
         }
+        app.first_frame = Some(crate::perf::FirstFrame::new(window_started));
         app
     }
 
@@ -1281,6 +1289,9 @@ impl eframe::App for CasparApp {
             ctx.request_repaint();
         }
         self.guard.window_banner(&ctx);
+        if let Some(first) = &mut self.first_frame {
+            first.frame_built();
+        }
     }
 
     /// The window has closed: `main` after `application.exec()`.
@@ -1314,7 +1325,13 @@ impl CasparApp {
             &self.shell.title(),
             &active_rundown_path(&mut self.hosted),
         );
-        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+        // Only when it changes: every viewport command asks egui for another
+        // frame, so sending it every frame redrew the window nonstop (100 %+
+        // CPU on an idle client, found by the idle gate of work item 189).
+        if self.sent_title.as_deref() != Some(title.as_str()) {
+            self.sent_title = Some(title.clone());
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+        }
         // The window opened on another screen than the one the layout was
         // first fitted to: fit it again, once, as the C++ (which knows its
         // screen before the layout is built) would have.

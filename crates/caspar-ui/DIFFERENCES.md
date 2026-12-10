@@ -343,3 +343,16 @@ the servers. What differs:
   open and which servers are connected, then closes as through the window's
   close box. The C++ client has nothing like it; unset (always, outside the
   test) nothing changes.
+
+## Startup timing (`src/perf.rs`)
+
+- **"Starting the client took N ms, of which the window took N ms" is
+  logged at the first frame**, timed from the top of `main` as in
+  `Main.cpp`. The C++ client logs it just after `MainWindow::show()`,
+  before the event loop paints; an egui window has nothing on screen until
+  its first frame is built, so that is the moment this port times. "The
+  window" is `CasparApp::new` (the C++ `MainWindow` constructor's share).
+- **`CASPAR_PERF_FIRST_FRAME_FILE`** makes the first frame also write those
+  two numbers to the file it names, for the CI performance gates
+  (`crates/caspar-perf-gates`, item 189). The C++ client has nothing like
+  it; unset, nothing is written.
