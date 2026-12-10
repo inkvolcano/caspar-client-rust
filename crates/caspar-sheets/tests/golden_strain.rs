@@ -3,10 +3,10 @@
 mod support;
 
 use caspar_sheets::connection::TemplateSheetConnection;
-use caspar_sheets::deps::{MemorySettings, Settings};
 use caspar_sheets::project::{SheetsProject, SheetsProjectRegistry};
 use caspar_sheets::qjson;
 use caspar_sheets::resolver::{quota_limit, ResolverState};
+use caspar_sheets::{MemorySettings, Settings};
 use regex::Regex;
 use support::*;
 

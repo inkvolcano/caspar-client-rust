@@ -60,7 +60,7 @@ pub use deck_link_input_command::DeckLinkInputCommand;
 pub use fade_to_black_command::FadeToBlackCommand;
 pub use file_recorder_command::FileRecorderCommand;
 pub use fill_command::FillCommand;
-pub use gateway_command::GatewayCommand;
+pub use gateway_command::{GatewayCommand, GatewayProps};
 pub use gpi_output_command::GpiOutputCommand;
 pub use grid_command::GridCommand;
 pub use group_command::GroupCommand;

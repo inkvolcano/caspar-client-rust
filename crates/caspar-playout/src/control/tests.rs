@@ -581,7 +581,7 @@ fn http_items_need_a_url_to_schedule() {
         method: http::Method::Post,
         base: base(),
         url: String::new(),
-        http_data: "a=1".into(),
+        http_data: vec![("a".into(), "1".into())],
         trigger_on_next: true,
     };
     assert!(item.execute(Update, &ctx(&t)).is_empty());
@@ -593,7 +593,7 @@ fn http_items_need_a_url_to_schedule() {
         item.execute(Next, &ctx(&t)),
         [Effect::Control(ControlEffect::HttpPost {
             url: "http://x/".into(),
-            data: "a=1".into()
+            data: vec![("a".into(), "1".into())]
         })]
     );
 }
@@ -852,6 +852,34 @@ fn shell_stop_kills_a_running_program() {
         shell("sleep 9").execute(Stop, &ctx(&t), true, false),
         [Effect::Cancel(Scheduler::Main)]
     );
+}
+
+/// `src/Tests/ShellCommandTest.cpp`'s two checks on `QProcess::splitCommand`,
+/// which the shell command widget hands its stored line to.
+mod shell_command_test {
+    use super::super::shell_command::split_command;
+
+    #[test]
+    fn quoted_paths_split_the_way_a_terminal_would_split_them() {
+        // The widget runs the first token as the program. If that ever stopped
+        // honouring quotes, every path with a space in it would silently become
+        // the wrong program name, so the assumption is pinned here rather than
+        // trusted.
+        let parts = split_command("\"C:/Program Files/kit/router.exe\" --take 3");
+
+        assert_eq!(parts.len(), 3);
+        assert_eq!(parts[0], "C:/Program Files/kit/router.exe");
+        assert_eq!(parts[1], "--take");
+        assert_eq!(parts[2], "3");
+    }
+
+    #[test]
+    fn an_empty_command_line_yields_no_program() {
+        // executePlay() returns early on an empty line; this is the reason it
+        // has to, because there would be no program to name.
+        assert!(split_command("").is_empty());
+        assert!(split_command("   ").is_empty());
+    }
 }
 
 #[cfg(unix)]

@@ -11,11 +11,12 @@ no widget, device or event bus under it.
 - `Rundown<C: RundownCommand>` is one rundown tab: a tree of rows, the
   selection, the lock, the undo stack, the autoplay queues and a handle on the
   trigger banks shared by all tabs.
-- A row is an `Item<C>` (type name, label, name, device name, command). The
-  command type is a parameter. `RundownCommand` lists what rundown logic reads
-  and writes on a command; the crate that ports `Core/Commands` implements it.
-  `BasicCommand` is a plain implementation for tests and for filling a rundown
-  before the real commands are joined on.
+- A row is an `Item<C>` (type name, label, name, device name, colour, a
+  movie's timecode, command). The logic is written against `RundownCommand`,
+  which lists what it reads and writes on a command. The client's rundowns are
+  `Rundown<caspar_commands::Command>` (`CommandRundown`): `command_impl.rs`
+  implements the trait for the real commands. `BasicCommand` is the small
+  double this crate's own tests run on.
 - Everything the original did to the outside (device calls, `EventManager`
   events, Qt signals, statusbar lines) is an `Effect` value, pushed in the
   order the original made the calls and taken with `take_effects()`.
@@ -24,10 +25,11 @@ no widget, device or event bus under it.
 - Everything the original asked the outside (preview channel of a device,
   channel locks, the library, configuration switches, the time of day) is the
   `Host` trait.
-- Rundown XML is not read or written here. Rows go in and out as
-  `ItemData<C>` (an item, whether it is expanded, its children), which is what
-  Open, Paste, Drop and presets hand to `Rundown::paste`, and what Copy and
-  Save take from `Tree::to_data` / `Tree::snapshot`.
+- Rundown XML is `caspar_commands::rundown_xml`. `file.rs` joins it to the
+  tree: a file row and an `ItemData<Command>` convert both ways without loss,
+  and `Rundown<Command>` has `open_xml`, `paste_xml`, `save_xml`,
+  `snapshot_xml` and `copy_xml`. The generic operations (`Rundown::paste`,
+  `Tree::to_data`, `Tree::snapshot`) still work on `ItemData<C>`.
 
 ## Where each part went
 
@@ -49,7 +51,9 @@ no widget, device or event bus under it.
 | `RundownTimingBar` walk (total, remaining, group lengths) | `timing.rs` |
 | `RundownGroupWidget::updateGroupInfo` | `group_info.rs` |
 | `addRepositoryChange`, `applyRepositoryChanges` | `repository.rs` |
+| `absorbTransforms`, `extractTransforms`, `getTransformFromCommand` | `transforms.rs` (`TransformCommand`; implemented for `caspar_commands::Command` in `transforms/commands_impl.rs`) |
 | `/control/...` OSC controls, Allow Remote Triggering | `remote.rs` |
+| the mixer rows' `preview(const PreviewEvent&)` slot (selected rows call `executePlay`) | `preview_event.rs` (`Rundown::preview_event`, `Effect::ExecutePlay`) |
 | `Playout::PlayoutType`, `logPlayoutAction` names | `playout.rs` (`caspar_common::playout::PlayoutType` plus `PlayoutTypeExt`) |
 
 ## Left for the layers above
@@ -61,6 +65,17 @@ no widget, device or event bus under it.
   `autoloop` with its timers and OSC, and calls `Rundown::auto_play_item` when
   an item reports.
 - **Rundown XML**, and with it the system clipboard format and file open/save.
+- `TriggerBankRegistry` as a singleton. The rundown keeps a `TriggerBanks`
+  table. (`CloneGroupRegistry` across all open rundowns, syncing edits between
+  linked clones and dissolving a group left with one member, is
+  `clone_sync.rs`: the host calls `CloneSync::pump` once a frame with every
+  open rundown.)
+- **What each item type sends** is `caspar-playout`, and the layer that turns
+  `Effect::Execute` into device calls, drives the timers and calls
+  `Rundown::auto_play_item` when an item reports is `caspar-onair`
+  (`Player`, `OnAir`). `crates/caspar-e2e` plays a rundown file saved by the
+  C++ client through all of them.
+- The system clipboard itself (this crate gives and takes the text).
 - `CloneGroupRegistry` (syncing edits between linked clones, dissolving a
   group left with one member) and `TriggerBankRegistry` as a singleton. The
   rundown only keeps clone group ids on commands and a `TriggerBanks` table.
@@ -83,5 +98,7 @@ The original has no tests for this code: it could only be reached through a
 live `QTreeWidget`. The tests here follow the source branch by branch and
 CHANGES.md ("Nestable Groups", "AutoPlay System", "Gateways", "Clone
 Groups"). Rundowns are written as one line (`a:G[am:x s:y] H(c)`, see
-`src/testkit.rs`). There is no oracle: nothing in this crate writes text to a
-wire or to disk.
+`src/testkit.rs`). Absorb and Extract Transforms are the exception: the
+original functions are cut out of `RundownTreeWidget.cpp` and run on real
+commands by `oracle/rundown_transforms/build.sh`, and
+`tests/transforms_golden.rs` replays its 32 cases on `caspar_commands::Command`.

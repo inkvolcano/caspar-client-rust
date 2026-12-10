@@ -1,0 +1,485 @@
+; The script both the oracle (oracle/rundown_io/oracle.cpp, the original's own
+; functions) and tests/oracle.rs (this crate) run. One command per line; $T is
+; the scratch folder. Escapes in file contents and answers: \n \r \s \xHH \\.
+; "# name" starts a section of the golden file.
+
+# autosave settings
+reset
+directory
+enabled
+minutes
+config AutoSaveEnabled true
+enabled
+config AutoSaveEnabled false
+enabled
+config AutoSaveEnabled False
+enabled
+config AutoSaveEnabled 0
+enabled
+config AutoSaveEnabled 
+enabled
+config AutoSaveMinutes 0
+minutes
+config AutoSaveMinutes 1
+minutes
+config AutoSaveMinutes 3
+minutes
+config AutoSaveMinutes 60
+minutes
+config AutoSaveMinutes 61
+minutes
+config AutoSaveMinutes -5
+minutes
+config AutoSaveMinutes abc
+minutes
+config AutoSaveMinutes 2.5
+minutes
+config AutoSaveMinutes  7 
+minutes
+config AutoSaveMinutes 007
+minutes
+config AutoSaveMinutes +4
+minutes
+config AutoSaveMinutes 1e1
+minutes
+config AutoSaveMinutes 99999999999
+minutes
+config AutoSaveMinutes 5
+apply
+config AutoSaveEnabled false
+mkdir $T/home/.CasparCG/Client/AutoSave
+write $T/home/.CasparCG/Client/AutoSave/Left.xml <items/>
+apply
+ls $T/home/.CasparCG/Client
+
+# open
+reset
+wipe $T/home/.CasparCG
+mkdir $T/shows
+write $T/shows/Plain.xml <?xml version="1.0"?>\n<items>\n  <item>one</item>\n</items>\n
+tab a 0 New Rundown
+state a
+open a $T/shows/Plain.xml
+state a
+write $T/shows/Windows.xml <?xml version="1.0"?>\r\n<items>\r\n  <item>one</item>\r\n</items>\r\n
+tab b 0 New Rundown
+open b $T/shows/Windows.xml
+state b
+write $T/shows/LoneCr.xml <items>\r<item>a\r\rb</item>\n\r</items>\r
+tab c 0 New Rundown
+open c $T/shows/LoneCr.xml
+state c
+write $T/shows/Bom.xml \xef\xbb\xbf<items><item>bom</item></items>
+tab d 0 New Rundown
+open d $T/shows/Bom.xml
+state d
+write $T/shows/TwoBoms.xml \xef\xbb\xbf\xef\xbb\xbf<items><item>bom</item></items>
+tab e 0 New Rundown
+open e $T/shows/TwoBoms.xml
+state e
+write $T/shows/BadBytes.xml <items><item>caf\xe9 \xc3\xa9 \xf0\x9f\x8e\xac \xc3 \xed\xa0\x80 \xff</item></items>
+tab f 0 New Rundown
+open f $T/shows/BadBytes.xml
+state f
+write $T/shows/Empty.xml 
+tab g 0 New Rundown
+open g $T/shows/Empty.xml
+state g
+tab h 0 New Rundown
+open h $T/shows/Missing.xml
+state h
+write $T/shows/Bad.xml <items><item>BROKEN</items>
+tab i 0 New Rundown
+open i $T/shows/Bad.xml
+state i
+write $T/shows/Ünï\scôdé\s🎬.xml <items><item>é</item></items>
+tab j 0 New Rundown
+open j $T/shows/Ünï côdé 🎬.xml
+state j
+open j $T/shows/Plain.xml
+state j
+open j $T/shows
+state j
+recent
+
+# open event
+reset
+tab a 0 New Rundown
+answer 
+openevent
+recent
+mkdir $T/shows/deep/er
+write $T/shows/deep/er/One.xml <items><item>1</item></items>
+openevent $T/shows/deep/er/One.xml
+state o1
+answer $T/shows/Plain.xml
+openevent
+state o2
+answer 
+openevent
+openevent $T/shows/Missing.xml
+state o3
+recent
+
+# save
+reset
+tab a 0 New Rundown
+save a
+saveas a
+state a
+content a <items><item>first</item></items>
+state a
+answer 
+save a
+state a
+mkdir $T/shows/saved
+answer $T/shows/saved/New
+save a
+state a
+ls $T/shows/saved
+cat $T/shows/saved/New.xml
+recent
+save a
+ls $T/shows/saved
+content a <items><item>second</item></items>
+state a
+save a
+state a
+ls $T/shows/saved
+answer $T/shows/saved/Upper.XML
+saveas a
+state a
+answer $T/shows/saved/dotted.name
+saveas a
+state a
+answer $T/shows/saved/ends.xmlx
+saveas a
+state a
+answer 
+saveas a
+state a
+save a
+state a
+ls $T/shows/saved
+recent
+tab b 0 New Rundown
+content b <items><item>b</item></items>
+answer $T/shows/saved/B.xml
+saveas b
+tab c 0 New Rundown
+open c relative/Show.xml
+mkdir $T/relative
+write $T/relative/Show.xml <items><item>r</item></items>
+open c relative/Show.xml
+state c
+answer 
+saveas c
+content c <items><item>r2</item></items>
+save c
+state c
+ls $T/relative
+tab d 0 New Rundown
+content d <items><item>\r\n\xff</item></items>\r\n
+answer $T/shows/saved/Raw.xml
+save d
+cat $T/shows/saved/Raw.xml
+state d
+tab e 0 New Rundown
+open e $T/shows/saved/Raw.xml
+state e
+
+# save that cannot be written
+reset
+tab a 0 New Rundown
+content a <items><item>first</item></items>
+answer $T/shows/nowhere/Lost.xml
+save a
+state a
+recent
+write $T/unwritten/Mine.xml <items><item>mine</item></items>
+tab b 0 Mine
+open b $T/unwritten/Mine.xml
+content b <items><item>changed</item></items>
+answer $T/shows/nowhere/Other.xml
+saveas b
+state b
+save b
+state b
+ls $T/unwritten
+
+# versions kept
+reset
+mkdir $T/kept
+config RundownVersionsKept 1
+tab a 0 New Rundown
+content a <items><item>1</item></items>
+answer $T/kept/Show.xml
+save a
+content a <items><item>2</item></items>
+save a
+ls $T/kept
+write $T/kept/Show.xml\sversions/Show\s2001-01-01\s000000.xml old
+write $T/kept/Show.xml\sversions/Show\s2001-01-01\s000001.xml older
+write $T/kept/Show.xml\sversions/Notes.txt mine
+write $T/kept/Show.xml\sversions/Show\s2001-01-01.xml not\sone
+content a <items><item>3</item></items>
+save a
+ls $T/kept
+
+# stems
+stem 
+stem New Rundown
+stem C:/shows/Tonight.xml
+stem /shows/../../etc/passwd
+stem /shows/a.b.c.xml
+stem /shows/  spaced  .xml
+stem /shows/...xml
+stem /shows/.xml
+stem /shows/é🎬-_x y.xml
+stem C:\\shows\\Back.xml
+stem http://example.com/rundowns/Show.xml
+
+# autosave copy
+reset
+mkdir $T/auto
+tab a 0 New Rundown
+autosave a $T/auto
+content a <items><item>one</item></items>
+autosave a $T/auto
+state a
+ls $T/auto
+cat $T/auto/Untitled.xml
+autosave a $T/auto
+content a <items><item>two</item></items>
+autosave a $T/auto
+ls $T/auto
+rm $T/auto/Untitled.xml
+autosave a $T/auto
+ls $T/auto
+autosave a $T/auto2/deeper
+ls $T/auto2
+state a
+answer $T/shows/saved/Auto.xml
+save a
+autosave a $T/auto
+state a
+content a <items><item>three</item></items>
+autosave a $T/auto
+state a
+ls $T/auto
+cat $T/auto/Auto.xml
+repository a 1
+content a <items><item>four</item></items>
+autosave a $T/auto
+state a
+tab b 0 New Rundown
+write $T/shows/We\sird\s--\x3e\sname%20.x.xml <items><item>w</item></items>
+open b $T/shows/We ird --> name%20.x.xml
+content b <items><item>w2</item></items>
+autosave b $T/auto
+ls $T/auto
+cat $T/auto/We\sird\s--_\sname_20_x.xml
+write $T/blocker file
+autosave b $T/blocker/sub
+mkdir $T/auto3/We\sird\s--_\sname_20_x.xml.part
+autosave b $T/auto3
+ls $T/auto3
+state b
+tab c 0 New Rundown
+content c <items><item>c</item></items>
+write $T/auto/Untitled.xml.part stale
+autosave c $T/auto
+ls $T/auto
+
+# pending
+reset
+wipe $T/home/.CasparCG
+mkdir $T/home/.CasparCG/Client/AutoSave/dir.xml
+pending
+write $T/home/.CasparCG/Client/AutoSave/b.xml <!-- casparcg-client autosave of: C%3A%2Fshows%2FB.xml -->\n<items/>
+write $T/home/.CasparCG/Client/AutoSave/a.xml <!-- casparcg-client autosave of: New%20Rundown -->\n<items/>
+write $T/home/.CasparCG/Client/AutoSave/A.xml <!-- casparcg-client autosave of:  -->\n<items/>
+write $T/home/.CasparCG/Client/AutoSave/c.XML <!-- casparcg-client autosave of: %2Fshows%2Fa%20--%3E%0Ab.xml -->\r\n<items/>
+write $T/home/.CasparCG/Client/AutoSave/d.xml.part <!-- casparcg-client autosave of: part -->\n
+write $T/home/.CasparCG/Client/AutoSave/e.txt <!-- casparcg-client autosave of: text -->\n
+write $T/home/.CasparCG/Client/AutoSave/.hidden.xml <!-- casparcg-client autosave of: hidden -->\n
+write $T/home/.CasparCG/Client/AutoSave/ä.xml <items/>
+write $T/home/.CasparCG/Client/AutoSave/Z.xml <!-- casparcg-client autosave of: no end
+write $T/home/.CasparCG/Client/AutoSave/10.xml <!-- casparcg-client autosave of: one --> two -->\n
+write $T/home/.CasparCG/Client/AutoSave/9.xml 
+write $T/home/.CasparCG/Client/AutoSave/_.xml <!-- casparcg-client autosave of: %ff%zz%4 -->
+write $T/home/.CasparCG/Client/AutoSave/xml nothing
+write $T/home/.CasparCG/Client/AutoSave/x.xmlx nothing
+write $T/home/.CasparCG/Client/AutoSave/a\sb.xml  <!-- casparcg-client autosave of: late -->
+writelong $T/home/.CasparCG/Client/AutoSave/long4057.xml 4057
+writelong $T/home/.CasparCG/Client/AutoSave/long4058.xml 4058
+writelong $T/home/.CasparCG/Client/AutoSave/long4059.xml 4059
+writelong $T/home/.CasparCG/Client/AutoSave/long9000.xml 9000
+pending
+original $T/home/.CasparCG/Client/AutoSave/missing.xml
+original $T/home/.CasparCG/Client/AutoSave/dir.xml
+original $T/home/.CasparCG/Client/AutoSave/d.xml.part
+clear
+ls $T/home/.CasparCG/Client/AutoSave
+
+# tick
+reset
+wipe $T/home/.CasparCG
+config AutoSaveMinutes 2
+tab clean 0 Clean
+open clean $T/shows/Plain.xml
+tab empty 0 New Rundown
+tab dirty 0 Dirty
+open dirty $T/shows/Plain.xml
+content dirty <items><item>changed</item></items>
+tab second 1 New Rundown
+content second <items><item>untitled</item></items>
+tab repo 1 Repo
+content repo <items><item>repo</item></items>
+repository repo 1
+tick
+ls $T/home/.CasparCG/Client/AutoSave
+tick
+content dirty <items><item>changed again</item></items>
+tick
+ls $T/home/.CasparCG/Client/AutoSave
+config AutoSaveEnabled false
+content dirty <items><item>changed thrice</item></items>
+tick
+ls $T/home/.CasparCG/Client/AutoSave
+apply
+ls $T/home/.CasparCG/Client/AutoSave
+config AutoSaveEnabled true
+apply
+
+# tick with two rundowns of one name
+reset
+wipe $T/home/.CasparCG
+tab one 0 New Rundown
+content one <items><item>one</item></items>
+tab two 0 New Rundown
+content two <items><item>two</item></items>
+mkdir $T/other
+write $T/other/Plain.xml <items><item>other</item></items>
+tab three 0 Plain
+open three $T/shows/Plain.xml
+content three <items><item>three</item></items>
+tab four 1 Plain
+open four $T/other/Plain.xml
+content four <items><item>four</item></items>
+tick
+ls $T/home/.CasparCG/Client/AutoSave
+tick
+ls $T/home/.CasparCG/Client/AutoSave
+
+# close tab
+reset
+tab clean 0 Clean
+open clean $T/shows/Plain.xml
+tab dirty 0 Dirty one
+open dirty $T/shows/Plain.xml
+content dirty <items><item>changed</item></items>
+tab other 0 🔒 Locked
+content other <items><item>x</item></items>
+close 0 7
+close 0 -1
+answer Cancel
+close 0 1
+answer No
+close 0 1
+answer Yes
+answer $T/shows/saved/Closed.xml
+close 0 1
+ls $T/shows/saved
+close 0 0
+close 0 0
+
+# quit
+reset
+wipe $T/home/.CasparCG
+write $T/home/.CasparCG/Client/AutoSave/Old.xml <items/>
+write $T/home/.CasparCG/Client/AutoSave/Old.xml.part <items/>
+write $T/home/.CasparCG/Client/AutoSave/Keep.txt mine
+tab clean 0 Clean
+open clean $T/shows/Plain.xml
+tab a 0 Alpha
+open a $T/shows/saved/New.xml
+content a <items><item>a changed</item></items>
+tab b 0 New Rundown
+content b <items><item>b</item></items>
+tab c 1 Gamma
+content c <items><item>c</item></items>
+tab repo 1 Repo
+content repo <items><item>repo</item></items>
+repository repo 1
+answer Yes
+answer No
+answer Cancel
+quit
+state a
+ls $T/home/.CasparCG/Client/AutoSave
+content a <items><item>a changed more</item></items>
+answer No
+answer Yes
+answer $T/shows/saved/Quit B.xml
+answer Yes
+answer 
+quit
+state a
+state b
+state c
+ls $T/home/.CasparCG/Client/AutoSave
+quit
+
+# recovery
+reset
+wipe $T/home/.CasparCG
+recover
+mkdir $T/home/.CasparCG/Client/AutoSave
+recover
+write $T/home/.CasparCG/Client/AutoSave/Show.xml <!-- casparcg-client autosave of: %2Fvenue%2Fshows%2FShow.xml -->\n<items><item>show</item></items>
+write $T/home/.CasparCG/Client/AutoSave/Untitled.xml <!-- casparcg-client autosave of: New%20Rundown -->\n<items><item>untitled</item></items>
+write $T/home/.CasparCG/Client/AutoSave/Bare.name.xml <items><item>no marker</item></items>
+write $T/home/.CasparCG/Client/AutoSave/Blank.xml <!-- casparcg-client autosave of:  -->\r\n<items>\r\n<item>crlf</item></items>
+write $T/home/.CasparCG/Client/AutoSave/Half.xml.part <!-- casparcg-client autosave of: half -->\n<items>
+tab first 0 New Rundown
+answer Not Now
+recover
+ls $T/home/.CasparCG/Client/AutoSave
+answer Escape
+recover
+ls $T/home/.CasparCG/Client/AutoSave
+answer Open
+recover
+state r1
+state r2
+state r3
+state r4
+recent
+ls $T/home/.CasparCG/Client/AutoSave
+recover
+write $T/home/.CasparCG/Client/AutoSave/Show.xml <!-- casparcg-client autosave of: %2Fvenue%2Fshows%2FShow.xml -->\n<items><item>show</item></items>
+answer Delete
+recover
+ls $T/home/.CasparCG/Client/AutoSave
+answer $T/shows/saved/Recovered.xml
+save r2
+state r2
+answer 
+save r1
+state r1
+
+# recovery of a copy that cannot be opened
+reset
+wipe $T/home/.CasparCG
+write $T/home/.CasparCG/Client/AutoSave/Good.xml <!-- casparcg-client autosave of: %2Fvenue%2FGood.xml -->\n<items><item>good</item></items>
+write $T/home/.CasparCG/Client/AutoSave/Damaged.xml <!-- casparcg-client autosave of: %2Fvenue%2FDamaged.xml -->\n<items><item>BROKEN
+write $T/home/.CasparCG/Client/AutoSave/NoNewline.xml <!-- casparcg-client autosave of: %2Fvenue%2FOneLine.xml -->
+write $T/home/.CasparCG/Client/AutoSave/Half.xml.part <items>
+tab first 0 New Rundown
+answer Open
+recover
+state r1
+state r2
+state r3
+ls $T/home/.CasparCG/Client/AutoSave

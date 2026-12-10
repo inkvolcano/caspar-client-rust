@@ -2,12 +2,15 @@
 
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Align2, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
+use eframe::egui::{self, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
 use egui_dock::{DockArea, DockState, TabStyle, TabViewer};
+
+use std::collections::BTreeMap;
 
 use crate::appearance::HeaderOwner;
 use crate::config::Config;
 use crate::dock::{self, Tab};
+use crate::host::repository::{Handled, RepositoryHost};
 use crate::hosted::{HostedPanels, ShellHost, TimedLocks};
 use crate::layout;
 use crate::menu::{self, Command, Entry, Menu};
@@ -32,6 +35,12 @@ pub struct Options {
     /// Where the database is. With one, the window runs the real client
     /// (servers, library, Settings on the database); without, the mock data.
     pub database: Option<caspar_core::client::DatabaseSource>,
+    /// The startup markers `main` began: swapped for the running marker once
+    /// the window has been on screen five seconds.
+    pub startup: Option<crate::startup::StartupGuard>,
+    /// The last session did not close normally (`StartupGuard::DidNotClose`):
+    /// said on the status bar.
+    pub did_not_close: bool,
 }
 
 pub struct CasparApp {
@@ -45,12 +54,26 @@ pub struct CasparApp {
     started: Instant,
     selected: Option<usize>,
     hosted: HostedPanels,
+    /// `constrainToScreen` (#50).
+    screen: crate::window::ScreenClamp,
     timed_locks: TimedLocks,
-    show_about: bool,
+    help: crate::host::help::Help,
     show_settings: bool,
     styled: Option<(theme::Theme, f32)>,
     fullscreen: bool,
     services: Option<Services>,
+    /// The markers, until the start counts as finished.
+    startup: Option<crate::startup::StartupGuard>,
+    /// Status bar lines due once the window has been up a while.
+    notices: Vec<(Duration, StatusMessage)>,
+    /// Rundowns opened from the repository ([`crate::host::repository`]).
+    repository: RepositoryHost,
+    /// Menu entries switched on or off since the menus were built
+    /// (`QAction::setEnabled`).
+    menu_enabled: BTreeMap<Command, bool>,
+    /// Panels that panicked, shown as errors while playout carries on
+    /// ([`crate::panel_guard`]).
+    guard: crate::panel_guard::PanelGuard,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -86,14 +109,22 @@ impl CasparApp {
         let keyboard = Keyboard::new(&shell.config, &menus);
         let dock = build_dock(&shell.config, 900.0);
         let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
+        let help = crate::host::help::Help::new(opened.as_ref());
         if options.demo {
             hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
         }
+        // Main.cpp, 1.5 s after the window is up.
+        let mut notices = Vec::new();
         if options.safe_start {
-            shell.status.push(
-                StatusMessage::timed("SAFE START: the sheet cache and the relay are off. Start the client normally to have them back.", 30000)
-                    .important(),
-            );
+            notices.push((
+                crate::startup::NOTICE_AFTER,
+                StatusMessage::timed(crate::startup::safe_start_notice(), 30000).important(),
+            ));
+        } else if options.did_not_close {
+            notices.push((
+                crate::startup::NOTICE_AFTER,
+                StatusMessage::timed(crate::startup::DID_NOT_CLOSE_NOTICE, 20000).important(),
+            ));
         }
         if let Some(error) = database_error {
             shell
@@ -117,13 +148,81 @@ impl CasparApp {
             started: Instant::now(),
             selected: None,
             hosted,
+            screen: crate::window::ScreenClamp::default(),
             timed_locks: TimedLocks::new(),
-            show_about: false,
+            help,
             show_settings: false,
             styled: None,
             fullscreen: options.fullscreen,
+            repository: match opened.as_ref().and_then(|s| s.core.handle()) {
+                Some(handle) => RepositoryHost::on_runtime(handle),
+                None => RepositoryHost::new(),
+            },
             services: opened,
+            startup: options.startup,
+            notices,
+            menu_enabled: BTreeMap::new(),
+            guard: crate::panel_guard::PanelGuard::new(),
         }
+    }
+
+    /// OSC remote triggering: the open rundown's control subscriptions follow
+    /// it, and what arrived since the last frame is handed to it, on this
+    /// thread as the original's queued signals were. What the rows do comes
+    /// out as the rundown's effects, which the hosted panels carry out.
+    fn remote_triggers(&mut self) {
+        let Some(services) = self.services.as_mut() else {
+            return;
+        };
+        let vm = self.hosted.rundown_vm_mut();
+        let remote = services.remote_triggers();
+        remote.sync([vm.rundown()]);
+        let received = remote.take();
+        if received.is_empty() {
+            return;
+        }
+        let config = &self.shell.config;
+        let host = crate::rundown_host::CoreRundownHost {
+            core: &services.core,
+            config,
+        };
+        let situation = crate::remote::Situation {
+            host: &host,
+            active: Some(0),
+            preview_active: self.shell.preview_mode || self.shell.preview_modifier_held,
+            mark_used_items: config.get("MarkUsedItems") == "true",
+        };
+        vm.edit(|rundown| {
+            for message in &received {
+                crate::remote::deliver(message, &mut [rundown], &situation);
+            }
+        });
+    }
+
+    /// The timers `main` sets once the window is up: the start counts as
+    /// finished after five seconds, and the startup notices go to the status
+    /// bar after a second and a half.
+    fn startup_timers(&mut self, ctx: &egui::Context) {
+        let up = self.started.elapsed();
+        if self.startup.is_some() {
+            if up >= crate::startup::STARTED_AFTER {
+                if let Some(guard) = self.startup.take() {
+                    guard.started();
+                }
+            } else {
+                ctx.request_repaint_after(crate::startup::STARTED_AFTER - up);
+            }
+        }
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.notices)
+            .into_iter()
+            .partition(|(at, _)| up >= *at);
+        for (_, message) in due {
+            self.shell.status.push(message);
+        }
+        if let Some(next) = later.iter().map(|(at, _)| *at).min() {
+            ctx.request_repaint_after(next - up);
+        }
+        self.notices = later;
     }
 
     /// The running client, when the window was started with a database.
@@ -138,6 +237,13 @@ impl CasparApp {
             return;
         };
         services.pump();
+        let now = chrono::Utc::now().timestamp_millis();
+        let feed = &mut services.server_status;
+        feed.pump(
+            &services.core.devices,
+            &mut self.hosted.server_status.model,
+            now,
+        );
         for event in services.window_events() {
             match event {
                 WindowEvent::Status(text, ms, error) => {
@@ -152,6 +258,19 @@ impl CasparApp {
                     let height = ctx.content_rect().height();
                     self.dock = build_dock(&self.shell.config, height);
                 }
+            }
+        }
+    }
+
+    /// The repository rundowns' downloads and changes, and the menu entries
+    /// a repository rundown switches (`MainWindow::repositoryRundown`).
+    fn repository_host(&mut self) {
+        let messages = self.repository.pump(self.hosted.rundown_vm_mut());
+        self.shell.status.extend(messages);
+        if let Some(states) = self.repository.take_menu_state() {
+            for (command, enabled) in states {
+                self.menu_enabled.insert(command, enabled);
+                self.keyboard.set_enabled(Action::Command(command), enabled);
             }
         }
     }
@@ -181,8 +300,42 @@ impl CasparApp {
             }
             _ => {}
         }
+        let handled =
+            self.repository
+                .run(command, &self.shell.config, self.hosted.rundown_vm_mut());
+        if handled == Handled::Yes {
+            return;
+        }
         match self.shell.run(command) {
             Effect::None => {
+                if crate::host::commands::run(
+                    command,
+                    &mut self.shell,
+                    &mut self.hosted,
+                    self.services.as_ref(),
+                ) || crate::host::preview::run(
+                    command,
+                    &mut self.shell,
+                    &mut self.hosted,
+                    self.services.as_ref(),
+                ) {
+                    return;
+                }
+                if crate::host::sheets::run(command, &mut self.shell, &mut self.hosted) {
+                    return;
+                }
+                if crate::host::help::run(command, &mut self.shell, &mut self.help, ctx) {
+                    return;
+                }
+                if crate::host::ops::OpsHost::run(
+                    command,
+                    &mut self.shell,
+                    &mut self.hosted,
+                    self.services.as_ref(),
+                    chrono::Local::now().naive_local(),
+                ) {
+                    return;
+                }
                 if let Some(&queued) = self.shell.queued.last() {
                     if queued == command {
                         self.shell.status.push(StatusMessage::timed(
@@ -206,7 +359,7 @@ impl CasparApp {
                 Some(services) => services.open_settings(""),
                 None => self.show_settings = true,
             },
-            Effect::ShowAbout => self.show_about = true,
+            Effect::ShowAbout => self.help.about = true,
         }
     }
 
@@ -225,7 +378,8 @@ impl CasparApp {
             context: shortcuts::map::Context {
                 main_window_active: focused
                     && !self.show_settings
-                    && !self.show_about
+                    && !self.help.any_open()
+                    && !self.repository.dialog_open()
                     && !egui::Popup::is_any_open(ctx),
                 application_active: focused,
                 search_visible: false,
@@ -398,7 +552,8 @@ impl CasparApp {
                     } else if let Some(s) = shortcut.and_then(menu::parse_shortcut) {
                         button = button.shortcut_text(ui.ctx().format_shortcut(&s));
                     }
-                    let mut response = ui.add_enabled(*enabled, button);
+                    let enabled = self.menu_enabled.get(command).copied().unwrap_or(*enabled);
+                    let mut response = ui.add_enabled(enabled, button);
                     if let Some(tip) = tooltip {
                         response = response.on_hover_text(*tip).on_disabled_hover_text(*tip);
                     }
@@ -454,12 +609,7 @@ impl CasparApp {
     /// `updateReleaseHint`'s banner, while a release hotkey is held.
     fn release_hint(&self, ctx: &egui::Context) -> Option<shortcuts::ReleaseHint> {
         // What will fire: the selection in the rundown being shown.
-        let items: Vec<String> = self
-            .selected
-            .and_then(|i| self.data.rundown.get(i))
-            .map(|item| item.label.to_string())
-            .into_iter()
-            .collect();
+        let items = self.hosted.rundown.model.release_items();
         let held = shortcuts::egui_input::mods(ctx.input(|i| i.modifiers));
         self.keyboard
             .release_hint(&items, self.shell.preview_mode, held)
@@ -538,20 +688,24 @@ impl CasparApp {
             if let Some(services) = &self.services {
                 self.shell.config = settings_from(services);
                 self.shell.reload_appearance();
+                self.hosted.action.set_theme(self.shell.theme);
+                // The cache, template push or live run sheet may have been
+                // switched on.
+                self.hosted.sheets.start_cache_server();
                 let height = ctx.content_rect().height();
                 self.dock = build_dock(&self.shell.config, height);
             }
         }
-        if self.show_about {
-            egui::Window::new("About CasparCG Client")
-                .collapsible(false)
-                .resizable(false)
-                .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-                .open(&mut self.show_about)
-                .show(ctx, |ui| {
-                    ui.heading(self.shell.title());
-                    ui.label("The Rust port of the client. Licensed under the GNU GPL v3.");
-                });
+        self.hosted.sheets.dialogs(ctx);
+        // Settings > Check for Updates... (`SettingsDialog::openUpdateDialog`).
+        if let Some(services) = self.services.as_mut() {
+            if services.take_update_requested() {
+                self.help.open_update();
+            }
+        }
+        if self.help.ui(ctx) == crate::host::help::Outcome::Quit {
+            // The updater script waits for this process; quit as File > Quit.
+            self.execute(ctx, Command::Quit);
         }
         if self.show_settings {
             let mut open = self.show_settings;
@@ -616,6 +770,19 @@ impl CasparApp {
     }
 }
 
+/// The active rundown's path (`ActiveRundownChangedEvent`): the current tab
+/// of the focused pane, "New Rundown" when there is none.
+fn active_rundown_path(hosted: &mut HostedPanels) -> String {
+    let view = hosted.rundown_vm_mut().view();
+    view.panes
+        .get(view.focused_pane)
+        .or_else(|| view.panes.first())
+        .and_then(|p| p.tabs.get(p.current))
+        .map(|t| t.path.clone())
+        .filter(|path| !path.is_empty())
+        .unwrap_or_else(|| crate::rundown_vm::NEW_RUNDOWN.to_string())
+}
+
 /// The rundown's tab title: its file name, or "New Rundown".
 fn rundown_title(hosted: &mut HostedPanels) -> String {
     let vm = hosted.rundown_vm_mut();
@@ -636,6 +803,7 @@ fn rundown_title(hosted: &mut HostedPanels) -> String {
 struct Viewer<'a> {
     cx: PanelContext<'a>,
     compact: bool,
+    guard: &'a mut crate::panel_guard::PanelGuard,
 }
 
 impl TabViewer for Viewer<'_> {
@@ -655,17 +823,26 @@ impl TabViewer for Viewer<'_> {
     }
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
-        match tab {
+        let (key, name) = match tab {
+            Tab::Panel(id) => (id.clone(), panel_registry::display_name(id).to_string()),
+            Tab::Rundown => ("Rundown".to_string(), "Rundown".to_string()),
+            Tab::SimpleMode => ("SimpleMode".to_string(), "Simple Mode".to_string()),
+            Tab::EmptyColumn(_) | Tab::Spacer(_) => return,
+        };
+        let Viewer { cx, compact, guard } = self;
+        // A panic in a panel is caught here: the panel shows the error and
+        // the rest of the client, playout included, carries on (#105).
+        guard.show(ui, &key, &name, |ui| match tab {
             Tab::Panel(id) => match PanelKind::from_id(id) {
-                Some(kind) => panels::draw(kind, ui, &mut self.cx),
+                Some(kind) => panels::draw(kind, ui, cx),
                 None => {
                     ui.label(format!("{id}: no such panel"));
                 }
             },
-            Tab::Rundown => panels::rundown(ui, &mut self.cx, self.compact),
-            Tab::SimpleMode => panels::simple_mode(ui, &mut self.cx),
+            Tab::Rundown => panels::rundown(ui, cx, *compact),
+            Tab::SimpleMode => panels::simple_mode(ui, cx),
             Tab::EmptyColumn(_) | Tab::Spacer(_) => {}
-        }
+        });
     }
 
     fn is_closeable(&self, _tab: &Tab) -> bool {
@@ -707,10 +884,34 @@ impl TabViewer for Viewer<'_> {
 impl eframe::App for CasparApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        #[cfg(feature = "webview")]
+        self.hosted.media.attach_template_view(_frame);
+        // A panic outside the panels (a menu, a dialog) skips the rest of the
+        // frame rather than ending the process and playout with it.
+        if let Err(caught) = caspar_log::crash::catch("the window", || self.frame(ui)) {
+            self.guard.record(crate::panel_guard::FRAME, caught);
+            ctx.request_repaint();
+        }
+        self.guard.window_banner(&ctx);
+    }
+}
+
+impl CasparApp {
+    /// One frame of the window.
+    fn frame(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
         self.restyle(&ctx);
-        ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.shell.title()));
+        // MainWindow::activeRundownChanged (#51).
+        let title = crate::window::title_with_rundown(
+            &self.shell.title(),
+            &active_rundown_path(&mut self.hosted),
+        );
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+        self.screen.apply(&ctx);
         self.handle_keys(&ctx);
+        self.startup_timers(&ctx);
         self.window_events(&ctx);
+        self.repository_host();
 
         let fired = egui::Panel::top("menu-bar")
             .show(ui, |ui| self.menu_bar(ui))
@@ -743,6 +944,9 @@ impl eframe::App for CasparApp {
                     servers,
                     timed_locks: &mut self.timed_locks,
                     now: local_now.with_timezone(&chrono::Utc),
+                    help: Some(&self.help),
+                    server_downloads: Vec::new(),
+                    server_configs: Vec::new(),
                 };
                 host.expire_timed_locks();
                 let mut viewer = Viewer {
@@ -758,6 +962,7 @@ impl eframe::App for CasparApp {
                             .map(|[r, g, b]| Color32::from_rgb(r, g, b)),
                     },
                     compact,
+                    guard: &mut self.guard,
                 };
                 DockArea::new(&mut self.dock)
                     .style(dock_style)
@@ -767,12 +972,32 @@ impl eframe::App for CasparApp {
                     .show_leaf_collapse_buttons(false)
                     .draggable_tabs(true)
                     .show_inside(ui, &mut viewer);
+                // A QSplitter column is never narrower than its panels (#52).
+                crate::dock::enforce_min_widths(&mut self.dock);
                 (
                     std::mem::take(&mut viewer.cx.host.writes),
                     viewer.cx.rebuild_layout,
+                    std::mem::take(&mut viewer.cx.host.server_downloads),
+                    std::mem::take(&mut viewer.cx.host.server_configs),
                 )
             });
-        let (writes, rebuild_layout) = central.inner;
+        let (mut writes, rebuild_layout, server_downloads, server_configs) = central.inner;
+        for server in server_downloads {
+            self.help.open_server_download(&server);
+        }
+        for server in server_configs {
+            self.help.open_server_config(&server);
+        }
+        self.hosted.ops.windows(
+            &ctx,
+            &mut self.hosted.rundown.model,
+            crate::host::ops::OpsConfig {
+                config: &mut self.shell.config,
+                writes: &mut writes,
+            },
+            self.services.as_ref(),
+            local_now.naive_local(),
+        );
         if let Some(services) = &self.services {
             // Panel settings go to the database as the C++ panels write them.
             for (name, value) in &writes {
@@ -786,10 +1011,27 @@ impl eframe::App for CasparApp {
             let height = ctx.content_rect().height();
             self.dock = build_dock(&self.shell.config, height);
         }
+        self.remote_triggers();
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         self.shell.status.extend(produced);
+        crate::host::ops::OpsHost::pump(
+            &mut self.hosted,
+            &mut self.shell,
+            self.services.as_ref(),
+            local_now.naive_local(),
+        );
+        crate::host::commands::sync_checks(&mut self.shell, &self.hosted);
+        crate::host::sheets::sync_checks(&mut self.shell, &self.hosted);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
+        self.hosted.media.windows(&ctx);
+        let opened = self.repository.ui(&ctx, self.hosted.rundown_vm_mut());
+        self.shell.status.extend(opened);
+        // The rundown's own menu and keys (Open Rundown from repository...,
+        // Insert Repository Changes) run as the window's menu entries.
+        for command in self.hosted.rundown_vm_mut().take_shell_commands() {
+            self.execute(&ctx, command);
+        }
         // The meters and the clock move.
         ctx.request_repaint_after(Duration::from_millis(50));
     }
@@ -809,8 +1051,8 @@ fn settings_from(services: &Services) -> Config {
 pub fn run(options: Options) -> eframe::Result {
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::shell::window_title(options.safe_start))
-        .with_inner_size([1440.0, 900.0])
-        .with_min_inner_size([800.0, 500.0])
+        // MainWindow.ui's size; no minimum beyond the layout's (#50).
+        .with_inner_size(crate::window::DEFAULT_SIZE)
         .with_fullscreen(options.fullscreen)
         .with_icon(
             eframe::icon_data::from_png_bytes(include_bytes!("../assets/CasparCG.png"))

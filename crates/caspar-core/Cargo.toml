@@ -5,19 +5,28 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-tokio = { version = "1.54.1", features = ["sync", "time", "rt", "rt-multi-thread", "macros"] }
-rusqlite = { version = "0.37", features = ["bundled"] }
-tracing = "0.1.44"
-qtcompat = { path = "../qtcompat" }
+tokio = { workspace = true, features = ["sync", "time", "rt", "rt-multi-thread", "macros"] }
+rusqlite = { workspace = true }
+tracing = { workspace = true }
+qtcompat = { path = "../qtcompat", features = ["url"] }
 caspar-common = { path = "../caspar-common" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-db = { path = "../caspar-db" }
 caspar-gpi = { path = "../caspar-gpi" }
 caspar-osc = { path = "../caspar-osc" }
+caspar-repository = { path = "../caspar-repository" }
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "test-util", "net", "io-util"] }
-rusqlite = { version = "0.37", features = ["bundled"] }
-tempfile = "3"
-tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "handshake"] }
-futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tokio = { workspace = true, features = [
+    "sync",
+    "time",
+    "rt",
+    "macros",
+    "test-util",
+    "net",
+    "io-util",
+] }
+rusqlite = { workspace = true }
+tempfile = { workspace = true }
+tokio-tungstenite = { workspace = true, features = ["connect"] }
+futures-util = { workspace = true, features = ["sink"] }

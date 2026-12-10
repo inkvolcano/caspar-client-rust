@@ -33,8 +33,9 @@ env:
   # ships beside the client, built from the release pinned in ffmpeg.lock.
   FFMPEG_DIR: ${{ github.workspace }}/target/ffmpeg
   # Where the build's Check for Updates looks (ClientRelease::allowedSources,
-  # fixed at compile time): the repository the release is published to.
-  CASPAR_UPDATE_SOURCE: ${{ vars.RELEASE_REPO || github.repository }}
+  # fixed at compile time): the repository the release is published to first,
+  # then both places releases go, so a build keeps updating if they move.
+  CASPAR_UPDATE_SOURCE: ${{ vars.RELEASE_REPO || github.repository }},inkvolcano/casparcg-builds,inkvolcano/caspar-client-rust
 
 jobs:
   linux:

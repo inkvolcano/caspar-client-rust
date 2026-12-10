@@ -404,7 +404,7 @@ impl PeakEstimate {
 /// As shown: one decimal, or an en dash before there is a reading.
 pub fn text(lufs: f64) -> String {
     if is_reading(lufs) {
-        crate::qt_extra::fmt_f(lufs, 1)
+        qtcompat::fmt_f(lufs, 1)
     } else {
         "\u{2013}".to_string()
     }

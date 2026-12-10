@@ -28,3 +28,11 @@ reading the source; the golden test checks the first three as differences.
   (a texture), the note and the hint, instead of Qt's tooltip HTML.
 - **Process menu actions** run after the confirmation is answered in an egui
   modal; the original's per-action `QMessageBox` texts are kept word for word.
+- **No stand-ins left.** Log lines, the channel badge colour, the
+  reference-picture marks, the server process rules and the core events are
+  `caspar_common`, `caspar_updater::process_control` and `caspar_core::events`.
+  The panel keeps a `ProcessControl` trait so it can be tested with pretend
+  processes; `caspar_updater::process_control::System` implements it. The
+  badge colour now goes through `ChannelBadge`'s single-precision `fromHslF`
+  path and reads the client-wide channel colour settings; over channels
+  0-999 at the default settings it gives the same colours as before.

@@ -258,7 +258,7 @@ mod gateway_command_test {
         cmd.set_selected_exit_label("Exit A");
         cmd.set_condition_enabled(false);
         cmd.set_condition_exit_label("Exit B");
-        assert_eq!(cmd.effective_exit_label((12, 0, 0)), "Exit A");
+        assert_eq!(cmd.effective_exit_label(12 * 3600 * 1000), "Exit A");
     }
 
     #[test]
@@ -358,8 +358,8 @@ mod shell_command_test {
 
     // quotedPathsSplitTheWayATerminalWouldSplitThem and
     // anEmptyCommandLineYieldsNoProgram test QProcess::splitCommand, which the
-    // shell command widget calls; they are ported with its port,
-    // caspar_playout::control::shell_command::split_command.
+    // shell command widget calls; they are ported next to that port, in
+    // caspar-playout's control::tests::shell_command_test.
 }
 
 // -------------------------------------------------- CloneGroupRegistryTest

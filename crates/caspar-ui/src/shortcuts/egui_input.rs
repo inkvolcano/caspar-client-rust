@@ -192,6 +192,15 @@ pub fn qt_key_with(k: Key, m: Modifiers) -> Option<i32> {
     qt_key(k)
 }
 
+/// A key press as `QKeySequence::toString(PortableText)` gives it, the text
+/// Settings stores a hotkey in. Empty for a key Qt has no code for.
+pub fn portable_text(k: Key, m: Modifiers) -> String {
+    match qt_key_with(k, m) {
+        Some(code) => super::keys::Combo::new(mods(m), code).to_portable(),
+        None => String::new(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,5 +225,44 @@ mod tests {
             Mods::CTRL | Mods::SHIFT
         );
         assert_eq!(qt_key_with(Key::Tab, Modifiers::SHIFT), Some(key::BACKTAB));
+    }
+
+    /// What the Settings dialog stores for a captured hotkey (moved here from
+    /// caspar-panel-settings, whose copy of these rules is gone).
+    #[test]
+    fn key_sequences_read_like_qt() {
+        assert_eq!(portable_text(Key::F1, Modifiers::NONE), "F1");
+        assert_eq!(
+            portable_text(Key::N, Modifiers::COMMAND | Modifiers::SHIFT),
+            "Ctrl+Shift+N"
+        );
+        assert_eq!(portable_text(Key::Num1, Modifiers::COMMAND), "Ctrl+1");
+        assert_eq!(portable_text(Key::Delete, Modifiers::ALT), "Alt+Del");
+        assert_eq!(portable_text(Key::F1, Modifiers::COMMAND), "Ctrl+F1");
+        assert_eq!(
+            portable_text(
+                Key::A,
+                Modifiers::COMMAND | Modifiers::ALT | Modifiers::SHIFT
+            ),
+            "Ctrl+Alt+Shift+A"
+        );
+        // QKeySequenceEdit records Shift+Tab as Key_Backtab with Shift held.
+        assert_eq!(portable_text(Key::Tab, Modifiers::SHIFT), "Shift+Backtab");
+    }
+
+    /// On a Mac, Command+S is Qt's Ctrl+S and Control+S is Qt's Meta+S.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_modifiers_read_like_qt() {
+        assert_eq!(portable_text(Key::S, Modifiers::MAC_CMD), "Ctrl+S");
+        assert_eq!(portable_text(Key::S, Modifiers::CTRL), "Meta+S");
+        let all = Modifiers {
+            alt: true,
+            ctrl: true,
+            shift: true,
+            mac_cmd: true,
+            command: true,
+        };
+        assert_eq!(portable_text(Key::A, all), "Meta+Ctrl+Alt+Shift+A");
     }
 }

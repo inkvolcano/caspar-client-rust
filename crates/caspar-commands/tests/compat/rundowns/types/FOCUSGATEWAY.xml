@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>true</allowremotetriggering>
+    <item>
+        <type>FOCUSGATEWAY</type>
+        <devicename>Studio A — main</devicename>
+        <label>Lower third for focusgateway &amp; &quot;guests&quot; &lt;live&gt; 🎬</label>
+        <name>shows/Ümlaut focusgateway.mov</name>
+        <channel>7</channel>
+        <videolayer>7</videolayer>
+        <delay>7</delay>
+        <duration>7</duration>
+        <allowgpi>true</allowgpi>
+        <allowremotetriggering>true</allowremotetriggering>
+        <remotetriggerid>Ünï &amp; &lt;ok&gt; &quot;q&quot; 'a' 🎬</remotetriggerid>
+        <storyid>Ünï &amp; &lt;ok&gt; &quot;q&quot; 'a' 🎬</storyid>
+        <triggerbank>7</triggerbank>
+        <clonegroupid>clone-focusgateway</clonegroupid>
+        <disabled>true</disabled>
+        <showinsimplemode>true</showinsimplemode>
+        <simplemodeslot>4</simplemodeslot>
+        <simplemodenextbutton>true</simplemodenextbutton>
+        <simplemodegroupinvokes>true</simplemodegroupinvokes>
+        <simplemodewidth>2</simplemodewidth>
+        <simplemodeheight>3</simplemodeheight>
+        <simplemodelabelsize>14</simplemodelabelsize>
+        <simplemodeicon>star</simplemodeicon>
+        <referenceimage>refs/focusgateway frame 0001.png</referenceimage>
+        <note>Cue on the presenter's &quot;go&quot; &amp; not before</note>
+        <fireat>18:59:30</fireat>
+        <gatewayid>gw-focus</gatewayid>
+        <isexit>true</isexit>
+        <exitlabel>Ünï &amp; &lt;ok&gt; &quot;q&quot; 'a' 🎬</exitlabel>
+        <selectedexitlabel>Ünï &amp; &lt;ok&gt; &quot;q&quot; 'a' 🎬</selectedexitlabel>
+        <conditionenabled>true</conditionenabled>
+        <conditionoperator>7</conditionoperator>
+        <conditionhour>7</conditionhour>
+        <conditionminute>7</conditionminute>
+        <conditionsecond>7</conditionsecond>
+        <conditionexitlabel>Ünï &amp; &lt;ok&gt; &quot;q&quot; 'a' 🎬</conditionexitlabel>
+        <color>rgba(12, 34, 56, 200)</color>
+    </item>
+    <item>
+        <type>FOCUSGATEWAY</type>
+        <devicename>  spaced  </devicename>
+        <label>  spaced  </label>
+        <name>  spaced  </name>
+        <channel>-3</channel>
+        <videolayer>-3</videolayer>
+        <delay>-3</delay>
+        <duration>-3</duration>
+        <allowgpi>true</allowgpi>
+        <allowremotetriggering>true</allowremotetriggering>
+        <remotetriggerid>  spaced  </remotetriggerid>
+        <storyid>  spaced  </storyid>
+        <triggerbank>-3</triggerbank>
+        <clonegroupid>  spaced  </clonegroupid>
+        <disabled>true</disabled>
+        <showinsimplemode>true</showinsimplemode>
+        <simplemodeslot>5</simplemodeslot>
+        <simplemodenextbutton>true</simplemodenextbutton>
+        <simplemodegroupinvokes>true</simplemodegroupinvokes>
+        <simplemodewidth>5</simplemodewidth>
+        <simplemodeheight>5</simplemodeheight>
+        <simplemodelabelsize>5</simplemodelabelsize>
+        <simplemodeicon>  spaced  </simplemodeicon>
+        <referenceimage>  spaced  </referenceimage>
+        <note>  spaced  </note>
+        <fireat>  spaced  </fireat>
+        <gatewayid>  spaced  </gatewayid>
+        <isexit>true</isexit>
+        <exitlabel>  spaced  </exitlabel>
+        <selectedexitlabel>  spaced  </selectedexitlabel>
+        <conditionenabled>true</conditionenabled>
+        <conditionoperator>-3</conditionoperator>
+        <conditionhour>5</conditionhour>
+        <conditionminute>5</conditionminute>
+        <conditionsecond>5</conditionsecond>
+        <conditionexitlabel>  spaced  </conditionexitlabel>
+        <color>  spaced  </color>
+    </item>
+</items>

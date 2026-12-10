@@ -174,7 +174,7 @@ impl Shell {
         self.checked.contains(&command)
     }
 
-    fn set_checked(&mut self, command: Command, on: bool) {
+    pub(crate) fn set_checked(&mut self, command: Command, on: bool) {
         if on {
             self.checked.insert(command);
         } else {

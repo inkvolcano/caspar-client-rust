@@ -13,9 +13,9 @@ use std::time::Duration;
 
 use chrono::{Local, NaiveDateTime};
 
-use crate::deps::bug_report_rules as rules;
 use crate::deps::{ClientFacts, Devices};
 use crate::platform;
+use caspar_common::bug_report_rules as rules;
 
 /// wevtutil and Compress-Archive are quick; longer than this is a bigger
 /// problem than the report.
@@ -258,7 +258,7 @@ pub fn about_text(
         let _ = writeln!(
             out,
             "  {} MB  {}",
-            crate::qt::fmt_f(*size as f64 / (1024.0 * 1024.0), 1),
+            qtcompat::fmt_f(*size as f64 / (1024.0 * 1024.0), 1),
             path
         );
     }

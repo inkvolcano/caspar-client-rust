@@ -20,13 +20,13 @@ pub mod template_view;
 use self::audio_analyser::{AnalyserEvent, PreviewAudioAnalyser};
 use self::content::PreviewContent;
 use self::template_view::TemplateView;
-use crate::deps::audio_level_track::AudioLevelTrack;
-use crate::deps::template_preview_data as preview_data;
-use crate::deps::{
+use crate::media::{FilePlayer, Frame, MediaBackend, MediaStatus, PlaybackState, PlayerEvent};
+use crate::services::audio_level_track::AudioLevelTrack;
+use crate::services::template_preview_data as preview_data;
+use crate::services::{
     global, is_panel_collapsed, now_ms, set_panel_collapsed, LibraryItem, SelectedCommand,
     Services, Settings,
 };
-use crate::media::{FilePlayer, Frame, MediaBackend, MediaStatus, PlaybackState, PlayerEvent};
 use crate::widgets;
 use egui::{Sense, Ui, Vec2};
 use std::path::{Path, PathBuf};

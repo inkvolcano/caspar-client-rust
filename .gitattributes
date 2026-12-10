@@ -5,3 +5,5 @@ crates/caspar-db/tests/compat/** -text linguist-generated
 
 # cmd.exe misreads labels and gotos in a batch file with LF endings.
 packaging/windows/*.cmd text eol=crlf
+# The rundown file compatibility corpus (oracle/rundown): CRLF and BOM files on purpose.
+crates/caspar-commands/tests/compat/** -text linguist-generated

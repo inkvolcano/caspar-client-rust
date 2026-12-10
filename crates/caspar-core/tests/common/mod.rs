@@ -238,6 +238,10 @@ impl CasparDevice for FakeDevice {
         self.called("disconnect");
     }
 
+    fn write(&self, command: &str) {
+        self.called(command);
+    }
+
     fn refresh_server_version(&self) {
         self.called("VERSION");
     }
@@ -264,6 +268,10 @@ impl CasparDevice for FakeDevice {
 
     fn retrieve_thumbnail(&self, name: &str) {
         self.called(&format!("THUMBNAIL RETRIEVE {name}"));
+    }
+
+    fn set_disable_commands(&self, disable: bool) {
+        self.called(&format!("disable commands {disable}"));
     }
 
     fn subscribe(&self) -> Subscription<DeviceEvent> {

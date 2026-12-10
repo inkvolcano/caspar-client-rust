@@ -12,24 +12,25 @@ default = []
 ui = ["dep:egui"]
 
 [dependencies]
+caspar-common = { path = "../caspar-common" }
 qtcompat = { path = "../qtcompat" }
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
-tokio = { version = "1.54.1", features = ["rt", "time", "sync", "macros", "fs", "io-util"] }
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
-serde_json = "1"
-sha1 = "0.10"
-sha2 = "0.10"
-hex = "0.4"
-base64 = "0.22"
-regex = "1"
-rusqlite = { version = "0.37", features = ["bundled"] }
+caspar-ops = { path = "../caspar-ops", default-features = false }
+chrono = { workspace = true }
+tokio = { workspace = true, features = ["rt", "time", "sync", "macros", "fs", "io-util"] }
+futures-util = { workspace = true }
+reqwest = { workspace = true, features = ["stream"] }
+serde_json = { workspace = true }
+sha1 = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+base64 = { workspace = true }
+rusqlite = { workspace = true }
 zip = { version = "2", default-features = false, features = ["deflate"] }
-gethostname = "1"
-egui = { version = "0.38", optional = true }
+gethostname = { workspace = true }
+egui = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_System_Threading",
     "Win32_System_Diagnostics_ToolHelp",
@@ -42,9 +43,9 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
-tempfile = "3"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "net", "io-util"] }
+eframe = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "net", "io-util"] }
 
 [[example]]
 name = "updater"

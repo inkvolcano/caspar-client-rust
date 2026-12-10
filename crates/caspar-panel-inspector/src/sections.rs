@@ -3,7 +3,8 @@
 
 use crate::deps::{
     rundown_type, watch_folder_rules, InspectorEvent, ItemId, ItemKind, KeyValue, LibraryItem,
-    ListKind, MediaInfo, Pending, TransformData, TransformEntrance, TransformFill, Value,
+    ListKind, MediaInfo, Pending, TransformAnchor, TransformClip, TransformCrop, TransformData,
+    TransformEntrance, TransformFill, Value,
 };
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::qt::bound;
@@ -12,6 +13,43 @@ use crate::section::{self, Ctx, Section, DIM, FIREBRICK};
 // ---------------------------------------------------------------------------
 // Metadata
 // ---------------------------------------------------------------------------
+
+/// The picture file dialog's filter: `Pictures (*.png *.jpg ...)`.
+pub fn reference_filter() -> String {
+    let patterns: Vec<String> = caspar_common::reference_image::file_suffixes()
+        .iter()
+        .map(|suffix| format!("*.{suffix}"))
+        .collect();
+    format!("Pictures ({})", patterns.join(" "))
+}
+
+/// `ReferenceImage::fromFile`, with the warning the C++ shows when the file is
+/// not a picture.
+pub fn read_reference(path: &str) -> Result<String, String> {
+    let picture = caspar_common::reference_image::from_file(path);
+    if picture.is_empty() {
+        Err(format!(
+            "{} could not be read as a picture.",
+            file_name(path)
+        ))
+    } else {
+        Ok(picture)
+    }
+}
+
+/// `QFileInfo::fileName`: what follows the last separator.
+fn file_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+/// `QFileInfo::absolutePath` for a picked (absolute) file: the folder it is in.
+fn parent_folder(path: &str) -> String {
+    match path.rfind(['/', '\\']) {
+        Some(0) => "/".to_string(),
+        Some(i) => path[..i].to_string(),
+        None => String::new(),
+    }
+}
 
 /// `InspectorMetadataWidget`: label, what the media scanner found, reference
 /// picture, operator note and fire-at time.
@@ -29,7 +67,11 @@ pub struct MetadataSection {
     reference: Option<String>,
     reference_texture: Option<egui::TextureHandle>,
     capturing: bool,
-    warning: Option<String>,
+    /// A warning box: title and text.
+    warning: Option<(&'static str, String)>,
+    /// `chooseReference`'s folder, remembered for the session: the next lower
+    /// third is usually in the same folder.
+    last_folder: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -43,6 +85,28 @@ pub const FIRE_AT_TOOLTIP: &str =
     "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on.";
 
 impl MetadataSection {
+    /// `chooseReference`: a picture file, read and stored as the item's
+    /// reference picture, or a warning when it is not one.
+    fn choose_reference(&mut self, cx: &mut Ctx, item: ItemId) {
+        let Some(path) =
+            cx.host
+                .choose_file("Reference Image", &self.last_folder, &reference_filter())
+        else {
+            return;
+        };
+        if path.is_empty() {
+            return;
+        }
+        self.last_folder = parent_folder(&path);
+        match read_reference(&path) {
+            Ok(picture) => {
+                if cx.alive(Some(item)).is_some() {
+                    cx.set(item, "referenceImage", Value::Text(picture));
+                }
+            }
+            Err(problem) => self.warning = Some(("Reference Image", problem)),
+        }
+    }
     fn show_media(&mut self, device: &str, name: &str, kind: &str) {
         if kind != rundown_type::MOVIE && kind != rundown_type::STILL {
             self.hide_media();
@@ -114,7 +178,7 @@ impl Section for MetadataSection {
         self.show_media(
             &sel.library.device_name,
             &sel.library.name,
-            &sel.library.kind,
+            &sel.library.r#type,
         );
         self.item = Some(sel.item);
         self.reference = None;
@@ -147,7 +211,7 @@ impl Section for MetadataSection {
     fn target_changed(&mut self, _cx: &mut Ctx, target: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() {
-                self.show_media(&model.device_name, target, &model.kind);
+                self.show_media(&model.device_name, target, &model.r#type);
             }
         }
     }
@@ -155,7 +219,7 @@ impl Section for MetadataSection {
     fn device_changed(&mut self, _cx: &mut Ctx, device: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() && !device.is_empty() {
-                self.show_media(device, &model.name, &model.kind);
+                self.show_media(device, &model.name, &model.r#type);
             }
         }
     }
@@ -211,15 +275,16 @@ impl Section for MetadataSection {
                                 .on_hover_text("Choose a picture, or drop a picture file onto the row in the rundown.");
                         }
                     }
-                    if section::button(ui, "Choose...", true) {
-                        match cx.host.choose_reference() {
-                            Some(Ok(picture)) => cx.set(item, "referenceImage", Value::Text(picture)),
-                            Some(Err(problem)) => self.warning = Some(problem),
-                            None => {}
-                        }
+                    if section::button_tip(ui, "Choose...", "Pick a picture file. You can also drop a picture file onto the row in the rundown.", true) {
+                        self.choose_reference(cx, item);
                     }
                     let capture_text = if self.capturing { "Taking..." } else { "From Preview" };
-                    if section::button(ui, capture_text, !self.capturing) {
+                    if section::button_tip(
+                        ui,
+                        capture_text,
+                        "Take the picture from the server's preview channel - by NDI, or a still the server writes (Settings > General > Reference picture from preview).",
+                        !self.capturing,
+                    ) {
                         self.capturing = true;
                     }
                     if section::button(ui, "Clear", self.reference_texture.is_some()) {
@@ -234,7 +299,7 @@ impl Section for MetadataSection {
                     if let Pending::Ready((picture, problem, how)) = cx.host.capture_reference(&device, channel) {
                         self.capturing = false;
                         if picture.is_empty() {
-                            self.warning = Some(problem);
+                            self.warning = Some(("Reference Picture", problem));
                         } else {
                             cx.set(item, "referenceImage", Value::Text(picture));
                             cx.fire(InspectorEvent::Statusbar(format!("Reference picture taken from {how}"), 4000));
@@ -266,9 +331,9 @@ impl Section for MetadataSection {
                 ui.end_row();
             }
         });
-        if let Some(warning) = self.warning.clone() {
+        if let Some((title, warning)) = self.warning.clone() {
             let mut open = true;
-            egui::Window::new("Reference Picture")
+            egui::Window::new(title)
                 .collapsible(false)
                 .open(&mut open)
                 .show(ui.ctx(), |ui| {
@@ -556,17 +621,17 @@ impl TransformSection {
         if let Some(v) = data.rotation {
             self.set(5, v as f64);
         }
-        if let Some((x, y)) = data.anchor {
-            self.set(6, x as f64);
-            self.set(7, y as f64);
+        if let Some(a) = data.anchor {
+            self.set(6, a.x as f64);
+            self.set(7, a.y as f64);
         }
         if let Some(c) = data.crop {
-            for (i, v) in c.into_iter().enumerate() {
+            for (i, v) in [c.left, c.top, c.right, c.bottom].into_iter().enumerate() {
                 self.set(8 + i, v as f64);
             }
         }
         if let Some(c) = data.clip {
-            for (i, v) in c.into_iter().enumerate() {
+            for (i, v) in [c.x, c.y, c.width, c.height].into_iter().enumerate() {
                 self.set(12 + i, v as f64);
             }
         }
@@ -591,35 +656,52 @@ impl TransformSection {
         }
     }
 
-    /// `syncToData`: the checked parts from the boxes, the rest cleared.
-    pub fn data(&self) -> TransformData {
+    /// `syncToData`: the parts this section shows are written from the
+    /// boxes (unticked ones cleared); the parts it does not show
+    /// (perspective, levels, blend mode, keyer) are left as they are.
+    pub fn sync_to(&self, td: &mut TransformData) {
         let v = |i: usize| self.values[i].value as f32;
         let on = |i: usize| self.checks[i];
-        TransformData {
-            fill: on(0).then(|| TransformFill {
-                x: v(0),
-                y: v(1),
-                scale_x: v(2),
-                scale_y: v(3),
-                flag: false,
-            }),
-            opacity: on(1).then(|| v(4)),
-            rotation: on(2).then(|| v(5)),
-            anchor: on(3).then(|| (v(6), v(7))),
-            crop: on(4).then(|| [v(8), v(9), v(10), v(11)]),
-            clip: on(5).then(|| [v(12), v(13), v(14), v(15)]),
-            brightness: on(6).then(|| v(16)),
-            contrast: on(7).then(|| v(17)),
-            saturation: on(8).then(|| v(18)),
-            volume: on(9).then(|| v(19)),
-            entrance: on(10).then(|| TransformEntrance {
-                property: ENTRANCE_PROPERTIES[self.entrance_property].to_string(),
-                from: self.entrance_from as f32,
-                to: self.entrance_to as f32,
-                duration: self.entrance_duration,
-                tween: ENTRANCE_TWEENS[self.entrance_tween].to_string(),
-            }),
-        }
+        td.fill = on(0).then(|| TransformFill {
+            x: v(0),
+            y: v(1),
+            scale_x: v(2),
+            scale_y: v(3),
+            mipmap: false,
+        });
+        td.opacity = on(1).then(|| v(4));
+        td.rotation = on(2).then(|| v(5));
+        td.anchor = on(3).then(|| TransformAnchor { x: v(6), y: v(7) });
+        td.crop = on(4).then(|| TransformCrop {
+            left: v(8),
+            top: v(9),
+            right: v(10),
+            bottom: v(11),
+        });
+        td.clip = on(5).then(|| TransformClip {
+            x: v(12),
+            y: v(13),
+            width: v(14),
+            height: v(15),
+        });
+        td.brightness = on(6).then(|| v(16));
+        td.contrast = on(7).then(|| v(17));
+        td.saturation = on(8).then(|| v(18));
+        td.volume = on(9).then(|| v(19));
+        td.entrance = on(10).then(|| TransformEntrance {
+            property: ENTRANCE_PROPERTIES[self.entrance_property].to_string(),
+            from: self.entrance_from as f32,
+            to: self.entrance_to as f32,
+            duration: self.entrance_duration,
+            tween: ENTRANCE_TWEENS[self.entrance_tween].to_string(),
+        });
+    }
+
+    /// The parts this section shows, over an empty transform.
+    pub fn data(&self) -> TransformData {
+        let mut td = TransformData::default();
+        self.sync_to(&mut td);
+        td
     }
 
     fn pair(&mut self, ui: &mut egui::Ui, i: usize, suffix: &str) -> bool {
@@ -750,7 +832,12 @@ impl Section for TransformSection {
             });
         if changed {
             if let Some(item) = cx.alive(self.item) {
-                cx.set(item, "transform", Value::Transform(Box::new(self.data())));
+                let mut td = match cx.get(item, "transform") {
+                    Value::Transform(td) => *td,
+                    _ => TransformData::default(),
+                };
+                self.sync_to(&mut td);
+                cx.set(item, "transform", Value::Transform(Box::new(td)));
             }
         }
     }
@@ -812,7 +899,7 @@ impl Section for GatewaySection {
         }
         let item = sel.item;
         self.item = Some(item);
-        self.item_type = sel.library.kind.clone();
+        self.item_type = sel.library.r#type.clone();
         self.is_exit = cx.get(item, "isExit").as_bool();
         let find =
             |list: &[String], text: &str| list.iter().position(|t| t == text).map(|i| i as i32);
@@ -1237,8 +1324,8 @@ impl Section for GroupSection {
             ui.end_row();
             ui.label("New items on");
             ui.horizontal(|ui| {
-                changed |= section::spin(ui, &mut self.channel, 1, 99, "", on);
-                changed |= section::spin(ui, &mut self.layer, 0, 9999, "", on);
+                changed |= section::spin_prefixed(ui, &mut self.channel, 1, 99, "channel ", on);
+                changed |= section::spin_prefixed(ui, &mut self.layer, 0, 9999, "layer ", on);
             });
             ui.end_row();
             ui.label("");
@@ -1657,10 +1744,11 @@ impl Section for HttpSection {
                 }
                 ui.end_row();
                 ui.vertical(|ui| {
-                    if section::button(ui, "+", true).then_some(()).is_some() {
+                    // The .ui files' tooltips, word for word.
+                    if section::button_tip(ui, "+", "Add new device", true) {
                         actions.add = true;
                     }
-                    if section::button(ui, "-", true) {
+                    if section::button_tip(ui, "-", "Remove device", true) {
                         actions.remove = true;
                     }
                 });
@@ -1923,7 +2011,11 @@ impl Section for NdiInputSection {
             ui.colored_label(egui::Color32::from_rgb(0x9a, 0x9a, 0x9a), &self.status);
             ui.end_row();
             ui.label("");
-            if section::check(ui, &mut self.low_bandwidth, "Low bandwidth", true) {
+            let response = ui
+                .checkbox(&mut self.low_bandwidth, "Low bandwidth")
+                .on_hover_text("Receive the source's low-bandwidth stream (a smaller picture), for a\nmultiviewer or a busy network. The server's LOW_BANDWIDTH option.");
+            crate::undo::probe(ui, &response);
+            if response.changed() {
                 if let Some(item) = item {
                     cx.set(item, "lowBandwidth", Value::Bool(self.low_bandwidth));
                 }
@@ -1965,6 +2057,27 @@ impl Section for NdiInputSection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reference_file_dialog_texts() {
+        assert_eq!(
+            reference_filter(),
+            "Pictures (*.png *.jpg *.jpeg *.bmp *.gif)"
+        );
+        let dir = std::env::temp_dir().join("inspector-reference-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("not a picture.png");
+        std::fs::write(&path, b"text").unwrap();
+        assert_eq!(
+            read_reference(path.to_str().unwrap()),
+            Err("not a picture.png could not be read as a picture.".to_string())
+        );
+        assert_eq!(
+            parent_folder("/media/lower thirds/a.png"),
+            "/media/lower thirds"
+        );
+        assert_eq!(parent_folder(r"C:\media\a.png"), r"C:\media");
+    }
 
     #[test]
     fn ndi_naming_rule() {
@@ -2024,11 +2137,28 @@ mod tests {
         section.checks[3] = true;
         let data = section.data();
         assert_eq!(data.opacity, Some(1.0));
-        assert_eq!(data.anchor, Some((0.5, 0.5)));
+        assert_eq!(data.anchor, Some(TransformAnchor { x: 0.5, y: 0.5 }));
         assert!(data.fill.is_none());
         let mut loaded = TransformSection::default();
         loaded.load(&data);
         assert_eq!(loaded.data(), data);
+    }
+
+    #[test]
+    fn transform_sync_leaves_the_parts_it_does_not_show() {
+        let mut section = TransformSection::default();
+        section.checks[1] = true;
+        let mut td = TransformData {
+            blend_mode: Some(3),
+            keyer: Some(true),
+            rotation: Some(45.0),
+            ..TransformData::default()
+        };
+        section.sync_to(&mut td);
+        assert_eq!(td.opacity, Some(1.0));
+        assert_eq!(td.rotation, None, "shown and unticked: cleared");
+        assert_eq!(td.blend_mode, Some(3), "not shown: kept");
+        assert_eq!(td.keyer, Some(true));
     }
 
     #[test]

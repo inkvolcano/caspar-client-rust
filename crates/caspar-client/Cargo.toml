@@ -9,11 +9,22 @@ description = "CasparCG Client, the application entry (src/Shell)"
 name = "caspar-client"
 path = "src/main.rs"
 
+[features]
+default = []
+# See caspar-ui: template previews in the system web view, and sound.
+webview = ["caspar-ui/webview"]
+audio-out = ["caspar-ui/audio-out"]
+
 [dependencies]
 caspar-log = { path = "../caspar-log" }
 caspar-ui = { path = "../caspar-ui" }
-log = "0.4"
+log = { workspace = true }
 caspar-core = { path = "../caspar-core" }
+caspar-common = { path = "../caspar-common" }
+caspar-updater = { path = "../caspar-updater" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_UI_Input_KeyboardAndMouse"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

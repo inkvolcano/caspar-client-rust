@@ -9,9 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Color32, RichText};
 
-use crate::deps::process_control::{availability_for, ProcessControl};
 use crate::style::{self, rgba};
 use caspar_common::standing_failures::{command_of, StandingFailures};
+use caspar_updater::process_control::{availability_for, Running};
 
 /// Standing refusals are asked about again this often.
 pub const RECHECK_MS: i64 = 30_000;
@@ -372,6 +372,16 @@ pub fn refused_to_stop(what: &str) -> String {
 
 fn file_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+/// `updateReleaseMarks`: the process button's tooltip, naming a newer stable release when one is out.
+pub fn process_tooltip(newer: Option<&str>, running: &str) -> String {
+    match newer {
+        None => PROCESS_TOOLTIP.to_string(),
+        Some(newer) => format!(
+            "Start, stop or restart this server and its scanner.\n\nCasparCG Server {newer} is out; this server runs {running}."
+        ),
+    }
 }
 
 /// `fillProcessMenu`: what the menu offers for one server now.
@@ -952,6 +962,26 @@ fn start_scanner_if_stopped(control: &dyn ProcessControl, scanner: &str) -> Opti
     })
 }
 
+/// The process functions the Server Status panel calls: `caspar_updater`'s
+/// `process_control` (`ServerProcessControl`), behind a trait so the panel
+/// can be tested with pretend processes. The shell's `SystemProcesses`
+/// (`caspar-ui`) is this machine.
+pub trait ProcessControl {
+    fn supported(&self) -> bool;
+    fn scanner_path_for(&self, server_executable: &str) -> String;
+    fn running_named(&self, file_name: &str) -> Vec<Running>;
+    fn running_from(&self, executable: &str) -> Vec<u32>;
+    fn same_path(&self, left: &str, right: &str) -> bool;
+    fn is_file(&self, path: &str) -> bool;
+    fn is_running(&self, pid: u32) -> bool;
+    fn terminate(&self, pid: u32) -> bool;
+    fn start_detached(&self, executable: &str) -> bool;
+    /// `QDir::toNativeSeparators`.
+    fn native_separators(&self, path: &str) -> String {
+        caspar_updater::platform::to_native_separators(path)
+    }
+}
+
 /// What the Server Status panel asks of the rest of the client.
 pub trait ServerStatusHost {
     fn now_ms(&self) -> i64;
@@ -1252,8 +1282,7 @@ impl ServerStatusPanel {
                 };
                 let tooltip = match (&busy, &newer) {
                     (Some(what), _) => what.clone(),
-                    (None, Some(newer)) => format!("{PROCESS_TOOLTIP}.\n\nCasparCG Server {newer} is out; this server runs {}.", server.version),
-                    (None, None) => PROCESS_TOOLTIP.to_string(),
+                    (None, newer) => process_tooltip(newer.as_deref(), &server.version),
                 };
                 ui.add_enabled_ui(busy.is_none(), |ui| {
                     let button = egui::Button::new("").min_size(egui::vec2(22.0, 20.0)).fill(rgba(60, 60, 60, 200)).stroke(egui::Stroke::new(1.0, border));
@@ -1582,7 +1611,6 @@ fn status_row(ui: &mut egui::Ui, row: &StatusRow) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::process_control::Running;
     use std::cell::RefCell;
 
     #[test]
@@ -1869,6 +1897,18 @@ mod tests {
     fn enabled(menu: &[MenuItem], action: ProcessAction) -> bool {
         menu.iter()
             .any(|i| matches!(i, MenuItem::Action { action: a, enabled: true, .. } if *a == action))
+    }
+
+    #[test]
+    fn process_tooltip_names_a_newer_release() {
+        assert_eq!(
+            process_tooltip(None, "2.4.0"),
+            "Start, stop or restart this server and its scanner"
+        );
+        assert_eq!(
+            process_tooltip(Some("2.5.0"), "2.4.0"),
+            "Start, stop or restart this server and its scanner.\n\nCasparCG Server 2.5.0 is out; this server runs 2.4.0."
+        );
     }
 
     #[test]
