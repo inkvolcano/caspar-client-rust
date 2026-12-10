@@ -158,7 +158,7 @@ are too old. The deb says so through `libc6 (>= 2.35)`; the AppImage's
 The AppImage carries only the client. On Fedora install what it uses first:
 
 ```
-sudo dnf install webkit2gtk4.1 alsa-lib mesa-libEGL mesa-libGL mesa-dri-drivers libX11-xcb libXcursor libXrandr libXi libxkbcommon-x11
+sudo dnf install ca-certificates webkit2gtk4.1 alsa-lib mesa-libEGL mesa-libGL mesa-dri-drivers libX11-xcb libXcursor libXrandr libXi libxkbcommon-x11
 ```
 
 (`packaging/linux/appimage-runtime.txt` holds this list, and the test installs
