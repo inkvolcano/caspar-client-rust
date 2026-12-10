@@ -19,7 +19,7 @@
 //! | `AssignmentsDialog` | [`assignments`] |
 //! | `QSettings("CasparCG", "TemplatePush")` | [`settings`], over `caspar_settings` |
 //! | `QNetworkAccessManager` | [`http`] |
-//! | `QJsonDocument` | [`qjson`], over `caspar_common::qt_json` |
+//! | `QJsonDocument` | `caspar_common::qt_json` |
 //! | `Common/TemplateRoot.h`, `Common/GitBlobSha.h` | `caspar_common::{template_root, git_blob_sha}` |
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -27,7 +27,6 @@
 pub mod assignments;
 pub mod http;
 pub mod job;
-pub mod qjson;
 pub mod settings;
 pub mod target;
 pub mod window;

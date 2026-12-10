@@ -16,6 +16,7 @@
 //! saved by either client reads the same in the other.
 
 use crate::panel_registry;
+use crate::qt_json::{self, Json};
 use std::collections::BTreeMap;
 
 /// Stored in the Scope column, so these are on disk and cannot be renamed
@@ -125,12 +126,14 @@ pub fn serialise(values: &BTreeMap<String, String>) -> String {
 /// rather than refused; anything that is not a JSON object gives nothing.
 pub fn deserialise(json: &str, scope: &str) -> BTreeMap<String, String> {
     let mut values = BTreeMap::new();
-    let Ok(serde_json::Value::Object(object)) = serde_json::from_str::<serde_json::Value>(json)
-    else {
+    // QJsonDocument::fromJson(json.toUtf8()): Qt's reader, so a preset with
+    // an unknown escape or a byte order mark reads as in the original, and
+    // one Qt refuses (1e400, a trailing comma) gives nothing here too.
+    let Some(Json::Object(object)) = qt_json::document(json.as_bytes()) else {
         return values;
     };
     for key in keys_for(scope) {
-        if let Some(serde_json::Value::String(value)) = object.get(&key) {
+        if let Some(Json::String(value)) = object.get(&key) {
             values.insert(key, value.clone());
         }
     }

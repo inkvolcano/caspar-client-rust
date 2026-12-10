@@ -58,7 +58,9 @@ pub trait Events {
 
 /// Everything a call needs besides the tab.
 pub struct Env<'a> {
+    /// Where the settings and recent files are kept.
     pub store: &'a dyn Store,
+    /// What the call reports to the rest of the client.
     pub events: &'a mut dyn Events,
     /// `QDir::homePath()`, with `/` separators
     /// (`caspar_settings::paths::home_path()`).

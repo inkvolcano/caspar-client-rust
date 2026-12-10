@@ -133,3 +133,13 @@ Every release keeps its debug symbols as assets (`-symbols.zip` for Windows,
 `-<platform>-symbols.tar.xz` for macOS and Linux), so a crash report from a
 venue can be read back to function and line with `cargo xtask symbolicate`.
 The packages themselves carry none. See [crash-reports.md](crash-reports.md).
+
+## Reproducible builds
+
+A release build of a commit is the same, byte for byte, wherever and whenever
+it is built: paths remapped, every package time the commit's, the AppImage
+runtime pinned. The Linux build runs through `packaging/linux/build-release.sh`,
+which `.github/workflows/reproducible.yml` runs twice and compares. What is
+done, how to check a release, and what still differs on Windows and macOS
+(signatures, the dmg container) is in
+[reproducible-builds.md](reproducible-builds.md).

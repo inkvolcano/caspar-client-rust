@@ -16,6 +16,7 @@
 //!
 //! Prints one `advance<TAB>height[<TAB>elided]` line per sample (points).
 //! `run.sh` runs both sides.
+#![deny(missing_docs)]
 
 mod cpu;
 
