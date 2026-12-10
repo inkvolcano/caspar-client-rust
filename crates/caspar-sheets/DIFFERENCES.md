@@ -73,6 +73,13 @@ installed, and are skipped when it is not.
   on another origin and no web page could push templates. Otherwise the
   answers are the original's bytes (`tests/golden_server.rs` compares them
   with that one header put back). <!-- difference: sheets/cors-allows-template-token -->
+- **A web page's wrong tokens lock out web pages only.** The push lockout
+  counts wrong tokens per address. A page in this machine's browser comes
+  from loopback, like the operator's Push tool, so requests a page started
+  (`Origin`, or `Sec-Fetch-Site` other than `none`) are counted under
+  `<address> (web page)`. A drive-by page can then lock out pages, but not the
+  Push tool's `/templates` requests. The original has one count per address,
+  but no page could send the token there. <!-- difference: sheets/page-guesses-lock-out-pages-only -->
 - **Listening on every network** is dual stack on every platform, as Qt's
   `QHostAddress::Any` is (a plain `::` socket would be IPv6-only on Windows). <!-- difference: sheets/listening-every-network -->
 - **The run sheet PDF** is drawn by the port's own small PDF writer
@@ -113,8 +120,10 @@ installed, and are skipped when it is not.
   takes the platform's separators as `QFileInfo` does (the stand-in took a
   backslash as one everywhere). <!-- difference: sheets/complete-base-name-qtcompat-file-info -->
 - `src/qjson.rs`: this crate's Qt JSON writer, from before
-  `caspar_common::qt_json` merged. Both are checked against Qt; switch to
-  the common one and keep `tests/golden_json.rs` as the check. <!-- difference: sheets/src-qjson-rs-crate-s-qt -->
+  `caspar_common::qt_json` merged. Reading already goes through the common
+  parser; the writer is still this crate's (the common one writes only
+  compact text). Both are checked against Qt; keep `tests/golden_json.rs` as
+  the check if they are joined. <!-- difference: sheets/src-qjson-rs-crate-s-qt -->
 - The `SheetsHost` trait is implemented by the window
   (`caspar-ui/src/host/sheets.rs`): `CG ADD/UPDATE/STOP` through the device
   manager, channel activity and as-run lines to the Activity and HTTP Log
@@ -122,5 +131,5 @@ installed, and are skipped when it is not.
 
 ## Not ported here
 
-- GitHub publishing (`RepoPublisher`, the publish half of test-github)
-  belongs to work item 23. <!-- difference: sheets/github-publishing-repopublisher-publish-half-test -->
+- GitHub publishing (`RepoPublisher`, the publish half of test-github) is
+  in `caspar-updater` (work item 23). <!-- difference: sheets/github-publishing-repopublisher-publish-half-test -->

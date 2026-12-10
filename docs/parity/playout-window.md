@@ -18,7 +18,7 @@ audit ran (below).
 |---|---|
 | Rundown | `crates/caspar-e2e/tests/fixtures/playout_window.xml`, written by `oracle/playout_window/make_fixture.py` from the compat corpus's `defaults.xml` (one row of each of the 46 types with every property at its default, as the C++ client saves it), each row on its own layer of server `Server`, Allow GPI on, media the fake server lists; Custom Command has a command per action; the group holds a still and a movie; then four timing rows |
 | Actions | Load, Play, Pause/Resume (twice), Next, Update, Invoke, Preview, Stop, Play Now, Clear, Clear Video Layer, Clear Channel, in that order on every row |
-| Keys | F1-F12 and Shift+F2 (`RundownTreeWidget::executePlayoutCommand`), real key presses through xdotool; the row is chosen with Home and Down as an operator would |
+| Keys | F1-F12 and Shift+F2 (`RundownTreeWidget::executePlayoutCommand`), real key presses through xdotool; the row is chosen with Home and Down as an operator would. `xdotool key shift+F2` lets go of Shift before the C++ client reads the modifiers, so this column is Play Now without the preview redirect (see the follow-up) |
 | GPI | a scripted serial GPI box on a pty with 12 inputs; the default bindings (`Schema.sql`: input 0 Stop ... 11 Clear Channel), one rising edge per action |
 | OSC | `/control/<action> 1` to the OSC control port (`Common/Global.h` addresses; the rundown file allows remote triggering) |
 | Menu | not clicked. Both clients run the Playout menu entry and its hotkey through one function: C++ `MainWindow::execute*` -> `ExecutePlayoutCommandEvent(type)` -> `executeCommand(type, KeyPress, nullptr, true)`, the same call the F-keys make; Rust `host::commands::run` for both the menu entry and the hotkey (`Action::Command(Command::Play)`), tested by `the_playout_menu_executes_on_the_current_row` |
@@ -50,27 +50,51 @@ the F-keys kept playing the first row until a row was clicked (`RundownFiles::ta
 - Stop and Clear on a Grid row clear the mixer of layers 1-4; Clear Channel is `CLEAR 1` then
   `MIXER 1 CLEAR`, once per child on a group.
 - File Recorder writes to layer 34448 (`ADD 1-34448 FILE ...`).
-- Preview sends nothing when the server has no preview channel (this fixture's server has none).
+- Preview sends nothing when the server has no preview channel (this fixture's server has none; the
+  follow-up below has one).
 - Separator, Playout Command (its key press acts on the rundown, not the server), the gateways, Stop
   Auto-Loops and GPI Output send no AMCP.
 - After an auto-play group ends, the next top-level row plays on only if it has Auto Play too; a looping
   group keeps cycling until Stop on that group.
 
-## Open gaps
+## Follow-up: preview channel, server OSC, side channels, shadow server
 
-These are not covered by the matrix and are left for the main thread:
+A second scenario covers what the matrix cannot show. **Result: the Rust window sends byte for byte
+what the C++ client sends here too**, AMCP to both servers and everything on the side channels, with
+the Auto-Loop timing to the nearest 500 ms.
 
-1. **Preview with a preview channel.** The fixture's server has none, so F8 is only checked as "sends
-   nothing". A second capture with `PreviewChannel` set on the device would cover the preview redirect.
-2. **Auto-loop items** (an item's own Auto-Loop with its delay countdown) and **movie auto-play on
-   end of clip** need the server to send OSC (`fake_server.py` sends none). The crate-level e2e tests
-   (`crates/caspar-e2e/tests/rundown_to_servers.rs`, `onair_smoke.rs`) inject the OSC instead.
-3. **Side channels.** GPI Output pulses, OSC Output messages, HTTP GET/POST and Shell Command are not
-   AMCP, so the transcript does not show them; `crates/caspar-ui/tests/onair_host.rs` and
-   `gpi_shell.rs` cover them in-process.
-4. **Shadow servers and several servers.** One server only.
-5. **The Playout menu by mouse.** See "Menu" above: same function as the keys on both sides, not
-   clicked in either window.
+| | |
+|---|---|
+| Rundown | `fixtures/playout_window_more.xml`, written by `oracle/playout_window/make_more.py`: a still, a movie and a template; a movie with Auto Play, a second movie and a still (duration 50 frames) after it, both Auto Play; a movie with its own Auto-Loop every 1 s; GPI Output on port 2; OSC Output as a string and as an integer in a bundle; HTTP GET; HTTP POST with data; Shell Command |
+| Server | the fake server with two channels and `PreviewChannel` 2; a second fake server as a shadow (`Shadow` = Yes), its lines as `shadow:` |
+| Server OSC | `movie CH LAYER FILE TIME TOTAL IN LENGTH FPS` sends one frame of what CasparCG sends for a playing layer (`/channel/N/framerate`, `file/clip`, `file/name`, `file/time`) to the client's monitor port |
+| Side channels | the GPI box records what the client writes to it (`gpo: 21`, `gpo: 20`); an OSC Output row in the database points at a UDP port of the driver (`osc:`); the HTTP rows at an HTTP server of the driver (`http:`); the Shell Command appends to a file the driver reads (`shell:`), with `AllowShellCommands` on |
+| Actions | every action on every row except the Auto Play and Auto-Loop rows (those are timed); Play Now from GPI input 2; then Shift held around F2, Shift held around F3 (the preview redirect), and F2 |
+| C++ / Rust | `oracle/playout_window/build.sh <casparcg-client> playout_window_more` (captured twice, identical; about 2 minutes) and `oracle/playout_window/rust.sh playout_window_more` |
+
+What it shows about the original, all matched by the Rust window:
+
+- Preview (F8) plays on the preview channel (`PLAY 2-10 ...`) and is not sent to the shadow server;
+  Shift+F3 (Load with the preview modifier) loads on the preview channel and is sent to the shadow.
+- With the preview modifier Shift (the default), Shift+F2 is both Play Now and Play's modifier twin,
+  so neither runs: it sends nothing. The C++ client reads the modifiers when it handles the key
+  (`QApplication::queryKeyboardModifiers`), so `xdotool key shift+F2`, which lets go of Shift at once,
+  is a Play Now without the redirect; the main matrix's Shift+F2 column is that.
+- Taking a previewed row to program clears its own preview layer (`CLEAR 2-16`) only for rows the
+  activity bookkeeping counts: side-channel rows, and media rows whose file is in the library (the
+  fake server's files are not, so stills and movies clear nothing).
+- A movie in an Auto Play chain hands over when it is within two frames of its end (time 1.96 of 2
+  at 25 fps), to the next movie or to the still; the shadow gets each `PLAY`. The Rust client also
+  takes a movie's OSC only when the clip has not got further than the clock since its `PLAY`
+  (issue #194), so the scenario's clips are 2 s long and their frames come late enough.
+- A movie with Auto-Loop starts looping when the rundown is opened (the scenario clears its channel
+  first and drops that set-up), and replays every second after Play until Stop.
+- GPI Output, OSC Output, HTTP GET/POST and Shell Command fire on Play, Update and Play Now, and not on
+  Load, Next, Invoke, Preview or the clears. HTTP GET sends the URL without its query (`/get` for
+  `/get?x=1`) when the row has no data. OSC Output with a bundle sends a bundle.
+
+Left out: the Playout menu by mouse (see "Menu" above: the same function as the keys on both sides),
+and several primary servers at once.
 
 ## Matrix
 

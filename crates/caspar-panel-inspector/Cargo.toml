@@ -14,7 +14,7 @@ publish = false
 mock = []
 
 [dependencies]
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-commands = { path = "../caspar-commands" }
 caspar-db = { path = "../caspar-db" }
 caspar-panel-library = { path = "../caspar-panel-library", default-features = false }

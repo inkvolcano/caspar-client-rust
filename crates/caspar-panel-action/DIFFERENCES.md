@@ -24,4 +24,6 @@ Differences:
   tiles wrap where they did in the original. <!-- difference: panel-action/vertical-scroll-bar-egui-s-wrap -->
 
 Stand-in to move at merge: `event::AddActionItemEvent` belongs in
-`caspar-core`'s `events` module.
+`caspar-core`'s `events` module, which now has it
+(`Event::AddActionItemEvent`); this crate's own copy, which caspar-ui's
+`host/action.rs` uses, is still to be dropped.

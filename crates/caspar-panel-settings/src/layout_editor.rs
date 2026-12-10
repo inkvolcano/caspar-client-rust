@@ -640,7 +640,8 @@ impl LayoutPresetBar {
                             existing.name
                         ),
                     )
-                    .with_buttons(Buttons::YesNo),
+                    .with_buttons(Buttons::YesNo)
+                    .with_default(Answer::No),
                 );
             }
         }
@@ -746,6 +747,7 @@ impl LayoutPresetBar {
                 self.selected_name()
             ),
         )
+        .with_default(Answer::No)
     }
 
     /// Deletes the selected preset.
