@@ -68,9 +68,16 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Settings is caspar-panel-settings' dialog on the real database.** `DbBackend` is its
   `SettingsBackend` over `caspar_db::Database`; `CoreServices` its `SettingsServices`, real
   for the event bus (status bar, library refresh, auto refresh, OSC output, layout, units, undo
-  limit) and Test Connection. Services whose crates have not merged (relay, sheets, template
-  push, updater, GPI box, web server, keep-awake) answer from the settings crate's recording
-  stand-in until they land.
+  limit) and Test Connection. Services whose crates have not merged (relay, template push,
+  updater, GPI box, keep-awake) answer from the settings crate's recording stand-in until they
+  land.
+- **Sheets, the web server and the live run sheet are `caspar-sheets`** (`src/settings_services/sheets.rs`).
+  One `SheetsServices` (registry, resolver, cache server, live run sheet) is made by `Services`
+  and shared with the Sheets panel, as the original's singletons are, so a key or `local` flag
+  written in Settings is what the panel and resolver read next. `restart_web_server` is stop
+  then start; the start retries the port for up to a second while the old listener is dropped.
+  The live run sheet is served, but no rundowns are handed to it yet (`LiveRunSheet::set_view`
+  and `note_executed` are for the rundown host).
 - **Layout presets are not written from Settings yet.** Their JSON comes with caspar-common
   batch C; the dialog's stand-in rules would put another format into a real database, so
   `DbBackend` refuses those three writes until then (reading works).

@@ -19,7 +19,7 @@
 //! screenshots) the settings are in memory and nothing is fetched.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex};
 
 use caspar_amcp::commands;
 use caspar_core::events::ChannelActivityEvent as ChannelActivity;
@@ -30,18 +30,17 @@ use caspar_panel_rundown::RundownViewModel;
 use caspar_panel_status::activity::ActivityPanel;
 use caspar_panel_status::http_log::HttpLogPanel;
 use caspar_panel_status::performance::SheetsKeyUsage;
-use caspar_sheets::cache_server::{self, CacheContext, SheetCacheServer};
+use caspar_sheets::cache_server;
 use caspar_sheets::panel::{SheetsHost, SheetsPanelModel};
 use caspar_sheets::panel_ui::SheetsPanel;
-use caspar_sheets::project::SheetsProjectRegistry;
-use caspar_sheets::resolver::SheetDataResolver;
 use caspar_sheets::run_sheet::{self, Row, RunSheetSource};
-use caspar_sheets::{InstallerPacks, MemorySettings, Settings};
+use caspar_sheets::Settings;
 use eframe::egui::{self, Align2};
 
 use crate::hosted::HostedPanels;
 use crate::menu::Command;
 use crate::services::Services;
+use crate::settings_services::sheets::SheetsServices;
 use crate::shell::Shell;
 
 /// The commands this module runs.
@@ -191,8 +190,9 @@ pub struct HostedSheets {
     /// The client's settings (the database), or settings in memory.
     pub settings: Arc<dyn Settings>,
     effects: Arc<Mutex<Vec<SheetsEffect>>>,
-    cache_server: Arc<SheetCacheServer>,
-    runtime: Option<tokio::runtime::Handle>,
+    /// The cache server, project registry and resolver, shared with the
+    /// Settings dialog (`crate::settings_services::sheets`).
+    pub services: SheetsServices,
     /// Export Run Sheet could not write: the warning's text, until closed.
     pub warning: Option<String>,
 }
@@ -202,7 +202,7 @@ impl HostedSheets {
     /// settings in memory with nothing fetched.
     pub fn new(services: Option<&Services>) -> Self {
         let effects = Arc::new(Mutex::new(Vec::new()));
-        let (settings, host, runtime): (Arc<dyn Settings>, _, _) = match services {
+        let (sheets, host) = match services {
             Some(services) => {
                 let core = &services.core;
                 let host = ShellSheetsHost {
@@ -210,41 +210,41 @@ impl HostedSheets {
                     database: Some(core.database.clone()),
                     effects: effects.clone(),
                 };
-                (core.database.clone(), host, core.handle())
+                let sheets = services
+                    .sheets()
+                    .cloned()
+                    .unwrap_or_else(|| SheetsServices::new(core.database.clone(), core.handle()));
+                (sheets, host)
             }
             None => (
-                Arc::new(MemorySettings::new()),
+                SheetsServices::in_memory(),
                 ShellSheetsHost {
                     devices: None,
                     database: None,
                     effects: effects.clone(),
                 },
-                None,
             ),
         };
-        Self::with(settings, Arc::new(host), runtime, effects)
+        Self::with(sheets, Arc::new(host), effects)
     }
 
     fn with(
-        settings: Arc<dyn Settings>,
+        sheets: SheetsServices,
         host: Arc<dyn SheetsHost>,
-        runtime: Option<tokio::runtime::Handle>,
         effects: Arc<Mutex<Vec<SheetsEffect>>>,
     ) -> Self {
-        let registry = Arc::new(RwLock::new(SheetsProjectRegistry::new()));
-        let resolver = SheetDataResolver::new(settings.clone(), registry);
-        let cache_server = Arc::new(SheetCacheServer::new());
-        if let Some(runtime) = &runtime {
-            let _entered = runtime.enter();
-            resolver.start();
-        }
-        let model = SheetsPanelModel::new(settings.clone(), resolver, host, runtime.clone());
+        let runtime = sheets.runtime();
+        let model = SheetsPanelModel::new(
+            sheets.settings.clone(),
+            sheets.resolver.clone(),
+            host,
+            runtime,
+        );
         let hosted = Self {
             panel: SheetsPanel::new(model),
-            settings,
+            settings: sheets.settings.clone(),
             effects,
-            cache_server,
-            runtime,
+            services: sheets,
             warning: None,
         };
         hosted.start_cache_server();
@@ -255,26 +255,12 @@ impl HostedSheets {
     /// the live run sheet is switched on; does nothing when it already runs
     /// or there is no runtime.
     pub fn start_cache_server(&self) {
-        let Some(runtime) = &self.runtime else {
-            return;
-        };
-        let ctx = CacheContext {
-            settings: self.settings.clone(),
-            resolver: self.panel.model.resolver.clone(),
-            packs: Arc::new(InstallerPacks::new(self.settings.clone())),
-            run_sheet: None,
-        };
-        let server = self.cache_server.clone();
-        runtime.spawn(async move {
-            if let Err(e) = server.start(ctx).await {
-                log::warn!("The sheet cache server could not start: {e}");
-            }
-        });
+        self.services.start_web_server();
     }
 
     /// The port the cache server listens on, 0 when it does not run.
     pub fn cache_port(&self) -> u16 {
-        self.cache_server.listening_port()
+        self.services.listening_port()
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui) {
@@ -688,12 +674,7 @@ mod tests {
             database: None,
             effects: effects.clone(),
         };
-        let mut sheets = HostedSheets::with(
-            Arc::new(MemorySettings::new()),
-            Arc::new(host),
-            None,
-            effects,
-        );
+        let mut sheets = HostedSheets::with(SheetsServices::in_memory(), Arc::new(host), effects);
         let mut activity = ActivityPanel::new(ActivitySettings::from_config("", "", "", ""));
         let mut http_log = HttpLogPanel::new(HttpLog::from_config("false", "true"), false);
         let host = &sheets.panel.model.host;
@@ -711,9 +692,8 @@ mod tests {
     fn a_button_sends_cg_add_to_the_projects_server() {
         let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
         let mut sheets = HostedSheets::with(
-            Arc::new(MemorySettings::new()),
+            SheetsServices::in_memory(),
             recorder.clone(),
-            None,
             Arc::default(),
         );
         let model = &mut sheets.panel.model;

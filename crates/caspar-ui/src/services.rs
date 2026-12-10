@@ -19,6 +19,7 @@ use crate::gpi::ShellGpi;
 use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
+use crate::settings_services::sheets::SheetsServices;
 use caspar_core::GpiUpdate;
 
 /// What the window has to act on, from the core's event bus.
@@ -66,6 +67,9 @@ impl Services {
             .subscribe_where(|e| matches!(e, Event::Statusbar(_) | Event::RebuildLayout));
         let backend = DbBackend::new(core.database.clone());
         let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        // One sheet cache, project registry and live run sheet for Settings
+        // and the Sheets panel, as the original's singletons are.
+        settings_services.sheets = Some(SheetsServices::new(core.database.clone(), core.handle()));
         // The panel is built before any server connects, so it hears every
         // server's first signals.
         let server_status = ServerStatusFeed::new(&core.devices);
@@ -146,6 +150,12 @@ impl Services {
                 _ => None,
             })
             .collect()
+    }
+
+    /// The sheet cache, projects and live run sheet the Settings dialog
+    /// acts on; the Sheets panel is built over the same ones.
+    pub fn sheets(&self) -> Option<&SheetsServices> {
+        self.settings_services.sheets.as_ref()
     }
 
     /// Settings > `section` ("" for the first).
