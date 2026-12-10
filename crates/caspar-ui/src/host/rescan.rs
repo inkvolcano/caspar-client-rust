@@ -146,6 +146,7 @@ mod tests {
         RefreshLibraryEvent::new(0).into()
     }
 
+    // difference: ui/rescan-after-library-refresh-option
     #[test]
     fn off_by_default_nothing_is_rescanned() {
         assert!(!is_on(""), "no row: off, as the C++ (which has no rescan)");
@@ -159,6 +160,7 @@ mod tests {
         }
     }
 
+    // difference: ui/rescan-after-library-refresh-option
     #[test]
     fn sheets_at_the_refresh_missing_media_once_the_lists_settle() {
         let mut r = RescanAfterRefresh::new();

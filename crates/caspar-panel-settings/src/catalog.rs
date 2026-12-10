@@ -940,6 +940,7 @@ mod tests {
         }
     }
 
+    // difference: panel-settings/rescan-after-library-refresh-row
     #[test]
     fn tagged_defaults_match_the_original() {
         let tags = tagged();

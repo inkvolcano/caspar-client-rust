@@ -76,15 +76,15 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   as unset and are not kept. The same host runs every property once the rows
   hold caspar-commands' `Command` (`host/inspector.rs` implements `Inspected`
   for both). The Inspector's Invoke and Update play on the rundown's current
-  row (`HostedPanels::ops_playout`). Stored data added from the Library
-  (a double click, a drop on a template row, or a drop on the Inspector's
-  template data table) becomes one undo step of its own ("Edit <item>"),
-  recorded at once; the C++ `InspectorUndo` only sees presses and keys in
-  the Inspector, so there the change joined the field edit in progress, or
-  was not undoable at all. A new target changes the row's name and media property but
+  row (`HostedPanels::ops_playout`). A new target changes the row's name and media property but
   not yet its duration or thumbnail (the Library lookup the row widgets do).
   Without a running client there is no event bus, so a Library selection
   does not reach the Inspector in that mode. <!-- difference: ui/inspector-edits-what-basiccommand-carries -->
+- **Stored data added from the Library is one undo step of its own**
+  ("Edit <item>"), recorded at once: a double click, a drop on a template row,
+  or a drop on the Inspector's template data table. The C++ `InspectorUndo`
+  only sees presses and keys in the Inspector, so there the change joined the
+  field edit in progress, or was not undoable at all. <!-- difference: ui/stored-data-from-library-one-undo-step -->
 - **Inspector network answers.** The Media line, NDI LIST and the
   expected-row box answer on worker threads and the panel polls them each
   frame; the original's callbacks arrive on the GUI thread instead, with the
@@ -240,7 +240,7 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   settled (`CoreRundownVm::take_missing_media_checks`, for the missing-media
   host). Off, or with no row in the database, a refresh does what the C++ does:
   re-reads the lists only. Template lists need nothing: they follow
-  `TemplateChangedEvent` as in the C++.
+  `TemplateChangedEvent` as in the C++. <!-- difference: ui/rescan-after-library-refresh-option -->
 
 ## Drag and drop (`src/host/drag_drop.rs`)
 

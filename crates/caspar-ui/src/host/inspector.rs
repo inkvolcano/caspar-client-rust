@@ -1667,6 +1667,7 @@ mod tests {
         assert_eq!(recorder.take().len(), 2, "Update reached the servers");
     }
 
+    // difference: ui/stored-data-from-library-one-undo-step
     #[test]
     fn stored_data_dropped_on_a_template_row_fills_the_table_with_one_undo_step() {
         let (mut hosted, _, template) = window_with_template();
@@ -1744,6 +1745,7 @@ mod tests {
     /// dropped on the Inspector's template data table is
     /// `AddTemplateDataEvent(name, true)`: one `f0` row, stored data on,
     /// saved as the C++ writes it, and one undo step.
+    // difference: ui/stored-data-from-library-one-undo-step
     #[test]
     fn stored_data_dropped_on_the_inspector_table_is_one_undo_step() {
         use caspar_panel_library::drag::{LibraryDrag, LIBRARY_DATA_ITEM_MIME};
