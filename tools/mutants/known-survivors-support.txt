@@ -124,3 +124,23 @@ crates/caspar-web/src/http.rs: replace system_locale_name -> String with "xyzzy"
 crates/caspar-web/src/http.rs: replace < with <= in ResponseParser::feed_chunked
 # (b0 << 8) | b1 and (b0 << 8) ^ b1 are the same number.
 crates/caspar-web/src/http.rs: replace | with ^ in decompress
+
+# ---- caspar-common Qt JSON and XML ----
+# A lone byte order mark is no value either way (IllegalValue).
+crates/caspar-common/src/qt_json.rs: replace > with >= in parse
+# The integer flag is only a shortcut: "1.5" fails the integer parse and
+# "1.0" comes back as a whole double, which is stored as an integer anyway.
+crates/caspar-common/src/qt_json.rs: replace && with || in Parser<'_>::parse_number
+crates/caspar-common/src/qt_json.rs: replace == with != in Parser<'_>::parse_number
+# (ch << 4) | digit and (ch << 4) ^ digit are the same number.
+crates/caspar-common/src/qt_json.rs: replace | with ^ in Parser<'_>::escape
+# ':' as a name start ends at the same error ("Expected '>' or '/', but got
+# ':'.") whichever branch reads it.
+crates/caspar-common/src/xml_stream.rs: replace || with && in is_name_start
+# The tokenizer's name scan and the letter checks already refuse a name with
+# one bad part before the prefix/local test is reached.
+crates/caspar-common/src/xml_stream.rs: replace && with || in is_valid_qualified_name
+# U+0020 is a blank, which never reaches the "what did we get" description.
+crates/caspar-common/src/xml_stream.rs: replace < with <= in describe_char
+# Callers only call read_name after seeing a name start.
+crates/caspar-common/src/xml_stream.rs: replace match guard is_name_start(c) with true in Reader::read_name
