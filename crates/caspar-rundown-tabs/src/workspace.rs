@@ -273,6 +273,12 @@ impl<C: RundownCommand> Workspace<C> {
         self.tabs.get(&tab)
     }
 
+    /// Every tab, for changing all rundowns at once (clone groups, remote
+    /// triggers). In no particular order: see [`Workspace::tab_order`].
+    pub fn tabs_mut(&mut self) -> impl Iterator<Item = &mut Tab<C>> {
+        self.tabs.values_mut()
+    }
+
     pub fn tab_mut(&mut self, tab: TabId) -> Option<&mut Tab<C>> {
         self.tabs.get_mut(&tab)
     }
