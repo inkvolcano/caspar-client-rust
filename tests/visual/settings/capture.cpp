@@ -1,5 +1,5 @@
 // The C++ half of tests/visual/settings: the original client's own Settings
-// dialog, DeviceDialog, OscOutputDialog and ServerConfigDialog, built from
+// dialog, DeviceDialog, OscOutputDialog, ServerConfigDialog and PresetDialog, built from
 // its libraries unchanged and started the way Shell/Main.cpp starts the
 // client (its loadDatabase, loadStyleSheets and loadFonts are this file's
 // too: Main.cpp is included with its main() renamed). One PNG per view.
@@ -16,6 +16,7 @@
 #include "../Widgets/DeviceDialog.h"
 #include "../Widgets/OscOutputDialog.h"
 #include "../Widgets/ServerConfigDialog.h"
+#include "../Widgets/PresetDialog.h"
 
 #include <QtCore/QThread>
 #include <QtWidgets/QListWidget>
@@ -127,6 +128,11 @@ int main(int argc, char* argv[])
         ServerConfigDialog dialog(devices.first().getName());
         dialog.show();
         save(&dialog, "server-config");
+    }
+    {
+        PresetDialog dialog;
+        dialog.show();
+        save(&dialog, "preset");
     }
 
     OscDeviceManager::getInstance().uninitialize();

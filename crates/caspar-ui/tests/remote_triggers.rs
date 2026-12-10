@@ -71,7 +71,6 @@ fn fired(r: &mut Rundown<BasicCommand>) -> Vec<String> {
 }
 
 // difference: ui/one-subscription-per-address-not-per
-// difference: ui/item-osc-triggers-execute-through-rundown
 #[test]
 fn items_and_banks_over_the_registry() {
     let registry = Arc::new(OscSubscriptionRegistry::new());

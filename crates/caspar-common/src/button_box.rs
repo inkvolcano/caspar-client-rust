@@ -244,6 +244,17 @@ impl StandardButton {
     }
 }
 
+/// Whether button `&` mnemonics are shortcuts here. Qt turns them off on
+/// macOS (`qt_sequence_no_mnemonics`; the client never turns them back on),
+/// so a button's letter there presses nothing.
+pub const MNEMONICS: bool = !cfg!(target_os = "macos");
+
+/// The mnemonic letter of a text with Qt's `&` marker (`&Yes` -> 'Y',
+/// `N&o to All` -> 'O'), upper case; `&&` is a plain `&`.
+pub fn mnemonic_of(text: &str) -> Option<char> {
+    crate::mnemonic::key_of(text)
+}
+
 /// Removes Qt's `&` mnemonic markers (`&&` stays one `&`).
 pub fn strip_mnemonic(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -266,6 +277,9 @@ pub fn strip_mnemonic(text: &str) -> String {
 pub struct BoxButton {
     /// The text, without mnemonic.
     pub text: String,
+    /// The text as Qt has it, with its `&` mnemonic (`&Yes`): what is drawn
+    /// (underlined) and what Alt+letter answers to (crate::mnemonic).
+    pub label: String,
     /// Its role.
     pub role: ButtonRole,
     /// The standard button it is, if it is one.
@@ -274,6 +288,9 @@ pub struct BoxButton {
     /// message boxes do that): it never takes focus, and the dialog never
     /// makes it the default on its own.
     pub focusable: bool,
+    /// `setToolTip`, shown on hover (also while disabled, as Qt does);
+    /// empty for none.
+    pub tooltip: String,
 }
 
 impl BoxButton {
@@ -281,19 +298,24 @@ impl BoxButton {
     pub fn standard(button: StandardButton, layout: ButtonLayout) -> Self {
         BoxButton {
             text: button.text(layout),
+            label: button.text_with_mnemonic(layout).to_string(),
             role: button.role(),
             standard: Some(button),
             focusable: true,
+            tooltip: String::new(),
         }
     }
 
     /// A button with its own text (`addButton(text, role)`).
     pub fn custom(text: impl Into<String>, role: ButtonRole) -> Self {
+        let label = text.into();
         BoxButton {
-            text: strip_mnemonic(&text.into()),
+            text: strip_mnemonic(&label),
+            label,
             role,
             standard: None,
             focusable: true,
+            tooltip: String::new(),
         }
     }
 }
@@ -560,18 +582,21 @@ pub fn message_box_escape(
     None
 }
 
-/// The icon of a message box. The client's own `Attention.png` and
-/// `Information.png` pixmaps stand for [`Icon::Warning`] and
-/// [`Icon::Information`].
+/// The icon of a message box: one of Qt's standard icons, or one of the
+/// client's own pictures where the original calls `setIconPixmap`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Icon {
     /// No icon.
     #[default]
     None,
-    /// `QMessageBox::Information` (or the client's Information.png).
+    /// `QMessageBox::Information`.
     Information,
-    /// `QMessageBox::Warning` (or the client's Attention.png).
+    /// `QMessageBox::Warning`.
     Warning,
+    /// `setIconPixmap(QPixmap(":/Graphics/Images/Attention.png"))`.
+    Attention,
+    /// `setIconPixmap(QPixmap(":/Graphics/Images/Information.png"))`.
+    InformationPicture,
     /// `QMessageBox::Critical`.
     Critical,
     /// `QMessageBox::Question`.
@@ -749,7 +774,9 @@ impl MessageSpec {
     /// `button(which)->setText(text)`.
     pub fn rename(mut self, button: StandardButton, text: impl Into<String>) -> Self {
         if let Some(i) = self.find(button) {
-            self.buttons[i].text = strip_mnemonic(&text.into());
+            let label = text.into();
+            self.buttons[i].text = strip_mnemonic(&label);
+            self.buttons[i].label = label;
         }
         self
     }
@@ -860,6 +887,13 @@ impl ButtonBoxSpec {
         self.buttons.iter().position(|b| b.standard == Some(button))
     }
 
+    /// `setToolTip` on button `index`.
+    pub fn set_tooltip(&mut self, index: usize, tooltip: impl Into<String>) {
+        if let Some(b) = self.buttons.get_mut(index) {
+            b.tooltip = tooltip.into();
+        }
+    }
+
     /// The row, left to right.
     pub fn slots(&self) -> Vec<Slot> {
         arrange(&self.buttons, self.layout)
@@ -923,6 +957,14 @@ impl FixedRow {
         self
     }
 
+    /// `setToolTip` on the button added last.
+    pub fn tooltip(mut self, tooltip: impl Into<String>) -> Self {
+        if let Some(b) = self.buttons.last_mut() {
+            b.tooltip = tooltip.into();
+        }
+        self
+    }
+
     /// Adds a `Qt::NoFocus` button.
     pub fn no_focus_button(mut self, text: &str) -> Self {
         self = self.button(text);
@@ -960,18 +1002,7 @@ impl FixedRow {
 
     /// The mnemonic letter of a button (`&OK` -> 'O'), upper case.
     pub fn mnemonic(&self, index: usize) -> Option<char> {
-        let text = self.mnemonics.get(index)?;
-        let mut chars = text.chars();
-        while let Some(c) = chars.next() {
-            if c == '&' {
-                match chars.next() {
-                    Some('&') => continue,
-                    Some(m) => return Some(m.to_ascii_uppercase()),
-                    None => return None,
-                }
-            }
-        }
-        None
+        crate::mnemonic::key_of(self.mnemonics.get(index)?)
     }
 }
 

@@ -1,0 +1,6 @@
+# Duration: the 200 px minimum: the frame is clipped, the bar row fits the panel.
+panel | Duration
+size | 200 | 190
+now | 2026-12-10T12:34:56Z
+config | UseDropFrameNotation | true
+duration | 83000

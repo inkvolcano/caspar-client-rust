@@ -21,11 +21,11 @@ chrono = { workspace = true }
 caspar-common = { path = "../caspar-common" }
 caspar-commands = { path = "../caspar-commands" }
 caspar-db = { path = "../caspar-db" }
-qtcompat = { path = "../qtcompat" }
+caspar-settings = { path = "../caspar-settings" }
+caspar-web = { path = "../caspar-web" }
+qtcompat = { path = "../qtcompat", features = ["url"] }
 gethostname = { workspace = true }
 log = { workspace = true }
-roxmltree = { workspace = true }
-serde_json = { workspace = true }
 sha1 = { workspace = true }
 uuid = { workspace = true }
 egui = { workspace = true, optional = true }
@@ -36,9 +36,11 @@ windows-sys = { workspace = true, features = ["Win32_System_Power"] }
 [dev-dependencies]
 caspar-ops = { path = ".", features = ["mock"] }
 tempfile = { workspace = true }
+serde_json = { workspace = true }
 chrono-tz = { workspace = true }
 flate2 = { workspace = true }
 eframe = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "macros"] }
 
 [[example]]
 name = "ops"

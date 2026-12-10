@@ -452,6 +452,23 @@ fn the_last_rundown_cannot_be_closed() {
 }
 
 #[test]
+fn two_close_requests_answered_in_turn_leave_the_last_tab() {
+    let (mut w, _, tabs) = with_tabs(2);
+    w.tab_close_requested(Primary, 0);
+    w.tab_close_requested(Primary, 1);
+    let asked: Vec<_> = w
+        .take_out()
+        .into_iter()
+        .filter(|out| matches!(out, Out::CloseRequested { .. }))
+        .collect();
+    assert_eq!(asked.len(), 2, "both asked while two tabs were open");
+    w.finish_close(tabs[0]);
+    w.finish_close(tabs[1]);
+    assert_eq!(w.pane_tabs(Primary), [tabs[1]]);
+    assert!(w.tab(tabs[1]).is_some());
+}
+
+#[test]
 fn closing_the_current_tab_activates_the_one_to_its_right() {
     let (mut w, _, tabs) = with_tabs(3);
     w.select_tab_index(Primary, 1);
@@ -1308,6 +1325,79 @@ fn find_in_all_rundowns() {
     assert_eq!(w.search_count_label(), "");
 }
 
+/// `setCurrentItem` with Ctrl or Shift held selects as Qt's selection
+/// model does (the C++ steps are in caspar-ui/tests/golden/rundown_search.golden).
+#[test]
+fn landing_with_ctrl_or_shift_held_selects_as_qt_does() {
+    use crate::SelectionCommand::{ClearAndSelect, SelectCurrent, Toggle};
+    let (mut w, _, tabs) = with_tabs(1);
+    let ids = fill(&mut w, tabs[0], &["One", "Two", "Three"]);
+    let (one, three) = (ids[0], ids[2]);
+    let selected = |w: &W| w.tab(tabs[0]).unwrap().rundown.selected().to_vec();
+    let current = |w: &W| w.tab(tabs[0]).unwrap().rundown.current();
+
+    w.reveal_with(Primary, tabs[0], one, ClearAndSelect);
+    assert_eq!(selected(&w), [one]);
+    // Ctrl: Three joins, then One flips off while it becomes current.
+    w.reveal_with(Primary, tabs[0], three, Toggle);
+    assert_eq!(selected(&w), [one, three]);
+    w.reveal_with(Primary, tabs[0], one, Toggle);
+    assert_eq!(selected(&w), [three]);
+    assert_eq!(current(&w), Some(one));
+    // Shift replaces that last flip: One is back, Three stays.
+    w.reveal_with(Primary, tabs[0], three, SelectCurrent);
+    assert_eq!(selected(&w), [one, three]);
+    // After a plain landing Shift replaces it outright.
+    w.reveal_with(Primary, tabs[0], one, ClearAndSelect);
+    w.reveal_with(Primary, tabs[0], three, SelectCurrent);
+    assert_eq!(selected(&w), [three]);
+}
+
+// difference: rundown-tabs/search-shift-after-other-selection
+#[test]
+fn shift_landing_after_a_selection_made_elsewhere_keeps_it() {
+    use crate::SelectionCommand::SelectCurrent;
+    let (mut w, _, tabs) = with_tabs(1);
+    let ids = fill(&mut w, tabs[0], &["One", "Two", "Three"]);
+    // A plain click (ClearAndSelect) is replaced, as in Qt.
+    w.tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .select(Some(ids[0]), &[ids[0]]);
+    w.reveal_with(Primary, tabs[0], ids[2], SelectCurrent);
+    assert_eq!(w.tab(tabs[0]).unwrap().rundown.selected(), [ids[2]]);
+    // Rows picked some other way are kept.
+    w.tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .select(Some(ids[1]), &[ids[0], ids[1]]);
+    w.reveal_with(Primary, tabs[0], ids[2], SelectCurrent);
+    assert_eq!(w.tab(tabs[0]).unwrap().rundown.selected(), ids);
+}
+
+/// `scrollToItem` opens every collapsed group around the row it scrolls to.
+#[test]
+fn landing_inside_a_collapsed_group_opens_it() {
+    let (mut w, _, tabs) = with_tabs(1);
+    let g = append(&mut w, tabs[0], make::group("Outer"));
+    let h = w
+        .tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .tree_mut()
+        .append(Some(g), make::group("Inner"));
+    let row = w
+        .tab_mut(tabs[0])
+        .unwrap()
+        .rundown
+        .tree_mut()
+        .append(Some(h), make::movie("Deep"));
+    w.search_text_changed("deep");
+    let tree = w.tab(tabs[0]).unwrap().rundown.tree();
+    assert!(tree.node(g).expanded && tree.node(h).expanded);
+    assert_eq!(w.tab(tabs[0]).unwrap().rundown.current(), Some(row));
+}
+
 #[test]
 fn closing_the_split_searches_again_and_escape_clears() {
     let (mut w, _, tabs) = with_tabs(2);
@@ -1452,4 +1542,45 @@ fn paste_as_linked_clones_after_a_duplicate_links_to_the_duplicated_rows() {
     assert_eq!(source.command(rows[0]).clone_group_id, "");
     assert_eq!(source.command(rows[1]).clone_group_id, "uuid-1");
     assert_eq!(clipboard.text(), "items\nMOVIE a clone=uuid-1\n");
+}
+/// Two Command Gateways whose exits sit right before each other's entrance,
+/// in two tabs, relay a command back and forth for ever (the original
+/// recursed until the stack ran out). The chain is cut, and the cut is
+/// logged as a warning so whoever built the loop can find it.
+#[test]
+fn command_gateways_leading_into_each_other_are_cut_with_a_warning() {
+    let (mut w, _, tabs) = with_tabs(2);
+    append(&mut w, tabs[0], exit(types::COMMANDGATEWAY, "2", "Exit A"));
+    let gate = append(&mut w, tabs[0], entrance(types::COMMANDGATEWAY, "1", ""));
+    append(&mut w, tabs[1], exit(types::COMMANDGATEWAY, "1", "Exit A"));
+    append(&mut w, tabs[1], entrance(types::COMMANDGATEWAY, "2", ""));
+    w.select_tab_index(Primary, 0);
+    w.take_out();
+
+    let host = TestHost;
+    let messages = std::sync::Arc::new(Messages(Default::default()));
+    tracing::subscriber::with_default(messages.clone(), || {
+        w.tab_mut(tabs[0]).unwrap().rundown.execute_command(
+            &host,
+            PlayoutType::Play,
+            ActionSource::KeyPress,
+            Some(gate),
+            false,
+        );
+        w.pump(&host);
+    });
+    let logged = messages.0.lock().unwrap().clone();
+    let cut: Vec<&String> = logged.iter().filter(|m| m.contains("chain cut")).collect();
+    assert_eq!(cut.len(), 1, "{logged:?}");
+    assert!(
+        cut[0].starts_with("Cross-tab gateways keep leading"),
+        "{}",
+        cut[0]
+    );
+
+    // Nothing is left over for the next pump to carry on with.
+    let messages = std::sync::Arc::new(Messages(Default::default()));
+    tracing::subscriber::with_default(messages.clone(), || w.pump(&host));
+    let again = messages.0.lock().unwrap().clone();
+    assert!(again.is_empty(), "{again:?}");
 }

@@ -78,14 +78,37 @@ async fn audio_levels_and_the_file_recorder_reach_the_clients_filters() {
         client.subscribe(&filter(osc::FILERECORDER_PATH_FILTER, &address, 1, port));
     let (_f, mut frame) =
         client.subscribe(&filter(osc::FILERECORDER_FRAME_FILTER, &address, 1, port));
+    let (_s, mut fps) = client.subscribe(&filter(osc::FILERECORDER_FPS_FILTER, &address, 1, port));
     let device = client.devices.device_by_name(SERVER).expect("the server");
     device.write(&start_file_recorder(1, &name, "", false));
 
+    // RundownFileRecorderWidget::pathSubscriptionReceived takes only a path
+    // equal to the output name (case ignored), and updateOscWidget shows
+    // nothing until a file/fps above 0 has come: both must hold for the row
+    // to show its running time.
     let reported = osc_text(&mut path, "OSC: the recorder's file", |_| true).await;
-    assert!(
-        name.ends_with(&reported) || reported.ends_with("caspar-real-server-recording.mov"),
-        "recorder path {reported:?} for {name:?}"
+    assert_eq!(
+        reported.to_lowercase(),
+        name.to_lowercase(),
+        "the recorder's file/path is not its output name"
     );
+    let rate = within("OSC: the recorder's fps above 0", 10, async {
+        loop {
+            let arguments = fps.recv().await.expect("the subscription is open");
+            let value = match arguments.first() {
+                Some(OscValue::Float(f)) => f64::from(*f),
+                Some(OscValue::Double(d)) => *d,
+                Some(OscValue::Int(i)) => f64::from(*i),
+                Some(OscValue::LongLong(i)) => *i as f64,
+                _ => 0.0,
+            };
+            if value > 0.0 {
+                break value;
+            }
+        }
+    })
+    .await;
+    assert!(rate > 0.0);
     let counted = within("OSC: the recorder's frame count", 10, frame.recv())
         .await
         .unwrap();

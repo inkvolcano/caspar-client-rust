@@ -28,6 +28,11 @@ use eframe::egui::{self, Color32, RichText, Ui};
 /// The key [`PanelGuard`] files a panic outside any panel under.
 pub const FRAME: &str = "<window>";
 
+/// The key a panic in a playout pass is filed under: the GPI pulses, OSC
+/// triggers, item timers and gateway hand-overs the window runs before and
+/// after each frame, and while hidden.
+pub const PLAYOUT: &str = "<playout>";
+
 /// A panic a panel hit.
 #[derive(Clone, Debug)]
 pub struct Crash {
@@ -82,6 +87,10 @@ impl PanelGuard {
     /// Files a panic under `key`: [`FRAME`] for one outside the panels,
     /// caught by the window around the whole frame.
     pub fn record(&mut self, key: &str, caught: Caught) {
+        // `Application::notify`'s line for an exception out of an event
+        // handler, the original's counterpart of a panic caught here. The
+        // full report (place, backtrace) is the crash line before it.
+        log::error!("Exception thrown: {}", caught.message);
         let times = self.counts.entry(key.to_string()).or_default();
         *times += 1;
         self.crashed.insert(
@@ -112,13 +121,27 @@ impl PanelGuard {
     /// A line over the window for a panic outside the panels, with a button
     /// to dismiss it.
     pub fn window_banner(&mut self, ctx: &egui::Context) {
-        let Some(crash) = self.crashed.get(FRAME) else {
-            return;
+        let mut y = 28.0;
+        for key in [FRAME, PLAYOUT] {
+            if self.banner(ctx, key, y) {
+                y += 36.0;
+            }
+        }
+    }
+
+    /// One banner; whether it is showing.
+    fn banner(&mut self, ctx: &egui::Context, key: &str, y: f32) -> bool {
+        let Some(crash) = self.crashed.get(key) else {
+            return false;
         };
-        let text = banner_text(crash);
+        let text = if key == PLAYOUT {
+            playout_banner_text(crash)
+        } else {
+            banner_text(crash)
+        };
         let mut dismiss = false;
-        egui::Area::new(egui::Id::unique("panel-guard-banner"))
-            .anchor(egui::Align2::CENTER_TOP, [0.0, 28.0])
+        egui::Area::new(egui::Id::unique(("panel-guard-banner", key)))
+            .anchor(egui::Align2::CENTER_TOP, [0.0, y])
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style())
@@ -131,9 +154,21 @@ impl PanelGuard {
                     });
             });
         if dismiss {
-            self.clear(FRAME);
+            self.clear(key);
         }
+        true
     }
+}
+
+/// The banner's text for a panic in a playout pass: unlike a skipped frame,
+/// what the rest of that pass would have played (other tabs' GPI pulses,
+/// due timers) did not go out.
+pub fn playout_banner_text(crash: &Crash) -> String {
+    format!(
+        "Playout hit an error at {} and skipped one pass; the error is in the client log. {}",
+        crash.at.format("%H:%M:%S"),
+        crash.caught
+    )
 }
 
 /// The banner's text for a panic outside the panels.
@@ -233,12 +268,30 @@ mod tests {
         assert!(error_lines("X", guard.crash("x").unwrap())[0].contains("(2 times)"));
     }
 
+    // difference: ui/exception-thrown-after-panic-report
     #[test]
     fn a_frame_that_panics_is_filed_under_the_window() {
         let mut guard = PanelGuard::new();
         let caught = crash::catch("the window", || panic!("menu")).unwrap_err();
+        caspar_log::capture::start();
         guard.record(FRAME, caught);
+        // `Application::notify`'s line.
+        assert_eq!(caspar_log::capture::taken(), ["[C] Exception thrown: menu"]);
         let crash = guard.crash(FRAME).unwrap();
         assert!(banner_text(crash).contains("Playout carries on. menu"));
+    }
+
+    #[test]
+    fn a_playout_pass_that_panics_says_a_pass_was_skipped() {
+        let mut guard = PanelGuard::new();
+        let caught = crash::catch("the window's playout", || panic!("gpi")).unwrap_err();
+        guard.record(PLAYOUT, caught);
+        assert!(guard.crash(FRAME).is_none());
+        let text = playout_banner_text(guard.crash(PLAYOUT).unwrap());
+        assert!(text.contains("skipped one pass"), "{text}");
+        assert!(text.ends_with("gpi"), "{text}");
+        // Each banner is dismissed on its own.
+        guard.clear(PLAYOUT);
+        assert!(guard.crash(PLAYOUT).is_none());
     }
 }

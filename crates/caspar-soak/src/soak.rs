@@ -17,7 +17,9 @@
 //! `soak-rundown` thread stands in for the window's frame loop: once per
 //! frame it hands the movie rows the OSC their widgets subscribe to
 //! ([`caspar_onair::osc::filters`]), passes GPI pulses on as the rundown
-//! widget does, and drains what the engine reports.
+//! widget does, and drains what the engine reports. The frame watchdog
+//! ([`caspar_log::watchdog`]) times each of those frames; one over 50 ms
+//! is logged with the part that ran long and counted for the verdict.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -36,6 +38,7 @@ use caspar_core::{
     OscDeviceManager, OscWebSocketManager,
 };
 use caspar_db::{ConfigurationModel, DeviceModel};
+use caspar_log::watchdog::{FrameWatchdog, Options};
 use caspar_onair::osc::filters;
 use caspar_onair::{CoreEnv, CoreHost, Event as OnAirEvent, MovieOscMessage, OnAir, OnAirEvents};
 use caspar_osc::{OscSubscription, OscSubscriptionRegistry, OscValue};
@@ -51,11 +54,17 @@ use crate::verdict::{judge, Limits, Sample, Verdict};
 /// How a run is set up.
 #[derive(Debug, Clone)]
 pub struct Config {
+    /// How long to run (`--duration`).
     pub duration: Duration,
+    /// How often to sample (`--sample`).
     pub sample_every: Duration,
+    /// How often to time an AMCP round trip (`--probe`).
     pub probe_every: Duration,
+    /// How often the GPI box toggles an input (`--gpi`).
     pub gpi_every: Duration,
+    /// How often the Library is refreshed (`--refresh`).
     pub refresh_every: Duration,
+    /// How much growth is allowed.
     pub limits: Limits,
     /// Where to write every sample, if anywhere.
     pub csv: Option<PathBuf>,
@@ -68,6 +77,8 @@ pub struct Config {
 }
 
 impl Config {
+    /// The defaults of the command line for a run of `duration`, starting
+    /// `server_program` as the fake server.
     pub fn new(duration: Duration, server_program: PathBuf) -> Self {
         Config {
             duration,
@@ -86,7 +97,9 @@ impl Config {
 
 /// What a run measured and what it made of it.
 pub struct Report {
+    /// Every sample, oldest first.
     pub samples: Vec<Sample>,
+    /// What the samples add up to.
     pub verdict: Verdict,
 }
 
@@ -100,6 +113,11 @@ struct Counters {
     gpi_pulses: AtomicU64,
     library_refreshes: AtomicU64,
     amcp_commands: AtomicU64,
+    /// Frames the frame loop ran, and those over the watchdog's budget.
+    frames: AtomicU64,
+    long_frames: AtomicU64,
+    /// The longest frame since the last sample, µs.
+    worst_frame_us: AtomicU64,
     /// Probe round trips since the last sample, ms.
     latencies: Mutex<Vec<f64>>,
 }
@@ -346,15 +364,17 @@ impl Driver {
         }
     }
 
-    /// One frame.
+    /// One frame, its parts marked for the watchdog.
     fn frame(
         &mut self,
         gpi: &mut GpiRuntime,
         media_changed: &mut caspar_core::Subscription<Event>,
+        watchdog: &mut FrameWatchdog,
     ) {
         while let Ok((item, message)) = self.osc.try_recv() {
             self.on_air.movie_osc(item, message);
         }
+        watchdog.section("osc");
 
         for update in gpi.pump() {
             if let GpiUpdate::Pulse { playout, .. } = update {
@@ -363,6 +383,7 @@ impl Driver {
                     .execute(playout, ActionSource::GpiPulse, None, false);
             }
         }
+        watchdog.section("gpi");
 
         while let Ok(report) = self.reports.try_recv() {
             if let OnAirEvent::Send { command, .. } = report {
@@ -376,15 +397,92 @@ impl Driver {
             }
         }
 
+        watchdog.section("on-air reports");
+
         let refreshed = media_changed.drain().len() as u64;
         self.counters
             .library_refreshes
             .fetch_add(refreshed, Ordering::Relaxed);
+        watchdog.section("library");
     }
+}
+
+/// The client's own logger (`messageHandler`), writing `Client_<day>.log`
+/// into `folder` and not to stderr, so the run writes the log a show would.
+/// Installed once per process; `None` when another logger was there first.
+///
+/// The folder stays after the run, so the log of a failed run can be read;
+/// the folders earlier runs left are removed here, so at most one is kept.
+fn install_log(folder: &Path) -> Option<&'static Path> {
+    static INSTALLED: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    INSTALLED
+        .get_or_init(|| {
+            remove_earlier_logs(folder);
+            let logger: &'static caspar_log::Logger = Box::leak(Box::new(caspar_log::Logger::new(
+                folder.to_path_buf(),
+                false,
+            )));
+            log::set_logger(logger).ok()?;
+            log::set_max_level(log::LevelFilter::Debug);
+            Some(folder.to_path_buf())
+        })
+        .as_deref()
+}
+
+/// The `caspar-soak-<pid>-logs` folders beside `folder` that are not it.
+fn remove_earlier_logs(folder: &Path) {
+    let (Some(parent), Some(own)) = (folder.parent(), folder.file_name()) else {
+        return;
+    };
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name();
+        let text = name.to_string_lossy();
+        // Another soak still running writes its log every second.
+        if name != own
+            && text.starts_with("caspar-soak-")
+            && text.ends_with("-logs")
+            && !written_lately(&entry.path())
+        {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Whether a file in `folder` was written in the last ten minutes.
+fn written_lately(folder: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return false;
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter_map(|e| e.metadata().ok()?.modified().ok())
+        .any(|modified| {
+            modified
+                .elapsed()
+                .map_or(true, |age| age < Duration::from_secs(600))
+        })
+}
+
+/// Bytes in the files of `folder`.
+fn folder_bytes(folder: &Path) -> Option<u64> {
+    let entries = std::fs::read_dir(folder).ok()?;
+    Some(
+        entries
+            .filter_map(Result::ok)
+            .filter_map(|e| e.metadata().ok())
+            .filter(|m| m.is_file())
+            .map(|m| m.len())
+            .sum(),
+    )
 }
 
 /// Start everything, run for `config.duration`, stop everything, judge.
 pub fn run(config: &Config) -> Result<Report, String> {
+    let log_folder =
+        install_log(&std::env::temp_dir().join(format!("caspar-soak-{}-logs", std::process::id())));
     let osc_port = free_udp_port()?;
     let server = FakeServer::start(&config.server_program, osc_port)?;
 
@@ -574,14 +672,26 @@ pub fn run(config: &Config) -> Result<Report, String> {
         let stop = Arc::clone(&stop);
         let gpi_box = gpi_box.clone();
         let (gpi_every, refresh_every) = (config.gpi_every, config.refresh_every);
+        let counters = Arc::clone(&counters);
+        // Always on here, whatever the build; CASPARCG_FRAME_WATCHDOG_FILE
+        // and _MS work as for the window.
+        // (CASPARCG_FRAME_WATCHDOG is not read: it cannot turn it off).
+        let watchdog_options = Options::from_vars(
+            |name| (name != caspar_log::watchdog::ENABLE_VAR).then(|| std::env::var(name).ok())?,
+            true,
+        )
+        .unwrap_or_default();
+        let verbose = config.verbose;
         std::thread::Builder::new()
             .name("soak-rundown".into())
             .spawn(move || {
+                let mut watchdog = FrameWatchdog::new("soak", watchdog_options);
                 let frame = Duration::from_micros(16_667);
                 let (mut next_gpi, mut next_refresh) =
                     (Instant::now() + gpi_every, Instant::now() + refresh_every);
                 let mut gpi_port = 0u8;
                 while !stop.load(Ordering::Relaxed) {
+                    watchdog.begin_frame();
                     let now = Instant::now();
                     if now >= next_gpi {
                         // Inputs 1 (Play) and 0 (Stop) by turns.
@@ -593,7 +703,20 @@ pub fn run(config: &Config) -> Result<Report, String> {
                         events.fire(RefreshLibraryEvent::new(0));
                         next_refresh = now + refresh_every;
                     }
-                    driver.frame(&mut gpi, &mut media_changed);
+                    watchdog.section("inputs");
+                    driver.frame(&mut gpi, &mut media_changed, &mut watchdog);
+                    if let Some(long) = watchdog.end_frame() {
+                        if verbose {
+                            eprintln!("{long}");
+                        }
+                    }
+                    let totals = watchdog.totals();
+                    counters.frames.store(totals.frames, Ordering::Relaxed);
+                    counters
+                        .long_frames
+                        .store(totals.long_frames, Ordering::Relaxed);
+                    let us = u64::try_from(totals.last.as_micros()).unwrap_or(u64::MAX);
+                    counters.worst_frame_us.fetch_max(us, Ordering::Relaxed);
                     std::thread::sleep(frame);
                 }
                 // The rundown's timers stop with it, on the runtime it
@@ -641,6 +764,10 @@ pub fn run(config: &Config) -> Result<Report, String> {
             gpi_pulses: counters.gpi_pulses.load(Ordering::Relaxed),
             library_refreshes: counters.library_refreshes.load(Ordering::Relaxed),
             amcp_commands: counters.amcp_commands.load(Ordering::Relaxed),
+            frames: counters.frames.load(Ordering::Relaxed),
+            long_frames: counters.long_frames.load(Ordering::Relaxed),
+            worst_frame_ms: counters.worst_frame_us.swap(0, Ordering::Relaxed) as f64 / 1000.0,
+            log_bytes: log_folder.and_then(folder_bytes),
         };
         if let Some(file) = csv.as_mut() {
             let _ = writeln!(file, "{}", sample.csv_row());
@@ -688,7 +815,7 @@ fn print_sample(s: &Sample) {
         |(a, b, c)| format!("{a:.2}/{b:.2}/{c:.2}"),
     );
     println!(
-        "{:>8.0}s rss {:>7} KiB  threads {:>3}  handles {:>4}  ping p50/p99/max {latency} ms  probes {}/{}  loops {}  osc {}  gpi {}  refreshes {}  amcp {}",
+        "{:>8.0}s rss {:>7} KiB  threads {:>3}  handles {:>4}  ping p50/p99/max {latency} ms  probes {}/{}  loops {}  osc {}  gpi {}  refreshes {}  amcp {}  long frames {}/{}  log {} B",
         s.elapsed_s,
         opt(s.process.rss_kib),
         opt(s.process.threads),
@@ -700,6 +827,9 @@ fn print_sample(s: &Sample) {
         s.gpi_pulses,
         s.library_refreshes,
         s.amcp_commands,
+        s.long_frames,
+        s.frames,
+        opt(s.log_bytes),
     );
 }
 

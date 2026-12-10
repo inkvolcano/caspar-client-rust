@@ -5,8 +5,9 @@
 use std::collections::HashMap;
 
 use crate::host::{InspectorEvent, ItemId, ItemKind, LibraryItem, ListKind, Value};
-use crate::qt::{bound, q_round};
 use crate::section::{self, Ctx, Section, DARKORANGE, FIREBRICK};
+use qtcompat::color::q_round;
+use qtcompat::q_bound as bound;
 
 /// The channel a new item plays on.
 pub const DEFAULT_CHANNEL: i32 = 1;
@@ -792,6 +793,8 @@ impl Section for OutputSection {
                         if pressed && menu.response.is_pointer_button_down_on() {
                             self.target_previous = self.target_text.clone();
                         }
+                        // TargetComboBaseWidget is a QComboBox (item 428).
+                        caspar_common::attention::combo_list_button(ui.ctx(), &menu);
                         let _ = menu.response.clone().accessible_name("Targets");
                         crate::undo::probe(ui, &menu.response);
                     });

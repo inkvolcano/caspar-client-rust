@@ -45,6 +45,14 @@ pub fn server_version() -> (u32, u32) {
     (parts.next().unwrap_or(2), parts.next().unwrap_or(4))
 }
 
+/// The command start.sh runs for this version.
+pub fn server_command() -> String {
+    match server_version() {
+        (2, 3) => "casparcg".to_string(),
+        (major, minor) => format!("casparcg-server-{major}.{minor}"),
+    }
+}
+
 /// Whether the server plays HTML templates. The 2.3.3 LTS the tests use is
 /// Ubuntu's own package, which is built without CEF.
 pub fn has_html() -> bool {

@@ -55,6 +55,11 @@ resolve_notices "$WORK"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$OUT"
 cp "$BINARY" "$APP/Contents/MacOS/casparcg-client"
 chmod 755 "$APP/Contents/MacOS/casparcg-client"
+# Debug map and local symbols out, as the Linux packages strip theirs: the
+# dSYM (symbols.sh, made from the build before this) holds them, and strip
+# keeps the UUID that cargo xtask symbolicate matches it by
+# (docs/binary-size.md). Before codesign, which a strip would invalidate.
+strip -S -x "$APP/Contents/MacOS/casparcg-client"
 cp "$HERE/CasparCG.icns" "$APP/Contents/Resources/"
 # In the bundle, so the notices go wherever the app is copied, and beside it in
 # the dmg (below), where they are seen before installing.
@@ -89,6 +94,13 @@ for doc in LICENSE CHANGELOG CHANGES.md; do
 done
 cp "$NOTICES" "$FOLDER/THIRD-PARTY-NOTICES.txt"
 ln -s /Applications "$FOLDER/Applications"
+
+# Every file in the image with the commit's time (docs/reproducible-builds.md).
+# The dmg itself still differs from run to run: hdiutil writes its own UUIDs
+# and times, which it cannot be told. What is inside it is the same.
+EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || date +%s)}"
+STAMP="$(date -u -r "$EPOCH" +%Y%m%d%H%M.%S)"
+find "$FOLDER" -exec touch -h -t "$STAMP" {} +
 
 DMG="$OUT/casparcg-client-v$VERSION-macos-$ARCH.dmg"
 rm -f "$DMG"

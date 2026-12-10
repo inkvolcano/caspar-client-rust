@@ -3,6 +3,7 @@
 //!
 //! The file dialogs are the shell's: it asks for a path and hands it here.
 
+use caspar_common::os_window::OsWindow;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -103,15 +104,26 @@ impl PresetDialog {
         }
 
         let mut result = None;
-        egui::Window::new("Save Preset")
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        // PresetDialog.ui: fixed 290x98, `exec()`ed.
+        let window = OsWindow::new("Save Preset")
+            .behaviour(&caspar_common::dialog_behaviour::PRESET)
             .show(ctx, |ui| {
+                // PresetDialog.ui's grid: the 48 px Preset picture, "Name" and
+                // the field on the first row, OK under the field on the right.
+                ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
                 ui.horizontal(|ui| {
+                    // labelLogo: Preset.png at its own 48x48 (fixed size
+                    // policy), left of Name.
+                    if let Some(texture) = caspar_common::images::texture(ui.ctx(), PRESET_PICTURE)
+                    {
+                        let size = texture.resolution_vec2();
+                        ui.add(egui::Image::new((texture.id(), size)).fit_to_exact_size(size));
+                    }
                     ui.label("Name");
-                    let response =
-                        ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(220.0));
+                    let response = ui.add(
+                        caspar_common::text_field::TextField::singleline(&mut self.name)
+                            .desired_width(ui.available_width()),
+                    );
                     if self.name.is_empty() {
                         ui.painter().rect_stroke(
                             response.rect,
@@ -120,7 +132,10 @@ impl PresetDialog {
                             egui::StrokeKind::Outside,
                         );
                     }
-                    response.request_focus();
+                    // PresetDialog: the name has the focus when it opens.
+                    if caspar_common::os_window::opening(ui.ctx()) {
+                        response.request_focus();
+                    }
                 });
                 // "&OK" is Qt::NoFocus in PresetDialog.ui, so the dialog has no
                 // default button: Enter in the name does nothing, Alt+O and a
@@ -135,9 +150,15 @@ impl PresetDialog {
                     result = Some(self.reject());
                 }
             });
+        if window.close_requested && result.is_none() {
+            result = Some(self.reject());
+        }
         result
     }
 }
+
+/// The Save Preset dialog's picture (`labelLogo`).
+pub const PRESET_PICTURE: &str = "Preset.png";
 
 /// Qt's `firebrick`.
 pub const FIREBRICK: egui::Color32 = egui::Color32::from_rgb(178, 34, 34);
@@ -159,6 +180,36 @@ mod tests {
             Some(PresetDialogResult::Accepted("Opening".into()))
         );
         assert!(!dialog.is_open());
+    }
+
+    /// Item 362: Preset.png at its own 48x48 left of the name, as
+    /// PresetDialog.ui's labelLogo.
+    #[test]
+    fn the_dialog_shows_the_preset_picture() {
+        let ctx = egui::Context::default();
+        let mut dialog = PresetDialog::new();
+        dialog.open();
+        let mut shown = Vec::new();
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = dialog.show(ui.ctx());
+            });
+            output.textures_delta.clear();
+            shown = output
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Rect(r) if r.fill_texture_id() != egui::TextureId::default() => {
+                        Some(r.rect.size())
+                    }
+                    egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                        Some(m.calc_bounds().size())
+                    }
+                    _ => None,
+                })
+                .collect();
+        }
+        assert_eq!(shown, vec![egui::vec2(48.0, 48.0)]);
     }
 
     #[test]
@@ -189,5 +240,26 @@ mod tests {
         assert_eq!(read_preset_file(&path).unwrap(), None);
 
         fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    #[test]
+    fn preset_tab_order_is_qts() {
+        // Only the name: OK is Qt::NoFocus (dialog_behaviour.golden).
+        let mut dialog = PresetDialog::new();
+        dialog.open();
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                dialog.show(ui.ctx());
+            },
+            20,
+        );
+        assert_eq!(chain.len(), 1, "{chain:?}");
     }
 }

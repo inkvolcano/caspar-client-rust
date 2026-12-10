@@ -45,9 +45,12 @@ on:
     - cron: "40 3 * * *"
   workflow_dispatch:
 
+# A newer push to a pull request replaces its run; a push to main and the
+# nightly each get a group of their own, so a merge never cancels the nightly
+# (or the run of the merge before it).
 concurrency:
-  group: real-server-${{ github.ref }}
-  cancel-in-progress: true
+  group: real-server-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

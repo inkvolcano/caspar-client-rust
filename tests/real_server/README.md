@@ -13,7 +13,8 @@ oracles, `caspar-e2e`); these tests are about the server agreeing.
 | `library` | `LibraryManager` + `DeviceManager` + `ThumbnailWorker` on a fresh database | the stored media, templates and thumbnails equal `CLS`, `TLS`, `THUMBNAIL LIST` / `RETRIEVE`; the thumbnails are the scanner's 256x144 PNGs under the right names |
 | `rundown` | `fixtures/show.xml` played item by item with `caspar_onair::OnAir` | movie (`ffmpeg`, `AMB`), still (`image`), template (`html`; the template reports `update` with the item's data, then `play`), opacity (`MIXER 1-20 OPACITY` is 0.5), channel route (`route` of channel 1 on channel 2), clear (channel 1 empty, channel 2 untouched); OSC `producer`/`file/name`/`route/channel` |
 | `layer_reuse` | the same chain twice in a row; the chain started while the same clip is 3 s into its run on layer 10 | both times the still waits for the new run's own end (3.5-5.5 s): reports from the earlier run of the same file do not cut the new one short |
-| `versions` | the client connects; then a file recorder started with the client's own `ADD ... FILE` | the `VERSION` reply is what the database stores for the server; the channel's audio levels and the recorder's `file/path` and `file/frame` arrive through the client's own OSC filters (`Osc::AUDIOCHANNEL_FILTER`, `FILERECORDER_*`) |
+| `versions` | the client connects; then a file recorder started with the client's own `ADD ... FILE` | the `VERSION` reply is what the database stores for the server; the channel's audio levels and the recorder's `file/path` (equal to the output name, case ignored, as `RundownFileRecorderWidget` needs), `file/fps` above 0 and `file/frame` arrive on the client's OSC filter paths (`Osc::AUDIOCHANNEL_FILTER`, `FILERECORDER_*`) |
+| `restart` | `Clip`/`Chain` playing when the server is killed (`kill -9`) and started again from `$CASPAR_WORK` (item 325) | the drop is seen at once; the client is back within 5 s of the server answering; nothing played while it was down, nor the chain's still (its clip's end never came), is on the restarted server; rows played again go to air |
 | `osc_timers` | the group "Chain" (movie with AutoPlay, then a still) | the server's own OSC `file/time` reports reach the movie item through the client's OSC listener and its subscriptions; progress runs 0 to 4 s, and the still goes to air as the clip ends (3.5-5.5 s after the key press), with nothing sent after the chain |
 
 The tests are `#[ignore]`d, so `cargo test --workspace` skips them. They run
@@ -87,7 +88,7 @@ replies and the OSC paths compared:
 | `INFO <channel>` `<format>` | not sent | sent | sent | not used (`INFO` channel list is the same) |
 | OSC `/channel/N/mixer/audio/volume` | always | always | only while the channel has (or once had) a consumer | Audio Levels/meters stay empty on a 2.5 channel with no output; at a venue every channel has one |
 | `INFO <channel>` `<mixer><audio>` block | sent | sent | not sent | not used |
-| File recorder OSC (`output/port/<crc>/file/path`, `file/frame` as `h`) | same | same | same | the client's filters and its int64 reading match |
+| File recorder OSC (`output/port/<crc>/file/path` = the output name, `file/fps`, `file/frame` as `h`) | same | same | same | the paths match the client's `FILERECORDER_*` filters and carry what the C++ `RundownFileRecorderWidget` needs; the Rust client does not read recorder OSC yet, so that part is not tested against it |
 
 No reply the client parses changed between the versions, so no client change
 was needed. The C++ client reads the same replies with the same rules (the
