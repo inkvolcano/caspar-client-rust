@@ -32,12 +32,9 @@ audit is empty by design.
 
 ## Result
 
-- 228 inputs in the original. 218 write exactly the same rows, fire the same signals and have the
-  same effects in Rust.
+- 228 inputs in the original. 220 write exactly the same rows, fire the same signals and have the
+  same effects in Rust (Keep Awake and the Live Stream Try preset match since PR #129 merged).
 - 3 differ on purpose (Look sliders, below).
-- 2 wait on PR #129 (item 116, misc settings services): Keep Awake and the Live Stream Try preset.
-  Both match in a scratch merge of #129; remove their lines from `settings_window.known` when it
-  merges (the test will say so).
 - 5 are not changed in the original either (disabled until another box is ticked, or a list with
   nothing saved yet).
 
@@ -71,7 +68,7 @@ audit is empty by design.
 | General | Interval | not changed: disabled | | | |
 | General | Show thumbnail tooltip | toggle on -> off | `ShowThumbnailTooltip=false` |  | same |
 | General | Store thumbnails in database | toggle on -> off | `StoreThumbnailsInDatabase=false` |  | same |
-| General | Keep this machine awake while the client runs | toggle on -> off | `KeepAwake=false` | keep-awake=off | pending #129 (item 116) |
+| General | Keep this machine awake while the client runs | toggle on -> off | `KeepAwake=false` | keep-awake=off | same |
 | Rundown | Count video progress down | toggle on -> off | `ReverseOscTime=false` |  | same |
 | Rundown | Disable in and out points in video progress | toggle on -> off | `DisableInAndOutPoints=false` |  | same |
 | Rundown | Mark used items (Windows and Linux only) | toggle off -> on | `MarkUsedItems=true` |  | same |
@@ -216,7 +213,7 @@ audit is empty by design.
 | Control › Live Stream | Port | type 9250 -> 9251 | `StreamPort=9251` |  | same |
 | Control › Live Stream | Network cache | set 300 -> 400 | `NetworkCache=400` |  | same |
 | Control › Live Stream | Parameters | type  -> Changed text | `StreamParameters=Changed text` |  | same |
-| Control › Live Stream | Try | choose Default -> Original (up to build 317) | `StreamParameters=-format mpegts -codec:v libx264 -crf:v {quality} -tune:v zerolatency -...` |  | pending #129 (item 116) |
+| Control › Live Stream | Try | choose Default -> Original (up to build 317) | `StreamParameters=-format mpegts -codec:v libx264 -crf:v {quality} -tune:v zerolatency -...` |  | same |
 | Control › GPI | GPI Input 1 | choose Stop -> Play | `GpiPort-{Id=1,RisingEdge=1,Action=Stop} GpiPort+{Id=1,RisingEdge=1,Action=Play}` | dialog:gpiBindingChanged | same |
 | Control › GPI | GPI Input 2 | choose Play -> Play Now | `GpiPort-{Id=2,RisingEdge=1,Action=Play} GpiPort+{Id=2,RisingEdge=1,Action=Play Now}` | dialog:gpiBindingChanged | same |
 | Control › GPI | GPI Input 3 | choose Play Now -> Pause / Resume | `GpiPort-{Id=3,RisingEdge=1,Action=Play Now} GpiPort+{Id=3,RisingEdge=1,Action=Pause / R...` | dialog:gpiBindingChanged | same |

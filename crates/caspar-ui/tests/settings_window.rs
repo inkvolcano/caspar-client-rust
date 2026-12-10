@@ -609,7 +609,7 @@ fn probe(services: &Services) -> Probes {
         ),
         headers: color_cache::color_cache().read().unwrap().customize_headers,
         clip: caspar_common::meter_ballistics::clip_db(),
-        cache: services.sheets().is_some_and(|s| s.listening_port() != 0),
+        cache: services.sheets().listening_port() != 0,
     }
 }
 

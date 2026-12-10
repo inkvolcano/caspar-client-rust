@@ -1950,11 +1950,8 @@ impl SettingsDialog {
                     .iter()
                     .position(|p| *p == port.action)
                     .unwrap_or(0);
-<<<<<<< HEAD
                 // The action on the left and the edge beside it, as the
                 // original's form places them.
-=======
->>>>>>> origin/main
                 ComboBox::from_id_salt(("gpi action", i))
                     .selected_text(GPI_ACTIONS[action])
                     .show_ui(ui, |ui| {
