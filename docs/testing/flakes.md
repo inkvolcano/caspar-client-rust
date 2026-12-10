@@ -61,6 +61,7 @@ closed pull requests can be cancelled with
 | --- | --- | --- | --- | --- |
 | `stopping_a_listener_frees_its_port` (caspar-osc `tests/network.rs`) | Windows | 1 of 61 runs | Two things. The run that failed predates 9f6b3f5: binding `[::]` on Windows then fell back on IPv4 when the port was taken, so a second listener "bound" a port the first one held (fixed in `qtcompat::net::listen_any` since). Left over: `stop()` only aborts the listener's task, and the socket closes when the runtime next polls it; the test gave that a fixed 50 ms. | The test waits up to 5 s for the port to come free. |
 | `release-unix` macOS "Smoke test": `hdiutil: couldn't unmount "disk6" - Resource busy` | macOS arm64 | 1 of 26 | The app on the dmg had just run (`--version`), and Spotlight/XProtect still held the volume. | `packaging/macos/detach.sh` retries the detach five times, three seconds apart, then forces it. Used by every step that mounts a dmg (release-unix, release). |
+| `a_window_on_top_is_not_its_own` (caspar-dnd `tests/x11_xdnd.rs`) | Linux | every run on main | Not a flake: its windows sit at x = 1600..1900, off xvfb-run's default 640x480 screen. | Runs on a 1920x1080 display of its own (item 360). |
 
 ## Flakes: already fixed on main
 

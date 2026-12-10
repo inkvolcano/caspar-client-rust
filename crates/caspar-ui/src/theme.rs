@@ -23,6 +23,7 @@
 //! belong to the shortcut table.
 
 pub mod channel;
+pub mod chrome;
 pub mod cleartype;
 pub mod contrast;
 pub mod high_contrast;
@@ -166,6 +167,15 @@ impl Theme {
                 .px("#labelApplicationVersion", "font-size")
                 .unwrap_or(body),
         }
+    }
+
+    /// The rundown's tab row as the theme's style sheets lay it out
+    /// (`#tabWidgetRundown QTabBar::tab` over `QTabBar::tab`, the platform
+    /// file's rules included): Flat 22 px on Linux (its `margin-top: -2px;
+    /// margin-bottom: -1px`), Curve and Light 27 px with their borders and
+    /// 4 px under an unselected title.
+    pub fn rundown_tab_row(self) -> caspar_panel_rundown::palette::TabRowMetrics {
+        rundown_tab_row(self.stylesheet())
     }
 
     /// The rundown tree's colours (`#treeWidgetRundown` and its selection,
@@ -1241,10 +1251,25 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         crate::window_chrome::apply_style(style);
     });
     caspar_common::panel_tabs::set_colors(ctx, tab_bar_colors(theme));
+    caspar_common::qt_chrome::install(ctx, chrome::chrome(theme, &palette, font_px));
     caspar_common::dialog::set_push_button_metrics(ctx, push_button_metrics(theme, font_px));
     cleartype::apply(&palette);
     // Qt's timing: no fades, jumps into view, the OS cursor blink (item 388).
     crate::qt_timing::apply_style(ctx, crate::qt_timing::OsTiming::read());
+    // Tooltips are the platform style's in every theme, at the stylesheets'
+    // `QToolTip` size, which outranks `QWidget { font-size }` from FontSize
+    // (oracle/tooltips/qt_tooltips.cpp).
+    caspar_common::tool_tip::install(ctx, tooltip_px(theme, font_px));
+}
+
+/// The tooltip font size: the theme's `QToolTip { font-size }` for this
+/// platform (11 px, 12 px for Curve on Linux and Flat on macOS), else the
+/// window's.
+pub fn tooltip_px(theme: Theme, font_px: f32) -> f32 {
+    theme
+        .stylesheet()
+        .px("QToolTip", "font-size")
+        .unwrap_or(font_px)
 }
 
 /// The height Qt gives a line of Open Sans at `font_px` (`QFontMetrics::height`,
@@ -1366,6 +1391,60 @@ fn slider_colors(sheet: &Stylesheet) -> caspar_common::panel_tabs::SliderColors 
             "border-color",
             colour("QSlider::handle", "border-color", base.handle_hover_border),
         ),
+    }
+}
+
+/// [`Theme::rundown_tab_row`] from `sheet`.
+pub fn rundown_tab_row(sheet: &Stylesheet) -> caspar_panel_rundown::palette::TabRowMetrics {
+    use caspar_panel_rundown::palette::{TabRowMetrics, TAB_CONTENT_HEIGHT};
+    const OWN: &str = "#tabWidgetRundown QTabBar::tab";
+    const TAB: &str = "QTabBar::tab";
+    // The most specific rule that sets `property` for a tab in `state`
+    // ("" for every tab, ":selected", ":!selected").
+    let px = |state: &str, property: &str| -> f32 {
+        let own = format!("{OWN}{state}");
+        let any = format!("{TAB}{state}");
+        let mut selectors = vec![own.as_str(), any.as_str()];
+        if !state.is_empty() {
+            selectors.extend([OWN, TAB]);
+        }
+        selectors
+            .iter()
+            .find_map(|s| sheet.px(s, property))
+            .unwrap_or(0.0)
+    };
+    // A border shows only with a style (`border-style: solid`); its width
+    // is `border-width` unless a side says otherwise.
+    let styled = sheet.first(&[OWN, TAB], "border-style").is_some();
+    let side = |state: &str, name: &str| -> f32 {
+        if !styled {
+            return 0.0;
+        }
+        let property = format!("border-{name}-width");
+        let own = format!("{OWN}{state}");
+        let any = format!("{TAB}{state}");
+        [own.as_str(), OWN, any.as_str(), TAB]
+            .iter()
+            .find_map(|s| {
+                sheet
+                    .px(s, &property)
+                    .or_else(|| sheet.px(s, "border-width"))
+            })
+            .unwrap_or(0.0)
+    };
+    let content = px("", "min-height").max(TAB_CONTENT_HEIGHT);
+    let content_top = px("", "margin-top") + side("", "top") + px("", "padding-top");
+    let below =
+        px(":!selected", "padding-bottom") + side(":!selected", "bottom") + px("", "margin-bottom");
+    let below_selected =
+        px(":selected", "padding-bottom") + side(":selected", "bottom") + px("", "margin-bottom");
+    TabRowMetrics {
+        height: content_top + content + below.max(below_selected),
+        pad_x: px("", "padding-left"),
+        border: side("", "left"),
+        content_top,
+        below,
+        below_selected,
     }
 }
 
@@ -1588,22 +1667,45 @@ mod tests {
     // difference: ui/dock-tab-bar-grows-font-size
     #[test]
     fn the_dock_tab_bar_grows_with_the_font_size() {
-        let height = |px: f32| {
+        // The platform file decides the floor: Flat's Mac.css raises
+        // `min-height` to 18 px, Linux.css leaves Default.css's 17.
+        let height = |platform: &str, px: f32| {
             let ctx = egui::Context::default();
             apply(&ctx, Theme::Flat, px);
-            Theme::Flat
-                .palette()
+            Palette::from_stylesheet(&Theme::Flat.stylesheet_for(platform))
                 .frame_style(&ctx.global_style())
                 .bar_height
         };
         // Qt's: the font's rounded ascent + descent, never under
-        // `min-height: 17px`, and 2 + 3 px of padding (Flat's
-        // `QTabBar::tab`), measured in Qt 6 at each size.
-        assert_eq!(height(12.0), 22.0, "the original's 22 px at the default");
-        assert_eq!(height(10.0), 22.0, "min-height holds at 10 px");
-        assert_eq!(height(14.0), 24.0);
-        assert_eq!(height(16.0), 27.0);
-        assert_eq!(height(24.0), 38.0);
+        // `min-height`, and 2 + 3 px of padding (Flat's `QTabBar::tab`),
+        // measured in Qt 6 at each size with each platform's sheets.
+        let qt = [
+            (
+                "Linux",
+                [
+                    (10.0, 22.0),
+                    (12.0, 22.0),
+                    (14.0, 24.0),
+                    (16.0, 27.0),
+                    (24.0, 38.0),
+                ],
+            ),
+            (
+                "Mac",
+                [
+                    (10.0, 23.0),
+                    (12.0, 23.0),
+                    (14.0, 24.0),
+                    (16.0, 27.0),
+                    (24.0, 38.0),
+                ],
+            ),
+        ];
+        for (platform, sizes) in qt {
+            for (px, want) in sizes {
+                assert_eq!(height(platform, px), want, "{platform} at {px} px");
+            }
+        }
     }
 
     /// Panel tab bar heights Qt 6 gives each theme's Linux sheets
@@ -1779,6 +1881,28 @@ mod tests {
         assert!(Theme::Flat.palette().dark);
         assert!(Theme::Curve.palette().dark);
         assert!(!Theme::Light.palette().dark);
+    }
+
+    // Item 406: where the rundown's first row starts depends on its tab
+    // row, measured on the C++ client (Linux): Flat 22 px (its Linux.css
+    // pulls the tabs in by 3 px), Curve 27 px boxed; Light as Curve.
+    #[test]
+    fn the_rundown_tab_row_is_as_tall_as_the_cpp_one() {
+        let flat = rundown_tab_row(&Theme::Flat.stylesheet_for("Linux"));
+        assert_eq!((flat.height, flat.pad_x, flat.border), (22.0, 10.0, 0.0));
+        let curve = rundown_tab_row(&Theme::Curve.stylesheet_for("Linux"));
+        assert_eq!((curve.height, curve.pad_x, curve.border), (27.0, 20.0, 1.0));
+        assert_eq!(
+            (curve.content_top, curve.below, curve.below_selected),
+            (3.0, 4.0, 3.0)
+        );
+        let light = rundown_tab_row(&Theme::Light.stylesheet_for("Linux"));
+        assert_eq!((light.height, light.pad_x, light.border), (27.0, 20.0, 1.0));
+        // Windows has no Linux.css: Flat's tabs keep their 3 px there.
+        assert_eq!(
+            rundown_tab_row(&Theme::Flat.stylesheet_for("Windows")).height,
+            25.0
+        );
     }
 
     #[test]

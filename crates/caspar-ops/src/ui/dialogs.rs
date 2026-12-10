@@ -5,6 +5,8 @@ use caspar_common::button_box::{ButtonBoxSpec, ButtonRole, FixedRow, MessageSpec
 use caspar_common::dialog::{ButtonBox, MessageBox};
 use caspar_common::item_view;
 use caspar_common::os_window::OsWindow;
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 use chrono::NaiveDateTime;
 use egui::{Color32, Context, RichText, Ui};
 
@@ -58,14 +60,24 @@ fn text_width(ui: &Ui, text: &str) -> f32 {
 
 /// A `QTreeWidget` with no root decoration, as the three dialogs use it: a
 /// header, cells left-aligned (or right-aligned where asked) and elided at
-/// the column's edge, the whole list framed and filling `height`. Each row's
-/// tooltip is `tips[row]` when given.
+/// the column's edge, the whole list framed and filling `height`. The cell
+/// in column `tips.0` of each row has the tooltip `tips.1[row]` when given
+/// (`QTreeWidgetItem::setToolTip(column, ...)`: only that cell shows it).
+/// A cell's tooltip.
+enum Tip<'a> {
+    /// Plain text.
+    Plain(&'a str),
+    /// Rich text: the text it shows, and the HTML the C++ sets (whose
+    /// length sets how long the tip stays up).
+    Rich(String, &'a str),
+}
+
 fn list_view(
     ui: &mut Ui,
     salt: &str,
     columns: &[Column<'_>],
     rows: &[Vec<&str>],
-    tips: &[&str],
+    tips: (usize, &[Tip]),
     selected: Option<usize>,
     height: f32,
 ) -> Option<Clicked> {
@@ -190,13 +202,32 @@ fn list_view(
     // Rows touch, as a QTreeWidget's do; set before the scroll area, which
     // counts the spacing into each row's height.
     child.spacing_mut().item_spacing.y = 0.0;
-    egui::ScrollArea::vertical()
+    let rows_salt = egui::IdSalt::new("list-view-rows");
+    let mut area = egui::ScrollArea::vertical()
+        .id_salt(rows_salt)
         .auto_shrink([false, false])
-        .max_height(body.height())
+        .max_height(body.height());
+    // `scrollTo(current, EnsureVisible)` as QTreeView works it out
+    // (`caspar_common::scroll_to`, item 424), in the same paint as the move
+    // and also to a row outside the laid-out ones.
+    if let Some(row) = moved_to {
+        let offset = caspar_common::scroll_to::area_offset(&child, rows_salt);
+        if let Some(y) = caspar_common::scroll_to::tree_offset(
+            row as f32 * ROW_HEIGHT,
+            ROW_HEIGHT,
+            offset,
+            body.height(),
+            rows.len() as f32 * ROW_HEIGHT,
+            caspar_common::scroll_to::ScrollHint::EnsureVisible,
+        ) {
+            area = area.vertical_scroll_offset(y);
+        }
+    }
+    area
         // Only the rows in view are laid out: Find All over a big show lists
         // a thousand rows and more, which cost every frame 20 ms while the
         // window was open (item 289).
-        .show_rows(&mut child, ROW_HEIGHT, rows.len(), |ui, in_view| {
+        .show_rows_qt(&mut child, ROW_HEIGHT, rows.len(), |ui, in_view| {
             // The top of the first row laid out: rows are ROW_HEIGHT apart.
             let first_top = ui.cursor().top();
             // A key that moved to a row not laid out this frame (End, Page
@@ -220,10 +251,6 @@ fn list_view(
                     egui::vec2(body.width(), ROW_HEIGHT),
                     egui::Sense::click(),
                 );
-                let response = match tips.get(r) {
-                    Some(tip) if !tip.is_empty() => response.on_hover_text(*tip),
-                    _ => response,
-                };
                 if view.is_selected(&r) {
                     ui.painter()
                         .rect_filled(row_rect, 0.0, visuals.selection.bg_fill);
@@ -251,10 +278,18 @@ fn list_view(
                         g,
                         colour,
                     );
+                    if i == tips.0 {
+                        if let Some(tip) = tips.1.get(r) {
+                            let cell = egui::Rect::from_x_y_ranges(x..=x + w, row_rect.y_range());
+                            let id = ui.scope_id().with(("cell-tip", r));
+                            let hover = ui.interact(cell, id, egui::Sense::hover());
+                            match tip {
+                                Tip::Plain(text) => hover.qt_tooltip(*text),
+                                Tip::Rich(text, html) => hover.qt_tooltip_rich(text, html),
+                            };
+                        }
+                    }
                     x += w;
-                }
-                if moved_to == Some(r) {
-                    ui.scroll_to_rect(row_rect, None);
                 }
                 if response.clicked() || response.double_clicked() {
                     stop.request_focus();
@@ -287,6 +322,27 @@ fn list_view(
     });
     painter.rect_stroke(rect, 0.0, border, egui::StrokeKind::Inside);
     clicked
+}
+
+/// The tooltip Qt shows for `text`: `QTipLabel` reads it as rich text only
+/// when `Qt::mightBeRichText` says so, else it shows the string as it is,
+/// entities and all.
+fn qt_tip(text: &str) -> Tip<'_> {
+    if caspar_common::tool_tip::might_be_rich_text(text) {
+        Tip::Rich(rich_shown(text), text)
+    } else {
+        Tip::Plain(text)
+    }
+}
+
+/// What Qt shows for an escaped rich-text string: `<br/>` breaks the line,
+/// the four entities `toHtmlEscaped` writes are characters again.
+fn rich_shown(html: &str) -> String {
+    html.replace("<br/>", "\n")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&amp;", "&")
 }
 
 /// Reserves a dialog's bottom row of buttons (the `QDialogButtonBox` or
@@ -474,16 +530,24 @@ impl FindReplaceWindow {
                     .iter()
                     .map(|r| vec![r.rundown.as_str(), &r.item, &r.location, &r.text])
                     .collect();
-                let tips: Vec<&str> = m.rows.iter().map(|r| r.text.as_str()).collect();
+                // The full text (`hit.text.toHtmlEscaped().replace("\n", "<br/>")`),
+                // on the Text cell only.
+                let tips: Vec<Tip> = m.rows.iter().map(|r| qt_tip(&r.tooltip)).collect();
                 let columns = [
                     Column("Rundown", Col::Fixed(140.0), false),
                     Column("Item", Col::Fixed(180.0), false),
                     Column("Where", Col::Fixed(140.0), false),
                     Column("Text", Col::Stretch, false),
                 ];
-                if let Some(c) =
-                    list_view(ui, "fr-list", &columns, &rows, &tips, self.selected, height)
-                {
+                if let Some(c) = list_view(
+                    ui,
+                    "fr-list",
+                    &columns,
+                    &rows,
+                    (3, &tips),
+                    self.selected,
+                    height,
+                ) {
                     self.selected = Some(c.row);
                     if c.double {
                         show = m.target_of_row(c.row);
@@ -597,7 +661,8 @@ impl ReadinessWindow {
                     .iter()
                     .map(|r| vec![r.what, r.item.as_str(), r.why.as_str()])
                     .collect();
-                let tips: Vec<&str> = rows.iter().map(|r| r.why.as_str()).collect();
+                // `row->setToolTip(2, finding.text)`: the Why cell only.
+                let tips: Vec<Tip> = rows.iter().map(|r| Tip::Plain(r.why.as_str())).collect();
                 let columns = [
                     Column("What", Col::Contents, false),
                     Column("Item", Col::Contents, false),
@@ -608,7 +673,7 @@ impl ReadinessWindow {
                     "ready-list",
                     &columns,
                     &cells,
-                    &tips,
+                    (2, &tips),
                     self.selected,
                     height,
                 ) {
@@ -663,13 +728,36 @@ pub struct RundownVersionsWindow {
     pub open: bool,
     /// The window's state.
     pub model: RundownVersions,
-    confirm: Option<String>,
+    /// The Put Back question and the version it asks about.
+    confirm: Option<(String, usize)>,
     warning: Option<String>,
     confirm_box: Option<MessageBox>,
     warning_box: Option<MessageBox>,
 }
 
 impl RundownVersionsWindow {
+    /// The Put Back question answered: on Yes, puts back `version`, the one
+    /// the question was about (Qt's `exec()`ed box keeps the selection from
+    /// changing while it is up), whatever is selected now.
+    fn answered(
+        &mut self,
+        yes: bool,
+        version: usize,
+        rundown: &mut dyn Rundown,
+        config: &dyn ConfigStore,
+        now: NaiveDateTime,
+        events: &mut Vec<OpsEvent>,
+    ) {
+        self.confirm = None;
+        self.confirm_box = None;
+        if yes {
+            self.model.chosen = Some(version);
+            if let Err(w) = self.model.put_back(rundown, config, now, events) {
+                self.warning = Some(w);
+            }
+        }
+    }
+
     /// A window over `model`.
     pub fn new(model: RundownVersions) -> Self {
         Self {
@@ -708,8 +796,8 @@ impl RundownVersionsWindow {
                     .stretch()
                     .button("Open Folder")
                     .button("Close");
-                let keys = self.confirm.is_none()
-                    && self.warning.is_none()
+                let boxed = self.confirm.is_some() || self.warning.is_some();
+                let keys = !boxed
                     && caspar_common::dialog::window_is_active(
                         ui,
                         egui::Id::unique("rundown-versions"),
@@ -735,59 +823,64 @@ impl RundownVersionsWindow {
                     "versions-list",
                     &columns,
                     &rows,
-                    &[],
+                    (0, &[]),
                     self.model.chosen,
                     height,
                 ) {
-                    self.model.chosen = Some(c.row);
+                    // The exec()ed question or warning takes the window's
+                    // input while it is up (a click on its title bar can
+                    // still give it the keys outside Windows).
+                    if !boxed {
+                        self.model.chosen = Some(c.row);
+                    }
                 }
                 // Drawn last, so its buttons end the Tab order as in Qt.
                 let r = button_row_at(ui, bottom, |ui| {
                     caspar_common::dialog::fixed_row(ui, &row, &|i| i > 1 || chosen, keys, false)
                 });
-                match r.clicked {
+                match r.clicked.filter(|_| !boxed) {
                     Some(0) => self.model.open_chosen(events),
-                    Some(1) => self.confirm = self.model.put_back_question(),
+                    Some(1) => {
+                        self.confirm = self.model.put_back_question().zip(self.model.chosen);
+                    }
                     Some(2) => folder = Some(self.model.folder_to_open()),
                     Some(_) => close = true,
-                    None => close |= r.rejected,
+                    None => close |= r.rejected && !boxed,
+                }
+                // QMessageBox::question/warning with the Versions window as
+                // parent, exec()ed: shown from this window, so they block it
+                // (its list and buttons) until answered.
+                if let Some((question, version)) = self.confirm.clone() {
+                    // QMessageBox::question(Yes | No, No).
+                    let shown = self.confirm_box.get_or_insert_with(|| {
+                        MessageBox::new(MessageSpec::question(
+                            "Put Back",
+                            question,
+                            &[StandardButton::Yes, StandardButton::No],
+                            Some(StandardButton::No),
+                        ))
+                    });
+                    if let Some(answer) = shown.show(ui.ctx(), egui::Id::unique("versions-put-back")) {
+                        let yes = answer.is(StandardButton::Yes);
+                        self.answered(yes, version, rundown, config, now, events);
+                    }
+                }
+                if let Some(w) = self.warning.clone() {
+                    let shown = self
+                        .warning_box
+                        .get_or_insert_with(|| MessageBox::new(MessageSpec::warning("Put Back", w)));
+                    if shown
+                        .show(ui.ctx(), egui::Id::unique("versions-warning"))
+                        .is_some()
+                    {
+                        self.warning = None;
+                        self.warning_box = None;
+                    }
                 }
             });
         open &= !window.close_requested;
         if close {
             open = false;
-        }
-        if let Some(question) = self.confirm.clone() {
-            // QMessageBox::question(Yes | No, No).
-            let shown = self.confirm_box.get_or_insert_with(|| {
-                MessageBox::new(MessageSpec::question(
-                    "Put Back",
-                    question,
-                    &[StandardButton::Yes, StandardButton::No],
-                    Some(StandardButton::No),
-                ))
-            });
-            if let Some(answer) = shown.show(ctx, egui::Id::unique("versions-put-back")) {
-                self.confirm = None;
-                self.confirm_box = None;
-                if answer.is(StandardButton::Yes) {
-                    if let Err(w) = self.model.put_back(rundown, config, now, events) {
-                        self.warning = Some(w);
-                    }
-                }
-            }
-        }
-        if let Some(w) = self.warning.clone() {
-            let shown = self
-                .warning_box
-                .get_or_insert_with(|| MessageBox::new(MessageSpec::warning("Put Back", w)));
-            if shown
-                .show(ctx, egui::Id::unique("versions-warning"))
-                .is_some()
-            {
-                self.warning = None;
-                self.warning_box = None;
-            }
         }
         self.open = open;
         folder
@@ -870,8 +963,8 @@ mod tests {
         };
         let mut chosen = None;
         let mut output = ctx.run_ui(input, |ui| {
-            chosen =
-                list_view(ui, "fr-list", &columns, &rows, &[], selected, height).map(|c| c.row);
+            chosen = list_view(ui, "fr-list", &columns, &rows, (0, &[]), selected, height)
+                .map(|c| c.row);
         });
         output.textures_delta.clear();
         chosen
@@ -898,7 +991,9 @@ mod tests {
                 ..Default::default()
             };
             let mut output = ctx.run_ui(input, |ui| {
-                if let Some(c) = list_view(ui, "fr-list", &columns, &rows, &[], *selected, 200.0) {
+                if let Some(c) =
+                    list_view(ui, "fr-list", &columns, &rows, (0, &[]), *selected, 200.0)
+                {
                     *selected = Some(c.row);
                 }
             });
@@ -1009,5 +1104,116 @@ mod tests {
         frame(&ctx, Some(99), height, vec![egui::Event::PointerMoved(at)]);
         let clicked = frame(&ctx, Some(99), height, vec![click(true), click(false)]);
         assert!(clicked.is_some_and(|row| row >= 95), "{clicked:?}");
+    }
+}
+
+#[cfg(test)]
+mod put_back_tests {
+    use super::*;
+    use crate::host::MemoryConfig;
+    use crate::mock::MockRundown;
+    use crate::rundown_versions::keep_version;
+    use chrono::{Duration, NaiveDate};
+    use egui::epaint::Shape;
+
+    fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, egui::Rect)> {
+        fn walk(shape: &Shape, out: &mut Vec<(String, egui::Rect)>) {
+            match shape {
+                Shape::Text(t) => out.push((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        shapes.iter().for_each(|c| walk(&c.shape, &mut out));
+        out
+    }
+
+    fn click(at: egui::Pos2) -> Vec<egui::Event> {
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        vec![egui::Event::PointerMoved(at), button(true), button(false)]
+    }
+
+    /// Through `show`: Put Back... asks about the selected version; while
+    /// the question is up a click on another row selects nothing (Qt's
+    /// exec()ed box blocks the dialog); Yes puts back the version asked
+    /// about.
+    #[test]
+    fn yes_puts_back_the_version_the_question_was_about() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Show.xml");
+        let p = path.to_str().unwrap().to_string();
+        let config = MemoryConfig::default();
+        let mut rundown = MockRundown::new(&p);
+        let t0 = NaiveDate::from_ymd_opt(2026, 11, 16)
+            .unwrap()
+            .and_hms_opt(14, 32, 5)
+            .unwrap();
+        // Versions newest first: 0 "newer" (14:32:06), 1 "older" (14:32:05).
+        std::fs::write(&path, b"older").unwrap();
+        keep_version(&p, b"newer", t0, 10);
+        std::fs::write(&path, b"newer").unwrap();
+        keep_version(&p, b"now", t0 + Duration::seconds(1), 10);
+        std::fs::write(&path, b"now").unwrap();
+        let mut window =
+            RundownVersionsWindow::new(RundownVersions::open_for(&rundown, &config).unwrap());
+        window.model.fill(&config);
+        assert_eq!(window.model.versions.len(), 2);
+        window.model.chosen = Some(1);
+        let newer_row = window.model.versions[0].saved.clone();
+
+        let ctx = Context::default();
+        let mut events = Vec::new();
+        let mut frame = |window: &mut RundownVersionsWindow, input: Vec<egui::Event>| {
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1200.0, 900.0),
+                )),
+                events: input,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(raw, |ui| {
+                window.show(
+                    ui.ctx(),
+                    &mut rundown,
+                    &config,
+                    t0 + Duration::seconds(60),
+                    &mut events,
+                );
+            });
+            out.textures_delta.clear();
+            texts(&out.shapes)
+        };
+        let find = |shown: &[(String, egui::Rect)], text: &str| {
+            shown
+                .iter()
+                .find(|(t, _)| t == text)
+                .map(|(_, r)| r.center())
+                .unwrap_or_else(|| panic!("{text:?} not shown: {shown:?}"))
+        };
+        frame(&mut window, vec![]);
+        let shown = frame(&mut window, vec![]);
+        let put_back = find(&shown, "Put Back...");
+        frame(&mut window, click(put_back));
+        frame(&mut window, vec![]);
+        let shown = frame(&mut window, vec![]);
+        assert!(window.confirm.is_some(), "the question is up");
+        // A click on the other row while the box is up.
+        frame(&mut window, click(find(&shown, &newer_row)));
+        let shown = frame(&mut window, vec![]);
+        assert_eq!(window.model.chosen, Some(1), "the dialog is blocked");
+        frame(&mut window, click(find(&shown, "Yes")));
+        frame(&mut window, vec![]);
+        assert!(window.confirm.is_none());
+        assert_eq!(std::fs::read(&path).unwrap(), b"older");
     }
 }

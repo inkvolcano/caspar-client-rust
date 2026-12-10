@@ -643,8 +643,7 @@ fn shotbox_audio_and_recorder_copies_report_their_progress() {
         "{reports:?}"
     );
 
-    // Two more sets of each before the window draws (it may be minimized):
-    // only the newest of each kind waits.
+    // Two more sets of each before the window draws: both wait, in order.
     for (t, frames) in [(4.0, 80), (5.0, 120)] {
         registry.dispatch(fps, &[OscValue::Double(25.0)]);
         registry.dispatch(time, &[OscValue::Double(t), OscValue::Double(10.0)]);
@@ -669,7 +668,11 @@ fn shotbox_audio_and_recorder_copies_report_their_progress() {
             _ => None,
         })
         .collect();
-    assert_eq!((audio, recorder), (vec![4.0], vec![120]), "{reports:?}");
+    assert_eq!(
+        (audio, recorder),
+        (vec![3.0, 4.0], vec![80, 120]),
+        "{reports:?}"
+    );
 }
 
 #[test]
@@ -703,12 +706,13 @@ fn a_shotbox_still_with_auto_loop_reports_its_countdown() {
     );
 }
 
-/// Reports wait for the window's next frame, and the on-air work runs
-/// while it is minimized too: a layer's progress waiting there is replaced
-/// by the newer one rather than queued behind it, so a long minimized show
-/// keeps one report per layer.
+/// A looping clip's last-frame report and the next loop's first can come
+/// in one pass. The Activity panel turns the bar blue only when it sees
+/// both (`ActivityPanelWidget::playbackProgress`, `isDone` going from true
+/// to false), so both wait for the window, in order; the newer one does not
+/// replace the older.
 #[test]
-fn waiting_progress_reports_keep_only_the_latest_per_layer() {
+fn a_loop_wrap_in_one_pass_keeps_the_last_frame_report() {
     let servers = FakeServers::default();
     let outside = outside(&servers);
     let registry = Arc::new(OscSubscriptionRegistry::new());
@@ -718,19 +722,12 @@ fn waiting_progress_reports_keep_only_the_latest_per_layer() {
     onair.sync_shots([&row]);
     onair.frame(&mut nothing, &outside, Vec::new());
     let [time, _clip, fps, name] = &caspar_onair::osc::filters("127.0.0.1", 1, 10);
-    for second in 1..=500 {
-        registry.dispatch(fps, &[OscValue::Double(25.0)]);
+    for at in [9.98, 0.02] {
+        registry.dispatch(fps, &[OscValue::Double(50.0)]);
         registry.dispatch(name, &[OscValue::String("CLIP.mov".into())]);
-        registry.dispatch(
-            time,
-            &[
-                OscValue::Double(f64::from(second) / 100.0),
-                OscValue::Double(10.0),
-            ],
-        );
-        onair.frame(&mut nothing, &outside, Vec::new());
-        onair.advance(20);
+        registry.dispatch(time, &[OscValue::Double(at), OscValue::Double(10.0)]);
     }
+    onair.frame(&mut nothing, &outside, Vec::new());
     let progress: Vec<f64> = onair
         .take_shot_reports()
         .into_iter()
@@ -739,7 +736,7 @@ fn waiting_progress_reports_keep_only_the_latest_per_layer() {
             _ => None,
         })
         .collect();
-    assert_eq!(progress, [5.0]);
+    assert_eq!(progress, [9.98, 0.02]);
 }
 
 /// A cell deleted from the Shotbox takes its copy's timers with it, as the
