@@ -411,14 +411,14 @@ mod tests {
             let to = mark(ui.ctx(), layer);
             show_picture(
                 ui.ctx(),
-                egui::Id::new("picture"),
+                egui::Id::unique("picture"),
                 layer,
                 (from, to),
                 rect.min,
                 egui::pos2(300.0, 200.0),
                 egui::Vec2::from(DEFAULT_HOT_SPOT),
             );
-            let tooltip = egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("picture"));
+            let tooltip = egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("picture"));
             copied = ui.ctx().graphics(|g| {
                 g.get(tooltip)
                     .map(|l| {

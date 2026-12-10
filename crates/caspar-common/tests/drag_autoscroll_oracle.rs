@@ -19,8 +19,7 @@ fn auto_scroll_matches_qt() {
     let mut out = String::new();
     let mut view = ScrollView::default();
     let mut auto = AutoScroll::new();
-    let mut lines = golden.lines();
-    while let Some(line) = lines.next() {
+    for line in golden.lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
         let (op, rest) = (words[0], &words[1..]);
         // The geometry comes from Qt's own line: the port is not asked to lay
