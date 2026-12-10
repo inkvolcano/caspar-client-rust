@@ -701,6 +701,12 @@ impl SettingsServices for CoreServices {
         dialog.pick_file().map(|p| p.display().to_string())
     }
 
+    /// Drop a Test Connection still waiting, and its device's retries: the
+    /// original's test device belongs to the Device dialog and dies with it.
+    fn cancel_test(&mut self) {
+        self.test = None;
+    }
+
     fn server_releases_api(&self) -> String {
         self.pending.server_releases_api()
     }

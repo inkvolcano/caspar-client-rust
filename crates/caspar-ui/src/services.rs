@@ -7,9 +7,10 @@
 //! data). Panels read the servers from here: [`Services::servers`],
 //! [`Services::connect`] and [`Services::disconnect`].
 
-use caspar_core::client::{open_database, DatabaseSource};
+use caspar_core::client::{home_dir, open_database_in, DatabaseSource};
 use caspar_core::events::Event;
 use caspar_core::{ClientCore, ServerState, Subscription};
+use caspar_panel_settings::deps::SettingsServices;
 use caspar_panel_settings::mock::{FixedPanels, SimpleLayoutRules};
 use caspar_panel_settings::settings_dialog::{Env, Outcome, SettingsDialog};
 use eframe::egui;
@@ -48,7 +49,7 @@ impl Services {
     /// `LibraryManager::initialize` and `DeviceManager::initialize`: servers
     /// start connecting.
     pub fn start(source: &DatabaseSource) -> Result<Self, String> {
-        let database = open_database(source)?;
+        let database = open_database_in(&home_dir(), source)?;
         // The client's own logs kept this many days (Settings, 30 unless
         // set), and today's pruning done now that the number is known.
         let log_days = database.get_configuration_by_name("LogDays").value;
@@ -173,6 +174,8 @@ impl Services {
             return None;
         }
         self.settings = None;
+        // No dialog is left to show a late answer in.
+        self.settings_services.cancel_test();
         Some(outcome)
     }
 }
