@@ -378,7 +378,7 @@ impl CoreRundownVm {
             }
             ContextCommand::Colorize(color) => {
                 let color = if color.is_empty() {
-                    caspar_panel_rundown::deps::palette::DEFAULT_TRANSPARENT_COLOR
+                    caspar_panel_rundown::palette::DEFAULT_TRANSPARENT_COLOR
                 } else {
                     color
                 };
@@ -527,7 +527,7 @@ impl RundownViewModel for CoreRundownVm {
                 place,
                 ..
             } => {
-                use caspar_panel_rundown::deps::drop_rules::Place as At;
+                use caspar_common::drop_rules::Place as At;
                 let place = match place {
                     At::Before => Place::BeforeCurrent,
                     At::Into | At::IntoEmpty => match anchor.and_then(|a| self.id_of(a)) {
