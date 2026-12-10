@@ -519,6 +519,48 @@ fn an_auto_loop_plays_the_item_again_every_delay_until_it_is_stopped() {
     assert_eq!(stage.player.next_deadline(), None);
 }
 
+/// The rundown's context menu: Enable Auto-Loop on a row that is not
+/// playing starts its countdown at once (`autoLoopChanged` ->
+/// `restartCountdown`); a new delay is taken at the next restart; switching
+/// it off stops the countdown.
+#[test]
+fn the_context_menus_auto_loop_entries_reach_the_rows_loop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |c| c.auto_loop_delay = 2));
+    stage.player.rundown_mut().select(Some(a), &[a]);
+
+    stage.player.rundown_mut().set_selected_auto_loop(true);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(stage.player.engine().auto_loop_active(a));
+    stage.run_until(2500);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[(2000, &format!("main: {PLAY_A}"))])
+    );
+
+    // Every 5 seconds: the running count goes on, the next one is 5 s.
+    stage.player.rundown_mut().set_selected_auto_loop_delay(5);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    stage.run_until(9500);
+    assert_eq!(
+        stage.take_sent(),
+        timeline(&[
+            (4000, &format!("main: {PLAY_A}")),
+            (9000, &format!("main: {PLAY_A}")),
+        ])
+    );
+
+    stage.player.rundown_mut().set_selected_auto_loop(false);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(!stage.player.engine().auto_loop_active(a));
+    stage.run_until(30_000);
+    assert_eq!(stage.take_sent(), []);
+    assert_eq!(stage.countdowns().last(), Some(&(9500, 0, false)));
+}
+
 #[test]
 fn a_duration_stop_does_not_end_the_loop() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -738,4 +780,94 @@ fn a_pending_invoke_override_is_used_once() {
             (100, "main: CG 1-20 INVOKE 1 \"label\""),
         ])
     );
+}
+
+#[test]
+fn a_playing_clip_whose_time_stands_still_is_frozen() {
+    use caspar_onair::MovieOscMessage as M;
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |_| {}));
+    let time = |stage: &mut Stage, time: f64| {
+        let events = stage.player.movie_osc(
+            &FakeHost,
+            &stage.env,
+            stage.now,
+            a,
+            M::Time { time, total: 60.0 },
+        );
+        stage.record(events);
+    };
+    let frozen = |stage: &Stage| -> Vec<(u64, bool)> {
+        stage
+            .other
+            .iter()
+            .filter_map(|(at, event)| match event {
+                Event::Item(Output::Frozen { on, channel, .. }) => {
+                    assert_eq!(*channel, 1);
+                    Some((*at, *on))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let name = |stage: &mut Stage, file: &str| {
+        let events =
+            stage
+                .player
+                .movie_osc(&FakeHost, &stage.env, stage.now, a, M::Name(file.into()));
+        stage.record(events);
+    };
+    stage.press(PlayoutType::Play, a);
+    // Times count once the layer names this item's file.
+    stage.run_until(500);
+    time(&mut stage, 0.5);
+    stage.run_until(4000);
+    assert_eq!(frozen(&stage), []);
+    name(&mut stage, "A.MOV");
+    stage.run_until(1000);
+    time(&mut stage, 1.0);
+    stage.run_until(2000);
+    time(&mut stage, 2.0);
+    // The time stops at 2.0: frozen three seconds after it last moved.
+    stage.run_until(4999);
+    assert_eq!(frozen(&stage), []);
+    stage.run_until(5000);
+    assert_eq!(frozen(&stage), [(5000, true)]);
+    // The same time again changes nothing; it moving clears it at once.
+    stage.run_until(6500);
+    time(&mut stage, 2.0);
+    assert_eq!(frozen(&stage), [(5000, true)]);
+    stage.run_until(7000);
+    time(&mut stage, 2.04);
+    assert_eq!(frozen(&stage), [(5000, true), (7000, false)]);
+
+    // Another file on the layer: this row is not what stands still there.
+    stage.run_until(11_000);
+    assert_eq!(
+        frozen(&stage),
+        [(5000, true), (7000, false), (10_000, true)]
+    );
+    name(&mut stage, "other.mov");
+    assert_eq!(
+        frozen(&stage),
+        [(5000, true), (7000, false), (10_000, true), (11_000, false)]
+    );
+    time(&mut stage, 5.0);
+    stage.run_until(20_000);
+    assert_eq!(frozen(&stage).len(), 4);
+    name(&mut stage, "a.mov");
+    time(&mut stage, 2.08);
+
+    // Paused: the time standing still is not a freeze.
+    stage.press(PlayoutType::PauseResume, a);
+    stage.run_until(40_000);
+    assert_eq!(frozen(&stage).len(), 4);
+}
+
+#[test]
+fn the_frozen_clip_alarm_time_comes_from_settings() {
+    assert_eq!(caspar_onair::env::frozen_after_ms(""), 3000);
+    assert_eq!(caspar_onair::env::frozen_after_ms("0"), 3000);
+    assert_eq!(caspar_onair::env::frozen_after_ms("7"), 7000);
+    assert_eq!(caspar_onair::env::frozen_after_ms("x"), 3000);
 }

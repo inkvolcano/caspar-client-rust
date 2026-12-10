@@ -2,6 +2,7 @@
 name = "caspar-e2e"
 version = "0.1.0"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "End-to-end tests across the crates of the client. No code of its own."
@@ -11,11 +12,23 @@ caspar-amcp = { path = "../caspar-amcp" }
 caspar-commands = { path = "../caspar-commands" }
 caspar-core = { path = "../caspar-core" }
 caspar-db = { path = "../caspar-db" }
+caspar-gpi = { path = "../caspar-gpi" }
 caspar-onair = { path = "../caspar-onair" }
 caspar-playout = { path = "../caspar-playout" }
+caspar-panel-ndi = { path = "../caspar-panel-ndi" }
+caspar-panel-rundown = { path = "../caspar-panel-rundown" }
+caspar-panel-settings = { path = "../caspar-panel-settings" }
+caspar-preview = { path = "../caspar-preview" }
 caspar-rundown = { path = "../caspar-rundown" }
 caspar-rundown-tabs = { path = "../caspar-rundown-tabs", default-features = false }
+caspar-rundown-io = { path = "../caspar-rundown-io" }
+caspar-ui = { path = "../caspar-ui" }
+caspar-updater = { path = "../caspar-updater" }
+chrono = { workspace = true }
+log = { workspace = true }
+rusqlite = { workspace = true }
 tempfile = "3"
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "rt-multi-thread", "macros", "net", "io-util"] }
-caspar-gpi = { path = "../caspar-gpi" }
-caspar-ui = { path = "../caspar-ui" }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = { workspace = true }

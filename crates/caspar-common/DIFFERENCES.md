@@ -16,7 +16,9 @@
   ported and checked against Qt 6.4.2.
 - **`%N` inside names is not re-substituted** (as everywhere in the port): NDI
   source names, presenter URLs and template data are formatted directly rather
-  than through chained `QString::arg`.
+  than through chained `QString::arg`. The same goes for the server name in the
+  reference capture messages and the transition, tween and direction words of
+  the NDI Input command (caspar-preview's differential test skips those cases).
 
 ## Batch C (app, layout, release and server config rules)
 

@@ -142,6 +142,132 @@ pub const DARKORANGE: egui::Color32 = egui::Color32::from_rgb(255, 140, 0);
 /// Dimmed text.
 pub const DIM: egui::Color32 = egui::Color32::from_rgb(160, 160, 160);
 
+/// The height of a field row: a `QSpinBox`, `QComboBox` or `QLineEdit` under
+/// the client's stylesheets.
+pub const FIELD_HEIGHT: f32 = 24.0;
+
+/// The space the .ui files keep between the fields and the panel's right
+/// edge.
+const RIGHT_MARGIN: f32 = 6.0;
+
+/// The field rows of a section as its .ui file lays them out: labels
+/// right-aligned in a column as wide as the widest of them, and each field
+/// stretched over the width that is left, less a column for units ("ms",
+/// "frm") where the section has one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FormLayout {
+    /// The label column's width.
+    pub label_w: f32,
+    /// The field column's width.
+    pub field_w: f32,
+    /// The unit column's width and the gap before it: a row without a unit
+    /// stretches over them too.
+    pub unit_span: f32,
+}
+
+impl FormLayout {
+    /// The columns for `labels` in the width `ui` has left, with a unit
+    /// column `unit_w` wide (0 for none).
+    pub fn new<'a>(ui: &egui::Ui, labels: impl IntoIterator<Item = &'a str>, unit_w: f32) -> Self {
+        let label_w = labels
+            .into_iter()
+            .map(|l| text_width(ui, l))
+            .fold(0.0, f32::max)
+            .ceil();
+        let gap = ui.spacing().item_spacing.x;
+        let gaps = if unit_w > 0.0 { 2.0 } else { 1.0 };
+        // The width the section was given, not what a row drawn too wide
+        // has stretched it to.
+        let right = ui
+            .ctx()
+            .data(|d| d.get_temp::<f32>(content_right_id()))
+            .unwrap_or_else(|| ui.max_rect().right());
+        let width = right - ui.cursor().left();
+        let field_w = (width - label_w - unit_w - gap * gaps - RIGHT_MARGIN).max(60.0);
+        let unit_span = if unit_w > 0.0 { unit_w + gap } else { 0.0 };
+        FormLayout {
+            label_w,
+            field_w,
+            unit_span,
+        }
+    }
+
+    /// A field label, right-aligned in the label column.
+    pub fn label(
+        &self,
+        ui: &mut egui::Ui,
+        text: impl Into<egui::WidgetText>,
+        enabled: bool,
+    ) -> egui::Response {
+        let size = egui::vec2(self.label_w, ui.spacing().interact_size.y);
+        ui.allocate_ui_with_layout(
+            size,
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.set_min_size(size);
+                ui.add_enabled(
+                    enabled,
+                    egui::Label::new(text).wrap_mode(egui::TextWrapMode::Extend),
+                )
+            },
+        )
+        .inner
+    }
+
+    /// A field on a row without a unit, over the unit column as well.
+    pub fn wide<R>(&self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+        field_of_width(ui, self.field_w + self.unit_span, add)
+    }
+
+    /// The field column: what `add` draws gets the whole width (spin boxes,
+    /// combo boxes and line edits stretch to it).
+    pub fn field<R>(&self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+        field_of_width(ui, self.field_w, add)
+    }
+}
+
+/// A field `width` wide: spin boxes, combo boxes and line edits drawn in it
+/// stretch to the width, as they do in a `QGridLayout`.
+pub fn field_of_width<R>(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let size = egui::vec2(width, FIELD_HEIGHT);
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_size(size);
+            ui.spacing_mut().interact_size = size;
+            add(ui)
+        },
+    )
+    .inner
+}
+
+/// Where the panel's content ends on the right, for [`FormLayout`]: set by
+/// the panel each frame, so a row drawn too wide cannot widen the rows
+/// after it.
+pub fn content_right_id() -> egui::Id {
+    egui::Id::unique("caspar-inspector-content-right")
+}
+
+/// The width a stretched field has: set by [`field_of_width`], `None`
+/// outside one (egui's own interact width is far narrower).
+fn field_width(ui: &egui::Ui) -> Option<f32> {
+    let w = ui.spacing().interact_size.x;
+    (w > 60.0).then_some(w)
+}
+
+/// The width of `text` in the body font.
+pub fn text_width(ui: &egui::Ui, text: &str) -> f32 {
+    if text.is_empty() {
+        return 0.0;
+    }
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    ui.painter()
+        .layout_no_wrap(text.to_string(), font, egui::Color32::WHITE)
+        .size()
+        .x
+}
+
 /// A combo box over `items` whose current index is `index` (-1: none, shown
 /// empty). Returns the newly picked index.
 pub fn combo(
@@ -161,7 +287,7 @@ pub fn combo(
         .add_enabled_ui(enabled, |ui| {
             egui::ComboBox::from_id_salt(id)
                 .selected_text(selected)
-                .width(ui.available_width().max(80.0))
+                .width(field_width(ui).unwrap_or(ui.available_width().max(80.0)))
                 .show_ui(ui, |ui| {
                     for (i, item) in items.iter().enumerate() {
                         if ui.selectable_label(*index == i as i32, item).clicked()
@@ -195,6 +321,23 @@ pub fn spin(
             .range(min..=max)
             .suffix(suffix.to_string()),
     );
+    probe(ui, &response);
+    response.changed()
+}
+
+/// A spin box with an accessible name, for one with no label of its own
+/// beside it (two spin boxes after one label).
+pub fn spin_named(
+    ui: &mut egui::Ui,
+    value: &mut i32,
+    min: i32,
+    max: i32,
+    enabled: bool,
+    name: &str,
+) -> bool {
+    let response = ui
+        .add_enabled(enabled, egui::DragValue::new(value).range(min..=max))
+        .accessible_name(name);
     probe(ui, &response);
     response.changed()
 }
@@ -246,7 +389,9 @@ pub fn double_spin(
 pub fn slider(ui: &mut egui::Ui, value: &mut i32, min: i32, max: i32, enabled: bool) -> bool {
     let response = ui.add_enabled(
         enabled,
-        egui::Slider::new(value, min..=max.max(min)).show_value(false),
+        egui::Slider::new(value, min..=max.max(min))
+            .show_value(false)
+            .trailing_fill(true),
     );
     probe(ui, &response);
     response.changed()
@@ -267,7 +412,9 @@ pub fn line_edit(
     warn: Option<egui::Color32>,
     hint: &str,
 ) -> egui::Response {
-    let mut edit = egui::TextEdit::singleline(text).desired_width(f32::INFINITY);
+    // desired_width is inside the frame's 4 px margins.
+    let width = field_width(ui).map_or(f32::INFINITY, |w| w - 8.0);
+    let mut edit = egui::TextEdit::singleline(text).desired_width(width);
     if !hint.is_empty() {
         edit = edit.hint_text(hint);
     }

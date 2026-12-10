@@ -2,6 +2,7 @@
 name = "caspar-ui"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "The client's window: egui + egui_dock shell, theme, layout and panels"
@@ -20,13 +21,14 @@ webview = ["caspar-preview/webview", "dep:raw-window-handle"]
 audio-out = ["caspar-preview/audio-out"]
 
 [dependencies]
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-screens = { path = "../caspar-screens" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
-eframe = { workspace = true }
-egui_dock = "0.23"
+# AccessKit: screen readers (item 120, docs/accessibility.md).
+eframe = { workspace = true, features = ["accesskit"] }
+egui_dock = { workspace = true }
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
 egui_extras = { version = "0.38", default-features = false, features = ["image"] }
@@ -38,12 +40,14 @@ caspar-core = { path = "../caspar-core" }
 caspar-log = { path = "../caspar-log" }
 caspar-db = { path = "../caspar-db" }
 caspar-panel-settings = { path = "../caspar-panel-settings" }
-tokio = { workspace = true, features = ["rt", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync"] }
 rfd = { workspace = true }
 caspar-gpi = { path = "../caspar-gpi" }
 caspar-onair = { path = "../caspar-onair" }
 caspar-playout = { path = "../caspar-playout" }
 caspar-rundown = { path = "../caspar-rundown" }
+caspar-rundown-tabs = { path = "../caspar-rundown-tabs" }
+arboard = { version = "3.7", default-features = false }
 caspar-ops = { path = "../caspar-ops" }
 caspar-panel-inspector = { path = "../caspar-panel-inspector" }
 caspar-osc = { path = "../caspar-osc" }

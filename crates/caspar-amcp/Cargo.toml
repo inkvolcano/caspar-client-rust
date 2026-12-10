@@ -2,6 +2,7 @@
 name = "caspar-amcp"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 
@@ -15,6 +16,8 @@ caspar-common = { path = "../caspar-common" }
 [dev-dependencies]
 criterion = { workspace = true }
 caspar-perf = { path = "../caspar-perf" }
+proptest = { workspace = true }
+tempfile = { workspace = true }
 
 [[bench]]
 name = "amcp"

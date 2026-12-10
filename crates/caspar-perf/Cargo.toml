@@ -2,6 +2,7 @@
 name = "caspar-perf"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "Shared workloads for the performance benches and the C++ timing oracle"

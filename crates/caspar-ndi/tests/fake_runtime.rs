@@ -42,6 +42,8 @@ enum Step {
 /// Sources pointing at static names, so safe to move between threads.
 #[derive(Default)]
 struct Sources(Vec<Source>);
+// SAFETY: the only pointers in a `Source` here are to `&'static CStr`s, which
+// any thread may read.
 unsafe impl Send for Sources {}
 
 #[derive(Default)]
@@ -68,6 +70,9 @@ struct Fake {
     audios_freed: usize,
     metadata_freed: usize,
     reference_levels_16s: Vec<i32>,
+    /// The frame the client holds: captured and not yet freed. The SDK's
+    /// rule the client's unsafe blocks rely on is one capture, one free.
+    held: Option<i32>,
 }
 
 fn fake() -> MutexGuard<'static, Fake> {
@@ -114,7 +119,7 @@ unsafe extern "C" fn find_create_v2(settings: *const FindCreate) -> FindInstance
         return std::ptr::null_mut();
     }
     f.finds_created += 1;
-    FINDER as FindInstance
+    std::ptr::without_provenance_mut(FINDER)
 }
 unsafe extern "C" fn find_destroy(finder: FindInstance) {
     assert_eq!(finder as usize, FINDER);
@@ -171,11 +176,12 @@ unsafe extern "C" fn recv_create_v3(settings: *const RecvCreateV3) -> RecvInstan
     if f.recv_fails {
         std::ptr::null_mut()
     } else {
-        RECV as RecvInstance
+        std::ptr::without_provenance_mut(RECV)
     }
 }
 unsafe extern "C" fn recv_destroy(recv: RecvInstance) {
     assert_eq!(recv as usize, RECV);
+    assert_eq!(fake().held, None, "receiver destroyed holding a frame");
     fake().recvs_destroyed += 1;
 }
 unsafe extern "C" fn recv_capture_v3(
@@ -187,6 +193,9 @@ unsafe extern "C" fn recv_capture_v3(
 ) -> i32 {
     assert_eq!(recv as usize, RECV);
     assert_eq!(timeout, 100);
+    if let Some(kind) = fake().held {
+        panic!("captured again before frame type {kind} was freed");
+    }
     let step = fake().script.pop_front();
     let Some(step) = step else {
         if let Some(controls) = fake().stop_when_done.take() {
@@ -204,6 +213,7 @@ unsafe extern "C" fn recv_capture_v3(
             data,
         } => {
             let mut f = fake();
+            f.held = Some(frame_type::VIDEO);
             f.video_buffer = data;
             let v = &mut *video;
             v.xres = width;
@@ -223,14 +233,20 @@ unsafe extern "C" fn recv_capture_v3(
             samples,
             ints,
         } => {
-            fake().audio_ints = ints;
+            let mut f = fake();
+            f.held = Some(frame_type::AUDIO);
+            f.audio_ints = ints;
+            drop(f);
             let a = &mut *audio;
             a.sample_rate = rate;
             a.no_channels = channels;
             a.no_samples = samples;
             frame_type::AUDIO
         }
-        Step::Metadata => frame_type::METADATA,
+        Step::Metadata => {
+            fake().held = Some(frame_type::METADATA);
+            frame_type::METADATA
+        }
         Step::Error => frame_type::ERROR,
         Step::Nothing => frame_type::NONE,
         Step::Sleep(ms) => {
@@ -239,17 +255,29 @@ unsafe extern "C" fn recv_capture_v3(
         }
     }
 }
+/// Gives a frame back: it must be the one held.
+fn give_back(kind: i32) {
+    let held = fake().held.take();
+    assert_eq!(held, Some(kind), "freed a frame that was not held");
+}
 unsafe extern "C" fn recv_free_video_v2(recv: RecvInstance, video: *const VideoFrameV2) {
     assert_eq!(recv as usize, RECV);
     assert!(!video.is_null());
-    fake().videos_freed += 1;
+    give_back(frame_type::VIDEO);
+    let mut f = fake();
+    f.videos_freed += 1;
+    // Really free the pixels, as NDI does, so a read after the free is a
+    // use-after-free that Miri reports.
+    f.video_buffer = Vec::new();
 }
 unsafe extern "C" fn recv_free_audio_v3(recv: RecvInstance, _audio: *const AudioFrameV3) {
     assert_eq!(recv as usize, RECV);
+    give_back(frame_type::AUDIO);
     fake().audios_freed += 1;
 }
 unsafe extern "C" fn recv_free_metadata(recv: RecvInstance, _m: *const MetadataFrame) {
     assert_eq!(recv as usize, RECV);
+    give_back(frame_type::METADATA);
     fake().metadata_freed += 1;
 }
 /// Fills sample s, channel c with s * 100 + c.
@@ -474,6 +502,7 @@ fn a_table_without_a_required_function_is_refused() {
         destroy: Some(destroy),
         ..NdiLibV5::default()
     });
+    // SAFETY: the two slots set have the SDK's signatures.
     let err = unsafe { NdiApi::from_static(partial) }.unwrap_err();
     assert_eq!(err, LoadError::MissingFunction("find_create_v2"));
     assert_eq!(api().version(), "6.3.0-fake");
@@ -543,6 +572,61 @@ fn full_size_frames_are_copied_without_row_padding() {
     assert_eq!((got[0].width, got[0].height), (3, 2));
     assert_eq!(got[0].data, bgra(3, 2, 12));
     assert_eq!(fake().videos_freed, 1);
+}
+
+#[test]
+fn a_stride_shorter_than_a_row_is_padded_not_overread() {
+    let _s = serial();
+    // Three pixels a row but rows 8 bytes apart: the buffer is all NDI gives
+    // (yres * stride), so reading a full row from the last line would run past
+    // it, which Miri reports.
+    let step = Step::Video {
+        width: 3,
+        height: 2,
+        stride: 8,
+        data: (1..=16).collect(),
+    };
+    let events = run_receiver(receiver("A (1)"), vec![step], |_, _| {});
+    let got = frames(&events);
+    assert_eq!(got.len(), 1);
+    assert_eq!(
+        got[0].data,
+        [1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0, 9, 10, 11, 12, 13, 14, 15, 16, 0, 0, 0, 0]
+    );
+    assert_eq!(fake().videos_freed, 1);
+}
+
+#[test]
+fn every_captured_frame_is_freed_once_before_the_next_capture() {
+    let _s = serial();
+    // The fake panics on a second capture while a frame is held, on a free of
+    // a frame that is not held, and on destroying the receiver holding one.
+    let script = vec![
+        video(2, 2),
+        Step::Metadata,
+        Step::Audio {
+            rate: 48000,
+            channels: 2,
+            samples: 2,
+            ints: vec![1, 2, 3, 4],
+        },
+        Step::Error,
+        video(2, 2),
+        Step::Nothing,
+        Step::Metadata,
+    ];
+    run_receiver(receiver("A (1)"), script, |c, e| {
+        if matches!(e, ReceiverEvent::VideoFrame(_)) {
+            c.frame_shown();
+        }
+    });
+    let f = fake();
+    assert_eq!(
+        (f.videos_freed, f.audios_freed, f.metadata_freed),
+        (2, 1, 2)
+    );
+    assert_eq!(f.held, None);
+    assert_eq!(f.recvs_destroyed, 1);
 }
 
 #[test]
