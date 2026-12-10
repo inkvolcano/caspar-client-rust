@@ -14,8 +14,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::deps::{DeviceModel, OgrafManifest};
-use crate::qt::contains_case_insensitive;
 use crate::rows::{Row, TEMPLATE_ICON};
+use qtcompat::string::contains_case_insensitive;
 
 pub mod rules {
     /// `OgrafLibrary::maxDepth()`.

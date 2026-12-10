@@ -104,7 +104,7 @@ pub fn is_safe_relative_path(relative_path: &str) -> bool {
     segments.iter().all(|s| is_safe_segment(s))
 }
 
-/// sha1("blob <size>\0" + content): how Git names a file's contents.
+/// `sha1("blob <size>\0" + content)`: how Git names a file's contents.
 pub fn git_blob_sha(content: &[u8]) -> String {
     git_blob_sha_of(content)
 }
@@ -414,15 +414,10 @@ pub fn install_status(result: &Result<(), InstallError>) -> u16 {
     }
 }
 
-/// This machine's name, `QSysInfo::machineHostName()`.
+/// This machine's name, `QSysInfo::machineHostName()`: `gethostname()` on
+/// Unix and the DNS host name on Windows, as Qt asks the system for it.
 pub fn host_name() -> String {
-    if let Ok(name) = std::env::var("COMPUTERNAME") {
-        return name;
-    }
-    fs::read_to_string("/proc/sys/kernel/hostname")
-        .or_else(|_| fs::read_to_string("/etc/hostname"))
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default()
+    gethostname::gethostname().to_string_lossy().into_owned()
 }
 
 /// `QSysInfo::prettyProductName()`: on Linux the os-release PRETTY_NAME, as Qt

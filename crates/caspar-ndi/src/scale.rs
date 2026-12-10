@@ -39,20 +39,7 @@ pub fn keep_aspect_ratio_size(
     target_width: i32,
     target_height: i32,
 ) -> (i32, i32) {
-    // QSize::scaled returns the target unchanged when either size is empty or
-    // the mode is IgnoreAspectRatio.
-    if width == 0 || height == 0 {
-        return (target_width, target_height);
-    }
-    let rw = i64::from(target_height) * i64::from(width) / i64::from(height);
-    if rw <= i64::from(target_width) {
-        (rw as i32, target_height)
-    } else {
-        (
-            target_width,
-            (i64::from(target_width) * i64::from(height) / i64::from(width)) as i32,
-        )
-    }
+    qtcompat::size::scaled_keep_aspect(width, height, target_width, target_height)
 }
 
 /// The size `QImage::scaled(target, Qt::KeepAspectRatio)` gives a
@@ -115,7 +102,7 @@ fn smooth(src: &[u8], width: usize, height: usize, new_width: usize, new_height:
             }
         }
         let out_row = &mut out[y * new_width * 4..(y + 1) * new_width * 4];
-        for (px, taps) in out_row.chunks_exact_mut(4).zip(&xs) {
+        for (px, taps) in out_row.as_chunks_mut::<4>().0.iter_mut().zip(&xs) {
             let mut acc = [0f32; 4];
             for &(i, w) in taps {
                 let p = &column[i * 4..i * 4 + 4];

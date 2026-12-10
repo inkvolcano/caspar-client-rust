@@ -49,8 +49,16 @@ CI-less cross checks (`cargo check --target x86_64-pc-windows-msvc` and
 - **Integers from CFPreferences.** A number that fits a C `int` is read as one,
   others as 64-bit. Qt reads `int` only when CFNumber reports `kCFNumberIntType`.
   `toInt()`/`toString()` give the same either way.
-- **JSON parsing** goes through `serde_json`. It rejects a lone surrogate
-  escape (`"\ud83c"`) that Qt would accept; a pair is read the same.
+- **JSON parsing** is Qt's own parser (`caspar_common::qt_json`), and the
+  oracle replays saved targets with odd numbers, escapes, a BOM and invalid
+  documents. One corner differs: a lone surrogate escape (`"\ud83c"`) reads
+  as U+FFFD, where Qt keeps the lone UTF-16 code unit in its `QString`.
+  Not matched because a Rust `String` cannot hold a lone surrogate, and
+  carrying UTF-16 units instead would change `caspar_common::qt_json`'s
+  value type for every crate that uses it. What anyone sees is the same:
+  Qt draws the lone unit as a replacement glyph, and when the Push tool saves
+  again Qt's UTF-8 conversion writes it as `?` where the port writes U+FFFD.
+  Only a hand-edited settings file can contain one.
 - **Lossy UTF-8.** Invalid UTF-8 in an INI value becomes U+FFFD per invalid
   sequence (`String::from_utf8_lossy`); Qt's decoder substitutes per byte in
   some truncated sequences.

@@ -1,20 +1,24 @@
 //! `QSettings("CasparCG", "TemplatePush")`: the tool's saved folder and clients.
 //!
 //! Two keys, `source` (a string) and `targets` (a `QByteArray` holding a compact
-//! JSON array). They are kept where Qt keeps them, so a machine moving between
-//! the C++ tool and this one keeps its list of clients:
+//! JSON array). They are kept where Qt keeps them, through `caspar_settings`,
+//! so a machine moving between the C++ tool and this one keeps its list of
+//! clients:
 //!
 //! * Linux and other Unix: Qt's INI format at
-//!   `$XDG_CONFIG_HOME/CasparCG/TemplatePush.conf` (default `~/.config`),
-//!   escaped exactly as `QSettings` escapes it.
-//! * Windows: the registry, `HKEY_CURRENT_USER\Software\CasparCG\TemplatePush`,
-//!   both values `REG_SZ`, the byte array written as `@ByteArray(...)`.
-//! * macOS: Qt uses a property list there. This port uses the INI file instead,
-//!   at `~/Library/Preferences/CasparCG/TemplatePush.conf` (see PORTING.md).
+//!   `$XDG_CONFIG_HOME/CasparCG/TemplatePush.conf` (default `~/.config`).
+//! * Windows: the registry, `HKEY_CURRENT_USER\Software\CasparCG\TemplatePush`.
+//! * macOS: the preferences plist, `~/Library/Preferences/com.casparcg.TemplatePush.plist`.
+//!
+//! Earlier builds of this tool kept an INI file on macOS instead, at
+//! `~/Library/Preferences/CasparCG/TemplatePush.conf`. The first start on a Mac
+//! moves what that file holds into the plist ([`import_legacy_ini`]).
 
-use crate::qjson;
-use serde_json::{json, Value};
-use std::path::PathBuf;
+use crate::target::PushTarget;
+use caspar_settings::push::{PushSettings, StoredTarget};
+use caspar_settings::Settings;
+use std::io;
+use std::path::{Path, PathBuf};
 
 /// One row of the clients table, as the operator typed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +39,35 @@ impl TargetRow {
             token: String::new(),
         }
     }
+
+    /// What `saveSettings` stores for the row. The address is taken apart the
+    /// way the tool reads it, so there is one reading of an address, not two:
+    /// a client is a host and a port, a relay or a repository the whole address.
+    pub fn stored(&self) -> StoredTarget {
+        let address = self.address.trim();
+        let parsed = PushTarget::from_address(address);
+        StoredTarget {
+            send: self.send,
+            name: self.name.clone(),
+            host: if parsed.relay || parsed.github {
+                address.to_string()
+            } else {
+                parsed.host.clone()
+            },
+            port: parsed.port,
+            token: self.token.clone(),
+        }
+    }
+
+    /// What `loadSettings` puts in the table for a stored target.
+    pub fn from_stored(stored: &StoredTarget) -> Self {
+        Self {
+            send: stored.send,
+            name: stored.name.clone(),
+            address: stored.address(),
+            token: stored.token.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -43,54 +76,34 @@ pub struct Saved {
     pub targets: Vec<TargetRow>,
 }
 
-/// The `targets` value: what `saveSettings` writes.
-pub fn targets_json(rows: &[TargetRow]) -> Vec<u8> {
-    let entries: Vec<Value> = rows
-        .iter()
-        .map(|row| {
-            let address = row.address.trim();
+impl Saved {
+    fn to_push_settings(&self) -> PushSettings {
+        PushSettings {
+            source: self.source.clone(),
+            targets: self.targets.iter().map(TargetRow::stored).collect(),
+        }
+    }
 
-            // Stored the way it was typed, and taken apart again on the way back
-            // in, so there is one reading of an address rather than two.
-            let parsed = crate::target::PushTarget::from_address(address);
-            json!({
-                "send": row.send,
-                "name": row.name,
-                "host": if parsed.relay || parsed.github { address.to_string() } else { parsed.host.clone() },
-                "port": parsed.port,
-                "token": row.token,
-            })
-        })
-        .collect();
-
-    qjson::compact(&Value::Array(entries)).into_bytes()
+    fn from_push_settings(settings: &PushSettings) -> Self {
+        Self {
+            source: settings.source.clone(),
+            targets: settings
+                .targets
+                .iter()
+                .map(TargetRow::from_stored)
+                .collect(),
+        }
+    }
 }
 
-/// The `targets` value read back: what `loadSettings` puts in the table.
-pub fn targets_from_json(bytes: &[u8]) -> Vec<TargetRow> {
-    let entries = match serde_json::from_slice::<Value>(bytes) {
-        Ok(Value::Array(entries)) => entries,
-        _ => return Vec::new(),
-    };
-
-    entries
-        .iter()
-        .map(|value| {
-            let entry = qjson::as_object(value);
-            let host = qjson::string(&entry, "host");
-            let whole = host.contains("://") || host.to_ascii_lowercase().starts_with("github:");
-            TargetRow {
-                send: qjson::boolean(&entry, "send", true),
-                name: qjson::string(&entry, "name"),
-                address: if whole {
-                    host
-                } else {
-                    format!("{}:{}", host, qjson::int_or(&entry, "port", 3000))
-                },
-                token: qjson::string(&entry, "token"),
-            }
-        })
-        .collect()
+/// The `targets` value: what `saveSettings` writes.
+pub fn targets_json(rows: &[TargetRow]) -> Vec<u8> {
+    Saved {
+        source: String::new(),
+        targets: rows.to_vec(),
+    }
+    .to_push_settings()
+    .targets_json()
 }
 
 // ---- where it lives ----
@@ -100,375 +113,139 @@ pub trait Store: Send {
     fn save(&self, saved: &Saved);
 }
 
-/// The store the original uses on this platform.
-pub fn native() -> Box<dyn Store> {
-    #[cfg(windows)]
-    {
-        Box::new(registry::Registry)
-    }
-    #[cfg(not(windows))]
-    {
-        Box::new(IniFile::new(default_ini_path()))
-    }
+type Opener = Box<dyn Fn() -> io::Result<Settings> + Send>;
+
+/// A `QSettings` object, opened afresh for each load and save as
+/// `loadSettings` and `saveSettings` do, so a change the other tool made in
+/// between is picked up rather than overwritten with a stale copy.
+pub struct QtSettings {
+    open: Opener,
 }
 
-#[cfg(not(windows))]
-fn default_ini_path() -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    let base = if cfg!(target_os = "macos") {
-        home.join("Library/Preferences")
-    } else {
-        match std::env::var_os("XDG_CONFIG_HOME") {
-            Some(dir) if std::path::Path::new(&dir).is_absolute() => PathBuf::from(dir),
-            _ => home.join(".config"),
+impl QtSettings {
+    /// `QSettings("CasparCG", "TemplatePush")`: wherever Qt keeps it here.
+    pub fn native() -> Self {
+        Self {
+            open: Box::new(|| {
+                Settings::native(
+                    caspar_settings::push::ORGANIZATION,
+                    caspar_settings::push::APPLICATION,
+                )
+            }),
         }
-    };
-    base.join("CasparCG").join("TemplatePush.conf")
-}
+    }
 
-/// A `QSettings` INI file, for the two keys this tool keeps. Anything else in
-/// the file is kept as it was.
-pub struct IniFile {
-    path: PathBuf,
-}
+    /// `QSettings(path, QSettings::IniFormat)`, as `tools/test-push.cpp`
+    /// redirects the tool.
+    pub fn ini(path: impl Into<PathBuf>) -> Self {
+        let path = path.into();
+        Self {
+            open: Box::new(move || Settings::ini(path.clone())),
+        }
+    }
 
-impl IniFile {
-    pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self { path: path.into() }
+    /// Any other way of opening the settings.
+    pub fn with_opener(open: impl Fn() -> io::Result<Settings> + Send + 'static) -> Self {
+        Self {
+            open: Box::new(open),
+        }
     }
 }
 
-impl Store for IniFile {
+impl Store for QtSettings {
     fn load(&self) -> Saved {
-        let text = std::fs::read(&self.path)
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
-            .unwrap_or_default();
-        let general = ini::read_general(&text);
-
-        let mut saved = Saved::default();
-        if let Some(raw) = general.iter().find(|(k, _)| k == "source").map(|(_, v)| v) {
-            saved.source = ini::string_value(raw);
+        match (self.open)() {
+            Ok(settings) => Saved::from_push_settings(&PushSettings::load(&settings)),
+            Err(_) => Saved::default(),
         }
-        if let Some(raw) = general.iter().find(|(k, _)| k == "targets").map(|(_, v)| v) {
-            saved.targets = targets_from_json(&ini::bytes_value(raw));
-        }
-        saved
     }
 
     fn save(&self, saved: &Saved) {
-        let text = std::fs::read(&self.path)
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
-            .unwrap_or_default();
-        let source = ini::escaped_string(&ini::variant_string(&saved.source));
-        let targets = ini::escaped_string(&ini::variant_bytes(&targets_json(&saved.targets)));
-        let written = ini::write_general(&text, &[("source", source), ("targets", targets)]);
-
-        if let Some(parent) = self.path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        if let Ok(mut settings) = (self.open)() {
+            saved.to_push_settings().save(&mut settings);
+            let _ = settings.sync();
         }
-        let _ = std::fs::write(&self.path, written);
     }
 }
 
-/// `QSettings`' INI dialect, the parts of it these two keys can reach.
-pub mod ini {
-    /// `variantToString` for a `QString`: a leading `@` is doubled.
-    pub fn variant_string(value: &str) -> String {
-        if value.starts_with('@') {
-            format!("@{value}")
-        } else {
-            value.to_string()
+/// The store the original uses on this platform. On macOS, the INI file an
+/// earlier build of this tool wrote is moved into the plist first.
+pub fn native() -> Box<dyn Store> {
+    if cfg!(target_os = "macos") {
+        let legacy = legacy_ini_path();
+        let settings = Settings::native(
+            caspar_settings::push::ORGANIZATION,
+            caspar_settings::push::APPLICATION,
+        );
+        if let (Some(legacy), Ok(mut settings)) = (legacy, settings) {
+            let _ = import_legacy_ini(&legacy, &mut settings);
         }
     }
-
-    /// `variantToString` for a `QByteArray`: each byte as a Latin-1 character.
-    pub fn variant_bytes(bytes: &[u8]) -> String {
-        let mut out = String::from("@ByteArray(");
-        out.extend(bytes.iter().map(|b| *b as char));
-        out.push(')');
-        out
-    }
-
-    fn is_hex_digit(c: char) -> bool {
-        c.is_ascii_hexdigit()
-    }
-
-    /// `QSettingsPrivate::iniEscapedString`
-    pub fn escaped_string(text: &str) -> String {
-        let mut needs_quotes = false;
-        let mut escape_next_if_digit = false;
-        let use_codec = !(text.starts_with("@ByteArray(") || text.starts_with("@Variant("));
-        let mut out = String::new();
-
-        for ch in text.chars() {
-            let code = ch as u32;
-            if ch == ';' || ch == ',' || ch == '=' {
-                needs_quotes = true;
-            }
-
-            if escape_next_if_digit && is_hex_digit(ch) {
-                out.push_str(&format!("\\x{code:x}"));
-                continue;
-            }
-            escape_next_if_digit = false;
-
-            match ch {
-                '\0' => {
-                    out.push_str("\\0");
-                    escape_next_if_digit = true;
-                }
-                '\u{7}' => out.push_str("\\a"),
-                '\u{8}' => out.push_str("\\b"),
-                '\u{c}' => out.push_str("\\f"),
-                '\n' => out.push_str("\\n"),
-                '\r' => out.push_str("\\r"),
-                '\t' => out.push_str("\\t"),
-                '\u{b}' => out.push_str("\\v"),
-                '"' | '\\' => {
-                    out.push('\\');
-                    out.push(ch);
-                }
-                _ => {
-                    if code <= 0x1f || (code >= 0x7f && !use_codec) {
-                        out.push_str(&format!("\\x{code:x}"));
-                        escape_next_if_digit = true;
-                    } else {
-                        out.push(ch);
-                    }
-                }
-            }
-        }
-
-        if needs_quotes || out.starts_with(' ') || out.ends_with(' ') {
-            out.insert(0, '"');
-            out.push('"');
-        }
-        out
-    }
-
-    /// `QSettingsPrivate::iniUnescapedStringList`, joined back into one string
-    /// when the value was split on commas (neither key here is a list).
-    pub fn unescaped(raw: &str) -> String {
-        let chars: Vec<char> = raw.trim().chars().collect();
-        let mut parts: Vec<String> = vec![String::new()];
-        let mut in_quotes = false;
-        let mut i = 0;
-
-        while i < chars.len() {
-            let ch = chars[i];
-            match ch {
-                '"' => {
-                    in_quotes = !in_quotes;
-                    i += 1;
-                }
-                ',' if !in_quotes => {
-                    // Qt drops the whitespace around a list separator.
-                    let last = parts.last_mut().expect("never empty");
-                    let trimmed = last.trim_end().to_string();
-                    *last = trimmed;
-                    parts.push(String::new());
-                    i += 1;
-                    while i < chars.len() && (chars[i] == ' ' || chars[i] == '\t') {
-                        i += 1;
-                    }
-                }
-                '\\' if i + 1 < chars.len() => {
-                    let next = chars[i + 1];
-                    i += 2;
-                    let current = parts.last_mut().expect("never empty");
-                    match next {
-                        'a' => current.push('\u{7}'),
-                        'b' => current.push('\u{8}'),
-                        'f' => current.push('\u{c}'),
-                        'n' => current.push('\n'),
-                        'r' => current.push('\r'),
-                        't' => current.push('\t'),
-                        'v' => current.push('\u{b}'),
-                        'x' => {
-                            let mut value: u32 = 0;
-                            while i < chars.len() && chars[i].is_ascii_hexdigit() {
-                                value = value
-                                    .wrapping_mul(16)
-                                    .wrapping_add(chars[i].to_digit(16).unwrap_or(0));
-                                i += 1;
-                            }
-                            current.push(char::from_u32(value).unwrap_or('\u{fffd}'));
-                        }
-                        '0'..='7' => {
-                            let mut value: u32 = next.to_digit(8).unwrap_or(0);
-                            while i < chars.len() && ('0'..='7').contains(&chars[i]) {
-                                value = value * 8 + chars[i].to_digit(8).unwrap_or(0);
-                                i += 1;
-                            }
-                            current.push(char::from_u32(value).unwrap_or('\u{fffd}'));
-                        }
-                        '\n' | '\r' => {}
-                        other => current.push(other),
-                    }
-                }
-                ';' if !in_quotes => break,
-                _ => {
-                    parts.last_mut().expect("never empty").push(ch);
-                    i += 1;
-                }
-            }
-        }
-
-        parts.join(", ")
-    }
-
-    /// `stringToVariant` read as a string.
-    pub fn string_value(raw: &str) -> String {
-        let text = unescaped(raw);
-        if let Some(rest) = text.strip_prefix("@@") {
-            return format!("@{rest}");
-        }
-        if text.starts_with("@ByteArray(") && text.ends_with(')') {
-            return text["@ByteArray(".len()..text.len() - 1].to_string();
-        }
-        text
-    }
-
-    /// `stringToVariant(...).toByteArray()`
-    pub fn bytes_value(raw: &str) -> Vec<u8> {
-        let text = unescaped(raw);
-        if text.starts_with("@ByteArray(") && text.ends_with(')') {
-            return text["@ByteArray(".len()..text.len() - 1]
-                .chars()
-                .map(|c| c as u32 as u8)
-                .collect();
-        }
-        string_value(raw).into_bytes()
-    }
-
-    fn is_general(section: &str) -> bool {
-        section.eq_ignore_ascii_case("General")
-    }
-
-    /// The keys of the `[General]` section (and any before a section header),
-    /// with their raw values.
-    pub fn read_general(text: &str) -> Vec<(String, String)> {
-        let mut section = "General".to_string();
-        let mut out = Vec::new();
-        for line in text.lines() {
-            let line = line.trim();
-            if line.is_empty() || line.starts_with(';') || line.starts_with('#') {
-                continue;
-            }
-            if line.starts_with('[') && line.ends_with(']') {
-                section = line[1..line.len() - 1].to_string();
-                continue;
-            }
-            if !is_general(&section) {
-                continue;
-            }
-            if let Some(eq) = line.find('=') {
-                out.push((
-                    line[..eq].trim().to_string(),
-                    line[eq + 1..].trim().to_string(),
-                ));
-            }
-        }
-        out
-    }
-
-    /// The file with these keys set in `[General]`, everything else kept.
-    pub fn write_general(existing: &str, values: &[(&str, String)]) -> String {
-        let mut general: Vec<(String, String)> = read_general(existing)
-            .into_iter()
-            .filter(|(key, _)| !values.iter().any(|(k, _)| k == key))
-            .collect();
-        general.extend(values.iter().map(|(k, v)| (k.to_string(), v.clone())));
-        general.sort_by(|a, b| a.0.cmp(&b.0));
-
-        // Other sections, verbatim.
-        let mut others = String::new();
-        let mut section = "General".to_string();
-        for line in existing.lines() {
-            let trimmed = line.trim();
-            if trimmed.starts_with('[') && trimmed.ends_with(']') {
-                section = trimmed[1..trimmed.len() - 1].to_string();
-                if !is_general(&section) {
-                    others.push('\n');
-                    others.push_str(trimmed);
-                    others.push('\n');
-                }
-                continue;
-            }
-            if !is_general(&section) && !trimmed.is_empty() {
-                others.push_str(trimmed);
-                others.push('\n');
-            }
-        }
-
-        let mut out = String::from("[General]\n");
-        for (key, value) in general {
-            out.push_str(&key);
-            out.push('=');
-            out.push_str(&value);
-            out.push('\n');
-        }
-        out.push_str(&others);
-        out
-    }
+    Box::new(QtSettings::native())
 }
 
-#[cfg(windows)]
-mod registry {
-    use super::{targets_from_json, targets_json, Saved, Store};
-    use winreg::enums::HKEY_CURRENT_USER;
-    use winreg::RegKey;
+/// Where earlier builds of this tool kept their settings on macOS:
+/// `~/Library/Preferences/CasparCG/TemplatePush.conf`.
+pub fn legacy_ini_path() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").filter(|h| !h.is_empty())?;
+    Some(legacy_ini_path_under(Path::new(&home)))
+}
 
-    const KEY: &str = "Software\\CasparCG\\TemplatePush";
+/// [`legacy_ini_path`] under a given home folder.
+pub fn legacy_ini_path_under(home: &Path) -> PathBuf {
+    home.join("Library/Preferences/CasparCG/TemplatePush.conf")
+}
 
-    pub struct Registry;
+/// What [`import_legacy_ini`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Import {
+    /// There was no legacy file.
+    NothingToImport,
+    /// The legacy values were copied into the settings.
+    Imported,
+    /// The settings already held values (saved by the C++ tool, or by this one
+    /// since), so they were kept and the legacy file was only set aside.
+    AlreadySet,
+}
 
-    impl Store for Registry {
-        fn load(&self) -> Saved {
-            let mut saved = Saved::default();
-            let Ok(key) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(KEY) else {
-                return saved;
-            };
-            if let Ok(source) = key.get_value::<String, _>("source") {
-                saved.source = super::ini::string_value(&format!(
-                    "\"{}\"",
-                    source.replace('\\', "\\\\").replace('"', "\\\"")
-                ));
-            }
-            if let Ok(targets) = key.get_value::<String, _>("targets") {
-                if let Some(inner) = targets
-                    .strip_prefix("@ByteArray(")
-                    .and_then(|t| t.strip_suffix(')'))
-                {
-                    let bytes: Vec<u8> = inner.chars().map(|c| c as u32 as u8).collect();
-                    saved.targets = targets_from_json(&bytes);
-                }
-            }
-            saved
-        }
-
-        fn save(&self, saved: &Saved) {
-            let Ok((key, _)) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(KEY) else {
-                return;
-            };
-            let _ = key.set_value("source", &super::ini::variant_string(&saved.source));
-            let _ = key.set_value(
-                "targets",
-                &super::ini::variant_bytes(&targets_json(&saved.targets)),
-            );
-        }
+/// Moves `source` and `targets` from the INI file earlier builds of this tool
+/// wrote on macOS into `settings`, once.
+///
+/// The values are copied as stored, so nothing is re-read or re-written on the
+/// way. Values already in `settings` win: they are what the C++ tool sees. In
+/// both cases the legacy file is renamed to `TemplatePush.conf.imported`
+/// (kept, not deleted) so the import never runs again.
+pub fn import_legacy_ini(legacy: &Path, settings: &mut Settings) -> io::Result<Import> {
+    if !legacy.is_file() {
+        return Ok(Import::NothingToImport);
     }
+
+    const KEYS: [&str; 2] = ["source", "targets"];
+    let outcome = if KEYS.iter().any(|key| settings.contains(key)) {
+        Import::AlreadySet
+    } else {
+        let old = Settings::ini(legacy)?;
+        for key in KEYS {
+            if let Some(value) = old.value(key) {
+                settings.set_value(key, value);
+            }
+        }
+        settings.sync()?;
+        Import::Imported
+    };
+
+    let mut aside = legacy.as_os_str().to_owned();
+    aside.push(".imported");
+    std::fs::rename(legacy, PathBuf::from(aside))?;
+    Ok(outcome)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn targets_round_trip() {
-        let rows = vec![
+    fn rows() -> Vec<TargetRow> {
+        vec![
             TargetRow {
                 send: true,
                 name: "Gallery".into(),
@@ -487,42 +264,43 @@ mod tests {
                 address: "github:acme/templates@dev".into(),
                 token: "".into(),
             },
-        ];
-        let json = targets_json(&rows);
-        assert!(String::from_utf8_lossy(&json).starts_with(
-            r#"[{"host":"10.0.0.5","name":"Gallery","port":3000,"send":true,"token":"t"}"#
+        ]
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "caspar-push-settings-{name}-{}",
+            std::process::id()
         ));
-        assert_eq!(targets_from_json(&json), rows);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     #[test]
-    fn ini_escaping_round_trips() {
-        for text in [
-            "plain",
-            "C:\\CasparCG\\templates",
-            "@at",
-            " spaced ",
-            "a,b;c=d",
-            "quote\"d",
-            "tab\there",
-        ] {
-            let raw = ini::escaped_string(&ini::variant_string(text));
-            assert_eq!(ini::string_value(&raw), text, "{raw}");
-        }
-        let bytes = br#"[{"host":"x","name":"Caf\u00e9 \u00e9"}]"#.to_vec();
-        let raw = ini::escaped_string(&ini::variant_bytes(&bytes));
-        assert_eq!(ini::bytes_value(&raw), bytes);
+    fn targets_round_trip() {
+        let json = targets_json(&rows());
+        assert!(String::from_utf8_lossy(&json).starts_with(
+            r#"[{"host":"10.0.0.5","name":"Gallery","port":3000,"send":true,"token":"t"}"#
+        ));
+        let dir = temp_dir("roundtrip");
+        let store = QtSettings::ini(dir.join("TemplatePush.conf"));
+        let saved = Saved {
+            source: "/srv/templates".into(),
+            targets: rows(),
+        };
+        store.save(&saved);
+        assert_eq!(store.load(), saved);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_file_keeps_what_it_does_not_own() {
-        let dir = std::env::temp_dir().join(format!("caspar-push-settings-{}", std::process::id()));
+        let dir = temp_dir("keeps");
         let path = dir.join("TemplatePush.conf");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(&path, "[General]\nother=1\n\n[Window]\ngeometry=abc\n").unwrap();
 
-        let store = IniFile::new(&path);
+        let store = QtSettings::ini(&path);
         let saved = Saved {
             source: "/srv/templates".into(),
             targets: vec![TargetRow::fresh()],
@@ -533,6 +311,71 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("other=1"));
         assert!(text.contains("[Window]\ngeometry=abc"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The file this tool's own INI writer produced before it used
+    /// caspar-settings, for one client and a relay.
+    const LEGACY: &str = "[General]\nsource=/Users/op/templates\ntargets=\"@ByteArray([{\\\"host\\\":\\\"10.0.0.5\\\",\\\"name\\\":\\\"Gallery\\\",\\\"port\\\":3000,\\\"send\\\":true,\\\"token\\\":\\\"t\\\"},{\\\"host\\\":\\\"https://example.com/relay.php\\\",\\\"name\\\":\\\"\\\",\\\"port\\\":3000,\\\"send\\\":false,\\\"token\\\":\\\"\\\"}])\"\n";
+
+    #[test]
+    fn the_old_mac_file_moves_into_the_native_settings_once() {
+        let dir = temp_dir("import");
+        let home = dir.join("home");
+        let legacy = legacy_ini_path_under(&home);
+        std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        std::fs::write(&legacy, LEGACY).unwrap();
+
+        // Stands in for the plist: an empty settings store.
+        let native = dir.join("native.conf");
+        let mut settings = Settings::ini(&native).unwrap();
+        assert_eq!(
+            import_legacy_ini(&legacy, &mut settings).unwrap(),
+            Import::Imported
+        );
+        drop(settings);
+
+        let loaded = QtSettings::ini(&native).load();
+        assert_eq!(loaded.source, "/Users/op/templates");
+        assert_eq!(loaded.targets, rows()[..2].to_vec());
+
+        assert!(!legacy.exists(), "the old file is set aside");
+        assert!(
+            legacy.with_extension("conf.imported").exists(),
+            "not deleted"
+        );
+
+        // A second start finds nothing to import.
+        let mut settings = Settings::ini(&native).unwrap();
+        assert_eq!(
+            import_legacy_ini(&legacy, &mut settings).unwrap(),
+            Import::NothingToImport
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn what_the_cpp_tool_saved_wins_over_the_old_file() {
+        let dir = temp_dir("kept");
+        let legacy = dir.join("TemplatePush.conf");
+        std::fs::write(&legacy, LEGACY).unwrap();
+
+        let native = dir.join("native.conf");
+        let store = QtSettings::ini(&native);
+        let cpp = Saved {
+            source: "/Volumes/gfx".into(),
+            targets: vec![TargetRow::fresh()],
+        };
+        store.save(&cpp);
+
+        let mut settings = Settings::ini(&native).unwrap();
+        assert_eq!(
+            import_legacy_ini(&legacy, &mut settings).unwrap(),
+            Import::AlreadySet
+        );
+        drop(settings);
+        assert_eq!(store.load(), cpp);
+        assert!(!legacy.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

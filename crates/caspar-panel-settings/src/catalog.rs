@@ -157,6 +157,28 @@ pub fn kept_on_cancel(key: &str) -> bool {
         || key.starts_with("SheetsHiddenCols_")
 }
 
+/// A row's tooltip as shown: a setting read only at startup says so on its row
+/// (`registerSetting`).
+pub fn tip(row: &Row) -> String {
+    let mut tip = row.tip.to_string();
+    if RESTART_KEYS.contains(&row.id) {
+        if !tip.is_empty() {
+            tip.push('\n');
+        }
+        tip.push_str("Takes effect when the client starts again.");
+    }
+    tip
+}
+
+/// A label with a tooltip of its own, where the original gives the label and
+/// its editor different ones.
+pub fn label_tip(id: &str) -> Option<&'static str> {
+    match id {
+        "ReferencePictureSource" => Some("The Inspector's From Preview button takes an item's reference picture from the server's preview channel."),
+        _ => None,
+    }
+}
+
 /// Keys whose restore on Cancel has to restart the web server.
 pub fn restarts_web_server(key: &str) -> bool {
     matches!(
@@ -247,12 +269,14 @@ pub const LOUDNESS_PRESETS: &[(&str, f64)] = &[
     ("ATSC A/85 (-24 LKFS)", -24.0),
     ("Streaming (-16 LUFS)", -16.0),
     ("Streaming, loud (-14 LUFS)", -14.0),
+    // No value: picking it leaves the target as it is.
+    ("Custom", f64::NAN),
 ];
 
-/// Which loudness standard the target is (the combo's index; the length of
-/// [`LOUDNESS_PRESETS`] is Custom).
+/// Which loudness standard the target is (the combo's index; the last entry
+/// of [`LOUDNESS_PRESETS`] is Custom).
 pub fn loudness_preset_index(target: f64) -> usize {
-    let mut index = LOUDNESS_PRESETS.len();
+    let mut index = LOUDNESS_PRESETS.len() - 1;
     for (i, (_, lufs)) in LOUDNESS_PRESETS.iter().enumerate() {
         if (lufs - target).abs() < 0.05 {
             index = i;
@@ -837,6 +861,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn startup_settings_say_so_in_their_tooltip() {
+        assert_eq!(
+            tip(row("LogDays")).lines().last(),
+            Some("Takes effect when the client starts again.")
+        );
+        assert!(!tip(row("DelayType")).contains("starts again"));
+        assert!(label_tip("ReferencePictureSource")
+            .unwrap()
+            .starts_with("The Inspector's From Preview"));
+    }
+
+    #[test]
     fn every_part_belongs_to_a_section() {
         for row in ROWS {
             assert!(
@@ -919,6 +955,8 @@ mod tests {
         assert_eq!(loudness_preset_index(-24.04), 1);
         assert_eq!(loudness_preset_index(-14.0), 3);
         assert_eq!(loudness_preset_index(-20.0), 4);
+        assert_eq!(LOUDNESS_PRESETS[loudness_preset_index(-20.0)].0, "Custom");
+        assert_eq!(loudness_preset_index(f64::NAN), 4);
     }
 
     #[test]

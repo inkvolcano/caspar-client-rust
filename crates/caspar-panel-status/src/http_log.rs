@@ -23,8 +23,8 @@ pub fn response_entry(
     let mut entry = format!("[{timestamp}] {method} {url} \u{2192} {status_code}");
     if !body.is_empty() {
         entry.push('\n');
-        entry.push_str(crate::qt::left_utf16(body, BODY_SHOWN));
-        if crate::qt::len_utf16(body) > BODY_SHOWN {
+        entry.push_str(qtcompat::string::left_utf16(body, BODY_SHOWN));
+        if qtcompat::string::len_utf16(body) > BODY_SHOWN {
             entry.push_str("...");
         }
     }
@@ -141,7 +141,7 @@ impl HttpLogPanel {
 
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut dyn HttpLogHost) {
         ui.horizontal(|ui| {
-            ui.strong("HTTP Log");
+            ui.strong("Http Log");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 style::menu_button(ui, |ui| {
                     if ui.button("Clear Log").clicked() {

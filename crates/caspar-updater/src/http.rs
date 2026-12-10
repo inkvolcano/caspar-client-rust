@@ -4,7 +4,7 @@
 //! What is kept from Qt:
 //! - redirects are followed and only the final body is delivered;
 //! - an HTTP status of 400 or more is an error, with Qt's wording
-//!   ("Error transferring <url> - server replied: <reason>");
+//!   (`"Error transferring <url> - server replied: <reason>"`);
 //! - a transfer timeout is an inactivity limit, not a total one, and ends the
 //!   request as "Operation canceled" the way Qt's does.
 

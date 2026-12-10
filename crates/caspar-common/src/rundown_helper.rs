@@ -11,8 +11,6 @@
 //!
 //! Checked against the original by `oracle/rundown_helper/build.sh`.
 
-use crate::qt_extra;
-
 /// Name of the setting that says whether delays are in milliseconds or frames.
 pub const DELAY_TYPE: &str = "DelayType";
 /// Name of the setting that says whether durations are in milliseconds or frames.
@@ -112,7 +110,7 @@ pub fn human_readable_duration(seconds: f64) -> String {
         return String::new();
     }
     if seconds < 1.0 {
-        return format!("{}s", qt_extra::fmt_f(seconds, 1));
+        return format!("{}s", qtcompat::fmt_f(seconds, 1));
     }
     let total = to_int(seconds);
     let hours = total / 3600;

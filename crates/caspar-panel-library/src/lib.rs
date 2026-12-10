@@ -28,7 +28,6 @@ pub mod mock;
 pub mod ograf;
 pub mod panel;
 pub mod presets;
-pub mod qt;
 pub mod rows;
 pub mod tools;
 mod view;

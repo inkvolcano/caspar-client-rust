@@ -7,8 +7,6 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use crate::qt::base_name;
-
 /// What importing a file stores: the preset name (`QFileInfo::baseName`, the
 /// file name up to its first dot) and its text. `None` when the file is empty,
 /// which the original skips silently.
@@ -19,14 +17,14 @@ use crate::qt::base_name;
 pub fn read_preset_file(path: &Path) -> io::Result<Option<(String, String)>> {
     let bytes = fs::read(path)?;
     let bytes: Vec<u8> = bytes.into_iter().filter(|b| *b != b'\r').collect();
-    let mut text = String::from_utf8_lossy(&bytes).into_owned();
-    if text.starts_with('\u{feff}') {
-        text.remove(0);
-    }
+    let text = qtcompat::from_utf8(&bytes);
     if text.is_empty() {
         return Ok(None);
     }
-    Ok(Some((base_name(path), text)))
+    Ok(Some((
+        qtcompat::file_info::base_name(&path.to_string_lossy()).to_string(),
+        text,
+    )))
 }
 
 /// Exporting writes the preset's text as UTF-8 without a byte order mark,

@@ -12,12 +12,14 @@ pub mod keys;
 pub mod markers;
 pub mod menus;
 pub mod model;
+pub mod open_from_url;
 pub mod panel;
 pub mod qt;
 pub mod rows;
 pub mod search;
 pub mod tabs;
 pub mod timing;
+pub mod unsaved;
 
 pub use model::{RundownAction, RundownViewModel};
 pub use panel::RundownPanel;

@@ -13,7 +13,7 @@ use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
 
 use crate::http::{self, Method, ResponseParser};
-use crate::qt::url::QUrl;
+use qtcompat::url::QUrl;
 
 /// `QHttpNetworkConnectionPrivate::defaultHttpChannelCount`.
 const CHANNELS_PER_HOST: usize = 6;

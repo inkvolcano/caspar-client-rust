@@ -13,13 +13,14 @@ ui = ["dep:egui"]
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 caspar-common = { path = "../caspar-common" }
+caspar-db = { path = "../caspar-db" }
 qtcompat = { path = "../qtcompat" }
+gethostname = "1.1.0"
 log = "0.4"
 regex = "1"
 roxmltree = "0.20"
 serde_json = "1"
 sha1 = "0.10"
-unicode-general-category = "1"
 egui = { version = "0.38", optional = true }
 
 [target.'cfg(windows)'.dependencies]
