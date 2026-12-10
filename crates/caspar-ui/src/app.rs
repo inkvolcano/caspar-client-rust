@@ -1,0 +1,523 @@
+//! The window: menu bar, docked panels, overlays (`MainWindow`).
+
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, Align2, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};
+use egui_dock::{DockArea, DockState, TabStyle, TabViewer};
+
+use crate::appearance::HeaderOwner;
+use crate::config::Config;
+use crate::dock::{self, Tab};
+use crate::layout;
+use crate::menu::{self, Command, Entry, Menu};
+use crate::mock::MockData;
+use crate::panels::{self, PanelContext, PanelKind, Panels};
+use crate::pending_common::panel_registry;
+use crate::shell::{Effect, PanicTarget, Shell, StatusMessage};
+use crate::theme;
+
+/// What the binary hands the window (`CommandLineArgs` and the safe start).
+#[derive(Clone, Debug, Default)]
+pub struct Options {
+    pub config: Option<Config>,
+    pub safe_start: bool,
+    pub fullscreen: bool,
+    pub rundown: Option<String>,
+}
+
+pub struct CasparApp {
+    shell: Shell,
+    menus: Vec<Menu>,
+    shortcuts: Vec<(egui::KeyboardShortcut, Command)>,
+    dock: DockState<Tab>,
+    data: MockData,
+    started: Instant,
+    selected: Option<usize>,
+    current_status: Option<(StatusMessage, Instant)>,
+    show_about: bool,
+    show_settings: bool,
+    styled: Option<(theme::Theme, f32)>,
+    fullscreen: bool,
+}
+
+/// The screen height the layout fits panels to before the window knows its
+/// own; the C++ asks the screen, egui only knows the window once it is up.
+const ASSUMED_SCREEN_HEIGHT: i32 = 1080;
+
+fn build_dock(config: &Config, height: f32) -> DockState<Tab> {
+    let layout = layout::build(config, &Panels, ASSUMED_SCREEN_HEIGHT);
+    dock::to_dock_state(&dock::plan(&layout, height))
+}
+
+impl CasparApp {
+    pub fn new(cc: &eframe::CreationContext<'_>, options: Options) -> Self {
+        cc.egui_ctx.set_fonts(theme::fonts());
+        let config = options.config.unwrap_or_else(Config::schema_defaults);
+        let mut shell = Shell::new(config, options.safe_start);
+        let menus = menu::menu_bar();
+        let shortcuts = menu::shortcuts(&menus);
+        let dock = build_dock(&shell.config, 900.0);
+        if options.safe_start {
+            shell.status.push(
+                StatusMessage::timed("SAFE START: the sheet cache and the relay are off. Start the client normally to have them back.", 30000)
+                    .important(),
+            );
+        }
+        if let Some(rundown) = options.rundown {
+            shell.status.push(StatusMessage::timed(
+                format!("Opening {rundown} needs the rundown port; not opened."),
+                8000,
+            ));
+        }
+        Self {
+            shell,
+            menus,
+            shortcuts,
+            dock,
+            data: MockData::new(),
+            started: Instant::now(),
+            selected: None,
+            current_status: None,
+            show_about: false,
+            show_settings: false,
+            styled: None,
+            fullscreen: options.fullscreen,
+        }
+    }
+
+    fn restyle(&mut self, ctx: &egui::Context) {
+        let wanted = (self.shell.theme, self.shell.font_px);
+        if self.styled != Some(wanted) {
+            theme::apply(ctx, wanted.0, wanted.1);
+            self.styled = Some(wanted);
+        }
+    }
+
+    fn execute(&mut self, ctx: &egui::Context, command: Command) {
+        match command {
+            Command::OpenRecent(i) => {
+                if let Some(path) = self.data.recent.get(i) {
+                    self.shell.status.push(StatusMessage::timed(
+                        format!("Open {path}: needs the rundown port"),
+                        4000,
+                    ));
+                }
+                return;
+            }
+            Command::ClearOpenRecent => {
+                self.data.recent.clear();
+                return;
+            }
+            _ => {}
+        }
+        match self.shell.run(command) {
+            Effect::None => {
+                if let Some(&queued) = self.shell.queued.last() {
+                    if queued == command {
+                        self.shell.status.push(StatusMessage::timed(
+                            format!("{command:?}: waits for the part of the client that does it"),
+                            3000,
+                        ));
+                    }
+                }
+            }
+            Effect::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Effect::ToggleFullscreen => {
+                self.fullscreen = !self.fullscreen;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
+            }
+            Effect::RebuildLayout => {
+                let height = ctx.content_rect().height();
+                self.dock = build_dock(&self.shell.config, height);
+            }
+            Effect::Restyle => self.shell.reload_appearance(),
+            Effect::ShowSettings => self.show_settings = true,
+            Effect::ShowAbout => self.show_about = true,
+        }
+    }
+
+    fn handle_keys(&mut self, ctx: &egui::Context) {
+        // A text field keeps its keys: Shift+C is a capital C there.
+        let typing = ctx.egui_wants_keyboard_input();
+        let mut fired = Vec::new();
+        for (shortcut, command) in &self.shortcuts {
+            let plain = !shortcut.modifiers.command && !shortcut.modifiers.alt;
+            if typing && plain {
+                continue;
+            }
+            if ctx.input_mut(|i| i.consume_shortcut(shortcut)) {
+                fired.push(*command);
+            }
+        }
+        if self.shell.panic_enabled() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            let now = self.started.elapsed().as_millis() as u64;
+            let targets: Vec<PanicTarget> = self
+                .data
+                .servers
+                .iter()
+                .map(|s| PanicTarget {
+                    name: s.name.to_string(),
+                    connected: s.connected,
+                    channels: s.channels,
+                })
+                .collect();
+            for (server, channel) in self.shell.panic(now, &targets) {
+                self.data
+                    .activity
+                    .push(format!("CLEAR {channel} on {server}"));
+            }
+        }
+        for command in fired {
+            self.execute(ctx, command);
+        }
+    }
+
+    fn menu_entries(&mut self, ui: &mut Ui, entries: &[Entry], fired: &mut Vec<Command>) {
+        for entry in entries {
+            match entry {
+                Entry::Separator => {
+                    ui.separator();
+                }
+                Entry::Submenu { label, entries } => {
+                    ui.menu_button(*label, |ui| self.menu_entries(ui, entries, fired));
+                }
+                Entry::OpenRecent => {
+                    ui.menu_button("Open Recent Rundown", |ui| {
+                        for (i, path) in self.data.recent.iter().enumerate() {
+                            if ui.button(path).clicked() {
+                                fired.push(Command::OpenRecent(i));
+                            }
+                        }
+                        if !self.data.recent.is_empty() {
+                            ui.separator();
+                            if ui.button("Clear Menu").clicked() {
+                                fired.push(Command::ClearOpenRecent);
+                            }
+                        }
+                    });
+                }
+                Entry::Action {
+                    label,
+                    shortcut,
+                    command,
+                    checkable,
+                    enabled,
+                    tooltip,
+                } => {
+                    let mut button = if *checkable {
+                        let mark = if self.shell.is_checked(*command) {
+                            "\u{2714} "
+                        } else {
+                            "    "
+                        };
+                        egui::Button::new(format!("{mark}{label}"))
+                    } else {
+                        egui::Button::new(format!("    {label}"))
+                    };
+                    if let Some(s) = shortcut.and_then(menu::parse_shortcut) {
+                        button = button.shortcut_text(ui.ctx().format_shortcut(&s));
+                    }
+                    let mut response = ui.add_enabled(*enabled, button);
+                    if let Some(tip) = tooltip {
+                        response = response.on_hover_text(*tip).on_disabled_hover_text(*tip);
+                    }
+                    if response.clicked() {
+                        fired.push(*command);
+                    }
+                }
+            }
+        }
+    }
+
+    fn menu_bar(&mut self, ui: &mut Ui) -> Vec<Command> {
+        let mut fired = Vec::new();
+        let menus = self.menus.clone();
+        egui::MenuBar::new().ui(ui, |ui| {
+            for menu in &menus {
+                ui.menu_button(menu.title, |ui| {
+                    ui.set_min_width(220.0);
+                    self.menu_entries(ui, &menu.entries, &mut fired);
+                });
+            }
+        });
+        fired
+    }
+
+    fn status_text(&mut self) -> Option<String> {
+        if let Some(next) = self.shell.status.pop() {
+            self.shell.status.clear();
+            self.current_status = Some((next, Instant::now()));
+        }
+        if let Some((message, since)) = &self.current_status {
+            if message.timeout.is_some_and(|t| since.elapsed() > t) {
+                self.current_status = None;
+            }
+        }
+        self.current_status.as_ref().map(|(m, _)| m.text.clone())
+    }
+
+    fn overlays(&self, ctx: &egui::Context, rect: egui::Rect) {
+        let painter = ctx.layer_painter(LayerId::new(
+            Order::Foreground,
+            egui::Id::unique("caspar-overlays"),
+        ));
+        if let Some(color) = self.shell.preview_border() {
+            painter.rect_stroke(
+                rect,
+                0.0,
+                Stroke::new(3.0, color.to_color32()),
+                StrokeKind::Inside,
+            );
+        }
+        if let Some(label) = self.shell.lock_label() {
+            let red = Color32::from_rgba_unmultiplied(198, 40, 40, 230);
+            painter.rect_stroke(rect, 0.0, Stroke::new(3.0, red), StrokeKind::Inside);
+            let galley = painter.layout_no_wrap(label, FontId::proportional(11.0), Color32::WHITE);
+            let size = galley.size() + egui::vec2(20.0, 6.0);
+            let r = egui::Rect::from_min_size(
+                egui::pos2(rect.center().x - size.x / 2.0, rect.top() + 3.0),
+                size,
+            );
+            painter.rect_filled(
+                r,
+                egui::CornerRadius {
+                    nw: 0,
+                    ne: 0,
+                    sw: 6,
+                    se: 6,
+                },
+                red,
+            );
+            painter.galley(r.min + egui::vec2(10.0, 3.0), galley, Color32::WHITE);
+        }
+    }
+
+    fn dialogs(&mut self, ctx: &egui::Context) {
+        if self.show_about {
+            egui::Window::new("About CasparCG Client")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+                .open(&mut self.show_about)
+                .show(ctx, |ui| {
+                    ui.heading(self.shell.title());
+                    ui.label("The Rust port of the client. Licensed under the GNU GPL v3.");
+                });
+        }
+        if self.show_settings {
+            let mut open = self.show_settings;
+            let mut changed = false;
+            egui::Window::new("Settings")
+                .collapsible(false)
+                .open(&mut open)
+                .show(ctx, |ui| {
+                    egui::Grid::new("settings-appearance")
+                        .num_columns(2)
+                        .show(ui, |ui| {
+                            ui.label("Theme:");
+                            let current = self.shell.theme;
+                            egui::ComboBox::from_id_salt("theme")
+                                .selected_text(current.name())
+                                .show_ui(ui, |ui| {
+                                    for t in theme::Theme::ALL {
+                                        if ui.selectable_label(t == current, t.name()).clicked()
+                                            && t != current
+                                        {
+                                            self.shell.config.set("Theme", t.name());
+                                            changed = true;
+                                        }
+                                    }
+                                });
+                            ui.end_row();
+                            ui.label("Font size:");
+                            let mut size = self.shell.font_px as i32;
+                            if ui
+                                .add(egui::DragValue::new(&mut size).range(8..=24).suffix(" px"))
+                                .changed()
+                            {
+                                self.shell.config.set("FontSize", size.to_string());
+                                changed = true;
+                            }
+                            ui.end_row();
+                            ui.label("Preview border:");
+                            let mut on = self.shell.show_preview_border;
+                            if ui
+                                .checkbox(&mut on, "Show while preview mode is on")
+                                .changed()
+                            {
+                                self.shell
+                                    .config
+                                    .set("ShowPreviewBorder", if on { "true" } else { "false" });
+                                changed = true;
+                            }
+                            ui.end_row();
+                        });
+                    ui.label(
+                        egui::RichText::new("The full Settings dialog is ported with the core.")
+                            .small()
+                            .weak(),
+                    );
+                });
+            self.show_settings = open;
+            if changed {
+                self.execute(ctx, Command::Settings);
+                self.shell.reload_appearance();
+            }
+        }
+    }
+}
+
+struct Viewer<'a> {
+    cx: PanelContext<'a>,
+    shell: &'a Shell,
+    compact: bool,
+}
+
+impl TabViewer for Viewer<'_> {
+    type Tab = Tab;
+
+    fn id(&mut self, tab: &mut Tab) -> egui::Id {
+        egui::Id::unique(tab.clone())
+    }
+
+    fn title(&mut self, tab: &mut Tab) -> egui::WidgetText {
+        match tab {
+            Tab::Panel(id) => panel_registry::display_name(id).into(),
+            Tab::Rundown => self.cx.data.rundown_name.into(),
+            Tab::SimpleMode => "Simple Mode".into(),
+            Tab::EmptyColumn(_) | Tab::Spacer(_) => "".into(),
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
+        match tab {
+            Tab::Panel(id) => match PanelKind::from_id(id) {
+                Some(kind) => panels::draw(kind, ui, &mut self.cx),
+                None => {
+                    ui.label(format!("{id}: no such panel"));
+                }
+            },
+            Tab::Rundown => panels::rundown(ui, &mut self.cx, self.compact),
+            Tab::SimpleMode => panels::simple_mode(ui, &mut self.cx),
+            Tab::EmptyColumn(_) | Tab::Spacer(_) => {}
+        }
+    }
+
+    fn is_closeable(&self, _tab: &Tab) -> bool {
+        // Panels are placed by the layout editor, not closed from their tab.
+        false
+    }
+
+    fn tab_style_override(&self, tab: &Tab, global: &TabStyle) -> Option<TabStyle> {
+        let owner = match tab {
+            Tab::Panel(id) => HeaderOwner::Panel(id),
+            Tab::Rundown => HeaderOwner::Rundown,
+            _ => return None,
+        };
+        let colors = self.shell.appearance.header(owner);
+        if colors == Default::default() {
+            return None;
+        }
+        let mut style = global.clone();
+        for s in [
+            &mut style.active,
+            &mut style.focused,
+            &mut style.active_with_kb_focus,
+            &mut style.focused_with_kb_focus,
+        ] {
+            if let Some(block) = colors.block {
+                s.bg_fill = block.to_color32();
+            }
+            if let Some(text) = colors.text {
+                s.text_color = text.to_color32();
+            }
+        }
+        if let Some(line) = colors.line {
+            style.active.outline_color = line.to_color32();
+        }
+        Some(style)
+    }
+}
+
+impl eframe::App for CasparApp {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.restyle(&ctx);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.shell.title()));
+        self.handle_keys(&ctx);
+
+        let fired = egui::Panel::top("menu-bar")
+            .show(ui, |ui| self.menu_bar(ui))
+            .inner;
+        for command in fired {
+            self.execute(&ctx, command);
+        }
+
+        let status_line = self.status_text();
+        let palette = self.shell.theme.palette();
+        let dock_style = palette.dock_style(&ctx.global_style());
+        let compact = self.shell.is_checked(Command::CompactView);
+        let time = self.started.elapsed().as_secs_f64();
+        let now = chrono::Local::now().time();
+        let clock_colors = (
+            crate::color::parse(&self.shell.appearance.clock_color1),
+            crate::color::parse(&self.shell.appearance.clock_color2),
+        );
+
+        let central = egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(palette.window.to_color32())
+                    .inner_margin(4.0),
+            )
+            .show(ui, |ui| {
+                let mut viewer = Viewer {
+                    cx: PanelContext {
+                        data: &self.data,
+                        palette: &palette,
+                        time,
+                        now,
+                        selected: &mut self.selected,
+                        status_line: status_line.as_deref(),
+                        clock_colors,
+                    },
+                    shell: &self.shell,
+                    compact,
+                };
+                DockArea::new(&mut self.dock)
+                    .style(dock_style)
+                    .show_close_buttons(false)
+                    .show_add_buttons(false)
+                    .show_leaf_close_all_buttons(false)
+                    .show_leaf_collapse_buttons(false)
+                    .draggable_tabs(true)
+                    .show_inside(ui, &mut viewer);
+            });
+        self.overlays(&ctx, central.response.rect);
+        self.dialogs(&ctx);
+        // The meters and the clock move.
+        ctx.request_repaint_after(Duration::from_millis(50));
+    }
+}
+
+/// Opens the window and runs until it closes (`main` after the splash).
+pub fn run(options: Options) -> eframe::Result {
+    let viewport = egui::ViewportBuilder::default()
+        .with_title(crate::shell::window_title(options.safe_start))
+        .with_inner_size([1440.0, 900.0])
+        .with_min_inner_size([800.0, 500.0])
+        .with_fullscreen(options.fullscreen)
+        .with_icon(
+            eframe::icon_data::from_png_bytes(include_bytes!("../assets/CasparCG.png"))
+                .unwrap_or_default(),
+        );
+    let native = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
+    eframe::run_native(
+        crate::shell::APPLICATION_NAME,
+        native,
+        Box::new(|cc| Ok(Box::new(CasparApp::new(cc, options)))),
+    )
+}
