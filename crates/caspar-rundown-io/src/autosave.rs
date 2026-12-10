@@ -11,6 +11,7 @@ use caspar_common::auto_save_naming;
 use crate::env::{Env, Store, Tab};
 use crate::file::RundownFile;
 use crate::qt;
+use crate::session;
 
 /// `RundownWidget::autoSaveDirectory()`: `<home>/.CasparCG/Client/AutoSave`,
 /// on every operating system.
@@ -40,9 +41,15 @@ pub fn minutes(store: &dyn Store) -> u32 {
 /// `RundownWidget::pendingAutoSaves()`: the recovery copies waiting in the
 /// folder, by name. Finding any at startup means the last session ended
 /// badly.
+///
+/// Copies another running client wrote are left out (work item 292): they
+/// are that client's live work, not a crash's leftovers
+/// ([`Session`](crate::Session)).
 pub fn pending(home: &str) -> Vec<String> {
     let directory = directory(home);
+    let held = session::held_by_others(home);
     let mut names = qt::entry_list(&directory, &[".xml"]);
+    names.retain(|name| !session::is_held(&held, name));
     names.sort_by(|a, b| qt::utf16_order(a, b));
     names
         .into_iter()
@@ -71,11 +78,18 @@ pub fn original_path(auto_save_path: &str) -> Option<String> {
 /// a clean quit, because after one there is nothing to recover - anything
 /// unsaved was offered and declined. `.part` files are half-written copies
 /// from a crash mid-write; they go too.
+///
+/// Copies another running client wrote stay (work item 292); the original
+/// removed them too.
 pub fn clear(home: &str) {
     let directory = directory(home);
+    let held = session::held_by_others(home);
     for name in qt::entry_list(&directory, &[".xml", ".xml.part"]) {
-        let _ = fs::remove_file(format!("{directory}/{name}"));
+        if !session::is_held(&held, &name) {
+            let _ = fs::remove_file(format!("{directory}/{name}"));
+        }
     }
+    session::disown_all(home);
 }
 
 /// `RundownWidget::autoSaveTick()`: write a recovery copy of every tab that
@@ -99,6 +113,24 @@ where
 
     // Each tab with unsaved changes gets a stem of its own, in tab order.
     let mut taken: HashSet<String> = HashSet::new();
+    // With another client on the same home (work item 292), a copy this
+    // client did not write is never written over: it is the other
+    // client's, or a crash's that was not recovered yet.
+    if session::active(env.home) {
+        let mine = session::mine(env.home);
+        for name in qt::entry_list(&directory, &[".xml"]) {
+            if !mine.contains(&name.to_lowercase()) {
+                if let Some(stem) = name.get(..name.len() - 4) {
+                    taken.insert(stem.to_lowercase());
+                }
+            }
+        }
+        for name in session::held_by_others(env.home) {
+            if let Some(stem) = name.strip_suffix(".xml") {
+                taken.insert(stem.to_string());
+            }
+        }
+    }
     let mut unsaved = Vec::new();
     for (file, tab) in tabs {
         let Some((rundown, content_hash)) = file.unsaved_rundown(tab) else {
@@ -123,6 +155,7 @@ where
     let mut written = 0;
     for (file, stem, rundown, content_hash) in unsaved {
         let previous = file.auto_save_path().to_string();
+        session::own(env.home, &format!("{stem}.xml"));
         if file.write_unsaved_rundown(&directory, &stem, &rundown, content_hash) {
             written += 1;
 
@@ -135,6 +168,9 @@ where
                 && !claimed.contains(&previous.to_lowercase())
             {
                 let _ = fs::remove_file(&previous);
+                if let Some(name) = previous.rsplit('/').next() {
+                    session::disown(env.home, name);
+                }
             }
         }
     }

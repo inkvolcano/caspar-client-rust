@@ -129,8 +129,11 @@ impl RecoveryOffer {
                     }
                 }
                 let directory = autosave::directory(home);
+                let held = crate::session::held_by_others(home);
                 for name in crate::qt::entry_list(&directory, &[".xml.part"]) {
-                    let _ = fs::remove_file(format!("{directory}/{name}"));
+                    if !crate::session::is_held(&held, &name) {
+                        let _ = fs::remove_file(format!("{directory}/{name}"));
+                    }
                 }
             }
         }

@@ -1903,6 +1903,21 @@ impl CasparApp {
         Some(crate::shutdown::run(&mut parts))
     }
 
+    /// Changes the database file refused (another client holding it longer
+    /// than the busy timeout, a read-only or full disk): said on the status
+    /// bar for ten seconds, where the C++ client only logged them (work item
+    /// 291, `caspar-db/COMPATIBILITY.md`).
+    fn database_failures(&mut self) {
+        let Some(services) = &self.services else {
+            return;
+        };
+        if let Some(failure) = services.core.database.take_write_failures().pop() {
+            self.shell
+                .status
+                .push(StatusMessage::timed(failure.message(), 10000).important());
+        }
+    }
+
     /// One frame of the window.
     fn frame(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -1955,6 +1970,7 @@ impl CasparApp {
             }
         }
 
+        self.database_failures();
         let local_now = chrono::Local::now();
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);

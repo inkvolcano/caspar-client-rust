@@ -11,6 +11,18 @@ Schema, change scripts and field-database compatibility are in `COMPATIBILITY.md
   should not be able to open such a database (not tried against its build). Checked
   by `caspar-client/tests/windows_paths` (item 132). <!-- difference: db/long-database-paths-open-windows -->
 
+- **A change the database file refused is shown, and a failed COMMIT is undone.**
+  When another client or program holds the file longer than the 5 s busy timeout (or the
+  file is read-only, full or damaged), the C++ client logs the failed statement and carries
+  on; a COMMIT that times out (another connection still reading) is not even logged, and
+  its transaction stays open: the change sits in the cache as if saved, and the open
+  transaction keeps SQLite's PENDING lock, so another client can neither write nor read the
+  file until this client's next write commits it (or loses it, at quit). The port logs the
+  same lines, also logs the failed COMMIT, rolls it back and reads the caches again, and
+  hands every such failure to the window (`Database::take_write_failures`), which puts it on
+  the status bar. Shown by `oracle/two_clients_db` (work item 291, `COMPATIBILITY.md`).
+  <!-- difference: db/failed-commit-rolled-back-shown -->
+
 ## Method parity
 
 Checked by `tools/method-parity-audit.py` (report: `docs/method-parity.md`). `DatabaseManager`
