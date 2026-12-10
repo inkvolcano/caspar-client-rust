@@ -23,24 +23,34 @@ pub mod template_rules;
 /// The Configuration table: `DatabaseManager::getConfigurationByName(name).getValue()`.
 /// A missing row reads as an empty string, as it does in the original.
 pub trait Settings: Send + Sync {
+    /// The value of row `name`; empty when there is none.
     fn get(&self, name: &str) -> String;
+    /// Sets row `name` to `value`.
     fn set(&self, name: &str, value: &str);
 }
 
 /// One row of the Device table, as far as this crate reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Device {
+    /// The server's name.
     pub name: String,
+    /// Its address.
     pub address: String,
+    /// Its AMCP port.
     pub port: i32,
+    /// The version it reported.
     pub version: String,
+    /// Its template folder.
     pub template_path: String,
+    /// Its media folder.
     pub media_path: String,
+    /// Where the server executable or its folder is.
     pub server_path: String,
 }
 
 /// The servers configured in Settings.
 pub trait Devices: Send + Sync {
+    /// Every configured server.
     fn all(&self) -> Vec<Device>;
 
     /// `getDeviceByName`: None where the original returns an empty model.
@@ -59,11 +69,13 @@ pub trait Devices: Send + Sync {
 
 /// The template source as RelayClient describes it.
 pub trait TemplateSource: Send + Sync {
+    /// Whether the source is a GitHub repository.
     fn is_github(&self) -> bool;
     /// The branch named in the source address, or empty for the default one.
     fn github_branch(&self) -> String;
     /// `https://api.github.com` unless a GitHub Enterprise Server is set.
     fn github_api(&self) -> String;
+    /// The repository as `owner/repo`.
     fn github_owner_repo(&self) -> String;
     /// The packs this client follows; empty means all of them.
     fn pack_filter(&self) -> Vec<String>;
@@ -79,18 +91,31 @@ pub trait TemplateSource: Send + Sync {
 /// What about.txt says about the client beyond the database: things other
 /// parts of the client own.
 pub trait ClientFacts: Send + Sync {
+    /// Settings: legacy preview.
     fn preview_legacy(&self) -> bool;
+    /// Settings: stills preview from file.
     fn preview_stills_from_file(&self) -> bool;
+    /// Settings: movie preview.
     fn preview_movies(&self) -> bool;
+    /// Settings: template preview.
     fn preview_templates(&self) -> bool;
+    /// Settings: audio meters.
     fn preview_audio_meters(&self) -> bool;
+    /// Settings: autoplay preview.
     fn preview_autoplay(&self) -> bool;
+    /// Whether OGraf is on.
     fn ograf_enabled(&self) -> bool;
+    /// Whether templates come from a relay.
     fn relay_enabled(&self) -> bool;
+    /// The relay's address.
     fn relay_url(&self) -> String;
+    /// How the template source is described.
     fn relay_source_label(&self) -> String;
+    /// The packs followed; empty means all.
     fn relay_pack_filter(&self) -> Vec<String>;
+    /// What the last relay sync did.
     fn relay_last_summary(&self) -> String;
+    /// Whether the Template Push tool is on.
     fn template_push_enabled(&self) -> bool;
     /// `RepoPublisher::isMaster()`; defaults to the setting it reads.
     fn is_master(&self) -> bool;

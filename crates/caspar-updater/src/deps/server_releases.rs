@@ -10,33 +10,51 @@ use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, TimeZone};
 use regex::Regex;
 use serde_json::Value;
 
+/// The GitHub releases of CasparCG Server.
 pub const GITHUB_API: &str = "https://api.github.com/repos/CasparCG/server/releases?per_page=40";
+/// Where the server's nightly builds are listed.
 pub const NIGHTLY_ROOT: &str = "https://casparcg.com/builds/CasparCG%20Server/";
+/// Nightly builds listed per branch.
 pub const NIGHTLIES_PER_BRANCH: usize = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+/// What kind of build a server build is.
 pub enum Kind {
     #[default]
+    /// A release.
     Stable,
+    /// A GitHub pre-release.
     PreRelease,
+    /// A nightly build.
     Nightly,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
+/// One downloadable server build.
 pub struct Build {
+    /// Its kind.
     pub kind: Kind,
+    /// Its version, such as `2.4.0`.
     pub version: String,
+    /// The title shown in the list.
     pub title: String,
+    /// For a nightly, its branch.
     pub branch: String,
+    /// For a nightly, its commit.
     pub commit: String,
     /// None is Qt's invalid QDateTime.
     pub date: Option<DateTime<Local>>,
+    /// The download's size in bytes; 0 when unknown.
     pub size: i64,
+    /// Where it downloads from.
     pub url: String,
+    /// Its SHA-256, hex, when published.
     pub sha256: String,
+    /// Its release notes.
     pub notes: String,
 }
 
+/// How the list names `kind`.
 pub fn kind_text(kind: Kind) -> &'static str {
     match kind {
         Kind::Stable => "Stable",
@@ -49,6 +67,7 @@ fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
     cell.get_or_init(|| Regex::new(pattern).expect("a fixed pattern"))
 }
 
+/// The version a release tag names, without a leading `v`.
 pub fn version_from_tag(tag: &str) -> String {
     static STABLE: OnceLock<Regex> = OnceLock::new();
     let mut text = tag.trim();
@@ -63,6 +82,7 @@ fn to_int(text: &str) -> i32 {
     qtcompat::to_int(text).unwrap_or(0)
 }
 
+/// The first `major.minor[.patch]` in `text`.
 pub fn version_numbers(text: &str) -> Option<(i32, i32, i32)> {
     static NUMBERS: OnceLock<Regex> = OnceLock::new();
     let m = re(&NUMBERS, r"([0-9]+)\.([0-9]+)(?:\.([0-9]+))?").captures(text)?;
@@ -73,6 +93,7 @@ pub fn version_numbers(text: &str) -> Option<(i32, i32, i32)> {
     ))
 }
 
+/// Whether version `release` is newer than `running`; false when either has no numbers.
 pub fn is_newer_version(release: &str, running: &str) -> bool {
     let (Some((a, b, c)), Some((x, y, z))) = (version_numbers(release), version_numbers(running))
     else {
@@ -87,6 +108,7 @@ pub fn is_newer_version(release: &str, running: &str) -> bool {
     c > z
 }
 
+/// The newest stable build; a default build when there is none.
 pub fn newest_stable(builds: &[Build]) -> Build {
     let mut newest = Build::default();
     for build in builds {
@@ -130,6 +152,7 @@ fn newest_first(a: &Build, b: &Build) -> std::cmp::Ordering {
     b.date.cmp(&a.date)
 }
 
+/// The builds in a GitHub releases reply (only those with a Windows zip).
 pub fn parse_github_releases(json: &[u8]) -> Vec<Build> {
     let mut builds = Vec::new();
     let document: Value = serde_json::from_slice(json).unwrap_or(Value::Null);
@@ -178,6 +201,7 @@ pub fn parse_github_releases(json: &[u8]) -> Vec<Build> {
     builds
 }
 
+/// The branch folders in the nightly root listing.
 pub fn parse_nightly_branches(html: &str) -> Vec<String> {
     static FOLDER: OnceLock<Regex> = OnceLock::new();
     let mut branches: Vec<String> = Vec::new();
@@ -190,6 +214,7 @@ pub fn parse_nightly_branches(html: &str) -> Vec<String> {
     branches
 }
 
+/// A size in a directory listing (`12.3M`) in bytes; 0 when unreadable.
 pub fn listing_size(text: &str) -> i64 {
     static SIZE: OnceLock<Regex> = OnceLock::new();
     let Some(m) = re(&SIZE, r"^([0-9.]+)([KMG]?)$").captures(text.trim()) else {
@@ -205,6 +230,7 @@ pub fn listing_size(text: &str) -> i64 {
     value as i64
 }
 
+/// The newest `keep` builds in a nightly branch listing.
 pub fn parse_nightly_index(html: &str, branch: &str, branch_url: &str, keep: usize) -> Vec<Build> {
     static ROW: OnceLock<Regex> = OnceLock::new();
     let row = re(
@@ -244,6 +270,7 @@ pub(crate) fn simplified(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// The folder a build is installed into, from its version, branch and date.
 pub fn folder_name(build: &Build) -> String {
     let name = if build.kind == Kind::Nightly {
         let day = build
@@ -268,6 +295,7 @@ pub fn folder_name(build: &Build) -> String {
     simplified(&name)
 }
 
+/// `parent/name`, with ` (2)`, ` (3)`... added until `exists` says no.
 pub fn unique_folder(parent: &str, name: &str, exists: impl Fn(&str) -> bool) -> String {
     let base = if parent.ends_with('/') || parent.ends_with('\\') {
         format!("{parent}{name}")
@@ -286,6 +314,7 @@ pub fn unique_folder(parent: &str, name: &str, exists: impl Fn(&str) -> bool) ->
     String::new()
 }
 
+/// Branches in list order: master first, then newest first.
 pub fn order_branches(mut branches: Vec<String>) -> Vec<String> {
     branches.sort_by(|a, b| {
         use std::cmp::Ordering::*;
@@ -302,10 +331,12 @@ pub fn order_branches(mut branches: Vec<String>) -> Vec<String> {
     branches
 }
 
+/// The config backup's name for `date`.
 pub fn config_backup_name_for_date(date: NaiveDate) -> String {
     format!("casparcg.config.{}.bak", date.format("%Y-%m-%d"))
 }
 
+/// A config backup name for `when` that `exists` says is free.
 pub fn config_backup_name(when: NaiveDateTime, exists: impl Fn(&str) -> bool) -> String {
     let daily = config_backup_name_for_date(when.date());
     if !exists(&daily) {
@@ -314,6 +345,7 @@ pub fn config_backup_name(when: NaiveDateTime, exists: impl Fn(&str) -> bool) ->
     format!("casparcg.config.{}.bak", when.format("%Y-%m-%d_%H%M%S"))
 }
 
+/// Whether a path in the config is relative (so it moves with the server folder).
 pub fn is_relative_config_path(path: &str) -> bool {
     let text = path.trim();
     if text.is_empty() || text.starts_with('/') || text.starts_with('\\') {
@@ -324,11 +356,15 @@ pub fn is_relative_config_path(path: &str) -> bool {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// A config moved to a new server folder.
 pub struct CarriedConfig {
+    /// The config text.
     pub xml: String,
+    /// The elements whose relative paths were rewritten.
     pub changed: Vec<String>,
 }
 
+/// Rewrites the config's relative paths so they still point into `old_folder`.
 pub fn carry_config(xml: &str, old_folder: &str) -> CarriedConfig {
     static ELEMENT: OnceLock<Regex> = OnceLock::new();
     // The original's pattern closes with a backreference, \1, which this regex
@@ -403,6 +439,7 @@ pub fn carry_config(xml: &str, old_folder: &str) -> CarriedConfig {
     carried
 }
 
+/// The new build's own config, kept beside it under this name.
 pub fn shipped_config_name() -> &'static str {
     "casparcg.config.shipped"
 }

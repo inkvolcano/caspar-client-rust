@@ -39,6 +39,7 @@ pub fn sources_from(spec: &str) -> Vec<&str> {
     }
 }
 
+/// The first allowed release source.
 pub fn default_source() -> String {
     allowed_sources()[0].to_string()
 }
@@ -64,6 +65,7 @@ pub fn normalise_source(raw: &str) -> String {
     text
 }
 
+/// Whether `raw` is one of the release sources this build allows.
 pub fn is_allowed_source(raw: &str) -> bool {
     is_allowed_source_in(raw, &allowed_sources())
 }
@@ -81,12 +83,19 @@ pub fn is_allowed_source_in(raw: &str, allowed: &[&str]) -> bool {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// A client version as a release tag gives it.
 pub struct Version {
+    /// Whether the text parsed.
     pub valid: bool,
+    /// Major number.
     pub major: i32,
+    /// Minor number.
     pub minor: i32,
+    /// Revision number.
     pub revision: i32,
+    /// Build number.
     pub build: i32,
+    /// The text parsed.
     pub text: String,
 }
 
@@ -140,6 +149,7 @@ pub fn parse(raw: &str) -> Version {
     version
 }
 
+/// Whether `candidate` is newer than `running`; false when either is invalid.
 pub fn is_newer(candidate: &Version, running: &Version) -> bool {
     if !candidate.valid || !running.valid {
         return false;
@@ -156,6 +166,7 @@ pub fn is_newer(candidate: &Version, running: &Version) -> bool {
     candidate.build > running.build
 }
 
+/// The version as the build list shows it; "unknown" when invalid.
 pub fn describe(version: &Version) -> String {
     if !version.valid {
         return "unknown".to_string();
@@ -264,13 +275,19 @@ pub fn sha256_for(asset_name: &str, sums_file: &str) -> String {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How a candidate build compares with the running one.
 pub enum Direction {
+    /// One of them is invalid.
     Unknown,
+    /// The same build.
     Same,
+    /// A newer build.
     Upgrade,
+    /// An older build.
     Rollback,
 }
 
+/// How `candidate` compares with `running`.
 pub fn direction_of(candidate: &Version, running: &Version) -> Direction {
     if !candidate.valid || !running.valid {
         return Direction::Unknown;
@@ -284,6 +301,7 @@ pub fn direction_of(candidate: &Version, running: &Version) -> Direction {
     Direction::Same
 }
 
+/// The build list label for `candidate`, marked newest, current or older.
 pub fn choice_label(candidate: &Version, running: &Version, newest: bool) -> String {
     let mut label = describe(candidate);
     label += match direction_of(candidate, running) {
@@ -307,21 +325,30 @@ pub fn choice_label(candidate: &Version, running: &Version, newest: bool) -> Str
     label
 }
 
+/// The record kept beside a verified download.
 pub fn record_file_name() -> &'static str {
     "downloaded.txt"
 }
 
+/// The marker an install leaves beside the build it backs up.
 pub fn backup_marker_name() -> &'static str {
     "update-backup-of.txt"
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// What [`record_file_name`] says about a download.
 pub struct DownloadRecord {
+    /// Whether the record parsed.
     pub valid: bool,
+    /// The release tag.
     pub tag: String,
+    /// The package's file name.
     pub asset: String,
+    /// The package's SHA-256, hex.
     pub sha256: String,
+    /// The package's size in bytes.
     pub size: i64,
+    /// When it was downloaded.
     pub when: String,
 }
 
@@ -338,6 +365,7 @@ impl Default for DownloadRecord {
     }
 }
 
+/// Whether `name` is a bare file name (no path, not hidden).
 pub fn is_plain_file_name(name: &str) -> bool {
     if name.is_empty() || name.starts_with('.') {
         return false;
@@ -347,6 +375,7 @@ pub fn is_plain_file_name(name: &str) -> bool {
         .any(|c| c == '/' as u16 || c == '\\' as u16 || c == ':' as u16 || c < 32)
 }
 
+/// Whether `hash` is 64 hex digits.
 pub fn is_sha256_hex(hash: &str) -> bool {
     hash.len() == 64
         && hash
@@ -364,6 +393,7 @@ pub fn record_text(record: &DownloadRecord) -> String {
     )
 }
 
+/// Reads a download record; an unreadable one is not valid.
 pub fn parse_record(text: &str) -> DownloadRecord {
     let mut record = DownloadRecord::default();
 
@@ -418,11 +448,15 @@ pub fn whats_new(notes: &str) -> String {
 }
 
 #[derive(Clone, Debug)]
+/// One release's notes.
 pub struct PublishedNotes {
+    /// The release's version.
     pub version: Version,
+    /// Its notes, Markdown.
     pub notes: String,
 }
 
+/// The notes of every release after `running` up to `chosen`, newest first; empty unless `chosen` is newer.
 pub fn whats_new_since(releases: &[PublishedNotes], chosen: &Version, running: &Version) -> String {
     if !is_newer(chosen, running) {
         return String::new();

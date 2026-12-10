@@ -3,6 +3,7 @@
 
 use chrono::{Duration, NaiveDate, NaiveDateTime};
 
+/// Whether a setting's value must stay out of a report: its name mentions a token, key or password.
 pub fn is_secret_setting(name: &str) -> bool {
     let lower = name.to_lowercase();
     lower.contains("token")
@@ -19,6 +20,7 @@ pub fn redaction_statements() -> Vec<&'static str> {
     ]
 }
 
+/// The log files a report takes: today's and yesterday's.
 pub fn log_file_names(today: NaiveDate) -> Vec<String> {
     vec![
         format!("Client_{}.log", today.format("%Y-%m-%d")),
@@ -29,6 +31,7 @@ pub fn log_file_names(today: NaiveDate) -> Vec<String> {
     ]
 }
 
+/// The report folder's name for `when` (`casparcg-bugreport-YYYYMMDD-HHMM`).
 pub fn report_folder_name(when: NaiveDateTime) -> String {
     format!("casparcg-bugreport-{}", when.format("%Y%m%d-%H%M"))
 }
@@ -45,28 +48,37 @@ fn ends_with_ci(text: &str, suffix: &str) -> bool {
             .is_some_and(|p| p.eq_ignore_ascii_case(suffix))
 }
 
+/// Whether a Windows Error Reporting folder is the client's.
 pub fn is_client_crash_folder(folder_name: &str) -> bool {
     starts_with_ci(folder_name, "AppCrash_casparcg-client")
 }
 
+/// Whether an event log entry mentions the client.
 pub fn is_client_event(event_text: &str) -> bool {
     event_text.to_lowercase().contains("casparcg")
 }
 
+/// Whether a dump file is one of the client's (`casparcg-client.exe.*.dmp`).
 pub fn is_client_dump(file_name: &str) -> bool {
     starts_with_ci(file_name, "casparcg-client.exe.") && ends_with_ci(file_name, ".dmp")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// A crash dump found on disk.
 pub struct DumpFile {
+    /// The file name.
     pub name: String,
+    /// Its size in bytes.
     pub size: i64,
     /// None is an invalid QDateTime.
     pub modified: Option<NaiveDateTime>,
 }
 
+/// At most this many dumps go into a report.
 pub const DUMPS_KEPT: usize = 3;
+/// Dumps older than this many days are left out.
 pub const DUMP_MAX_DAYS: i64 = 14;
+/// Dumps that would take the total past this many bytes are left out.
 pub const DUMP_MAX_BYTES: i64 = 300 * 1024 * 1024;
 
 /// `QDateTime::daysTo`: calendar days between the two dates.
@@ -74,6 +86,7 @@ fn days_to(from: NaiveDateTime, to: NaiveDateTime) -> i64 {
     (to.date() - from.date()).num_days()
 }
 
+/// The dumps a report takes, newest first, within the limits above; what is left out is named in `skipped`.
 pub fn choose_dumps(
     mut files: Vec<DumpFile>,
     now: NaiveDateTime,

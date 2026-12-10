@@ -22,6 +22,7 @@ const DEVICES: [&str; 22] = [
     "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
 
+/// Whether one path segment is safe to write on every platform: not empty, `.`, `..`, a reserved device name, or containing separators or forbidden characters.
 pub fn is_safe_segment(segment: &str) -> bool {
     if segment.is_empty() || segment == "." || segment == ".." {
         return false;
@@ -48,6 +49,7 @@ pub fn is_safe_segment(segment: &str) -> bool {
     !DEVICES.contains(&stem.as_str())
 }
 
+/// Whether every segment of `relative_path` is safe.
 pub fn is_safe_relative_path(relative_path: &str) -> bool {
     let normalised = relative_path.replace('\\', "/");
     if normalised.is_empty() || normalised.starts_with('/') {
