@@ -11,14 +11,15 @@
 //! still ticked. Nothing is written until the list has been seen, because the
 //! far end of this is a machine that may be on air.
 
-use crate::deps::{sha1_hex, template_root};
 use crate::http::{Http, Request};
+use crate::job::sha1_hex;
 use crate::job::{self, PushJob, State};
 use crate::qjson;
 use crate::settings::{Saved, Store, TargetRow};
 use crate::target::{relay_query, PushTarget};
 use base64::Engine;
-use serde_json::{Map, Value};
+use caspar_common::template_root;
+use qjson::{Json, JsonObject};
 use std::collections::VecDeque;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
@@ -851,10 +852,10 @@ pub fn upload_request(job: &PushJob, payload: &[u8]) -> Request {
 
     if job.target.github {
         // A commit, not a file write. The sha names the copy being replaced.
-        let mut commit = Map::new();
+        let mut commit = JsonObject::new();
         commit.insert(
-            "message".into(),
-            Value::String(format!(
+            "message",
+            qjson::text(format!(
                 "{} {}/{}",
                 if job.state == State::New {
                     "Add"
@@ -866,18 +867,18 @@ pub fn upload_request(job: &PushJob, payload: &[u8]) -> Request {
             )),
         );
         commit.insert(
-            "content".into(),
-            Value::String(base64::engine::general_purpose::STANDARD.encode(payload)),
+            "content",
+            qjson::text(base64::engine::general_purpose::STANDARD.encode(payload)),
         );
         if !job.remote_id.is_empty() {
-            commit.insert("sha".into(), Value::String(job.remote_id.clone()));
+            commit.insert("sha", qjson::text(job.remote_id.as_str()));
         }
         if !job.target.branch.is_empty() {
-            commit.insert("branch".into(), Value::String(job.target.branch.clone()));
+            commit.insert("branch", qjson::text(job.target.branch.as_str()));
         }
         return request.with_body(
             "application/json",
-            qjson::compact(&Value::Object(commit)).into_bytes(),
+            qjson::compact(&Json::Object(commit)).into_bytes(),
         );
     }
 
@@ -899,20 +900,20 @@ pub fn removal_request(job: &PushJob) -> Request {
     let url = job.target.remove_url(&job.pack, &job.relative_path);
 
     if job.target.github {
-        let mut commit = Map::new();
+        let mut commit = JsonObject::new();
         commit.insert(
-            "message".into(),
-            Value::String(format!("Remove {}/{}", job.pack, job.relative_path)),
+            "message",
+            qjson::text(format!("Remove {}/{}", job.pack, job.relative_path)),
         );
-        commit.insert("sha".into(), Value::String(job.remote_id.clone()));
+        commit.insert("sha", qjson::text(job.remote_id.as_str()));
         if !job.target.branch.is_empty() {
-            commit.insert("branch".into(), Value::String(job.target.branch.clone()));
+            commit.insert("branch", qjson::text(job.target.branch.as_str()));
         }
         return Request::new("DELETE", url)
             .authorised(&job.target)
             .with_body(
                 "application/json",
-                qjson::compact(&Value::Object(commit)).into_bytes(),
+                qjson::compact(&Json::Object(commit)).into_bytes(),
             );
     }
 
@@ -1173,7 +1174,7 @@ pub fn ago(iso: &str, now: chrono::DateTime<chrono::Utc>) -> String {
 }
 
 /// One machine of a relay's `clients` answer, as the log shows it.
-pub fn describe_client(client: &Map<String, Value>, now: chrono::DateTime<chrono::Utc>) -> String {
+pub fn describe_client(client: &JsonObject, now: chrono::DateTime<chrono::Utc>) -> String {
     let seen = ago(&qjson::string(client, "seenAt"), now);
     let changed = ago(&qjson::string(client, "changedAt"), now);
 
@@ -1249,22 +1250,21 @@ pub fn describe_relay_clients(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn now() -> chrono::DateTime<chrono::Utc> {
         parse_iso("2026-12-10T12:00:00Z").unwrap()
     }
 
-    fn client(value: Value) -> Map<String, Value> {
-        qjson::as_object(&value)
+    fn client(text: &str) -> JsonObject {
+        qjson::object(text.as_bytes())
     }
 
     #[test]
     fn a_current_quiet_venue_says_when_it_last_took_anything() {
         let line = describe_client(
             &client(
-                json!({"host": "VENUE-1", "build": "412", "seenAt": "2026-12-10T11:59:30Z",
-                           "changedAt": "2026-12-08T12:00:00Z", "behind": []}),
+                r#"{"host": "VENUE-1", "build": "412", "seenAt": "2026-12-10T11:59:30Z",
+                           "changedAt": "2026-12-08T12:00:00Z", "behind": []}"#,
             ),
             now(),
         );
@@ -1278,8 +1278,8 @@ mod tests {
     fn failures_come_first_and_quote_the_reason() {
         let line = describe_client(
             &client(
-                json!({"host": "V", "seenAt": "2026-12-10T10:00:00Z", "failed": 2,
-                           "behind": ["SEVILLE"], "result": "disk full"}),
+                r#"{"host": "V", "seenAt": "2026-12-10T10:00:00Z", "failed": 2,
+                           "behind": ["SEVILLE"], "result": "disk full"}"#,
             ),
             now(),
         );
@@ -1295,7 +1295,7 @@ mod tests {
     #[test]
     fn behind_names_the_packs() {
         let line = describe_client(
-            &client(json!({"host": "V", "seenAt": "2026-12-10T11:30:00Z", "behind": ["A", "B"]})),
+            &client(r#"{"host": "V", "seenAt": "2026-12-10T11:30:00Z", "behind": ["A", "B"]}"#),
             now(),
         );
         assert!(line.ends_with("30m ago     behind on A, B"), "{line}");
@@ -1303,7 +1303,7 @@ mod tests {
 
     #[test]
     fn an_older_relay_sends_no_times() {
-        let line = describe_client(&client(json!({"host": "V"})), now());
+        let line = describe_client(&client(r#"{"host": "V"}"#), now());
         assert_eq!(
             line,
             format!(
