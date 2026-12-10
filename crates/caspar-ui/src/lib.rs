@@ -41,6 +41,7 @@ pub mod native_dialogs;
 pub mod native_menu;
 pub mod ndi;
 pub mod onair_host;
+pub mod open_url;
 pub mod os_clipboard;
 pub mod os_dnd;
 pub mod panel_guard;

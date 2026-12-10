@@ -14,6 +14,8 @@ noinout-MOVIE 2	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the movie row lays its tim
 inout-MOVIE 2	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the movie row lays its time display out at zero width, so nothing of it shows; the port shows it
 inout-reverse-MOVIE 2	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the movie row lays its time display out at zero width, so nothing of it shows; the port shows it
 loop-MOVIE 2	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the movie row lays its time display out at zero width, so nothing of it shows; the port shows it
+*-MOVIE 0	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: before play the time display shows the row's Library timecode between zero in and out points (setStartTime), laid out at zero width in C++
+*-MOVIE 1	+  spaced  	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the odd row's stored timecode is "  spaced  "; setStartTime shows it, at zero width in C++
 type-CUSTOMCOMMAND 0	-1-10	+7-7	# C++ KI 76: the badge reads 1-10 until the row is first deselected; the port shows the row's channel-layer from the start
 type-CUSTOMCOMMAND 1	-1-10	+-3	# C++ KI 76
 type-GPIOUTPUT 0	-1-10	+7-7	# C++ KI 76: the badge reads 1-10 until the row is first deselected; the port shows the row's channel-layer from the start

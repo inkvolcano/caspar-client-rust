@@ -230,13 +230,58 @@ mod tests {
         parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
     }
 
-    // difference: ui/holding-shift-asks-safe-start-windows
+    /// The tests that read or hold Shift on the shared X server, one at a
+    /// time.
+    static SHIFT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Nothing holds Shift while the tests run.
     #[test]
-    fn shift_asks_for_a_safe_start_on_windows_only() {
-        // Nothing can hold Shift in CI; off Windows nothing is even asked.
-        if !cfg!(windows) {
-            assert!(!shift_held());
-        }
+    fn shift_is_not_held_by_default() {
+        let _one = SHIFT.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(!shift_held());
+    }
+
+    /// Qt's xcb plugin reads the modifiers from `QueryPointer`'s mask before
+    /// any window exists; so does `shift_held`. Shift is held through XTEST
+    /// on the X server the test finds (Xvfb in CI); with none, there is
+    /// nothing to read and the test has nothing to check.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn holding_shift_is_read_from_the_x_server() {
+        let _one = SHIFT.lock().unwrap_or_else(|e| e.into_inner());
+        use x11rb::connection::Connection;
+        use x11rb::protocol::xproto::{self, ConnectionExt as _};
+        use x11rb::protocol::xtest::ConnectionExt as _;
+        let Ok((conn, screen)) = x11rb::connect(None) else {
+            eprintln!("no X server: skipped");
+            return;
+        };
+        let setup = conn.setup();
+        let root = setup.roots[screen].root;
+        let (min, max) = (setup.min_keycode, setup.max_keycode);
+        let map = conn
+            .get_keyboard_mapping(min, max - min + 1)
+            .unwrap()
+            .reply()
+            .unwrap();
+        // XK_Shift_L.
+        let per = usize::from(map.keysyms_per_keycode);
+        let shift = map
+            .keysyms
+            .chunks(per)
+            .position(|syms| syms.contains(&0xffe1))
+            .map(|i| min + i as u8)
+            .expect("a Shift_L key");
+        let fake = |kind: u8| {
+            conn.xtest_fake_input(kind, shift, x11rb::CURRENT_TIME, root, 0, 0, 0)
+                .unwrap();
+            conn.get_input_focus().unwrap().reply().unwrap();
+        };
+        fake(xproto::KEY_PRESS_EVENT);
+        let held = shift_held();
+        fake(xproto::KEY_RELEASE_EVENT);
+        assert!(held, "Shift held");
+        assert!(!shift_held(), "Shift released");
     }
 
     // difference: ui/another-running-client-recognised-windows-only
