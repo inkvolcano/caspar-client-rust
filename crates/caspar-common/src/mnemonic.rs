@@ -809,6 +809,12 @@ mod egui_glue {
     pub fn menu_letters(ui: &Ui, entries: &[(&str, &egui::Response)]) -> Option<usize> {
         let pass = ui.ctx().cumulative_pass_nr();
         with(ui.ctx(), |s| s.letter_menu = Some(pass));
+        // A key typed while one of this menu's submenus is open belongs to
+        // the submenu (QMenu: the active popup takes the keys).
+        let root = egui::containers::menu::find_menu_root(ui).unique_id;
+        if !egui::containers::menu::MenuState::is_deepest_open_sub_menu(ui.ctx(), root) {
+            return None;
+        }
         let texts: Vec<&str> = entries.iter().map(|(t, _)| *t).collect();
         let current = entries
             .iter()

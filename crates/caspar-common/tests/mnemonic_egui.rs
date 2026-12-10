@@ -270,3 +270,46 @@ fn an_inactive_button_box_takes_no_alt_letters() {
     frame(&ctx, true, vec![]);
     assert_eq!(frame(&ctx, true, key(Key::C, Modifiers::ALT)), Some(0));
 }
+
+/// A key typed while a submenu is open goes to the submenu (QMenu: the
+/// active popup takes the keys): Space with Minimum Height open does not
+/// toggle the parent's Big & Bold Mode.
+#[test]
+fn an_open_submenu_takes_the_letters() {
+    use egui::containers::menu::{MenuState, SubMenu};
+    for (sub_open, want) in [(false, Some(1)), (true, None)] {
+        let ctx = Context::default();
+        mnemonic::set_os(&ctx, Os::Linux);
+        let mut triggered = None;
+        let mut shown = false;
+        for events in [Vec::new(), Vec::new(), key(Key::Space, Modifiers::NONE)] {
+            run(&ctx, input(events, false), |ui| {
+                mnemonic::begin_pass(ui.ctx());
+                let menu = ui.button("\u{2261}");
+                egui::Popup::menu(&menu).open(true).show(|ui| {
+                    let a = ui.button("Show No Activity");
+                    let b = ui.button(mnemonic::text(
+                        ui,
+                        "Big & Bold Mode",
+                        egui::TextStyle::Button,
+                        Place::Menu,
+                    ));
+                    let sub = ui.menu_button("Minimum Height", |ui| {
+                        shown = true;
+                        let _ = ui.button("None");
+                    });
+                    if sub_open {
+                        let id = SubMenu::id_from_widget_id(sub.response.id);
+                        MenuState::from_ui(ui, |s, _| s.open_item = Some(id));
+                    }
+                    let entries = [("Show No Activity", &a), ("Big & Bold Mode", &b)];
+                    if let Some(i) = mnemonic::menu_letters(ui, &entries) {
+                        triggered = Some(i);
+                    }
+                });
+            });
+        }
+        assert_eq!(shown, sub_open, "the submenu was drawn");
+        assert_eq!(triggered, want, "submenu open: {sub_open}");
+    }
+}

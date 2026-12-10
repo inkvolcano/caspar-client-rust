@@ -34,7 +34,10 @@ fn delete_and_inspector_edits_undo_and_redo_in_order() {
         "GO1080P25, movie, main, channel 1, layer 10",
     ];
     assert_eq!(op.rundown_rows(), both);
-    assert_eq!(undo_entry(&mut op), "Undo Drag & Drop");
+    // The undo step's name is a QAction text: its "& " is a mnemonic on the
+    // space, so Qt draws (and reads out) "Undo Drag  Drop".
+    let drag_and_drop = caspar_common::mnemonic::strip("Undo Drag & Drop");
+    assert_eq!(undo_entry(&mut op), drag_and_drop);
 
     let mark = op.server.mark();
     op.select_row("GO1080P25", Modifiers::NONE);
@@ -42,7 +45,7 @@ fn delete_and_inspector_edits_undo_and_redo_in_order() {
     assert_eq!(op.rundown_rows(), &both[..1]);
     let removed = undo_entry(&mut op);
     assert!(removed.starts_with("Undo "), "{removed}");
-    assert_ne!(removed, "Undo Drag & Drop");
+    assert_ne!(removed, drag_and_drop);
 
     op.select_row("AMB", Modifiers::NONE);
     op.type_into("Label", "Opener");

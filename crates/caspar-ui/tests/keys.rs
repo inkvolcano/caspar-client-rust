@@ -1027,6 +1027,12 @@ fn key_value_dialog_enter() {
     assert!(w.shows("one\ntwo"), "Return was a new line");
     w.press("Alt+O");
     w.frames(3);
+    if cfg!(target_os = "macos") {
+        // No mnemonics on macOS: Alt+O does nothing, OK is clicked.
+        assert!(w.shows("New Template Data"), "Alt+O did nothing");
+        w.click_text("OK", |_| true);
+        w.frames(3);
+    }
     assert!(!w.shows("New Template Data"), "Alt+O accepted");
     // The Inspector draws the item again from the top.
     w.scroll(eframe::egui::pos2(1300.0, 1200.0), -200.0, 30);

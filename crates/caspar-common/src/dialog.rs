@@ -635,6 +635,8 @@ mod tests {
         // the unsaved-changes boxes have (work item 358).
         let answer_with = |key: Key, modifiers: Modifiers| {
             let ctx = Context::default();
+            // Mnemonics are off on macOS; the rule is checked as on Linux.
+            crate::mnemonic::set_os(&ctx, crate::mnemonic::Os::Linux);
             let id = Id::NULL.with("mnemonic-box");
             let mut answer = None;
             for events in [
