@@ -72,6 +72,8 @@ Severity:
 | 65 | Recovery | Degraded | After a crash with ten rundowns open, the tenth recovered rundown is read over the ninth and the copies are deleted | ten tabs open at a crash |
 | 66 | Auto-save | Degraded | Every auto-save holds the window 430-500 ms with nine 2,000-item rundowns, even when nothing changed | large shows with auto-save on |
 | 55 | Auto-Loop | On-air | An item with Auto-Loop on starts looping to air as soon as the rundown is opened, before Play | opening any rundown with an Auto-Loop movie, still, template or group |
+| 68 | AMCP | Degraded | A refused `VERSION` makes the client save the server with two channels, channel 1's format `INFO` | a server that refuses `VERSION` |
+| 69 | AMCP | Minor | A refused listing turns the next listing's header into an item (a `CLS` refusal adds a template named `200 TLS OK`), and a refused `DATA LIST` never shows on the Server Status line | a server with a stale `_media` cache, or one refusing a listing |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -1043,6 +1045,47 @@ Severity:
   writes them on an "auto-save" thread: input is handled within 11 ms
   (p95) while ten such rundowns are saved (`ui/auto-save-on-another-thread`). Found by
   item 288.
+## 68. AMCP: a refused VERSION rewrites the server's channels
+
+- **Where:** issue 2's missing `resetDevice()` (`CasparDevice.cpp:681-692`),
+  then `CasparDevice.cpp:757-760` and `LibraryManager::infoChanged`
+  (`src/Core/LibraryManager.cpp:123-131`).
+- **Effect:** on connect the client asks `VERSION SERVER` then `INFO`. When
+  `VERSION` is refused, the `INFO` reply is read with the refusal in front
+  of it, so the `INFO` handler drops the refusal as "the header" and reads
+  `200 INFO OK` as channel 1. The server is saved with one channel too many
+  and channel 1's format `INFO` (`Device.Channels` 2,
+  `ChannelFormats` `INFO,1080i5000` for a one-channel server), every lookup of
+  that format logs `QSqlQuery::value: not positioned on a valid record`, and
+  the refusal stays on the Server Status line although the listings that
+  follow succeed. It is put right at the next connect whose `VERSION` is
+  answered.
+- **Reproduce:** `oracle/server_errors` (block "only VERSION answered with
+  501"), or any fake server that answers `VERSION SERVER` with
+  `404 VERSION ERROR`; then `SELECT Channels, ChannelFormats FROM Device`.
+- **Fix in C++:** issue 2's `resetDevice()`.
+- **Rust:** every reply is read as itself (`amcp/parser-resets-after-failed-reply`);
+  the channels are not touched and the line clears when the next listing
+  comes in (docs/parity/server-errors.md).
+
+## 69. AMCP: a refused listing turns the next listing's header into an item
+
+- **Where:** as issue 68, in the `CLS`, `TLS`, `DATA LIST` and
+  `THUMBNAIL LIST` handlers (`CasparDevice.cpp:693-822`), which each drop the
+  first line as the header.
+- **Effect:** after a refused listing the next one's header becomes its first
+  item. A server with a stale `_media` cache (`501 CLS FAILED`, the case the
+  Server Status advice was written for) gives the Library a template named
+  `200 TLS OK`, kept in the database until `TLS` is next answered. After a
+  refused `DATA LIST` the next reply is the `THUMBNAIL LIST`, whose handler
+  splits `200 THUMBNAIL LIST OK` and reads past the end of the parts
+  (`.at(1)`), and the `DATA LIST` refusal never shows on the Server Status
+  line (seen in the capture; the path from one to the other was not traced).
+- **Reproduce:** `oracle/server_errors`, blocks "only CLS/DATA answered with
+  501".
+- **Fix in C++:** issue 2's `resetDevice()`.
+- **Rust:** listings are read as themselves and a refused `DATA LIST` is shown
+  like any other refusal (docs/parity/server-errors.md).
 
 ## Kept up to date
 
