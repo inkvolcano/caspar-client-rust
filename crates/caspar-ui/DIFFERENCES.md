@@ -319,8 +319,10 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   the widget under the pointer, so a locked rundown showed the "no" cursor
   before the drop. The drop itself is refused there with the same status
   message. <!-- difference: ui/other-program-drag-answered-by-formats (no test: needs a second program's drag cursor) -->
-- **On macOS and under Wayland, nothing is dragged between programs yet**
-  (EL-14b in `docs/egui-limits.md`): drags stay inside the window. <!-- difference: ui/no-drag-between-programs-macos-wayland (no test: no backend to test) -->
+- **On macOS nothing is dragged between programs yet** (EL-14b in
+  `docs/egui-limits.md`): drags stay inside the window. Under Wayland rows,
+  Library entries and files go both ways through `wl_data_device` (item 419,
+  `tools/wayland/dnd.py`). <!-- difference: ui/no-drag-between-programs-macos (no test: no backend to test) -->
 
 ## Rundown files (`src/host/rundown_file.rs`, `src/host/workspace_files.rs`)
 
@@ -425,11 +427,6 @@ Both clients run as native Wayland clients (no XWayland), with the same
 `app_id`, typing, key repeat and clipboard; `tools/wayland/run.sh` checks
 them side by side.
 
-- **Files cannot be dropped on the window under Wayland.** winit 0.30 has no
-  Wayland drag and drop, so a rundown file dragged from a file manager onto
-  the rundown does nothing (Qt opens it). File > Open and Open Recent work,
-  and a client started with `WAYLAND_DISPLAY=` runs under XWayland, where
-  drops work. Rows dragged inside the window are not affected. <!-- difference: ui/wayland-no-file-drop (no test: winit has no Wayland drop to drive) -->
 - **Fractional scaling is drawn at its scale.** At 150 % the window draws a
   buffer 1.5 times its size (`wp_fractional_scale_v1`); Qt 6.4 draws at 2
   and the compositor scales it down, which blurs the text. <!-- difference: ui/wayland-fractional-scale (no test: checked by tools/wayland/check.py in the linux-desktop workflow) -->

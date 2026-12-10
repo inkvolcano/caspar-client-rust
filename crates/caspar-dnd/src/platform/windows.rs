@@ -74,7 +74,11 @@ pub struct Backend {
 }
 
 impl Backend {
-    pub fn attach(window: raw_window_handle::RawWindowHandle, waker: Waker) -> Option<Self> {
+    pub fn attach(
+        window: raw_window_handle::RawWindowHandle,
+        _display: Option<raw_window_handle::RawDisplayHandle>,
+        waker: Waker,
+    ) -> Option<Self> {
         let raw_window_handle::RawWindowHandle::Win32(h) = window else {
             return None;
         };
@@ -119,6 +123,8 @@ impl Backend {
     pub fn take_events(&mut self) -> Vec<TargetEvent> {
         std::mem::take(&mut *self.shared.events.lock().unwrap_or_else(|e| e.into_inner()))
     }
+
+    pub fn set_scale(&mut self, _scale: f32) {}
 
     pub fn set_accepting(&mut self, accept: bool) {
         self.shared.accepting.store(accept, Ordering::Relaxed);

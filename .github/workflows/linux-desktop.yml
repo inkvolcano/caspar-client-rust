@@ -3,7 +3,9 @@
 # - wayland: the client as a native Wayland client on a headless sway with
 #   XWayland off: window, app_id, typing, key repeat, the clipboard both ways,
 #   an input method (fcitx5 Pinyin) and 150 % fractional scaling
-#   (tools/wayland/run.sh, docs/parity/wayland.md).
+#   (tools/wayland/run.sh, docs/parity/wayland.md), and drag and drop
+#   between two windows, out of a window and back, Library to rundown and a
+#   picture from a stand-in file manager (tools/wayland/dnd.py, item 419).
 # - orca: what the Orca screen reader says for the window title, the File
 #   menu, the rundown rows, the Inspector fields, the Settings dialog and the
 #   status bar under Xvfb; fails on a control read out as a bare role or a
@@ -18,6 +20,7 @@ on:
     paths:
       - crates/caspar-ui/**
       - crates/caspar-common/**
+      - crates/caspar-dnd/**
       - crates/caspar-panel-*/**
       - crates/caspar-preview/src/live.rs
       - tools/wayland/**
@@ -58,6 +61,7 @@ jobs:
             libgl1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
             sway wtype wl-clipboard grim fcitx5 fcitx5-pinyin \
             xvfb openbox xdotool dbus dbus-x11 at-spi2-core python3-pyatspi \
+            python3-gi gir1.2-gtk-3.0 \
             orca speech-dispatcher espeak-ng sqlite3
       - name: Build
         run: cargo build --locked -p caspar-client

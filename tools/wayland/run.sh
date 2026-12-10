@@ -11,7 +11,8 @@
 # built here if missing).
 #
 # Needs (Ubuntu 24.04): sway wtype wl-clipboard grim at-spi2-core
-# python3-pyatspi dbus, and for the input-method check fcitx5 fcitx5-pinyin
+# python3-pyatspi dbus, python3-gi gir1.2-gtk-3.0 (the drag-and-drop check's
+# stand-in file manager), and for the input-method check fcitx5 fcitx5-pinyin
 # (plus fcitx5-frontend-qt6 for the Qt client with QT_IM_MODULE=fcitx).
 # Runs as any user; does not need a GPU (pixman renderer, software GL).
 set -euo pipefail
@@ -66,6 +67,13 @@ STATUS=0
 if [[ -n "$CPP" ]]; then
     "$PY" "$ROOT/tools/wayland/check.py" cpp "$CPP" "$OUT" || true
 fi
+# Drag and drop (item 419): two windows, a virtual mouse and a GTK stand-in
+# for a file manager; with the C++ binary also C++ <-> Rust and C++ <-> C++.
+"$PY" "$ROOT/tools/wayland/dnd.py" "$RUST_BIN" "$OUT" "$CPP" || STATUS=$?
 "$PY" "$ROOT/tools/wayland/report.py" "$OUT" > "$OUT/report.md"
+if [[ -f "$OUT/dnd.md" ]]; then
+    printf '\n' >> "$OUT/report.md"
+    cat "$OUT/dnd.md" >> "$OUT/report.md"
+fi
 cat "$OUT/report.md"
 exit $STATUS

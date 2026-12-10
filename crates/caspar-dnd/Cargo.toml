@@ -34,6 +34,10 @@ windows-core = "0.62"
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 x11rb = { version = "0.13", default-features = false }
+# Wayland: the core protocol's wl_data_device on the window's own
+# connection (`client_system` shares winit's libwayland `wl_display`).
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
 x11rb = { version = "0.13", default-features = false, features = ["xtest"] }

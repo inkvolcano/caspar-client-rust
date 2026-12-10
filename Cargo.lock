@@ -847,6 +847,8 @@ version = "0.1.0"
 dependencies = [
  "log",
  "raw-window-handle",
+ "wayland-backend",
+ "wayland-client",
  "windows 0.62.2",
  "windows-core 0.62.2",
  "x11rb",
