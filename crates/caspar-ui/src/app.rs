@@ -814,6 +814,14 @@ impl CasparApp {
         true
     }
 
+    /// Tabs a part of the window asked to read again (Rundown Versions' Put
+    /// Back for its own tab when another is in front).
+    fn reload_requested_tabs(&mut self) {
+        for tab in self.hosted.rundown_vm_mut().take_tab_reloads() {
+            self.with_files(|files, tabs, store, _| files.reload_tab(tabs, store, &tab));
+        }
+    }
+
     /// Open Recent in the rundown's own menu: the chosen path opens as
     /// File > Open Recent opens one.
     fn open_recent_from_rundown(&mut self) {
@@ -3421,6 +3429,7 @@ impl CasparApp {
         for command in self.hosted.rundown_vm_mut().take_shell_commands() {
             self.execute(&ctx, command);
         }
+        self.reload_requested_tabs();
         self.open_recent_from_rundown();
         for path in self.hosted.ops.take_open_requests() {
             self.with_files(|files, tabs, store, dialogs| files.open(tabs, store, dialogs, &path));
@@ -3510,6 +3519,7 @@ impl CasparApp {
         for command in self.hosted.rundown_vm_mut().take_shell_commands() {
             self.execute(&ctx, command);
         }
+        self.reload_requested_tabs();
         self.open_recent_from_rundown();
         // A field with a label just left of it is read out by that label's
         // text, as Qt's form layouts name their fields.
@@ -3521,6 +3531,9 @@ impl CasparApp {
         if crate::picker::busy() {
             block_input(&ctx);
         }
+        // A modal box shown from a dialog (Put Back's question over Rundown
+        // Versions) blocks this window too, as Qt's exec() does.
+        caspar_common::os_window::block_behind_nested_modal(&ctx);
         crate::picker::end_pass();
         // A screen reader names the window by its title, as Qt's
         // QAccessibleWidget for a top-level window does (item 357).

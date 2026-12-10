@@ -284,6 +284,9 @@ pub struct CoreRundownVm {
     /// Open Recent entries of the rundown's own menu, by path, for the
     /// window's file host to open.
     recent_opens: Vec<String>,
+    /// Tabs to read from their files again (Rundown Versions' Put Back for
+    /// a tab not in front), oldest first.
+    tab_reloads: Vec<TabId>,
     /// The rundown's Open Recent submenu opened: the window reads the list
     /// from the database again.
     recent_shown: bool,
@@ -431,6 +434,7 @@ impl CoreRundownVm {
             anchors: HashMap::new(),
             shell_commands: Vec::new(),
             recent_opens: Vec::new(),
+            tab_reloads: Vec::new(),
             recent_shown: false,
             fired: Vec::new(),
             effects: Vec::new(),
@@ -1784,6 +1788,17 @@ impl CoreRundownVm {
     /// Hands a command to the shell, as the rundown's own menus do.
     pub fn push_shell_command(&mut self, command: crate::menu::Command) {
         self.shell_commands.push(command);
+    }
+
+    /// Asks the shell to read `tab` from its file again, whichever tab is in
+    /// front (`RundownTreeWidget::reloadRundown` on that tab).
+    pub fn push_tab_reload(&mut self, tab: TabId) {
+        self.tab_reloads.push(tab);
+    }
+
+    /// The tabs [`push_tab_reload`](Self::push_tab_reload) asked for.
+    pub fn take_tab_reloads(&mut self) -> Vec<TabId> {
+        std::mem::take(&mut self.tab_reloads)
     }
 
     /// The paths chosen under Open Recent in the rundown's own menu, oldest

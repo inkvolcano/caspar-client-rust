@@ -856,10 +856,14 @@ impl OpsRundown for ShellRundown<'_> {
     /// `reloadRundown()` (Rundown Versions' Put Back): Rundown > Reload
     /// Rundown, run by the shell.
     fn reload(&mut self) {
-        // Rundown > Reload acts on the tab in front: only for a view of it.
+        // The tab in front is Rundown > Reload Rundown's (which also
+        // downloads a repository rundown again); another tab is read again
+        // on its own, as the C++ reloads the dialog's own tab.
         if let Target::Vm { vm, tab } = &mut self.target {
             if vm.active_tab() == Some(*tab) {
                 vm.push_shell_command(crate::menu::Command::ReloadRundown);
+            } else if vm.workspace().tab(*tab).is_some() {
+                vm.push_tab_reload(*tab);
             }
         }
     }
@@ -1217,6 +1221,10 @@ pub struct OpsHost {
     readiness_focus: Option<Option<egui::Id>>,
     /// Rundown versions, while open.
     pub versions: Option<RundownVersionsWindow>,
+    /// The tab Rundown Versions was opened for (the C++ dialog's
+    /// `QPointer<RundownTreeWidget>`): Put Back writes and reloads that one,
+    /// whichever tab is in front.
+    pub versions_tab: Option<TabId>,
     /// Time triggers.
     pub time_triggers: TimeTriggers,
     /// The Sheets the readiness check reads; set once the Sheets host is up.
@@ -1322,6 +1330,7 @@ impl OpsHost {
             readiness: None,
             readiness_focus: None,
             versions: None,
+            versions_tab: None,
             time_triggers: TimeTriggers::new(),
             sheets_link: None,
             sheet_reads: Vec::new(),
@@ -1532,9 +1541,13 @@ impl OpsHost {
                 }
             }
             Command::RundownVersions => {
-                let rundown = ShellRundown::new(vm, &mut ops.playout);
+                let tab = shown_tab(vm);
+                let rundown = ShellRundown::for_tab(vm, tab, &mut ops.playout);
                 match RundownVersions::open_for(&rundown, &shell.config) {
-                    Some(model) => ops.versions = Some(RundownVersionsWindow::new(model)),
+                    Some(model) => {
+                        ops.versions = Some(RundownVersionsWindow::new(model));
+                        ops.versions_tab = Some(tab);
+                    }
                     // `QMessageBox::information(parent, "Rundown Versions", ...)`.
                     None => shell
                         .notices
@@ -1765,7 +1778,10 @@ impl OpsHost {
                 self.readiness_focus = None;
             }
         }
+        drop(rundown);
         if let Some(window) = self.versions.as_mut() {
+            let tab = self.versions_tab.unwrap_or_else(|| shown_tab(vm));
+            let mut rundown = ShellRundown::for_tab(vm, tab, &mut self.playout);
             if let Some(folder) = window.show(
                 ctx,
                 &mut rundown,
@@ -1780,10 +1796,10 @@ impl OpsHost {
             }
             if !window.open {
                 self.versions = None;
+                self.versions_tab = None;
             }
         }
         let _ = &mut config;
-        drop(rundown);
         if activate_main {
             // The check stops holding the keys: F2 and the other window
             // shortcuts work at once, as after Qt's activateWindow().
@@ -2275,6 +2291,28 @@ mod tests {
             hosted.ops.events,
             vec![caspar_ops::host::status("Version put back", 4000)]
         );
+    }
+
+    /// Put Back for the tab Rundown Versions was opened for reloads that
+    /// tab even when another one is in front (the C++ dialog's own
+    /// RundownTreeWidget), not the front tab.
+    #[test]
+    fn put_back_reloads_the_versions_tab_not_the_front_one() {
+        let (_, mut hosted) = setup();
+        let mut playout = Vec::new();
+        let vm = &mut hosted.rundown.model;
+        let first = vm.active_tab().expect("a tab");
+        vm.workspace_mut().open_rundown("/shows/Other.xml");
+        vm.settle();
+        assert_ne!(vm.active_tab(), Some(first), "the new tab is in front");
+        vm.take_shell_commands();
+        vm.take_tab_reloads();
+        {
+            let mut rundown = ShellRundown::for_tab(vm, first, &mut playout);
+            OpsRundown::reload(&mut rundown);
+        }
+        assert!(vm.take_shell_commands().is_empty());
+        assert_eq!(vm.take_tab_reloads(), vec![first]);
     }
 
     #[test]
