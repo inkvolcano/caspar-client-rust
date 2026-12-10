@@ -78,6 +78,8 @@ pub struct CasparApp {
     /// Menu entries switched on or off since the menus were built
     /// (`QAction::setEnabled`).
     menu_enabled: BTreeMap<Command, bool>,
+    /// The packaged-build smoke test's quit hook, when its variable is set.
+    smoke: Option<crate::smoke::Smoke>,
     /// Panels that panicked, shown as errors while playout carries on
     /// ([`crate::panel_guard`]).
     guard: crate::panel_guard::PanelGuard,
@@ -203,10 +205,30 @@ impl CasparApp {
             startup: options.startup,
             notices,
             menu_enabled: BTreeMap::new(),
+            smoke: crate::smoke::Smoke::from_env(),
             guard: crate::panel_guard::PanelGuard::new(),
             selection_menu: Default::default(),
             as_run_export: Default::default(),
         }
+    }
+
+    /// The smoke test's quit file has appeared: say what is open and close
+    /// the window the normal way ([`crate::smoke`]).
+    fn smoke_test(&mut self, ctx: &egui::Context) {
+        if !self.smoke.as_mut().is_some_and(|s| s.due(ctx)) {
+            return;
+        }
+        let report = crate::smoke::Report {
+            rundown: active_rundown_path(&mut self.hosted),
+            items: self.hosted.rundown_vm_mut().rundown().tree().len(),
+            servers: self
+                .server_infos()
+                .into_iter()
+                .map(|s| (s.name, s.connected, s.version))
+                .collect(),
+        };
+        log::info!("{}", report.line());
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 
     /// OSC remote triggering: the open rundown's control subscriptions follow
@@ -1072,6 +1094,7 @@ impl CasparApp {
         self.handle_keys(&ctx);
         self.startup_timers(&ctx);
         self.window_events(&ctx);
+        self.smoke_test(&ctx);
         self.repository_host();
         self.follow_menus();
 

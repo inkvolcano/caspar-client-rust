@@ -244,3 +244,12 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
   Play/Stop/... run the rundown's own rules (current playing row, autoplay
   queue, activity) and no command is sent. Simple Mode's invoke override is
   dropped for the same reason.
+
+## Smoke-test hook (`src/smoke.rs`)
+
+- **`CASPAR_SMOKE_QUIT_FILE` closes the window.** Added for the packaged-build
+  smoke test (`tests/smoke`, item 118): when the variable is set, the window
+  looks for the file it names and, once it appears, logs which rundown is
+  open and which servers are connected, then closes as through the window's
+  close box. The C++ client has nothing like it; unset (always, outside the
+  test) nothing changes.
