@@ -361,8 +361,24 @@ impl<'a> Item<'a> {
     }
 
     /// Draws the entry. A click closes the menu (as `QMenu` does).
+    ///
+    /// Like `QMenu::mouseReleaseEvent`, a button let go over the entry
+    /// triggers it even when it went down elsewhere: press on a menu bar
+    /// title, drag down to Save and let go saves; and any button's release
+    /// counts (QMenu triggers the current action for every button). The
+    /// pointer must have moved since the menu opened, as QMenu ignores the
+    /// release of the press that opened it.
     pub fn ui(self, ui: &mut Ui) -> Response {
-        let response = self.draw(ui, false);
+        let enabled = self.enabled && ui.is_enabled();
+        let mut response = self.draw(ui, false);
+        if enabled && !response.clicked() && response.contains_pointer() {
+            let released = ui.input(|i| i.pointer.any_released());
+            if released && columns(ui, Columns::default()).1 {
+                response
+                    .flags
+                    .insert(egui::response::Flags::FAKE_PRIMARY_CLICKED);
+            }
+        }
         if response.clicked() {
             ui.close();
         }
@@ -554,21 +570,51 @@ pub fn submenu<R>(
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> InnerResponse<Option<R>> {
     let my_id = ui.next_auto_id();
-    let open = egui::containers::menu::MenuState::from_ui(ui, |state, _| {
-        state.open_item == Some(SubMenu::id_from_widget_id(my_id))
-    });
+    let sub_id = SubMenu::id_from_widget_id(my_id);
+    let mut open =
+        egui::containers::menu::MenuState::from_ui(ui, |state, _| state.open_item == Some(sub_id));
+    // Esc in the deepest open submenu closes that submenu only and leaves
+    // its entry highlighted (QMenu::keyPressEvent: hideMenu(this)); egui
+    // would close every popup of the chain.
+    let shut_id = sub_id.with("caspar_common::menu::esc_shut");
+    if open && is_deepest(ui.ctx(), sub_id) && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        egui::containers::menu::MenuState::from_ui(ui, |state, _| state.open_item = None);
+        let columns_id = find_menu_root(ui)
+            .unique_id
+            .with("caspar_common::menu::columns");
+        ui.data_mut(|d| {
+            d.insert_temp(shut_id, true);
+            d.get_temp_mut_or_default::<Gathered>(columns_id).moved = false;
+        });
+        // From the keyboard the keys go back to the submenu's entry.
+        if ui.memory(|m| m.focused().is_some()) {
+            ui.memory_mut(|m| m.request_focus(my_id));
+        }
+        open = false;
+    }
+    let (_, moved) = columns(ui, Columns::default());
+    let shut = ui.data(|d| d.get_temp::<bool>(shut_id)).unwrap_or(false);
+    if shut && moved {
+        ui.data_mut(|d| d.remove::<bool>(shut_id));
+    }
     let item = Item {
         submenu: true,
         ..Item::new(text)
     };
-    let response = item.draw(ui, open);
+    let response = item.draw(ui, open || (shut && !moved));
     // A submenu opens on hover only once the pointer has moved (see `Gathered::moved`).
-    let (_, moved) = columns(ui, Columns::default());
     if !moved && !open && !response.has_focus() {
         return InnerResponse::new(None, response);
     }
     let inner = SubMenu::new().show(ui, &response, add_contents);
     InnerResponse::new(inner.map(|i| i.inner), response)
+}
+
+/// Whether the open submenu `id` has no open submenu of its own (the one
+/// that has the keys).
+fn is_deepest(ctx: &Context, id: Id) -> bool {
+    egui::containers::menu::MenuState::from_id(ctx, id, |state| state.open_item).is_none()
 }
 
 /// A menu separator: the look's lines across the menu (`QMenu::separator`).
@@ -772,5 +818,119 @@ mod tests {
             check_entry(ui, true, true, "Lock Rundown");
         });
         assert_eq!(b[0].width() - a[0].width(), 20.0);
+    }
+
+    #[test]
+    fn esc_in_a_submenu_closes_that_submenu_only() {
+        use std::sync::{Arc, Mutex};
+        let ctx = Context::default();
+        let entry_rect = Arc::new(Mutex::new(Rect::NOTHING));
+        let root = Arc::new(Mutex::new(false));
+        let inside = Arc::new(Mutex::new(false));
+        let pass = |events: Vec<egui::Event>| {
+            let (entry_rect, inside, root) = (entry_rect.clone(), inside.clone(), root.clone());
+            *inside.lock().unwrap() = false;
+            *root.lock().unwrap() = false;
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let resp = ui.button("row");
+                context_menu(&resp, |ui| {
+                    *root.lock().unwrap() = true;
+                    entry(ui, "Remove");
+                    let r = submenu(ui, "Colorize Item", |ui| {
+                        *inside.lock().unwrap() = true;
+                        entry(ui, "Red");
+                    });
+                    *entry_rect.lock().unwrap() = r.response.rect;
+                });
+            });
+            out.textures_delta.clear();
+        };
+        let row = egui::pos2(20.0, 15.0);
+        pass(vec![egui::Event::PointerMoved(row)]);
+        for pressed in [true, false] {
+            pass(vec![egui::Event::PointerButton {
+                pos: row,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+        }
+        pass(vec![]);
+        pass(vec![]);
+        let at = entry_rect.lock().unwrap().center();
+        pass(vec![egui::Event::PointerMoved(at - Vec2::new(3.0, 0.0))]);
+        pass(vec![egui::Event::PointerMoved(at)]);
+        pass(vec![]);
+        assert!(*inside.lock().unwrap(), "the submenu opened on hover");
+        let esc = egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        pass(vec![esc]);
+        pass(vec![]);
+        pass(vec![]);
+        assert!(!*inside.lock().unwrap(), "Esc closed the submenu");
+        assert!(*root.lock().unwrap(), "the right-click menu stays open");
+    }
+
+    #[test]
+    fn letting_go_over_an_entry_triggers_it_wherever_the_press_was() {
+        use std::sync::{Arc, Mutex};
+        let ctx = Context::default();
+        let rects = Arc::new(Mutex::new([Rect::NOTHING; 2]));
+        let fired = Arc::new(Mutex::new(Vec::new()));
+        let pass = |events: Vec<egui::Event>| {
+            let (rects, fired) = (rects.clone(), fired.clone());
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let resp = ui.button("row");
+                context_menu(&resp, |ui| {
+                    for (i, text) in ["Remove", "Group"].into_iter().enumerate() {
+                        let r = entry(ui, text);
+                        rects.lock().unwrap()[i] = r.rect;
+                        if r.clicked() {
+                            fired.lock().unwrap().push(text);
+                        }
+                    }
+                });
+            });
+            out.textures_delta.clear();
+        };
+        let button = |pos, button, pressed| egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let row = egui::pos2(20.0, 15.0);
+        pass(vec![egui::Event::PointerMoved(row)]);
+        pass(vec![button(row, egui::PointerButton::Secondary, true)]);
+        pass(vec![button(row, egui::PointerButton::Secondary, false)]);
+        pass(vec![]);
+        pass(vec![]);
+        let [remove, group] = *rects.lock().unwrap();
+        pass(vec![egui::Event::PointerMoved(remove.center())]);
+        pass(vec![button(
+            remove.center(),
+            egui::PointerButton::Primary,
+            true,
+        )]);
+        pass(vec![egui::Event::PointerMoved(group.center())]);
+        pass(vec![button(
+            group.center(),
+            egui::PointerButton::Primary,
+            false,
+        )]);
+        assert_eq!(*fired.lock().unwrap(), ["Group"]);
     }
 }

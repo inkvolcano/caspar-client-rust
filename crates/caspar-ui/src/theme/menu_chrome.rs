@@ -252,6 +252,28 @@ impl MenuChrome {
             crate::a11y::name_menu(ui, text);
             content(ui)
         });
+        // QMenuBar::mousePressEvent opens the menu on the press, so press,
+        // drag to an entry and let go triggers it (menu::Item takes the
+        // release); egui's MenuButton toggles on the click, which would shut
+        // the menu again on that release, so it is opened once more then.
+        let popup = egui::Popup::default_response_id(&response);
+        let by_press = response.id.with("opened-on-press");
+        let ctx = ui.ctx().clone();
+        if response.is_pointer_button_down_on()
+            && ctx.input(|i| i.pointer.primary_pressed())
+            && !egui::Popup::is_id_open(&ctx, popup)
+        {
+            egui::Popup::open_id(&ctx, popup);
+            ctx.data_mut(|d| d.insert_temp(by_press, true));
+            ctx.request_repaint();
+        } else if ctx.input(|i| i.pointer.any_released())
+            && ctx.data_mut(|d| d.remove_temp::<bool>(by_press)) == Some(true)
+            && response.clicked()
+            && !egui::Popup::is_id_open(&ctx, popup)
+        {
+            // Let go on the title itself: the menu stays open, as in Qt.
+            egui::Popup::open_id(&ctx, popup);
+        }
         // A QMenuBar entry reads as a menu item ("File"), not a push button.
         crate::a11y::menu_role(ui.ctx(), response.id, egui::accesskit::Role::MenuItem, None);
         let now = inner.is_some() || response.hovered() || (lit && response.has_focus());

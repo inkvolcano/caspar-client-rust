@@ -86,7 +86,31 @@ Found on the way: the Library tree opened no right-click menu on the first
 right click of a row that was not selected yet (Qt selects the row, then opens
 the menu). Fixed.
 
+Behaviour fixed after the review of PR #366:
+
+- **Esc in a submenu closes that submenu only** (`QMenu::keyPressEvent`
+  hides the menu that has the keys); its entry stays highlighted in the
+  parent, and the keyboard goes back to that entry. egui closed the whole
+  chain. `menu::submenu` takes the Esc.
+- **Press, drag, let go.** `QMenuBar` opens a menu on the press, and
+  `QMenu` triggers the entry a button is let go over, wherever it went down
+  and for any button. The menu bar titles now open on the press and
+  `menu::Item` triggers on the release (once the pointer has moved since
+  the menu opened, as Qt ignores the release of the opening press).
+- **Mnemonic underlines follow the platform** (`SH_UnderlineShortcut`):
+  every `&x` underlined on Linux, only with Alt cues on Windows, none on
+  macOS (`caspar_common::mnemonic`).
+- Every entry reports Qt's role (menu item, check menu item) with its
+  shortcut as a key binding.
+
 ## Still different
+
+- **A right-click menu opens on the release, not the press.** On Linux and
+  macOS Qt sends `QContextMenuEvent` on the right press, so right-press,
+  move, let go picks an entry. The rundown and Library rows pick their
+  menu's row on the right click, so opening on the press needs their
+  selection to follow the press first. Follow-up in this item, not a
+  deliberate difference.
 
 - **A menu stays inside the window, for now.** Qt's ≡ menus in the
   right-hand column (and long submenus near the bottom) open past the
