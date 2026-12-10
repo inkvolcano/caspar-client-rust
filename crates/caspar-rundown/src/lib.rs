@@ -28,6 +28,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod auto_loop_menu;
 pub mod autoloop;
 pub mod banks;
 pub mod basic;

@@ -102,10 +102,16 @@ impl Rundown<Command> {
             }
         }
         options.allow_remote_triggering = document.allow_remote_triggering;
-        self.paste(&document.items, place, options);
         match document.error {
-            Some(error) => Err(error),
-            None => Ok(()),
+            Some(error) => {
+                // pasteXml leaves from its catch before settling banks.
+                self.paste_unsettled(&document.items, place, options);
+                Err(error)
+            }
+            None => {
+                self.paste(&document.items, place, options);
+                Ok(())
+            }
         }
     }
 

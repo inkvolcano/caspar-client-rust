@@ -1,0 +1,12 @@
+=invalid
+%General//=invalid
+%GeneralGeneral=double:1.0365234584105108e-289
+//Key=invalid
+/key=invalid
+\u{e9}//%4=invalid
+\u{e9}/a=string:\u{3d}true\u{7}\u{8}\u{c}\u{b}\u{d}
+\u{e9}/caf\u{e9}=string:
+\u{e9}/\u{fffd}=string:%41
+groups:|%General|\u{e9}
+keys:|%GeneralGeneral
+status:format

@@ -1,7 +1,7 @@
 //! `SimpleInspectorWidget`: Simple Mode's stripped-down inspector. Label,
 //! channel and layer, and for templates the key/value data with Update.
 
-use crate::deps::{InspectorEvent, ItemId, ItemKind, KeyValue, PlayoutType, Value};
+use crate::host::{InspectorEvent, ItemId, ItemKind, KeyValue, PlayoutType, Value};
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
 use crate::section::{self, Ctx, Section};
 
@@ -147,7 +147,9 @@ impl Section for SimpleInspector {
                         toggle = true;
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
         if toggle {
@@ -170,12 +172,13 @@ impl Section for SimpleInspector {
                 ui.end_row();
                 ui.label("Ch / Layer:");
                 ui.horizontal(|ui| {
-                    if section::spin(ui, &mut self.channel, 1, 99, "", enabled) {
+                    if section::spin_named(ui, &mut self.channel, 1, 99, enabled, "Channel") {
                         if let Some(item) = cx.alive(self.item) {
                             cx.set(item, "channel", Value::Int(self.channel));
                         }
                     }
-                    if section::spin(ui, &mut self.videolayer, 0, 999, "", enabled) {
+                    if section::spin_named(ui, &mut self.videolayer, 0, 999, enabled, "Video layer")
+                    {
                         if let Some(item) = cx.alive(self.item) {
                             cx.set(item, "videolayer", Value::Int(self.videolayer));
                         }

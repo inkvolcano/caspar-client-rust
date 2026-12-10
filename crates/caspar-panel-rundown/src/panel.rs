@@ -5,6 +5,7 @@
 //! x 99 on the first line, five fixed columns from x 99 on the second, status
 //! icons floating at the right and an 8 px active strip at the edge.
 
+use caspar_common::accessible::Accessible;
 use std::collections::HashMap;
 
 use caspar_common::contrast::readable_text_egui;
@@ -49,6 +50,9 @@ struct ViewState {
     /// See [`RundownPanel::set_release_outline`].
     release_outline: Option<Color32>,
     double_tap: keys::DoubleTap,
+    /// The Custom Delay... dialog while it is open: the tab it was opened
+    /// on and the number in it.
+    auto_loop_dialog: Option<(TabId, i32)>,
 }
 
 /// How wide the outline over a row a held release hotkey will fire is
@@ -118,9 +122,58 @@ impl<M: RundownViewModel> RundownPanel<M> {
                 }
             }
         }
+        custom_delay_dialog(ui.ctx(), &mut state.auto_loop_dialog, &mut actions);
         for action in actions {
             model.apply(action);
         }
+    }
+}
+
+/// `autoLoopDelayCustomTriggered`'s `QInputDialog::getInt`: OK sets the
+/// number on the selected rows (as Every N seconds does), Cancel or Esc
+/// does nothing.
+fn custom_delay_dialog(
+    ctx: &egui::Context,
+    dialog: &mut Option<(TabId, i32)>,
+    actions: &mut Vec<RundownAction>,
+) {
+    use menus::custom_delay;
+    let Some((tab, value)) = dialog.as_mut() else {
+        return;
+    };
+    let (tab, mut done, mut ok) = (*tab, false, false);
+    let modal =
+        egui::Modal::new(egui::Id::unique("rundown_auto_loop_custom_delay")).show(ctx, |ui| {
+            ui.heading(custom_delay::TITLE);
+            ui.label(custom_delay::LABEL);
+            let field = ui.add(
+                egui::DragValue::new(value)
+                    .range(custom_delay::MIN..=custom_delay::MAX)
+                    .speed(1),
+            );
+            if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                (done, ok) = (true, true);
+            }
+            ui.horizontal(|ui| {
+                if ui.button("OK").clicked() {
+                    (done, ok) = (true, true);
+                }
+                if ui.button("Cancel").clicked() {
+                    done = true;
+                }
+            });
+        });
+    if modal.should_close() {
+        done = true;
+    }
+    if done {
+        if ok {
+            actions.push(RundownAction::ContextMenu {
+                tab,
+                command: ContextCommand::SetAutoLoopDelay(*value),
+            });
+        }
+        *dialog = None;
     }
 }
 
@@ -157,13 +210,19 @@ fn double_tap(
     }
 }
 
+/// The "Find in all rundowns..." field. The window's Ctrl+F
+/// (`QKeySequence::Find`, `RundownWidget::showSearch`) gives it the focus.
+pub fn search_field_id() -> Id {
+    stable_id("rundown-search")
+}
+
 fn search_bar(
     ui: &mut Ui,
     view: &RundownView,
     state: &mut ViewState,
     actions: &mut Vec<RundownAction>,
 ) {
-    let field_id = stable_id("rundown-search");
+    let field_id = search_field_id();
     if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
         ui.memory_mut(|m| m.request_focus(field_id));
     }
@@ -189,6 +248,10 @@ fn search_bar(
                     },
                 );
                 let response = &edit.response;
+                // The placeholder is the field's only text (Qt reads it too).
+                response.ctx.accesskit_node_builder(response.id, |node| {
+                    node.set_label("Find in all rundowns");
+                });
                 if edit.changed() {
                     reveal = state.search.update(&view.panes);
                 }
@@ -202,12 +265,14 @@ fn search_bar(
                 }
                 if ui
                     .add_sized([28.0, 20.0], egui::Button::new("\u{25b2}"))
+                    .accessible_name("Find previous")
                     .clicked()
                 {
                     reveal = state.search.prev();
                 }
                 if ui
                     .add_sized([28.0, 20.0], egui::Button::new("\u{25bc}"))
+                    .accessible_name("Find next")
                     .clicked()
                 {
                     reveal = state.search.next();
@@ -236,7 +301,23 @@ fn pane_ui(
         return;
     };
     let total_tabs: usize = view.panes.iter().map(|p| p.tabs.len()).sum();
+    // A tab from the other pane may land anywhere on this one, not only on
+    // its bar (`setAcceptDrops` on the pane and its bar).
+    let pane_rect = ui.available_rect_before_wrap();
     tab_bar(ui, view, pane, pane_index, total_tabs, actions);
+    let released = ui.input(|i| i.pointer.any_released());
+    let over = ui
+        .ctx()
+        .pointer_latest_pos()
+        .is_some_and(|p| pane_rect.contains(p));
+    if released && over {
+        if let Some(drag) = egui::DragAndDrop::payload::<TabDrag>(ui.ctx()) {
+            if let Some(action) = tab_drop(*drag, pane_index, None, view.split.is_some()) {
+                egui::DragAndDrop::clear_payload(ui.ctx());
+                actions.push(action);
+            }
+        }
+    }
 
     let Some(tab) = pane.tabs.get(pane.current) else {
         return;
@@ -252,6 +333,39 @@ fn pane_ui(
     timing_bar(ui, tab, &timing, state, actions, now);
 }
 
+/// A rundown tab being dragged (`application/rundown-tab`, "pane:index").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TabDrag {
+    /// The pane it came from.
+    pub pane: usize,
+    /// Its index there when the drag started.
+    pub index: usize,
+}
+
+/// What letting go of a dragged tab does over pane `pane`, on the tab at
+/// `onto` (`None`: elsewhere on the pane). On its own bar the tab moves to
+/// that place (`QTabBar` does it). Over the other pane in split view the tab
+/// moves there (`RundownWidget::eventFilter`). Anywhere else nothing.
+pub fn tab_drop(
+    drag: TabDrag,
+    pane: usize,
+    onto: Option<usize>,
+    split: bool,
+) -> Option<RundownAction> {
+    if drag.pane == pane {
+        let to = onto?;
+        return (to != drag.index).then_some(RundownAction::MoveTab {
+            pane,
+            from: drag.index,
+            to,
+        });
+    }
+    split.then_some(RundownAction::DropTabOnOtherPane {
+        pane: drag.pane,
+        index: drag.index,
+    })
+}
+
 fn tab_bar(
     ui: &mut Ui,
     view: &RundownView,
@@ -264,9 +378,41 @@ fn tab_bar(
     ui.horizontal(|ui| {
         for (index, tab) in pane.tabs.iter().enumerate() {
             let title = format::tab_title(&tab.path, tab.locked);
+            // The tab icon `allowRemoteTriggering` sets
+            // (RemoteTriggeringSmall.png): a lightning glyph here.
+            let title = if tab.allow_remote_triggering {
+                format!("\u{26a1}{title}")
+            } else {
+                title
+            };
+            // `setMovable(true)`: a tab is dragged along its bar, and in
+            // split view out of it onto the other pane.
             let response = ui
-                .selectable_label(index == pane.current, title)
+                .add(
+                    egui::Button::selectable(index == pane.current, title)
+                        .sense(Sense::click_and_drag()),
+                )
                 .on_hover_text(&tab.path);
+            if response.drag_started() {
+                response.dnd_set_drag_payload(TabDrag {
+                    pane: pane_index,
+                    index,
+                });
+            }
+            if let Some(drag) = response.dnd_release_payload::<TabDrag>() {
+                if let Some(action) = tab_drop(*drag, pane_index, Some(index), split) {
+                    actions.push(action);
+                }
+            } else if let Some(drag) = response.dnd_hover_payload::<TabDrag>() {
+                // Over its own pane only another place on the bar takes it;
+                // over the other pane, any tab does.
+                let takes = tab_drop(*drag, pane_index, Some(index), split).is_some();
+                ui.ctx().set_cursor_icon(if takes {
+                    egui::CursorIcon::Grabbing
+                } else {
+                    egui::CursorIcon::NoDrop
+                });
+            }
             if response.clicked() {
                 if view.focused_pane != pane_index {
                     actions.push(RundownAction::FocusPane(pane_index));
@@ -309,7 +455,12 @@ fn tab_bar(
                     }
                 });
             }
-            if ui.small_button("\u{00d7}").clicked() {
+            // QTabBar's close button reads "Close Tab".
+            if ui
+                .small_button("\u{00d7}")
+                .accessible_name("Close Tab")
+                .clicked()
+            {
                 match tabs::close_effect(split, pane.tabs.len(), total_tabs) {
                     CloseEffect::CloseSplit => {
                         actions.push(RundownAction::Rundown(RundownCommand::CloseSplit))
@@ -329,11 +480,14 @@ fn tab_bar(
                     actions.push(RundownAction::FocusPane(pane_index));
                 }
                 dropdown_menu(ui, view, pane, actions);
-            });
+            })
+            .response
+            .accessible_name("Menu");
             if let Some(tab) = pane.tabs.get(pane.current) {
                 if ui
-                    .small_button("\u{2913}")
-                    .on_hover_text("Go to the bottom: select the last item (Ctrl+End)")
+                    // setFocusPolicy(Qt::NoFocus): Ctrl+Home/End do it from the keyboard.
+                    .add(egui::Button::new("\u{2913}").small().sense(Sense::CLICK))
+                    .tip("Go to the bottom: select the last item (Ctrl+End)")
                     .clicked()
                 {
                     actions.push(RundownAction::GoToEdge {
@@ -342,8 +496,9 @@ fn tab_bar(
                     });
                 }
                 if ui
-                    .small_button("\u{2912}")
-                    .on_hover_text("Go to the top: select the first item (Ctrl+Home)")
+                    // setFocusPolicy(Qt::NoFocus): Ctrl+Home/End do it from the keyboard.
+                    .add(egui::Button::new("\u{2912}").small().sense(Sense::CLICK))
+                    .tip("Go to the top: select the first item (Ctrl+Home)")
                     .clicked()
                 {
                     actions.push(RundownAction::GoToEdge {
@@ -359,12 +514,24 @@ fn tab_bar(
 /// The panel's ≡ menu, `RundownWidget::setupMenus`.
 fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec<RundownAction>) {
     let tab = pane.tabs.get(pane.current);
-    pick_rundown(ui, actions, true, "New Rundown", RundownCommand::New);
-    pick_rundown(ui, actions, true, "Open Rundown...", RundownCommand::Open);
     pick_rundown(
         ui,
         actions,
-        true,
+        view.menu.new_rundown,
+        "New Rundown",
+        RundownCommand::New,
+    );
+    pick_rundown(
+        ui,
+        actions,
+        view.menu.open_rundown,
+        "Open Rundown...",
+        RundownCommand::Open,
+    );
+    pick_rundown(
+        ui,
+        actions,
+        view.menu.open_from_repository,
         "Open Rundown from repository...",
         RundownCommand::OpenFromRepository,
     );
@@ -385,8 +552,14 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         }
     });
     ui.separator();
-    pick_rundown(ui, actions, true, "Save", RundownCommand::Save);
-    pick_rundown(ui, actions, true, "Save As...", RundownCommand::SaveAs);
+    pick_rundown(ui, actions, view.menu.save, "Save", RundownCommand::Save);
+    pick_rundown(
+        ui,
+        actions,
+        view.menu.save_as,
+        "Save As...",
+        RundownCommand::SaveAs,
+    );
     ui.separator();
     ui.menu_button("Mark Item", |ui| {
         pick_rundown(ui, actions, true, "As Used", RundownCommand::MarkAsUsed);
@@ -439,7 +612,10 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         ui.close();
     }
     if ui
-        .selectable_label(remote, "Allow Remote Triggering")
+        .add_enabled(
+            view.menu.allow_remote_triggering,
+            egui::Button::selectable(remote, "Allow Remote Triggering"),
+        )
         .clicked()
     {
         actions.push(RundownAction::Rundown(
@@ -455,12 +631,18 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
     pick_rundown(
         ui,
         actions,
-        tab.is_some_and(|t| t.repository_changes_pending),
+        view.menu.insert_repository_changes,
         "Insert Repository Changes",
         RundownCommand::InsertRepositoryChanges,
     );
     ui.separator();
-    pick_rundown(ui, actions, true, "Reload Rundown", RundownCommand::Reload);
+    pick_rundown(
+        ui,
+        actions,
+        view.menu.reload,
+        "Reload Rundown",
+        RundownCommand::Reload,
+    );
     ui.separator();
     pick_rundown(ui, actions, true, "Close Rundown", RundownCommand::Close);
     ui.separator();
@@ -562,6 +744,29 @@ fn tree_ui(
 ) {
     let tree_id = stable_id(("rundown-tree", tab.id.0));
     let settings = &view.settings;
+    // The tree's single Tab stop: rows are not Tab stops of their own (a
+    // QTreeWidget is one), so Tab passes the rundown in one press and the
+    // arrow keys move the selection while it has focus. Registered every
+    // frame (egui drops the focus of an id no widget used) and before the
+    // rows: a click on a row or under them asks for the focus after this,
+    // and a focusable widget that is not hovered gives its focus up on a
+    // press, which would undo that request in the same frame.
+    let stop = ui.interact(ui.available_rect_before_wrap(), tree_id, Sense::FOCUSABLE);
+    stop.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, "Rundown"));
+    if stop.has_focus() {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                tree_id,
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    tab: false,
+                    escape: false,
+                },
+            )
+        });
+    }
+
     let has_focus = ui.memory(|m| m.has_focus(tree_id));
 
     if has_focus {
@@ -592,8 +797,28 @@ fn tree_ui(
                         continue;
                     }
                 }
+                // `QAbstractItemView::MoveHome`/`MoveEnd`: the first or the
+                // last visible row becomes the current one, and the only
+                // one selected.
+                if matches!(key, Key::Home | Key::End) && !m.ctrl {
+                    let rows = rows::visible_rows(tab);
+                    let edge = if key == Key::Home {
+                        rows.first()
+                    } else {
+                        rows.last()
+                    };
+                    if let Some(row) = edge {
+                        actions.push(RundownAction::Select {
+                            tab: tab.id,
+                            item: row.item.id,
+                            toggle: false,
+                            extend: m.shift,
+                        });
+                    }
+                    continue;
+                }
                 if keys::is_navigation(key, m) {
-                    if let Some(next) = rows::neighbour(tab, key == Key::Down) {
+                    if let Some(next) = rows::cursor_step(tab, key == Key::Down) {
                         actions.push(RundownAction::Select {
                             tab: tab.id,
                             item: next,
@@ -652,7 +877,8 @@ fn tree_ui(
 
             // The space under the last row: past the end of the rundown.
             let rest = ui.available_size().max(vec2(0.0, 40.0));
-            let (rect, response) = ui.allocate_exact_size(rest, Sense::click());
+            // Not a Tab stop: the tree is (as one QTreeWidget).
+            let (rect, response) = ui.allocate_exact_size(rest, Sense::CLICK);
             if response.clicked() {
                 ui.memory_mut(|m| m.request_focus(tree_id));
             }
@@ -771,7 +997,8 @@ fn row_ui(
     let compact = tab.compact_view;
     let height = rows::row_height(item, compact);
     let width = ui.available_width();
-    let (full, response) = ui.allocate_exact_size(vec2(width, height), Sense::click_and_drag());
+    // Not a Tab stop: the tree is (see the end of the tree's drawing).
+    let (full, response) = ui.allocate_exact_size(vec2(width, height), Sense::CLICK | Sense::DRAG);
     let indent = row.depth as f32 * INDENTATION;
     let rect = Rect::from_min_max(pos2(full.left() + indent, full.top()), full.max);
     let at = |x: f32, y: f32| rect.min + vec2(x, y);
@@ -790,6 +1017,21 @@ fn row_ui(
     }
 
     let selected = tab.selected.contains(&item.id);
+    // The row is painted: tell a screen reader what it shows (a
+    // QTreeWidgetItem's text).
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::accesskit::Role::TreeItem,
+            true,
+            selected,
+            rows::accessible_text(item),
+        )
+    });
+    // A tree item is selected, not toggled.
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.clear_toggled();
+        node.set_selected(selected);
+    });
     let disabled_opacity = if item.disabled { 0.55 } else { 1.0 };
     let frame_opacity = disabled_opacity * if item.used { 0.25 } else { 1.0 };
 
@@ -1404,7 +1646,8 @@ fn row_ui(
     }
 
     let context_response = response.clone();
-    context_response.context_menu(|ui| context_menu(ui, tab, actions));
+    let dialog = &mut state.auto_loop_dialog;
+    context_response.context_menu(|ui| context_menu(ui, tab, actions, dialog));
 
     full
 }
@@ -1493,10 +1736,15 @@ fn decode_base64(text: &str) -> Option<Vec<u8>> {
 }
 
 /// The row context menu, with the enable rules for the tab's selection.
-fn context_menu(ui: &mut Ui, tab: &RundownTab, actions: &mut Vec<RundownAction>) {
-    // The model owns auto-loop settings; until it reports them the submenu
-    // starts from the defaults the original shows for a fresh item.
-    let s = menus::context_menu_state(tab, |_| None);
+fn context_menu(
+    ui: &mut Ui,
+    tab: &RundownTab,
+    actions: &mut Vec<RundownAction>,
+    auto_loop_dialog: &mut Option<(TabId, i32)>,
+) {
+    // The model reports the rows' auto-loop settings; a row it leaves out
+    // shows the defaults the original shows for a fresh item.
+    let s = menus::context_menu_state(tab, |id| tab.auto_loops.get(&id).cloned());
     let id = tab.id;
     let pick = |ui: &mut Ui,
                 actions: &mut Vec<RundownAction>,
@@ -1663,10 +1911,9 @@ fn context_menu(ui: &mut Ui, tab: &RundownTab, actions: &mut Vec<RundownAction>)
             }
             ui.separator();
             if ui.button("Custom Delay...").clicked() {
-                actions.push(RundownAction::ContextMenu {
-                    tab: tab.id,
-                    command: ContextCommand::CustomAutoLoopDelay,
-                });
+                // Seeded with the first selected row's delay, as the
+                // submenu's ticks are.
+                *auto_loop_dialog = Some((tab.id, menus::custom_delay::start(s.auto_loop_delay)));
                 ui.close();
             }
         });
@@ -1757,7 +2004,7 @@ fn timing_bar(
                 .desired_width(72.0)
                 .font(font.clone()),
         );
-        let response = response.on_hover_text(
+        let response = response.accessible_name("Hard out").on_hover_text(
             "The time this rundown must be off air, such as 21:00 or 21:00:00.\n\
              Saved with the rundown. Clear it to turn back-timing off.",
         );
@@ -1821,6 +2068,30 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_dragged_tab_moves_along_its_bar_or_to_the_other_pane() {
+        let drag = TabDrag { pane: 0, index: 2 };
+        assert_eq!(
+            tab_drop(drag, 0, Some(0), false),
+            Some(RundownAction::MoveTab {
+                pane: 0,
+                from: 2,
+                to: 0
+            })
+        );
+        assert_eq!(tab_drop(drag, 0, Some(2), true), None, "on itself");
+        assert_eq!(tab_drop(drag, 0, None, true), None, "its own pane");
+        assert_eq!(
+            tab_drop(drag, 1, None, true),
+            Some(RundownAction::DropTabOnOtherPane { pane: 0, index: 2 })
+        );
+        assert_eq!(
+            tab_drop(drag, 1, Some(0), true),
+            Some(RundownAction::DropTabOnOtherPane { pane: 0, index: 2 })
+        );
+        assert_eq!(tab_drop(drag, 1, None, false), None, "no split");
+    }
     use crate::model::Group;
 
     /// Runs the search bar for one frame with `events`, returning the
@@ -1836,6 +2107,7 @@ mod tests {
             focused_pane: 0,
             settings: DisplaySettings::default(),
             recent: Vec::new(),
+            menu: Default::default(),
         };
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
@@ -1943,5 +2215,107 @@ mod tests {
         assert_eq!(ext, "png");
         assert_eq!(bytes, b"hello");
         assert!(decode_data_uri("http://x").is_none());
+    }
+}
+
+#[cfg(test)]
+mod tree_keys {
+    use super::*;
+    use crate::model::{RundownItem, RundownTab};
+
+    fn key(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// One frame of the tree with `events`; what it asked for.
+    fn frame(
+        ctx: &egui::Context,
+        tab: &RundownTab,
+        state: &mut ViewState,
+        events: Vec<egui::Event>,
+    ) -> Vec<RundownAction> {
+        let view = RundownView {
+            panes: Vec::new(),
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0))),
+            events,
+            ..Default::default()
+        };
+        let mut actions = Vec::new();
+        let mut output = ctx.run_ui(input, |ui| {
+            tree_ui(
+                ui,
+                &view,
+                tab,
+                &Timing::default(),
+                state,
+                &mut actions,
+                true,
+                0,
+            );
+        });
+        output.textures_delta.clear();
+        actions
+    }
+
+    fn selected(actions: &[RundownAction]) -> Vec<ItemId> {
+        actions
+            .iter()
+            .filter_map(|a| match a {
+                RundownAction::Select { item, .. } => Some(*item),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_tree_keeps_the_keyboard_and_walks_rows_like_qt() {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![
+            RundownItem::new(1, "MOVIE", "a"),
+            RundownItem::new(2, "MOVIE", "b"),
+            RundownItem::new(3, "MOVIE", "c"),
+        ];
+        tab.current = Some(ItemId(3));
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        frame(&ctx, &tab, &mut state, Vec::new());
+        // A click under the rows gives the tree the keyboard.
+        let at = Pos2::new(300.0, 350.0);
+        frame(&ctx, &tab, &mut state, vec![egui::Event::PointerMoved(at)]);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&ctx, &tab, &mut state, vec![button(true), button(false)]);
+        // Frames with nothing pressed: egui drops the focus of a widget it
+        // does not see, which is how the keys used to go nowhere.
+        for _ in 0..3 {
+            frame(&ctx, &tab, &mut state, Vec::new());
+        }
+        let home = frame(&ctx, &tab, &mut state, vec![key(egui::Key::Home)]);
+        assert_eq!(selected(&home), [ItemId(1)], "Home: the first row");
+        tab.current = Some(ItemId(1));
+        let down = frame(&ctx, &tab, &mut state, vec![key(egui::Key::ArrowDown)]);
+        assert_eq!(selected(&down), [ItemId(2)]);
+        tab.current = Some(ItemId(2));
+        let down = frame(&ctx, &tab, &mut state, vec![key(egui::Key::ArrowDown)]);
+        assert_eq!(selected(&down), [ItemId(3)], "the arrows stay in the tree");
+        let end = frame(&ctx, &tab, &mut state, vec![key(egui::Key::End)]);
+        assert_eq!(selected(&end), [ItemId(3)], "End: the last row");
     }
 }

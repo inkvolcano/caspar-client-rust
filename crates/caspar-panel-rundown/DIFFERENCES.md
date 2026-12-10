@@ -39,6 +39,11 @@ why.
   has no place for widgets in its bar.
 - **Tab close buttons** are a small × after each tab title rather than
   inside the tab. What closing does (`tabs::close_effect`) is the original's.
+- **Tabs are dragged and dropped, not slid.** A tab dragged along its bar
+  moves when it is let go on another tab (`tab_drop`), where `QTabBar` slid
+  it live; dragged onto the other split pane it moves there, as in the
+  original. The remote triggering icon on a tab is a ⚡ glyph in front of
+  the title, shown for every tab whose rundown allows remote triggering.
 - **Selection and alternating-row colours** come from the egui theme; the
   original's came from the application style sheet, which the shell ports.
 
@@ -93,6 +98,12 @@ original dialog against a local server). What differs:
   without a trailing newline loses a rundown), the HTTP status is ignored (an
   error page's lines are listed), and accepting with no row selected gives an
   empty path, so nothing opens.
+- **The tree is one Tab stop and its rows are not** (item 120), as one
+  QTreeWidget is. Rows were Tab stops of their own before, and the tree itself
+  could not be reached with Tab, so the arrow keys only worked after a click.
+  The Go to top/bottom buttons are not Tab stops (`Qt::NoFocus`, as in the
+  original). Rows read out as tree items: label, type, server, channel, layer
+  and states.
 
 ## Readable row text (item 121)
 

@@ -196,6 +196,8 @@ fn show_help(program: &str) {
 }
 
 fn main() -> ExitCode {
+    // `QElapsedTimer startClock`: the startup line counts from here.
+    caspar_ui::frame_stats::mark_process_start();
     // `AppNap appNap;` on Q_OS_MAC: held until main returns.
     #[cfg(target_os = "macos")]
     let _app_nap = app_nap::AppNap::new();
@@ -259,6 +261,8 @@ fn main() -> ExitCode {
     // `main`'s scope in the original: nothing the client started is left
     // running, whichever way the window ended.
     caspar_ui::shutdown::kill_children();
+    // Reports of panics caught while the window ran go in the log first.
+    caspar_log::crash::flush();
     match result {
         Ok(()) => {
             // Closed normally.

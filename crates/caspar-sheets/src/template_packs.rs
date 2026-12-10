@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use caspar_ops::deps::{ConfigStore, DeviceInfo};
+use caspar_ops::host::{ConfigStore, DeviceInfo};
 use caspar_ops::template_installer::{self as installer, Throttle};
 use serde_json::Value;
 

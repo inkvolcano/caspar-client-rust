@@ -22,7 +22,6 @@
 #[cfg(feature = "core")]
 pub mod bridge;
 pub mod db;
-pub mod deps;
 pub mod device_filter;
 pub mod drag;
 pub mod events;
@@ -33,11 +32,12 @@ pub mod presets;
 pub mod rows;
 pub mod tools;
 mod view;
+pub mod view_model;
 
 pub use db::DbViewModel;
-pub use deps::{DeviceModel, LibraryModel, LibraryViewModel, OgrafManifest, PresetModel};
 pub use drag::{LibraryDrag, LIBRARY_DATA_ITEM_MIME, LIBRARY_ITEM_MIME};
 pub use events::LibraryEvent;
 pub use panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers};
 pub use presets::{PresetDialog, PresetDialogResult};
 pub use rows::Page;
+pub use view_model::{DeviceModel, LibraryModel, LibraryViewModel, OgrafManifest, PresetModel};

@@ -1,0 +1,12 @@
+# Server Status: one server answering (the fake server), one that is not,
+# PVW and STEP buttons and the channel lock grid shown.
+panel | ServerStatus
+size | 300 | 230
+now | 2026-12-10T12:34:56Z
+config | ShowServers | true
+config | ShowChannelLocks | true
+config | ShowPVWButton | true
+config | ShowSTEPButton | true
+config | DisconnectMode | direct
+server | Studio A | live | 1 | 2.3.3 LTS
+server | Backup | down | 1 |

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use crate::catalog::{self, Kind, Row, ROWS, SECTIONS};
-use crate::deps::{
+use crate::host::{
     LayoutRules, PackListing, SettingsBackend, SettingsServices, SCOPE_PANEL, SCOPE_SIMPLE,
 };
 use crate::qt;

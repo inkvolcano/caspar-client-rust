@@ -13,7 +13,7 @@ use caspar_amcp::resolve::SharedResolver;
 use caspar_amcp::{commands, AmcpConnection, ConnectionEvent};
 
 use crate::bus::{Bus, Subscription};
-use crate::deps::{CasparDevice, DeviceEvent, SharedDevice};
+use crate::interfaces::{CasparDevice, DeviceEvent, SharedDevice};
 
 /// A server connection as the managers use it: an `AmcpConnection` with the device's
 /// settings, its signals and a log of the commands sent.

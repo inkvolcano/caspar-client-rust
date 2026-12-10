@@ -9,7 +9,6 @@ use std::path::Path;
 
 use caspar_common::media_listing::SortBy;
 
-use crate::deps::{LibraryModel, LibraryViewModel};
 use crate::device_filter::DeviceFilter;
 use crate::drag::{self, LibraryDrag};
 use crate::events::LibraryEvent;
@@ -17,6 +16,7 @@ use crate::ograf;
 use crate::presets;
 use crate::rows::{self, col, Page, Row};
 use crate::tools;
+use crate::view_model::{LibraryModel, LibraryViewModel};
 
 /// `Output::DEFAULT_CHANNEL` and `Output::DEFAULT_VIDEOLAYER`.
 pub const DEFAULT_CHANNEL: i32 = 1;
@@ -326,7 +326,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
     /// `importPreset`, once the shell's file dialog has a path.
     pub fn import_preset(&mut self, path: &Path) -> io::Result<()> {
         if let Some((name, data)) = presets::read_preset_file(path)? {
-            self.vm.insert_preset(crate::deps::PresetModel {
+            self.vm.insert_preset(crate::view_model::PresetModel {
                 id: 0,
                 name,
                 value: data,

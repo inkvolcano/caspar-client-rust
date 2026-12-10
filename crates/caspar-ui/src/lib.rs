@@ -8,11 +8,13 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod a11y;
 pub mod app;
 pub mod appearance;
 pub mod color;
 pub mod config;
 pub mod dock;
+pub mod frame_stats;
 pub mod gpi;
 pub mod host;
 pub mod hosted;
@@ -23,7 +25,9 @@ pub mod ndi;
 pub mod onair_host;
 pub mod panel_guard;
 pub mod panels;
+pub mod perf;
 pub mod remote;
+pub mod repaint;
 pub mod rundown_host;
 pub mod rundown_vm;
 pub mod server_status_feed;

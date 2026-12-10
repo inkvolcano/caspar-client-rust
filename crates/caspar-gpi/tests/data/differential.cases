@@ -1,0 +1,2430 @@
+# caspar-gpi differential cases, seed 1806915
+case 0
+reply da 05
+gpi_tally 11 L
+gpi_pulse 0 L
+gpo 0 10 L 11
+gpo 1 7 H 55
+connect
+settle
+fire 1
+send 32300d0a61
+send 780d0a2d310d0a34310d
+send 0a11e03131
+pause 0
+send 0c
+send 37310d0a
+send da8a99
+sync
+send 3a300d0a
+sync
+settle
+count gpi
+fire 0
+send 37
+send 310d0a34310d0a3630103b2f
+send 3060e7
+sync
+send 7c6d992c3b310d0a37300d
+send 0a3b310d0a3478
+send 0d0a
+pause 1
+send 34780d0a34310d0a34300d
+send 0a34300d0a34780d0a
+send 34310d0a566042e4ab74
+send 63a82d300d0a3b300d
+send 0a3130
+send 0d0a
+sync
+settle
+gpo 2 0 H 57
+settle
+send 37310d0a37310d0a3730
+send 0d0a37310d0a37300d0a3830
+pause 0
+send 0d
+send 0a
+sync
+sync
+settle
+end
+case 1
+reply 37 36
+gpi_pulse 50 H
+connect
+settle
+gpi_tally 4 H
+drop
+restore
+settle
+gpo 0 10 L 11
+settle
+gpo 1 7 H 16
+settle
+gpi_stop 2
+fire 0
+fire 0
+fire 0
+gpi_stop 50
+gpi_pulse 11 L
+send 37310d0a2f
+send 3083afe33d0ec62d30
+send 0d0a
+send 3530
+pause 3
+send 0d0a3b30d0de35300d0a3330
+send 0d
+send 0a31309b2dfb64f936780d
+pause 1
+send 0a36310d0a36310d0a36300d
+pause 2
+send 0a36300d0a36310d0a36
+pause 2
+send 310d0a0dd7
+send 626249
+sync
+send 3a300d0a3030ac1f36
+send 300d0a36311688
+send 3a300d0a5830e7e40d6f
+send 320d0a0a30
+send e5
+sync
+send 300a3730
+send 0d0aff310d0af88d71f438
+send 78
+send 0d0a38780d0a
+send 38310d0a3831
+send 0d0a2f314eec61780d0a
+send 6231
+send 3777
+send 93e1
+sync
+settle
+gpo 2 -1 H 51
+settle
+send 30310d0a
+send 17d2261a33300d0a33
+pause 2
+send 310d0a33310d0a33310d
+pause 2
+send 0a33780d0a3331
+send 0d0a33300d0a3331
+pause 1
+send 0d0a33780d
+pause 0
+send 0a33300d0a6f300d0a6230
+pause 0
+send 0d0a62300d0a6230
+send 0d0a6230
+send 0d0a
+send 62300d0a62310d0a62300d0a
+send 62310d0a6231
+send 0d0a32780d
+send 0a
+send 3278
+send 0d0a32300d0a32300d0a
+pause 3
+send 32310d0a32310d
+send 0a32
+pause 3
+send 780d
+send 0a32780d0ad5300d5587
+pause 3
+send 33a532300d0a32780d0a32
+send 310d0a32300d
+send 0a35300d0a35300d
+send 0a35310d0a35780d0a
+pause 1
+send 35300d0a3530
+send 0d0a35310d0a
+send ad
+sync
+fire 0
+fire 0
+fire 0
+fire 0
+settle
+gpo 3 10 H 30
+settle
+sync
+settle
+end
+case 2
+reply 30 33
+gpo 0 0 L 39
+gpo 1 10 L 38
+connect
+settle
+gpi_pulse 7 L
+count gpo
+send 30310d0a38300d0a
+send 6230
+send 01d061210d0a37310d0a
+pause 3
+send b930
+send 808034300d0a34
+send 310d0a34310d
+send 0a34310d0a3431
+pause 0
+send 0d
+send 0a34310d
+pause 2
+send 0a34
+pause 3
+send 300d0a
+send 34780d0a34300d0a34
+send 310d0a89783d89
+sync
+count gpi
+gpo 2 9 H 40
+settle
+count gpo
+sync
+settle
+end
+case 3
+reply 32 56
+gpo 0 5 L 39
+connect
+settle
+gpo 1 8 H 28
+settle
+count gpo
+gpo 2 12 H 11
+settle
+fire 0
+fire 0
+fire 0
+send 61780d0a
+send 2d310d0a3130e511f04afc8b
+send 31310d0a0a300c310a
+send c8c945
+sync
+fire 0
+fire 0
+fire 0
+fire 0
+settle
+fire 1
+fire 1
+fire 1
+settle
+sync
+settle
+end
+case 4
+reply 36 39
+gpi_pulse 11 L
+gpi_tally -49 H
+gpo 0 8 L 34
+connect
+settle
+send 32310d
+send 0a2f780d0a2f780d0a2f300d
+send 0a
+send 2f310d0a2f
+send 300d0a2f780d0a
+send 2f300d0a2f300d0a2f300d
+pause 0
+send 0a30310d0a34310d0a3130
+send 0d0a31310d
+pause 1
+send 0a31780d
+send 0a31300d0a31300d0a
+send 31
+send 300d0aa9
+send 39
+send 0037
+sync
+send 3531
+send 0d0a35300d0a
+sync
+gpo 1 4 L 54
+settle
+fire 1
+fire 1
+send 35300d
+send 0a6761210d0a38300d0a
+send 38310d0a38300d0a38310d0a
+send 39
+send 31
+send c3c2
+send f0f591
+sync
+settle
+gpo 2 4 L 56
+settle
+fire 1
+send 2d300d0a62300d0acc12e35b
+sync
+send 61780d0a33300d
+send 0a33310d0a3330
+pause 0
+send 0d0a33
+pause 3
+send 780d0a33310d0a
+send 33780d0a33310d0a
+send 33300d0a3331
+pause 3
+send 0d0a30300d0ae7eb0a62314a
+send 86
+send 34
+send 31
+send 0d0a
+pause 3
+send 34310d0a34310d0a34
+send 300d0a34310d0a34310d0a
+send 34780d
+send 0a34310d0a2d31
+pause 0
+send 0d0a
+send 47
+sync
+settle
+drop
+restore
+settle
+sync
+settle
+end
+case 5
+reply 31 37
+gpi_pulse 50 H
+gpi_pulse 1 H
+gpi_tally 0 L
+gpo 0 6 H 46
+gpo 1 9 H 12
+connect
+settle
+count gpo
+send 84f536d361210d0a
+send 36310d0a3230
+send 0d0a2f300d0a3230
+send 0d0a
+pause 0
+sync
+send 32300d0a30310d
+pause 2
+send 0a30310d0a3030
+send 0d0a30
+send 780d0a30780d0a30780d0a
+send 30310d0a
+sync
+gpi_stop 4
+fire 0
+fire 0
+gpi_pulse 2 L
+settle
+count gpo
+fire 0
+send d9f7
+send 3854343051ff33780d
+send 0a33300d0a33
+pause 3
+send 310d0a34300d0a34
+send 300d0a
+send 34310d0a3a300d0a
+send 34300d0a3731
+send 0d0a3778
+send 0d0a37300d0a37300d0a37
+send 300d0a3730
+send 0d0a62310d0a2d780d0a
+send 2d300d0a2d
+send 300d0a0d310dff310d0a
+send 9b
+sync
+gpi_tally -49 H
+send 3731
+send 0d0a
+sync
+settle
+sync
+settle
+end
+case 6
+reply 34 38
+gpi_tally 4 L
+gpi_tally -1 H
+gpi_tally 9 H
+gpo 0 10 H 15
+gpo 1 7 H 11
+connect
+settle
+send 35780d0a35310d0a35
+pause 1
+send 300d0a35310d0a
+send 39310d0ac01a
+send 928b3a310d0a36300d
+pause 3
+send 0a3b780d
+send 0a3b310d0a3b310d0a3b30
+send 0d0a3b300d0a3b780d
+send 0a3b300d0a
+pause 1
+sync
+send 69330d0a30300d0af6
+send 51
+send de7abf4626c530300d
+send 0a3b310d
+send 0a
+send 2d300d0a32310d0a3af225
+send 3dcc1de9430baefd25
+sync
+gpo 2 10 H 52
+settle
+count gpo
+send 2d300d0a3031
+send 0d0a35300d
+send 0a35780d0a35300d
+send 0a35300d0a35300d0a
+send 35
+send 310d0a35
+send 310d0a35300d0a35310d
+send 0a62315c6c61210d0a613f0d
+send 0a
+send 0ac9
+send 8b41
+sync
+sync
+settle
+end
+case 7
+reply 39 84
+gpo 0 9 H 38
+connect
+settle
+send 35310d0a61210d0a
+send 30300d0a
+pause 2
+send 313131ff300d0a3130
+send 0d0a2d310d0a
+send 94
+sync
+fire 0
+fire 0
+send ebc8310a3131
+send 33300d0a3a300d0a61210d0a
+send ff3167ba30300d0a30300d
+send 0a38
+send 300d0a35310d0a
+pause 1
+send 42b3
+sync
+gpi_pulse 4 L
+gpi_tally 50 H
+send ff
+pause 3
+send 310d0a363029a30ae9
+pause 0
+send 0a8836300d0a3530f6ae37
+send 300d0a30310d0a
+pause 2
+send ee0d2d300d0a2d30
+send 0d0a2d310d0a2d310d0a
+send 2d300d0a
+send 3b310d0a
+send 9f97
+pause 0
+sync
+fire 0
+fire 0
+gpi_tally 1 H
+send 3a310d
+pause 1
+send 0a3231
+send 0d0a32310d0a32310d
+send 0a32780d0a32
+send 300d0a32310d0a3230
+pause 1
+send 0d0a3278
+pause 0
+send 0d0ae216451d
+send 37310d0a
+pause 3
+sync
+settle
+count gpo
+gpo 1 4 H 47
+settle
+send 3a30b6c27df152ff
+send 302271
+send 52
+sync
+send 37300d0a3231
+send 0d0a2f3183
+pause 3
+send 49f40d302d30
+pause 3
+send 0d0a
+send c1
+sync
+send 3b30d07b
+send 3630cc7439300d0a32300d
+pause 1
+send 0a
+send 32310d0a32780d0a3231
+send 0d0a32300d0a32780d
+pause 1
+send 0a32780d0a32310d0a39310d
+send 0a39310d0a39300d0a3931
+send 0d0a39300d0a39310d
+pause 0
+send 0a39780d0a39300d0a3978
+pause 0
+send 0d0a39300d0ae08c0d8052c0
+send b3613f0d0a5b933132
+send 310d0a32300d0a3230
+send 0d0a
+send 32310d0a32780d0a61210d0a
+send 81bf
+sync
+sync
+settle
+end
+case 8
+reply b4 31
+gpi_pulse 10 H
+gpi_pulse 11 H
+connect
+settle
+gpi_tally 0 L
+send 32
+send 360c68373030cc
+sync
+gpi_stop 50
+count gpi
+count gpo
+send 32306d039c424ee132310d0a
+send 323095f8
+sync
+count gpi
+gpi_pulse 9 H
+send 3431602dcc57b9a33b
+pause 1
+send 300d0a
+pause 3
+sync
+send 38310d0a
+send 3878
+pause 0
+send 0d0a69630d0a
+send 69380d0a
+sync
+sync
+settle
+end
+case 9
+reply 37 30
+gpi_tally 8 H
+gpi_pulse 1 H
+gpi_tally 11 H
+gpo 0 12 H 32
+connect
+settle
+send 30300d0a5b9b3d0d
+send 6f
+send 390d0a3530
+pause 1
+send 0d0a1c5530300a
+send 9b
+send 1c41
+sync
+send 6f360d0aa7a96a52
+send 3530
+send 0d0a39300d0a2f300d0a66bf
+send 689d33300d0a31300d0a
+sync
+send 37310d0a3730
+send 0d0a2f31
+send 0d0a30310d0a30780d0a3030
+send 0d0aff310d0a6f390d
+send 0a69320d0a0d56
+pause 3
+send 30306d8cc6a5d0
+send ae5889
+sync
+gpi_stop 9
+count gpo
+gpi_pulse 8 L
+gpi_pulse 10 L
+send 34780d0a34310d
+pause 0
+send 0a34310d
+send 0a3431
+send 0d
+send 0a34
+send 300d0a34
+pause 1
+send 300d0a34780d0a31300d0a
+pause 3
+send ef5b956e32310d0a32310d
+send 0a31300d0a
+sync
+fire 0
+fire 0
+settle
+gpo 1 8 L 19
+settle
+fire 0
+fire 0
+send 0d31
+send c282
+sync
+send 38
+send 310d0a2f300d0a2d3140032d
+send 300d0a34300d0a
+sync
+send ff300d0a
+pause 0
+send ff310d0aff
+send 310d0aff
+send 300d0a
+sync
+settle
+sync
+settle
+end
+case 10
+reply 33 32
+connect
+settle
+send 33300d0a
+send 30300d0a
+send 2f300d0a
+sync
+send 3430ca04
+pause 3
+sync
+gpo 0 3 H 24
+settle
+gpo 1 6 L 57
+settle
+gpi_pulse 5 L
+fire 0
+fire 0
+fire 0
+gpi_pulse 5 H
+settle
+sync
+settle
+end
+case 11
+reply 33 5c
+gpi_pulse 3 L
+gpi_tally 2 L
+gpi_pulse 5 L
+connect
+settle
+send b93cee80
+send 35316695f10ced56843dc4
+send 222f310d
+send 0a2f300d0a2f78
+pause 2
+send 0d0a2f300d0a
+pause 0
+send 2f780d0a2f300d
+send 0a2f300d0a
+sync
+count gpo
+send 32310d0a8230302d31defa
+send 3b30
+pause 1
+send 0d
+send 0a613f0d0a6fa20d0a3431
+send 0d0aff31843a
+send 51
+sync
+send 4b17b464
+pause 3
+send 3530
+send 0d0a3531
+send 0d0a35780d0a35
+send 300d0a35780d0a
+send 35300d
+send 0a35310d0a35300d0a3578
+send 0d0a38314aca6f380d0a35
+send 310d0a1e713136780d0a3678
+send 0d0a36
+send 310d0a3630
+send 0d0a36310d0a36310d0a3678
+pause 3
+send 0d0a
+pause 0
+send 36310d0a36300d0a3630
+send 0d0a33310d0a30
+send 310d0a30300d0a30310d
+send 0a30300d0a30310d0a30300d
+send 0a3431
+send 0d0a
+send 40
+sync
+gpi_stop 3
+send 34310d0a69400d0a3031
+send 0d0a
+send 30300d0a30300d
+pause 2
+send 0a30
+send 780d0a30780d0a30
+send 300d0a30310d0abca8a7c2
+send 6f310d0a30300d0a
+send 37
+pause 0
+send 310d0a38300d0a38
+send 310d0a33302eb3
+sync
+gpo 0 3 L 28
+settle
+send 34310d0abd33300d0a33
+send 310d0a33
+send 300d0a33780d
+send 0a
+pause 3
+send 33310d0a33780d
+send 0a0a5933
+send 30aed736
+send 300d0a38300d0a
+send 19
+sync
+sync
+settle
+end
+case 12
+reply 39 34
+gpi_pulse -3 H
+gpo 0 10 H 27
+connect
+settle
+send 32300d0a34
+send 310d0a34
+send 310d0a34300d0a34
+send 310d0a34300d0a34300d0a34
+send 780d0a34300d0a30300d
+send 0a30300d0a3031
+send 0d0a30300d0a30300d0a3031
+send 0d0aefad232061780d0a61
+send af6218310d69cd0d0a
+send 6a2ff414
+pause 2
+send 232b
+sync
+fire 0
+fire 0
+fire 0
+send 34300d0a38316d836935
+send 0d
+send 0a
+sync
+gpi_tally 2 H
+send 2d300d0a33780d0a3330
+send 0d0a33310d0a3331
+send 0d0a33300d0a33300d0a33
+send 31
+pause 0
+send 0d0a33310d0a
+sync
+settle
+gpo 1 10 L 35
+settle
+sync
+settle
+end
+case 13
+reply cd 36
+gpi_tally 5 L
+gpi_pulse 50 L
+gpi_tally -1 H
+gpo 0 12 H 23
+connect
+settle
+send b7c2b96d61210d0a34310d0a
+send 36300d0a
+send 61210d0a3b310d0a31300d
+send 0a3231
+pause 2
+send e0b3
+sync
+send 35310d0a3630
+send 0d0a35300d
+send 0a36310d0a3b31
+pause 1
+send 0d0a3b310d
+send 0a3b300d0a
+sync
+gpi_tally 7 H
+drop
+fire 0
+restore
+settle
+send 38300d0ae20884
+send 9130310d0a33310d0a
+send 3530d62a31300d0a2d30
+send 0d0a2d310d0a2d30
+send 0d0a2d780d0a2d780d0a
+pause 3
+sync
+gpi_tally -49 H
+gpo 1 5 L 47
+settle
+gpo 2 12 L 49
+settle
+send 30300d0a30310d
+send 0a3031
+send 0d0a30310d
+send 0a3030
+send 0d0a30310d0a30300d
+send 0a30310d0a69310d0a
+send 0d0a
+send 31306f340d0a38300d0a
+send 38300d0a38780d0a3831
+send 0d0a38780d0a
+send 38310d0a38300d0a
+send 38300d0a
+send 38780d0a61
+send 780d0a2f300d0a2f780d0a2f
+send 300d0a2f310d0a2f310d0a2f
+send 310d
+send 0a2f
+send 31
+send 0d0a2f310d0a2f30
+send 0d0a2f300d0a2f300d
+send 0a
+sync
+gpi_tally 6 H
+gpi_pulse 3 H
+send 61210d0a32300d0a37300d0a
+send 69330d0a0a310a62300d0a
+pause 3
+send 62310d0a
+send 6278
+pause 2
+send 0d0a62780d0a62780d0a62
+send 30
+pause 3
+send 0d0a62300d0a6231
+send 0d0a6932
+send 0d0a3b300d
+send 0a
+send 3b310d0a
+send 32310d0a6a
+send 2b659c
+send 2e
+sync
+send 37300d0a
+send 34300d0a0a
+send a1ce9b
+sync
+fire 1
+fire 1
+settle
+sync
+settle
+end
+case 14
+reply 30 35
+connect
+settle
+send 62300d0a2ff05edd30032d30
+send 0d0a31310d0a2f318c
+send f59215ff8f373099fc
+pause 2
+send 2f300d0a6121
+pause 0
+send 0d
+send 0a31310d0a35300d0a35
+pause 3
+send 300d0a3531
+send 0d
+send 0a35310d0a3578
+send 0d0a
+send 2c25
+sync
+drop
+gpo 0 2 H 21
+settle
+fire 0
+restore
+settle
+fire 0
+fire 0
+settle
+send 62
+pause 50
+drop
+fire 0
+restore
+settle
+send 31317d1f6178
+send 0d0a613f0d0a31310d0a
+pause 3
+send 33310d0a33780d0a3331
+send 0d0a33300d
+send 0a33300d0a
+sync
+sync
+settle
+end
+case 15
+reply 31 32
+gpi_pulse 5 L
+gpi_tally 1 H
+gpi_pulse -49 H
+gpi_tally 0 L
+connect
+settle
+gpo 0 1 H 46
+settle
+send 0d62
+pause 50
+drop
+gpo 1 10 H 25
+settle
+restore
+settle
+gpo 2 1 L 49
+settle
+gpi_stop 0
+gpi_tally 1 H
+count gpo
+sync
+settle
+end
+case 16
+reply 36 38
+gpo 0 9 L 46
+gpo 1 4 H 22
+connect
+settle
+fire 1
+fire 1
+fire 1
+send 0a8b356a0ade3130780d
+pause 2
+send 0a30310d0a3031
+send 0d0a30310d0a30
+send 300d0a39
+send 300d0a39
+send 300d0a39
+send 300d0a
+send 39310d0a3931
+pause 0
+send 0d0a39300d0a
+send 3a
+send 300d0a3a310d0a3a
+send 780d0a3a300d0a2d310d
+send 0a2d780d0a2d780d0a2d310d
+send 0a
+send 2d310d0a38310d0a34
+send 310d0a4360
+send b935be
+sync
+gpi_pulse 4 H
+fire 1
+fire 1
+fire 1
+settle
+count gpi
+send 5ca74654
+sync
+send 6fb1
+send 0d0a
+pause 0
+sync
+fire 1
+fire 1
+send bc9ac5f1
+sync
+send ff30
+send 0d0a3a310d0a3a30
+send 0d0a3b310d0afbfa
+pause 1
+send df0d69370d
+send 0a
+sync
+settle
+fire 0
+settle
+gpo 2 6 L 28
+settle
+sync
+settle
+end
+case 17
+reply 32 32
+connect
+settle
+send 0d62300d0aff300d0a3231
+pause 2
+send a5f561780d0a3030
+send 0d0a3030
+send 0d0a30310d0a3030
+send 0d0a30300d0a30300d0a
+send 30780d0a30
+send 31
+send 0d0a
+send 30780d0a30780d
+send 0a35
+send 310d0a3b780d0a
+send 3b300d0a3b300d0a3b
+send 300d0a3b310d0a32780d0a
+pause 2
+send 32300d0a32
+send 300d0a2d300d0a
+pause 3
+send 2d
+send 300d0a2d300d0a2d30
+pause 2
+send 0d0a2d310d0a2d300d0a2d78
+send 0d0a2d78
+pause 2
+send 0d0a39300d0a
+send d71189
+sync
+send ff310d0a37310d0a69
+send 08
+send 0d0a
+sync
+gpo 0 12 L 42
+settle
+send 6f
+send 360d0a53
+send 38
+send 29ed24f936
+send 300d0a39310d0aff
+send 31730b
+send f368
+sync
+send 62300d0a
+send 8c25f7f2313106f7
+send 6fa60d0a62310d0a6278
+send 0d0a62310d
+send 0a62780d0a
+pause 2
+send 62300d0a
+send 6f310d0a37780d
+pause 2
+send 0a37300d
+send 0a3730
+send 0d0a38310d
+send 0a38310d0a
+sync
+gpi_tally 1 H
+send 35780d
+send 0a35310d0a613f0d0a
+send e50eff310d0a
+send 62e5
+sync
+send 36310d0a3330
+send 0d0a3331
+send 0d0a
+send a6
+send 0e1d
+pause 3
+send 8734300d0a
+sync
+send 3b
+send 780d0a3b
+send 310d0a3b780d0a3b
+send 310d0a3b300d0a3b300d
+send 0a3b300d0a32310d0a3231
+send 0d0a32310d0a3231
+send 0d0a32
+send 300d0a
+send 32300d0a32310d0a3230
+send 0d0a32300d0a
+send 33300d0a3b310d0a
+sync
+gpi_tally -1 H
+fire 0
+gpi_pulse 2 H
+fire 0
+settle
+sync
+settle
+end
+case 18
+reply ce 39
+gpi_tally 11 H
+gpo 0 8 L 17
+connect
+settle
+count gpi
+send 39315dc639310d0a39
+send 780d0a
+send 39
+send 780d0a39310d0a39300d0a39
+send 780d0a3a310d0a3a780d
+pause 3
+send 0a3a310d
+pause 1
+send 0a3a300d0aff31bb
+send 1c2f30
+send 0d0a61
+send 78
+send 0d0a3b31aa
+send 8b6932
+pause 0
+send 0d0a3b300d0a613f0d
+send 0a61780d0a
+sync
+send 3431
+send 0d0a
+pause 3
+send 34300d0a34
+send 300d0a
+pause 1
+send 34300d0a
+pause 1
+sync
+gpi_tally 50 L
+gpo 1 4 H 32
+settle
+gpo 2 8 H 45
+settle
+gpi_stop 50
+send ff300d0a3a300d0aa3
+send 4933780d0a33300d0a33300d
+send 0a33300d0a33
+pause 2
+send 300d0a3330
+pause 3
+send 0d0a33780d0a33300d0a3330
+pause 0
+send 0d0a33310d0a32310d0a3278
+pause 1
+send 0d0a32310d0a32300d0a32
+send 310d0a32310d0a32780d0a3b
+pause 3
+send 300d0a39300d
+send 0a39300d0a3930
+send 0d0a3931
+send 0d
+send 0a39
+send 310d
+pause 2
+send 0a61
+send 3f0d0a2d30
+send 0d0a3a310d0a26511e
+send 14
+send 9604
+sync
+send 31780d0a31300d0a3131
+pause 2
+send 0d0a
+send 31310d0a3b300d0a32310d0a
+pause 1
+send 32310d0a32780d0a32300d0a
+pause 3
+send 32300d
+send 0a39310d0aff300d0a
+pause 0
+sync
+fire 2
+fire 2
+fire 2
+fire 2
+send 39300d
+send 0a2d300d0a3230
+pause 2
+send 0d0a32310d0a39300d
+send 0ac576447569340d0a323154
+send d430300d
+send 0a
+sync
+fire 0
+fire 0
+send 08605df83a300d0a39
+send 310d
+send 0a
+sync
+send 6231dbae38310d
+send 0a303340300d
+pause 1
+send e4d685
+sync
+settle
+sync
+settle
+end
+case 19
+reply eb 37
+gpi_tally 3 H
+gpi_pulse -49 H
+gpi_tally 1 L
+gpo 0 6 L 15
+gpo 1 6 L 24
+connect
+settle
+send ff31
+pause 2
+send 0d0a33310d0a31310d0a
+send 3b310d0ac00d30300d0a
+send 3a300d0a34300d0a3478
+send 0d0a34780d0a34310d0a34
+send 300d0a34300d0a
+send 3431
+send 0d
+send 0a
+send a8f3
+sync
+fire 1
+fire 1
+fire 1
+send 3a
+send 310d0a34310d0a
+pause 3
+send 353115df33310d0a
+sync
+settle
+gpo 2 3 L 50
+settle
+send 30ef3137310d0a32310d
+send 0a
+send 5e
+sync
+send 2f
+send 310d0a2f310d0a
+send 2f300d
+pause 2
+send 0a2f31
+send 0d0a2f310d0a2f31
+send 0d0a2f310d0a2f310d0a2f
+send 300d0a69310d0a2d
+send 310d0a38310d
+send 0a34300d0a36300d0a3631
+send 0d0a36300d0a36300d0a3631
+send 0d0a36
+pause 2
+send 300d0a36310d0a
+send 3631
+send 0d0a36
+send 300d0a38310d0a3831
+pause 2
+send 0d0a38
+send 310d0a38300d0a38300d0a38
+pause 1
+send 30
+send 0d0a3878
+pause 1
+send 0d
+pause 0
+send 0a38
+send 31
+send 0d0a38310d0a38300d0a
+send 62310d0a34310d0a
+send 34310d0a34300d
+send 0a
+sync
+fire 1
+settle
+gpo 3 6 H 32
+settle
+fire 1
+fire 1
+send e0
+send 4f637dd484f4f1
+sync
+settle
+gpo 4 5 L 32
+settle
+fire 3
+settle
+gpo 5 12 L 60
+settle
+gpi_stop -49
+sync
+settle
+end
+case 20
+reply 39 39
+gpi_pulse 5 L
+gpi_tally 4 H
+gpi_pulse 50 H
+gpo 0 -1 L 28
+gpo 1 7 L 43
+connect
+settle
+gpi_tally 7 H
+send 38300d0a35
+send 305d1d
+send 34
+pause 2
+send 310d0a34310d0a
+send 2f3170db37310d0a
+send 37780d0a37
+send 780d
+send 0a3730
+send 0d0a
+sync
+send 36300d0a31310d0a6f29
+send 0d0a2f
+send 31
+send 0d0a3230a18c3f38300d0a
+pause 0
+send 31300d
+send 0a36310d0a
+send 36300d0a36310d0a
+send 36780d0a3678
+pause 0
+send 0d0a36
+send 780d0a36310d0a36310d
+pause 0
+send 0a36310d0a
+send 5b7281
+sync
+gpi_tally -3 L
+fire 0
+settle
+count gpo
+send 31780d0a31310d0a31300d
+send 0a31300d0a62301300
+send ff31735d
+send 3a310d
+send 0a3b310d0a306a0a
+pause 0
+send f8
+sync
+gpi_pulse 7 L
+send 373124fd38
+send 310d
+send 0a39300d0a3030
+send 0d0a34310d0a69390d0a32
+send 30d8a731
+send 159abb
+sync
+send cc6325d65d2d29
+send e1ff
+send 310d
+pause 3
+send 0a31310d0a
+sync
+send d331310d0a31300d0a31
+send 300d0a31300d0a31300d
+send 0a31300d0a31310d0a31300d
+pause 3
+send 0a3a310d0a3a300d0a3a
+send 310d0a3a
+send 310d0a3a310d0a32
+send 300d0a32780d0a32310d0a32
+send 300d
+send 0a31300d0a34310d0ab5
+pause 2
+send c918
+send 3362
+send 300d0a3a300d0a
+send 3b
+pause 2
+send 310d0a3b780d0a3b310d0a
+send 3b300d0a3b780d0a69310d
+send 0a30
+send 310d0a
+send 9500ad
+sync
+gpi_tally 5 L
+gpi_stop 0
+gpo 2 10 H 48
+settle
+sync
+settle
+end
+case 21
+reply 36 36
+connect
+settle
+gpi_stop 9
+count gpo
+gpi_tally 8 L
+count gpo
+sync
+settle
+end
+case 22
+reply 39 39
+gpi_pulse 1 H
+gpo 0 7 H 33
+connect
+settle
+gpo 1 7 H 28
+settle
+send 6f320d0a3531457c3b300d
+send 0a4f2b
+send 7b3835300d0a3731
+send 0d0a37300d0a3730
+pause 2
+send 0d0a37310d0a37780d0a
+send 37300d
+send 0a3730
+send 0d0a37300d0a37
+send 300d0a
+sync
+send 3b300d0a2f310d0a3a
+send 300d0a33310d
+send 0aff310d0a
+sync
+fire 1
+fire 1
+fire 1
+send 3b300d0a
+pause 1
+send 31310d0a69370d
+send 0a61210d0a36310d0a36
+send 300d0a36300d0a30310d0a
+pause 0
+send 3931
+send 0d0a
+pause 0
+send 2f310d0a2f300d
+send 0a2f780d0a2f310d0a2f
+send 30
+pause 0
+send 0d0a2f310d0a2f310d0a
+pause 3
+send 2f310d0a2f300d0a281ffa19
+send 30300d0a30310d0a30300d
+pause 1
+send 0a3031
+send 0d0a30300d0a3031
+send 0d0a30
+send 780d0a30310d
+send 0a30310d0a30780d
+send 0a3431f92c36310d0a
+pause 2
+sync
+settle
+count gpo
+sync
+settle
+end
+case 23
+reply 37 33
+gpo 0 9 H 56
+connect
+settle
+gpo 1 9 H 58
+settle
+count gpi
+send 3b310d0a
+sync
+count gpi
+count gpo
+send 1fb713fc2d310d0aff30
+send 0d0aff31
+send 0d0aff
+send 300d0a
+send ff300d0aff
+pause 0
+send 31
+send 0d0aff310d0aff300d0a
+send ff310d0aff30
+send 0d0a0aff313ab732310d0a
+send 0cf981
+sync
+sync
+settle
+end
+case 24
+reply 21 31
+gpi_tally 5 H
+gpi_tally 9 L
+gpi_pulse 50 L
+gpi_pulse 50 L
+gpo 0 8 L 33
+connect
+settle
+gpi_pulse 11 L
+send 053b
+pause 50
+drop
+fire 0
+restore
+settle
+send 6a5ad4ee2c95
+send 31780d0a31300d0a3178
+send 0d0a31300d0a31310d0a31
+send 310d0a31300d
+pause 3
+send 0a31310d0a31
+send 310d0a0d953033310d0a
+send 3331
+pause 0
+send 0d0a33300d0a33300d
+pause 2
+send 0aff30c1729fd278d60a31f5
+send 32b10533300d0a31
+pause 3
+send 311c
+pause 0
+send a0
+send 13
+sync
+send 71370b88ff30a003
+send 0edc3a
+pause 0
+send db
+sync
+send 86452d310d0a569cc855
+pause 1
+send 6230a79533300d0a30310d0a
+send 35310d0a35300d0a
+send 3b31b4a7
+send 6bab
+sync
+send 32300d0a38300d0a3878
+send 0d0a38310d
+send 0a38300d0a
+send 38
+send 780d0a38310d0a3831
+send 0d0a38
+send 310d
+send 0a38780d0aa033aeb2
+send 62300d0a2f310d0a2f
+send 310d0a31780d0a
+send 31310d0a3178
+send 0d0a31300d0a31780d0a31
+send 780d0acb7662310d
+send 0a
+pause 1
+send 62300d0a
+send 62310d0a62780d0a6230
+send 0d
+send 0a
+send 59ab
+sync
+fire 0
+fire 0
+settle
+gpo 1 6 L 57
+settle
+count gpo
+gpo 2 6 L 41
+settle
+send 39310d0a39300d
+send 0a6231
+pause 1
+send 0d0a054325e03a300d
+send 0a
+sync
+sync
+settle
+end
+case 25
+reply 39 9e
+gpi_pulse 5 H
+gpi_pulse 6 L
+gpi_tally 11 H
+connect
+settle
+send 30310d0a
+send 3b310d0a
+send 3b300d0a
+sync
+gpi_tally 6 L
+send 9639310d0a39310d0a3930
+send 0d
+send 0a39310d0a39310d0a39
+pause 0
+send 300d0a3b31
+send 0d0acc
+send 61210d0a61780d0a37305b42
+send 36310d0aff310d0a39300d0a
+send 383015c70d9091
+send 520d59
+sync
+count gpi
+send 3a310d0a
+send 33310d0a
+pause 2
+send 61780d0a3031
+send 0d0a
+sync
+gpi_pulse 10 L
+sync
+settle
+end
+case 26
+reply 30 32
+gpi_pulse 5 H
+gpi_tally 9 L
+gpo 0 6 H 31
+connect
+settle
+send 3b30
+send 0d0a60b3f390
+send 38780d0a38300d0a38310d
+send 0a38300d0a38310d0a
+send 38310d0a3878
+send 0d0a38780d0a36300d
+send 0a30300d0a
+pause 0
+sync
+send 35300d0a3a300d
+send 0af9357a2370f22d310d0a
+send 2f300d0a2f310d0a
+send 2f310d0a2f
+send 30
+send 0d0a2f310d0a2f
+send 310d0a2f300d0a2f
+send 300d0a2f30
+send 0d0a2f300d0a32300d0a
+send 2f300d0a3130
+send 6635310d0a3531
+send 0d0a35310d
+send 0a35300d0a35
+send 310d0a35300d0a
+send 316431
+sync
+gpo 1 2 L 28
+settle
+fire 0
+fire 0
+send 3b300d
+send 0aff300d
+send 0a3b310d0a38310d0a38
+pause 3
+send 780d0a38310d
+send 0a38
+send 300d0a38310d0a38310d0a
+send 38300d
+send 0a38310d0a
+send 38780d0a3831
+pause 0
+send 0d0a34303ad539310d0a3930
+send 0d0a
+send 39300d
+send 0a39310d0a39300d0a
+sync
+send 3b300d0a
+send a5dcd78a3431
+send a1cf2d78
+send 0d0a2d780d0a2d300d
+send 0a2d31
+send 0d0a2d300d0a2d
+send 310d0a
+send 37
+pause 3
+send 300d
+send 0a34310d0a
+sync
+settle
+fire 1
+fire 1
+fire 1
+send 61
+send 3f0d0a3030
+pause 0
+send 87a561210d
+send 0a32300d0a
+pause 3
+sync
+settle
+sync
+settle
+end
+case 27
+reply 31 36
+gpi_tally 4 H
+connect
+settle
+count gpi
+send 36300d0a
+pause 3
+send 3b300d0a3131
+send 0d0a3306651894a5
+send 755a
+sync
+count gpi
+count gpo
+gpi_pulse 7 L
+send 3831ef8bf994b6
+send bf5e
+send 9524
+send 594030310d0a
+send 3b780d0a3b31
+send 0d0a3b300d0a39310d0a
+send 39310d0a
+send 39780d0a39310d0a3330676d
+send 34300d0a6f470d0a31310d0a
+send ff0d0b
+sync
+count gpo
+send 39310d
+pause 0
+send 0a37300d0a7bc3b052
+sync
+gpi_stop 6
+sync
+settle
+end
+case 28
+reply 36 51
+gpi_tally 5 H
+gpi_tally 2 H
+gpi_tally -1 L
+gpo 0 6 H 20
+connect
+settle
+fire 0
+fire 0
+fire 0
+fire 0
+gpi_pulse 2 L
+fire 0
+fire 0
+send 34
+send 310d0a3431
+send 0d0a34780d0a34300d0a34
+pause 2
+send 300d0a34310d0a3430
+send 0d0a34300d0a34310d0a34
+send 780d
+send 0a
+pause 3
+send 39300d0a3831
+send 0d
+send 0a38300d
+send 0a38310d0a38300d0a
+pause 2
+send ff300d0a3530dc2631310d
+send 0a
+sync
+settle
+gpo 1 4 L 28
+settle
+count gpi
+send 30300d0a30300d0a30780d0a
+send 30310d0a30310d0a30300d
+send 0a30
+send 300d0ad8517eda0a3b310d
+pause 3
+send 0a30780d0a3031
+pause 3
+send 0d0a30310d0a30
+pause 1
+send 310d0a30
+send 300d0a6f380d0a38
+send 300d0a38300d0a38310d
+send 0a3878
+pause 1
+send 0d0a38300d0a38
+send 300d0a3831
+send 0d0a6f330d0a3b300d
+send 0a363052b7ff
+pause 3
+send 310d0a
+send 1ef103
+sync
+send 0d0abe3a300d0a3a300d
+send 0a
+send d2
+sync
+count gpi
+send 3b300d0ab532e01d3431
+send 0d0a
+send 38310d0aff310d
+send 0a6730
+send eb39311faf62310d0a35300d
+send 0a31300d0a
+send 44
+sync
+send 33310d0a37310d0a33
+send 7254
+send c931
+send 36310d0a
+send 36780d0a
+send 3431c58334300d0a
+send 3131563c6f330d0a
+send ee9bdd
+sync
+fire 0
+fire 0
+settle
+count gpo
+gpi_stop 7
+send 303013df3a8d4f923b300d
+send 0a30
+send 319bde3930
+send 0d0a39310d0a3931
+send 0d0a37300d0a37780d0a
+send 37780d0a37780d0a29
+send b06526
+sync
+sync
+settle
+end
+case 29
+reply 31 30
+gpi_pulse 9 L
+gpi_tally 50 L
+gpi_pulse 10 H
+gpi_pulse -1 L
+gpo 0 5 H 46
+connect
+settle
+fire 0
+settle
+gpo 1 6 H 58
+settle
+send 613f0d0aff310d0a
+pause 3
+send 39300d0a6231
+send 0d0a6230
+send 0d0a62300d0a62310d
+pause 1
+send 0a62780d
+send 0aa3b31fff300d0a61
+send 3f0d0a31d1b8ce3531
+send 0d0a3531
+send 0d0a35300d0aff
+send 310d0aebcc2e90
+send 06
+sync
+send 61210d0a0d300d016fec0d
+pause 3
+send 0ada
+send 5208
+send 5d2f310d0a
+send 32
+pause 0
+send 300d0a
+pause 0
+sync
+gpo 2 3 L 35
+settle
+fire 2
+fire 2
+fire 2
+settle
+sync
+settle
+end
+case 30
+reply 31 33
+gpi_tally 10 L
+gpi_pulse 8 L
+gpi_pulse 8 L
+connect
+settle
+send 34310d0a34310d0a0df83931
+send 0d0a34300d0a
+send a056
+sync
+count gpi
+send 62310d0a38
+send 300d0a
+pause 1
+sync
+send 2f30a7
+send b361780d0a2d310d
+send 0a
+send 35310d0a35780d0a35310d0a
+send 35310d0a35780d0a3530
+send 0d0a35780d0a3531
+pause 3
+send 0d0a38310d0a3a
+send 310d0a62300d
+send 0a69360d0a5bc6
+pause 2
+send 99be62300d0a62300d
+send 0a62310d0a62300d0a3578
+send 0d0a
+send 35
+send 310d0a35310d0a35300d0a
+send 35300d0a35780d0a35
+send 780d0a35310d0a35310d
+pause 3
+send 0a
+sync
+send ed
+send 8b135a
+sync
+send 31fe3b310d0a36310d0a
+send 38300d0a300a0d
+send 36780d0a36310d0a36310d
+send 0a36310d0a
+send 36
+send 300d0a36780d0a3b30
+pause 2
+send 0d0a
+send 2cc66e
+sync
+sync
+settle
+end
+case 31
+reply 39 31
+gpi_tally 1 H
+gpi_pulse -49 L
+gpi_tally 9 H
+gpi_tally 50 H
+connect
+settle
+gpo 0 -1 H 41
+settle
+gpi_pulse 4 H
+count gpi
+send ff319f5937310d0a
+pause 2
+send 31300d0a
+pause 1
+sync
+gpi_stop 9
+send 62780d0a62300d0a
+pause 1
+send 62300d0a62310d0a62300d
+send 0a62310d0a3b30
+send 0d0a62300d0a32310d
+send 0aba93cd9c61
+send 3f0d0a3b30
+send 0d0ad3
+send b0ad3b31
+pause 1
+send 0d0a3b310d0a
+send 62
+send 300d0a62310d0a62
+send 780d0a62300d0a62300d0a
+pause 3
+send 68
+sync
+send 20da46b933310d
+send 0a2f300d0a19
+send 89922e
+sync
+send 6fe80b3c37300d
+send 0abe8d
+pause 3
+send 31
+send 75
+pause 1
+send be350e2d310d0a
+send 30
+sync
+gpo 1 0 L 37
+settle
+gpi_pulse 2 L
+send 33300d
+send 0a33300d0a33300d0a
+send 33310d
+send 0a33300d0a33310d0a3331
+send 0d0a33310d0a33300d0a33
+send 310d0a3631
+send 0d0a3630
+pause 1
+send 0d0a36310d0a36
+send 300d0a36310d
+send 0a36300d
+send 0a36780d0a4fcf302f310d
+send 0a1c1bb85f
+send 3a300d0a3a31
+send 0d0a3a310d0a3a
+send 310d0a
+send bd
+sync
+fire 0
+fire 0
+fire 0
+settle
+sync
+settle
+end
+case 32
+reply 39 31
+gpi_tally 1 L
+gpi_tally -49 L
+connect
+settle
+send 73
+pause 50
+drop
+gpo 0 2 H 59
+settle
+fire 0
+restore
+settle
+send 62310d0a
+sync
+send 2d
+pause 0
+send 300d
+send 0a3331475b2d300d0a2d31
+send 0d0a2d300d0a2d300d0a2d
+send 780d0a6fc4475e3a300d
+send 0a3d
+send c2d240
+sync
+send 3a300d0a3a310d0a3a300d
+send 0a
+pause 0
+send 3a300d0a3a300d
+send 0a3a31
+send 0d0a3a310d0a3a300d0a3a31
+send 0d0a
+sync
+gpi_stop -3
+gpo 1 2 L 56
+settle
+gpi_pulse 8 H
+gpi_stop 3
+fire 1
+settle
+count gpo
+send 30300d0a35300d0a31310d
+send 0a36310d0a
+send 36300d0a36780d0a36
+send 310d0a36
+send 300d0a36310d0a
+send 36300d
+send 0a36310d0a36780d0a31
+send 31
+send c96039300d0a
+send fc
+pause 1
+send 3131
+pause 0
+send e9
+sync
+sync
+settle
+end
+case 33
+reply 39 31
+gpi_pulse 2 H
+gpi_tally -1 L
+gpo 0 -1 H 18
+connect
+settle
+send 30300d0a30780d
+pause 0
+send 0a30300d0a30300d0a30310d
+pause 1
+send 0a
+send 30310d0a30300d0a3030
+send 0d0a30310d0a3030a6c837
+send 31
+send bed137300d
+send 0a3630
+pause 2
+send 6ea525ac30cf310d0338310d
+pause 3
+send 0a30ab0a
+send 61780d0aff300d
+send 0a
+pause 1
+send 0b3a
+sync
+gpo 1 -1 L 15
+settle
+send 36310d0a3331
+pause 2
+send 0d0a2d310d0a19
+pause 2
+send 2d31
+send 0d0a61210d0a2f31a0
+send 99373098
+pause 0
+send 622d300d0a2d310d0a
+send 2d300d0a2d310d0a2d31
+send 0d0a2d310d0a
+send 2d310d0a2d300d
+send 0a2d300d0a8a0a303b30
+send 0d
+send 0a35300d0a
+pause 1
+sync
+gpo 2 6 H 20
+settle
+send 36310d0a33300d
+send 0a
+send 33300d0a
+send 33780d
+send 0a
+send ff300d0a37310d0a36
+pause 1
+send 31040f3b31
+send 0d0a33310d0a3c9bcfef
+sync
+fire 1
+fire 1
+settle
+sync
+settle
+end
+case 34
+reply 32 36
+gpi_pulse 8 L
+gpo 0 -1 L 58
+gpo 1 8 L 16
+connect
+settle
+fire 0
+fire 0
+fire 0
+settle
+send b9
+pause 50
+drop
+fire 1
+fire 1
+restore
+settle
+send 32300d
+send 0a61780d0a86c1e207613f0d
+send 0a3033300d0a32310d0a3931
+send 0d0a3731
+send 0d0a62
+send 300d0a62780d0a62
+send 780d0a62300d0a62
+send 310d0a6230
+send 0d0a36300d0a
+send 5dfd72
+sync
+send b3
+send d9d15338310d0a6231
+send 0d0a39310d0a
+send 71e03c0669db0d0aa6
+send 310a
+send 22
+sync
+count gpi
+gpo 2 12 L 45
+settle
+fire 2
+send 0a3330
+send 0d0a613f0d0a33
+pause 3
+send 310d
+send 0a33310d
+send 0a33300d
+send 0a33310d0a
+send 33310d0a3b300d0a2d300d
+send 0a69600d0a3b300d0a3f08
+send 70
+send 9d2d31
+send 0d
+send 0a6f360d0a2f300d0a
+send 0319b1
+sync
+send 36300d0a36780d0a3631
+send 0d0a36
+pause 3
+send 31
+pause 3
+send 0d0a36300d
+send 0a36300d0a
+send 36780d0a36300d0a3430
+send 0d0a2f310d0a
+send 35310d0a
+send 61780d0ac61886b4
+send 2d31c18b
+send 2348e530
+sync
+settle
+fire 0
+fire 0
+fire 0
+send 37310d0a35310d0a
+send 3a310d0aff300d0a
+send 61780d0a
+pause 2
+sync
+settle
+count gpo
+gpi_pulse 10 H
+fire 1
+fire 1
+fire 1
+settle
+gpo 3 6 H 49
+settle
+sync
+settle
+end
+case 35
+reply 36 34
+gpi_tally 50 H
+gpi_pulse 4 L
+gpi_pulse 50 H
+gpo 0 5 H 23
+connect
+settle
+fire 0
+send 30310d0a34300d0a
+send 2f310d
+send 0a6938253130300d0a3830
+send 0d0a38310d0a38780d
+pause 1
+send 0a38780d0a38
+send 780d0a
+pause 2
+send 38
+send 780d0a
+sync
+gpi_pulse 4 L
+settle
+gpo 1 5 H 44
+settle
+send 2d30
+send 0d0a
+pause 0
+send 3a31
+send 0d0a61780d0a6f850d0a34
+send 310d0a34310d
+send 0aa9fcb37662310d
+send 0a24ded668
+pause 2
+send 61780d0a0a310d
+send 66
+sync
+gpi_stop 8
+send 39300d0a2d310d
+send 0a2f3067232d310d
+pause 1
+send 0a39310d0a1d8e8a
+pause 0
+send 0035
+send 310d
+pause 1
+send 0a34300d0a34
+send 310d
+send 0a34780d
+pause 3
+send 0a34300d0a34300d0a34
+send 310d0a3430
+send 0d0a34310d0a34310d
+send 0a34780d0a
+send 31310d0a613f0d0a
+send 3631
+send 0d0a
+sync
+sync
+settle
+end
+case 36
+reply d1 24
+gpi_pulse -3 H
+gpo 0 7 L 20
+connect
+settle
+send 30310d0a3030
+send 0d
+send 0a30310d0a30300d0a
+send 30780d0a30780d
+send 0a30310d0a7c3530
+send 0d0a
+send 35310d0a931e
+send 32
+sync
+send 3131
+send 826d31af0d62310d0a0717b4
+send a731300d0ac0a8e28fa6d931
+send 30495433310d0a
+send 152ce4
+sync
+send 3a32
+pause 50
+drop
+fire 0
+settle
+gpo 1 7 L 33
+settle
+restore
+settle
+drop
+fire 1
+restore
+settle
+gpi_stop 5
+send 0a02
+send 0d9ba6618f37300d0a
+send 37310d0a37310d
+send 0a37300d0a37300d0a
+pause 0
+send 37310d
+send 0a37300d0aa999
+send 71
+send 74
+pause 2
+send 12
+sync
+fire 0
+gpi_pulse 1 H
+fire 1
+fire 1
+settle
+sync
+settle
+end
+case 37
+reply 32 37
+gpi_tally 2 H
+gpi_tally 3 L
+gpi_tally 4 H
+gpi_pulse 8 H
+connect
+settle
+gpi_tally 4 L
+send 62310d0a9b74d0e1
+sync
+send 242935310d0a
+pause 0
+send b631
+sync
+gpi_stop -3
+drop
+restore
+settle
+gpo 0 12 L 56
+settle
+send 32300d0a31310d0a3130
+send 0d0a31310d0a31310d0a31
+pause 3
+send 300d0a31310d0a
+send 31310d0a31310d0a31300d0a
+send 9135d227ff
+pause 0
+send 310d
+send 0a39310d0aff300d0aff78
+send 0d0a
+send ff310d
+send 0aff310d0aff310d0aff310d
+send 0aff78
+send 0d0aff780d0aff780d0aff
+send 300d0aff
+pause 3
+send 300d0aff30
+send 0d0aff310d0a2f
+pause 2
+send 300d0a34310d0a61
+send 210d0a3b310d0a3b
+send 300d0a3b310d0a
+send 3b310d0a3b300d0a
+sync
+gpi_stop 5
+drop
+restore
+settle
+send 2d300d0a38310d0a6acbb5
+send 2f0a24
+pause 1
+send 8a9d
+sync
+sync
+settle
+end
+case 38
+reply 38 36
+gpi_pulse 50 L
+gpi_pulse -1 H
+gpi_pulse 4 H
+gpo 0 3 L 37
+connect
+settle
+send 3b310d0a613f
+send 0d0a35304a21
+send ff300d0a39300d0a39310d
+send 0a39300d0aff
+send 310d0a3b
+send 310d0a70875d
+send f92d300d0a3930
+send 0d0a38300d0a
+sync
+send 30300d0a34780d
+send 0a34310d0a34300d0a3431
+send 0d
+pause 1
+send 0a
+sync
+count gpi
+send 2d
+send 300d0a2d310d0a
+send 2d780d0a2d310d
+send 0a2d300d0a2d310d0a
+send 2d300d0a2d310d0a2d30
+send 0d0aff30
+send 0d0a6f340d0a2f30
+send 582b39300d0a333043
+send b1363115033a300d
+send 0a9c300d61780d
+send 0a32310d0a39310d0a
+pause 2
+send eb
+sync
+count gpo
+fire 0
+fire 0
+settle
+sync
+settle
+end
+case 39
+reply 37 31
+gpo 0 10 L 37
+connect
+settle
+send 31300d0a
+pause 0
+sync
+fire 0
+gpi_pulse -49 L
+gpi_pulse 4 L
+send 30310d0aff310d
+send 0a34780d0a34300d0a34310d
+send 0a
+send 34
+send 310d0a34310d0a
+send 3b300d0a36300d0a36
+send 78
+send 0d0a36310d0a36300d0a3531
+send 0d0a
+send 0dd7e3
+send 4b
+sync
+send 34310d0a
+sync
+gpi_tally -3 H
+send 33300d0a57b6e5393678
+send 0d0a36780d0a36300d0a
+send 36300d0a36780d0a36
+send 300d0a36310d0a3631
+send 0d0a36
+send 300d0a31310d0a34310d
+send 0a3931
+send 0d0a
+sync
+fire 0
+fire 0
+gpi_pulse -1 L
+settle
+gpo 1 3 H 13
+settle
+fire 1
+send 37300d
+send 0a37310d0a37300d0a37300d
+pause 3
+send 0a37300d0a38780d0a3878
+send 0d0a3830
+pause 3
+send 0d0a38310d0a38
+send 310d0a3831
+send 0d0a3830
+pause 0
+send 0d0a
+pause 2
+send 38
+send 310d0a38
+send 30
+send 0d0a38300d0a
+send 38300d0a38310d0a
+send 38
+send 310d0a38780d0a38
+pause 3
+send 31
+pause 2
+send 0d0a2f300d0a940a30310a30
+send 8edd
+sync
+send 18025d1237310d0a38310d0a
+send 3a310d0a
+sync
+settle
+sync
+settle
+end

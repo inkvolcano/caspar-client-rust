@@ -3,7 +3,7 @@
 use egui::{Align, Button, Layout, RichText, Sense, Ui, Vec2};
 
 use super::{channel_color, rgba};
-use crate::deps::ConfigStore;
+use crate::host::ConfigStore;
 use crate::trigger_banks::{row_sizes, TriggerBanks, BANK_COUNT, MIN_HEIGHTS};
 
 /// The Trigger Banks panel.
@@ -42,7 +42,9 @@ impl TriggerBanksPanel {
                         self.banks.toggle_collapse();
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
         if self.banks.collapsed {

@@ -1,6 +1,6 @@
 //! `InspectorInvokeWidget`: the CG INVOKE rows of a template item.
 
-use crate::deps::{
+use crate::host::{
     InspectorEvent, ItemId, ItemKind, LibraryItem, PlayoutType, TemplateScanRead, Value,
 };
 use crate::section::{Ctx, Section};
@@ -304,7 +304,7 @@ impl Section for InvokeSection {
                     changed |= edit.changed();
                     if !self.discovered.is_empty() {
                         let popup_id = ui.make_persistent_id(("invoke-functions", i));
-                        let arrow = ui.small_button("\u{25be}");
+                        let arrow = ui.small_button("\u{25be}").accessible_name("Functions the template offers");
                         crate::undo::probe(ui, &arrow);
                         egui::Popup::menu(&arrow).id(popup_id).show(|ui| {
                             for function in &self.discovered {

@@ -172,7 +172,7 @@ impl OscValue {
             OscValue::Float(v) => *v as f64,
             OscValue::Double(v) => *v,
             OscValue::Bool(v) => f64::from(u8::from(*v)),
-            OscValue::String(v) => qtcompat::to_double(v).unwrap_or(0.0),
+            OscValue::String(v) => qtcompat::to_double_or_zero(v),
         }
     }
 }
