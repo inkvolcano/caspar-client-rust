@@ -422,10 +422,15 @@ pub fn neighbour(tab: &RundownTab, below: bool) -> Option<ItemId> {
 /// rows. With nothing current, the first row. `None` past either end.
 /// [`neighbour`] is the different rule of the OSC up and down controls.
 pub fn cursor_step(tab: &RundownTab, below: bool) -> Option<ItemId> {
+    cursor_step_from(tab, tab.current, below)
+}
+
+/// [`cursor_step`] from `current` rather than the tab's current row: for a
+/// second arrow key in the same frame, which moves on from where the first
+/// one went, as Qt's key events each see the move before.
+pub fn cursor_step_from(tab: &RundownTab, current: Option<ItemId>, below: bool) -> Option<ItemId> {
     let rows = visible_rows(tab);
-    let Some(at) = tab
-        .current
-        .and_then(|current| rows.iter().position(|r| r.item.id == current))
+    let Some(at) = current.and_then(|current| rows.iter().position(|r| r.item.id == current))
     else {
         return rows.first().map(|r| r.item.id);
     };
