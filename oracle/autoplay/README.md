@@ -8,7 +8,8 @@ is compared command for command, to the millisecond
 
 - `build.sh <casparcg-client> [--no-golden]` builds `autoplay_oracle` with the
   original's CMake (`hook.cmake` adds the target) and, unless `--no-golden`,
-  writes `crates/caspar-onair/tests/golden/timeline.{cases,transcript,ORIGINAL_COMMIT}`.
+  writes `crates/caspar-onair/tests/golden/timeline.{cases,transcript,ORIGINAL_COMMIT}`
+  and the edit matrix's `edits.{cases,transcript}`.
 - `AUTOPLAY_ORACLE=oracle/autoplay/build/autoplay_oracle cargo test -p caspar-onair --test timeline_oracle`
   also runs fresh random cases (`DIFF_CASES`, default 40; `DIFF_SEED` to
   replay; `DIFF_REQUIRE_ORACLE=1` in CI).
@@ -72,6 +73,30 @@ end <ms>
 
 A row is its path of indexes from the top: `1` is the second top-level row,
 `1.0` its first child.
+
+**Edits** (work item 324, `crates/caspar-onair/tests/timeline_oracle/edits.rs`):
+the operator changing rows while they play. `<rows>` is one path or several
+joined by commas (the first is current); each edit selects them first.
+
+```
+at <ms> set <row> <property> <value>  an Inspector field: channel, videolayer,
+                                      delay, duration, target (the clip, as
+                                      TargetChangedEvent), loop, autoPlay
+at <ms> delete <rows>                 Delete (removeSelectedItems)
+at <ms> group <rows>                  Ctrl+G
+at <ms> ungroup <row>                 Ctrl+U
+at <ms> into <row> / outof <row>      Ctrl+Right / Ctrl+Left
+at <ms> copy <rows>                   Ctrl+C
+at <ms> paste <row>                   Ctrl+V after that row
+at <ms> pasteprops <rows>             Paste Item Properties
+at <ms> undo / redo                   the rundown's undo stack
+at <ms> reload                        Reload Rundown (the file as saved)
+at <ms> close                         the tab closes: its widget is deleted
+```
+
+The rows the original moves are copies of the old ones (`cloneItem`), so
+their timers die; the port keeps them. Those cases are held to a twin case
+without the move (`KEPT` in `edits.rs`, `onair/moved-row-keeps-its-timers`).
 
 ## Transcript
 
