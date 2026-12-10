@@ -171,6 +171,15 @@ impl Theme {
         }
     }
 
+    /// The rundown's tab row as the theme's style sheets lay it out
+    /// (`#tabWidgetRundown QTabBar::tab` over `QTabBar::tab`, the platform
+    /// file's rules included): Flat 22 px on Linux (its `margin-top: -2px;
+    /// margin-bottom: -1px`), Curve and Light 27 px with their borders and
+    /// 4 px under an unselected title.
+    pub fn rundown_tab_row(self) -> caspar_panel_rundown::palette::TabRowMetrics {
+        rundown_tab_row(self.stylesheet())
+    }
+
     /// The rundown tree's colours (`#treeWidgetRundown` and its selection,
     /// the alternate rows, the detail labels), read from the theme's
     /// stylesheets; the OS high-contrast colours while they are on.
@@ -1519,6 +1528,60 @@ fn slider_colors(sheet: &Stylesheet) -> caspar_common::panel_tabs::SliderColors 
     }
 }
 
+/// [`Theme::rundown_tab_row`] from `sheet`.
+pub fn rundown_tab_row(sheet: &Stylesheet) -> caspar_panel_rundown::palette::TabRowMetrics {
+    use caspar_panel_rundown::palette::{TabRowMetrics, TAB_CONTENT_HEIGHT};
+    const OWN: &str = "#tabWidgetRundown QTabBar::tab";
+    const TAB: &str = "QTabBar::tab";
+    // The most specific rule that sets `property` for a tab in `state`
+    // ("" for every tab, ":selected", ":!selected").
+    let px = |state: &str, property: &str| -> f32 {
+        let own = format!("{OWN}{state}");
+        let any = format!("{TAB}{state}");
+        let mut selectors = vec![own.as_str(), any.as_str()];
+        if !state.is_empty() {
+            selectors.extend([OWN, TAB]);
+        }
+        selectors
+            .iter()
+            .find_map(|s| sheet.px(s, property))
+            .unwrap_or(0.0)
+    };
+    // A border shows only with a style (`border-style: solid`); its width
+    // is `border-width` unless a side says otherwise.
+    let styled = sheet.first(&[OWN, TAB], "border-style").is_some();
+    let side = |state: &str, name: &str| -> f32 {
+        if !styled {
+            return 0.0;
+        }
+        let property = format!("border-{name}-width");
+        let own = format!("{OWN}{state}");
+        let any = format!("{TAB}{state}");
+        [own.as_str(), OWN, any.as_str(), TAB]
+            .iter()
+            .find_map(|s| {
+                sheet
+                    .px(s, &property)
+                    .or_else(|| sheet.px(s, "border-width"))
+            })
+            .unwrap_or(0.0)
+    };
+    let content = px("", "min-height").max(TAB_CONTENT_HEIGHT);
+    let content_top = px("", "margin-top") + side("", "top") + px("", "padding-top");
+    let below =
+        px(":!selected", "padding-bottom") + side(":!selected", "bottom") + px("", "margin-bottom");
+    let below_selected =
+        px(":selected", "padding-bottom") + side(":selected", "bottom") + px("", "margin-bottom");
+    TabRowMetrics {
+        height: content_top + content + below.max(below_selected),
+        pad_x: px("", "padding-left"),
+        border: side("", "left"),
+        content_top,
+        below,
+        below_selected,
+    }
+}
+
 /// A `background-color` as a top/bottom gradient (a solid colour is both).
 fn sheet_gradient(
     sheet: &Stylesheet,
@@ -1969,6 +2032,28 @@ mod tests {
         assert!(Theme::Flat.palette().dark);
         assert!(Theme::Curve.palette().dark);
         assert!(!Theme::Light.palette().dark);
+    }
+
+    // Item 406: where the rundown's first row starts depends on its tab
+    // row, measured on the C++ client (Linux): Flat 22 px (its Linux.css
+    // pulls the tabs in by 3 px), Curve 27 px boxed; Light as Curve.
+    #[test]
+    fn the_rundown_tab_row_is_as_tall_as_the_cpp_one() {
+        let flat = rundown_tab_row(&Theme::Flat.stylesheet_for("Linux"));
+        assert_eq!((flat.height, flat.pad_x, flat.border), (22.0, 10.0, 0.0));
+        let curve = rundown_tab_row(&Theme::Curve.stylesheet_for("Linux"));
+        assert_eq!((curve.height, curve.pad_x, curve.border), (27.0, 20.0, 1.0));
+        assert_eq!(
+            (curve.content_top, curve.below, curve.below_selected),
+            (3.0, 4.0, 3.0)
+        );
+        let light = rundown_tab_row(&Theme::Light.stylesheet_for("Linux"));
+        assert_eq!((light.height, light.pad_x, light.border), (27.0, 20.0, 1.0));
+        // Windows has no Linux.css: Flat's tabs keep their 3 px there.
+        assert_eq!(
+            rundown_tab_row(&Theme::Flat.stylesheet_for("Windows")).height,
+            25.0
+        );
     }
 
     #[test]
