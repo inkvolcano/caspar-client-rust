@@ -86,6 +86,9 @@ the client it belongs to, for anyone who needs the detail.
   instead of typing into a box. Esc keeps the old key, Backspace clears it.
 - On Windows, Alt+Backspace (undo) in a text field goes to the client's
   shortcuts instead of the field.
+- **Ctrl+F6 / Ctrl+Shift+F6** move the keyboard from panel to panel (new). If
+  you bound a hotkey to Ctrl+F6, the hotkey wins and the panel key does
+  nothing.
 - **Safe start:** holding Shift at start asks for a safe start on Windows only.
   On macOS and Linux the "did not finish starting" question still offers one.
 

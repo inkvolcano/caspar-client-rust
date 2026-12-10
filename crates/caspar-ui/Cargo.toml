@@ -21,12 +21,13 @@ webview = ["caspar-preview/webview", "dep:raw-window-handle"]
 audio-out = ["caspar-preview/audio-out"]
 
 [dependencies]
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-screens = { path = "../caspar-screens" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
-eframe = { workspace = true }
+# AccessKit: screen readers (item 120, docs/accessibility.md).
+eframe = { workspace = true, features = ["accesskit"] }
 egui_dock = "0.23"
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
