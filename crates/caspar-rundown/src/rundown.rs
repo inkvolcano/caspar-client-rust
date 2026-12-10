@@ -293,7 +293,7 @@ impl<C: RundownCommand> Rundown<C> {
     pub fn select(&mut self, current: Option<ItemId>, selected: &[ItemId]) {
         let before = self.current;
         self.current = current.filter(|&id| self.tree.contains(id));
-        self.qt.clear();
+        self.clear_qt();
         for &id in selected {
             if self.tree.contains(id) {
                 self.qt
@@ -320,6 +320,13 @@ impl<C: RundownCommand> Rundown<C> {
             self.qt.finalize();
             self.qt_changes = changes;
         }
+    }
+
+    /// `clearSelection()`: nothing is left for a pending finalize to merge,
+    /// so the model is level with the tree again.
+    fn clear_qt(&mut self) {
+        self.qt.clear();
+        self.qt_changes = self.tree.structure_changes();
     }
 
     /// The document-order and pick-order lists from the selection model.
@@ -551,7 +558,7 @@ impl<C: RundownCommand> Rundown<C> {
             self.destroy(id);
         }
         self.current = None;
-        self.qt.clear();
+        self.clear_qt();
         self.selected.clear();
         self.selection_order.clear();
         self.effects.push(Effect::StructureChanged);
