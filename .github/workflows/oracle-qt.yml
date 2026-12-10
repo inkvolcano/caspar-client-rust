@@ -180,8 +180,9 @@ jobs:
             --summary "$GITHUB_STEP_SUMMARY" || status=1
           # An oracle that fails only on the new Qt (it no longer builds or runs)
           # hides whatever it would have shown: fail on that too.
-          failed() { grep -o '^| `[^`]*` | \*\*failed' "$1" | cut -d'`' -f2 | sort -u; }
-          only_new="$(comm -13 <(failed qt-compare/oracle-qt-distro/oracles.md) <(failed qt-compare/oracle-qt-aqt/oracles.md))"
+          # tools/ci/run-oracles.sh lists the failed oracles one per line.
+          failed() { sort -u "qt-compare/oracle-qt-$1/oracle-logs/failed.txt" 2>/dev/null || true; }
+          only_new="$(comm -13 <(failed distro) <(failed aqt))"
           if [ -n "$only_new" ]; then
             for o in $only_new; do
               echo "::error::oracle $o fails on Qt $QT_VERSION but not on 6.4.2: see oracle-qt-aqt/oracle-logs/$o.log"
