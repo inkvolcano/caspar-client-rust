@@ -259,6 +259,46 @@ mod tests {
     }
 
     #[test]
+    fn each_tab_plays_on_a_player_of_its_own() {
+        let (mut shell, mut hosted) = setup();
+        let one = hosted.rundown.model.active_tab().unwrap();
+        let first = hosted.rundown.model.rundown().tree().top_level()[0];
+        hosted
+            .rundown
+            .model
+            .edit(|r| r.select(Some(first), &[first]));
+        assert!(menu(&mut shell, &mut hosted, Command::Play));
+        assert!(hosted.onair_of(one).is_some());
+
+        // A second rundown in front: Play there leaves the first tab's
+        // playing row alone and runs on a second player.
+        hosted
+            .rundown
+            .model
+            .handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        let two = hosted.rundown.model.active_tab().unwrap();
+        assert_ne!(one, two);
+        assert!(menu(&mut shell, &mut hosted, Command::Play));
+        assert!(hosted.onair_of(two).is_some());
+        let playing = |hosted: &HostedPanels, tab| {
+            let rundown = hosted.rundown.model.rundown_of(tab).unwrap();
+            rundown
+                .current_playing()
+                .values()
+                .copied()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(playing(&hosted, one), [first]);
+        assert!(playing(&hosted, two).is_empty());
+
+        // A closed tab's player goes with it.
+        hosted.rundown.model.finish_close(two);
+        hosted.play(None);
+        assert!(hosted.onair_of(two).is_none());
+        assert!(hosted.onair_of(one).is_some());
+    }
+
+    #[test]
     fn the_playout_menu_executes_on_the_current_row() {
         let (mut shell, mut hosted) = setup();
         let first = hosted.rundown.model.rundown().tree().top_level()[0];

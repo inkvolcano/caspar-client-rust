@@ -181,6 +181,17 @@ pub trait RundownCommand: Clone + PartialEq {
     /// Sets whether the next item plays when this one ends.
     fn set_auto_play(&mut self, _auto_play: bool) {}
 
+    /// Auto-Loop (enabled, delay in seconds) of a movie, still, template or
+    /// group: the commands `forEachSelectedAutoLoopCommand` reaches. `None`
+    /// for every other command, which also ignores the setters.
+    fn auto_loop(&self) -> Option<(bool, i32)> {
+        None
+    }
+    /// `setAutoLoop`.
+    fn set_auto_loop(&mut self, _auto_loop: bool) {}
+    /// `setAutoLoopDelay`, in seconds.
+    fn set_auto_loop_delay(&mut self, _seconds: i32) {}
+
     /// `GroupCommand::getLoop`.
     fn group_loop(&self) -> bool {
         false

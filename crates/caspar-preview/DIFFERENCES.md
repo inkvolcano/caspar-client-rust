@@ -50,6 +50,26 @@ covers it, byte for byte.
   `LoudnessMonitors::poll` once a frame. A panel that is never drawn does not
   consume its OSC queue until it is.
 
+## Differential check (item 179)
+
+`tests/differential.rs` runs random inputs through the stream command and its
+presets, the presenter output and reference capture rules, the NDI source
+list parser, `Loudness::Meter` on random audio buffers, `PeakEstimate` and
+`MeterBallistics::Meter`, and compares them with the original headers
+(`oracle/preview/differential.sh`). Loudness and meter readings are compared
+bit for bit. The committed golden file holds 1,600 seeded cases; with the
+oracle built, each run adds fresh ones (`CASPAR_PREVIEW_DIFF_ORACLE`,
+`CASPAR_DIFF_SEED`, `CASPAR_DIFF_CASES`). 90,000 fresh cases matched when it
+was added.
+
+- **`%N` in a server name or a transition word is not re-substituted**, as in
+  the rest of the port (caspar-common DIFFERENCES.md). These cases are left
+  out of the comparison by `deliberate()`.
+- Fixed in caspar-common when it was added: `MeterBallistics::setClipDb(NaN)`
+  now gives -20 as Qt's `qBound` does (the port gave 0), and `qt_json` now
+  drops a byte order mark that opens an unescaped string, as Qt 6.4's
+  `QJsonDocument::fromJson` does.
+
 ## Other
 
 - **`FrozenOutputs::frozen_channels` is sorted** by server, then channel. The

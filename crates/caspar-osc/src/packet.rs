@@ -293,8 +293,11 @@ pub fn parse_message(message: &[u8]) -> Result<ReceivedMessage<'_>, MalformedPac
                 let blob_size = if argument + 4 <= end64 {
                     u32_at(message, argument as usize)
                 } else {
-                    // oscpack reads past the buffer here. Whatever it reads,
-                    // `argument` ends up past `end`, which is all that matters.
+                    // oscpack reads past the buffer here: a few bytes when the
+                    // size field is at `end`, up to 4 GB when an earlier blob
+                    // ran past it, which crashes the C++ client (known issue
+                    // 49). Whatever it reads, `argument` ends up past `end`,
+                    // which is all that matters.
                     0
                 };
                 argument = argument + 4 + u64::from(round_up4(blob_size));

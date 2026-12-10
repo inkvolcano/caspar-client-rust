@@ -1,0 +1,158 @@
+# Accessibility
+
+How the Rust client works with screen readers and the keyboard (work item
+120), what has been checked, and what is still to check by hand.
+
+## What is in place
+
+- **AccessKit is on.** `caspar-ui` builds eframe with the `accesskit` feature,
+  so the window publishes its widgets to UI Automation (Windows, Narrator),
+  NSAccessibility (macOS, VoiceOver) and AT-SPI (Linux, Orca). The tree is
+  built only once an assistive technology asks for it, so it costs nothing
+  when no screen reader runs.
+- **Every control has a name.** `caspar_common::accessible::audit` lists the
+  buttons, toggles, fields, lists, sliders and focusable widgets in one frame
+  that a screen reader would announce without a name, or by a glyph alone
+  ("⏵", "×"). Two tests fail on any:
+  - `caspar_ui::a11y::tests::every_panel_names_its_controls`: every panel the
+    layout can place, the rundown and Simple Mode.
+  - `caspar_panel_settings::settings_dialog::tests::every_settings_page_names_its_controls`:
+    every page of Settings.
+- **Where the names come from** (`caspar_common::accessible`):
+  - visible text, as before;
+  - the tooltip, which egui 0.38 already uses as the description and, for a
+    widget with no name, as its name. `Accessible::tip` does the same and also
+    replaces a glyph name, which egui keeps;
+  - the label left of a field on the same row (`name_from_neighbours`, called
+    by the window once per frame), as `QFormLayout` and `QLabel::setBuddy`
+    name a field in Qt. Only a label with nothing operable between it and the
+    field counts;
+  - an explicit name (`Accessible::named`, egui's `accessible_name`) where
+    nothing on screen names the control. The C++ client set no
+    `accessibleName` anywhere and the .ui files have none, so these names are
+    new: the corner ≡ menus are "Menu", the find buttons "Find previous" and
+    "Find next", the tab close button "Close Tab" (QTabBar's own name), the
+    lock buttons "Studio A channel 1: unlocked", the hotkey buttons "Play
+    Primary Hotkey: F2", the GPI action lists "GPI Input 1 Action", the
+    Simple Mode keys their item's label ("Empty slot 3" when free).
+- **The rundown reads as a tree.** Each row is a tree item named by its label,
+  type, server, channel, layer and states (on air, disabled, used, autoplay,
+  loop), and reports whether it is selected. The Library's trees are named
+  after their page.
+- **Panels without a mouse.**
+  - **Tab** walks every control in the window in drawing order, which follows
+    each panel's layout (the .ui tab order where the form sets one; see the
+    table below).
+  - **Ctrl+F6 / Ctrl+Shift+F6** move focus to the next or previous panel in
+    layout order, bring its dock tab to the front if another tab covers it,
+    and draw a ring round it. A screen reader reads the panel's name (each
+    panel is a named region), and the next Tab lands on the panel's first
+    control. F6 alone is the Update hotkey, so the panel key takes Ctrl, as
+    Ctrl+F6 moves between document windows on Windows. A hotkey bound to
+    Ctrl+F6 in Settings wins over it.
+  - **The rundown is one Tab stop**, as its QTreeWidget was: Tab passes it in
+    one press, and the arrow keys move the selection while it has focus. Before
+    this, every row was a Tab stop and the tree itself could not be reached
+    with Tab. The Go to top/bottom buttons are not Tab stops (`Qt::NoFocus` in
+    the original; Ctrl+Home and Ctrl+End do the same).
+  - The Library's sort list is skipped by Tab (`Qt::NoFocus`), as before.
+  - Picture-only widgets that are not Tab stops in Qt are not here either: the
+    Preview picture, the audio meters and the loudness readout. They read as an
+    image and meters.
+
+## Tab order per panel
+
+What Tab reaches in each panel, with the shell's stand-in data, as a screen
+reader names it. Regenerate with
+`cargo test -p caspar-ui --lib a11y::tests::print_tab_orders -- --ignored --nocapture`.
+
+| Panel | Tab order |
+|---|---|
+| AudioLevels | Button "Audio Levels" → Button "Menu" |
+| Preview | Button "Preview" → Button "Menu" |
+| Library | Tree "Tools" → TextInput "Filter the Library" → ComboBox "Device filter" → SpinButton "Default channel" → SpinButton "Default video layer" → Button "Menu" |
+| Duration | (no Tab stops) |
+| ServerStatus | Button "Menu" → Button "PVW" → Button "STEP" |
+| Activity | Button "Menu" |
+| TriggerBanks | Button "Menu" |
+| Live | Button "Live" → Button "Menu" |
+| NDI | Button "Menu" → Link "ndi.video/for-developers/ndi-sdk/" |
+| Performance | Button "Menu" |
+| HttpLog | Button "Menu" |
+| Sheets | Button "Menu" → ComboBox "Project (folder with project.js in a device template path)" → ComboBox "Sheet tab" → Button "Refresh" → ComboBox "Auto-refresh interval" |
+| Shotbox | Button "Menu" |
+| SimpleInspector | Button "Menu" → TextInput "Opening titles" → SpinButton "Channel" → SpinButton "Video layer" → Button "Update" |
+| Inspector | Button "Menu" → Button "Simple Mode" → Button "Metadata" → TextInput "Opening titles" → Button "Choose..." → Button "From Preview" → MultilineTextInput "" → TextInput "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on." → Button "Output" → ComboBox "" → TextInput "" → Button "Targets" → SpinButton "1" → SpinButton "10" → SpinButton "0" → Button "ms" → SpinButton "0" → Button "ms" → CheckBox "Allow GPI" → CheckBox "Allow Remote Triggering" → Button "Video" → ComboBox "" → SpinButton "0" → ComboBox "" → ComboBox "" → SpinButton "0" → SpinButton "0" → CheckBox "" → CheckBox "" → CheckBox "" → CheckBox "" → SpinButton "sec" → Button "Embedded Transform" |
+| StatusBar | Button "Expand" |
+| Clock | Button "Menu" |
+| Rundown | TextInput "Find in all rundowns" → Button "Find previous" → Button "Find next" → Button "New Rundown" → Button "Close Tab" → Button "Menu" → Tree "Rundown" → TextInput "Hard out" |
+| SimpleMode | Button "Empty slot 1" → Button "Empty slot 2" → Button "Empty slot 3" → Button "Empty slot 4" → Button "Empty slot 5" → Button "Empty slot 6" → Button "Empty slot 7" → Button "Empty slot 8" → Button "Empty slot 9" → Button "Empty slot 10" → Button "Empty slot 11" → Button "Empty slot 12" → SpinButton "Columns" → SpinButton "Rows" |
+
+Compared with the .ui tab orders in `docs/ui-layout/`:
+
+- **Library** (explicit order `treeWidgetTool`, `lineEditFilter`, then the
+  other trees): the open page's tree, then the filter. Only the open page's
+  tree is drawn, so the other trees are reached by switching page.
+- **Sheets** (`comboBoxProject`, `comboBoxTab`): matches, followed by Refresh
+  and the poll interval, which the .ui lists after them in document order.
+- **Rundown** (`tabWidgetRundown`): the search bar the C++ adds above it in
+  code comes first, then the tab bar and the tree, then Hard out below it.
+- The corner ≡ menu comes first or last depending on where the panel draws
+  it; Qt puts a tab widget's corner widget after the tabs. This is the one
+  ordering difference left and is harmless for a screen reader (the button is
+  named).
+- Duration has no Tab stops, as in the original. A text field reads its
+  label's text when it has one beside it ("Label:" for the Inspector's label
+  field) and its content after that.
+
+## Checked
+
+- **Linux, AT-SPI (Orca's view).** `tools/a11y/atspi-tree.sh` starts the
+  example shell under Xvfb with the AT-SPI bus and prints the tree Orca reads.
+  Run on 2026-12-10: the menu bar, dock tabs, every panel region and control
+  are there with their names and roles (push button, entry, combo box, spin
+  button, tree, tree item, page tab), and no focusable widget is nameless
+  apart from the dock splitters (below).
+- **Automated**: the two audit tests above, the rundown keyboard test
+  (`the_rundown_is_one_tab_stop_driven_by_the_arrows`) and the panel key test
+  (`ctrl_f6_cycles_the_panels`).
+
+## Still to check by hand
+
+These need a Windows and a Mac with the real screen readers; the cloud
+machines this was written on have neither.
+
+**Windows, Narrator** (Ctrl+Win+Enter to start):
+
+1. Start the client with a database and a server. Narrator should say the
+   window title.
+2. Tab from the menu bar through the Library: each field is read with its
+   name ("Filter the Library, edit", "Default channel, spinner 1").
+3. Ctrl+F6 until the rundown: Narrator says "Rundown" (or the rundown's
+   file name). Tab once: "Rundown, tree". Down arrow: the next item is read
+   with its type, channel and layer, and "selected".
+4. Play an item (F2): the row now reads "on air".
+5. Server Status: the lock buttons read "Studio A channel 1: unlocked".
+6. Open Settings (Ctrl+,): each field is read with the
+   label beside it; the Hotkeys page buttons read "Play Primary Hotkey: F2".
+7. Scan mode (Caps Lock+Space) over the rundown: the items are listed as a
+   tree.
+
+**macOS, VoiceOver** (Cmd+F5): the same steps; VO+Right walks the rundown
+items, VO+U opens the rotor (form controls, headings).
+
+Write what differs into the list below.
+
+## Known gaps
+
+- **Dock splitters** (between panel columns) are focusable and announced as
+  an unnamed separator; they come from egui_dock. They can be resized with the
+  arrow keys.
+- **Trigger bank buttons B1-B9** are not Tab stops; Ctrl+1 to Ctrl+9 pick a
+  bank from the keyboard, as in the original.
+- **Layout and Simple Mode editors in Settings** reorder columns and panels by
+  dragging only (as the original's drag lists). The items are read out by
+  name, but there is no keyboard way to move them yet.
+- **Live announcements** (an item going on air, a server dropping) are not
+  spoken unless focus is on them; Qt did not announce them either.
+- Contrast, large fonts and Windows high contrast are covered in [accessibility-contrast.md](accessibility-contrast.md) (item 121).

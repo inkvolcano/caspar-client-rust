@@ -211,6 +211,15 @@ fn main() -> ExitCode {
     // panic hook and crash dumps (caspar-log).
     caspar_log::init(&home_dir());
     caspar_log::crash::install();
+    // The release tag a crash report's frames are read against
+    // (`cargo xtask symbolicate`; docs/crash-reports.md).
+    caspar_log::frames::set_release(&format!(
+        "v{}.{}.{}-{}",
+        version::MAJOR,
+        version::MINOR,
+        version::REVISION,
+        version::DEV_BUILD_ID
+    ));
 
     log::debug!("Starting {APPLICATION_NAME} {}", application_version());
 
@@ -252,6 +261,8 @@ fn main() -> ExitCode {
     // `main`'s scope in the original: nothing the client started is left
     // running, whichever way the window ended.
     caspar_ui::shutdown::kill_children();
+    // Reports of panics caught while the window ran go in the log first.
+    caspar_log::crash::flush();
     match result {
         Ok(()) => {
             // Closed normally.

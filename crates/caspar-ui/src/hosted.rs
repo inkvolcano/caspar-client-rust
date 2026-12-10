@@ -38,6 +38,7 @@ use crate::config::Config;
 use crate::rundown_vm::CoreRundownVm;
 use crate::services::Services;
 use crate::shell::{Shell, StatusMessage};
+use caspar_rundown_tabs::TabId;
 
 /// The Library panel: on the database and the core's bus when the client
 /// runs with a database, on in-memory data otherwise.
@@ -142,8 +143,14 @@ pub struct HostedPanels {
     pub media: crate::host::preview::MediaPanels,
     /// View > Compact View as last handed to the rundown.
     pub shell_compact: bool,
-    /// The rundown's items on air: timers, servers, GPO, movie OSC.
-    pub onair: crate::onair_host::OnAirHost,
+    /// Each rundown's items on air: timers, servers, GPO, movie OSC. One
+    /// player per tab, as each `RundownTreeWidget` runs its own items; a
+    /// closed tab's player goes with it.
+    onair: BTreeMap<TabId, crate::onair_host::OnAirHost>,
+    /// The Shotbox's items, which are no rundown's rows.
+    shots: crate::onair_host::OnAirHost,
+    /// The rundown the Shotbox's player is given: always empty.
+    no_rundown: caspar_rundown::Rundown<caspar_commands::Command>,
     /// `shouldPreviewRedirect()` as the window last saw it (PVW toggle or
     /// the preview modifier held), for what items execute on their own.
     pub preview_redirect: bool,
@@ -151,7 +158,7 @@ pub struct HostedPanels {
     /// the ends of Shell Command programs, for the HTTP log panel.
     http_responses: std::sync::mpsc::Receiver<caspar_web::HttpResponse>,
     /// What playout reported and the panels have not taken yet.
-    onair_events: Vec<caspar_onair::Event>,
+    onair_events: Vec<(Option<TabId>, caspar_onair::Event)>,
     /// Shotbox, Trigger Banks, Simple Mode and the show-operation dialogs
     /// (`caspar-ops`).
     pub ops: crate::host::ops::OpsHost,
@@ -190,7 +197,7 @@ impl HostedPanels {
         let mut rundown = RundownPanel::new(CoreRundownVm::default());
         // `RundownTreeBaseWidget`: the stack's limit is `UndoHistoryLimit`.
         let limit = crate::host::undo::limit_from_config(config);
-        rundown.model.edit(|r| r.set_undo_limit(limit));
+        rundown.model.set_undo_limit(limit);
         let activity = ActivityPanel::new(ActivitySettings::from_config(
             config.get("ShowChannelHeaders"),
             config.get("ShowNoActivity"),
@@ -245,7 +252,9 @@ impl HostedPanels {
             ndi: crate::ndi::panel(config, safe_start),
             media,
             shell_compact: false,
-            onair: crate::onair_host::OnAirHost::new(),
+            onair: BTreeMap::new(),
+            shots: crate::onair_host::OnAirHost::new(),
+            no_rundown: Default::default(),
             onair_events: Vec::new(),
             http_responses: caspar_web::HttpResponseLog::instance().subscribe(),
             preview_redirect: false,
@@ -263,6 +272,11 @@ impl HostedPanels {
             sheets: Some(hosted.sheets.inspector_link()),
         };
         hosted.inspector.link(links);
+        // Presenter View's Serve starts the Sheets cache server, which
+        // serves the live run sheet.
+        if let Some(run_sheet) = &hosted.media.run_sheet {
+            run_sheet.attach(hosted.sheets.run_sheet_link());
+        }
         crate::settings_services::appearance::startup(config, &mut hosted);
         hosted
     }
@@ -293,24 +307,65 @@ impl HostedPanels {
     /// frame and while the window is hidden (`App::logic`), and from
     /// [`pump`](Self::pump); what comes out waits for the panels there.
     pub fn play(&mut self, services: Option<&Services>) {
-        let effects = self.rundown.model.take_effects();
-        if effects.is_empty() && !self.onair.due() {
-            return;
+        let mut effects: BTreeMap<TabId, Vec<caspar_rundown::Effect>> = BTreeMap::new();
+        for (tab, effect) in self.rundown.model.take_effects() {
+            effects.entry(tab).or_default().push(effect);
         }
-        // A row played again loses its STOPPED badge.
-        for effect in &effects {
-            if let caspar_rundown::Effect::Execute { item, .. } = effect {
-                self.rundown.model.clear_stopped(*item);
+        let tabs = self.rundown.model.tab_ids();
+        self.onair.retain(|tab, _| tabs.contains(tab));
+        let mut outside = None;
+        for tab in tabs {
+            let effects = effects.remove(&tab).unwrap_or_default();
+            let onair = self.onair.entry(tab).or_default();
+            if effects.is_empty() && !onair.due() {
+                continue;
             }
+            let outside = outside.get_or_insert_with(|| {
+                let mut outside = crate::onair_host::Outside::of(services);
+                outside.preview_redirect = self.preview_redirect;
+                outside
+            });
+            // A row played again loses its STOPPED badge.
+            for effect in &effects {
+                if let caspar_rundown::Effect::Execute { item, .. } = effect {
+                    self.rundown.model.clear_stopped(tab, *item);
+                }
+            }
+            let Some(rundown) = self.rundown.model.rundown_of_mut(tab) else {
+                continue;
+            };
+            let events = onair.frame(rundown, outside, effects);
+            self.onair_events
+                .extend(events.into_iter().map(|e| (Some(tab), e)));
+            self.rundown.model.settle();
         }
-        let mut outside = crate::onair_host::Outside::of(services);
-        outside.preview_redirect = self.preview_redirect;
-        let onair = &mut self.onair;
-        let events = self
-            .rundown
-            .model
-            .edit(|rundown| onair.frame(rundown, &outside, effects));
-        self.onair_events.extend(events);
+        // The Shotbox's timers.
+        if self.shots.due() {
+            let outside = outside.get_or_insert_with(|| {
+                let mut outside = crate::onair_host::Outside::of(services);
+                outside.preview_redirect = self.preview_redirect;
+                outside
+            });
+            let events = self.shots.frame(&mut self.no_rundown, outside, Vec::new());
+            self.onair_events
+                .extend(events.into_iter().map(|e| (None, e)));
+        }
+    }
+
+    /// How long until the next timer of any tab's items or of the Shotbox's,
+    /// to ask for a repaint then.
+    pub fn next_due(&self) -> Option<std::time::Duration> {
+        self.onair
+            .values()
+            .chain([&self.shots])
+            .filter_map(|onair| onair.next_due())
+            .min()
+    }
+
+    /// The player of a tab's rundown, if the tab is open and has played
+    /// or been framed.
+    pub fn onair_of(&self, tab: TabId) -> Option<&crate::onair_host::OnAirHost> {
+        self.onair.get(&tab)
     }
 
     /// `RundownTreeWidget::executeCommand(playout, source, item, ...)` on the
@@ -326,16 +381,22 @@ impl HostedPanels {
     ) {
         // What the rundown reported before this goes first.
         self.play(services);
-        if let Some(item) = item {
-            self.rundown.model.clear_stopped(item);
-        }
         let mut outside = crate::onair_host::Outside::of(services);
         outside.preview_redirect = self.preview_redirect;
-        let onair = &mut self.onair;
+        // The rundown in front (`RundownWidget` hands the event to its
+        // current tab).
+        let Some(tab) = self.rundown.model.active_tab() else {
+            return;
+        };
+        if let Some(item) = item {
+            self.rundown.model.clear_stopped(tab, item);
+        }
+        let onair = self.onair.entry(tab).or_default();
         let events = self.rundown.model.edit(|rundown| {
             onair.execute(rundown, &outside, playout, source, item, preview_active)
         });
-        self.onair_events.extend(events);
+        self.onair_events
+            .extend(events.into_iter().map(|e| (Some(tab), e)));
     }
 
     /// What the Inspector, Simple Mode, time triggers and the Shotbox fired
@@ -371,10 +432,17 @@ impl HostedPanels {
                     );
                 }
                 OpsPlayout::Invoke { item, function } => {
-                    // setPendingInvokeOverride is the template command's;
-                    // the rundown's stand-in command has none, so the
-                    // row's own invoke runs.
-                    log::debug!("Simple Mode invoke {function}: the row's own invoke runs");
+                    // `setPendingInvokeOverride(function)` on the template
+                    // row, then Invoke; playing it takes the override.
+                    self.rundown.model.edit(|r| {
+                        if r.tree().contains(item) {
+                            if let caspar_commands::Command::Template(t) =
+                                r.tree_mut().command_mut(item)
+                            {
+                                t.set_pending_invoke_override(&function);
+                            }
+                        }
+                    });
                     self.execute_playout(
                         services,
                         caspar_rundown::PlayoutType::Invoke,
@@ -386,7 +454,7 @@ impl HostedPanels {
                 OpsPlayout::Shot { data, kind } => {
                     let mut outside = crate::onair_host::Outside::of(services);
                     outside.preview_redirect = self.preview_redirect;
-                    if !self.onair.execute_shot(&data, kind, &outside) {
+                    if !self.shots.execute_shot(&data, kind, &outside) {
                         status.push(StatusMessage::timed(
                             format!(
                                 "Shotbox {}: playing this item type waits for the part of the client that does it",
@@ -432,7 +500,7 @@ impl HostedPanels {
             status.push(StatusMessage::timed(text, 3000));
         }
         let mut effects = Vec::new();
-        for event in events {
+        for (tab, event) in events {
             use caspar_onair::{Event, Output};
             match event {
                 Event::Rundown(effect) => effects.push(effect),
@@ -453,7 +521,8 @@ impl HostedPanels {
                     )
                 }
                 Event::Item(Output::MovieProgress { item, update }) => {
-                    let row = self.rundown.model.rundown().tree().get(item).map(|node| {
+                    let rundown = tab.and_then(|tab| self.rundown.model.rundown_of(tab));
+                    let row = rundown.and_then(|r| r.tree().get(item)).map(|node| {
                         use caspar_rundown::RundownCommand;
                         let item = &node.item;
                         (
@@ -501,14 +570,15 @@ impl HostedPanels {
                 // A panic in the on-air engine, caught; the rest of the
                 // rundown plays on. The report is in the client log.
                 Event::Fault { item, message } => {
+                    let rundown = tab.and_then(|tab| self.rundown.model.rundown_of(tab));
                     let label = item
-                        .and_then(|id| self.rundown.model.rundown().tree().get(id))
+                        .and_then(|id| rundown.and_then(|r| r.tree().get(id)))
                         .map(|node| node.item.label.clone());
                     status.push(StatusMessage::timed(fault_text(label.as_deref()), 10000));
-                    if let Some(id) = item {
+                    if let (Some(tab), Some(id)) = (tab, item) {
                         self.rundown
                             .model
-                            .mark_stopped(id, stopped_text(now, &message));
+                            .mark_stopped(tab, id, stopped_text(now, &message));
                     }
                 }
             }
@@ -557,18 +627,22 @@ impl HostedPanels {
                 E::DurationChanged { duration } => self
                     .duration
                     .duration_changed(DurationChanged { duration }, now_ms),
-                // Playout over a device waits for the commands port.
+                // Playout over a device was the tab's player's.
                 _ => {}
             }
         }
         // What went on and off air, for the live run sheet.
-        let executed = self.onair.take_executed();
-        if !executed.is_empty() {
+        for (&tab, onair) in self.onair.iter_mut() {
+            let executed = onair.take_executed();
+            if executed.is_empty() {
+                continue;
+            }
             use caspar_panel_rundown::RundownViewModel;
             let view = self.rundown.model.view();
+            let tab = caspar_panel_rundown::model::TabId(tab.0);
             for (item, action) in executed {
                 self.live_run_sheet
-                    .note_executed(view, item.raw(), action, now_ms);
+                    .note_executed(view, tab, item.raw(), action, now_ms);
             }
         }
         self.live_run_sheet.sync(&self.rundown.model, now_ms);
