@@ -1,0 +1,34 @@
+exit: 134
+--- file
+before
+[TIME] [THREAD] [D] plain debug
+[TIME] [THREAD] [I] info line
+[TIME] [THREAD] [W] a warning
+[TIME] [THREAD] [C] critical: 400 ERROR
+[TIME] [THREAD] [D] 
+[TIME] [THREAD] [D] unicode üï ⏱ 🎬
+[TIME] [THREAD] [D] two
+lines
+[TIME] [THREAD] [D] trailing newline
+
+[TIME] [THREAD] [D] carriage
+return
+[TIME] [THREAD] [D] tab	here %1 %s
+[TIME] [THREAD] [W]   leading spaces
+[TIME] [THREAD] [F] fatal: the end
+--- stderr
+[TIME] [THREAD] [D] plain debug
+[TIME] [THREAD] [I] info line
+[TIME] [THREAD] [W] a warning
+[TIME] [THREAD] [C] critical: 400 ERROR
+[TIME] [THREAD] [D] 
+[TIME] [THREAD] [D] unicode üï ⏱ 🎬
+[TIME] [THREAD] [D] two
+lines
+[TIME] [THREAD] [D] trailing newline
+
+[TIME] [THREAD] [D] carriage
+return
+[TIME] [THREAD] [D] tab	here %1 %s
+[TIME] [THREAD] [W]   leading spaces
+[TIME] [THREAD] [F] fatal: the end

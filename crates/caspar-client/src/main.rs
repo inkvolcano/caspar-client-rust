@@ -1,9 +1,11 @@
 //! CasparCG Client: the application entry (`src/Shell/Main.cpp`).
 //!
-//! Ported so far: the command line, the window and the fullscreen start.
-//! Waiting on other crates: the database (`--sqlitepath`, `--dbmemory` are
-//! parsed but the configuration is the new-database defaults until
-//! `caspar-db` lands), the log file and its retention, the startup guard and
+//! Ported so far: the command line, the window, the fullscreen start and the
+//! log file with its crash records (`caspar-log`). Waiting on other crates:
+//! the database (`--sqlitepath`, `--dbmemory` are parsed but the
+//! configuration is the new-database defaults until `caspar-db` lands), the
+//! log retention setting (`caspar_log::set_keep_days` with `LogDays` once the
+//! database is open), the startup guard and
 //! safe start prompt, and starting the device, OSC, GPI and library managers.
 
 use std::process::ExitCode;
@@ -119,12 +121,18 @@ fn main() -> ExitCode {
         .first()
         .cloned()
         .unwrap_or_else(|| "caspar-client".into());
-    eprintln!("Starting {APPLICATION_NAME} {}", application_version());
+    // qInstallMessageHandler(messageHandler): the daily log file, and the
+    // panic hook and crash dumps (caspar-log).
+    let home = std::env::home_dir().unwrap_or_else(|| ".".into());
+    caspar_log::init(&home);
+    caspar_log::crash::install();
+
+    log::debug!("Starting {APPLICATION_NAME} {}", application_version());
 
     let args = match parse(&args[1..]) {
         Parsed::Ok(args) => args,
         Parsed::Error(error) => {
-            eprintln!("Unable to parse command line: {error}");
+            log::error!("Unable to parse command line: {error}");
             show_help(&program);
             return ExitCode::SUCCESS;
         }
