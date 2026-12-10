@@ -832,7 +832,7 @@ mod tests {
 #[cfg(test)]
 mod mutants_tests {
     //! Added by mutation testing (item 363). Each expectation is what Qt 6.4's
-    //! QJsonDocument does with the same input (oracle/qt_json_mutants/probe.cpp).
+    //! QJsonDocument does with the same input (oracle/common_mutants/probe.cpp).
     use super::*;
 
     fn nested(open: &str, inner: &str, close: &str, depth: usize) -> Vec<u8> {

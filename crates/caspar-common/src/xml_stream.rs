@@ -912,3 +912,41 @@ impl Reader {
         }
     }
 }
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 363, oracle/common_mutants/xml_probe.cpp);
+    //! QXmlStreamReader 6.4 reads the
+    //! same document as StartElement(_a)[_b=1] StartElement(_c) EndElement
+    //! EndElement, and refuses ':' at the start of an element name.
+    use super::*;
+
+    fn tokens(text: &str) -> Result<Vec<Token>, XmlError> {
+        let mut reader = Reader::new(text);
+        let mut out = Vec::new();
+        while let Some(token) = reader.next_token()? {
+            out.push(token);
+        }
+        Ok(out)
+    }
+
+    #[test]
+    fn names_may_start_with_an_underscore() {
+        let read = tokens("<_a _b='1'><_c/></_a>").unwrap();
+        match &read[0] {
+            Token::StartElement {
+                name, attributes, ..
+            } => {
+                assert_eq!(name, "_a");
+                assert_eq!(attributes, &[("_b".to_string(), "1".to_string())]);
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(&read[1], Token::StartElement { name, .. } if name == "_c"));
+        assert_eq!(read.len(), 4);
+        assert_eq!(
+            tokens("<:a/>").unwrap_err().message,
+            "Expected '?', '!', or '[a-zA-Z]', but got ':'."
+        );
+    }
+}
