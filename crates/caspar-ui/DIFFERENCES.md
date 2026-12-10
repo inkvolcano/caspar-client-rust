@@ -392,6 +392,12 @@ Remote Desktop session or a monitor coming and going:
   after each display change. Later, as `constrainToScreen`, only the top and left edges are
   enforced. `constrainToScreen` caps only the inside (`QWidget::size`), so the C++ frame can run
   over the task bar; Qt centres a new window only when it fits. <!-- difference: ui/new-window-frame-fitted-work-area -->
+- **The window stays inside a screen smaller than the layout's minimum** (chosen by nick, item 409).
+  The C++ window's minimum size wins over `constrainToScreen`'s maximum, so on a 1280x720 screen the
+  default layout is 762 px tall and its bottom (Status Bar, Inspector) is off the screen; all panels in
+  one column make it over 2,300 px tall. The Rust window keeps to the work area and its columns are
+  squeezed the way Qt squeezes a layout below its minimum (`dock::box_layout`: the biggest minimums
+  are cut first). <!-- difference: ui/window-fits-screen-below-layout-minimum -->
 - **Not tested on real hardware here:** a GPU driver reset or an OpenGL context lost across a
   Remote Desktop switch. eframe's glow renderer does not recreate a lost context; Windows 10 and
   later keep the session's GPU context across RDP, which is what the port relies on. <!-- difference: ui/gl-context-across-rdp (no test: needs a Windows RDP session and a GPU) -->

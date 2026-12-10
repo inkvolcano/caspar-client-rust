@@ -2213,6 +2213,7 @@ impl CasparApp {
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
+        let theme_name = self.shell.theme.name();
         let frame_style = palette.frame_style(&ctx.global_style());
         let chrome = frame_style.chrome();
         self.chrome = chrome;
@@ -2264,6 +2265,8 @@ impl CasparApp {
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
                 self.dock.clock_side_by_side = clock.dual && !clock.stacked;
+                // The handle between columns is the theme's splitter image.
+                self.dock.column_handle = dock::column_handle(theme_name);
                 // The Status Bar is as tall as its row (collapsed) or its
                 // history (open), as its fixed size policy makes it in Qt.
                 let wanted = viewer.cx.hosted.status_bar.wanted_height();
@@ -2306,9 +2309,15 @@ impl CasparApp {
                 static PROBE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
                 if let Some(path) = PROBE.get_or_init(|| std::env::var("CASPAR_LAYOUT_PROBE").ok())
                 {
+                    let window = ui.ctx().content_rect();
                     let _ = std::fs::write(
                         path,
-                        shown.geometry.probe_lines(ui.ctx().content_rect().min),
+                        format!(
+                            "PROBE window {}x{}\n{}",
+                            window.width().round(),
+                            window.height().round(),
+                            shown.geometry.probe_lines(window.min)
+                        ),
                     );
                 }
                 (
