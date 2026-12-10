@@ -43,7 +43,10 @@ and every output matches.
   port of its generated parser** (`xml_stream.rs`, used by
   `server_config_xml::parse`). Well-formed files read the same, and every
   damaged file in the oracle (each cut of the shipped config and a large one,
-  plus 600 with a character dropped) gives Qt's error text and line number.
+  plus 600 with a character dropped, and 62 hand-picked edge cases in
+  tests/golden/xml_edge) gives Qt's error text and line number. Not matched:
+  a document under 4 bytes cut off after a line break (`<a\n`), where Qt
+  reports line 1.
   For damage the oracle does not cover, the message can be worded differently
   from Qt's (Qt lists the tokens its LALR tables expected). Entities declared in
   an internal DTD subset are expanded as plain text, never re-read as markup. <!-- difference: common/config-reader-re-implementation-qxmlstreamreader-not -->
