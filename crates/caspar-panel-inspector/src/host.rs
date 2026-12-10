@@ -536,6 +536,12 @@ pub trait InspectorHost {
     fn watch_library_names(&self, _server: &str) -> Vec<String> {
         Vec::new()
     }
+    /// The folders the group's watch folder box lists for `server`
+    /// (`WatchFolderRules::foldersOf(libraryNames(server))`). A host that
+    /// keeps the names can keep these with them.
+    fn watch_folders(&self, server: &str) -> Vec<String> {
+        watch_folder_rules::folders_of(&self.watch_library_names(server))
+    }
     /// How often watch folders are checked, in seconds.
     fn watch_interval_seconds(&self) -> i32 {
         10

@@ -7,11 +7,8 @@ use caspar_onair::{Event, Output, Player};
 use caspar_playout::control::stop_auto_loops::StopAutoLoopsItem;
 use caspar_playout::control::ItemBase;
 use caspar_rundown::{
-<<<<<<< HEAD
-    ActionSource, Effect, Item, ItemId, PlayoutType, Rundown, RundownCommand, TriggerBanks,
-=======
-    ActionSource, Effect, Item, ItemId, PasteOptions, Place, PlayoutType, Rundown, TriggerBanks,
->>>>>>> origin/main
+    ActionSource, Effect, Item, ItemId, PasteOptions, Place, PlayoutType, Rundown, RundownCommand,
+    TriggerBanks,
 };
 use common::*;
 
@@ -634,7 +631,6 @@ fn the_context_menus_auto_loop_entries_reach_the_rows_loop() {
     assert_eq!(stage.countdowns().last(), Some(&(9500, 0, false)));
 }
 
-<<<<<<< HEAD
 /// Enable Auto-Loop again over a row whose loop is running, and an
 /// `AutoLoopChanged` that repeats the switch as it is (a rundown that did not
 /// see the old value): neither pushes the running countdown back.
@@ -672,9 +668,7 @@ fn a_repeated_auto_loop_switch_does_not_restart_a_running_loop() {
     );
 }
 
-=======
 // difference: onair/stop-from-duration-timer-does-not
->>>>>>> origin/main
 #[test]
 fn a_duration_stop_does_not_end_the_loop() {
     let mut stage = Stage::new(FakeEnv::new());

@@ -835,3 +835,123 @@ fn the_auto_loop_row_reports_only_what_the_operator_changed() {
         );
     }
 }
+
+/// Item 272: selecting a group reads the server's media names for its watch
+/// folders (`WatchFolders::libraryNames`). With 50,000 clips the C++ reads
+/// them all from the database on every selection; here they are read once
+/// and kept until the Library changes (`MediaChangedEvent`), and the folders
+/// offered are the same as a fresh read gives.
+#[test]
+fn selecting_groups_reads_the_library_once_until_it_changes() {
+    const CLIPS: usize = 50_000;
+    let defaults = read_defaults();
+    let mut window = Window::new();
+    let rows: Vec<caspar_db::LibraryModel> = (0..CLIPS)
+        .map(|i| caspar_db::LibraryModel {
+            name: format!("FOLDER{}/SUB{}/CLIP{i:05}", i % 40, i % 7),
+            label: format!("CLIP{i:05}"),
+            device_name: "Studio A".into(),
+            r#type: if i % 10 == 0 { "STILL" } else { "MOVIE" }.into(),
+            id: 0,
+            thumbnail_id: 0,
+            timecode: String::new(),
+            size: -1,
+            timestamp: None,
+        })
+        .collect();
+    let db = window.services.core.database.clone();
+    db.update_library_media("127.0.0.1", &[], &rows);
+    // A template folder is no media folder (`getLibraryMediaByDeviceAddress`).
+    db.update_library_template(
+        "127.0.0.1",
+        &[],
+        &[caspar_db::LibraryModel {
+            name: "GRAPHICS/LOWER".into(),
+            label: "LOWER".into(),
+            device_name: "Studio A".into(),
+            r#type: "TEMPLATE".into(),
+            id: 0,
+            thumbnail_id: 0,
+            timecode: String::new(),
+            size: -1,
+            timestamp: None,
+        }],
+    );
+    let group = defaults["GROUP"].clone();
+    window.open(&format!("{group}{group}"));
+    let groups = window.vm.rundown().tree().top_level().to_vec();
+    assert_eq!(groups.len(), 2);
+    let reads = |w: &Window| w.hosting.kept.library_names.borrow().reads;
+    assert_eq!(reads(&window), 1, "the first selection reads the names");
+
+    // The old path, for the record: every selection read the whole Library.
+    let device = window
+        .services
+        .core
+        .devices
+        .device_model_by_name("Studio A")
+        .expect("Studio A");
+    let started = std::time::Instant::now();
+    let fresh: Vec<String> = db
+        .get_library_media_by_device_address(&device.address)
+        .into_iter()
+        .map(|m| m.name)
+        .collect();
+    let read_ms = started.elapsed().as_secs_f64() * 1000.0;
+    assert_eq!(fresh.len(), CLIPS + 4, "with the four clips every case has");
+
+    const CLICKS: usize = 20;
+    let started = std::time::Instant::now();
+    for i in 0..CLICKS {
+        let id = groups[(i + 1) % 2];
+        window.vm.edit(|r| r.select(Some(id), &[id]));
+        window.idle(1);
+    }
+    let per_click_ms = started.elapsed().as_secs_f64() * 1000.0 / CLICKS as f64;
+    eprintln!(
+        "group selection with {CLIPS} clips: {per_click_ms:.1} ms a frame \
+         (a database read of the names alone: {read_ms:.1} ms)"
+    );
+    assert_eq!(reads(&window), 1, "{CLICKS} selections, no new read");
+
+    // The folders the group offers are a fresh read's.
+    let kept = window
+        .hosting
+        .kept
+        .library_names
+        .borrow_mut()
+        .names(&window.services.core, &device.address);
+    assert_eq!(kept, fresh);
+    assert!(!kept.iter().any(|n| n.starts_with("GRAPHICS/")));
+    let folders = window
+        .hosting
+        .kept
+        .library_names
+        .borrow_mut()
+        .folders(&window.services.core, &device.address);
+    assert_eq!(folders, watch_folder_rules::folders_of(&fresh));
+    assert!(folders.contains(&"FOLDER3/SUB2".to_string()));
+
+    // The Library changes: the next selection reads it again.
+    let mut more = rows.clone();
+    more.push(caspar_db::LibraryModel {
+        name: "NEWFOLDER/CLIP".into(),
+        ..rows[1].clone()
+    });
+    db.update_library_media("127.0.0.1", &[], &more[CLIPS..]);
+    window
+        .services
+        .core
+        .events
+        .fire(caspar_core::events::MediaChangedEvent::default());
+    window.vm.edit(|r| r.select(Some(groups[1]), &[groups[1]]));
+    window.idle(1);
+    assert_eq!(reads(&window), 2);
+    let kept = window
+        .hosting
+        .kept
+        .library_names
+        .borrow_mut()
+        .names(&window.services.core, &device.address);
+    assert!(kept.contains(&"NEWFOLDER/CLIP".to_string()));
+}
