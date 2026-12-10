@@ -62,8 +62,23 @@ jobs:
       version: ${{ needs.meta.outputs.version }}
     secrets: inherit
 
+  # The source of the FFmpeg every package ships (GPL: the binaries go out with
+  # their source). Named without "windows", "linux" or "dmg" so no updater
+  # mistakes it for a client.
+  ffmpeg-source:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: packaging/ffmpeg/fetch.sh source dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ffmpeg-source
+          path: dist/*
+          if-no-files-found: error
+
   publish:
-    needs: [meta, windows, unix]
+    needs: [meta, windows, unix, ffmpeg-source]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:

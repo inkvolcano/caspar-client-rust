@@ -15,6 +15,7 @@ one from **Help → Check for Updates**.
 | `casparcg-client-<tag>-macos-x86_64.dmg` | `packaging/macos/package.sh` | Intel Macs |
 | `casparcg-client-<tag>-linux-amd64.deb` | `packaging/linux/make-deb.sh` | Linux |
 | `casparcg-client-<tag>-linux-x86_64.AppImage` | `packaging/linux/make-appimage.sh` | nothing (for non-Debian machines) |
+| `ffmpeg-<version>-source.tar.xz` | `packaging/ffmpeg/fetch.sh source` | nothing (the FFmpeg source the packages' binaries were built from) |
 | `SHA256SUMS.txt` | release.yml, over all of the above | verifying each download |
 
 `<tag>` is the release tag, `v2.3.1-321` style: three numbers, then optionally
@@ -109,3 +110,42 @@ and OpenGL libraries the window opens at run time, which no linker sees.
 It is built on Ubuntu 22.04 so it runs on 22.04 and later. The C++ client
 published one deb per Ubuntu release because it linked that release's Qt; the
 Rust binary links only libc, so one deb serves both.
+
+## FFmpeg
+
+The preview, the live video and the audio meters (`caspar-preview`) run
+`ffmpeg` and `ffprobe` as separate programs, so every package ships them:
+
+| Package | Where | Notice |
+|---|---|---|
+| Windows zip | `ffmpeg.exe`, `ffprobe.exe` beside `casparcg-client.exe` | `FFMPEG-NOTICE.txt`, `LICENSE.txt` beside them |
+| macOS dmg | `Contents/MacOS/` beside the executable | `Contents/Resources/FFMPEG-NOTICE.txt`, and beside the app in the dmg |
+| deb | `/usr/lib/casparcg-client/` (not `/usr/bin`, which is the distribution's `ffmpeg` package's) | `/usr/share/doc/casparcg-client/FFMPEG-NOTICE.txt` and a `copyright` stanza |
+| AppImage | `usr/bin/` beside the executable | `usr/share/doc/casparcg-client/` |
+
+The client looks for them in this order: `CASPARCG_FFMPEG` / `CASPARCG_FFPROBE`,
+beside its executable, `../lib/casparcg-client/` from its executable (the deb),
+then the `PATH` (`FfmpegBackend::locate`).
+
+Which builds is pinned in `packaging/ffmpeg/ffmpeg.lock`: one FFmpeg release,
+a GPL build per platform (Gyan Doshi's essentials build for Windows, Martin
+Riedl's static builds for macOS and Linux), each with its SHA-256.
+`packaging/ffmpeg/fetch.sh <platform> <dir>` downloads one, refuses it if the
+hash differs or if its compiled-in configure line lacks `--enable-gpl` or has
+`--enable-nonfree`, and writes the notice (version, licence, where it came
+from, its configure line, where the source is). The packaging scripts take its
+output as `FFMPEG_DIR` (`-FFmpeg` for `package.ps1`); without it they package
+no FFmpeg and say so.
+
+Every release also carries `ffmpeg-<version>-source.tar.xz`, FFmpeg's own
+source tarball for the pinned release, so the GPL binaries go out with their
+source. The build scripts and library sources of each third-party build are at
+the addresses the notice names.
+
+To move to a new FFmpeg release, change the version, URLs and hashes in the
+lock together. `fetch.sh` prints the SHA-256 of each download (and the build
+server's own `.sha256`, where there is one); `FFMPEG_ALLOW_UNPINNED=1` lets a
+row marked `unpinned` through for that one dry run.
+
+The packages grow by the size of two static FFmpeg programs (roughly 60 to 90
+MB a platform, compressed).

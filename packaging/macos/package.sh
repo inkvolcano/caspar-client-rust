@@ -14,6 +14,10 @@
 #   MACOS_SIGN_NAME                      codesign identity; unsigned without it
 #   APPLEID APPLEIDPASS APPLEIDTEAM      notarise and staple the dmg
 #   MACOS_MINIMUM_SYSTEM_VERSION         LSMinimumSystemVersion, default 11.0
+#   FFMPEG_DIR                           packaging/ffmpeg/fetch.sh's output for this
+#                                        arch: ffmpeg and ffprobe go into
+#                                        Contents/MacOS beside the client, which
+#                                        looks for them there
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -49,6 +53,21 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$OUT"
 cp "$BINARY" "$APP/Contents/MacOS/casparcg-client"
 chmod 755 "$APP/Contents/MacOS/casparcg-client"
 cp "$HERE/CasparCG.icns" "$APP/Contents/Resources/"
+
+# FFmpeg beside the executable, where caspar-preview looks first.
+if [ -n "${FFMPEG_DIR:-}" ]; then
+    for tool in ffmpeg ffprobe; do
+        [ -f "$FFMPEG_DIR/$tool" ] || { echo "no $tool in $FFMPEG_DIR" >&2; exit 1; }
+        cp "$FFMPEG_DIR/$tool" "$APP/Contents/MacOS/$tool"
+        chmod 755 "$APP/Contents/MacOS/$tool"
+        if command -v lipo >/dev/null; then
+            lipo "$APP/Contents/MacOS/$tool" -verify_arch "$ARCH" || { echo "$FFMPEG_DIR/$tool is not $ARCH" >&2; exit 1; }
+        fi
+    done
+    cp "$FFMPEG_DIR/FFMPEG-NOTICE.txt" "$APP/Contents/Resources/FFMPEG-NOTICE.txt"
+else
+    echo "note: FFMPEG_DIR not set, so no FFmpeg in the app: previews need ffmpeg on the PATH"
+fi
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 sed -e "s/@SHORT_VERSION@/$SHORT_VERSION/" \
     -e "s/@BUNDLE_VERSION@/${BUILD_NUMBER:-$SHORT_VERSION}/" \
@@ -60,9 +79,25 @@ fi
 
 if [ -n "${MACOS_SIGN_NAME:-}" ]; then
     echo "Signing..."
+    # The helpers first, each with the hardened runtime and a timestamp, which
+    # notarisation wants of every executable in the bundle; they need no
+    # entitlements.
+    for tool in ffmpeg ffprobe; do
+        if [ -f "$APP/Contents/MacOS/$tool" ]; then
+            codesign --force --timestamp --options runtime -s "$MACOS_SIGN_NAME" "$APP/Contents/MacOS/$tool"
+        fi
+    done
     codesign --deep --force --timestamp --options runtime -s "$MACOS_SIGN_NAME" \
         --entitlements "$HERE/entitlements.plist" "$APP"
     codesign --verify --strict --verbose=2 "$APP"
+elif command -v codesign >/dev/null; then
+    # Unsigned package: Apple silicon still refuses to run code without at
+    # least an ad-hoc signature, which the downloaded FFmpeg may not carry.
+    for tool in ffmpeg ffprobe; do
+        if [ -f "$APP/Contents/MacOS/$tool" ]; then
+            codesign --force -s - "$APP/Contents/MacOS/$tool"
+        fi
+    done
 fi
 
 # Beside the app, as in the C++ dmg: the licence, the change log and a link to
@@ -70,6 +105,7 @@ fi
 for doc in LICENSE CHANGELOG CHANGES.md; do
     if [ -f "$ROOT/$doc" ]; then cp "$ROOT/$doc" "$FOLDER/"; else echo "note: no $doc at the repository root, left out of the dmg"; fi
 done
+if [ -n "${FFMPEG_DIR:-}" ]; then cp "$FFMPEG_DIR/FFMPEG-NOTICE.txt" "$FOLDER/"; fi
 ln -s /Applications "$FOLDER/Applications"
 
 DMG="$OUT/casparcg-client-v$VERSION-macos-$ARCH.dmg"

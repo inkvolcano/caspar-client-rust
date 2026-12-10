@@ -7,3 +7,5 @@ Verified against SHA256SUMS.txt either way.
 `casparcg-client-<tag>-symbols.zip` holds the Windows build's .pdb, for reading a crash dump from a venue. It is not a client and the updater never picks it.
 
 `server-php.zip` is the relay and the sheet cache, for a web host rather than a venue machine. Only needed if you want the estate view; templates and updates work without it. Deploy every file in it, the dotfiles included.
+
+`ffmpeg-<version>-source.tar.xz` is the source of the FFmpeg programs (`ffmpeg`, `ffprobe`) that every package ships for previews and live video. They are GPL; `FFMPEG-NOTICE.txt` in each package says where they were built. Not needed to install anything.

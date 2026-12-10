@@ -29,6 +29,11 @@ env:
   # Dry runs on a pull request get a version that sorts below every release.
   VERSION: ${{ inputs.version || 'v0.0.0-0' }}
   CARGO_TERM_COLOR: always
+  # Where packaging/ffmpeg/fetch.sh puts the pinned FFmpeg build that every
+  # package ships beside the client.
+  FFMPEG_DIR: ${{ github.workspace }}/target/ffmpeg
+  # TEMPORARY, for the first dry run only: prints the hashes to pin.
+  FFMPEG_ALLOW_UNPINNED: "1"
 
 jobs:
   linux:
@@ -51,6 +56,13 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q desktop-file-utils
           desktop-file-validate packaging/linux/casparcg-client.desktop
+
+      - name: FFmpeg
+        run: |
+          packaging/ffmpeg/fetch.sh linux-x86_64 "$FFMPEG_DIR"
+          # The source release.yml publishes beside the packages: checked here
+          # too, so a dry run catches a moved or changed tarball.
+          packaging/ffmpeg/fetch.sh source "$RUNNER_TEMP/ffmpeg-source"
 
       - name: Package deb
         run: packaging/linux/make-deb.sh "$VERSION" target/release/caspar-client dist
@@ -78,7 +90,14 @@ jobs:
           set -e
           # 124: still running when timeout stopped it, which is the pass.
           [ "$status" -eq 124 ] || { echo "client exited with $status before 10 s"; exit 1; }
+          # The FFmpeg the client finds from /usr/bin/casparcg-client: its own,
+          # in ../lib/casparcg-client, runnable on a bare 22.04.
+          /usr/lib/casparcg-client/ffmpeg -hide_banner -version | head -n 1
+          /usr/lib/casparcg-client/ffprobe -hide_banner -version | head -n 1
+          test -f /usr/share/doc/casparcg-client/FFMPEG-NOTICE.txt
           APPIMAGE_EXTRACT_AND_RUN=1 ./dist/*.AppImage --version
+          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/dist/*.AppImage --appimage-extract >/dev/null)
+          "$RUNNER_TEMP/squashfs-root/usr/bin/ffprobe" -hide_banner -version | head -n 1
 
       - uses: actions/upload-artifact@v4
         with:
@@ -129,6 +148,9 @@ jobs:
             security list-keychain -d user -s "$KEYCHAIN_PATH"
           fi
 
+      - name: FFmpeg
+        run: packaging/ffmpeg/fetch.sh macos-${{ matrix.arch }} "$FFMPEG_DIR"
+
       - name: Package dmg
         env:
           MACOS_SIGN_NAME: ${{ secrets.MACOS_SIGN_NAME }}
@@ -145,9 +167,14 @@ jobs:
           APP="$MOUNT/CasparCG Client.app"
           plutil -lint "$APP/Contents/Info.plist"
           lipo "$APP/Contents/MacOS/casparcg-client" -verify_arch ${{ matrix.arch }}
+          lipo "$APP/Contents/MacOS/ffmpeg" -verify_arch ${{ matrix.arch }}
+          lipo "$APP/Contents/MacOS/ffprobe" -verify_arch ${{ matrix.arch }}
+          test -f "$APP/Contents/Resources/FFMPEG-NOTICE.txt"
           test -L "$MOUNT/Applications"
           if [[ "${{ matrix.arch }}" == "arm64" ]]; then
             "$APP/Contents/MacOS/casparcg-client" --version
+            "$APP/Contents/MacOS/ffmpeg" -hide_banner -version | head -n 1
+            "$APP/Contents/MacOS/ffprobe" -hide_banner -version | head -n 1
           fi
           hdiutil detach "$MOUNT"
 

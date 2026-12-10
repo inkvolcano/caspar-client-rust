@@ -18,6 +18,10 @@
 #                                            tools/php), versioned with the build because the
 #                                            relay protocol moves with the client.
 #
+# -FFmpeg is packaging/ffmpeg/fetch.sh's output for windows-x86_64: ffmpeg.exe and
+# ffprobe.exe go beside casparcg-client.exe, where caspar-preview looks for them,
+# with FFMPEG-NOTICE.txt and the GPL text (LICENSE.txt) they are shipped under.
+#
 # -NdiDll puts Processing.NDI.Lib.x64.dll beside the exe, as src/Shell/CMakeLists.txt did
 # from NDI_RUNTIME_DIR_V6, so NDI works on a machine without the NDI Runtime installed.
 #
@@ -31,6 +35,7 @@ param(
     [Parameter(Mandatory)] [string] $Exe,
     [string] $Pdb = "",
     [string] $NdiDll = "",
+    [string] $FFmpeg = "",
     [string] $Php = "",
     [string] $OutDir = "dist"
 )
@@ -60,6 +65,11 @@ $symbolsName = "casparcg-client-$tag-symbols.zip"
 if (-not (Test-Path $Exe -PathType Leaf)) { Fail "No executable at '$Exe'. Build first." }
 if ($Pdb -ne "" -and -not (Test-Path $Pdb -PathType Leaf)) { Fail "No .pdb at '$Pdb'." }
 if ($NdiDll -ne "" -and -not (Test-Path $NdiDll -PathType Leaf)) { Fail "No NDI runtime DLL at '$NdiDll'." }
+if ($FFmpeg -ne "") {
+    foreach ($f in "ffmpeg.exe", "ffprobe.exe", "FFMPEG-NOTICE.txt", "LICENSE") {
+        if (-not (Test-Path (Join-Path $FFmpeg $f) -PathType Leaf)) { Fail "No $f in '$FFmpeg' (run packaging/ffmpeg/fetch.sh windows-x86_64 first)." }
+    }
+}
 if ($Php -ne "" -and -not (Test-Path $Php -PathType Container)) { Fail "No PHP folder at '$Php'." }
 
 Write-Host "  tag    $tag"
@@ -82,6 +92,20 @@ try {
     Copy-Item $Exe $staged
     if ($NdiDll -ne "") {
         Copy-Item $NdiDll (Join-Path $inner "Processing.NDI.Lib.x64.dll")
+    }
+
+    if ($FFmpeg -ne "") {
+        Copy-Item (Join-Path $FFmpeg "ffmpeg.exe") (Join-Path $inner "ffmpeg.exe")
+        Copy-Item (Join-Path $FFmpeg "ffprobe.exe") (Join-Path $inner "ffprobe.exe")
+        Copy-Item (Join-Path $FFmpeg "FFMPEG-NOTICE.txt") (Join-Path $inner "FFMPEG-NOTICE.txt")
+        Copy-Item (Join-Path $FFmpeg "LICENSE") (Join-Path $inner "LICENSE.txt")
+        # Does it start on this machine: a build that needs a DLL Windows does
+        # not have fails here rather than as a black preview at a venue.
+        $probe = & (Join-Path $inner "ffprobe.exe") -hide_banner -version 2>&1 | Select-Object -First 1
+        if ($LASTEXITCODE -ne 0) { Fail "ffprobe.exe -version exited with ${LASTEXITCODE}: $probe" }
+        Write-Host "  ffmpeg $probe"
+    } else {
+        Write-Host "  note   no -FFmpeg: the package has no ffmpeg.exe, so previews need one on the PATH"
     }
 
     # ---- signing hook -------------------------------------------------------
@@ -128,6 +152,11 @@ try {
     if ($top.Count -ne 1 -or -not $top[0].PSIsContainer) { Fail "$assetName does not hold exactly one folder." }
     if (-not (Test-Path (Join-Path $top[0].FullName "casparcg-client.exe"))) { Fail "$assetName has no casparcg-client.exe in its folder." }
     if ($NdiDll -ne "" -and -not (Test-Path (Join-Path $top[0].FullName "Processing.NDI.Lib.x64.dll"))) { Fail "$assetName has no NDI runtime DLL beside the exe." }
+    if ($FFmpeg -ne "") {
+        foreach ($f in "ffmpeg.exe", "ffprobe.exe", "FFMPEG-NOTICE.txt") {
+            if (-not (Test-Path (Join-Path $top[0].FullName $f))) { Fail "$assetName has no $f beside the exe." }
+        }
+    }
     Get-ChildItem $top[0].FullName | ForEach-Object { Write-Host "         $($_.Name)" }
 
     $sizeMb = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)

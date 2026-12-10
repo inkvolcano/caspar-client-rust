@@ -39,8 +39,9 @@ pub struct FfmpegBackend {
 
 impl FfmpegBackend {
     /// `CASPARCG_FFMPEG` and `CASPARCG_FFPROBE` when set; otherwise the copies
-    /// beside the client's own executable, which is where the installer puts
-    /// them; otherwise whatever the PATH has.
+    /// the packages ship beside the client's own executable (the deb's are in
+    /// `/usr/lib/casparcg-client`, see [`bundled_candidates`]); otherwise
+    /// whatever the PATH has.
     pub fn locate() -> Self {
         Self {
             ffmpeg: locate_tool("ffmpeg", "CASPARCG_FFMPEG"),
@@ -112,15 +113,38 @@ fn locate_tool(name: &str, variable: &str) -> PathBuf {
         return PathBuf::from(path);
     }
     let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-    if let Some(beside) = std::env::current_exe()
+    if let Some(dir) = std::env::current_exe()
         .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join(&file)))
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
     {
-        if beside.is_file() {
-            return beside;
+        if let Some(found) = bundled_candidates(&dir, &file)
+            .into_iter()
+            .find(|p| p.is_file())
+        {
+            return found;
         }
     }
     PathBuf::from(file)
+}
+
+/// Where the packages put their own copies of `file`, given the folder the
+/// client's executable is in, first choice first:
+///
+/// - beside the executable: the Windows zip, the macOS app bundle
+///   (`Contents/MacOS`) and the AppImage (`usr/bin`);
+/// - `../lib/casparcg-client/`: the deb, whose executable is
+///   `/usr/bin/casparcg-client` and which keeps its FFmpeg in
+///   `/usr/lib/casparcg-client` so as not to collide with the distribution's
+///   own `/usr/bin/ffmpeg`.
+fn bundled_candidates(exe_dir: &Path, file: &str) -> [PathBuf; 2] {
+    [
+        exe_dir.join(file),
+        exe_dir
+            .join("..")
+            .join("lib")
+            .join("casparcg-client")
+            .join(file),
+    ]
 }
 
 fn command(program: &Path) -> Command {
@@ -1248,6 +1272,29 @@ fn read_full(reader: &mut impl Read, buffer: &mut [u8]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bundled_copies_are_looked_for_beside_the_exe_then_in_the_debs_lib_folder() {
+        let dir = std::env::temp_dir().join(format!("caspar-ffmpeg-locate-{}", std::process::id()));
+        let bin = dir.join("usr").join("bin");
+        let lib = dir.join("usr").join("lib").join("casparcg-client");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&lib).unwrap();
+        let [beside, deb] = bundled_candidates(&bin, "ffprobe");
+        assert_eq!(beside, bin.join("ffprobe"));
+        std::fs::write(lib.join("ffprobe"), b"").unwrap();
+        assert!(deb.is_file(), "{} should be the deb's copy", deb.display());
+        let found = bundled_candidates(&bin, "ffprobe")
+            .into_iter()
+            .find(|p| p.is_file());
+        assert_eq!(found.as_deref(), Some(deb.as_path()));
+        std::fs::write(bin.join("ffprobe"), b"").unwrap();
+        let found = bundled_candidates(&bin, "ffprobe")
+            .into_iter()
+            .find(|p| p.is_file());
+        assert_eq!(found.as_deref(), Some(beside.as_path()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn ffprobes_answer_is_read() {

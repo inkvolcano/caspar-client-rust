@@ -22,6 +22,7 @@ on:
   pull_request:
     paths:
       - packaging/windows/**
+      - packaging/ffmpeg/**
       - .github/workflows/release-windows.yml
       - crates/caspar-client/**
 
@@ -85,6 +86,14 @@ jobs:
           Write-Host "NDI runtime: $dll ($((Get-Item $dll).VersionInfo.FileVersion))"
           "dll=$dll" >> $env:GITHUB_OUTPUT
 
+      # ffmpeg.exe and ffprobe.exe, the pinned GPL build caspar-preview runs,
+      # go beside the exe (packaging/ffmpeg/ffmpeg.lock).
+      - name: FFmpeg
+        shell: bash
+        env:
+          FFMPEG_ALLOW_UNPINNED: "1" # TEMPORARY, for the first dry run only
+        run: packaging/ffmpeg/fetch.sh windows-x86_64 "$RUNNER_TEMP/ffmpeg"
+
       - name: Relay PHP from the C++ client
         uses: actions/checkout@v4
         with:
@@ -106,6 +115,7 @@ jobs:
           -Exe target/release/caspar-client.exe
           -Pdb target/release/caspar_client.pdb
           -NdiDll "${{ steps.ndi.outputs.dll }}"
+          -FFmpeg "${{ runner.temp }}/ffmpeg"
           -Php original/tools/php
           -OutDir dist
 

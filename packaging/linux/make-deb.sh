@@ -6,6 +6,10 @@
 #   /usr/bin/casparcg-client
 #   /usr/share/applications/casparcg-client.desktop
 #   /usr/share/icons/casparcg-client/CasparCG.png
+#   /usr/lib/casparcg-client/ffmpeg, ffprobe     with FFMPEG_DIR (packaging/ffmpeg/fetch.sh's
+#                                                output); not in /usr/bin, where they would
+#                                                collide with the distribution's ffmpeg package.
+#                                                caspar-preview looks in ../lib/casparcg-client
 #
 #   packaging/linux/make-deb.sh <version> <binary> [out-dir]
 #
@@ -32,6 +36,24 @@ install -D -m 755 "$BINARY" "$PKG/usr/bin/casparcg-client"
 strip --strip-unneeded "$PKG/usr/bin/casparcg-client"
 install -D -m 644 "$HERE/casparcg-client.desktop" "$PKG/usr/share/applications/casparcg-client.desktop"
 install -D -m 644 "$HERE/CasparCG.png" "$PKG/usr/share/icons/casparcg-client/CasparCG.png"
+FFMPEG_COPYRIGHT=""
+if [ -n "${FFMPEG_DIR:-}" ]; then
+    for tool in ffmpeg ffprobe; do
+        [ -f "$FFMPEG_DIR/$tool" ] || { echo "no $tool in $FFMPEG_DIR" >&2; exit 1; }
+        install -D -m 755 "$FFMPEG_DIR/$tool" "$PKG/usr/lib/casparcg-client/$tool"
+    done
+    install -D -m 644 "$FFMPEG_DIR/FFMPEG-NOTICE.txt" "$PKG/usr/share/doc/casparcg-client/FFMPEG-NOTICE.txt"
+    if grep -q -- '--enable-version3' "$FFMPEG_DIR/FFMPEG-NOTICE.txt"; then FFMPEG_LICENSE=GPL-3+; else FFMPEG_LICENSE=GPL-2+; fi
+    FFMPEG_COPYRIGHT="
+Files: usr/lib/casparcg-client/ffmpeg usr/lib/casparcg-client/ffprobe
+Copyright: the FFmpeg developers
+License: $FFMPEG_LICENSE
+ Unmodified FFmpeg programs; where they were built and where their source is
+ is in /usr/share/doc/casparcg-client/FFMPEG-NOTICE.txt. The GNU General
+ Public License is in /usr/share/common-licenses/."
+else
+    echo "note: FFMPEG_DIR not set, so no FFmpeg in the deb: previews need ffmpeg on the PATH"
+fi
 install -D -m 644 /dev/stdin "$PKG/usr/share/doc/casparcg-client/copyright" <<COPYRIGHT
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: caspar-client-rust
@@ -41,6 +63,7 @@ Files: *
 License: GPL-3
  On Debian systems the full text of the GNU General Public License version 3
  is in /usr/share/common-licenses/GPL-3.
+$FFMPEG_COPYRIGHT
 COPYRIGHT
 
 # Libraries the binary links against, as dpkg-shlibdeps finds them, plus the
@@ -49,7 +72,11 @@ COPYRIGHT
 # window never opens.
 mkdir -p "$WORK/shlibs/debian"
 printf 'Source: casparcg-client\n\nPackage: casparcg-client\nArchitecture: any\n' > "$WORK/shlibs/debian/control"
-LINKED="$(cd "$WORK/shlibs" && dpkg-shlibdeps -O "$PKG/usr/bin/casparcg-client" | sed -n 's/^shlibs:Depends=//p')"
+SCANNED=("$PKG/usr/bin/casparcg-client")
+for tool in ffmpeg ffprobe; do
+    [ -f "$PKG/usr/lib/casparcg-client/$tool" ] && SCANNED+=("$PKG/usr/lib/casparcg-client/$tool")
+done
+LINKED="$(cd "$WORK/shlibs" && dpkg-shlibdeps -O "${SCANNED[@]}" | sed -n 's/^shlibs:Depends=//p')"
 RUNTIME="libgl1, libegl1, libx11-6, libx11-xcb1, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0"
 DEPENDS="${LINKED:+$LINKED, }$RUNTIME"
 
