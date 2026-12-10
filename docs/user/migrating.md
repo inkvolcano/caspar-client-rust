@@ -212,7 +212,8 @@ the window. Until each is, do not use the Rust client for a show that needs it.
 - **File menu.** New, Open, Open Recent, Save, Save As, Reload and Close,
   auto-save and the crash recovery prompt. Rundowns from the Repository do
   open. (Item 101.)
-- **Rundown tabs and split view.** One rundown tab for now. (Item 50.)
+- **Rundown tabs and split view.** One rundown tab for now; tabs, split panes
+  and the clipboard are ported (item 50) but not yet in the window.
 - **Inspector.** Item properties cannot be edited in the window yet. (Item 102.)
 - **Live, Preview, audio meters and loudness.** (Item 103.)
 - **Server configuration** from Server Status says "not ported yet". (Item 104.)
