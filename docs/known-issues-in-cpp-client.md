@@ -68,9 +68,9 @@ Severity:
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
 | 59 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
-| 64 | Rundown | Degraded | A 2,000-item rundown takes 1.27 GB and 17-41 s to open; under full OSC an arrow key takes 216 ms to show, one in four over a second | large shows (many rows, many servers sending OSC) |
-| 65 | Recovery | Degraded | After a crash with ten rundowns open, the tenth recovered rundown is read over the ninth and the copies are deleted | ten tabs open at a crash |
-| 66 | Auto-save | Degraded | Every auto-save holds the window 430-500 ms with nine 2,000-item rundowns, even when nothing changed | large shows with auto-save on |
+| 65 | Rundown | Degraded | A 2,000-item rundown takes 1.27 GB and 17-41 s to open; under full OSC an arrow key takes 216 ms to show, one in four over a second | large shows (many rows, many servers sending OSC) |
+| 66 | Recovery | Degraded | After a crash with ten rundowns open, the tenth recovered rundown is read over the ninth and the copies are deleted | ten tabs open at a crash |
+| 67 | Auto-save | Degraded | Every auto-save holds the window 430-500 ms with nine 2,000-item rundowns, even when nothing changed | large shows with auto-save on |
 | 55 | Auto-Loop | On-air | An item with Auto-Loop on starts looping to air as soon as the rundown is opened, before Play | opening any rundown with an Auto-Loop movie, still, template or group |
 | 68 | AMCP | Degraded | A refused `VERSION` makes the client save the server with two channels, channel 1's format `INFO` | a server that refuses `VERSION` |
 | 69 | AMCP | Minor | A refused listing turns the next listing's header into an item (a `CLS` refusal adds a template named `200 TLS OK`), and a refused `DATA LIST` never shows on the Server Status line | a server with a stale `_media` cache, or one refusing a listing |
@@ -991,7 +991,7 @@ Severity:
   habits carry over; the duplicate-name refusal belongs with the Settings
   decision. Found by the Library differential test (item 366).
 
-## 64. Large shows: a widget per rundown row, and a UI thread saturated by OSC
+## 65. Large shows: a widget per rundown row, and a UI thread saturated by OSC
 
 - **Where:** `src/Widgets/Rundown/RundownTreeBaseWidget.cpp` (`readRundown`
   and `pasteSelectedItems` make an `AbstractRundownWidget` per row, set with
@@ -1012,7 +1012,7 @@ Severity:
   opened in about 3 s, an arrow key handled within 17 ms (median, 35 ms
   p95).
 
-## 65. Recovery: with a full window the last rundown is lost
+## 66. Recovery: with a full window the last rundown is lost
 
 - **Where:** `MainWindow::offerAutoSaveRecovery`. Each copy fires a
   `NewRundownEvent` and is read into `activeTreeWidget()`; the copies are
@@ -1029,7 +1029,7 @@ Severity:
   window with ten 2,000-item rundowns open and checks that all ten come back
   exactly (`stress_show --crash` / `--recover`). Found by item 288.
 
-## 66. Auto-save: every tick freezes the window to serialise every rundown
+## 67. Auto-save: every tick freezes the window to serialise every rundown
 
 - **Where:** `RundownWidget::autoSaveTick` calls
   `RundownTreeWidget::writeAutoSaveCopy` for every tab on the GUI thread;
@@ -1086,7 +1086,7 @@ Severity:
 - **Fix in C++:** issue 2's `resetDevice()`.
 - **Rust:** listings are read as themselves and a refused `DATA LIST` is shown
   like any other refusal (docs/parity/server-errors.md).
-## 65. Preview: full-range clips show too much red and too little blue
+## 70. Preview: full-range clips show too much red and too little blue
 
 - **Where:** Qt Multimedia, `qvideotexturehelper.cpp` `colorMatrix()` (6.5.3,
   and still in Qt's development branch, December 2026): the full-range BT.601

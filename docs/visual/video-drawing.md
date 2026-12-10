@@ -33,7 +33,7 @@ libVLC drawing straight into the panel's `labelLiveSmall` (or the Live window).
 | Colour matrix, untagged, more than 576 lines | BT.709 (Qt: "HD video, assume BT709"; libVLC the same) | BT.601 (FFmpeg's default) | BT.709 |
 | Colour matrix, untagged, 576 lines or fewer | BT.601 | BT.601 | BT.601 |
 | Range | full only when the frame says so (`yuvj`, `pc`) | the same | the same (named explicitly) |
-| Full-range BT.601 / BT.2020 (MJPEG, `yuvj` clips) | Qt's own matrix: red about 18 % too strong, blue 18 % too weak (known issue 65) | correct colours | Qt's colours (a `colorchannelmixer` after the conversion) |
+| Full-range BT.601 / BT.2020 (MJPEG, `yuvj` clips) | Qt's own matrix: red about 18 % too strong, blue 18 % too weak (known issue 70) | correct colours | Qt's colours (a `colorchannelmixer` after the conversion) |
 | Preview: pixel aspect ratio | ignored (`toImage()` is the coded size; anamorphic SD shows 5:4) | ignored | ignored |
 | Live: pixel aspect ratio | libVLC draws the display aspect (a PAL channel in the Live window is 16:9) | ignored (5:4) | widened to square pixels (`scale=iw*sar`) |
 | Preview: interlaced material | not deinterlaced | not deinterlaced | not deinterlaced |
