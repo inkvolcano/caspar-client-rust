@@ -291,9 +291,29 @@ impl ClockPanel {
                 card(ui, s.zone2, s.colour2);
             }
         } else {
-            ui.columns(2, |columns| {
-                card(&mut columns[0], s.zone1, s.colour1);
-                card(&mut columns[1], s.zone2, s.colour2);
+            // card1 | 1 px divider "color: rgba(60, 60, 60, 180)" | card2,
+            // the cards sharing the width (stretch 1 each), each frame centred.
+            let half = ((ui.available_width() - 1.0) / 2.0).max(130.0);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                let first = ui
+                    .allocate_ui(egui::vec2(half, 0.0), |ui| {
+                        ui.set_width(half);
+                        card(ui, s.zone1, s.colour1)
+                    })
+                    .response
+                    .rect;
+                let (line, _) =
+                    ui.allocate_exact_size(egui::vec2(1.0, first.height()), egui::Sense::hover());
+                ui.painter().vline(
+                    line.center().x,
+                    line.y_range(),
+                    egui::Stroke::new(1.0, rgba(60, 60, 60, 180)),
+                );
+                ui.allocate_ui(egui::vec2(half, 0.0), |ui| {
+                    ui.set_width(half);
+                    card(ui, s.zone2, s.colour2)
+                });
             });
         }
 

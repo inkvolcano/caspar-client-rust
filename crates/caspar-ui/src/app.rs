@@ -50,6 +50,7 @@ pub struct CasparApp {
     last_modifiers: egui::Modifiers,
     had_focus: bool,
     dock: DockState<Tab>,
+    status_bar_fit: crate::dock::HeightFit,
     data: MockData,
     started: Instant,
     selected: Option<usize>,
@@ -124,9 +125,9 @@ impl CasparApp {
             ));
         }
         if let Some(error) = database_error {
-            shell
-                .status
-                .push(StatusMessage::new(format!("Unable to open database: {error}")).important());
+            shell.status.push(
+                StatusMessage::sticky(format!("Unable to open database: {error}")).important(),
+            );
         }
         if let Some(rundown) = options.rundown {
             shell.status.push(StatusMessage::timed(
@@ -141,6 +142,7 @@ impl CasparApp {
             last_modifiers: egui::Modifiers::NONE,
             had_focus: true,
             dock,
+            status_bar_fit: crate::dock::HeightFit::default(),
             data: MockData::new(),
             started: Instant::now(),
             selected: None,
@@ -243,10 +245,7 @@ impl CasparApp {
         for event in services.window_events() {
             match event {
                 WindowEvent::Status(text, ms, error) => {
-                    let mut message = StatusMessage::new(text);
-                    if ms > 0 {
-                        message.timeout = Some(Duration::from_millis(ms as u64));
-                    }
+                    let mut message = StatusMessage::with_timeout_ms(text, ms.into());
                     message.important = error;
                     self.shell.status.push(message);
                 }
@@ -627,7 +626,12 @@ impl CasparApp {
         if let Some(label) = self.shell.lock_label() {
             let red = Color32::from_rgba_unmultiplied(198, 40, 40, 230);
             painter.rect_stroke(rect, 0.0, Stroke::new(3.0, red), StrokeKind::Inside);
-            let galley = painter.layout_no_wrap(label, FontId::proportional(11.0), Color32::WHITE);
+            // "font-size: 11px; font-weight: bold".
+            let galley = painter.layout_no_wrap(
+                label,
+                FontId::new(11.0, egui::FontFamily::Name(theme::BOLD.into())),
+                Color32::WHITE,
+            );
             let size = galley.size() + egui::vec2(20.0, 6.0);
             let r = egui::Rect::from_min_size(
                 egui::pos2(rect.center().x - size.x / 2.0, rect.top() + 3.0),
@@ -943,7 +947,16 @@ impl eframe::App for CasparApp {
                     .draggable_tabs(true)
                     .show_inside(ui, &mut viewer);
                 // A QSplitter column is never narrower than its panels (#52).
-                crate::dock::enforce_min_widths(&mut self.dock);
+                let clock = &viewer.cx.hosted.clock.settings;
+                crate::dock::enforce_min_widths_with(&mut self.dock, clock.dual && !clock.stacked);
+                // The Status Bar grows while its history is open.
+                let status_bar = &viewer.cx.hosted.status_bar;
+                let wanted = status_bar
+                    .model
+                    .expanded
+                    .then(|| status_bar.wanted_height());
+                self.status_bar_fit
+                    .apply(&mut self.dock, "StatusBar", wanted);
                 (
                     std::mem::take(&mut viewer.cx.host.writes),
                     viewer.cx.rebuild_layout,

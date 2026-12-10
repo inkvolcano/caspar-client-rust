@@ -5,6 +5,7 @@ pub mod activity;
 pub mod clock;
 pub mod duration;
 pub mod hover_note;
+mod html_entities;
 pub mod http_log;
 pub mod icons;
 pub mod lcd;

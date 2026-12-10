@@ -1,0 +1,343 @@
+plain	12:00:00 plain
+two  spaces	12:00:00 two spaces
+ lead and trail 	12:00:00 lead and trail 
+	12:00:00 
+   	12:00:00 
+a<b	12:00:00 a
+a < b	12:00:00 a 
+x<b>bold</b>y	12:00:00 xboldy
+a&amp;b	12:00:00 a&b
+a&b	12:00:00 a&b
+a &lt;tag&gt;	12:00:00 a <tag>
+&quot;q&quot; &nbsp;x	12:00:00 "q"  x
+&#65;&#x42;	12:00:00 AB
+&#X43;	12:00:00 C
+tab\there	12:00:00 tab here
+line\nbreak	12:00:00 line break
+a\r\nb	12:00:00 a b
+C:\\path\\file.xml	12:00:00 C:\\path\\file.xml
+50% done	12:00:00 50% done
+unknown <foo> tag	12:00:00 unknown tag
+<	12:00:00 
+>	12:00:00 >
+a>b	12:00:00 a>b
+&unknown;	12:00:00 &unknown;
+&amp	12:00:00 &
+&ampx	12:00:00 &ampx
+&amp x	12:00:00 &amp x
+&#65x	12:00:00 &#65x
+&#65	12:00:00 A
+&lt3	12:00:00 &lt3
+&nbsp	12:00:00  
+&;	12:00:00 &;
+& 	12:00:00 & 
+&#;	12:00:00 &#;
+&#x;	12:00:00 &#x;
+&#0;	12:00:00 \u{0}
+&#9;tab	12:00:00 tab
+&#32;&#32;x	12:00:00 x
+&#x1F512;	12:00:00 \u{1f512}
+&#1114112;	12:00:00 \u{fffd}\u{fffd}
+&#xD800;	12:00:00 \u{fffd}
+&AMP;	12:00:00 &
+&LT;x	12:00:00 <x
+&GT;	12:00:00 >
+&QUOT;	12:00:00 "
+&Amp;	12:00:00 &Amp;
+&Eacute;&eacute;&EACUTE;	12:00:00 \u{c9}\u{e9}&EACUTE;
+x &gt y	12:00:00 x &gt y
+"quoted"	12:00:00 "quoted"
+'single'	12:00:00 'single'
+<br>x	12:00:00 \nx
+<BR>x	12:00:00 \nx
+<br/>x	12:00:00 \nx
+a<br>b	12:00:00 a\nb
+a<!-- c -->b	12:00:00 ab
+<!-- open	12:00:00 
+a</>b	12:00:00 ab
+<<b>>	12:00:00 >
+a <3 b	12:00:00 a 
+mid<b x	12:00:00 mid
+a<b title='>'>b	12:00:00 ab
+a<b title=">">b	12:00:00 ab
+<B>b</B>	12:00:00 b
+a<span>  </span>b	12:00:00 a b
+a\u{a0}\u{a0}b	12:00:00 a  b
+\u{2003}em space	12:00:00 em space
+a\u{b}b	12:00:00 a b
+\u{85}x	12:00:00 x
+Lock \u{1f512} x	12:00:00 Lock \u{1f512} x
+PVW toggle: 0 \u{2192} 1	12:00:00 PVW toggle: 0 \u{2192} 1
+Press Esc again to CLEAR ALL outputs	12:00:00 Press Esc again to CLEAR ALL outputs
+PANIC: Cleared all outputs except the locked A channel 1, B channel 2	12:00:00 PANIC: Cleared all outputs except the locked A channel 1, B channel 2
+Could not open template file: /tmp/a&b <c>.html	12:00:00 Could not open template file: /tmp/a&b .html
+404 PLAY FAILED	12:00:00 404 PLAY FAILED
+\u{1f512} Locked: Ch1, Ch3	12:00:00 \u{1f512} Locked: Ch1, Ch3
+&AElig;	12:00:00 \u{c6}
+&Aacute;	12:00:00 \u{c1}
+&Acirc;	12:00:00 \u{c2}
+&Agrave;	12:00:00 \u{c0}
+&Alpha;	12:00:00 \u{391}
+&Aring;	12:00:00 \u{c5}
+&Atilde;	12:00:00 \u{c3}
+&Auml;	12:00:00 \u{c4}
+&Beta;	12:00:00 \u{392}
+&Ccedil;	12:00:00 \u{c7}
+&Chi;	12:00:00 \u{3a7}
+&Dagger;	12:00:00 \u{2021}
+&Delta;	12:00:00 \u{394}
+&ETH;	12:00:00 \u{d0}
+&Eacute;	12:00:00 \u{c9}
+&Ecirc;	12:00:00 \u{ca}
+&Egrave;	12:00:00 \u{c8}
+&Epsilon;	12:00:00 \u{395}
+&Eta;	12:00:00 \u{397}
+&Euml;	12:00:00 \u{cb}
+&Gamma;	12:00:00 \u{393}
+&Iacute;	12:00:00 \u{cd}
+&Icirc;	12:00:00 \u{ce}
+&Igrave;	12:00:00 \u{cc}
+&Iota;	12:00:00 \u{399}
+&Iuml;	12:00:00 \u{cf}
+&Kappa;	12:00:00 \u{39a}
+&Lambda;	12:00:00 \u{39b}
+&Mu;	12:00:00 \u{39c}
+&Ntilde;	12:00:00 \u{d1}
+&Nu;	12:00:00 \u{39d}
+&OElig;	12:00:00 \u{152}
+&Oacute;	12:00:00 \u{d3}
+&Ocirc;	12:00:00 \u{d4}
+&Ograve;	12:00:00 \u{d2}
+&Omega;	12:00:00 \u{3a9}
+&Omicron;	12:00:00 \u{39f}
+&Oslash;	12:00:00 \u{d8}
+&Otilde;	12:00:00 \u{d5}
+&Ouml;	12:00:00 \u{d6}
+&Phi;	12:00:00 \u{3a6}
+&Pi;	12:00:00 \u{3a0}
+&Prime;	12:00:00 \u{2033}
+&Psi;	12:00:00 \u{3a8}
+&Rho;	12:00:00 \u{3a1}
+&Scaron;	12:00:00 \u{160}
+&Sigma;	12:00:00 \u{3a3}
+&THORN;	12:00:00 \u{de}
+&Tau;	12:00:00 \u{3a4}
+&Theta;	12:00:00 \u{398}
+&Uacute;	12:00:00 \u{da}
+&Ucirc;	12:00:00 \u{db}
+&Ugrave;	12:00:00 \u{d9}
+&Upsilon;	12:00:00 \u{3a5}
+&Uuml;	12:00:00 \u{dc}
+&Xi;	12:00:00 \u{39e}
+&Yacute;	12:00:00 \u{dd}
+&Yuml;	12:00:00 \u{178}
+&Zeta;	12:00:00 \u{396}
+&aacute;	12:00:00 \u{e1}
+&acirc;	12:00:00 \u{e2}
+&acute;	12:00:00 \u{b4}
+&aelig;	12:00:00 \u{e6}
+&agrave;	12:00:00 \u{e0}
+&alefsym;	12:00:00 \u{2135}
+&alpha;	12:00:00 \u{3b1}
+&amp;	12:00:00 &
+&and;	12:00:00 \u{22a5}
+&ang;	12:00:00 \u{2220}
+&aring;	12:00:00 \u{e5}
+&asymp;	12:00:00 \u{2248}
+&atilde;	12:00:00 \u{e3}
+&auml;	12:00:00 \u{e4}
+&bdquo;	12:00:00 \u{201e}
+&beta;	12:00:00 \u{3b2}
+&brvbar;	12:00:00 \u{a6}
+&bull;	12:00:00 \u{2022}
+&cap;	12:00:00 \u{2229}
+&ccedil;	12:00:00 \u{e7}
+&cedil;	12:00:00 \u{b8}
+&cent;	12:00:00 \u{a2}
+&chi;	12:00:00 \u{3c7}
+&circ;	12:00:00 \u{2c6}
+&clubs;	12:00:00 \u{2663}
+&cong;	12:00:00 \u{2245}
+&copy;	12:00:00 \u{a9}
+&crarr;	12:00:00 \u{21b5}
+&cup;	12:00:00 \u{222a}
+&curren;	12:00:00 \u{a4}
+&dArr;	12:00:00 \u{21d3}
+&dagger;	12:00:00 \u{2020}
+&darr;	12:00:00 \u{2193}
+&deg;	12:00:00 \u{b0}
+&delta;	12:00:00 \u{3b4}
+&diams;	12:00:00 \u{2666}
+&divide;	12:00:00 \u{f7}
+&eacute;	12:00:00 \u{e9}
+&ecirc;	12:00:00 \u{ea}
+&egrave;	12:00:00 \u{e8}
+&empty;	12:00:00 \u{2205}
+&emsp;	12:00:00 
+&ensp;	12:00:00 
+&epsilon;	12:00:00 \u{3b5}
+&equiv;	12:00:00 \u{2261}
+&eta;	12:00:00 \u{3b7}
+&eth;	12:00:00 \u{f0}
+&euml;	12:00:00 \u{eb}
+&euro;	12:00:00 \u{20ac}
+&exist;	12:00:00 \u{2203}
+&fnof;	12:00:00 \u{192}
+&forall;	12:00:00 \u{2200}
+&frac12;	12:00:00 \u{bd}
+&frac14;	12:00:00 \u{bc}
+&frac34;	12:00:00 \u{be}
+&frasl;	12:00:00 \u{2044}
+&gamma;	12:00:00 \u{3b3}
+&ge;	12:00:00 \u{2265}
+&gt;	12:00:00 >
+&hArr;	12:00:00 \u{21d4}
+&harr;	12:00:00 \u{2194}
+&hearts;	12:00:00 \u{2665}
+&hellip;	12:00:00 \u{2026}
+&iacute;	12:00:00 \u{ed}
+&icirc;	12:00:00 \u{ee}
+&iexcl;	12:00:00 \u{a1}
+&igrave;	12:00:00 \u{ec}
+&image;	12:00:00 \u{2111}
+&infin;	12:00:00 \u{221e}
+&int;	12:00:00 \u{222b}
+&iota;	12:00:00 \u{3b9}
+&iquest;	12:00:00 \u{bf}
+&isin;	12:00:00 \u{2208}
+&iuml;	12:00:00 \u{ef}
+&kappa;	12:00:00 \u{3ba}
+&lArr;	12:00:00 \u{21d0}
+&lambda;	12:00:00 \u{3bb}
+&lang;	12:00:00 \u{2329}
+&laquo;	12:00:00 \u{ab}
+&larr;	12:00:00 \u{2190}
+&lceil;	12:00:00 \u{2308}
+&ldquo;	12:00:00 \u{201c}
+&le;	12:00:00 \u{2264}
+&lfloor;	12:00:00 \u{230a}
+&lowast;	12:00:00 \u{2217}
+&loz;	12:00:00 \u{25ca}
+&lrm;	12:00:00 \u{200e}
+&lsaquo;	12:00:00 \u{2039}
+&lsquo;	12:00:00 \u{2018}
+&lt;	12:00:00 <
+&macr;	12:00:00 \u{af}
+&mdash;	12:00:00 \u{2014}
+&micro;	12:00:00 \u{b5}
+&middot;	12:00:00 \u{b7}
+&minus;	12:00:00 \u{2212}
+&mu;	12:00:00 \u{3bc}
+&nabla;	12:00:00 \u{2207}
+&nbsp;	12:00:00  
+&ndash;	12:00:00 \u{2013}
+&ne;	12:00:00 \u{2260}
+&ni;	12:00:00 \u{220b}
+&not;	12:00:00 \u{ac}
+&notin;	12:00:00 \u{2209}
+&nsub;	12:00:00 \u{2284}
+&ntilde;	12:00:00 \u{f1}
+&nu;	12:00:00 \u{3bd}
+&oacute;	12:00:00 \u{f3}
+&ocirc;	12:00:00 \u{f4}
+&oelig;	12:00:00 \u{153}
+&ograve;	12:00:00 \u{f2}
+&oline;	12:00:00 \u{203e}
+&omega;	12:00:00 \u{3c9}
+&omicron;	12:00:00 \u{3bf}
+&oplus;	12:00:00 \u{2295}
+&or;	12:00:00 \u{22a6}
+&ordf;	12:00:00 \u{aa}
+&ordm;	12:00:00 \u{ba}
+&oslash;	12:00:00 \u{f8}
+&otilde;	12:00:00 \u{f5}
+&otimes;	12:00:00 \u{2297}
+&ouml;	12:00:00 \u{f6}
+&para;	12:00:00 \u{b6}
+&part;	12:00:00 \u{2202}
+&permil;	12:00:00 \u{2030}
+&perp;	12:00:00 \u{22a5}
+&phi;	12:00:00 \u{3c6}
+&pi;	12:00:00 \u{3c0}
+&piv;	12:00:00 \u{3d6}
+&plusmn;	12:00:00 \u{b1}
+&pound;	12:00:00 \u{a3}
+&prime;	12:00:00 \u{2032}
+&prod;	12:00:00 \u{220f}
+&prop;	12:00:00 \u{221d}
+&psi;	12:00:00 \u{3c8}
+&quot;	12:00:00 "
+&rArr;	12:00:00 \u{21d2}
+&radic;	12:00:00 \u{221a}
+&rang;	12:00:00 \u{232a}
+&raquo;	12:00:00 \u{bb}
+&rarr;	12:00:00 \u{2192}
+&rceil;	12:00:00 \u{2309}
+&rdquo;	12:00:00 \u{201d}
+&real;	12:00:00 \u{211c}
+&reg;	12:00:00 \u{ae}
+&rfloor;	12:00:00 \u{230b}
+&rho;	12:00:00 \u{3c1}
+&rlm;	12:00:00 \u{200f}
+&rsaquo;	12:00:00 \u{203a}
+&rsquo;	12:00:00 \u{2019}
+&sbquo;	12:00:00 \u{201a}
+&scaron;	12:00:00 \u{161}
+&sdot;	12:00:00 \u{22c5}
+&sect;	12:00:00 \u{a7}
+&shy;	12:00:00 \u{ad}
+&sigma;	12:00:00 \u{3c3}
+&sigmaf;	12:00:00 \u{3c2}
+&sim;	12:00:00 \u{223c}
+&spades;	12:00:00 \u{2660}
+&sub;	12:00:00 \u{2282}
+&sube;	12:00:00 \u{2286}
+&sum;	12:00:00 \u{2211}
+&sup;	12:00:00 \u{2283}
+&sup1;	12:00:00 \u{b9}
+&sup2;	12:00:00 \u{b2}
+&sup3;	12:00:00 \u{b3}
+&supe;	12:00:00 \u{2287}
+&szlig;	12:00:00 \u{df}
+&tau;	12:00:00 \u{3c4}
+&there4;	12:00:00 \u{2234}
+&theta;	12:00:00 \u{3b8}
+&thetasym;	12:00:00 \u{3d1}
+&thinsp;	12:00:00 
+&thorn;	12:00:00 \u{fe}
+&tilde;	12:00:00 \u{2dc}
+&times;	12:00:00 \u{d7}
+&trade;	12:00:00 \u{2122}
+&uArr;	12:00:00 \u{21d1}
+&uacute;	12:00:00 \u{fa}
+&uarr;	12:00:00 \u{2191}
+&ucirc;	12:00:00 \u{fb}
+&ugrave;	12:00:00 \u{f9}
+&uml;	12:00:00 \u{a8}
+&upsih;	12:00:00 \u{3d2}
+&upsilon;	12:00:00 \u{3c5}
+&uuml;	12:00:00 \u{fc}
+&weierp;	12:00:00 \u{2118}
+&xi;	12:00:00 \u{3be}
+&yacute;	12:00:00 \u{fd}
+&yen;	12:00:00 \u{a5}
+&yuml;	12:00:00 \u{ff}
+&zeta;	12:00:00 \u{3b6}
+&zwj;	12:00:00 \u{200d}
+&zwnj;	12:00:00 \u{200c}
+&apos;	12:00:00 '
+a<br> b	12:00:00 a\nb
+&#00065;	12:00:00 A
+&#x0041;	12:00:00 A
+<a href='x'>link</a>	12:00:00 link
+<b>&amp;</b>	12:00:00 &
+a&#32;&#32;b	12:00:00 a b
+a&#xa0;b	12:00:00 a b
+x\u{2029}y	12:00:00 x\ny
+&#xFFFFFFFFF;	12:00:00 &#xFFFFFFFFF;
+&#99999999999;	12:00:00 &#99999999999;
+<i	12:00:00 
+<!---->x	12:00:00 x
+<!-- a -- b -->c	12:00:00 c
+a<b	12:00:00 a
+>c	12:00:00 >c

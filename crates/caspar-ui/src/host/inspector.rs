@@ -501,12 +501,10 @@ impl<'a, 'b> Bridge<'a, 'b> {
     }
 
     fn status(&mut self, text: String, timeout_ms: i32) {
-        let message = if timeout_ms > 0 {
-            StatusMessage::timed(text, timeout_ms as u64)
-        } else {
-            StatusMessage::new(text)
-        };
-        self.shell.shell.status.push(message);
+        self.shell
+            .shell
+            .status
+            .push(StatusMessage::with_timeout_ms(text, timeout_ms.into()));
     }
 }
 
