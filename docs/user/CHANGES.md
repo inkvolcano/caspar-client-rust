@@ -19,6 +19,12 @@ The client has been rewritten in Rust. It is the same client: the same panels, r
 - The client builds and runs on Windows, macOS and Linux from the same code
 - The NDI panel and NDI inputs work on macOS and Linux too when the NDI Runtime is installed; the client looks for it in the same places and in `NDI_RUNTIME_DIR_V6`
 
+### Works with screen readers
+- Narrator, VoiceOver and Orca can read the window: every button, field and list says what it is, including the icon buttons (the ≡ menus, Find previous/next, the lock buttons) and the rundown's rows (label, type, server, channel, layer, on air)
+- Settings fields are read out with the label beside them
+- **Ctrl+F6** moves the keyboard to the next panel (Ctrl+Shift+F6 to the previous one), bringing its tab to the front. F6 alone stays the Update hotkey
+- The rundown is one Tab stop, as it was in the previous client: Tab passes it in one press and the arrow keys move through the items
+
 ### Fixed on the way
 These were faults in the previous client that the rewrite found and does not repeat:
 - **A server stops answering after an error.** After a `400 ERROR` reply the client never processed another reply from that server until it was restarted. Every reply is now handled

@@ -5,6 +5,7 @@
 //! x 99 on the first line, five fixed columns from x 99 on the second, status
 //! icons floating at the right and an 8 px active strip at the edge.
 
+use caspar_common::accessible::Accessible;
 use std::collections::HashMap;
 
 use egui::{pos2, vec2, Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
@@ -129,6 +130,10 @@ fn search_bar(
                     },
                 );
                 let response = &edit.response;
+                // The placeholder is the field's only text (Qt reads it too).
+                response.ctx.accesskit_node_builder(response.id, |node| {
+                    node.set_label("Find in all rundowns");
+                });
                 if edit.changed() {
                     reveal = state.search.update(&view.panes);
                 }
@@ -142,12 +147,14 @@ fn search_bar(
                 }
                 if ui
                     .add_sized([28.0, 20.0], egui::Button::new("\u{25b2}"))
+                    .accessible_name("Find previous")
                     .clicked()
                 {
                     reveal = state.search.prev();
                 }
                 if ui
                     .add_sized([28.0, 20.0], egui::Button::new("\u{25bc}"))
+                    .accessible_name("Find next")
                     .clicked()
                 {
                     reveal = state.search.next();
@@ -249,7 +256,12 @@ fn tab_bar(
                     }
                 });
             }
-            if ui.small_button("\u{00d7}").clicked() {
+            // QTabBar's close button reads "Close Tab".
+            if ui
+                .small_button("\u{00d7}")
+                .accessible_name("Close Tab")
+                .clicked()
+            {
                 match tabs::close_effect(split, pane.tabs.len(), total_tabs) {
                     CloseEffect::CloseSplit => {
                         actions.push(RundownAction::Rundown(RundownCommand::CloseSplit))
@@ -269,11 +281,14 @@ fn tab_bar(
                     actions.push(RundownAction::FocusPane(pane_index));
                 }
                 dropdown_menu(ui, view, pane, actions);
-            });
+            })
+            .response
+            .accessible_name("Menu");
             if let Some(tab) = pane.tabs.get(pane.current) {
                 if ui
-                    .small_button("\u{2913}")
-                    .on_hover_text("Go to the bottom: select the last item (Ctrl+End)")
+                    // setFocusPolicy(Qt::NoFocus): Ctrl+Home/End do it from the keyboard.
+                    .add(egui::Button::new("\u{2913}").small().sense(Sense::CLICK))
+                    .tip("Go to the bottom: select the last item (Ctrl+End)")
                     .clicked()
                 {
                     actions.push(RundownAction::GoToEdge {
@@ -282,8 +297,9 @@ fn tab_bar(
                     });
                 }
                 if ui
-                    .small_button("\u{2912}")
-                    .on_hover_text("Go to the top: select the first item (Ctrl+Home)")
+                    // setFocusPolicy(Qt::NoFocus): Ctrl+Home/End do it from the keyboard.
+                    .add(egui::Button::new("\u{2912}").small().sense(Sense::CLICK))
+                    .tip("Go to the top: select the first item (Ctrl+Home)")
                     .clicked()
                 {
                     actions.push(RundownAction::GoToEdge {
@@ -563,7 +579,7 @@ fn tree_ui(
     let mut drop_line: Option<f32> = None;
     let mut last_row_bottom: Option<f32> = None;
 
-    egui::ScrollArea::vertical()
+    let scroll = egui::ScrollArea::vertical()
         .id_salt(("rundown-scroll", tab.id.0))
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -592,7 +608,8 @@ fn tree_ui(
 
             // The space under the last row: past the end of the rundown.
             let rest = ui.available_size().max(vec2(0.0, 40.0));
-            let (rect, response) = ui.allocate_exact_size(rest, Sense::click());
+            // Not a Tab stop: the tree is (as one QTreeWidget).
+            let (rect, response) = ui.allocate_exact_size(rest, Sense::CLICK);
             if response.clicked() {
                 ui.memory_mut(|m| m.request_focus(tree_id));
             }
@@ -622,6 +639,25 @@ fn tree_ui(
                 );
             }
         });
+
+    // The tree's single Tab stop: rows are not Tab stops of their own (a
+    // QTreeWidget is one), so Tab passes the rundown in one press and the
+    // arrow keys move the selection while it has focus.
+    let stop = ui.interact(scroll.inner_rect, tree_id, Sense::FOCUSABLE);
+    stop.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, "Rundown"));
+    if stop.has_focus() {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                tree_id,
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    tab: false,
+                    escape: false,
+                },
+            )
+        });
+    }
 
     if pane_index == view.focused_pane && !state.flashes.is_empty() {
         ui.ctx().request_repaint();
@@ -679,7 +715,8 @@ fn row_ui(
     let compact = tab.compact_view;
     let height = rows::row_height(item, compact);
     let width = ui.available_width();
-    let (full, response) = ui.allocate_exact_size(vec2(width, height), Sense::click_and_drag());
+    // Not a Tab stop: the tree is (see the end of the tree's drawing).
+    let (full, response) = ui.allocate_exact_size(vec2(width, height), Sense::CLICK | Sense::DRAG);
     let indent = row.depth as f32 * INDENTATION;
     let rect = Rect::from_min_max(pos2(full.left() + indent, full.top()), full.max);
     let at = |x: f32, y: f32| rect.min + vec2(x, y);
@@ -698,6 +735,21 @@ fn row_ui(
     }
 
     let selected = tab.selected.contains(&item.id);
+    // The row is painted: tell a screen reader what it shows (a
+    // QTreeWidgetItem's text).
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::accesskit::Role::TreeItem,
+            true,
+            selected,
+            rows::accessible_text(item),
+        )
+    });
+    // A tree item is selected, not toggled.
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.clear_toggled();
+        node.set_selected(selected);
+    });
     let disabled_opacity = if item.disabled { 0.55 } else { 1.0 };
     let frame_opacity = disabled_opacity * if item.used { 0.25 } else { 1.0 };
 
@@ -1490,7 +1542,7 @@ fn timing_bar(
                 .desired_width(72.0)
                 .font(font.clone()),
         );
-        let response = response.on_hover_text(
+        let response = response.accessible_name("Hard out").on_hover_text(
             "The time this rundown must be off air, such as 21:00 or 21:00:00.\n\
              Saved with the rundown. Clear it to turn back-timing off.",
         );

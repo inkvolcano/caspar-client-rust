@@ -6,6 +6,7 @@
 //! what they decide. The panels are placeholders fed by [`mock`] until the
 //! core crates land.
 
+pub mod a11y;
 pub mod app;
 pub mod appearance;
 pub mod color;

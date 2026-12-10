@@ -93,6 +93,10 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             self.tree_rect
         };
         let response = ui.interact(rect, id, Sense::FOCUSABLE);
+        // A screen reader names the tree after its page (QTreeWidget).
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, page.initial_title())
+        });
         if response.gained_focus() {
             self.focus = Some(page);
         }
@@ -129,7 +133,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                         self.toggle_collapsed();
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
     }
@@ -152,6 +158,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                         CHANNEL_SPIN_SIZE,
                         egui::DragValue::new(&mut channel).range(1..=99),
                     )
+                    .accessible_name("Default channel")
                     .changed()
                 {
                     self.set_drop_channel(channel);
@@ -163,6 +170,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                         LAYER_SPIN_SIZE,
                         egui::DragValue::new(&mut layer).range(1..=999),
                     )
+                    .accessible_name("Default video layer")
                     .changed()
                 {
                     self.set_drop_videolayer(layer);
@@ -424,7 +432,9 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 caspar_common::line_edit::line_edit_with_clear(ui, &mut self.filter, |edit| {
                     edit.hint_text("Filter the Library").desired_width(width)
                 })
-                .response;
+                .response
+                // The placeholder is the field's only text (Qt reads it too).
+                .accessible_name("Filter the Library");
             if self.filter_highlighted {
                 ui.painter().rect_stroke(
                     response.rect,
@@ -495,6 +505,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                     }
                 }
             });
+        // The selected text is empty when nothing is filtered.
+        let _ = combo.response.clone().accessible_name("Device filter");
         if self.device_filter.highlighted() {
             ui.painter().rect_stroke(
                 combo.response.rect,

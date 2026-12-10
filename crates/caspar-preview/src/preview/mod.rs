@@ -1040,12 +1040,20 @@ impl PreviewPanel {
                         Icon::Play
                     },
                 );
-                if play.on_hover_text("Play / pause").clicked() {
+                if play
+                    .accessible_name(if self.showing_pause { "Pause" } else { "Play" })
+                    .on_hover_text("Play / pause")
+                    .clicked()
+                {
                     self.play_pause();
                 }
                 let (rect, stop) = ui.allocate_exact_size(Vec2::splat(BAR_HEIGHT), Sense::click());
                 icon_button(ui, rect, &stop, Icon::Stop);
-                if stop.on_hover_text("Stop and rewind").clicked() {
+                if stop
+                    .accessible_name("Stop")
+                    .on_hover_text("Stop and rewind")
+                    .clicked()
+                {
                     self.stop_playback();
                 }
 

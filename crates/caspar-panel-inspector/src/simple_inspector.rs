@@ -142,7 +142,9 @@ impl Section for SimpleInspector {
                         toggle = true;
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
         if toggle {

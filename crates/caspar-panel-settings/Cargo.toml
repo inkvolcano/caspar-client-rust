@@ -9,7 +9,7 @@ description = "Settings and configuration dialogs of the CasparCG client, as egu
 chrono = "0.4.45"
 chrono-tz = "0.10.4"
 egui = "0.38.0"
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-db = { path = "../caspar-db" }
 qtcompat = { path = "../qtcompat" }
 roxmltree = "0.21.2"

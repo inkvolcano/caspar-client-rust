@@ -56,7 +56,9 @@ pub fn menu_button<R>(
     let button = egui::Button::new("").min_size(egui::vec2(22.0, 22.0));
     let response = egui::containers::menu::MenuButton::from_button(button)
         .ui(ui, add_contents)
-        .0;
+        .0
+        // The icon is painted, so the button has no text to read out.
+        .accessible_name("Menu");
     let colour = ui.style().interact(&response).fg_stroke.color;
     crate::icons::paint(
         ui.painter(),

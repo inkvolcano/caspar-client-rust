@@ -38,7 +38,9 @@ impl TriggerBanksPanel {
                         self.banks.toggle_collapse();
                         ui.close();
                     }
-                });
+                })
+                .response
+                .accessible_name("Menu");
             });
         });
         if self.banks.collapsed {

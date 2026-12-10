@@ -145,3 +145,12 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
 - **Server start and stop are offered only for the real client's servers.**
   Without a database (the examples), the Server Status panel gets no process
   control, so pretend servers never start anything on this machine.
+- **Accessibility (item 120).** The window is built with AccessKit, so screen
+  readers see the egui widgets as Qt's accessibility bridge showed the Qt ones.
+  Where Qt would have read a glyph or nothing, the Rust client names the
+  control: the ≡ corner menus ("Menu"), Find previous/next, Close Tab, the
+  lock buttons ("Studio A channel 1: unlocked"), the hotkey buttons ("Play
+  Primary Hotkey: F2"), the rundown rows and the Simple Mode keys. Fields are
+  named after the label left of them (`name_from_neighbours`), as QFormLayout
+  does. Ctrl+F6 / Ctrl+Shift+F6 between panels is new; the C++ client had no
+  panel key. See docs/accessibility.md.

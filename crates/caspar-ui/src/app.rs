@@ -71,6 +71,8 @@ pub struct CasparApp {
     /// Menu entries switched on or off since the menus were built
     /// (`QAction::setEnabled`).
     menu_enabled: BTreeMap<Command, bool>,
+    /// Ctrl+F6 between panels (item 120).
+    panel_focus: crate::a11y::PanelFocus,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -159,6 +161,7 @@ impl CasparApp {
             startup: options.startup,
             notices,
             menu_enabled: BTreeMap::new(),
+            panel_focus: Default::default(),
         }
     }
 
@@ -219,6 +222,37 @@ impl CasparApp {
             ctx.request_repaint_after(next - up);
         }
         self.notices = later;
+    }
+
+    /// Ctrl+F6 / Ctrl+Shift+F6: focus the next or previous panel, bringing
+    /// its tab to the front.
+    fn panel_keys(&mut self, ctx: &egui::Context) {
+        let Some(step) = crate::a11y::PanelFocus::step_from_keys(ctx) else {
+            return;
+        };
+        let tabs: Vec<(Tab, String)> = self
+            .dock
+            .iter_all_tabs()
+            .map(|(_, tab)| tab.clone())
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|tab| {
+                let title = tab_title(&tab, &mut self.hosted);
+                (tab, title)
+            })
+            .filter(|(_, title)| !title.is_empty())
+            .collect();
+        let names: Vec<String> = tabs.iter().map(|(_, t)| t.clone()).collect();
+        let focused = ctx.memory(|m| m.focused()).is_some();
+        let Some(name) = self.panel_focus.step(&names, step, focused) else {
+            return;
+        };
+        if let Some((tab, _)) = tabs.iter().find(|(_, t)| t == name) {
+            if let Some(path) = self.dock.find_tab(tab) {
+                let _ = self.dock.set_active_tab(path);
+            }
+        }
+        ctx.request_repaint();
     }
 
     /// The running client, when the window was started with a database.
@@ -799,6 +833,17 @@ fn rundown_title(hosted: &mut HostedPanels) -> String {
 struct Viewer<'a> {
     cx: PanelContext<'a>,
     compact: bool,
+    focus: &'a mut crate::a11y::PanelFocus,
+}
+
+/// What a dock tab is called: on its tab, and to a screen reader.
+fn tab_title(tab: &Tab, hosted: &mut HostedPanels) -> String {
+    match tab {
+        Tab::Panel(id) => panel_registry::display_name(id).to_string(),
+        Tab::Rundown => rundown_title(hosted),
+        Tab::SimpleMode => "Simple Mode".to_string(),
+        Tab::EmptyColumn(_) | Tab::Spacer(_) => String::new(),
+    }
 }
 
 impl TabViewer for Viewer<'_> {
@@ -809,15 +854,14 @@ impl TabViewer for Viewer<'_> {
     }
 
     fn title(&mut self, tab: &mut Tab) -> egui::WidgetText {
-        match tab {
-            Tab::Panel(id) => panel_registry::display_name(id).into(),
-            Tab::Rundown => rundown_title(self.cx.hosted).into(),
-            Tab::SimpleMode => "Simple Mode".into(),
-            Tab::EmptyColumn(_) | Tab::Spacer(_) => "".into(),
-        }
+        tab_title(tab, self.cx.hosted).into()
     }
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {
+        let title = tab_title(tab, self.cx.hosted);
+        if !title.is_empty() {
+            self.focus.region(ui, &title);
+        }
         match tab {
             Tab::Panel(id) => match PanelKind::from_id(id) {
                 Some(kind) => panels::draw(kind, ui, &mut self.cx),
@@ -881,6 +925,7 @@ impl eframe::App for CasparApp {
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
         self.screen.apply(&ctx);
         self.handle_keys(&ctx);
+        self.panel_keys(&ctx);
         self.startup_timers(&ctx);
         self.window_events(&ctx);
         self.repository_host();
@@ -933,6 +978,7 @@ impl eframe::App for CasparApp {
                             .map(|[r, g, b]| Color32::from_rgb(r, g, b)),
                     },
                     compact,
+                    focus: &mut self.panel_focus,
                 };
                 DockArea::new(&mut self.dock)
                     .style(dock_style)
@@ -998,6 +1044,9 @@ impl eframe::App for CasparApp {
         for command in self.hosted.rundown_vm_mut().take_shell_commands() {
             self.execute(&ctx, command);
         }
+        // A field with a label just left of it is read out by that label's
+        // text, as Qt's form layouts name their fields.
+        caspar_common::accessible::name_from_neighbours(&ctx);
         // The meters and the clock move.
         ctx.request_repaint_after(Duration::from_millis(50));
     }

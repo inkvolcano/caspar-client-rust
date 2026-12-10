@@ -122,7 +122,11 @@ impl LoudnessReadout {
             texts(&monitor, self.settings.as_ref(), now)
         };
 
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(WIDTH, height), Sense::click());
+        // Double-click resets; not a Tab stop, as in the original.
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(WIDTH, height), Sense::CLICK);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Meter, true, "Loudness")
+        });
         if response.double_clicked() {
             self.monitor.lock().unwrap().reset();
         }

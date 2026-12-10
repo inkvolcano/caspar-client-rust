@@ -289,7 +289,11 @@ impl AudioMeter {
 
     pub fn ui(&mut self, ui: &mut Ui) -> egui::Response {
         self.pump(now_ms());
-        let (rect, response) = ui.allocate_exact_size(SIZE, Sense::click());
+        // Click clears the clip light; not a Tab stop, as in the original.
+        let (rect, response) = ui.allocate_exact_size(SIZE, Sense::CLICK);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Meter, true, "Audio meter")
+        });
         if response.clicked() {
             self.clear_clip();
         }
