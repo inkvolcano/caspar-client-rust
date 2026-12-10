@@ -80,6 +80,8 @@ pub struct CasparApp {
     whats_new_pending: bool,
     show_settings: bool,
     styled: Option<(theme::Theme, f32, Option<theme::Palette>)>,
+    /// The theme and section line the Library was last painted for.
+    library_styled: Option<(theme::Theme, String)>,
     fullscreen: bool,
     services: Option<Services>,
     /// The markers, until the start counts as finished.
@@ -237,6 +239,7 @@ impl CasparApp {
             whats_new_pending: true,
             show_settings: false,
             styled: None,
+            library_styled: None,
             fullscreen,
             repository: match opened.as_ref().and_then(|s| s.core.handle()) {
                 Some(handle) => RepositoryHost::on_runtime(handle),
@@ -854,6 +857,14 @@ impl CasparApp {
         if self.styled != Some(wanted) {
             theme::apply(ctx, wanted.0, wanted.1);
             self.styled = Some(wanted);
+        }
+        let library = (
+            self.shell.theme,
+            self.shell.appearance.library_section_line.clone(),
+        );
+        if self.library_styled.as_ref() != Some(&library) {
+            self.hosted.library.set_theme(library.0, &library.1);
+            self.library_styled = Some(library);
         }
     }
 

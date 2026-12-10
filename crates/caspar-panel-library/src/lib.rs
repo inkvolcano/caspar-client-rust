@@ -26,11 +26,13 @@ pub mod deps;
 pub mod device_filter;
 pub mod drag;
 pub mod events;
+pub mod icons;
 pub mod mock;
 pub mod ograf;
 pub mod panel;
 pub mod presets;
 pub mod rows;
+pub mod style;
 pub mod tools;
 mod view;
 
@@ -41,3 +43,4 @@ pub use events::LibraryEvent;
 pub use panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers};
 pub use presets::{PresetDialog, PresetDialogResult};
 pub use rows::Page;
+pub use style::LibraryStyle;
