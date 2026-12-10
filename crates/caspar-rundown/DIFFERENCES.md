@@ -16,6 +16,8 @@ port's tests state the behaviour chosen here.
   note, story id and embedded transforms, and took the preview channel as its
   own channel when it was made during a preview
   (`command_impl::tests::a_duplicate_keeps_the_command_but_not_its_bank_or_simple_mode_slot`). <!-- difference: rundown/linked-clone-ctrl-drag-copy-keep -->
+  `oracle/clone_factory` gives the original's Create Linked Clone the same
+  whole-command copy, so its random cases check everything else.
 - **An inner group moves up and down inside its outer group.** The original
   took the row number inside the outer group and used it at the top level, so
   Move Up put an inner group somewhere in the top level and Move Down never

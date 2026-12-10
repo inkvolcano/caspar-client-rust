@@ -12,19 +12,22 @@ fn group_cmd() -> BasicCommand {
 
 // ----- remove -----
 
+// Where the current row goes is QItemSelectionModel's rule (the row above,
+// else below, else none), checked against Qt 6 and the original's rundown by
+// oracle/clone_factory.
 #[test]
-fn remove_takes_the_selected_rows_and_the_next_row_becomes_current() {
+fn remove_takes_the_selected_rows_and_the_row_above_becomes_current() {
     let mut r = build("a b c d");
     pick_many(&mut r, &["b", "c"]);
     r.remove_selected_items();
     assert_eq!(outline(&r), "a d");
-    assert_eq!(label(&r, r.current()), "d");
+    assert_eq!(label(&r, r.current()), "a");
     assert!(r.selected().is_empty());
     assert!(r.take_effects().contains(&Effect::StructureChanged));
 }
 
 #[test]
-fn removing_the_last_row_makes_the_one_above_current_and_then_the_group() {
+fn removing_the_last_row_makes_the_one_above_current_and_then_none() {
     let mut r = build("G[a b]");
     pick(&mut r, "b");
     r.remove_selected_items();
@@ -32,7 +35,24 @@ fn removing_the_last_row_makes_the_one_above_current_and_then_the_group() {
     pick(&mut r, "a");
     r.remove_selected_items();
     assert_eq!(outline(&r), "G[]");
-    assert_eq!(label(&r, r.current()), "G");
+    // Qt leaves nothing current, not the parent.
+    assert_eq!(r.current(), None);
+}
+
+#[test]
+fn removing_the_first_row_makes_the_one_below_current() {
+    let mut r = build("a b c");
+    pick(&mut r, "a");
+    r.remove_selected_items();
+    assert_eq!(label(&r, r.current()), "b");
+}
+
+#[test]
+fn removing_a_group_around_the_current_row_leaves_nothing_current() {
+    let mut r = build("a G[b c] d");
+    pick(&mut r, "b");
+    r.destroy(r.tree().parent(r.current().unwrap()).unwrap());
+    assert_eq!(r.current(), None);
 }
 
 #[test]

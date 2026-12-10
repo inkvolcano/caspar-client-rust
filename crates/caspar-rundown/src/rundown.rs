@@ -193,13 +193,22 @@ impl<C: RundownCommand> Rundown<C> {
     }
 
     /// Takes a row that is about to be destroyed out of the selection. When it
-    /// is the current row, the current row becomes what Qt's item view makes
-    /// it: the next sibling, else the previous sibling, else the parent.
+    /// is the current row, the current row becomes what Qt's selection model
+    /// makes it (`QItemSelectionModel` on `rowsAboutToBeRemoved`, the rundown
+    /// tree being in extended selection mode): the row above, else the row
+    /// below, else none. When the current row is inside the removed one (a
+    /// row of a removed group), nothing is current. (The next sibling first
+    /// is `QAbstractItemView`'s rule for single selection mode only;
+    /// `oracle/clone_factory` showed the original taking the row above.)
     pub(crate) fn deselect_before_removal(&mut self, id: ItemId) {
         let gone = self.tree.subtree(id);
         self.selected.retain(|row| !gone.contains(row));
         let Some(current) = self.current else { return };
         if !gone.contains(&current) {
+            return;
+        }
+        if current != id {
+            self.current = None;
             return;
         }
         let parent = self.tree.parent(id);
@@ -208,11 +217,10 @@ impl<C: RundownCommand> Rundown<C> {
             .iter()
             .position(|&sibling| sibling == id)
             .unwrap_or(0);
-        self.current = siblings
-            .get(row + 1)
-            .copied()
-            .or_else(|| row.checked_sub(1).map(|above| siblings[above]))
-            .or(parent);
+        self.current = row
+            .checked_sub(1)
+            .map(|above| siblings[above])
+            .or_else(|| siblings.get(row + 1).copied());
     }
 
     /// `RundownTreeBaseWidget::hasItemBelow`.
