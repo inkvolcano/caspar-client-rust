@@ -1543,7 +1543,7 @@ fn row_ui(
             Sense::hover(),
         );
         if mark.glyph == "\u{1f5bc}" {
-            mark_response.on_hover_ui(|ui| reference_image_tooltip(ui, tab.id, item));
+            mark_response.on_hover_ui(|ui| reference_image_tooltip(ui, item));
         } else if !mark.tooltip.is_empty() {
             mark_response.on_hover_text(mark.tooltip);
         }
@@ -1748,7 +1748,7 @@ fn row_ui(
     if !item.reference_image.is_empty() || !item.note.trim().is_empty() {
         response
             .clone()
-            .on_hover_ui(|ui| reference_image_tooltip(ui, tab.id, item));
+            .on_hover_ui(|ui| reference_image_tooltip(ui, item));
     }
 
     let context_response = response.clone();
@@ -1828,9 +1828,9 @@ fn osc_time(painter: &egui::Painter, r: Rect, item: &RundownItem, text: Color32)
     }
 }
 
-fn reference_image_tooltip(ui: &mut Ui, tab: TabId, item: &RundownItem) {
+fn reference_image_tooltip(ui: &mut Ui, item: &RundownItem) {
     if let Some((mime, bytes)) = decode_data_uri(&item.reference_image) {
-        let uri = reference_image_uri(tab, item, &mime);
+        let uri = reference_image_uri(&item.reference_image, &mime);
         ui.add(egui::Image::from_bytes(uri, bytes).max_size(vec2(320.0, 240.0)));
     }
     let note = item.note.trim();
@@ -1839,18 +1839,18 @@ fn reference_image_tooltip(ui: &mut Ui, tab: TabId, item: &RundownItem) {
     }
 }
 
-/// The name egui keeps a row's decoded reference image under. egui caches
-/// images by this name, so it holds the tab (row ids count from 1 in every
-/// rundown, so another tab's row 1 must not show this one's picture) and the
-/// picture itself (a row given a new picture must not show the old one).
-pub fn reference_image_uri(tab: TabId, item: &RundownItem, extension: &str) -> String {
+/// The name egui keeps a decoded reference image under: the picture's own
+/// hash. egui caches images by name and never lets them go, so naming by
+/// row would show another tab's row 1 its picture (row ids count from 1 in
+/// every rundown) or keep a row's old picture; naming by the picture also
+/// lets a rundown reopened in a new tab, or two rows with the same picture,
+/// share one copy instead of adding another for the rest of the session.
+pub fn reference_image_uri(picture: &str, extension: &str) -> String {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    item.reference_image.hash(&mut hasher);
+    picture.hash(&mut hasher);
     format!(
-        "bytes://rundown-reference-{}-{}-{:016x}.{}",
-        tab.0,
-        item.id.0,
+        "bytes://rundown-reference-{:016x}.{}",
         hasher.finish(),
         extension
     )
@@ -2307,26 +2307,16 @@ mod tests {
 
     use super::*;
 
-    /// Deep review of #148: egui keeps decoded reference images by name, so
-    /// row 1 of two tabs, and a row given a new picture, need names of
-    /// their own, or hovering shows another row's picture.
+    /// Deep reviews of #148 and #251: egui keeps decoded reference images
+    /// by name for good, so the name is the picture's: row 1 of two tabs
+    /// with different pictures, or a row given a new picture, get names of
+    /// their own, and the same picture (a reopened rundown) one name only.
     #[test]
-    fn reference_images_are_cached_per_tab_and_per_picture() {
-        let mut item = RundownItem::new(1, "STILL", "Logo");
-        item.reference_image = "data:image/png;base64,AAAA".into();
-        let a = reference_image_uri(TabId(1), &item, "png");
-        assert_eq!(a, reference_image_uri(TabId(1), &item, "png"), "stable");
-        assert_ne!(
-            a,
-            reference_image_uri(TabId(2), &item, "png"),
-            "another tab"
-        );
-        item.reference_image = "data:image/png;base64,BBBB".into();
-        assert_ne!(
-            a,
-            reference_image_uri(TabId(1), &item, "png"),
-            "another picture"
-        );
+    fn reference_images_are_cached_by_picture() {
+        let a = reference_image_uri("data:image/png;base64,AAAA", "png");
+        assert_eq!(a, reference_image_uri("data:image/png;base64,AAAA", "png"));
+        assert_ne!(a, reference_image_uri("data:image/png;base64,BBBB", "png"));
+        assert!(!a.contains("rundown-reference-1"), "no row id in it: {a}");
     }
 
     // difference: panel-rundown/tabs-dragged-dropped-not-slid
