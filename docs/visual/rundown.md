@@ -19,7 +19,8 @@ rundown and are shot after the same key presses. Item 181.
   25 fps), the clock fixed at 20:00:00 by libfaketime. Every scene is shot in
   each theme (`THEMES`, default Flat, Curve and Light) at 100 % and 250 %
   (`SCALES`: `QT_SCALE_FACTOR` for the C++ client, `WINIT_X11_SCALE_FACTOR`
-  for the Rust one). The Rust window is made 186 px wider (`RUST_WINDOW_WIDTH`)
+  for the Rust one, which is not given `QT_SCALE_FACTOR`: it honours that
+  too, on top of the screen's scale). The Rust window is made 186 px wider (`RUST_WINDOW_WIDTH`)
   so that its rundown rows come out about as wide as the C++ ones; the side
   panels around them are item 188's.
 - The fixture also holds a looping still with Auto-Loop on, a row whose label
@@ -54,20 +55,20 @@ or two apart (Qt and egui place glyphs differently), the gateway rows in
 
 | Scene | 100 % | 250 % | Pixels that differ (100 % / 250 %) |
 |---|---|---|---|
-| opened | [side by side](rundown/opened-side-by-side.png), [diff](rundown/opened-diff.png) | [side by side](rundown/Flat-2.5/opened-side-by-side.png), [diff](rundown/Flat-2.5/opened-diff.png) | 2.5% / 2.3% |
-| multi-select | [side by side](rundown/multi-select-side-by-side.png), [diff](rundown/multi-select-diff.png) | [side by side](rundown/Flat-2.5/multi-select-side-by-side.png), [diff](rundown/Flat-2.5/multi-select-diff.png) | 2.5% / 2.6% |
+| opened | [side by side](rundown/opened-side-by-side.png), [diff](rundown/opened-diff.png) | [side by side](rundown/Flat-2.5/opened-side-by-side.png), [diff](rundown/Flat-2.5/opened-diff.png) | 2.5% / 2.2% |
+| multi-select | [side by side](rundown/multi-select-side-by-side.png), [diff](rundown/multi-select-diff.png) | [side by side](rundown/Flat-2.5/multi-select-side-by-side.png), [diff](rundown/Flat-2.5/multi-select-diff.png) | 2.5% / 2.5% |
 | group-collapsed | [side by side](rundown/group-collapsed-side-by-side.png), [diff](rundown/group-collapsed-diff.png) | [side by side](rundown/Flat-2.5/group-collapsed-side-by-side.png), [diff](rundown/Flat-2.5/group-collapsed-diff.png) | 2.4% / 2.2% |
-| group-expanded | [side by side](rundown/group-expanded-side-by-side.png), [diff](rundown/group-expanded-diff.png) | [side by side](rundown/Flat-2.5/group-expanded-side-by-side.png), [diff](rundown/Flat-2.5/group-expanded-diff.png) | 2.9% / 2.8% |
+| group-expanded | [side by side](rundown/group-expanded-side-by-side.png), [diff](rundown/group-expanded-diff.png) | [side by side](rundown/Flat-2.5/group-expanded-side-by-side.png), [diff](rundown/Flat-2.5/group-expanded-diff.png) | 3.0% / 2.7% |
 | active | [side by side](rundown/active-side-by-side.png), [diff](rundown/active-diff.png) | [side by side](rundown/Flat-2.5/active-side-by-side.png), [diff](rundown/Flat-2.5/active-diff.png) | 2.2% / 2.1% |
-| frozen | [side by side](rundown/frozen-side-by-side.png), [diff](rundown/frozen-diff.png) | [side by side](rundown/Flat-2.5/frozen-side-by-side.png), [diff](rundown/Flat-2.5/frozen-diff.png) | 2.3% / 2.2% |
-| auto-loop | [side by side](rundown/auto-loop-side-by-side.png), [diff](rundown/auto-loop-diff.png) | [side by side](rundown/Flat-2.5/auto-loop-side-by-side.png), [diff](rundown/Flat-2.5/auto-loop-diff.png) | 2.3% / 2.2% |
-| disabled | [side by side](rundown/disabled-side-by-side.png), [diff](rundown/disabled-diff.png) | [side by side](rundown/Flat-2.5/disabled-side-by-side.png), [diff](rundown/Flat-2.5/disabled-diff.png) | 1.8% / 1.8% |
-| search | [side by side](rundown/search-side-by-side.png), [diff](rundown/search-diff.png) | [side by side](rundown/Flat-2.5/search-side-by-side.png), [diff](rundown/Flat-2.5/search-diff.png) | 1.8% / 1.8% |
-| drag | [side by side](rundown/drag-side-by-side.png), [diff](rundown/drag-diff.png) | [side by side](rundown/Flat-2.5/drag-side-by-side.png), [diff](rundown/Flat-2.5/drag-diff.png) | 1.8% / 2.2% |
-| middle | [side by side](rundown/middle-side-by-side.png), [diff](rundown/middle-diff.png) | [side by side](rundown/Flat-2.5/middle-side-by-side.png), [diff](rundown/Flat-2.5/middle-diff.png) | 4.1% / 4.6% |
-| bottom | [side by side](rundown/bottom-side-by-side.png), [diff](rundown/bottom-diff.png) | [side by side](rundown/Flat-2.5/bottom-side-by-side.png), [diff](rundown/Flat-2.5/bottom-diff.png) | 8.9% / 8.5% |
-| closed-group-opened | [side by side](rundown/closed-group-opened-side-by-side.png), [diff](rundown/closed-group-opened-diff.png) | [side by side](rundown/Flat-2.5/closed-group-opened-side-by-side.png), [diff](rundown/Flat-2.5/closed-group-opened-diff.png) | 8.9% / 8.5% |
-| remote-locked | [side by side](rundown/remote-locked-side-by-side.png), [diff](rundown/remote-locked-diff.png) | [side by side](rundown/Flat-2.5/remote-locked-side-by-side.png), [diff](rundown/Flat-2.5/remote-locked-diff.png) | 2.3% / 2.1% |
+| frozen | [side by side](rundown/frozen-side-by-side.png), [diff](rundown/frozen-diff.png) | [side by side](rundown/Flat-2.5/frozen-side-by-side.png), [diff](rundown/Flat-2.5/frozen-diff.png) | 2.3% / 2.1% |
+| auto-loop | [side by side](rundown/auto-loop-side-by-side.png), [diff](rundown/auto-loop-diff.png) | [side by side](rundown/Flat-2.5/auto-loop-side-by-side.png), [diff](rundown/Flat-2.5/auto-loop-diff.png) | 2.3% / 2.1% |
+| disabled | [side by side](rundown/disabled-side-by-side.png), [diff](rundown/disabled-diff.png) | [side by side](rundown/Flat-2.5/disabled-side-by-side.png), [diff](rundown/Flat-2.5/disabled-diff.png) | 1.8% / 1.7% |
+| search | [side by side](rundown/search-side-by-side.png), [diff](rundown/search-diff.png) | [side by side](rundown/Flat-2.5/search-side-by-side.png), [diff](rundown/Flat-2.5/search-diff.png) | 1.8% / 1.6% |
+| drag | [side by side](rundown/drag-side-by-side.png), [diff](rundown/drag-diff.png) | [side by side](rundown/Flat-2.5/drag-side-by-side.png), [diff](rundown/Flat-2.5/drag-diff.png) | 1.8% / 2.1% |
+| middle | [side by side](rundown/middle-side-by-side.png), [diff](rundown/middle-diff.png) | [side by side](rundown/Flat-2.5/middle-side-by-side.png), [diff](rundown/Flat-2.5/middle-diff.png) | 4.2% / 4.0% |
+| bottom | [side by side](rundown/bottom-side-by-side.png), [diff](rundown/bottom-diff.png) | [side by side](rundown/Flat-2.5/bottom-side-by-side.png), [diff](rundown/Flat-2.5/bottom-diff.png) | 7.2% / 6.9% |
+| closed-group-opened | [side by side](rundown/closed-group-opened-side-by-side.png), [diff](rundown/closed-group-opened-diff.png) | [side by side](rundown/Flat-2.5/closed-group-opened-side-by-side.png), [diff](rundown/Flat-2.5/closed-group-opened-diff.png) | 7.2% / 6.9% |
+| remote-locked | [side by side](rundown/remote-locked-side-by-side.png), [diff](rundown/remote-locked-diff.png) | [side by side](rundown/Flat-2.5/remote-locked-side-by-side.png), [diff](rundown/Flat-2.5/remote-locked-diff.png) | 2.2% / 1.9% |
 
 ### Curve
 
@@ -76,36 +77,36 @@ or two apart (Qt and egui place glyphs differently), the gateway rows in
 | opened | [side by side](rundown/Curve-1/opened-side-by-side.png), [diff](rundown/Curve-1/opened-diff.png) | [side by side](rundown/Curve-2.5/opened-side-by-side.png), [diff](rundown/Curve-2.5/opened-diff.png) | 2.3% / 2.0% |
 | multi-select | [side by side](rundown/Curve-1/multi-select-side-by-side.png), [diff](rundown/Curve-1/multi-select-diff.png) | [side by side](rundown/Curve-2.5/multi-select-side-by-side.png), [diff](rundown/Curve-2.5/multi-select-diff.png) | 2.3% / 2.0% |
 | group-collapsed | [side by side](rundown/Curve-1/group-collapsed-side-by-side.png), [diff](rundown/Curve-1/group-collapsed-diff.png) | [side by side](rundown/Curve-2.5/group-collapsed-side-by-side.png), [diff](rundown/Curve-2.5/group-collapsed-diff.png) | 2.3% / 2.0% |
-| group-expanded | [side by side](rundown/Curve-1/group-expanded-side-by-side.png), [diff](rundown/Curve-1/group-expanded-diff.png) | [side by side](rundown/Curve-2.5/group-expanded-side-by-side.png), [diff](rundown/Curve-2.5/group-expanded-diff.png) | 2.9% / 2.7% |
-| active | [side by side](rundown/Curve-1/active-side-by-side.png), [diff](rundown/Curve-1/active-diff.png) | [side by side](rundown/Curve-2.5/active-side-by-side.png), [diff](rundown/Curve-2.5/active-diff.png) | 2.0% / 1.7% |
-| frozen | [side by side](rundown/Curve-1/frozen-side-by-side.png), [diff](rundown/Curve-1/frozen-diff.png) | [side by side](rundown/Curve-2.5/frozen-side-by-side.png), [diff](rundown/Curve-2.5/frozen-diff.png) | 2.2% / 1.8% |
-| auto-loop | [side by side](rundown/Curve-1/auto-loop-side-by-side.png), [diff](rundown/Curve-1/auto-loop-diff.png) | [side by side](rundown/Curve-2.5/auto-loop-side-by-side.png), [diff](rundown/Curve-2.5/auto-loop-diff.png) | 2.2% / 1.8% |
+| group-expanded | [side by side](rundown/Curve-1/group-expanded-side-by-side.png), [diff](rundown/Curve-1/group-expanded-diff.png) | [side by side](rundown/Curve-2.5/group-expanded-side-by-side.png), [diff](rundown/Curve-2.5/group-expanded-diff.png) | 3.0% / 2.7% |
+| active | [side by side](rundown/Curve-1/active-side-by-side.png), [diff](rundown/Curve-1/active-diff.png) | [side by side](rundown/Curve-2.5/active-side-by-side.png), [diff](rundown/Curve-2.5/active-diff.png) | 2.1% / 1.7% |
+| frozen | [side by side](rundown/Curve-1/frozen-side-by-side.png), [diff](rundown/Curve-1/frozen-diff.png) | [side by side](rundown/Curve-2.5/frozen-side-by-side.png), [diff](rundown/Curve-2.5/frozen-diff.png) | 2.1% / 1.8% |
+| auto-loop | [side by side](rundown/Curve-1/auto-loop-side-by-side.png), [diff](rundown/Curve-1/auto-loop-diff.png) | [side by side](rundown/Curve-2.5/auto-loop-side-by-side.png), [diff](rundown/Curve-2.5/auto-loop-diff.png) | 2.1% / 1.8% |
 | disabled | [side by side](rundown/Curve-1/disabled-side-by-side.png), [diff](rundown/Curve-1/disabled-diff.png) | [side by side](rundown/Curve-2.5/disabled-side-by-side.png), [diff](rundown/Curve-2.5/disabled-diff.png) | 1.7% / 1.4% |
-| search | [side by side](rundown/Curve-1/search-side-by-side.png), [diff](rundown/Curve-1/search-diff.png) | [side by side](rundown/Curve-2.5/search-side-by-side.png), [diff](rundown/Curve-2.5/search-diff.png) | 1.7% / 1.4% |
+| search | [side by side](rundown/Curve-1/search-side-by-side.png), [diff](rundown/Curve-1/search-diff.png) | [side by side](rundown/Curve-2.5/search-side-by-side.png), [diff](rundown/Curve-2.5/search-diff.png) | 1.6% / 1.4% |
 | drag | [side by side](rundown/Curve-1/drag-side-by-side.png), [diff](rundown/Curve-1/drag-diff.png) | [side by side](rundown/Curve-2.5/drag-side-by-side.png), [diff](rundown/Curve-2.5/drag-diff.png) | 1.7% / 1.9% |
-| middle | [side by side](rundown/Curve-1/middle-side-by-side.png), [diff](rundown/Curve-1/middle-diff.png) | [side by side](rundown/Curve-2.5/middle-side-by-side.png), [diff](rundown/Curve-2.5/middle-diff.png) | 3.9% / 4.0% |
-| bottom | [side by side](rundown/Curve-1/bottom-side-by-side.png), [diff](rundown/Curve-1/bottom-diff.png) | [side by side](rundown/Curve-2.5/bottom-side-by-side.png), [diff](rundown/Curve-2.5/bottom-diff.png) | 4.7% / 4.5% |
-| closed-group-opened | [side by side](rundown/Curve-1/closed-group-opened-side-by-side.png), [diff](rundown/Curve-1/closed-group-opened-diff.png) | [side by side](rundown/Curve-2.5/closed-group-opened-side-by-side.png), [diff](rundown/Curve-2.5/closed-group-opened-diff.png) | 4.7% / 4.5% |
-| remote-locked | [side by side](rundown/Curve-1/remote-locked-side-by-side.png), [diff](rundown/Curve-1/remote-locked-diff.png) | [side by side](rundown/Curve-2.5/remote-locked-side-by-side.png), [diff](rundown/Curve-2.5/remote-locked-diff.png) | 2.2% / 1.9% |
+| middle | [side by side](rundown/Curve-1/middle-side-by-side.png), [diff](rundown/Curve-1/middle-diff.png) | [side by side](rundown/Curve-2.5/middle-side-by-side.png), [diff](rundown/Curve-2.5/middle-diff.png) | 3.8% / 3.5% |
+| bottom | [side by side](rundown/Curve-1/bottom-side-by-side.png), [diff](rundown/Curve-1/bottom-diff.png) | [side by side](rundown/Curve-2.5/bottom-side-by-side.png), [diff](rundown/Curve-2.5/bottom-diff.png) | 4.8% / 4.6% |
+| closed-group-opened | [side by side](rundown/Curve-1/closed-group-opened-side-by-side.png), [diff](rundown/Curve-1/closed-group-opened-diff.png) | [side by side](rundown/Curve-2.5/closed-group-opened-side-by-side.png), [diff](rundown/Curve-2.5/closed-group-opened-diff.png) | 4.8% / 4.6% |
+| remote-locked | [side by side](rundown/Curve-1/remote-locked-side-by-side.png), [diff](rundown/Curve-1/remote-locked-diff.png) | [side by side](rundown/Curve-2.5/remote-locked-side-by-side.png), [diff](rundown/Curve-2.5/remote-locked-diff.png) | 2.1% / 1.9% |
 
 ### Light
 
 | Scene | 100 % | 250 % | Pixels that differ (100 % / 250 %) |
 |---|---|---|---|
-| opened | [side by side](rundown/Light-1/opened-side-by-side.png), [diff](rundown/Light-1/opened-diff.png) | [side by side](rundown/Light-2.5/opened-side-by-side.png), [diff](rundown/Light-2.5/opened-diff.png) | 2.4% / 2.1% |
-| multi-select | [side by side](rundown/Light-1/multi-select-side-by-side.png), [diff](rundown/Light-1/multi-select-diff.png) | [side by side](rundown/Light-2.5/multi-select-side-by-side.png), [diff](rundown/Light-2.5/multi-select-diff.png) | 2.4% / 2.1% |
-| group-collapsed | [side by side](rundown/Light-1/group-collapsed-side-by-side.png), [diff](rundown/Light-1/group-collapsed-diff.png) | [side by side](rundown/Light-2.5/group-collapsed-side-by-side.png), [diff](rundown/Light-2.5/group-collapsed-diff.png) | 2.4% / 2.1% |
-| group-expanded | [side by side](rundown/Light-1/group-expanded-side-by-side.png), [diff](rundown/Light-1/group-expanded-diff.png) | [side by side](rundown/Light-2.5/group-expanded-side-by-side.png), [diff](rundown/Light-2.5/group-expanded-diff.png) | 3.0% / 2.8% |
-| active | [side by side](rundown/Light-1/active-side-by-side.png), [diff](rundown/Light-1/active-diff.png) | [side by side](rundown/Light-2.5/active-side-by-side.png), [diff](rundown/Light-2.5/active-diff.png) | 2.2% / 1.9% |
-| frozen | [side by side](rundown/Light-1/frozen-side-by-side.png), [diff](rundown/Light-1/frozen-diff.png) | [side by side](rundown/Light-2.5/frozen-side-by-side.png), [diff](rundown/Light-2.5/frozen-diff.png) | 2.2% / 2.0% |
-| auto-loop | [side by side](rundown/Light-1/auto-loop-side-by-side.png), [diff](rundown/Light-1/auto-loop-diff.png) | [side by side](rundown/Light-2.5/auto-loop-side-by-side.png), [diff](rundown/Light-2.5/auto-loop-diff.png) | 2.2% / 2.0% |
-| disabled | [side by side](rundown/Light-1/disabled-side-by-side.png), [diff](rundown/Light-1/disabled-diff.png) | [side by side](rundown/Light-2.5/disabled-side-by-side.png), [diff](rundown/Light-2.5/disabled-diff.png) | 1.7% / 1.6% |
-| search | [side by side](rundown/Light-1/search-side-by-side.png), [diff](rundown/Light-1/search-diff.png) | [side by side](rundown/Light-2.5/search-side-by-side.png), [diff](rundown/Light-2.5/search-diff.png) | 1.7% / 1.6% |
-| drag | [side by side](rundown/Light-1/drag-side-by-side.png), [diff](rundown/Light-1/drag-diff.png) | [side by side](rundown/Light-2.5/drag-side-by-side.png), [diff](rundown/Light-2.5/drag-diff.png) | 1.8% / 2.1% |
-| middle | [side by side](rundown/Light-1/middle-side-by-side.png), [diff](rundown/Light-1/middle-diff.png) | [side by side](rundown/Light-2.5/middle-side-by-side.png), [diff](rundown/Light-2.5/middle-diff.png) | 9.0% / 12.6% |
-| bottom | [side by side](rundown/Light-1/bottom-side-by-side.png), [diff](rundown/Light-1/bottom-diff.png) | [side by side](rundown/Light-2.5/bottom-side-by-side.png), [diff](rundown/Light-2.5/bottom-diff.png) | 13.7% / 13.4% |
-| closed-group-opened | [side by side](rundown/Light-1/closed-group-opened-side-by-side.png), [diff](rundown/Light-1/closed-group-opened-diff.png) | [side by side](rundown/Light-2.5/closed-group-opened-side-by-side.png), [diff](rundown/Light-2.5/closed-group-opened-diff.png) | 13.7% / 13.4% |
-| remote-locked | [side by side](rundown/Light-1/remote-locked-side-by-side.png), [diff](rundown/Light-1/remote-locked-diff.png) | [side by side](rundown/Light-2.5/remote-locked-side-by-side.png), [diff](rundown/Light-2.5/remote-locked-diff.png) | 2.2% / 2.0% |
+| opened | [side by side](rundown/Light-1/opened-side-by-side.png), [diff](rundown/Light-1/opened-diff.png) | [side by side](rundown/Light-2.5/opened-side-by-side.png), [diff](rundown/Light-2.5/opened-diff.png) | 2.4% / 1.8% |
+| multi-select | [side by side](rundown/Light-1/multi-select-side-by-side.png), [diff](rundown/Light-1/multi-select-diff.png) | [side by side](rundown/Light-2.5/multi-select-side-by-side.png), [diff](rundown/Light-2.5/multi-select-diff.png) | 2.4% / 1.8% |
+| group-collapsed | [side by side](rundown/Light-1/group-collapsed-side-by-side.png), [diff](rundown/Light-1/group-collapsed-diff.png) | [side by side](rundown/Light-2.5/group-collapsed-side-by-side.png), [diff](rundown/Light-2.5/group-collapsed-diff.png) | 2.4% / 1.9% |
+| group-expanded | [side by side](rundown/Light-1/group-expanded-side-by-side.png), [diff](rundown/Light-1/group-expanded-diff.png) | [side by side](rundown/Light-2.5/group-expanded-side-by-side.png), [diff](rundown/Light-2.5/group-expanded-diff.png) | 3.0% / 2.6% |
+| active | [side by side](rundown/Light-1/active-side-by-side.png), [diff](rundown/Light-1/active-diff.png) | [side by side](rundown/Light-2.5/active-side-by-side.png), [diff](rundown/Light-2.5/active-diff.png) | 2.2% / 1.6% |
+| frozen | [side by side](rundown/Light-1/frozen-side-by-side.png), [diff](rundown/Light-1/frozen-diff.png) | [side by side](rundown/Light-2.5/frozen-side-by-side.png), [diff](rundown/Light-2.5/frozen-diff.png) | 2.2% / 1.7% |
+| auto-loop | [side by side](rundown/Light-1/auto-loop-side-by-side.png), [diff](rundown/Light-1/auto-loop-diff.png) | [side by side](rundown/Light-2.5/auto-loop-side-by-side.png), [diff](rundown/Light-2.5/auto-loop-diff.png) | 2.2% / 1.7% |
+| disabled | [side by side](rundown/Light-1/disabled-side-by-side.png), [diff](rundown/Light-1/disabled-diff.png) | [side by side](rundown/Light-2.5/disabled-side-by-side.png), [diff](rundown/Light-2.5/disabled-diff.png) | 1.8% / 1.4% |
+| search | [side by side](rundown/Light-1/search-side-by-side.png), [diff](rundown/Light-1/search-diff.png) | [side by side](rundown/Light-2.5/search-side-by-side.png), [diff](rundown/Light-2.5/search-diff.png) | 1.8% / 1.4% |
+| drag | [side by side](rundown/Light-1/drag-side-by-side.png), [diff](rundown/Light-1/drag-diff.png) | [side by side](rundown/Light-2.5/drag-side-by-side.png), [diff](rundown/Light-2.5/drag-diff.png) | 1.8% / 1.9% |
+| middle | [side by side](rundown/Light-1/middle-side-by-side.png), [diff](rundown/Light-1/middle-diff.png) | [side by side](rundown/Light-2.5/middle-side-by-side.png), [diff](rundown/Light-2.5/middle-diff.png) | 8.7% / 12.5% |
+| bottom | [side by side](rundown/Light-1/bottom-side-by-side.png), [diff](rundown/Light-1/bottom-diff.png) | [side by side](rundown/Light-2.5/bottom-side-by-side.png), [diff](rundown/Light-2.5/bottom-diff.png) | 12.2% / 12.0% |
+| closed-group-opened | [side by side](rundown/Light-1/closed-group-opened-side-by-side.png), [diff](rundown/Light-1/closed-group-opened-diff.png) | [side by side](rundown/Light-2.5/closed-group-opened-side-by-side.png), [diff](rundown/Light-2.5/closed-group-opened-diff.png) | 12.2% / 12.0% |
+| remote-locked | [side by side](rundown/Light-1/remote-locked-side-by-side.png), [diff](rundown/Light-1/remote-locked-diff.png) | [side by side](rundown/Light-2.5/remote-locked-side-by-side.png), [diff](rundown/Light-2.5/remote-locked-diff.png) | 2.2% / 1.9% |
 
 
 ![The active scene in Flat, C++ left, Rust right](rundown/active-side-by-side.png)
@@ -137,6 +138,9 @@ What the first shots showed, and what the Rust panel does now:
 | A ⚡ glyph for Allow Remote Triggering and a × for closing a tab | The original's `RemoteTriggeringSmall.png` (12 x 13, centred in the 16 px icon box) and `Close.png` / `CloseHover.png` |
 | Symbols Open Sans lacks (`⚠`, `🔒`, `🔌`, `🚫`, `⧉`, `⏳`) came from the bundled fonts: outline shapes where Qt drew filled ones | On Linux every one comes from the font Qt's fontconfig fallback takes it from (`fc-match -s "Open Sans"` order, `theme::fonts_with_fallbacks`; checked against Qt for 48 symbols in `crates/caspar-ui/tests/fallback_fonts.rs`, see docs/emoji.md) |
 | GPI Output rows had no port on the second line | "🔌 1" in the first free column (item 411), its plug from Unifont Upper as in Qt |
+| Curve and Light drew flat tabs; after #417's sliding tabs merged, every theme drew egui buttons with a gap under the bar | The rundown's tabs laid out and painted as `QTabBar::tab` (`panel.rs` `TabLook`): Flat's 22 px tabs with the current one filled; Curve's and Light's boxed 27 px tabs with the theme's gradient, rounded top corners and overlapping borders (`panel_tabs::paint_boxed_tab`), the close box 7 px from the right border; the pane line straight on the tree |
+| The scroll bar took the focus from the tree, ignored the wheel, and a press on its handle paged | It leaves the focus in the tree, the wheel over it scrolls, and the handle is grabbed (review of #422) |
+| Rows drew Flat's colours in Curve and Light (the stored theme was not read at start) | Each theme's rows from the start (`appearance::startup`) |
 | Gateway exit buttons started under the label and filled the row | At x 62 under the icon, as wide as `rebuildExitButtons` built them (608 when the row is made, the row's width less 70 after the exits or the selection change) |
 | Tab titles were always white: unreadable in Light, unselected ones too bright in Flat and Curve | The theme's tab text colours |
 | The second Shift+Down did nothing | Shift+arrows extend from the selection's anchor while the current row moves (`QAbstractItemView`'s selection start) |
@@ -146,11 +150,6 @@ What the first shots showed, and what the Rust panel does now:
 
 - **Window chrome around the panel.** The search bar is the shell's (174,
   188). The comparison starts at the tab bar.
-- **Raised tabs in Curve and Light.** The C++ tabs there are boxed, with
-  rounded tops and a gradient (`QTabBar::tab` in those sheets); the Rust tab
-  row draws them flat as in Flat. The Curve/Light tab and pane frames are
-  PR #281's (`PaneFrame`); the rundown's tab row should take them from there
-  once it merges.
 - **Ctrl+Home and Ctrl+End.** The C++ client adds the first or last row to
   the selection (Qt toggles it, because Ctrl is still held when
   `selectEdgeItem` sets the current row); in these shots the Rust client

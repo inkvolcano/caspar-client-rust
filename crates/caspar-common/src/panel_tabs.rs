@@ -866,6 +866,26 @@ impl Scroll {
     }
 }
 
+/// One of Curve's or Light's boxed tabs in `rect` (borders included):
+/// `fill` inside the 1 px border with rounded top corners, a bottom border
+/// where `bottom` is drawn, the corners showing `behind`. For tab bars laid
+/// out by their panel (the rundown's).
+pub fn paint_boxed_tab(
+    painter: &egui::Painter,
+    rect: Rect,
+    fill: Gradient,
+    boxed: &BoxedTabs,
+    behind: Color32,
+    bottom: bool,
+) {
+    fill.paint(
+        painter,
+        rect.shrink2(Vec2::new(1.0, 0.0))
+            .with_min_y(rect.top() + 1.0),
+    );
+    boxed_border(painter, rect, boxed.border, behind, bottom);
+}
+
 /// A 1 px border round `rect` with 2 px rounded top corners (and bottom
 /// ones where `bottom` is drawn), the corner pixels showing `behind` as Qt's
 /// rounded border leaves them.
