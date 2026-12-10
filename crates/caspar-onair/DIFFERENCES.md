@@ -117,6 +117,17 @@ timers. See `src/lib.rs` for how the pieces map.
   tab then plays goes through its own `Playout`. A window should drive its
   rundowns through `TabsPlayout`, not one `Player` per tab.
 
+- **A report of an earlier run does not move the AutoPlay chain** (issue #194).
+  `RundownMovieWidget::updateOscWidget` takes any complete set for the item's file as the
+  current run's, so batches of an earlier run of the same file on that layer, still on their
+  way or read in the same pass as the new `PLAY`, could fire the start report and then the
+  end-of-clip hand-over at once. The engine notes when each run starts (`Movie::runs`, counted
+  by `executePlay` and `executeNext`) and acts on a set for AutoPlay only when the clip has not
+  played longer than it has been since then, with half a second and 1 % of slack
+  (`osc::from_this_run`). Such a set still shows as progress. A new run also starts the
+  half-collected set afresh, where the widget's `FileModel` kept the last run's values.
+  `tests/autoplay_handover.rs` pins it.
+
 ## The oracle
 
 `oracle/caspar-onair/build.sh <casparcg-client>` compiles the original
