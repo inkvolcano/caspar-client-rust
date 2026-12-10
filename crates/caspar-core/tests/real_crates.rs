@@ -48,7 +48,14 @@ fn a_new_database_answers_the_settings_the_managers_read() {
         all.get("RefreshLibraryInterval").map(String::as_str),
         Some("60")
     );
-    assert!(store.get_devices().is_empty());
+    // As the C++ client did, a new database gets a local server on Windows
+    // only (caspar_db's initialize).
+    let devices = store.get_devices();
+    if cfg!(windows) {
+        assert_eq!(devices.len(), 1);
+    } else {
+        assert!(devices.is_empty());
+    }
 }
 
 #[tokio::test]
