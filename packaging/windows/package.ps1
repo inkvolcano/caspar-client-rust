@@ -20,7 +20,7 @@
 #
 # -FFmpeg is packaging/ffmpeg/fetch.sh's output for windows-x86_64: ffmpeg.exe and
 # ffprobe.exe go beside casparcg-client.exe, where caspar-preview looks for them,
-# with FFMPEG-NOTICE.txt and the GPL text (LICENSE.txt) they are shipped under.
+# with FFMPEG-NOTICE.txt and the GPL text (FFMPEG-LICENSE.txt) they are shipped under.
 #
 # -NdiDll puts Processing.NDI.Lib.x64.dll beside the exe, as src/Shell/CMakeLists.txt did
 # from NDI_RUNTIME_DIR_V6, so NDI works on a machine without the NDI Runtime installed.
@@ -66,7 +66,7 @@ if (-not (Test-Path $Exe -PathType Leaf)) { Fail "No executable at '$Exe'. Build
 if ($Pdb -ne "" -and -not (Test-Path $Pdb -PathType Leaf)) { Fail "No .pdb at '$Pdb'." }
 if ($NdiDll -ne "" -and -not (Test-Path $NdiDll -PathType Leaf)) { Fail "No NDI runtime DLL at '$NdiDll'." }
 if ($FFmpeg -ne "") {
-    foreach ($f in "ffmpeg.exe", "ffprobe.exe", "FFMPEG-NOTICE.txt", "LICENSE") {
+    foreach ($f in "ffmpeg.exe", "ffprobe.exe", "FFMPEG-NOTICE.txt", "FFMPEG-LICENSE.txt") {
         if (-not (Test-Path (Join-Path $FFmpeg $f) -PathType Leaf)) { Fail "No $f in '$FFmpeg' (run packaging/ffmpeg/fetch.sh windows-x86_64 first)." }
     }
 }
@@ -98,7 +98,7 @@ try {
         Copy-Item (Join-Path $FFmpeg "ffmpeg.exe") (Join-Path $inner "ffmpeg.exe")
         Copy-Item (Join-Path $FFmpeg "ffprobe.exe") (Join-Path $inner "ffprobe.exe")
         Copy-Item (Join-Path $FFmpeg "FFMPEG-NOTICE.txt") (Join-Path $inner "FFMPEG-NOTICE.txt")
-        Copy-Item (Join-Path $FFmpeg "LICENSE") (Join-Path $inner "LICENSE.txt")
+        Copy-Item (Join-Path $FFmpeg "FFMPEG-LICENSE.txt") (Join-Path $inner "FFMPEG-LICENSE.txt")
         # Does it start on this machine: a build that needs a DLL Windows does
         # not have fails here rather than as a black preview at a venue.
         $probe = & (Join-Path $inner "ffprobe.exe") -hide_banner -version 2>&1 | Select-Object -First 1

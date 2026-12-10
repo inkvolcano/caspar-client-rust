@@ -36,7 +36,7 @@ if [ -n "${FFMPEG_DIR:-}" ]; then
         install -D -m 755 "$FFMPEG_DIR/$tool" "$APPDIR/usr/bin/$tool"
     done
     install -D -m 644 "$FFMPEG_DIR/FFMPEG-NOTICE.txt" "$APPDIR/usr/share/doc/casparcg-client/FFMPEG-NOTICE.txt"
-    install -D -m 644 "$FFMPEG_DIR/LICENSE" "$APPDIR/usr/share/doc/casparcg-client/LICENSE"
+    install -D -m 644 "$FFMPEG_DIR/FFMPEG-LICENSE.txt" "$APPDIR/usr/share/doc/casparcg-client/FFMPEG-LICENSE.txt"
 else
     echo "note: FFMPEG_DIR not set, so no FFmpeg in the AppImage: previews need ffmpeg on the PATH"
 fi

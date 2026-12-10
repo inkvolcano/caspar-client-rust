@@ -7,7 +7,7 @@
 #   platform  windows-x86_64 | macos-arm64 | macos-x86_64 | linux-x86_64
 #             writes <out-dir>/ffmpeg[.exe], <out-dir>/ffprobe[.exe] and
 #             <out-dir>/FFMPEG-NOTICE.txt (what it is, its licence, where its
-#             source is)
+#             source is) and <out-dir>/FFMPEG-LICENSE.txt (the GPL text)
 #   platform  source
 #             writes <out-dir>/ffmpeg-<version>-source.tar.xz, the source the
 #             binaries were built from, published with each client release
@@ -142,8 +142,8 @@ esac
     echo "its previews and live video. FFmpeg is a trademark of Fabrice Bellard."
     echo
     echo "These builds are licensed under $LICENCE."
-    echo "The full text of the GNU GPL version 3 comes with this package (LICENSE)"
-    echo "and is at https://www.gnu.org/licenses/gpl-3.0.html."
+    echo "The full text of the GNU GPL version 3 comes with this package"
+    echo "(FFMPEG-LICENSE.txt) and is at https://www.gnu.org/licenses/gpl-3.0.html."
     echo
     echo "Source"
     echo "------"
@@ -169,6 +169,6 @@ esac
 } > "$OUT/FFMPEG-NOTICE.txt"
 
 # The GPL text travels with the notice that points at it.
-cp "$ROOT/LICENSE" "$OUT/LICENSE"
+cp "$ROOT/LICENSE" "$OUT/FFMPEG-LICENSE.txt"
 
 ls -l "$OUT" >&2

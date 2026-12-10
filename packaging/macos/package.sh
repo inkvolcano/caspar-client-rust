@@ -65,6 +65,7 @@ if [ -n "${FFMPEG_DIR:-}" ]; then
         fi
     done
     cp "$FFMPEG_DIR/FFMPEG-NOTICE.txt" "$APP/Contents/Resources/FFMPEG-NOTICE.txt"
+    cp "$FFMPEG_DIR/FFMPEG-LICENSE.txt" "$APP/Contents/Resources/FFMPEG-LICENSE.txt"
 else
     echo "note: FFMPEG_DIR not set, so no FFmpeg in the app: previews need ffmpeg on the PATH"
 fi
@@ -87,9 +88,11 @@ if [ -n "${MACOS_SIGN_NAME:-}" ]; then
             codesign --force --timestamp --options runtime -s "$MACOS_SIGN_NAME" "$APP/Contents/MacOS/$tool"
         fi
     done
-    codesign --deep --force --timestamp --options runtime -s "$MACOS_SIGN_NAME" \
+    # Not --deep: that would sign the helpers above again, with the app's
+    # entitlements. Everything nested is signed by now.
+    codesign --force --timestamp --options runtime -s "$MACOS_SIGN_NAME" \
         --entitlements "$HERE/entitlements.plist" "$APP"
-    codesign --verify --strict --verbose=2 "$APP"
+    codesign --verify --deep --strict --verbose=2 "$APP"
 elif command -v codesign >/dev/null; then
     # Unsigned package: Apple silicon still refuses to run code without at
     # least an ad-hoc signature, which the downloaded FFmpeg may not carry.

@@ -118,7 +118,7 @@ The preview, the live video and the audio meters (`caspar-preview`) run
 
 | Package | Where | Notice |
 |---|---|---|
-| Windows zip | `ffmpeg.exe`, `ffprobe.exe` beside `casparcg-client.exe` | `FFMPEG-NOTICE.txt`, `LICENSE.txt` beside them |
+| Windows zip | `ffmpeg.exe`, `ffprobe.exe` beside `casparcg-client.exe` | `FFMPEG-NOTICE.txt`, `FFMPEG-LICENSE.txt` beside them |
 | macOS dmg | `Contents/MacOS/` beside the executable | `Contents/Resources/FFMPEG-NOTICE.txt`, and beside the app in the dmg |
 | deb | `/usr/lib/casparcg-client/` (not `/usr/bin`, which is the distribution's `ffmpeg` package's) | `/usr/share/doc/casparcg-client/FFMPEG-NOTICE.txt` and a `copyright` stanza |
 | AppImage | `usr/bin/` beside the executable | `usr/share/doc/casparcg-client/` |
