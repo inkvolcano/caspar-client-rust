@@ -31,6 +31,7 @@ fn after_auto_play_writes_each_kind_of_item_as_its_widget_did() {
                 loaded: true,
                 paused: true,
                 playing: true,
+                ..PlayState::default()
             },
             ..Still::default()
         }),
