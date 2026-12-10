@@ -177,6 +177,7 @@ mod tests {
         }
         fn retrieve_thumbnail(&self, _: &str) {}
         fn set_disable_commands(&self, _: bool) {}
+        fn write(&self, _: &str) {}
         fn subscribe(&self) -> Subscription<DeviceEvent> {
             self.signals.subscribe()
         }
