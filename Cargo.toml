@@ -64,3 +64,7 @@ panic = "unwind"
 
 [profile.release]
 panic = "unwind"
+
+# Patched copies of upstream crates, each described in third_party/README.md.
+[patch.crates-io]
+eframe = { path = "third_party/eframe" }

@@ -50,6 +50,9 @@ page lists every place that does, what each relies on, and what tests it.
 | `crates/caspar-ui/src/theme/high_contrast.rs` | `SystemParametersInfoW(SPI_GETHIGHCONTRAST)`, `GetSysColor` (Windows `os` module) | `HIGHCONTRASTW` with `cbSize` set, passed by pointer for the one call; `GetSysColor` takes any index by value | Windows CI build, `windows-matrix.yml` |
 | `crates/caspar-screens/src/platform.rs` | allows it in the Windows `imp` | | |
 | `crates/caspar-screens/src/platform/windows.rs` | `EnumDisplayMonitors`, `GetMonitorInfoW`, `GetDpiForMonitor` | The callback's `data` is `query`'s `Vec`, alive and unborrowed for the whole enumeration; `cbSize` says MONITORINFOEXW so the device name is written; a panic in the callback aborts rather than unwinding into Windows | `monitors_come_back_whole` (Windows CI) |
+| `crates/caspar-screens/src/modal.rs` | allows it in the Windows and macOS `imp` | | |
+| `crates/caspar-screens/src/modal/windows.rs` | `EnableWindow` while a modal dialog is open | An HWND and a flag by value; a stale HWND only makes the call fail | `native_dialog_window` (X11 half), Windows CI build |
+| `crates/caspar-screens/src/modal/macos.rs` | `NSView` from winit's AppKit handle, to set the dialog's window level | Only on the main thread (`MainThreadMarker`), with the handle of a window that is open this pass; the view is borrowed for one call | macOS CI build |
 | `crates/qtcompat/src/net.rs` | `if_nametoindex` for IPv6 scope ids | A `CString` that outlives the call | `scope_index_numbers_names_and_junk` |
 
 Test code also has a little: `crates/caspar-ndi/tests/fake_runtime.rs` is a fake

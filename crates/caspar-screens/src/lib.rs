@@ -32,6 +32,7 @@
     clippy::undocumented_unsafe_blocks
 )]
 
+pub mod modal;
 mod platform;
 mod rules;
 

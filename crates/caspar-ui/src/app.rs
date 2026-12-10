@@ -2082,6 +2082,7 @@ impl eframe::App for CasparApp {
         let began = Instant::now();
         // When the frame had no `logic` call first.
         crate::frame_stats::watchdog_begin();
+        crate::native_dialogs::install();
         self.waker.frame_began();
         self.frame_stats.begin();
         let ctx = ui.ctx().clone();
@@ -2104,6 +2105,9 @@ impl eframe::App for CasparApp {
             }
         }
         self.guard.window_banner(&ctx);
+        // Every dialog has been shown: their owners and the modal block
+        // (Qt's exec()) go to the operating system before the pass ends.
+        crate::native_dialogs::sync(&ctx);
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
         crate::frame_stats::watchdog_end();

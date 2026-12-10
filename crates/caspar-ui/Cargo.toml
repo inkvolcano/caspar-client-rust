@@ -92,6 +92,14 @@ egui_kittest = { version = "0.38", default-features = false }
 egui_system_font_provider = "0.38"
 rusqlite = { workspace = true }
 
+# tests/native_dialog_window.rs reads the dialog's X11 hints back.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
+x11rb = { version = "0.13", default-features = false }
+
+[[test]]
+name = "native_dialog_window"
+harness = false
+
 # Only an example names it; in the library it turns on the PNG/JPEG/BMP/GIF
 # decoders behind egui_extras' image loaders.
 [package.metadata.cargo-machete]
