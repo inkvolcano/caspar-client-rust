@@ -1003,7 +1003,12 @@ fn tree_ui(
     let stop = ui.interact(ui.available_rect_before_wrap(), tree_id, Sense::FOCUSABLE);
     stop.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Tree, true, "Rundown"));
     note_drag_enter(ui, stop.rect, tab, state);
-    if stop.has_focus() {
+    // The memory's focus, not `stop.has_focus()`: that is false while the
+    // window itself is not focused, and then the arrows kept egui's default
+    // filter, so the first Down after the window came back (Alt+Tab, a click
+    // on its title bar) moved the keyboard focus out of the tree, to the
+    // timing bar's Hard out field, and the arrows stopped moving the rows.
+    if ui.memory(|m| m.has_focus(tree_id)) {
         ui.memory_mut(|m| {
             m.set_focus_lock_filter(
                 tree_id,
@@ -3260,6 +3265,67 @@ mod tree_keys {
         assert_eq!(selected(&down), [ItemId(3)], "the arrows stay in the tree");
         let end = frame(&ctx, &tab, &mut state, vec![key(egui::Key::End)]);
         assert_eq!(selected(&end), [ItemId(3)], "End: the last row");
+    }
+
+    #[test]
+    fn the_arrows_stay_in_the_tree_after_the_window_was_away() {
+        // The window loses the system focus (Alt+Tab) with the tree focused,
+        // and comes back with a Down press. egui's Response::has_focus is
+        // false while the window is unfocused, and the tree used to set its
+        // arrow filter only then: the Down moved the keyboard to the next
+        // widget below it (the timing bar's Hard out field) and every later
+        // arrow went there. Found by the item 377 shots.
+        let mut tab = RundownTab::new(1, "");
+        tab.items = vec![
+            RundownItem::new(1, "MOVIE", "a"),
+            RundownItem::new(2, "MOVIE", "b"),
+            RundownItem::new(3, "MOVIE", "c"),
+        ];
+        tab.current = Some(ItemId(1));
+        let view = RundownView {
+            panes: Vec::new(),
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let mut text = String::new();
+        let mut run = |tab: &RundownTab, focused: bool, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0))),
+                focused,
+                events,
+                ..Default::default()
+            };
+            let mut actions = Vec::new();
+            let mut output = ctx.run_ui(input, |ui| {
+                ui.allocate_ui(vec2(600.0, 300.0), |ui| {
+                    tree_ui(ui, &view, tab, &Timing::default(), &mut state, &mut actions, true, 0);
+                });
+                ui.add(egui::TextEdit::singleline(&mut text).id(stable_id("below")));
+            });
+            output.textures_delta.clear();
+            actions
+        };
+        run(&tab, false, Vec::new());
+        focus_tree(&ctx, tab.id);
+        for _ in 0..3 {
+            run(&tab, false, Vec::new());
+        }
+        let down = run(
+            &tab,
+            true,
+            vec![egui::Event::WindowFocused(true), key(egui::Key::ArrowDown)],
+        );
+        assert_eq!(selected(&down), [ItemId(2)]);
+        tab.current = Some(ItemId(2));
+        run(&tab, true, Vec::new());
+        assert!(ctx.memory(|m| m.has_focus(stable_id(("rundown-tree", tab.id.0)))));
+        let down = run(&tab, true, vec![key(egui::Key::ArrowDown)]);
+        assert_eq!(selected(&down), [ItemId(3)], "the second Down still moves the rows");
     }
 
     #[test]

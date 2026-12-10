@@ -72,6 +72,16 @@ OPEN_GROUP = ("Open group", {"autoplay": "true", "color": "rgba(100, 80, 180, 12
               [("MOVIE", "In group: clip", "AMB", {"autoplay": "true"}),
                ("TEMPLATE", "In group: name", "CASPAR_TEXT", {"videolayer": "30"}),
                ("STILL", "In group: card", "CG1080I50", {"videolayer": "20"})])
+# Item 377's states, right under the open group so they show on opening: an
+# Auto-Loop still (the C++ client arms it on open, the Rust one on Play), a
+# label longer than the row, and a clip the server does not have.
+STATE_ROWS = [
+    ("STILL", "Looping card", "CG1080I50", {"videolayer": "40", "autoloop": "true", "autoloopdelay": "5"}),
+    ("MOVIE", "A label far longer than any rundown row is wide, to see where each client cuts it off: "
+              "the end of this sentence should never be visible in either client at this window size", "AMB",
+     {"videolayer": "50"}),
+    ("MOVIE", "Missing clip", "NOT_ON_SERVER", {"videolayer": "60"}),
+]
 CLOSED_GROUP = ("Closed group", {"expanded": "false", "triggerbank": "1"},
                 [("STILL", "Hidden still", "CG1080I50", {}),
                  ("MOVIE", "Hidden clip", "AMB", {})])
@@ -112,6 +122,8 @@ def main():
     ET.SubElement(root, "allowremotetriggering").text = "false"
     ET.SubElement(root, "hardout").text = "21:00:00"
     root.append(group(*OPEN_GROUP))
+    for r in STATE_ROWS:
+        root.append(row(*r))
     for r in ROWS:
         root.append(row(*r))
     root.append(row(*OFFLINE))
