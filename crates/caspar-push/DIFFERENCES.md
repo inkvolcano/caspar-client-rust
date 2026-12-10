@@ -1,0 +1,34 @@
+# caspar-push: deliberate differences from `src/Push`
+
+Everything on the wire and on disk matches the original, checked by
+`tests/golden.rs` against `oracle/push/` (URLs, auth headers, Qt's JSON for
+commits and `assignments.json`, `QSettings` INI text, Git blob names, byte
+counts, protected files). What differs, and why:
+
+- **Settings on macOS.** Qt keeps `QSettings("CasparCG", "TemplatePush")` in a
+  property list there. This port keeps the same two keys in Qt's INI format at
+  `~/Library/Preferences/CasparCG/TemplatePush.conf`. Linux (INI) and Windows
+  (registry, `HKCU\Software\CasparCG\TemplatePush`) are where Qt puts them.
+- **No `%N` re-substitution in log lines.** The original builds some log lines
+  with chained `QString::arg`, so a file named `50%4.html` had `%4` replaced in
+  the retry message. The port writes the name as it is (same rule as the
+  workspace-wide difference in PORTING.md).
+- **Assignments packs with no templates folder.** With the folder unset, the
+  original's `allPacks()` read the explanatory "No templates folder is set..."
+  line out of the pack list and offered it as a pack column. The port offers no
+  local packs in that case.
+- **`errorString()` wording.** Log lines that quote a transport failure use the
+  nearest Qt wording ("Connection refused", "Host x not found", "Operation
+  canceled", "Error transferring <url> - server replied: <reason>"). They are
+  shown to the operator only, never sent anywhere.
+- **Identify answers.** As in the original, every ticked target is asked at
+  once and answers are logged as they arrive, so their order can vary.
+
+Kept on purpose, though odd:
+
+- Retry counts persist on a row: a file that used up its retries is not retried
+  again on a second press of Push until Compare runs again (Compare makes fresh rows).
+- A templates root of `/` refuses every pack (`TemplateRoot::packPath` compares
+  against `"//"`).
+- Clear's confirmation says "relay" even when the target is a repository.
+- Removal failures quote the relay's `error` field, never GitHub's `message`.
