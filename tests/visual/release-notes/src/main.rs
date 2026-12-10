@@ -5,6 +5,8 @@
 //!
 //!   caspar-visual-release-notes <file.md> <out.png>
 
+#![deny(missing_docs)]
+
 use std::sync::{Arc, Mutex};
 
 use caspar_ui::theme::{self, Theme};
