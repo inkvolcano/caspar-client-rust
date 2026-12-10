@@ -14,6 +14,7 @@
 //!
 //! Deliberate differences from the original are in `DIFFERENCES.md`.
 
+pub mod command_props;
 pub mod deps;
 pub mod dialog_position;
 pub mod form;
