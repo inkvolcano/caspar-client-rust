@@ -61,6 +61,11 @@ impl Ctx<'_> {
 
     /// `InspectorSelection::apply`: the change to the shown item, then to every
     /// other selected item of the same kind.
+    ///
+    /// The C++ picks the others with `dynamic_cast<T*>`, which also matches
+    /// subclasses. Comparing `ItemKind`s is the same only because every command
+    /// class derives straight from `AbstractCommand`. If a command type ever
+    /// derives from another, this has to match on the family instead.
     pub fn apply(&mut self, item: ItemId, property: &str, value: Value) {
         self.host.set(item, property, value.clone());
         let Some(kind) = self.host.kind(item) else {
