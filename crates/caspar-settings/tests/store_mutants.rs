@@ -75,3 +75,86 @@ fn a_broken_section_is_a_format_error_once_looked_up() {
     let _ = ini.get("broken/x");
     assert_eq!(ini.status(), Status::FormatError);
 }
+
+/// The plist file backend (the Push tool's macOS store, read on every OS):
+/// keys, removing a key removes its children but not a sibling sharing its
+/// first letters, a nested dictionary reads as a map, and its location.
+#[test]
+fn plist_file_backend_keys_remove_and_location() {
+    use caspar_settings::mac::PlistFileSettings;
+    let d = dir("plist");
+    let path = d.join("com.casparcg.TemplatePush.plist");
+    let mut nested = plist::Dictionary::new();
+    nested.insert("x".into(), plist::Value::String("1".into()));
+    let mut root = plist::Dictionary::new();
+    root.insert("m".into(), plist::Value::Dictionary(nested));
+    plist::Value::Dictionary(root)
+        .to_file_binary(&path)
+        .unwrap();
+
+    let mut p = PlistFileSettings::open(&path).unwrap();
+    assert!(
+        matches!(p.get("m"), Some(Value::Map(_))),
+        "{:?}",
+        p.get("m")
+    );
+    for key in ["a", "a/b", "ab", "c"] {
+        p.set(key, Value::from(key));
+    }
+    let mut keys = p.all_keys();
+    keys.sort();
+    assert_eq!(keys, ["a", "a/b", "ab", "c", "m"]);
+    p.remove("a");
+    let mut keys = p.all_keys();
+    keys.sort();
+    assert_eq!(keys, ["ab", "c", "m"]);
+    assert_eq!(p.location(), path.to_string_lossy());
+    p.sync().unwrap();
+    let mut again = PlistFileSettings::open(&path).unwrap().all_keys();
+    again.sort();
+    assert_eq!(again, ["ab", "c", "m"]);
+}
+
+/// QSettings creates the folders an INI file lives in when it first writes.
+#[test]
+fn sync_creates_missing_folders() {
+    let d = dir("folders");
+    let path = d.join("new").join("deeper").join("x.ini");
+    let mut s = Settings::ini(&path).unwrap();
+    s.set_value("k", "v");
+    s.sync().unwrap();
+    assert!(path.is_file());
+}
+
+#[test]
+fn only_invalid_is_not_valid() {
+    assert!(!Value::Invalid.is_valid());
+    assert!(Value::from("").is_valid());
+    assert!(Value::Bool(false).is_valid());
+}
+
+#[test]
+fn the_data_folder_is_under_home() {
+    let folder = caspar_settings::paths::DataFolder::under_home("/home/op");
+    assert_eq!(
+        folder.root(),
+        &std::path::PathBuf::from("/home/op/.CasparCG/Client")
+    );
+}
+
+/// `comify` as QSettings applies it on macOS: a two-letter or listed TLD is
+/// kept as given, and a name with no letters falls back to Qt's default.
+#[test]
+fn organisation_names_become_preference_domains_like_qt() {
+    use caspar_settings::mac::domains;
+    assert_eq!(domains("foo.de", "App").1, "de.foo");
+    assert_eq!(domains("foo.museum", "").1, "museum.foo");
+    assert_eq!(domains("Caspar CG", "").1, "com.caspar-cg");
+    assert_eq!(
+        domains("!!!", "App"),
+        (
+            Some("com.trolltech.unknown-organization.App".to_string()),
+            "com.trolltech.unknown-organization".to_string()
+        )
+    );
+}

@@ -162,3 +162,50 @@ fn conversions_match_qvariant() {
     }
     assert!(diffs.is_empty(), "{}", diffs.join("\n"));
 }
+
+/// Comments at the start of a line (CR LF, LF, indented, inside a section) and
+/// a file that ends in a backslash, read by Qt: no comment becomes a key.
+#[test]
+fn reads_comments_like_qt() {
+    let parsed = parse(include_bytes!("golden/mutants/comments.ini"));
+    assert_eq!(
+        String::from_utf8_lossy(&write(&parsed.map, "\n")),
+        String::from_utf8_lossy(include_bytes!("golden/mutants/comments_read_by_qt.ini"))
+    );
+}
+
+/// A bad line in one section is a format error for the file, even when a
+/// later section reads cleanly.
+#[test]
+fn a_section_format_error_sticks() {
+    let parsed = parse(b"[a]\nbad\n[b]\nk=v\n");
+    assert!(parsed.section_format_error);
+    assert_eq!(
+        parsed.sections.iter().map(|s| s.ok).collect::<Vec<_>>(),
+        [true, false, true]
+    );
+}
+
+/// QSettings parses only the section a key can be in.
+#[test]
+fn a_key_finds_only_its_own_section() {
+    use caspar_settings::ini::section_for_key;
+    let sections = ["", "a/"];
+    assert_eq!(section_for_key(sections, "a/x"), Some("a/"));
+    assert_eq!(section_for_key(sections, "b/c"), None);
+    assert_eq!(section_for_key(sections, "top"), Some(""));
+}
+
+/// Keys "" and "/" are written to the same line; only one is written.
+#[test]
+fn colliding_keys_are_written_once() {
+    let mut map = SettingsMap::new();
+    map.insert(Key(String::new()), Value::String("x".into()));
+    map.insert(Key("/".into()), Value::String("y".into()));
+    let text = String::from_utf8(write(&map, "\n")).unwrap();
+    assert_eq!(
+        text.lines().filter(|l| l.starts_with('=')).count(),
+        1,
+        "{text}"
+    );
+}
