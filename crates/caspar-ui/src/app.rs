@@ -2725,9 +2725,12 @@ mod open_recent_tests {
         app.dialogs = Box::new(Answer(opened.clone()));
         assert!(app.file_command(Command::OpenRundown));
         frame(&ctx, &mut app);
-        assert_eq!(db(&app).get_open_recent(), [opened.clone()]);
-        assert_eq!(app.files.recent(), [opened.clone()]);
-        assert_eq!(app.hosted.rundown_vm_mut().recent(), [opened.clone()]);
+        assert_eq!(db(&app).get_open_recent(), std::slice::from_ref(&opened));
+        assert_eq!(app.files.recent(), std::slice::from_ref(&opened));
+        assert_eq!(
+            app.hosted.rundown_vm_mut().recent(),
+            std::slice::from_ref(&opened)
+        );
         // Save As under a new name (`saveRundown` -> `insertOpenRecent`).
         let saved = dir
             .path()
@@ -2776,7 +2779,10 @@ mod open_recent_tests {
             .rundown_vm_mut()
             .apply(RundownAction::Rundown(MenuCommand::RecentShown));
         frame(&ctx, &mut app);
-        assert_eq!(app.hosted.rundown_vm_mut().recent(), [late.clone()]);
+        assert_eq!(
+            app.hosted.rundown_vm_mut().recent(),
+            std::slice::from_ref(&late)
+        );
         let before = app.hosted.rundown_vm_mut().tab_ids().len();
         app.hosted
             .rundown_vm_mut()
@@ -2821,8 +2827,8 @@ mod open_recent_tests {
             assert_eq!(vm.tab_ids().len(), tabs + 1, "a tab per try");
             assert!(vm.rundown().tree().top_level().is_empty(), "nothing read");
             assert_eq!(app.files.dialog().map(|_| ()), None, "no box");
-            assert_eq!(db(&app).get_open_recent(), [gone.clone()]);
-            assert_eq!(app.files.recent(), [gone.clone()]);
+            assert_eq!(db(&app).get_open_recent(), std::slice::from_ref(&gone));
+            assert_eq!(app.files.recent(), std::slice::from_ref(&gone));
         }
     }
 }

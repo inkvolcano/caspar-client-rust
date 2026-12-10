@@ -24,6 +24,7 @@ with the updated `ORIGINAL_COMMIT` file.
 
 | Program | Drives | Golden files |
 |---|---|---|
+| `markdown/markdown_oracle` (`oracle/markdown/build.sh`) | Qt's `QTextEdit::setMarkdown` as `UpdateDialog` and `ServerDownloadDialog` call it, over the release notes in `crates/caspar-common/tests/markdown/` (real casparcg-builds bodies, the build 322 notes): every block and fragment of the document it builds; with `PICTURES` and `FONTS`, pictures for `tests/visual/release-notes/run.sh` | `crates/caspar-common/tests/golden/markdown.golden` |
 | `repository/differential_oracle` (`oracle/repository/build.sh`) | `Repository/RrupDevice` and `RepositoryDevice` on the random RRUP streams `crates/caspar-repository/tests/differential.rs` writes, read by read through a scripted socket; set `RRUP_ORACLE` to its path to test fresh seeds (the nightly run does, 5000 cases) | `crates/caspar-repository/tests/data/differential.golden` |
 | `gpi/differential_oracle` (`oracle/gpi/differential.sh`) | `Gpi/gpio-client.cpp` (`serial_port_device`) against a scripted GPI box on a pty, one per case, on the random scripts `crates/caspar-gpi/tests/differential.rs` writes (noise, partial frames, fast toggles, subscriptions changing, GPO pulses, port counts, the box going away); set `GPI_ORACLE` to its path to test fresh seeds (the nightly run does, 400 cases) | `crates/caspar-gpi/tests/data/differential.golden` |
 | `amcp_oracle` | `Caspar/AmcpDevice`, `Caspar/CasparDevice` (commands, replies, and `readMessage` framing through Qt's UTF-8 decoder) | `crates/caspar-amcp/tests/golden/` |

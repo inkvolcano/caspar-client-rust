@@ -13,6 +13,8 @@ chrono = { workspace = true }
 flate2 = { workspace = true }
 image = { workspace = true }
 log = { workspace = true }
+# Release notes Markdown (QTextEdit::setMarkdown's md4c, GitHub dialect).
+pulldown-cmark = { workspace = true }
 qtcompat = { path = "../qtcompat" }
 regex = { workspace = true }
 serde_json = { workspace = true }

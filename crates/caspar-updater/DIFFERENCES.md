@@ -16,9 +16,6 @@ different, and why.
 - **`%N` inside names is not re-substituted** (as everywhere in the port).
   Release titles, tags and paths are formatted directly, not through chained
   `QString::arg`, so a tag that holds `%1` is shown as written. <!-- difference: updater/n-inside-names-not-re-substituted -->
-- **Release notes are shown as plain text.** The original sets them with
-  `QTextBrowser::setMarkdown`. egui has no Markdown view in its core crates.
-  The text is unchanged, so headings and lists still read correctly. <!-- difference: updater/release-notes-shown-plain-text -->
 - **Network error texts are close to Qt's but not identical.** HTTP errors
   (status 400 and above) use Qt's exact wording ("Error transferring <url> -
   server replied: <reason>"), and a stalled transfer ends as "Operation
