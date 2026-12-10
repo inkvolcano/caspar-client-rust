@@ -49,8 +49,8 @@ tag whose build number or version is at or below any release already in
 releases moved). Both clients read casparcg-builds and builds are told apart
 by tag, so a second build with the same number would hide one of them. If
 casparcg-builds cannot be read, a tag fails; a dispatch only warns.
-`packaging/test-check-build-number.sh` tests the script (CI job
-`release-scripts`).
+`packaging/test-check-build-number.sh` tests the script (CI job `checks`,
+step "Release scripts").
 
 ### Where releases go
 
