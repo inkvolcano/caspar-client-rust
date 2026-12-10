@@ -417,11 +417,11 @@ impl RelayClient {
         Self {
             settings,
             packs,
-            http: crate::qnam_sockets(reqwest::Client::builder())
-                .proxy(crate::qt_system_proxy())
-                .read_timeout(Duration::from_millis(TIMEOUT_MS))
-                .build()
-                .expect("an HTTP client"),
+            http: crate::build_client("Sheets relay", || {
+                crate::qnam_sockets(reqwest::Client::builder())
+                    .proxy(crate::qt_system_proxy())
+                    .read_timeout(Duration::from_millis(TIMEOUT_MS))
+            }),
             status: Arc::new(Mutex::new(Status {
                 ok: true,
                 ..Default::default()

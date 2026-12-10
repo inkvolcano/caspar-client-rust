@@ -663,11 +663,11 @@ impl SheetDataResolver {
             state: Arc::new(Mutex::new(ResolverState::new())),
             settings,
             registry,
-            http: crate::qnam_sockets(reqwest::Client::builder())
-                .proxy(crate::qt_system_proxy())
-                .user_agent("CasparCG-Client")
-                .build()
-                .expect("an HTTP client"),
+            http: crate::build_client("Sheets", || {
+                crate::qnam_sockets(reqwest::Client::builder())
+                    .proxy(crate::qt_system_proxy())
+                    .user_agent("CasparCG-Client")
+            }),
             sheets_api: Arc::new(RwLock::new("https://sheets.googleapis.com".into())),
             warm_wake: Arc::new(tokio::sync::Notify::new()),
         }

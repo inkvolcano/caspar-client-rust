@@ -67,11 +67,12 @@ fi
 # Libraries the binaries link against, as dpkg-shlibdeps finds them, plus the
 # ones winit and glow open at run time (dlopen), which no linker sees: X11 and
 # its extensions, xkbcommon and OpenGL. Without them the deb installs and the
-# window never opens.
+# window never opens. And ca-certificates, which the updater, Sheets and the
+# relay read for HTTPS (a bare system has none; Qt's QNAM used the same store).
 mkdir -p "$WORK/shlibs/debian"
 printf 'Source: casparcg-client\n\nPackage: casparcg-client\nArchitecture: any\n' > "$WORK/shlibs/debian/control"
 LINKED="$(cd "$WORK/shlibs" && dpkg-shlibdeps -O "$PKG"/usr/bin/* | sed -n 's/^shlibs:Depends=//p')"
-RUNTIME="libgl1, libegl1, libx11-6, libx11-xcb1, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0"
+RUNTIME="ca-certificates, libgl1, libegl1, libx11-6, libx11-xcb1, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0"
 DEPENDS="${LINKED:+$LINKED, }$RUNTIME"
 
 # Installed-Size as dpkg-gencontrol counts it: each file's size rounded up to

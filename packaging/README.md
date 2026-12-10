@@ -127,7 +127,10 @@ The deb has the C++ CPack deb's package name (`casparcg-client`) and paths
 (`/usr/bin/casparcg-client`, the same desktop file and icon), so installing it
 upgrades a C++ installation in place and `apt remove casparcg-client` still
 works. Its `Depends` is what `dpkg-shlibdeps` finds plus the X11, xkbcommon
-and OpenGL libraries the window opens at run time, which no linker sees.
+and OpenGL libraries the window opens at run time, which no linker sees, and
+`ca-certificates` for HTTPS (updates, Sheets, the relay). Without CA
+certificates the client still starts: plain HTTP works and HTTPS servers fail
+their certificate check, as with the C++ client.
 
 It is built on Ubuntu 22.04 so it runs on 22.04 and later. The C++ client
 published one deb per Ubuntu release because it linked that release's Qt; the

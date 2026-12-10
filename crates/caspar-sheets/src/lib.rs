@@ -44,6 +44,30 @@ pub(crate) fn qnam_sockets(builder: reqwest::ClientBuilder) -> reqwest::ClientBu
     builder
 }
 
+/// The client `make` describes, without panicking where the system's CA
+/// certificates can't be loaded: then the same client trusting no certificate
+/// authority. The same as `caspar_updater::http::build_client`.
+pub(crate) fn build_client(
+    what: &str,
+    make: impl Fn() -> reqwest::ClientBuilder,
+) -> reqwest::Client {
+    match make().build() {
+        Ok(client) => client,
+        Err(error) => {
+            log::warn!("{what}: no CA certificates ({error}); HTTPS servers cannot be verified");
+            make().tls_certs_only([]).build().unwrap_or_else(|error| {
+                log::warn!("{what}: HTTP client settings refused ({error}); using the defaults");
+                // Reads no system state (no certificate store, no proxy), so
+                // it can't fail the way the two above did.
+                reqwest::Client::builder()
+                    .tls_certs_only([])
+                    .build()
+                    .expect("an HTTP client trusting no certificate authority")
+            })
+        }
+    }
+}
+
 /// Qt 6's system proxy for each request (`qtcompat::proxy`), in place of
 /// reqwest's own reading of the environment: the original's
 /// `QNetworkAccessManager` asked the system, and on Linux libproxy reads the
