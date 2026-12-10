@@ -409,6 +409,7 @@ impl ReadinessWindow {
                     .is_some_and(|r| r.id >= 0);
                 let row = FixedRow::new()
                     .button("Show")
+                    .tooltip("Select the item in the rundown")
                     .button("Check Again")
                     .stretch()
                     .button("Close");
@@ -532,7 +533,9 @@ impl RundownVersionsWindow {
                 let chosen = self.model.chosen.is_some();
                 let row = FixedRow::new()
                     .button("Open in a New Tab")
+                    .tooltip("Open this version on its own, to look at it or copy items from it. The rundown is not changed.")
                     .button("Put Back...")
+                    .tooltip("Make this version the rundown again. The rundown as it is now is kept as a version first.")
                     .stretch()
                     .button("Open Folder")
                     .button("Close");

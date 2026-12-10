@@ -543,7 +543,7 @@ fn every_reply_is_read_as_the_original_reads_it() {
 /// `cargo test -p caspar-amcp --test golden -- --ignored --nocapture` prints
 /// the port's own run, for reviewing a change to replies.divergent.
 #[test]
-#[ignore]
+#[ignore = "prints the port's replies for review; checks nothing"]
 fn print_the_ports_replies() {
     print!("{}", run_replies());
 }

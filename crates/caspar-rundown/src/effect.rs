@@ -228,6 +228,16 @@ pub enum Effect {
         seconds: i32,
     },
 
+    /// A row's `disabledChanged` signal (Ctrl+D, the Inspector's Disabled
+    /// box): its widget's `setRundownDisabled` stops its Auto-Loop when
+    /// disabled, and a group's cascades to its rows.
+    DisabledChanged {
+        /// The row.
+        item: ItemId,
+        /// The row's own flag as it is now.
+        disabled: bool,
+    },
+
     /// `DurationChangedEvent`, in milliseconds: a group played over OSC.
     DurationChanged {
         /// Duration, in milliseconds.
