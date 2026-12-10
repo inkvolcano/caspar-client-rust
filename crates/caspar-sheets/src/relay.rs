@@ -532,7 +532,7 @@ impl RelayClient {
                     format!(
                         "Error transferring {} - server replied: {}",
                         reply.url(),
-                        reply.status().canonical_reason().unwrap_or("")
+                        crate::net_error::reply_reason(&reply)
                     )
                 } else {
                     "Unknown error".to_string()

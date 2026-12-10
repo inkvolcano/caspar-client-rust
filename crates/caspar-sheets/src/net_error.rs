@@ -63,6 +63,20 @@ pub fn reply_error_string(error: &reqwest::Error) -> String {
 }
 
 /// The socket's words for the errors a connection meets.
+/// The reason Qt puts after "server replied: ": the phrase the server sent
+/// on its status line (`QHttpNetworkReply::reasonPhrase`), which an HTTP/2
+/// reply does not have.
+pub fn reply_reason(reply: &reqwest::Response) -> String {
+    if reply.version() >= reqwest::Version::HTTP_2 {
+        return String::new();
+    }
+    // hyper keeps a phrase only where it is not the status's usual one.
+    match reply.extensions().get::<hyper::ext::ReasonPhrase>() {
+        Some(phrase) => String::from_utf8_lossy(phrase.as_bytes()).into_owned(),
+        None => reply.status().canonical_reason().unwrap_or("").to_string(),
+    }
+}
+
 fn io_error_string(error: &std::io::Error) -> Option<String> {
     use std::io::ErrorKind::*;
     Some(
@@ -151,6 +165,45 @@ mod tests {
                 .expect_err("a failure");
             reply_error_string(&error)
         })
+    }
+
+    // difference: sheets/error-texts-from-network
+    #[test]
+    fn the_reason_is_the_one_the_server_sent() {
+        fn reason_of(serve: fn(std::net::TcpStream)) -> String {
+            let port = server(serve);
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(async {
+                let reply = reqwest::Client::builder()
+                    .no_proxy()
+                    .build()
+                    .unwrap()
+                    .get(format!("http://127.0.0.1:{port}/"))
+                    .send()
+                    .await
+                    .unwrap();
+                reply_reason(&reply)
+            })
+        }
+        fn answer(mut stream: std::net::TcpStream, line: &str) {
+            let mut buf = [0u8; 1024];
+            let _ = stream.read(&mut buf);
+            let _ = stream.write_all(
+                format!("{line}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes(),
+            );
+        }
+        assert_eq!(
+            reason_of(|s| answer(s, "HTTP/1.1 403 Forbidden")),
+            "Forbidden"
+        );
+        assert_eq!(
+            reason_of(|s| answer(s, "HTTP/1.1 403 The caller does not have permission")),
+            "The caller does not have permission"
+        );
+        assert_eq!(reason_of(|s| answer(s, "HTTP/1.1 502 ")), "");
     }
 
     fn free_port() -> u16 {

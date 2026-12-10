@@ -40,9 +40,14 @@ installed, and are skipped when it is not.
 - **Error texts from the network** read as `QNetworkReply::errorString()`
   words them (`net_error`, checked against Qt 6.4: "Connection refused",
   "Host x not found", "Connection closed", "Operation canceled", "SSL
-  handshake failed: ..." with Qt's certificate texts). Two differences
-  remain: an HTTP error from the Sheets API or the resolver names the URL
-  with the API key redacted, where Qt's text showed the key; and a TLS
+  handshake failed: ..." with Qt's certificate texts). An HTTP error reads
+  "Error transferring <url> - server replied: <reason>" with the reason
+  phrase the server sent (`net_error::reply_reason`). Three differences
+  remain: the URL of a Sheets API or resolver error has the API key
+  redacted, where Qt's text showed the key; the port talks HTTP/1.1, where
+  Qt 6's QNetworkAccessManager uses HTTP/2 with servers that offer it
+  (Google, GitHub), whose replies carry no reason phrase, so the C++ text
+  ended at "server replied: " where the port names the reason; and a TLS
   failure that is not about the certificate gives rustls' reason after
   "SSL handshake failed: Error during SSL handshake:", where Qt gave
   OpenSSL's. <!-- difference: sheets/error-texts-from-network -->

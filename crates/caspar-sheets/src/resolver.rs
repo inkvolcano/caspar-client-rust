@@ -921,7 +921,7 @@ impl SheetDataResolver {
             Ok(reply) => Err(format!(
                 "Error transferring {} - server replied: {}",
                 crate::panel::redacted_url(&url),
-                reply.status().canonical_reason().unwrap_or("")
+                crate::net_error::reply_reason(&reply)
             )),
             Err(error) => Err(crate::net_error::reply_error_string(&error)),
         };

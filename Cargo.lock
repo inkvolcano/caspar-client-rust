@@ -1296,6 +1296,7 @@ dependencies = [
  "egui",
  "flate2",
  "hex",
+ "hyper",
  "image",
  "log",
  "md-5",
