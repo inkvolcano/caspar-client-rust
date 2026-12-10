@@ -2,7 +2,7 @@
 //!
 //! Every slot of the original is a method here, so tests drive the panel the
 //! way an operator does (click, double click, a context menu action, Enter in
-//! the filter) and check what reaches the event bus. [`crate::view`] draws it.
+//! the filter) and check what reaches the event bus. The private `view` module draws it.
 
 use std::io;
 use std::path::Path;
@@ -211,6 +211,10 @@ pub struct LibraryPanel<V: LibraryViewModel> {
     trees: [Tree; 7],
     /// The tree that has keyboard focus.
     pub(crate) focus: Option<Page>,
+    /// Where the open tree was last drawn, for its keyboard stop.
+    pub(crate) tree_rect: egui::Rect,
+    /// The sort combo's widget id, to keep it out of the Tab order.
+    pub(crate) sort_combo_id: Option<egui::Id>,
     loaded: bool,
 }
 
@@ -243,6 +247,8 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
                 Tree::default(),
             ],
             focus: None,
+            tree_rect: egui::Rect::NOTHING,
+            sort_combo_id: None,
             loaded: false,
         }
     }

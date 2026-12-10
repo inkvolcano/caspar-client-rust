@@ -1,0 +1,442 @@
+//! `server.golden`: the sheet cache server over a real socket, byte for byte
+//! against the original; and tools/test-server.cpp's checks.
+
+mod support;
+
+use caspar_sheets::cache_server::{self, CacheContext, SheetCacheServer};
+use caspar_sheets::deps::{MemorySettings, Settings, TemplatePacks};
+use caspar_sheets::project::SheetsProjectRegistry;
+use caspar_sheets::resolver::SheetDataResolver;
+use regex::Regex;
+use std::net::IpAddr;
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
+use support::installer::FsInstaller;
+use support::*;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+
+fn scrub(bytes: &[u8], sandbox: &str) -> Vec<u8> {
+    let text = String::from_utf8_lossy(bytes).into_owned();
+    let before = text.clone();
+    let mut t = text.replace(sandbox, "<sandbox>");
+    t = Regex::new(r#""(at|newest)": ?"[^"]*""#)
+        .unwrap()
+        .replace_all(&t, "\"$1\": \"<time>\"")
+        .into_owned();
+    t = Regex::new(r#""ageSeconds": ?[-0-9.e+]+"#)
+        .unwrap()
+        .replace_all(&t, "\"ageSeconds\": <age>")
+        .into_owned();
+    t = Regex::new(r#""(host|os)": ?"[^"]*""#)
+        .unwrap()
+        .replace_all(&t, "\"$1\": \"<$1>\"")
+        .into_owned();
+    if t != before {
+        t = Regex::new(r"Content-Length: \d+")
+            .unwrap()
+            .replace_all(&t, "Content-Length: <scrubbed>")
+            .into_owned();
+    }
+    t.into_bytes()
+}
+
+fn with_length(mut request: Vec<u8>) -> Vec<u8> {
+    if let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+        let length = (request.len() - end - 4).to_string();
+        let text = String::from_utf8_lossy(&request).replace("<auto>", &length);
+        request = text.into_bytes();
+    }
+    request
+}
+
+async fn send_raw(port: u16, request: &[u8], wait_ms: u64) -> Vec<u8> {
+    let Ok(mut socket) = TcpStream::connect(("127.0.0.1", port)).await else {
+        return b"NO CONNECTION".to_vec();
+    };
+    let _ = socket.write_all(request).await;
+    let mut answer = Vec::new();
+    let _ = tokio::time::timeout(
+        Duration::from_millis(wait_ms),
+        socket.read_to_end(&mut answer),
+    )
+    .await;
+    answer
+}
+
+struct Running {
+    port: u16,
+    server: SheetCacheServer,
+    settings: Arc<MemorySettings>,
+    _sandbox: tempfile::TempDir,
+    sandbox: String,
+}
+
+async fn start(enable_cache: bool, extra: &[(&str, &str)]) -> Running {
+    let dir = tempfile::tempdir().unwrap();
+    let sandbox = std::fs::canonicalize(dir.path())
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let settings = Arc::new(MemorySettings::new());
+    settings.set(
+        "SheetsHostCache",
+        if enable_cache { "true" } else { "false" },
+    );
+    settings.set("SheetsCacheDirectory", &format!("{sandbox}/cache"));
+    settings.set("SheetsHostCachePort", &port.to_string());
+    settings.set("TemplatePushPath", &format!("{sandbox}/templates"));
+    settings.set("WebServerAddress", "127.0.0.1");
+    std::fs::create_dir_all(format!("{sandbox}/templates")).unwrap();
+    for (name, value) in extra {
+        settings.set(name, value);
+    }
+
+    let dyn_settings: Arc<dyn Settings> = settings.clone();
+    let resolver = SheetDataResolver::new(
+        dyn_settings.clone(),
+        Arc::new(RwLock::new(SheetsProjectRegistry::new())),
+    );
+    let packs: Arc<dyn TemplatePacks> = Arc::new(FsInstaller::new(dyn_settings.clone()));
+    let ctx = CacheContext {
+        settings: dyn_settings,
+        resolver,
+        packs,
+        run_sheet: None,
+    };
+    let server = SheetCacheServer::new();
+    server.start(ctx).await.unwrap();
+    Running {
+        port,
+        server,
+        settings,
+        _sandbox: dir,
+        sandbox,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_server_answers_as_the_original_does() {
+    let r = start(true, &[]).await;
+    assert!(r.server.is_running());
+    let fixed = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_323_045); // 2026-01-02T03:04:05Z
+    let mut out = String::new();
+
+    for line in cases("server") {
+        let (kind, rest) = line.split_once('|').unwrap_or((line.as_str(), ""));
+        out += &format!("case {}\n", shows(&line));
+        match kind {
+            "env" => {
+                let (name, value) = rest.split_once('|').unwrap_or((rest, ""));
+                r.settings
+                    .set(name, &value.replace("<sandbox>", &r.sandbox));
+            }
+            "file" => {
+                let (rel, body) = rest.split_once('|').unwrap();
+                std::fs::write(format!("{}/{rel}", r.sandbox), unescape(body)).unwrap();
+            }
+            "cat" => {
+                let path = format!("{}/{rest}", r.sandbox);
+                let exists = std::path::Path::new(&path).exists();
+                out += &format!(
+                    "  exists {} [{}]\n",
+                    exists as i32,
+                    show(&std::fs::read(&path).unwrap_or_default())
+                );
+            }
+            "count" => {
+                let (n, bytes) = cache_server::cached_sheet_count(&*r.settings);
+                out += &format!("  {n} files {bytes} bytes\n");
+            }
+            "clear" => {
+                let result = cache_server::clear_cache(&*r.settings);
+                let (n, e) = match result {
+                    Ok(n) => (n as i64, String::new()),
+                    Err(e) => (-1, e),
+                };
+                out += &format!("  {n} [{}]\n", shows(&e));
+            }
+            "bypassrule" => {
+                let (address, token) = rest.split_once('|').unwrap();
+                let peer: IpAddr = address.parse().unwrap();
+                let expected = r.settings.get("TemplatePushToken").trim().to_string();
+                out += &format!(
+                    "  {}\n",
+                    cache_server::may_change_bypass(peer, token, &expected) as i32
+                );
+            }
+            "req" => {
+                if let Ok(entries) = std::fs::read_dir(format!("{}/cache", r.sandbox)) {
+                    for e in entries.flatten() {
+                        if e.path().is_file() {
+                            let f = std::fs::File::options().write(true).open(e.path()).unwrap();
+                            f.set_modified(fixed).unwrap();
+                        }
+                    }
+                }
+                let answer = send_raw(r.port, &with_length(unescape(rest)), 1500).await;
+                out += &format!("  {}\n", show(&scrub(&answer, &r.sandbox)));
+            }
+            other => panic!("unknown case {other}"),
+        }
+    }
+    r.server.stop();
+    assert_golden("server", &out);
+}
+
+// ---- tools/test-server.cpp ----
+
+fn status_of(answer: &[u8]) -> u16 {
+    if !answer.starts_with(b"HTTP/1.1 ") || answer.len() < 12 {
+        return 0;
+    }
+    std::str::from_utf8(&answer[9..12])
+        .unwrap_or("0")
+        .parse()
+        .unwrap_or(0)
+}
+
+fn request(method: &str, target: &str, token: Option<&str>, body: &[u8]) -> Vec<u8> {
+    let mut head = format!("{method} {target} HTTP/1.1\r\nHost: localhost\r\n");
+    if let Some(token) = token {
+        head += &format!("X-Template-Token: {token}\r\n");
+    }
+    if !body.is_empty() {
+        head += &format!("Content-Length: {}\r\n", body.len());
+    }
+    let mut out = (head + "\r\n").into_bytes();
+    out.extend_from_slice(body);
+    out
+}
+
+const TOKEN: &str = "a-token-worth-having";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_http_parser_survives_a_real_socket() {
+    let r = start(
+        false,
+        &[
+            ("TemplatePushEnabled", "true"),
+            ("TemplatePushToken", TOKEN),
+        ],
+    )
+    .await;
+    // Started for template push alone: the cache being off does not stop it.
+    assert!(r.server.is_running(), "the server is listening");
+    let root = format!("{}/templates", r.sandbox);
+    let port = r.port;
+
+    // Ordinary requests
+    assert_eq!(
+        status_of(&send_raw(port, &request("GET", "/templates", Some(TOKEN), b""), 3000).await),
+        200,
+        "a listing with the right token"
+    );
+    assert_eq!(
+        status_of(
+            &send_raw(
+                port,
+                &request("GET", "/templates/info", Some(TOKEN), b""),
+                3000
+            )
+            .await
+        ),
+        200,
+        "identify with the right token"
+    );
+    assert_eq!(
+        status_of(
+            &send_raw(
+                port,
+                &request(
+                    "PUT",
+                    "/templates/SEVILLE/a.html",
+                    Some(TOKEN),
+                    b"<h1>hi</h1>"
+                ),
+                3000
+            )
+            .await
+        ),
+        200,
+        "a file installed over TCP"
+    );
+    assert!(
+        std::path::Path::new(&format!("{root}/SEVILLE/a.html")).exists(),
+        "and it is on disk where it belongs"
+    );
+
+    // The token
+    assert_eq!(
+        status_of(
+            &send_raw(
+                port,
+                &request("GET", "/templates", Some("wrong"), b""),
+                3000
+            )
+            .await
+        ),
+        401,
+        "a wrong token"
+    );
+    assert_eq!(
+        status_of(&send_raw(port, &request("GET", "/templates", None, b""), 3000).await),
+        401,
+        "no token at all"
+    );
+    let lower =
+        format!("GET /templates HTTP/1.1\r\nhost: localhost\r\nx-template-token: {TOKEN}\r\n\r\n");
+    assert_eq!(
+        status_of(&send_raw(port, lower.as_bytes(), 3000).await),
+        200,
+        "a lower-case header name is accepted"
+    );
+
+    // Rubbish: an answer or a refusal, and the server still listening.
+    let nasty: [(&str, &[u8]); 10] = [
+        ("an empty request", b"\r\n\r\n"),
+        ("no method or target", b"GARBAGE\r\n\r\n"),
+        ("one word", b"GET\r\n\r\n"),
+        ("no HTTP version", b"GET /templates\r\n\r\n"),
+        (
+            "a header with no colon",
+            b"GET /templates HTTP/1.1\r\nnonsense\r\n\r\n",
+        ),
+        ("binary noise", b"\x01\x02\x00\xff\xfe garbage \r\n\r\n"),
+        (
+            "a negative length",
+            b"PUT /templates/A/b.html HTTP/1.1\r\nContent-Length: -5\r\n\r\nxx",
+        ),
+        (
+            "a huge declared length",
+            b"PUT /templates/A/b.html HTTP/1.1\r\nContent-Length: 999999999\r\n\r\nxx",
+        ),
+        (
+            "a length of nonsense",
+            b"PUT /templates/A/b.html HTTP/1.1\r\nContent-Length: banana\r\n\r\nxx",
+        ),
+        ("only a newline", b"\n\n"),
+    ];
+    for (what, bytes) in nasty {
+        send_raw(port, bytes, 1200).await;
+        assert!(r.server.is_running(), "still listening after {what}");
+    }
+    let injected = format!(
+        "GET /templates HTTP/1.1\r\nX-Template-Token: x\r\nX-Template-Token: {TOKEN}\r\n\r\n"
+    );
+    send_raw(port, injected.as_bytes(), 1200).await;
+    assert!(
+        r.server.is_running(),
+        "still listening after a repeated header"
+    );
+
+    // Bodies that arrive oddly: split across two packets with a gap.
+    let split = request(
+        "PUT",
+        "/templates/SEVILLE/split.html",
+        Some(TOKEN),
+        b"<h1>whole</h1>",
+    );
+    let mut socket = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let cut = split.len() - 6;
+    socket.write_all(&split[..cut]).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    socket.write_all(&split[cut..]).await.unwrap();
+    let mut answer = Vec::new();
+    let _ =
+        tokio::time::timeout(Duration::from_millis(4000), socket.read_to_end(&mut answer)).await;
+    assert_eq!(
+        status_of(&answer),
+        200,
+        "a request split across two packets"
+    );
+    assert_eq!(
+        std::fs::read(format!("{root}/SEVILLE/split.html")).unwrap(),
+        b"<h1>whole</h1>",
+        "and the whole body was used, not the first packet"
+    );
+
+    let lying = format!("PUT /templates/SEVILLE/short.html HTTP/1.1\r\nX-Template-Token: {TOKEN}\r\nContent-Length: 5\r\n\r\nHELLOAND MORE THAT SHOULD NOT LAND");
+    assert_eq!(
+        status_of(&send_raw(port, lying.as_bytes(), 3000).await),
+        200,
+        "a body longer than its declared length is accepted"
+    );
+    assert_eq!(
+        std::fs::read(format!("{root}/SEVILLE/short.html")).unwrap(),
+        b"HELLO",
+        "and only the declared length was written"
+    );
+
+    // Who may flip bypass
+    assert_eq!(
+        status_of(&send_raw(port, &request("GET", "/bypass", None, b""), 3000).await),
+        200,
+        "anyone can read the bypass state"
+    );
+    assert_eq!(
+        status_of(&send_raw(port, &request("GET", "/bypass?on=1", None, b""), 3000).await),
+        200,
+        "this machine can flip it without a token"
+    );
+    assert_eq!(
+        status_of(&send_raw(port, &request("GET", "/bypass?on=0", None, b""), 3000).await),
+        200,
+        "and back"
+    );
+    let lan: IpAddr = "192.168.1.20".parse().unwrap();
+    assert!(
+        cache_server::may_change_bypass("127.0.0.1".parse().unwrap(), "", TOKEN),
+        "127.0.0.1 may change it"
+    );
+    assert!(
+        cache_server::may_change_bypass("::1".parse().unwrap(), "", TOKEN),
+        "::1 may change it"
+    );
+    assert!(
+        cache_server::may_change_bypass("::ffff:127.0.0.1".parse().unwrap(), "", TOKEN),
+        "a dual-stack listener's view of localhost may change it"
+    );
+    assert!(
+        !cache_server::may_change_bypass(lan, "", TOKEN),
+        "a LAN peer with no token may not"
+    );
+    assert!(
+        !cache_server::may_change_bypass(lan, "wrong", TOKEN),
+        "nor with the wrong token"
+    );
+    assert!(
+        cache_server::may_change_bypass(lan, TOKEN, TOKEN),
+        "a LAN peer with the push token may"
+    );
+    assert!(
+        !cache_server::may_change_bypass(lan, "", ""),
+        "no token set and none sent is still refused"
+    );
+
+    // Still working afterwards
+    assert_eq!(
+        status_of(&send_raw(port, &request("GET", "/templates", Some(TOKEN), b""), 3000).await),
+        200,
+        "an ordinary request still works after all of that"
+    );
+    assert!(r.server.is_running(), "the server is still listening");
+    r.server.stop();
+}
+
+#[test]
+fn a_request_announcing_too_large_a_body_is_dropped() {
+    use caspar_sheets::cache_server::{parse_request, Parsed, MAX_BODY};
+    let head = format!(
+        "POST /x HTTP/1.1\r\nContent-Length: {}\r\n\r\n",
+        MAX_BODY + 1
+    );
+    assert!(matches!(parse_request(head.as_bytes()), Parsed::Abort));
+    let head = format!("POST /x HTTP/1.1\r\nContent-Length: {MAX_BODY}\r\n\r\n");
+    assert!(matches!(parse_request(head.as_bytes()), Parsed::Incomplete));
+}

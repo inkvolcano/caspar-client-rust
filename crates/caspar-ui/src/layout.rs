@@ -19,8 +19,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::config::Config;
-use crate::pending_common::panel_fit::{fit_panel_height, panel_column_scale};
-use crate::pending_common::panel_registry;
+use caspar_common::panel_fit::{fit_panel_height, panel_column_scale};
+use caspar_common::panel_registry;
 
 /// Width the C++ gives the main column and each side column (`QSplitter::setSizes`).
 pub const MAIN_COLUMN_WIDTH: i32 = 1038;
@@ -149,15 +149,14 @@ fn column_db_key(col: &str) -> Option<&'static str> {
 
 /// `QString::split(",", Qt::SkipEmptyParts)`.
 fn split_skip_empty(value: &str) -> Vec<String> {
-    value
-        .split(',')
-        .filter(|s| !s.is_empty())
+    qtcompat::string::split_skip_empty(value, ",")
+        .into_iter()
         .map(str::to_string)
         .collect()
 }
 
 fn to_int(value: &str) -> i32 {
-    qtcompat::to_int(value).unwrap_or(0)
+    qtcompat::to_int_or_zero(value)
 }
 
 struct Reader<'a, P: PanelSource> {

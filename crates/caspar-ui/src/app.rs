@@ -13,11 +13,11 @@ use crate::layout;
 use crate::menu::{self, Command, Entry, Menu};
 use crate::mock::MockData;
 use crate::panels::{self, PanelContext, PanelKind, Panels};
-use crate::pending_common::panel_registry;
 use crate::services::{Services, WindowEvent};
 use crate::shell::{Effect, PanicTarget, Shell, StatusMessage};
 use crate::shortcuts::{self, Action, Keyboard, Situation};
 use crate::theme;
+use caspar_common::panel_registry;
 use caspar_panel_rundown::RundownViewModel;
 
 /// What the binary hands the window (`CommandLineArgs` and the safe start).
@@ -85,7 +85,7 @@ impl CasparApp {
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
         let dock = build_dock(&shell.config, 900.0);
-        let mut hosted = HostedPanels::new(&shell.config, opened.as_ref());
+        let mut hosted = HostedPanels::new(&shell.config, opened.as_ref(), options.safe_start);
         if options.demo {
             hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
         }
@@ -699,6 +699,7 @@ impl eframe::App for CasparApp {
                 let mut host = ShellHost {
                     shell: &mut self.shell,
                     services: self.services.as_ref(),
+                    writes: Vec::new(),
                     servers,
                     timed_locks: &mut self.timed_locks,
                     now: local_now.with_timezone(&chrono::Utc),
@@ -712,6 +713,7 @@ impl eframe::App for CasparApp {
                         selected: &mut self.selected,
                         hosted: &mut self.hosted,
                         host,
+                        rebuild_layout: false,
                     },
                     compact,
                 };
@@ -723,7 +725,25 @@ impl eframe::App for CasparApp {
                     .show_leaf_collapse_buttons(false)
                     .draggable_tabs(true)
                     .show_inside(ui, &mut viewer);
+                (
+                    std::mem::take(&mut viewer.cx.host.writes),
+                    viewer.cx.rebuild_layout,
+                )
             });
+        let (writes, rebuild_layout) = central.inner;
+        if let Some(services) = &self.services {
+            // Panel settings go to the database as the C++ panels write them.
+            for (name, value) in &writes {
+                services
+                    .core
+                    .database
+                    .update_configuration(&caspar_db::ConfigurationModel::new(0, name, value));
+            }
+        }
+        if rebuild_layout {
+            let height = ctx.content_rect().height();
+            self.dock = build_dock(&self.shell.config, height);
+        }
         let produced = self.hosted.pump(local_now, self.services.as_ref());
         self.shell.status.extend(produced);
         self.overlays(&ctx, central.response.rect);

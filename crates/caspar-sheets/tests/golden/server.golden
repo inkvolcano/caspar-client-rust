@@ -1,0 +1,147 @@
+case req|GET /local_server.php?spreadsheetId=S1&sheetNumber=LINEUP HTTP/1.1\\r\\nHost: x\\r\\n\\r\\n
+  HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 27\r\nConnection: close\r\n\r\n{"error":"Sheet not found"}
+case req|POST /local_server.php?spreadsheetId=S1&sheetNumber=LINEUP HTTP/1.1\\r\\nContent-Length: <auto>\\r\\n\\r\\n[{"ID":"1","NAME":"Ana"}]\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 27\r\nConnection: close\r\n\r\n{"success":"Sheet updated"}
+case cat|cache/S1_LINEUP.json
+  exists 1 [[{"ID":"1","NAME":"Ana"}]\n]
+case req|GET /local_server.php?spreadsheetId=S1&sheetNumber=LINEUP HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nLast-Modified: Fri, 02 Jan 2026 03:04:05 GMT\r\nX-Sheet-Cached-At: 2026-01-02T03:04:05Z\r\nContent-Length: 26\r\nConnection: close\r\n\r\n[{"ID":"1","NAME":"Ana"}]\n
+case req|GET /anything/else?sheetNumber=LINEUP&spreadsheetId=S1 HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nLast-Modified: Fri, 02 Jan 2026 03:04:05 GMT\r\nX-Sheet-Cached-At: 2026-01-02T03:04:05Z\r\nContent-Length: 26\r\nConnection: close\r\n\r\n[{"ID":"1","NAME":"Ana"}]\n
+case req|POST /cache?spreadsheetId=../evil&sheetNumber=a/b%20c HTTP/1.1\\r\\nContent-Length: <auto>\\r\\n\\r\\n[]
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 27\r\nConnection: close\r\n\r\n{"success":"Sheet updated"}
+case cat|cache/.._evil_a_b_c.json
+  exists 1 [[]]
+case req|POST /cache?spreadsheetId=S2&sheetNumber=1&via=client HTTP/1.1\\r\\nContent-Length: <auto>\\r\\n\\r\\n{}
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 27\r\nConnection: close\r\n\r\n{"success":"Sheet updated"}
+case req|PUT /cache?spreadsheetId=S2&sheetNumber=1 HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 405 Method Not Allowed\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 30\r\nConnection: close\r\n\r\n{"error":"Method not allowed"}
+case req|OPTIONS /cache?spreadsheetId=S2&sheetNumber=1 HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 204 No Content\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n
+case req|GET /cache?spreadsheetId=S2&sheetNumber=2 HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 27\r\nConnection: close\r\n\r\n{"error":"Sheet not found"}
+case req|GET /nothing HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 25\r\nConnection: close\r\n\r\n{"error":"No such route"}
+case req|GET /bypass HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: <scrubbed>\r\nConnection: close\r\n\r\n{"bypass":false,"cacheDirectory":"<sandbox>/cache"}
+case req|GET /bypass?on=1 HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: <scrubbed>\r\nConnection: close\r\n\r\n{"bypass":true,"cacheDirectory":"<sandbox>/cache"}
+case req|GET /cache?spreadsheetId=S1&sheetNumber=LINEUP HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 45\r\nConnection: close\r\n\r\n{"error":"Sheet not found","reason":"bypass"}
+case req|POST /cache?spreadsheetId=S3&sheetNumber=1 HTTP/1.1\\r\\nContent-Length: <auto>\\r\\n\\r\\n[]
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 27\r\nConnection: close\r\n\r\n{"success":"Sheet updated"}
+case req|GET /some/prefix/bypass?on=no HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: <scrubbed>\r\nConnection: close\r\n\r\n{"bypass":false,"cacheDirectory":"<sandbox>/cache"}
+case req|GET /cache?spreadsheetId=S1&sheetNumber=LINEUP HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nLast-Modified: Fri, 02 Jan 2026 03:04:05 GMT\r\nX-Sheet-Cached-At: 2026-01-02T03:04:05Z\r\nContent-Length: 26\r\nConnection: close\r\n\r\n[{"ID":"1","NAME":"Ana"}]\n
+case req|GET /strain?tick=1 HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 33\r\nConnection: close\r\n\r\n{"error":"Missing spreadsheetId"}
+case req|GET /strain?tick=1&spreadsheetId=S1&count=3 HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{"ok":true}
+case req|GET /strain?tick=1&spreadsheetId=S1&count=0 HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{"ok":true}
+case req|GET /strain?tick&spreadsheetId=S9&count=5000&source=me HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{"ok":true}
+case req|POST /strain HTTP/1.1\\r\\nContent-Length: <auto>\\r\\n\\r\\nnot json
+  HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 34\r\nConnection: close\r\n\r\n{"error":"Expected a JSON object"}
+case req|POST /strain HTTP/1.1\\r\\nContent-Length: <auto>\\r\\n\\r\\n[]
+  HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 34\r\nConnection: close\r\n\r\n{"error":"Expected a JSON object"}
+case req|POST /strain HTTP/1.1\\r\\nContent-Length: <auto>\\r\\n\\r\\n{"sheets":[]}
+  HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 59\r\nConnection: close\r\n\r\n{"error":"Expected a sheets array with at least one entry"}
+case req|POST /strain HTTP/1.1\\r\\nContent-Length: <auto>\\r\\n\\r\\n{"source":"other","host":"h","sheets":[{"spreadsheetId":"S1","reads":4}]}     
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{"ok":true}
+case req|GET /api/strain HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: <scrubbed>\r\nConnection: close\r\n\r\n{\n    "at": "<time>",\n    "host": "<host>",\n    "limitPerMinute": 60,\n    "note": "clientReads are exact; templateReads are counted where a template reported them and otherwise estimated from plays; proxyReads cost nothing against the limit",\n    "reporters": [\n        {\n            "ageSeconds": <age>,\n            "host": "<host>",\n            "source": "other",\n            "stale": false\n        }\n    ],\n    "sheets": [\n        {\n            "clientReads": 0,\n            "externalReads": 0,\n            "keyId": "sheet:../evil",\n            "project": "",\n            "proxyReads": 0,\n            "spreadsheetId": "../evil",\n            "templateReads": 1,\n            "templateReadsAre": "counted",\n            "templateReadsCounted": 1,\n            "templateReadsEstimated": 0,\n            "total": 1\n        },\n        {\n            "clientReads": 0,\n            "externalReads": 4,\n            "keyId": "sheet:S1",\n            "project": "",\n            "proxyReads": 0,\n            "spreadsheetId": "S1",\n            "templateReads": 5,\n            "templateReadsAre": "counted",\n            "templateReadsCounted": 5,\n            "templateReadsEstimated": 0,\n            "total": 9\n        },\n        {\n            "clientReads": 0,\n            "externalReads": 0,\n            "keyId": "sheet:S3",\n            "project": "",\n            "proxyReads": 0,\n            "spreadsheetId": "S3",\n            "templateReads": 1,\n            "templateReadsAre": "counted",\n            "templateReadsCounted": 1,\n            "templateReadsEstimated": 0,\n            "total": 1\n        },\n        {\n            "clientReads": 0,\n            "externalReads": 0,\n            "keyId": "sheet:S9",\n            "project": "",\n            "proxyReads": 0,\n            "spreadsheetId": "S9",\n            "templateReads": 1000,\n            "templateReadsAre": "counted",\n            "templateReadsCounted": 1000,\n            "templateReadsEstimated": 0,\n            "total": 1000\n        }\n    ],\n    "source": "casparcg-client",\n    "warmQueue": 0,\n    "windowSeconds": 60\n}\n
+case req|GET /runsheet HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 58\r\nConnection: close\r\n\r\n{"error":"The live run sheet is off (Settings > General)"}
+case req|GET /runsheet.json HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 58\r\nConnection: close\r\n\r\n{"error":"The live run sheet is off (Settings > General)"}
+case req|GET /templates HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 56\r\nConnection: close\r\n\r\n{"error":"Template push is switched off on this client"}
+case env|TemplatePushEnabled|true
+case req|GET /templates HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 45\r\nConnection: close\r\n\r\n{"error":"Missing or wrong X-Template-Token"}
+case env|TemplatePushToken|tok-en
+case req|GET /templates HTTP/1.1\\r\\nX-Template-Token: wrong\\r\\n\\r\\n
+  HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 45\r\nConnection: close\r\n\r\n{"error":"Missing or wrong X-Template-Token"}
+case req|GET /templates HTTP/1.1\\r\\nx-template-token: tok-en\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: <scrubbed>\r\nConnection: close\r\n\r\n{\n    "packs": [\n    ],\n    "root": "<sandbox>/templates"\n}\n
+case req|PUT /templates/SEVILLE/a.html HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\nContent-Length: <auto>\\r\\n\\r\\n<h1>hi</h1>
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 55\r\nConnection: close\r\n\r\n{"bytes":11,"ok":true,"pack":"SEVILLE","path":"a.html"}
+case req|PUT /templates/SEVILLE/sub/b.css HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\nContent-Length: <auto>\\r\\nX-Content-SHA1: 0000\\r\\n\\r\\nbody{}
+  HTTP/1.1 422 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 101\r\nConnection: close\r\n\r\n{"error":"The body does not match the digest the sender claimed","pack":"SEVILLE","path":"sub/b.css"}
+case req|PUT /templates/SEVILLE/sub/b.css HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\nContent-Length: <auto>\\r\\nX-Content-SHA1: A4C0DAC49E47FFE0DBCCA7615F73B72EF6B71543\\r\\n\\r\\nbody{}
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 57\r\nConnection: close\r\n\r\n{"bytes":6,"ok":true,"pack":"SEVILLE","path":"sub/b.css"}
+case req|PUT /templates/SEVILLE/project.js HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\nContent-Length: <auto>\\r\\n\\r\\nx
+  HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 114\r\nConnection: close\r\n\r\n{"error":"project.js belongs to this machine and is never written by a push","pack":"SEVILLE","path":"project.js"}
+case req|PUT /templates/SEVILLE/../x.html HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\nContent-Length: <auto>\\r\\n\\r\\nx
+  HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 94\r\nConnection: close\r\n\r\n{"error":"'../x.html' is not a usable path inside a pack","pack":"SEVILLE","path":"../x.html"}
+case req|PUT /templates/CON/x.html HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\nContent-Length: <auto>\\r\\n\\r\\nx
+  HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 72\r\nConnection: close\r\n\r\n{"error":"'CON' is not a usable pack name","pack":"CON","path":"x.html"}
+case req|GET /templates/SEVILLE HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 391\r\nConnection: close\r\n\r\n{\n    "files": [\n        {\n            "bytes": 11,\n            "path": "a.html",\n            "protected": false,\n            "sha1": "0e837b7d958bc9862895eb6b536fa6f26849fe2a"\n        },\n        {\n            "bytes": 6,\n            "path": "sub/b.css",\n            "protected": false,\n            "sha1": "a4c0dac49e47ffe0dbcca7615f73b72ef6b71543"\n        }\n    ],\n    "name": "SEVILLE"\n}\n
+case req|GET /templates/NOPE HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\n\\r\\n
+  HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 23\r\nConnection: close\r\n\r\n{\n    "name": "NOPE"\n}\n
+case req|POST /templates/SEVILLE HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\n\\r\\n
+  HTTP/1.1 405 Method Not Allowed\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 30\r\nConnection: close\r\n\r\n{"error":"Method not allowed"}
+case req|POST /templates HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\n\\r\\n
+  HTTP/1.1 405 Method Not Allowed\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 30\r\nConnection: close\r\n\r\n{"error":"Method not allowed"}
+case req|GET /templates/SEVILLE/a.html HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\n\\r\\n
+  HTTP/1.1 405 Method Not Allowed\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 30\r\nConnection: close\r\n\r\n{"error":"Method not allowed"}
+case req|GET /templates HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: <scrubbed>\r\nConnection: close\r\n\r\n{\n    "packs": [\n        {\n            "bytes": 17,\n            "files": 2,\n            "name": "SEVILLE",\n            "newest": "<time>"\n        }\n    ],\n    "root": "<sandbox>/templates"\n}\n
+case cat|templates/SEVILLE/a.html
+  exists 1 [<h1>hi</h1>]
+case req|PUT /templates/SEVILLE/short.html HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\nContent-Length: 5\\r\\n\\r\\nHELLOAND MORE
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 58\r\nConnection: close\r\n\r\n{"bytes":5,"ok":true,"pack":"SEVILLE","path":"short.html"}
+case cat|templates/SEVILLE/short.html
+  exists 1 [HELLO]
+case req|GET /templates HTTP/1.1\\r\\nX-Template-Token: w1\\r\\n\\r\\n
+  HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 45\r\nConnection: close\r\n\r\n{"error":"Missing or wrong X-Template-Token"}
+case req|GET /templates HTTP/1.1\\r\\nX-Template-Token: w2\\r\\n\\r\\n
+  HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 45\r\nConnection: close\r\n\r\n{"error":"Missing or wrong X-Template-Token"}
+case req|GET /templates HTTP/1.1\\r\\nX-Template-Token: w3\\r\\n\\r\\n
+  HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 45\r\nConnection: close\r\n\r\n{"error":"Missing or wrong X-Template-Token"}
+case req|GET /templates HTTP/1.1\\r\\nX-Template-Token: w4\\r\\n\\r\\n
+  HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 45\r\nConnection: close\r\n\r\n{"error":"Missing or wrong X-Template-Token"}
+case req|GET /templates HTTP/1.1\\r\\nX-Template-Token: w5\\r\\n\\r\\n
+  HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 45\r\nConnection: close\r\n\r\n{"error":"Missing or wrong X-Template-Token"}
+case req|GET /templates HTTP/1.1\\r\\nX-Template-Token: tok-en\\r\\n\\r\\n
+  HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 62\r\nConnection: close\r\n\r\n{"error":"Too many wrong tokens from this address; try later"}
+case req|GARBAGE\\r\\n\\r\\n
+  HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 29\r\nConnection: close\r\n\r\n{"error":"Malformed request"}
+case req|GET\\r\\n\\r\\n
+  HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 29\r\nConnection: close\r\n\r\n{"error":"Malformed request"}
+case req|\\r\\n\\r\\n
+  HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: 29\r\nConnection: close\r\n\r\n{"error":"Malformed request"}
+case req|get /bypass HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nContent-Length: <scrubbed>\r\nConnection: close\r\n\r\n{"bypass":false,"cacheDirectory":"<sandbox>/cache"}
+case req|GET /cache?spreadsheetId=S1&sheetNumber=LINEUP HTTP/1.1\\r\\nnonsense\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nLast-Modified: Fri, 02 Jan 2026 03:04:05 GMT\r\nX-Sheet-Cached-At: 2026-01-02T03:04:05Z\r\nContent-Length: 26\r\nConnection: close\r\n\r\n[{"ID":"1","NAME":"Ana"}]\n
+case req|GET /cache?spreadsheetId=S%31&sheetNumber=LINE%55P HTTP/1.1\\r\\n\\r\\n
+  HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: X-Requested-With, Content-Type, Accept, Origin\r\nCache-Control: no-store\r\nLast-Modified: Fri, 02 Jan 2026 03:04:05 GMT\r\nX-Sheet-Cached-At: 2026-01-02T03:04:05Z\r\nContent-Length: 26\r\nConnection: close\r\n\r\n[{"ID":"1","NAME":"Ana"}]\n
+case count
+  3 files 30 bytes
+case file|cache/notours.json|x
+case file|cache/other_file.txt|x
+case count
+  3 files 30 bytes
+case clear
+  3 []
+case count
+  0 files 0 bytes
+case bypassrule|127.0.0.1|
+  1
+case bypassrule|::1|
+  1
+case bypassrule|::ffff:127.0.0.1|
+  1
+case bypassrule|192.168.1.20|
+  0
+case bypassrule|192.168.1.20|wrong
+  0
+case bypassrule|192.168.1.20|tok-en
+  1
+case env|TemplatePushToken|
+case bypassrule|192.168.1.20|
+  0

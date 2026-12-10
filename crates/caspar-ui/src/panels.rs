@@ -34,6 +34,51 @@ pub enum PanelKind {
 }
 
 impl PanelKind {
+    /// Every kind, so the tests can walk them without another hand-written id list.
+    pub const ALL: [PanelKind; 17] = [
+        PanelKind::AudioLevels,
+        PanelKind::Preview,
+        PanelKind::Library,
+        PanelKind::Duration,
+        PanelKind::ServerStatus,
+        PanelKind::Activity,
+        PanelKind::TriggerBanks,
+        PanelKind::Live,
+        PanelKind::Ndi,
+        PanelKind::Performance,
+        PanelKind::HttpLog,
+        PanelKind::Sheets,
+        PanelKind::Shotbox,
+        PanelKind::SimpleInspector,
+        PanelKind::Inspector,
+        PanelKind::StatusBar,
+        PanelKind::Clock,
+    ];
+
+    /// The registry id this kind is placed under: the inverse of [`from_id`](Self::from_id).
+    /// The match is exhaustive, so a new kind does not compile until it has an id.
+    pub fn id(self) -> &'static str {
+        match self {
+            PanelKind::AudioLevels => "AudioLevels",
+            PanelKind::Preview => "Preview",
+            PanelKind::Library => "Library",
+            PanelKind::Duration => "Duration",
+            PanelKind::ServerStatus => "ServerStatus",
+            PanelKind::Activity => "Activity",
+            PanelKind::TriggerBanks => "TriggerBanks",
+            PanelKind::Live => "Live",
+            PanelKind::Ndi => "NDI",
+            PanelKind::Performance => "Performance",
+            PanelKind::HttpLog => "HttpLog",
+            PanelKind::Sheets => "Sheets",
+            PanelKind::Shotbox => "Shotbox",
+            PanelKind::SimpleInspector => "SimpleInspector",
+            PanelKind::Inspector => "Inspector",
+            PanelKind::StatusBar => "StatusBar",
+            PanelKind::Clock => "Clock",
+        }
+    }
+
     /// `MainWindow::widgetById`: the one place an id still has to be written
     /// out by hand. `None` places nothing.
     pub fn from_id(id: &str) -> Option<PanelKind> {
@@ -80,6 +125,8 @@ pub struct PanelContext<'a> {
     pub hosted: &'a mut HostedPanels,
     /// The shell, as the ported panels' host.
     pub host: ShellHost<'a>,
+    /// A panel asked for the layout to be rebuilt.
+    pub rebuild_layout: bool,
 }
 
 impl PanelContext<'_> {
@@ -95,7 +142,11 @@ fn placeholder_note(ui: &mut Ui, text: &str) {
 pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
     match kind {
         PanelKind::AudioLevels => audio_levels(ui, cx),
-        PanelKind::Preview | PanelKind::Live | PanelKind::Ndi => video_box(ui, cx, kind),
+        PanelKind::Preview | PanelKind::Live => video_box(ui, cx, kind),
+        PanelKind::Ndi => {
+            let requests = cx.hosted.ndi.ui(ui, &mut cx.host, None);
+            cx.rebuild_layout |= requests.rebuild_layout;
+        }
         PanelKind::Library => cx.hosted.library.ui(ui),
         PanelKind::Inspector | PanelKind::SimpleInspector => inspector(ui, cx),
         PanelKind::Clock => cx.hosted.clock.ui(ui, &mut cx.host),
@@ -178,8 +229,7 @@ fn video_box(ui: &mut Ui, cx: &PanelContext<'_>, kind: PanelKind) {
     ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
     let label = match kind {
         PanelKind::Preview => "Preview",
-        PanelKind::Live => "Studio A - channel 1",
-        _ => "No NDI source",
+        _ => "Studio A - channel 1",
     };
     ui.painter().text(
         rect.center(),
@@ -261,51 +311,59 @@ pub fn simple_mode(ui: &mut Ui, cx: &mut PanelContext<'_>) {
 
 #[cfg(test)]
 mod tests {
+    //! `tools/check-panels.py`, as tests: the compiler sees both the registry and
+    //! the id -> widget map, so the comparison no longer needs to read source.
+    //! The other half of that script (the files that must keep reading the
+    //! registry) is the Panel registry step of `cargo xtask check`.
     use super::*;
-    use crate::pending_common::panel_registry;
+    use caspar_common::panel_registry;
 
-    /// tools/check-panels.py: every registered id must map to a widget in
-    /// `widgetById`, or the panel places nothing.
+    /// Every registered id must map to a widget, or the panel can be placed,
+    /// sized and saved in a named layout and then shows nothing.
     #[test]
     fn every_registered_panel_has_a_widget() {
-        for id in panel_registry::ids() {
-            assert!(
-                PanelKind::from_id(id).is_some(),
-                "{id} is registered but places nothing"
-            );
-        }
+        let missing: Vec<&str> = panel_registry::ids()
+            .into_iter()
+            .filter(|id| PanelKind::from_id(id).is_none())
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "registered but widgetById returns nothing for them, so they place nothing: {missing:?}"
+        );
     }
 
-    /// The other direction of check-panels.py: nothing maps that the registry
-    /// does not know, so it cannot be placed but never sized or saved.
+    /// The other direction: a widget the registry does not know can never be placed.
     #[test]
     fn every_widget_is_registered() {
-        for id in [
-            "AudioLevels",
-            "Preview",
-            "Library",
-            "Duration",
-            "ServerStatus",
-            "Activity",
-            "TriggerBanks",
-            "Live",
-            "NDI",
-            "Performance",
-            "HttpLog",
-            "Sheets",
-            "Shotbox",
-            "SimpleInspector",
-            "Inspector",
-            "StatusBar",
-            "Clock",
-        ] {
-            assert!(PanelKind::from_id(id).is_some());
+        let stale: Vec<&str> = PanelKind::ALL
+            .iter()
+            .map(|k| k.id())
+            .filter(|id| !panel_registry::contains(id))
+            .collect();
+        assert!(
+            stale.is_empty(),
+            "widgetById knows them but the registry does not, so they can never be placed: {stale:?}"
+        );
+    }
+
+    /// `id` and `from_id` are the same map, and `ALL` holds every kind once.
+    #[test]
+    fn id_and_from_id_agree() {
+        for kind in PanelKind::ALL {
+            assert_eq!(PanelKind::from_id(kind.id()), Some(kind), "{kind:?}");
+        }
+        for (i, kind) in PanelKind::ALL.iter().enumerate() {
             assert!(
-                panel_registry::contains(id),
-                "{id} has a widget but is not registered"
+                !PanelKind::ALL[i + 1..].contains(kind),
+                "{kind:?} twice in ALL"
             );
         }
-        assert_eq!(panel_registry::ids().len(), 17);
+        // Every id from_id accepts comes back out of ALL, so ALL is complete.
+        for id in panel_registry::ids() {
+            if let Some(kind) = PanelKind::from_id(id) {
+                assert!(PanelKind::ALL.contains(&kind), "{kind:?} missing from ALL");
+            }
+        }
     }
 
     #[test]

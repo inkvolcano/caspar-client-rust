@@ -20,7 +20,6 @@ pub mod ini;
 pub mod layout;
 pub mod mac;
 pub mod paths;
-mod pending_common;
 pub mod push;
 pub mod qjson;
 mod qt;
@@ -28,7 +27,6 @@ pub mod registry;
 pub mod store;
 pub mod value;
 
-pub use pending_common::PANEL_IDS;
 pub use qt::number_shortest;
 pub use store::{Backend, IniSettings, Settings, Status};
 pub use value::Value;

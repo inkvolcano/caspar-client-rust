@@ -25,8 +25,8 @@ use crate::events::{
     AutoRefreshLibraryEvent, DataChangedEvent, Event, MediaChangedEvent, RefreshLibraryEvent,
     StatusbarEvent, TemplateChangedEvent,
 };
-use crate::qt::to_int;
 use crate::thumbnail_worker::ThumbnailWorker;
+use qtcompat::to_int_or_zero as to_int;
 
 /// The other managers the library works with: the original's
 /// `EventManager::getInstance()`, `DeviceManager::getInstance()` and

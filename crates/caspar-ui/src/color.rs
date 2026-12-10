@@ -42,8 +42,8 @@ pub fn parse(text: &str) -> Option<Rgba> {
     if text.is_empty() {
         return None;
     }
-    if let Some(hex) = text.strip_prefix('#') {
-        return parse_hex(hex);
+    if text.starts_with('#') {
+        return from_qcolor_string(text);
     }
     let lower = text.to_ascii_lowercase();
     if let Some(args) = lower
@@ -63,78 +63,18 @@ pub fn parse(text: &str) -> Option<Rgba> {
         }
         return None;
     }
-    named(&lower)
+    from_qcolor_string(text)
+}
+
+/// `QColor(QString)`: hex forms and every SVG colour name, from `qtcompat`.
+fn from_qcolor_string(text: &str) -> Option<Rgba> {
+    qtcompat::color::from_string(text).map(|c| Rgba::new(c.r, c.g, c.b, c.a))
 }
 
 fn parse_ints(args: &str) -> Option<Vec<u8>> {
     args.split(',')
         .map(|p| p.trim().parse::<u8>().ok())
         .collect()
-}
-
-fn hex_digit(c: u8) -> Option<u32> {
-    (c as char).to_digit(16)
-}
-
-fn parse_hex(hex: &str) -> Option<Rgba> {
-    let bytes = hex.as_bytes();
-    if bytes.iter().any(|&c| hex_digit(c).is_none()) {
-        return None;
-    }
-    let field = |start: usize, len: usize| -> u32 {
-        bytes[start..start + len]
-            .iter()
-            .fold(0, |acc, &c| acc * 16 + hex_digit(c).unwrap_or(0))
-    };
-    // QColor::setNamedColor: #RGB, #RRGGBB, #AARRGGBB, #RRRGGGBBB, #RRRRGGGGBBBB.
-    match bytes.len() {
-        3 => Some(Rgba::opaque(
-            (field(0, 1) * 17) as u8,
-            (field(1, 1) * 17) as u8,
-            (field(2, 1) * 17) as u8,
-        )),
-        6 => Some(Rgba::opaque(
-            field(0, 2) as u8,
-            field(2, 2) as u8,
-            field(4, 2) as u8,
-        )),
-        8 => Some(Rgba::new(
-            field(2, 2) as u8,
-            field(4, 2) as u8,
-            field(6, 2) as u8,
-            field(0, 2) as u8,
-        )),
-        9 => Some(Rgba::opaque(
-            (field(0, 3) >> 4) as u8,
-            (field(3, 3) >> 4) as u8,
-            (field(6, 3) >> 4) as u8,
-        )),
-        12 => Some(Rgba::opaque(
-            (field(0, 4) >> 8) as u8,
-            (field(4, 4) >> 8) as u8,
-            (field(8, 4) >> 8) as u8,
-        )),
-        _ => None,
-    }
-}
-
-/// The SVG colour names the client's own defaults and stylesheets use.
-fn named(name: &str) -> Option<Rgba> {
-    Some(match name {
-        "transparent" => Rgba::new(0, 0, 0, 0),
-        "black" => Rgba::opaque(0, 0, 0),
-        "white" => Rgba::opaque(255, 255, 255),
-        "red" => Rgba::opaque(255, 0, 0),
-        "green" => Rgba::opaque(0, 128, 0),
-        "lime" => Rgba::opaque(0, 255, 0),
-        "blue" => Rgba::opaque(0, 0, 255),
-        "yellow" => Rgba::opaque(255, 255, 0),
-        "orange" => Rgba::opaque(255, 165, 0),
-        "gray" | "grey" => Rgba::opaque(128, 128, 128),
-        "darkgray" | "darkgrey" => Rgba::opaque(169, 169, 169),
-        "lightgray" | "lightgrey" => Rgba::opaque(211, 211, 211),
-        _ => return None,
-    })
 }
 
 #[cfg(test)]

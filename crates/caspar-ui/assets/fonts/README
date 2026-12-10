@@ -9,9 +9,9 @@ character the panels draw.
 
 CasparSymbols.ttf: the symbol blocks of GNU FreeFont FreeSerif (Debian
 fonts-freefont-ttf 20211204), GNU GPL v3 or later with the font exception,
-for text-style arrows, maths, shapes, technical symbols and dingbats:
+for text-style arrows, maths, shapes, technical symbols, dingbats and Braille:
   pyftsubset FreeSerif.ttf --no-hinting --layout-features='' \
-    --unicodes='U+2100-214F,U+2190-21FF,U+2200-22FF,U+2300-23FF,U+25A0-25FF,U+2600-27BF,U+27F0-27FF,U+2900-297F,U+2980-29FF,U+2B00-2BFF'
+    --unicodes='U+2100-214F,U+2190-21FF,U+2200-22FF,U+2300-23FF,U+25A0-25FF,U+2600-27BF,U+27F0-27FF,U+2800-28FF,U+2900-297F,U+2980-29FF,U+2B00-2BFF'
 
 NotoEmoji-Regular.ttf: Noto Emoji 3.002 (monochrome), SIL Open Font License
 1.1, from google/fonts ofl/notoemoji/NotoEmoji[wght].ttf, made static at

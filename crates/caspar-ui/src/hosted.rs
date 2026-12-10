@@ -107,6 +107,9 @@ pub struct HostedPanels {
     pub http_log: HttpLogPanel,
     pub performance: PerformancePanel,
     pub server_status: ServerStatusPanel,
+    /// The NDI panel (`caspar-panel-ndi`); NDI starts the first time it is
+    /// drawn.
+    pub ndi: caspar_panel_ndi::NdiPanelView,
     /// View > Compact View as last handed to the rundown.
     pub shell_compact: bool,
 }
@@ -127,7 +130,7 @@ pub fn clock_text(now: chrono::DateTime<chrono::Local>) -> String {
 impl HostedPanels {
     /// Every panel, with its settings read from the configuration once, as
     /// the original widgets read them in their constructors.
-    pub fn new(config: &Config, services: Option<&Services>) -> Self {
+    pub fn new(config: &Config, services: Option<&Services>, safe_start: bool) -> Self {
         let library = match services {
             Some(services) => Library::over(services),
             None => Library::Mock(LibraryPanel::new(MockViewModel::new())),
@@ -179,6 +182,7 @@ impl HostedPanels {
             http_log,
             performance: PerformancePanel::new(collapsed(config, "Performance")),
             server_status,
+            ndi: crate::ndi::panel(config, safe_start),
             shell_compact: false,
         }
     }
@@ -312,6 +316,9 @@ pub struct ShellHost<'a> {
     pub shell: &'a mut Shell,
     /// The running client, when the window has a database.
     pub services: Option<&'a Services>,
+    /// The settings the panels changed this frame, in order, for the window
+    /// to write to the database (they are in the shell's config already).
+    pub writes: Vec<(String, String)>,
     pub servers: Vec<ServerInfo>,
     pub timed_locks: &'a mut TimedLocks,
     pub now: chrono::DateTime<chrono::Utc>,
@@ -384,17 +391,29 @@ impl ShellHost<'_> {
 
     fn save(&mut self, name: &str, value: &str) {
         self.shell.config.set(name, value);
+        self.writes.push((name.to_string(), value.to_string()));
     }
 
     fn save_panel_collapsed(&mut self, id: &str, collapsed: bool) {
-        self.shell.config.set(
-            format!("PanelCollapsed_{id}"),
+        self.save(
+            &format!("PanelCollapsed_{id}"),
             if collapsed { "true" } else { "false" },
         );
     }
 
     fn queue_status(&mut self, text: String) {
         self.shell.status.push(StatusMessage::timed(text, 3000));
+    }
+}
+
+/// Panels that read and write settings by name (NDI) do it through the shell.
+impl caspar_panel_ndi::ConfigStore for ShellHost<'_> {
+    fn get(&self, name: &str) -> String {
+        self.shell.config.get(name).to_string()
+    }
+
+    fn set(&mut self, name: &str, value: &str) {
+        self.save(name, value);
     }
 }
 
@@ -612,6 +631,7 @@ mod tests {
         ShellHost {
             shell,
             services: None,
+            writes: Vec::new(),
             servers: vec![ServerInfo {
                 name: "Studio A".into(),
                 channels: 2,
@@ -678,10 +698,22 @@ mod tests {
         ClockHost::save_collapsed(&mut h, true);
         HttpLogHostOf(&mut h).save_collapsed(true);
         PerformanceHostOf(&mut h).save_collapsed(false);
+        let h_writes = std::mem::take(&mut h.writes);
         assert_eq!(s.config.get("BigBoldMode"), "true");
         assert_eq!(s.config.get("PanelCollapsed_Clock"), "true");
         assert_eq!(s.config.get("PanelCollapsed_HttpLog"), "true");
         assert_eq!(s.config.get("PanelCollapsed_Performance"), "false");
+        // Each write is also kept for the window to put in the database.
+        let names: Vec<&str> = h_writes.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "BigBoldMode",
+                "PanelCollapsed_Clock",
+                "PanelCollapsed_HttpLog",
+                "PanelCollapsed_Performance"
+            ]
+        );
     }
 
     #[test]
@@ -689,7 +721,7 @@ mod tests {
         let mut config = Config::schema_defaults();
         config.set("PanelCollapsed_Clock", "true");
         config.set("BigBoldMode", "true");
-        let panels = HostedPanels::new(&config, None);
+        let panels = HostedPanels::new(&config, None, false);
         assert!(panels.activity.model.settings.big_bold);
         let _ = panels;
     }
@@ -700,7 +732,7 @@ mod tests {
     fn with_a_database_the_panels_run_on_the_client() {
         let services =
             Services::start(&caspar_core::client::DatabaseSource::Memory).expect("database");
-        let mut panels = HostedPanels::new(&Config::schema_defaults(), Some(&services));
+        let mut panels = HostedPanels::new(&Config::schema_defaults(), Some(&services), false);
         assert!(matches!(panels.library, Library::Db { .. }));
         panels.pump(chrono::Local::now(), Some(&services));
         let mut s = shell();
@@ -725,7 +757,7 @@ mod tests {
     fn status_messages_reach_the_status_bar() {
         let mut config = Config::schema_defaults();
         config.set("x", "y");
-        let mut panels = HostedPanels::new(&config, None);
+        let mut panels = HostedPanels::new(&config, None, false);
         let now = chrono::Local::now();
         panels.post_status(
             vec![
