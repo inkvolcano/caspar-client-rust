@@ -47,6 +47,27 @@ pub struct Context<'a> {
     pub delay_type: &'a str,
     /// The "mark used items" setting.
     pub mark_used_items: bool,
+    /// The `DurationUnit` setting ("Frames" or "Milliseconds"), which the
+    /// still item reads for its progress bar.
+    pub duration_unit: &'a str,
+    /// The `PreviewFreezeTemplate` setting: a template previews loaded
+    /// (frozen before its intro) rather than played.
+    pub preview_freeze_template: bool,
+}
+
+impl<'a> Context<'a> {
+    /// A context with the settings at their defaults: delays and durations
+    /// in frames, used items not marked, templates previewed playing.
+    pub fn new(targets: &'a Targets, channel_fps: Option<&'a [f64]>) -> Self {
+        Context {
+            targets,
+            channel_fps,
+            delay_type: "Frames",
+            mark_used_items: false,
+            duration_unit: "Frames",
+            preview_freeze_template: false,
+        }
+    }
 }
 
 impl Context<'_> {
@@ -60,6 +81,19 @@ impl Context<'_> {
         let rates = self.channel_fps?;
         let index = usize::try_from(channel).ok()?.checked_sub(1)?;
         rates.get(index).map(|fps| *fps as i32)
+    }
+
+    /// `RundownWidgetHelper::getChannelFps`: the same lookup as the gate,
+    /// as a double, 0 when there is none.
+    pub fn channel_fps(&self, channel: i32) -> f64 {
+        let Some(rates) = self.channel_fps else {
+            return 0.0;
+        };
+        usize::try_from(channel)
+            .ok()
+            .and_then(|c| c.checked_sub(1))
+            .and_then(|i| rates.get(i).copied())
+            .unwrap_or(0.0)
     }
 
     /// The commands from `build`, sent to the item's device and the shadows.
@@ -218,12 +252,7 @@ pub(crate) mod testing {
     pub const FPS: [f64; 2] = [25.0, 29.97];
 
     pub fn ctx(targets: &Targets) -> Context<'_> {
-        Context {
-            targets,
-            channel_fps: Some(&FPS),
-            delay_type: "Frames",
-            mark_used_items: false,
-        }
+        Context::new(targets, Some(&FPS))
     }
 
     /// The commands sent, each as "device: text".
