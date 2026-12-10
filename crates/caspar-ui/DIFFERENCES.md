@@ -122,10 +122,6 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   shell bundles a FreeSerif symbol subset and Noto Emoji (see
   `assets/fonts/README`); `tests/glyphs.rs` fails if a panel draws a
   character no font has. <!-- difference: ui/symbols-emoji-come-from-bundled-fonts -->
-- **Without a database the window keeps Server Status's Connect, Disconnect
-  and channel locks.** With one they belong to the device manager, as in the
-  original, and the lock border is redrawn from it each frame; the examples
-  have no device manager, so the shell holds them. <!-- difference: ui/server-status-s-process-control-sheet -->
 - **Server Status without a database.** With one, its process control,
   sheet cache, relay, release checks and per-server listing refresh are the
   running client's (`hosted.rs`), and Connect, Disconnect and the channel
