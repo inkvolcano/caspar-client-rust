@@ -84,6 +84,13 @@ window, modality at the OS level) are item EL-2 in
   owner, so they stay on screen while the main window is minimised and have
   their own taskbar entries; owner windows are EL-2 (same thread).
 
+- **Position and size are not remembered**, but an open dialog keeps
+  them: a dialog counts as opened anew only when the window drew a whole
+  frame without it (`os_window::frame_drawn`). The minimized window's logic
+  passes and a frame whose drawing panicked draw no dialogs and do not
+  re-centre them, resize them or move their focus, as Qt's dialogs stay put
+  across a minimize and restore.
+
 ## Every dialog
 
 Recorded with the main window at 60,40, 1200x700 on a 1920x1080 screen.

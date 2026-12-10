@@ -2256,9 +2256,14 @@ impl eframe::App for CasparApp {
         self.hosted.media.attach_template_view(frame);
         // A panic outside the panels (a menu, a dialog) skips the rest of the
         // frame rather than ending the process and playout with it.
-        if let Err(caught) = caspar_log::crash::catch("the window", || self.frame(ui)) {
-            self.guard.record(crate::panel_guard::FRAME, caught);
-            ctx.request_repaint();
+        match caspar_log::crash::catch("the window", || self.frame(ui)) {
+            // Open dialogs keep their place across frames that draw none
+            // (minimized, a panic): os_window::frame_drawn.
+            Ok(()) => caspar_common::os_window::frame_drawn(&ctx),
+            Err(caught) => {
+                self.guard.record(crate::panel_guard::FRAME, caught);
+                ctx.request_repaint();
+            }
         }
         // What this frame's keys, clicks, menus and OSC triggers played goes
         // to the servers now, as the original sends from inside the key or

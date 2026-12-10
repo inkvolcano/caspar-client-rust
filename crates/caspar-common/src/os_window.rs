@@ -490,8 +490,29 @@ fn esc_pressed(ui: &Ui, embedded: Option<Id>) -> bool {
 
 /// Whether the dialog `id` is opening this pass: it was not drawn in the
 /// pass before. Records that it is drawn now.
+fn frames_key() -> Id {
+    Id::unique("caspar-os-window-frames-drawn")
+}
+
+/// Says that the window drew a whole frame: its `ui` ran to the end. Call it
+/// once at the end of every such frame. A dialog then counts as opening when
+/// it was not drawn in the last whole frame before this one, so a pass
+/// that draws no dialogs (the minimized window's logic pass, a frame whose
+/// `ui` panicked before the dialogs) does not make an open dialog start over
+/// (re-centred, its own size, the focus back on its first field): in Qt a
+/// dialog the operator moved stays put across a minimize and restore. Without
+/// it (tests, a host that never calls it), egui's passes are counted instead.
+pub fn frame_drawn(ctx: &Context) {
+    ctx.data_mut(|d| {
+        let frames = d.get_temp::<u64>(frames_key()).unwrap_or(0);
+        d.insert_temp(frames_key(), frames + 1);
+    });
+}
+
 fn opening_pass(ctx: &Context, id: Id) -> bool {
-    let pass = ctx.cumulative_pass_nr();
+    let pass = ctx
+        .data(|d| d.get_temp::<u64>(frames_key()))
+        .unwrap_or_else(|| ctx.cumulative_pass_nr());
     let key = id.with("os-window-drawn");
     let last = ctx.data_mut(|d| {
         let last = d.get_temp::<u64>(key);
@@ -678,6 +699,38 @@ mod tests {
         // Closed for a pass (OK, Esc, the title bar), it opens anew: Qt
         // builds a new dialog.
         assert_eq!(seen, [true, false, true]);
+    }
+
+    /// With the window counting its whole frames, passes that draw no
+    /// dialog and are not whole frames (minimized, a panicked `ui`) leave an
+    /// open dialog as it was; whole frames without it close it.
+    #[test]
+    fn a_minimized_or_panicked_pass_does_not_reopen_a_dialog() {
+        let ctx = Context::default();
+        let mut seen = Vec::new();
+        // (draw the dialog, the frame is whole)
+        for (drawn, whole) in [
+            (true, true),
+            (true, true),
+            (false, false), // minimized: the logic pass only
+            (false, false),
+            (true, false), // drawn, then the window's ui panicked
+            (true, true),
+            (false, true), // closed
+            (true, true),
+        ] {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if drawn {
+                    let _ =
+                        OsWindow::new("Settings").show(ui.ctx(), |ui| seen.push(opening(ui.ctx())));
+                }
+            });
+            out.textures_delta.clear();
+            if whole {
+                frame_drawn(&ctx);
+            }
+        }
+        assert_eq!(seen, [true, false, false, false, true]);
     }
 
     #[test]
