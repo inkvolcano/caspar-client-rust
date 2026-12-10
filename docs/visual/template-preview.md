@@ -74,8 +74,10 @@ It builds both harnesses, runs every scenario under Xvfb, rewrites the golden
 files from the Qt results, and leaves side-by-side pictures in
 `target/template-parity/report/`. About 40 seconds.
 
-Two environment variables matter in a container: `QTWEBENGINE_DISABLE_SANDBOX=1`
-(Qt WebEngine as root) and `WEBKIT_DISABLE_COMPOSITING_MODE=1`. Without the
-second, WebKitGTK on Xvfb draws nothing at all, while scripts still run.
-Whether the client's preview is blank on a Linux machine without GPU
-acceleration was not checked.
+In a container, Qt WebEngine runs as root only with
+`QTWEBENGINE_DISABLE_SANDBOX=1`, which `compare.sh` sets.
+
+WebKitGTK draws normally on Xvfb (software rendering, compositing on), as
+long as the view's bounds are set again once its window is shown: the panel
+does that every frame. A harness that set them once, before the window was
+mapped, got a blank view; that was the harness, not the client.

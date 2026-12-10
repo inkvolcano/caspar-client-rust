@@ -28,9 +28,8 @@ XVFB=$!
 trap 'kill $XVFB 2>/dev/null || true' EXIT
 sleep 1
 export DISPLAY="$DISPLAY_NUM"
-# Qt WebEngine as root in a container needs the sandbox off. WebKitGTK on a
-# software X server draws nothing in compositing mode.
-export QTWEBENGINE_DISABLE_SANDBOX=1 WEBKIT_DISABLE_COMPOSITING_MODE=1
+# Qt WebEngine as root in a container needs the sandbox off.
+export QTWEBENGINE_DISABLE_SANDBOX=1
 
 for scenario in $(awk '$1 == "scenario" { print $2 }' "$FIX/scenarios.txt"); do
     "$ROOT/oracle/build/template_view" "$FIX/templates" "$FIX/scenarios.txt" "$scenario" "$OUT/qt" 2>/dev/null \
