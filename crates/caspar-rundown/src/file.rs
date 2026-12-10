@@ -222,7 +222,11 @@ mod tests {
 
         let movie = tree.item(tree.children(Some(top[0]))[0]);
         assert_eq!(
-            (movie.label.as_str(), movie.name.as_str(), movie.device_name.as_str()),
+            (
+                movie.label.as_str(),
+                movie.name.as_str(),
+                movie.device_name.as_str()
+            ),
             ("Bumper", "AMB", "Local")
         );
         assert_eq!(movie.color, "#336699");

@@ -581,7 +581,7 @@ fn http_items_need_a_url_to_schedule() {
         method: http::Method::Post,
         base: base(),
         url: String::new(),
-        http_data: "a=1".into(),
+        http_data: vec![("a".into(), "1".into())],
         trigger_on_next: true,
     };
     assert!(item.execute(Update, &ctx(&t)).is_empty());
@@ -593,7 +593,7 @@ fn http_items_need_a_url_to_schedule() {
         item.execute(Next, &ctx(&t)),
         [Effect::Control(ControlEffect::HttpPost {
             url: "http://x/".into(),
-            data: "a=1".into()
+            data: vec![("a".into(), "1".into())]
         })]
     );
 }

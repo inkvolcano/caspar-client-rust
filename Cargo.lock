@@ -880,6 +880,7 @@ name = "caspar-playout"
 version = "0.1.0"
 dependencies = [
  "caspar-amcp",
+ "caspar-commands",
  "caspar-common",
  "qtcompat",
 ]

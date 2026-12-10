@@ -236,14 +236,23 @@ impl GatewayCommand {
         writer.write_text_element("isexit", qt::bool_text(self.props.is_exit));
         writer.write_text_element("exitlabel", &self.props.exit_label);
         writer.write_text_element("selectedexitlabel", &self.props.selected_exit_label);
-        writer.write_text_element("conditionenabled", qt::bool_text(self.props.condition_enabled));
+        writer.write_text_element(
+            "conditionenabled",
+            qt::bool_text(self.props.condition_enabled),
+        );
         writer.write_text_element(
             "conditionoperator",
             &qt::number_i32(self.props.condition_operator),
         );
         writer.write_text_element("conditionhour", &qt::number_i32(self.props.condition_hour));
-        writer.write_text_element("conditionminute", &qt::number_i32(self.props.condition_minute));
-        writer.write_text_element("conditionsecond", &qt::number_i32(self.props.condition_second));
+        writer.write_text_element(
+            "conditionminute",
+            &qt::number_i32(self.props.condition_minute),
+        );
+        writer.write_text_element(
+            "conditionsecond",
+            &qt::number_i32(self.props.condition_second),
+        );
         writer.write_text_element("conditionexitlabel", &self.props.condition_exit_label);
     }
 }

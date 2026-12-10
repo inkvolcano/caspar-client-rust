@@ -210,7 +210,10 @@ mod tests {
         assert!(movie().gateway().is_none());
         let mut gateway = GatewayCommand::new();
         gateway.set_exit_label("Exit C");
-        assert_eq!(Command::from(gateway).gateway().unwrap().exit_label, "Exit C");
+        assert_eq!(
+            Command::from(gateway).gateway().unwrap().exit_label,
+            "Exit C"
+        );
     }
 
     #[test]
