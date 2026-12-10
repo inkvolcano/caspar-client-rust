@@ -520,6 +520,14 @@ impl HostedPanels {
                 self.follow_gateways(outside, &mut effects, gateway);
             }
         }
+        // A gateway a rundown reached outside its player (a GPI pulse goes
+        // to the rundowns themselves) waits in the workspace: it is followed
+        // here too, so it crosses tabs while the window is hidden.
+        let pending = self.rundown.model.workspace().pending_gateway();
+        if let Some(gateway) = pending.map(str::to_owned) {
+            let outside = outside.get_or_insert_with(|| outside_for(&hook, services, redirect));
+            self.follow_gateways(outside, &mut effects, gateway);
+        }
         // A rundown's Stop Auto-Loops reaches every tab and the Shotbox.
         self.stop_all_if_asked(services);
         // The Shotbox's timers and its movies' OSC.
@@ -693,6 +701,29 @@ impl HostedPanels {
                 return;
             }
         }
+    }
+
+    /// The GPI box's pulses (`RundownWidget::gpiPortTriggered`): every tab's
+    /// rundown hears them, as every `RundownTreeWidget` connects to
+    /// `gpiTriggered`, and runs `executeCommand(binding, GpiPulse, nullptr)`
+    /// on its current row. What that plays, a gateway into another tab
+    /// included, is played by the next [`play`](Self::play).
+    pub fn gpi_pulses(
+        &mut self,
+        updates: &[caspar_core::GpiUpdate],
+        host: &dyn caspar_rundown::Host,
+        preview_redirect: bool,
+    ) {
+        let vm = &mut self.rundown.model;
+        vm.with_rundowns(|rundowns| {
+            crate::gpi::ShellGpi::deliver(
+                updates,
+                rundowns.iter_mut().map(|r| &mut **r),
+                host,
+                preview_redirect,
+            )
+        });
+        vm.settle();
     }
 
     /// What a tab's player reported: a gateway that leads into another tab
