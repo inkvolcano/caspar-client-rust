@@ -45,7 +45,7 @@ says how the two are compared, what was fixed and what is left.
 | 6 | The Duration panel had a title tab ("iNews") with a menu. `DurationWidget` is a bare widget in its column, with no tab widget. | No title tab (`dock::NO_TITLE_TAB`), so the counter sits where the C++ one does. |
 | 7 | The two clocks always kept 130 px each, so in a column under 263 px the second clock was pushed out of the panel. | `ClockWidget::rebuildLayout`'s layout (`clock::card_layout`): the halves share the width, the first takes the odd pixel, and a card narrower than its 130 px frame shows the frame cut to its half, as Qt does. Stacked cards share the height and overlap by 2 px as in C++ (`expandedHeight` counts 14 px for a 17 px label). |
 | 8 | A grey 1 px line was drawn between side-by-side clocks. The C++ divider (`QFrame::VLine` with only `color` in its style sheet) is not painted in any theme. | The divider keeps its pixel and draws nothing. |
-| 9 | The clocks turned over on the second, but the wait was counted in whole milliseconds. | Counted in nanoseconds (`clock::until_next_second`), so a wake-up a hair early asks again for the rest. The C++ clocks tick from whenever the panel was made (known issue 99). |
+| 9 | The clocks turned over on the second, but the wait was counted in whole milliseconds. | Counted in nanoseconds (`clock::until_next_second`), so a wake-up a hair early asks again for the rest. The C++ clocks tick from whenever the panel was made (known issue 103). |
 
 ## Accepted
 

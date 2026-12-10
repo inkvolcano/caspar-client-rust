@@ -68,7 +68,7 @@ Severity:
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
 | 59 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
-| 99 | Clock | Cosmetic | The clocks change up to a second after the real second, and now and then skip or repeat a second | always |
+| 103 | Clock | Cosmetic | The clocks change up to a second after the real second, and now and then skip or repeat a second | always |
 | 65 | Rundown | Degraded | A 2,000-item rundown takes 1.27 GB and 17-41 s to open; under full OSC an arrow key takes 216 ms to show, one in four over a second | large shows (many rows, many servers sending OSC) |
 | 66 | Recovery | Degraded | After a crash with ten rundowns open, the tenth recovered rundown is read over the ninth and the copies are deleted | ten tabs open at a crash |
 | 67 | Auto-save | Degraded | Every auto-save holds the window 430-500 ms with nine 2,000-item rundowns, even when nothing changed | large shows with auto-save on |
@@ -1431,7 +1431,7 @@ Severity:
 - **Rust:** matches the C++ client (`dock::min_width` gives Audio Levels 200
   px). If the C++ client is fixed, give Audio Levels the page's width in
   `dock::min_width` too.
-## 99. Server Status: Download Server for another server raises the first one's window
+## 102. Server Status: Download Server for another server raises the first one's window
 
 - **Severity:** Cosmetic (confusing; nothing is lost).
 - **Where:** `ServerDownloadDialog::openFor`
@@ -1450,7 +1450,7 @@ Severity:
   asked for. A candidate for the C++ decisions list.
 - **Rust:** does the same as C++ (item 428, `Help::open_server_download`,
   docs/parity/attention.md).
-## 99. Clock: the digits change anywhere in the second, and skip or repeat one
+## 103. Clock: the digits change anywhere in the second, and skip or repeat one
 
 - **Where:** `ClockWidget`'s constructor starts `clockTimer` with
   `start(1000)` once, whenever the panel is built, and `updateClocks` shows

@@ -323,7 +323,7 @@ impl ClockPanel {
 /// The digits turn over on the second. (`ClockWidget` ticks every 1000 ms
 /// from whenever the panel was made, on a coarse timer, so the C++ clocks
 /// turn over anywhere in the second, up to a second late, and now and then
-/// skip or repeat a second; see known issue 99.)
+/// skip or repeat a second; see known issue 103.)
 pub fn until_next_second(now: DateTime<Utc>) -> std::time::Duration {
     let nanos = now.timestamp_subsec_nanos().min(999_999_999);
     std::time::Duration::from_nanos(u64::from(1_000_000_000 - nanos))
