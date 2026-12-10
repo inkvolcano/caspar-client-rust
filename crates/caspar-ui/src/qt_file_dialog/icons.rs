@@ -177,7 +177,7 @@ pub fn disabled(source: &Picture, window: [u8; 3]) -> Picture {
         intensity -= 51;
     }
     let mut rgba = source.rgba.clone();
-    for pixel in rgba.chunks_exact_mut(4) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
         // qGray.
         let gray =
             (i32::from(pixel[0]) * 11 + i32::from(pixel[1]) * 16 + i32::from(pixel[2]) * 5) / 32;
@@ -492,7 +492,7 @@ fn render(file: &Path, px: usize) -> Option<Picture> {
     resvg::render(&tree, transform, &mut pixmap.as_mut());
     // tiny-skia is premultiplied.
     let mut rgba = pixmap.take();
-    for pixel in rgba.chunks_exact_mut(4) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
         let a = u32::from(pixel[3]);
         if a > 0 && a < 255 {
             for c in &mut pixel[..3] {

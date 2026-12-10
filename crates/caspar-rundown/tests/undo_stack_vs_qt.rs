@@ -97,6 +97,8 @@ fn replay(script: &str) -> String {
                 description: label.to_string(),
                 before,
                 after: state,
+                before_keys: Vec::new(),
+                after_keys: Vec::new(),
             });
         } else if line == "undo" {
             restored = stack.undo().copied();
