@@ -105,7 +105,13 @@ pub fn library_row(
         name: model.name.clone(),
         timecode: model.timecode.clone(),
     };
-    caspar_rundown::file::library_item(&item, factory, channel, videolayer)
+    let mut row = caspar_rundown::file::library_item(&item, factory, channel, videolayer)?;
+    // The audio widget keeps the Library model's length too
+    // (`RundownItemFactory`), though only a movie's is saved.
+    if model.r#type == "AUDIO" && row.timecode.is_empty() {
+        row.timecode = model.timecode.clone();
+    }
+    Some(row)
 }
 
 fn group_command() -> Cmd {
@@ -1994,11 +2000,11 @@ mod tests {
             timecode: "00:00:12:10".into(),
             ..Default::default()
         };
-        let movie = library_row(&model("MOVIE"), 1, 10).unwrap();
+        let movie = library_row(&model("MOVIE"), FactorySettings::default(), 1, 10).unwrap();
         assert_eq!(movie.timecode, "00:00:12:10");
-        let audio = library_row(&model("AUDIO"), 1, 10).unwrap();
+        let audio = library_row(&model("AUDIO"), FactorySettings::default(), 1, 10).unwrap();
         assert_eq!(audio.timecode, "00:00:12:10");
-        let still = library_row(&model("STILL"), 1, 10).unwrap();
+        let still = library_row(&model("STILL"), FactorySettings::default(), 1, 10).unwrap();
         assert_eq!(still.timecode, "");
 
         let mut vm = CoreRundownVm::in_memory();
