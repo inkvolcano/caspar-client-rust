@@ -15,4 +15,7 @@ pub mod media_info_summary;
 pub mod meter_ballistics;
 pub mod ndi_input_rules;
 pub mod presenter_output_rules;
+pub mod reference_capture_rules;
+pub mod reference_image;
+pub mod watch_folder_rules;
 mod qt_extra;
