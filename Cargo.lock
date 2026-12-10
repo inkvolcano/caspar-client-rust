@@ -1060,6 +1060,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-rundown-io"
+version = "0.1.0"
+dependencies = [
+ "caspar-common",
+ "caspar-db",
+ "caspar-ops",
+ "chrono",
+ "log",
+ "md-5 0.10.6",
+ "qtcompat",
+ "tempfile",
+]
+
+[[package]]
 name = "caspar-settings"
 version = "0.1.0"
 dependencies = [
