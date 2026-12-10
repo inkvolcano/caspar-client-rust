@@ -20,6 +20,7 @@ audio-out = ["caspar-preview/audio-out"]
 
 [dependencies]
 caspar-common = { path = "../caspar-common" }
+caspar-screens = { path = "../caspar-screens" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
