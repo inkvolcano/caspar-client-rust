@@ -165,6 +165,8 @@ pub async fn connect_in_order(
     per_address: Duration,
 ) -> std::io::Result<TcpStream> {
     let addresses: Vec<_> = tokio::net::lookup_host((host, port)).await?.collect();
+    // Every address, then the whole list again, as QAbstractSocket does.
+    let addresses = qtcompat::socket::connect_order(&addresses);
     let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "host not found");
     for (i, address) in addresses.iter().enumerate() {
         let attempt = TcpStream::connect(address);
@@ -706,7 +708,9 @@ impl Client {
                 tcp
             }
         };
-        tcp.set_nodelay(true).ok();
+        // QHttpNetworkConnectionChannel::_q_connected: keepalive on with the
+        // system's timings, LowDelayOption left off (commented out in Qt).
+        socket2::SockRef::from(&tcp).set_keepalive(true).ok();
         if !key.tls {
             return Ok(Connection {
                 stream: Box::new(tcp),

@@ -240,7 +240,7 @@ impl Actor {
                 Step::Connected(result) => {
                     self.connecting = None;
                     if let Some(stream) = result {
-                        stream.set_nodelay(true).ok();
+                        // Nagle stays on, as on the original's QTcpSocket.
                         // a message cut off by the previous connection's loss
                         // must not run into the first one on this connection
                         self.parser.clear();
@@ -286,6 +286,7 @@ async fn connect_in_order(host: &str, port: u16) -> std::io::Result<TcpStream> {
     const QT_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
     let addresses: Vec<_> = tokio::net::lookup_host((host, port)).await?.collect();
     let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "host not found");
+    let addresses = qtcompat::socket::connect_order(&addresses);
     for (i, address) in addresses.iter().enumerate() {
         let result = if i + 1 < addresses.len() {
             tokio::time::timeout(QT_CONNECT_TIMEOUT, TcpStream::connect(address))

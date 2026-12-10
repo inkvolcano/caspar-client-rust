@@ -28,6 +28,19 @@ pub mod template_packs;
 pub use settings::{Device, MemorySettings, Settings};
 pub use template_packs::{InstallerPacks, TemplatePacks};
 
+/// The socket options `QNetworkAccessManager` gives its connections (the
+/// original's relay and Sheets reads go through one), in place of
+/// reqwest's: keepalive on with the system's two-hour idle time, Nagle on,
+/// no user timeout. The same as `caspar_updater::http::qnam_sockets`.
+pub(crate) fn qnam_sockets(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    builder
+        .tcp_nodelay(false)
+        .tcp_keepalive(std::time::Duration::from_secs(7200))
+        .tcp_keepalive_interval(None)
+        .tcp_keepalive_retries(None)
+        .tcp_user_timeout(None)
+}
+
 /// Qt 6's system proxy for each request (`qtcompat::proxy`), in place of
 /// reqwest's own reading of the environment: the original's
 /// `QNetworkAccessManager` asked the system, and on Linux libproxy reads the

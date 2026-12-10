@@ -1499,6 +1499,7 @@ dependencies = [
  "qtcompat",
  "rustls",
  "rustls-native-certs",
+ "socket2",
  "sys-locale",
  "tokio",
  "tokio-rustls",
