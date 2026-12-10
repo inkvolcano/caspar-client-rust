@@ -15,6 +15,7 @@ use crate::hosted::TimedLocks;
 use crate::services::Services;
 use crate::shell::Shell;
 use caspar_panel_status::server_status::ServerInfo;
+use caspar_rundown::Effect;
 use chrono::TimeZone;
 use egui::accesskit::{Node, NodeId, Role, TreeUpdate};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect};
@@ -767,4 +768,70 @@ fn every_inspector_edit_saves_what_the_original_saves() {
         stale.is_empty(),
         "listed as known differences but now the same: {stale:?}"
     );
+}
+
+/// The Auto-Loop row (item 271): opening a rundown selects its first row and
+/// loads it into the Inspector, which must not tell the on-air layer that an
+/// Auto-Loop row's switch changed (that started its loop with no Play). The
+/// delay box writes only the delay, as the C++ widget's two slots do, so a
+/// new delay never restarts a running countdown; the box writes the switch.
+#[test]
+fn the_auto_loop_row_reports_only_what_the_operator_changed() {
+    let defaults = read_defaults();
+    let mut window = Window::new();
+    for kind in ["MOVIE", "STILL"] {
+        let item =
+            defaults[kind].replace("<autoloop>false</autoloop>", "<autoloop>true</autoloop>");
+        window.open(&item);
+        window.idle(3);
+        let auto_loop = |effects: Vec<(_, Effect)>| -> Vec<Effect> {
+            effects
+                .into_iter()
+                .map(|(_, e)| e)
+                .filter(|e| {
+                    matches!(
+                        e,
+                        Effect::AutoLoopChanged { .. } | Effect::AutoLoopDelayChanged { .. }
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(
+            auto_loop(window.vm.take_effects()),
+            [],
+            "{kind}: selecting the row reports nothing"
+        );
+        let section = if kind == "MOVIE" { "Video" } else { "Image" };
+        let edit = |nth, action: &str, value: &str| Edit {
+            section: section.into(),
+            label: "Auto-Loop".into(),
+            nth,
+            action: action.into(),
+            value: value.into(),
+        };
+        window.edit(&edit(1, "spin", "9")).expect("delay");
+        let item_id = window.vm.rundown().current().expect("current row");
+        assert_eq!(
+            auto_loop(window.vm.take_effects()),
+            [Effect::AutoLoopDelayChanged {
+                item: item_id,
+                seconds: 9
+            }],
+            "{kind}: the delay box writes the delay only"
+        );
+        window.edit(&edit(0, "check", "flip")).expect("switch");
+        window.idle(2);
+        assert_eq!(
+            auto_loop(window.vm.take_effects()),
+            [Effect::AutoLoopChanged {
+                item: item_id,
+                auto_loop: false
+            }],
+            "{kind}: the box writes the switch only"
+        );
+        assert_eq!(
+            window.vm.rundown().tree().command(item_id).auto_loop(),
+            Some((false, 9))
+        );
+    }
 }

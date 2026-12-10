@@ -1171,6 +1171,27 @@ impl FormSection {
         }
     }
 
+    /// The Auto-Loop row's box (`switch`) or delay spin box.
+    fn write_auto_loop(&mut self, cx: &mut Ctx, i: usize, switch: bool) {
+        let Some(item) = cx.alive(self.item) else {
+            return;
+        };
+        let Row::AutoLoop { multi } = self.spec.rows[i] else {
+            return;
+        };
+        let st = &self.state[i];
+        let (prop, value) = if switch {
+            ("autoLoop", Value::Bool(st.on))
+        } else {
+            ("autoLoopDelay", Value::Int(st.int))
+        };
+        if multi {
+            cx.apply(item, prop, value);
+        } else {
+            cx.set(item, prop, value);
+        }
+    }
+
     fn write(&mut self, cx: &mut Ctx, i: usize) {
         let Some(item) = cx.alive(self.item) else {
             return;
@@ -1246,10 +1267,7 @@ impl FormSection {
             Row::Text { prop, .. } | Row::Color { prop, .. } => {
                 cx.set(item, prop, Value::Text(st.text))
             }
-            Row::AutoLoop { multi } => {
-                set(cx, "autoLoop", Value::Bool(st.on), multi);
-                set(cx, "autoLoopDelay", Value::Int(st.int), multi);
-            }
+            Row::AutoLoop { .. } => self.write_auto_loop(cx, i, true),
             Row::Rotation { .. } => {}
         }
     }
@@ -1259,6 +1277,7 @@ impl FormSection {
         let id = (self.spec.kind, i);
         let enabled_base = self.state[i].enabled;
         let mut changed = false;
+        let (mut switch_changed, mut delay_changed) = (false, false);
         match &row {
             Row::Combo { .. } => {
                 let st = &mut self.state[i];
@@ -1395,17 +1414,28 @@ impl FormSection {
             Row::AutoLoop { .. } => {
                 let st = &mut self.state[i];
                 layout.wide(ui, |ui| {
-                    changed |= section::check(ui, &mut st.on, "", true);
+                    switch_changed = section::check(ui, &mut st.on, "", true);
                     // What the tick box really took (it is at least the field's height).
                     let rest = ui.available_width();
                     section::field_of_width(ui, rest, |ui| {
-                        changed |= section::spin(ui, &mut st.int, st.min, st.max, " sec", true);
+                        delay_changed =
+                            section::spin(ui, &mut st.int, st.min, st.max, " sec", true);
                     });
                 });
             }
         }
         if changed && !matches!(row, Row::Rotation { .. }) {
             self.write(cx, i);
+        }
+        // The box and the delay are two slots in the C++ widget
+        // (`autoLoopChanged` / `autoLoopDelayChanged`): each writes only its
+        // own property, so a new delay never sets the switch again (which
+        // would restart a running loop's countdown).
+        if switch_changed {
+            self.write_auto_loop(cx, i, true);
+        }
+        if delay_changed {
+            self.write_auto_loop(cx, i, false);
         }
     }
 }

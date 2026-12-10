@@ -51,6 +51,17 @@ port's tests state the behaviour chosen here.
   so Ctrl+Z after Absorb undid whatever came before it and the absorbed rows
   were gone for good. <!-- difference: rundown/absorb-extract-transforms-undo-steps -->
 
+- **An Auto-Loop switch or delay set to the value it has is not reported.**
+  The C++ command's `setAutoLoop`/`setAutoLoopDelay` emit their signal on
+  every call, and the row's widget answers `autoLoopChanged(true)` with
+  `restartCountdown`. The Inspector box never calls them with an unchanged
+  value, but Enable Auto-Loop over a selection where some rows are already on
+  and a multi-row Inspector edit do: in the C++ those rows' running loops
+  started their countdown again, so their next fire moved. Here
+  `set_item_auto_loop`/`set_item_auto_loop_delay` report an `AutoLoopChanged`/
+  `AutoLoopDelayChanged` effect only for a row whose value changed, and the
+  on-air engine never restarts a countdown that is already running. <!-- difference: rundown/auto-loop-unchanged-not-reported -->
+
 ## Kept on purpose
 
 Odd, but something may rely on it; each has a test or a comment at the code.
