@@ -67,7 +67,7 @@ fn an_osc_control_message_plays_its_row_on_the_server() {
 
 /// A GPI pulse bound to Play (Settings > GPI) plays the current row of the
 /// open rundown, as `RundownWidget::gpiPortTriggered` does: through the
-/// window's `playout`, with the box a stand-in.
+/// window's `playout`, with a fake GPI box the test drives.
 #[test]
 fn a_gpi_pulse_plays_the_current_row_on_the_server() {
     let (port, heard) = fake_server();

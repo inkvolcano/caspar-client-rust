@@ -44,7 +44,7 @@ other host file at 90 % or more.
 - `crates/caspar-ui/tests/window_host_paths.rs` (the real window, a fake server):
   an OSC `/control/<id>/play` on the client's registry plays that row on the server
   (`CasparApp::remote_triggers`); a GPI pulse bound to Play plays the current row
-  (`CasparApp::playout`, with a stand-in box through `Services::replace_gpi`); a
+  (`CasparApp::playout`, with a fake GPI box through `Services::replace_gpi`); a
   `SaveRundownEvent` on the bus writes the rundown file; Clear Menu empties the
   database's recent list; Save as Preset stores the selected rows in the database.
 - `crates/caspar-onair/tests/player_paths.rs`: a previewed item played clears its

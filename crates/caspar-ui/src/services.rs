@@ -220,7 +220,7 @@ impl Services {
         self.gpi.as_mut()
     }
 
-    /// Puts `gpi` in place of the GPI box, for tests that pulse a stand-in
+    /// Puts `gpi` in place of the GPI box, for tests that pulse a fake GPI
     /// box through the window.
     #[doc(hidden)]
     pub fn replace_gpi(&mut self, gpi: ShellGpi) {
