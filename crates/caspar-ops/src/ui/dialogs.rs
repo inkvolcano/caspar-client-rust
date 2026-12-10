@@ -663,13 +663,36 @@ pub struct RundownVersionsWindow {
     pub open: bool,
     /// The window's state.
     pub model: RundownVersions,
-    confirm: Option<String>,
+    /// The Put Back question and the version it asks about.
+    confirm: Option<(String, usize)>,
     warning: Option<String>,
     confirm_box: Option<MessageBox>,
     warning_box: Option<MessageBox>,
 }
 
 impl RundownVersionsWindow {
+    /// The Put Back question answered: on Yes, puts back `version`, the one
+    /// the question was about (Qt's `exec()`ed box keeps the selection from
+    /// changing while it is up), whatever is selected now.
+    fn answered(
+        &mut self,
+        yes: bool,
+        version: usize,
+        rundown: &mut dyn Rundown,
+        config: &dyn ConfigStore,
+        now: NaiveDateTime,
+        events: &mut Vec<OpsEvent>,
+    ) {
+        self.confirm = None;
+        self.confirm_box = None;
+        if yes {
+            self.model.chosen = Some(version);
+            if let Err(w) = self.model.put_back(rundown, config, now, events) {
+                self.warning = Some(w);
+            }
+        }
+    }
+
     /// A window over `model`.
     pub fn new(model: RundownVersions) -> Self {
         Self {
@@ -747,47 +770,47 @@ impl RundownVersionsWindow {
                 });
                 match r.clicked {
                     Some(0) => self.model.open_chosen(events),
-                    Some(1) => self.confirm = self.model.put_back_question(),
+                    Some(1) => {
+                        self.confirm = self.model.put_back_question().zip(self.model.chosen);
+                    }
                     Some(2) => folder = Some(self.model.folder_to_open()),
                     Some(_) => close = true,
                     None => close |= r.rejected,
+                }
+                // QMessageBox::question/warning with the Versions window as
+                // parent, exec()ed: shown from this window, so they block it
+                // (its list and buttons) until answered.
+                if let Some((question, version)) = self.confirm.clone() {
+                    // QMessageBox::question(Yes | No, No).
+                    let shown = self.confirm_box.get_or_insert_with(|| {
+                        MessageBox::new(MessageSpec::question(
+                            "Put Back",
+                            question,
+                            &[StandardButton::Yes, StandardButton::No],
+                            Some(StandardButton::No),
+                        ))
+                    });
+                    if let Some(answer) = shown.show(ui.ctx(), egui::Id::unique("versions-put-back")) {
+                        let yes = answer.is(StandardButton::Yes);
+                        self.answered(yes, version, rundown, config, now, events);
+                    }
+                }
+                if let Some(w) = self.warning.clone() {
+                    let shown = self
+                        .warning_box
+                        .get_or_insert_with(|| MessageBox::new(MessageSpec::warning("Put Back", w)));
+                    if shown
+                        .show(ui.ctx(), egui::Id::unique("versions-warning"))
+                        .is_some()
+                    {
+                        self.warning = None;
+                        self.warning_box = None;
+                    }
                 }
             });
         open &= !window.close_requested;
         if close {
             open = false;
-        }
-        if let Some(question) = self.confirm.clone() {
-            // QMessageBox::question(Yes | No, No).
-            let shown = self.confirm_box.get_or_insert_with(|| {
-                MessageBox::new(MessageSpec::question(
-                    "Put Back",
-                    question,
-                    &[StandardButton::Yes, StandardButton::No],
-                    Some(StandardButton::No),
-                ))
-            });
-            if let Some(answer) = shown.show(ctx, egui::Id::unique("versions-put-back")) {
-                self.confirm = None;
-                self.confirm_box = None;
-                if answer.is(StandardButton::Yes) {
-                    if let Err(w) = self.model.put_back(rundown, config, now, events) {
-                        self.warning = Some(w);
-                    }
-                }
-            }
-        }
-        if let Some(w) = self.warning.clone() {
-            let shown = self
-                .warning_box
-                .get_or_insert_with(|| MessageBox::new(MessageSpec::warning("Put Back", w)));
-            if shown
-                .show(ctx, egui::Id::unique("versions-warning"))
-                .is_some()
-            {
-                self.warning = None;
-                self.warning_box = None;
-            }
         }
         self.open = open;
         folder
@@ -1009,5 +1032,53 @@ mod tests {
         frame(&ctx, Some(99), height, vec![egui::Event::PointerMoved(at)]);
         let clicked = frame(&ctx, Some(99), height, vec![click(true), click(false)]);
         assert!(clicked.is_some_and(|row| row >= 95), "{clicked:?}");
+    }
+}
+
+#[cfg(test)]
+mod put_back_tests {
+    use super::*;
+    use crate::host::MemoryConfig;
+    use crate::mock::MockRundown;
+    use crate::rundown_versions::keep_version;
+    use chrono::{Duration, NaiveDate};
+
+    /// Yes puts back the version the question named, even when the
+    /// selection moved since (Qt's exec()ed box would not let it).
+    #[test]
+    fn yes_puts_back_the_version_the_question_was_about() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Show.xml");
+        let p = path.to_str().unwrap().to_string();
+        let config = MemoryConfig::default();
+        let mut rundown = MockRundown::new(&p);
+        let t0 = NaiveDate::from_ymd_opt(2026, 11, 16)
+            .unwrap()
+            .and_hms_opt(14, 32, 5)
+            .unwrap();
+        // Versions "older" (index 1) and "newer" (index 0); "now" is current.
+        std::fs::write(&path, b"older").unwrap();
+        keep_version(&p, b"newer", t0, 10);
+        std::fs::write(&path, b"newer").unwrap();
+        keep_version(&p, b"now", t0 + Duration::seconds(1), 10);
+        std::fs::write(&path, b"now").unwrap();
+        let mut window =
+            RundownVersionsWindow::new(RundownVersions::open_for(&rundown, &config).unwrap());
+        window.model.fill(&config);
+        assert_eq!(window.model.versions.len(), 2);
+        window.model.chosen = Some(1);
+        window.confirm = window.model.put_back_question().zip(window.model.chosen);
+        window.model.chosen = Some(0);
+        let mut events = Vec::new();
+        window.answered(
+            true,
+            1,
+            &mut rundown,
+            &config,
+            t0 + Duration::seconds(60),
+            &mut events,
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"older");
+        assert!(window.confirm.is_none());
     }
 }
