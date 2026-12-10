@@ -2410,8 +2410,55 @@ impl CoreRundownVm {
                 }
                 None => {}
             },
+            DragPayload::OtherClientRows { xml, .. } => {
+                use caspar_rundown_tabs::XmlCodec;
+                // `dndData.contains("<items>")`: anything else is not rows.
+                if !xml.contains("<items>") {
+                    return;
+                }
+                let Ok(document) = CommandCodec.read(&xml) else {
+                    return;
+                };
+                let Some(r) = self.rundown_of_mut(target) else {
+                    return;
+                };
+                let outcome = drag_drop::drop_from_other_program(
+                    r,
+                    &document.items,
+                    document.allow_remote_triggering,
+                    anchor,
+                    place,
+                );
+                if !outcome.notice.is_empty() {
+                    self.messages
+                        .push(crate::shell::StatusMessage::new(outcome.notice));
+                }
+            }
             DragPayload::ImageFile(_) | DragPayload::LibraryData(_) => {}
         }
+    }
+
+    /// `RundownTreeBaseWidget::mouseMoveEvent`: a drag of rows has begun.
+    /// The dragged rows are selected and copied (`copySelectedItems`), so
+    /// the clipboard holds them as it does in the original after any drag,
+    /// and the copied rundown XML is returned: it is what the drag carries
+    /// to other programs (`application/rundown-item`). A C++ rundown that
+    /// takes the drop reads the clipboard, not the drag.
+    pub fn drag_started(&mut self, tab: ViewTab, items: &[ViewId]) -> Option<String> {
+        let tab = self.tab_of(tab);
+        let rows: Vec<ItemId> = items.iter().filter_map(|&i| self.id_of(tab, i)).collect();
+        if rows.is_empty() {
+            return None;
+        }
+        let r = self.rundown_of_mut(tab)?;
+        if r.selected() != rows.as_slice() {
+            r.select(rows.first().copied(), &rows);
+        }
+        if !self.workspace.copy_selected_items(tab) {
+            return None;
+        }
+        self.settle();
+        Some(self.workspace.clipboard_text())
     }
 }
 

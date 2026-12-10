@@ -35,6 +35,7 @@ pub mod menu;
 pub mod menu_keys;
 pub mod ndi;
 pub mod onair_host;
+pub mod os_dnd;
 pub mod panel_guard;
 pub mod panel_menu;
 pub mod panels;
