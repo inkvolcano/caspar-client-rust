@@ -175,7 +175,7 @@ impl Default for TemplateCommand {
             auto_play: false,
             template_name: String::new(),
             data: TemplateData::default(),
-            invokes: Vec::new(),
+            invokes: vec![String::new()],
             invoke_hotkey_index: 0,
             pending_invoke_override: String::new(),
             auto_loop: false,

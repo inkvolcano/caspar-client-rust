@@ -68,7 +68,9 @@ impl Inspected for Command {
         match (self, property) {
             (Command::Gateway(gateway), "effectiveExitLabel") => Value::Text(
                 gateway
-                    .effective_exit_label((now.hour(), now.minute(), now.second()))
+                    .effective_exit_label(
+                        now.num_seconds_from_midnight() * 1000 + now.nanosecond() / 1_000_000,
+                    )
                     .to_string(),
             ),
             _ => command_props::get(self, property),
@@ -810,6 +812,7 @@ mod tests {
             now: chrono::Utc.timestamp_millis_opt(1_000).unwrap(),
             help: None,
             server_downloads: Vec::new(),
+            server_configs: Vec::new(),
         }
     }
 

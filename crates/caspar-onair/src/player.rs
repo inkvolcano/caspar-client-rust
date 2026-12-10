@@ -23,6 +23,13 @@ pub trait PlayoutSource: RundownCommand {
     /// with the effective channel (`getChannel()`, a preview override
     /// applied). `None` for a type that does nothing when executed.
     fn play_item(item: &Item<Self>) -> Option<PlayItem>;
+
+    /// Called on the row's own command right after an Invoke was executed
+    /// on it. `play_item` copies, so anything the widget consumes from the
+    /// command while it executes has to be consumed here: a template's
+    /// pending invoke override (`takePendingInvokeOverride`), which must be
+    /// used once. Does nothing by default.
+    fn invoke_executed(&mut self) {}
 }
 
 /// The rundown's stand-in command carries no item fields (no clip, no
@@ -408,6 +415,9 @@ impl Playout {
                         env,
                         now_ms,
                     );
+                    if playout == caspar_rundown::PlayoutType::Invoke {
+                        rundown.tree_mut().command_mut(item).invoke_executed();
+                    }
                     self.handle(rundown, outputs, host, env, now_ms, events);
                 }
                 // The mixer preview: `executePlay()` straight on the

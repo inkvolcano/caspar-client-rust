@@ -89,6 +89,7 @@ impl<C: RundownCommand> Rundown<C> {
         let first = last.map_or(0, |row| row + 1);
         for (offset, data) in items.iter().enumerate() {
             let id = self.tree.insert_data(None, first + offset, data, 1);
+            self.note_read(id);
             self.tree.node_mut(id).expanded = false;
         }
     }
