@@ -13,22 +13,12 @@ wave and update the statuses at the top of the script. Line counts are text line
 | `src/Widgets/Action/ActionWidget.cpp` | 68 | the Action panel (in MainWindow.ui) and its AddActionItemEvent |
 | `src/Widgets/Action/ActionWidget.h` | 17 | the Action panel (in MainWindow.ui) and its AddActionItemEvent |
 | `src/Widgets/Action/ActionWidget.ui` | 85 | the Action panel (in MainWindow.ui) and its AddActionItemEvent |
-| `src/Widgets/Rundown/AbstractRundownWidget.cpp` | 45 | base interface every item widget implements |
-| `src/Widgets/Rundown/AbstractRundownWidget.h` | 51 | base interface every item widget implements |
 | `src/Widgets/Rundown/OpenRundownFromUrlDialog.cpp` | 91 | Open Rundown from URL dialog and its download |
 | `src/Widgets/Rundown/OpenRundownFromUrlDialog.h` | 39 | Open Rundown from URL dialog and its download |
 | `src/Widgets/Rundown/OpenRundownFromUrlDialog.ui` | 120 | Open Rundown from URL dialog and its download |
-| `src/Widgets/Rundown/RundownGroupWidget.cpp` | 863 | group execute/autoplay/loop logic (863 lines); not in items 10, 13, 14 or 17 |
-| `src/Widgets/Rundown/RundownGroupWidget.h` | 121 | group execute/autoplay/loop logic (863 lines); not in items 10, 13, 14 or 17 |
-| `src/Widgets/Rundown/RundownGroupWidget.ui` | 312 | group execute/autoplay/loop logic (863 lines); not in items 10, 13, 14 or 17 |
-| `src/Widgets/Rundown/RundownItemFactory.cpp` | 106 | item type -> widget factory; needs a Rust registry |
-| `src/Widgets/Rundown/RundownItemFactory.h` | 22 | item type -> widget factory; needs a Rust registry |
-| `src/Widgets/Rundown/RundownUndoCommands.h` | 60 | QUndoCommand types for the rundown |
-| `src/Widgets/Rundown/RundownWidgetHelper.h` | 761 | shared item-widget helpers (761 lines): channel/layer, delay, duration, OSC hooks |
-| `src/Widgets/Utils/AutoLoopController.cpp` | 88 | auto-loop timing used by Movie, Audio, ImageScroller, Volume ... |
-| `src/Widgets/Utils/AutoLoopController.h` | 50 | auto-loop timing used by Movie, Audio, ImageScroller, Volume ... |
-| `src/Widgets/Utils/ItemScheduler.cpp` | 98 | delayed execution of item commands |
-| `src/Widgets/Utils/ItemScheduler.h` | 31 | delayed execution of item commands |
+| `src/Widgets/Rundown/RundownItemFactory.cpp` | 106 | item type name -> item mapping; needs a Rust registry (item 8 or 17) |
+| `src/Widgets/Rundown/RundownItemFactory.h` | 22 | item type name -> item mapping; needs a Rust registry (item 8 or 17) |
+| `src/Widgets/Rundown/RundownWidgetHelper.h` | 761 | pure helpers (formatTimecode, humanReadableDuration, formatDelay, formatDuration, timecodeToSeconds, getChannelFps) fit caspar-common; badges/styles/config cache/pixmaps fit item 17. Item 10 has only logPlayoutAction names and the channel-lock check |
 | `tools/check-all.py` | 273 | one command running every suite; the Rust side needs a CI equivalent |
 | `tools/check-panels.py` | 115 | panel id -> widget check; must become a Rust test once panels are wired (item 29) |
 | `tools/check-settings-tabs.py` | 76 | every Settings tab scrolls; a test for caspar-panel-settings |
@@ -48,6 +38,7 @@ wave and update the statuses at the top of the script. Line counts are text line
 | 7 | caspar-db (Sql, DatabaseManager, Core/Models) | main (#3) | 101 | 4,394 |
 | 8 | caspar-commands (45 command types, XML) | started | 109 | 8,926 |
 | 9 | caspar-ndi (runtime-loaded SDK) | main (#2) | 23 | 4,128 |
+| 10 | caspar-rundown (rundown logic without widgets) | started | 10 | 1,719 |
 | 11 | caspar-ui + caspar-client (shell, MainWindow, styles, assets) | main (#6) | 254 | 11,034 |
 | 12 | caspar-core (event bus, managers, events) | started | 163 | 4,482 |
 | 13 | caspar-playout media items | started | 45 | 19,526 |
@@ -75,7 +66,7 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 - **9** (caspar-ndi (runtime-loaded SDK)): NdiSourceQuery (NDI LIST) is item 20's; NdiInputRules is item 2's. Audio playback is behind the `playback` feature.
 - **11** (caspar-ui + caspar-client (shell, MainWindow, styles, assets)): Bundles 3 of the 10 OpenSans weights (Bold, Regular, Semibold); the italics, Light and ExtraBold are not used yet. Panels are placeholders until item 29. PanelRegistry/PanelFit are temporary copies until item 3 merges.
 - **7** (caspar-db (Sql, DatabaseManager, Core/Models)): Playout::PlayoutType is a local copy until item 3 merges.
-- **10** (caspar-rundown (rundown logic without widgets)): Owns no C++ file outright: it extracts logic from src/Widgets/Rundown. The unowned Rundown and Utils files above are its natural scope.
+- **10** (caspar-rundown (rundown logic without widgets)): Branch claude/project-thread-hsncch, no PR yet. Covers the logic of RundownGroupWidget (not its painting), RundownUndoCommands, AbstractRundownWidget (as a trait), AutoLoopController and ItemScheduler. It emits Effect::Execute; turning that into what each item type sends is items 13/14, wired up in item 28.
 
 ## Not ported on purpose
 
@@ -619,6 +610,21 @@ Merged: 27,770 lines (13.4%). In open PRs: 7,441 lines (3.6%). These are source 
 - `src/lib/ndi/include/Processing.NDI.deprecated.h` (230)
 - `src/lib/ndi/include/Processing.NDI.structs.h` (403)
 - `src/lib/ndi/include/Processing.NDI.utilities.h` (258)
+
+</details>
+
+<details><summary>Item 10: caspar-rundown (rundown logic without widgets) (started), 10 files</summary>
+
+- `src/Widgets/Rundown/AbstractRundownWidget.cpp` (45)
+- `src/Widgets/Rundown/AbstractRundownWidget.h` (51)
+- `src/Widgets/Rundown/RundownGroupWidget.cpp` (863)
+- `src/Widgets/Rundown/RundownGroupWidget.h` (121)
+- `src/Widgets/Rundown/RundownGroupWidget.ui` (312)
+- `src/Widgets/Rundown/RundownUndoCommands.h` (60)
+- `src/Widgets/Utils/AutoLoopController.cpp` (88)
+- `src/Widgets/Utils/AutoLoopController.h` (50)
+- `src/Widgets/Utils/ItemScheduler.cpp` (98)
+- `src/Widgets/Utils/ItemScheduler.h` (31)
 
 </details>
 

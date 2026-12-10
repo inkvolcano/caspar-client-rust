@@ -1,0 +1,53 @@
+# caspar-common: deliberate differences from the C++ client
+
+## Batch B (media, audio and templates)
+
+- **Reference images are encoded by the `image` crate, not Qt's codecs**
+  (`reference_image`). A picture this client stores has the same size, the same
+  format (JPEG quality 85, or PNG when it has an alpha channel) and the same
+  data-URI shape as one the C++ client stores, but the JPEG/PNG bytes come from
+  a different encoder and the downscale uses a triangle filter rather than Qt's
+  smooth transformation. Pictures written by either client read in both, and
+  the hover HTML around them is byte-identical (checked by the oracle).
+- **A lone UTF-16 surrogate in JSON reads as U+FFFD** (`qt_json`). Qt keeps
+  `"\ud800"` as that code unit; a Rust `String` cannot hold one. Everything else
+  about Qt's JSON reader and compact writer (lenient escapes, sorted keys, last
+  duplicate wins, integer/double split, number formatting, error wording) is
+  ported and checked against Qt 6.4.2.
+- **`fmt_f` / `fmt_g` round exact ties away from zero here**, as Qt does
+  (`QString::number(-70.25, 'f', 1)` is `-70.3`). This is a fix relative to
+  `qtcompat::fmt_f`/`fmt_g`, which use Rust's round-half-to-even; the crate-local
+  versions in `qt_extra.rs` are meant to replace those in `qtcompat`.
+- **`%N` inside names is not re-substituted** (as everywhere in the port): NDI
+  source names, presenter URLs and template data are formatted directly rather
+  than through chained `QString::arg`.
+
+## Batch C (app, layout, release and server config rules)
+
+Checked by `oracle/common_batch_c/build.sh`, which runs the original headers
+(Qt 6.4.2) over about 21,000 inputs; `tests/oracle_batch_c.rs` replays them all
+and every output matches.
+
+- **`%N` inside fields is not re-substituted** (`client_release::record_text`,
+  `server_releases::unique_folder`). The original builds the download record
+  and the "name (2)" folder with chained `QString::arg`, so a tag, asset or
+  folder name holding `%1` would have it replaced by the next field. The port
+  writes each field as it is.
+- **Equal keys keep their input order** where the original uses `std::sort`
+  (dump files by date, builds by date, release notes by version, nightly
+  branches). `std::sort` leaves ties in an unspecified order; the port's sort
+  is stable. `ServerConfigSchema::check` used `std::stable_sort` and is the same.
+- **Half a surrogate pair becomes U+FFFD** (`layout_preset::sanitise_name`).
+  Cutting a name at 60 UTF-16 units can split an emoji; Qt keeps the high half,
+  which a Rust `String` cannot hold. Qt writes that half as U+FFFD when it saves
+  the name as UTF-8, so the stored text is the same.
+- **The config reader is a re-implementation of `QXmlStreamReader`, not a
+  port of its generated parser** (`xml_stream.rs`, used by
+  `server_config_xml::parse`). Well-formed files read the same, and every
+  damaged file in the oracle (each cut of the shipped config and a large one,
+  plus 600 with a character dropped) gives Qt's error text and line number.
+  For damage the oracle does not cover, the message can be worded differently
+  from Qt's (Qt lists the tokens its LALR tables expected). Entities declared in
+  an internal DTD subset are expanded as plain text, never re-read as markup.
+- **An invalid `QDateTime` is `None`** (`startup_guard`, `server_releases`):
+  same decisions, different representation.

@@ -1,25 +1,99 @@
 //! The three themes of `Widgets/Stylesheets` (Curve, Flat, Light) as egui
-//! visuals, the Open Sans fonts `Shell/Main.cpp` loads, and the font size
-//! setting.
+//! visuals, the Open Sans fonts `Shell/Main.cpp` loads, the font size setting,
+//! and the fixed colours the panels paint with.
 //!
-//! Each palette is read off the theme's `Default.css`: the colours of the
-//! `QWidget`, `QTreeWidget`, `QTabBar`, `QMenu`, `QPushButton` and `QScrollBar`
-//! rules, which between them paint almost every pixel of the window. Qt
-//! gradients (Curve and Light buttons and tabs) have no egui equivalent and are
-//! flattened to the colour halfway between their two stops.
+//! The theme is not copied out by hand: the original stylesheet files are
+//! embedded unchanged (`assets/stylesheets/<Theme>/`) and parsed by [`qss`], in
+//! the order `loadStyleSheets` concatenates them (Default, Extended, then the
+//! platform file). [`Palette`] is derived from those rules, and a panel that
+//! needs a colour the palette does not carry asks the [`Theme::stylesheet`] for
+//! the rule the original wrote for its widget (`#treeWidgetRundown::item:selected`).
+//!
+//! Qt gradients (Curve and Light buttons and tabs) have no egui widget fill;
+//! visuals use the colour in the middle of the gradient, which is the pixel
+//! the oracle samples from Qt, and [`paint_fill`] draws the real gradient for
+//! panels that paint by hand.
+//!
+//! High DPI: Qt 6 always scales by the screen's device pixel ratio with the
+//! `PassThrough` rounding policy (Main.cpp leaves the Qt 5 attribute commented
+//! out), so a `font-size: 12px` is 12 logical pixels. eframe sets egui's
+//! `pixels_per_point` to the same OS scale factor, and an egui font size is
+//! the em size in points, so sizes carry over one to one. egui's own
+//! Ctrl +/- zoom is switched off: the original has no zoom, and those keys
+//! belong to the shortcut table.
+
+pub mod channel;
+pub mod qss;
+pub mod semantic;
 
 use eframe::egui::{
-    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Stroke, TextStyle,
+    self, epaint, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Pos2, Rect,
+    Stroke, TextStyle,
 };
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::color::Rgba;
+use qss::{Fill, Stylesheet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Theme {
     Curve,
     Flat,
     Light,
+}
+
+/// The platform file `loadStyleSheets` appends for this build.
+pub const PLATFORM: &str = if cfg!(windows) {
+    "Windows"
+} else if cfg!(target_os = "macos") {
+    "Mac"
+} else {
+    "Linux"
+};
+
+macro_rules! sheet {
+    ($theme:literal, $file:literal) => {
+        include_str!(concat!(
+            "../assets/stylesheets/",
+            $theme,
+            "/",
+            $file,
+            ".css"
+        ))
+    };
+}
+
+/// The original stylesheet text of a theme for a platform, as
+/// `(Default, Extended, platform)`. Light has no Mac or Linux file in the
+/// original, so nothing is appended there, as with Qt's failed `QFile::open`.
+pub fn sources(theme: Theme, platform: &str) -> [&'static str; 3] {
+    let platform_file = match (theme, platform) {
+        (Theme::Curve, "Windows") => sheet!("Curve", "Windows"),
+        (Theme::Curve, "Mac") => sheet!("Curve", "Mac"),
+        (Theme::Curve, "Linux") => sheet!("Curve", "Linux"),
+        (Theme::Flat, "Windows") => sheet!("Flat", "Windows"),
+        (Theme::Flat, "Mac") => sheet!("Flat", "Mac"),
+        (Theme::Flat, "Linux") => sheet!("Flat", "Linux"),
+        (Theme::Light, "Windows") => sheet!("Light", "Windows"),
+        _ => "",
+    };
+    match theme {
+        Theme::Curve => [
+            sheet!("Curve", "Default"),
+            sheet!("Curve", "Extended"),
+            platform_file,
+        ],
+        Theme::Flat => [
+            sheet!("Flat", "Default"),
+            sheet!("Flat", "Extended"),
+            platform_file,
+        ],
+        Theme::Light => [
+            sheet!("Light", "Default"),
+            sheet!("Light", "Extended"),
+            platform_file,
+        ],
+    }
 }
 
 impl Theme {
@@ -46,94 +120,145 @@ impl Theme {
         }
     }
 
-    pub fn palette(self) -> Palette {
-        match self {
-            Theme::Flat => Palette {
-                dark: true,
-                window: Rgba::opaque(45, 45, 45),
-                base: Rgba::opaque(28, 28, 28),
-                border: Rgba::opaque(65, 65, 65),
-                text: Rgba::opaque(255, 255, 255),
-                text_dim: Rgba::opaque(190, 190, 190),
-                disabled: Rgba::opaque(128, 128, 128),
-                accent: Rgba::opaque(70, 115, 195),
-                selection: Rgba::new(70, 115, 195, 64),
-                button: Rgba::opaque(35, 35, 35),
-                button_hover_border: Rgba::opaque(70, 115, 195),
-                menu: Rgba::opaque(35, 35, 35),
-                tab: Rgba::new(0, 0, 0, 0),
-                tab_selected: Rgba::opaque(70, 115, 195),
-                pane_line: Rgba::opaque(70, 115, 195),
-                scroll_handle: Rgba::opaque(65, 65, 65),
-            },
-            Theme::Curve => Palette {
-                dark: true,
-                window: Rgba::opaque(64, 64, 64),
-                base: Rgba::opaque(55, 55, 55),
-                border: Rgba::opaque(42, 42, 42),
-                text: Rgba::opaque(255, 255, 255),
-                text_dim: Rgba::opaque(255, 255, 255),
-                disabled: Rgba::opaque(128, 128, 128),
-                accent: Rgba::opaque(80, 80, 80),
-                selection: Rgba::opaque(80, 80, 80),
-                button: Rgba::opaque(70, 70, 70),
-                button_hover_border: Rgba::opaque(42, 42, 42),
-                menu: Rgba::opaque(60, 60, 60),
-                tab: Rgba::opaque(70, 70, 70),
-                tab_selected: Rgba::opaque(75, 75, 75),
-                pane_line: Rgba::opaque(42, 42, 42),
-                scroll_handle: Rgba::opaque(70, 70, 70),
-            },
-            Theme::Light => Palette {
-                dark: false,
-                window: Rgba::opaque(240, 240, 240),
-                base: Rgba::opaque(255, 255, 255),
-                border: Rgba::opaque(190, 190, 190),
-                text: Rgba::opaque(34, 34, 34),
-                text_dim: Rgba::opaque(34, 34, 34),
-                disabled: Rgba::opaque(160, 160, 160),
-                accent: Rgba::opaque(200, 220, 255),
-                selection: Rgba::opaque(200, 220, 255),
-                button: Rgba::opaque(238, 238, 238),
-                button_hover_border: Rgba::opaque(190, 190, 190),
-                menu: Rgba::opaque(248, 248, 248),
-                tab: Rgba::opaque(238, 238, 238),
-                tab_selected: Rgba::opaque(228, 228, 228),
-                pane_line: Rgba::opaque(190, 190, 190),
-                scroll_handle: Rgba::opaque(180, 180, 180),
-            },
+    /// The theme's stylesheet for this platform, parsed once.
+    pub fn stylesheet(self) -> &'static Stylesheet {
+        static SHEETS: [OnceLock<Stylesheet>; 3] =
+            [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+        SHEETS[self as usize].get_or_init(|| Self::stylesheet_for(self, PLATFORM))
+    }
+
+    /// The stylesheet as another platform's build would load it.
+    pub fn stylesheet_for(self, platform: &str) -> Stylesheet {
+        let mut sheet = Stylesheet::default();
+        for text in sources(self, platform) {
+            sheet.append(text);
         }
+        sheet
+    }
+
+    pub fn palette(self) -> Palette {
+        static PALETTES: [OnceLock<Palette>; 3] =
+            [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+        *PALETTES[self as usize].get_or_init(|| Palette::from_stylesheet(self.stylesheet()))
     }
 }
 
-/// The colours one theme paints with.
+/// The colours one theme paints with, each read from the rule named beside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Palette {
+    /// Light is the only theme on a light background.
     pub dark: bool,
     /// `QWidget { background-color }`: panels and the window.
     pub window: Rgba,
-    /// `QTreeWidget` / `QLineEdit`: lists, trees and text fields.
+    /// `QTreeWidget { background-color }`: lists, trees and text fields.
     pub base: Rgba,
+    /// `QTreeWidget { border-color }`.
     pub border: Rgba,
+    /// `QWidget { color }`.
     pub text: Rgba,
-    /// Unselected tabs and menu bar items.
+    /// `QTabBar::tab:!selected { color }`: unselected tabs and menu bar items.
     pub text_dim: Rgba,
+    /// `QWidget:disabled { color }`.
     pub disabled: Rgba,
+    /// The highlight: `QPushButton:hover { border-color }` where a theme hovers
+    /// with its own colour (Flat's blue), else the selection colour, opaque.
     pub accent: Rgba,
-    /// Selected rows and menu items.
+    /// `QTreeWidget::item:selected { background-color }`: selected rows.
     pub selection: Rgba,
+    /// `QPushButton { background-color }` (gradient middle).
     pub button: Rgba,
+    /// `QPushButton:hover { border-color }`.
     pub button_hover_border: Rgba,
-    /// `QMenu` and `QDialog`.
+    /// `QMenu { background-color }`.
     pub menu: Rgba,
+    /// `QTabBar::tab { background-color }` (gradient middle).
     pub tab: Rgba,
+    /// `QTabBar::tab:selected { background-color }` (gradient middle).
     pub tab_selected: Rgba,
     /// The line under a tab bar (`QTabWidget::pane { border-top-color }`).
     pub pane_line: Rgba,
+    /// `QScrollBar::handle:vertical { background-color }`.
     pub scroll_handle: Rgba,
+    /// `QDialog { background-color }`.
+    pub dialog: Rgba,
+    /// `QMenu::item:selected { background-color }`.
+    pub menu_selection: Rgba,
+    /// `QLineEdit { background-color }`.
+    pub line_edit: Rgba,
+    /// `QWidget { border-radius }`: 2 px in Curve and Light, square in Flat.
+    pub radius: u8,
+}
+
+/// The middle colour of a rule's brush, or transparent where the rule sets none.
+fn mid(sheet: &Stylesheet, selectors: &[&str], property: &str) -> Option<Rgba> {
+    selectors
+        .iter()
+        .find_map(|s| sheet.fill(s, property))
+        .map(|f| f.representative())
 }
 
 impl Palette {
+    /// Derives the palette from a theme's rules. Every theme's sheets set all
+    /// of these; the fallbacks only matter for a sheet edited by hand.
+    pub fn from_stylesheet(sheet: &Stylesheet) -> Palette {
+        let transparent = Rgba::new(0, 0, 0, 0);
+        let window =
+            mid(sheet, &["QWidget"], "background-color").unwrap_or(Rgba::opaque(45, 45, 45));
+        let text = sheet
+            .color("QWidget", "color")
+            .unwrap_or(Rgba::opaque(255, 255, 255));
+        let base = mid(sheet, &["QTreeWidget"], "background-color").unwrap_or(window);
+        let border = sheet
+            .first(&["QTreeWidget", "QLineEdit", "QWidget"], "border-color")
+            .and_then(crate::color::parse)
+            .unwrap_or(transparent);
+        let hover = sheet
+            .color("QPushButton:hover", "border-color")
+            .unwrap_or(border);
+        let selection = mid(sheet, &["QTreeWidget::item:selected"], "background-color");
+        // Flat highlights with its blue hover border; Curve and Light hover with
+        // the plain border and highlight only through the selection colour.
+        let accent = if hover != border {
+            hover
+        } else {
+            selection.map_or(hover, |s| Rgba::opaque(s.r, s.g, s.b))
+        };
+        let pane_line = sheet
+            .color("QTabWidget::pane", "border-top-color")
+            .or_else(|| sheet.color("QTabWidget::pane", "border-color"))
+            .unwrap_or(border);
+        let lightness = u32::from(window.r) + u32::from(window.g) + u32::from(window.b);
+        Palette {
+            dark: lightness < 3 * 128,
+            window,
+            base,
+            border,
+            text,
+            text_dim: sheet
+                .color("QTabBar::tab:!selected", "color")
+                .unwrap_or(text),
+            disabled: sheet.color("QWidget:disabled", "color").unwrap_or(text),
+            accent,
+            selection: selection.unwrap_or(accent),
+            button: mid(sheet, &["QPushButton"], "background-color").unwrap_or(window),
+            button_hover_border: hover,
+            menu: mid(sheet, &["QMenu"], "background-color").unwrap_or(window),
+            tab: mid(sheet, &["QTabBar::tab"], "background-color").unwrap_or(transparent),
+            tab_selected: mid(sheet, &["QTabBar::tab:selected"], "background-color")
+                .unwrap_or(window),
+            pane_line,
+            scroll_handle: mid(sheet, &["QScrollBar::handle:vertical"], "background-color")
+                .unwrap_or(border),
+            dialog: mid(sheet, &["QDialog"], "background-color").unwrap_or(window),
+            menu_selection: mid(sheet, &["QMenu::item:selected"], "background-color")
+                .unwrap_or(accent),
+            line_edit: mid(sheet, &["QLineEdit"], "background-color").unwrap_or(base),
+            radius: sheet
+                .px("QWidget", "border-radius")
+                .map_or(0, |r| r.clamp(0.0, 255.0) as u8),
+        }
+    }
+
     pub fn visuals(&self) -> egui::Visuals {
         let c = |c: Rgba| c.to_color32();
         let mut v = if self.dark {
@@ -141,11 +266,17 @@ impl Palette {
         } else {
             egui::Visuals::light()
         };
+        // Qt's raster engine blends glyph coverage linearly in every theme;
+        // egui's dark default (2c - c^2) draws Open Sans visibly heavier than
+        // the original on the dark themes.
+        v.text_options.color_transfer_function = epaint::FontColorTransferFunction::Off;
         v.override_text_color = Some(c(self.text));
+        v.weak_text_color = Some(c(self.text_dim));
         v.panel_fill = c(self.window);
-        v.window_fill = c(self.menu);
+        v.window_fill = c(self.dialog);
         v.window_stroke = Stroke::new(1.0, c(self.border));
         v.extreme_bg_color = c(self.base);
+        v.text_edit_bg_color = Some(c(self.line_edit));
         v.faint_bg_color = c(self.window);
         v.selection.bg_fill = c(self.selection);
         v.selection.stroke = Stroke::new(1.0, c(self.text));
@@ -153,26 +284,27 @@ impl Palette {
         v.window_corner_radius = CornerRadius::ZERO;
         v.menu_corner_radius = CornerRadius::ZERO;
 
-        let flat = CornerRadius::ZERO;
+        let radius = CornerRadius::same(self.radius);
         let w = &mut v.widgets;
         w.noninteractive.bg_fill = c(self.window);
         w.noninteractive.weak_bg_fill = c(self.window);
         w.noninteractive.bg_stroke = Stroke::new(1.0, c(self.border));
         w.noninteractive.fg_stroke = Stroke::new(1.0, c(self.text));
-        w.noninteractive.corner_radius = flat;
+        w.noninteractive.corner_radius = radius;
         for state in [&mut w.inactive, &mut w.open] {
             state.bg_fill = c(self.button);
             state.weak_bg_fill = c(self.button);
             state.bg_stroke = Stroke::new(1.0, c(self.border));
             state.fg_stroke = Stroke::new(1.0, c(self.text));
-            state.corner_radius = flat;
+            state.corner_radius = radius;
         }
         for state in [&mut w.hovered, &mut w.active] {
             state.bg_fill = c(self.button);
             state.weak_bg_fill = c(self.button);
             state.bg_stroke = Stroke::new(1.0, c(self.button_hover_border));
             state.fg_stroke = Stroke::new(1.0, c(self.text));
-            state.corner_radius = flat;
+            state.corner_radius = radius;
+            state.expansion = 0.0;
         }
         v
     }
@@ -212,6 +344,62 @@ impl Palette {
     }
 }
 
+/// Paints a stylesheet brush over `rect`: solid, or the real linear gradient
+/// (Qt's `ObjectBoundingMode`: coordinates are fractions of the rect, `pad`
+/// spread). The gradient is drawn as bands, one per pixel along its axis.
+pub fn paint_fill(painter: &egui::Painter, rect: Rect, fill: &Fill) {
+    let Fill::Linear { start, end, .. } = fill else {
+        painter.rect_filled(rect, CornerRadius::ZERO, fill.at(0.0).to_color32());
+        return;
+    };
+    let at = |fx: f32, fy: f32| {
+        Pos2::new(
+            rect.left() + fx * rect.width(),
+            rect.top() + fy * rect.height(),
+        )
+    };
+    let (p1, p2) = (at(start[0], start[1]), at(end[0], end[1]));
+    let axis = p2 - p1;
+    let len2 = axis.length_sq();
+    let t_of = |p: Pos2| {
+        if len2 <= f32::EPSILON {
+            0.0
+        } else {
+            ((p - p1).dot(axis) / len2).clamp(0.0, 1.0)
+        }
+    };
+    let mut mesh = epaint::Mesh::default();
+    let vertical = axis.y.abs() >= axis.x.abs();
+    let steps = if vertical {
+        rect.height()
+    } else {
+        rect.width()
+    }
+    .ceil()
+    .max(1.0) as usize;
+    for i in 0..=steps {
+        let f = i as f32 / steps as f32;
+        let (a, b) = if vertical {
+            let y = rect.top() + f * rect.height();
+            (Pos2::new(rect.left(), y), Pos2::new(rect.right(), y))
+        } else {
+            let x = rect.left() + f * rect.width();
+            (Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom()))
+        };
+        let colour = fill
+            .at(t_of(Pos2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)))
+            .to_color32();
+        mesh.colored_vertex(a, colour);
+        mesh.colored_vertex(b, colour);
+        if i > 0 {
+            let k = (2 * i) as u32;
+            mesh.add_triangle(k - 2, k - 1, k);
+            mesh.add_triangle(k - 1, k + 1, k);
+        }
+    }
+    painter.add(egui::Shape::mesh(mesh));
+}
+
 /// `FontSize`, in pixels, 12 in a new database. `QString::toInt` gives 0 for
 /// anything unreadable, and the C++ then writes `font-size: 0px`, which Qt
 /// ignores; here that keeps the default.
@@ -222,44 +410,169 @@ pub fn font_size(value: &str) -> f32 {
     }
 }
 
-const OPEN_SANS_REGULAR: &[u8] = include_bytes!("../assets/fonts/OpenSans-Regular.ttf");
-const OPEN_SANS_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/OpenSans-Semibold.ttf");
-const OPEN_SANS_BOLD: &[u8] = include_bytes!("../assets/fonts/OpenSans-Bold.ttf");
+/// The ten Open Sans faces `loadFonts` registers, by file stem.
+pub const FACES: [(&str, &[u8]); 10] = [
+    (
+        "OpenSans-Bold",
+        include_bytes!("../assets/fonts/OpenSans-Bold.ttf"),
+    ),
+    (
+        "OpenSans-BoldItalic",
+        include_bytes!("../assets/fonts/OpenSans-BoldItalic.ttf"),
+    ),
+    (
+        "OpenSans-ExtraBold",
+        include_bytes!("../assets/fonts/OpenSans-ExtraBold.ttf"),
+    ),
+    (
+        "OpenSans-ExtraBoldItalic",
+        include_bytes!("../assets/fonts/OpenSans-ExtraBoldItalic.ttf"),
+    ),
+    (
+        "OpenSans-Italic",
+        include_bytes!("../assets/fonts/OpenSans-Italic.ttf"),
+    ),
+    (
+        "OpenSans-Light",
+        include_bytes!("../assets/fonts/OpenSans-Light.ttf"),
+    ),
+    (
+        "OpenSans-LightItalic",
+        include_bytes!("../assets/fonts/OpenSans-LightItalic.ttf"),
+    ),
+    (
+        "OpenSans-Regular",
+        include_bytes!("../assets/fonts/OpenSans-Regular.ttf"),
+    ),
+    (
+        "OpenSans-Semibold",
+        include_bytes!("../assets/fonts/OpenSans-Semibold.ttf"),
+    ),
+    (
+        "OpenSans-SemiboldItalic",
+        include_bytes!("../assets/fonts/OpenSans-SemiboldItalic.ttf"),
+    ),
+];
+
+/// Open Sans weights, as a stylesheet's `font-weight` picks them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Weight {
+    Light,
+    Regular,
+    Semibold,
+    Bold,
+    ExtraBold,
+}
+
+impl Weight {
+    /// CSS `font-weight` as Qt maps it onto the faces present: `bold` and 700
+    /// are Bold, 600 Semibold, 800+ ExtraBold, 300 and below Light.
+    pub fn from_css(value: &str) -> Weight {
+        match value.trim() {
+            "bold" => Weight::Bold,
+            "normal" => Weight::Regular,
+            v => match v.parse::<u32>() {
+                Ok(n) if n <= 300 => Weight::Light,
+                Ok(n) if n < 600 => Weight::Regular,
+                Ok(600) => Weight::Semibold,
+                Ok(n) if n < 800 => Weight::Bold,
+                Ok(_) => Weight::ExtraBold,
+                Err(_) => Weight::Regular,
+            },
+        }
+    }
+
+    fn stem(self) -> &'static str {
+        match self {
+            Weight::Light => "OpenSans-Light",
+            Weight::Regular => "OpenSans-Regular",
+            Weight::Semibold => "OpenSans-Semibold",
+            Weight::Bold => "OpenSans-Bold",
+            Weight::ExtraBold => "OpenSans-ExtraBold",
+        }
+    }
+}
+
+/// The egui family for a weight and slant, registered by [`fonts`].
+pub fn family(weight: Weight, italic: bool) -> FontFamily {
+    FontFamily::Name(face_name(weight, italic).into())
+}
+
+fn face_name(weight: Weight, italic: bool) -> String {
+    match (weight, italic) {
+        (Weight::Regular, true) => "OpenSans-Italic".to_string(),
+        (w, true) => format!("{}Italic", w.stem()),
+        (w, false) => w.stem().to_string(),
+    }
+}
 
 /// The name bold text is drawn with (`FontFamily::Name`).
-pub const BOLD: &str = "OpenSansBold";
+pub const BOLD: &str = "OpenSans-Bold";
 
-/// `loadFonts`: Open Sans, Semibold on Windows (where Regular looks thin at
-/// these sizes) and Regular elsewhere.
+/// The face the application font is: `QFont("Open Sans Semibold")` on
+/// Windows, where Regular looks thin at these sizes, `QFont("Open Sans")`
+/// elsewhere.
+pub fn body_weight() -> Weight {
+    if cfg!(windows) {
+        Weight::Semibold
+    } else {
+        Weight::Regular
+    }
+}
+
+/// `loadFonts`: every face, the body face first in the proportional family.
+/// egui's own fonts stay behind them for symbols Open Sans lacks.
 pub fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
-    let body = if cfg!(windows) {
-        OPEN_SANS_SEMIBOLD
-    } else {
-        OPEN_SANS_REGULAR
-    };
-    fonts
-        .font_data
-        .insert("OpenSans".into(), Arc::new(FontData::from_static(body)));
-    fonts
-        .font_data
-        .insert(BOLD.into(), Arc::new(FontData::from_static(OPEN_SANS_BOLD)));
+    for (stem, bytes) in FACES {
+        fonts
+            .font_data
+            .insert(stem.into(), Arc::new(FontData::from_static(bytes)));
+    }
+    let fallbacks = fonts
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
     fonts
         .families
         .entry(FontFamily::Proportional)
         .or_default()
-        .insert(0, "OpenSans".into());
-    fonts.families.insert(
-        FontFamily::Name(BOLD.into()),
-        vec![BOLD.into(), "OpenSans".into()],
-    );
+        .insert(0, body_weight().stem().into());
+    for weight in [
+        Weight::Light,
+        Weight::Regular,
+        Weight::Semibold,
+        Weight::Bold,
+        Weight::ExtraBold,
+    ] {
+        for italic in [false, true] {
+            let mut chain = vec![face_name(weight, italic)];
+            chain.extend(fallbacks.iter().cloned());
+            fonts.families.insert(family(weight, italic), chain);
+        }
+    }
     fonts
 }
 
 /// Applies a theme and font size to the whole UI.
+///
+/// The theme preference is pinned to the theme's own darkness, so the OS
+/// switching between light and dark mode does not swap in egui's other
+/// built-in style: like the Qt client, the stylesheet decides.
 pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
     let palette = theme.palette();
-    ctx.set_visuals(palette.visuals());
+    let pref = if palette.dark {
+        egui::ThemePreference::Dark
+    } else {
+        egui::ThemePreference::Light
+    };
+    ctx.options_mut(|o| {
+        o.theme_preference = pref;
+        o.zoom_with_keyboard = false;
+    });
+    ctx.set_visuals_of(egui::Theme::Dark, palette.visuals());
+    ctx.set_visuals_of(egui::Theme::Light, palette.visuals());
     ctx.all_styles_mut(|style| {
         style.text_styles = [
             (TextStyle::Small, FontId::proportional(font_px - 2.0)),
@@ -300,8 +613,24 @@ mod tests {
         let p = Theme::Flat.palette();
         assert_eq!(p.window, Rgba::opaque(45, 45, 45));
         assert_eq!(p.base, Rgba::opaque(28, 28, 28));
+        assert_eq!(p.border, Rgba::opaque(65, 65, 65));
         assert_eq!(p.tab_selected, Rgba::opaque(70, 115, 195));
         assert_eq!(p.selection, Rgba::new(70, 115, 195, 64));
+        assert_eq!(p.accent, Rgba::opaque(70, 115, 195));
+        assert_eq!(p.text_dim, Rgba::opaque(190, 190, 190));
+        assert_eq!(p.dialog, Rgba::opaque(35, 35, 35));
+        assert_eq!(p.radius, 0);
+    }
+
+    #[test]
+    fn curve_flattens_gradients_to_their_middle() {
+        let p = Theme::Curve.palette();
+        assert_eq!(p.window, Rgba::opaque(64, 64, 64));
+        assert_eq!(p.radius, 2);
+        let sheet = Theme::Curve.stylesheet();
+        let button = sheet.fill("QPushButton", "background-color").unwrap();
+        assert!(button.is_gradient());
+        assert_eq!(p.button, button.representative());
     }
 
     #[test]
@@ -312,10 +641,66 @@ mod tests {
     }
 
     #[test]
+    fn every_platform_file_is_loaded_where_the_original_has_one() {
+        // Light ships only Windows.css; Flat and Curve have all three.
+        assert!(sources(Theme::Light, "Linux")[2].is_empty());
+        assert!(Theme::Flat
+            .stylesheet_for("Linux")
+            .has("#labelAudioMeterChannel"));
+        assert_eq!(
+            Theme::Flat
+                .stylesheet_for("Linux")
+                .px("#labelAudioMeterChannel", "font-size"),
+            Some(9.0)
+        );
+    }
+
+    #[test]
+    fn the_flat_horizontal_scrollbar_is_blue() {
+        // Flat/Default.css sets the track twice; Qt keeps the later `blue`.
+        assert_eq!(
+            Theme::Flat
+                .stylesheet()
+                .color("QScrollBar:horizontal", "background-color"),
+            Some(Rgba::opaque(0, 0, 255))
+        );
+    }
+
+    #[test]
     fn font_size_falls_back_to_twelve() {
         assert_eq!(font_size("14"), 14.0);
         assert_eq!(font_size(""), 12.0);
         assert_eq!(font_size("0"), 12.0);
         assert_eq!(font_size("big"), 12.0);
+    }
+
+    #[test]
+    fn every_face_is_registered() {
+        let defs = fonts();
+        for (stem, _) in FACES {
+            assert!(defs.font_data.contains_key(stem), "{stem}");
+        }
+        assert_eq!(
+            defs.families[&FontFamily::Proportional][0],
+            body_weight().stem()
+        );
+        assert_eq!(
+            defs.families[&family(Weight::Regular, true)][0],
+            "OpenSans-Italic"
+        );
+        assert_eq!(
+            defs.families[&family(Weight::Bold, true)][0],
+            "OpenSans-BoldItalic"
+        );
+        assert!(defs.families.contains_key(&FontFamily::Name(BOLD.into())));
+    }
+
+    #[test]
+    fn css_weights() {
+        assert_eq!(Weight::from_css("bold"), Weight::Bold);
+        assert_eq!(Weight::from_css("600"), Weight::Semibold);
+        assert_eq!(Weight::from_css("300"), Weight::Light);
+        assert_eq!(Weight::from_css("900"), Weight::ExtraBold);
+        assert_eq!(Weight::from_css("normal"), Weight::Regular);
     }
 }

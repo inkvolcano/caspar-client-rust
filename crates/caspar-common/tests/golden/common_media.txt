@@ -1,0 +1,167 @@
+json {"a":[1.0,2.50,1e2,-0.0,0.1,900719925474	{"a":[1,2.5,100,0,0.1,9007199254740993,18446744073709552000,1e+300,-5,1e-07,123456789,"é\\t\\u0001/😀q"],"b":{"Z":3,"a":null,"z":4,"é":2},"c":true}
+json { this is not json	error: unterminated object
+json [1,2,3]	[1,2,3]
+json {"a":1,}	error: object is missing after a comma
+json {"a" 1}	error: missing name separator
+json {"a":1	error: invalid termination by number
+json [1,2	error: invalid termination by number
+json {"a":"x	error: unterminated string
+json {"a":tru}	error: illegal value
+json {} x	error: garbage at the end of the document
+json {"a":01}	error: unterminated object
+json [1E400]	error: illegal number
+json [1e-400]	error: illegal number
+json [nul]	error: illegal value
+json [null]	[null]
+json {"a":nul}	error: illegal value
+json [-]	error: illegal number
+json [1 2]	error: missing value separator
+json [1,]	error: object is missing after a comma
+json [,1]	error: illegal value
+json {"a":1 "b":2}	error: unterminated object
+json {,}	error: unterminated object
+json {"a"}	error: missing name separator
+json ["x"]  	["x"]
+json [0.000001,1234567890123456789012,5e-324,	[1e-06,1234567890123456800000,5e-324,5]
+json "just a string"	error: illegal value
+clip 8.2 32.12 4 10	4.000000000 14.000000000 10.000000000 4.200000000 5.800000000
+clip 3.68 32.12 0 32.12	0.000000000 32.120000000 32.120000000 3.680000000 28.440000000
+clip 5 30 10 0	10.000000000 30.000000000 20.000000000 0.000000000 25.000000000
+clip 15 32 4 10	4.000000000 14.000000000 10.000000000 11.000000000 0.000000000
+clip -1 -5 -3 -2	0.000000000 0.000000000 0.000000000 0.000000000 1.000000000
+clip 1e+09 3 2 0	2.000000000 3.000000000 1.000000000 999999998.000000000 0.000000000
+ndi play	PLAY 2-10 [NDI] "STUDIO-PC (Camera 1)" MIX 20 Linear RIGHT
+ndi percent	LOADBG 1-20 [NDI] "A%1 (B%2) \\\\ \\"q\\"" WIPE 5 easeInSine LEFT LOW_BANDWIDTH
+ndi list	A (B)|C (D)|E|G "H" I
+ndi complete	true false true false
+presenter host 192.168.1.20	192.168.1.20
+presenter host ::FFFF:10.0.0.1	10.0.0.1
+presenter host ::ffff:abcd	[::ffff:abcd]
+presenter host  fe80::1%eth0 	[fe80::1]
+presenter host 0.0.0.0	
+presenter host ::	
+presenter host %x	
+presenter host host.local	host.local
+presenter url	http://10.0.0.4:3000/runsheet?view=presenter&output=1&token=t%C3%A9st%2F~_-.%2B%3D%26%25
+presenter play	PLAY 3-999 [HTML] "http://x/%1?a=%2"
+presenter clear	CLEAR 1-0
+capture why none	the casparcg.config of Main cannot be read from here, so it is not known whether channel 3 has an NDI output, and no media folder is set for Main (Settings > Servers), so a still it writes cannot be read back.
+capture why declared	channel 3 of Main has no NDI output in its casparcg.config
+capture why runtime	NDI is not available here (no NDI runtime, or a safe start)
+capture why unnamed	channel 3's NDI output has no name, so its source cannot be told apart from others
+capture why missing	no NDI source called Out 1 is on the network
+capture why server	no media folder is set for Main (Settings > Servers), so a still it writes cannot be read back
+capture setting	auto
+capture find named	A (Out 1) 
+capture find unnamed	D (CasparCG 2)\n
+capture still	ADD 2 IMAGE casparcg-client-reference-1765340000123
+image suffixes	true true false false
+image hover 1920x1080	384x216
+image hover 200x100	384x192
+image hover 300x600	108x216
+image hover 1x1000	0x216
+image hover 1000x1	384x0
+image hover 0x5	384x216
+image hover 385x217	383x216
+image note	<p style="margin-top: 6px; max-width: 384px;"><b>Note:</b> a &quot;b&quot; &amp; &lt;c&gt;<br/> d'</p>
+image hint	<p style="margin-top: 6px; max-width: 384px;"><b>Note:</b> n</p><p style="margin-top: 6px; color: #9aa0a6;">&lt;h&gt; &amp; &quot;h&quot;</p>
+image bad uri	<img src="data:image/png;base64,!!!!" width="384" height="216"/>
+image marks	🖼✎
+watch fresh	IN/_x|in/a|IN/b|IN/SUB/deep|IN/Z|IN/été
+watch gone	in/gone
+watch folders	A|A/B|B|B/X|LEAD|_|É
+watch seen	A|B|SS
+mediacheck explain	"a%1 b" was not found.\n\nIt is not in the server's library. No media path is configured, so the disk was not checked.
+mediacheck extensions	.mov,.mp4,.mxf,.avi,.mkv,.wmv,.webm,.mpg,.mpeg,.ts,.m4v,.flv
+mediainfo {"field_order":"progressive","streams":[{"codec":{	H.264 1920x1080 25p · AAC stereo 48 kHz · 2:35 / H.264 1920x1080
+mediainfo {"field_order":"bff","streams":[{"codec":{"long_na	DV 720x576 50i · PCM 16-bit mono 44.1 kHz · 1:00:00 / DV 720x576
+mediainfo {"field_order":"progressive","streams":[{"codec":{	VP8 640x360 25p · alpha · OPUS 6 ch 22.05 kHz · 2:02:02 / VP8 640x360 · alpha
+mediainfo {"streams":[{"codec":{"long_name":"Some codec (x) 	Some codec 21.76 fps · 0:00 / Some codec
+mediainfo {"field_order":"progressive","streams":[{"codec":{	PCM stereo 8 kHz · 1:02 / 
+mediainfo {"streams":[{"codec_type":"video","codec_long_name	Motion JPEG 1x1 / JPEG 1x1
+mediainfo {"path":"C:\CasparCG\media\x.mov","streams":[{"cod	Apple ProRes 1920x1080 23.976 fps · 0:30 / Apple ProRes 1920x1080
+mediainfo []	 / 
+mediainfo {}	 / 
+mediainfo garbage	 / 
+mediainfo rate 23.976	23.976
+mediainfo rate 23.99	23.976
+mediainfo rate 24.01	24
+mediainfo rate 12.5	12.5
+mediainfo rate 15	15
+mediainfo rate 0.001	0
+mediainfo rate 47.123	47.12
+mediainfo rate 1000	1000
+mediainfo rate 59.94	59.94
+mediainfo rate 29.95	29.97
+mediainfo rate 7.005	7
+mediainfo length 0	0:00
+mediainfo length 0.49	0:00
+mediainfo length 0.5	0:01
+mediainfo length 59.5	1:00
+mediainfo length 3599.5	1:00:00
+mediainfo length 3600	1:00:00
+mediainfo length 86399.4	23:59:59
+mediainfo length -3	0:00
+mediainfo length 1e+06	277:46:40
+loudness meter	-22.034495439 -22.034495423 -22.034503520 4.000000000
+loudness estimate	-10.849251157 -10.840720275
+loudness text -23.04	-23.0
+loudness text -23.05	-23.1
+loudness text -0.04	-0.0
+loudness text 0	0.0
+loudness text -70.25	-70.3
+loudness text -inf	–
+meter trace	-20.000000000/-20.000000000/false -3.000000000/-3.000000000/false -12.990000000/-3.000000000/false -22.980000000/-3.000000000/false -32.970000000/-3.000000000/false -0.050000000/-0.050000000/true -10.000000000/-0.050000000/true -10.000000000/-0.050000000/true -40.990000000/-12.446000000 -61.000000000/-20.846000000 -61.000000000/-29.246000000 -61.000000000/-37.646000000 -61.000000000/-46.046000000 -61.000000000/-54.446000000
+level track	-61.000000000 -61.000000000 -61.000000000 -61.000000000 -61.000000000 -61.000000000 -61.000000000 0.000000000 | -18.169700457
+ograf {"id":"x","main":"g.mjs","step	true ;  ; x ; x ; 1 ; false ;  ; 
+ograf defaults {"id":"x","main":"g.mjs","step	{"a":1e+21,"b":123456789,"c":0,"d":[1,2.5,"x",{"k":null,"é":true}],"e":{"a":[],"b":1},"f":null,"h":9007199254740993,"i":1e-07,"nest":{"deep":{"leaf":false}},"z":0.1,"É":"accent"}
+ograf field a	a ; 1e+21 ; true ; 2 ; 
+ograf field b	b ; 123456789 ; true ; 2 ; 
+ograf field c	c ; 0 ; true ; 2 ; 
+ograf field d	d ; [1,2.5,"x",{"k":null,"é":true}] ; true ; 0 ; 
+ograf field e	e ; {"a":[],"b":1} ; true ; 0 ; 
+ograf field f	f ;  ; true ; 0 ; 
+ograf field g	g ;  ; false ; 5 ; 1.5|true|{"x":1}
+ograf field h	h ; 9007199254740992 ; true ; 1 ; 
+ograf field i	i ; 1e-07 ; true ; 2 ; 
+ograf field nest.deep.leaf	leaf ; false ; true ; 3 ; 
+ograf field nest.plain	plain ;  ; false ; 0 ; 
+ograf field z	z ; 0.1 ; true ; 2 ; 
+ograf field É	É ; accent ; true ; 0 ; 
+ograf {"id":"y","main":"sub/g.mjs","	true ;  ; y ;    ; 1 ; false ; a=a,b=B ; t.png,\\x.png
+ograf defaults {"id":"y","main":"sub/g.mjs","	{}
+ograf {"id":"x","main":"..mjs"}	false ; The manifest "main" must stay inside the graphic's own folder. ; x ;  ; 1 ; false ;  ; 
+ograf defaults {"id":"x","main":"..mjs"}	{}
+ograf {"id":"x","main":"a\\b.mjs"}	true ;  ; x ; x ; 1 ; false ;  ; 
+ograf defaults {"id":"x","main":"a\\b.mjs"}	{}
+ograf { this is not json	false ; The manifest is not valid JSON: unterminated object ;  ;  ; 1 ; false ;  ; 
+ograf defaults { this is not json	{}
+ograf [1]	false ; The manifest is not a JSON object. ;  ;  ; 1 ; false ;  ; 
+ograf defaults [1]	{}
+ograf {"id":"","main":"x"}	false ; The manifest has no "id". ;  ;  ; 1 ; false ;  ; 
+ograf defaults {"id":"","main":"x"}	{}
+ograf library	a/b ;  ; json
+preview xml 0 0	<templateData><componentData id="f1"><data id="text" value="straße &amp;amp; &lt;i&gt;nextlast&#9;&apos;q&apos;"/></componentData><componentData id="f0"><data id="text" value="dup"/></componentData><componentData id="f0"><data id="text" value="dup2"/></componentData><componentData id="é"><data id="text" value=" \\/"/></componentData></templateData>
+preview json 0 0	{"f0":"dup2","f1":"straße &amp; <i>\\r\\nnext\\rlast\\t'q'","é":" \\u0001\\\\/"}
+preview xml 0 1	<templateData><componentData id="f1"><data id="text" value="STRASSE &AMP;AMP; &LT;I&GT;NEXTLAST&#9;&APOS;Q&APOS;"/></componentData><componentData id="f0"><data id="text" value="DUP"/></componentData><componentData id="f0"><data id="text" value="DUP2"/></componentData><componentData id="é"><data id="text" value=" \\/"/></componentData></templateData>
+preview json 0 1	{"f0":"DUP2","f1":"STRASSE &AMP; <I>\\r\\nNEXT\\rLAST\\t'Q'","é":" \\u0001\\\\/"}
+preview xml 1 0	<templateData><componentData id="f1"><data id="text" value="straße &amp;amp; &lt;i&gt;&#13;&#10;next&#13;last&#9;&apos;q&apos;"/></componentData><componentData id="f0"><data id="text" value="dup"/></componentData><componentData id="f0"><data id="text" value="dup2"/></componentData><componentData id="é"><data id="text" value=" \\/"/></componentData></templateData>
+preview json 1 0	{"f0":"dup2","f1":"straße &amp; <i>\\r\\nnext\\rlast\\t'q'","é":" \\u0001\\\\/"}
+preview xml 1 1	<templateData><componentData id="f1"><data id="text" value="STRASSE &AMP;AMP; &LT;I&GT;&#13;&#10;NEXT&#13;LAST&#9;&APOS;Q&APOS;"/></componentData><componentData id="f0"><data id="text" value="DUP"/></componentData><componentData id="f0"><data id="text" value="DUP2"/></componentData><componentData id="é"><data id="text" value=" \\/"/></componentData></templateData>
+preview json 1 1	{"f0":"DUP2","f1":"STRASSE &AMP; <I>\\r\\nNEXT\\rLAST\\t'Q'","é":" \\u0001\\\\/"}
+preview xml 2 0	<templateData><componentData id="f1"><data id="text" value="straße &amp;amp; &lt;i&gt;&lt;br&gt;next&lt;br&gt;last&#9;&apos;q&apos;"/></componentData><componentData id="f0"><data id="text" value="dup"/></componentData><componentData id="f0"><data id="text" value="dup2"/></componentData><componentData id="é"><data id="text" value=" \\/"/></componentData></templateData>
+preview json 2 0	{"f0":"dup2","f1":"straße &amp; <i>\\r\\nnext\\rlast\\t'q'","é":" \\u0001\\\\/"}
+preview xml 2 1	<templateData><componentData id="f1"><data id="text" value="STRASSE &AMP;AMP; &LT;I&GT;&LT;BR&GT;NEXT&LT;BR&GT;LAST&#9;&APOS;Q&APOS;"/></componentData><componentData id="f0"><data id="text" value="DUP"/></componentData><componentData id="f0"><data id="text" value="DUP2"/></componentData><componentData id="é"><data id="text" value=" \\/"/></componentData></templateData>
+preview json 2 1	{"f0":"DUP2","f1":"STRASSE &AMP; <I>\\r\\nNEXT\\rLAST\\t'Q'","é":" \\u0001\\\\/"}
+preview debug	
+preview debug2	{"a":0.1,"b":"x"}
+preview js	"a\\"b\\\\c\\nd\\u2028\\u2029\\u0001</script>é"
+preview fit	(function () { var id = 'casparcg-preview-fit'; var style = document.getElementById(id); if (!style) { style = document.createElement('style'); style.id = id;   (document.head || document.documentElement).appendChild(style); } style.textContent = 'html { width: 1280px; height: 720px; overflow: hidden; transform-origin: 0 0; transform: translate(0.00px, 294.84px) scale(0.26016); } body { overflow: hidden; }';})();
+root empty	No templates folder is set. Use Browse to pick one.
+root relative	"a/b" is a relative path. Give the full path to the folder.
+root missing	"/no/such/folder/xyz" does not exist.
+root file	"/etc/hostname" is a file, not a folder.
+root path	/tmp
+root pack	/tmp/P
+scan notice	This template is 117.7 MB, so its functions were not scanned on selection. Press Discover Functions to scan it. | This template is 0.0 MB, so its functions were not scanned on selection. Press Discover Functions to scan it.
+scan strip	a base64, b base64,,QQ!c base64,
