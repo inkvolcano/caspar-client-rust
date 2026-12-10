@@ -232,6 +232,7 @@ pub struct TextField<'t> {
     max_length: Option<usize>,
     validator: Option<ValidatorFn>,
     tab_changes_focus: bool,
+    select_all: bool,
     clear_button: bool,
     enabled: bool,
     #[allow(clippy::type_complexity)]
@@ -278,6 +279,7 @@ impl<'t> TextField<'t> {
             max_length: None,
             validator: None,
             tab_changes_focus: false,
+            select_all: false,
             clear_button: false,
             enabled: true,
             configure: None,
@@ -373,6 +375,13 @@ impl<'t> TextField<'t> {
     /// `setTabChangesFocus(true)` on a multi-line field.
     pub fn tab_changes_focus(mut self, on: bool) -> Self {
         self.tab_changes_focus = on;
+        self
+    }
+
+    /// `selectAll()` this frame, after any text the caller set (dialogs that
+    /// call `setPlainText` then `selectAll`, so typing replaces the value).
+    pub fn select_all(mut self, on: bool) -> Self {
+        self.select_all = on;
         self
     }
 
@@ -511,6 +520,12 @@ impl<'t> TextField<'t> {
             }
             st.known = st.engine.text();
         }
+        if self.select_all {
+            match &mut st.engine {
+                Engine::Line(c) => c.select_all(),
+                Engine::Text(c) => c.select_all(),
+            }
+        }
 
         let focused = ctx.memory(|m| m.has_focus(id));
         let mut return_pressed = false;
@@ -561,8 +576,15 @@ impl<'t> TextField<'t> {
                     Event::Copy => (Key::Letter('C'), ctrl(mods_now), None),
                     Event::Cut => (Key::Letter('X'), ctrl(mods_now), None),
                     Event::Paste(t) => (Key::Letter('V'), ctrl(mods_now), Some(t.clone())),
-                    Event::Ime(_) | Event::AccessKitActionRequest(_) => {
+                    Event::Ime(_) => {
                         for_egui.push(event);
+                        continue;
+                    }
+                    Event::AccessKitActionRequest(_) => {
+                        // It may be for another widget (a check box clicked
+                        // by a screen reader while the field has the focus).
+                        for_egui.push(event.clone());
+                        rest.push(event);
                         continue;
                     }
                     _ => {
@@ -658,7 +680,6 @@ impl<'t> TextField<'t> {
                 horizontal_arrows: true,
                 vertical_arrows: multiline,
                 escape: false,
-                ..Default::default()
             })
             .lock_focus(tab_inserts);
         if !self.selectable && multiline && !editable {

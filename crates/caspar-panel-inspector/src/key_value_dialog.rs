@@ -37,6 +37,8 @@ pub struct KeyValueDialog {
     /// Where it opens: [`crate::dialog_position::move_near_cursor`] at the press.
     position: Option<egui::Pos2>,
     focus_value: bool,
+    /// `selectAll()` on the value box at the next draw.
+    select_value: bool,
 }
 
 /// What a frame of the dialog came to.
@@ -61,6 +63,7 @@ impl KeyValueDialog {
             cycle_values: String::new(),
             position: None,
             focus_value: false,
+            select_value: false,
         }
     }
 
@@ -73,6 +76,8 @@ impl KeyValueDialog {
     /// Sets the value field.
     pub fn set_value(&mut self, value: &str) {
         self.value = value.to_string();
+        // `setPlainText(value)` then `selectAll()`.
+        self.select_value = true;
     }
 
     /// `setMode`: an unknown mode leaves the current one.
@@ -175,6 +180,7 @@ impl KeyValueDialog {
                     let value = ui.add(
                         caspar_common::text_field::TextField::multiline(&mut self.value)
                             .tab_changes_focus(true)
+                            .select_all(std::mem::take(&mut self.select_value))
                             .desired_rows(3),
                     );
                     if self.focus_value {
@@ -311,6 +317,8 @@ mod tests {
             // keypad-Enter accept (an event filter on textEditValue) is gone.
             assert_eq!(outcome, DialogOutcome::Open, "frame {frame}");
         }
-        assert_eq!(dialog.value(), "x\n");
+        // `setValue` selected all of it (setPlainText, selectAll), so the
+        // new line replaced it, as in the C++.
+        assert_eq!(dialog.value(), "\n");
     }
 }

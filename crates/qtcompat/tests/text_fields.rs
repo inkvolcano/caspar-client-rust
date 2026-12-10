@@ -233,7 +233,7 @@ fn run(cases: &str, scheme: Scheme) -> String {
         match verb {
             "type" => {
                 for ch in unescape(arg).chars() {
-                    let key = if ch == ' ' { Key::Other } else { Key::Other };
+                    let key = Key::Other;
                     let mods = Mods {
                         shift: ch.is_uppercase(),
                         ..Mods::default()
