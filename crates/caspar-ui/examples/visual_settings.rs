@@ -13,6 +13,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use caspar_common::os_window::OsWindow;
 use caspar_core::client::DatabaseSource;
 use caspar_panel_library::PresetDialog;
 use caspar_panel_settings::catalog::SECTIONS;
@@ -89,8 +90,11 @@ struct Capture {
     shown: usize,
     frame: u32,
     child: Option<Child>,
-    window_id: egui::Id,
+    /// The dialog window's title, which finds it on the X display.
+    title: String,
     pending: Arc<Mutex<bool>>,
+    /// The main window's first frames, before a dialog window can open.
+    warmup: u32,
 }
 
 impl Capture {
@@ -98,6 +102,7 @@ impl Capture {
         let (_, view) = self.views[self.at].clone();
         self.shown = self.at;
         self.child = None;
+        caspar_common::geometry_dump::set_scene(Some(&self.views[self.at].0));
         match view {
             View::Settings(section, part) => {
                 if !self.services.settings_open() {
@@ -108,7 +113,7 @@ impl Capture {
                     dialog.section = section;
                     dialog.part = part;
                 });
-                self.window_id = egui::Id::unique(Some("Settings"));
+                self.title = "Settings".into();
             }
             View::DeviceNew | View::DeviceEdit => {
                 let form = match view {
@@ -117,7 +122,7 @@ impl Capture {
                         .with_settings(|env, _| DeviceForm::edit(&env.backend.devices()[0])),
                     _ => DeviceForm::default(),
                 };
-                self.window_id = egui::Id::unique(Some(form.title()));
+                self.title = form.title().to_string();
                 self.child = Some(Child::Device(DeviceDialog::new(form)));
             }
             View::OscNew | View::OscEdit => {
@@ -127,7 +132,7 @@ impl Capture {
                         .with_settings(|env, _| OscOutputForm::edit(&env.backend.osc_outputs()[0])),
                     _ => OscOutputForm::default(),
                 };
-                self.window_id = egui::Id::unique(Some(form.title()));
+                self.title = form.title().to_string();
                 self.child = Some(Child::Osc(OscOutputDialog::new(form)));
             }
             View::ServerConfig => {
@@ -136,13 +141,13 @@ impl Capture {
                 let server = devices.0[0].name.clone();
                 let host = ShellServerHost::new(Arc::new(System), self.runtime.handle().clone());
                 let window = ServerConfigWindow::open(&server, &devices, host);
-                self.window_id = egui::Id::unique("server-config-window");
+                self.title = window.dialog.window_title();
                 self.child = Some(Child::Config(Box::new(window), devices));
             }
             View::Preset => {
                 let mut dialog = PresetDialog::new();
                 dialog.open();
-                self.window_id = egui::Id::unique(Some("Save Preset"));
+                self.title = "Save Preset".into();
                 self.child = Some(Child::Preset(dialog));
             }
         }
@@ -156,17 +161,21 @@ impl Capture {
                 Some(Child::Device(dialog)) => {
                     let title = dialog.form.title();
                     self.services.with_settings(|env, _| {
-                        egui::Window::new(title).collapsible(false).show(ctx, |ui| {
-                            dialog.ui(ui, env.backend, env.services);
-                        });
+                        OsWindow::new(title)
+                            .behaviour(&caspar_common::dialog_behaviour::DEVICE)
+                            .show(ctx, |ui| {
+                                dialog.ui(ui, env.backend, env.services);
+                            });
                     });
                 }
                 Some(Child::Osc(dialog)) => {
                     let title = dialog.form.title();
                     self.services.with_settings(|env, _| {
-                        egui::Window::new(title).collapsible(false).show(ctx, |ui| {
-                            dialog.ui(ui, env.backend);
-                        });
+                        OsWindow::new(title)
+                            .behaviour(&caspar_common::dialog_behaviour::OSC_OUTPUT)
+                            .show(ctx, |ui| {
+                                dialog.ui(ui, env.backend);
+                            });
                     });
                 }
                 Some(Child::Config(window, devices)) => {
@@ -194,6 +203,11 @@ impl eframe::App for Capture {
             ctx.request_repaint();
             return;
         }
+        if self.warmup > 0 {
+            self.warmup -= 1;
+            ctx.request_repaint();
+            return;
+        }
         if self.frame == 0 {
             if self.at == self.views.len() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -203,36 +217,37 @@ impl eframe::App for Capture {
         }
         self.draw(&ctx);
         self.frame += 1;
-        if self.frame == 8 {
-            let rect = ctx
-                .memory(|m| m.area_rect(self.window_id))
-                .expect("window drawn");
-            let ppp = ctx.pixels_per_point();
+        if self.frame == 12 {
             let path = self.out.join(format!("{}.png", self.views[self.at].0));
             let pending = self.pending.clone();
             *pending.lock().unwrap() = true;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
-                egui::ScreenshotCallback::new(move |image| {
-                    let x0 = (rect.min.x * ppp).round().max(0.0) as usize;
-                    let y0 = (rect.min.y * ppp).round().max(0.0) as usize;
-                    let x1 = ((rect.max.x * ppp).round() as usize).min(image.width());
-                    let y1 = ((rect.max.y * ppp).round() as usize).min(image.height());
-                    let mut buf = image::RgbImage::new((x1 - x0) as u32, (y1 - y0) as u32);
-                    for y in y0..y1 {
-                        for x in x0..x1 {
-                            let px = image.pixels()[y * image.width() + x];
-                            buf.put_pixel(
-                                (x - x0) as u32,
-                                (y - y0) as u32,
-                                image::Rgb([px.r(), px.g(), px.b()]),
-                            );
-                        }
+            let title = self.title.clone();
+            // The dialog's own system window, as X has it (eframe takes no
+            // pictures of immediate viewports).
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "runs on its own thread, never the frame's"
+            )]
+            std::thread::spawn(move || {
+                let id = std::process::Command::new("xdotool")
+                    .args(["search", "--onlyvisible", "--name"])
+                    .arg(format!("^{}$", regex_escape(&title)))
+                    .output()
+                    .ok()
+                    .and_then(|o| String::from_utf8(o.stdout).ok())
+                    .and_then(|s| s.lines().last().map(str::to_string));
+                match id {
+                    Some(id) => {
+                        let _ = std::process::Command::new("import")
+                            .args(["-window", &id])
+                            .arg(&path)
+                            .status();
+                        println!("{} {title}", path.display());
                     }
-                    buf.save(&path).expect("write screenshot");
-                    println!("{} {}x{}", path.display(), x1 - x0, y1 - y0);
-                    *pending.lock().unwrap() = false;
-                }),
-            ));
+                    None => eprintln!("no window titled {title}"),
+                }
+                *pending.lock().unwrap() = false;
+            });
             self.frame = 0;
             self.at += 1;
         }
@@ -278,7 +293,8 @@ fn main() -> eframe::Result {
                 shown: 0,
                 frame: 0,
                 child: None,
-                window_id: egui::Id::NULL,
+                title: String::new(),
+                warmup: caspar_common::os_window::FIRST_WINDOW_FRAME as u32 + 2,
                 pending: Arc::new(Mutex::new(false)),
             }))
         }),
@@ -297,4 +313,16 @@ impl ConfigRead for Services {
             db.get_configuration_by_name("FontSize").value,
         )
     }
+}
+
+fn regex_escape(text: &str) -> String {
+    text.chars()
+        .flat_map(|c| {
+            if "\\.^$|?*+()[]{}".contains(c) {
+                vec!['\\', c]
+            } else {
+                vec![c]
+            }
+        })
+        .collect()
 }

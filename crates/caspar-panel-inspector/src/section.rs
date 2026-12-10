@@ -553,6 +553,34 @@ pub fn line_edit(
     warn: Option<egui::Color32>,
     hint: &str,
 ) -> egui::Response {
+    let response = unprobed_line_edit(ui, text, enabled, warn, hint);
+    probe(ui, &response);
+    response
+}
+
+/// The line edit of an editable list (a `QComboBox` with `setEditable`):
+/// a press in it is the line edit's undo field, the keys typed in it go to
+/// the list's field `box_id`, which its drop-down button reports too
+/// ([`crate::undo::probe_as`]).
+pub fn combo_line_edit(
+    ui: &mut egui::Ui,
+    text: &mut String,
+    enabled: bool,
+    hint: &str,
+    box_id: egui::Id,
+) -> egui::Response {
+    let response = unprobed_line_edit(ui, text, enabled, None, hint);
+    crate::undo::probe_line_edit(ui, &response, box_id);
+    response
+}
+
+fn unprobed_line_edit(
+    ui: &mut egui::Ui,
+    text: &mut String,
+    enabled: bool,
+    warn: Option<egui::Color32>,
+    hint: &str,
+) -> egui::Response {
     // A QLineEdit under the style sheets: `min-height: 20px` inside a 1 px
     // border, 22 px in all, with the text 4 px in from the box's edge (the
     // border, then QLineEdit's own 3 px). Without a margin egui would pad it
@@ -569,20 +597,17 @@ pub fn line_edit(
     if !hint.is_empty() {
         edit = edit.hint_text(hint);
     }
-    let response = ui
-        .scope(|ui| {
-            // egui keeps a single line edit at least `interact_size.y` high,
-            // which a form row sets to its own 24 px.
-            ui.spacing_mut().interact_size.y = caspar_widgets::FIELD_HEIGHT;
-            if let Some(colour) = warn {
-                ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, colour);
-                ui.visuals_mut().widgets.hovered.bg_stroke = egui::Stroke::new(1.0, colour);
-            }
-            ui.add_enabled(enabled, edit)
-        })
-        .inner;
-    probe(ui, &response);
-    response
+    ui.scope(|ui| {
+        // egui keeps a single line edit at least `interact_size.y` high,
+        // which a form row sets to its own 24 px.
+        ui.spacing_mut().interact_size.y = caspar_widgets::FIELD_HEIGHT;
+        if let Some(colour) = warn {
+            ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, colour);
+            ui.visuals_mut().widgets.hovered.bg_stroke = egui::Stroke::new(1.0, colour);
+        }
+        ui.add_enabled(enabled, edit)
+    })
+    .inner
 }
 
 /// A button that takes part in undo; returns whether it was clicked.
