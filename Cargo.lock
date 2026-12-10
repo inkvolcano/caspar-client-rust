@@ -1023,6 +1023,7 @@ dependencies = [
  "caspar-common",
  "caspar-core",
  "caspar-db",
+ "caspar-widgets",
  "eframe",
  "egui",
  "qtcompat",
@@ -1387,6 +1388,7 @@ dependencies = [
  "log",
  "muda",
  "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
  "qtcompat",
  "raw-window-handle",
  "read-fonts",
@@ -1525,6 +1527,8 @@ version = "2.3.1"
 dependencies = [
  "eframe",
  "egui",
+ "qtcompat",
+ "unicode-segmentation",
 ]
 
 [[package]]

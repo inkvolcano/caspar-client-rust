@@ -186,6 +186,10 @@ struct FieldState {
     engine: Engine,
     /// The text the engine and the caller last agreed on.
     known: String,
+    /// While an input method composes: the buffer as egui left it, with
+    /// the pre-edit in it. The pre-edit is egui's to show and replace; the
+    /// engine sees only what is committed (Qt's text() has no pre-edit).
+    composing: Option<String>,
     max_length: Option<usize>,
     validator: Option<ValidatorFn>,
 }
@@ -498,6 +502,7 @@ impl<'t> TextField<'t> {
                 let state = Arc::new(Mutex::new(FieldState {
                     engine,
                     known: self.text.as_str().to_string(),
+                    composing: None,
                     max_length: None,
                     validator: None,
                 }));
@@ -541,8 +546,11 @@ impl<'t> TextField<'t> {
             }
         }
 
-        // The caller replaced the text: Qt's setText/setPlainText.
-        if self.text.as_str() != st.known {
+        // The caller replaced the text: Qt's setText/setPlainText. The
+        // buffer egui left with a pre-edit in it is no replacement.
+        if st.composing.as_deref() == Some(self.text.as_str()) {
+        } else if self.text.as_str() != st.known {
+            st.composing = None;
             match &mut st.engine {
                 Engine::Line(c) => c.set_text(self.text.as_str()),
                 Engine::Text(c) => c.set_text(self.text.as_str()),
@@ -566,6 +574,7 @@ impl<'t> TextField<'t> {
         // rest. Keys the engine does not take stay for the window afterwards,
         // as Qt passes an ignored key to the parent.
         let mut after: Option<Vec<Event>> = None;
+        let mut ime_done = false;
         if focused && self.enabled {
             let clip_reader = clipboard_reader(&ctx);
             let before = st.engine.text();
@@ -605,7 +614,19 @@ impl<'t> TextField<'t> {
                     Event::Copy => (Key::Letter('C'), ctrl(mods_now), None),
                     Event::Cut => (Key::Letter('X'), ctrl(mods_now), None),
                     Event::Paste(t) => (Key::Letter('V'), ctrl(mods_now), Some(t.clone())),
-                    Event::Ime(_) => {
+                    Event::Ime(ime) => {
+                        // The composition ends after egui has replaced the
+                        // pre-edit, so its cursor still marks it this frame.
+                        if let egui::ImeEvent::Preedit { text, .. } = ime {
+                            if text.is_empty() {
+                                ime_done = true;
+                            } else {
+                                st.composing.get_or_insert_with(String::new);
+                                ime_done = false;
+                            }
+                        } else if let egui::ImeEvent::Commit(_) = ime {
+                            ime_done = true;
+                        }
                         for_egui.push(event);
                         continue;
                     }
@@ -677,13 +698,16 @@ impl<'t> TextField<'t> {
             self.text.set(st.engine.text());
             st.known = self.text.as_str().to_string();
         }
-        let (anchor, cursor) = st.engine.range();
-        let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
-        egui_state.cursor.set_char_range(Some(CCursorRange::two(
-            CCursor::new(anchor),
-            CCursor::new(cursor),
-        )));
-        egui_state.store(&ctx, id);
+        // While composing, egui's cursor marks the pre-edit it will replace.
+        if st.composing.is_none() {
+            let (anchor, cursor) = st.engine.range();
+            let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
+            egui_state.cursor.set_char_range(Some(CCursorRange::two(
+                CCursor::new(anchor),
+                CCursor::new(cursor),
+            )));
+            egui_state.store(&ctx, id);
+        }
 
         let margin = ui.spacing().button_padding;
         let tab_inserts = multiline && editable && !self.tab_changes_focus;
@@ -748,8 +772,14 @@ impl<'t> TextField<'t> {
         let galley = output.galley;
         let galley_pos = output.galley_pos;
 
-        // egui changed the text itself (IME, a screen reader): through the engine.
-        if editable && self.text.as_str() != st.known {
+        // egui changed the text itself (IME, a screen reader): through the
+        // engine, once the input method has committed.
+        if ime_done {
+            st.composing = None;
+        }
+        if st.composing.is_some() {
+            st.composing = Some(self.text.as_str().to_string());
+        } else if editable && self.text.as_str() != st.known {
             let new = self.text.as_str().to_string();
             st.engine.absorb(&new);
             edited = true;
@@ -793,7 +823,7 @@ impl<'t> TextField<'t> {
             .state
             .cursor
             .char_range()
-            .filter(|_| !other_button_press && response.has_focus())
+            .filter(|_| !other_button_press && response.has_focus() && st.composing.is_none())
         {
             let (a, c) = (range.secondary.index.0, range.primary.index.0);
             if (a, c) != st.engine.range() && !edited {
@@ -903,13 +933,16 @@ impl<'t> TextField<'t> {
             st.known = self.text.as_str().to_string();
             response.mark_changed();
         }
-        let (anchor, cursor) = st.engine.range();
-        let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
-        egui_state.cursor.set_char_range(Some(CCursorRange::two(
-            CCursor::new(anchor),
-            CCursor::new(cursor),
-        )));
-        egui_state.store(&ctx, id);
+        // While composing, egui's cursor marks the pre-edit it will replace.
+        if st.composing.is_none() {
+            let (anchor, cursor) = st.engine.range();
+            let mut egui_state = TextEdit::load_state(&ctx, id).unwrap_or_default();
+            egui_state.cursor.set_char_range(Some(CCursorRange::two(
+                CCursor::new(anchor),
+                CCursor::new(cursor),
+            )));
+            egui_state.store(&ctx, id);
+        }
 
         if return_pressed {
             let pass = ctx.cumulative_pass_nr();

@@ -540,3 +540,38 @@ fn the_right_click_menu_is_qts_and_its_entries_work() {
     m.frame(vec![key_event(Key::Z, ctrl)]);
     assert_eq!(m.text, "hello");
 }
+
+/// An input method's pre-edit is egui's to show and replace: the commit
+/// replaces it where it is, and the engine (Qt's `text()`) never holds it,
+/// also not when the pre-edit ends in the frame of the commit.
+#[test]
+fn an_input_method_commit_replaces_its_pre_edit() {
+    let mut m = Mouse::new("Two");
+    let end = egui::pos2(m.xs[3] + 20.0, m.y);
+    m.click(end, egui::PointerButton::Primary);
+    let preedit = |text: &str| {
+        Event::Ime(egui::ImeEvent::Preedit {
+            text: text.into(),
+            active_range_chars: None,
+        })
+    };
+    m.frame(vec![preedit("c")]);
+    m.frame(vec![preedit("ce")]);
+    assert_eq!(m.text, "Twoce", "egui shows the pre-edit");
+    m.frame(vec![
+        preedit(""),
+        Event::Ime(egui::ImeEvent::Commit("测".into())),
+    ]);
+    m.frame(vec![]);
+    assert_eq!(m.text, "Two测");
+    assert_eq!(m.selection(), (4, 4));
+    // The engine took the commit: Backspace deletes it, not "ce".
+    m.frame(vec![Event::Key {
+        key: Key::Backspace,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    assert_eq!(m.text, "Two");
+}
