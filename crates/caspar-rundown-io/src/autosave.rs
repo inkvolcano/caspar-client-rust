@@ -222,6 +222,7 @@ mod tests {
             Vec::new()
         }
         fn insert_open_recent(&self, _path: &str) {}
+        fn delete_open_recent(&self) {}
     }
 
     /// `writeAutoSaveFile` of the original test: a file shaped like a real

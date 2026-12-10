@@ -356,6 +356,9 @@ pub enum RundownCommand {
     OpenRecent(String),
     /// Open Recent > Clear.
     ClearRecent,
+    /// The Open Recent submenu opened (`refreshOpenRecent` on
+    /// `aboutToShow`): the list is read from the database again.
+    RecentShown,
     /// Save.
     Save,
     /// Save As.

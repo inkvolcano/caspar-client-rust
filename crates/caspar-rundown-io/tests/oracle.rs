@@ -107,6 +107,11 @@ impl Store for Database {
         recent.insert(0, path.to_string());
         recent.truncate(10);
     }
+
+    fn delete_open_recent(&self) {
+        self.log.borrow_mut().push("recent cleared".to_string());
+        self.recent.borrow_mut().clear();
+    }
 }
 
 struct Bus(Log);

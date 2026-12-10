@@ -1,5 +1,4 @@
-//! The panels: the ported ones from [`crate::hosted`], and placeholders drawn
-//! from [`crate::mock`] data for the ones still being ported.
+//! The panels: the ported ones from [`crate::hosted`].
 //!
 //! Each registry id maps to a [`PanelKind`] here, the port of
 //! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
@@ -9,7 +8,6 @@ use eframe::egui::{self, Color32, Ui};
 
 use crate::color::Rgba;
 use crate::hosted::{HostedPanels, HttpLogHostOf, PerformanceHostOf, ShellHost};
-use crate::mock::MockData;
 use crate::theme::Palette;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -157,14 +155,10 @@ impl crate::layout::PanelSource for Panels {
 
 /// What a panel needs to draw itself.
 pub struct PanelContext<'a> {
-    /// Data for the panels not ported yet.
-    pub data: &'a MockData,
     /// The theme's colours.
     pub palette: &'a Palette,
     /// Seconds since start, for the moving placeholders.
     pub time: f64,
-    /// The selected mock row.
-    pub selected: &'a mut Option<usize>,
     /// The ported panels.
     pub hosted: &'a mut HostedPanels,
     /// The shell, as the ported panels' host.

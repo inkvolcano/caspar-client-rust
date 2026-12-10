@@ -5,7 +5,7 @@
 //! host traits: settings go to the configuration, preview and autostep mode
 //! and the channel locks are the shell's own (and the device manager's, with a
 //! database), and the server list comes from the running client's servers,
-//! or mock data without a database.
+//! or none without a database.
 //!
 //! Panel crates that land later add a field here and an arm in
 //! `panels::draw`; nothing else in the window needs to change.

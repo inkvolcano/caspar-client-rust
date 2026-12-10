@@ -83,30 +83,31 @@ How the Rust client works with screen readers and the keyboard (work item
 
 ## Tab order per panel
 
-What Tab reaches in each panel, with the shell's stand-in data, as a screen
-reader names it. Regenerate with
+What Tab reaches in each panel over a running client (an in-memory database,
+a fake CasparCG server that answers and one that is down, the Library it lists
+and a rundown with a row of every item type), as a screen reader names it. Regenerate with
 `cargo test -p caspar-ui --lib a11y::tests::print_tab_orders -- --ignored --nocapture`.
 
 | Panel | Tab order |
 |---|---|
-| AudioLevels | Button "Audio Levels" → Button "Menu" |
-| Preview | Button "Preview" → Button "Menu" |
+| AudioLevels | Tab "Server CH1" → Tab "Server CH2" → Tab "Studio B CH1" → Tab "Studio B CH2" → Button "Menu" |
+| Preview | Tab "Preview" → Button "Menu" |
 | Library | Tree "Tools" → TextInput "Filter the Library" → ComboBox "Device filter" → SpinButton "Default channel" → SpinButton "Default video layer" → Button "Menu" |
 | Duration | (no Tab stops) |
-| ServerStatus | Button "Menu" → Button "PVW" → Button "STEP" |
+| ServerStatus | Button "Menu" → Button "Server: Start, stop or restart this server and its scanner" → Button "Disconnect Server" → Button "Studio B: Start, stop or restart this server and its scanner" → Button "Connect Studio B" → Button "Server channel 1: unlocked" → Button "Server channel 1: timed lock" → Button "Server channel 2: unlocked" → Button "Server channel 2: timed lock" → Button "Studio B channel 1: unlocked" → Button "Studio B channel 1: timed lock" → Button "Studio B channel 2: unlocked" → Button "Studio B channel 2: timed lock" → Button "All servers channel 1: unlocked" → Button "All servers channel 2: unlocked" → Button "PVW" → Button "STEP" |
 | Activity | Button "Menu" |
 | TriggerBanks | Button "Menu" |
-| Live | Button "Live" → Button "Menu" |
-| NDI | Button "Menu" → Link "ndi.video/for-developers/ndi-sdk/" |
+| Live | Tab "Live" → Button "Menu" |
+| NDI | Tab "NDI" → Button "Menu" → Link "ndi.video/for-developers/ndi-sdk/" |
 | Performance | Button "Menu" |
 | HttpLog | Button "Menu" |
-| Sheets | Button "Menu" → ComboBox "Project (folder with project.js in a device template path)" → ComboBox "Sheet tab" → Button "Refresh" → ComboBox "Auto-refresh interval" |
+| Sheets | Button "Menu" → ComboBox "Project (folder with project.js in a device template path)" → ComboBox "Sheet tab" → Button "Refresh sheet data" → ComboBox "Auto-refresh interval" |
 | Shotbox | Button "Menu" |
-| SimpleInspector | Button "Menu" → TextInput "Opening titles" → SpinButton "Channel" → SpinButton "Video layer" → Button "Update" |
-| Inspector | Button "Menu" → Button "Simple Mode" → Button "Metadata" → TextInput "Opening titles" → Button "Choose..." → Button "From Preview" → MultilineTextInput "" → TextInput "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on." → Button "Output" → ComboBox "" → TextInput "" → Button "Targets" → SpinButton "1" → SpinButton "10" → SpinButton "0" → Button "ms" → SpinButton "0" → Button "ms" → CheckBox "Allow GPI" → CheckBox "Allow Remote Triggering" → Button "Video" → ComboBox "" → SpinButton "0" → ComboBox "" → ComboBox "" → SpinButton "0" → SpinButton "0" → CheckBox "" → CheckBox "" → CheckBox "" → CheckBox "" → SpinButton "sec" → Button "Embedded Transform" |
+| SimpleInspector | Button "Menu" → TextInput "Blendmode" → SpinButton "Channel" → SpinButton "Video layer" → Button "Update" |
+| Inspector | Button "Menu" → Button "Simple Mode" → Button "Metadata" → TextInput "Blendmode" → Button "Choose..." → Button "From Preview" → MultilineTextInput "" → TextInput "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on." → Button "Output" → ComboBox "Server" → SpinButton "1" → SpinButton "10" → SpinButton "0" → Button "ms" → SpinButton "0" → Button "ms" → CheckBox "Allow GPI" → CheckBox "Allow Remote Triggering" → Button "Blend Mode" → ComboBox "Normal" |
 | StatusBar | Button "Expand" |
 | Clock | Button "Menu" |
-| Rundown | TextInput "Find in all rundowns" → Button "Find previous" → Button "Find next" → Button "New Rundown" → Button "Close Tab" → Button "Menu" → Tree "Rundown" → TextInput "Hard out" |
+| Rundown | TextInput "Find in all rundowns" → Button "Find previous" → Button "Find next" → Button "New Rundown, remote triggering on" → Button "Close Tab" → Button "Menu" → Tree "Rundown" → TextInput "Hard out" |
 | SimpleMode | Button "Empty slot 1" → Button "Empty slot 2" → Button "Empty slot 3" → Button "Empty slot 4" → Button "Empty slot 5" → Button "Empty slot 6" → Button "Empty slot 7" → Button "Empty slot 8" → Button "Empty slot 9" → Button "Empty slot 10" → Button "Empty slot 11" → Button "Empty slot 12" → SpinButton "Columns" → SpinButton "Rows" |
 
 Compared with the .ui tab orders in `docs/ui-layout/`:

@@ -402,10 +402,15 @@ fn tab_bar(
             let title = format::tab_title(&tab.path, tab.locked);
             // The tab icon `allowRemoteTriggering` sets
             // (RemoteTriggeringSmall.png): a lightning glyph here.
-            let title = if tab.allow_remote_triggering {
-                format!("\u{26a1}{title}")
+            // A screen reader reads the title and the icon's meaning, not
+            // "high voltage" (item 327).
+            let (title, name) = if tab.allow_remote_triggering {
+                (
+                    format!("\u{26a1}{title}"),
+                    format!("{title}, remote triggering on"),
+                )
             } else {
-                title
+                (title.clone(), title)
             };
             // `setMovable(true)`: a tab is dragged along its bar, and in
             // split view out of it onto the other pane.
@@ -414,6 +419,7 @@ fn tab_bar(
                     egui::Button::selectable(index == pane.current, title)
                         .sense(Sense::click_and_drag()),
                 )
+                .accessible_name(name)
                 .on_hover_text(&tab.path);
             if response.drag_started() {
                 response.dnd_set_drag_payload(TabDrag {
@@ -558,7 +564,16 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         RundownCommand::OpenFromRepository,
     );
     ui.separator();
-    ui.menu_button("Open Recent Rundown", |ui| {
+    // `aboutToShow` -> `refreshOpenRecent`: once each time it opens.
+    let shown_id = ui.scope_id().with("open_recent_shown");
+    let recent = ui.menu_button("Open Recent Rundown", |ui| {
+        if !ui
+            .ctx()
+            .data(|d| d.get_temp::<bool>(shown_id).unwrap_or(false))
+        {
+            ui.ctx().data_mut(|d| d.insert_temp(shown_id, true));
+            actions.push(RundownAction::Rundown(RundownCommand::RecentShown));
+        }
         for path in &view.recent {
             pick_rundown(
                 ui,
@@ -573,6 +588,9 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
             pick_rundown(ui, actions, true, "Clear Menu", RundownCommand::ClearRecent);
         }
     });
+    if recent.inner.is_none() {
+        ui.ctx().data_mut(|d| d.insert_temp(shown_id, false));
+    }
     ui.separator();
     pick_rundown(ui, actions, view.menu.save, "Save", RundownCommand::Save);
     pick_rundown(

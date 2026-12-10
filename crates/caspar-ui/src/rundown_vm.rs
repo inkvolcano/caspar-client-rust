@@ -210,6 +210,9 @@ pub struct CoreRundownVm {
     /// Open Recent entries of the rundown's own menu, by path, for the
     /// window's file host to open.
     recent_opens: Vec<String>,
+    /// The rundown's Open Recent submenu opened: the window reads the list
+    /// from the database again.
+    recent_shown: bool,
     fired: Vec<Event>,
     effects: Vec<(TabId, Effect)>,
     files: Vec<FileRequest>,
@@ -317,6 +320,7 @@ impl CoreRundownVm {
             missing_checks: Vec::new(),
             shell_commands: Vec::new(),
             recent_opens: Vec::new(),
+            recent_shown: false,
             fired: Vec::new(),
             effects: Vec::new(),
             files: Vec::new(),
@@ -879,6 +883,11 @@ impl CoreRundownVm {
         self.view.recent = recent;
     }
 
+    /// The Open Recent list the rundown's own menu shows.
+    pub fn recent(&self) -> &[String] {
+        &self.view.recent
+    }
+
     // ----- what the shell does for the workspace -----
 
     /// An event somebody else fired on the bus. `AddRudnownItemEvent` (a
@@ -1175,6 +1184,12 @@ impl CoreRundownVm {
     /// first, for the file host to open as File > Open Recent does.
     pub fn take_recent_opens(&mut self) -> Vec<String> {
         std::mem::take(&mut self.recent_opens)
+    }
+
+    /// The rundown's Open Recent submenu opened since the last call
+    /// (`refreshOpenRecent`): the window reads the list again.
+    pub fn take_recent_shown(&mut self) -> bool {
+        std::mem::take(&mut self.recent_shown)
     }
 
     /// How many times a row was selected from the panel, a click on the
@@ -1641,6 +1656,7 @@ impl CoreRundownVm {
             // index into the list shown here could name another file.
             MenuCommand::OpenRecent(path) => self.recent_opens.push(path),
             MenuCommand::ClearRecent => self.shell_commands.push(Shell::ClearOpenRecent),
+            MenuCommand::RecentShown => self.recent_shown = true,
             MenuCommand::Save => self.shell_commands.push(Shell::Save),
             MenuCommand::SaveAs => self.shell_commands.push(Shell::SaveAs),
             MenuCommand::Reload => self.shell_commands.push(Shell::ReloadRundown),

@@ -141,6 +141,7 @@ impl Store for NoStore {
         Vec::new()
     }
     fn insert_open_recent(&self, _path: &str) {}
+    fn delete_open_recent(&self) {}
 }
 
 /// What one call into `caspar_rundown_io` said, applied once it returns.
@@ -298,6 +299,13 @@ impl<K: Clone + PartialEq + std::fmt::Debug> RundownFiles<K> {
     pub fn refresh_recent<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T, store: &dyn Store) {
         self.recent = store.open_recent();
         tabs.set_recent(&self.recent);
+    }
+
+    /// `clearOpenRecent`: the database's list emptied, then read again so
+    /// every menu that lists it is empty too.
+    pub fn clear_recent<T: RundownTabs<Key = K>>(&mut self, tabs: &mut T, store: &dyn Store) {
+        store.delete_open_recent();
+        self.refresh_recent(tabs, store);
     }
 
     fn env_call<T: RundownTabs<Key = K>, R>(
@@ -887,6 +895,7 @@ mod tests {
             Vec::new()
         }
         fn insert_open_recent(&self, _path: &str) {}
+        fn delete_open_recent(&self) {}
     }
 
     fn store() -> Config {
