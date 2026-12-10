@@ -1,0 +1,142 @@
+//! The running client behind the window: the database, the event bus, the
+//! servers and the library ([`caspar_core::ClientCore`]), and the Settings
+//! dialog over them.
+//!
+//! The window holds one of these when it was started with a database (the
+//! binary always does; examples and screenshots run without one, on the mock
+//! data). Panels read the servers from here: [`Services::servers`],
+//! [`Services::connect`] and [`Services::disconnect`].
+
+use caspar_core::client::{open_database, DatabaseSource};
+use caspar_core::events::Event;
+use caspar_core::{ClientCore, ServerState, Subscription};
+use caspar_panel_settings::mock::{FixedPanels, SimpleLayoutRules};
+use caspar_panel_settings::settings_dialog::{Env, Outcome, SettingsDialog};
+use eframe::egui;
+
+use crate::settings_host::{CoreServices, DbBackend};
+
+/// What the window has to act on, from the core's event bus.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WindowEvent {
+    /// `StatusbarEvent`: text, milliseconds (0 stays), error.
+    Status(String, i32, bool),
+    /// `RebuildLayoutEvent`.
+    RebuildLayout,
+}
+
+pub struct Services {
+    pub core: ClientCore,
+    window_events: Subscription<Event>,
+    backend: DbBackend,
+    settings_services: CoreServices,
+    rules: SimpleLayoutRules,
+    panels: FixedPanels,
+    settings: Option<SettingsDialog>,
+}
+
+impl Services {
+    /// `loadDatabase`, `DatabaseManager::initialize` and the managers, then
+    /// `LibraryManager::initialize` and `DeviceManager::initialize`: servers
+    /// start connecting.
+    pub fn start(source: &DatabaseSource) -> Result<Self, String> {
+        let database = open_database(source)?;
+        // The client's own logs kept this many days (Settings, 30 unless
+        // set), and today's pruning done now that the number is known.
+        let log_days = database.get_configuration_by_name("LogDays").value;
+        caspar_log::set_keep_days(log_days.trim().parse().unwrap_or(0));
+        let mut core = ClientCore::open(database).map_err(|e| e.to_string())?;
+        let window_events = core
+            .events
+            .subscribe_where(|e| matches!(e, Event::Statusbar(_) | Event::RebuildLayout));
+        let backend = DbBackend::new(core.database.clone());
+        let settings_services = CoreServices::new(core.events.clone(), core.handle());
+        core.start();
+        Ok(Self {
+            core,
+            window_events,
+            backend,
+            settings_services,
+            rules: SimpleLayoutRules,
+            panels: FixedPanels,
+            settings: None,
+        })
+    }
+
+    /// The servers that have a connection, in the order Settings lists them.
+    pub fn servers(&self) -> Vec<ServerState> {
+        self.core.servers()
+    }
+
+    pub fn connect(&self, name: &str) {
+        self.core.connect(name);
+    }
+
+    pub fn disconnect(&self, name: &str) {
+        self.core.disconnect(name);
+    }
+
+    /// Once a frame, before anything reads from here. Work that has to happen
+    /// on the window's thread goes here (the GPI runtime's pump, for one).
+    pub fn pump(&mut self) {}
+
+    /// What arrived for the window since the last frame.
+    pub fn window_events(&mut self) -> Vec<WindowEvent> {
+        self.window_events
+            .drain()
+            .into_iter()
+            .filter_map(|event| match event {
+                Event::Statusbar(s) => Some(WindowEvent::Status(s.message, s.timeout, s.is_error)),
+                Event::RebuildLayout => Some(WindowEvent::RebuildLayout),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Settings > `section` ("" for the first).
+    pub fn open_settings(&mut self, section: &str) {
+        let mut env = Env {
+            backend: &mut self.backend,
+            services: &mut self.settings_services,
+            rules: &self.rules,
+            panels: &self.panels,
+        };
+        self.settings = Some(SettingsDialog::open(&mut env, section));
+    }
+
+    pub fn settings_open(&self) -> bool {
+        self.settings.is_some()
+    }
+
+    /// Draws Settings while it is open. `Some` with the outcome on the frame
+    /// it closes.
+    pub fn settings_ui(&mut self, ctx: &egui::Context) -> Option<Outcome> {
+        let dialog = self.settings.as_mut()?;
+        let mut env = Env {
+            backend: &mut self.backend,
+            services: &mut self.settings_services,
+            rules: &self.rules,
+            panels: &self.panels,
+        };
+        let mut open = true;
+        let mut outcome = Outcome::Open;
+        egui::Window::new("Settings")
+            .collapsible(false)
+            .default_size([980.0, 680.0])
+            .open(&mut open)
+            .show(ctx, |ui| {
+                outcome = dialog.ui(ui, &mut env);
+            });
+        if self.settings_services.testing() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        if !open {
+            outcome = Outcome::Cancelled;
+        }
+        if outcome == Outcome::Open {
+            return None;
+        }
+        self.settings = None;
+        Some(outcome)
+    }
+}

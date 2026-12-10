@@ -13,8 +13,8 @@ found; the crate that owns that file has not written it, or worded it differentl
 | Status | Calls |
 |---|---:|
 | level error | 6 |
-| missing | 66 |
-| ported | 121 |
+| missing | 55 |
+| ported | 132 |
 | text only | 1 |
 | too short to find | 2 |
 | **total** | **196** |
@@ -33,26 +33,26 @@ found; the crate that owns that file has not written it, or worded it differentl
 | OscMonitorListener.cpp:64 | qDebug | `Dropped a malformed OSC monitor packet (%d bytes): %s` | ported | crates/caspar-osc/src/listener.rs:183 |
 | OscThread.cpp:25 | qDebug | `OSC thread stopped on an unhandled exception: %s` | missing |  |
 | OscThread.cpp:29 | qDebug | `OSC thread stopped on an unknown exception` | missing |  |
-| OscWebSocketListener.cpp:34 | qDebug | `Listening for incoming OSC messages over WebSocket on port %d` | ported | crates/caspar-osc/src/websocket.rs:107 |
-| OscWebSocketListener.cpp:40 | qWarning | `Unable to listen on port %d` | ported | crates/caspar-osc/src/websocket.rs:104 |
-| OscWebSocketListener.cpp:48 | qDebug | `Accepted connection from %s` | ported | crates/caspar-osc/src/websocket.rs:130 |
-| OscWebSocketListener.cpp:90 | qDebug | `Received OSC message over WebSocket from %s:%d: %s` | ported | crates/caspar-osc/src/websocket.rs:136 |
-| OscWebSocketListener.cpp:101 | qDebug | `Client %s was disconnected` | ported | crates/caspar-osc/src/websocket.rs:152 |
+| OscWebSocketListener.cpp:34 | qDebug | `Listening for incoming OSC messages over WebSocket on port %d` | ported | crates/caspar-osc/src/websocket.rs:134 |
+| OscWebSocketListener.cpp:40 | qWarning | `Unable to listen on port %d` | ported | crates/caspar-osc/src/websocket.rs:131 |
+| OscWebSocketListener.cpp:48 | qDebug | `Accepted connection from %s` | ported | crates/caspar-osc/src/websocket.rs:157 |
+| OscWebSocketListener.cpp:90 | qDebug | `Received OSC message over WebSocket from %s:%d: %s` | ported | crates/caspar-osc/src/websocket.rs:163 |
+| OscWebSocketListener.cpp:101 | qDebug | `Client %s was disconnected` | ported | crates/caspar-osc/src/websocket.rs:179 |
 
 ## src/Caspar
 
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
-| AmcpDevice.cpp:126 | qDebug | `Sent message to %s:%d: %s\r\n` | ported | crates/caspar-amcp/src/connection.rs:260 |
-| CasparDevice.cpp:672 | qDebug | `Received message from %s:%d: %s\r\n` | ported | crates/caspar-amcp/src/connection.rs:161 |
+| AmcpDevice.cpp:126 | qDebug | `Sent message to %s:%d: %s\r\n` | ported | crates/caspar-amcp/src/connection.rs:270 |
+| CasparDevice.cpp:672 | qDebug | `Received message from %s:%d: %s\r\n` | ported | crates/caspar-amcp/src/connection.rs:171 |
 
 ## src/Widgets
 
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
-| AsRunLogWriter.cpp:89 | qWarning | `As-run log: could not open %s` | missing |  |
+| AsRunLogWriter.cpp:89 | qWarning | `As-run log: could not open %s` | ported | crates/caspar-ops/src/as_run_writer.rs:100 |
 | DurationWidget.cpp:56 | qDebug | `DurationWidget::durationChanged %s` | missing |  |
-| FindReplaceDialog.cpp:406 | qInfo | `Find and replace: "%s" -> "%s", %d replaced in %d items` | missing |  |
+| FindReplaceDialog.cpp:406 | qInfo | `Find and replace: "%s" -> "%s", %d replaced in %d items` | ported | crates/caspar-ops/src/find_replace.rs:343 |
 | InspectorUndo.cpp:101 | qDebug | `Capturing the rundown for Inspector undo took %lld ms` | missing |  |
 | LiveWidget.cpp:216 | qDebug | `Setting VLC_PLUGIN_PATH to: %s` | missing |  |
 | LoudnessMonitor.cpp:164 | qInfo | `Loudness: %s channel %d measured from NDI (%s)` | missing |  |
@@ -64,19 +64,19 @@ found; the crate that owns that file has not written it, or worded it differentl
 | SheetCacheServer.cpp:204 | qDebug | `Hosting the sheet cache on port %d, files in %s` | missing |  |
 | SheetCacheServer.cpp:206 | qWarning | `Unable to host the sheet cache on port %d: %s` | missing |  |
 | SheetDataResolver.cpp:279 | qWarning | `Sheet %s tab %s unreachable (%s); answering from the copy held since %s` | missing |  |
-| ShotboxPanelWidget.cpp:204 | qWarning | `Shotbox: %d of %d stored items could not be rebuilt` | missing |  |
+| ShotboxPanelWidget.cpp:204 | qWarning | `Shotbox: %d of %d stored items could not be rebuilt` | ported | crates/caspar-ops/src/shotbox.rs:177 |
 | ShotboxPanelWidget.cpp:240 | qWarning | `Shotbox: could not read items: %s` | missing |  |
-| ShotboxPanelWidget.cpp:282 | qWarning | `Shotbox: skipped an item that could not be read: %s` | missing |  |
-| TimeTriggers.cpp:133 | qInfo | `Time trigger: %s at %s` | missing |  |
-| WatchFolders.cpp:178 | qInfo | `Watch folder %s on %s: %d new item(s) in %s` | missing |  |
+| ShotboxPanelWidget.cpp:282 | qWarning | `Shotbox: skipped an item that could not be read: %s` | ported | crates/caspar-ops/src/shotbox.rs:240 |
+| TimeTriggers.cpp:133 | qInfo | `Time trigger: %s at %s` | ported | crates/caspar-ops/src/time_triggers.rs:148 |
+| WatchFolders.cpp:178 | qInfo | `Watch folder %s on %s: %d new item(s) in %s` | ported | crates/caspar-ops/src/watch_folders.rs:151 |
 
 ## src/Widgets/Utils
 
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
-| ItemScheduler.cpp:46 | qCritical | `When delay type is frames, fps must be specified` | missing |  |
+| ItemScheduler.cpp:46 | qCritical | `When delay type is frames, fps must be specified` | ported | crates/caspar-core/src/gpi_output.rs:59 |
 | ItemScheduler.cpp:57 | qCritical | `When duration unit is frames, fps must be specified` | missing |  |
-| ItemScheduler.cpp:84 | qCritical | `When delay type is frames, fps must be specified` | missing |  |
+| ItemScheduler.cpp:84 | qCritical | `When delay type is frames, fps must be specified` | ported | crates/caspar-core/src/gpi_output.rs:59 |
 
 ## src/Widgets/Inspector
 
@@ -113,26 +113,26 @@ found; the crate that owns that file has not written it, or worded it differentl
 
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
-| NdiManager.cpp:36 | qWarning | `NDI: Failed to create source finder` | ported | crates/caspar-ndi/src/manager.rs:213 |
-| NdiManager.cpp:94 | qWarning | `NDI: NDIlib_initialize() failed` | ported | crates/caspar-ndi/src/manager.rs:101 |
-| NdiManager.cpp:99 | qDebug | `NDI: Initialized, runtime version: %s` | ported | crates/caspar-ndi/src/manager.rs:106 |
-| NdiManager.cpp:167 | qWarning | `NDI: %s environment variable not set. Is the NDI Runtime installed?` | text only | crates/caspar-ndi/src/loader.rs:44 |
+| NdiManager.cpp:36 | qWarning | `NDI: Failed to create source finder` | ported | crates/caspar-ndi/src/manager.rs:217 |
+| NdiManager.cpp:94 | qWarning | `NDI: NDIlib_initialize() failed` | ported | crates/caspar-ndi/src/manager.rs:105 |
+| NdiManager.cpp:99 | qDebug | `NDI: Initialized, runtime version: %s` | ported | crates/caspar-ndi/src/manager.rs:110 |
+| NdiManager.cpp:167 | qWarning | `NDI: %s environment variable not set. Is the NDI Runtime installed?` | text only | crates/caspar-ndi/src/loader.rs:49 |
 | NdiManager.cpp:177 | qWarning | `NDI: Failed to load %s (error %lu)` | missing |  |
 | NdiManager.cpp:190 | qWarning | `NDI: Failed to resolve NDIlib_v5_load` | missing |  |
 | NdiManager.cpp:199 | qWarning | `NDI: NDIlib_v5_load() returned NULL` | missing |  |
 | NdiManager.cpp:207 | qWarning | `NDI: Only supported on Windows` | missing |  |
-| NdiReceiver.cpp:66 | qDebug | `NDI Receiver: [1] Creating receiver for '%s'` | ported | crates/caspar-ndi/src/receiver.rs:227 |
-| NdiReceiver.cpp:81 | qDebug | `NDI Receiver: [2] Calling recv_create_v3` | ported | crates/caspar-ndi/src/receiver.rs:246 |
-| NdiReceiver.cpp:85 | qWarning | `NDI Receiver: Failed to create receiver for %s` | ported | crates/caspar-ndi/src/receiver.rs:252 |
-| NdiReceiver.cpp:91 | qDebug | `NDI Receiver: [3] Receiver created, entering capture loop` | ported | crates/caspar-ndi/src/receiver.rs:257 |
-| NdiReceiver.cpp:117 | qDebug | `NDI Receiver: [V] Video frame %d: %dx%d stride=%d p_data=%p` | ported | crates/caspar-ndi/src/receiver.rs:282 |
-| NdiReceiver.cpp:124 | qWarning | `NDI Receiver: Invalid video frame, skipping` | ported | crates/caspar-ndi/src/receiver.rs:296 |
-| NdiReceiver.cpp:176 | qDebug | `NDI Receiver: [A] Audio frame: rate=%d ch=%d samples=%d` | ported | crates/caspar-ndi/src/receiver.rs:342 |
-| NdiReceiver.cpp:268 | qWarning | `NDI Receiver: Connection lost to %s` | ported | crates/caspar-ndi/src/receiver.rs:431 |
-| NdiReceiver.cpp:284 | qDebug | `NDI Receiver: [4] Capture loop ended, cleaning up` | ported | crates/caspar-ndi/src/receiver.rs:441 |
-| NdiReceiver.cpp:287 | qDebug | `NDI Receiver: [5] Disconnected from %s` | ported | crates/caspar-ndi/src/receiver.rs:444 |
-| NdiReceiver.cpp:294 | qDebug | `NDI Receiver: Setting up audio sink: rate=%d ch=%d` | ported | crates/caspar-ndi/src/receiver.rs:452 |
-| NdiReceiver.cpp:304 | qWarning | `NDI Receiver: Audio format not supported by default output device` | ported | crates/caspar-ndi/src/receiver.rs:456 |
+| NdiReceiver.cpp:66 | qDebug | `NDI Receiver: [1] Creating receiver for '%s'` | ported | crates/caspar-ndi/src/receiver.rs:236 |
+| NdiReceiver.cpp:81 | qDebug | `NDI Receiver: [2] Calling recv_create_v3` | ported | crates/caspar-ndi/src/receiver.rs:255 |
+| NdiReceiver.cpp:85 | qWarning | `NDI Receiver: Failed to create receiver for %s` | ported | crates/caspar-ndi/src/receiver.rs:261 |
+| NdiReceiver.cpp:91 | qDebug | `NDI Receiver: [3] Receiver created, entering capture loop` | ported | crates/caspar-ndi/src/receiver.rs:266 |
+| NdiReceiver.cpp:117 | qDebug | `NDI Receiver: [V] Video frame %d: %dx%d stride=%d p_data=%p` | ported | crates/caspar-ndi/src/receiver.rs:291 |
+| NdiReceiver.cpp:124 | qWarning | `NDI Receiver: Invalid video frame, skipping` | ported | crates/caspar-ndi/src/receiver.rs:305 |
+| NdiReceiver.cpp:176 | qDebug | `NDI Receiver: [A] Audio frame: rate=%d ch=%d samples=%d` | ported | crates/caspar-ndi/src/receiver.rs:351 |
+| NdiReceiver.cpp:268 | qWarning | `NDI Receiver: Connection lost to %s` | ported | crates/caspar-ndi/src/receiver.rs:440 |
+| NdiReceiver.cpp:284 | qDebug | `NDI Receiver: [4] Capture loop ended, cleaning up` | ported | crates/caspar-ndi/src/receiver.rs:450 |
+| NdiReceiver.cpp:287 | qDebug | `NDI Receiver: [5] Disconnected from %s` | ported | crates/caspar-ndi/src/receiver.rs:453 |
+| NdiReceiver.cpp:294 | qDebug | `NDI Receiver: Setting up audio sink: rate=%d ch=%d` | ported | crates/caspar-ndi/src/receiver.rs:461 |
+| NdiReceiver.cpp:304 | qWarning | `NDI Receiver: Audio format not supported by default output device` | ported | crates/caspar-ndi/src/receiver.rs:465 |
 | NdiReceiver.cpp:310 | qDebug | `NDI Receiver: Audio sink started, device=%p` | missing |  |
 
 ## src/Core
@@ -249,11 +249,11 @@ found; the crate that owns that file has not written it, or worded it differentl
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
 | Application.cpp:19 | qCritical | `Exception thrown: %s` | missing |  |
-| Main.cpp:171 | qDebug | `Using SQLite in memory database` | missing |  |
-| Main.cpp:178 | qDebug | `Using SQLite database` | missing |  |
-| Main.cpp:189 | qCritical | `Unable to open database` | missing |  |
-| Main.cpp:384 | qDebug | `Starting %s %s` | ported | crates/caspar-client/src/main.rs:130 |
-| Main.cpp:393 | qCritical | `Unable to parse command line: %s` | ported | crates/caspar-client/src/main.rs:135 |
+| Main.cpp:171 | qDebug | `Using SQLite in memory database` | ported | crates/caspar-core/src/client.rs:52 |
+| Main.cpp:178 | qDebug | `Using SQLite database` | ported | crates/caspar-core/src/client.rs:58 |
+| Main.cpp:189 | qCritical | `Unable to open database` | ported | crates/caspar-core/src/client.rs:65 |
+| Main.cpp:384 | qDebug | `Starting %s %s` | ported | crates/caspar-client/src/main.rs:148 |
+| Main.cpp:393 | qCritical | `Unable to parse command line: %s` | ported | crates/caspar-client/src/main.rs:153 |
 | Main.cpp:456 | qWarning | `Safe start: %s are off` | missing |  |
 | Main.cpp:458 | qWarning | `The last session did not close normally` | missing |  |
 | Main.cpp:508 | qDebug | `Starting the client took %lld ms, of which the window took %lld ms` | missing |  |

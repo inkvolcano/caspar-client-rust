@@ -150,7 +150,7 @@ pub fn library_row(model: &LibraryModel, icon: &'static str, timecode: &str) -> 
             model.id.to_string(),
             model.label.clone(),
             model.device_name.clone(),
-            model.kind.clone(),
+            model.r#type.clone(),
             model.thumbnail_id.to_string(),
             timecode.to_string(),
         ],
@@ -203,7 +203,7 @@ pub fn apply_sort(models: &mut Vec<LibraryModel>, sort_by: SortBy) {
             let entry = Entry {
                 name: model.name.clone(),
                 size_bytes: model.size,
-                timestamp: model.timestamp.clone(),
+                timestamp: model.timestamp.clone().unwrap_or_default(),
                 duration_ms: media_listing::ms_from_timecode(&model.timecode),
                 ..Entry::default()
             };
@@ -235,7 +235,7 @@ pub fn media_rows(models: &[LibraryModel], use_drop_frame_notation: bool) -> Med
             model.timecode.clone()
         };
 
-        match model.kind.as_str() {
+        match model.r#type.as_str() {
             "AUDIO" => rows.audio.push(library_row(model, AUDIO_ICON, &timecode)),
             "STILL" => rows.still.push(library_row(model, STILL_ICON, &timecode)),
             "MOVIE" => rows.movie.push(library_row(model, MOVIE_ICON, &timecode)),
@@ -252,7 +252,7 @@ mod tests {
     fn clip(name: &str, size: i64, timestamp: &str, timecode: &str) -> LibraryModel {
         LibraryModel {
             size,
-            timestamp: timestamp.to_string(),
+            timestamp: Some(timestamp.to_string()),
             ..LibraryModel::new(1, name, name, "server", "MOVIE", 0, timecode)
         }
     }
@@ -292,7 +292,7 @@ mod tests {
         let model = row.to_model();
         assert_eq!(model.id, 0);
         assert_eq!(model.thumbnail_id, 0);
-        assert_eq!(model.kind, "");
+        assert_eq!(model.r#type, "");
     }
 
     #[test]

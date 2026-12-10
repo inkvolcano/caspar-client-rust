@@ -1,87 +1,20 @@
-//! Stand-ins for crates this panel needs that are not merged yet.
+//! The types the Library shares with the rest of the client, and the one
+//! trait it reads them through.
 //!
-//! Each item names the crate and the C++ type it stands in for. They are kept
-//! to the fields and calls the Library actually uses, and are reconciled with
-//! the real crates at merge.
+//! The models are caspar-db's and the OGraf manifest is caspar-common's.
+//! [`LibraryViewModel`] gathers the singletons the original calls into one
+//! object; [`crate::DbViewModel`] implements it over the real database.
 
 use std::path::Path;
 
 use crate::events::LibraryEvent;
 
-/// Stands in for `caspar-db`'s `LibraryModel` (`src/Core/Models/LibraryModel.h`).
-///
-/// Note the original constructor's argument order is `(id, label, name, ...)`
-/// while the tree columns are `name, id, label, ...`; [`LibraryModel::new`]
-/// keeps the constructor's order so call sites can be compared line by line.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LibraryModel {
-    pub id: i32,
-    pub label: String,
-    pub name: String,
-    pub device_name: String,
-    /// `getType()`: AUDIO, STILL, MOVIE, TEMPLATE, DATA or a tool type.
-    pub kind: String,
-    pub thumbnail_id: i32,
-    pub timecode: String,
-    /// `-1` when the server reported none.
-    pub size: i64,
-    pub timestamp: String,
-}
+/// `LibraryModel`, `PresetModel` and `DeviceModel` (`src/Core/Models`).
+pub use caspar_db::{DeviceModel, LibraryModel, PresetModel};
 
-impl LibraryModel {
-    /// `LibraryModel(id, label, name, deviceName, type, thumbnailId, timecode)`,
-    /// with the constructor's defaults for size (`-1`) and timestamp (empty).
-    pub fn new(
-        id: i32,
-        label: &str,
-        name: &str,
-        device_name: &str,
-        kind: &str,
-        thumbnail_id: i32,
-        timecode: &str,
-    ) -> Self {
-        LibraryModel {
-            id,
-            label: label.to_string(),
-            name: name.to_string(),
-            device_name: device_name.to_string(),
-            kind: kind.to_string(),
-            thumbnail_id,
-            timecode: timecode.to_string(),
-            size: -1,
-            timestamp: String::new(),
-        }
-    }
-}
-
-/// Stands in for `caspar-db`'s `PresetModel` (`src/Core/Models/PresetModel.h`).
-#[derive(Debug, Clone, PartialEq)]
-pub struct PresetModel {
-    pub id: i32,
-    pub name: String,
-    /// The rundown XML the preset holds.
-    pub value: String,
-}
-
-/// Stands in for `caspar-db`'s `DeviceModel`, the three fields the Library reads.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DeviceModel {
-    pub name: String,
-    pub address: String,
-    /// The server's template folder as configured on the client, for OGraf.
-    pub template_path: String,
-    /// `getShadow() == "Yes"`.
-    pub shadow: bool,
-}
-
-/// Stands in for `caspar-common::ograf_manifest::Manifest` (`src/Common/OgrafManifest.h`,
-/// wave-1 item 2): only what the Library shows.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct OgrafManifest {
-    pub valid: bool,
-    pub name: String,
-    pub description: String,
-}
+/// `Ograf::Manifest` (`src/Common/OgrafManifest.h`). The Library reads only
+/// `valid`, `name` and `description`.
+pub use caspar_common::ograf_manifest::Manifest as OgrafManifest;
 
 /// Everything the Library panel reads from and tells the rest of the client.
 ///

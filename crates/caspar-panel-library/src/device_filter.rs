@@ -110,7 +110,7 @@ impl DeviceFilter {
     /// `deviceAdded()`: a connected server joins unchecked; shadow servers do not join.
     pub fn device_added(&mut self, device: Option<&DeviceModel>) {
         let Some(device) = device else { return };
-        if device.shadow {
+        if device.shadow == "Yes" {
             return;
         }
         self.items.push((device.name.clone(), false));
@@ -125,8 +125,8 @@ mod tests {
         DeviceModel {
             name: name.into(),
             address: address.into(),
-            template_path: String::new(),
-            shadow,
+            shadow: if shadow { "Yes" } else { "No" }.into(),
+            ..DeviceModel::default()
         }
     }
 

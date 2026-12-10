@@ -1,0 +1,109 @@
+//! The Push tool's saved state: `PushWindow::loadSettings` / `saveSettings`.
+//!
+//! Stored in `QSettings("CasparCG", "TemplatePush")` as two values:
+//! `source`, the template folder, and `targets`, a byte array holding a compact
+//! JSON array of `{"host","name","port","send","token"}` objects.
+//!
+//! How an address is taken apart (`PushTarget::readAddress`) is the Push
+//! tool's business; this module stores and returns what it is given.
+
+use serde_json::{json, Value as Json};
+
+use crate::qjson;
+use crate::store::Settings;
+use crate::value::Value;
+
+/// `QSettings` organisation and application of the Push tool.
+pub const ORGANIZATION: &str = "CasparCG";
+pub const APPLICATION: &str = "TemplatePush";
+
+/// One saved target, as stored.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredTarget {
+    /// The "use" checkbox. Missing or not a boolean reads as checked.
+    pub send: bool,
+    pub name: String,
+    /// The host of a client, or the whole address of a relay or GitHub target.
+    pub host: String,
+    /// Missing, or not a whole number, reads as 3000.
+    pub port: i32,
+    pub token: String,
+}
+
+impl StoredTarget {
+    /// The address column as `loadSettings` fills it: a relay URL or
+    /// `github:` address whole, otherwise `host:port`.
+    pub fn address(&self) -> String {
+        let whole = self.host.contains("://")
+            || self
+                .host
+                .get(..7)
+                .is_some_and(|p| p.eq_ignore_ascii_case("github:"));
+        if whole {
+            self.host.clone()
+        } else {
+            format!("{}:{}", self.host, self.port)
+        }
+    }
+}
+
+/// What the Push tool saves.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PushSettings {
+    pub source: String,
+    pub targets: Vec<StoredTarget>,
+}
+
+impl PushSettings {
+    /// `loadSettings`, without the table. Note the tool adds one empty row when
+    /// this has no targets.
+    pub fn load(settings: &Settings) -> PushSettings {
+        let source = settings.string("source");
+        let bytes = settings
+            .value("targets")
+            .map(|v| v.to_byte_array())
+            .unwrap_or_default();
+        let targets = match qjson::parse(&bytes) {
+            Some(Json::Array(items)) => items
+                .iter()
+                .map(|item| {
+                    let empty = serde_json::Map::new();
+                    let entry = item.as_object().unwrap_or(&empty);
+                    StoredTarget {
+                        send: qjson::to_bool(entry.get("send"), true),
+                        name: qjson::to_string(entry.get("name")),
+                        host: qjson::to_string(entry.get("host")),
+                        port: qjson::to_int(entry.get("port"), 3000),
+                        token: qjson::to_string(entry.get("token")),
+                    }
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        PushSettings { source, targets }
+    }
+
+    /// The `targets` value, exactly as `saveSettings` writes it.
+    pub fn targets_json(&self) -> Vec<u8> {
+        let array: Vec<Json> = self
+            .targets
+            .iter()
+            .map(|t| {
+                json!({
+                    "send": t.send,
+                    "name": t.name,
+                    "host": t.host,
+                    "port": t.port,
+                    "token": t.token,
+                })
+            })
+            .collect();
+        qjson::to_compact(&Json::Array(array))
+    }
+
+    /// `saveSettings`. The source is stored trimmed, as the tool does.
+    pub fn save(&self, settings: &mut Settings) {
+        settings.set_value("source", Value::String(self.source.trim().to_string()));
+        settings.set_value("targets", Value::ByteArray(self.targets_json()));
+    }
+}
