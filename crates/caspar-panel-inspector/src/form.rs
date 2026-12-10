@@ -1324,7 +1324,7 @@ impl FormSection {
                     slider_moved = section::slider(ui, &mut st.int, st.min, st.max, true);
                     section::field_of_width(ui, spin_w, |ui| {
                         spin_moved =
-                            section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 0.1, "");
+                            section::double_spin(ui, &mut st.float, -360.0, 360.0, 2, 1.0, "");
                     });
                 });
                 if let Some(item) = cx.alive(self.item) {

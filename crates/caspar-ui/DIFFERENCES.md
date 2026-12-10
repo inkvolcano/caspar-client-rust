@@ -153,6 +153,18 @@ Kept on purpose, though odd (checked against Qt in `map.golden`):
   own Compact View sets the menu's check, as `compactView(CompactViewEvent)`
   does. <!-- difference: ui/edit-undo-redo-rundown-copy-paste -->
 
+## Number fields (`src/number_locale.rs`)
+
+Every spin box shows and reads numbers in the system locale, as the
+original's `QSpinBox`es do (`0,500` under `nl_NL`); files, the database and
+AMCP keep C-locale numbers (`a_comma_locale_shows_commas_and_saves_points`).
+
+- **Separators changed by hand in Windows or macOS region settings are not
+  followed.** Qt asks the OS for the decimal and group characters
+  (`GetLocaleInfo`, `CFLocale`), which include a user's own choice; here the
+  region's locale name picks them from Qt's locale table. Linux reads
+  `LC_ALL`/`LC_NUMERIC`/`LANG` exactly as Qt does. <!-- difference: ui/number-locale-custom-separators (no test: needs a changed region setting on Windows or macOS) -->
+
 ## Window (`src/app.rs`, `src/window.rs`, `src/dock.rs`)
 
 Found by the method-level parity audit (`tools/method-parity-shell.py`,
@@ -165,10 +177,6 @@ Found by the method-level parity audit (`tools/method-parity-shell.py`,
 - **No `PanelResizeHandle`.** The original puts a drag handle under each
   fixed-height side panel. The dock's own splitters resize here, with
   `dock::enforce_min_widths` and the layout's panel heights. <!-- difference: ui/no-panelresizehandle -->
-- **No `WheelGuard`.** It stops a wheel over an unfocused spin box, combo box
-  or slider from changing it and passes the wheel to the scroll area. egui's
-  combo boxes, drag values and sliders take no wheel input, so the page
-  scrolls already. <!-- difference: ui/no-wheelguard -->
 - **Settings > Start in fullscreen** is honoured as `loadConfiguration` does,
   besides `-f`. **File > Open Recent Rundown** reads the database's list each
   time it opens and **Clear Menu** deletes it there (`openRecentMenuHovered`,

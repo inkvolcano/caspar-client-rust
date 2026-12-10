@@ -243,7 +243,7 @@ fn spin_boxes_type_step_and_scroll_as_qt_does_in_every_locale() {
             assert!(head.starts_with(&format!("== {id} |")), "{locale}: {head}");
             let mut h = Harness::new(case.clone(), locale);
             // Start where Qt's line edit started (focus put there by code).
-            let want: Vec<&str> = head.splitn(2, " | ").nth(1).unwrap().split('|').collect();
+            let want: Vec<&str> = head.split_once(" | ").unwrap().1.split('|').collect();
             let id_ = h.edit_id.unwrap();
             h.ctx.memory_mut(|m| m.request_focus(id_));
             let mut state = egui::TextEdit::load_state(&h.ctx, id_).unwrap_or_default();

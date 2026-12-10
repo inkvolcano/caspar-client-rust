@@ -89,6 +89,7 @@ pub struct SpinBox<'a> {
     config: SpinConfig,
     width: Option<f32>,
     border: Option<egui::Color32>,
+    wheel_needs_focus: bool,
 }
 
 impl<'a> SpinBox<'a> {
@@ -116,6 +117,7 @@ impl<'a> SpinBox<'a> {
             config,
             width: None,
             border: None,
+            wheel_needs_focus: false,
         }
     }
 
@@ -173,6 +175,15 @@ impl<'a> SpinBox<'a> {
     /// is otherwise as wide as its widest value.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
+        self
+    }
+
+    /// The original's `WheelGuard`: the wheel changes the box only once it
+    /// has the focus (a click); before that the wheel scrolls what the box
+    /// sits in. The Inspector, the Simple Inspector and Simple Mode's grid
+    /// boxes have it; every other `QSpinBox` takes the wheel on hover.
+    pub fn wheel_needs_focus(mut self, needs: bool) -> Self {
+        self.wheel_needs_focus = needs;
         self
     }
 }
@@ -335,7 +346,6 @@ impl Widget for SpinBox<'_> {
         };
         let wheel_id = id.with("wheel");
         editing.edit.wheel_remainder = ui.data(|d| d.get_temp::<i32>(wheel_id)).unwrap_or(0);
-        let before_value = editing.edit.value;
         let mut stepped = false;
         let select_number = |e: &mut Editing| {
             let (lo, hi) = e.edit.select_all_range(&config);
@@ -472,7 +482,7 @@ impl Widget for SpinBox<'_> {
             }
         }
         // ---- the wheel ----
-        if enabled && ui.rect_contains_pointer(rect) {
+        if enabled && ui.rect_contains_pointer(rect) && (focused || !self.wheel_needs_focus) {
             let notches: Vec<(i32, bool)> = ui.input(|i| {
                 i.events
                     .iter()
@@ -711,11 +721,9 @@ impl Widget for SpinBox<'_> {
             ui.data_mut(|d| d.remove::<Editing>(editing_id));
         }
 
-        if new_value != before_value || new_value != value {
-            if new_value != value {
-                (self.get_set)(Some(new_value));
-                response.mark_changed();
-            }
+        if new_value != value {
+            (self.get_set)(Some(new_value));
+            response.mark_changed();
         }
         // To a screen reader the spin box is one control: the line edit's
         // node, as a spin button with the value. The returned response has
@@ -844,6 +852,58 @@ mod tests {
         assert_eq!(v, 6);
         frame(&ctx, vec![wheel(true)], &mut v);
         assert_eq!(v, 10, "ten steps, stopped at the maximum");
+    }
+
+    /// The original's `WheelGuard` (Inspector, Simple Inspector, Simple Mode).
+    #[test]
+    fn a_guarded_box_takes_the_wheel_only_after_a_click() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        let guarded = |ctx: &egui::Context, events: Vec<egui::Event>, v: &mut i32| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(400.0, 200.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut out = None;
+            crate::test_frame(ctx, input, |ui| {
+                out = Some(
+                    ui.add(
+                        SpinBox::new(v)
+                            .range(0..=10)
+                            .width(120.0)
+                            .wheel_needs_focus(true),
+                    ),
+                );
+            });
+            out.expect("drawn")
+        };
+        let r = guarded(&ctx, vec![], &mut v);
+        let over = egui::pos2(r.rect.left() + 4.0, r.rect.center().y);
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: Vec2::new(0.0, 1.0),
+            modifiers: Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+        };
+        guarded(&ctx, vec![egui::Event::PointerMoved(over)], &mut v);
+        guarded(&ctx, vec![wheel.clone()], &mut v);
+        assert_eq!(v, 5, "no focus: the wheel scrolls past the box");
+        let click = |pressed: bool| egui::Event::PointerButton {
+            pos: over,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        guarded(&ctx, vec![click(true)], &mut v);
+        guarded(&ctx, vec![click(false)], &mut v);
+        guarded(&ctx, vec![], &mut v);
+        guarded(&ctx, vec![wheel], &mut v);
+        assert_eq!(v, 6, "focused: the wheel steps it");
     }
 
     #[test]

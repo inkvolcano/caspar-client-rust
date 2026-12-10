@@ -523,7 +523,12 @@ impl SimpleModePanel {
                     .color(rgba(170, 170, 170, 200)),
             );
             let c = ui
-                .add(caspar_widgets::SpinBox::new(&mut columns).range(1..=12))
+                .add(
+                    caspar_widgets::SpinBox::new(&mut columns)
+                        .range(1..=12)
+                        // WheelGuard: the wheel only after a click.
+                        .wheel_needs_focus(true),
+                )
                 .on_hover_text("Columns");
             ui.label(
                 RichText::new("\u{d7}")
@@ -531,7 +536,12 @@ impl SimpleModePanel {
                     .color(rgba(170, 170, 170, 200)),
             );
             let r = ui
-                .add(caspar_widgets::SpinBox::new(&mut rows).range(1..=12))
+                .add(
+                    caspar_widgets::SpinBox::new(&mut rows)
+                        .range(1..=12)
+                        // WheelGuard: the wheel only after a click.
+                        .wheel_needs_focus(true),
+                )
                 .on_hover_text("Rows");
             if c.changed() || r.changed() {
                 set_grid_size(cx.config, columns, rows);

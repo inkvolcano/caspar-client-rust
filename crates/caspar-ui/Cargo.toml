@@ -65,6 +65,10 @@ raw-window-handle = { workspace = true, optional = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 if-addrs = "0.16"
 
+# The region's locale for number fields on macOS and Windows; Linux reads LANG like Qt.
+[target.'cfg(any(target_os = "macos", not(unix)))'.dependencies]
+sys-locale = "0.3"
+
 [dev-dependencies]
 tempfile = { workspace = true }
 # tests/settings_misc.rs checks Generate makes a v4 UUID.

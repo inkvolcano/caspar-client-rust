@@ -195,6 +195,8 @@ impl CasparApp {
         cc.egui_ctx.set_fonts(theme::fonts());
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        // Spin boxes show numbers as Qt's system locale does (item 277).
+        caspar_widgets::set_number_locale(&cc.egui_ctx, crate::number_locale::system());
         let mut opened = None;
         let mut database_error = None;
         if let Some(source) = &options.database {
