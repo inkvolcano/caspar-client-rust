@@ -7,8 +7,17 @@ description = "Port of src/Repository: the rundown repository (RRUP) client"
 
 [dependencies]
 qtcompat = { path = "../qtcompat", features = ["url"] }
-log = "0.4"
-tokio = { version = "1", features = ["net", "io-util", "rt", "sync", "time", "macros"] }
+log = { workspace = true }
+tokio = { workspace = true, features = ["net", "io-util", "rt", "sync", "time", "macros"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["net", "io-util", "rt", "rt-multi-thread", "sync", "time", "macros", "test-util"] }
+tokio = { workspace = true, features = [
+    "net",
+    "io-util",
+    "rt",
+    "rt-multi-thread",
+    "sync",
+    "time",
+    "macros",
+    "test-util",
+] }

@@ -314,6 +314,12 @@ Build the docs locally with
 cargo doc --workspace --no-deps --open
 ```
 
+## Dependencies
+
+Versions shared by several crates live in `[workspace.dependencies]`; see
+[dependencies.md](dependencies.md) for the rules, the feature flags and how
+test-only code is kept out of release builds.
+
 ## Before you push
 
 ```
