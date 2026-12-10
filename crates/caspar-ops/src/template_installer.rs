@@ -570,6 +570,68 @@ mod tests {
         assert!(!t.is_throttled_at("p", 1000 + BLOCK_MS));
     }
 
+    // difference: ops/template-installer-listings
+    #[test]
+    fn listings_are_sorted_and_skip_hidden_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for path in [
+            "b/z.html",
+            "b/a/y.css",
+            "b/.git/HEAD",
+            "b/.secret",
+            "a/x.html",
+            ".hidden/x",
+        ] {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"x").unwrap();
+        }
+        let root = root.to_str().unwrap();
+        let names: Vec<_> = list_packs(root)["packs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(names, ["a", "b"]);
+        let (pack, found) = describe_pack(root, "b");
+        assert!(found);
+        let paths: Vec<_> = pack["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["path"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(paths, ["a/y.css", "z.html"]);
+        let digests: Vec<_> = pack_digests(root, "b", false).into_keys().collect();
+        assert_eq!(digests, ["a/y.css", "z.html"]);
+    }
+
+    // difference: ops/i-o-error-texts
+    #[cfg(unix)]
+    #[test]
+    fn io_errors_carry_the_std_io_error_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_str().unwrap();
+        // A folder where the file should go: the rename over it fails.
+        fs::create_dir_all(dir.path().join("P/a.html/inside")).unwrap();
+        let err = install_file(root, "P", "a.html", b"x", "").unwrap_err();
+        assert_eq!(err.status, 500);
+        let probe = dir.path().join("probe");
+        fs::write(&probe, b"x").unwrap();
+        let os = fs::rename(&probe, dir.path().join("P/a.html")).unwrap_err();
+        assert_eq!(
+            err.message,
+            format!(
+                "Cannot finish writing {}: {os}",
+                dir.path().join("P/a.html").display()
+            )
+        );
+        assert!(err.message.contains("(os error "), "{}", err.message);
+    }
+
+    // difference: ops/template-installer-clean-path-turned-into
     #[test]
     fn clean_path_as_qt() {
         assert_eq!(clean_path("/a/b/../c//d/./"), "/a/c/d");

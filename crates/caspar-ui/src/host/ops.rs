@@ -1073,6 +1073,7 @@ mod tests {
         );
     }
 
+    // difference: ops/items-fired-simple-mode-shotbox-time
     #[test]
     fn arming_time_triggers_says_so_and_fires_due_rows() {
         let (mut shell, mut hosted) = setup();
@@ -1132,6 +1133,7 @@ mod tests {
         assert!(hosted.ops.simple.dirty);
     }
 
+    // difference: ops/mediainfoclient-forget-runs-every-refreshlibraryevent-bus
     #[test]
     fn refresh_library_forgets_what_the_scanner_said() {
         use caspar_ops::media_info_client::Lookup;
@@ -1173,5 +1175,32 @@ mod tests {
         shell.run(Command::RefreshLibrary);
         crate::host::commands::run(Command::RefreshLibrary, &mut shell, &mut hosted, None);
         assert!(!cached(&hosted));
+    }
+
+    // difference: ops/run-writer-hears-every-command-through
+    #[test]
+    fn the_as_run_log_hears_every_written_command() {
+        let (mut shell, mut hosted) = setup();
+        let dir = tempfile::tempdir().unwrap();
+        shell
+            .config
+            .set("AsRunFolder", dir.path().to_str().unwrap());
+        let written = caspar_core::Bus::<String>::new();
+        hosted
+            .ops
+            .written
+            .push(("10.0.0.9".into(), 5250, written.subscribe()));
+        written.publish("PLAY 1-10 \"AMB\" LOOP ".into());
+        written.publish("INFO 1".into());
+        OpsHost::pump(&mut hosted, &mut shell, None, now());
+        let text = std::fs::read_to_string(dir.path().join("AsRun_2026-12-10.csv")).unwrap();
+        // One line, for the playout command only, by address:port (no
+        // server of that name).
+        let lines: Vec<_> = text.lines().skip(1).collect();
+        assert_eq!(lines.len(), 1, "{text}");
+        assert!(
+            lines[0].ends_with(",10.0.0.9:5250,1,10,Play,AMB,\"PLAY 1-10 \"\"AMB\"\" LOOP\""),
+            "{text}"
+        );
     }
 }

@@ -26,6 +26,7 @@ fn files_under(dir: &Path, base: &Path, out: &mut Vec<String>) {
     }
 }
 
+// difference: ops/template-installer-backslashes
 #[test]
 fn installing_files() {
     let sandbox = tempfile::tempdir().unwrap();
