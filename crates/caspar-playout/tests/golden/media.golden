@@ -334,6 +334,10 @@ templateData|0|1|0|2|Z=1~a=2~É=3~_=4~0=5
   [{\\"0\\":\\"5\\",\\"Z\\":\\"1\\",\\"_\\":\\"4\\",\\"a\\":\\"2\\",\\"É\\":\\"3\\"}]
 templateData|0|1|0|2|
   [{}]
+templateData|0|0|1|2|f0=ᲊ𐵰 éß
+  [<templateData><componentData id=\\"f0\\"><data id=\\"text\\" value=\\"ᲊ𐵰 ÉSS\\"/></componentData></templateData>]
+templateData|0|1|1|2|k=ᲊß
+  [{\\"k\\":\\"ᲊSS\\"}]
 color|#FF000000
   [#ff000000]
 color|#80FFFFFF
@@ -362,6 +366,16 @@ color|#0x80FF00
   [#00000000]
 color| 8FFFFFFF
   [#08080808]
+color|𐀀Green¡
+  [#00000000]
+color|#🎬80FF0000
+  [#00000000]
+color| as
+  [#ff000000]
+color| a bcc
+  [#ff0000cc]
+color|abcd
+  [#ff0a0bcd]
 ndi|PLAY|2|10|STUDIO-PC (Camera 1)|MIX|20|Linear|RIGHT|0
   [PLAY 2-10 [NDI] "STUDIO-PC (Camera 1)" MIX 20 Linear RIGHT]
 ndi|LOADBG|1|20|STUDIO-PC (Camera 1)|CUT|1|Linear|RIGHT|1
