@@ -31,6 +31,12 @@ colours).
   behaves as Linux: on Windows the original sees a character outside the BMP as
   two surrogates, which only changes how a malformed numeric reference next to
   one reads. <!-- difference: commands/parser-reads-unicode-scalar-values -->
+- **XML nested deeper than 256 elements is an error.** RapidXML recurses
+  once per level with no limit, so pasting or opening a few hundred kilobytes
+  of nested tags overflows the stack and aborts the client mid-show. The port
+  stops at `ptree::MAX_DEPTH` (a rundown nests about ten levels) and reports a
+  parse error, as for any other malformed XML
+  (`deeply_nested_elements_are_an_error_not_a_stack_overflow`). <!-- difference: commands/xml-nesting-limit -->
 - **The active animation is driven by the caller's clock.** `ActiveAnimation`
   returns the stylesheet for a time since start instead of running a
   `QPropertyAnimation` that writes into a widget. <!-- difference: commands/active-animation-driven-caller-s-clock -->

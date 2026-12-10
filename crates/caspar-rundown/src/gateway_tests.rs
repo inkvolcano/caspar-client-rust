@@ -306,6 +306,24 @@ fn a_command_gateway_that_leads_back_to_itself_stops_instead_of_overflowing_the_
         // Nothing is left half followed: the next press acts the same way.
         assert!(r.following_gateways.is_empty());
     }
+    // Named by its row, not its id.
+    let mut r = build("cg:1<A cg:1>");
+    let row = id(&r, "1>");
+    r.take_effects();
+    r.execute_command(&h, Play, ActionSource::KeyPress, Some(row), false);
+    assert!(r.take_effects().contains(&Effect::Statusbar {
+        message: "Gateway \"1>\" leads back to itself; stopped".into(),
+        timeout_ms: 3000,
+        error: true,
+    }));
+    // A press after a panic that left a gateway marked as followed is a
+    // fresh press.
+    {
+        let mut r = build("cg:1> cg:1<A b");
+        let entrance = id(&r, "1>");
+        r.following_gateways.push(entrance);
+        assert_eq!(run(&mut r, &h, "1>", Play), ["b:Play"]);
+    }
     // A chain through two gateways that ends somewhere still plays.
     let mut r = build("cg:1> cg:1<A cg:2> cg:2<A b");
     assert_eq!(run(&mut r, &h, "1>", Play), ["b:Play"]);

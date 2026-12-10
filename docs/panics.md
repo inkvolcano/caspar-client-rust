@@ -122,6 +122,11 @@ and the disabled check on a removed row (panics); a command gateway that
 leads back to itself (endless recursion, a stack overflow no catch can
 stop); autoplay gateways that lead round in a circle (an endless loop on the
 UI thread). See `crates/caspar-rundown/DIFFERENCES.md` for the last two.
+The review of #280 added rundown XML nested thousands of levels deep (the
+parser recursed per level: now an error past `ptree::MAX_DEPTH`, 256) and an
+OSC Output thread that could not start (now tried again with the next cue,
+and the operator is told in the status bar). C++ counterparts are in
+`docs/known-issues-in-cpp-client.md` 56-58.
 
 What stays, each with the reason it cannot be reached:
 

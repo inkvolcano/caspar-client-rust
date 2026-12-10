@@ -454,6 +454,23 @@ impl<C: RundownCommand> Rundown<C> {
         item: Option<ItemId>,
         preview_active: bool,
     ) -> bool {
+        // A fresh press follows no gateway yet. Cleared here rather than
+        // only popped on the way out, so a panic caught above while a
+        // gateway was followed does not leave it marked as a loop.
+        self.following_gateways.clear();
+        self.execute_command_following(host, playout, source, item, preview_active)
+    }
+
+    /// [`Rundown::execute_command`] reached through a command gateway: the
+    /// gateways followed so far are kept.
+    pub(crate) fn execute_command_following(
+        &mut self,
+        host: &dyn Host,
+        playout: PlayoutType,
+        source: ActionSource,
+        item: Option<ItemId>,
+        preview_active: bool,
+    ) -> bool {
         let Some(mut current) = item.or(self.current).filter(|&id| self.tree.contains(id)) else {
             return true;
         };

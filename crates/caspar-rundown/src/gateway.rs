@@ -292,10 +292,18 @@ impl<C: RundownCommand> Rundown<C> {
         if let Some(&target) = exit.or(first_exit).and_then(|at| rows.get(at + 1)) {
             if self.following_gateways.contains(&gateway) {
                 // The row after the exit leads back here: the original
-                // recursed until the stack overflowed and the client
-                // crashed. The chain stops at the second visit instead.
+                // (`RundownTreeWidget::executeCommand`, which calls itself on
+                // the row after the exit) recursed until the stack overflowed
+                // and the client crashed. The chain stops at the second visit.
+                // Named by its row: gateway ids are UUIDs nobody can read.
+                let label = self.tree.item(gateway).label.trim().to_string();
+                let name = if label.is_empty() {
+                    props.gateway_id.clone()
+                } else {
+                    label
+                };
                 self.effects.push(Effect::Statusbar {
-                    message: format!("Gateway {} leads back to itself; stopped", props.gateway_id),
+                    message: format!("Gateway \"{name}\" leads back to itself; stopped"),
                     timeout_ms: 3000,
                     error: true,
                 });
@@ -303,7 +311,7 @@ impl<C: RundownCommand> Rundown<C> {
             }
             self.set_current(Some(target));
             self.following_gateways.push(gateway);
-            let result = self.execute_command(host, playout, source, Some(target), false);
+            let result = self.execute_command_following(host, playout, source, Some(target), false);
             self.following_gateways.pop();
             return result;
         }
