@@ -331,7 +331,12 @@ pub fn window_is_active(ui: &Ui, id: Id) -> bool {
     });
     let key = id.with("dialog-active");
     let mut active = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(true);
-    if let Some(pos) = pressed {
+    if ui.ctx().viewport_id() != egui::ViewportId::ROOT {
+        // A window of its own (`os_window`): it has the keyboard when the
+        // OS says so. A click in the main window never reaches this
+        // window's input, so presses cannot tell (deep review batch 14).
+        active = ui.input(|i| i.focused);
+    } else if let Some(pos) = pressed {
         active = rect.contains(pos);
     }
     ui.data_mut(|d| d.insert_temp(key, active));

@@ -848,6 +848,12 @@ impl BugReportDialog {
         Some((bug_report_message(&shown), shown.folder))
     }
 
+    /// The result is shown: from then on the title bar's close answers the
+    /// box (its escape button), as a QMessageBox's does.
+    pub fn answered(&self) -> bool {
+        self.result.lock().is_ok_and(|r| r.is_some())
+    }
+
     /// Draws the dialog for one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> Action {
         let Some(shown) = self.result.lock().unwrap().clone() else {
@@ -892,10 +898,13 @@ impl BugReportDialog {
         let open =
             (!shown.folder.is_empty()).then(|| spec.add_button("Open Folder", ButtonRole::Action));
         let r = caspar_common::dialog::ButtonBox::new(&spec).show(ui);
-        if r.clicked.is_some() && r.clicked == open {
+        // A QMessageBox closes on any of its buttons; BugReport::show then
+        // opens the folder when that was the one.
+        let open_clicked = r.clicked.is_some() && r.clicked == open;
+        if open_clicked {
             platform::open_folder(&shown.folder);
         }
-        if r.rejected || r.accepted {
+        if r.rejected || r.accepted || open_clicked {
             action = Action::Close;
         }
         action

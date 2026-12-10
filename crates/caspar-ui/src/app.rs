@@ -100,6 +100,8 @@ pub struct CasparApp {
     shell: Shell,
     menus: Vec<Menu>,
     keyboard: Keyboard,
+    /// The application shortcuts' keys, for the dialog windows.
+    application_keys: shortcuts::ApplicationKeys,
     /// Keys after a row move wait a frame ([`crate::key_order`]).
     key_order: crate::key_order::KeyOrder,
     last_modifiers: egui::Modifiers,
@@ -431,6 +433,7 @@ impl CasparApp {
             shell,
             menus,
             keyboard,
+            application_keys: shortcuts::ApplicationKeys::default(),
             key_order: Default::default(),
             last_modifiers: egui::Modifiers::NONE,
             had_focus: true,
@@ -1779,10 +1782,13 @@ impl CasparApp {
         // Keys a modeless dialog window (Client Log, Presenter View) with
         // the keyboard did not use: the application shortcuts still see
         // them, as Qt's do for any of the client's windows.
+        // They go to the shortcut map only, after this window's own keys;
+        // never into this window's input, where the rundown would read them.
+        self.application_keys.sync(ctx, self.keyboard.map());
         let forwarded = caspar_common::os_window::take_forwarded_keys(ctx);
-        if !forwarded.is_empty() {
-            ctx.input_mut(|i| i.events.extend(forwarded));
-        }
+        // A modal dialog window is up over this one: Qt sends a blocked
+        // window no keys (Alt+Tab back to it, or a click under Wayland).
+        caspar_common::os_window::drop_blocked_keys(ctx);
         let focused = ctx.input(|i| i.focused);
         if self.had_focus && !focused {
             let effects = self.keyboard.focus_lost();
@@ -1862,6 +1868,27 @@ impl CasparApp {
                 let modifiers = i.modifiers;
                 shortcuts::egui_input::clipboard_keys(&mut i.events, modifiers);
             });
+        }
+        // The application shortcuts' keys a dialog window took: only the
+        // application's shortcuts may fire on them, and nothing else sees
+        // them (Qt sends the key to the active dialog, whose own widgets
+        // never pass it to this window).
+        if !forwarded.is_empty() {
+            let mut at = situation;
+            at.context.main_window_active = false;
+            at.context.application_active = !modal_open;
+            at.focus = shortcuts::field::Focus::Other;
+            let mut held = egui::Modifiers::default();
+            for event in &forwarded {
+                for key_event in shortcuts::key_events(std::slice::from_ref(event), &mut held) {
+                    let out = self.keyboard.key(key_event, at);
+                    let ran: Vec<_> = out
+                        .into_iter()
+                        .filter(|e| !matches!(e, shortcuts::Effect::ToWidget(_)))
+                        .collect();
+                    self.apply_key_effects(ctx, ran);
+                }
+            }
         }
         let events = ctx.input(|i| i.events.clone());
         let mut taken = vec![false; events.len()];
@@ -3035,7 +3062,8 @@ impl CasparApp {
             || self.preset_dialog.is_open()
             || self.show_settings
             || self.services.as_ref().is_some_and(|s| s.settings_open())
-            || self.help.any_open()
+            // Server Download and Server Config are `show()`n, not modal.
+            || self.help.modal_open()
             || self.repository.dialog_open()
             || self.as_run_export.is_open()
             // A native file dialog is up (crate::picker).
@@ -3867,6 +3895,53 @@ mod window_prompt_tests {
             eframe::App::ui(app, ui, &mut frame)
         });
         out.textures_delta.clear();
+    }
+
+    /// Deep review batch 14: with a modeless dialog window in front (Find
+    /// and Replace, Client Log), the panic's double Esc is the
+    /// application's: the search bar's Esc is a main-window shortcut and
+    /// does not compete, so two presses clear. The keys go to the shortcut
+    /// map only, never into the main window's input where the rundown
+    /// would read them.
+    #[test]
+    fn a_double_esc_from_a_dialog_window_is_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        let esc = |pressed| egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        caspar_common::os_window::leave_for_main_window(&ctx, vec![esc(true), esc(false)]);
+        frame(&ctx, &mut app);
+        assert!(app.shell.panic_is_armed());
+        assert!(!ctx.input(|i| i
+            .events
+            .iter()
+            .any(|e| matches!(e, egui::Event::Key { .. }))));
+    }
+
+    /// A key a dialog window left never lands in the main window's input,
+    /// where the rundown tree would read it (Delete would remove rows).
+    #[test]
+    fn a_window_key_from_a_dialog_window_runs_nothing() {
+        let (ctx, mut app) = app();
+        frame(&ctx, &mut app);
+        let delete = egui::Event::Key {
+            key: egui::Key::Delete,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        caspar_common::os_window::leave_for_main_window(&ctx, vec![delete]);
+        frame(&ctx, &mut app);
+        assert!(!ctx.input(|i| i
+            .events
+            .iter()
+            .any(|e| matches!(e, egui::Event::Key { .. }))));
     }
 
     /// The original's search bar is never hidden and its Esc is a window
