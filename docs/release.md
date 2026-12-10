@@ -43,7 +43,7 @@ CASPAR_DRY_RUN_DIST=<folder> CASPAR_DRY_RUN_VERSION=2.3.1-322 \
 
 ### Local, Linux (Ubuntu 24.04 container)
 
-Source: main at `cc35f27` with `DEV_BUILD_ID` raised to 322 (what PR #115 does).
+Source: main at `cc35f27` with `DEV_BUILD_ID` raised to 322 (what PR #115 then did), default features.
 
 1. `cargo build --release --locked -p caspar-client` with the release
    workflows' `CASPAR_UPDATE_SOURCE`: built in 3 min 32 s.
@@ -69,17 +69,15 @@ results are added here when it finishes.
 
 ### Findings
 
-- **main cannot be released yet.** `DEV_BUILD_ID` is 321, the last C++
-  build, so no venue on 321 would be offered it. PR #115 raises it to 322 and
-  adds a check against every published build; a dry run with 321 is useful
-  only for the build and package jobs.
-- **`--version` does not name the build.** It prints `CasparCG Client 2.3.1`;
-  PR #115 adds the commit (`2.3.1.<commit>`) as the Qt client printed it.
-  Neither shows 322, so the deb's version (`dpkg-query -W casparcg-client`) is
-  how to tell builds apart on Linux.
-- **The release built only the default features.** release-unix.yml and
-  release-windows.yml build `-p caspar-client` without features, so template
-  previews and audio are left out; PR #115 adds the `release` feature set.
+- **Build number.** Until PR #115 merged, `DEV_BUILD_ID` was 321, the last
+  C++ build, so no venue on 321 would have been offered a release. Main is now
+  322, and `meta` checks the tag against every published build.
+- **Features.** The release workflows built `-p caspar-client` with no
+  features (no template previews or audio) until #115 added `--features
+  release`. The local run above predates that and used the default features.
+- **`--version` does not name the build** (`CasparCG Client 2.3.1`, plus the
+  commit since #115). On Linux, `dpkg-query -W casparcg-client` tells builds
+  apart.
 - **Before this change a release was published without the updater ever
   seeing it**: `publish` recomputed `SHA256SUMS.txt` and uploaded straight
   away. Now the same files go through `updater` first and `publish` uploads
