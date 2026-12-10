@@ -1,0 +1,74 @@
+# Reproducible release builds (work item 304, docs/reproducible-builds.md).
+#
+# Builds the Linux release (packaging/linux/build-release.sh, what
+# release-unix.yml runs) twice from the same commit, in two folders at
+# different depths, one after the other, under different umasks and time
+# zones, and fails if the deb, the AppImage, the symbols archive or the
+# unstripped binary differ by a byte. On a difference the log names the files
+# inside the packages that differ, and the diffoscope report is kept as an
+# artifact.
+#
+# No cache: a cached target folder would let the second build reuse the
+# first's objects and hide a difference.
+name: reproducible
+
+on:
+  pull_request:
+    paths:
+      - packaging/**
+      - Cargo.lock
+      - Cargo.toml
+      - '**/build.rs'
+      - .github/workflows/reproducible.yml
+      - .github/workflows/release-unix.yml
+  schedule:
+    # Mondays: a new stable rustc or a dependency can bring a difference in.
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    # As release-unix.yml's linux job.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install build and packaging tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libasound2-dev libwebkit2gtk-4.1-dev desktop-file-utils squashfs-tools diffoscope
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Fetch appimagetool
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
+          echo "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  $RUNNER_TEMP/appimagetool" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/appimagetool"
+
+      - name: Build twice and compare
+        env:
+          APPIMAGETOOL: ${{ runner.temp }}/appimagetool
+        run: packaging/linux/check-reproducible.sh "$RUNNER_TEMP/reproducible"
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: reproducible-diff
+          path: |
+            ${{ runner.temp }}/reproducible/diffoscope.txt
+            ${{ runner.temp }}/reproducible/*/out/*
+          if-no-files-found: ignore

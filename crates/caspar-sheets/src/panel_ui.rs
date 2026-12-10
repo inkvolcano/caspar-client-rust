@@ -64,7 +64,7 @@ impl SheetsPanel {
             self.edit_actions();
             ui.close();
         }
-        ui.menu_button("Columns", |ui| {
+        caspar_common::menu::menu_button(ui, "Columns", |ui| {
             let columns = self.model.column_menu();
             if self.model.headers.is_empty() {
                 ui.add_enabled(false, egui::Button::new("(No columns loaded)"));
@@ -180,7 +180,12 @@ impl SheetsPanel {
                 self.model.set_poll_seconds(seconds);
             }
 
-            ui.add(egui::Label::new(&self.model.status).truncate())
+            // labelStatus: `color: rgba(180, 180, 180, 180); font-size: 10px;`
+            // in the .ui, whatever the theme.
+            let status = egui::RichText::new(&self.model.status)
+                .size(10.0)
+                .color(egui::Color32::from_rgba_unmultiplied(180, 180, 180, 180));
+            ui.add(egui::Label::new(status).truncate())
                 .on_hover_text(&self.model.status);
         });
     }

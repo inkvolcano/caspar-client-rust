@@ -4,6 +4,7 @@
 //! Source: src/Widgets/DeviceDialog.{cpp,ui}, OscOutputDialog.{cpp,ui},
 //! ImportDeviceDialog.{cpp,ui}.
 
+use caspar_commands::ptree::{self, Ptree, PtreeError};
 use egui::{Color32, Ui};
 
 use crate::host::{DeviceModel, OscOutputModel, SettingsBackend, SettingsServices};
@@ -354,49 +355,40 @@ impl OscOutputForm {
     }
 }
 
-/// `ImportDeviceDialog::setImportFile`: the servers in a CasparCG.xml.
+/// `ImportDeviceDialog::setImportFile`: the servers in a CasparCG.xml, read
+/// with boost::property_tree as the original reads it
+/// (`caspar_commands::ptree`, the RapidXML port).
 ///
-/// The original reads it with boost::property_tree, which also hands back the
-/// `<xmlcomment>` and `<xmlattr>` nodes as children of `<servers>`; each of
-/// those comes out as a server with every field at its default. That is kept,
-/// so the list shows what the original's does. A file that is not XML, or has
-/// no `<servers>`, gives nothing.
-pub fn parse_import_file(text: &str) -> Vec<DeviceModel> {
-    let Ok(doc) = roxmltree::Document::parse(text) else {
-        return Vec::new();
-    };
-    let root = doc.root_element();
-    if root.tag_name().name() != "servers" {
-        return Vec::new();
-    }
-    let mut models = Vec::new();
-    if root.attributes().len() > 0 {
-        models.push(device_from(None));
-    }
-    for node in root.children() {
-        if node.is_element() {
-            models.push(device_from(Some(node)));
-        } else if node.is_comment() {
-            models.push(device_from(None));
-        }
-    }
-    models
+/// property_tree also hands back the `<xmlcomment>` and `<xmlattr>` nodes as
+/// children of `<servers>`; each of those comes out as a server with every
+/// field at its default (an attribute named like a field fills it). That is
+/// kept, so the list shows what the original's does.
+///
+/// The error is what the original throws: `read_xml`'s
+/// `xml_parser_error` (`<unspecified file>(1): expected <`) for a file that
+/// is not XML, `ptree_bad_path` (`No such node (servers)`) for one without
+/// `<servers>`. The original does not catch either and quits; the dialog
+/// shows the text instead.
+pub fn parse_import_file(text: &str) -> Result<Vec<DeviceModel>, PtreeError> {
+    let pt = ptree::read_xml(text)?;
+    Ok(pt
+        .get_child("servers")?
+        .children
+        .iter()
+        .map(|(_, server)| device_from(server))
+        .collect())
 }
 
-fn device_from(node: Option<roxmltree::Node>) -> DeviceModel {
-    let get = |name: &str, default: &str| -> String {
-        node.and_then(|n| {
-            n.children()
-                .find(|c| c.is_element() && c.tag_name().name() == name)
-        })
-        .map(|c| {
-            c.children()
-                .filter(|t| t.is_text())
-                .filter_map(|t| t.text())
-                .collect::<String>()
-        })
-        .unwrap_or_else(|| default.to_string())
-    };
+/// The file's text as `setImportFile` reads it: `QFile` in `Text` mode
+/// (every carriage return dropped), then `QTextStream` as UTF-8 (a leading
+/// byte order mark dropped, a bad byte read as U+FFFD).
+pub fn read_import_file(bytes: &[u8]) -> String {
+    qtcompat::utf8::from_utf8(&qtcompat::io::read_text_mode(bytes))
+}
+
+/// `ImportDeviceDialog::parseData`.
+fn device_from(pt: &Ptree) -> DeviceModel {
+    let get = |name: &str, default: &str| pt.get_str(name, default);
     DeviceModel {
         id: 0,
         name: get("name", ""),
@@ -450,28 +442,24 @@ fn red_border(ui: &mut Ui, bad: bool) {
     }
 }
 
-fn field(
+/// A field filling its grid cell, 22 px high, red-bordered when `bad`.
+fn grid_field(
     ui: &mut Ui,
-    label: &str,
     text: &mut String,
     hint: &str,
     bad: bool,
     password: bool,
 ) -> egui::Response {
-    ui.label(label);
-    let response = ui
-        .scope(|ui| {
-            red_border(ui, bad);
-            ui.add(
-                egui::TextEdit::singleline(text)
-                    .hint_text(hint)
-                    .password(password)
-                    .desired_width(260.0),
-            )
-        })
-        .inner;
-    ui.end_row();
-    response
+    ui.scope(|ui| {
+        red_border(ui, bad);
+        ui.add_sized(
+            [ui.available_width(), 22.0],
+            caspar_common::text_field::TextField::singleline(text)
+                .hint_text(hint)
+                .password(password),
+        )
+    })
+    .inner
 }
 
 /// The Device dialog as a window.
@@ -520,33 +508,99 @@ impl DeviceDialog {
                 self.prompt = None;
             }
         }
-        let form = &mut self.form;
+
         let mut closed = None;
-        egui::Grid::new("device grid")
-            .num_columns(2)
-            .spacing([8.0, 6.0])
-            .show(ui, |ui| {
-                let name_bad = form.name.is_empty() || !form.name_free(backend);
-                if field(ui, "Name", &mut form.name, "", name_bad, false).changed() {
-                    form.name = filter_name(&form.name);
-                }
-                let address_bad = form.address.is_empty() || !form.address_free(backend);
-                field(
-                    ui,
+        // DeviceDialog.ui's QGridLayout, column by column as Qt sizes it:
+        // ServerBig.png (rows 0-1), the right-aligned labels, the fields,
+        // "Port", the port field and the tool buttons, 6 px apart.
+        use caspar_common::qt_grid::{Col, QtGrid};
+        let mut grid = QtGrid::new(
+            ui,
+            &[
+                Col::Fixed(64.0),
+                Col::Labels(&[
+                    "Name",
                     "Address",
-                    &mut form.address,
-                    "IP address / Hostname",
-                    address_bad,
-                    false,
-                );
-                ui.label("Port");
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut form.port)
-                            .hint_text(DeviceForm::PORT_PLACEHOLDER)
-                            .desired_width(80.0),
-                    );
-                    if ui.button("Test Connection").clicked() {
+                    "Description",
+                    "Username",
+                    "Password",
+                    "Template path",
+                    "Media path",
+                    "Server path",
+                ]),
+                Col::Fill,
+                Col::Labels(&["Port"]),
+                Col::Fixed(65.0),
+                Col::Fixed(21.0),
+            ],
+        );
+        let right = egui::Align::Max;
+        let picture_top = grid.y();
+        let ok;
+        {
+            let form = &mut self.form;
+            let browse = &mut self.browse;
+            // Rows 0 and 1 share the picture's 64 px.
+            grid.row(ui, 30.0, |r| {
+                let rect = r.rect(0, 1).with_max_y(picture_top + 64.0);
+                r.in_rect(rect, egui::Layout::top_down(egui::Align::Min), |ui| {
+                    big_picture(ui, SERVER_BIG)
+                });
+                r.label(1, "Name", right);
+                let name_bad = form.name.is_empty() || !form.name_free(backend);
+                r.cell(2, 4, |ui| {
+                    // lineEditDeviceName has the focus when the dialog opens.
+                    if caspar_common::os_window::focus_on_open(grid_field(
+                        ui,
+                        &mut form.name,
+                        "",
+                        name_bad,
+                        false,
+                    ))
+                    .changed()
+                    {
+                        form.name = filter_name(&form.name);
+                    }
+                });
+            });
+            grid.row(ui, 28.0, |r| {
+                r.label(1, "Address", right);
+                let address_bad = form.address.is_empty() || !form.address_free(backend);
+                r.cell(2, 1, |ui| {
+                    grid_field(
+                        ui,
+                        &mut form.address,
+                        "IP address / Hostname",
+                        address_bad,
+                        false,
+                    )
+                });
+                r.label(3, "Port", right);
+                r.cell(4, 1, |ui| {
+                    // DeviceDialog.ui: the port is Qt::ClickFocus and Test
+                    // Connection Qt::NoFocus, so Tab passes over both.
+                    caspar_common::focus::click_focus(ui, |ui| {
+                        ui.add_sized(
+                            [ui.available_width(), 22.0],
+                            caspar_common::text_field::TextField::singleline(&mut form.port)
+                                .hint_text(DeviceForm::PORT_PLACEHOLDER),
+                        )
+                    });
+                });
+                r.cell(5, 1, |ui| {
+                    // toolButtonTestConnection: TestConnection.png, no text.
+                    let look = caspar_common::images::ToolButtonLook::from_visuals(ui.visuals());
+                    if caspar_common::images::no_focus_tool_button(
+                        ui,
+                        true,
+                        egui::vec2(21.0, 21.0),
+                        TEST_CONNECTION,
+                        TEST_CONNECTION,
+                        "Test Connection",
+                        look,
+                    )
+                    .clicked()
+                    {
                         let port = if form.port.is_empty() {
                             None
                         } else {
@@ -555,105 +609,141 @@ impl DeviceDialog {
                         services.test_connection(&form.address, port);
                     }
                 });
-                ui.end_row();
-                field(
-                    ui,
-                    "Description",
-                    &mut form.description,
-                    "Optional",
-                    false,
-                    false,
-                );
-                field(ui, "Username", &mut form.username, "Optional", false, false);
-                field(ui, "Password", &mut form.password, "Optional", false, true);
-                ui.label("Template path");
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut form.template_path)
-                            .hint_text("Optional - path to template files"),
-                    );
-                    if ui
-                        .button("...")
-                        .on_hover_text("Browse for template folder")
-                        .clicked()
-                    {
-                        self.browse = Some(Browse::TemplatePath);
-                    }
+            });
+            for (label, text, password) in [
+                ("Description", &mut form.description, false),
+                ("Username", &mut form.username, false),
+                ("Password", &mut form.password, true),
+            ] {
+                grid.row(ui, 22.0, |r| {
+                    r.label(1, label, right);
+                    r.cell(2, 4, |ui| grid_field(ui, text, "Optional", false, password));
                 });
-                ui.end_row();
-                ui.label("Media path");
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut form.media_path)
-                            .hint_text("Optional - path to media files"),
-                    );
-                    if ui
-                        .button("...")
-                        .on_hover_text("Browse for media folder")
+            }
+            let browse_row = |grid: &mut QtGrid,
+                              ui: &mut Ui,
+                              label: &str,
+                              text: &mut String,
+                              hint: &str,
+                              tip: &str,
+                              which: Browse,
+                              browse: &mut Option<Browse>| {
+                grid.row(ui, 22.0, |r| {
+                    r.label(1, label, right);
+                    r.cell(2, 3, |ui| grid_field(ui, text, hint, false, false));
+                    r.cell(5, 1, |ui| {
+                        // A QToolButton: the text and a 1 px frame.
+                        ui.spacing_mut().button_padding.x = 1.0;
+                        // The browse buttons are Qt::NoFocus in DeviceDialog.ui.
+                        if caspar_common::focus::no_focus_button(
+                            ui,
+                            egui::Button::new("...").min_size(ui.available_size()),
+                        )
+                        .on_hover_text(tip)
                         .clicked()
-                    {
-                        self.browse = Some(Browse::MediaPath);
-                    }
+                        {
+                            *browse = Some(which);
+                        }
+                    });
                 });
-                ui.end_row();
-                ui.label("");
-                ui.horizontal(|ui| {
+            };
+            browse_row(
+                &mut grid,
+                ui,
+                "Template path",
+                &mut form.template_path,
+                "Optional - path to template files",
+                "Browse for template folder",
+                Browse::TemplatePath,
+                browse,
+            );
+            browse_row(
+                &mut grid,
+                ui,
+                "Media path",
+                &mut form.media_path,
+                "Optional - path to media files",
+                "Browse for media folder",
+                Browse::MediaPath,
+                browse,
+            );
+            grid.row(ui, 22.0, |r| {
+                r.cell(2, 2, |ui| {
                     let mut on = form.preview;
-                    if ui
-                        .add(caspar_widgets::CheckBox::new(
-                            &mut on,
-                            "Preview on channel (requires restart)",
-                        ))
-                        .changed()
+                    if caspar_widgets::checkbox(
+                        ui,
+                        &mut on,
+                        "Preview on channel (requires restart)",
+                    )
+                    .changed()
                     {
                         form.set_preview(on);
                     }
-                    ui.add_enabled(
-                        form.preview,
-                        caspar_widgets::SpinBox::new(&mut form.preview_channel).range(1..=99),
-                    );
                 });
-                ui.end_row();
-                ui.label("");
-                ui.horizontal(|ui| {
+                r.cell(4, 2, |ui| {
+                    ui.add_enabled_ui(form.preview, |ui| {
+                        let width = ui.available_width();
+                        ui.add(
+                            caspar_widgets::SpinBox::new(&mut form.preview_channel)
+                                .range(1..=99)
+                                .width(width),
+                        )
+                    });
+                });
+            });
+            grid.row(ui, 22.0, |r| {
+                r.cell(2, 2, |ui| {
                     let mut on = form.locked;
                     if caspar_widgets::checkbox(ui, &mut on, "Locked on channel").changed() {
                         form.set_locked(on);
                     }
-                    ui.add_enabled(
-                        form.locked,
-                        caspar_widgets::SpinBox::new(&mut form.locked_channel).range(1..=99),
-                    );
                 });
-                ui.end_row();
-                ui.label("");
-                caspar_widgets::checkbox(ui, &mut form.shadow, "Shadow server");
-                ui.end_row();
-                ui.label("Server path");
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut form.server_path)
-                            .hint_text("Optional - casparcg.exe, or the folder holding it"),
-                    );
-                    if ui
-                        .button("...")
-                        .on_hover_text("Browse for server executable")
-                        .clicked()
-                    {
-                        self.browse = Some(Browse::ServerPath);
-                    }
+                r.cell(4, 2, |ui| {
+                    ui.add_enabled_ui(form.locked, |ui| {
+                        let width = ui.available_width();
+                        ui.add(
+                            caspar_widgets::SpinBox::new(&mut form.locked_channel)
+                                .range(1..=99)
+                                .width(width),
+                        )
+                    });
                 });
-                ui.end_row();
             });
-        ui.add_space(8.0);
-        // The .ui's lone OK (Qt::NoFocus, Alt+O); Esc rejects. The C++ dialog
-        // has no Cancel button: the title bar's close box and Esc cancel.
-        match ok_row_keys(ui, self.prompt.is_none()) {
+            grid.row(ui, 19.0, |r| {
+                r.cell(2, 2, |ui| {
+                    caspar_widgets::checkbox(ui, &mut form.shadow, "Shadow server")
+                });
+            });
+            // The .ui's lone OK (Qt::NoFocus, Alt+O); Esc rejects. The C++
+            // dialog has no Cancel button: the title bar's close box and Esc
+            // cancel. Server path was added under it.
+            let keys = self.prompt.is_none();
+            ok = grid.row(ui, 23.0, |r| {
+                let rect = r.rect(0, 6);
+                r.in_rect(rect, egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ok_row_keys(ui, keys)
+                })
+            });
+            grid.space(1.0);
+            browse_row(
+                &mut grid,
+                ui,
+                "Server path",
+                &mut form.server_path,
+                "Optional - casparcg.exe, or the folder holding it",
+                "Browse for server executable",
+                Browse::ServerPath,
+                browse,
+            );
+            grid.finish(ui);
+        }
+        match ok {
             Some(true) => match self.form.accept(backend) {
                 Ok(()) => closed = Some(Closed::Accepted),
                 Err(Refused::Silent) => {}
                 Err(Refused::Message(title, text)) => {
-                    self.prompt = Some(Prompt::warning(&title, text))
+                    // `setIconPixmap(Attention.png)`.
+                    self.prompt = Some(Prompt::attention(&title, text))
                 }
             },
             Some(false) => closed = Some(Closed::Rejected),
@@ -665,6 +755,7 @@ impl DeviceDialog {
     /// What the host's folder or file picker chose.
     /// The Browse buttons (`browseTemplatePath` and the others): the picker
     /// starts at what is typed, and a cancelled picker changes nothing.
+    /// Asked each frame until the picker answers.
     pub fn run_browse(&mut self, services: &mut dyn SettingsServices) {
         let chosen = match self.browse {
             None => return,
@@ -681,8 +772,9 @@ impl DeviceDialog {
             ),
         };
         match chosen {
-            Some(path) if !path.is_empty() => self.browsed(path),
-            _ => self.browse = None,
+            std::task::Poll::Pending => {}
+            std::task::Poll::Ready(Some(path)) if !path.is_empty() => self.browsed(path),
+            std::task::Poll::Ready(_) => self.browse = None,
         }
     }
 
@@ -700,7 +792,8 @@ impl DeviceDialog {
     /// success says anything.
     pub fn connection_tested(&mut self, address: &str, port: i32, connected: bool) {
         if connected {
-            self.prompt = Some(Prompt::info(
+            // `setIconPixmap(Information.png)`.
+            self.prompt = Some(Prompt::information_picture(
                 "Test Connection",
                 format!("Successfully connected to CasparCG server: {address}:{port}"),
             ));
@@ -737,50 +830,96 @@ impl OscOutputDialog {
             }
         }
         let form = &mut self.form;
-        egui::Grid::new("osc grid")
-            .num_columns(2)
-            .spacing([8.0, 6.0])
-            .show(ui, |ui| {
-                let name_bad = form.name.is_empty() || !form.name_free(backend);
-                if field(ui, "Name", &mut form.name, "", name_bad, false).changed() {
+        // OscOutputDialog.ui's QGridLayout: ServerBig.png (rows 0-1), the
+        // right-aligned labels, the address, "Port", the port; OK under the
+        // port, as wide as its column.
+        use caspar_common::qt_grid::{Col, QtGrid};
+        let mut grid = QtGrid::new(
+            ui,
+            &[
+                Col::Fixed(64.0),
+                Col::Labels(&["Name", "Address", "Description"]),
+                Col::Fill,
+                Col::Fixed(62.0),
+                Col::Fill,
+            ],
+        );
+        let right = egui::Align::Max;
+        let picture_top = grid.y();
+        grid.row(ui, 30.0, |r| {
+            let rect = r.rect(0, 1).with_max_y(picture_top + 64.0);
+            r.in_rect(rect, egui::Layout::top_down(egui::Align::Min), |ui| {
+                big_picture(ui, SERVER_BIG)
+            });
+            r.label(1, "Name", right);
+            let name_bad = form.name.is_empty() || !form.name_free(backend);
+            r.cell(2, 3, |ui| {
+                // lineEditDeviceName has the focus when the dialog opens.
+                if caspar_common::os_window::focus_on_open(grid_field(
+                    ui,
+                    &mut form.name,
+                    "",
+                    name_bad,
+                    false,
+                ))
+                .changed()
+                {
                     form.name = filter_name(&form.name);
                 }
-                let address_bad = form.address.is_empty() || !form.address_free(backend);
-                field(
+            });
+        });
+        grid.row(ui, 28.0, |r| {
+            r.label(1, "Address", right);
+            let address_bad = form.address.is_empty() || !form.address_free(backend);
+            r.cell(2, 1, |ui| {
+                grid_field(
                     ui,
-                    "Address",
                     &mut form.address,
                     "IP address / Hostname",
                     address_bad,
                     false,
-                );
-                field(
-                    ui,
-                    "Port",
-                    &mut form.port,
-                    OscOutputForm::PORT_PLACEHOLDER,
-                    false,
-                    false,
-                );
-                field(
-                    ui,
-                    "Description",
-                    &mut form.description,
-                    "Optional",
-                    false,
-                    false,
-                );
+                )
             });
+            r.label(3, "Port", right);
+            r.cell(4, 1, |ui| {
+                // OscOutputDialog.ui: the port is Qt::ClickFocus.
+                caspar_common::focus::click_focus(ui, |ui| {
+                    grid_field(
+                        ui,
+                        &mut form.port,
+                        OscOutputForm::PORT_PLACEHOLDER,
+                        false,
+                        false,
+                    )
+                })
+            });
+        });
+        grid.row(ui, 22.0, |r| {
+            r.label(1, "Description", right);
+            r.cell(2, 3, |ui| {
+                grid_field(ui, &mut form.description, "Optional", false, false)
+            });
+        });
         let mut closed = None;
-        ui.add_space(8.0);
         // The .ui's lone OK (Qt::NoFocus, Alt+O); Esc rejects. The C++ dialog
         // has no Cancel button: the title bar's close box and Esc cancel.
-        match ok_row_keys(ui, self.prompt.is_none()) {
+        let keys = self.prompt.is_none();
+        let ok = grid.row(ui, 23.0, |r| {
+            let rect = r.rect(4, 1);
+            r.in_rect(rect, egui::Layout::top_down(egui::Align::Min), |ui| {
+                let size = egui::vec2(ui.available_width(), 23.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ok_row_sized(ui, keys, size)
+            })
+        });
+        grid.finish(ui);
+        match ok {
             Some(true) => match self.form.accept(backend) {
                 Ok(()) => closed = Some(Closed::Accepted),
                 Err(Refused::Silent) => {}
                 Err(Refused::Message(title, text)) => {
-                    self.prompt = Some(Prompt::warning(&title, text))
+                    // `setIconPixmap(Attention.png)`.
+                    self.prompt = Some(Prompt::attention(&title, text))
                 }
             },
             Some(false) => closed = Some(Closed::Rejected),
@@ -796,14 +935,23 @@ pub struct ImportDeviceDialog {
     pub models: Vec<DeviceModel>,
     /// Which devices are ticked.
     pub selected: Vec<bool>,
+    /// Why the file could not be read, in the original's exception text.
+    pub error: Option<String>,
 }
 
 impl ImportDeviceDialog {
     /// A dialog listing the devices in this export file.
     pub fn new(file_text: &str) -> Self {
-        let models = parse_import_file(file_text);
+        let (models, error) = match parse_import_file(file_text) {
+            Ok(models) => (models, None),
+            Err(e) => (Vec::new(), Some(e.to_string())),
+        };
         let selected = vec![false; models.len()];
-        ImportDeviceDialog { models, selected }
+        ImportDeviceDialog {
+            models,
+            selected,
+            error,
+        }
     }
 
     /// `getDevice`: the selected servers, in file order.
@@ -819,18 +967,28 @@ impl ImportDeviceDialog {
     /// Draws the dialog; `Some` when it closed.
     pub fn ui(&mut self, ui: &mut Ui) -> Option<Closed> {
         let mut closed = None;
-        egui::ScrollArea::vertical()
+        if let Some(error) = &self.error {
+            ui.label(error);
+        }
+        // treeWidgetDevice is one Tab stop with the focus when the dialog
+        // opens; its rows take clicks, not the focus.
+        let tree = egui::ScrollArea::vertical()
             .max_height(300.0)
             .show(ui, |ui| {
                 egui::Grid::new("import grid")
                     .striped(true)
-                    .num_columns(2)
+                    .num_columns(3)
                     .show(ui, |ui| {
+                        ui.label("");
                         ui.strong("Name");
                         ui.strong("Description");
                         ui.end_row();
                         for (i, model) in self.models.iter().enumerate() {
-                            let response = ui.selectable_label(self.selected[i], &model.name);
+                            server_icon(ui);
+                            let response = ui.add(
+                                egui::Button::selectable(self.selected[i], &model.name)
+                                    .sense(egui::Sense::CLICK),
+                            );
                             if response.clicked() {
                                 let extend = ui.input(|input| {
                                     input.modifiers.command || input.modifiers.shift
@@ -848,6 +1006,12 @@ impl ImportDeviceDialog {
                         }
                     });
             });
+        caspar_common::os_window::focus_on_open(caspar_common::focus::tab_stop(
+            ui,
+            tree.inner_rect,
+            ui.scope_id().with("import-device-tree"),
+            "Servers",
+        ));
         match ok_row_keys(ui, true) {
             Some(true) => closed = Some(Closed::Accepted),
             Some(false) => closed = Some(Closed::Rejected),
@@ -857,13 +1021,52 @@ impl ImportDeviceDialog {
     }
 }
 
+/// The icon column of the server, OSC output and import lists:
+/// `ServerSmall.png` (`treeItem->setIcon(...)`) in a 25 px column.
+pub fn server_icon(ui: &mut Ui) {
+    ui.allocate_ui(egui::vec2(25.0, 16.0), |ui| {
+        ui.set_min_width(25.0);
+        if let Some(image) =
+            caspar_common::images::image_sized(ui.ctx(), SERVER_ICON, egui::vec2(16.0, 16.0))
+        {
+            ui.add(image);
+        }
+    });
+}
+
+/// The server and OSC output rows' icon.
+pub const SERVER_ICON: &str = "ServerSmall.png";
+
+/// The server and OSC output dialogs' big picture (`labelDeviceIcon` in
+/// both `.ui` files).
+pub const SERVER_BIG: &str = "ServerBig.png";
+
+/// The server dialog's Test Connection button picture.
+pub const TEST_CONNECTION: &str = "TestConnection.png";
+
+/// A dialog's `QLabel` picture at its own size (64x64 for ServerBig.png),
+/// with the grid layout's margin to the fields beside it.
+pub fn big_picture(ui: &mut Ui, name: &str) {
+    if let Some(texture) = caspar_common::images::texture(ui.ctx(), name) {
+        let size = texture.resolution_vec2();
+        ui.add(egui::Image::new((texture.id(), size)).fit_to_exact_size(size));
+        ui.add_space(6.0);
+    }
+}
+
 /// The `.ui` dialogs' OK row: `Some(true)` for OK (click or Alt+O),
 /// `Some(false)` for Esc (`QDialog::reject`), when `keys` is set.
 fn ok_row_keys(ui: &mut Ui, keys: bool) -> Option<bool> {
+    ok_row_sized(ui, keys, egui::Vec2::ZERO)
+}
+
+/// [`ok_row_keys`] with OK at least `size` (a `.ui` OK that fills its
+/// grid column).
+fn ok_row_sized(ui: &mut Ui, keys: bool, size: egui::Vec2) -> Option<bool> {
     let row = caspar_common::button_box::FixedRow::new()
         .stretch()
         .no_focus_button("&OK");
-    let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, keys, false);
+    let r = caspar_common::dialog::fixed_row_sized(ui, &row, &|_| true, keys, false, size);
     if r.clicked.is_some() {
         Some(true)
     } else if r.rejected {
@@ -887,6 +1090,49 @@ mod tests {
             ..Default::default()
         });
         backend
+    }
+
+    /// The textured pictures one frame of `draw` paints, by size.
+    fn pictures(mut draw: impl FnMut(&mut Ui)) -> Vec<egui::Vec2> {
+        let ctx = egui::Context::default();
+        let mut found = Vec::new();
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| draw(ui));
+            output.textures_delta.clear();
+            found = output
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                        Some(m.calc_bounds().size())
+                    }
+                    egui::Shape::Rect(r) if r.fill_texture_id() != egui::TextureId::default() => {
+                        Some(r.rect.size())
+                    }
+                    _ => None,
+                })
+                .collect();
+        }
+        found
+    }
+
+    /// Item 362: ServerBig.png at 64x64 left of both dialogs' fields, and
+    /// Test Connection is TestConnection.png (16x16) with no text.
+    #[test]
+    fn server_dialogs_show_the_big_server_picture() {
+        let backend = backend_with_server();
+        let mut services = crate::mock::RecordingServices::default();
+        let mut device = DeviceDialog::new(DeviceForm::default());
+        let shown = pictures(|ui| {
+            let _ = device.ui(ui, &backend, &mut services);
+        });
+        assert!(shown.contains(&egui::vec2(64.0, 64.0)), "{shown:?}");
+        assert!(shown.contains(&egui::vec2(16.0, 16.0)), "{shown:?}");
+        let mut osc = OscOutputDialog::new(OscOutputForm::default());
+        let shown = pictures(|ui| {
+            let _ = osc.ui(ui, &backend);
+        });
+        assert_eq!(shown, vec![egui::vec2(64.0, 64.0)]);
     }
 
     #[test]
@@ -1017,7 +1263,7 @@ mod tests {
     <description>Spare</description>
   </server>
 </servers>"#;
-        let models = parse_import_file(xml);
+        let models = parse_import_file(xml).unwrap();
         assert_eq!(models.len(), 3);
         assert_eq!(models[0].name, "Main");
         assert_eq!(models[0].port, 5251);
@@ -1029,12 +1275,103 @@ mod tests {
         assert_eq!(models[1].shadow, "No");
         assert_eq!(models[2].port, 5250);
         assert_eq!(models[2].description, "Spare");
-        assert!(parse_import_file("not xml").is_empty());
-        assert!(parse_import_file("<other/>").is_empty());
+        // What the original throws (and does not catch).
+        assert_eq!(
+            parse_import_file("not xml").unwrap_err().to_string(),
+            "<unspecified file>(1): expected <"
+        );
+        assert_eq!(
+            parse_import_file("<other/>").unwrap_err().to_string(),
+            "No such node (servers)"
+        );
+        // An attribute on <servers> is a blank server whose fields it names.
+        let attrs = parse_import_file(r#"<servers name="A" port="1"><server/></servers>"#).unwrap();
+        assert_eq!(attrs.len(), 2);
+        assert_eq!((attrs[0].name.as_str(), attrs[0].port), ("A", 1));
+        let broken = ImportDeviceDialog::new("<servers><server></servers");
+        assert!(broken.models.is_empty());
+        assert!(broken.error.is_some());
 
         let mut dialog = ImportDeviceDialog::new(xml);
         dialog.selected[2] = true;
         assert_eq!(dialog.chosen().len(), 1);
         assert_eq!(imported_model(&dialog.chosen()[0]).name, "Backup");
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+    use crate::mock::{MemoryBackend, RecordingServices};
+
+    /// The Tab stops in the C++ dialogs (dialog_behaviour.golden): the
+    /// fields and check boxes only; OK and Cancel are `Qt::NoFocus`.
+    #[test]
+    fn server_dialog_tab_order_is_qts() {
+        let backend = MemoryBackend::new();
+        let mut services = RecordingServices::default();
+        let mut dialog = DeviceDialog::new(DeviceForm::default());
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    dialog.ui(ui, &backend, &mut services);
+                });
+            },
+            40,
+        );
+        let f = "?";
+        assert_eq!(
+            chain,
+            [
+                f,
+                f,
+                f,
+                f,
+                f,
+                f,
+                f, // name, address, description, user, password, paths
+                "Preview on channel (requires restart)",
+                "Locked on channel",
+                "Shadow server",
+                f, // server path
+            ]
+        );
+    }
+
+    #[test]
+    fn osc_output_dialog_tab_order_is_qts() {
+        let backend = MemoryBackend::new();
+        let mut dialog = OscOutputDialog::new(OscOutputForm::default());
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    dialog.ui(ui, &backend);
+                });
+            },
+            40,
+        );
+        // Name, address, description: the port is Qt::ClickFocus.
+        assert_eq!(chain, ["?", "?", "?"]);
+    }
+
+    #[test]
+    fn import_dialog_tab_order_is_qts() {
+        let mut dialog = ImportDeviceDialog::new("<servers></servers>");
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    dialog.ui(ui);
+                });
+            },
+            40,
+        );
+        // The tree only, focused on open; OK is Qt::NoFocus.
+        assert_eq!(chain, ["Servers"]);
     }
 }

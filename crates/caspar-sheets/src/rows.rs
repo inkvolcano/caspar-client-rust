@@ -4,9 +4,8 @@
 //! values grid. Both are normalised here (`SheetDataResolver::rowsFromCacheJson`,
 //! `rowsFromApiJson`) so nothing downstream can tell them apart.
 
-use crate::qjson;
+use caspar_common::qt_json::{self, Json, JsonObject, JsonValue};
 use regex::Regex;
-use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -62,7 +61,7 @@ pub fn rows_from_cache_json(body: &[u8]) -> (Vec<SheetRow>, Vec<String>) {
     let mut rows = Vec::new();
     let mut columns = Vec::new();
 
-    let Some(Value::Array(items)) = qjson::parse(body) else {
+    let Some(Json::Array(items)) = qt_json::document(body) else {
         return (rows, columns);
     };
 
@@ -84,17 +83,17 @@ pub fn rows_from_cache_json(body: &[u8]) -> (Vec<SheetRow>, Vec<String>) {
     }
 
     for item in items {
-        if let Value::Object(object) = item {
+        if let Json::Object(object) = item {
             rows.push(row_of(&object));
         }
     }
     (rows, columns)
 }
 
-fn row_of(object: &Map<String, Value>) -> SheetRow {
+fn row_of(object: &JsonObject) -> SheetRow {
     object
         .iter()
-        .map(|(k, v)| (k.clone(), qjson::variant_string(v)))
+        .map(|(k, v)| (k.to_string(), qt_json::variant_string(v)))
         .collect()
 }
 
@@ -104,20 +103,22 @@ pub fn rows_from_api_json(body: &[u8]) -> (Vec<SheetRow>, Vec<String>) {
     let mut rows = Vec::new();
     let mut columns = Vec::new();
 
-    let document = qjson::parse_object(body);
-    let values = qjson::array(document.get("values"));
+    let document = qt_json::parse_object(body);
+    let values = document.get("values").items();
     if values.len() < 2 {
         return (rows, columns);
     }
 
-    let headers: Vec<String> = qjson::array(values.first())
+    let headers: Vec<String> = values
+        .first()
+        .items()
         .iter()
-        .map(qjson::variant_string)
+        .map(qt_json::variant_string)
         .collect();
     columns.extend(headers.iter().filter(|h| !h.is_empty()).cloned());
 
     for line in &values[1..] {
-        let cells = qjson::array(Some(line));
+        let cells = line.items();
         let mut row = SheetRow::new();
         for (column, header) in headers.iter().enumerate() {
             if header.is_empty() {
@@ -125,7 +126,7 @@ pub fn rows_from_api_json(body: &[u8]) -> (Vec<SheetRow>, Vec<String>) {
             }
             let cell = cells
                 .get(column)
-                .map(qjson::variant_string)
+                .map(qt_json::variant_string)
                 .unwrap_or_default();
             row.insert(header.clone(), cell);
         }
@@ -137,15 +138,15 @@ pub fn rows_from_api_json(body: &[u8]) -> (Vec<SheetRow>, Vec<String>) {
 /// Rows written back in the shape the templates expect: an array of row objects
 /// keyed by the header names, compact.
 pub fn rows_to_cache_json(rows: &[SheetRow]) -> String {
-    let array: Vec<Value> = rows
+    let array: Vec<Json> = rows
         .iter()
         .map(|row| {
-            Value::Object(
+            Json::Object(
                 row.iter()
-                    .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                    .map(|(k, v)| (k.clone(), Json::String(v.clone())))
                     .collect(),
             )
         })
         .collect();
-    qjson::compact(&Value::Array(array))
+    qt_json::to_compact(&Json::Array(array))
 }

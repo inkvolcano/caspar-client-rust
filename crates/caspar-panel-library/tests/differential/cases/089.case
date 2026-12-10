@@ -1,0 +1,18 @@
+config|OgrafEnabled|false
+config|UseDropFrameNotation|true
+config|LibrarySortBy|Largest
+server|6|Backup|127.0.0.5|No
+item|1408|b２Σ|6|5|45|01:56:50:19|\z|20100517102730
+item|3927|Ǆ|6|5|34|02:28:40:02|3000|20230814063244
+item|705|_/OPENERZ|6|2|19|00:26:07:11|-5|20250330023000
+item|4991|２ß|6|5|9|01:57:24:25|235620830382|20051010150035
+item|308|Ａ |6|2|-7|02:22:58:23|9223372036854775807|20250230120000
+item|3359|ﬀ|6|1|38|01:47:29:14|0|20030701144657
+item|4013|ss|6|5|\z|90:41:01:27|-9223372036854775808|20251201120000
+item|2240|clips/Ⅻ|6|4|35|00:41:47:09|0|😀
+preset|82|ǅ|<items/>
+preset|96|10ⅻ😀|
+preset|30|ж_|<items><item/></items>
+step|filter|.
+step|sort|newest
+step|sort|longest

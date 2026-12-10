@@ -131,12 +131,20 @@ impl CasparDevice for AmcpDevice {
         self.resolved.resolve(self.connection.address())
     }
 
+    fn try_resolve_ip_address(&self) -> Option<String> {
+        self.resolved.try_resolve(self.connection.address())
+    }
+
     fn connect_device(&self) {
         self.connection.connect();
     }
 
     fn disconnect_device(&self) {
         self.connection.disconnect();
+    }
+
+    fn close_device(&self) {
+        self.connection.close();
     }
 
     fn refresh_server_version(&self) {

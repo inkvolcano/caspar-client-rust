@@ -2,10 +2,10 @@
 //! parity): what Qt applies to `LibraryWidget`'s tool box and trees, looked up
 //! rule by rule as `QStyleSheetStyle` resolves them.
 
+use crate::color::ToColor32;
 use caspar_panel_library::LibraryStyle;
 use eframe::egui::Color32;
 
-use crate::color;
 use crate::theme::qss::{Fill, Stylesheet};
 use crate::theme::Theme;
 
@@ -42,9 +42,21 @@ fn from_sheet(sheet: &Stylesheet, section_line: &str) -> LibraryStyle {
         "background-color",
         flat.category_background,
     );
-    let line_selected = color::parse(section_line)
+    let line_selected = qtcompat::color::from_style_sheet(section_line)
         .map(|c| c.to_color32())
         .unwrap_or_else(|| colour(&["QToolBox::tab:selected"], "border-bottom-color", tab_line));
+    let toolbox_background = colour(&["QToolBox"], "background-color", flat.toolbox_background);
+    // The pane's sides: its border colour, or, where that is transparent
+    // (Flat), the pane's own background showing through.
+    let pane_background = colour(
+        &["#tabWidgetLibrary::pane", "QTabWidget::pane"],
+        "background-color",
+        flat.pane_side,
+    );
+    let pane_side = sheet
+        .color("QTabWidget::pane", "border-color")
+        .filter(|c| c.a > 0)
+        .map_or(pane_background, |c| c.to_color32());
     let tab_fill = sheet
         .fill("QToolBox::tab", "background-color")
         .and_then(|fill| vertical(&fill));
@@ -69,7 +81,7 @@ fn from_sheet(sheet: &Stylesheet, section_line: &str) -> LibraryStyle {
         } else {
             flat.category_text
         },
-        toolbox_background: colour(&["QToolBox"], "background-color", flat.toolbox_background),
+        toolbox_background,
         tab_fill,
         tab_line,
         tab_line_selected: line_selected,
@@ -78,7 +90,19 @@ fn from_sheet(sheet: &Stylesheet, section_line: &str) -> LibraryStyle {
         tab_text_hover: colour(&["QToolBox::tab:!selected:hover"], "color", widget_text),
         tab_text_x: sheet
             .px("QToolBox::tab", "padding-left")
-            .map_or(flat.tab_text_x, |p| p + 7.0),
+            .map_or(flat.tab_text_x, |p| p + 4.0),
+        toolbox_border: colour(&["QToolBox"], "border-color", toolbox_background),
+        toolbox_radius: sheet.px("QToolBox", "border-radius").unwrap_or(0.0),
+        tab_top_border: sheet
+            .px("QToolBox::tab", "border-top-width")
+            .is_some_and(|w| w > 0.0),
+        pane_side,
+        pane_bottom: colour(
+            &["#tabWidgetLibrary::pane", "QTabWidget::pane"],
+            "border-bottom-color",
+            pane_side,
+        ),
+        pane_radius: sheet.px("QTabWidget::pane", "border-radius").unwrap_or(0.0),
     }
 }
 
@@ -124,7 +148,10 @@ mod tests {
         assert_eq!(light.tool_tree_background, Color32::from_rgb(248, 248, 248));
         assert_eq!(light.tree_background, Color32::from_rgb(255, 255, 255));
         assert_eq!(light.tree_text, Color32::from_rgb(100, 100, 100));
-        assert_eq!(light.tab_text_x, 27.0);
+        assert_eq!(light.tab_text_x, 24.0);
+        assert!(light.tab_top_border);
+        assert_eq!(curve.pane_side, Color32::from_rgb(42, 42, 42));
+        assert_eq!(curve.toolbox_border, Color32::from_rgb(42, 42, 42));
         assert_eq!(light.tab_text, Color32::from_rgb(34, 34, 34));
         assert_eq!(light.category_text, Color32::from_rgb(34, 34, 34));
     }

@@ -1,15 +1,14 @@
-//! The panels: the ported ones from [`crate::hosted`], and placeholders drawn
-//! from [`crate::mock`] data for the ones still being ported.
+//! The panels: the ported ones from [`crate::hosted`].
 //!
 //! Each registry id maps to a [`PanelKind`] here, the port of
 //! `MainWindow::widgetById`. A placeholder is deliberately plain: enough to
 //! see the layout, the theme and the header colours working.
 
-use eframe::egui::{self, Color32, Ui};
+use crate::color::ToColor32;
+use eframe::egui::{Color32, Ui};
 
 use crate::color::Rgba;
 use crate::hosted::{HostedPanels, HttpLogHostOf, PerformanceHostOf, ShellHost};
-use crate::mock::MockData;
 use crate::theme::Palette;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -157,14 +156,10 @@ impl crate::layout::PanelSource for Panels {
 
 /// What a panel needs to draw itself.
 pub struct PanelContext<'a> {
-    /// Data for the panels not ported yet.
-    pub data: &'a MockData,
     /// The theme's colours.
     pub palette: &'a Palette,
     /// Seconds since start, for the moving placeholders.
     pub time: f64,
-    /// The selected mock row.
-    pub selected: &'a mut Option<usize>,
     /// The ported panels.
     pub hosted: &'a mut HostedPanels,
     /// The shell, as the ported panels' host.
@@ -174,28 +169,6 @@ pub struct PanelContext<'a> {
     /// While a release hotkey is held: the outline colour over each selected
     /// rundown row (`updateReleaseHint`).
     pub release_outline: Option<Color32>,
-}
-
-impl PanelContext<'_> {
-    fn now_ms(&self) -> i64 {
-        self.host.now.timestamp_millis()
-    }
-}
-
-/// The dock tab bar above a tab body drawn in `ui`: egui_dock lays the body
-/// out under the bar, inside the body's inner margin. The status panels put
-/// their ≡ in its corner (`caspar_widgets::in_tab`).
-pub fn tab_bar_above(ui: &Ui, dock: &egui_dock::Style) -> egui::Rect {
-    let margin = dock.tab.tab_body.inner_margin;
-    let body = ui.max_rect();
-    let bottom = body.top() - f32::from(margin.top);
-    egui::Rect::from_min_max(
-        egui::pos2(
-            body.left() - f32::from(margin.left),
-            bottom - dock.tab_bar.height,
-        ),
-        egui::pos2(body.right() + f32::from(margin.right), bottom),
-    )
 }
 
 /// Draws panel `kind`.
@@ -264,7 +237,8 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
             );
         }
         PanelKind::StatusBar => {
-            let now = cx.now_ms();
+            // Message timeouts run on QTimer: monotonic.
+            let now = cx.hosted.mono.now_ms();
             cx.hosted.status_bar.ui(ui, now);
         }
         PanelKind::Performance => {
@@ -276,25 +250,52 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
         PanelKind::HttpLog => cx.hosted.http_log.ui(ui, &mut HttpLogHostOf(&mut cx.host)),
         PanelKind::Sheets => cx.hosted.sheets.ui(ui),
         PanelKind::Duration => {
-            let now = cx.now_ms();
-            let (colour, shadow) = duration_colours(&cx.host.shell.config);
-            cx.hosted.duration.ui(ui, now, colour, shadow);
+            // DurationWidget counts with QElapsedTimer: monotonic.
+            let now = cx.hosted.mono.now_ms();
+            let style = duration_style(cx.host.shell.theme, cx.palette);
+            cx.hosted.duration.ui(ui, now, &style);
         }
     }
 }
 
-/// The duration counter is drawn in the clock's first colour and shadow.
-fn duration_colours(config: &crate::config::Config) -> (Color32, Color32) {
-    let pick = |name: &str, default: Color32| {
-        crate::color::parse(config.get(name)).map_or(default, Rgba::to_color32)
+/// The Duration counter's colours, from the theme's `#lcdNumber`,
+/// `#lcdNumberShadow*`, `#labelZero, #labelCountdownDuration`,
+/// `QProgressBar` and `#progressBarDuration` rules (DurationWidget does not
+/// use the Clock's colour settings). With the OS high-contrast colours on,
+/// the digits and labels take the palette's text colour.
+pub fn duration_style(
+    theme: crate::theme::Theme,
+    palette: &Palette,
+) -> caspar_panel_status::duration::DurationStyle {
+    let sheet = theme.stylesheet();
+    let base = caspar_panel_status::duration::DurationStyle::default();
+    let colour = |selector: &str, property: &str, fallback: Color32| {
+        sheet
+            .color(selector, property)
+            .map_or(fallback, Rgba::to_color32)
     };
-    (
-        pick(
-            "ClockColor1",
-            Color32::from_rgba_unmultiplied(220, 220, 220, 230),
-        ),
-        pick("ClockShadowColor", Color32::from_rgb(55, 55, 55)),
-    )
+    let chunk = sheet.fill("#progressBarDuration::chunk", "background-color");
+    let mut style = caspar_panel_status::duration::DurationStyle {
+        digits: colour("#lcdNumber", "color", base.digits),
+        shadow: colour("#lcdNumberShadowHour", "color", base.shadow),
+        label: colour("#labelZero", "color", base.label),
+        label_size: sheet
+            .px("#labelZero", "font-size")
+            .unwrap_or(base.label_size),
+        bar: colour("QProgressBar", "background-color", base.bar),
+        bar_border: colour("#progressBarDuration", "border-color", base.bar_border),
+        chunk: chunk.as_ref().map_or(base.chunk, |f| {
+            (f.at(0.0).to_color32(), f.at(1.0).to_color32())
+        }),
+    };
+    if palette.high_contrast {
+        style.digits = palette.text.to_color32();
+        style.label = palette.text.to_color32();
+        style.shadow = palette.base.to_color32();
+        style.bar = palette.base.to_color32();
+        style.bar_border = palette.text.to_color32();
+    }
+    style
 }
 
 /// The main column: the rundown panel.

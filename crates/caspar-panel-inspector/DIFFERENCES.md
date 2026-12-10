@@ -20,10 +20,23 @@ they copy.
   the table twice, the later row answers), but `%N` in field names or values is
   not substituted again (the project-wide `QString::arg` rule). <!-- difference: panel-inspector/template-s-expected-result-box -->
 
+- **Light's white section titles can be read.** The C++ colours 22 header
+  titles white: the five `InspectorWidget.cpp` adds (Simple Mode, Template
+  Settings, Embedded Transform, Shell Command, NDI Input, by `setForeground`)
+  and the 17 `InspectorWidget.ui` items with a white `SolidPattern`
+  foreground (Channel Snapshot, Clear Output, Group, Solid Color, OSC Output,
+  Playout Command, Fade Out, Free Transform, Rotation, Anchor Point, Crop,
+  HTTP GET/POST Request, HTML Page, Route Channel, Route Video Layer,
+  Gateway). Light's `QTreeView::item:has-children` paints every header bar
+  white, so those titles vanish in the C++ Light theme (once its style sheets
+  are in the build, known issue 54). The port draws them in the tree's text
+  colour where the bar is light; the other headers, and Flat and Curve, look
+  as in the C++. <!-- difference: panel-inspector/light-white-header-titles-readable -->
+
 - **Selecting a Crop row never writes it.** The original's
   `blockAllSignals` leaves the Left spin box unblocked and `setPositionValues`
   truncates, so selecting a Crop row whose Left was read back from a file or
-  an undo snapshot stores one pixel less (C++ known issue 67). <!-- difference: panel-inspector/crop-selection-never-writes-left -->
+  an undo snapshot stores one pixel less (C++ known issue 105). <!-- difference: panel-inspector/crop-selection-never-writes-left -->
 
 ## Different because of the toolkit
 
@@ -50,9 +63,6 @@ they copy.
   filter on the value box accepts on keypad Enter; egui reports one Enter for
   both keys, so Enter in the value box starts a new line, as Return did. OK
   (or Alt+O) accepts. <!-- difference: panel-inspector/keypad-enter-does-not-accept-key -->
-- **Named colours are a subset of Qt's** (`parse_qcolor`): `#RGB`, `#RRGGBB`,
-  `#AARRGGBB` and the common SVG names. A name Qt knows and the port does not
-  draws the "no colour" swatch. <!-- difference: panel-inspector/named-colours-subset-qt-s -->
 - **The invoke Function column is a text box with a dropdown arrow** listing
   the discovered functions; egui has no editable combo box. <!-- difference: panel-inspector/invoke-function-column-text-box-dropdown -->
 - **Simple Inspector values are edited inline in the Value column** and the key

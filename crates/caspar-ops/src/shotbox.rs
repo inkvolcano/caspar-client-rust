@@ -38,8 +38,8 @@ pub type ItemXml = Vec<(String, String)>;
 /// One copy in the Shotbox.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShotItem {
-    /// The item, as the panel and its checks read it. With a [`row`]
-    /// (`Self::row`) it follows the row.
+    /// The item, as the panel and its checks read it. With a
+    /// [`row`](Self::row) it follows the row.
     pub data: ItemData,
     /// The command's own properties, written back as they were read (only
     /// for a factory that keeps no [`row`](Self::row)).
@@ -52,8 +52,10 @@ pub struct ShotItem {
     pub playing: bool,
 }
 
-/// Stand-in for `RundownItemFactory` with `readProperties` / `writeProperties`
-/// (caspar-commands, item 8).
+/// How the panel makes, reads and writes its copies: `RundownItemFactory`
+/// with `readProperties` / `writeProperties`. The window and the real
+/// client use [`CommandFactory`] (caspar-commands' item factory); the
+/// fields-only [`PlainFactory`] is for this crate's tests and example.
 pub trait ItemFactory {
     /// Builds an item from a Library entry, as a drop into a rundown would.
     fn create(&self, entry: &LibraryEntry) -> Option<ShotItem>;
@@ -86,8 +88,9 @@ pub trait ItemFactory {
     }
 }
 
-/// Stand-in for `AbstractPlayoutCommand::executeCommand` on a copy
-/// (caspar-playout, items 13/14).
+/// `AbstractPlayoutCommand::executeCommand` on a copy. The window's
+/// implementation hands the copy's row to the on-air engine
+/// (`caspar_onair::OnAirHost::execute_shot`).
 pub trait ShotPlayout {
     /// Plays, stops or otherwise runs the copy.
     fn execute(&mut self, item: &mut ShotItem, kind: PlayoutType);
@@ -160,32 +163,6 @@ pub fn write_stored_items(items: &[StoredItem]) -> String {
     }
     xml.push_str("</items>\n");
     xml
-}
-
-/// The `<item>` children of an `<items>` document, or `None` when it does
-/// not read. A nested element is kept as its text.
-pub fn read_items_envelope(xml: &str) -> Option<Vec<ItemXml>> {
-    let doc = roxmltree::Document::parse(xml).ok()?;
-    let root = doc.root_element();
-    if root.tag_name().name() != "items" {
-        return Some(Vec::new());
-    }
-    Some(
-        root.children()
-            .filter(|n| n.is_element() && n.tag_name().name() == "item")
-            .map(|item| {
-                item.children()
-                    .filter(|n| n.is_element())
-                    .map(|n| {
-                        (
-                            n.tag_name().name().to_string(),
-                            n.text().unwrap_or("").to_string(),
-                        )
-                    })
-                    .collect()
-            })
-            .collect(),
-    )
 }
 
 fn field<'a>(xml: &'a ItemXml, name: &str) -> &'a str {
@@ -376,12 +353,12 @@ impl Shotbox {
             }
             c.offered += 1;
             let library = LibraryEntry {
-                id: crate::rules::qt::to_int(f[2]),
+                id: qtcompat::to_int_or_zero(f[2]),
                 label: f[3].into(),
                 name: f[1].into(),
                 device_name: f[4].into(),
                 item_type: f[5].into(),
-                thumbnail_id: crate::rules::qt::to_int(f[6]),
+                thumbnail_id: qtcompat::to_int_or_zero(f[6]),
                 timecode: f[7].into(),
             };
             if !rules::accepts(&library.item_type) {

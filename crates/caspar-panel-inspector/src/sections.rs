@@ -7,8 +7,8 @@ use crate::host::{
     TransformEntrance, TransformFill, Value,
 };
 use crate::key_value_dialog::{DialogOutcome, KeyValueDialog};
-use crate::qt::bound;
 use crate::section::{self, Ctx, Section, DIM, FIREBRICK};
+use qtcompat::q_bound as bound;
 
 // ---------------------------------------------------------------------------
 // Metadata
@@ -74,6 +74,8 @@ pub struct MetadataSection {
     /// `chooseReference`'s folder, remembered for the session: the next lower
     /// third is usually in the same folder.
     last_folder: String,
+    /// Choose... was pressed for this item and its file dialog is up.
+    choosing: Option<ItemId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,14 +91,22 @@ pub const FIRE_AT_TOOLTIP: &str =
 
 impl MetadataSection {
     /// `chooseReference`: a picture file, read and stored as the item's
-    /// reference picture, or a warning when it is not one.
+    /// reference picture, or a warning when it is not one. Asked again each
+    /// frame while the file dialog is up.
     fn choose_reference(&mut self, cx: &mut Ctx, item: ItemId) {
-        let Some(path) =
-            cx.host
+        self.choosing = None;
+        let path =
+            match cx
+                .host
                 .choose_file("Reference Image", &self.last_folder, &reference_filter())
-        else {
-            return;
-        };
+            {
+                Pending::Waiting => {
+                    self.choosing = Some(item);
+                    return;
+                }
+                Pending::Ready(None) => return,
+                Pending::Ready(Some(path)) => path,
+            };
         if path.is_empty() {
             return;
         }
@@ -110,7 +120,7 @@ impl MetadataSection {
             Err(problem) => self.warning = Some(("Reference Image", problem)),
         }
     }
-    fn show_media(&mut self, device: &str, name: &str, kind: &str) {
+    fn show_media(&mut self, cx: &mut Ctx, device: &str, name: &str, kind: &str) {
         if kind != rundown_type::MOVIE && kind != rundown_type::STILL {
             self.hide_media();
             return;
@@ -122,6 +132,28 @@ impl MetadataSection {
             still: kind == rundown_type::STILL,
         });
         self.media_text = Some(("Asking the server's scanner...".into(), false));
+        // Asked now, as `MediaInfoClient::request` is called from the slot:
+        // its server lookup (and the log line when there is no such server)
+        // happens with the selection, not on the next frame.
+        self.poll_media(cx);
+    }
+
+    /// The scanner's answer to the last question, once it is in.
+    fn poll_media(&mut self, cx: &mut Ctx) {
+        if let Some(request) = self.media.clone() {
+            if let Pending::Ready(answer) =
+                cx.host
+                    .media_info(&request.device, &request.name, request.still)
+            {
+                self.media = None;
+                match answer {
+                    Some(MediaInfo { text, known }) if !text.is_empty() => {
+                        self.media_text = Some((text, known))
+                    }
+                    _ => self.hide_media(),
+                }
+            }
+        }
     }
 
     fn hide_media(&mut self) {
@@ -185,6 +217,7 @@ impl Section for MetadataSection {
             .unwrap_or("")
             .to_string();
         self.show_media(
+            cx,
             &sel.library.device_name,
             &sel.library.name,
             &sel.library.r#type,
@@ -218,37 +251,24 @@ impl Section for MetadataSection {
         }
     }
 
-    fn target_changed(&mut self, _cx: &mut Ctx, target: &str) {
+    fn target_changed(&mut self, cx: &mut Ctx, target: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() {
-                self.show_media(&model.device_name, target, &model.r#type);
+                self.show_media(cx, &model.device_name, target, &model.r#type);
             }
         }
     }
 
-    fn device_changed(&mut self, _cx: &mut Ctx, device: &str) {
+    fn device_changed(&mut self, cx: &mut Ctx, device: &str) {
         if let Some(model) = self.model.clone() {
             if self.media_visible() && !device.is_empty() {
-                self.show_media(device, &model.name, &model.r#type);
+                self.show_media(cx, device, &model.name, &model.r#type);
             }
         }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
-        if let Some(request) = self.media.clone() {
-            if let Pending::Ready(answer) =
-                cx.host
-                    .media_info(&request.device, &request.name, request.still)
-            {
-                self.media = None;
-                match answer {
-                    Some(MediaInfo { text, known }) if !text.is_empty() => {
-                        self.media_text = Some((text, known))
-                    }
-                    _ => self.hide_media(),
-                }
-            }
-        }
+        self.poll_media(cx);
         let item = cx.alive(self.item);
         let layout =
             section::FormLayout::new(ui, ["Label", "Media", "Reference", "Notes", "Fire at"], 0.0);
@@ -263,82 +283,93 @@ impl Section for MetadataSection {
             if let Some((text, known)) = &self.media_text {
                 layout.label(ui, "Media", true);
                 let colour = if *known { ui.visuals().text_color() } else { DIM };
-                ui.colored_label(colour, text).on_hover_text("What the server's media scanner found for this file.");
+                // labelMedia: Qt::TextSelectableByMouse.
+                ui.add(egui::Label::new(egui::RichText::new(text).color(colour)).selectable(true)).on_hover_text("What the server's media scanner found for this file.");
                 ui.end_row();
             }
 
             if let Some(item) = item {
-                layout.label(ui, "Reference", true).on_hover_text("A picture of what this item puts on air, shown when you hover its row in the rundown.");
-                ui.allocate_ui_with_layout(egui::vec2(layout.field_w, 72.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                    ui.set_min_width(layout.field_w);
-                    let picture = cx.get(item, "referenceImage").as_text();
-                    if self.reference.as_deref() != Some(picture.as_str()) {
-                        self.reference = Some(picture.clone());
-                        self.reference_texture =
-                            cx.host.reference_preview(&picture).map(|image| ui.ctx().load_texture("inspector-reference", image, egui::TextureOptions::LINEAR));
-                    }
-                    let size = egui::vec2(128.0, 72.0);
-                    match &self.reference_texture {
-                        Some(texture) => {
-                            // `ReferenceImage::tooltip`: the picture again, fitted into the hover frame.
-                            let [w, h] = texture.resolution();
-                            let (hw, hh) = caspar_common::reference_image::hover_size(Some((w as i32, h as i32)));
-                            ui.add(egui::Image::new(texture).fit_to_exact_size(size - egui::vec2(2.0, 2.0)))
-                                .on_hover_ui(|ui| {
-                                    ui.add(egui::Image::new(texture).fit_to_exact_size(egui::vec2(hw as f32, hh as f32)));
-                                });
-                        }
-                        None => {
-                            // The picture's frame, empty: QLabel with a border in the .ui file.
-                            let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
-                            let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
-                            ui.painter().rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
-                            ui.painter().text(
-                                rect.center(),
-                                egui::Align2::CENTER_CENTER,
-                                "No picture",
-                                egui::TextStyle::Small.resolve(ui.style()),
-                                DIM,
-                            );
-                            response.on_hover_text("Choose a picture, or drop a picture file onto the row in the rundown.");
-                        }
-                    }
-                    // The three buttons share what the picture leaves, as a
-                    // QHBoxLayout squeezes them.
-                    let gap = ui.spacing().item_spacing.x;
-                    let button_w = ((layout.field_w - size.x - gap * 3.0) / 3.0).floor().max(20.0);
-                    let sized = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui) -> bool| {
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(button_w, section::FIELD_HEIGHT),
-                            egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
-                            |ui| {
-                                // Squeezed buttons cut their text, as Qt's do.
-                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                                add(ui)
-                            },
-                        )
-                        .inner
-                    };
-                    if sized(ui, &mut |ui| section::button_tip(ui, "Choose...", "Pick a picture file. You can also drop a picture file onto the row in the rundown.", true)) {
-                        self.choose_reference(cx, item);
-                    }
-                    let capture_text = if self.capturing { "Taking..." } else { "From Preview" };
-                    let capturing = self.capturing;
-                    if sized(ui, &mut |ui| {
-                        section::button_tip(
-                            ui,
-                            capture_text,
-                            "Take the picture from the server's preview channel - by NDI, or a still the server writes (Settings > General > Reference picture from preview).",
-                            !capturing,
-                        )
-                    }) {
-                        self.capturing = true;
-                    }
-                    let has_picture = self.reference_texture.is_some();
-                    if sized(ui, &mut |ui| section::button(ui, "Clear", has_picture)) {
-                        cx.set(item, "referenceImage", Value::Text(String::new()));
-                    }
+                // AlignRight | AlignTop in its 72 px row.
+                ui.allocate_ui_with_layout(egui::vec2(layout.label_w, 72.0), egui::Layout::top_down(egui::Align::Max), |ui| {
+                    ui.set_min_size(egui::vec2(layout.label_w, 72.0));
+                    layout.label(ui, "Reference", true).on_hover_text("A picture of what this item puts on air, shown when you hover its row in the rundown.");
                 });
+                // The row is a plain QWidget (the style sheet's QWidget fill)
+                // with a QHBoxLayout: the 128 x 72 picture, Choose..., From
+                // Preview and Clear at the top, then a stretch.
+                let (row, _) = ui.allocate_exact_size(egui::vec2(layout.field_w, 72.0), egui::Sense::hover());
+                ui.painter().rect_filled(row, 0.0, section::widget_fill(ui.ctx()));
+                let size = egui::vec2(128.0, 72.0);
+                let picture_rect = egui::Rect::from_min_size(row.min, size);
+                let picture = cx.get(item, "referenceImage").as_text();
+                if self.reference.as_deref() != Some(picture.as_str()) {
+                    self.reference = Some(picture.clone());
+                    self.reference_texture =
+                        cx.host.reference_preview(&picture).map(|image| ui.ctx().load_texture("inspector-reference", image, egui::TextureOptions::LINEAR));
+                }
+                match &self.reference_texture {
+                    Some(texture) => {
+                        // `ReferenceImage::tooltip`: the picture again, fitted into the hover frame.
+                        let [w, h] = texture.resolution();
+                        let (hw, hh) = caspar_common::reference_image::hover_size(Some((w as i32, h as i32)));
+                        ui.put(picture_rect.shrink(1.0), egui::Image::new(texture).fit_to_exact_size(size - egui::vec2(2.0, 2.0)))
+                            .on_hover_ui(|ui| {
+                                ui.add(egui::Image::new(texture).fit_to_exact_size(egui::vec2(hw as f32, hh as f32)));
+                            });
+                    }
+                    None => {
+                        // The picture's frame, empty: the QLabel's own style
+                        // sheet, rgba(0, 0, 0, 60) inside a 1 px rgba(90, 90, 90, 160) border.
+                        let response = ui.interact(picture_rect, ui.scope_id().with("reference-picture"), egui::Sense::hover());
+                        let painter = ui.painter();
+                        painter.rect_filled(picture_rect, 0.0, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 60));
+                        painter.rect_stroke(picture_rect, 0.0, egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(90, 90, 90, 160)), egui::StrokeKind::Inside);
+                        painter.text(
+                            picture_rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            "No picture",
+                            egui::TextStyle::Small.resolve(ui.style()),
+                            DIM,
+                        );
+                        response.on_hover_text("Choose a picture, or drop a picture file onto the row in the rundown.");
+                    }
+                }
+                let capture_text = if self.capturing { "Taking..." } else { "From Preview" };
+                let slots = reference_button_slots(
+                    layout.field_w,
+                    size.x,
+                    [
+                        caspar_widgets::Button::hint_width(ui, "Choose..."),
+                        caspar_widgets::Button::hint_width(ui, capture_text),
+                        caspar_widgets::Button::hint_width(ui, "Clear"),
+                    ],
+                );
+                let place = |ui: &mut egui::Ui, slot: usize, text: &str, tip: Option<&str>, enabled: bool| -> bool {
+                    let (x, w) = slots[slot];
+                    let rect = egui::Rect::from_min_size(row.min + egui::vec2(x, 0.0), egui::vec2(w, 72.0));
+                    // Squeezed off the row's end, the button is cut there.
+                    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Min)));
+                    child.set_clip_rect(row.intersect(ui.clip_rect()));
+                    let response = child.add_enabled(enabled, caspar_widgets::Button::new(text).width(w));
+                    let response = match tip {
+                        Some(tip) => response.on_hover_text(tip).on_disabled_hover_text(tip),
+                        None => response,
+                    };
+                    crate::undo::probe(&child, &response);
+                    response.clicked()
+                };
+                if place(ui, 0, "Choose...", Some("Pick a picture file. You can also drop a picture file onto the row in the rundown."), true) {
+                    self.choose_reference(cx, item);
+                } else if let Some(asked) = self.choosing {
+                    self.choose_reference(cx, asked);
+                }
+                if place(ui, 1, capture_text, Some("Take the picture from the server's preview channel - by NDI, or a still the server writes (Settings > General > Reference picture from preview)."), !self.capturing) {
+                    self.capturing = true;
+                }
+                let has_picture = self.reference_texture.is_some();
+                if place(ui, 2, "Clear", None, has_picture) {
+                    cx.set(item, "referenceImage", Value::Text(String::new()));
+                }
                 ui.end_row();
 
                 if self.capturing {
@@ -360,11 +391,13 @@ impl Section for MetadataSection {
                     layout.label(ui, "Notes", true).on_hover_text("A note for whoever runs this rundown, shown when you hover the row.");
                 });
                 self.show_note(cx);
+                // textNote->setTabChangesFocus(true): Tab leaves the note.
                 let response = ui.add(
-                    egui::TextEdit::multiline(&mut self.note)
+                    caspar_common::text_field::TextField::multiline(&mut self.note)
                         .hint_text("A note for the operator, e.g. wait for the applause")
+                        .tab_changes_focus(true)
                         .desired_rows(3)
-                        .desired_width(layout.field_w - 8.0),
+                        .desired_width(layout.field_w),
                 );
                 crate::undo::probe(ui, &response);
                 if response.changed() {
@@ -376,7 +409,7 @@ impl Section for MetadataSection {
                 let warn = self.fire_at_invalid.then_some(egui::Color32::from_rgb(220, 60, 60));
                 let tip = if self.fire_at_invalid { "Not a time of day - write it as hh:mm:ss or hh:mm, e.g. 19:59:50." } else { FIRE_AT_TOOLTIP };
                 let response = layout.field(ui, |ui| section::line_edit(ui, &mut self.fire_at, true, warn, "hh:mm:ss - plays at that time while time triggers are armed")).on_hover_text(tip);
-                if response.lost_focus() {
+                if caspar_common::text_field::editing_finished(&response) {
                     self.save_fire_at(cx);
                 }
                 ui.end_row();
@@ -649,7 +682,7 @@ pub fn has_transform(kind: ItemKind) -> bool {
 impl TransformSection {
     fn set(&mut self, i: usize, v: f64) {
         let n = &mut self.values[i];
-        n.value = crate::qt::round_decimals(v.clamp(n.min, n.max), 3);
+        n.value = crate::widget_values::round_decimals(v.clamp(n.min, n.max), 3);
     }
 
     fn load(&mut self, data: &TransformData) {
@@ -703,8 +736,10 @@ impl TransformSection {
             if let Some(i) = ENTRANCE_PROPERTIES.iter().position(|p| *p == e.property) {
                 self.entrance_property = i;
             }
-            self.entrance_from = crate::qt::round_decimals((e.from as f64).clamp(-360.0, 360.0), 3);
-            self.entrance_to = crate::qt::round_decimals((e.to as f64).clamp(-360.0, 360.0), 3);
+            self.entrance_from =
+                crate::widget_values::round_decimals((e.from as f64).clamp(-360.0, 360.0), 3);
+            self.entrance_to =
+                crate::widget_values::round_decimals((e.to as f64).clamp(-360.0, 360.0), 3);
             self.entrance_duration = bound(0, e.duration, 9999);
             if let Some(i) = ENTRANCE_TWEENS.iter().position(|t| *t == e.tween) {
                 self.entrance_tween = i;
@@ -761,23 +796,55 @@ impl TransformSection {
     }
 
     /// A value's slider and spin box, `width` wide between them.
-    fn pair(&mut self, ui: &mut egui::Ui, i: usize, suffix: &str, width: f32) -> bool {
+    /// One value: a slider and a `spin_w` spin box after it, `width` in all,
+    /// `height` high.
+    fn pair(
+        &mut self,
+        ui: &mut egui::Ui,
+        i: usize,
+        suffix: &str,
+        width: f32,
+        spin_w: f32,
+        height: f32,
+    ) -> bool {
         const STEPS: i32 = 1000;
-        const SPIN_W: f32 = 64.0;
         let n = self.values[i];
         let mut slider = ((n.value - n.min) / (n.max - n.min) * STEPS as f64) as i32;
         let mut changed = false;
         let gap = ui.spacing().item_spacing.x;
-        ui.spacing_mut().slider_width = (width - SPIN_W - gap).max(20.0);
-        if section::slider(ui, &mut slider, 0, STEPS, true) {
-            let v = n.min + (n.max - n.min) * slider as f64 / STEPS as f64;
-            self.set(i, v);
-            changed = true;
-        }
+        // The slider and spin box share a plain QWidget, which the style
+        // sheet's QWidget rule fills.
+        let cell = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, height));
+        ui.painter()
+            .rect_filled(cell, 0.0, section::widget_fill(ui.ctx()));
+        let slider_w = (width - spin_w - gap).max(20.0);
+        ui.allocate_ui_with_layout(
+            egui::vec2(slider_w, height),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_size(egui::vec2(slider_w, height));
+                ui.spacing_mut().slider_width = slider_w;
+                if section::slider(ui, &mut slider, 0, STEPS, true) {
+                    let v = n.min + (n.max - n.min) * slider as f64 / STEPS as f64;
+                    self.set(i, v);
+                    changed = true;
+                }
+            },
+        );
         let mut value = self.values[i].value;
-        if section::field_of_width(ui, SPIN_W, |ui| {
-            section::double_spin(ui, &mut value, n.min, n.max, 3, 0.01, suffix)
-        }) {
+        let size = egui::vec2(spin_w, height);
+        if ui
+            .allocate_ui_with_layout(
+                size,
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_min_size(size);
+                    ui.spacing_mut().interact_size = size;
+                    section::double_spin(ui, &mut value, n.min, n.max, 3, 0.01, suffix)
+                },
+            )
+            .inner
+        {
             self.values[i].value = value;
             changed = true;
         }
@@ -803,29 +870,27 @@ impl Section for TransformSection {
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Ctx) {
         let mut changed = false;
-        // InspectorTransformWidget.ui: a tick box per part on the left, then
-        // its values two to a line (X and Y, W and H), each a short name, a
-        // slider and a spin box; a part with one value has the whole line.
-        let gap = ui.spacing().item_spacing.x;
+        // InspectorTransformWidget.ui, measured against the C++ widgets at
+        // 400 px: rows 22 px high and 2 apart, 4 px in from each side; a 70 px
+        // tick box per part, then a 30 px name column and the values two to a
+        // line (X and Y, W and H): each a slider and a 58 px spin box, the
+        // second after its own 14 px name. A part with one value has the
+        // whole line.
+        const ROW_H: f32 = 22.0;
+        const GAP: f32 = 2.0;
+        const CHECK_W: f32 = 70.0;
+        const NAME_W: f32 = 30.0;
+        const NAME2_W: f32 = 14.0;
+        const SPIN_W: f32 = 58.0;
+        const INDENT: f32 = 4.0;
         let right = ui
             .ctx()
             .data(|d| d.get_temp::<f32>(section::content_right_id()))
             .unwrap_or_else(|| ui.max_rect().right());
-        let total = right - ui.cursor().left() - 6.0;
-        let check_w = CHECK_NAMES
-            .iter()
-            .map(|name| section::text_width(ui, name))
-            .fold(0.0, f32::max)
-            + ui.spacing().icon_width
-            + ui.spacing().icon_spacing
-            + gap;
-        let name_w = ["X", "Y", "W", "H", "L", "T", "R", "B"]
-            .iter()
-            .map(|name| section::text_width(ui, name))
-            .fold(0.0, f32::max)
-            .ceil();
-        let values_w = total - check_w - gap;
-        let half = ((values_w - gap) / 2.0).floor();
+        let avail = right - ui.cursor().left() - 2.0 * INDENT;
+        let pair_w =
+            ((avail - (CHECK_W + GAP + NAME_W + GAP) - (GAP + NAME2_W + GAP)) / 2.0).floor();
+        let whole_w = 2.0 * pair_w + GAP + NAME2_W + GAP;
         let rows: [(usize, &[(usize, &str)]); 10] = [
             (0, &[(0, "X"), (1, "Y"), (2, "W"), (3, "H")]),
             (1, &[(4, "")]),
@@ -838,16 +903,26 @@ impl Section for TransformSection {
             (8, &[(18, "")]),
             (9, &[(19, "")]),
         ];
-        let check_cell = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
-            let size = egui::vec2(check_w, section::FIELD_HEIGHT);
-            ui.allocate_ui_with_layout(
-                size,
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| {
+        let cell =
+            |ui: &mut egui::Ui, w: f32, align: egui::Align, add: &mut dyn FnMut(&mut egui::Ui)| {
+                let size = egui::vec2(w, ROW_H);
+                let layout = if align == egui::Align::Max {
+                    egui::Layout::right_to_left(egui::Align::Center)
+                } else {
+                    egui::Layout::left_to_right(egui::Align::Center)
+                };
+                ui.allocate_ui_with_layout(size, layout, |ui| {
                     ui.set_min_size(size);
+                    ui.spacing_mut().interact_size = size;
                     add(ui);
-                },
-            );
+                });
+            };
+        // The value names (X, W, L..., From, Dur) are plain QLabels:
+        // left-aligned.
+        let name = |ui: &mut egui::Ui, w: f32, text: &str| {
+            cell(ui, w, egui::Align::Min, &mut |ui| {
+                ui.label(text);
+            });
         };
         let checked = |ui: &mut egui::Ui, this: &mut Self, check: usize, changed: &mut bool| {
             let mut on = this.checks[check];
@@ -860,95 +935,81 @@ impl Section for TransformSection {
                 *changed = true;
             }
         };
+        let row = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(GAP, GAP);
+                ui.set_min_height(ROW_H);
+                ui.add_space(INDENT);
+                add(ui);
+            });
+        };
+        ui.spacing_mut().item_spacing.y = GAP;
         for (check, pairs) in rows {
             for (line, chunk) in pairs.chunks(2).enumerate() {
-                ui.horizontal(|ui| {
-                    check_cell(ui, &mut |ui| {
+                row(ui, &mut |ui| {
+                    cell(ui, CHECK_W, egui::Align::Min, &mut |ui| {
                         if line == 0 {
                             checked(ui, self, check, &mut changed);
                         }
                     });
                     if chunk.len() == 1 && chunk[0].1.is_empty() {
                         let suffix = if chunk[0].0 == 5 { "\u{b0}" } else { "" };
-                        changed |= self.pair(ui, chunk[0].0, suffix, values_w);
+                        name(ui, NAME_W, "");
+                        changed |= self.pair(ui, chunk[0].0, suffix, whole_w, SPIN_W, ROW_H);
                     } else {
-                        for (i, name) in chunk {
-                            let size = egui::vec2(name_w, section::FIELD_HEIGHT);
-                            ui.allocate_ui_with_layout(
-                                size,
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    ui.set_min_size(size);
-                                    ui.label(*name);
-                                },
-                            );
-                            changed |= self.pair(ui, *i, "", half - name_w - gap);
+                        for (n, (i, text)) in chunk.iter().enumerate() {
+                            name(ui, if n == 0 { NAME_W } else { NAME2_W }, text);
+                            changed |= self.pair(ui, *i, "", pair_w, SPIN_W, ROW_H);
                         }
                     }
                 });
             }
         }
-        ui.horizontal(|ui| {
-            check_cell(ui, &mut |ui| checked(ui, self, 10, &mut changed));
+        row(ui, &mut |ui| {
+            cell(ui, CHECK_W, egui::Align::Min, &mut |ui| {
+                checked(ui, self, 10, &mut changed)
+            });
+            name(ui, NAME_W, "");
             let props: Vec<String> = ENTRANCE_PROPERTIES.iter().map(|s| s.to_string()).collect();
             let mut index = self.entrance_property as i32;
-            if section::field_of_width(ui, values_w, |ui| {
-                section::combo(ui, "entrance-property", &props, &mut index, true)
-            })
-            .is_some()
-            {
-                self.entrance_property = index as usize;
-                changed = true;
-            }
-        });
-        // From and To, then Dur and the tween, each pair over half the line
-        // with its name right-aligned before it.
-        let tag_w = ["From", "To", "Dur"]
-            .iter()
-            .map(|name| section::text_width(ui, name))
-            .fold(0.0, f32::max)
-            .ceil();
-        let tagged = |ui: &mut egui::Ui, tag: &str| {
-            let size = egui::vec2(tag_w, section::FIELD_HEIGHT);
-            ui.allocate_ui_with_layout(
-                size,
-                egui::Layout::right_to_left(egui::Align::Center),
-                |ui| {
-                    ui.set_min_size(size);
-                    ui.label(tag);
-                },
-            );
-        };
-        let first_w = half - tag_w - gap;
-        ui.horizontal(|ui| {
-            check_cell(ui, &mut |_| {});
-            tagged(ui, "From");
-            changed |= section::field_of_width(ui, first_w, |ui| {
-                section::double_spin(ui, &mut self.entrance_from, -360.0, 360.0, 3, 0.01, "")
-            });
-            ui.label("To");
-            let rest = values_w - half - section::text_width(ui, "To") - gap * 2.0;
-            changed |= section::field_of_width(ui, rest, |ui| {
-                section::double_spin(ui, &mut self.entrance_to, -360.0, 360.0, 3, 0.01, "")
+            cell(ui, whole_w, egui::Align::Min, &mut |ui| {
+                if section::combo(ui, "entrance-property", &props, &mut index, true).is_some() {
+                    self.entrance_property = index as usize;
+                    changed = true;
+                }
             });
         });
-        ui.horizontal(|ui| {
-            check_cell(ui, &mut |_| {});
-            tagged(ui, "Dur");
-            changed |= section::field_of_width(ui, first_w, |ui| {
-                section::spin(ui, &mut self.entrance_duration, 0, 9999, " fr", true)
+        // From and To, then Dur and the tween, in the two value columns.
+        let value_w = pair_w;
+        row(ui, &mut |ui| {
+            cell(ui, CHECK_W, egui::Align::Min, &mut |_| {});
+            name(ui, NAME_W, "From");
+            cell(ui, value_w, egui::Align::Min, &mut |ui| {
+                changed |=
+                    section::double_spin(ui, &mut self.entrance_from, -360.0, 360.0, 3, 0.01, "");
             });
+            name(ui, NAME2_W, "To");
+            cell(ui, value_w, egui::Align::Min, &mut |ui| {
+                changed |=
+                    section::double_spin(ui, &mut self.entrance_to, -360.0, 360.0, 3, 0.01, "");
+            });
+        });
+        row(ui, &mut |ui| {
+            cell(ui, CHECK_W, egui::Align::Min, &mut |_| {});
+            name(ui, NAME_W, "Dur");
+            cell(ui, value_w, egui::Align::Min, &mut |ui| {
+                changed |= section::spin(ui, &mut self.entrance_duration, 0, 9999, " fr", true);
+            });
+            // addWidget(comboEntranceTween, row, 3, 1, 2): the To name's
+            // column and the value column after it.
             let tweens: Vec<String> = ENTRANCE_TWEENS.iter().map(|s| s.to_string()).collect();
             let mut index = self.entrance_tween as i32;
-            let rest = values_w - half - gap;
-            if section::field_of_width(ui, rest, |ui| {
-                section::combo(ui, "entrance-tween", &tweens, &mut index, true)
-            })
-            .is_some()
-            {
-                self.entrance_tween = index as usize;
-                changed = true;
-            }
+            cell(ui, NAME2_W + GAP + value_w, egui::Align::Min, &mut |ui| {
+                if section::combo(ui, "entrance-tween", &tweens, &mut index, true).is_some() {
+                    self.entrance_tween = index as usize;
+                    changed = true;
+                }
+            });
         });
         if changed {
             if let Some(item) = cx.alive(self.item) {
@@ -1088,7 +1149,7 @@ impl Section for GatewaySection {
                     ui.end_row();
                     ui.label("Exit Label:");
                     let r = section::line_edit(ui, &mut self.exit_label, true, None, "");
-                    if r.lost_focus() {
+                    if caspar_common::text_field::editing_finished(&r) {
                         cx.set(item, "exitLabel", Value::Text(self.exit_label.clone()));
                     }
                     ui.end_row();
@@ -1400,7 +1461,11 @@ impl Section for GroupSection {
         );
         egui::Grid::new("inspector-group").num_columns(2).show(ui, |ui| {
             layout.label(ui, "Notes", true);
-            let r = ui.add(egui::TextEdit::multiline(&mut self.notes).desired_rows(3).desired_width(layout.field_w - 8.0));
+            let r = ui.add(
+                caspar_common::text_field::TextField::multiline(&mut self.notes)
+                    .desired_rows(3)
+                    .desired_width(layout.field_w),
+            );
             crate::undo::probe(ui, &r);
             if r.changed() {
                 cx.set(item, "notes", Value::Text(self.notes.clone()));
@@ -1457,12 +1522,12 @@ impl Section for GroupSection {
                 let folder_box = ui.make_persistent_id("group-watch-folder-box");
                 let r = section::field_of_width(ui, edit_w, |ui| section::combo_line_edit(ui, &mut self.folder, on, "", folder_box))
                     .on_hover_text("A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too.");
-                if r.lost_focus() {
+                if caspar_common::text_field::editing_finished(&r) {
                     changed = true;
                 }
                 let folders = self.folders.clone();
                 ui.add_enabled_ui(on, |ui| {
-                    let button = ui.menu_button("\u{25be}", |ui| {
+                    let menu = caspar_common::menu::menu_button(ui, "\u{25be}", |ui| {
                         for folder in &folders {
                             if ui.button(folder).clicked() {
                                 self.folder = folder.clone();
@@ -1470,10 +1535,11 @@ impl Section for GroupSection {
                                 ui.close();
                             }
                         }
-                    })
-.response
-.accessible_name("Folders the server has");
-                    crate::undo::probe_as(ui, &button, folder_box);
+                    });
+                    // comboWatchFolder is a QComboBox (item 428).
+                    caspar_common::attention::combo_list_button(ui.ctx(), &menu);
+                    let _ = menu.response.clone().accessible_name("Folders the server has");
+                    crate::undo::probe_as(ui, &menu.response, folder_box);
                 });
             });
             ui.end_row();
@@ -1644,6 +1710,7 @@ fn library_data_drop(ui: &egui::Ui, response: &egui::Response) -> Option<String>
         return None;
     }
     if !ui.input(|i| i.pointer.any_released()) {
+        caspar_common::cursor::drop_here(ui.ctx(), caspar_common::cursor::QtCursor::DragCopy);
         ui.painter().rect_stroke(
             response.rect,
             0.0,
@@ -1668,8 +1735,9 @@ pub fn key_value_table(
     max_rows: usize,
 ) -> TableActions {
     let mut actions = TableActions::default();
-    // The row cells drawn, to tell whether the table has the keyboard.
-    let mut cells: Vec<egui::Id> = Vec::new();
+    // The table takes the keyboard as one widget, as the QTreeWidget does:
+    // the focus stays when a row goes, and an empty table takes it too.
+    let table_id = ui.make_persistent_id((id, "key-value-table"));
     let row_height = 20.0;
     let visible = (table.rows.len() + 1).min(max_rows);
     let frame = egui::Frame::group(ui.style()).inner_margin(2.0);
@@ -1694,7 +1762,9 @@ pub fn key_value_table(
                         egui::Align2::LEFT_CENTER,
                         title,
                         egui::TextStyle::Body.resolve(ui.style()),
-                        ui.visuals().text_color(),
+                        // QHeaderView sections: the `QWidget` `color`, not the
+                        // Inspector's QLabel colour.
+                        caspar_widgets::control_text(ui),
                     );
                 }
             });
@@ -1719,7 +1789,6 @@ pub fn key_value_table(
                                 };
                                 let key = cell(ui, table.rows[i].key.clone(), key_w);
                                 let value = cell(ui, table.rows[i].value.clone(), value_w);
-                                cells.extend([key.id, value.id]);
                                 for r in [&key, &value] {
                                     crate::undo::probe(ui, r);
                                     if r.clicked() || r.drag_started() {
@@ -1727,7 +1796,7 @@ pub fn key_value_table(
                                             table.current = Some(i);
                                             actions.current_changed = true;
                                         }
-                                        r.request_focus();
+                                        ui.memory_mut(|m| m.request_focus(table_id));
                                     }
                                     if r.double_clicked() {
                                         actions.edit = true;
@@ -1736,6 +1805,12 @@ pub fn key_value_table(
                                     // its drop handler does not accept: only the HTTP tables reorder.
                                     if !stepper {
                                         r.dnd_set_drag_payload(i);
+                                        if r.dnd_hover_payload::<usize>().is_some() {
+                                            caspar_common::cursor::drop_here(
+                                                ui.ctx(),
+                                                caspar_common::cursor::QtCursor::DragMove,
+                                            );
+                                        }
                                         if let Some(from) = r.dnd_release_payload::<usize>() {
                                             if *from != i {
                                                 table.drop_row(*from, Some(i));
@@ -1764,36 +1839,60 @@ pub fn key_value_table(
             actions.current_changed = true;
         }
     }
+    // The table's own id stands for it in egui's focus (a focusable but
+    // not clickable widget over it, so the rows keep their clicks): egui
+    // drops the focus of an id no widget used this pass.
+    ui.interact(
+        response.rect,
+        table_id,
+        egui::Sense::focusable_noninteractive(),
+    );
+    // A press anywhere in the table (a row, the empty area under the rows)
+    // gives it the keyboard.
+    // After the widget above: egui takes the focus from a widget the click
+    // was not on, and the click is on a row's cell.
+    let pressed_in = ui.input(|i| {
+        (i.pointer.primary_pressed() || i.pointer.any_click())
+            && i.pointer
+                .interact_pos()
+                .is_some_and(|p| response.rect.contains(p))
+    });
+    if pressed_in {
+        ui.memory_mut(|m| m.request_focus(table_id));
+    }
     // The table's `eventFilter` sees the keys while it has the focus (a row
     // was clicked), wherever the mouse is; the mouse over the table without
     // the focus gets none (keys pressed for the rundown must not remove a
     // data row). Found by crates/caspar-ui/tests/keys.rs.
-    let focused = ui
-        .memory(|m| m.focused())
-        .is_some_and(|f| cells.contains(&f));
-    if focused {
+    if ui.memory(|m| m.has_focus(table_id)) {
         ui.input(|i| {
-            let ctrl = i.modifiers.command;
             if i.key_pressed(egui::Key::Delete) {
                 actions.remove = true;
             } else if i.key_pressed(egui::Key::Enter) && i.modifiers.shift {
                 actions.edit = true;
             } else if i.key_pressed(egui::Key::Enter) {
                 actions.add = true;
-            } else if ctrl && i.key_pressed(egui::Key::D) {
+            } else if i.modifiers.command && i.key_pressed(egui::Key::D) {
                 actions.duplicate = true;
             }
             // Ctrl+C / Ctrl+V: eframe sends them as Copy and Paste; the
-            // window hands them on as the keys when no text field has the
-            // focus (`shortcuts::egui_input::clipboard_keys`).
-            if ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::C) {
-                actions.copy = true;
-            }
-            if ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::V) {
-                actions.paste = true;
-            }
+            // window follows each with its key press when no text field has
+            // the focus (`shortcuts::egui_input::clipboard_keys`), stamped
+            // with the modifiers held then, so read each press's own.
             for event in &i.events {
                 match event {
+                    egui::Event::Key {
+                        key: egui::Key::C,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.command && !modifiers.shift => actions.copy = true,
+                    egui::Event::Key {
+                        key: egui::Key::V,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.command && !modifiers.shift => actions.paste = true,
                     egui::Event::Copy => actions.copy = true,
                     egui::Event::Paste(_) => actions.paste = true,
                     _ => {}
@@ -1833,7 +1932,7 @@ fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut Table
         mode::COLOR => {
             painter.rect_filled(rect, 2.0, background);
             let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(14.0, 14.0));
-            match crate::qt::parse_qcolor(&row.value) {
+            match crate::widget_values::swatch_colour(&row.value) {
                 Some((r, g, b, a)) => {
                     painter.rect_filled(
                         swatch,
@@ -1849,7 +1948,8 @@ fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut Table
                     );
                 }
             }
-            let (r, g, b, _) = crate::qt::parse_qcolor(&row.value).unwrap_or((255, 255, 255, 255));
+            let (r, g, b, _) =
+                crate::widget_values::swatch_colour(&row.value).unwrap_or((255, 255, 255, 255));
             let mut colour = egui::Color32::from_rgb(r, g, b);
             let popup = egui::Popup::from_toggle_button_response(&response);
             popup.show(|ui| {
@@ -1858,8 +1958,10 @@ fn stepper_cell(ui: &mut egui::Ui, i: usize, row: &KeyValue, actions: &mut Table
                     &mut colour,
                     egui::color_picker::Alpha::Opaque,
                 ) {
-                    actions.colour =
-                        Some((i, crate::qt::color_name(colour.r(), colour.g(), colour.b())));
+                    actions.colour = Some((
+                        i,
+                        qtcompat::color::Rgba::new(colour.r(), colour.g(), colour.b(), 255).name(),
+                    ));
                 }
             });
         }
@@ -2010,10 +2112,12 @@ impl Section for HttpSection {
                 |ui| {
                     ui.set_min_width(layout.label_w);
                     // The .ui files' tooltips, word for word.
-                    if section::button_tip(ui, "+", "Add new device", true) {
+                    // `toolButtonAddHttpData`/`...RemoveHttpData` (33x22):
+                    // the app style sheet's Add.png/Remove.png.
+                    if section::image_button(ui, "Add.png", "AddHover.png", "Add new device") {
                         actions.add = true;
                     }
-                    if section::button_tip(ui, "-", "Remove device", true) {
+                    if section::image_button(ui, "Remove.png", "RemoveHover.png", "Remove device") {
                         actions.remove = true;
                     }
                 },
@@ -2259,11 +2363,11 @@ impl Section for NdiInputSection {
                 );
                 // A typed name is taken when the field is left or Enter is pressed,
                 // not on every key, so the row is not renamed letter by letter.
-                if r.lost_focus() {
+                if caspar_common::text_field::editing_finished(&r) {
                     self.source_edited(cx);
                 }
                 let sources = self.sources.clone();
-                let button = ui.menu_button("\u{25be}", |ui| {
+                let menu = caspar_common::menu::menu_button(ui, "\u{25be}", |ui| {
                     for source in &sources {
                         if ui.button(source).clicked() {
                             self.source = source.clone();
@@ -2271,10 +2375,11 @@ impl Section for NdiInputSection {
                             ui.close();
                         }
                     }
-                })
-.response
-.accessible_name("NDI sources the server found");
-                crate::undo::probe_as(ui, &button, source_box);
+                });
+                // comboSource is a QComboBox (item 428).
+                caspar_common::attention::combo_list_button(ui.ctx(), &menu);
+                let _ = menu.response.clone().accessible_name("NDI sources the server found");
+                crate::undo::probe_as(ui, &menu.response, source_box);
                 let find = ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).on_hover_text("Ask this item's server which NDI sources it can see");
                 crate::undo::probe(ui, &find);
                 if find.clicked() {
@@ -2595,5 +2700,56 @@ mod tests {
         assert_eq!(drag_in_table(false, "a", "c"), ["b", "c", "a"]);
         // The template table (with its stepper column) stays as it was.
         assert_eq!(drag_in_table(true, "a", "c"), ["a", "b", "c"]);
+    }
+}
+
+/// Where the reference row's QHBoxLayout (spacing 6) puts Choose..., From
+/// Preview and Clear after the 128 px picture, `row` wide: (left, width) of
+/// each, from the row's left edge. With room, each button is its size hint.
+/// Squeezed below the minimum (an Inspector about 400 px wide), Qt shrinks the
+/// spacing in proportion and every slot to the narrowest button's minimum, so
+/// the buttons overlap the picture and the last runs off the row's end; the
+/// C++ client draws them that way, measured against its widgets' geometry.
+pub(crate) fn reference_button_slots(row: f32, picture: f32, hints: [f32; 3]) -> [(f32, f32); 3] {
+    const SPACING: f32 = 6.0;
+    // Four gaps: the picture, three buttons and the stretch.
+    let minimum = picture + hints.iter().sum::<f32>() + 4.0 * SPACING;
+    if row >= minimum {
+        let mut x = picture + SPACING;
+        hints.map(|w| {
+            let slot = (x, w);
+            x += w + SPACING;
+            slot
+        })
+    } else {
+        let spacing = (SPACING * row / minimum).floor();
+        let slot = hints.iter().copied().fold(f32::INFINITY, f32::min);
+        let mut x = slot + spacing;
+        [0, 1, 2].map(|_| {
+            let at = (x, slot);
+            x += slot + spacing;
+            at
+        })
+    }
+}
+
+#[cfg(test)]
+mod reference_row_tests {
+    use super::reference_button_slots;
+
+    #[test]
+    fn a_400_px_inspector_places_the_buttons_where_the_cpp_does() {
+        // InspectorMetadataWidget at 400 px, Flat: row 317 px from x 73,
+        // Choose... 154, From Preview 235, Clear 316, each 77 wide.
+        let slots = reference_button_slots(317.0, 128.0, [77.0, 99.0, 77.0]);
+        let left: Vec<f32> = slots.iter().map(|(x, _)| 73.0 + x).collect();
+        assert_eq!(left, [154.0, 235.0, 316.0]);
+        assert!(slots.iter().all(|(_, w)| *w == 77.0));
+    }
+
+    #[test]
+    fn with_room_each_button_is_its_size_hint() {
+        let slots = reference_button_slots(600.0, 128.0, [77.0, 99.0, 77.0]);
+        assert_eq!(slots, [(134.0, 77.0), (217.0, 99.0), (322.0, 77.0)]);
     }
 }

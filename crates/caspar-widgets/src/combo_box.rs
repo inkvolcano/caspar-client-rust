@@ -170,7 +170,7 @@ impl ComboBox {
             painter.with_clip_rect(clip).galley(
                 crate::style::snap(ui.pixels_per_point(), pos),
                 galley,
-                ui.visuals().text_color(),
+                crate::style::control_text(ui),
             );
             if response.has_focus() {
                 painter.rect_stroke(
@@ -235,7 +235,7 @@ pub fn editable_combo<R>(
         inner_rect.max,
     );
     let enabled = ui.is_enabled();
-    let button = ui.interact(drop_down, id.with("button"), Sense::click());
+    let button = ui.interact(drop_down, id.with("button"), Sense::CLICK);
     button.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, ""));
     let open = Popup::is_id_open(ui.ctx(), popup_id);
     if ui.is_rect_visible(rect) {
@@ -318,6 +318,11 @@ pub fn editable_combo<R>(
                 .inner
         })
         .map(|r| r.inner);
+    if inner.is_some() {
+        // A QComboBox's list: screen readers hear a list box, not a menu.
+        ui.ctx()
+            .accesskit_node_builder(popup_id, |node| node.set_role(Role::ListBox));
+    }
     EditableCombo {
         edit,
         button,

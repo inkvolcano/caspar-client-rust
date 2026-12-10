@@ -14,8 +14,8 @@
 use std::collections::BTreeMap;
 
 use crate::ini::Key;
-use crate::qjson::{self, Json, JsonObject};
 use caspar_common::panel_registry;
+use caspar_common::qt_json::{self, Json, JsonObject};
 
 /// Stored in the `Scope` column; on disk, so never renamed.
 pub const SCOPE_PANEL: &str = "panel";
@@ -78,7 +78,7 @@ pub fn serialise(values: &BTreeMap<String, String>) -> String {
     for (k, v) in values {
         object.insert(k, Json::String(v.clone()));
     }
-    String::from_utf8(qjson::to_compact(&Json::Object(object)))
+    String::from_utf8(qt_json::to_compact(&Json::Object(object)).into_bytes())
         .expect("the JSON writer produces UTF-8")
 }
 
@@ -87,7 +87,7 @@ pub fn serialise(values: &BTreeMap<String, String>) -> String {
 /// hand-written non-string is skipped rather than stored as "true".
 pub fn deserialise(json: &str, scope: &str) -> BTreeMap<String, String> {
     let mut values = BTreeMap::new();
-    let Some(Json::Object(object)) = qjson::parse(json.as_bytes()) else {
+    let Some(Json::Object(object)) = qt_json::document(json.as_bytes()) else {
         return values;
     };
     for key in keys_for(scope) {
@@ -177,4 +177,31 @@ pub fn same_name(left: &str, right: &str) -> bool {
         right.trim_matches(is_qt_space),
     )
     .is_eq()
+}
+
+#[cfg(test)]
+mod mutants_tests {
+    //! Added by mutation testing (item 365).
+    use super::*;
+
+    #[test]
+    fn known_scopes() {
+        assert!(is_known_scope(SCOPE_PANEL));
+        assert!(is_known_scope(SCOPE_SIMPLE));
+        assert!(!is_known_scope("Panel"));
+        assert!(!is_known_scope(""));
+    }
+
+    #[test]
+    fn names_are_simplified_like_qstring() {
+        assert_eq!(sanitise_name(" a\u{a0}\u{85}\u{2003}b\t"), "a b");
+        assert_eq!(sanitise_name("中文 name"), "中文 name");
+        assert_eq!(sanitise_name("a\u{1}b\u{7f}"), "ab");
+        let sixty = "x".repeat(60);
+        assert_eq!(sanitise_name(&sixty), sixty);
+        assert_eq!(
+            sanitise_name(&format!("{} yz", "x".repeat(59))),
+            "x".repeat(59)
+        );
+    }
 }

@@ -8,10 +8,18 @@
 
 /// `gitBlobShaOf`: forty lowercase hex digits, as `git hash-object` prints.
 pub fn git_blob_sha_of(content: &[u8]) -> String {
-    let mut hash = sha1_smol::Sha1::new();
+    use sha1::Digest;
+    let mut hash = sha1::Sha1::new();
     hash.update(format!("blob {}\0", content.len()).as_bytes());
     hash.update(content);
-    hash.digest().to_string()
+    hex::encode(hash.finalize())
+}
+
+/// Plain SHA-1 as forty lowercase hex digits,
+/// `QCryptographicHash::hash(content, Sha1).toHex()`.
+pub fn sha1_hex(content: &[u8]) -> String {
+    use sha1::Digest;
+    hex::encode(sha1::Sha1::digest(content))
 }
 
 #[cfg(test)]

@@ -118,7 +118,9 @@ pub fn readout(
 
 /// `getSegments` in qlcdnumber.cpp: Qt's segment numbers for `c` (0 top,
 /// 1 upper left, 2 upper right, 3 middle, 4 lower left, 5 lower right,
-/// 6 bottom, 7 point, 8 and 9 the colon's dots).
+/// 6 bottom, 7 point, 8 and 9 the colon's dots). Every character Qt draws,
+/// with its own spellings (`A`-`F` either case, `h`/`H`, `o`/`O`, ...); any
+/// other character is a blank digit.
 fn qt_segments(c: char) -> &'static [u8] {
     match c {
         '0' | 'O' => &[0, 1, 2, 4, 5, 6],
@@ -133,7 +135,23 @@ fn qt_segments(c: char) -> &'static [u8] {
         '9' | 'g' => &[0, 1, 2, 3, 5, 6],
         '-' => &[3],
         '.' => &[7],
+        'A' | 'a' => &[0, 1, 2, 3, 4, 5],
+        'B' | 'b' => &[1, 3, 4, 5, 6],
+        'C' | 'c' => &[0, 1, 4, 6],
+        'D' | 'd' => &[2, 3, 4, 5, 6],
+        'E' | 'e' => &[0, 1, 3, 4, 6],
+        'F' | 'f' => &[0, 1, 3, 4],
+        'h' => &[1, 3, 4, 5],
+        'H' => &[1, 2, 3, 4, 5],
+        'L' | 'l' => &[1, 4, 6],
+        'o' => &[3, 4, 5, 6],
+        'P' | 'p' => &[0, 1, 2, 3, 4],
+        'R' | 'r' => &[3, 4],
+        'u' => &[4, 5, 6],
+        'U' => &[1, 2, 4, 5, 6],
+        'Y' | 'y' => &[1, 2, 3, 5, 6],
         ':' => &[8, 9],
+        '\'' => &[0, 1, 2, 3],
         _ => &[],
     }
 }
@@ -224,51 +242,51 @@ pub fn qt_number(painter: &Painter, rect: Rect, text: &str, digit_count: usize, 
         for &segment in qt_segments(c) {
             let points = qt_segment(segment, seg_len)
                 .into_iter()
-                .map(|(x, y)| pos2(left + x as f32 + 0.5, top + y as f32 + 0.5))
+                .map(|(x, y)| pos2(left + x as f32, top + y as f32))
                 .collect();
             painter.add(Shape::convex_polygon(points, colour, Stroke::NONE));
         }
     }
 }
 
-/// `ClockWidget::createClockCard`: a fixed 130x52 frame holding three
-/// two-digit `QLCDNumber`s (40x44 at x 3, 45 and 87, y 4) over their "88"
-/// shadows (40x36 at y 8), with a bold 14 px ":" label, 2 px wide, between
-/// each pair.
+/// `ClockWidget::createClockCard`: a 130x52 frame with its top left at
+/// `origin` holding three two-digit `QLCDNumber`s (40x44 at x 3, 45 and 87,
+/// y 4) over their "88" shadows (40x36 at y 8), with a bold 14 px ":"
+/// label, 2 px wide, between each pair. `painter` clips the frame to what
+/// of it shows.
 pub fn clock_card(
-    ui: &mut egui::Ui,
+    painter: &Painter,
+    origin: Pos2,
     (hours, minutes, seconds): (u32, u32, u32),
     colour: Color32,
     shadow: Color32,
-) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(130.0, 52.0), egui::Sense::hover());
-    let painter = ui.painter_at(rect);
-    let at =
-        |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(rect.min + vec2(x, y), vec2(w, h));
+) {
+    let at = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(origin + vec2(x, y), vec2(w, h));
     for x in [3.0, 45.0, 87.0] {
-        qt_number(&painter, at(x, 8.0, 40.0, 36.0), "88", 2, shadow);
+        qt_number(painter, at(x, 8.0, 40.0, 36.0), "88", 2, shadow);
     }
-    let colon = egui::FontId::new(14.0, crate::style::bold_family(ui.ctx()));
+    let colon = egui::FontId::new(14.0, crate::style::bold_family(painter.ctx()));
     for x in [43.0, 85.0] {
         let cell = at(x, 4.0, 2.0, 44.0);
-        painter.with_clip_rect(cell).text(
-            cell.center(),
-            egui::Align2::CENTER_CENTER,
-            ":",
-            colon.clone(),
-            colour,
-        );
+        painter
+            .with_clip_rect(cell.intersect(painter.clip_rect()))
+            .text(
+                cell.center(),
+                egui::Align2::CENTER_CENTER,
+                ":",
+                colon.clone(),
+                colour,
+            );
     }
     for (x, value) in [(3.0, hours), (45.0, minutes), (87.0, seconds)] {
         qt_number(
-            &painter,
+            painter,
             at(x, 4.0, 40.0, 44.0),
             &format!("{value:02}"),
             2,
             colour,
         );
     }
-    response
 }
 
 #[cfg(test)]

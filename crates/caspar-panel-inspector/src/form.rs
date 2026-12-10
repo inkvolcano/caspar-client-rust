@@ -8,11 +8,12 @@
 //! The numbers follow the C++ exactly: a ratio row shows
 //! `QString("%1").arg(value * 100).toFloat()` truncated into an `int` spin box
 //! and writes `float(spin) / 100`; a row tied to the channel's resolution
-//! writes `float(spin) / width`. See [`crate::qt`].
+//! writes `float(spin) / width`. See [`crate::widget_values`].
 
 use crate::host::{InspectorEvent, ItemId, ItemKind, ListKind, Value};
-use crate::qt::{bound, int_from_float_arg, round_decimals};
 use crate::section::{self, Ctx, Section, FIREBRICK};
+use crate::widget_values::{int_from_float_arg, round_decimals};
+use qtcompat::q_bound as bound;
 
 /// Where a combo box's items come from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -277,6 +278,10 @@ fn direction(multi: bool) -> Row {
         preview: false,
     }
 }
+/// The height of a grid row that is a label and a tick box, less the grid's
+/// spacing: the .ui files' rows of them are 26 px apart.
+const CHECK_LABEL_ROW: f32 = 22.0;
+
 fn tick(label: &'static str, prop: &'static str, multi: bool) -> Row {
     Row::Check {
         label,
@@ -972,7 +977,7 @@ const H264_PRESET: &str =
 /// What the file recorder does when the codec is picked: the output keeps its
 /// base name with the codec's container, and the preset is the codec's default.
 pub fn file_recorder_codec(codec: &str, output: &str) -> Option<(String, &'static str)> {
-    let base = crate::qt::complete_base_name(output);
+    let base = qtcompat::file_info::complete_base_name(output);
     match codec {
         "dnxhd" => Some((format!("{base}.mxf"), DNXHD_PRESET)),
         "h264" => Some((format!("{base}.mp4"), H264_PRESET)),
@@ -1431,7 +1436,7 @@ impl FormSection {
                     section::line_edit(ui, &mut st.text, true, None, "").changed()
                 });
                 let (a, r, g, b) =
-                    crate::qt::parse_argb_hex(&st.text).unwrap_or((255, 255, 255, 255));
+                    crate::widget_values::parse_argb_hex(&st.text).unwrap_or((255, 255, 255, 255));
                 let mut colour = egui::Color32::from_rgba_unmultiplied(r, g, b, a);
                 let response = egui::color_picker::color_edit_button_srgba(
                     ui,
@@ -1441,7 +1446,7 @@ impl FormSection {
                 crate::undo::probe(ui, &response);
                 if response.changed() {
                     let [r, g, b, a] = colour.to_srgba_unmultiplied();
-                    st.text = crate::qt::argb_hex(a, r, g, b);
+                    st.text = crate::widget_values::argb_hex(a, r, g, b);
                     changed = true;
                 }
             }
@@ -1604,7 +1609,13 @@ impl Section for FormSection {
                 }
                 let label = self.spec.rows[i].label();
                 let label_enabled = self.state[i].enabled;
+                let check_row = matches!(self.spec.rows[i], Row::Check { .. });
                 ui.horizontal(|ui| {
+                    if check_row {
+                        // A label beside a lone tick box is a 20 px QLabel in
+                        // a grid 6 apart: 26 px a row, against 28 for fields.
+                        ui.set_min_height(CHECK_LABEL_ROW);
+                    }
                     if output_warn && i == 0 {
                         layout.label(ui, egui::RichText::new(label).color(FIREBRICK), true);
                     } else if let Some(tip) = label_tip(self.spec.kind, label) {

@@ -5,13 +5,15 @@ use std::time::Duration;
 
 use crate::soak::Config;
 
+/// The `--help` text.
 pub const USAGE: &str = "\
 caspar-soak: run the client against a fake CasparCG server and check that
 memory, threads, handles and AMCP latency do not grow.
 
 Usage:
   caspar-soak [options]
-  caspar-soak fake-server --osc-port <port>
+  caspar-soak fake-server --osc-port <port> [--stats <file>]
+  caspar-soak window --client <caspar-client> [window options]  (see README.md)
 
 Options:
   --duration <d>   how long to run (default 1h)
@@ -30,8 +32,18 @@ Durations are a number and a unit: 250ms, 90s, 10m, 8h.
 /// What the command line asks for.
 #[derive(Debug)]
 pub enum Action {
+    /// Run a soak with this set-up.
     Soak(Box<Config>),
-    FakeServer { osc_port: u16 },
+    /// `fake-server`: be the fake CasparCG server the soak starts.
+    FakeServer {
+        /// Where the fake server sends its OSC.
+        osc_port: u16,
+        /// Where it writes its command counts every 2 s.
+        stats: Option<PathBuf>,
+    },
+    /// `window`: soak the whole window (see [`crate::window`]).
+    Window(Box<crate::window::WindowConfig>),
+    /// `--help`: print [`USAGE`].
     Help,
 }
 
@@ -58,13 +70,19 @@ pub fn parse_duration(text: &str) -> Result<Duration, String> {
     Ok(Duration::from_secs_f64(seconds))
 }
 
+/// Reads the command line (without the program name). `program` is this
+/// executable, started again as the fake server.
 pub fn parse(arguments: &[String], program: PathBuf) -> Result<Action, String> {
     let mut rest = arguments.iter();
     if arguments.first().map(String::as_str) == Some("fake-server") {
         rest.next();
         let mut osc_port = None;
+        let mut stats = None;
         while let Some(flag) = rest.next() {
             match flag.as_str() {
+                "--stats" => {
+                    stats = Some(PathBuf::from(rest.next().ok_or("--stats needs a file")?))
+                }
                 "--osc-port" => {
                     osc_port = Some(
                         rest.next()
@@ -77,7 +95,13 @@ pub fn parse(arguments: &[String], program: PathBuf) -> Result<Action, String> {
         }
         return Ok(Action::FakeServer {
             osc_port: osc_port.ok_or("--osc-port is required")?,
+            stats,
         });
+    }
+    if arguments.first().map(String::as_str) == Some("window") {
+        rest.next();
+        return crate::window::parse_args(rest.as_slice(), program)
+            .map(|c| Action::Window(Box::new(c)));
     }
 
     let mut config = Config::new(Duration::from_secs(3600), program);
@@ -141,7 +165,10 @@ mod tests {
     fn the_fake_server_needs_its_port() {
         assert!(matches!(
             parse(&strings(&["fake-server", "--osc-port", "6250"]), "x".into()),
-            Ok(Action::FakeServer { osc_port: 6250 })
+            Ok(Action::FakeServer {
+                osc_port: 6250,
+                stats: None
+            })
         ));
         assert!(parse(&strings(&["fake-server"]), "x".into()).is_err());
         assert!(parse(&strings(&["--bogus"]), "x".into()).is_err());

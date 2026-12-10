@@ -151,3 +151,41 @@ async fn disconnect_cancels_a_pending_retry() {
     assert!(accepted.is_err(), "no retry after disconnect");
     assert!(!device.is_connected());
 }
+
+#[tokio::test]
+async fn address_and_resolved_address_come_from_the_settings() {
+    // Mutation testing (docs/mutants.md): the getters were never read by a test.
+    let (device, _events) = RepositoryDevice::new("localhost", 8250);
+    assert_eq!(device.address(), "localhost");
+    assert_eq!(device.port(), 8250);
+    assert_eq!(device.resolve_ip_address(), "127.0.0.1");
+    let (literal, _events) = RepositoryDevice::new("10.1.2.3", 8250);
+    assert_eq!(literal.resolve_ip_address(), "10.1.2.3");
+}
+
+#[tokio::test]
+async fn a_refused_attempt_waits_the_reconnect_interval() {
+    // QTimer::start(interval) after a failed connect: the next attempt is
+    // one interval later, not straight away.
+    let port = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let (device, _events) =
+        RepositoryDevice::with_reconnect_interval("127.0.0.1", port, Duration::from_millis(1500));
+    device.connect_device();
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(700), listener.accept())
+            .await
+            .is_err(),
+        "retried before the interval was up"
+    );
+    tokio::time::timeout(Duration::from_secs(5), listener.accept())
+        .await
+        .expect("retried after the interval")
+        .unwrap();
+}

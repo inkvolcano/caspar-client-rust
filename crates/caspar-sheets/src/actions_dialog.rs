@@ -3,6 +3,7 @@
 //! template, channel and layer, data and action.
 
 use crate::panel::{SheetsActionDef, SheetsTabActions};
+use caspar_common::os_window::OsWindow;
 use egui::{Color32, RichText};
 
 /// The editor's form for one definition (`editDefinition`).
@@ -211,15 +212,16 @@ impl SheetsActionsDialog {
 
     /// Draws the dialog as a window; `Some` once it is saved or cancelled.
     pub fn show(&mut self, ctx: &egui::Context) -> Option<DialogResult> {
+        // `exec()`'d in the original: the window's shortcuts stop behind it.
+        caspar_common::dialog::mark_exec(ctx);
         let mut result = None;
         let mut open = true;
-        egui::Window::new(self.title())
-            .open(&mut open)
-            .default_size([620.0, 420.0])
-            .collapsible(false)
+        let window = OsWindow::new(self.title())
+            .behaviour(&caspar_common::dialog_behaviour::SHEETS_ACTIONS)
             .show(ctx, |ui| {
                 result = self.ui(ui);
             });
+        open &= !window.close_requested;
         if !open {
             result = Some(DialogResult::Cancelled);
         }
@@ -232,7 +234,9 @@ impl SheetsActionsDialog {
     fn ui(&mut self, ui: &mut egui::Ui) -> Option<DialogResult> {
         let mut result = None;
         let items = self.items();
-        egui::ScrollArea::vertical()
+        // treeWidgetActions is one Tab stop with the focus on open, as a QTreeWidget: its rows
+        // take clicks but not the focus.
+        let tree = egui::ScrollArea::vertical()
             .max_height(300.0)
             .auto_shrink([false, false])
             .show(ui, |ui| {
@@ -246,7 +250,10 @@ impl SheetsActionsDialog {
                         ui.end_row();
                         for (i, item) in items.iter().enumerate() {
                             let selected = self.selected == Some(i);
-                            let scope = ui.selectable_label(selected, &item[0]);
+                            let scope = ui.add(
+                                egui::Button::selectable(selected, &item[0])
+                                    .sense(egui::Sense::CLICK),
+                            );
                             if scope.clicked() {
                                 self.selected = Some(i);
                             }
@@ -266,6 +273,12 @@ impl SheetsActionsDialog {
                         }
                     });
             });
+        caspar_common::os_window::focus_on_open(caspar_common::focus::tab_stop(
+            ui,
+            tree.inner_rect,
+            ui.scope_id().with("sheets-actions-tree"),
+            "Actions",
+        ));
         ui.horizontal(|ui| {
             if ui.button("Add Row Button").clicked() {
                 self.add_row_button();
@@ -273,12 +286,13 @@ impl SheetsActionsDialog {
             if ui.button("Add Standalone Button").clicked() {
                 self.add_standalone_button();
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Remove").clicked() {
-                    self.remove_selected();
-                }
+            // Drawn left to right so Tab reaches Edit before Remove.
+            caspar_common::dialog::trailing(ui, |ui| {
                 if ui.button("Edit").clicked() {
                     self.edit_selected();
+                }
+                if ui.button("Remove").clicked() {
+                    self.remove_selected();
                 }
             });
         });
@@ -314,15 +328,17 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
         let Some(form) = self.form.as_mut() else {
             return;
         };
-        egui::Window::new("Edit Action")
-            .collapsible(false)
-            .resizable(false)
+        let window = OsWindow::new("Edit Action")
+            .behaviour(&caspar_common::dialog_behaviour::SHEETS_EDIT_ACTION)
             .show(ctx, |ui| {
                 egui::Grid::new("sheets-action-form")
                     .num_columns(2)
                     .show(ui, |ui| {
                         ui.label("Label:");
-                        ui.text_edit_singleline(&mut form.label);
+                        // The first field has the focus when it opens.
+                        caspar_common::os_window::focus_on_open(ui.add(
+                            caspar_common::text_field::TextField::singleline(&mut form.label),
+                        ));
                         ui.end_row();
 
                         ui.label("Color:");
@@ -347,22 +363,30 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                         ui.label("Template:");
                         ui.horizontal(|ui| {
                             ui.add(
-                                egui::TextEdit::singleline(&mut form.template_name)
-                                    .hint_text("e.g. SEVILLE/card"),
+                                caspar_common::text_field::TextField::singleline(
+                                    &mut form.template_name,
+                                )
+                                .hint_text("e.g. SEVILLE/card"),
                             );
-                            caspar_widgets::ComboBox::from_id_salt("sheets-template-pick")
-                                .selected_text("")
-                                .width(20.0)
-                                .show_ui(ui, |ui| {
-                                    for name in &templates {
-                                        if ui
-                                            .selectable_label(form.template_name == *name, name)
-                                            .clicked()
-                                        {
-                                            form.template_name = name.clone();
+                            // The original's Template is one editable
+                            // QComboBox, one Tab stop: its list button here
+                            // takes clicks only.
+                            caspar_common::focus::click_focus(ui, |ui| {
+                                caspar_widgets::ComboBox::from_id_salt("sheets-template-pick")
+                                    .selected_text("")
+                                    .width(20.0)
+                                    .show_ui(ui, |ui| {
+                                        for name in &templates {
+                                            if ui
+                                                .selectable_label(form.template_name == *name, name)
+                                                .clicked()
+                                            {
+                                                form.template_name = name.clone();
+                                            }
                                         }
-                                    }
-                                });
+                                    })
+                                    .response
+                            });
                         });
                         ui.end_row();
 
@@ -376,7 +400,7 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
 
                         ui.label("Data:");
                         ui.add(
-                            egui::TextEdit::singleline(&mut form.data)
+                            caspar_common::text_field::TextField::singleline(&mut form.data)
                                 .hint_text("name={NAME},number={NUMBER},card=yellow"),
                         );
                         ui.end_row();
@@ -420,6 +444,7 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                 accept |= r.accepted;
                 cancel |= r.rejected;
             });
+        cancel |= window.close_requested;
         if accept {
             self.accept_form();
         } else if cancel {
@@ -453,6 +478,34 @@ pub fn parse_color(name: &str) -> Option<Color32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `exec()`'d in the original: the dialog and its Edit Action window
+    /// tell the window that a modal dialog is up.
+    #[test]
+    fn the_dialog_and_its_form_count_as_modal() {
+        fn run(ctx: &egui::Context, mut f: impl FnMut(&egui::Context)) {
+            let mut out = ctx.run_ui(Default::default(), |ui| f(ui.ctx()));
+            out.textures_delta.clear();
+        }
+        let mut dialog = SheetsActionsDialog::new(
+            "LINEUP",
+            vec!["NAME".into()],
+            vec![],
+            SheetsTabActions::default(),
+        );
+        let ctx = egui::Context::default();
+        run(&ctx, |_| {});
+        run(&ctx, |_| {});
+        assert!(!caspar_common::dialog::exec_open(&ctx));
+        run(&ctx, |ctx| {
+            dialog.show(ctx);
+        });
+        assert!(caspar_common::dialog::exec_open(&ctx));
+        dialog.add_row_button();
+        let ctx = egui::Context::default();
+        run(&ctx, |ctx| dialog.form_window(ctx));
+        assert!(caspar_common::dialog::exec_open(&ctx));
+    }
 
     #[test]
     fn add_edit_remove() {
@@ -497,5 +550,51 @@ mod tests {
         dialog.remove_selected();
         assert!(dialog.actions.row_buttons.is_empty());
         assert_eq!(dialog.title(), "Sheet Actions \u{2014} LINEUP");
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    /// The chains the C++ dialogs have (dialog_behaviour.golden).
+    #[test]
+    fn actions_and_edit_action_tab_order_is_qts() {
+        let mut dialog = SheetsActionsDialog::new(
+            "LINEUP",
+            vec!["NAME".into()],
+            vec![],
+            SheetsTabActions::default(),
+        );
+        dialog.add_row_button();
+        dialog.form.as_mut().unwrap().label = "Go".into();
+        dialog.accept_form();
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                dialog.show(ui.ctx());
+            },
+            20,
+        );
+        // The tree has the focus on open (its label is not reported then).
+        assert_eq!(
+            &chain[1..],
+            [
+                "Add Row Button",
+                "Add Standalone Button",
+                "Edit",
+                "Remove",
+                "Save",
+                "Cancel"
+            ]
+        );
+        dialog.add_row_button();
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(&ctx, |ui| dialog.form_window(ui.ctx()), 20);
+        // Label, colour, template, channel, layer, data, column helper,
+        // action, OK, Cancel.
+        assert_eq!(chain.len(), 10, "{chain:?}");
+        assert_eq!(&chain[8..], ["OK", "Cancel"]);
     }
 }

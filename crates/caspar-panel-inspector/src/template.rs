@@ -632,6 +632,10 @@ impl TemplateSection {
         if self.expected.show_tree {
             if let Some(r) = &rendered {
                 egui::Frame::group(ui.style()).show(ui, |ui| {
+                    // `treeExpected` is a QTreeWidget: its rows take the
+                    // `QWidget` `color`, not the Inspector's QLabel colour.
+                    let text = caspar_widgets::control_text(ui);
+                    ui.visuals_mut().override_text_color = Some(text);
                     egui::ScrollArea::vertical()
                         .id_salt("inspector-template-expected")
                         .max_height(18.0 * 18.0)
@@ -902,10 +906,12 @@ impl Section for TemplateSection {
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
                 ui.add_space(6.0);
-                if ui.button("-").on_hover_text("Remove field").clicked() {
+                // `toolButtonRemoveTemplateData`/`...AddTemplateData`: the
+                // app style sheet's Remove.png/Add.png on the .ui's dark box.
+                if section::dark_image_button(ui, "Remove.png", "RemoveHover.png", "Remove field") {
                     actions.remove = true;
                 }
-                if ui.button("+").on_hover_text("Add new field").clicked() {
+                if section::dark_image_button(ui, "Add.png", "AddHover.png", "Add new field") {
                     actions.add = true;
                 }
             },

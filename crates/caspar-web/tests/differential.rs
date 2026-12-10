@@ -86,6 +86,32 @@ fn respond(routes: &HashMap<Vec<u8>, Vec<u8>>, head: &[u8], port: &str) -> Vec<u
         .get(path)
         .cloned()
         .unwrap_or_else(|| b"HTTP/1.1 404 Not Found\r\nContent-Length: 7\r\n\r\nmissing".to_vec());
+    if let Some(rule) = resp.strip_prefix(b"AUTH ") {
+        // "AUTH <realm> <base64>": only "Basic <base64>" gets in
+        let mut f = rule.splitn(2, |&b| b == b' ');
+        let (realm, wanted) = (f.next().unwrap_or_default(), f.next().unwrap_or_default());
+        let value = find(head, b"\r\nAuthorization: ").map(|at| {
+            let rest = &head[at + 17..];
+            &rest[..find(rest, b"\r\n").unwrap()]
+        });
+        let mut expected = b"Basic ".to_vec();
+        expected.extend_from_slice(wanted);
+        return match value {
+            Some(value) if value == expected.as_slice() => {
+                let mut r = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", value.len())
+                    .into_bytes();
+                r.extend_from_slice(value);
+                r
+            }
+            _ => {
+                let mut r =
+                    b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"".to_vec();
+                r.extend_from_slice(realm);
+                r.extend_from_slice(b"\"\r\nContent-Length: 6\r\n\r\ndenied");
+                r
+            }
+        };
+    }
     if resp == b"AUTH" {
         let Some(at) = find(head, b"\r\nAuthorization: ") else {
             return b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\"\r\nContent-Length: 6\r\n\r\ndenied".to_vec();
@@ -271,10 +297,39 @@ fn show(line: &str) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn random_requests_match_the_original() {
     let (scenarios_text, golden, variants_text) = inputs();
+    replay(&scenarios_text, &golden, &variants_text, 1000).await;
+    if std::env::var("CASPAR_WEB_DIFF_SCENARIOS").is_err() {
+        // A second committed run, `WEB_RANDOM_AUTH=1 web_http_random.py 800 363`:
+        // credentials in most URLs and a quarter of the routes behind Basic
+        // authentication, so the per-channel authenticators and the credential
+        // cache are reused across requests (added by mutation testing, item
+        // 364: the default mix left most of that bookkeeping unchecked). In
+        // the same test because HttpResponseLog is one per process.
+        replay(
+            &gunzip(include_bytes!("data/differential-auth/scenarios.txt.gz")),
+            &gunzip(include_bytes!("data/differential-auth/golden.txt.gz")),
+            &gunzip(include_bytes!("data/differential-auth/variants.txt.gz")),
+            800,
+        )
+        .await;
+        // Hand-written sequences on one client (oracle/web/auth_cases.py): a
+        // URL without credentials after one with them, a redirect into the
+        // protected route, other users, a path-less URL, a new client.
+        replay(
+            include_str!("data/differential-auth-cases/scenarios.txt"),
+            include_str!("data/differential-auth-cases/golden.txt"),
+            include_str!("data/differential-auth-cases/variants.txt"),
+            49,
+        )
+        .await;
+    }
+}
+
+async fn replay(scenarios_text: &str, golden: &str, variants_text: &str, min_scenarios: usize) {
     // Other answers Qt gave for the same scenario in other runs
     // (oracle/web/web_http_variants.py)
     let mut variants: HashMap<String, Vec<Vec<String>>> = HashMap::new();
-    for (name, lines) in cases(&variants_text) {
+    for (name, lines) in cases(variants_text) {
         variants.entry(name).or_default().push(lines);
     }
     let mut routes = HashMap::new();
@@ -304,15 +359,15 @@ async fn random_requests_match_the_original() {
         out
     };
     scenarios.retain(|f| f[0] != "N");
-    let expected = cases(&golden);
+    let expected = cases(golden);
     assert_eq!(
         expected.len(),
         scenarios.len(),
         "golden and scenarios differ in length"
     );
     assert!(
-        scenarios.len() >= 1000,
-        "the committed run has 1,500 scenarios"
+        scenarios.len() >= min_scenarios,
+        "the committed run is shorter than {min_scenarios} scenarios"
     );
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

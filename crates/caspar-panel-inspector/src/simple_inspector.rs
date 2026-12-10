@@ -174,7 +174,7 @@ impl Section for SimpleInspector {
                 ui.label("Label:");
                 let response = section::line_edit(ui, &mut self.label, enabled, None, "");
                 // editingFinished: Enter, or focus leaving the field.
-                if response.lost_focus() && enabled {
+                if caspar_common::text_field::editing_finished(&response) && enabled {
                     cx.fire(InspectorEvent::LabelChanged(self.label.clone()));
                 }
                 ui.end_row();
@@ -200,14 +200,18 @@ impl Section for SimpleInspector {
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.template {
-                    remove = ui
-                        .button("-")
-                        .on_hover_text("Remove selected key")
-                        .clicked();
-                    add = ui
-                        .button("+")
-                        .on_hover_text("Add a key/value (with edit mode)")
-                        .clicked();
+                    remove = crate::section::dark_image_button(
+                        ui,
+                        "Remove.png",
+                        "RemoveHover.png",
+                        "Remove selected key",
+                    );
+                    add = crate::section::dark_image_button(
+                        ui,
+                        "Add.png",
+                        "AddHover.png",
+                        "Add a key/value (with edit mode)",
+                    );
                 }
                 let update = egui::Button::new(
                     egui::RichText::new("Update")
@@ -252,8 +256,10 @@ impl Section for SimpleInspector {
                                     edit = true;
                                 }
                                 let value = ui.add(
-                                    egui::TextEdit::singleline(&mut self.rows[i].value)
-                                        .desired_width(f32::INFINITY),
+                                    caspar_common::text_field::TextField::singleline(
+                                        &mut self.rows[i].value,
+                                    )
+                                    .desired_width(f32::INFINITY),
                                 );
                                 if value.gained_focus() {
                                     self.current = Some(i);

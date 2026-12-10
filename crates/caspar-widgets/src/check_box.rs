@@ -87,7 +87,7 @@ impl Widget for CheckBox<'_> {
             }
             if let Some(galley) = galley {
                 // A disabled Ui fades everything it paints, text included.
-                let colour = ui.visuals().text_color();
+                let colour = crate::style::control_text(ui);
                 let pos = egui::pos2(
                     rect.left() + TEXT_OFFSET,
                     rect.center().y - galley.size().y / 2.0,

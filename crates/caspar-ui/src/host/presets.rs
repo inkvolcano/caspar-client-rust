@@ -7,6 +7,8 @@
 //! | Export Preset... | `ExportPresetEvent`; `LibraryWidget::exportPreset`: nothing without a selected preset, else save dialog "Export Preset" starting on the preset's name | [`PresetHost::export`]: the same, then `LibraryPanel::export_preset` |
 //! | File > Save as Preset... | `SaveAsPresetEvent`, which the active tab answers as its own menu's entry | [`save_as_preset`]: the same event to the rundown tabs, whose preset dialog the window shows |
 
+use std::task::Poll;
+
 use caspar_rundown_io::FileDialog;
 
 use super::rundown_file::FileDialogs;
@@ -28,34 +30,45 @@ pub fn save_as_preset(vm: &mut CoreRundownVm) {
 pub struct PresetHost;
 
 impl PresetHost {
-    /// File > Import Preset...
-    pub fn import(&mut self, library: &mut Library, dialogs: &mut dyn FileDialogs, home: &str) {
-        let path = dialogs.open(&FileDialog {
+    /// File > Import Preset... [`Poll::Pending`] while the dialog is up:
+    /// call again on a later pass.
+    pub fn import(
+        &mut self,
+        library: &mut Library,
+        dialogs: &mut dyn FileDialogs,
+        home: &str,
+    ) -> Poll<()> {
+        let Poll::Ready(path) = dialogs.open(&FileDialog {
             title: "Import Preset",
             directory: home.to_string(),
             filter: PRESET_FILTER,
-        });
-        if path.is_empty() {
-            return;
+        }) else {
+            return Poll::Pending;
+        };
+        if !path.is_empty() {
+            // A file that cannot be read adds nothing, as `QFile::open`
+            // failing did.
+            let _ = library.import_preset(std::path::Path::new(&path));
         }
-        // A file that cannot be read adds nothing, as `QFile::open` failing did.
-        let _ = library.import_preset(std::path::Path::new(&path));
+        Poll::Ready(())
     }
 
-    /// File > Export Preset...
-    pub fn export(&mut self, library: &mut Library, dialogs: &mut dyn FileDialogs) {
+    /// File > Export Preset... [`Poll::Pending`] while the dialog is up.
+    pub fn export(&mut self, library: &mut Library, dialogs: &mut dyn FileDialogs) -> Poll<()> {
         let Some(name) = library.export_preset_name() else {
-            return;
+            return Poll::Ready(());
         };
-        let path = dialogs.save(&FileDialog {
+        let Poll::Ready(path) = dialogs.save(&FileDialog {
             title: "Export Preset",
             directory: name,
             filter: PRESET_FILTER,
-        });
-        if path.is_empty() {
-            return;
+        }) else {
+            return Poll::Pending;
+        };
+        if !path.is_empty() {
+            let _ = library.export_preset(std::path::Path::new(&path));
         }
-        let _ = library.export_preset(std::path::Path::new(&path));
+        Poll::Ready(())
     }
 }
 
@@ -73,15 +86,15 @@ mod tests {
     }
 
     impl FileDialogs for Answers {
-        fn open(&mut self, dialog: &FileDialog) -> String {
+        fn open(&mut self, dialog: &FileDialog) -> Poll<String> {
             self.asked
                 .push(("open".into(), dialog.title.into(), dialog.directory.clone()));
-            self.path.clone()
+            Poll::Ready(self.path.clone())
         }
-        fn save(&mut self, dialog: &FileDialog) -> String {
+        fn save(&mut self, dialog: &FileDialog) -> Poll<String> {
             self.asked
                 .push(("save".into(), dialog.title.into(), dialog.directory.clone()));
-            self.path.clone()
+            Poll::Ready(self.path.clone())
         }
     }
 
@@ -119,7 +132,9 @@ mod tests {
             path: path.to_string_lossy().into_owned(),
             ..Answers::default()
         };
-        PresetHost.import(&mut library, &mut answers, "/home/op");
+        assert!(PresetHost
+            .import(&mut library, &mut answers, "/home/op")
+            .is_ready());
         deliver(&mut library);
         assert_eq!(
             answers.asked,
@@ -137,12 +152,16 @@ mod tests {
         let mut library = library();
         let before = presets(&library).len();
         let mut host = PresetHost;
-        host.import(&mut library, &mut Answers::default(), "/home/op");
+        assert!(host
+            .import(&mut library, &mut Answers::default(), "/home/op")
+            .is_ready());
         let mut missing = Answers {
             path: "/no/such/file.xml".into(),
             ..Answers::default()
         };
-        host.import(&mut library, &mut missing, "/home/op");
+        assert!(host
+            .import(&mut library, &mut missing, "/home/op")
+            .is_ready());
         deliver(&mut library);
         assert_eq!(presets(&library).len(), before);
     }
@@ -157,7 +176,7 @@ mod tests {
             ..Answers::default()
         };
         let mut host = PresetHost;
-        host.export(&mut library, &mut answers);
+        assert!(host.export(&mut library, &mut answers).is_ready());
         assert!(answers.asked.is_empty(), "no preset selected: no dialog");
 
         library.save_preset("Lower third", "<items>\n</items>\n");
@@ -172,7 +191,7 @@ mod tests {
         let value = panel.tree(Page::Preset).rows[0]
             .text(caspar_panel_library::rows::col::PRESET_VALUE)
             .to_string();
-        host.export(&mut library, &mut answers);
+        assert!(host.export(&mut library, &mut answers).is_ready());
         assert_eq!(name, "Lower third");
         assert_eq!(
             answers.asked,

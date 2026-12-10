@@ -279,6 +279,19 @@ pub fn content_right_id() -> egui::Id {
     egui::Id::unique("caspar-inspector-content-right")
 }
 
+/// Where the panel keeps the style sheet's plain `QWidget` fill, for rows
+/// that are a bare QWidget the style sheet paints (the reference picture's).
+pub fn widget_fill_id() -> egui::Id {
+    egui::Id::unique("caspar-inspector-widget-fill")
+}
+
+/// The style sheet's `QWidget` `background-color`, as the panel set it this
+/// frame (Flat's rgb(45, 45, 45) outside a panel).
+pub fn widget_fill(ctx: &egui::Context) -> egui::Color32 {
+    ctx.data(|d| d.get_temp(widget_fill_id()))
+        .unwrap_or(egui::Color32::from_rgb(45, 45, 45))
+}
+
 /// The width a stretched field has: set by [`field_of_width`], `None`
 /// outside one (egui's own interact width is far narrower).
 fn field_width(ui: &egui::Ui) -> Option<f32> {
@@ -344,10 +357,53 @@ pub fn combo_with_border(
         })
         .inner;
     probe(ui, &response.response);
+    if picked.is_none() && enabled {
+        picked = combo_keys(ui, &response.response, items.len(), *index);
+    }
     if let Some(i) = picked {
         *index = i;
     }
     picked
+}
+
+/// `QComboBox::keyPressEvent` on the closed, focused box: Up and Down pick
+/// the item before or after the current one (no wrap), Home and End the
+/// first and last; the list stays closed. egui's combo box only opens its
+/// list, and its arrows move the focus to the next field, so the Inspector's
+/// Server, Transition and the other lists needed the mouse (found by the
+/// keyboard-only show, work item 358).
+pub fn combo_keys(ui: &egui::Ui, button: &egui::Response, count: usize, index: i32) -> Option<i32> {
+    if count == 0 || !button.has_focus() || egui::Popup::is_any_open(ui.ctx()) {
+        return None;
+    }
+    let (up, down, home, end) = ui.input(|i| {
+        let plain = !i.modifiers.any();
+        (
+            plain && i.key_pressed(egui::Key::ArrowUp),
+            plain && i.key_pressed(egui::Key::ArrowDown),
+            plain && i.key_pressed(egui::Key::Home),
+            plain && i.key_pressed(egui::Key::End),
+        )
+    });
+    if !(up || down || home || end) {
+        return None;
+    }
+    // The arrows are the box's, not a move to the next field.
+    ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+    let last = count as i32 - 1;
+    let next = if home {
+        0
+    } else if end {
+        last
+    } else if index < 0 {
+        // No current item: Qt's first press takes the first one.
+        0
+    } else if down {
+        (index + 1).min(last)
+    } else {
+        (index - 1).max(0)
+    };
+    (next != index).then_some(next)
 }
 
 /// A spin box. Returns true when the value changed.
@@ -432,7 +488,7 @@ pub fn double_spin(
     );
     probe(ui, &response);
     if response.changed() {
-        *value = crate::qt::round_decimals(*value, decimals);
+        *value = crate::widget_values::round_decimals(*value, decimals);
     }
     response.changed()
 }
@@ -494,6 +550,15 @@ pub fn leaving<R>(ui: &mut egui::Ui, room: f32, add: impl FnOnce(&mut egui::Ui) 
         .inner
 }
 
+/// The space between a line edit's box and its text, sideways (border
+/// included).
+const LINE_EDIT_MARGIN_X: f32 = 4.0;
+/// The same above and below: QLineEdit's 1 px vertical margin and the 1 px
+/// border. One line of the client's font plus these is under 22, so the
+/// style sheet's `min-height: 20px` (22 px with the border) decides, at every
+/// scale, as for the spin and combo boxes.
+const LINE_EDIT_MARGIN_Y: f32 = 2.0;
+
 /// A line edit; `warn` draws the firebrick border.
 pub fn line_edit(
     ui: &mut egui::Ui,
@@ -530,13 +595,26 @@ fn unprobed_line_edit(
     warn: Option<egui::Color32>,
     hint: &str,
 ) -> egui::Response {
-    // desired_width is inside the frame's 4 px margins.
-    let width = field_width(ui).map_or(f32::INFINITY, |w| w - 8.0);
-    let mut edit = egui::TextEdit::singleline(text).desired_width(width);
+    // A QLineEdit under the style sheets: `min-height: 20px` inside a 1 px
+    // border, 22 px in all, with the text 4 px in from the box's edge (the
+    // border, then QLineEdit's own 3 px). Without a margin egui would pad it
+    // as a button (10 x 3), 24 px high with the text 10 px in.
+    // `desired_width` is the whole box's width, margins included.
+    let width = field_width(ui).unwrap_or(f32::INFINITY);
+    let mut edit = caspar_common::text_field::TextField::singleline(text)
+        .desired_width(width)
+        .margin(egui::Margin::symmetric(
+            LINE_EDIT_MARGIN_X as i8,
+            LINE_EDIT_MARGIN_Y as i8,
+        ))
+        .min_size(egui::vec2(0.0, caspar_widgets::FIELD_HEIGHT));
     if !hint.is_empty() {
         edit = edit.hint_text(hint);
     }
     ui.scope(|ui| {
+        // egui keeps a single line edit at least `interact_size.y` high,
+        // which a form row sets to its own 24 px.
+        ui.spacing_mut().interact_size.y = caspar_widgets::FIELD_HEIGHT;
         if let Some(colour) = warn {
             ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, colour);
             ui.visuals_mut().widgets.hovered.bg_stroke = egui::Stroke::new(1.0, colour);
@@ -563,7 +641,137 @@ pub fn button_tip(ui: &mut egui::Ui, text: &str, tip: &str, enabled: bool) -> bo
     response.clicked()
 }
 
+/// A 33x22 `QToolButton` that the application style sheet gives an
+/// `image: url(...)` and a `:hover` image (the Add/Remove device buttons),
+/// in the theme's button colours. Its tip is also its accessible name.
+pub fn image_button(ui: &mut egui::Ui, image: &str, hover_image: &str, tip: &str) -> bool {
+    let look = caspar_common::images::ToolButtonLook::from_visuals(ui.visuals());
+    let response = caspar_common::images::tool_button(
+        ui,
+        true,
+        egui::vec2(33.0, 22.0),
+        image,
+        hover_image,
+        tip,
+        look,
+    );
+    probe(ui, &response);
+    response.clicked()
+}
+
+/// A 40x20 `QToolButton` on the dark box its own style sheet sets
+/// (`rgba(50, 50, 50, 200)`, 1 px `rgba(70, 70, 70, 200)` border, 3 px
+/// corners, lighter on hover), with the original's picture and its hover
+/// picture: the invoke rows', Simple Inspector's and template data's
+/// Add/Remove buttons.
+pub fn dark_image_button(ui: &mut egui::Ui, image: &str, hover_image: &str, tip: &str) -> bool {
+    let look = caspar_common::images::ToolButtonLook {
+        fill: egui::Color32::from_rgba_unmultiplied(50, 50, 50, 200),
+        hover_fill: egui::Color32::from_rgba_unmultiplied(70, 70, 70, 200),
+        border: egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(70, 70, 70, 200)),
+        rounding: 3.0,
+    };
+    let response = caspar_common::images::tool_button(
+        ui,
+        true,
+        egui::vec2(40.0, 20.0),
+        image,
+        hover_image,
+        tip,
+        look,
+    );
+    probe(ui, &response);
+    response.clicked()
+}
+
 /// A right-aligned field label, as the .ui files lay them out.
 pub fn label(ui: &mut egui::Ui, text: &str, enabled: bool) {
     ui.add_enabled(enabled, egui::Label::new(text));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A line edit is a QLineEdit box: one line and 2 px above and below,
+    /// never under 22 (exactly 22 with the client's 12 px Open Sans, as the
+    /// combo and spin boxes beside it, at every scale), and not egui's button
+    /// padding.
+    #[test]
+    fn line_edits_are_as_high_as_the_style_sheets_say() {
+        for size in [8.0, 12.0, 20.0] {
+            let ctx = egui::Context::default();
+            ctx.global_style_mut(|style| {
+                for font in style.text_styles.values_mut() {
+                    font.size = size;
+                }
+            });
+            let mut rect = egui::Rect::NOTHING;
+            let mut row = 0.0;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                row = ui.text_style_height(&egui::TextStyle::Body);
+                let mut text = String::from("AMB");
+                rect =
+                    field_of_width(ui, 300.0, |ui| line_edit(ui, &mut text, true, None, "")).rect;
+            });
+            output.textures_delta.clear();
+            let want = (row + 2.0 * LINE_EDIT_MARGIN_Y).max(caspar_widgets::FIELD_HEIGHT);
+            assert_eq!(rect.height(), want.round(), "{size} px text");
+            assert_eq!(rect.width(), 300.0);
+        }
+    }
+
+    /// Draws a combo over `items` at `index` with the keyboard on it and
+    /// `key` pressed; returns the index after.
+    fn press(items: &[&str], index: i32, key: egui::Key) -> i32 {
+        let ctx = egui::Context::default();
+        let items: Vec<String> = items.iter().map(|s| s.to_string()).collect();
+        let mut index = index;
+        let mut button = None;
+        let event = |key| egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for frame in 0..4 {
+            let events = match frame {
+                // Tab: the combo's button is the only Tab stop.
+                1 => vec![event(egui::Key::Tab)],
+                3 => vec![event(key)],
+                _ => vec![],
+            };
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                combo(ui, "server", &items, &mut index, true);
+                if frame == 2 {
+                    button = ui.ctx().memory(|m| m.focused());
+                }
+            });
+            out.textures_delta.clear();
+        }
+        assert!(button.is_some(), "the combo had the keyboard");
+        index
+    }
+
+    #[test]
+    fn arrows_pick_the_next_item_of_a_closed_combo_like_qcombobox() {
+        // Work item 358: the Inspector's Server list needed the mouse.
+        let items = ["", "Venue", "Backup"];
+        assert_eq!(press(&items, 0, egui::Key::ArrowDown), 1);
+        assert_eq!(press(&items, 1, egui::Key::ArrowUp), 0);
+        assert_eq!(press(&items, 2, egui::Key::ArrowDown), 2, "no wrap");
+        assert_eq!(press(&items, 0, egui::Key::ArrowUp), 0, "no wrap");
+        assert_eq!(press(&items, 0, egui::Key::End), 2);
+        assert_eq!(press(&items, 2, egui::Key::Home), 0);
+        assert_eq!(
+            press(&items, -1, egui::Key::ArrowDown),
+            0,
+            "none current: the first"
+        );
+    }
 }

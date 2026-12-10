@@ -20,6 +20,10 @@
 //! rule that a list's popup or a dialog opened from a field still counts as
 //! that field.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use crate::host::inspector_undo_rules::{key_can_edit, Key};
 
 /// A rundown the undo step belongs to. Stands in for `RundownTreeBaseWidget*`.

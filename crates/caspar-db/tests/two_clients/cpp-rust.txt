@@ -1,0 +1,88 @@
+# Written by oracle/two_clients_db/build.sh (C++ client at 073ece65): A is C++, B is Rust.
+# Two clients on one database (work item 291). A and B are two client
+# processes on the same Database.s3db; "hold" is another program holding it.
+# Run by oracle/two_clients_db/scenario.py and by tests/two_clients.rs.
+A open
+B open
+A get Theme
+  = Flat
+B get Theme
+  = Flat
+
+# B changes a setting. A answers from what it read at start (its cache);
+# the file has B's value.
+B set Theme Light
+A get Theme
+  = Flat
+A disk Theme
+  = Light
+
+# Both write other settings: both land.
+A set AutoSaveMinutes 5
+B set ShowLastAction true
+A disk ShowLastAction
+  = true
+B disk AutoSaveMinutes
+  = 5
+
+# A writes a setting B has read: the file has A's value, B keeps its own.
+A set Theme Curve
+B get Theme
+  = Light
+B disk Theme
+  = Curve
+
+# The other client holds the write lock for 2 s: the write waits and lands.
+hold write 2
+A set DelayType Frames
+  (waited 2 s)
+wait
+A disk DelayType
+  = Frames
+
+# Held for 7 s, longer than the 5 s busy timeout: the write fails.
+hold write 7
+A set DelayType Milliseconds
+  [C] Failed to execute sql query: UPDATE Configuration SET Value = :Value WHERE Name = :Name, Error: database is locked Unable to fetch row
+  (waited 5 s)
+wait
+A get DelayType
+  = Frames
+A disk DelayType
+  = Frames
+
+# A long read (a library refresh, say) while A saves: A's change is in, but
+# its COMMIT waits for the reader and gives up after 5 s.
+hold read 7
+A set StoreThumbnailsInDatabase false
+  (waited 5 s)
+A get StoreThumbnailsInDatabase
+  = false
+B set MarkUsedItems true
+  [C] Failed to execute sql query: UPDATE Configuration SET Value = :Value WHERE Name = :Name, Error: database is locked Unable to fetch row
+  (the window says: A change was not saved to the database (database is locked). Another program, such as a second client, may be using it.)
+  (waited 5 s)
+wait
+B disk StoreThumbnailsInDatabase
+  [C] Failed to execute sql query: SELECT Name, Value FROM Configuration, Error: database is locked Unable to fetch row
+  = 
+  (waited 5 s)
+B disk MarkUsedItems
+  [C] Failed to execute sql query: SELECT Name, Value FROM Configuration, Error: database is locked Unable to fetch row
+  = 
+  (waited 5 s)
+
+# A writes again.
+A set AutoSaveMinutes 7
+B disk StoreThumbnailsInDatabase
+  = false
+B disk AutoSaveMinutes
+  = 7
+A disk StoreThumbnailsInDatabase
+  = false
+
+# Nothing is damaged.
+A quit
+B quit
+integrity
+  ok
