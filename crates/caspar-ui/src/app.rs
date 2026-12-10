@@ -65,6 +65,17 @@ pub struct Options {
     pub no_system_emoji: bool,
 }
 
+/// What the window last told the rundowns about its connections: the server
+/// names the rows use (as of a rows generation), whether each was connected,
+/// and the GPI box.
+#[derive(Default)]
+struct ConnectionsSeen {
+    revision: Option<u64>,
+    names: Vec<String>,
+    flags: Vec<bool>,
+    gpi: Option<bool>,
+}
+
 /// The client's window: the shell, its panels and the running client, as an eframe app.
 pub struct CasparApp {
     /// Rows and Library entries dragged to and from other programs.
@@ -147,6 +158,8 @@ pub struct CasparApp {
     waker: crate::repaint::RepaintWaker,
     /// The packaged-build smoke test's quit hook, when its variable is set.
     smoke: Option<crate::smoke::Smoke>,
+    /// The rows' server names and which were connected, last frame.
+    connections_seen: ConnectionsSeen,
     /// The visual sweep harness's area hook, when its variable is set.
     visual_areas: Option<crate::visual_areas::VisualAreas>,
     /// Menu entries whose text changed since the menus were built
@@ -170,8 +183,6 @@ pub struct CasparApp {
     /// walking every row of every tab each frame cost a large show
     /// milliseconds a frame.
     remote_synced: Option<u64>,
-    /// The server names the rows use, as of a rows generation.
-    device_names: Option<(u64, std::collections::BTreeSet<String>)>,
     /// Save as Preset...: the name dialog.
     preset_dialog: caspar_panel_library::PresetDialog,
     dialogs: Box<dyn FileDialogs>,
@@ -397,7 +408,11 @@ impl CasparApp {
             chrome: crate::dock::Chrome::DEFAULT,
             dock_collapsed: Vec::new(),
             started: Instant::now(),
-            start_commands: options.start_commands,
+            start_commands: {
+                let mut commands = options.start_commands;
+                commands.extend(crate::smoke::start_commands_from_env());
+                commands
+            },
             hosted,
             recent_menu_open: false,
             recent_menu_seen: false,
@@ -434,9 +449,9 @@ impl CasparApp {
             tab_files: TabFiles::new(),
             rundown_bus: None,
             rundown_echo: std::collections::VecDeque::new(),
-            device_names: None,
             preset_dialog: caspar_panel_library::PresetDialog::new(),
             smoke: crate::smoke::Smoke::from_env(),
+            connections_seen: ConnectionsSeen::default(),
             visual_areas: crate::visual_areas::VisualAreas::from_env(),
             menu_labels: BTreeMap::new(),
             lit_title: None,
@@ -508,11 +523,27 @@ impl CasparApp {
             &mut dyn FileDialogs,
         ) -> R,
     ) -> R {
+        self.with_files_reading_fps(true, f)
+    }
+
+    /// [`with_files`](Self::with_files); `read_fps` false skips reading the
+    /// channel rates from the database, for the every-frame call (the
+    /// auto-save and recovery timers make no rows).
+    fn with_files_reading_fps<R>(
+        &mut self,
+        read_fps: bool,
+        f: impl FnOnce(
+            &mut RundownFiles<caspar_rundown_tabs::TabId>,
+            &mut WorkspaceTabs<'_>,
+            &dyn caspar_rundown_io::Store,
+            &mut dyn FileDialogs,
+        ) -> R,
+    ) -> R {
         let store: &dyn caspar_rundown_io::Store = match &self.services {
             Some(services) => &*services.core.database,
             None => &NoStore,
         };
-        if let Some(services) = &self.services {
+        if let Some(services) = self.services.as_ref().filter(|_| read_fps) {
             // The rows' frame rates, read when rundowns are opened, made or
             // reloaded.
             let table = channel_fps(&services.core.database);
@@ -715,8 +746,9 @@ impl CasparApp {
             }
         }
         self.restart_cancelled();
-        let next =
-            self.with_files(|files, tabs, store, _| files.frame(tabs, store, Instant::now()));
+        let next = self.with_files_reading_fps(false, |files, tabs, store, _| {
+            files.frame(tabs, store, Instant::now())
+        });
         if let Some(next) = next {
             ctx.request_repaint_after(next.saturating_duration_since(Instant::now()));
         }
@@ -725,8 +757,14 @@ impl CasparApp {
     /// The smoke test's quit file has appeared: say what is open and close
     /// the window the normal way ([`crate::smoke`]).
     fn smoke_test(&mut self, ctx: &egui::Context) {
-        if !self.smoke.as_mut().is_some_and(|s| s.due(ctx)) {
-            return;
+        match self.smoke.as_mut().and_then(|s| s.due(ctx)) {
+            None => return,
+            Some(crate::smoke::Step::Run(commands)) => {
+                // Run this frame, after the menu (see `ui`); closed next frame.
+                self.start_commands.extend(commands);
+                return;
+            }
+            Some(crate::smoke::Step::Close) => {}
         }
         let report = crate::smoke::Report {
             rundown: active_rundown_path(&mut self.hosted),
@@ -985,36 +1023,44 @@ impl CasparApp {
         );
         self.hosted.ops_playout(self.services.as_ref());
         if let Some(services) = self.services.as_mut() {
-            // The rows' server and GPI icons follow the connections.
-            // The rows' server names, walked again only when some tab's rows
-            // changed: every row of a large show each frame cost
-            // milliseconds.
-            let generation = self.hosted.rundown_vm_mut().rows_generation();
-            if self
-                .device_names
-                .as_ref()
-                .is_none_or(|(at, _)| *at != generation)
-            {
-                let names = self.hosted.rundown_vm_mut().device_names();
-                self.device_names = Some((generation, names));
+            // The rows' server and GPI icons follow the connections. The
+            // names the rows use are walked again only when some tab's rows
+            // changed (every row of a large show each frame cost
+            // milliseconds), and the set handed over only when a server or
+            // the box came or went: at rest this allocates nothing.
+            let vm = self.hosted.rundown_vm_mut();
+            let cache = &mut self.connections_seen;
+            if cache.revision != Some(vm.rows_generation()) {
+                cache.revision = Some(vm.rows_generation());
+                cache.names = vm.device_names().into_iter().collect();
+                cache.flags.clear();
+                // Told again after every rebuild, as before.
+                cache.gpi = None;
             }
-            let names = self.device_names.as_ref().map(|(_, names)| names);
-            let servers = names
-                .into_iter()
-                .flatten()
-                .filter(|name| {
-                    services
-                        .core
-                        .devices
-                        .device_by_name(name)
-                        .is_some_and(|d| d.is_connected())
-                })
-                .cloned()
-                .collect();
+            let mut changed = cache.flags.len() != cache.names.len();
+            cache.flags.resize(cache.names.len(), false);
+            for (name, flag) in cache.names.iter().zip(cache.flags.iter_mut()) {
+                let up = services
+                    .core
+                    .devices
+                    .device_by_name(name)
+                    .is_some_and(|d| d.is_connected());
+                changed |= *flag != up;
+                *flag = up;
+            }
             let gpi = services.gpi().is_some_and(|g| g.is_connected());
-            self.hosted
-                .rundown_vm_mut()
-                .set_connections(crate::rundown_vm::Connections { servers, gpi });
+            changed |= cache.gpi != Some(gpi);
+            if changed {
+                cache.gpi = Some(gpi);
+                let servers = cache
+                    .names
+                    .iter()
+                    .zip(&cache.flags)
+                    .filter(|(_, up)| **up)
+                    .map(|(name, _)| name.clone())
+                    .collect();
+                vm.set_connections(crate::rundown_vm::Connections { servers, gpi });
+            }
         }
         if let Some(tab) = self.hosted.rundown_vm_mut().take_focus() {
             caspar_panel_rundown::panel::focus_tree(ctx, caspar_panel_rundown::model::TabId(tab.0));
@@ -1293,6 +1339,8 @@ impl CasparApp {
             .high_dpi_scaling()
             .unwrap_or((native - 1.0).abs() > f32::EPSILON);
         theme::set_font_hinting(ctx, theme::font_hinting(high_dpi));
+        // Qt on Windows lays text out with GDI (whole-pixel advances) until then.
+        theme::set_whole_pixel_advances(theme::whole_pixel_advances(high_dpi));
         let library = (
             self.shell.theme,
             self.shell.appearance.library_section_line.clone(),
@@ -2176,6 +2224,31 @@ struct Viewer<'a> {
     content_heights: Vec<(String, f32)>,
 }
 
+/// The Appearance header colours for a panel in [`dock::OWN_TAB_WIDGET`]
+/// (it draws its tab bar with `caspar_common::panel_tabs`); none for the
+/// others, whose title tab the dock paints with [`Viewer::tab_look`]. The
+/// high-contrast palette keeps the theme's marking, as `tab_look` does.
+fn own_tab_widget_header(
+    tab: &Tab,
+    cx: &PanelContext<'_>,
+) -> caspar_common::panel_tabs::HeaderColors {
+    let Tab::Panel(id) = tab else {
+        return Default::default();
+    };
+    let shell = &cx.host.shell;
+    if !dock::OWN_TAB_WIDGET.contains(&id.as_str()) || shell.theme.effective_palette().high_contrast
+    {
+        return Default::default();
+    }
+    let colors = shell.appearance.header(HeaderOwner::Panel(id));
+    caspar_common::panel_tabs::HeaderColors {
+        line: colors.line.map(|c| c.to_color32()),
+        block: colors.block.map(|c| c.to_color32()),
+        text: colors.text.map(|c| c.to_color32()),
+        own_block: shell.appearance.block_is_panels_own(id),
+    }
+}
+
 /// What a panel's tab is called: on its tab, and to a screen reader.
 fn tab_title(tab: &Tab, hosted: &mut HostedPanels) -> String {
     match tab {
@@ -2219,16 +2292,23 @@ impl Viewer<'_> {
         let _timed = crate::frame_stats::PanelTimer::start(&key);
         // A panic in a panel is caught here: the panel shows the error and
         // the rest of the client, playout included, carries on (#105).
-        caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
-            guard.show(ui, &key, &name, |ui| match tab {
-                Tab::Panel(id) => match PanelKind::from_id(id) {
-                    Some(kind) => panels::draw(kind, ui, cx),
-                    None => {
-                        ui.label(format!("{id}: no such panel"));
-                    }
-                },
-                Tab::Rundown => panels::rundown(ui, cx, *compact),
-                Tab::SimpleMode => panels::simple_mode(ui, cx),
+        // A panel that draws its own tab widget gets the Appearance header
+        // colours for its tab bar (`WidgetHeaderCSS` reaches every
+        // QTabWidget).
+        let header = own_tab_widget_header(tab, cx);
+        let ctx = ui.ctx().clone();
+        caspar_common::panel_tabs::with_header(&ctx, header, || {
+            caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
+                guard.show(ui, &key, &name, |ui| match tab {
+                    Tab::Panel(id) => match PanelKind::from_id(id) {
+                        Some(kind) => panels::draw(kind, ui, cx),
+                        None => {
+                            ui.label(format!("{id}: no such panel"));
+                        }
+                    },
+                    Tab::Rundown => panels::rundown(ui, cx, *compact),
+                    Tab::SimpleMode => panels::simple_mode(ui, cx),
+                })
             })
         });
         if crate::dock::sizes_to_content(&key) {
@@ -2330,6 +2410,9 @@ impl eframe::App for CasparApp {
         self.os_drags
             .after_frame(&ctx, &mut self.hosted.rundown.model);
         self.guard.window_banner(&ctx);
+        // Qt's message box and menu sounds (Windows), after the frame drew
+        // every box and menu.
+        crate::attention::pump(&ctx);
         if let Some(areas) = self.visual_areas.as_mut() {
             areas.frame(&ctx);
         }
@@ -2505,6 +2588,7 @@ impl CasparApp {
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);
         let palette = self.shell.theme.effective_palette();
+        let theme_name = self.shell.theme.name();
         let frame_style = palette.frame_style(&ctx.global_style());
         let chrome = frame_style.chrome();
         self.chrome = chrome;
@@ -2554,6 +2638,8 @@ impl CasparApp {
                 // A QSplitter column is never narrower than its panels (#52).
                 let clock = &viewer.cx.hosted.clock.settings;
                 self.dock.clock_side_by_side = clock.dual && !clock.stacked;
+                // The handle between columns is the theme's splitter image.
+                self.dock.column_handle = dock::column_handle(theme_name);
                 // The Status Bar is as tall as its row (collapsed) or its
                 // history (open), as its fixed size policy makes it in Qt.
                 let wanted = viewer.cx.hosted.status_bar.wanted_height();
@@ -2597,9 +2683,15 @@ impl CasparApp {
                 static PROBE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
                 if let Some(path) = PROBE.get_or_init(|| std::env::var("CASPAR_LAYOUT_PROBE").ok())
                 {
+                    let window = ui.ctx().content_rect();
                     let _ = std::fs::write(
                         path,
-                        shown.geometry.probe_lines(ui.ctx().content_rect().min),
+                        format!(
+                            "PROBE window {}x{}\n{}",
+                            window.width().round(),
+                            window.height().round(),
+                            shown.geometry.probe_lines(window.min)
+                        ),
                     );
                 }
                 (

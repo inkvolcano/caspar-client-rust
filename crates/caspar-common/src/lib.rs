@@ -8,6 +8,8 @@
 #[cfg(feature = "egui")]
 pub mod accessible;
 pub mod as_run_log;
+#[cfg(feature = "egui")]
+pub mod attention;
 pub mod audio_level_track;
 pub mod auto_save_naming;
 pub mod bug_report_rules;

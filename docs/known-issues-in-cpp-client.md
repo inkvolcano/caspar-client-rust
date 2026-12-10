@@ -68,6 +68,7 @@ Severity:
 | 52 | Duration | Degraded | The Duration (iNews) counter never counts down; its total reads `:00` | any item with a duration |
 | 53 | OSC | Degraded | On 59.94/29.97 channels the frame rate is read as 60000/30000, so end-of-clip AutoPlay waits for the clip's last report | any AutoPlay chain after a clip on a 59.94 or 29.97 channel |
 | 59 | DB | Degraded | A new database has no `DurationUnit` row: rows show a Duration in frames that plays in milliseconds | every new install, until the unit is chosen once |
+| 103 | Clock | Cosmetic | The clocks change up to a second after the real second, and now and then skip or repeat a second | always |
 | 65 | Rundown | Degraded | A 2,000-item rundown takes 1.27 GB and 17-41 s to open; under full OSC an arrow key takes 216 ms to show, one in four over a second | large shows (many rows, many servers sending OSC) |
 | 66 | Recovery | Degraded | After a crash with ten rundowns open, the tenth recovered rundown is read over the ninth and the copies are deleted | ten tabs open at a crash |
 | 67 | Auto-save | Degraded | Every auto-save holds the window 430-500 ms with nine 2,000-item rundowns, even when nothing changed | large shows with auto-save on |
@@ -1430,6 +1431,41 @@ Severity:
 - **Rust:** matches the C++ client (`dock::min_width` gives Audio Levels 200
   px). If the C++ client is fixed, give Audio Levels the page's width in
   `dock::min_width` too.
+## 102. Server Status: Download Server for another server raises the first one's window
+
+- **Severity:** Cosmetic (confusing; nothing is lost).
+- **Where:** `ServerDownloadDialog::openFor`
+  (`src/Widgets/ServerDownloadDialog.cpp`). One static `QPointer` holds the
+  window for every server; while it is open, asking for any server only
+  calls `show()`, `raise()` and `activateWindow()` on it.
+- **Effect:** with Server A's Download window open (perhaps mid-download),
+  Download CasparCG Server... on Server B brings back the window titled
+  "Download CasparCG Server - Server A" and opens nothing for B.
+  `ServerConfigDialog::openFor` does the same for Server Config, where it is
+  less surprising.
+- **Reproduce:** two servers in Server Status; ≡ > Download CasparCG
+  Server... on the first, then on the second.
+- **Fix in C++:** keep one window per server name (a `QHash<QString,
+  QPointer<ServerDownloadDialog>>`), or close the open one and open the one
+  asked for. A candidate for the C++ decisions list.
+- **Rust:** does the same as C++ (item 428, `Help::open_server_download`,
+  docs/parity/attention.md).
+## 103. Clock: the digits change anywhere in the second, and skip or repeat one
+
+- **Where:** `ClockWidget`'s constructor starts `clockTimer` with
+  `start(1000)` once, whenever the panel is built, and `updateClocks` shows
+  the second it reads at each timeout.
+- **Effect:** the digits turn over at the panel's own phase, up to a second
+  after the real second (a clock beside a studio clock lags it by a
+  different amount on every start). A 1000 ms `QTimer` is a coarse timer
+  (Qt lets it fire up to 5 % early or late), so a tick that lands just
+  either side of a second boundary shows that second twice and the next
+  never.
+- **Fix in C++:** start a single-shot timer for the time left to the next
+  whole second at every update (or use a `Qt::PreciseTimer` re-aligned each
+  tick).
+- **Rust:** the panel redraws at each whole second
+  (`panel-status/clocks-turn-over-on-the-second`). Found by item 429.
 
 ## Kept up to date
 

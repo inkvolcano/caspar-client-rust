@@ -53,7 +53,11 @@ page lists every place that does, what each relies on, and what tests it.
 | `crates/caspar-dnd/src/platform.rs` | allows it in the Windows `windows` module | | |
 | `crates/caspar-dnd/src/platform/windows.rs` | OLE drag and drop: `RegisterDragDrop`/`RevokeDragDrop`, `DoDragDrop` on its own thread with `AttachThreadInput`, the `IDropTarget`, `IDropSource` and `IDataObject` COM objects, `HGLOBAL` data (`GlobalAlloc`/`GlobalLock`/`GlobalSize`), `CF_HDROP` (`DragQueryFileW`), `RegisterClipboardFormatW`, `ScreenToClient`, `GetAsyncKeyState` | Every `STGMEDIUM` from `GetData` is released once with `ReleaseStgMedium`; an `HGLOBAL` is read only while locked and only `GlobalSize` bytes, and written only within the size allocated; pointers OLE passes in are checked for null before use; each `OleInitialize` on the drag thread is paired with `OleUninitialize` after its COM objects are dropped, and the input attach is undone on every path | `ole_round_trip` tests in the module (Windows CI); against the C++ client by hand, see `crates/caspar-dnd/README.md` |
 | `crates/caspar-screens/src/platform.rs` | allows it in the Windows `imp` | | |
+| `crates/caspar-screens/src/sound.rs` | allows it in the Windows `imp` | | |
+| `crates/caspar-screens/src/sound/windows.rs` | `RegGetValueW` (size of the sound scheme's default value), `PlaySoundW(SND_ALIAS \| SND_ASYNC)` (item 428) | Both strings are NUL-terminated UTF-16 buffers alive for the call; the registry call gets a null data pointer and only writes the size into a live `u32`; `SND_ASYNC` copies the alias before returning; no module handle with `SND_ALIAS` | `an_unknown_alias_has_no_sound`, `playing_returns_at_once` (Windows CI) |
 | `crates/caspar-screens/src/platform/windows.rs` | `EnumDisplayMonitors`, `GetMonitorInfoW`, `GetDpiForMonitor` | The callback's `data` is `query`'s `Vec`, alive and unborrowed for the whole enumeration; `cbSize` says MONITORINFOEXW so the device name is written; a panic in the callback aborts rather than unwinding into Windows | `monitors_come_back_whole` (Windows CI) |
+| `crates/caspar-perf/src/lib.rs` | allows it in `counting_alloc` | | |
+| `crates/caspar-perf/src/counting_alloc.rs` | `GlobalAlloc` for the per-frame allocation gates: forwards to `System`, counting in thread-local cells (installed only by the `perf-gates` binary, never by the client) | Arguments go to `System` unchanged; the cells are const-initialised without destructors, so counting neither allocates nor unwinds | `counts_this_thread_only`, Miri |
 | `crates/qtcompat/src/net.rs` | `if_nametoindex` for IPv6 scope ids | A `CString` that outlives the call | `scope_index_numbers_names_and_junk` |
 
 The patched egui crates in `third_party/` (see `third_party/README.md`) keep
@@ -73,9 +77,11 @@ The `miri` job in `.github/workflows/ci.yml` runs, on nightly:
 
     cargo +nightly miri test -p caspar-ndi --lib --test fake_runtime
     cargo +nightly miri test -p caspar-log --lib line::
+    cargo +nightly miri test -p caspar-perf --lib counting_alloc::
 
 That covers all the NDI unsafe code (against the fake runtime, which frees
-what it hands out so a read after a free is reported) and the thread id. The
+what it hands out so a read after a free is reported), the thread id and
+the perf gates' counting allocator. The
 rest calls Windows, macOS or libc functions Miri cannot run; those are
 covered by the tests above on the CI runner of their OS.
 

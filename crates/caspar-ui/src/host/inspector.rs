@@ -467,14 +467,6 @@ impl InspectorHosting {
         self.sent.selection = Some(now);
         self.sent.at_ms = now_ms;
         self.sent.generation = self.generation;
-        bridge.ids = bridge
-            .vm
-            .rundown()
-            .tree()
-            .all()
-            .into_iter()
-            .map(|id| (id.raw(), id))
-            .collect();
         // `EventManager::fireRundownItemSelectedEvent` times its listeners.
         // The window has no such send: each panel reads the selection in its
         // own host. The Inspector and Simple Mode are timed here, the
@@ -715,14 +707,31 @@ pub fn ndi_list(address: &str, port: i32) -> (Vec<String>, String) {
         Ok(found) => found.collect::<Vec<_>>(),
         Err(_) => return unreachable("Host not found".into()),
     };
-    let Some(target) = addresses.first() else {
+    if addresses.is_empty() {
         return unreachable("Host not found".into());
-    };
+    }
     let left = || deadline.saturating_duration_since(Instant::now());
-    let mut stream = match TcpStream::connect_timeout(target, left()) {
-        Ok(stream) => stream,
-        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return late(),
-        Err(e) => return unreachable(socket_error(&e)),
+    // Every address, then the whole list again, as QTcpSocket::connectToHost
+    // tries them; an error only once all have failed.
+    let mut connected = None;
+    let mut failure = None;
+    for target in qtcompat::socket::connect_order(&addresses) {
+        if left().is_zero() {
+            return late();
+        }
+        match TcpStream::connect_timeout(&target, left()) {
+            Ok(stream) => {
+                connected = Some(stream);
+                break;
+            }
+            Err(e) => failure = Some(e),
+        }
+    }
+    let mut stream = match (connected, failure) {
+        (Some(stream), _) => stream,
+        (None, Some(e)) if e.kind() == std::io::ErrorKind::TimedOut => return late(),
+        (None, Some(e)) => return unreachable(socket_error(&e)),
+        (None, None) => return late(),
     };
     if let Err(e) = stream.write_all(b"NDI LIST\r\n") {
         return unreachable(socket_error(&e));
@@ -804,9 +813,6 @@ pub struct Bridge<'a, 'b> {
     shell: &'a mut ShellHost<'b>,
     kept: &'a mut Kept,
     ctx: Option<egui::Context>,
-    /// Panel ids to rundown ids. Rows are numbered for the rundown's life,
-    /// so the map is rebuilt only when the rows may have changed.
-    ids: HashMap<u64, ItemId>,
     /// The undo watcher while the panel draws, so a write can first hand
     /// it the field events reported before it ([`Bridge::set`]).
     undo: Option<InspectorUndo>,
@@ -820,28 +826,19 @@ impl<'a, 'b> Bridge<'a, 'b> {
         kept: &'a mut Kept,
         ctx: Option<egui::Context>,
     ) -> Self {
-        let ids = vm
-            .rundown()
-            .tree()
-            .all()
-            .into_iter()
-            .map(|id| (id.raw(), id))
-            .collect();
         Bridge {
             vm,
             shell,
             kept,
             ctx,
-            ids,
             undo: None,
         }
     }
 
     fn id(&self, item: PanelId) -> Option<ItemId> {
-        self.ids
-            .get(&item)
-            .copied()
-            .filter(|&id| self.vm.rundown().tree().contains(id))
+        // No table of every row's number: built each frame, it was 2,000
+        // entries for one lookup.
+        self.vm.rundown().tree().id_from_raw(item)
     }
 
     fn now(&self) -> chrono::NaiveTime {

@@ -179,7 +179,7 @@ impl Verdict {
     }
 }
 
-fn median(values: &mut [f64]) -> f64 {
+pub(crate) fn median(values: &mut [f64]) -> f64 {
     values.sort_by(f64::total_cmp);
     let mid = values.len() / 2;
     if values.len().is_multiple_of(2) {
@@ -190,7 +190,7 @@ fn median(values: &mut [f64]) -> f64 {
 }
 
 /// Least-squares slope of `y` over `x`.
-fn slope(points: &[(f64, f64)]) -> f64 {
+pub(crate) fn slope(points: &[(f64, f64)]) -> f64 {
     let n = points.len() as f64;
     let mean_x = points.iter().map(|p| p.0).sum::<f64>() / n;
     let mean_y = points.iter().map(|p| p.1).sum::<f64>() / n;
@@ -206,7 +206,7 @@ fn slope(points: &[(f64, f64)]) -> f64 {
     }
 }
 
-fn check(name: &'static str, ok: bool, detail: String) -> Check {
+pub(crate) fn check(name: &'static str, ok: bool, detail: String) -> Check {
     Check {
         name,
         outcome: if ok { Outcome::Pass } else { Outcome::Fail },
@@ -214,7 +214,7 @@ fn check(name: &'static str, ok: bool, detail: String) -> Check {
     }
 }
 
-fn skipped(name: &'static str, detail: &str) -> Check {
+pub(crate) fn skipped(name: &'static str, detail: &str) -> Check {
     Check {
         name,
         outcome: Outcome::Skipped,
