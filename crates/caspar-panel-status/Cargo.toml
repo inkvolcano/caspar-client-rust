@@ -19,5 +19,6 @@ qtcompat = { path = "../qtcompat" }
 sysinfo = "0.40.5"
 
 [dev-dependencies]
+image = { workspace = true }
 caspar-log = { path = "../caspar-log" }
 eframe = { workspace = true }

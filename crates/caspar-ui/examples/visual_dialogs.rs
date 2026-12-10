@@ -308,6 +308,10 @@ impl eframe::App for Capture {
             // The window's client area as X has it (eframe does not take
             // pictures of immediate viewports): `import` of the window the
             // window manager-less Xvfb shows under that title.
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "runs on its own thread, never the frame's"
+            )]
             std::thread::spawn(move || {
                 let id = std::process::Command::new("xdotool")
                     .args(["search", "--onlyvisible", "--name"])

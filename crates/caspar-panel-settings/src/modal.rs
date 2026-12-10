@@ -227,7 +227,7 @@ fn input_dialog(
     text: &mut String,
 ) -> Option<Answer> {
     let answer = caspar_common::dialog::input_box(ctx, id, title, label, |ui| {
-        ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY))
+        ui.add(caspar_common::text_field::TextField::singleline(text).desired_width(f32::INFINITY))
     })?;
     Some(if answer {
         Answer::Text(text.clone())

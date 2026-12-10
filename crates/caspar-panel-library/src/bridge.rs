@@ -12,6 +12,10 @@
 //! [`to_core`], [`deliver`] and [`deliver_device`] are the pieces, for a
 //! shell that routes events itself.
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use caspar_core::events::{
     AddPresetItemEvent, AddRundownItemEvent, AddTemplateDataEvent, DataChangedEvent,
     ExportPresetMenuEvent, LibraryFilterChangedEvent, LibraryItemSelectedEvent, MediaChangedEvent,
@@ -54,7 +58,92 @@ pub fn from_core(event: &Event) -> Option<LibraryEvent> {
         Event::TemplateChanged(_) => Some(LibraryEvent::TemplateChanged),
         Event::DataChanged(_) => Some(LibraryEvent::DataChanged),
         Event::PresetChanged(_) => Some(LibraryEvent::PresetChanged),
-        _ => None,
+        // Ignored: not a Library event.
+        Event::CurrentItemChanged(_)
+        | Event::DurationChanged(_)
+        | Event::RemoveItemFromAutoPlayQueue(_)
+        | Event::ClearCurrentPlayingItem(_)
+        | Event::ExecutePlayoutCommand(_)
+        | Event::DeleteRundown(_)
+        | Event::ReloadRundown(_)
+        | Event::OpenRundown(_)
+        | Event::OpenRundownMenu(_)
+        | Event::OpenRundownFromUrl(_)
+        | Event::AddTemplateData(_)
+        | Event::SaveRundown(_)
+        | Event::OscOutputChanged(_)
+        | Event::CloseRundown(_)
+        | Event::ActiveRundownChanged(_)
+        | Event::RundownItemSelected(_)
+        | Event::LibraryItemSelected(_)
+        | Event::Statusbar(_)
+        | Event::NewRundown(_)
+        | Event::NewRundownMenu(_)
+        | Event::OpenRundownFromUrlMenu(_)
+        | Event::AllowRemoteTriggeringMenu(_)
+        | Event::ImportPreset(_)
+        | Event::ExportPreset(_)
+        | Event::EmptyRundown(_)
+        | Event::RefreshLibrary(_)
+        | Event::AutoRefreshLibrary(_)
+        | Event::Preview(_)
+        | Event::ChannelChanged(_)
+        | Event::VideolayerChanged(_)
+        | Event::LabelChanged(_)
+        | Event::TargetChanged(_)
+        | Event::DeviceChanged(_)
+        | Event::SaveAsPreset(_)
+        | Event::AddPresetItem(_)
+        | Event::AddRundownItem(_)
+        | Event::CompactView(_)
+        | Event::ExecuteRundownItem(_)
+        | Event::AllowRemoteTriggering(_)
+        | Event::LockRundown(_)
+        | Event::AutoPlayRundownItem(_)
+        | Event::AutoPlayChanged(_)
+        | Event::AutoPlayNextRundownItem(_)
+        | Event::ShowAddTemplateDataDialog(_)
+        | Event::MarkItemAsUsed(_)
+        | Event::MarkItemAsUnused(_)
+        | Event::MarkAllItemsAsUsed(_)
+        | Event::MarkAllItemsAsUnused(_)
+        | Event::CloseApplication(_)
+        | Event::CopyItemProperties(_)
+        | Event::PasteItemProperties(_)
+        | Event::LibraryFilterChanged(_)
+        | Event::ExportPresetMenu(_)
+        | Event::SaveAsPresetMenu(_)
+        | Event::ToggleFullscreen(_)
+        | Event::SaveMenu(_)
+        | Event::SaveAsMenu(_)
+        | Event::RepositoryRundown(_)
+        | Event::InsertRepositoryChanges(_)
+        | Event::ReloadRundownMenu(_)
+        | Event::ShowAddHttpGetDataDialog(_)
+        | Event::ShowAddHttpPostDataDialog(_)
+        | Event::BankAssignmentChanged(_)
+        | Event::AssignBank(_)
+        | Event::PlaybackProgress(_)
+        | Event::ChannelActivity(_)
+        | Event::AutoLoopCountdown(_)
+        | Event::ClearDelayedCommands
+        | Event::RundownGoTo { .. }
+        | Event::MuteAudio { .. }
+        | Event::DisconnectStream
+        | Event::PlayoutAction { .. }
+        | Event::ChannelCleared { .. }
+        | Event::StopAllAutoLoops
+        | Event::RundownStructureChanged
+        | Event::RundownItemFired { .. }
+        | Event::RundownItemStopped { .. }
+        | Event::PreviewModeChanged { .. }
+        | Event::PreviewModifierHeld { .. }
+        | Event::AutostepModeChanged { .. }
+        | Event::BigBoldModeChanged { .. }
+        | Event::GatewayExitsChanged { .. }
+        | Event::UndoLimitChanged { .. }
+        | Event::UnitSettingsChanged
+        | Event::RebuildLayout => None,
     }
 }
 
@@ -81,7 +170,9 @@ pub fn deliver_device<M: LibraryViewModel>(
     match event {
         DeviceManagerEvent::DeviceAdded(device) => panel.on_device_added(&device.address()),
         DeviceManagerEvent::DeviceRemoved => panel.on_device_removed(),
-        _ => {}
+        // Ignored: channel locks do not change the Library.
+        DeviceManagerEvent::ChannelLockChanged { .. }
+        | DeviceManagerEvent::TimedLockTick { .. } => {}
     }
 }
 

@@ -329,7 +329,9 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                     .num_columns(2)
                     .show(ui, |ui| {
                         ui.label("Label:");
-                        ui.text_edit_singleline(&mut form.label);
+                        ui.add(caspar_common::text_field::TextField::singleline(
+                            &mut form.label,
+                        ));
                         ui.end_row();
 
                         ui.label("Color:");
@@ -354,8 +356,10 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
                         ui.label("Template:");
                         ui.horizontal(|ui| {
                             ui.add(
-                                egui::TextEdit::singleline(&mut form.template_name)
-                                    .hint_text("e.g. SEVILLE/card"),
+                                caspar_common::text_field::TextField::singleline(
+                                    &mut form.template_name,
+                                )
+                                .hint_text("e.g. SEVILLE/card"),
                             );
                             egui::ComboBox::from_id_salt("sheets-template-pick")
                                 .selected_text("")
@@ -383,7 +387,7 @@ Data format: key=value,key2={COLUMN} \u{2014} sent to the template as componentD
 
                         ui.label("Data:");
                         ui.add(
-                            egui::TextEdit::singleline(&mut form.data)
+                            caspar_common::text_field::TextField::singleline(&mut form.data)
                                 .hint_text("name={NAME},number={NUMBER},card=yellow"),
                         );
                         ui.end_row();
