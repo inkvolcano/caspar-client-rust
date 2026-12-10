@@ -17,20 +17,24 @@
 //! harness. Servers, thumbnails and OSC are the crate's in-memory stand-ins
 //! holding the scene's rows; no server is connected.
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use caspar_db::Database;
-use caspar_ndi::NdiSourceInfo;
+use caspar_ndi::{NdiSourceInfo, VideoFrame};
 use caspar_panel_ndi::{ConfigStore, NdiBackend, NdiPanelView, ReceiverSettings, RunningReceiver};
 use caspar_preview::audio_levels::AudioLevelsPanel;
 use caspar_preview::live::LivePanel;
 use caspar_preview::loudness_monitor::LoudnessMonitors;
+use caspar_preview::media::ffmpeg::FfmpegBackend;
 use caspar_preview::media::mock::MockMedia;
+use caspar_preview::media::MediaBackend;
 use caspar_preview::presenter_output::PresenterOutputDialog;
 use caspar_preview::preview::PreviewPanel;
-use caspar_preview::services::mock::Mocks;
+use caspar_preview::services::mock::{MockOsc, Mocks};
 use caspar_preview::services::{LibraryItem, OscValue, Services};
 use caspar_ui::host::preview::{DbSettings, RunSheet};
 use caspar_ui::theme::{self, Theme};
@@ -43,13 +47,21 @@ struct Scene {
     width: f32,
     height: f32,
     config: Vec<(String, String)>,
-    devices: Vec<(String, i32)>,
+    /// Name, channels and media folder (relative to the fixture).
+    devices: Vec<(String, i32, String)>,
     media: Vec<[String; 3]>,
     select: Option<[String; 3]>,
-    levels: Vec<i32>,
+    /// OSC readings, each with the milliseconds to wait before it.
+    levels: Vec<(u64, Vec<i32>)>,
     safe_start: bool,
     ndi_available: bool,
+    /// NDI tiles given a source: index, source name, state (connecting,
+    /// frame, lost).
+    ndi_tiles: Vec<[String; 3]>,
     collapse: bool,
+    /// Milliseconds to keep drawing before the picture (a movie's first
+    /// frame).
+    wait_ms: u64,
 }
 
 fn three(rest: &str) -> [String; 3] {
@@ -97,15 +109,29 @@ fn read_scene(text: &str, name: &str) -> Option<Scene> {
             }
             "device" => {
                 let [name, channels, _] = three(rest);
-                scene.devices.push((name, channels.parse().unwrap_or(1)));
+                scene
+                    .devices
+                    .push((name, channels.parse().unwrap_or(1), String::new()));
             }
+            "media-path" => {
+                if let Some(device) = scene.devices.last_mut() {
+                    device.2 = rest.to_string();
+                }
+            }
+            "ndi-tile" => scene.ndi_tiles.push(three(rest)),
+            "wait" => scene.wait_ms = rest.parse().unwrap_or(0),
             "media" => scene.media.push(three(rest)),
             "select" => scene.select = Some(three(rest)),
-            "levels" => {
-                scene.levels = rest
-                    .split_whitespace()
-                    .filter_map(|v| v.parse().ok())
-                    .collect()
+            "levels" | "levels-after" => {
+                let mut values = rest.split_whitespace().filter_map(|v| v.parse::<i64>().ok());
+                let after = if key == "levels-after" {
+                    values.next().unwrap_or(0).max(0) as u64
+                } else {
+                    0
+                };
+                scene
+                    .levels
+                    .push((after, values.map(|v| v as i32).collect()));
             }
             "safe-start" => scene.safe_start = true,
             "ndi-available" => scene.ndi_available = true,
@@ -166,6 +192,17 @@ struct App {
     frames: u32,
     shot: Shot,
     asked: bool,
+    /// The OSC stand-in, the meters' filter and the readings still to send.
+    osc: Arc<MockOsc>,
+    filter: String,
+    readings: VecDeque<(u64, Vec<i32>)>,
+    last_reading: Instant,
+    /// NDI tiles to give a source once the panel has started.
+    ndi_tiles: Vec<[String; 3]>,
+    /// The fixture's thumbnail, the NDI tiles' frame.
+    frame: Option<image::RgbaImage>,
+    /// No picture before this.
+    not_before: Instant,
 }
 
 struct Viewer<'a> {
@@ -225,6 +262,54 @@ impl egui_dock::TabViewer for Viewer<'_> {
 }
 
 impl App {
+    /// One OSC reading for the first server's channel 1, as its subscription
+    /// would hear it.
+    fn send_reading(&mut self, values: &[i32]) {
+        let arguments = values.iter().map(|v| OscValue::Int(*v)).collect();
+        self.osc.send(&self.filter, arguments);
+        self.last_reading = Instant::now();
+    }
+
+    /// The scene's NDI tiles: a source (no receiver starts without the
+    /// runtime), then the first frame (the fixture's thumbnail) or a lost
+    /// signal, as the receiver would report them.
+    fn give_ndi_tiles(&mut self) {
+        let Panel::Ndi(view) = &mut self.panel else {
+            return;
+        };
+        let now = Instant::now();
+        for [index, name, state] in &self.ndi_tiles {
+            let index: usize = index.parse().unwrap_or(0);
+            let source = NdiSourceInfo {
+                name: name.clone(),
+                ..NdiSourceInfo::default()
+            };
+            view.panel_mut()
+                .connect_viewer(index, source, &mut self.db, now);
+            let Some(viewer) = view.panel_mut().viewer_mut(index) else {
+                continue;
+            };
+            if state == "frame" || state == "lost" {
+                if let Some(image) = &self.frame {
+                    // B, G, R, A as the receiver hands frames over.
+                    let data = image
+                        .pixels()
+                        .flat_map(|p| [p[2], p[1], p[0], 255])
+                        .collect();
+                    let frame = VideoFrame {
+                        width: image.width() as usize,
+                        height: image.height() as usize,
+                        data,
+                    };
+                    viewer.on_video_frame(frame, now, (0, 0));
+                }
+            }
+            if state == "lost" {
+                viewer.on_connection_state_changed(false, now);
+            }
+        }
+    }
+
     fn write_picture(&self, image: &egui::ColorImage, ppp: f32) {
         let [w, h] = [image.width(), image.height()];
         let rect = self.body;
@@ -298,6 +383,17 @@ impl eframe::App for App {
         }
         self.frames += 1;
         if self.frames == 2 {
+            self.give_ndi_tiles();
+        }
+        if let Some((after, _)) = self.readings.front() {
+            if self.last_reading.elapsed() >= Duration::from_millis(*after) {
+                let (_, values) = self.readings.pop_front().expect("a reading");
+                self.send_reading(&values);
+                // A few more frames for the meters to draw it.
+                self.frames = self.frames.min(3);
+            }
+        }
+        if self.frames == 2 {
             // The dock's margins take from the window: widen it so the panel
             // gets the scene's width.
             let short = self.width - self.body.width();
@@ -307,7 +403,11 @@ impl eframe::App for App {
             }
         }
         // A few frames for layouts that settle over two passes.
-        if self.frames >= 8 && !self.asked {
+        if self.frames >= 8
+            && !self.asked
+            && self.readings.is_empty()
+            && Instant::now() >= self.not_before
+        {
             self.asked = true;
             let shot = self.shot.clone();
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
@@ -352,8 +452,18 @@ fn main() {
     // DeviceManager keeps its servers in a QMap: by name.
     let mut devices = scene.devices.clone();
     devices.sort();
-    for (name, channels) in &devices {
+    for (name, channels, media_path) in &devices {
         mocks.devices.add(name, *channels, false);
+        if !media_path.is_empty() {
+            let folder = fixture
+                .parent()
+                .unwrap_or(std::path::Path::new("."))
+                .join(media_path);
+            let folder = std::fs::canonicalize(&folder).unwrap_or(folder);
+            mocks.devices.update(name, |d| {
+                d.model.media_path = folder.to_string_lossy().into_owned();
+            });
+        }
     }
     let thumbnail =
         std::fs::read(fixture.with_file_name("thumbnail.png")).expect("read the thumbnail");
@@ -374,7 +484,13 @@ fn main() {
         ..mocks.services()
     };
 
-    let media = Arc::new(MockMedia::new());
+    // A scene with a media folder plays its movie with the real FFmpeg
+    // backend, as the window does; the others need no media.
+    let media: Arc<dyn MediaBackend> = if devices.iter().any(|d| !d.2.is_empty()) {
+        Arc::new(FfmpegBackend::locate())
+    } else {
+        Arc::new(MockMedia::new())
+    };
     let mut panel = match scene.panel.as_str() {
         "live" => Panel::Live(LivePanel::new(services.clone(), media)),
         "preview" => Panel::Preview(PreviewPanel::new(services.clone(), media)),
@@ -403,15 +519,17 @@ fn main() {
             device_name: device.clone(),
         }));
     }
-    if !scene.levels.is_empty() {
-        // The first server's channel 1, as its OSC subscription would hear it.
-        let filter = mocks
-            .osc
-            .filters()
-            .into_iter()
-            .find(|f| f.contains("/channel/1/"))
-            .expect("a meter listening on channel 1");
-        let arguments = scene.levels.iter().map(|v| OscValue::Int(*v)).collect();
+    // The first server's channel 1, as its OSC subscription would hear it.
+    let filter = mocks
+        .osc
+        .filters()
+        .into_iter()
+        .find(|f| f.contains("/channel/1/"))
+        .unwrap_or_default();
+    let mut readings: VecDeque<_> = scene.levels.iter().cloned().collect();
+    if let Some((_, first)) = readings.pop_front() {
+        assert!(!filter.is_empty(), "a meter listening on channel 1");
+        let arguments = first.iter().map(|v| OscValue::Int(*v)).collect();
         mocks.osc.send(&filter, arguments);
     }
     if scene.collapse {
@@ -449,6 +567,15 @@ fn main() {
         frames: 0,
         shot: Arc::new(Mutex::new(None)),
         asked: false,
+        osc: mocks.osc.clone(),
+        filter,
+        readings,
+        last_reading: Instant::now(),
+        ndi_tiles: scene.ndi_tiles.clone(),
+        frame: image::open(fixture.with_file_name("thumbnail.png"))
+            .ok()
+            .map(|i| i.to_rgba8()),
+        not_before: Instant::now() + Duration::from_millis(scene.wait_ms),
     };
 
     let native = eframe::NativeOptions {

@@ -18,7 +18,7 @@ use egui::{Color32, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo};
 use crate::accessible::Accessible;
 
 /// The colours a panel's tab bar is drawn in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TabBarColors {
     /// `QWidget { background-color }`: behind the tabs.
     pub window: Color32,
@@ -42,6 +42,94 @@ pub struct TabBarColors {
     pub button_fill: Color32,
     /// The corner button's "≡".
     pub button_text: Color32,
+    /// Curve's and Light's boxed tabs and framed pane; `None` for Flat.
+    pub boxed: Option<BoxedTabs>,
+}
+
+/// A two-stop vertical gradient, `qlineargradient(x1:0, y1:1, x2:0, y2:0,
+/// stop:0 bottom, stop:1 top)` as the style sheets write their tabs and
+/// buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Gradient {
+    /// The colour at the top edge.
+    pub top: Color32,
+    /// The colour at the bottom edge.
+    pub bottom: Color32,
+}
+
+impl Gradient {
+    /// One colour all the way down.
+    pub const fn solid(c: Color32) -> Self {
+        Self { top: c, bottom: c }
+    }
+
+    /// Fills `rect` a row at a time, each row the colour at its middle, as
+    /// `QLinearGradient` paints over the widget's bounding box.
+    pub fn paint(&self, painter: &egui::Painter, rect: Rect) {
+        if self.top == self.bottom {
+            painter.rect_filled(rect, 0.0, self.top);
+            return;
+        }
+        let rows = rect.height().round().max(1.0) as usize;
+        let mut mesh = egui::Mesh::default();
+        for row in 0..rows {
+            let t = (row as f32 + 0.5) / rows as f32;
+            let y0 = rect.top() + row as f32;
+            let y1 = (y0 + 1.0).min(rect.bottom());
+            mesh.add_colored_rect(
+                Rect::from_min_max(egui::pos2(rect.left(), y0), egui::pos2(rect.right(), y1)),
+                lerp(self.top, self.bottom, t),
+            );
+        }
+        painter.add(mesh);
+    }
+}
+
+fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
+    let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgba_unmultiplied(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()), m(a.a(), b.a()))
+}
+
+/// Curve's and Light's `QTabBar::tab` and `QTabWidget::pane`: tabs boxed in a
+/// 1 px border with rounded top corners, 20 px padding, a gradient fill,
+/// overlapping their neighbours by a pixel (`margin-left: -1px`); the
+/// selected one open at the bottom; the pane a 1 px box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoxedTabs {
+    /// `QTabBar::tab { border-color }`.
+    pub border: Color32,
+    /// `QTabBar::tab { border-top-left-radius }`.
+    pub radius: f32,
+    /// `padding-left` / `padding-right`.
+    pub pad_x: f32,
+    /// A tab's top: `border-width + padding-top + min-height`.
+    pub head: f32,
+    /// Below an unselected tab's title: `padding-bottom` of
+    /// `QTabBar::tab:!selected` and its bottom border.
+    pub below: f32,
+    /// Below the selected title with the default rule
+    /// (`QTabBar::tab:selected { padding-bottom }`, no bottom border).
+    pub below_selected: f32,
+    /// Below the selected title where the panel's own rule sets it
+    /// (`#tabWidgetLive QTabBar::tab:selected { padding-bottom: 3px }`).
+    pub below_selected_own: f32,
+    /// `QTabBar::tab { background-color }`.
+    pub tab: Gradient,
+    /// `QTabBar::tab:selected { background-color }`.
+    pub selected: Gradient,
+    /// `QTabBar::tab:!selected:hover { background-color }`.
+    pub hover: Gradient,
+    /// `#tabWidgetAudioLevels QTabBar::tab:selected { background-color }`.
+    pub own_selected: Color32,
+    /// `QTabWidget::pane { border-color }`.
+    pub pane_border: Color32,
+    /// `QToolButton { background-color }`: the corner button.
+    pub button: Gradient,
+    /// `QToolButton:hover { background-color }`.
+    pub button_hover: Gradient,
+    /// `#toolButtonLiveDropdown { image }`: the Live panel's corner button is
+    /// a bare picture in these themes.
+    pub live_button_image: bool,
 }
 
 impl Default for TabBarColors {
@@ -59,6 +147,7 @@ impl Default for TabBarColors {
             button_hover_border: Color32::from_rgb(70, 115, 195),
             button_fill: Color32::from_rgb(35, 35, 35),
             button_text: Color32::from_rgb(160, 160, 160),
+            boxed: None,
         }
     }
 }
@@ -83,6 +172,7 @@ pub struct TabBar<'a> {
     current: usize,
     highlight_selected: bool,
     height: f32,
+    live_button: bool,
 }
 
 /// What happened on the bar this frame.
@@ -107,7 +197,15 @@ impl<'a> TabBar<'a> {
             current,
             highlight_selected: true,
             height: 23.0,
+            live_button: false,
         }
+    }
+
+    /// The Live panel's corner button (`#toolButtonLiveDropdown`), which
+    /// Curve and Light draw as a bare `Dropdown.png`.
+    pub fn live_button(mut self) -> Self {
+        self.live_button = true;
+        self
     }
 
     /// The selected tab is not filled: `#tabWidgetLive QTabBar::tab`,
@@ -129,6 +227,9 @@ impl<'a> TabBar<'a> {
     /// corner button, whose menu `menu` fills.
     pub fn show(self, ui: &mut Ui, menu: impl FnOnce(&mut Ui)) -> TabBarResponse {
         let colors = colors(ui.ctx());
+        if let Some(boxed) = colors.boxed {
+            return self.show_boxed(ui, &colors, &boxed, menu);
+        }
         let width = ui.available_width();
         let (bar, _) = ui.allocate_exact_size(Vec2::new(width, self.height + 1.0), Sense::hover());
         let painter = ui.painter_at(bar);
@@ -241,6 +342,240 @@ impl<'a> TabBar<'a> {
     }
 }
 
+impl TabBar<'_> {
+    /// Curve and Light: boxed tabs over a framed pane.
+    fn show_boxed(
+        self,
+        ui: &mut Ui,
+        colors: &TabBarColors,
+        boxed: &BoxedTabs,
+        menu: impl FnOnce(&mut Ui),
+    ) -> TabBarResponse {
+        // A panel with its own `::pane` rule (`top: 0px`) has the pane's top
+        // border under the tabs; the NDI panel has none, so the default
+        // `top: -1px` puts it on the tabs' last row, under the selected one.
+        let overlap = self.height < 23.0;
+        // Every tab stretches to the tallest: the selected one is shorter
+        // or taller than the others by its own bottom padding.
+        let below_selected = if overlap {
+            boxed.below_selected
+        } else {
+            boxed.below_selected_own
+        };
+        let tab_h = boxed.head
+            + if self.labels.len() > 1 {
+                boxed.below.max(below_selected)
+            } else {
+                below_selected
+            };
+        // With its own rule (`top: 0px`) the pane's top border is a row of
+        // its own under the tabs.
+        let total = 1.0 + tab_h + if overlap { 0.0 } else { 1.0 };
+        let width = ui.available_width();
+        let (bar, _) = ui.allocate_exact_size(Vec2::new(width, total), Sense::hover());
+        let painter = ui.painter_at(bar);
+        painter.rect_filled(bar, 0.0, colors.window);
+        let line = Rect::from_min_size(
+            egui::pos2(bar.left(), bar.top() + tab_h + if overlap { 0.0 } else { 1.0 }),
+            Vec2::new(bar.width(), 1.0),
+        );
+        painter.rect_filled(line, 0.0, boxed.pane_border);
+
+        let mut response = TabBarResponse::default();
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let top = bar.top() + 1.0;
+        let mut x = bar.left();
+        let mut tabs = Vec::new();
+        for (index, label) in self.labels.iter().enumerate() {
+            let galley = ui
+                .painter()
+                .layout_no_wrap(label.clone(), font.clone(), Color32::WHITE);
+            let w = galley.size().x.round() + 2.0 * boxed.pad_x + 2.0;
+            if index > 0 {
+                x -= 1.0; // margin-left: -1px
+            }
+            let tab = Rect::from_min_size(egui::pos2(x, top), Vec2::new(w, tab_h));
+            x = tab.right();
+            tabs.push((index, tab, galley));
+        }
+        // The selected tab last, over its neighbours' borders.
+        tabs.sort_by_key(|(index, _, _)| *index == self.current);
+        for (index, tab, galley) in tabs {
+            let selected = index == self.current;
+            let tab_response = ui.interact(
+                tab,
+                ui.scope_id().with(("panel_tab", index)),
+                Sense::click(),
+            );
+            let label_for_info = self.labels[index].clone();
+            tab_response
+                .widget_info(|| WidgetInfo::selected(Role::Tab, true, selected, &label_for_info));
+            let fill = if selected {
+                if self.highlight_selected && !overlap {
+                    Gradient::solid(boxed.own_selected)
+                } else {
+                    boxed.selected
+                }
+            } else if tab_response.hovered() {
+                boxed.hover
+            } else {
+                boxed.tab
+            };
+            // The selected tab is open at the bottom, joining the pane.
+            let body = tab;
+            fill.paint(&painter, body.shrink2(Vec2::new(1.0, 0.0)).with_min_y(body.top() + 1.0));
+            boxed_border(&painter, body, boxed.border, colors.window, !selected);
+            // Qt centres the title in the tab's contents rectangle: inside
+            // the borders and the padding (2 px on top; 3 below a selected
+            // tab with its panel's own rule, 5 with the default one, 4 below
+            // the others, which also have their bottom border).
+            let below = if selected { below_selected } else { boxed.below };
+            let content_top = tab.top() + 1.0 + 2.0;
+            let content_bottom = body.bottom() - below;
+            let text_colour = if selected || tab_response.hovered() {
+                colors.selected_text
+            } else {
+                colors.text_dim
+            };
+            let pos = egui::pos2(
+                (tab.center().x - galley.size().x / 2.0).round(),
+                ((content_top + content_bottom) / 2.0 - galley.size().y / 2.0).round(),
+            );
+            painter.galley(pos, galley, text_colour);
+            if tab_response.clicked() {
+                response.clicked = Some(index);
+            }
+        }
+
+        // The corner button: flush right, its bottom on the pane's line.
+        let button = Rect::from_min_size(
+            egui::pos2(bar.right() - BUTTON_SIZE, line.top() - BUTTON_SIZE),
+            Vec2::splat(BUTTON_SIZE),
+        );
+        let mut menu = Some(menu);
+        let shown = ui
+            .scope_builder(egui::UiBuilder::new().max_rect(button), |ui| {
+                ui.spacing_mut().button_padding = Vec2::ZERO;
+                let button_widget = egui::Button::new("")
+                    .min_size(Vec2::splat(BUTTON_SIZE))
+                    .fill(Color32::TRANSPARENT)
+                    .stroke(Stroke::NONE)
+                    .corner_radius(0.0);
+                egui::containers::menu::MenuButton::from_button(button_widget)
+                    .ui(ui, |ui| {
+                        if let Some(menu) = menu.take() {
+                            menu(ui);
+                        }
+                    })
+                    .0
+            })
+            .inner
+            .named("Menu");
+        let hovered = shown.hovered();
+        if self.live_button && boxed.live_button_image {
+            // `#toolButtonLiveDropdown`: transparent and borderless; Qt draws
+            // the style sheet's picture 2 px right of and below the middle,
+            // and the button's "≡" over it.
+            dropdown_image(ui, shown.rect.translate(Vec2::splat(2.0)), hovered);
+        } else {
+            let fill = if hovered { boxed.button_hover } else { boxed.button };
+            fill.paint(&painter, shown.rect.shrink(1.0));
+            boxed_border(&painter, shown.rect, boxed.border, colors.window, true);
+        }
+        {
+            let left = shown.rect.left() + 7.0;
+            let right = left + 7.0;
+            let top = shown.rect.top();
+            for (dy, thickness) in [(9.0, 2.0), (12.0, 1.0), (14.0, 1.0)] {
+                painter.rect_filled(
+                    Rect::from_min_max(
+                        egui::pos2(left, top + dy),
+                        egui::pos2(right, top + dy + thickness),
+                    ),
+                    0.0,
+                    colors.button_text,
+                );
+            }
+        }
+        if overlap {
+            ui.add_space(-ui.spacing().item_spacing.y);
+        } else {
+            // The page ([`pane`]) starts right under the pane's line.
+            ui.add_space(line.bottom() - ui.cursor().top());
+        }
+        response
+    }
+}
+
+/// A 1 px border round `rect` with 2 px rounded top corners (and bottom
+/// ones where `bottom` is drawn), the corner pixels showing `behind` as Qt's
+/// rounded border leaves them.
+fn boxed_border(painter: &egui::Painter, rect: Rect, border: Color32, behind: Color32, bottom: bool) {
+    let px = |x: f32, y: f32, c: Color32| {
+        painter.rect_filled(Rect::from_min_size(egui::pos2(x, y), Vec2::splat(1.0)), 0.0, c)
+    };
+    let (l, r, t, b) = (rect.left(), rect.right() - 1.0, rect.top(), rect.bottom() - 1.0);
+    let line = |a: egui::Pos2, z: egui::Pos2| painter.rect_filled(Rect::from_min_max(a, z), 0.0, border);
+    line(egui::pos2(l + 2.0, t), egui::pos2(r - 1.0, t + 1.0));
+    let bottom_end = if bottom { b - 1.0 } else { b + 1.0 };
+    line(egui::pos2(l, t + 2.0), egui::pos2(l + 1.0, bottom_end));
+    line(egui::pos2(r, t + 2.0), egui::pos2(r + 1.0, bottom_end));
+    let soft = lerp(border, behind, 0.5);
+    px(l, t, behind);
+    px(r, t, behind);
+    px(l + 1.0, t, soft);
+    px(l, t + 1.0, soft);
+    px(r - 1.0, t, soft);
+    px(r, t + 1.0, soft);
+    px(l + 1.0, t + 1.0, border);
+    px(r - 1.0, t + 1.0, border);
+    if bottom {
+        line(egui::pos2(l + 2.0, b), egui::pos2(r - 1.0, b + 1.0));
+        px(l, b, behind);
+        px(r, b, behind);
+        px(l + 1.0, b, soft);
+        px(l, b - 1.0, soft);
+        px(r - 1.0, b, soft);
+        px(r, b - 1.0, soft);
+        px(l + 1.0, b - 1.0, border);
+        px(r - 1.0, b - 1.0, border);
+    }
+}
+
+/// `Dropdown.png` (or `DropdownHover.png`), centred in `rect`.
+fn dropdown_image(ui: &Ui, rect: Rect, hover: bool) {
+    const PLAIN: &[u8] = include_bytes!("../assets/Dropdown.png");
+    const HOVER: &[u8] = include_bytes!("../assets/DropdownHover.png");
+    let (bytes, key) = if hover {
+        (HOVER, "caspar_common::panel_tabs::dropdown_hover")
+    } else {
+        (PLAIN, "caspar_common::panel_tabs::dropdown")
+    };
+    let id = egui::Id::unique(key);
+    let texture = ui.ctx().data_mut(|d| d.get_temp::<egui::TextureHandle>(id));
+    let texture = match texture {
+        Some(texture) => texture,
+        None => {
+            let Ok(decoded) = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+            else {
+                return;
+            };
+            let rgba = decoded.to_rgba8();
+            let image = egui::ColorImage::from_rgba_unmultiplied(
+                [rgba.width() as usize, rgba.height() as usize],
+                rgba.as_raw(),
+            );
+            let texture = ui.ctx().load_texture(key, image, egui::TextureOptions::LINEAR);
+            ui.ctx().data_mut(|d| d.insert_temp(id, texture.clone()));
+            texture
+        }
+    };
+    let size = texture.resolution_vec2();
+    let target = Rect::from_min_size(Rect::from_center_size(rect.center(), size).min.round(), size);
+    let uv = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+    ui.painter().image(texture.id(), target, uv, Color32::WHITE);
+}
+
 /// The tab page under the bar (`QTabWidget::pane` with `#tabWidgetLive`'s
 /// rule): filled with the page colour, its 1 px left and right borders
 /// transparent over it and its bottom border in `pane_bottom`. Takes the
@@ -251,12 +586,55 @@ pub fn pane(ui: &mut Ui) -> Rect {
         ui.allocate_exact_size(ui.available_size().max(Vec2::splat(3.0)), Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, colors.pane);
+    if let Some(boxed) = colors.boxed {
+        return pane_border(&painter, rect, &boxed, colors.window);
+    }
     let bottom = Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - 1.0), rect.max);
     painter.rect_filled(bottom, 0.0, colors.pane_bottom);
     Rect::from_min_max(
         egui::pos2(rect.left() + 1.0, rect.top()),
         egui::pos2(rect.right() - 1.0, rect.bottom() - 1.0),
     )
+}
+
+/// `QTabWidget::pane`'s 1 px box in Curve and Light: left, right and bottom
+/// edges (the top one is the tab bar's line), the bottom corners rounded.
+/// Returns the inside.
+fn pane_border(painter: &egui::Painter, rect: Rect, boxed: &BoxedTabs, window: Color32) -> Rect {
+    let border = boxed.pane_border;
+    let line = |a: egui::Pos2, z: egui::Pos2| painter.rect_filled(Rect::from_min_max(a, z), 0.0, border);
+    line(rect.left_top(), egui::pos2(rect.left() + 1.0, rect.bottom() - 2.0));
+    line(egui::pos2(rect.right() - 1.0, rect.top()), egui::pos2(rect.right(), rect.bottom() - 2.0));
+    line(egui::pos2(rect.left() + 2.0, rect.bottom() - 1.0), egui::pos2(rect.right() - 2.0, rect.bottom()));
+    let soft = lerp(border, window, 0.5);
+    for (x, y, c) in [
+        (rect.left(), rect.bottom() - 1.0, window),
+        (rect.right() - 1.0, rect.bottom() - 1.0, window),
+        (rect.left() + 1.0, rect.bottom() - 1.0, soft),
+        (rect.left(), rect.bottom() - 2.0, soft),
+        (rect.right() - 2.0, rect.bottom() - 1.0, soft),
+        (rect.right() - 1.0, rect.bottom() - 2.0, soft),
+        (rect.left() + 1.0, rect.bottom() - 2.0, border),
+        (rect.right() - 2.0, rect.bottom() - 2.0, border),
+    ] {
+        painter.rect_filled(Rect::from_min_size(egui::pos2(x, y), Vec2::splat(1.0)), 0.0, c);
+    }
+    Rect::from_min_max(
+        egui::pos2(rect.left() + 1.0, rect.top()),
+        egui::pos2(rect.right() - 1.0, rect.bottom() - 1.0),
+    )
+}
+
+/// For a page that paints its own background (the NDI grid): in Curve and
+/// Light, draws the pane's box round the rest of `ui` and returns its
+/// inside; in Flat, whose pane border is transparent, the rest of `ui`.
+pub fn framed_page(ui: &Ui) -> Rect {
+    let rect = ui.available_rect_before_wrap();
+    let colors = colors(ui.ctx());
+    match colors.boxed {
+        Some(boxed) => pane_border(&ui.painter_at(rect), rect, &boxed, colors.window),
+        None => rect,
+    }
 }
 
 /// The window's bold face ("OpenSans-Bold", which the theme loads) at

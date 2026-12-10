@@ -828,7 +828,71 @@ pub fn tab_bar_colors(theme: Theme) -> caspar_common::panel_tabs::TabBarColors {
         button_hover_border: or(&["QToolButton:hover"], "border-color", palette.accent),
         button_fill: or(&["QToolButton"], "background-color", palette.base),
         button_text: c(palette.text_dim),
+        boxed: if palette.high_contrast {
+            None
+        } else {
+            boxed_tabs(sheet)
+        },
     }
+}
+
+/// Curve's and Light's boxed tabs, read from `QTabBar::tab`,
+/// `QTabWidget::pane` and `QToolButton`; `None` where the pane has no
+/// visible border (Flat).
+fn boxed_tabs(sheet: &Stylesheet) -> Option<caspar_common::panel_tabs::BoxedTabs> {
+    use caspar_common::panel_tabs::{BoxedTabs, Gradient};
+    const PANE: &str = "QTabWidget::pane";
+    const TAB: &str = "QTabBar::tab";
+    let pane_border = sheet.color(PANE, "border-color").filter(|c| c.a > 0)?;
+    if sheet.px(PANE, "border-width").unwrap_or(0.0) <= 0.0 {
+        return None;
+    }
+    let gradient = |selector: &str| -> Option<Gradient> {
+        let fill = sheet.fill(selector, "background-color")?;
+        let (top, bottom) = match &fill {
+            qss::Fill::Linear { start, end, .. } if start[1] > end[1] => (fill.at(1.0), fill.at(0.0)),
+            _ => (fill.at(0.0), fill.at(1.0)),
+        };
+        Some(Gradient {
+            top: top.to_color32(),
+            bottom: bottom.to_color32(),
+        })
+    };
+    let tab = gradient(TAB)?;
+    let px = |selector: &str, property: &str| sheet.px(selector, property).unwrap_or(0.0);
+    let border_width = px(TAB, "border-width");
+    let head = border_width + px(TAB, "padding-top") + px(TAB, "min-height");
+    let below = border_width
+        + sheet
+            .px("QTabBar::tab:!selected", "padding-bottom")
+            .unwrap_or(px(TAB, "padding-bottom"));
+    let below_selected = sheet
+        .px("QTabBar::tab:selected", "padding-bottom")
+        .unwrap_or(px(TAB, "padding-bottom"));
+    let below_selected_own = sheet
+        .px("#tabWidgetLive QTabBar::tab:selected", "padding-bottom")
+        .unwrap_or(below_selected);
+    let button = gradient("QToolButton").unwrap_or(tab);
+    Some(BoxedTabs {
+        border: sheet.color(TAB, "border-color").unwrap_or(pane_border).to_color32(),
+        radius: px(TAB, "border-top-left-radius"),
+        pad_x: px(TAB, "padding-left"),
+        head,
+        below,
+        below_selected,
+        below_selected_own,
+        tab,
+        selected: gradient("QTabBar::tab:selected").unwrap_or(tab),
+        hover: gradient("QTabBar::tab:!selected:hover").unwrap_or(tab),
+        own_selected: sheet
+            .color("#tabWidgetAudioLevels QTabBar::tab:selected", "background-color")
+            .map(|c| c.to_color32())
+            .unwrap_or(tab.top),
+        pane_border: pane_border.to_color32(),
+        button,
+        button_hover: gradient("QToolButton:hover").unwrap_or(button),
+        live_button_image: sheet.get("#toolButtonLiveDropdown", "image").is_some(),
+    })
 }
 
 /// A theme's colour as egui wants it; for panels that paint by hand.

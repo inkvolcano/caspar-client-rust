@@ -124,8 +124,9 @@ impl App {
         }
         self.library.set_page(page(state));
         match state {
-            "filter" => {
-                self.library.set_filter_text("clip");
+            "filter" | "filter-none" => {
+                self.library
+                    .set_filter_text(if state == "filter" { "clip" } else { "zzz" });
                 self.library.filter_library();
             }
             "device" => {
