@@ -448,6 +448,22 @@ impl Playout {
                     // Passed on: the other rundowns hear the event too.
                     events.push(Event::Rundown(effect));
                 }
+                // The row's widget hears its command's `autoLoopChanged`
+                // (the context menu's Enable Auto-Loop).
+                Effect::AutoLoopChanged { item, auto_loop } => {
+                    if let Some((device, fresh)) = current(rundown, item) {
+                        self.engine.set_item(item, &device, fresh);
+                    }
+                    let outputs = self.engine.set_auto_loop(item, auto_loop, env, now_ms);
+                    self.handle(rundown, outputs, host, env, now_ms, events);
+                }
+                // `autoLoopDelayChanged` (Every N seconds, Custom Delay...).
+                Effect::AutoLoopDelayChanged { item, seconds } => {
+                    if let Some((device, fresh)) = current(rundown, item) {
+                        self.engine.set_item(item, &device, fresh);
+                    }
+                    self.engine.set_auto_loop_delay(item, seconds);
+                }
                 Effect::StructureChanged => {
                     self.engine.retain(|id| rundown.tree().contains(id));
                     events.push(Event::Rundown(effect));

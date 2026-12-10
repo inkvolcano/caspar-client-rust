@@ -137,6 +137,14 @@ pub enum Effect {
     /// `BankAssignmentChangedEvent`.
     BankAssignmentChanged { bank: i32, assigned: bool },
 
+    /// A row's `autoLoopChanged` signal, from the context menu's Enable
+    /// Auto-Loop: its widget starts the loop's countdown (on) or stops it.
+    AutoLoopChanged { item: ItemId, auto_loop: bool },
+
+    /// A row's `autoLoopDelayChanged` signal: a running loop takes the new
+    /// delay from its next restart.
+    AutoLoopDelayChanged { item: ItemId, seconds: i32 },
+
     /// `DurationChangedEvent`, in milliseconds: a group played over OSC.
     DurationChanged { duration: i32 },
 }
