@@ -30,6 +30,8 @@ pub enum TimerKind {
     Update(SchedulerId),
     /// The 1 Hz timer of `AutoLoopController`.
     AutoLoopTick,
+    /// `RundownMovieWidget::frozenTimer`: look whether the clip froze.
+    FrozenCheck,
 }
 
 /// [`caspar_playout::Scheduler`] as a key.

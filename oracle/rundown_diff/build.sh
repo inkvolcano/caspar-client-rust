@@ -13,6 +13,14 @@
 # Needs qt6-base-dev, qt6-5compat-dev and libboost-dev. Runs offscreen.
 set -euo pipefail
 
+# The golden pins the x86-64 build of the original: out-of-range float to int
+# casts (<grid>) give INT_MIN there but saturate on arm64. See
+# crates/caspar-commands/DIFFERENCES.md.
+if [ "$(uname -m)" != "x86_64" ]; then
+    echo "oracle/rundown_diff: run on x86-64; arm64 builds of the original convert <grid> differently" >&2
+    exit 1
+fi
+
 CLIENT="${1:?usage: oracle/rundown_diff/build.sh /path/to/casparcg-client [cases] [seed]}"
 CASES="${2:-2000}"
 SEED="${3:-$(date +%s%N)}"
