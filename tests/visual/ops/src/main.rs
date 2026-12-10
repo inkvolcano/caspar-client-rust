@@ -7,11 +7,16 @@
 //! visual-ops <target> <fixture.sql> <rundown.xml> <out.png> <W>x<H> [find text]
 //! ```
 //!
+//! `W`x`H` are logical points: under `WINIT_X11_SCALE_FACTOR` (item 391's
+//! 250 % runs) the picture is that many times larger, as the C++ grab is
+//! under `QT_SCALE_FACTOR`. `CASPAR_VISUAL_PLAY` lists Shotbox rows whose
+//! Play is pressed before the picture, as the C++ hook does.
+//!
 //! The database is the shell's own (`~/.CasparCG/Client/Database.s3db` under
 //! `$HOME`), initialised as the client does and then given the fixture's SQL,
 //! so the panels read their settings and servers the way they do in the
 //! window. The rundown opens through File > Open's code. Panels are drawn in
-//! one dock tab with the window's dock style; dialogs are drawn over a magenta
+//! one panel frame with the window's frame style; dialogs are drawn over a magenta
 //! background that the run script trims away.
 #![deny(missing_docs)]
 
@@ -33,7 +38,6 @@ use caspar_ui::services::Services;
 use caspar_ui::shell::Shell;
 use caspar_ui::theme;
 use eframe::egui;
-use egui_dock::{DockArea, DockState, TabViewer};
 
 /// The magenta the dialogs are drawn over (trimmed by the run script).
 const BACKDROP: egui::Color32 = egui::Color32::from_rgb(255, 0, 255);
@@ -43,6 +47,8 @@ enum Target {
     Panel(PanelKind),
     SimpleMode,
     Dialog(Command),
+    /// File > Export As-Run Log: its message box or its day picker.
+    AsRun,
 }
 
 fn target(name: &str) -> Target {
@@ -54,6 +60,7 @@ fn target(name: &str) -> Target {
         "find-replace" => Target::Dialog(Command::FindAndReplace),
         "readiness" => Target::Dialog(Command::CheckBeforeGoingLive),
         "rundown-versions" => Target::Dialog(Command::RundownVersions),
+        "as-run" => Target::AsRun,
         other => panic!("unknown target {other}"),
     }
 }
@@ -68,31 +75,45 @@ struct Harness {
     timed_locks: TimedLocks,
     data: MockData,
     selected: Option<usize>,
-    dock: DockState<Tab>,
+    tab: Tab,
     frame: u32,
     asked: bool,
+    as_run: caspar_ui::host::as_run_export::AsRunExport,
+}
+
+/// No servers: the playing state only needs the Shotbox's own checks to
+/// pass, as in the C++ client, which turns the row green either way.
+struct NoDevices;
+
+impl caspar_ops::host::Devices for NoDevices {
+    fn models(&self) -> Vec<caspar_ops::host::DeviceInfo> {
+        Vec::new()
+    }
+    fn is_connected(&self, _: &str) -> bool {
+        false
+    }
+    fn is_channel_locked(&self, _: &str, _: i32) -> bool {
+        false
+    }
+    fn library_names(&self, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// Plays nothing (no server is there).
+struct NoPlayout;
+
+impl caspar_ops::shotbox::ShotPlayout for NoPlayout {
+    fn execute(&mut self, _: &mut caspar_ops::shotbox::ShotItem, _: caspar_ops::host::PlayoutType) {
+    }
 }
 
 struct Viewer<'a> {
     cx: PanelContext<'a>,
 }
 
-impl TabViewer for Viewer<'_> {
-    type Tab = Tab;
-
-    fn id(&mut self, tab: &mut Tab) -> egui::Id {
-        egui::Id::unique(format!("{tab:?}"))
-    }
-
-    fn title(&mut self, tab: &mut Tab) -> egui::WidgetText {
-        match tab {
-            Tab::Panel(id) => caspar_common::panel_registry::display_name(id).into(),
-            Tab::SimpleMode => "Simple Mode".into(),
-            _ => "".into(),
-        }
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Tab) {
+impl Viewer<'_> {
+    fn ui(&mut self, ui: &mut egui::Ui, tab: &Tab) {
         match tab {
             Tab::Panel(id) => {
                 if let Some(kind) = PanelKind::from_id(id) {
@@ -100,12 +121,16 @@ impl TabViewer for Viewer<'_> {
                 }
             }
             Tab::SimpleMode => panels::simple_mode(ui, &mut self.cx),
-            _ => {}
+            Tab::Rundown => {}
         }
     }
+}
 
-    fn is_closeable(&self, _tab: &Tab) -> bool {
-        false
+fn title(tab: &Tab) -> String {
+    match tab {
+        Tab::Panel(id) => caspar_common::panel_registry::display_name(id).to_string(),
+        Tab::SimpleMode => "Simple Mode".to_string(),
+        Tab::Rundown => String::new(),
     }
 }
 
@@ -115,6 +140,17 @@ impl Harness {
         let palette = self.shell.theme.effective_palette();
         let now = chrono::Local::now();
         match self.target {
+            Target::AsRun => {
+                if self.frame == 1 {
+                    // What File > Export As-Run Log does (app.rs `execute`).
+                    let folder = caspar_ops::as_run_writer::folder(&self.shell.config);
+                    self.as_run.start(&folder);
+                }
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::new().fill(BACKDROP))
+                    .show(ui, |_| {});
+                self.as_run.ui(&ctx);
+            }
             Target::Dialog(command) => {
                 if self.frame == 1 {
                     OpsHost::run(
@@ -145,7 +181,7 @@ impl Harness {
                 );
             }
             Target::Panel(_) | Target::SimpleMode => {
-                let dock_style = palette.dock_style(&ctx.global_style());
+                let frame_style = palette.frame_style(&ctx.global_style());
                 let host = ShellHost {
                     shell: &mut self.shell,
                     services: Some(&self.services),
@@ -173,15 +209,37 @@ impl Harness {
                 egui::CentralPanel::default()
                     .frame(egui::Frame::new().fill(palette.window.to_color32()))
                     .show(ui, |ui| {
-                        DockArea::new(&mut self.dock)
-                            .style(dock_style)
-                            .show_close_buttons(false)
-                            .show_add_buttons(false)
-                            .show_leaf_close_all_buttons(false)
-                            .show_leaf_collapse_buttons(false)
-                            .show_inside(ui, &mut viewer);
+                        let rect = ui.max_rect();
+                        let tab = self.tab.clone();
+                        caspar_ui::dock::PanelFrame::show(
+                            ui,
+                            rect,
+                            &frame_style,
+                            &title(&tab),
+                            |ui, _| viewer.ui(ui, &tab),
+                        );
                     });
             }
+        }
+    }
+
+    /// Play on the Shotbox rows in `CASPAR_VISUAL_PLAY`, through the
+    /// Shotbox's own `fire` (the checks and the row's playing flag).
+    fn press_play(&mut self) {
+        let rows = std::env::var("CASPAR_VISUAL_PLAY").unwrap_or_default();
+        for row in rows
+            .split_whitespace()
+            .filter_map(|r| r.parse::<usize>().ok())
+        {
+            let mut events = Vec::new();
+            self.hosted.ops.shotbox.shotbox.fire(
+                row,
+                caspar_ops::host::PlayoutType::Play,
+                false,
+                &NoDevices,
+                &mut NoPlayout,
+                &mut events,
+            );
         }
     }
 
@@ -207,6 +265,9 @@ impl eframe::App for Harness {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.frame += 1;
+        if self.frame == 2 {
+            self.press_play();
+        }
         self.hosted.pump(chrono::Local::now(), Some(&self.services));
         self.draw(ui);
         // Let the rundown, the servers' first attempt and the layout settle.
@@ -275,10 +336,10 @@ fn main() {
             rundown,
         );
     }
-    let dock = DockState::new(vec![match target {
+    let tab = match target {
         Target::Panel(kind) => Tab::Panel(kind.id().to_string()),
         _ => Tab::SimpleMode,
-    }]);
+    };
     let harness = Harness {
         target,
         out: PathBuf::from(out),
@@ -289,9 +350,10 @@ fn main() {
         timed_locks: TimedLocks::new(),
         data: MockData::new(),
         selected: None,
-        dock,
+        tab,
         frame: 0,
         asked: false,
+        as_run: Default::default(),
     };
     let viewport = egui::ViewportBuilder::default()
         .with_title("visual-ops")
@@ -306,12 +368,14 @@ fn main() {
         native,
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(theme::fonts());
-            egui_extras_free_loaders(&cc.egui_ctx);
+            caspar_ui::install_image_loaders(&cc.egui_ctx);
             theme::apply(&cc.egui_ctx, harness.shell.theme, harness.shell.font_px);
             cc.egui_ctx.set_zoom_factor(1.0);
-            if matches!(harness.target, Target::Dialog(_)) {
+            if matches!(harness.target, Target::Dialog(_) | Target::AsRun) {
                 cc.egui_ctx.global_style_mut(|s| {
                     s.visuals.window_shadow = egui::epaint::Shadow::NONE;
+                    // Message boxes are egui modals, framed as popups.
+                    s.visuals.popup_shadow = egui::epaint::Shadow::NONE;
                 });
             }
             Ok(Box::new(harness))
@@ -319,7 +383,3 @@ fn main() {
     )
     .expect("run the window");
 }
-
-/// The shell installs egui_extras' image loaders; the panels drawn here show
-/// no images, so nothing is needed.
-fn egui_extras_free_loaders(_: &egui::Context) {}

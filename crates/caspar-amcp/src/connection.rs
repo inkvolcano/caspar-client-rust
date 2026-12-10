@@ -294,16 +294,6 @@ impl AmcpConnection {
     }
 }
 
-/// The original logs with qDebug; this logs with tracing.
-fn log_received(shared: &Shared, first_line: &str) {
-    tracing::debug!(
-        "Received message from {}:{}: {}\\r\\n",
-        shared.address,
-        shared.port,
-        first_line.trim()
-    );
-}
-
 /// One attempt: look the address up and try each answer in turn, as
 /// `QTcpSocket::connectToHost` does, all within `options.connect_timeout`.
 async fn attempt(shared: &Shared, options: &ConnectOptions) -> Option<TcpStream> {
@@ -444,8 +434,12 @@ async fn run(
                 Woke::Read(Ok(n)) => {
                     for line in decoder.push(&buffer[..n]) {
                         if let Some(reply) = parser.feed_line(&line) {
+                            // The log line is written by whoever handles
+                            // the replies in order (DeviceEvent::Received).
                             if let Some(first) = reply.lines.first() {
-                                log_received(&shared, first);
+                                let _ = events.send(ConnectionEvent::Device(
+                                    DeviceEvent::Received(first.trim().to_string()),
+                                ));
                             }
                             for event in interpret(&reply) {
                                 let _ = events.send(ConnectionEvent::Device(event));
