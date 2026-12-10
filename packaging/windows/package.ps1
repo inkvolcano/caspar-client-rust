@@ -18,6 +18,9 @@
 #                                            tools/php), versioned with the build because the
 #                                            relay protocol moves with the client.
 #
+# -PushExe puts CasparCG Template Push beside the exe, as "CasparCG Template Push.exe"
+# (packaging/push/stage.ps1).
+#
 # -NdiDll puts Processing.NDI.Lib.x64.dll beside the exe, as src/Shell/CMakeLists.txt did
 # from NDI_RUNTIME_DIR_V6, so NDI works on a machine without the NDI Runtime installed.
 #
@@ -31,6 +34,7 @@ param(
     [Parameter(Mandatory)] [string] $Exe,
     [string] $Pdb = "",
     [string] $NdiDll = "",
+    [string] $PushExe = "",
     [string] $Php = "",
     [string] $OutDir = "dist"
 )
@@ -84,6 +88,10 @@ try {
         Copy-Item $NdiDll (Join-Path $inner "Processing.NDI.Lib.x64.dll")
     }
 
+    if ($PushExe -ne "") {
+        & (Join-Path $PSScriptRoot "..\push\stage.ps1") -Exe $PushExe -Folder $inner
+    }
+
     # ---- signing hook -------------------------------------------------------
 
     & (Join-Path $PSScriptRoot "sign.ps1") -Path $staged
@@ -128,6 +136,7 @@ try {
     if ($top.Count -ne 1 -or -not $top[0].PSIsContainer) { Fail "$assetName does not hold exactly one folder." }
     if (-not (Test-Path (Join-Path $top[0].FullName "casparcg-client.exe"))) { Fail "$assetName has no casparcg-client.exe in its folder." }
     if ($NdiDll -ne "" -and -not (Test-Path (Join-Path $top[0].FullName "Processing.NDI.Lib.x64.dll"))) { Fail "$assetName has no NDI runtime DLL beside the exe." }
+    if ($PushExe -ne "" -and -not (Test-Path -LiteralPath (Join-Path $top[0].FullName "CasparCG Template Push.exe"))) { Fail "$assetName has no CasparCG Template Push.exe beside the client." }
     Get-ChildItem $top[0].FullName | ForEach-Object { Write-Host "         $($_.Name)" }
 
     $sizeMb = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)

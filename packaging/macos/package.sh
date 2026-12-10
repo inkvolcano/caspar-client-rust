@@ -14,6 +14,8 @@
 #   MACOS_SIGN_NAME                      codesign identity; unsigned without it
 #   APPLEID APPLEIDPASS APPLEIDTEAM      notarise and staple the dmg
 #   MACOS_MINIMUM_SYSTEM_VERSION         LSMinimumSystemVersion, default 11.0
+#   PUSH_BINARY                          caspar-push for this arch: adds
+#                                        "CasparCG Template Push.app" (packaging/push/)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -63,6 +65,13 @@ if [ -n "${MACOS_SIGN_NAME:-}" ]; then
     codesign --deep --force --timestamp --options runtime -s "$MACOS_SIGN_NAME" \
         --entitlements "$HERE/entitlements.plist" "$APP"
     codesign --verify --strict --verbose=2 "$APP"
+fi
+
+# CasparCG Template Push beside the client, when PUSH_BINARY names a build of
+# caspar-push for this arch (packaging/push/).
+if [ -n "${PUSH_BINARY:-}" ]; then
+    SHORT_VERSION="$SHORT_VERSION" BUILD_NUMBER="${BUILD_NUMBER:-}" \
+        "$HERE/../push/make-app.sh" "$ARCH" "$PUSH_BINARY" "$FOLDER"
 fi
 
 # Beside the app, as in the C++ dmg: the licence, the change log and a link to
