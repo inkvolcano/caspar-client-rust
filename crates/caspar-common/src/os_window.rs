@@ -714,6 +714,22 @@ fn block_parent(ctx: &Context, id: Id, viewport: ViewportId) {
     }
 }
 
+/// Blocks the main window while a modal dialog shown from another dialog is
+/// up (a question box over Rundown Versions): Qt's `exec()` is
+/// application-modal, but [`OsWindow`] blocks only the window it was shown
+/// from. Call it from the main window's pass, after the dialogs are drawn.
+pub fn block_behind_nested_modal(ctx: &Context) {
+    if ctx.viewport_id() != ViewportId::ROOT {
+        return;
+    }
+    if let Some(nested) = shown_this_pass(ctx)
+        .into_iter()
+        .find(|s| s.modal && s.owner != ViewportId::ROOT)
+    {
+        block_parent(ctx, Id::unique("os-window-nested-modal"), nested.dialog);
+    }
+}
+
 /// A dialog shown in a system window of its own this pass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShownDialog {
@@ -1042,6 +1058,72 @@ mod tests {
         });
         out.textures_delta.clear();
         assert!(listed.is_empty());
+    }
+
+    /// A modal box shown from a dialog blocks the main window too.
+    #[test]
+    fn a_nested_modal_box_blocks_the_main_window() {
+        let ctx = Context::default();
+        let versions = ViewportId::from_hash_of("versions");
+        let boxed = ViewportId::from_hash_of("put-back");
+        let clicks = std::cell::Cell::new(0);
+        let frame = |nested: bool, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                if ui.button("Tab").clicked() {
+                    clicks.set(clicks.get() + 1);
+                }
+                if nested {
+                    let pass = root_pass(ui.ctx());
+                    ui.ctx().data_mut(|d| {
+                        d.insert_temp(
+                            shown_key(),
+                            ShownThisPass {
+                                pass,
+                                dialogs: vec![ShownDialog {
+                                    dialog: boxed,
+                                    owner: versions,
+                                    modal: true,
+                                }],
+                            },
+                        )
+                    });
+                }
+                block_behind_nested_modal(ui.ctx());
+            });
+            out.textures_delta.clear();
+        };
+        let at = Pos2::new(20.0, 15.0);
+        let click = || {
+            vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]
+        };
+        frame(false, vec![]);
+        frame(false, click());
+        frame(false, vec![]);
+        assert_eq!(clicks.get(), 1, "the button takes clicks");
+        // The block's first pass sizes it (egui's new-area pass).
+        frame(true, vec![]);
+        frame(true, vec![]);
+        frame(true, click());
+        frame(true, vec![]);
+        assert_eq!(clicks.get(), 1, "blocked while the box is up");
     }
 
     #[test]
