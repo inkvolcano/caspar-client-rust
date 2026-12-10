@@ -5,7 +5,57 @@ The original is `src/Web` (HttpRequest, HttpResponseLog) running on Qt 6.5's
 checks the URL and query encoding against Qt on 2,462 cases (and was fuzzed
 against it on 150,000 more), and `tests/http_oracle.rs` checks the request
 bytes, redirects, decoding and what is logged on 44 scenarios against the
-original compiled with Qt.
+original compiled with Qt. `tests/differential.rs` (item 178) replays 1,500
+random requests (`oracle/web/web_http_random.py`: host spellings, IDNA and
+IPv6 hosts, credentials in the URL, odd paths and queries, chunked,
+close-delimited, compressed and empty bodies, redirects of every kind, Basic
+authentication) against what Qt did, three runs of it; 16,000 more from
+other seeds were checked once.
+
+## Found by the differential check, and fixed
+
+- **Basic authentication follows Qt's per-connection rules.** Qt keeps an
+  authenticator per channel of a connection (six per scheme, host and port).
+  Once a channel has seen a Basic challenge it sends the current credentials
+  on every later request, including requests whose URL has none, and a URL
+  with credentials replaces them for all channels. A 401 to a request that
+  already sent credentials ends the reply and forgets them on that channel.
+  Accepted credentials go into a cache keyed by origin, user name and realm,
+  which a later challenge on a URL without credentials draws on. The port
+  had a simpler cache (send what a server accepted before); `client.rs` now
+  ports `QHttpNetworkConnectionPrivate::handleAuthenticateChallenge`,
+  `createAuthorization`, `copyCredentials`, `QHttpProtocolHandler::sendRequest`
+  and `QNetworkAccessAuthenticationManager` for Basic. A connection unused
+  for 120 s is dropped with what its channels learnt, as
+  `QNetworkAccessCache` does.
+- **Credentials are sent as Latin-1**, as `QAuthenticator` does
+  (`toLatin1`, so a character outside Latin-1 becomes `?`). The port sent
+  UTF-8.
+- **A redirect whose next hop fails keeps the redirect's status.** Qt does
+  not clear `HttpStatusCodeAttribute`, so the log shows e.g. 303 with an
+  empty body when the Location names a host that does not resolve. The port
+  logged 0.
+
+## Raw deflate in small chunks
+
+Qt falls back from zlib to raw deflate only within the piece of body that
+failed the zlib header check (`QDecompressHelper::readZLib`). When a server
+sends a raw deflate body (`Content-Encoding: deflate` without the zlib
+header) chunked, with a first chunk of one byte, that piece is the second
+chunk: the fallback starts in the middle of the stream and fails, and Qt
+passes the rest of the body through undecoded, so the log shows compressed
+bytes. The port decodes the whole body. `tests/differential.rs` checks the
+port's decoded body for those scenarios instead.
+
+## Qt's timing
+
+Under load Qt now and then takes a fresh channel for a redirected request
+(one that has not seen the Basic challenge, so it goes without credentials),
+or sends a request a second time when the server closes the connection
+right after a response. Which happens depends on thread timing, not on the
+request; the port always reuses the idle connection and sends once.
+`oracle/web/build.sh` runs Qt three times and the test accepts any answer
+Qt gave (`variants.txt.gz`).
 
 ## Deliberate
 

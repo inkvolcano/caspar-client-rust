@@ -522,6 +522,11 @@ impl QUrl {
         Some((user, password))
     }
 
+    /// `!QUrl::userInfo().isEmpty()`.
+    pub fn has_user_info_text(&self) -> bool {
+        !self.user_name.is_empty() || self.has_password()
+    }
+
     /// `QUrl::setQuery(const QUrlQuery&)`.
     pub fn set_url_query(&mut self, query: &UrlQuery) {
         self.error = false;
