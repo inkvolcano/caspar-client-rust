@@ -635,25 +635,6 @@ impl CoreRundownVm {
     pub fn push_shell_command(&mut self, command: crate::menu::Command) {
         self.shell_commands.push(command);
     }
-
-    /// The current item (the one the Preview and Inspector follow): its id,
-    /// its type, name and server (`LibraryModel`), and its command's channel.
-    pub fn current_item(&self) -> Option<(u64, (String, String, String), i32)> {
-        use caspar_rundown::RundownCommand;
-        let rundown = self.rundown();
-        let id = rundown.current()?;
-        let item = rundown.tree().item(id);
-        Some((
-            id.raw(),
-            (
-                item.type_name.clone(),
-                item.name.clone(),
-                item.device_name.clone(),
-            ),
-            item.command.channel(),
-        ))
-    }
-
     /// How many times a row was selected from the panel, a click on the
     /// current row included: the Inspector sends the selection again on one
     /// (`RundownTreeWidget::itemClicked`).
