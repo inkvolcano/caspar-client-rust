@@ -11,8 +11,8 @@ use crate::project::SheetsProject;
 use crate::resolver::{now_ms, percent_encode, SheetDataResolver};
 use crate::rows::SheetRow;
 use crate::settings::Settings;
+use caspar_common::qt_json::{self, Json, JsonObject, JsonValue};
 use regex::Regex;
-use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::mpsc;
@@ -74,29 +74,29 @@ impl Default for SheetsActionDef {
 
 impl SheetsActionDef {
     /// The definition as `extensions.json` stores it.
-    pub fn to_json(&self) -> Value {
-        let mut obj = Map::new();
-        obj.insert("label".into(), Value::from(self.label.as_str()));
-        obj.insert("color".into(), Value::from(self.color.as_str()));
-        obj.insert("template".into(), Value::from(self.template_name.as_str()));
-        obj.insert("channel".into(), Value::from(self.channel));
-        obj.insert("layer".into(), Value::from(self.videolayer));
-        obj.insert("data".into(), Value::from(self.data.as_str()));
-        obj.insert("action".into(), Value::from(self.action.as_str()));
-        Value::Object(obj)
+    pub fn to_json(&self) -> Json {
+        let mut obj = JsonObject::new();
+        obj.insert("label", Json::from(self.label.as_str()));
+        obj.insert("color", Json::from(self.color.as_str()));
+        obj.insert("template", Json::from(self.template_name.as_str()));
+        obj.insert("channel", Json::from(self.channel));
+        obj.insert("layer", Json::from(self.videolayer));
+        obj.insert("data", Json::from(self.data.as_str()));
+        obj.insert("action", Json::from(self.action.as_str()));
+        Json::Object(obj)
     }
 
     /// A definition from `extensions.json`; missing keys read as empty.
-    pub fn from_json(obj: &Map<String, Value>) -> Self {
-        let text = |key: &str| crate::qjson::to_string(obj.get(key));
+    pub fn from_json(obj: &JsonObject) -> Self {
+        let text = |key: &str| obj.get(key).str().to_string();
         Self {
             label: text("label"),
             color: text("color"),
             template_name: text("template"),
-            channel: crate::qjson::to_int(obj.get("channel"), 1),
-            videolayer: crate::qjson::to_int(obj.get("layer"), 20),
+            channel: obj.get("channel").int_or(1),
+            videolayer: obj.get("layer").int_or(20),
             data: text("data"),
-            action: crate::qjson::to_string_or(obj.get("action"), "play"),
+            action: obj.get("action").str_or("play").to_string(),
         }
     }
 }
@@ -116,18 +116,18 @@ pub type Extensions = BTreeMap<String, SheetsTabActions>;
 /// `extensions.json` text as `loadExtensions` reads it.
 pub fn extensions_from_json(text: &[u8]) -> Extensions {
     let mut out = Extensions::new();
-    let root = crate::qjson::parse_object(text);
+    let root = qt_json::parse_object(text);
     let tabs = match root.get("tabs") {
-        Some(Value::Object(tabs)) => tabs.clone(),
-        _ => Map::new(),
+        Some(Json::Object(tabs)) => tabs.clone(),
+        _ => JsonObject::new(),
     };
-    let defs = |tab: &Map<String, Value>, key: &str| -> Vec<SheetsActionDef> {
+    let defs = |tab: &JsonObject, key: &str| -> Vec<SheetsActionDef> {
         match tab.get(key) {
-            Some(Value::Array(items)) => items
+            Some(Json::Array(items)) => items
                 .iter()
                 .map(|v| match v {
-                    Value::Object(o) => SheetsActionDef::from_json(o),
-                    _ => SheetsActionDef::from_json(&Map::new()),
+                    Json::Object(o) => SheetsActionDef::from_json(o),
+                    _ => SheetsActionDef::from_json(&JsonObject::new()),
                 })
                 .collect(),
             _ => Vec::new(),
@@ -135,11 +135,11 @@ pub fn extensions_from_json(text: &[u8]) -> Extensions {
     };
     for (name, tab) in &tabs {
         let tab = match tab {
-            Value::Object(o) => o.clone(),
-            _ => Map::new(),
+            Json::Object(o) => o.clone(),
+            _ => JsonObject::new(),
         };
         out.insert(
-            name.clone(),
+            name.to_string(),
             SheetsTabActions {
                 row_buttons: defs(&tab, "rowButtons"),
                 standalone: defs(&tab, "standalone"),
@@ -152,26 +152,26 @@ pub fn extensions_from_json(text: &[u8]) -> Extensions {
 /// `extensions.json` as `saveExtensions` writes it (indented, tabs with no
 /// buttons left out).
 pub fn extensions_to_json(extensions: &Extensions) -> String {
-    let mut tabs = Map::new();
+    let mut tabs = JsonObject::new();
     for (name, actions) in extensions {
         if actions.row_buttons.is_empty() && actions.standalone.is_empty() {
             continue;
         }
-        let mut tab = Map::new();
+        let mut tab = JsonObject::new();
         tab.insert(
-            "rowButtons".into(),
-            Value::Array(actions.row_buttons.iter().map(|d| d.to_json()).collect()),
+            "rowButtons",
+            Json::Array(actions.row_buttons.iter().map(|d| d.to_json()).collect()),
         );
         tab.insert(
-            "standalone".into(),
-            Value::Array(actions.standalone.iter().map(|d| d.to_json()).collect()),
+            "standalone",
+            Json::Array(actions.standalone.iter().map(|d| d.to_json()).collect()),
         );
-        tabs.insert(name.clone(), Value::Object(tab));
+        tabs.insert(name, Json::Object(tab));
     }
-    let mut root = Map::new();
-    root.insert("version".into(), Value::from(1));
-    root.insert("tabs".into(), Value::Object(tabs));
-    crate::qjson::indented(&Value::Object(root))
+    let mut root = JsonObject::new();
+    root.insert("version", Json::from(1));
+    root.insert("tabs", Json::Object(tabs));
+    qt_json::to_indented(&Json::Object(root))
 }
 
 /// The button definitions in `<folder>/extensions.json`; none when unreadable.
@@ -306,8 +306,8 @@ pub fn redacted_url(url: &str) -> String {
 /// `describeSheetError`: the HTTP status and Google's own message (its JSON
 /// body says exactly what is wrong), or the network error.
 pub fn describe_sheet_error(status: i32, body: &[u8], error_string: &str) -> String {
-    let message = match crate::qjson::parse_object(body).get("error") {
-        Some(Value::Object(e)) => crate::qjson::to_string(e.get("message")),
+    let message = match qt_json::parse_object(body).get("error") {
+        Some(Json::Object(e)) => e.get("message").str().to_string(),
         _ => String::new(),
     };
     if status > 0 && !message.is_empty() {
@@ -321,15 +321,15 @@ pub fn describe_sheet_error(status: i32, body: &[u8], error_string: &str) -> Str
 
 /// The tab names in a spreadsheet's `sheets.properties`.
 pub fn tab_names(body: &[u8]) -> Vec<String> {
-    let root = crate::qjson::parse_object(body);
-    let Some(Value::Array(sheets)) = root.get("sheets") else {
+    let root = qt_json::parse_object(body);
+    let Some(Json::Array(sheets)) = root.get("sheets") else {
         return Vec::new();
     };
     sheets
         .iter()
         .map(|s| {
             let title = s.get("properties").and_then(|p| p.get("title"));
-            crate::qjson::to_string(title)
+            title.str().to_string()
         })
         .collect()
 }
@@ -337,18 +337,15 @@ pub fn tab_names(body: &[u8]) -> Vec<String> {
 /// A values reply as headers (the first row) and data rows. Cells that are
 /// not strings are empty, as `QJsonValue::toString` makes them.
 pub fn values_table(body: &[u8]) -> (Vec<String>, Vec<Vec<String>>) {
-    let root = crate::qjson::parse_object(body);
-    let Some(Value::Array(values)) = root.get("values") else {
+    let root = qt_json::parse_object(body);
+    let Some(Json::Array(values)) = root.get("values") else {
         return (Vec::new(), Vec::new());
     };
     let mut headers = Vec::new();
     let mut rows = Vec::new();
     for (i, row) in values.iter().enumerate() {
         let cells: Vec<String> = match row {
-            Value::Array(cells) => cells
-                .iter()
-                .map(|c| crate::qjson::to_string(Some(c)))
-                .collect(),
+            Json::Array(cells) => cells.iter().map(|c| c.str().to_string()).collect(),
             _ => Vec::new(),
         };
         if i == 0 {

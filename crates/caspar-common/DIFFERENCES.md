@@ -10,7 +10,10 @@
   smooth transformation. Pictures written by either client read in both, and
   the hover HTML around them is byte-identical (checked by the oracle). <!-- difference: common/reference-images-encoded-image-crate-not -->
 - **A lone UTF-16 surrogate in JSON reads as U+FFFD** (`qt_json`). Qt keeps
-  `"\ud800"` as that code unit; a Rust `String` cannot hold one. Everything else
+  `"\ud800"` as that code unit; a Rust `String` cannot hold one.
+  `qt_json::parse_as_utf8` reads it as the `?` that `QString::toUtf8` writes,
+  for callers that only send the strings on (the OSC WebSocket listener, whose
+  oracle checks it). Everything else
   about Qt's JSON reader and compact writer (lenient escapes, sorted keys, last
   duplicate wins, integer/double split, number formatting, error wording) is
   ported and checked against Qt 6.4.2. <!-- difference: common/lone-utf-16-surrogate-json-reads -->
@@ -81,6 +84,16 @@ as undated. The port keeps the wall time. The client's own clock never writes
 such a stamp; only a file from another time zone (or a server whose clock is
 in one) can carry it. `crates/caspar-ui/tests/locale_time.rs` checks that
 these are the only stamps where the two differ.
+
+## JSON readers moved onto qt_json (item 331)
+
+- **Layout presets and release lists read JSON as Qt does** (item 331). Moved layout
+  presets (`layout_preset::deserialise`) and GitHub release lists
+  (`server_releases::parse_github_releases`) from serde_json onto `qt_json`,
+  with 600 more cases built to tell the two apart (unknown escapes such as
+  `C:\CasparCG`, a byte order mark, raw control characters, `1e400`, trailing
+  commas and garbage, repeated keys); about 100 of them were read differently
+  by serde_json and now match the original. <!-- difference: common/presets-releases-read-qt-json -->
 
 ## Found by the random differential check (item 168)
 

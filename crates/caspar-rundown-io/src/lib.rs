@@ -37,7 +37,6 @@ mod env;
 mod file;
 pub mod open;
 pub mod prompts;
-mod qt;
 pub mod recovery;
 
 pub use env::{Env, Events, FileDialog, Store, Tab};

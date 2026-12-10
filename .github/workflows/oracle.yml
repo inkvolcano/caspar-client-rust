@@ -75,7 +75,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             g++ cmake pkg-config php-cli \
-            qt6-base-dev qt6-base-dev-tools qt6-5compat-dev libqt6sql6-sqlite \
+            qt6-base-dev qt6-base-dev-tools qt6-base-private-dev qt6-5compat-dev libqt6sql6-sqlite \
             qt6-multimedia-dev qt6-websockets-dev libgl1-mesa-dev \
             libboost-thread-dev libboost-chrono-dev libasio-dev libvlc-dev libvlccore-dev
 

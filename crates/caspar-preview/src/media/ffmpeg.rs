@@ -198,6 +198,10 @@ pub struct AudioStream {
 
 impl Probe {
     /// Reads `ffprobe -print_format json` output.
+    ///
+    /// serde_json, not `caspar_common::qt_json`: the C++ client never parses
+    /// ffprobe's JSON (its preview decodes through Qt Multimedia), so there is
+    /// no Qt behaviour to match, and ffprobe writes strict JSON.
     pub fn from_json(json: &str) -> Result<Probe, String> {
         let value: serde_json::Value = serde_json::from_str(json)
             .map_err(|e| format!("ffprobe's answer could not be read: {e}"))?;

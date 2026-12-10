@@ -1,6 +1,7 @@
 //! The behaviour DIFFERENCES.md lists as deliberate, one test per entry.
 
-use caspar_settings::{datastream, mac, qjson, Settings, Value};
+use caspar_common::qt_json::{self, JsonValue};
+use caspar_settings::{datastream, mac, Settings, Value};
 use std::path::Path;
 
 fn text(path: &Path) -> String {
@@ -128,12 +129,12 @@ fn a_cfnumber_that_fits_an_int_reads_as_one() {
 // difference: settings/json-parsing
 #[test]
 fn a_lone_surrogate_escape_reads_as_a_replacement_character() {
-    let doc = qjson::parse(br#"["\ud83c", "\ud83c\udfac"]"#).unwrap();
-    let qjson::Json::Array(items) = doc else {
+    let doc = qt_json::document(br#"["\ud83c", "\ud83c\udfac"]"#).unwrap();
+    let qt_json::Json::Array(items) = doc else {
         panic!("an array");
     };
-    assert_eq!(qjson::to_string(items.first()), "\u{fffd}");
-    assert_eq!(qjson::to_string(items.get(1)), "\u{1f3ac}");
+    assert_eq!(items.first().str().to_string(), "\u{fffd}");
+    assert_eq!(items.get(1).str().to_string(), "\u{1f3ac}");
 }
 
 // difference: settings/one-process-one-file-two-qsettings

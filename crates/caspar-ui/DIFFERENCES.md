@@ -32,6 +32,19 @@
 - **The dock tab bar grows with the font size.** 21 px at the 12 px default,
   as the original; taller at larger sizes so the titles are not cut. <!-- difference: ui/dock-tab-bar-grows-font-size -->
 
+## Colour text (`src/color.rs`)
+
+- **Colour settings are read with the reader the original used for them**
+  (item 330), no longer with one parser that took both `#aarrggbb` and
+  `rgba()`. Preview border, active indicator and the PVW/STEP buttons go
+  through `QColor(QString)` (`qtcompat::color::from_string`), so an
+  `rgba(...)` or space-padded value there is invalid and the default is used,
+  as in the original. Header, clock and Library section-line colours and the
+  theme's style sheets go through Qt's style-sheet colour rules
+  (`qtcompat::color::from_style_sheet`): `rgba(1, 2, 3)` without alpha is
+  invalid, `rgba(1, 2, 3, 0.5)` is half transparent and `rgb(1.5, ...)`
+  rounds, as Qt paints them. <!-- difference: ui/colour-settings-read-original-reader -->
+
 ## Keyboard (`src/shortcuts.rs`)
 
 - **No keypad flag, one Enter.** egui does not say whether a key came from the

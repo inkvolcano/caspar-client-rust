@@ -1,5 +1,6 @@
 //! The window: menu bar, docked panels, overlays (`MainWindow`).
 
+use crate::color::ToColor32;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, FontId, LayerId, Order, Stroke, StrokeKind, Ui};

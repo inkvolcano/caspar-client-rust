@@ -51,8 +51,6 @@ Still open:
 
 - `Sheets` is off in the shell (`NoSheets`: the readiness check skips the
   sheet rows) until Sheets is hosted for caspar-ops. <!-- difference: ops/missingmedia-sheets-off-shell-readiness-check -->
-- `src/rules/qt.rs` (mostly re-exports of qtcompat; `mid16`, `first_section`
-  and `last_part` are still local). <!-- difference: ops/src-rules-qt-rs-mostly-re -->
 - `as_run_writer::home()` uses `std::env::home_dir()`. Switch to
   `caspar_settings::paths::home_path` (the `QDir::homePath()` port, now on
   main) so the AsRun, Logs and AutoSave folders resolve through one function. <!-- difference: ops/run-writer-home-uses-std-env -->

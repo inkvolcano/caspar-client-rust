@@ -10,6 +10,7 @@
 //! Panel crates that land later add a field here and an arm in
 //! `panels::draw`; nothing else in the window needs to change.
 
+use crate::color::ToColor32;
 use std::collections::BTreeMap;
 
 use caspar_core::events::{
@@ -33,7 +34,6 @@ use caspar_panel_status::status_bar::StatusBar;
 use caspar_updater::process_control::Running;
 use eframe::egui::Color32;
 
-use crate::color;
 use crate::config::Config;
 use crate::rundown_vm::CoreRundownVm;
 use crate::services::Services;
@@ -366,7 +366,7 @@ pub fn clock_settings(config: &Config) -> ClockSettings {
 }
 
 fn colour(config: &Config, name: &str) -> Option<Color32> {
-    color::parse(config.get(name)).map(|c| c.to_color32())
+    qtcompat::color::from_style_sheet(config.get(name)).map(|c| c.to_color32())
 }
 
 /// "HH:mm:ss", the time the status bar and the logs put before a line.
@@ -1774,10 +1774,10 @@ impl ServerStatusHost for ShellHost<'_> {
         self.shell.autostep = on;
     }
     fn pvw_colour(&self) -> Option<Color32> {
-        color::parse(&self.shell.appearance.pvw_button).map(|c| c.to_color32())
+        qtcompat::color::from_string(&self.shell.appearance.pvw_button).map(|c| c.to_color32())
     }
     fn step_colour(&self) -> Option<Color32> {
-        color::parse(&self.shell.appearance.step_button).map(|c| c.to_color32())
+        qtcompat::color::from_string(&self.shell.appearance.step_button).map(|c| c.to_color32())
     }
     fn cache_status(&self) -> CacheStatus {
         self.sheets.as_ref().map(|s| s.cache()).unwrap_or_default()
