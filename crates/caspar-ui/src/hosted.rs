@@ -85,13 +85,6 @@ impl Library {
         }
     }
 
-    /// The channel and layer selectors a dropped row takes.
-    pub fn drop_target(&self) -> (i32, i32) {
-        match self {
-            Library::Mock(panel) => (panel.drop_channel(), panel.drop_videolayer()),
-            Library::Db { panel, .. } => (panel.drop_channel(), panel.drop_videolayer()),
-        }
-    }
 
     /// One frame's events: the bus with a database, the mock's queue without.
     pub fn pump(&mut self, services: Option<&Services>) {
