@@ -37,6 +37,8 @@ pub struct KeyValueDialog {
     /// Where it opens: [`crate::dialog_position::move_near_cursor`] at the press.
     position: Option<egui::Pos2>,
     focus_value: bool,
+    /// `selectAll()` on the value box at the next draw.
+    select_value: bool,
 }
 
 /// What a frame of the dialog came to.
@@ -61,6 +63,7 @@ impl KeyValueDialog {
             cycle_values: String::new(),
             position: None,
             focus_value: false,
+            select_value: false,
         }
     }
 
@@ -73,6 +76,8 @@ impl KeyValueDialog {
     /// Sets the value field.
     pub fn set_value(&mut self, value: &str) {
         self.value = value.to_string();
+        // `setPlainText(value)` then `selectAll()`.
+        self.select_value = true;
     }
 
     /// `setMode`: an unknown mode leaves the current one.
@@ -154,23 +159,54 @@ impl KeyValueDialog {
         // KeyValueDialog.ui: 400x400, `exec()`ed.
         let window = caspar_common::os_window::OsWindow::new(self.title.clone())
             .id(egui::Id::unique(("key-value-dialog", self.title.as_str())))
-            .default_size([400.0, 400.0])
-            .modal(true)
+            .behaviour(&caspar_common::dialog_behaviour::KEY_VALUE)
             .at(self.position.take());
         let window = window.show(ctx, |ui| {
             let mut value_focused = false;
-            egui::Grid::new("key-value-grid")
-                .num_columns(2)
-                .show(ui, |ui| {
-                    ui.label("Key");
-                    ui.text_edit_singleline(&mut self.key);
-                    ui.end_row();
-
-                    ui.label("Value");
+            // KeyValueDialog.ui's QGridLayout: right-aligned labels, the
+            // fields in the second column, the value box taking the height
+            // the other rows leave (Qt's 6 px between rows).
+            use caspar_common::qt_grid::{Col, QtGrid};
+            let cycle = self.cycle_values_visible();
+            let labels: &[&str] = if cycle {
+                &["Key", "Value", "Mode", "Values"]
+            } else {
+                &["Key", "Value", "Mode"]
+            };
+            let bottom = ui.max_rect().bottom();
+            let mut grid = QtGrid::new(ui, &[Col::Labels(labels), Col::Fill]);
+            grid.row(ui, 22.0, |r| {
+                r.label(0, "Key", egui::Align::Max);
+                r.cell(1, 1, |ui| {
+                    // The key has the focus when the dialog opens (the first
+                    // field); setKey() gives it to the value instead.
+                    let key = ui.add_sized(
+                        ui.available_size(),
+                        caspar_common::text_field::TextField::singleline(&mut self.key),
+                    );
+                    if !self.focus_value {
+                        caspar_common::os_window::focus_on_open(key);
+                    }
+                });
+            });
+            // Below the value: Mode, Values when shown, the OK row.
+            let button = caspar_common::dialog::push_button_metrics(ui.ctx())
+                .map_or(23.0, |m| m.height.max(23.0));
+            let below = 22.0 + 6.0 + if cycle { 28.0 } else { 0.0 } + button;
+            let value_height = grid.stretch_height(bottom, below).max(22.0);
+            grid.row(ui, value_height, |r| {
+                // Qt::AlignRight|Qt::AlignTop.
+                let rect = r.rect(0, 1);
+                r.in_rect(rect, egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    ui.label("Value")
+                });
+                r.cell(1, 1, |ui| {
                     // The .ui sets tabChangesFocus on this field.
-                    let value = ui.add(
-                        egui::TextEdit::multiline(&mut self.value)
-                            .lock_focus(false)
+                    let value = ui.add_sized(
+                        ui.available_size(),
+                        caspar_common::text_field::TextField::multiline(&mut self.value)
+                            .tab_changes_focus(true)
+                            .select_all(std::mem::take(&mut self.select_value))
                             .desired_rows(3),
                     );
                     if self.focus_value {
@@ -178,27 +214,37 @@ impl KeyValueDialog {
                         self.focus_value = false;
                     }
                     value_focused = value.has_focus();
-                    ui.end_row();
-
-                    ui.label("Mode");
+                });
+            });
+            grid.row(ui, 22.0, |r| {
+                r.label(0, "Mode", egui::Align::Max);
+                r.cell(1, 1, |ui| {
                     egui::ComboBox::from_id_salt("key-value-mode")
+                        .width(ui.available_width())
                         .selected_text(MODES[self.mode_index].0)
                         .show_ui(ui, |ui| {
                             for (index, (text, _)) in MODES.iter().enumerate() {
                                 ui.selectable_value(&mut self.mode_index, index, *text);
                             }
                         });
-                    ui.end_row();
-
-                    if self.cycle_values_visible() {
-                        ui.label("Values");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.cycle_values)
-                                .hint_text("option1|option2|option3"),
-                        );
-                        ui.end_row();
-                    }
                 });
+            });
+            if cycle {
+                grid.row(ui, 22.0, |r| {
+                    r.label(0, "Values", egui::Align::Max);
+                    r.cell(1, 1, |ui| {
+                        ui.add_sized(
+                            ui.available_size(),
+                            caspar_common::text_field::TextField::singleline(
+                                &mut self.cycle_values,
+                            )
+                            .hint_text("option1|option2|option3"),
+                        );
+                    });
+                });
+            }
+            grid.finish(ui);
+            ui.add_space(caspar_common::dialog::QT_LAYOUT_SPACING - ui.spacing().item_spacing.y);
             // "&OK" after a spacer, focusable: as the first auto-default
             // button after the fields it is the default, so Enter in a field
             // presses it; Alt+O too, and Esc rejects.
@@ -210,7 +256,15 @@ impl KeyValueDialog {
             let row = caspar_common::button_box::FixedRow::new()
                 .stretch()
                 .button("&OK");
-            let r = caspar_common::dialog::fixed_row(ui, &row, &|_| true, true, true);
+            // KeyValueDialog.ui: pushButtonOK minimumSize 75x23.
+            let r = caspar_common::dialog::fixed_row_sized(
+                ui,
+                &row,
+                &|_| true,
+                true,
+                true,
+                egui::vec2(75.0, 23.0),
+            );
             if r.clicked.is_some() {
                 if let Some(result) = self.accept() {
                     outcome = DialogOutcome::Accepted(result);
@@ -306,6 +360,28 @@ mod tests {
             // keypad-Enter accept (an event filter on textEditValue) is gone.
             assert_eq!(outcome, DialogOutcome::Open, "frame {frame}");
         }
-        assert_eq!(dialog.value(), "x\n");
+        // `setValue` selected all of it (setPlainText, selectAll), so the
+        // new line replaced it, as in the C++.
+        assert_eq!(dialog.value(), "\n");
+    }
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::*;
+
+    #[test]
+    fn key_value_tab_order_is_qts() {
+        // Key, value, mode, OK; Cancel is Qt::NoFocus (dialog_behaviour.golden).
+        let mut dialog = KeyValueDialog::new("New Template Data");
+        let ctx = egui::Context::default();
+        let chain = caspar_common::focus::tab_chain(
+            &ctx,
+            |ui| {
+                dialog.show(ui.ctx());
+            },
+            20,
+        );
+        assert_eq!(chain, ["?", "?", "?", "OK"]);
     }
 }

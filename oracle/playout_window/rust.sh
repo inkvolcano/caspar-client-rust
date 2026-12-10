@@ -3,13 +3,14 @@
 # it on the C++ one, and compare with the C++ capture. Writes the matrix
 # table (report.py) to oracle/playout_window/build/report.md.
 #
-#   oracle/playout_window/rust.sh [playout_window_more]
+#   oracle/playout_window/rust.sh [playout_window_pvw|playout_window_more]
 #
-# With playout_window_more it plays the follow-up scenario (no matrix table).
+# With another scenario name it plays that one (the matrix table only for
+# playout_window).
 #
 # Builds target/release/caspar-client; needs xvfb, xdotool and python3.
 # Exits 1 when the Rust window sent anything other than
-# fixtures/<name>.transcript.
+# fixtures/<name>.transcript with expected.py's rules applied.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -32,8 +33,10 @@ DISPLAY="$DISPLAY_NUMBER" python3 "$ROOT/oracle/smoke/capture.py" "$ROOT/target/
 if [ "$NAME" = playout_window ]; then
     python3 "$HERE/report.py" "$FIXTURES/$NAME.transcript" "$OUT/rust.$NAME" > "$OUT/report.md"
 fi
-if diff -u "$FIXTURES/$NAME.transcript" "$OUT/rust.$NAME"; then
-    echo "the Rust window sent what the C++ client sent"
+# The C++ capture with the C++ bugs the port fixes on purpose rewritten (expected.py).
+python3 "$HERE/expected.py" "$NAME" < "$FIXTURES/$NAME.transcript" > "$OUT/expected.$NAME"
+if diff -u "$OUT/expected.$NAME" "$OUT/rust.$NAME"; then
+    echo "the Rust window sent what the C++ client sent (bar the fixes in expected.py)"
 else
     exit 1
 fi

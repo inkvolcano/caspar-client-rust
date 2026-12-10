@@ -147,6 +147,17 @@ def main():
         if args.write:
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(fresh)
+    # Every & mnemonic of the C++ client is still answered in Rust (item 422).
+    mnemonics = [sys.executable, "-I", os.path.join(ROOT, "tools", "mnemonic-audit.py"), args.client]
+    if args.write:
+        with open(os.path.join(ROOT, "docs", "parity", "mnemonics.md"), "w", encoding="utf-8") as fh:
+            fh.write(subprocess.run(mnemonics, capture_output=True, text=True, check=True).stdout)
+    checked = subprocess.run(mnemonics + ["--check"], capture_output=True, text=True)
+    report.append("**docs/parity/mnemonics.md**: " + ("up to date." if checked.returncode == 0 else
+                                                      "out of date or a mnemonic is missing: "
+                                                      + checked.stderr.strip().replace("\n", "; ")))
+    report.append("")
+    failed = failed or checked.returncode != 0
     text = "\n".join(report) + "\n"
     print(text)
     if args.summary:

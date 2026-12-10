@@ -17,6 +17,7 @@ use caspar_common::button_box::{MessageSpec, StandardButton};
 use caspar_common::dialog::{self, MessageBox};
 use caspar_common::os_window::OsWindow;
 use caspar_core::client::DatabaseSource;
+use caspar_ops::ui::dialogs::{FindReplaceWindow, ReadinessWindow};
 use caspar_panel_inspector::key_value_dialog::KeyValueDialog;
 use caspar_panel_library::presets::PresetDialog;
 use caspar_panel_rundown::open_from_url::OpenRundownFromUrlDialog;
@@ -49,6 +50,9 @@ const SCENES: &[&str] = &[
     "box-warning",
     "box-question",
     "box-question-three",
+    "box-bug-report",
+    "find-replace",
+    "readiness",
 ];
 
 enum Open {
@@ -59,6 +63,8 @@ enum Open {
     Repository(OpenRundownFromUrlDialog),
     Input(i32, String, usize),
     Box(MessageBox),
+    Find(FindReplaceWindow),
+    Readiness(ReadinessWindow),
 }
 
 struct Capture {
@@ -79,6 +85,7 @@ struct Capture {
 impl Capture {
     fn start(&mut self) {
         let name = self.scenes[self.at].clone();
+        caspar_common::geometry_dump::set_scene(Some(&name));
         self.name = name.clone();
         self.help = Help::new(Some(&self.services));
         self.open = Open::None;
@@ -102,6 +109,9 @@ impl Capture {
             "box-information" => "Rundown Versions".into(),
             "box-warning" => "Put Back".into(),
             "box-question" => "Stop Download".into(),
+            "box-bug-report" => "Bug Report".into(),
+            "find-replace" => "Find and Replace".into(),
+            "readiness" => "Check Before Going Live".into(),
             _ => "Server Config".into(),
         };
         self.window = match name.as_str() {
@@ -160,8 +170,24 @@ impl Capture {
                 self.open = Open::Input(10, String::new(), 0);
                 Id::unique(("visual-input", n))
             }
+            "find-replace" => {
+                self.open = Open::Find(FindReplaceWindow::default());
+                title_id("Find and Replace")
+            }
+            "readiness" => {
+                self.open = Open::Readiness(ReadinessWindow::default());
+                title_id("Check Before Going Live")
+            }
             n if n.starts_with("box-") => {
                 let spec = match n {
+                    "box-bug-report" => caspar_updater::ui::bug_report_message(
+                        &caspar_updater::bug_report::Shown {
+                            warning: false,
+                            text: "Collected to\n/tmp/CasparCG Bug Report/bug-report.zip".into(),
+                            informative: "Send that file with a line on what you were doing when it happened.\n\nTokens, API keys and passwords were removed from the database copy.\n\nzipped".into(),
+                            folder: "/tmp/CasparCG Bug Report".into(),
+                        },
+                    ),
                     "box-information" => MessageSpec::information(
                         "Rundown Versions",
                         "This rundown has not been saved yet, so it has no versions.",
@@ -271,6 +297,12 @@ impl Capture {
             Open::Box(b) => {
                 let _ = b.show(ctx, window);
             }
+            Open::Find(w) => {
+                let _ = w.show(ctx, &mut [], None, &mut Vec::new());
+            }
+            Open::Readiness(w) => {
+                let _ = w.show(ctx, None, &mut false);
+            }
         }
     }
 }
@@ -308,6 +340,10 @@ impl eframe::App for Capture {
             // The window's client area as X has it (eframe does not take
             // pictures of immediate viewports): `import` of the window the
             // window manager-less Xvfb shows under that title.
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "runs on its own thread, never the frame's"
+            )]
             std::thread::spawn(move || {
                 let id = std::process::Command::new("xdotool")
                     .args(["search", "--onlyvisible", "--name"])

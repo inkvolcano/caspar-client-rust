@@ -94,6 +94,16 @@ pub fn form(item_type: &str) -> Form {
     }
 }
 
+/// The frame rate a row's delay label counts in. The output widgets (HTTP
+/// GET/POST, GPI output, OSC output, Shell Command) call `formatDelay` with
+/// no rate, which counts frames at 50 fps whatever the channel runs at.
+pub fn delay_fps(item: &RundownItem) -> f64 {
+    match item.item_type.as_str() {
+        "HTTPGET" | "HTTPPOST" | "GPIOUTPUT" | "OSCOUTPUT" | "SHELLCOMMAND" => 0.0,
+        _ => item.fps,
+    }
+}
+
 /// `setupBottomRow`: five columns, device, layer, delay, duration and remote
 /// trigger, so values line up down the rundown whatever the type. A label of
 /// the type's own (the GPI output port) takes the first empty column. With
@@ -106,14 +116,20 @@ pub fn bottom_columns(item: &RundownItem, settings: &DisplaySettings) -> Vec<Opt
         columns[0] = Some(item.device.clone());
     }
     if f.videolayer {
-        columns[1] = Some(format::videolayer_label(item.videolayer));
+        // The Clear Output form has a `labelVideolayer` its widget never
+        // writes: the column is there, empty.
+        columns[1] = Some(if item.item_type == "CLEAROUTPUT" {
+            String::new()
+        } else {
+            format::videolayer_label(item.videolayer)
+        });
     }
     if f.delay {
         columns[2] = Some(format::format_delay(
             item.delay,
             &settings.delay_unit,
             &settings.duration_format,
-            item.fps,
+            delay_fps(item),
         ));
     }
     if f.duration {
@@ -164,11 +180,18 @@ pub fn duration_text(item: &RundownItem, settings: &DisplaySettings) -> String {
 /// Whether the channel badge names the layer. Every row's badge reads
 /// `channel-layer`, the control rows' too although they have no layer
 /// column: 41 forms call `setupChannelBadge(..., getChannel(),
-/// getVideolayer())`, and the five that pass channel 0 (separator, the three
-/// gateways, Stop auto-loops) have it put back to the command's channel and
-/// layer by the channel signal on reading. Only the separator keeps "0".
+/// getVideolayer())`, and of the five that pass channel 0 the three
+/// gateways show arrows instead. The separator and Stop auto-loops keep
+/// "0": their widgets listen to no channel signal
+/// (tests/golden/row_text.transcript).
 pub fn badge_shows_videolayer(item_type: &str) -> bool {
-    item_type != "SEPARATOR"
+    !badge_is_zero(item_type)
+}
+
+/// The rows whose badge reads "0" in channel 0's colour, whatever their
+/// command's channel (`setupChannelBadge(frameItem, labelColor, 0)`).
+pub fn badge_is_zero(item_type: &str) -> bool {
+    matches!(item_type, "SEPARATOR" | "STOPAUTOLOOPS")
 }
 
 /// The status icons at the right of a row, left to right as the form orders
@@ -460,7 +483,7 @@ pub fn row_height(item: &RundownItem, compact_view: bool) -> f32 {
         for child in &group.children {
             counts.add(&child.item_type);
         }
-        return format::group_row_height(counts.lines().len(), compact_view);
+        return format::group_row_height(counts.line_count(), compact_view);
     }
     if compact_view {
         COMPACT_ITEM_HEIGHT

@@ -27,7 +27,8 @@ fn what_is_edited_in_the_inspector_is_what_plays() {
 
     assert_eq!(
         op.rundown_rows(),
-        ["Opener, movie, main, channel 2, layer 30"]
+        // A looping movie shows the loop overlay (`labelLoopOverlay`).
+        ["Opener, movie, main, channel 2, layer 30, loop"]
     );
     let row = op.row_rect("Opener");
     op.snapshot("inspector_edit_row", row);

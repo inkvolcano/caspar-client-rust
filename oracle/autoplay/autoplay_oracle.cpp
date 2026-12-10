@@ -22,7 +22,9 @@
 // starting a timer - is Qt's own code doing what it does.
 //
 // One thing is changed on purpose: every coarse timer is made precise when
-// it is started (Qt lets a coarse timer run up to 5% off to share wake-ups;
+// it is started (QTimer::start below; makeTimersPrecise catches Qt's own),
+// so it takes its place among timers due at the same moment as a precise
+// timer would (Qt lets a coarse timer run up to 5% off to share wake-ups;
 // the Auto-Loop's 1 Hz timer is one). The port ticks exactly, a deliberate
 // difference listed in crates/caspar-onair/DIFFERENCES.md and checked on
 // its own by oracle/caspar-onair. Here the C++ is held to the exact tick so
@@ -42,6 +44,7 @@
 #include "CasparDevice.h"
 #include "DatabaseManager.h"
 #include "DeviceManager.h"
+#include "OscDeviceManager.h"
 #include "EventManager.h"
 #include "GpiManager.h"
 #include "OscSubscriptionRegistry.h"
@@ -56,6 +59,7 @@
 #include "Rundown/AbstractRundownWidget.h"
 #include "Rundown/RundownTreeWidget.h"
 #include "Rundown/RundownTreeBaseWidget.h"
+#include "Rundown/RundownWidgetHelper.h"
 #include "Events/Inspector/TargetChangedEvent.h"
 
 #include <QtGui/QUndoStack>
@@ -75,6 +79,8 @@
 #include <QtNetwork/QTcpSocket>
 #include <QtSql/QSqlDatabase>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QAbstractButton>
+#include <QtWidgets/QLabel>
 #include <QtWidgets/QTreeWidget>
 
 #include <dlfcn.h>
@@ -83,6 +89,7 @@
 #include <signal.h>
 #include <time.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -133,6 +140,10 @@ void makeTimersPrecise()
         if (t->timerType != Qt::PreciseTimer)
         {
             list.removeAt(i);
+            // Qt keeps a very coarse timer's interval in whole seconds
+            // (QTimerInfoList::registerTimer); a precise one's is in ms.
+            if (t->timerType == Qt::VeryCoarseTimer)
+                t->interval *= 1000;
             t->timerType = Qt::PreciseTimer;
             const int64_t due = now + t->interval * MS;
             t->timeout.tv_sec = due / (1000 * MS);
@@ -209,6 +220,52 @@ extern "C" int poll(pollfd* fds, nfds_t count, int timeoutMs)
         return ppoll(fds, count, nullptr, nullptr);
     const timespec timeout = {timeoutMs / 1000, (timeoutMs % 1000) * 1000000L};
     return ppoll(fds, count, &timeout, nullptr);
+}
+
+// The client's QTimers made precise at the moment they are started, which
+// is where a timer's place among those due at the same moment is decided.
+// makeTimersPrecise alone does it only when the pass of the event loop is
+// over: a 1 Hz Auto-Loop timer restarted by a slot then went behind every
+// repeating timer that Qt re-armed later in the same pass for the same
+// millisecond, an order no precise QTimer has (seen as two Auto-Loop rows
+// due together firing the other way round). The client is linked into this
+// executable, so its calls land here; Qt's own come out the same.
+namespace vclock {
+
+template <typename F>
+F realQt(const char* symbol)
+{
+    void* real = dlvsym(RTLD_NEXT, symbol, "Qt_6");
+    if (real == nullptr)
+        real = dlsym(RTLD_NEXT, symbol); // a Qt built without symbol versions
+    if (real == nullptr)
+    {
+        fprintf(stderr, "autoplay_oracle: Qt's %s not found: %s\n", symbol, dlerror());
+        abort();
+    }
+    return reinterpret_cast<F>(real);
+}
+
+void precise(QTimer* timer)
+{
+    if (on && timer->timerType() != Qt::PreciseTimer)
+        timer->setTimerType(Qt::PreciseTimer);
+}
+
+} // namespace vclock
+
+void QTimer::start()
+{
+    static auto real = vclock::realQt<void (*)(QTimer*)>("_ZN6QTimer5startEv");
+    vclock::precise(this);
+    real(this);
+}
+
+void QTimer::start(int msec)
+{
+    static auto real = vclock::realQt<void (*)(QTimer*, int)>("_ZN6QTimer5startEi");
+    vclock::precise(this);
+    real(this, msec);
 }
 
 namespace {
@@ -571,6 +628,9 @@ struct Case
     QString delayType = "Frames";
     QString durationUnit = "Frames";
     QString xml;
+    // `config <name> <value>` lines: Configuration rows set before the
+    // rundown opens (the row text cases, work item 411).
+    QList<QPair<QString, QString>> config;
     QList<Step> steps;
     qint64 end = 0;
 };
@@ -720,12 +780,86 @@ bool runEdit(RundownTreeWidget*& widget, QTreeWidget*& tree, const Step& step)
     return true;
 }
 
+// ---------------------------------------------------------------------------
+// What the rows show (work item 411)
+// ---------------------------------------------------------------------------
+
+// Escapes a text for one transcript line.
+QString escaped(const QString& text)
+{
+    QString result = text;
+    result.replace('\\', "\\\\").replace('\n', "\\n").replace('\r', "\\r").replace('\t', "\\t");
+    return result;
+}
+
+// `texts`: every row that is on screen (its groups open), top to bottom,
+// with each text its item widget shows: the labels and buttons that are
+// visible and say something, and the tooltips, left to right (then top to
+// bottom), as `text <path> <x> <y> <kind> <objectName> <text>`.
+void dumpTexts(QTreeWidget* tree)
+{
+    QList<QPair<QString, QTreeWidgetItem*>> pending;
+    for (int i = tree->topLevelItemCount() - 1; i >= 0; i--)
+        pending.prepend({QString::number(i), tree->topLevelItem(i)});
+    QList<QPair<QString, QTreeWidgetItem*>> rows;
+    while (!pending.isEmpty())
+    {
+        const auto next = pending.takeFirst();
+        rows.append(next);
+        if (next.second->isExpanded())
+            for (int c = next.second->childCount() - 1; c >= 0; c--)
+                pending.prepend({next.first + "." + QString::number(c), next.second->child(c)});
+    }
+    for (const auto& row : rows)
+    {
+        QWidget* widget = tree->itemWidget(row.second, 0);
+        auto* item = dynamic_cast<AbstractRundownWidget*>(widget);
+        if (item == nullptr)
+            continue;
+        out << "row " << caseMs() << " " << row.first << "\n";
+        struct Shown { int x; int y; QString kind; QString name; QString text; };
+        QList<Shown> shown;
+        for (QWidget* child : widget->findChildren<QWidget*>())
+        {
+            if (!child->isVisibleTo(widget))
+                continue;
+            // A label laid out at no size (the group's labelDuration) is
+            // never seen.
+            bool empty = false;
+            for (QWidget* w = child; w != nullptr && w != widget; w = w->parentWidget())
+                empty = empty || w->width() <= 0 || w->height() <= 0;
+            if (empty && qEnvironmentVariableIsSet("ROW_TEXT_DEBUG"))
+                for (QWidget* w = child; w != nullptr && w != widget; w = w->parentWidget())
+                    out << "debug " << w->objectName() << " " << w->width() << "x" << w->height() << "\n";
+            if (empty)
+                continue;
+            const QPoint at = child->mapTo(widget, QPoint(0, 0));
+            if (auto* label = qobject_cast<QLabel*>(child); label != nullptr && !label->text().isEmpty())
+                shown.append({at.x(), at.y(), "label", label->objectName(), label->text()});
+            else if (auto* button = qobject_cast<QAbstractButton*>(child); button != nullptr && !button->text().isEmpty())
+                shown.append({at.x(), at.y(), "button", button->objectName(), button->text()});
+            if (!child->toolTip().isEmpty())
+                shown.append({at.x(), at.y(), "tip", child->objectName(), child->toolTip()});
+        }
+        std::stable_sort(shown.begin(), shown.end(), [](const Shown& a, const Shown& b) {
+            return a.x != b.x ? a.x < b.x : a.y < b.y;
+        });
+        for (const Shown& s : shown)
+            out << "text " << row.first << " " << s.x << " " << s.y << " " << s.kind << " "
+                << (s.name.isEmpty() ? QString("-") : s.name) << " " << escaped(s.text) << "\n";
+    }
+}
+
 void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
 {
     main.reset();
     backup.reset();
     DatabaseManager::getInstance().updateConfiguration(ConfigurationModel(0, "DelayType", c.delayType));
     DatabaseManager::getInstance().updateConfiguration(ConfigurationModel(0, "DurationUnit", c.durationUnit));
+    for (const auto& setting : c.config)
+        DatabaseManager::getInstance().updateConfiguration(ConfigurationModel(0, setting.first, setting.second));
+    // The rows read some settings once per process (ReverseOscTime, ...).
+    RundownWidgetHelper::invalidateConfigCache();
 
     const QString path = QDir(folder).filePath("case.xml");
     {
@@ -737,6 +871,16 @@ void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
     out << "case " << c.name << "\n";
 
     auto* widget = new RundownTreeWidget();
+    // A case that looks at the rows (`texts`) has the rundown on screen, so
+    // its rows are laid out and shown as in the window.
+    bool looks = false;
+    for (const Step& step : c.steps)
+        looks = looks || step.action == "texts";
+    if (looks)
+    {
+        widget->resize(1600, 3000);
+        widget->show();
+    }
     widget->openRundown(path);
     widget->setActive(true);
     // The rows subscribe their OSC addresses from zero timers.
@@ -787,6 +931,12 @@ void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
                     server.down();
                 else
                     server.up();
+                continue;
+            }
+            if (step.action == "texts")
+            {
+                if (tree != nullptr)
+                    dumpTexts(tree);
                 continue;
             }
             if (runEdit(widget, tree, step))
@@ -862,6 +1012,10 @@ int main(int argc, char* argv[])
     EventManager::getInstance().initialize();
     GpiManager::getInstance().initialize();
     DeviceManager::getInstance().initialize();
+    // As Main.cpp does next: rows in a trigger bank wait for its control
+    // listener (configureBankOscSubscriptions retries on a zero timer until
+    // it is there).
+    OscDeviceManager::getInstance().initialize();
 
     // What the rows see of each server's connection (CasparDevice::isConnected,
     // which every executePlay checks): a `state` line when it changes in a case.
@@ -916,6 +1070,8 @@ int main(int argc, char* argv[])
             current.delayType = line.section(' ', 1, 1);
             current.durationUnit = line.section(' ', 2, 2);
         }
+        else if (word == "config")
+            current.config.append({line.section(' ', 1, 1), line.section(' ', 2)});
         else if (word == "xml")
             current.xml = line.mid(4);
         else if (word == "at")
