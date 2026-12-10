@@ -279,9 +279,10 @@ impl TextFieldOutput {
         self.response.changed() || self.cleared
     }
 
-    /// Qt's `editingFinished`: Return was pressed or the focus left.
+    /// Qt's `editingFinished`: Return was pressed or the focus left (not
+    /// to the field's own context menu: Qt's `PopupFocusReason`).
     pub fn editing_finished(&self) -> bool {
-        self.return_pressed || self.response.lost_focus()
+        self.return_pressed || left(&self.response)
     }
 }
 
@@ -940,21 +941,40 @@ impl<'t> TextField<'t> {
         if self.enabled && shows_menu {
             let reader = clipboard_reader(&ctx);
             // Built only while the menu is open: the clipboard is read then.
-            let engine = &st.engine;
-            let selectable = self.selectable;
-            crate::menu::context_menu(&response, |ui| {
-                let clip_text = reader.as_ref().and_then(|r| r());
-                let has_clip =
-                    reader.is_none() || clip_text.as_deref().is_some_and(|t| !t.is_empty());
-                let items = match engine {
-                    Engine::Line(c) => Some(line_edit_menu(c, scheme, has_clip)),
-                    Engine::Text(c) => text_edit_menu(c, scheme, has_clip, selectable),
+            {
+                let engine = &st.engine;
+                let selectable = self.selectable;
+                let items = || {
+                    let clip_text = reader.as_ref().and_then(|r| r());
+                    let has_clip =
+                        reader.is_none() || clip_text.as_deref().is_some_and(|t| !t.is_empty());
+                    let items = match engine {
+                        Engine::Line(c) => Some(line_edit_menu(c, scheme, has_clip)),
+                        Engine::Text(c) => text_edit_menu(c, scheme, has_clip, selectable),
+                    };
+                    items.map(|items| without_window_keys(&ctx, items))
                 };
-                if let Some(a) = items.and_then(|items| draw_menu(ui, &items)) {
-                    menu_action = Some(a);
-                    ui.close();
-                }
-            });
+                crate::menu::context_menu(&response, |ui| {
+                    let letters = crate::text_menu::typed_letters(ui.ctx());
+                    if let Some(a) = items().and_then(|items| draw_menu(ui, &items, &letters)) {
+                        menu_action = Some(a);
+                    }
+                });
+                // The Menu key (Shift+F10 on Windows): the same menu at the
+                // cursor (`ImCursorRectangle`, work item 423).
+                let menu_key = crate::context_key::opens(ui, id);
+                let (_, cursor) = engine.range();
+                let at = galley
+                    .pos_from_cursor(CCursor::new(cursor))
+                    .translate(galley_pos.to_vec2())
+                    .center();
+                crate::context_key::show(ui, id, menu_key, at, |ui| {
+                    let letters = crate::text_menu::typed_letters(ui.ctx());
+                    if let Some(a) = items().and_then(|items| draw_menu(ui, &items, &letters)) {
+                        menu_action = Some(a);
+                    }
+                });
+            }
             if let Some(action) = menu_action {
                 let clip_text = if action == EditAction::Paste {
                     reader.as_ref().and_then(|r| r())
@@ -1061,6 +1081,20 @@ impl<'t> TextField<'t> {
         )));
         egui_state.store(&ctx, id);
 
+        // The focus went to the field's own context menu: no editingFinished
+        // then; it comes when the focus goes elsewhere after the menu.
+        let to_menu = id.with("caspar_left_to_menu");
+        if response.has_focus() {
+            ctx.data_mut(|d| d.remove::<bool>(to_menu));
+        } else if menu_open(&ctx, id) {
+            if response.lost_focus() {
+                ctx.data_mut(|d| d.insert_temp(to_menu, true));
+            }
+        } else if ctx.data_mut(|d| d.remove_temp::<bool>(to_menu)).is_some() {
+            let pass = ctx.cumulative_pass_nr();
+            ctx.data_mut(|d| d.insert_temp(id.with("caspar_finished"), ReturnedOn(pass)));
+        }
+
         if return_pressed {
             let pass = ctx.cumulative_pass_nr();
             ctx.data_mut(|d| d.insert_temp(response.id.with("caspar_returned"), ReturnedOn(pass)));
@@ -1080,7 +1114,35 @@ struct ReturnedOn(u64);
 /// Return was pressed in it this frame (with acceptable text) or the focus
 /// left it. Same as [`TextFieldOutput::editing_finished`].
 pub fn editing_finished(response: &Response) -> bool {
-    response.lost_focus() || returned(response)
+    left(response) || returned(response)
+}
+
+/// The focus left the field, other than to its own context menu: Qt's
+/// `focusOutEvent` emits no `editingFinished` for `PopupFocusReason`.
+fn left(response: &Response) -> bool {
+    let pass = response.ctx.cumulative_pass_nr();
+    let after_menu = response
+        .ctx
+        .data(|d| d.get_temp::<ReturnedOn>(response.id.with("caspar_finished")))
+        .is_some_and(|ReturnedOn(at)| at == pass);
+    (response.lost_focus() && !menu_open(&response.ctx, response.id)) || after_menu
+}
+
+/// Whether the field `id`'s own context menu (opened from the keyboard) is
+/// up, or just closed with the focus on its way back: the field is still
+/// being edited then, as in Qt.
+pub fn menu_open(ctx: &egui::Context, id: Id) -> bool {
+    crate::context_key::holds_focus(ctx, id)
+}
+
+/// Whether `id` is a [`TextField`] drawn in this or the last frame.
+pub fn is_text_field(ctx: &egui::Context, id: Id) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| {
+        d.get_temp::<Registry>(Id::NULL.with("caspar_text_fields"))
+            .and_then(|r| r.fields.get(&id).map(|(_, seen)| *seen + 1 >= pass))
+            .unwrap_or(false)
+    })
 }
 
 /// Return or Enter was pressed in the field this frame (`returnPressed`).
@@ -1147,30 +1209,53 @@ fn map_key(key: egui::Key, m: egui::Modifiers) -> Option<(Key, Mods)> {
 }
 
 /// Draws Qt's menu; returns the entry chosen.
-fn draw_menu(ui: &mut Ui, items: &[MenuItem]) -> Option<EditAction> {
-    let mut chosen = None;
-    for item in items {
-        match item {
-            MenuItem::Separator => {
-                crate::menu::separator(ui);
-            }
+fn draw_menu(ui: &mut Ui, items: &[MenuItem], letters: &[char]) -> Option<EditAction> {
+    use crate::text_menu::{draw_lines, MenuLine};
+    let platform = crate::context_key::platform(ui.ctx());
+    let lines: Vec<Option<MenuLine<'_>>> = items
+        .iter()
+        .map(|item| match item {
+            MenuItem::Separator => None,
             MenuItem::Action {
                 action,
                 shortcut,
                 enabled,
-            } => {
-                // Drawn as QMenu draws a QAction: `&` a mnemonic, the
-                // shortcut in the menu's shortcut column.
-                if crate::menu::Item::new(action.label())
-                    .shortcut(shortcut.as_deref())
-                    .enabled(*enabled)
-                    .ui(ui)
-                    .clicked()
-                {
-                    chosen = Some(*action);
-                }
+            } => Some(MenuLine {
+                text: action.label(),
+                shortcut: shortcut.as_deref(),
+                enabled: *enabled,
+            }),
+        })
+        .collect();
+    let index = draw_lines(ui, &lines, letters, platform)?;
+    match &items[index] {
+        MenuItem::Action { action, .. } => Some(*action),
+        MenuItem::Separator => None,
+    }
+}
+
+/// `ACCEL_KEY`: an entry shows no key when an enabled shortcut of the
+/// window has it (Undo and Redo are the client's Edit menu keys).
+fn without_window_keys(ctx: &egui::Context, mut items: Vec<MenuItem>) -> Vec<MenuItem> {
+    let bound = crate::context_key::bound(ctx);
+    for item in &mut items {
+        if let MenuItem::Action {
+            action, shortcut, ..
+        } = item
+        {
+            let taken = match action {
+                EditAction::Undo => bound.undo,
+                EditAction::Redo => bound.redo,
+                EditAction::Cut => bound.cut,
+                EditAction::Copy => bound.copy,
+                EditAction::Paste => bound.paste,
+                EditAction::SelectAll => bound.select_all,
+                EditAction::Delete => false,
+            };
+            if taken {
+                *shortcut = None;
             }
         }
     }
-    chosen
+    items
 }

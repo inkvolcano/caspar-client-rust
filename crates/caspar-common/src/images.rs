@@ -10,6 +10,7 @@
 //! Names are file names (`"Attention.png"`); the Qt resource path
 //! (`":/Graphics/Images/Attention.png"`) is accepted too.
 
+use crate::tool_tip::QtToolTip;
 use std::collections::HashMap;
 
 use egui::{ColorImage, Context, Id, Image, ImageSource, TextureHandle, TextureOptions, Vec2};
@@ -282,7 +283,7 @@ fn tool_button_sensed(
             );
         }
     }
-    response.on_hover_text(tip)
+    response.qt_tooltip(tip)
 }
 
 #[cfg(test)]

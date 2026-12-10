@@ -4,6 +4,10 @@
 //! calls [`Shotbox::drop_items`](crate::shotbox::Shotbox::drop_items).
 
 use caspar_common::drag_look;
+use caspar_common::tool_tip::QtToolTip;
+
+/// The row's own tooltip (`row.frame->setToolTip`).
+const ROW_HINT: &str = "Drag to reorder. Right-click to remove.";
 use egui::{Align, Button, Frame, Layout, RichText, Sense, Stroke, Ui, Vec2};
 
 use super::{badge_text, channel_color, chip, rgba};
@@ -197,8 +201,10 @@ impl ShotboxPanel {
                             Layout::left_to_right(Align::Center),
                             |ui| {
                                 ui.set_width(width);
-                                ui.add(egui::Label::new(shown).truncate())
-                                    .on_hover_text(format!("{} on {}", row.data.item_type, row.data.device_name));
+                                // The C++ label's "<type> on <server>" tooltip is
+                                // never shown: the label is transparent for the
+                                // mouse, so the row's hover shows instead.
+                                ui.add(egui::Label::new(shown).truncate());
                             },
                         );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -216,7 +222,7 @@ impl ShotboxPanel {
                                             .stroke(Stroke::new(1.0, rgba(80, 80, 80, 200)))
                                             .corner_radius(3.0)
                                             .min_size(button),
-                                    ).on_hover_text(tip);
+                                    ).qt_tooltip(tip);
                                 over_button |= pressed.contains_pointer();
                                 if pressed.clicked() {
                                     fire = Some((i, kind));
@@ -231,7 +237,11 @@ impl ShotboxPanel {
                     ui.scope_id().with(("shotbox-row", i)),
                     Sense::click_and_drag(),
                 )
-                .on_hover_text("Drag to reorder. Right-click to remove.");
+                // `HoverNote::attach(row.frame, ..., hint)`: the note above the hint.
+                .qt_tooltip_ui(
+                    &caspar_common::reference_image::hover_with_hint("", &row.data.note, ROW_HINT),
+                    |ui| caspar_common::tool_tip::note_hover(ui, &row.data.note, ROW_HINT),
+                );
             // `QApplication::startDragDistance()`, and the row's own picture
             // (`frame->grab()`) at Qt's default hot spot: its top left 10 px
             // right of and below the cursor.

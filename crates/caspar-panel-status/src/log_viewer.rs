@@ -3,6 +3,8 @@
 //! search; today's log is followed as it is written.
 
 use caspar_common::os_window::OsWindow;
+use caspar_common::qt_chrome::QtScrollArea as _;
+use caspar_common::tool_tip::QtToolTip;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -257,7 +259,7 @@ impl LogViewer {
                 area = area.vertical_scroll_offset(0.0);
             }
         }
-        let shown = area.show(ui, |ui| {
+        let shown = area.show_qt(ui, |ui| {
             ui.add(
                 egui::Label::new(RichText::new(&self.shown.0).monospace())
                     .selectable(true)
@@ -413,9 +415,8 @@ impl LogViewer {
                     {
                         self.search_changed_at = Some(now);
                     }
-                    ui.checkbox(&mut self.following, "Follow").on_hover_text(
-                        "Add new lines as the client writes them (today's log only).",
-                    );
+                    ui.checkbox(&mut self.following, "Follow")
+                        .qt_tooltip("Add new lines as the client writes them (today's log only).");
                 });
 
                 let bottom = 28.0;

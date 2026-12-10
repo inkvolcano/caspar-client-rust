@@ -197,11 +197,19 @@ pub fn tip(row: &Row) -> String {
     tip
 }
 
-/// A label with a tooltip of its own, where the original gives the label and
-/// its editor different ones.
-pub fn label_tip(id: &str) -> Option<&'static str> {
-    match id {
+/// The tooltip of a row's label, where the original gives the label one:
+/// the rows `addIntSetting`/`addDoubleSetting`/`addTextSetting` build carry
+/// the row's tip on the label too (without the restart line), and the
+/// reference picture row has a label tip of its own. Every other label has
+/// none (oracle/tooltips, settings_tooltips.golden).
+pub fn label_tip(row: &Row) -> Option<&'static str> {
+    match row.id {
         "ReferencePictureSource" => Some("The Inspector's From Preview button takes an item's reference picture from the server's preview channel."),
+        "RundownVersionsKept" | "AsRunDays" | "AsRunFolder" | "LogDays" | "FrozenAlarmSeconds"
+        | "WatchFolderSeconds" | "GatewayRecheckSeconds" | "MeterClipLevel" | "LoudnessTarget"
+        | "LoudnessAmberLU" | "LoudnessRedLU" | "ScannerPort" | "ServerReleasesUrl"
+        | "ServerNightliesUrl" | "RunSheetAmberSeconds" | "RunSheetRedSeconds"
+        | "LiveRunSheetToken" => Some(row.tip),
         _ => None,
     }
 }
@@ -915,9 +923,12 @@ mod tests {
             Some("Takes effect when the client starts again.")
         );
         assert!(!tip(row("DelayType")).contains("starts again"));
-        assert!(label_tip("ReferencePictureSource")
+        assert!(label_tip(row("ReferencePictureSource"))
             .unwrap()
             .starts_with("The Inspector's From Preview"));
+        // The label keeps the plain tip; the restart line is the editor's.
+        assert!(!label_tip(row("LogDays")).unwrap().contains("starts again"));
+        assert_eq!(label_tip(row("DelayType")), None);
     }
 
     #[test]
