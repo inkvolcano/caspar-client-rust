@@ -138,7 +138,6 @@ impl PanelContext<'_> {
     }
 }
 
-
 pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
     match kind {
         PanelKind::AudioLevels | PanelKind::Preview | PanelKind::Live => {
