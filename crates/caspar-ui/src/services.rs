@@ -68,14 +68,28 @@ pub struct Services {
 impl Services {
     /// `loadDatabase`, `DatabaseManager::initialize` and the managers, then
     /// `LibraryManager::initialize` and `DeviceManager::initialize`: servers
-    /// start connecting.
+    /// start connecting. [`Services::open`] and [`Services::start_servers`]
+    /// in one.
     pub fn start(source: &DatabaseSource) -> Result<Self, String> {
+        let mut services = Self::open(source)?;
+        services.start_servers();
+        Ok(services)
+    }
+
+    /// `Main.cpp` up to the main window: `loadDatabase`,
+    /// `DatabaseManager::initialize`, `EventManager` and `GpiManager`. No
+    /// server connects and no OSC listener opens until
+    /// [`Services::start_servers`], which `Main.cpp` does only after the
+    /// window is built, the command line's rundown is open and the startup
+    /// line is written. A rundown opened before then finds no servers
+    /// (`No DeviceModel found for name: ...` in the log, as in the original).
+    pub fn open(source: &DatabaseSource) -> Result<Self, String> {
         let database = open_database_in(&home_dir(), source)?;
         // The client's own logs kept this many days (Settings, 30 unless
         // set), and today's pruning done now that the number is known.
         let log_days = database.get_configuration_by_name("LogDays").value;
         caspar_log::set_keep_days(log_days.trim().parse().unwrap_or(0));
-        let mut core = ClientCore::open(database).map_err(|e| e.to_string())?;
+        let core = ClientCore::open(database).map_err(|e| e.to_string())?;
         let window_events = core.events.subscribe_where(|e| {
             matches!(
                 e,
@@ -86,7 +100,11 @@ impl Services {
             ) || crate::host::main_menu::is_menu_event(e)
         });
         let backend = DbBackend::new(core.database.clone());
-        let mut settings_services = CoreServices::new(core.events.clone(), core.handle());
+        let mut settings_services = CoreServices::with_templates(
+            core.events.clone(),
+            core.handle(),
+            TemplateServices::new(core.database.clone(), core.handle()),
+        );
         settings_services.relay = RelayService::new(core.database.clone(), core.handle());
         // One sheet cache, project registry and live run sheet for Settings
         // and the Sheets panel, as the original's singletons are.
@@ -99,14 +117,12 @@ impl Services {
         // The panel is built before any server connects, so it hears every
         // server's first signals.
         let server_status = ServerStatusFeed::new(&core.devices);
-        core.start();
         // Main.cpp: GpiManager::getInstance().initialize(), after the
         // database and before the main window.
         let gpi = core
             .handle()
             .map(|runtime| ShellGpi::start(&runtime, core.database.clone()));
         settings_services.gpi = gpi.as_ref().map(ShellGpi::handle);
-        settings_services.templates = TemplateServices::new(core.database.clone(), core.handle());
         Ok(Self {
             core,
             window_events,
@@ -120,6 +136,14 @@ impl Services {
             gpi_updates: Vec::new(),
             server_status,
         })
+    }
+
+    /// `Main.cpp` after `window.show()` and the startup line:
+    /// `LibraryManager`, `DeviceManager`, `OscDeviceManager` and
+    /// `OscWebSocketManager::initialize`. Servers start connecting. Later
+    /// calls do nothing.
+    pub fn start_servers(&mut self) {
+        self.core.start();
     }
 
     /// The relay client the Settings dialog drives; the Sheets host polls
@@ -302,11 +326,13 @@ impl Services {
                 outcome = dialog.ui(ui, &mut env);
             });
         open &= !r.close_requested;
+        if !open && outcome == Outcome::Open {
+            // The title bar's close: Qt's closeEvent is reject(), so the
+            // edits are thrown away as Cancel does.
+            outcome = dialog.cancel(&mut env);
+        }
         if self.settings_services.testing() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
-        }
-        if !open {
-            outcome = Outcome::Cancelled;
         }
         if outcome == Outcome::Open {
             return None;

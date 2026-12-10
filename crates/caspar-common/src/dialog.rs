@@ -316,10 +316,17 @@ pub fn window_is_active(ui: &Ui, id: Id) -> bool {
     }
     ui.data_mut(|d| d.insert_temp(key, active));
     if active {
-        let pass = ui.ctx().cumulative_pass_nr();
+        let pass = root_pass(ui.ctx());
         ui.data_mut(|d| d.insert_temp(modeless_key(), pass));
     }
     active
+}
+
+/// The main window's pass number. Inside a dialog's own viewport
+/// `cumulative_pass_nr` counts that viewport's passes, so marks made in
+/// one window and read in another must use the main window's count.
+fn root_pass(ctx: &Context) -> u64 {
+    ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT)
 }
 
 fn modeless_key() -> Id {
@@ -331,9 +338,16 @@ fn modeless_key() -> Id {
 /// not the active window: its window shortcuts stop, its application
 /// shortcuts (the panic clear) still run.
 pub fn modeless_active(ctx: &Context) -> bool {
-    let pass = ctx.cumulative_pass_nr();
+    let pass = root_pass(ctx);
     ctx.data(|d| d.get_temp::<u64>(modeless_key()))
         .is_some_and(|marked| marked + 1 >= pass)
+}
+
+/// Marks a modeless dialog as having the keyboard this pass, for
+/// [`modeless_active`]: used by dialogs in windows of their own.
+pub fn mark_modeless_active(ctx: &Context) {
+    let pass = root_pass(ctx);
+    ctx.data_mut(|d| d.insert_temp(modeless_key(), pass));
 }
 
 /// Forgets a window's active state, so it is active again when it next opens.
@@ -840,14 +854,14 @@ fn exec_key() -> Id {
 /// keys (Esc above all, which is the panic clear's) go to the dialog. An
 /// `egui::Modal` needs no mark: egui reports it as the top modal layer.
 pub fn mark_exec(ctx: &Context) {
-    let pass = ctx.cumulative_pass_nr();
+    let pass = root_pass(ctx);
     ctx.data_mut(|d| d.insert_temp(exec_key(), pass));
 }
 
 /// A dialog called [`mark_exec`] in this pass or the one before: true while
 /// the keys of a pass are read, before the dialog is drawn again.
 pub fn exec_open(ctx: &Context) -> bool {
-    let pass = ctx.cumulative_pass_nr();
+    let pass = root_pass(ctx);
     ctx.data(|d| d.get_temp::<u64>(exec_key()))
         .is_some_and(|marked| marked + 1 >= pass)
 }

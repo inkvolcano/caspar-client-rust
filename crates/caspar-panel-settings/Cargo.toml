@@ -14,6 +14,7 @@ egui = { workspace = true }
 caspar-commands = { path = "../caspar-commands" }
 caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-db = { path = "../caspar-db" }
+caspar-ops = { path = "../caspar-ops" }
 caspar-sheets = { path = "../caspar-sheets" }
 log = { workspace = true }
 qtcompat = { path = "../qtcompat" }

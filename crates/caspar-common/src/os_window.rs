@@ -298,6 +298,7 @@ impl OsWindow {
         let grow = self.grow;
         let esc = self.esc;
         let dump_title = crate::geometry_dump::enabled().then(|| self.title.clone());
+        let modal = self.modal;
         // A fitted window with a minimum width (`setMinimumWidth`) lays out
         // at that width and takes the height it needs.
         let fit_width = self
@@ -366,6 +367,9 @@ impl OsWindow {
                         }
                         _ => {}
                     }
+                }
+                if native && !modal {
+                    forward_keys(ui.ctx());
                 }
                 if fit {
                     let mut want = (used + Vec2::splat(2.0 * f32::from(margin))).round();
@@ -494,8 +498,29 @@ fn esc_pressed(ui: &Ui, embedded: Option<Id>) -> bool {
 
 /// Whether the dialog `id` is opening this pass: it was not drawn in the
 /// pass before. Records that it is drawn now.
+fn frames_key() -> Id {
+    Id::unique("caspar-os-window-frames-drawn")
+}
+
+/// Says that the window drew a whole frame: its `ui` ran to the end. Call it
+/// once at the end of every such frame. A dialog then counts as opening when
+/// it was not drawn in the last whole frame before this one, so a pass
+/// that draws no dialogs (the minimized window's logic pass, a frame whose
+/// `ui` panicked before the dialogs) does not make an open dialog start over
+/// (re-centred, its own size, the focus back on its first field): in Qt a
+/// dialog the operator moved stays put across a minimize and restore. Without
+/// it (tests, a host that never calls it), egui's passes are counted instead.
+pub fn frame_drawn(ctx: &Context) {
+    ctx.data_mut(|d| {
+        let frames = d.get_temp::<u64>(frames_key()).unwrap_or(0);
+        d.insert_temp(frames_key(), frames + 1);
+    });
+}
+
 fn opening_pass(ctx: &Context, id: Id) -> bool {
-    let pass = ctx.cumulative_pass_nr();
+    let pass = ctx
+        .data(|d| d.get_temp::<u64>(frames_key()))
+        .unwrap_or_else(|| ctx.cumulative_pass_nr());
     let key = id.with("os-window-drawn");
     let last = ctx.data_mut(|d| {
         let last = d.get_temp::<u64>(key);
@@ -626,6 +651,62 @@ fn block_parent(ctx: &Context, id: Id, viewport: ViewportId) {
     }
 }
 
+/// Where a modeless window leaves the keys it did not use for the main
+/// window.
+fn forwarded_key() -> Id {
+    Id::NULL.with("caspar-os-window-forwarded-keys")
+}
+
+/// A modeless dialog window (`show()`n in the original, such as the Client
+/// Log or the Presenter View) that has the keyboard is the active window:
+/// Qt still runs the application's shortcuts (the panic clear) for it.
+/// Marks the window active for [`crate::dialog::modeless_active`] and keeps
+/// the key presses its contents left for the main window, which takes them
+/// with [`take_forwarded_keys`]. Keys a text field may use stay with it:
+/// only Esc, F-keys and Ctrl/Alt chords go on then.
+fn forward_keys(ctx: &Context) {
+    if !ctx.input(|i| i.focused) {
+        return;
+    }
+    crate::dialog::mark_modeless_active(ctx);
+    let typing = ctx.text_edit_focused();
+    let keys: Vec<egui::Event> = ctx.input(|i| {
+        i.events
+            .iter()
+            .filter(|e| match e {
+                egui::Event::Key { key, modifiers, .. } => {
+                    !typing
+                        || *key == egui::Key::Escape
+                        || key
+                            .name()
+                            .strip_prefix('F')
+                            .is_some_and(|n| n.parse::<u8>().is_ok())
+                        || modifiers.ctrl
+                        || modifiers.command
+                        || modifiers.alt
+                }
+                _ => false,
+            })
+            .cloned()
+            .collect()
+    });
+    if keys.is_empty() {
+        return;
+    }
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<egui::Event>>(forwarded_key())
+            .extend(keys)
+    });
+    ctx.request_repaint_of(ViewportId::ROOT);
+}
+
+/// The key presses modeless dialog windows left for the main window since
+/// the last call: feed them to the application shortcuts.
+pub fn take_forwarded_keys(ctx: &Context) -> Vec<egui::Event> {
+    ctx.data_mut(|d| d.remove_temp::<Vec<egui::Event>>(forwarded_key()))
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -682,6 +763,38 @@ mod tests {
         // Closed for a pass (OK, Esc, the title bar), it opens anew: Qt
         // builds a new dialog.
         assert_eq!(seen, [true, false, true]);
+    }
+
+    /// With the window counting its whole frames, passes that draw no
+    /// dialog and are not whole frames (minimized, a panicked `ui`) leave an
+    /// open dialog as it was; whole frames without it close it.
+    #[test]
+    fn a_minimized_or_panicked_pass_does_not_reopen_a_dialog() {
+        let ctx = Context::default();
+        let mut seen = Vec::new();
+        // (draw the dialog, the frame is whole)
+        for (drawn, whole) in [
+            (true, true),
+            (true, true),
+            (false, false), // minimized: the logic pass only
+            (false, false),
+            (true, false), // drawn, then the window's ui panicked
+            (true, true),
+            (false, true), // closed
+            (true, true),
+        ] {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if drawn {
+                    let _ =
+                        OsWindow::new("Settings").show(ui.ctx(), |ui| seen.push(opening(ui.ctx())));
+                }
+            });
+            out.textures_delta.clear();
+            if whole {
+                frame_drawn(&ctx);
+            }
+        }
+        assert_eq!(seen, [true, false, false, false, true]);
     }
 
     #[test]

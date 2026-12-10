@@ -394,6 +394,7 @@ impl OpenRundownFromUrlDialog {
             .id(egui::Id::unique("open_rundown_from_url_dialog"))
             .behaviour(&caspar_common::dialog_behaviour::OPEN_FROM_URL)
             .show(ctx, |ui| {
+                // Type-ahead on the list (work item 395).
                 self.now = ui.input(|i| i.time);
                 let typed: Vec<String> = ui.input(|i| {
                     if i.modifiers.command || i.modifiers.alt || i.modifiers.ctrl {
