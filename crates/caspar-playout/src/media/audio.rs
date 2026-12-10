@@ -139,7 +139,7 @@ impl Audio {
     /// Runs the item's play action and returns the effects to carry out.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
-        let content = if self.state.loaded {
+        let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)
         } else {
             self.play_audio(c.channel, c.use_auto)
@@ -181,7 +181,7 @@ impl Audio {
             c.looping,
             c.use_auto,
         )]);
-        self.state.loaded();
+        self.state.loaded(self.command.channel);
         out
     }
 
