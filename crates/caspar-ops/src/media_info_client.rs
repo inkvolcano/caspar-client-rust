@@ -213,8 +213,13 @@ pub fn fetch(request: &FetchRequest) -> Option<(u16, Vec<u8>)> {
     let mut stream = TcpStream::connect_timeout(&addr, TIMEOUT).ok()?;
     stream.set_read_timeout(Some(TIMEOUT)).ok()?;
     stream.set_write_timeout(Some(TIMEOUT)).ok()?;
+    let proxy_authorization = proxy
+        .as_ref()
+        .and_then(|p| p.basic_authorization())
+        .map(|auth| format!("Proxy-Authorization: {auth}\r\n"))
+        .unwrap_or_default();
     let head = format!(
-        "GET {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n",
+        "GET {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\nAccept-Encoding: identity\r\n{proxy_authorization}\r\n",
         target, request.host, request.port
     );
     stream.write_all(head.as_bytes()).ok()?;

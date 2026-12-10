@@ -8,16 +8,18 @@ use qtcompat::proxy::{is_local, split_url, EnvRules, Proxy, ProxyKind, Query};
 fn text(proxy: Option<Proxy>) -> String {
     match proxy {
         None => "none".into(),
-        Some(Proxy {
-            kind: ProxyKind::Http,
-            host,
-            port,
-        }) => format!("http {host}:{port}"),
-        Some(Proxy {
-            kind: ProxyKind::Socks5,
-            host,
-            port,
-        }) => format!("socks5 {host}:{port}"),
+        Some(proxy) => {
+            let kind = match proxy.kind {
+                ProxyKind::Http => "http",
+                ProxyKind::Socks5 => "socks5",
+            };
+            let credentials = if proxy.has_credentials() {
+                format!("{}:{}@", proxy.user, proxy.password)
+            } else {
+                String::new()
+            };
+            format!("{kind} {credentials}{}:{}", proxy.host, proxy.port)
+        }
     }
 }
 

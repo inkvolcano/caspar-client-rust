@@ -66,3 +66,22 @@ http_proxy=http://p.test:3128 | HTTP://EXAMPLE.com/x
 http_proxy=http://p.test:3128 | http://Example.COM/x
 http_proxy=http://p.test:3128 no_proxy=example.com | http://EXAMPLE.COM/x
 socks_proxy=socks5://s.test:1080 | http://example.com/x
+# Review of PR 297: credentials, empty variables, socks://, IPv6 entries.
+http_proxy=http://us%40er:p%3Aw@p.test:3128 | http://example.com/x
+http_proxy=http://user@p.test:3128 | http://example.com/x
+http_proxy=http://user:pw@p.test:3128 | https://example.com/x
+https_proxy=http://alice:secret@s.test:3129 | https://example.com/x
+http_proxy=socks5://user:pw@s.test:1080 | http://example.com/x
+http_proxy=http://p.test:3128 https_proxy= | https://example.com/x
+http_proxy= HTTP_PROXY=http://p.test:3128 | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy= NO_PROXY=example.com | http://example.com/x
+http_proxy=socks://s.test:1080 | http://example.com/x
+http_proxy=socks://s.test:1080 | https://example.com/x
+http_proxy=socks4://s.test:1080 | http://example.com/x
+http_proxy=http://p.test:3128 no_proxy=fd00::5 | http://[fd00::5]/
+http_proxy=http://p.test:3128 no_proxy=FD00::5 | http://[fd00::5]/
+http_proxy=http://p.test:3128 no_proxy=fd00:0:0:0:0:0:0:5 | http://[fd00::5]/
+http_proxy=http://p.test:3128 no_proxy=[fd00::5] | http://[fd00::5]/
+http_proxy=http://p.test:3128 no_proxy=192.168.001.020 | http://192.168.1.20/
+http_proxy=http://p.test:3128 no_proxy=10/8 | http://10.1.2.3/
+http_proxy=http://p.test:3128 no_proxy=169.254/16 | http://169.254.12.5/

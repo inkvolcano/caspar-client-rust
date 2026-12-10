@@ -80,9 +80,9 @@ The C++ client never sets a proxy, and Qt 6 uses the system's by default
 
 | System | Qt 6 (C++ client) | Rust client |
 |---|---|---|
-| Linux (distribution Qt with libproxy) | `http_proxy`, `https_proxy` (falls back to `http_proxy`), `ftp_proxy`, `no_proxy`; lower case wins; `all_proxy`, `socks_proxy` ignored; `localhost` and loopback addresses always direct | `qtcompat::proxy::EnvRules`, which matches all 67 oracle cases (`crates/qtcompat/tests/proxy.rs`, golden `crates/qtcompat/tests/golden/proxy.txt`, from `oracle/network_env/proxy_cases.txt`) |
-| Windows | WinHTTP's copy of the user's Internet Options: static proxy (`http=...;https=...;socks=...` or one for all), bypass list with `<local>` and wildcards; automatic detection (WPAD) and setup scripts (PAC) | The static proxy and bypass list from the registry (`WindowsRules`, unit tests). **WPAD and PAC are not run**: a venue that relies on them goes direct |
-| macOS | The network service's proxies (`SCDynamicStoreCopyProxies`): HTTP, HTTPS, SOCKS, exceptions, "Exclude simple hostnames", PAC | `scutil --proxy` read by `MacRules` (unit tests). **PAC is not run** |
+| Linux (distribution Qt with libproxy) | `http_proxy`, `https_proxy` (falls back to `http_proxy` only when unset), `ftp_proxy`, `no_proxy`; lower case wins even when set but empty (empty = direct / no exceptions); `http://`, `socks://`, `socks5://` with `user:password@` kept; `all_proxy`, `socks_proxy` ignored; `localhost` and loopback addresses always direct | `qtcompat::proxy::EnvRules`, which matches all 85 oracle cases (`crates/qtcompat/tests/proxy.rs`, golden `crates/qtcompat/tests/golden/proxy.txt`, from `oracle/network_env/proxy_cases.txt`) |
+| Windows | WinHTTP's copy of the user's Internet Options: static proxy (`http=...;https=...;socks=...` or one for all; a scheme without its own entry takes the whole list in order), bypass list with `<local>` (names without a dot, and addresses in a subnet of this machine's interfaces), shortened subnets (`10/8`, `192.168`) and wildcards; automatic detection (WPAD) and setup scripts (PAC) | The static proxy and bypass list from the registry (`WindowsRules`, Qt's `parseServerList` and `isBypassed` ported, unit tests). **WPAD and PAC are not run**: a venue that relies on them goes direct |
+| macOS | The network service's proxies (`SCDynamicStoreCopyProxies`, top level only): the scheme's proxy, then SOCKS, then the HTTPS proxy; exceptions (with `QHostAddress::parseSubnet`, so the default `169.254/16` works), "Exclude simple hostnames", PAC | `scutil --proxy` read by `MacRules` (root dictionary only; re-read at most every 5 s off the request path, `scutil` killed after 2 s; unit tests). **PAC is not run** |
 
 Which connections use it:
 
@@ -95,8 +95,15 @@ Which connections use it:
 | CasparCG Template Push (separate tool) | system proxy | not changed by this item |
 
 Proxy authentication: the C++ client has no handler for
-`proxyAuthenticationRequired`, so a proxy that asks for credentials fails the
-request; the port sends none either.
+`proxyAuthenticationRequired`, but Qt fills the proxy's authenticator with
+the user name and password the proxy setting carries (on Linux,
+`http_proxy=http://user:pw@proxy:3128`) and answers the proxy's 407 with
+them (Basic, Digest or NTLM, as the proxy asks); for SOCKS 5 it logs in with
+them. The port sends them as Basic `Proxy-Authorization` with the first
+request (caspar-web, media info, and reqwest in the updater and sheets) and
+logs in to SOCKS 5 the same way (`web/proxy-credentials-sent-first`). Windows
+and macOS settings carry no credentials (Qt on macOS also looks in the
+keychain after a 407; the port does not).
 
 ## Locked-down machines (299)
 

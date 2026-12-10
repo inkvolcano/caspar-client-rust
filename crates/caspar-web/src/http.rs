@@ -84,12 +84,21 @@ pub fn encode_request(
     accept_language: &str,
     authorization: Option<&str>,
 ) -> Vec<u8> {
-    encode_request_to(method, url, body, accept_language, authorization, false)
+    encode_request_to(
+        method,
+        url,
+        body,
+        accept_language,
+        authorization,
+        false,
+        None,
+    )
 }
 
 /// [`encode_request`], with the whole URL as the request target when
 /// `absolute` (plain HTTP through an HTTP proxy, as Qt sends it:
-/// `GET http://host:port/path HTTP/1.1`, the other headers unchanged).
+/// `GET http://host:port/path HTTP/1.1`, the other headers unchanged), and
+/// a `Proxy-Authorization` header when one is given.
 pub fn encode_request_to(
     method: Method,
     url: &QUrl,
@@ -97,6 +106,7 @@ pub fn encode_request_to(
     accept_language: &str,
     authorization: Option<&str>,
     absolute: bool,
+    proxy_authorization: Option<&str>,
 ) -> Vec<u8> {
     let mut head = String::new();
     head.push_str(method.as_str());
@@ -121,6 +131,9 @@ pub fn encode_request_to(
     head.push_str(&format!("User-Agent: {USER_AGENT}\r\n"));
     if let Some(auth) = authorization {
         head.push_str(&format!("Authorization: {auth}\r\n"));
+    }
+    if let Some(auth) = proxy_authorization {
+        head.push_str(&format!("Proxy-Authorization: {auth}\r\n"));
     }
     if method == Method::Post && (body.is_some_and(|b| !b.is_empty()) || url.has_query()) {
         head.push_str("Content-Type: application/x-www-form-urlencoded\r\n");

@@ -615,10 +615,12 @@ impl Client {
                 let mut tcp = connect_in_order(&proxy.host, proxy.port, QT_CONNECT_TIMEOUT).await?;
                 match proxy.kind {
                     ProxyKind::Http if key.tls => {
-                        http_connect(&mut tcp, &key.host, key.port).await?
+                        http_connect(&mut tcp, proxy, &key.host, key.port).await?
                     }
                     ProxyKind::Http => {}
-                    ProxyKind::Socks5 => socks5_connect(&mut tcp, &key.host, key.port).await?,
+                    ProxyKind::Socks5 => {
+                        socks5_connect(&mut tcp, proxy, &key.host, key.port).await?
+                    }
                 }
                 tcp
             }
@@ -753,6 +755,10 @@ impl Client {
                 &self.accept_language,
                 authorization.as_deref(),
                 key.absolute_target(),
+                key.absolute_target()
+                    .then(|| key.proxy.as_ref().and_then(Proxy::basic_authorization))
+                    .flatten()
+                    .as_deref(),
             );
             match Self::exchange(conn.as_mut().unwrap(), &request).await {
                 Ok((head, body_bytes, reusable)) => {
@@ -882,16 +888,25 @@ impl Client {
 
 /// `QHttpSocketEngine`'s tunnel: `CONNECT host:port`, with the headers Qt
 /// writes (the Host header carries no port), and a 200 to go on.
-async fn http_connect(tcp: &mut TcpStream, host: &str, port: u16) -> std::io::Result<()> {
+async fn http_connect(
+    tcp: &mut TcpStream,
+    proxy: &Proxy,
+    host: &str,
+    port: u16,
+) -> std::io::Result<()> {
     let target = if host.contains(':') {
         format!("[{host}]")
     } else {
         host.to_string()
     };
-    let request = format!(
-        "CONNECT {target}:{port} HTTP/1.1\r\nProxy-Connection: keep-alive\r\nHost: {target}\r\nUser-Agent: {}\r\n\r\n",
+    let mut request = format!(
+        "CONNECT {target}:{port} HTTP/1.1\r\nProxy-Connection: keep-alive\r\nHost: {target}\r\nUser-Agent: {}\r\n",
         http::USER_AGENT
     );
+    if let Some(auth) = proxy.basic_authorization() {
+        request.push_str(&format!("Proxy-Authorization: {auth}\r\n"));
+    }
+    request.push_str("\r\n");
     tcp.write_all(request.as_bytes()).await?;
     let mut head = Vec::new();
     let mut byte = [0u8; 1];
@@ -911,15 +926,45 @@ async fn http_connect(tcp: &mut TcpStream, host: &str, port: u16) -> std::io::Re
     }
 }
 
-/// SOCKS 5 without authentication, the host name sent for the proxy to
-/// resolve (Qt's `HostNameLookupCapability`).
-async fn socks5_connect(tcp: &mut TcpStream, host: &str, port: u16) -> std::io::Result<()> {
+/// SOCKS 5, the host name sent for the proxy to resolve (Qt's
+/// `HostNameLookupCapability`). Like `QSocks5SocketEngine`, one method is
+/// offered: user name and password (RFC 1929, Latin-1) when the proxy has
+/// credentials, none otherwise; a proxy that picks "none" anyway is fine.
+async fn socks5_connect(
+    tcp: &mut TcpStream,
+    proxy: &Proxy,
+    host: &str,
+    port: u16,
+) -> std::io::Result<()> {
     let refused = || std::io::Error::other("SOCKS 5 proxy refused");
-    tcp.write_all(&[5, 1, 0]).await?;
+    let method = if proxy.has_credentials() { 2 } else { 0 };
+    tcp.write_all(&[5, 1, method]).await?;
     let mut reply = [0u8; 2];
     tcp.read_exact(&mut reply).await?;
-    if reply != [5, 0] {
+    if reply[0] != 5 {
         return Err(refused());
+    }
+    match reply[1] {
+        0 => {}
+        2 if method == 2 => {
+            let latin1 = |text: &str| -> Vec<u8> {
+                text.chars()
+                    .map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?'))
+                    .collect()
+            };
+            let (user, password) = (latin1(&proxy.user), latin1(&proxy.password));
+            let mut auth = vec![1u8, user.len() as u8];
+            auth.extend(&user);
+            auth.push(password.len() as u8);
+            auth.extend(&password);
+            tcp.write_all(&auth).await?;
+            let mut status = [0u8; 2];
+            tcp.read_exact(&mut status).await?;
+            if status[1] != 0 {
+                return Err(refused());
+            }
+        }
+        _ => return Err(refused()),
     }
     let mut request = vec![5, 1, 0];
     match host.parse::<std::net::IpAddr>() {

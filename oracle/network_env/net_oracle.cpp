@@ -23,7 +23,23 @@
 
 #include <cstdio>
 
+static QString proxyType(const QNetworkProxy& proxy);
+
+// "http host:port", with "user:password@" before the host when the proxy
+// carries credentials (Qt answers a 407 / SOCKS auth request with them).
 static QString proxyText(const QNetworkProxy& proxy)
+{
+    QString text = proxyType(proxy);
+    if (!proxy.user().isEmpty() || !proxy.password().isEmpty())
+    {
+        const qsizetype space = text.indexOf(' ');
+        if (space >= 0)
+            text.insert(space + 1, QString("%1:%2@").arg(proxy.user(), proxy.password()));
+    }
+    return text;
+}
+
+static QString proxyType(const QNetworkProxy& proxy)
 {
     switch (proxy.type())
     {

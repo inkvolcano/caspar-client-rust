@@ -4813,6 +4813,7 @@ dependencies = [
  "flate2",
  "idna",
  "idna_adapter",
+ "if-addrs",
  "libc",
  "socket2",
  "tokio",
