@@ -42,5 +42,5 @@ pub use events::LibraryEvent;
 pub use panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers};
 pub use presets::{PresetDialog, PresetDialogResult};
 pub use rows::Page;
-pub use view_model::{DeviceModel, LibraryModel, LibraryViewModel, OgrafManifest, PresetModel};
 pub use style::LibraryStyle;
+pub use view_model::{DeviceModel, LibraryModel, LibraryViewModel, OgrafManifest, PresetModel};

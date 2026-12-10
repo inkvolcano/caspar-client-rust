@@ -12,7 +12,6 @@ use caspar_common::text_fit;
 
 use crate::style::{MEDIA_ROW_HEIGHT, TOOLBOX_TAB_HEIGHT, TOOL_ROW_HEIGHT};
 
-
 use crate::drag::LibraryDrag;
 use crate::panel::{LibraryPanel, MenuAction, MenuEntry, Modifiers};
 use crate::rows::{col, Page};
