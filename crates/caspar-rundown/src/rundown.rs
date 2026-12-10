@@ -1,0 +1,494 @@
+//! One rundown: the tree, the selection, the lock, the undo history and the
+//! playout state. `RundownTreeBaseWidget` and `RundownTreeWidget` without the
+//! widgets.
+//!
+//! The editing operations are in [`crate::edit`], copy and paste in
+//! [`crate::clipboard`], playout in [`crate::playout_engine`] and gateways in
+//! [`crate::gateway`]; they are all methods of [`Rundown`].
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use crate::banks::{RundownId, TriggerBanks};
+use crate::effect::Effect;
+use crate::item::{ItemData, RundownCommand};
+use crate::playout_engine::AutoPlayQueue;
+use crate::repository::RepositoryChange;
+use crate::tree::{ItemId, Tree};
+use crate::undo::{UndoStack, UndoStep};
+
+/// A whole rundown as detached data.
+pub type Snapshot<C> = Vec<ItemData<C>>;
+
+static NEXT_RUNDOWN: AtomicU64 = AtomicU64::new(1);
+
+pub struct Rundown<C> {
+    pub(crate) id: RundownId,
+    pub(crate) tree: Tree<C>,
+    pub(crate) current: Option<ItemId>,
+    pub(crate) selected: Vec<ItemId>,
+    pub(crate) locked: bool,
+    pub(crate) banks: TriggerBanks,
+    pub(crate) effects: Vec<Effect>,
+    pub(crate) new_uuid: Box<dyn FnMut() -> String + Send>,
+    pub(crate) last_paste_count: usize,
+
+    undo: UndoStack<Snapshot<C>>,
+    pending_before: Option<Snapshot<C>>,
+    pending_description: String,
+    undo_depth: u32,
+    restoring: bool,
+    edit_capture: Option<(String, Snapshot<C>)>,
+
+    // Playout state: `RundownTreeWidget`'s members.
+    pub(crate) queues: Vec<AutoPlayQueue>,
+    pub(crate) current_auto_play: Option<ItemId>,
+    pub(crate) auto_play_highlight: Option<ItemId>,
+    pub(crate) current_playing: BTreeMap<i32, ItemId>,
+    pub(crate) previewed_layers: BTreeSet<String>,
+    pub(crate) autostep_highlight: Option<ItemId>,
+    pub(crate) allow_remote_triggering: bool,
+
+    pub(crate) repository_changes: Vec<RepositoryChange<C>>,
+}
+
+impl<C: RundownCommand> Default for Rundown<C> {
+    fn default() -> Self {
+        Self::new(TriggerBanks::new())
+    }
+}
+
+impl<C: RundownCommand> Rundown<C> {
+    /// A new, empty rundown. `banks` is the window's bank table, shared with
+    /// every other open rundown.
+    pub fn new(banks: TriggerBanks) -> Self {
+        Rundown {
+            id: RundownId(NEXT_RUNDOWN.fetch_add(1, Ordering::Relaxed)),
+            tree: Tree::new(),
+            current: None,
+            selected: Vec::new(),
+            locked: false,
+            banks,
+            effects: Vec::new(),
+            // QUuid::createUuid().toString(QUuid::WithoutBraces).
+            new_uuid: Box::new(|| uuid::Uuid::new_v4().hyphenated().to_string()),
+            last_paste_count: 0,
+            undo: UndoStack::new(),
+            pending_before: None,
+            pending_description: String::new(),
+            undo_depth: 0,
+            restoring: false,
+            edit_capture: None,
+            queues: Vec::new(),
+            current_auto_play: None,
+            auto_play_highlight: None,
+            current_playing: BTreeMap::new(),
+            previewed_layers: BTreeSet::new(),
+            autostep_highlight: None,
+            allow_remote_triggering: false,
+            repository_changes: Vec::new(),
+        }
+    }
+
+    /// Replaces the source of clone group ids, so a test can name them.
+    pub fn set_uuid_source(&mut self, source: impl FnMut() -> String + Send + 'static) {
+        self.new_uuid = Box::new(source);
+    }
+
+    pub fn id(&self) -> RundownId {
+        self.id
+    }
+
+    pub fn tree(&self) -> &Tree<C> {
+        &self.tree
+    }
+
+    /// The tree, for building a rundown and for edits the Inspector makes to
+    /// one command. Structural changes belong to the operations, which keep
+    /// the selection, the queues and the banks in step.
+    pub fn tree_mut(&mut self) -> &mut Tree<C> {
+        &mut self.tree
+    }
+
+    pub fn banks(&self) -> &TriggerBanks {
+        &self.banks
+    }
+
+    /// Everything asked of the rest of the client since the last call.
+    pub fn take_effects(&mut self) -> Vec<Effect> {
+        std::mem::take(&mut self.effects)
+    }
+
+    // ----- lock -----
+
+    pub fn is_locked(&self) -> bool {
+        self.locked
+    }
+
+    /// A rundown's lock is its own: set by Lock Rundown, or by the repository
+    /// paste that fills it.
+    pub fn set_locked(&mut self, locked: bool) {
+        self.locked = locked;
+    }
+
+    // ----- selection -----
+
+    pub fn current(&self) -> Option<ItemId> {
+        self.current
+    }
+
+    /// The selected rows in document order.
+    pub fn selected(&self) -> &[ItemId] {
+        &self.selected
+    }
+
+    /// `QTreeWidget::setCurrentItem`: the row becomes current and the only
+    /// selected one. `None` leaves nothing current and nothing selected.
+    pub fn set_current(&mut self, item: Option<ItemId>) {
+        let item = item.filter(|&id| self.tree.contains(id));
+        self.current = item;
+        self.selected = item.into_iter().collect();
+    }
+
+    /// The operator's selection: `current` with any number of rows selected.
+    /// Rows that are not in the rundown are dropped.
+    pub fn select(&mut self, current: Option<ItemId>, selected: &[ItemId]) {
+        self.current = current.filter(|&id| self.tree.contains(id));
+        let order = self.tree.all();
+        self.selected = order
+            .into_iter()
+            .filter(|id| selected.contains(id))
+            .collect::<Vec<ItemId>>();
+    }
+
+    /// Takes a row that is about to be destroyed out of the selection. When it
+    /// is the current row, the current row becomes what Qt's item view makes
+    /// it: the next sibling, else the previous sibling, else the parent.
+    pub(crate) fn deselect_before_removal(&mut self, id: ItemId) {
+        let gone = self.tree.subtree(id);
+        self.selected.retain(|row| !gone.contains(row));
+        let Some(current) = self.current else { return };
+        if !gone.contains(&current) {
+            return;
+        }
+        let parent = self.tree.parent(id);
+        let siblings = self.tree.children(parent);
+        let row = siblings
+            .iter()
+            .position(|&sibling| sibling == id)
+            .unwrap_or(0);
+        self.current = siblings
+            .get(row + 1)
+            .copied()
+            .or_else(|| row.checked_sub(1).map(|above| siblings[above]))
+            .or(parent);
+    }
+
+    /// `RundownTreeBaseWidget::hasItemBelow`.
+    ///
+    /// For a group this looks at the top level row after the group's own row
+    /// number, whatever the group's parent: the original read the row of the
+    /// current index and indexed the root with it. For a group at the top
+    /// level, which is the case it was written for, that is the next row.
+    pub fn has_item_below(&self) -> bool {
+        self.neighbour(true).is_some()
+    }
+
+    fn neighbour(&self, below: bool) -> Option<ItemId> {
+        let current = self.current?;
+        if self.tree.is_group(current) {
+            let row = self.tree.row(current)?;
+            let target = if below {
+                row.checked_add(1)
+            } else {
+                row.checked_sub(1)
+            }?;
+            self.tree.child(None, target)
+        } else if below {
+            self.tree.item_below(current)
+        } else {
+            self.tree.item_above(current)
+        }
+    }
+
+    /// `RundownTreeBaseWidget::selectItemAbove`. With nothing current, the
+    /// first row becomes current.
+    pub fn select_item_above(&mut self) {
+        self.step_selection(false);
+    }
+
+    /// `RundownTreeBaseWidget::selectItemBelow`. With nothing current, the
+    /// last top level row becomes current.
+    pub fn select_item_below(&mut self) {
+        self.step_selection(true);
+    }
+
+    fn step_selection(&mut self, below: bool) {
+        let Some(previous) = self.current else {
+            let edge = if below {
+                self.tree.top_level().last()
+            } else {
+                self.tree.top_level().first()
+            };
+            self.set_current(edge.copied());
+            return;
+        };
+        if let Some(target) = self.neighbour(below) {
+            self.set_current(Some(target));
+            self.effects.push(Effect::CurrentItemChanged {
+                current: Some(target),
+                previous: Some(previous),
+            });
+        }
+    }
+
+    /// `RundownTreeBaseWidget::selectEdgeItem`: the first or the last top
+    /// level row, scrolled into view.
+    pub fn select_edge_item(&mut self, bottom: bool) {
+        let target = if bottom {
+            self.tree.top_level().last()
+        } else {
+            self.tree.top_level().first()
+        };
+        let Some(&target) = target else { return };
+        let previous = self.current;
+        if previous != Some(target) {
+            self.set_current(Some(target));
+            self.effects.push(Effect::CurrentItemChanged {
+                current: Some(target),
+                previous,
+            });
+        }
+        self.effects.push(Effect::ScrollTo { item: target });
+    }
+
+    // ----- disabled -----
+
+    /// Whether the item is disabled itself or sits in a disabled group, at
+    /// any depth: what `refreshDisabledVisual` shows and `executeCommand`
+    /// refuses.
+    pub fn effective_disabled(&self, id: ItemId) -> bool {
+        let mut at = Some(id);
+        while let Some(row) = at {
+            if self.tree.command(row).disabled() {
+                return true;
+            }
+            at = self.tree.parent(row);
+        }
+        false
+    }
+
+    // ----- used marks -----
+
+    /// `RundownTreeWidget::setUsed`: the current row and, for a group, the
+    /// rows directly in it.
+    pub fn set_used(&mut self, used: bool) {
+        let Some(current) = self.current else { return };
+        self.mark_used(current, used);
+    }
+
+    /// `RundownTreeWidget::setAllUsed`: every top level row and the rows
+    /// directly in each group.
+    pub fn set_all_used(&mut self, used: bool) {
+        for id in self.tree.top_level().to_vec() {
+            self.mark_used(id, used);
+        }
+    }
+
+    fn mark_used(&mut self, id: ItemId, used: bool) {
+        self.tree.node_mut(id).used = used;
+        if self.tree.is_group(id) {
+            for child in self.tree.children(Some(id)).to_vec() {
+                self.tree.node_mut(child).used = used;
+            }
+        }
+    }
+
+    // ----- removing rows -----
+
+    /// Destroys a row and everything under it: out of the selection, the
+    /// autoplay queues, the per-channel "last fired" table and the trigger
+    /// banks, then out of the tree.
+    pub(crate) fn destroy(&mut self, id: ItemId) {
+        if !self.tree.contains(id) {
+            return;
+        }
+        self.deselect_before_removal(id);
+        for row in self.tree.subtree(id) {
+            self.release_bank(row);
+            self.forget(row);
+        }
+        self.tree.remove(id);
+    }
+
+    pub(crate) fn release_bank(&mut self, id: ItemId) {
+        if let Some(bank) = self.banks.unassign_holder((self.id, id)) {
+            self.effects.push(Effect::BankAssignmentChanged {
+                bank,
+                assigned: false,
+            });
+        }
+    }
+
+    /// `RundownTreeBaseWidget::removeAllItems`.
+    pub fn remove_all_items(&mut self) {
+        for id in self.tree.top_level().to_vec() {
+            self.destroy(id);
+        }
+        self.current = None;
+        self.selected.clear();
+    }
+
+    // ----- undo -----
+
+    pub fn undo_stack(&self) -> &UndoStack<Snapshot<C>> {
+        &self.undo
+    }
+
+    /// `undoLimitChanged`. See [`UndoStack::set_limit`] for when it is taken.
+    pub fn set_undo_limit(&mut self, limit: usize) -> bool {
+        self.undo.set_limit(limit)
+    }
+
+    /// `isUndoRestoring`.
+    pub fn is_undo_restoring(&self) -> bool {
+        self.restoring
+    }
+
+    /// `beginUndoSnapshot`: opens an undo step. Steps nest; only the
+    /// outermost one captures the rundown and is recorded.
+    pub fn begin_undo(&mut self, description: &str) {
+        if self.restoring {
+            return;
+        }
+        // Before the depth goes up: an Inspector edit in progress is recorded
+        // as a step of its own, ahead of this one (`s_beforeUndoStep`).
+        if self.undo_depth == 0 {
+            self.commit_edit_capture();
+        }
+        self.undo_depth += 1;
+        if self.undo_depth == 1 {
+            self.pending_description = description.to_string();
+            self.pending_before = Some(self.tree.snapshot());
+        }
+    }
+
+    /// `endUndoSnapshot`: closes a step, and records it if it was the
+    /// outermost and the rundown is not what it was.
+    pub fn end_undo(&mut self) {
+        if self.restoring || self.undo_depth == 0 {
+            return;
+        }
+        self.undo_depth -= 1;
+        if self.undo_depth == 0 {
+            let before = self.pending_before.take().unwrap_or_default();
+            let description = std::mem::take(&mut self.pending_description);
+            let after = self.tree.snapshot();
+            if before != after {
+                self.undo.push(UndoStep {
+                    description,
+                    before,
+                    after,
+                });
+            }
+        }
+    }
+
+    /// `pushSnapshotStep`: one step from a capture taken earlier to the
+    /// rundown as it is now, if they differ. Ignored inside an open step.
+    pub fn push_snapshot_step(&mut self, description: &str, before: Snapshot<C>) {
+        if self.restoring || self.undo_depth > 0 {
+            return;
+        }
+        let after = self.tree.snapshot();
+        if before != after {
+            self.undo.push(UndoStep {
+                description: description.to_string(),
+                before,
+                after,
+            });
+        }
+    }
+
+    /// Starts capturing an Inspector edit (`InspectorUndo`): the rundown as
+    /// it is when work on a field starts. A capture already in progress is
+    /// kept, so one step covers the whole edit.
+    pub fn begin_edit_capture(&mut self, description: &str) {
+        if self.restoring || self.edit_capture.is_some() {
+            return;
+        }
+        self.edit_capture = Some((description.to_string(), self.tree.snapshot()));
+    }
+
+    /// Ends an Inspector edit and records it as an undo step if it changed
+    /// anything. Also runs before any rundown operation opens its own step.
+    pub fn commit_edit_capture(&mut self) {
+        if let Some((description, before)) = self.edit_capture.take() {
+            self.push_snapshot_step(&description, before);
+        }
+    }
+
+    pub fn has_edit_capture(&self) -> bool {
+        self.edit_capture.is_some()
+    }
+
+    /// Edit > Undo. Returns whether there was a step to take back.
+    pub fn undo(&mut self) -> bool {
+        match self.undo.undo().cloned() {
+            Some(snapshot) => {
+                self.restore_from_snapshot(&snapshot);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Edit > Redo.
+    pub fn redo(&mut self) -> bool {
+        match self.undo.redo().cloned() {
+            Some(snapshot) => {
+                self.restore_from_snapshot(&snapshot);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// `restoreFromSnapshot`: the rundown is emptied and built again from the
+    /// snapshot. Every row is new afterwards, so every id held elsewhere is
+    /// stale; `StructureChanged` says so.
+    pub fn restore_from_snapshot(&mut self, snapshot: &Snapshot<C>) {
+        // A capture in progress describes a rundown that is about to be
+        // replaced (`s_beforeRestore`).
+        self.edit_capture = None;
+        self.restoring = true;
+
+        self.remove_all_items();
+        for data in snapshot {
+            let end = self.tree.child_count(None);
+            self.tree.insert_data(None, end, data, 2);
+        }
+        self.register_banks_after_restore();
+
+        self.restoring = false;
+        self.effects.push(Effect::StructureChanged);
+    }
+
+    /// Bank assignments come back from the commands of the rebuilt rows. The
+    /// original only looked at top level rows here, so a bank held by an item
+    /// inside a group stopped answering its hotkey after any undo; every row
+    /// is looked at (see PORTING.md).
+    fn register_banks_after_restore(&mut self) {
+        for id in self.tree.all() {
+            let bank = self.tree.command(id).trigger_bank();
+            if bank > 0 {
+                for changed in self.banks.assign(bank, (self.id, id)) {
+                    self.effects.push(Effect::BankAssignmentChanged {
+                        bank: changed,
+                        assigned: changed == bank,
+                    });
+                }
+            }
+        }
+    }
+}
