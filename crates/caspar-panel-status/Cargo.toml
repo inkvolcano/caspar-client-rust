@@ -17,8 +17,11 @@ chrono-tz = { workspace = true }
 egui = { workspace = true }
 log = { workspace = true }
 qtcompat = { path = "../qtcompat" }
-sysinfo = "0.40.5"
+# Only the process table (System::refresh_processes_specifics): no disks,
+# networks, GPUs, users or sensors (on Windows those pull in WMI).
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 
 [dev-dependencies]
+image = { workspace = true }
 caspar-log = { path = "../caspar-log" }
 eframe = { workspace = true }

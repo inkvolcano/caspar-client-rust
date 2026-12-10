@@ -789,6 +789,8 @@ impl Section for OutputSection {
                     if pressed && combo.button.is_pointer_button_down_on() {
                         self.target_previous = self.target_text.clone();
                     }
+                    // TargetComboBaseWidget is a QComboBox (item 428): its
+                    // list is a list box to screen readers (editable_combo).
                     let _ = combo.button.clone().accessible_name("Targets");
                     let _ = combo.edit.clone().accessible_name("Target");
                     crate::undo::probe_line_edit(ui, &combo.edit, combo.button.id);

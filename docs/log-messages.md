@@ -25,26 +25,26 @@ found; the crate that owns that file has not written it, or worded it differentl
 
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
-| OscControlListener.cpp:39 | qDebug | `Listening for incoming OSC control messages over UDP on port %d` | ported | crates/caspar-osc/src/listener.rs:303 |
+| OscControlListener.cpp:39 | qDebug | `Listening for incoming OSC control messages over UDP on port %d` | ported | crates/caspar-osc/src/listener.rs:345 |
 | OscControlListener.cpp:51 | qDebug | `%s` | too short to find |  |
 | OscControlListener.cpp:67 | qDebug | `Dropped a malformed OSC control packet (%d bytes): %s` | ported | crates/caspar-osc/src/listener.rs:132 |
 | OscControlListener.cpp:103 | qDebug | `Received OSC control message over UDP from %s:%d: %s` | ported | crates/caspar-osc/src/listener.rs:142 |
-| OscMonitorListener.cpp:38 | qDebug | `Listening for incoming OSC monitor messages over UDP on port %d` | ported | crates/caspar-osc/src/listener.rs:334 |
+| OscMonitorListener.cpp:38 | qDebug | `Listening for incoming OSC monitor messages over UDP on port %d` | ported | crates/caspar-osc/src/listener.rs:376 |
 | OscMonitorListener.cpp:50 | qDebug | `%s` | too short to find |  |
-| OscMonitorListener.cpp:64 | qDebug | `Dropped a malformed OSC monitor packet (%d bytes): %s` | ported | crates/caspar-osc/src/listener.rs:187 |
-| OscThread.cpp:25 | qDebug | `OSC thread stopped on an unhandled exception: %s` | ported | crates/caspar-osc/src/listener.rs:251 |
-| OscThread.cpp:29 | qDebug | `OSC thread stopped on an unknown exception` | ported | crates/caspar-osc/src/listener.rs:252 |
-| OscWebSocketListener.cpp:34 | qDebug | `Listening for incoming OSC messages over WebSocket on port %d` | ported | crates/caspar-osc/src/websocket.rs:83 |
-| OscWebSocketListener.cpp:40 | qWarning | `Unable to listen on port %d` | ported | crates/caspar-osc/src/websocket.rs:80 |
-| OscWebSocketListener.cpp:48 | qDebug | `Accepted connection from %s` | ported | crates/caspar-osc/src/websocket.rs:106 |
-| OscWebSocketListener.cpp:90 | qDebug | `Received OSC message over WebSocket from %s:%d: %s` | ported | crates/caspar-osc/src/websocket.rs:112 |
-| OscWebSocketListener.cpp:101 | qDebug | `Client %s was disconnected` | ported | crates/caspar-osc/src/websocket.rs:128 |
+| OscMonitorListener.cpp:64 | qDebug | `Dropped a malformed OSC monitor packet (%d bytes): %s` | ported | crates/caspar-osc/src/listener.rs:215 |
+| OscThread.cpp:25 | qDebug | `OSC thread stopped on an unhandled exception: %s` | ported | crates/caspar-osc/src/listener.rs:293 |
+| OscThread.cpp:29 | qDebug | `OSC thread stopped on an unknown exception` | ported | crates/caspar-osc/src/listener.rs:294 |
+| OscWebSocketListener.cpp:34 | qDebug | `Listening for incoming OSC messages over WebSocket on port %d` | ported | crates/caspar-osc/src/websocket.rs:135 |
+| OscWebSocketListener.cpp:40 | qWarning | `Unable to listen on port %d` | ported | crates/caspar-osc/src/websocket.rs:132 |
+| OscWebSocketListener.cpp:48 | qDebug | `Accepted connection from %s` | ported | crates/caspar-osc/src/websocket.rs:399 |
+| OscWebSocketListener.cpp:90 | qDebug | `Received OSC message over WebSocket from %s:%d: %s` | ported | crates/caspar-osc/src/websocket.rs:405 |
+| OscWebSocketListener.cpp:101 | qDebug | `Client %s was disconnected` | ported | crates/caspar-osc/src/websocket.rs:421 |
 
 ## src/Caspar
 
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
-| AmcpDevice.cpp:126 | qDebug | `Sent message to %s:%d: %s\r\n` | ported | crates/caspar-amcp/src/connection.rs:501 |
+| AmcpDevice.cpp:126 | qDebug | `Sent message to %s:%d: %s\r\n` | ported | crates/caspar-amcp/src/connection.rs:505 |
 | CasparDevice.cpp:672 | qDebug | `Received message from %s:%d: %s\r\n` | ported | crates/caspar-amcp/src/notify.rs:57 |
 
 ## src/Widgets
@@ -54,17 +54,17 @@ found; the crate that owns that file has not written it, or worded it differentl
 | AsRunLogWriter.cpp:89 | qWarning | `As-run log: could not open %s` | ported | crates/caspar-ops/src/as_run_writer.rs:116 |
 | DurationWidget.cpp:56 | qDebug | `DurationWidget::durationChanged %s` | ported | crates/caspar-panel-status/src/duration.rs:53 |
 | FindReplaceDialog.cpp:406 | qInfo | `Find and replace: "%s" -> "%s", %d replaced in %d items` | ported | crates/caspar-ops/src/find_replace.rs:366 |
-| InspectorUndo.cpp:101 | qDebug | `Capturing the rundown for Inspector undo took %lld ms` | ported | crates/caspar-ui/src/host/inspector.rs:896 |
+| InspectorUndo.cpp:101 | qDebug | `Capturing the rundown for Inspector undo took %lld ms` | ported | crates/caspar-ui/src/host/inspector.rs:909 |
 | LiveWidget.cpp:216 | qDebug | `Setting VLC_PLUGIN_PATH to: %s` | differs on purpose | crates/caspar-preview/src/live.rs:10 (`preview/ffmpeg-child-process`) |
 | LoudnessMonitor.cpp:164 | qInfo | `Loudness: %s channel %d measured from NDI (%s)` | text only | crates/caspar-preview/src/loudness_monitor.rs:218 |
 | LoudnessMonitor.cpp:182 | qInfo | `Loudness: %s channel %d - no NDI audio for 5 s, estimating from OSC` | text only | crates/caspar-preview/src/loudness_monitor.rs:173 |
 | PresenterOutputDialog.cpp:220 | qInfo | `Presenter view put on %s channel %d layer %d: %s` | ported | crates/caspar-preview/src/presenter_output.rs:342 |
 | PresenterOutputDialog.cpp:244 | qInfo | `Presenter view taken off %s channel %d layer %d` | ported | crates/caspar-preview/src/presenter_output.rs:370 |
-| SettingsDialog.cpp:4028 | qDebug | `GPO   changed -- rising edge:   pulse length:  ms` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:226 |
-| SettingsDialog.cpp:4085 | qDebug | `GPO Device changed -- Serial port:   Baud rate: ` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:220 |
-| SheetCacheServer.cpp:204 | qDebug | `Hosting the sheet cache on port %d, files in %s` | ported | crates/caspar-sheets/src/cache_server.rs:760 |
-| SheetCacheServer.cpp:206 | qWarning | `Unable to host the sheet cache on port %d: %s` | ported | crates/caspar-sheets/src/cache_server.rs:766 |
-| SheetDataResolver.cpp:279 | qWarning | `Sheet %s tab %s unreachable (%s); answering from the copy held since %s` | ported | crates/caspar-sheets/src/resolver.rs:900 |
+| SettingsDialog.cpp:4028 | qDebug | `GPO   changed -- rising edge:   pulse length:  ms` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:231 |
+| SettingsDialog.cpp:4085 | qDebug | `GPO Device changed -- Serial port:   Baud rate: ` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:225 |
+| SheetCacheServer.cpp:204 | qDebug | `Hosting the sheet cache on port %d, files in %s` | ported | crates/caspar-sheets/src/cache_server.rs:1008 |
+| SheetCacheServer.cpp:206 | qWarning | `Unable to host the sheet cache on port %d: %s` | ported | crates/caspar-sheets/src/cache_server.rs:1014 |
+| SheetDataResolver.cpp:279 | qWarning | `Sheet %s tab %s unreachable (%s); answering from the copy held since %s` | ported | crates/caspar-sheets/src/resolver.rs:930 |
 | ShotboxPanelWidget.cpp:204 | qWarning | `Shotbox: %d of %d stored items could not be rebuilt` | ported | crates/caspar-ops/src/shotbox.rs:236 |
 | ShotboxPanelWidget.cpp:240 | qWarning | `Shotbox: could not read items: %s` | ported | crates/caspar-ops/src/shotbox.rs:282 |
 | ShotboxPanelWidget.cpp:282 | qWarning | `Shotbox: skipped an item that could not be read: %s` | ported | crates/caspar-ops/src/shotbox.rs:318 |
@@ -83,16 +83,16 @@ found; the crate that owns that file has not written it, or worded it differentl
 
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
-| InspectorWidget.cpp:314 | qDebug | `Building the Inspector's sections took %lld ms` | ported | crates/caspar-panel-inspector/src/panel.rs:302 |
+| InspectorWidget.cpp:314 | qDebug | `Building the Inspector's sections took %lld ms` | ported | crates/caspar-panel-inspector/src/panel.rs:314 |
 
 ## src/Widgets/Rundown
 
 | Where | Level | Text | Status | Port |
 |---|---|---|---|---|
-| RundownTimingBar.cpp:244 | qDebug | `Rundown timing took %lld ms for %d items` | ported | crates/caspar-panel-rundown/src/timing.rs:108 |
+| RundownTimingBar.cpp:244 | qDebug | `Rundown timing took %lld ms for %d items` | ported | crates/caspar-panel-rundown/src/timing.rs:139 |
 | RundownTreeBaseWidget.cpp:792 | qDebug | `Building %d rundown items took %lld ms` | ported | crates/caspar-rundown/src/file.rs:140 |
-| RundownTreeBaseWidget.cpp:2031 | qDebug | `Drag refused: this rundown is locked (formats: %s)` | ported | crates/caspar-panel-rundown/src/panel.rs:1384 |
-| RundownTreeBaseWidget.cpp:2037 | qDebug | `Drag entered a rundown (formats: %s)` | ported | crates/caspar-panel-rundown/src/panel.rs:1386 |
+| RundownTreeBaseWidget.cpp:2031 | qDebug | `Drag refused: this rundown is locked (formats: %s)` | ported | crates/caspar-panel-rundown/src/panel.rs:1732 |
+| RundownTreeBaseWidget.cpp:2037 | qDebug | `Drag entered a rundown (formats: %s)` | ported | crates/caspar-panel-rundown/src/panel.rs:1734 |
 | RundownTreeBaseWidget.cpp:2559 | qDebug | `Apply repository changes` | ported | crates/caspar-rundown/src/repository.rs:56 |
 | RundownTreeWidget.cpp:1501 | qDebug | `Open rundown %s` | ported | crates/caspar-rundown-io/src/file.rs:171 |
 | RundownTreeWidget.cpp:1517 | qDebug | `Hash is %s` | ported | crates/caspar-rundown-io/src/file.rs:152 |
@@ -104,7 +104,7 @@ found; the crate that owns that file has not written it, or worded it differentl
 | RundownTreeWidget.cpp:1612 | qDebug | `RundownTreeWidget::repositoryConnectionStateChanged %s (%s)` | ported | crates/caspar-core/src/repository.rs:117 |
 | RundownTreeWidget.cpp:1712 | qDebug | `Hash is %s` | ported | crates/caspar-rundown-io/src/file.rs:152 |
 | RundownTreeWidget.cpp:1719 | qDebug | `Saved rundown to %s` | ported | crates/caspar-rundown-io/src/file.rs:303 |
-| RundownWidget.cpp:448 | qDebug | `Tab drag %s over %s (%s): source %s, target %s` | ported | crates/caspar-panel-rundown/src/panel.rs:1408 |
+| RundownWidget.cpp:448 | qDebug | `Tab drag %s over %s (%s): source %s, target %s` | ported | crates/caspar-panel-rundown/src/panel.rs:1756 |
 | RundownWidget.cpp:782 | qDebug | `Tab drag started from %s, tab %d` | ported | crates/caspar-rundown-tabs/src/workspace.rs:1167 |
 | RundownWidget.cpp:806 | qDebug | `Tab drag ended: %s` | ported | crates/caspar-rundown-tabs/src/workspace.rs:1174 |
 | RundownWidget.cpp:1393 | qDebug | `Cross-tab gateway: no matching exit found in any tab` | ported | crates/caspar-rundown-tabs/src/gateways.rs:165 |
@@ -142,20 +142,20 @@ found; the crate that owns that file has not written it, or worded it differentl
 |---|---|---|---|---|
 | CloneGroupRegistry.cpp:104 | qWarning | `CloneGroupRegistry: failed to sync group '%s': %s` | text only | crates/caspar-commands/src/clone_group.rs:191 |
 | CloneGroupRegistry.cpp:108 | qWarning | `CloneGroupRegistry: failed to sync group '%s': unknown error` | text only | crates/caspar-commands/src/clone_group.rs:191 |
-| DatabaseManager.cpp:54 | qWarning | `Device.TemplatePath column missing - adding it now` | ported | crates/caspar-db/src/manager.rs:1791 |
-| DatabaseManager.cpp:56 | qCritical | `Failed to add TemplatePath column: %s` | ported | crates/caspar-db/src/manager.rs:1793 |
-| DatabaseManager.cpp:60 | qWarning | `Device.MediaPath column missing - adding it now` | ported | crates/caspar-db/src/manager.rs:1797 |
-| DatabaseManager.cpp:62 | qCritical | `Failed to add MediaPath column: %s` | ported | crates/caspar-db/src/manager.rs:1799 |
-| DatabaseManager.cpp:66 | qWarning | `Device.ServerPath column missing - adding it now` | ported | crates/caspar-db/src/manager.rs:1803 |
-| DatabaseManager.cpp:68 | qCritical | `Failed to add ServerPath column: %s` | ported | crates/caspar-db/src/manager.rs:1805 |
-| DatabaseManager.cpp:96 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1648 (`db/failed-setup-query-is-not-fatal`) |
-| DatabaseManager.cpp:104 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1648 (`db/failed-setup-query-is-not-fatal`) |
-| DatabaseManager.cpp:115 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1648 (`db/failed-setup-query-is-not-fatal`) |
-| DatabaseManager.cpp:132 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1648 (`db/failed-setup-query-is-not-fatal`) |
-| DatabaseManager.cpp:181 | qDebug | `ChangeScript-%d: %s was already applied, continuing` | ported | crates/caspar-db/src/manager.rs:1736 |
-| DatabaseManager.cpp:187 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1648 (`db/failed-setup-query-is-not-fatal`) |
-| DatabaseManager.cpp:198 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1648 (`db/failed-setup-query-is-not-fatal`) |
-| DatabaseManager.cpp:203 | qDebug | `Successfully updated to ChangeScript-%d` | ported | crates/caspar-db/src/manager.rs:1769 |
+| DatabaseManager.cpp:54 | qWarning | `Device.TemplatePath column missing - adding it now` | ported | crates/caspar-db/src/manager.rs:1813 |
+| DatabaseManager.cpp:56 | qCritical | `Failed to add TemplatePath column: %s` | ported | crates/caspar-db/src/manager.rs:1815 |
+| DatabaseManager.cpp:60 | qWarning | `Device.MediaPath column missing - adding it now` | ported | crates/caspar-db/src/manager.rs:1819 |
+| DatabaseManager.cpp:62 | qCritical | `Failed to add MediaPath column: %s` | ported | crates/caspar-db/src/manager.rs:1821 |
+| DatabaseManager.cpp:66 | qWarning | `Device.ServerPath column missing - adding it now` | ported | crates/caspar-db/src/manager.rs:1825 |
+| DatabaseManager.cpp:68 | qCritical | `Failed to add ServerPath column: %s` | ported | crates/caspar-db/src/manager.rs:1827 |
+| DatabaseManager.cpp:96 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1670 (`db/failed-setup-query-is-not-fatal`) |
+| DatabaseManager.cpp:104 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1670 (`db/failed-setup-query-is-not-fatal`) |
+| DatabaseManager.cpp:115 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1670 (`db/failed-setup-query-is-not-fatal`) |
+| DatabaseManager.cpp:132 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1670 (`db/failed-setup-query-is-not-fatal`) |
+| DatabaseManager.cpp:181 | qDebug | `ChangeScript-%d: %s was already applied, continuing` | ported | crates/caspar-db/src/manager.rs:1758 |
+| DatabaseManager.cpp:187 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1670 (`db/failed-setup-query-is-not-fatal`) |
+| DatabaseManager.cpp:198 | qFatal | `Failed to execute sql query: %s, Error: %s` | differs on purpose | crates/caspar-db/src/manager.rs:1670 (`db/failed-setup-query-is-not-fatal`) |
+| DatabaseManager.cpp:203 | qDebug | `Successfully updated to ChangeScript-%d` | ported | crates/caspar-db/src/manager.rs:1791 |
 | DatabaseManager.cpp:223 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
 | DatabaseManager.cpp:236 | qCritical | `Failed to insert configuration: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:689 |
 | DatabaseManager.cpp:266 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
@@ -221,14 +221,14 @@ found; the crate that owns that file has not written it, or worded it differentl
 | DatabaseManager.cpp:1481 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
 | DatabaseManager.cpp:1509 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
 | DatabaseManager.cpp:1539 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1552 | qWarning | `Library refresh for %s refused: %d statement(s) failed, keeping the rows it had` | ported | crates/caspar-db/src/manager.rs:1938 |
+| DatabaseManager.cpp:1552 | qWarning | `Library refresh for %s refused: %d statement(s) failed, keeping the rows it had` | ported | crates/caspar-db/src/manager.rs:1960 |
 | DatabaseManager.cpp:1582 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
 | DatabaseManager.cpp:1604 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1617 | qWarning | `Library refresh for %s refused: %d statement(s) failed, keeping the rows it had` | ported | crates/caspar-db/src/manager.rs:1938 |
+| DatabaseManager.cpp:1617 | qWarning | `Library refresh for %s refused: %d statement(s) failed, keeping the rows it had` | ported | crates/caspar-db/src/manager.rs:1960 |
 | DatabaseManager.cpp:1646 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
 | DatabaseManager.cpp:1656 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
 | DatabaseManager.cpp:1682 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
-| DatabaseManager.cpp:1695 | qWarning | `Library refresh for %s refused: %d statement(s) failed, keeping the rows it had` | ported | crates/caspar-db/src/manager.rs:1938 |
+| DatabaseManager.cpp:1695 | qWarning | `Library refresh for %s refused: %d statement(s) failed, keeping the rows it had` | ported | crates/caspar-db/src/manager.rs:1960 |
 | DatabaseManager.cpp:1715 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
 | DatabaseManager.cpp:1730 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
 | DatabaseManager.cpp:1751 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
@@ -239,11 +239,11 @@ found; the crate that owns that file has not written it, or worded it differentl
 | DatabaseManager.cpp:1833 | qCritical | `Failed to execute sql query: %s, Error: %s` | ported | crates/caspar-db/src/manager.rs:1275 |
 | DeviceManager.cpp:132 | qWarning | `No DeviceModel found for name: %s` | ported | crates/caspar-core/src/device_manager.rs:311 |
 | DeviceManager.cpp:145 | qWarning | `No DeviceModel found for address: %s` | ported | crates/caspar-core/src/device_manager.rs:324 |
-| EventManager.cpp:194 | qDebug | `Selecting a rundown item took %lld ms in its listeners` | ported | crates/caspar-ui/src/host/inspector.rs:502 |
+| EventManager.cpp:194 | qDebug | `Selecting a rundown item took %lld ms in its listeners` | ported | crates/caspar-ui/src/host/inspector.rs:498 |
 | LibraryManager.cpp:232 | qDebug | `LibraryManager::mediaChanged %lld msec` | ported | crates/caspar-core/src/library_manager.rs:767 |
 | LibraryManager.cpp:275 | qDebug | `LibraryManager::templateChanged %lld msec` | ported | crates/caspar-core/src/library_manager.rs:791 |
 | LibraryManager.cpp:318 | qDebug | `LibraryManager::dataChanged %lld msec` | ported | crates/caspar-core/src/library_manager.rs:815 |
-| ThumbnailWorker.cpp:67 | qDebug | `Retrieving thumbnail %s` | ported | crates/caspar-core/src/thumbnail_worker.rs:132 |
+| ThumbnailWorker.cpp:67 | qDebug | `Retrieving thumbnail %s` | ported | crates/caspar-core/src/thumbnail_worker.rs:189 |
 
 ## src/Shell
 
@@ -257,7 +257,7 @@ found; the crate that owns that file has not written it, or worded it differentl
 | Main.cpp:393 | qCritical | `Unable to parse command line: %s` | ported | crates/caspar-client/src/main.rs:168 |
 | Main.cpp:456 | qWarning | `Safe start: %s are off` | text only | crates/caspar-ui/src/startup.rs:140 |
 | Main.cpp:458 | qWarning | `The last session did not close normally` | ported | crates/caspar-client/src/main.rs:126 |
-| Main.cpp:508 | qDebug | `Starting the client took %lld ms, of which the window took %lld ms` | ported | crates/caspar-ui/src/app.rs:488 |
+| Main.cpp:508 | qDebug | `Starting the client took %lld ms, of which the window took %lld ms` | ported | crates/caspar-ui/src/app.rs:531 |
 
 ## src/Web
 

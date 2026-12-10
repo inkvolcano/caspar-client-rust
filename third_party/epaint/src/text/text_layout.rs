@@ -476,6 +476,10 @@ struct ShapingContext {
 
     /// The id of the run being emitted, unique in the job.
     run: u32,
+
+    // Patch (CasparCG client): GDI whole-pixel advances (EL-12a).
+    /// [`super::whole_pixel::whole_pixel_advances`] when the section was started.
+    whole_pixels: bool,
 }
 
 impl ShapingContext {
@@ -588,6 +592,9 @@ fn layout_shaped_run(
             advance_width_px = thin_space_width * space_width_px;
         }
 
+        // Patch (CasparCG client): GDI whole-pixel advances (EL-12a).
+        advance_width_px = super::whole_pixel::advance_px(advance_width_px, ctx.whole_pixels);
+
         // Apply extra_letter_spacing only at cluster boundaries,
         // never between glyphs within the same cluster (e.g. base + mark).
         let is_new_cluster = ctx.prev_cluster.is_none_or(|pc| pc != cluster);
@@ -655,8 +662,11 @@ fn layout_shaped_run(
                 if glyph_info.id == Some(skrifa::GlyphId::NOTDEF) {
                     fonts.on_missing_glyph(ctx.family, cluster_text);
                 }
-                let advance_width_px =
-                    glyph_info.advance_width_unscaled.0 * fallback_metrics.px_scale_factor;
+                // Patch (CasparCG client): GDI whole-pixel advances (EL-12a).
+                let advance_width_px = super::whole_pixel::advance_px(
+                    glyph_info.advance_width_unscaled.0 * fallback_metrics.px_scale_factor,
+                    ctx.whole_pixels,
+                );
                 let OutlineGlyph { allocation, x_px } = allocate_glyph_info(
                     fonts,
                     fallback_key,
@@ -773,6 +783,8 @@ fn layout_shaped_run_rtl(
             let (_, glyph_info) = fonts.glyph_info(ctx.family, chr, &fallback_metrics);
             advance_px = glyph_info.advance_width_unscaled.0 * fallback_metrics.px_scale_factor;
         }
+        // Patch (CasparCG client): GDI whole-pixel advances (EL-12a).
+        let advance_px = super::whole_pixel::advance_px(advance_px, ctx.whole_pixels);
         pen.push(x);
         advance.push(advance_px);
         x += advance_px;
@@ -1068,6 +1080,8 @@ fn layout_section(
         // Patch (CasparCG client): bidi text (EL-13).
         level: 0,
         run: 0,
+        // Patch (CasparCG client): GDI whole-pixel advances (EL-12a).
+        whole_pixels: super::whole_pixel::whole_pixel_advances(),
     };
     let mut runs = Vec::new();
 
@@ -1121,7 +1135,15 @@ fn layout_section(
 
             // Patch (CasparCG client): bidi text (EL-13).
             let rtl = run.level % 2 == 1;
-            shape_text(font_face, run_text, &format.coords, shape_buffer, flags, rtl);
+            shape_text(
+                font_face,
+                run_text,
+                &format.coords,
+                shape_buffer,
+                flags,
+                rtl,
+                ctx.whole_pixels,
+            );
 
             if rtl {
                 layout_shaped_run_rtl(
@@ -1475,12 +1497,26 @@ fn replace_last_glyph_with_overflow_character(
 
         let advance_width_px = match &raster {
             Some(raster) => raster.advance_px,
-            None => glyph_info.advance_width_unscaled.0 * font_face_metrics.px_scale_factor,
+            // Patch (CasparCG client): GDI whole-pixel advances (EL-12a).
+            None => super::whole_pixel::advance_px(
+                glyph_info.advance_width_unscaled.0 * font_face_metrics.px_scale_factor,
+                super::whole_pixel::whole_pixel_advances(),
+            ),
         };
         let replacement_glyph_width = advance_width_px / pixels_per_point;
 
         // Check if we're within width budget:
-        if overflow_glyph_x + replacement_glyph_width <= job.effective_wrap_width()
+        // Patch (CasparCG client): Qt's elision rule (EL-12a). `QFontMetrics::elidedText`
+        // keeps a start of the text only while it is narrower than the width less the
+        // ellipsis: one that ends exactly there is cut too. Ties are common with
+        // whole-pixel advances, where widths are whole and need none of the half pixel
+        // `effective_wrap_width` allows for rounded fractional widths.
+        let budget = if super::whole_pixel::whole_pixel_advances() {
+            job.wrap.max_width
+        } else {
+            job.effective_wrap_width()
+        };
+        if overflow_glyph_x + replacement_glyph_width < budget
             || row.glyphs.is_empty()
         {
             // we are done
@@ -2219,6 +2255,8 @@ fn shape_text(
     flags: harfrust::BufferFlags,
     // Patch (CasparCG client): bidi text (EL-13).
     rtl: bool,
+    // Patch (CasparCG client): GDI whole-pixel advances (EL-12a).
+    whole_pixels: bool,
 ) {
     let base_font = font_face.shaper_font();
     let tweak = font_face.tweak();
@@ -2243,7 +2281,16 @@ fn shape_text(
     buffer.guess_segment_properties();
 
     let shaper_font = harfrust::ShaperFont::new(font);
-    if let Err(err) = harfrust::shape(&shaper_font, buffer, harfrust::ShapeOptions::new()) {
+    // Patch (CasparCG client): GDI whole-pixel advances (EL-12a): GDI does not kern.
+    const NO_KERNING: [harfrust::Feature; 1] = [harfrust::Feature {
+        tag: harfrust::Tag::new(b"kern"),
+        value: 0,
+        start: 0,
+        end: u32::MAX,
+    }];
+    let features: &[harfrust::Feature] = if whole_pixels { &NO_KERNING } else { &[] };
+    let options = harfrust::ShapeOptions::new().features(features);
+    if let Err(err) = harfrust::shape(&shaper_font, buffer, options) {
         debug_assert!(false, "harfrust failed to shape {text:?}: {err}");
         buffer.clear();
     }

@@ -40,9 +40,13 @@ colours() {
 # hinting choice.
 compare() {
     local qt=$1 label=$2 scale=$3 theme=$4
+    # Lay egui text out as the client does where that Qt ran: GDI's
+    # whole-pixel advances on Windows at 100 % (theme::whole_pixel_advances).
+    local whole=0
+    [ "$label" = windows ] && [ "$scale" = 1 ] && whole=1
     for egui in hinted unhinted; do
         name="$label-$scale-$theme-$egui"
-        target/debug/caspar-visual-text "$SAMPLES" "$OUT/rust-$name.png" "$theme" "$egui" "$scale" "$qt.txt" \
+        WHOLE_PIXEL_ADVANCES=$whole target/debug/caspar-visual-text "$SAMPLES" "$OUT/rust-$name.png" "$theme" "$egui" "$scale" "$qt.txt" \
             > "$OUT/rust-$name.txt"
         SCALE=$scale python3 tests/visual/text/compare.py "$SAMPLES" "$qt.png" "$qt.txt" \
             "$OUT/rust-$name.png" "$OUT/rust-$name.txt" "$OUT/side-$name.png" > "$OUT/$name.md"

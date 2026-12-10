@@ -494,7 +494,7 @@ impl<'a> Generator<'a> {
         };
         let mut out = String::new();
         if self.rng.chance(85) {
-            out.push_str(self.rng.pick(&[
+            out.push_str(self.rng.pick::<&str>(&[
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
                 "<?xml version=\"1.0\"?>",
                 "<?xml version='1.0' encoding='utf-8' standalone='yes'?>",

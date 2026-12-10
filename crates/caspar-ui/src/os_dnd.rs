@@ -1,5 +1,6 @@
 //! Rows and Library entries dragged to and from other programs: the C++
-//! client, or a second window (EL-14b, `docs/egui-limits.md`).
+//! client, or a second window (EL-14b, `docs/egui-limits.md`), on X11,
+//! Wayland and Windows.
 //!
 //! egui's drag and drop lives inside the window. [`caspar_dnd`] carries a
 //! drag across the operating system in the C++ client's MIME formats; this
@@ -81,7 +82,13 @@ impl OsDrags {
     /// the window, as egui input.
     pub fn raw_input(&mut self, ctx: &egui::Context, raw: &mut RawInput) {
         let events = match self.dnd.as_mut() {
-            Some(dnd) => dnd.take_events(),
+            Some(dnd) => {
+                // Wayland gives positions in the surface's logical units.
+                if let Some(scale) = ctx.input(|i| i.viewport().native_pixels_per_point) {
+                    dnd.set_scale(scale);
+                }
+                dnd.take_events()
+            }
             None => Vec::new(),
         };
         raw.events.append(&mut self.pending);

@@ -177,8 +177,9 @@ impl Chrome {
     /// What panel `id`'s leaf has on top of the C++ panel's height.
     pub fn over(&self, id: &str) -> f32 {
         // A panel without a title tab (`NO_TITLE_TAB`) is a bare widget in
-        // the column: no bar, no page margins.
-        if NO_TITLE_TAB.contains(&id) {
+        // the column: no bar, no page margins. One that draws its own tab
+        // widget (`OWN_TAB_WIDGET`) has its header inside the C++ height.
+        if NO_TITLE_TAB.contains(&id) || OWN_TAB_WIDGET.contains(&id) {
             return 0.0;
         }
         if header_in_tab_bar(id) {
@@ -224,8 +225,6 @@ pub fn qt_page(id: &str) -> Option<QtPage> {
         "HttpLog" => page(1.0, [0.0; 4]),
         // PerformancePanelWidget: 8/4 page margins.
         "Performance" => page(1.0, [8.0, 4.0, 8.0, 4.0]),
-        // LibraryWidget.ui: the toolbox on the whole page.
-        "Library" => page(0.0, [0.0; 4]),
         _ => None,
     }
 }
@@ -237,13 +236,7 @@ pub fn qt_page(id: &str) -> Option<QtPage> {
 pub fn header_in_tab_bar(id: &str) -> bool {
     matches!(
         id,
-        "Clock"
-            | "ServerStatus"
-            | "Activity"
-            | "TriggerBanks"
-            | "HttpLog"
-            | "Performance"
-            | "Library"
+        "Clock" | "ServerStatus" | "Activity" | "TriggerBanks" | "HttpLog" | "Performance"
     )
 }
 
@@ -329,7 +322,8 @@ pub const COLUMN_SPACING: f32 = if cfg!(target_os = "macos") { 5.0 } else { 4.0 
 /// size hint while the space allows: an Inspector that asks for more than
 /// half keeps what it asks for and the Activity panel next to it gets the
 /// remainder. With too little room every item gives up the same amount
-/// below its hint, down to its minimum.
+/// below its hint, down to its minimum; below the minimums the biggest are
+/// cut first.
 pub fn box_layout(items: &[BoxItem], space: f32, spacing: f32) -> Vec<f32> {
     let count = items.len();
     let mut size = vec![0.0f32; count];
@@ -355,19 +349,42 @@ pub fn box_layout(items: &[BoxItem], space: f32, spacing: f32) -> Vec<f32> {
         all_empty_nonstretch = all_empty_nonstretch && !want_grow && item.empty;
     }
     let space = space.round();
+    if count == 0 {
+        return size;
+    }
     if space < c_min + sum_spacing {
-        // Below every minimum: each item gets its share of the minimums.
-        let available = (space - sum_spacing).max(0.0);
-        let mut fp = 0.0f64;
+        // Below every minimum the biggest minimums are cut first, down to
+        // the same size each, the odd pixels spread from the first. (QBoxLayout
+        // and QSplitter pass no spacer, so the spacing stays.)
+        let space_left = (space - sum_spacing) as i64;
+        let mut minimums: Vec<i64> = items.iter().map(|i| i.min.round() as i64).collect();
+        minimums.sort_unstable();
+        let mut sum = 0i64;
+        let mut idx = 0usize;
+        let mut space_used = 0i64;
+        let mut current = 0i64;
+        while idx < count && space_used < space_left {
+            current = minimums[idx];
+            space_used = sum + current * (count - idx) as i64;
+            sum += current;
+            idx += 1;
+        }
+        let idx = idx.saturating_sub(1);
+        let deficit = space_used - space_left;
+        let left = (count - idx) as i64;
+        let per_item = deficit / left;
+        let remainder = deficit % left;
+        let max_value = current - per_item;
+        let mut rest = 0i64;
         for (i, item) in items.iter().enumerate() {
-            fp += if c_min > 0.0 {
-                f64::from(available) * f64::from(item.min) / f64::from(c_min)
-            } else {
-                0.0
-            };
-            let w = fp.round();
-            size[i] = w as f32;
-            fp -= w;
+            let mut max_v = max_value;
+            rest += remainder;
+            if rest >= left {
+                max_v -= 1;
+                rest -= left;
+            }
+            // Qt would go negative with no room at all; nothing to draw then.
+            size[i] = (item.min.round() as i64).min(max_v).max(0) as f32;
         }
         return size;
     }
@@ -406,25 +423,29 @@ pub fn box_layout(items: &[BoxItem], space: f32, spacing: f32) -> Vec<f32> {
         }
         return size;
     }
-    // Room to spare.
+    // Room to spare (Qt 6.4's branch): items that cannot grow get their
+    // hint first; the rest is shared by stretch, else among the expanding
+    // items, else evenly, and whoever falls short of its hint or past its
+    // maximum is settled there and the rest shared again.
     let mut n = count;
     let mut space_left = space - sum_spacing;
+    let _ = want_grow;
+    let mut expanding_count = items.iter().filter(|i| i.expansive).count();
     for (i, item) in items.iter().enumerate() {
         if item.max <= item.hint
-            || (want_grow && !item.expansive && item.stretch == 0)
             || (!all_empty_nonstretch && item.empty && !item.expansive && item.stretch == 0)
         {
             size[i] = item.hint;
             done[i] = true;
             space_left -= item.hint;
             sum_stretch -= item.stretch;
+            if item.expansive {
+                expanding_count -= 1;
+            }
             n -= 1;
         }
     }
     loop {
-        if n == 0 {
-            break;
-        }
         let mut surplus = 0.0f32;
         let mut deficit = 0.0f32;
         let mut fp = 0.0f64;
@@ -434,16 +455,21 @@ pub fn box_layout(items: &[BoxItem], space: f32, spacing: f32) -> Vec<f32> {
             }
             fp += if sum_stretch > 0 {
                 f64::from(space_left) * f64::from(item.stretch) / f64::from(sum_stretch)
+            } else if expanding_count > 0 {
+                if item.expansive {
+                    f64::from(space_left) / expanding_count as f64
+                } else {
+                    0.0
+                }
             } else {
-                f64::from(space_left) / n as f64
+                f64::from(space_left) / n.max(1) as f64
             };
             let w = fp.round();
             size[i] = w as f32;
             fp -= w;
             if size[i] < item.hint {
                 deficit += item.hint - size[i];
-            }
-            if size[i] > item.max {
+            } else if size[i] > item.max {
                 surplus += size[i] - item.max;
             }
         }
@@ -454,6 +480,9 @@ pub fn box_layout(items: &[BoxItem], space: f32, spacing: f32) -> Vec<f32> {
                     done[i] = true;
                     space_left -= item.hint;
                     sum_stretch -= item.stretch;
+                    if item.expansive {
+                        expanding_count -= 1;
+                    }
                     n -= 1;
                 }
             }
@@ -465,15 +494,85 @@ pub fn box_layout(items: &[BoxItem], space: f32, spacing: f32) -> Vec<f32> {
                     done[i] = true;
                     space_left -= item.max;
                     sum_stretch -= item.stretch;
+                    if item.expansive {
+                        expanding_count -= 1;
+                    }
                     n -= 1;
                 }
             }
         }
-        if surplus == deficit {
+        if n == 0 || surplus == deficit {
             break;
         }
     }
     size
+}
+
+/// The vertical `QSizePolicy` of a panel's C++ widget (MainWindow.ui, the
+/// panel's own .ui or constructor), measured with `tools/layout-probe`.
+/// `rebuildLayout` changes it only for expanding panels; a fixed or
+/// resizable panel that gets no height from the layout keeps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VPolicy {
+    /// `Fixed`: exactly its size hint.
+    Fixed,
+    /// `Preferred`: its hint, shrinks to its minimum, grows when nothing
+    /// expands.
+    Preferred,
+    /// `Maximum`: never taller than its hint (the status tab widgets).
+    Maximum,
+    /// `Expanding`: takes a share of the spare room (the Library).
+    Expanding,
+    /// `MinimumExpanding`: never under its hint, takes spare room (the
+    /// Inspector, with vertical stretch 1).
+    MinimumExpanding,
+}
+
+/// [`VPolicy`] and vertical stretch of panel `id`.
+pub fn v_policy(id: &str) -> (VPolicy, u32) {
+    match id {
+        "AudioLevels" | "Preview" | "Duration" | "Live" | "StatusBar" => (VPolicy::Fixed, 0),
+        "ServerStatus" | "Activity" | "TriggerBanks" => (VPolicy::Maximum, 0),
+        "Library" => (VPolicy::Expanding, 0),
+        "Inspector" => (VPolicy::MinimumExpanding, 1),
+        _ => (VPolicy::Preferred, 0),
+    }
+}
+
+/// What a panel the layout gives no height asks its QVBoxLayout for: its
+/// size hint and `qSmartMinSize` / `qSmartMaxSize` under its own
+/// [`VPolicy`], with its vertical stretch.
+fn policy_item(id: &str) -> BoxItem {
+    let q = qt_hints(id);
+    let hint = natural_height(id);
+    let shrink_min = q.min_hint.max(q.own_min).min(hint);
+    let (policy, stretch) = v_policy(id);
+    let preferred = BoxItem::preferred(hint, shrink_min);
+    match policy {
+        VPolicy::Fixed => BoxItem::fixed(hint),
+        VPolicy::Preferred => preferred,
+        VPolicy::Maximum => BoxItem {
+            max: hint,
+            ..preferred
+        },
+        VPolicy::Expanding => BoxItem {
+            expansive: true,
+            stretch,
+            ..preferred
+        },
+        VPolicy::MinimumExpanding => BoxItem {
+            min: hint,
+            expansive: true,
+            stretch,
+            ..preferred
+        },
+    }
+}
+
+/// Whether the layout gives `slot` a fixed height: its own, the stored one
+/// or its default.
+fn sized(slot: &PanelSlot) -> bool {
+    !slot.expands && (slot.height.is_some() || panel_registry::default_height(&slot.id) > 0)
 }
 
 fn slot_item(slot: &PanelSlot) -> BoxItem {
@@ -492,15 +591,14 @@ fn slot_item(slot: &PanelSlot) -> BoxItem {
     match slot.height {
         Some(h) => floor(BoxItem::fixed(h as f32)),
         None => {
+            // A panel with a default height has it as its own fixed height
+            // too (its .ui or constructor), so a resizable one with nothing
+            // stored keeps it; the others are left to their size policy.
             let d = panel_registry::default_height(&slot.id);
             if d > 0 {
                 floor(BoxItem::fixed(d as f32))
             } else {
-                let q = qt_hints(&slot.id);
-                floor(BoxItem::preferred(
-                    natural_height(&slot.id),
-                    q.min_hint.max(q.own_min),
-                ))
+                floor(policy_item(&slot.id))
             }
         }
     }
@@ -564,7 +662,8 @@ pub struct Overrides {
 }
 
 impl Overrides {
-    fn apply(&self, id: &str, item: BoxItem, resizable: bool) -> BoxItem {
+    /// `sized`: the layout set the panel's height (`setFixedHeight`).
+    fn apply(&self, id: &str, item: BoxItem, resizable: bool, sized: bool) -> BoxItem {
         if resizable {
             if let Some(h) = self.dragged.get(id) {
                 return BoxItem::fixed(*h);
@@ -575,14 +674,16 @@ impl Overrides {
         }
         if let Some(h) = self.content.get(id) {
             // The rows are labels and badges that do not shrink, so the
-            // C++ minimumSizeHint grows with them. A fixed panel ignores it.
-            if item.max.is_finite() {
+            // C++ minimumSizeHint grows with them. A panel at a fixed height
+            // ignores it; a Maximum one is capped at the new hint.
+            if sized || v_policy(id).0 == VPolicy::Fixed {
                 return item;
             }
             let h = h.round();
             return BoxItem {
                 hint: h,
                 min: h,
+                max: if item.max.is_finite() { h } else { item.max },
                 ..item
             };
         }
@@ -602,9 +703,12 @@ impl ColumnBoxes {
             match item {
                 ColumnItem::Panel(slot) => {
                     let resizable = slot.resize_handle;
-                    column
-                        .items
-                        .push(overrides.apply(&slot.id, slot_item(slot), resizable));
+                    column.items.push(overrides.apply(
+                        &slot.id,
+                        slot_item(slot),
+                        resizable,
+                        sized(slot),
+                    ));
                     column.entries.push(Entry::Panel {
                         id: slot.id.clone(),
                         chrome: chrome.over(&slot.id),
@@ -805,12 +909,15 @@ pub enum Handle {
         /// The column on its left.
         left: usize,
     },
-    /// The handle right of sub-column `left` in every segment row of the
-    /// spanned column `column` (they move together, as the C++ syncs its
-    /// segment splitters on `splitterMoved`).
+    /// The handle right of sub-column `left` in the segment row `row` of
+    /// the spanned column `column`. Each segment row has its own (the C++
+    /// has one QSplitter per segment), and they move together, as the C++
+    /// syncs its segment splitters on `splitterMoved`.
     Segment {
         /// The spanned column.
         column: usize,
+        /// The column's row the splitter is in.
+        row: usize,
         /// The sub-column on its left.
         left: usize,
     },
@@ -874,11 +981,22 @@ impl Geometry {
             .collect()
     }
 
-    /// One `PROBE leaf <id> at x,y WxH` line per panel, logical pixels from
+    /// One `PROBE column <i> at x,y WxH` line per column, then one
+    /// `PROBE leaf <id> at x,y WxH` line per panel, logical pixels from
     /// `origin` (the window's top left), for comparing with the C++
     /// client's `tools/layout-probe` (item 376's tests/visual/layouts).
     pub fn probe_lines(&self, origin: egui::Pos2) -> String {
         let mut out = String::new();
+        for (i, column) in self.columns.iter().enumerate() {
+            let r = column.translate(-origin.to_vec2());
+            out.push_str(&format!(
+                "PROBE column {i} at {},{} {}x{}\n",
+                r.left().round(),
+                r.top().round(),
+                r.width().round(),
+                r.height().round()
+            ));
+        }
         for piece in &self.pieces {
             if let Piece::Panel { tab, rect } = piece {
                 let r = rect.translate(-origin.to_vec2());
@@ -896,25 +1014,62 @@ impl Geometry {
     }
 }
 
-/// The narrowest a panel may be. MainWindow.ui gives every panel a 200 px
-/// minimum, the Library too: MainWindow.ui sets `widgetLibrary`'s minimum
-/// after LibraryWidget.ui's own 290, so the C++ Library column is 200 px
-/// wide (measured by tools/visual/geometry, item 407). The Sheets and
-/// Shotbox panels' layouts need 500 px (measured from the C++ window by
-/// tests/visual/layouts, item 376: a column holding either is 500 wide).
+/// The narrowest a panel may be: `qSmartMinSize`'s width of the C++ widget,
+/// which is the widget's own `minimumWidth` where it has one and its
+/// `minimumSizeHint` otherwise. Measured from the C++ window (item 409,
+/// tests/visual/window-sizes: each panel alone in a column, the column's
+/// `minimumSizeHint`). MainWindow.ui's 200 px minimum reaches only the
+/// widgets it promotes (Audio Levels, Preview, Library, Duration, Live,
+/// Inspector); it also wins over LibraryWidget.ui's 290, which the Library's
+/// constructor sets first. The others are as narrow as their contents. The
+/// Clock is [`CLOCK_ONE_MIN_WIDTH`] here, wider with two cards side by side
+/// ([`CLOCK_SIDE_BY_SIDE_MIN_WIDTH`]).
 pub fn min_width(tab: &Tab) -> f32 {
     match tab {
-        Tab::Panel(id) if id == "Sheets" || id == "Shotbox" => 500.0,
-        Tab::Panel(_) => 200.0,
-        Tab::Rundown | Tab::SimpleMode => 0.0,
+        Tab::Panel(id) => match id.as_str() {
+            "AudioLevels" | "Preview" | "Library" | "Duration" | "Live" | "Inspector" => 200.0,
+            "Sheets" => 500.0,
+            "SimpleInspector" => 184.0,
+            "TriggerBanks" => 161.0,
+            "ServerStatus" => 155.0,
+            "Clock" => CLOCK_ONE_MIN_WIDTH,
+            "Activity" | "Performance" | "HttpLog" | "Shotbox" => 143.0,
+            "StatusBar" => 24.0,
+            "NDI" => 0.0,
+            _ => 200.0,
+        },
+        Tab::Rundown => MAIN_MIN_WIDTH,
+        Tab::SimpleMode => SIMPLE_MODE_MIN_WIDTH,
     }
 }
 
-/// The Clock's minimum with its two cards side by side: two 130 px frames,
-/// the 1 px divider and the 1 px margins either side, which a QHBoxLayout
-/// never squeezes, plus the page layout's 1 px margins and the pane's 1 px
-/// frame each side: the C++ right column's 267 px.
-pub const CLOCK_SIDE_BY_SIDE_MIN_WIDTH: f32 = 130.0 * 2.0 + 1.0 + 2.0 + 4.0;
+/// The main column's minimum: its container's 200 px from MainWindow.ui.
+pub const MAIN_MIN_WIDTH: f32 = 200.0;
+
+/// The main column's minimum in Simple Mode: the button grid's.
+pub const SIMPLE_MODE_MIN_WIDTH: f32 = 868.0;
+
+/// The Clock's minimum with its two cards side by side (measured: the two
+/// card frames, the divider and the page margins, which a QHBoxLayout never
+/// squeezes).
+pub const CLOCK_SIDE_BY_SIDE_MIN_WIDTH: f32 = 267.0;
+
+/// The Clock's minimum with one clock, or two stacked (measured).
+pub const CLOCK_ONE_MIN_WIDTH: f32 = 143.0;
+
+/// The width of `splitterVertical`'s handles between the columns: the
+/// stylesheet's `QSplitter::handle:horizontal` image (SplitterHorizontal.png,
+/// 5 px, [`COLUMN_HANDLE`]) in Flat and Curve, which `QStyleSheetStyle` takes as
+/// `PM_SplitterWidth`; Light sets no image, so the style's 6 stays. The
+/// spanned columns' segment splitters call `setHandleWidth(6)`
+/// ([`SPLITTER_HANDLE`]) in every theme.
+pub fn column_handle(theme: &str) -> f32 {
+    if theme == "Light" {
+        SPLITTER_HANDLE
+    } else {
+        COLUMN_HANDLE
+    }
+}
 
 /// Panels the dock draws no title tab or frame for: `StatusBarWidget` is a
 /// bare row added to the column, not wrapped in a tab widget, so nothing is
@@ -922,13 +1077,32 @@ pub const CLOCK_SIDE_BY_SIDE_MIN_WIDTH: f32 = 130.0 * 2.0 + 1.0 + 2.0 + 4.0;
 /// Live and NDI draw their whole `QTabWidget` themselves
 /// (`caspar_common::panel_tabs`: the CH 1 / video tabs and the ≡ corner), so
 /// a dock tab over it would be a second header (the C++ window shows only
-/// the panel's own; tools/visual/geometry, item 407).
-pub const NO_TITLE_TAB: &[&str] = &["StatusBar", "AudioLevels", "Preview", "Live", "NDI"];
+/// the panel's own; tools/visual/geometry, item 407). `DurationWidget`
+/// (iNews) is a bare widget too: its form is the counter's frame and bar
+/// row, with no tab widget, menu or margins (item 429).
+pub const NO_TITLE_TAB: &[&str] = &[
+    "StatusBar",
+    "AudioLevels",
+    "Preview",
+    "Live",
+    "NDI",
+    "Duration",
+];
+
+/// Panels that draw their own `QTabWidget`, tabs, ≡ corner button and pane
+/// included, as the C++ widget is one (`LibraryWidget` builds
+/// `tabWidgetLibrary` round its page; Audio Levels' tabs are its channels,
+/// `tabWidgetAudioLevels`; item 418). The dock gives them their bare box:
+/// no title tab of its own over them and no page margins, so the page sits
+/// where Qt's does and the panels under them are not pushed down.
+pub const OWN_TAB_WIDGET: &[&str] = &["Library", "AudioLevels"];
 
 /// Whether `tab` is drawn under a title tab.
 pub fn has_title_tab(tab: &Tab) -> bool {
     match tab {
-        Tab::Panel(id) => !NO_TITLE_TAB.contains(&id.as_str()),
+        Tab::Panel(id) => {
+            !NO_TITLE_TAB.contains(&id.as_str()) && !OWN_TAB_WIDGET.contains(&id.as_str())
+        }
         Tab::Rundown | Tab::SimpleMode => true,
     }
 }
@@ -1009,6 +1183,8 @@ pub struct PanelDock {
     pub overrides: Overrides,
     /// The Clock shows two cards side by side (wider minimum).
     pub clock_side_by_side: bool,
+    /// The handle between two columns ([`column_handle`] of the theme).
+    pub column_handle: f32,
     drag: Option<Drag>,
 }
 
@@ -1027,6 +1203,7 @@ impl PanelDock {
             segments: BTreeMap::new(),
             overrides: Overrides::default(),
             clock_side_by_side: false,
+            column_handle: column_handle(""),
             drag: None,
         }
     }
@@ -1097,7 +1274,12 @@ impl PanelDock {
                 .fold(0.0, f32::max)
         };
         match &self.layout.columns[index].content {
-            ColumnContent::Main { .. } | ColumnContent::Empty => 0.0,
+            ColumnContent::Main { simple_mode } => min(if *simple_mode {
+                &Tab::SimpleMode
+            } else {
+                &Tab::Rundown
+            }),
+            ColumnContent::Empty => 0.0,
             ColumnContent::Side { items } => stack_min(items),
             ColumnContent::Compound { rows } => rows
                 .iter()
@@ -1115,61 +1297,62 @@ impl PanelDock {
         }
     }
 
-    /// The columns' widths in `width` pixels: the side columns keep their
-    /// width (never below their widest panel's minimum), the main column,
-    /// the splitter's only stretch factor, takes the rest. Short of room,
-    /// the main column goes first, then the side columns from the right,
-    /// down to their minimums, as a QSplitter squeezes its last widget
-    /// first.
+    /// The columns' widths in `width` pixels, as `QSplitter::doResize` hands
+    /// them to `qGeomCalc` ([`box_layout`]): the handles at their width, the
+    /// side columns asking for the width they were given (200, or what was
+    /// dragged), never below their widest panel's minimum, and the main
+    /// column, the splitter's only stretch factor, at its minimum and
+    /// expanding into the rest. Short of room the main column goes to its
+    /// minimum first, then the side columns give up the same each, down to
+    /// their minimums; below every minimum the widest are cut first.
     pub fn column_widths(&self, width: f32) -> Vec<f32> {
         let columns = &self.layout.columns;
         let n = columns.len();
         if n == 0 {
             return Vec::new();
         }
-        let handles = COLUMN_HANDLE * (n - 1) as f32;
-        let mins: Vec<f32> = (0..n).map(|i| self.column_min_width(i)).collect();
-        let mut widths: Vec<f32> = (0..n)
-            .map(|i| {
-                let w = self
+        let mut items = Vec::with_capacity(2 * n);
+        for (i, column) in columns.iter().enumerate() {
+            // Every widget has a handle before it; the first one is hidden
+            // (an empty item with no size), which still counts when qGeomCalc
+            // spreads the odd pixels below the minimums.
+            items.push(if i == 0 {
+                BoxItem {
+                    max: 0.0,
+                    empty: true,
+                    ..BoxItem::fixed(0.0)
+                }
+            } else {
+                BoxItem::fixed(self.column_handle)
+            });
+            let min = self.column_min_width(i);
+            items.push(if column.stretch {
+                BoxItem {
+                    min,
+                    hint: min,
+                    max: f32::INFINITY,
+                    stretch: self
+                        .widths
+                        .get(&i)
+                        .copied()
+                        .unwrap_or(column.width as f32)
+                        .max(1.0) as u32,
+                    expansive: true,
+                    empty: false,
+                }
+            } else {
+                let asked = self
                     .widths
                     .get(&i)
                     .copied()
-                    .unwrap_or(columns[i].width as f32);
-                w.max(mins[i]).round()
-            })
-            .collect();
-        let stretch: Vec<usize> = (0..n).filter(|&i| columns[i].stretch).collect();
-        let fixed: f32 = (0..n)
-            .filter(|i| !columns[*i].stretch)
-            .map(|i| widths[i])
-            .sum();
-        let mut spare = width - handles - fixed;
-        if !stretch.is_empty() {
-            let share = (spare.max(0.0) / stretch.len() as f32).floor();
-            for (k, &i) in stretch.iter().enumerate() {
-                widths[i] = if k + 1 == stretch.len() {
-                    (spare.max(0.0) - share * (stretch.len() - 1) as f32).max(mins[i])
-                } else {
-                    share.max(mins[i])
-                };
-            }
-            spare = 0.0;
+                    .unwrap_or(column.width as f32)
+                    .max(min)
+                    .round();
+                BoxItem::preferred(asked, min)
+            });
         }
-        if spare > 0.0 {
-            // No stretch factor: the last column takes the rest.
-            widths[n - 1] += spare;
-        }
-        let mut over: f32 = widths.iter().sum::<f32>() + handles - width;
-        for i in (0..n).rev() {
-            if over <= 0.0 {
-                break;
-            }
-            let give = (widths[i] - mins[i]).max(0.0).min(over);
-            widths[i] -= give;
-            over -= give;
-        }
-        widths
+        let sizes = box_layout(&items, width, 0.0);
+        sizes.into_iter().skip(1).step_by(2).collect()
     }
 
     /// Places every panel and handle in `rect`, the dock's whole area.
@@ -1206,10 +1389,10 @@ impl PanelDock {
                     handle: Handle::Column { left: i },
                     rect: Rect::from_min_max(
                         egui::pos2(x, rect.top()),
-                        egui::pos2(x + COLUMN_HANDLE, rect.bottom()),
+                        egui::pos2(x + self.column_handle, rect.bottom()),
                     ),
                 });
-                x += COLUMN_HANDLE;
+                x += self.column_handle;
             }
         }
         geometry
@@ -1428,7 +1611,12 @@ impl PanelDock {
         let heights = box_layout(&items, rect.height(), GRID_SPACING);
         let mut y = rect.top();
         let mut previous = false;
-        for ((row, h), (item, _subs)) in rows.iter().zip(&heights).zip(items.iter().zip(&boxes)) {
+        for (row_index, ((row, h), (item, _subs))) in rows
+            .iter()
+            .zip(&heights)
+            .zip(items.iter().zip(&boxes))
+            .enumerate()
+        {
             if !item.empty {
                 if previous {
                     y += GRID_SPACING;
@@ -1489,6 +1677,7 @@ impl PanelDock {
                             geometry.pieces.push(Piece::Handle {
                                 handle: Handle::Segment {
                                     column: index,
+                                    row: row_index,
                                     left: c,
                                 },
                                 rect: Rect::from_min_max(
@@ -1532,7 +1721,7 @@ impl PanelDock {
                     self.widths.insert(right, (pair - new_left).max(rmin));
                 }
             }
-            Handle::Segment { column, left } => {
+            Handle::Segment { column, left, .. } => {
                 let delta = pos.x - drag.from.x;
                 let mut widths = drag.widths.clone();
                 let right = left + 1;
@@ -1595,14 +1784,19 @@ impl PanelDock {
         shown: &mut Shown,
     ) {
         let id = egui::Id::unique(("caspar-dock-handle", handle_key(handle)));
-        let response = ui.interact(rect, id, egui::Sense::drag());
+        // Mouse only: QSplitterHandle and the C++ PanelResizeHandle (a
+        // QFrame) take no keyboard focus, so no Tab stop.
+        let response = ui.interact(rect, id, egui::Sense::DRAG);
         let vertical = matches!(handle, Handle::Panel { .. });
         ui.ctx().accesskit_node_builder(response.id, |node| {
             node.set_role(egui::accesskit::Role::Splitter);
+            // ARIA: a separator's orientation is the direction of its line.
+            // The resize handle is a horizontal bar between stacked panels;
+            // the splitters are vertical bars between side-by-side ones.
             node.set_orientation(if vertical {
-                egui::accesskit::Orientation::Vertical
-            } else {
                 egui::accesskit::Orientation::Horizontal
+            } else {
+                egui::accesskit::Orientation::Vertical
             });
         });
         if response.hovered() || response.dragged() {
@@ -1618,7 +1812,9 @@ impl PanelDock {
         }
         paint_grip(&painter, rect, !vertical);
         let _ = style;
-        if response.drag_started() {
+        // `PanelResizeHandle::mousePressEvent` (and QSplitterHandle) start a
+        // drag on the left button only; right and middle drags do nothing.
+        if response.drag_started_by(egui::PointerButton::Primary) {
             if let Some(from) = response.interact_pointer_pos() {
                 let (start, widths) = match handle {
                     Handle::Column { left } => {
@@ -1697,7 +1893,7 @@ impl PanelDock {
 fn handle_key(handle: &Handle) -> String {
     match handle {
         Handle::Column { left } => format!("column-{left}"),
-        Handle::Segment { column, left } => format!("segment-{column}-{left}"),
+        Handle::Segment { column, row, left } => format!("segment-{column}-{row}-{left}"),
         Handle::Panel { id, .. } => format!("panel-{id}"),
     }
 }
@@ -1820,7 +2016,7 @@ impl FrameStyle {
     /// the gap over the tab widget, the bar, the pane frame and the page
     /// margins. A panel `height` px tall inside is this much more as a leaf.
     pub fn around(&self, id: &str) -> f32 {
-        if NO_TITLE_TAB.contains(&id) {
+        if NO_TITLE_TAB.contains(&id) || OWN_TAB_WIDGET.contains(&id) {
             return 0.0;
         }
         let page = match qt_page(id) {
@@ -1869,7 +2065,7 @@ impl PanelFrame {
     /// The frame of panel `id` in `rect`: its C++ `QTabWidget` ([`qt_page`])
     /// where ported, else as [`PanelFrame::new`].
     pub fn for_panel(rect: Rect, id: &str, style: &FrameStyle) -> Self {
-        if NO_TITLE_TAB.contains(&id) {
+        if NO_TITLE_TAB.contains(&id) || OWN_TAB_WIDGET.contains(&id) {
             return Self::new(rect, false, style);
         }
         match qt_page(id) {
@@ -2089,18 +2285,80 @@ mod tests {
         let d = dock(&[]);
         let g = d.geometry(window(), Chrome::DEFAULT);
         let widths: Vec<f32> = g.columns.iter().map(|r| r.width()).collect();
-        // The left column has the Library (200 px minimum, as the C++
-        // window measures), the right one 200; two 5 px splitter handles
-        // between.
+        // Both side columns at the 200 px rebuildLayout asks for (measured in
+        // the C++ window: the Library's own 290 does not survive setupUi), two
+        // 5 px splitter handles between (the Flat/Curve handle image).
         assert_eq!(widths[0], 200.0);
         assert_eq!(widths[2], 200.0);
-        assert_eq!(widths[1], 1452.0 - 200.0 - 200.0 - 2.0 * COLUMN_HANDLE);
+        assert_eq!(widths[1], 1452.0 - 200.0 - 200.0 - 2.0 * 5.0);
         assert_eq!(g.columns[2].right(), window().right());
         // A wider window: only the rundown grows.
         let wide = Rect::from_min_size(window().min, vec2(1852.0, 916.0));
         let g = d.geometry(wide, Chrome::DEFAULT);
         assert_eq!(g.columns[0].width(), 200.0);
         assert_eq!(g.columns[2].width(), 200.0);
+    }
+
+    /// The columns' widths in a `width` px dock.
+    fn widths_at(d: &PanelDock, width: f32) -> Vec<f32> {
+        let rect = Rect::from_min_size(pos2(4.0, 26.0), vec2(width, 900.0));
+        d.geometry(rect, Chrome::DEFAULT)
+            .columns
+            .iter()
+            .map(|r| r.width())
+            .collect()
+    }
+
+    /// Item 409: the C++ window narrower than its minimum (no window manager
+    /// to stop it, or a 250 % screen too small for it), measured by
+    /// tests/visual/window-sizes: the default layout at 600 px, at 512 px
+    /// (1280x720 at 250 %) and four columns at 768 px (1920x1080 at 250 %).
+    // difference: ui/window-fits-screen-below-layout-minimum
+    #[test]
+    fn below_every_minimum_the_columns_share_like_qsplitter() {
+        let mut d = dock(&[]);
+        d.clock_side_by_side = true;
+        assert_eq!(widths_at(&d, 592.0), [194.0, 194.0, 194.0]);
+        assert_eq!(widths_at(&d, 504.0), [165.0, 165.0, 164.0]);
+        // At its minimum: every column at its own.
+        assert_eq!(widths_at(&d, 677.0), [200.0, 200.0, 267.0]);
+        let mut d = dock(&[
+            ("LayoutColumnOrder", "panel1,mainwindow,panel2,panel3"),
+            ("LayoutPanel3", "Live,NDI,Performance"),
+        ]);
+        d.clock_side_by_side = true;
+        assert_eq!(widths_at(&d, 760.0), [186.0, 186.0, 186.0, 186.0]);
+    }
+
+    /// The C++ minimum widths of the columns (`minimumSizeHint`, measured):
+    /// a panel's own minimum where MainWindow.ui or its .ui sets one, else
+    /// what its contents need.
+    #[test]
+    fn panel_minimum_widths_are_the_cpp_ones() {
+        for (id, cpp) in [
+            ("Activity", 143.0),
+            ("AudioLevels", 200.0),
+            ("Duration", 200.0),
+            ("HttpLog", 143.0),
+            ("Inspector", 200.0),
+            ("Library", 200.0),
+            ("Live", 200.0),
+            ("NDI", 0.0),
+            ("Performance", 143.0),
+            ("Preview", 200.0),
+            ("ServerStatus", 155.0),
+            ("Sheets", 500.0),
+            ("Shotbox", 143.0),
+            ("StatusBar", 24.0),
+            ("TriggerBanks", 161.0),
+            ("Clock", 143.0),
+        ] {
+            assert_eq!(min_width(&Tab::Panel(id.into())), cpp, "{id}");
+        }
+        assert_eq!(min_width(&Tab::Rundown), 200.0);
+        assert_eq!(column_handle("Flat"), 5.0);
+        assert_eq!(column_handle("Curve"), 5.0);
+        assert_eq!(column_handle("Light"), 6.0);
     }
 
     #[test]
@@ -2135,9 +2393,14 @@ mod tests {
         assert_eq!(library_width(&d, 1460.0), 365.0);
         // A side column keeps its pixels while the rundown gives way.
         assert_eq!(library_width(&d, 1024.0), 365.0);
-        // Narrower than the column: squeezed, never below the Library's 200.
-        assert_eq!(library_width(&d, 300.0), 295.0);
-        assert_eq!(library_width(&d, 150.0), 200.0);
+        // Narrower: the rundown goes to its 200 px minimum, then the Library
+        // gives way down to its own 200.
+        assert_eq!(library_width(&d, 500.0), 295.0);
+        assert_eq!(library_width(&d, 405.0), 200.0);
+        // Below both minimums qGeomCalc cuts the biggest first: the two
+        // columns end up the same (its rounding leaves a pixel over).
+        assert_eq!(library_width(&d, 300.0), 147.0);
+        assert_eq!(library_width(&d, 200.0), 97.0);
         // Wide again: the width it had, nothing was forgotten.
         assert_eq!(library_width(&d, 1460.0), 365.0);
     }
@@ -2184,7 +2447,7 @@ mod tests {
     fn two_clocks_side_by_side_keep_their_cards_width() {
         let mut d = dock(&[]);
         let right = |d: &PanelDock| d.geometry(window(), Chrome::DEFAULT).columns[2].width();
-        assert_eq!(right(&d), 200.0, "200 px, as any panel");
+        assert_eq!(right(&d), 200.0, "the 200 px rebuildLayout asks for");
         d.clock_side_by_side = true;
         assert_eq!(right(&d), CLOCK_SIDE_BY_SIDE_MIN_WIDTH);
     }
@@ -2249,6 +2512,33 @@ mod tests {
         assert_eq!(column.tabs, tabs);
         let cpp: Vec<f32> = CPP_RIGHT_COLUMN.iter().map(|(_, h)| *h).collect();
         assert_eq!(cpp_heights(&column, 920.0), cpp);
+    }
+
+    /// Item 409, `size-modes` on a 1920x1080 screen: the Inspector made
+    /// resizable with no stored height keeps InspectorWidget's own
+    /// MinimumExpanding policy with vertical stretch 1, so it takes all the
+    /// spare room and the column's trailing stretch gets none (C++: 434).
+    /// The Activity panel made fixed keeps its Maximum policy at its hint.
+    #[test]
+    fn a_resizable_inspector_with_nothing_stored_takes_the_spare_room() {
+        let mut config = Config::schema_defaults();
+        for (k, v) in [
+            ("PanelSizeMode_Inspector", "resizable"),
+            ("PanelSizeMode_Activity", "fixed"),
+        ] {
+            config.set(k, v);
+        }
+        let layout = layout::build(&config, &WithClock, 1080);
+        let ColumnContent::Side { items } = &layout.columns[2].content else {
+            panic!()
+        };
+        let mut overrides = Overrides::default();
+        overrides.content.insert("ServerStatus".into(), 176.0);
+        let column = ColumnBoxes::new(items, &overrides, Chrome::DEFAULT);
+        assert_eq!(
+            cpp_heights(&column, 1050.0),
+            [93.0, 176.0, 63.0, 54.0, 200.0, 434.0]
+        );
     }
 
     #[test]
@@ -2366,7 +2656,28 @@ mod tests {
         let g = d.geometry(window(), Chrome::DEFAULT);
         assert_eq!(rect(&g, "StatusBar").height(), 220.0);
         assert!(!has_title_tab(&Tab::Panel("StatusBar".into())));
-        assert!(has_title_tab(&Tab::Panel("Library".into())));
+        assert!(has_title_tab(&Tab::Panel("Clock".into())));
+    }
+
+    #[test]
+    fn the_library_draws_its_own_tab_widget_in_a_bare_box() {
+        // LibraryWidget is its own QTabWidget (item 418): no dock tab over
+        // it, no page margins, and its C++ height already has the header.
+        let library = Tab::Panel("Library".into());
+        assert!(!has_title_tab(&library));
+        assert_eq!(Chrome::DEFAULT.over("Library"), 0.0);
+        let style = FrameStyle::plain(&egui::Style::default());
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(290.0, 640.0));
+        let frame = PanelFrame::new(rect, has_title_tab(&library), &style);
+        assert_eq!(frame.content, rect, "the page starts at the box's edge");
+        assert_eq!(frame.bar.height(), 0.0);
+        // The window frames panels by id: the same bare box.
+        assert_eq!(PanelFrame::for_panel(rect, "Library", &style), frame);
+        assert_eq!(style.around("Library"), 0.0);
+        // Audio Levels' channel tabs are its tab widget's: no "Audio Levels"
+        // dock tab over them.
+        assert!(!has_title_tab(&Tab::Panel("AudioLevels".into())));
+        assert_eq!(Chrome::DEFAULT.over("AudioLevels"), 0.0);
     }
 
     #[test]
@@ -2525,9 +2836,122 @@ mod tests {
         assert!(handles
             .iter()
             .any(|(h, _)| matches!(h, Handle::Panel { id, .. } if id == "Preview")));
-        assert!(handles
-            .iter()
-            .any(|(h, _)| matches!(h, Handle::Segment { column: 0, left: 0 })));
+        assert!(handles.iter().any(|(h, _)| matches!(
+            h,
+            Handle::Segment {
+                column: 0,
+                left: 0,
+                ..
+            }
+        )));
+    }
+
+    /// A spanned panel between two segment rows: each row's splitter is a
+    /// widget of its own (one QSplitter per segment in the C++), so both
+    /// can be grabbed (deep review of #373).
+    #[test]
+    fn each_segment_row_has_its_own_splitter() {
+        let d = dock(&[
+            ("LayoutColumnOrder", "panel1,panel2,mainwindow"),
+            ("LayoutPanel1", "Clock,Preview,Library"),
+            ("LayoutPanel2", "Live,Performance"),
+            ("PanelSpan_Preview", "1"),
+        ]);
+        let g = d.geometry(window(), Chrome::DEFAULT);
+        let segments: Vec<(Handle, Rect)> = handles(&g)
+            .into_iter()
+            .filter(|(h, _)| matches!(h, Handle::Segment { .. }))
+            .collect();
+        let keys: std::collections::HashSet<String> =
+            segments.iter().map(|(h, _)| handle_key(h)).collect();
+        assert!(segments.len() >= 2, "{segments:?}");
+        assert_eq!(keys.len(), segments.len(), "{segments:?}");
+    }
+
+    /// Only the left button drags a handle (`PanelResizeHandle::
+    /// mousePressEvent`, QSplitterHandle): a right or middle drag neither
+    /// resizes nor writes `<id>PanelHeight`, and no handle is a Tab stop.
+    #[test]
+    fn only_the_left_button_drags_a_handle() {
+        let style = FrameStyle::plain(&egui::Style::default());
+        for button in [
+            egui::PointerButton::Secondary,
+            egui::PointerButton::Middle,
+            egui::PointerButton::Primary,
+        ] {
+            let ctx = egui::Context::default();
+            let mut d = resizable();
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(1460.0, 950.0));
+            let mut area = screen;
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| area = ui.max_rect(),
+            );
+            out.textures_delta.clear();
+            let g = d.geometry(area, style.chrome());
+            let (_, at) = handles(&g)
+                .into_iter()
+                .find(|(h, _)| matches!(h, Handle::Panel { .. }))
+                .unwrap();
+            let steps = [
+                vec![egui::Event::PointerMoved(at.center())],
+                vec![egui::Event::PointerButton {
+                    pos: at.center(),
+                    button,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                vec![egui::Event::PointerMoved(at.center() + vec2(0.0, 30.0))],
+                vec![egui::Event::PointerMoved(at.center() + vec2(0.0, 60.0))],
+                vec![egui::Event::PointerButton {
+                    pos: at.center() + vec2(0.0, 60.0),
+                    button,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            ];
+            let mut writes = Vec::new();
+            for (n, events) in steps.into_iter().enumerate() {
+                let input = egui::RawInput {
+                    screen_rect: Some(screen),
+                    time: Some(n as f64 * 0.05),
+                    events,
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| {
+                    let shown = d.show(ui, &style, &mut |_, _, _| {});
+                    writes.extend(shown.writes);
+                });
+                out.textures_delta.clear();
+            }
+            let left = button == egui::PointerButton::Primary;
+            assert_eq!(!writes.is_empty(), left, "{button:?}: {writes:?}");
+            assert_eq!(d.overrides.dragged.contains_key("Performance"), left);
+        }
+        // Tab reaches no handle.
+        let ctx = egui::Context::default();
+        let mut d = resizable();
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1460.0, 950.0))),
+                events: vec![egui::Event::Key {
+                    key: egui::Key::Tab,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                d.show(ui, &style, &mut |_, _, _| {});
+            });
+            out.textures_delta.clear();
+            assert_eq!(ctx.memory(|m| m.focused()), None);
+        }
     }
 
     #[test]
@@ -2536,7 +2960,7 @@ mod tests {
         let g = d.geometry(window(), Chrome::DEFAULT);
         assert_eq!(
             g.probe_lines(egui::Pos2::ZERO),
-            "PROBE leaf SimpleMode at 4,30 1452x916\n"
+            "PROBE column 0 at 4,30 1452x916\nPROBE leaf SimpleMode at 4,30 1452x916\n"
         );
     }
 

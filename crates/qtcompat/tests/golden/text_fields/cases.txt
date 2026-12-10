@@ -1,0 +1,324 @@
+# Cases for oracle/text_fields (Qt) and caspar-common tests/text_fields.rs
+# (the Rust text field). Syntax in oracle/text_fields/text_fields_oracle.cpp.
+
+case words line text=hello brave new_world  foo.bar,baz
+key End
+key Ctrl+Left
+key Ctrl+Left
+key Ctrl+Left
+key Ctrl+Left
+key Ctrl+Left
+key Ctrl+Left
+key Ctrl+Right
+key Ctrl+Right
+key Ctrl+Right
+key Ctrl+Right
+key Ctrl+Right
+key Ctrl+Right
+key Ctrl+Right
+key Ctrl+Shift+Left
+key Ctrl+Shift+Left
+key Home
+key Shift+End
+key Right
+key Left
+end
+
+case word_delete line text=one two  three-four five
+key End
+key Ctrl+Backspace
+key Ctrl+Backspace
+key Ctrl+Backspace
+key Home
+key Ctrl+Delete
+key Ctrl+Delete
+key Ctrl+Z
+key Ctrl+Z
+key Ctrl+Y
+key Ctrl+Shift+Z
+end
+
+case word_delete_selection line text=alpha beta gamma
+key Home
+key Ctrl+Shift+Right
+key Ctrl+Delete
+key Ctrl+Z
+key End
+key Shift+Left
+key Shift+Left
+key Ctrl+Backspace
+end
+
+case home_end line text=abc def
+key Home
+key End
+key Shift+Home
+key Shift+End
+key Ctrl+Home
+key Ctrl+End
+end
+
+case undo_typing line
+type abc
+type \sdef
+key Ctrl+Z
+key Ctrl+Z
+key Ctrl+Y
+key Ctrl+Y
+type xy
+key Left
+type z
+key Ctrl+Z
+key Ctrl+Z
+key Ctrl+Z
+key Ctrl+Shift+Z
+end
+
+case undo_backspace line text=abcdef
+key End
+key Backspace
+key Backspace
+key Ctrl+Z
+key Home
+key Delete
+key Delete
+key Ctrl+Z
+key Ctrl+Z
+end
+
+case undo_after_settext line text=start
+type X
+key Ctrl+Z
+key Ctrl+Z
+end
+
+case mouse line text=hello brave new_world foo.bar
+click 3
+dclick 8
+dclick 14
+dclick 22
+dclick 5
+tclick 8
+click 0
+shiftclick 11
+end
+
+case menu_states line text=hello
+menu
+key Home
+key Shift+Right
+key Shift+Right
+menu
+do Cut
+menu
+clip pasted
+do Paste
+menu
+key Ctrl+A
+menu
+do Delete
+menu
+do Undo
+menu
+do Select All
+menu
+end
+
+case menu_empty line
+menu
+clip x
+menu
+end
+
+case readonly_line line readonly text=look but do not touch
+menu
+key End
+key Ctrl+Left
+key Shift+Home
+menu
+type abc
+key Backspace
+key Ctrl+Backspace
+key Ctrl+V
+dclick 5
+key Ctrl+C
+menu
+end
+
+case maxlen line maxlen=4
+type abcdef
+key Ctrl+A
+clip 123456
+key Ctrl+V
+key Home
+type Z
+key Ctrl+Z
+key Ctrl+Z
+end
+
+case password line password text=secret word
+menu
+key End
+key Ctrl+Left
+key Ctrl+Backspace
+dclick 2
+menu
+end
+
+case validator_time line validator=^\\d{0,2}(:\\d{0,2}(:\\d{0,2})?)?$
+type 1a2:3x4:56:7
+key Ctrl+A
+clip 10:20:30
+key Ctrl+V
+key Ctrl+A
+clip 1:2:3:4
+key Ctrl+V
+key End
+key Backspace
+type z
+end
+
+case plain_tab plain text=ab
+key End
+tab
+type x
+backtab
+end
+
+case plain_tabfocus plain tabfocus text=ab
+tab
+backtab
+end
+
+case plain_words plain text=first line here\nsecond.line  two\nthird
+key Ctrl+End
+key Ctrl+Left
+key Ctrl+Left
+key Ctrl+Left
+key Ctrl+Left
+key Ctrl+Left
+key Ctrl+Backspace
+key Home
+key End
+key Ctrl+Home
+key Ctrl+Right
+key Ctrl+Right
+key Ctrl+Right
+key Ctrl+Right
+key Ctrl+Delete
+end
+
+case plain_mouse plain text=first line here\nsecond.line  two\nthird
+dclick 7
+tclick 20
+dclick 23
+click 2
+shiftclick 30
+end
+
+case plain_undo plain
+type abc
+type \sdef
+key Return
+type ghi
+key Ctrl+Z
+key Ctrl+Z
+key Ctrl+Z
+key Ctrl+Y
+key Ctrl+Shift+Z
+key Backspace
+key Backspace
+key Ctrl+Z
+end
+
+case plain_menu plain text=some text
+menu
+key Ctrl+A
+menu
+do Delete
+menu
+do Undo
+end
+
+case plain_readonly plain readonly text=log line one\nlog line two
+menu
+key Ctrl+End
+key Ctrl+Left
+type x
+key Shift+Home
+key Ctrl+C
+menu
+tab
+dclick 4
+tclick 15
+end
+
+case plain_readonly_tab plain readonly tabfocus text=log
+tab
+end
+
+case text_tab text text=ab
+key End
+tab
+backtab
+type z
+end
+
+case text_readonly text readonly text=hello there
+menu
+key Ctrl+A
+menu
+tab
+end
+
+case password_undo line password
+type abc
+key Ctrl+Z
+type de
+key Backspace
+key Ctrl+Z
+menu
+end
+
+case arrows_with_selection line text=abcdef
+key Home
+key Right
+key Shift+Right
+key Shift+Right
+key Right
+key Shift+Left
+key Shift+Left
+key Left
+end
+
+case other_bindings line text=one two
+key Ctrl+A
+key Ctrl+Insert
+key End
+key Shift+Insert
+key Home
+key Shift+End
+key Shift+Delete
+key Shift+Insert
+key Alt+Backspace
+key Alt+Shift+Backspace
+key Ctrl+K
+key Ctrl+E
+key Ctrl+U
+key Ctrl+D
+end
+
+case plain_misc plain text=one
+key End
+key Shift+Return
+type two
+key Ctrl+Z
+key Home
+key Shift+Right
+type X
+type YZ
+key Ctrl+Z
+key Ctrl+A
+key Ctrl+Delete
+key Ctrl+Z
+end

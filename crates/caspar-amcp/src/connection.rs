@@ -295,8 +295,10 @@ impl AmcpConnection {
     }
 }
 
-/// One attempt: look the address up and try each answer in turn, as
-/// `QTcpSocket::connectToHost` does. The lookup, and each address, may take
+/// One attempt: look the address up and try each answer in turn, the whole
+/// list twice ([`qtcompat::socket::connect_order`]), as
+/// `QTcpSocket::connectToHost` does, so a refused server sees two SYNs per
+/// attempt from both clients (oracle/wire). The lookup, and each address, may take
 /// up to `options.connect_timeout`: an address whose packets vanish is given
 /// up and the next one tried, as Qt gives one up after `QT_CONNECT_TIMEOUT`
 /// (30 s) and moves on. A host name with a dead first address (an AAAA record
@@ -309,7 +311,7 @@ async fn attempt(shared: &Shared, options: &ConnectOptions) -> Option<TcpStream>
             .await
             .ok()?
             .ok()?;
-    for address in addresses {
+    for address in qtcompat::socket::connect_order(&addresses) {
         if let Ok(Ok(stream)) = tokio::time::timeout(limit, TcpStream::connect(address)).await {
             return Some(stream);
         }
@@ -401,7 +403,9 @@ async fn run(
             continue;
         };
 
-        let _ = stream.set_nodelay(true);
+        // Nagle stays on, as on the original's QTcpSocket (no LowDelayOption),
+        // nick's call (item 413): a command written while an earlier one is
+        // unanswered waits for the server's ACK, as in the C++ client.
         if let Some(keepalive) = &options.keepalive {
             set_keepalive(&stream, keepalive);
         }

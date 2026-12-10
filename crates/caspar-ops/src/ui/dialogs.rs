@@ -196,6 +196,19 @@ fn list_view(
         // a thousand rows and more, which cost every frame 20 ms while the
         // window was open (item 289).
         .show_rows(&mut child, ROW_HEIGHT, rows.len(), |ui, in_view| {
+            // The top of the first row laid out: rows are ROW_HEIGHT apart.
+            let first_top = ui.cursor().top();
+            // A key that moved to a row not laid out this frame (End, Page
+            // Down past the drawn rows) scrolls to where it is, as
+            // `QAbstractItemView::scrollTo` does on every current change.
+            if let Some(r) = moved_to.filter(|r| !in_view.contains(r)) {
+                let top = first_top + (r as f32 - in_view.start as f32) * ROW_HEIGHT;
+                let target = egui::Rect::from_min_size(
+                    egui::pos2(body.left(), top),
+                    egui::vec2(body.width(), ROW_HEIGHT),
+                );
+                ui.scroll_to_rect(target, None);
+            }
             for (r, cells) in rows
                 .iter()
                 .enumerate()
@@ -517,6 +530,12 @@ impl Default for ReadinessWindow {
 }
 
 impl ReadinessWindow {
+    /// The id the window's keyboard state is kept under
+    /// (`caspar_common::dialog::window_is_active`).
+    pub fn window_id() -> egui::Id {
+        egui::Id::unique("readiness")
+    }
+
     /// Draws the window; `check_again` is true when the operator pressed
     /// Check Again (the shell then calls `model.run_checks`). Returns the row
     /// Show asks for.
@@ -548,7 +567,7 @@ impl ReadinessWindow {
                     .stretch()
                     .button("Close");
                 let keys =
-                    caspar_common::dialog::window_is_active(ui, egui::Id::unique("readiness"));
+                    caspar_common::dialog::window_is_active(ui, ReadinessWindow::window_id());
                 let r = button_row(ui, "ready-buttons", |ui| {
                     caspar_common::dialog::fixed_row(ui, &row, &|i| i != 0 || can_show, keys, false)
                 });
@@ -898,5 +917,37 @@ mod tests {
                 Some(99)
             );
         }
+    }
+
+    /// End (and Page Down) to a row the list did not lay out scrolls to it,
+    /// as `QAbstractItemView::scrollTo` does: a click at the bottom of the
+    /// list then lands on the last rows, not on row 8 (deep review of #374).
+    #[test]
+    fn a_key_to_a_row_out_of_view_scrolls_to_it() {
+        let none = egui::Modifiers::NONE;
+        let height = 200.0;
+        let ctx = egui::Context::default();
+        // Qt's scrollTo jumps; egui's would animate over frames.
+        ctx.all_styles_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+        frame(&ctx, None, height, Vec::new());
+        ctx.memory_mut(|m| m.request_focus(egui::Id::unique(("list-view-keys", "fr-list"))));
+        frame(&ctx, None, height, Vec::new());
+        assert_eq!(
+            frame(&ctx, Some(0), height, vec![key(egui::Key::End, none)]),
+            Some(99)
+        );
+        for _ in 0..3 {
+            frame(&ctx, Some(99), height, Vec::new());
+        }
+        let at = egui::pos2(100.0, height - 4.0);
+        let click = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: none,
+        };
+        frame(&ctx, Some(99), height, vec![egui::Event::PointerMoved(at)]);
+        let clicked = frame(&ctx, Some(99), height, vec![click(true), click(false)]);
+        assert!(clicked.is_some_and(|row| row >= 95), "{clicked:?}");
     }
 }

@@ -37,7 +37,7 @@ fuzz_target!(|data: &[u8]| {
     }
 
     let text = String::from_utf8_lossy(data);
-    for model in device_dialog::parse_import_file(&text) {
+    for model in device_dialog::parse_import_file(&text).into_iter().flatten() {
         let _ = device_dialog::imported_model(&model);
     }
 });

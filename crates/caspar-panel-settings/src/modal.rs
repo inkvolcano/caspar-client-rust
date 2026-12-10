@@ -232,7 +232,7 @@ fn input_dialog(
         ui.label(RichText::new(title).strong());
         ui.add_space(6.0);
         ui.label(label);
-        let edit = ui.text_edit_singleline(text);
+        let edit = ui.add(caspar_common::text_field::TextField::singleline(text));
         if ui.memory(|m| m.focused().is_none()) {
             edit.request_focus();
         }
