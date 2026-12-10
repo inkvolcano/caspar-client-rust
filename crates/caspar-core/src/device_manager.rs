@@ -586,6 +586,10 @@ impl DeviceManager {
         runtime.spawn(async move {
             let mut ticks =
                 tokio::time::interval_at(Instant::now() + TIMED_LOCK_TICK, TIMED_LOCK_TICK);
+            // After the process was stopped or the machine slept, a QTimer
+            // fires once and carries on from then; tokio's default would
+            // fire every missed second at once.
+            ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 ticks.tick().await;
                 let Some(inner) = inner.upgrade() else {

@@ -119,6 +119,15 @@ impl<Tz: TimeZone> TimeTriggers<Tz> {
         self.badges.get(&(rundown, item))
     }
 
+    /// Every badge of one rundown (its index in the list the shell passes),
+    /// by row.
+    pub fn badges_of(&self, rundown: usize) -> impl Iterator<Item = (ItemId, &Badge)> + '_ {
+        self.badges
+            .iter()
+            .filter(move |((r, _), _)| *r == rundown)
+            .map(|((_, item), badge)| (*item, badge))
+    }
+
     /// Looks at the clock and fires every item whose time has passed since the last look.
     pub fn tick(
         &mut self,

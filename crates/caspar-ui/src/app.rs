@@ -58,6 +58,10 @@ pub struct Options {
     /// When `main` began its clock (`startClock`, after the startup guard):
     /// the start time is logged once the window is built.
     pub started_at: Option<Instant>,
+    /// Only the bundled fonts, never the system's colour emoji
+    /// (`crate::emoji_font`): for tests whose pictures must not depend on
+    /// the machine's fonts, or on when the font search ends.
+    pub no_system_emoji: bool,
 }
 
 /// What the window last told the rundowns about its connections: the server
@@ -283,7 +287,9 @@ impl CasparApp {
         cc.egui_ctx.set_fonts(theme::fonts());
         // ClearType like Qt on Windows, where the OpenGL context can blend it.
         theme::cleartype::allow(cc.gl.as_deref());
-        crate::emoji_font::install(&cc.egui_ctx);
+        if !options.no_system_emoji {
+            crate::emoji_font::install(&cc.egui_ctx);
+        }
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let mut opened = None;
@@ -515,6 +521,14 @@ impl CasparApp {
             // reloaded.
             let table = channel_fps(&services.core.database);
             self.hosted.rundown.model.set_channel_fps(table);
+            let previews = services
+                .core
+                .database
+                .get_devices()
+                .into_iter()
+                .map(|d| (d.name, d.preview_channel))
+                .collect();
+            self.hosted.rundown.model.set_preview_channels(previews);
         }
         let mut tabs = WorkspaceTabs::new(&mut self.tab_files, &mut self.hosted.rundown.model);
         let result = f(&mut self.files, &mut tabs, store, self.dialogs.as_mut());
@@ -1403,6 +1417,15 @@ impl CasparApp {
     /// the focused field, the shortcut map, the window's filter, the widget.
     /// Keys a shortcut took are removed, so no widget sees them as well.
     fn handle_keys(&mut self, ctx: &egui::Context) {
+        // What the rundowns' selection reads as Qt's selection model reads
+        // `keyboardModifiers()`, for every key and click of this frame.
+        let held = ctx.input(|i| caspar_rundown::Held {
+            ctrl: i.modifiers.command,
+            shift: i.modifiers.shift,
+        });
+        if self.hosted.rundown.model.held() != held {
+            self.hosted.rundown.model.set_held(held);
+        }
         // `InspectorUndo`'s `ShortcutOverride` filter: Ctrl+Z / Ctrl+Y first
         // records the Inspector edit in progress. Then Undo and Redo are
         // switched as the stack is now (the panels may have changed it after
@@ -1624,9 +1647,7 @@ impl CasparApp {
                 shortcuts::Effect::Run {
                     action: Action::ShowSearch,
                     ..
-                } => ctx.memory_mut(|m| {
-                    m.request_focus(caspar_panel_rundown::panel::search_field_id())
-                }),
+                } => caspar_panel_rundown::panel::show_search(ctx),
                 shortcuts::Effect::Run { action, .. } => {
                     crate::host::commands::run_action(action, &mut self.hosted, ctx);
                 }
@@ -2355,6 +2376,21 @@ impl CasparApp {
         Some(crate::shutdown::run(&mut parts))
     }
 
+    /// Changes the database file refused (another client holding it longer
+    /// than the busy timeout, a read-only or full disk): said on the status
+    /// bar for ten seconds, where the C++ client only logged them (work item
+    /// 291, `caspar-db/COMPATIBILITY.md`).
+    fn database_failures(&mut self) {
+        let Some(services) = &self.services else {
+            return;
+        };
+        if let Some(failure) = services.core.database.take_write_failures().pop() {
+            self.shell
+                .status
+                .push(StatusMessage::timed(failure.message(), 10000).important());
+        }
+    }
+
     /// One frame of the window.
     fn frame(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -2411,6 +2447,7 @@ impl CasparApp {
             }
         }
 
+        self.database_failures();
         let local_now = chrono::Local::now();
         let messages = std::mem::take(&mut self.shell.status);
         self.hosted.post_status(messages, local_now);
@@ -2603,6 +2640,12 @@ impl CasparApp {
         self.rundown_tabs();
         crate::frame_stats::mark("rundown-tabs");
         let produced = self.hosted.pump(local_now, self.services.as_ref());
+        // The dock was drawn before the pump: a Library refresh that just
+        // arrived is shown in the next frame, now rather than at the idle
+        // poll (item 427). The C++ list repaints as soon as it is refilled.
+        if self.hosted.library_changed {
+            ctx.request_repaint();
+        }
         crate::frame_stats::mark("hosted-pump");
         self.shell.status.extend(produced);
         crate::host::ops::OpsHost::pump(

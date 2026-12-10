@@ -177,12 +177,6 @@ pub struct PanelContext<'a> {
     pub release_outline: Option<Color32>,
 }
 
-impl PanelContext<'_> {
-    fn now_ms(&self) -> i64 {
-        self.host.now.timestamp_millis()
-    }
-}
-
 /// Draws panel `kind`.
 pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
     match kind {
@@ -249,7 +243,8 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
             );
         }
         PanelKind::StatusBar => {
-            let now = cx.now_ms();
+            // Message timeouts run on QTimer: monotonic.
+            let now = cx.hosted.mono.now_ms();
             cx.hosted.status_bar.ui(ui, now);
         }
         PanelKind::Performance => {
@@ -261,7 +256,8 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
         PanelKind::HttpLog => cx.hosted.http_log.ui(ui, &mut HttpLogHostOf(&mut cx.host)),
         PanelKind::Sheets => cx.hosted.sheets.ui(ui),
         PanelKind::Duration => {
-            let now = cx.now_ms();
+            // DurationWidget counts with QElapsedTimer: monotonic.
+            let now = cx.hosted.mono.now_ms();
             let (colour, shadow) = duration_colours(&cx.host.shell.config);
             cx.hosted.duration.ui(ui, now, colour, shadow);
         }
