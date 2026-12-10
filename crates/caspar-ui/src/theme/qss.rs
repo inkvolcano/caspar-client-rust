@@ -334,11 +334,14 @@ fn match_simple(selector: &str, types: &[&str], sub: Option<&str>, states: &[&st
         },
         None => (None, pseudo),
     };
-    // A second `::` (Flat's `QRadioButton::indicator::unchecked`) names a
-    // sub-control of a sub-control, which nothing has: never matches.
-    if sel_sub != sub || pseudo.contains("::") {
+    // Qt's parser reads every later `:` or `::` as one more pseudo, and only
+    // the first one names the sub-control (`Selector::pseudoElement`), so
+    // `QRadioButton::indicator::unchecked` is `::indicator:unchecked`.
+    if sel_sub != sub {
         return None;
     }
+    let pseudo = pseudo.replace("::", ":");
+    let pseudo = pseudo.as_str();
     let mut spec = 0;
     if head != "*" {
         if !types.contains(&head) {
@@ -409,6 +412,19 @@ pub fn parse_fill(value: &str) -> Option<Fill> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_double_colon_is_a_pseudo_state() {
+        // Qt 6.4 qcssparser: only the first pseudo names the sub-control.
+        let sheet = Stylesheet::parse(
+            "QRadioButton::indicator { color: #010101; }\n\
+             QRadioButton::indicator::unchecked { color: #020202; }",
+        );
+        let r =
+            |states: &[&str]| sheet.resolve(&["QRadioButton"], Some("indicator"), states, "color");
+        assert_eq!(r(&["unchecked"]), Some("#020202"));
+        assert_eq!(r(&["checked"]), Some("#010101"));
+    }
 
     #[test]
     fn comments_and_selector_lists() {

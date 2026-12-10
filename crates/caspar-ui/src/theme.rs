@@ -733,7 +733,15 @@ impl Palette {
     /// Qt changes only its text and makes its fill transparent; the
     /// `caspar_widgets` controls undo the fade and paint Qt's disabled look
     /// exactly (see DIFFERENCES.md).
+    ///
+    /// Under high contrast the disabled colour is a system colour of its
+    /// own (High Contrast White's GrayText is a dark red), not a dimmed
+    /// text colour, so no fade reaches it: egui's own 0.5 keeps disabled
+    /// entries visibly dimmer than enabled ones.
     pub fn disabled_alpha(&self) -> f32 {
+        if self.high_contrast {
+            return 0.5;
+        }
         let channel = |text: u8, disabled: u8, window: u8| {
             let span = f32::from(text) - f32::from(window);
             (span.abs() > 8.0).then(|| (f32::from(disabled) - f32::from(window)) / span)
@@ -793,23 +801,24 @@ impl Palette {
             state.fg_stroke = Stroke::new(1.0, c(self.text));
             state.corner_radius = radius;
         }
-        // Hovered and pressed as `QPushButton:hover` / `:pressed` paint them
-        // (Curve and Light lighten the gradient; Flat turns the border blue).
-        for (state, fill, border) in [
-            (&mut w.hovered, self.button_hover, self.button_hover_border),
-            (
-                &mut w.active,
-                self.button_pressed,
-                self.button_pressed_border,
-            ),
-        ] {
-            state.bg_fill = c(fill);
-            state.weak_bg_fill = c(fill);
-            state.bg_stroke = Stroke::new(1.0, c(border));
-            state.fg_stroke = Stroke::new(1.0, c(self.text));
-            state.corner_radius = radius;
-            state.expansion = 0.0;
-        }
+        // Hovered as `QPushButton:hover` paints it (Curve and Light lighten
+        // the gradient; Flat turns the border blue). `active` keeps the
+        // normal look: egui paints a focused widget `active` too, and the
+        // sheets have no `:focus` rule, so Qt draws a focused button
+        // unchanged. A painter that shows `:pressed` (`caspar_widgets`,
+        // `dialog::push_button`) takes `button_pressed` itself.
+        w.hovered.bg_fill = c(self.button_hover);
+        w.hovered.weak_bg_fill = c(self.button_hover);
+        w.hovered.bg_stroke = Stroke::new(1.0, c(self.button_hover_border));
+        w.hovered.fg_stroke = Stroke::new(1.0, c(self.text));
+        w.hovered.corner_radius = radius;
+        w.hovered.expansion = 0.0;
+        w.active.bg_fill = c(self.button);
+        w.active.weak_bg_fill = c(self.button);
+        w.active.bg_stroke = Stroke::new(1.0, c(self.border));
+        w.active.fg_stroke = Stroke::new(1.0, c(self.text));
+        w.active.corner_radius = radius;
+        w.active.expansion = 0.0;
         v.disabled_alpha = self.disabled_alpha();
         if self.high_contrast {
             // As Windows draws its own controls in high contrast: the
@@ -1277,7 +1286,14 @@ pub fn apply(ctx: &egui::Context, theme: Theme, font_px: f32) {
         o.zoom_with_keyboard = false;
     });
     // Spin boxes, combo boxes, check boxes and buttons (caspar-widgets).
-    caspar_widgets::set_style(ctx, controls::control_style(theme));
+    caspar_widgets::set_style(
+        ctx,
+        if palette.high_contrast {
+            controls::from_palette(theme, &palette)
+        } else {
+            controls::control_style(theme)
+        },
+    );
     ctx.set_visuals_of(egui::Theme::Dark, palette.visuals());
     ctx.set_visuals_of(egui::Theme::Light, palette.visuals());
     ctx.all_styles_mut(|style| {

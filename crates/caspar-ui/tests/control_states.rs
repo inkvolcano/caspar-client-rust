@@ -32,6 +32,25 @@ fn rgb(parts: &[&str]) -> Rgba {
     Rgba::opaque(n(parts[0]), n(parts[1]), n(parts[2]))
 }
 
+/// The `<kind>.<state> label R G B` samples: a check box's or radio
+/// button's text beside its indicator.
+fn labels(theme: Theme) -> Vec<(String, Rgba)> {
+    let path = format!(
+        "{}/tests/golden/control_states/{}.golden",
+        env!("CARGO_MANIFEST_DIR"),
+        theme.name()
+    );
+    let text = std::fs::read_to_string(&path).unwrap();
+    text.lines()
+        .filter_map(
+            |line| match line.split_whitespace().collect::<Vec<_>>().as_slice() {
+                [key, "label", r, g, b] => Some((key.to_string(), rgb(&[r, g, b]))),
+                _ => None,
+            },
+        )
+        .collect()
+}
+
 fn golden(theme: Theme) -> (Rgba, Vec<Line>) {
     let path = format!(
         "{}/tests/golden/control_states/{}.golden",
@@ -102,6 +121,8 @@ fn parse_key(key: &str) -> (Kind, State, bool) {
                 s
             }
             "checked" => s.on(),
+            // A combo box with its list open.
+            "open" => s.on(),
             other => panic!("unknown state {other} in {key}"),
         };
     }
@@ -241,6 +262,35 @@ fn every_control_state_matches_qt() {
             check("border", border, line.border, 3);
             if has_text && line.text != line.bg {
                 check("text", l.text, line.text, 28);
+            }
+        }
+    }
+    // Check box and radio button labels: the cascade's text colour, and
+    // what the Qt-style check box paints (the palette's text, or the
+    // style's disabled text).
+    for theme in [Theme::Curve, Theme::Flat, Theme::Light] {
+        let style = caspar_ui::theme::controls::control_style(theme);
+        let labels = labels(theme);
+        assert_eq!(labels.len(), 16, "{}", theme.name());
+        for (key, qt) in labels {
+            let (kind, state, _) = parse_key(&key);
+            let cascade = look(theme.stylesheet(), kind, state).text;
+            let painted = if state.disabled {
+                let c = style.disabled_text;
+                Rgba::opaque(c.r(), c.g(), c.b())
+            } else {
+                theme.palette().text
+            };
+            for (what, ours) in [("label", cascade), ("painted label", painted)] {
+                checked += 1;
+                if !close(ours, qt, 28) {
+                    bad.push(format!(
+                        "{} {key} {what}: ours {} qt {}",
+                        theme.name(),
+                        show(ours),
+                        show(qt)
+                    ));
+                }
             }
         }
     }

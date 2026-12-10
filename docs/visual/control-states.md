@@ -52,7 +52,9 @@ the same colours.
   transparent; fixed here.
 - `QToolBox::tab:first` has no top border; tabs and tool box tabs take
   `:first`/`:middle`/`:last` from their place.
-- Flat's `QRadioButton::indicator::unchecked` (two `::`) never matches.
+- A later `::name` in a selector is one more pseudo-state, as Qt's parser
+  reads it (`::indicator::unchecked` = `::indicator:unchecked`); the one in
+  Flat and Curve sits inside a comment, so no sheet uses it.
 - Links are Qt's default link blue (0,0,255) on every theme; the Rust
   client keeps its readable link colour (difference
   `ui/links-read-every-theme`).

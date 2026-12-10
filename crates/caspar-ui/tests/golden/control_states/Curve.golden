@@ -17,6 +17,7 @@ tool_button.disabled bg 64 64 64 border 42 42 42 text 122 122 122 height 22 bg_r
 tool_button.disabled_hover bg 64 64 64 border 42 42 42 text 122 122 122 height 22 bg_row 11
 combo_box.normal bg 70 70 70 border 42 42 42 text 242 242 242 height 22 bg_row 11
 combo_box.hover bg 74 74 74 border 42 42 42 text 242 242 242 height 22 bg_row 11
+combo_box.open bg 74 74 74 border 42 42 42 text 242 242 242 height 22 bg_row 11
 combo_box.disabled bg 64 64 64 border 42 42 42 text 124 124 124 height 22 bg_row 11
 combo_box.disabled_hover bg 64 64 64 border 42 42 42 text 124 124 124 height 22 bg_row 11
 spin_box.normal bg 55 55 55 border 42 42 42 text 254 254 254 height 22 bg_row 11

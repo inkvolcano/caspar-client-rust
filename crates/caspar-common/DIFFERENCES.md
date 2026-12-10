@@ -138,9 +138,10 @@ element, checks repeated attributes after the whole tag, and words the `<`,
 - **A rounded scroll bar handle's ends are antialiased by sampling**
   (4 x 4 per pixel) where Qt computes exact coverage: the few pixels of
   Curve's and Light's handle ends differ by a few levels. <!-- difference: common/qt-chrome-handle-end-antialiasing -->
-- **Keyboard focus shows egui's pressed look on buttons, check boxes and
-  combo boxes**, where Qt draws nothing. egui offers no hook; the Qt-style
-  controls (`caspar_widgets`, PR #272) will drop it. <!-- difference: common/qt-chrome-focus-pressed-look (no test: egui draws focus inside its own widgets) -->
+- **Keyboard focus shows egui's active look on egui's own widgets**, where
+  Qt draws nothing. egui offers no hook; the theme makes `active` the normal
+  look (item 410), so only egui's own focus details remain, and the Qt-style
+  controls (`caspar_widgets`, PR #272) draw none. <!-- difference: common/qt-chrome-focus-pressed-look (no test: egui draws focus inside its own widgets) -->
 - **Template Push keeps egui's scroll bars.** The C++ Push tool sets no
   style sheet, so its bars are the platform style's (Fusion on Linux, with
   arrow buttons); the Rust tool installs no Qt chrome and `show_qt` falls
