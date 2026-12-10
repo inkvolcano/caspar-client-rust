@@ -5,7 +5,9 @@
 //! box steps once a notch, and Ctrl+wheel steps a spin box ten times, so
 //! they need the notch as it came. A box that would take the wheel claims
 //! its rect each pass; the window leaves the wheel as it is while the
-//! pointer is over the rect claimed in the last pass.
+//! pointer is over the rect claimed in the last pass. In the first pass
+//! under the pointer (no claim yet) the window hands the notches over as
+//! they came ([`set_frame_notches`]).
 
 use egui::{Context, Id, Pos2, Rect};
 
@@ -13,27 +15,44 @@ fn claim_id() -> Id {
     Id::NULL.with("caspar-widgets wheel claim")
 }
 
-fn notch_id() -> Id {
-    Id::NULL.with("caspar-widgets points per notch")
+fn frame_id() -> Id {
+    Id::NULL.with("caspar-widgets frame notches")
 }
 
-/// egui points of a pixel-precise wheel that make one notch when the window
-/// says nothing ([`set_points_per_notch`]).
-pub const DEFAULT_POINTS_PER_NOTCH: f32 = 50.0;
+/// A touchpad's (pixel-precise) wheel deltas per notch: Qt's Cocoa plugin
+/// makes 2 angle units of each point of `scrollingDeltaY`
+/// (`pixelsToDegrees`), and a box steps per 120 of them.
+pub const TOUCHPAD_POINTS_PER_NOTCH: f32 = 60.0;
 
-/// The window's scroll for one wheel notch, in points: the boxes count
-/// pixel deltas (a touchpad, or a notch the window cut into pixels) in
-/// notches of this size.
-pub fn set_points_per_notch(ctx: &Context, points: f32) {
-    if points > 0.0 {
-        ctx.data_mut(|d| d.insert_temp(notch_id(), points));
-    }
+/// A wheel notch as the window got it, before it cut it into pixels: its
+/// line delta and the modifiers held.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Notch {
+    /// Lines (1 a notch), signed as egui's: up is positive.
+    pub lines: f32,
+    /// Ctrl or Cmd: a spin box's step modifier (ten steps).
+    pub ctrl: bool,
 }
 
-/// See [`set_points_per_notch`].
-pub(crate) fn points_per_notch(ctx: &Context) -> f32 {
-    ctx.data(|d| d.get_temp(notch_id()))
-        .unwrap_or(DEFAULT_POINTS_PER_NOTCH)
+/// For the window's raw input hook: the notches it is about to turn into
+/// pixels this pass (with Shift/Ctrl turned into a page and the modifiers
+/// dropped), so that a box the wheel lands on in its first frame, before it
+/// could claim it, still steps once a notch with its modifiers. An empty
+/// list says the window rewrote nothing.
+pub fn set_frame_notches(ctx: &Context, notches: &[Notch]) {
+    ctx.data_mut(|d| {
+        if notches.is_empty() {
+            d.remove::<std::sync::Arc<[Notch]>>(frame_id());
+        } else {
+            d.insert_temp(frame_id(), std::sync::Arc::<[Notch]>::from(notches));
+        }
+    });
+}
+
+/// The notches the window rewrote this pass, if it rewrote any: the wheel
+/// events the box sees are then the window's pixels, not the notches.
+pub(crate) fn frame_notches(ctx: &Context) -> Option<std::sync::Arc<[Notch]>> {
+    ctx.data(|d| d.get_temp::<std::sync::Arc<[Notch]>>(frame_id()))
 }
 
 /// The box at `rect` takes the wheel this pass.

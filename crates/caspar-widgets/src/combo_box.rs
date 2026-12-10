@@ -244,33 +244,38 @@ impl ComboBox {
             && !model.open
         {
             crate::wheel::claim(ui.ctx(), rect);
-            // One entry per notch (`QComboBox::wheelEvent`: one per event).
-            // Pixel deltas (a touchpad, or a notch the window already cut
-            // into pixels before the box claimed the wheel) add up to
-            // notches first.
-            let notch = crate::wheel::points_per_notch(ui.ctx());
+            // One entry per notch (`QComboBox::wheelEvent`: one per event,
+            // whatever the modifiers). A touchpad's pixel deltas add up to
+            // notches first; notches the window already cut into pixels (the
+            // box's first frame under the pointer) count as they came.
+            let notch = crate::wheel::TOUCHPAD_POINTS_PER_NOTCH;
             let rest_id = id.with("wheel rest");
             let mut rest: f32 = ui.data(|d| d.get_temp(rest_id)).unwrap_or(0.0);
-            let deltas: Vec<f32> = ui.input(|i| {
-                let mut out = Vec::new();
-                for e in &i.events {
-                    if let egui::Event::MouseWheel { delta, unit, .. } = e {
-                        if delta.y == 0.0 {
-                            continue;
-                        }
-                        if *unit == egui::MouseWheelUnit::Point {
-                            rest += delta.y;
-                            while rest.abs() >= notch - 0.01 {
-                                out.push(rest.signum());
-                                rest -= rest.signum() * notch;
+            let frame_notches = crate::wheel::frame_notches(ui.ctx());
+            let deltas: Vec<f32> = if let Some(notches) = &frame_notches {
+                notches.iter().map(|n| n.lines).collect()
+            } else {
+                ui.input(|i| {
+                    let mut out = Vec::new();
+                    for e in &i.events {
+                        if let egui::Event::MouseWheel { delta, unit, .. } = e {
+                            if delta.y == 0.0 {
+                                continue;
                             }
-                        } else {
-                            out.push(delta.y);
+                            if *unit == egui::MouseWheelUnit::Point {
+                                rest += delta.y;
+                                while rest.abs() >= notch - 0.01 {
+                                    out.push(rest.signum());
+                                    rest -= rest.signum() * notch;
+                                }
+                            } else {
+                                out.push(delta.y);
+                            }
                         }
                     }
-                }
-                out
-            });
+                    out
+                })
+            };
             ui.data_mut(|d| d.insert_temp(rest_id, rest));
             if !deltas.is_empty() {
                 if !guard {
@@ -433,7 +438,26 @@ impl ComboBox {
         } else {
             Sense::CLICK
         };
+        // A screen reader may focus it (QAccessibleWidget::state: every
+        // policy but Qt::NoFocus is focusable, ClickFocus too).
+        let focusable = focusable
+            || (self.click_focus_only
+                && ui
+                    .input(|i| i.has_accesskit_action_request(id, egui::accesskit::Action::Focus)));
+        let sense = if focusable {
+            sense | Sense::FOCUSABLE
+        } else {
+            sense
+        };
         let response = ui.interact(rect, id, sense);
+        if self.click_focus_only && !response.has_focus() {
+            if ui.input(|i| i.has_accesskit_action_request(id, egui::accesskit::Action::Focus)) {
+                response.request_focus();
+            }
+            ui.ctx().accesskit_node_builder(id, |node| {
+                node.add_action(egui::accesskit::Action::Focus);
+            });
+        }
         response.widget_info(|| {
             let mut info = WidgetInfo::new(Role::ComboBox);
             info.enabled = ui.is_enabled();
@@ -867,7 +891,7 @@ pub fn editable_combo<R>(
         inner_rect.max,
     );
     let enabled = ui.is_enabled();
-    let button = ui.interact(drop_down, id.with("button"), Sense::click());
+    let button = ui.interact(drop_down, id.with("button"), Sense::CLICK);
     button.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, ""));
     let open = Popup::is_id_open(ui.ctx(), popup_id);
     if ui.is_rect_visible(rect) {
@@ -1150,16 +1174,27 @@ mod tests {
     #[test]
     fn a_notch_cut_into_pixels_is_one_entry() {
         let mut run = Run::new(true);
-        crate::set_points_per_notch(&run.ctx, 105.0);
         let at = run.frame(vec![]).0.rect.center();
+        // A Shift notch the window made a page of pixels (and took Shift
+        // off): still one entry, as QComboBox::wheelEvent moves one per
+        // event whatever the modifiers.
+        crate::set_frame_notches(
+            &run.ctx,
+            &[crate::Notch {
+                lines: -1.0,
+                ctrl: false,
+            }],
+        );
         let mut events = vec![egui::Event::PointerMoved(at)];
-        events.extend((0..15).map(|_| wheel_event(egui::MouseWheelUnit::Point, -7.0)));
+        events.extend((0..140).map(|_| wheel_event(egui::MouseWheelUnit::Point, -7.0)));
         run.frame(events);
         assert_eq!(run.index, 3, "one notch down, one entry");
-        // A touchpad's half notches add up.
-        run.frame(vec![wheel_event(egui::MouseWheelUnit::Point, -60.0)]);
+        crate::set_frame_notches(&run.ctx, &[]);
+        // A touchpad's half notches add up, 60 points a notch as Qt's
+        // Cocoa plugin counts them.
+        run.frame(vec![wheel_event(egui::MouseWheelUnit::Point, -30.0)]);
         assert_eq!(run.index, 3);
-        run.frame(vec![wheel_event(egui::MouseWheelUnit::Point, -60.0)]);
+        run.frame(vec![wheel_event(egui::MouseWheelUnit::Point, -30.0)]);
         assert_eq!(run.index, 4);
     }
 
@@ -1182,6 +1217,29 @@ mod tests {
             !crate::take_wheel_claim(&run.ctx, Some(at)),
             "the window scrolls the page"
         );
+    }
+
+    /// `Qt::ClickFocus` is focusable to a screen reader
+    /// (`QAccessibleWidget::state`), though Tab passes it by.
+    #[test]
+    fn a_click_focus_box_is_focusable_for_screen_readers() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let mut i = 0;
+            ComboBox::from_id_salt("chooser")
+                .click_focus_only(true)
+                .show_index(ui, &mut i, 3, |i| ["x", "y", "z"][i]);
+        });
+        output.textures_delta.clear();
+        let update = output.platform_output.accesskit_update.expect("a tree");
+        let node = update
+            .nodes
+            .iter()
+            .map(|(_, n)| n)
+            .find(|n| n.role() == egui::accesskit::Role::ComboBox)
+            .expect("the chooser");
+        assert!(node.supports_action(egui::accesskit::Action::Focus));
     }
 
     /// `Qt::ClickFocus`: Tab passes the box by; a click focuses it, and

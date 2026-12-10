@@ -358,6 +358,8 @@ impl CasparApp {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         // Spin boxes show numbers as Qt's system locale does (item 277).
         caspar_widgets::set_number_locale(&cc.egui_ctx, crate::number_locale::system());
+        // Links open in the browser like QDesktopServices::openUrl.
+        cc.egui_ctx.add_plugin(crate::open_url::OpenUrls::system());
         crate::rundown_vm::install_text_field_clipboard(&cc.egui_ctx);
         let mut opened = None;
         let mut database_error = None;
@@ -385,6 +387,10 @@ impl CasparApp {
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
         let mut screen = crate::window::ScreenClamp::default();
+        if fullscreen {
+            // Not placed until it leaves fullscreen, as the C++ window.
+            screen.start_fullscreen();
+        }
         let fitted_to = screen_height(&mut screen);
         let dock = build_dock(&shell.config, fitted_to);
         let min_size = min_size_for(&shell.config, &dock);
@@ -2632,6 +2638,7 @@ impl CasparApp {
                 self.help.open_update();
             }
         }
+        self.help.theme = self.shell.theme;
         if self.help.ui(ctx) == crate::host::help::Outcome::Quit {
             // The updater script waits for this process; quit as File > Quit.
             self.execute(ctx, Command::Quit);
@@ -2915,7 +2922,7 @@ impl Viewer<'_> {
         let header = own_tab_widget_header(tab, cx);
         let ctx = ui.ctx().clone();
         caspar_common::panel_tabs::with_header(&ctx, header, || {
-            caspar_panel_status::style::in_tab(ui, frame.bar, |ui| {
+            caspar_widgets::in_tab(ui, frame.bar, |ui| {
                 guard.show(ui, &key, &name, |ui| match tab {
                     Tab::Panel(id) => match PanelKind::from_id(id) {
                         Some(kind) => panels::draw(kind, ui, cx),
@@ -3031,8 +3038,34 @@ impl eframe::App for CasparApp {
             })
             .or_else(|| ctx.input(|i| i.pointer.latest_pos()));
         let notches = if caspar_widgets::take_wheel_claim(ctx, pointer) {
+            caspar_widgets::set_frame_notches(ctx, &[]);
             false
         } else {
+            // The notches as they came, for a combo or spin box the wheel
+            // lands on before it could claim it.
+            let mut raw_notches = [caspar_widgets::Notch {
+                lines: 0.0,
+                ctrl: false,
+            }; 8];
+            let mut count = 0;
+            for event in &raw_input.events {
+                if let egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Line,
+                    delta,
+                    modifiers,
+                    ..
+                } = event
+                {
+                    if delta.y != 0.0 && !modifiers.alt && count < raw_notches.len() {
+                        raw_notches[count] = caspar_widgets::Notch {
+                            lines: delta.y,
+                            ctrl: modifiers.ctrl || modifiers.command,
+                        };
+                        count += 1;
+                    }
+                }
+            }
+            caspar_widgets::set_frame_notches(ctx, &raw_notches[..count]);
             self.habits.rewrite_wheel(raw_input)
         };
         caspar_common::wheel::mark_notches(ctx, notches);

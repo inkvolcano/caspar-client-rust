@@ -20,7 +20,7 @@ use super::Theme;
 /// sheets only use vertical two-stop gradients for controls).
 pub fn brush(fill: &Fill) -> Option<Brush> {
     match fill {
-        Fill::Solid(c) => (c.a > 0).then(|| Brush::Solid(c.to_color32())),
+        Fill::Solid(c) => (c.a > 0).then(|| Brush::Solid((*c).to_color32())),
         Fill::Linear { start, end, .. } => {
             let t = |y: f32| {
                 let axis = [end[0] - start[0], end[1] - start[1]];

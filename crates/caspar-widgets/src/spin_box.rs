@@ -414,7 +414,18 @@ impl Widget for SpinBox<'_> {
                 _ => {}
             }
         } else {
+            // A press and release in one frame (a busy frame, remote
+            // desktop, a touch tap) never saw the button down: step on the
+            // click, unless the press already stepped.
+            let held = ui.data(|d| d.get_temp::<Held>(held_id));
             ui.data_mut(|d| d.remove::<Held>(held_id));
+            if enabled && held.is_none() && response.clicked() {
+                if up_hover {
+                    stepped |= arrow_step(Arrow::Up, &mut editing);
+                } else if down_hover {
+                    stepped |= arrow_step(Arrow::Down, &mut editing);
+                }
+            }
         }
 
         // ---- keys: steps, Enter and select all, before the line edit ----
@@ -493,59 +504,72 @@ impl Widget for SpinBox<'_> {
             }
         }
         // ---- the wheel ----
-        if enabled && ui.rect_contains_pointer(rect) && (focused || !self.wheel_needs_focus) {
+        let over = ui.rect_contains_pointer(rect);
+        let swallow_id = id.with("wheel-swallow");
+        let mut swallow = ui.data(|d| d.get_temp::<bool>(swallow_id)).unwrap_or(false);
+        if enabled && over && (focused || !self.wheel_needs_focus) {
             crate::wheel::claim(ui.ctx(), rect);
-            // Angle deltas as Qt's QWheelEvent has them, 120 a notch. Pixel
-            // deltas (a touchpad, or a notch the window cut into pixels)
-            // count in the window's notch and are added up over the frame,
-            // so a notch in pieces is one notch.
-            let notch = crate::wheel::points_per_notch(ui.ctx());
-            let notches: Vec<(i32, bool)> = ui.input(|i| {
-                let mut out: Vec<(i32, bool)> = Vec::new();
-                let mut points: Option<(f32, bool)> = None;
-                for e in &i.events {
-                    if let egui::Event::MouseWheel {
-                        delta,
-                        modifiers,
-                        unit,
-                        ..
-                    } = e
-                    {
-                        if delta.y == 0.0 {
-                            continue;
-                        }
-                        let ctrl = modifiers.ctrl || modifiers.command;
-                        match unit {
-                            egui::MouseWheelUnit::Point => {
-                                let angle = delta.y * 120.0 / notch;
-                                points = match points {
-                                    Some((a, c)) if c == ctrl => Some((a + angle, c)),
-                                    Some((a, c)) => {
-                                        out.push((a.round() as i32, c));
-                                        Some((angle, ctrl))
-                                    }
-                                    None => Some((angle, ctrl)),
-                                };
+            // Angle deltas as Qt's QWheelEvent has them, 120 a notch. A
+            // touchpad's pixel deltas are 2 angle units a point, as Qt's
+            // Cocoa plugin makes them, added up over the frame.
+            let notch = crate::wheel::TOUCHPAD_POINTS_PER_NOTCH;
+            let frame_notches = crate::wheel::frame_notches(ui.ctx());
+            let notches: Vec<(i32, bool)> = if let Some(notches) = &frame_notches {
+                // The window cut these notches into pixels before the box
+                // could claim the wheel (its first frame under the pointer):
+                // each counts as it came, Ctrl as the step modifier.
+                notches
+                    .iter()
+                    .map(|n| ((n.lines * 120.0).round() as i32, n.ctrl))
+                    .collect()
+            } else {
+                ui.input(|i| {
+                    let mut out: Vec<(i32, bool)> = Vec::new();
+                    let mut points: Option<(f32, bool)> = None;
+                    for e in &i.events {
+                        if let egui::Event::MouseWheel {
+                            delta,
+                            modifiers,
+                            unit,
+                            ..
+                        } = e
+                        {
+                            if delta.y == 0.0 {
+                                continue;
                             }
-                            egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => {
-                                if let Some((a, c)) = points.take() {
-                                    out.push((a.round() as i32, c));
+                            let ctrl = modifiers.ctrl || modifiers.command;
+                            match unit {
+                                egui::MouseWheelUnit::Point => {
+                                    let angle = delta.y * 120.0 / notch;
+                                    points = match points {
+                                        Some((a, c)) if c == ctrl => Some((a + angle, c)),
+                                        Some((a, c)) => {
+                                            out.push((a.round() as i32, c));
+                                            Some((angle, ctrl))
+                                        }
+                                        None => Some((angle, ctrl)),
+                                    };
                                 }
-                                let per = if *unit == egui::MouseWheelUnit::Page {
-                                    120.0 * 3.0
-                                } else {
-                                    120.0
-                                };
-                                out.push(((delta.y * per).round() as i32, ctrl));
+                                egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => {
+                                    if let Some((a, c)) = points.take() {
+                                        out.push((a.round() as i32, c));
+                                    }
+                                    let per = if *unit == egui::MouseWheelUnit::Page {
+                                        120.0 * 3.0
+                                    } else {
+                                        120.0
+                                    };
+                                    out.push(((delta.y * per).round() as i32, ctrl));
+                                }
                             }
                         }
                     }
-                }
-                if let Some((a, c)) = points {
-                    out.push((a.round() as i32, c));
-                }
-                out
-            });
+                    if let Some((a, c)) = points {
+                        out.push((a.round() as i32, c));
+                    }
+                    out
+                })
+            };
             if !notches.is_empty() {
                 if !self.wheel_needs_focus && !focused {
                     // Qt::WheelFocus: the wheel gives the box the focus.
@@ -554,12 +578,27 @@ impl Widget for SpinBox<'_> {
                 for (angle, ctrl) in notches {
                     stepped |= editing.edit.wheel(&config, &locale, angle, ctrl);
                 }
-                // The spin box takes the wheel: nothing behind it scrolls.
+                // QAbstractSpinBox::wheelEvent accepts the event, also at
+                // an end of the range: the page behind never gets it.
+                swallow = true;
+            }
+        }
+        // Nothing behind the box scrolls with that wheel, also not with what
+        // egui hands out of the notch over the next frames; until that scroll
+        // ends or the pointer leaves the box.
+        if swallow {
+            if over {
                 ui.input_mut(|i| {
+                    i.events
+                        .retain(|e| !matches!(e, egui::Event::MouseWheel { .. }));
                     i.smooth_scroll_delta = Vec2::ZERO;
                 });
             }
+            if !over || !ui.input(|i| i.is_scrolling()) {
+                swallow = false;
+            }
         }
+        ui.data_mut(|d| d.insert_temp(swallow_id, swallow));
         ui.data_mut(|d| d.insert_temp(wheel_id, editing.edit.wheel_remainder));
         if stepped {
             // SH_SpinBox_SelectOnStep: the number is selected after a step.
@@ -693,7 +732,7 @@ impl Widget for SpinBox<'_> {
             })
             .desired_width(text_rect.width() - (TEXT_LEFT - 1.0))
             .align(egui::Align2::LEFT_CENTER);
-        let edit_response = put_edit(ui, text_rect, edit);
+        let mut edit_response = put_edit(ui, text_rect, edit);
         let now_focused = ui.memory(|m| m.has_focus(edit_id));
         if now_focused {
             let (cursor, anchor) =
@@ -733,6 +772,16 @@ impl Widget for SpinBox<'_> {
                 editing.edit.cursor = cursor;
                 editing.anchor = anchor;
             }
+            // Tab into the box selects the number (QAbstractSpinBox::
+            // focusInEvent with Qt::TabFocusReason), so typing replaces it;
+            // a click puts the cursor where it lands.
+            if !was_editing
+                && edit_response.gained_focus()
+                && !ui.input(|i| i.pointer.any_pressed() || i.pointer.any_released())
+            {
+                select_number(&mut editing);
+                ui.ctx().request_repaint();
+            }
             set_char_range(edit_id, ui.ctx(), editing.edit.cursor, editing.anchor);
         }
         if was_editing && !now_focused {
@@ -771,9 +820,13 @@ impl Widget for SpinBox<'_> {
         } else {
             ui.data_mut(|d| d.remove::<Editing>(editing_id));
         }
+
         // To a screen reader the spin box is one control: the line edit's
         // node, as a spin button with the value. The returned response has
         // its id, so a name the caller gives (`accessible_name`) lands there.
+        // `changed()` is a change of the value only, not every keystroke
+        // (Qt's valueChanged).
+        edit_response.flags.remove(egui::response::Flags::CHANGED);
         let response = edit_response | response;
         let shown_value = (self.get_set)(None);
         response.widget_info(|| WidgetInfo::drag_value(enabled, shown_value));
@@ -819,9 +872,81 @@ mod tests {
         };
         let mut out = None;
         crate::test_frame(ctx, input, |ui| {
-            out = Some(ui.add(SpinBox::new(value).range(0..=10).width(120.0)));
+            out = Some(ui.add(SpinBox::new(value).range(0..=100).width(120.0)));
         });
         out.expect("drawn")
+    }
+
+    /// Runs frames from `t` every 16 ms, the first with `events`, and adds
+    /// up the scroll a scroll area behind the box would still get.
+    fn leaked_scroll(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        t: f64,
+        needs_focus: bool,
+        v: &mut i32,
+    ) -> f32 {
+        let mut leaked = 0.0;
+        let mut events = Some(events);
+        for n in 0..40 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(400.0, 200.0),
+                )),
+                events: events.take().unwrap_or_default(),
+                time: Some(t + n as f64 * 0.016),
+                ..Default::default()
+            };
+            crate::test_frame(ctx, input, |ui| {
+                ui.add(
+                    SpinBox::new(&mut *v)
+                        .range(0..=100)
+                        .width(120.0)
+                        .wheel_needs_focus(needs_focus),
+                );
+                leaked += ui.input(|i| i.smooth_scroll_delta.y.abs());
+            });
+        }
+        leaked
+    }
+
+    #[test]
+    fn the_rest_of_a_wheeled_notch_does_not_scroll_the_page() {
+        let notch = || egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: Vec2::new(0.0, 1.0),
+            modifiers: Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+        };
+        // Focused (the Inspector's WheelGuard boxes): the box steps and the
+        // page behind gets nothing over the frames egui spreads it on.
+        let ctx = egui::Context::default();
+        let mut v = 50;
+        let r = frame(&ctx, vec![], &mut v);
+        let at = egui::pos2(r.rect.left() + 4.0, r.rect.center().y);
+        frame(&ctx, vec![egui::Event::PointerMoved(at)], &mut v);
+        frame(&ctx, vec![button(at, true)], &mut v);
+        frame(&ctx, vec![button(at, false)], &mut v);
+        assert_eq!(leaked_scroll(&ctx, vec![notch()], 1.0, true, &mut v), 0.0);
+        assert_eq!(v, 51);
+        // At the maximum Qt still takes the wheel.
+        v = 100;
+        assert_eq!(leaked_scroll(&ctx, vec![notch()], 3.0, true, &mut v), 0.0);
+        assert_eq!(v, 100);
+
+        // Unfocused behind a WheelGuard: the page scrolls, the value stays.
+        let ctx = egui::Context::default();
+        let mut v = 50;
+        let r = frame(&ctx, vec![], &mut v);
+        frame(
+            &ctx,
+            vec![egui::Event::PointerMoved(r.rect.center())],
+            &mut v,
+        );
+        assert!(leaked_scroll(&ctx, vec![notch()], 1.0, true, &mut v) > 0.0);
+        assert_eq!(v, 50);
     }
 
     #[test]
@@ -944,7 +1069,9 @@ mod tests {
             "Qt::WheelFocus: the wheel focused the box"
         );
         frame(&ctx, vec![wheel(true)], &mut v);
-        assert_eq!(v, 10, "ten steps, stopped at the maximum");
+        assert_eq!(v, 16, "ten steps");
+        frame(&ctx, vec![wheel(true); 9], &mut v);
+        assert_eq!(v, 100, "stopped at the maximum");
     }
 
     /// The original's `WheelGuard` (Inspector, Simple Inspector, Simple Mode).
@@ -1029,19 +1156,167 @@ mod tests {
     #[test]
     fn a_notch_cut_into_pixels_is_one_step() {
         let ctx = egui::Context::default();
-        crate::set_points_per_notch(&ctx, 105.0);
         let mut v = 5;
         let r = frame(&ctx, vec![], &mut v);
         let over = r.rect.center();
-        let mut events = vec![egui::Event::PointerMoved(over)];
-        events.extend((0..15).map(|_| egui::Event::MouseWheel {
+        let pixels = |n: usize| {
+            let mut events = vec![egui::Event::PointerMoved(over)];
+            events.extend((0..n).map(|_| egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: Vec2::new(0.0, 7.0),
+                modifiers: Modifiers::NONE,
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+            }));
+            events
+        };
+        crate::set_frame_notches(
+            &ctx,
+            &[crate::Notch {
+                lines: 1.0,
+                ctrl: false,
+            }],
+        );
+        frame(&ctx, pixels(15), &mut v);
+        assert_eq!(v, 6);
+        // A Ctrl notch the window made a page of pixels: ten steps, as
+        // QAbstractSpinBox's step modifier.
+        crate::set_frame_notches(
+            &ctx,
+            &[crate::Notch {
+                lines: 1.0,
+                ctrl: true,
+            }],
+        );
+        frame(&ctx, pixels(140), &mut v);
+        assert_eq!(v, 16);
+        crate::set_frame_notches(&ctx, &[]);
+    }
+
+    fn key(key: Key, modifiers: Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    /// Clicks into the text and selects all of it.
+    fn focus_and_select_all(ctx: &egui::Context, v: &mut i32) {
+        let r = frame(ctx, vec![], v);
+        let at = egui::pos2(r.rect.left() + 4.0, r.rect.center().y);
+        frame(ctx, vec![egui::Event::PointerMoved(at)], v);
+        frame(ctx, vec![button(at, true)], v);
+        frame(ctx, vec![button(at, false)], v);
+        frame(ctx, vec![], v);
+        frame(ctx, vec![key(Key::A, Modifiers::COMMAND)], v);
+    }
+
+    #[test]
+    fn keystrokes_that_keep_the_value_are_not_a_change() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        focus_and_select_all(&ctx, &mut v);
+        let r = frame(&ctx, vec![egui::Event::Text("5".into())], &mut v);
+        assert!(!r.changed(), "the same number again");
+        let r = frame(&ctx, vec![key(Key::Backspace, Modifiers::NONE)], &mut v);
+        assert!(!r.changed(), "an empty field");
+        let r = frame(&ctx, vec![egui::Event::Text("x".into())], &mut v);
+        assert!(!r.changed(), "not a number");
+        assert_eq!(v, 5);
+        let r = frame(&ctx, vec![key(Key::Backspace, Modifiers::NONE)], &mut v);
+        let r2 = frame(&ctx, vec![egui::Event::Text("7".into())], &mut v);
+        assert!(!r.changed() && r2.changed(), "a new value is a change");
+        assert_eq!(v, 7);
+    }
+
+    #[test]
+    fn a_whole_number_box_takes_no_decimals() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        focus_and_select_all(&ctx, &mut v);
+        for t in ["2", ".", "9"] {
+            frame(&ctx, vec![egui::Event::Text(t.into())], &mut v);
+        }
+        // QSpinBox's validator refuses the '.' and QLineEdit undoes it, so
+        // the 9 follows the 2 (the Qt spin oracle replays the same).
+        assert_eq!(v, 29, "the '.' is refused, as QSpinBox's validator does");
+    }
+
+    #[test]
+    fn typed_text_gives_way_to_a_value_changed_elsewhere() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        focus_and_select_all(&ctx, &mut v);
+        frame(&ctx, vec![egui::Event::Text("8".into())], &mut v);
+        assert_eq!(v, 8);
+        v = 3; // undo, or another row selected
+        frame(&ctx, vec![], &mut v);
+        frame(&ctx, vec![egui::Event::Text("9".into())], &mut v);
+        assert_eq!(v, 39, "typed after the new value, not after the old text");
+    }
+
+    #[test]
+    fn tab_into_the_box_selects_its_text() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        frame(&ctx, vec![], &mut v);
+        frame(&ctx, vec![key(Key::Tab, Modifiers::NONE)], &mut v);
+        frame(&ctx, vec![], &mut v);
+        frame(&ctx, vec![egui::Event::Text("7".into())], &mut v);
+        assert_eq!(v, 7, "the typing replaced the number");
+    }
+
+    #[test]
+    fn small_wheel_events_add_up_to_notches() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        let r = frame(&ctx, vec![], &mut v);
+        let points = |y: f32| egui::Event::MouseWheel {
             unit: egui::MouseWheelUnit::Point,
-            delta: Vec2::new(0.0, 7.0),
+            delta: Vec2::new(0.0, y),
             modifiers: Modifiers::NONE,
             phase: egui::TouchPhase::Move,
             source: egui::MouseWheelSource::Unknown,
-        }));
-        frame(&ctx, events, &mut v);
+        };
+        frame(
+            &ctx,
+            vec![egui::Event::PointerMoved(r.rect.center())],
+            &mut v,
+        );
+        let small = crate::TOUCHPAD_POINTS_PER_NOTCH / 10.0;
+        for _ in 0..9 {
+            frame(&ctx, vec![points(small)], &mut v);
+        }
+        assert_eq!(v, 5, "less than a notch");
+        for _ in 0..11 {
+            frame(&ctx, vec![points(small)], &mut v);
+        }
+        assert_eq!(v, 7, "two notches in all");
+    }
+
+    #[test]
+    fn a_press_and_release_in_one_frame_steps() {
+        let ctx = egui::Context::default();
+        let mut v = 5;
+        let r = frame(&ctx, vec![], &mut v);
+        let up = egui::pos2(r.rect.right() - 6.0, r.rect.top() + 4.0);
+        frame(&ctx, vec![egui::Event::PointerMoved(up)], &mut v);
+        frame(&ctx, vec![button(up, true), button(up, false)], &mut v);
         assert_eq!(v, 6);
+        frame(&ctx, vec![button(up, true)], &mut v);
+        frame(&ctx, vec![button(up, false)], &mut v);
+        assert_eq!(v, 7, "a slow click steps once");
     }
 }
