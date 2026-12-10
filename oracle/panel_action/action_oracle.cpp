@@ -9,6 +9,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QFontDatabase>
+#include <QKeyEvent>
 #include <QListWidget>
 #include <QScrollBar>
 #include <QStyle>
@@ -125,6 +126,22 @@ int main(int argc, char** argv)
                    r.x(), r.y(), r.width(), r.height());
         }
 
+        for (int key : {int(Qt::Key_Up), int(Qt::Key_Down)}) {
+            QListWidget* l = ui.listWidgetAction;
+            printf("scenario_cursor %s", key == Qt::Key_Up ? "up" : "down");
+            for (int i = 0; i < l->count(); ++i) {
+                l->setCurrentRow(i);
+                QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+                QApplication::sendEvent(l, &press);
+                printf(" %d", l->currentRow());
+            }
+            printf("\n");
+            l->setCurrentRow(0);
+            l->verticalScrollBar()->setValue(0);
+            l->horizontalScrollBar()->setValue(0);
+            app.processEvents();
+        }
+
         QColor text = ui.listWidgetAction->palette().color(QPalette::Text);
         printf("text_color %d %d %d %d\n", text.red(), text.green(), text.blue(), text.alpha());
         QColor high = ui.listWidgetAction->palette().color(QPalette::HighlightedText);
@@ -169,6 +186,18 @@ int main(int argc, char** argv)
             printf(" %d,%d", r.x() + dx, r.y() + dy);
         }
         printf("\n");
+        // Where Up and Down go from every tile (QListView::moveCursor through
+        // the real key handling), for uneven tile sizes.
+        for (int key : {int(Qt::Key_Up), int(Qt::Key_Down)}) {
+            printf("cursor %d %s", width, key == Qt::Key_Up ? "up" : "down");
+            for (int i = 0; i < l->count(); ++i) {
+                l->setCurrentRow(i);
+                QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+                QApplication::sendEvent(l, &press);
+                printf(" %d", l->currentRow());
+            }
+            printf("\n");
+        }
     }
     return 0;
 }
