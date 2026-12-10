@@ -53,3 +53,21 @@ Kept on purpose, though they look like bugs:
   the original does.
 - `-0` and other negative zeros read as `0` (the original's `get<float>`
   never gives a negative zero).
+
+## Method parity
+
+Checked by `tools/method-parity-audit.py` (report: `docs/method-parity.md`). Members with no
+Rust counterpart, and why:
+
+- `CloneGroupRegistry::getInstance`, `TriggerBankRegistry::getInstance`: the registries are not
+  global (see above); the owner of the rows holds one. For trigger banks that is
+  `caspar_rundown::banks::TriggerBanks`, shared by every open rundown. Nothing in the shell
+  holds a `CloneGroupRegistry` yet, so editing one clone does not update its siblings in the
+  running client (`RundownWidgetHelper.h:571`); see `docs/method-parity.md`, *Follow-ups*.
+- `AbstractProperties::*`: a two-method interface (`readProperties`, `writeProperties`). Every
+  command type has both as inherent methods and `Command` dispatches them, so no trait is needed.
+- `AbstractPlayoutCommand::*`: the interface the rundown *widgets* implement. Its one method,
+  `executeCommand(type)`, is `caspar_rundown::Effect::Execute` and each item type's `execute` in
+  caspar-playout.
+- `DeckLinkInputCommand::resetDevice`, `DeckLinkInputCommand::resetFormat`: signals the original
+  declares but never emits or connects.

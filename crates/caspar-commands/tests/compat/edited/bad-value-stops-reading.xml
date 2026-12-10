@@ -1,0 +1,5 @@
+<items>
+<item><type>MOVIE</type><label>read</label></item>
+<item><type>STILL</type><label>throws</label><color>rgba(1, 2, 3, 4)</color><simplemodeslot>abc</simplemodeslot></item>
+<item><type>MOVIE</type><label>never reached</label></item>
+</items>

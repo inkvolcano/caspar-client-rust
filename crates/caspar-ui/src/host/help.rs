@@ -27,12 +27,13 @@ use caspar_db::Database;
 use caspar_panel_settings::deps::SettingsBackend;
 use caspar_panel_settings::info_dialogs::{self, BuildInfo, WhatsNewDialog};
 use caspar_panel_settings::mock::MemoryBackend;
-use caspar_panel_status::deps::process_control::{ProcessControl, Running};
 use caspar_panel_status::log_viewer::{LogViewer, LogViewerHost};
+use caspar_panel_status::server_status::ProcessControl;
 use caspar_updater::bug_report::BugReportEnv;
 use caspar_updater::client_update::{ClientUpdater, UpdaterEnv};
 use caspar_updater::deps::{ClientFacts, Device, Devices, Settings};
 use caspar_updater::http::{Http, ReqwestHttp};
+use caspar_updater::process_control::Running;
 use caspar_updater::process_control::{self as pc, Processes};
 use caspar_updater::release_watcher::ServerReleaseWatcher;
 use caspar_updater::server_download::ServerDownload;
@@ -593,12 +594,6 @@ impl ProcessControl for SystemProcesses {
     }
     fn running_named(&self, file_name: &str) -> Vec<Running> {
         pc::running_named(file_name)
-            .into_iter()
-            .map(|r| Running {
-                pid: r.pid,
-                path: r.path,
-            })
-            .collect()
     }
     fn running_from(&self, executable: &str) -> Vec<u32> {
         pc::running_from(executable)

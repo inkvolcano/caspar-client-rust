@@ -2,8 +2,8 @@
 //! (`oracle/panel_rundown`), computed again by the port.
 
 use caspar_panel_rundown::animation::{active_color, flash_color};
-use caspar_panel_rundown::deps::channel_color::ChannelColorSettings;
 use caspar_panel_rundown::format;
+use caspar_panel_rundown::palette::channel_color::ChannelColorSettings;
 
 fn settings(args: &[&str]) -> ChannelColorSettings {
     ChannelColorSettings {

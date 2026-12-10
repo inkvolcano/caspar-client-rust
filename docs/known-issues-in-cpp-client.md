@@ -51,6 +51,9 @@ Severity:
 | 27 | NDI | Minor | A runtime missing an expected function is called through a null pointer | an old or partial NDI runtime |
 | 28 | DB | Minor | `getTypeByValue` always returns an empty name | no caller today |
 | 29 | Rundown | Degraded | Each edit to a linked clone duplicates the template data / HTTP key-value rows of its siblings | clone groups with Template, HTTP GET or HTTP POST items |
+| 30 | Rundown | Minor | A carriage return inside a saved value is lost the next time the file opens | a value containing `&#13;` or a pasted CR |
+| 30 | Server config | Minor | Saving a server config turns tabs and line breaks written as `&#9;`/`&#10;`/`&#13;` in attribute values (and `&#13;` in text) into spaces or line feeds | a hand-edited config |
+| 31 | Server config | Minor | Saving a server config that uses a namespace prefix writes a file that no longer opens | a config with `xmlns:` declarations |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -404,6 +407,59 @@ Severity:
   `caspar_rundown::clone_sync` runs the syncs at the same moments), so files
   and behaviour match. Fixing it means clearing the models before reading, in
   both clients; nick to decide.
+
+## 30. Rundown: a carriage return inside a value does not survive save and open
+
+- **Where:** `src/Widgets/Rundown/RundownTreeWidget.cpp:1504` opens rundowns
+  with `QIODevice::Text`, which drops every `\r` byte before the XML is
+  parsed (`LibraryWidget::importPreset` does the same for presets).
+  `QXmlStreamWriter` writes a `\r` inside element text raw, not as `&#13;`.
+- **Effect:** a label, note, custom command, template data value... holding a
+  carriage return (from `&#13;` in a hand-edited or generated file, or text
+  pasted from Windows) is saved with it, and loses it on the next open; a
+  Custom Command `a\r\nb` becomes `a\nb`. The same file therefore saves to
+  different bytes once more after reopening.
+- **Reproduce:** open `crates/caspar-commands/tests/compat/edited/carriage-return-escapes.xml`
+  in the C++ client, save it, reopen it and save again: the second save
+  differs (oracle `oracle/rundown`, file
+  `edited/carriage-return-escapes.saved.xml`).
+- **Rust:** kept as the original does it (`caspar_commands::rundown_file`), so
+  both clients read each other's files the same way. A fix would be writing
+  `\r` as `&#13;` in both.
+## 31. Server config: whitespace character references lost on save
+
+- **Where:** `src/Common/ServerConfigXml.h:404-417` (`escapeText`,
+  `escapeAttribute`) escape only `&`, `<`, `>` and `"`.
+- **Effect:** `QXmlStreamReader` gives `&#10;` in an attribute as a line feed;
+  `write` puts it back as a raw line feed, and the next read normalises it to
+  a space (likewise tab and carriage return; in element text a raw carriage
+  return comes back as a line feed). Each save of the config editor can
+  change values the user did not touch. Shipped configs hold no such values.
+- **Reproduce:** the oracle record
+  `<a b="x\ty\nz\r\nw &#10; &amp;"/>` in
+  `crates/caspar-common/tests/golden/batch_c.jsonl.gz`: the original writes
+  `b="x y z w ` + line feed + ` &amp;"`, which reads back as `x y z w   &`.
+- **Fix in C++:** in `escapeAttribute` also replace `\t`, `\n`, `\r` with
+  `&#9;`, `&#10;`, `&#13;`; in `escapeText` replace `\r` with `&#13;`.
+- **Rust:** does that; found by the `server_config_xml` fuzz target.
+
+## 32. Server config: namespace prefixes make a saved config unreadable
+
+- **Where:** `src/Common/ServerConfigXml.h:336-340` builds the node from
+  `reader.name()` (local name) and `reader.attributes()`, which does not
+  include namespace declarations.
+- **Effect:** `<a xmlns:p="v" p:c="1"><p:e/></a>` is saved as
+  `<a p:c="1"><e /></a>`: the declaration is gone but the prefixed attribute
+  stays, so the next open fails with "Namespace prefix 'p' not declared" and
+  the editor shows the config as damaged. Shipped configs use no namespaces;
+  a hand-edited one (for example with an `xsi:` schema hint) can.
+- **Reproduce:** the oracle record
+  `<a xmlns="u" xmlns:p="v" p:c="1" d="2"><p:e/></a>` in
+  `crates/caspar-common/tests/golden/batch_c.jsonl.gz`.
+- **Fix in C++:** also append `reader.namespaceDeclarations()` (as
+  `xmlns`/`xmlns:prefix` attributes) and keep `reader.qualifiedName()` for
+  writing.
+- **Rust:** keeps both; found by the `server_config_xml` fuzz target.
 
 ## Kept up to date
 

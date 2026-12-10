@@ -4,14 +4,14 @@
 mod support;
 
 use caspar_sheets::cache_server::{self, CacheContext, SheetCacheServer};
-use caspar_sheets::deps::{MemorySettings, Settings, TemplatePacks};
 use caspar_sheets::project::SheetsProjectRegistry;
 use caspar_sheets::resolver::SheetDataResolver;
+use caspar_sheets::InstallerPacks;
+use caspar_sheets::{MemorySettings, Settings, TemplatePacks};
 use regex::Regex;
 use std::net::IpAddr;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
-use support::installer::FsInstaller;
 use support::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -102,7 +102,7 @@ async fn start(enable_cache: bool, extra: &[(&str, &str)]) -> Running {
         dyn_settings.clone(),
         Arc::new(RwLock::new(SheetsProjectRegistry::new())),
     );
-    let packs: Arc<dyn TemplatePacks> = Arc::new(FsInstaller::new(dyn_settings.clone()));
+    let packs: Arc<dyn TemplatePacks> = Arc::new(InstallerPacks::new(dyn_settings.clone()));
     let ctx = CacheContext {
         settings: dyn_settings,
         resolver,
