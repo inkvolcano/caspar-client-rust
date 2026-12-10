@@ -15,8 +15,6 @@ MediaInfoClient and TemplateInstaller (work item 22).
 - **Template installer, listings.** Pack files and digests are listed in
   sorted order. The original uses filesystem order, which differs between
   platforms. Hidden files are skipped, as QDir does by default. <!-- difference: ops/template-installer-listings -->
-- **I/O error texts.** Error messages that carry an OS error come from
-  `std::io::Error`, not `QFile::errorString()`, so the wording differs. <!-- difference: ops/i-o-error-texts -->
 - **Time trigger badges and watch-folder "gone" state** are keyed by
   (rundown index, item id) instead of by widget pointer. <!-- difference: ops/time-trigger-badges-watch-folder-gone -->
 - **Simple mode icon picker** is a text field until the icon dialog
