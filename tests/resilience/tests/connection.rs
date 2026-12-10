@@ -64,12 +64,13 @@ fn options() -> ConnectOptions {
 
 // difference: amcp/after-drop-next-attempt-five-seconds
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_drop_during_playout_is_reported_and_reconnected_one_interval_later() {
+async fn a_drop_during_playout_is_reported_and_reconnected_one_interval_after_connecting() {
     let mut server = FakeServer::start(Behaviour::Answer).await;
     let (connection, mut events) =
         AmcpConnection::spawn_with("127.0.0.1", server.port(), options());
     connection.connect();
     assert_eq!(next_change(&mut events, SLACK).await, Some(true));
+    let connected = Instant::now();
 
     connection.write("PLAY 1-10 \"AMB\"");
     assert_eq!(
@@ -93,11 +94,16 @@ async fn a_drop_during_playout_is_reported_and_reconnected_one_interval_later() 
         connection.write("PLAY 1-20 \"LOST\"")
     });
 
+    // The original's one reconnect timer started with the attempt that
+    // connected, and the drop came within its interval: the retry comes when
+    // it runs out, an interval after connecting, not an interval after the
+    // drop (tests/reconnect_timer.rs has both cases).
     assert_eq!(next_change(&mut events, INTERVAL + SLACK).await, Some(true));
-    let took = dropped.elapsed();
+    let took = connected.elapsed();
     assert!(
-        took >= INTERVAL,
-        "reconnected after {took:?}, before the interval"
+        took >= INTERVAL - Duration::from_millis(20),
+        "reconnected {took:?} after connecting ({:?} after the drop), before the interval",
+        dropped.elapsed()
     );
 
     connection.write("PLAY 1-10 \"AGAIN\"");

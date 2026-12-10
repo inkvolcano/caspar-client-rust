@@ -9,6 +9,9 @@
 // The golden is Qt on xcb: Linux and the BSDs only.
 #![cfg(all(unix, not(target_os = "macos")))]
 
+// What main.rs imports for the file included below.
+use caspar_ui::shell::APPLICATION_NAME;
+
 #[allow(dead_code)]
 #[path = "../src/command_line.rs"]
 mod command_line;

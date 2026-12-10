@@ -90,6 +90,13 @@ done
 cp "$NOTICES" "$FOLDER/THIRD-PARTY-NOTICES.txt"
 ln -s /Applications "$FOLDER/Applications"
 
+# Every file in the image with the commit's time (docs/reproducible-builds.md).
+# The dmg itself still differs from run to run: hdiutil writes its own UUIDs
+# and times, which it cannot be told. What is inside it is the same.
+EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || date +%s)}"
+STAMP="$(date -u -r "$EPOCH" +%Y%m%d%H%M.%S)"
+find "$FOLDER" -exec touch -h -t "$STAMP" {} +
+
 DMG="$OUT/casparcg-client-v$VERSION-macos-$ARCH.dmg"
 rm -f "$DMG"
 if command -v hdiutil >/dev/null; then

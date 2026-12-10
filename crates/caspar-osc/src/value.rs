@@ -55,6 +55,21 @@ impl OscValue {
         }
     }
 
+    /// `QVariant::toBool` (Qt 6.4), as a movie row reads `foreground/loop`
+    /// and `foreground/paused`: a number is true unless it is zero (NaN is
+    /// true, as `!qIsNull` has it); a string is false when it is empty,
+    /// "0" or "false" in any case, and true otherwise.
+    pub fn to_bool(&self) -> bool {
+        match self {
+            OscValue::Bool(b) => *b,
+            OscValue::Int(i) => *i != 0,
+            OscValue::LongLong(l) => *l != 0,
+            OscValue::Float(f) => *f != 0.0,
+            OscValue::Double(d) => *d != 0.0,
+            OscValue::String(s) => !(s.is_empty() || s == "0" || s.eq_ignore_ascii_case("false")),
+        }
+    }
+
     /// `QVariant::toString` for the values a server sends as text (a file
     /// name): the string itself; a bool is "true"/"false" and an integer its
     /// decimal digits, as Qt writes them. Floating point values are written
@@ -93,6 +108,28 @@ fn to_long_long(text: &str) -> i64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn to_bool_reads_as_qvariant_does() {
+        use super::OscValue::*;
+        for (value, expected) in [
+            (Bool(true), true),
+            (Bool(false), false),
+            (Int(0), false),
+            (Int(-1), true),
+            (LongLong(1 << 40), true),
+            (Float(0.0), false),
+            (Double(0.5), true),
+            (Double(f64::NAN), true),
+            (String(std::string::String::new()), false),
+            (String("0".into()), false),
+            (String("FaLsE".into()), false),
+            (String("true".into()), true),
+            (String("no".into()), true),
+        ] {
+            assert_eq!(value.to_bool(), expected, "{value:?}");
+        }
+    }
+
     use super::OscValue::*;
 
     #[test]
