@@ -833,6 +833,24 @@ Severity:
   play: 95th percentile 39 ms (F2) and 22 ms (OSC) on the same machine.
   Found by item 190.
 
+## 56. Rundown: a row moved while on air loses its Duration STOP
+
+- **Where:** `RundownTreeBaseWidget::moveItemIntoGroup`, `moveItemOutOfGroup`,
+  `groupItems` and `ungroupItems` put a copy of the row in its new place
+  (`AbstractRundownWidget::cloneItem`) and delete the old widget, and with it
+  the row's `ItemScheduler` and `AutoLoopController` timers.
+- **Effect:** a still or template moved into or out of a group (Ctrl+Right,
+  Ctrl+Left, Ctrl+G, Ctrl+U) while it waits for its Duration STOP stays on
+  air until someone clears it; a delayed command that has not gone out yet
+  never does; an Auto-Loop countdown starts again. A playing movie's copy
+  sends `CALL <channel>-<layer> LOOP <its Loop>` as its command is filled in.
+- **Fix in C++:** move the `QTreeWidgetItem` (take it and insert it, keeping
+  its widget) instead of building a copy, or hand the old widget's pending
+  timers to the copy.
+- **Rust:** rows are moved, not copied: the timers run on and nothing is sent
+  (`onair/moved-row-keeps-its-timers`). Found by the edit-on-air matrix
+  (item 324, `crates/caspar-onair/tests/timeline_oracle/edits.rs`).
+
 ## Kept up to date
 
 Add a note here whenever a crate's deliberate differences (in its

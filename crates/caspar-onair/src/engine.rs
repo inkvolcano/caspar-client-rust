@@ -551,6 +551,56 @@ impl<K: Copy + Ord> Engine<K> {
         out
     }
 
+    /// The movie rows that are playing (`RundownMovieWidget::playing`) and
+    /// the Loop each was last told: what [`Engine::loop_changed`] compares
+    /// the rows' commands with.
+    pub fn playing_movie_loops(&self) -> Vec<(K, bool)> {
+        self.slots
+            .iter()
+            .filter_map(|(key, slot)| match &slot.item {
+                PlayItem::Movie(movie) if movie.state.playing => {
+                    Some((*key, movie.command.looping))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// `loopChanged` on a movie row (`RundownMovieWidget::loopChanged`): the
+    /// row's Loop was switched (Inspector, Paste Item Properties, a linked
+    /// clone's sync), and while the clip plays `CALL <channel>-<layer> LOOP`
+    /// tells the server at once, so a clip whose loop is turned off runs out.
+    /// `fresh` is the row as its command says now, Loop included.
+    pub fn loop_changed(
+        &mut self,
+        key: K,
+        fresh: PlayItem,
+        env: &dyn Env,
+        now_ms: u64,
+    ) -> Vec<Output<K>> {
+        let PlayItem::Movie(new) = &fresh else {
+            return Vec::new();
+        };
+        let looping = new.command.looping;
+        let mut out = Vec::new();
+        self.with_item(key, env, now_ms, &mut out, |item, ctx, _| match item {
+            PlayItem::Movie(movie) if movie.command.looping != looping => {
+                // The rest of the command as it is now (the CALL names the
+                // row's channel and layer as they are), the Loop as it was,
+                // so that set_looping sees the change.
+                let was = movie.command.looping;
+                item.adopt(fresh);
+                let PlayItem::Movie(movie) = item else {
+                    return None;
+                };
+                movie.command.looping = was;
+                Some(movie.set_looping(looping, ctx))
+            }
+            _ => None,
+        });
+        out
+    }
+
     /// `autoLoopDelayChanged`: the item's `AutoLoopController` takes the new
     /// delay (`setDelaySeconds`, at least 1). A countdown already running
     /// keeps its count; the next restart uses the new delay.

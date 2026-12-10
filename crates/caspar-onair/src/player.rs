@@ -279,9 +279,34 @@ impl Playout {
         effects: Vec<Effect>,
     ) -> Vec<Event> {
         let mut events = Vec::new();
+        self.loops_changed(rundown, host, env, now_ms, &mut events);
         self.effects(rundown, host, env, now_ms, effects, &mut events);
         self.drain(rundown, host, env, now_ms, &mut events);
         events
+    }
+
+    /// `loopChanged` of the playing movie rows whose Loop was switched since
+    /// the engine last saw it: the widget hears its command's signal
+    /// whatever changed it. Only playing movies are looked at (a few), and
+    /// before anything else of the pass refreshes the engine's copy of the
+    /// rows' commands.
+    fn loops_changed<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        host: &dyn Host,
+        env: &dyn Env,
+        now_ms: u64,
+        events: &mut Vec<Event>,
+    ) {
+        for (item, looping) in self.engine.playing_movie_loops() {
+            let Some((_, fresh)) = current(rundown, item) else {
+                continue;
+            };
+            if matches!(&fresh, PlayItem::Movie(movie) if movie.command.looping != looping) {
+                let outputs = self.engine.loop_changed(item, fresh, env, now_ms);
+                self.handle(rundown, outputs, host, env, now_ms, events);
+            }
+        }
     }
 
     /// When the next timer of any item is due.
@@ -339,10 +364,14 @@ impl Playout {
         // another clip's time sees each update one report late), so the
         // row's OSC state starts with its first message, not its first play
         // (`tests/timeline_oracle.rs`).
-        if !self.engine.contains(item) {
-            if let Some((device, fresh)) = current(rundown, item) {
-                self.engine.set_item(item, &device, fresh);
-            }
+        //
+        // The row compares the layer's file with its name as it is now
+        // (`model.getName()` in `nameSubscriptionReceived`): after the
+        // Inspector gave a playing row another clip, the clip on air is no
+        // longer its file and does not move its autoplay. So the engine's
+        // copy of the row is brought up to date first.
+        if let Some((device, fresh)) = current(rundown, item) {
+            self.engine.set_item(item, &device, fresh);
         }
         let outputs = self.engine.movie_osc(item, message, env, now_ms);
         let mut events = Vec::new();
