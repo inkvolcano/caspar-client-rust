@@ -10,13 +10,13 @@ widget of the same dialog window (AccessKit), and
 
 | Dialog | Before | After |
 |---|---|---|
-| Message boxes (information, question, three buttons, warning) | buttons 2-4 px high/narrow, informative text placed by egui spacing | match (three buttons differs only by Linux button icons) |
+| Message boxes (information, question, three buttons, warning) | buttons 2-4 px high/narrow, informative text placed by egui spacing | match, buttons' x and width included |
 | Input boxes (As-Run day, Auto-Loop delay, Save layout, Timed lock) | field and buttons a few px off | match |
 | Save Preset | | match, picture squeezed like Qt's fixed 98 px dialog (44 high with Curve's 26 px buttons) |
 | Key-Value | egui grid, OK 3 px off | match (OK minimumSize 75x23 from the .ui) |
 | Help | OK row clipped under the text | match |
 | Server / OSC output | egui grid, every row off | match except check box widths (egui box spacing) |
-| Check for Updates | 14 px short, combo 420 px | match except Linux button icons |
+| Check for Updates | 14 px short, combo 420 px, button box buttons 20 px narrow | match |
 | Settings | heading label C++ does not have, top buttons off, sections 15 px too tall each | top bar, section list and section spacing match; rows drift where Qt stretches grid rows to fill the page |
 | Bug Report | an egui window | a `QMessageBox` (Information, Open Folder, Close) as in C++ |
 | Right-aligned button rows (button rows, Log viewer, Find/Replace, Sheets actions) | drawn in reverse order (egui `horizontal` inside a right-to-left layout) | in C++ order |
@@ -40,8 +40,9 @@ sheet, right-aligned groups in left-to-right order), and
 - What's New: a different text renderer (one widget in C++, laid-out blocks in Rust).
 - Presenter output is not in the Rust harness; Rundown Versions needs an open
   rundown; About is item 404.
-- Button widths that differ only by Qt's standard button icons on Linux are
-  not differences on Windows (listed apart in the report).
+- The C++ harnesses run with Qt's Linux button icons off (as Windows shows
+  them), so every button's x and width is compared. A `QDialogButtonBox`
+  button is its text + 42 px past min-width, a plain `QPushButton` text + 22.
 
 ## Report (Flat, 100 %)
 
@@ -74,7 +75,7 @@ as equal (Qt and egui measure text that differently, docs/visual/text.md).
 | preset | 290x98 | 290x98 | 4 | 0 | 0 | 0 |
 | readiness | 760x420 | 760x420 | 3 | 3 | 5 | 2 |
 | server-download | 760x640 | 760x640 | 11 | 10 | 6 | 4 |
-| update | 600x159 | 600x159 | 9 | 4 | 2 | 2 |
+| update | 600x159 | 600x159 | 9 | 1 | 2 | 2 |
 | whats-new | 700x740 | 700x740 | 2 | 1 | 1 | 30 |
 
 #### about
@@ -85,7 +86,7 @@ as equal (Qt and egui measure text that differently, docs/visual/text.md).
 
 Only in C++: label "Based on Qt 6.4.2 (64 bit)" 233,38 141x18; label "Built on 2026-11-18 09:26:20 +" 233,53 197x18; label "From revision 073ece65c4" 233,68 145x18; label "CasparCG Client is distributed" 233,119 251x102
 
-Only in Rust: label "Based on egui (64 bit)" 233,39 120.5x16; label "Built on 2026-12-10 14:13:49 +" 233,54 197x16; label "From revision 684b67498f" 233,69 145.4x16; label "CasparCG Client is distributed" 233,119 227.1x20; button "LICENSE" 297,155 46.2x16; label "for details." 343,155 62.7x16; label "More information is available " 233,186 180.3x20; label "." 309,206 3.3x16; label "NDI® is a registered trademark" 316,243 202.6x20; button "ndi.video" 352,263 43.4x14; label "." 395,263 3x14
+Only in Rust: label "Based on egui (64 bit)" 233,39 120.5x16; label "Built on 2026-12-10 19:16:34 +" 233,54 197x16; label "From revision a65c4b0f02" 233,69 144x16; label "CasparCG Client is distributed" 233,119 227.1x20; button "LICENSE" 297,155 46.2x16; label "for details." 343,155 62.7x16; label "More information is available " 233,186 180.3x20; label "." 309,206 3.3x16; label "NDI® is a registered trademark" 316,243 202.6x20; button "ndi.video" 352,263 43.4x14; label "." 395,263 3x14
 
 #### box-bug-report
 
@@ -94,15 +95,13 @@ Dialog 310x224 in C++, 309x210 in Rust.
 | Kind | Text | C++ | Rust | dx dy dw dh |
 |---|---|---|---|---|
 | label | Send that file with a line on what you w | 62,58 237x119 | 62,58 211.1x112 | +0 -3.5 -25.9 -7 |
-| button | Open Folder | 104,190 112x23 | 123.2,176 92x23 | +19.2 -14 -20 +0 |
+| button | Open Folder | 104,190 112x23 | 103.2,176 112x23 | -0.8 -14 +0 +0 |
 | button | Close | 222,190 77x23 | 221.2,176 77x23 | -0.8 -14 +0 +0 |
 
 #### box-question-three
 
 Dialog 279x83 in C++, 280x83 in Rust.
 
-
-Wider in C++ by its button icon (Linux, item 362): Save, Discard, Cancel
 
 #### find-replace
 
@@ -119,9 +118,9 @@ Wider in C++ by its button icon (Linux, item 362): Save, Discard, Cancel
 | check | HTML page addresses | 27,131 145x18 | 18,138.7 140.8x20 | -9 +8.7 -4.2 +0 |
 | check | Custom AMCP commands | 271,131 168x18 | 266,138.7 163.2x20 | -5 +8.7 -4.8 +0 |
 | check | Shell command lines | 515,131 138x18 | 514,138.7 133.6x20 | -1 +8.7 -4.4 +0 |
-| button | Show | 411,486 77x23 | 437,489 77x23 | +26 +3 +0 +0 |
-| button | Find All | 494,486 83x23 | 520,489 77x23 | +26 +3 -6 +0 |
-| button | Replace All | 583,486 103x23 | 603,489 83x23 | +20 +3 -20 +0 |
+| button | Show | 411,486 77x23 | 411,489 77x23 | +0 +3 +0 +0 |
+| button | Find All | 494,486 83x23 | 494,489 83x23 | +0 +3 +0 +0 |
+| button | Replace All | 583,486 103x23 | 583,489 103x23 | +0 +3 +0 +0 |
 | button | Close | 692,486 77x23 | 692,489 77x23 | +0 +3 +0 +0 |
 | input | Find | 88,11 681x22 | 85.8,11 683.2x22.3 | -2.2 +0 +2.2 +0.3 |
 | input | Leave empty to remove what is found | 88,39 681x22 | 85.8,37.3 683.2x22.3 | -2.2 -1.7 +2.2 +0.3 |
@@ -147,29 +146,12 @@ Only in C++: list "" 11,11 658x469; header "" 12,12 25x23; header "Name" 37,12 1
 
 Only in Rust: label "Name" 55,13 33.6x16; label "Description" 125.7,13 64.1x16; button "Studio B" 55,35 66.7x22; image "" 11,38 16x16; label "Graphics" 125.7,38 49.2x16; button "Studio C" 55,61 66.5x22; image "" 11,64 16x16; label "Playout backup" 125.7,64 85.7x16
 
-#### input-as-run-day
-
-
-Wider in C++ by its button icon (Linux, item 362): OK, Cancel
-
-#### input-auto-loop-delay
-
-
-Wider in C++ by its button icon (Linux, item 362): OK, Cancel
-
 #### input-save-layout
 
-
-Wider in C++ by its button icon (Linux, item 362): OK, Cancel
 
 Only in C++: input "Name this layout:" 11,34 178x22
 
 Only in Rust: input "" 11,34 178x22.3
-
-#### input-timed-lock
-
-
-Wider in C++ by its button icon (Linux, item 362): OK, Cancel
 
 #### log-viewer
 
@@ -179,9 +161,9 @@ Wider in C++ by its button icon (Linux, item 362): OK, Cancel
 | combo | Everything | 163,11 140x22 | 163.9,11 143x22 | +0.9 +0 +3 +0 |
 | check | Follow | 912,13 57x18 | 895,12.2 53.8x20 | -17 +0.2 -3.2 +0 |
 
-Only in C++: combo "" 40,11 67x22; input "Search" 321,11 585x22; input "No log files in /tmp/tmp.XvKFk" 11,39 958x521; label "" 11,566 777x23
+Only in C++: combo "" 40,11 67x22; input "Search" 321,11 585x22; input "No log files in /tmp/tmp.6HYZb" 11,39 958x521; label "" 11,566 777x23
 
-Only in Rust: combo "Today" 38.5,11 71.1x22; input "" 324.9,11 564.1x22.3; label "15:13:11.453 D Using SQLite da" 11,37.3 664.7x111.7; label "8 matching entries, of 8 in th" 11,567 191.5x16
+Only in Rust: combo "Today" 38.5,11 71.1x22; input "" 324.9,11 564.1x22.3; label "19:47:01.269 D Using SQLite da" 11,37.3 664.7x97.7; label "7 matching entries, of 7 in th" 11,567 191.5x16
 
 #### open-from-repository
 
@@ -208,28 +190,25 @@ Only in Rust: label "Ready: nothing found that woul" 11,11 291.5x16; list "ready
 | Kind | Text | C++ | Rust | dx dy dw dh |
 |---|---|---|---|---|
 | check | Show pre-releases (release candidates an | 11,291 297x18 | 11,55 292.9x20 | +0 -235 -4.1 +0 |
-| label | Install into | 11,492 59x17 | 11,101 58.4x16 | +0 -391.5 +0 +0 |
-| input | /tmp/tmp.XvKFkVYh4U | 78,489 586x22 | 73.4,99 280x22.3 | -4.6 -390 -306 +0.3 |
-| button | Choose... | 672,489 77x23 | 357.4,99.2 71.5x22 | -314.6 -389.8 -5.5 -1 |
-| check | Keep this server's casparcg.config (a da | 78,518 436x18 | 11,125.3 432.2x20 | -67 -391.7 -3.8 +0 |
-| check | Point 'Studio A' at the new folder when  | 78,542 310x18 | 11,149.3 306x20 | -67 -391.7 -4 +0 |
-| button | Refresh List | 11,606 87x23 | 11,209.3 88x23 | +0 -396.7 +1 +0 |
-| button | Open Folder | 104,606 92x23 | 105,209.3 92x23 | +1 -396.7 +0 +0 |
-| button | Download and Install | 526,606 140x23 | 526,209.3 140x23 | +0 -396.7 +0 +0 |
-| button | Close | 672,606 77x23 | 672,209.3 77x23 | +0 -396.7 +0 +0 |
+| label | Install into | 11,492 59x17 | 11,85 58.4x16 | +0 -407.5 +0 +0 |
+| input | /tmp/tmp.6HYZb5aaqH | 78,489 586x22 | 73.4,83 280x22.3 | -4.6 -406 -306 +0.3 |
+| button | Choose... | 672,489 77x23 | 357.4,83.2 71.5x22 | -314.6 -405.8 -5.5 -1 |
+| check | Keep this server's casparcg.config (a da | 78,518 436x18 | 11,109.3 432.2x20 | -67 -407.7 -3.8 +0 |
+| check | Point 'Studio A' at the new folder when  | 78,542 310x18 | 11,133.3 306x20 | -67 -407.7 -4 +0 |
+| button | Refresh List | 11,606 87x23 | 11,193.3 88x23 | +0 -412.7 +1 +0 |
+| button | Open Folder | 104,606 92x23 | 105,193.3 92x23 | +1 -412.7 +0 +0 |
+| button | Download and Install | 526,606 140x23 | 526,193.3 140x23 | +0 -412.7 +0 +0 |
+| button | Close | 672,606 77x23 | 672,193.3 77x23 | +0 -412.7 +0 +0 |
 
 Only in C++: list "" 11,34 738x251; header "Build" 12,35 627x23; header "Published" 639,35 72x23; header "Size" 711,35 37x23; input "" 11,315 738x168; label "GitHub refused to list release" 11,566 444x34
 
-Only in Rust: label "Build" 11,33 28.6x16; label "Published" 55,33 55.2x16; label "Size" 114.2,33 22x16; label "GitHub refused to list release" 11,173.3 443.8x32
+Only in Rust: label "Build" 11,33 28.6x16; label "Published" 55,33 55.2x16; label "Size" 114.2,33 22x16; label "GitHub refused to list release" 11,157.3 443.8x32
 
 #### update
 
 | Kind | Text | C++ | Rust | dx dy dw dh |
 |---|---|---|---|---|
 | label | Nothing has been checked yet. | 11,93 171x18 | 11,85 171.2x34 | +0 +0 +0 +16 |
-| button | Check Now | 156,125 106x23 | 217,125 85x23 | +61 +0 -21 +0 |
-| button | Download | 268,125 99x23 | 308,125 79x23 | +40 +0 -20 +0 |
-| button | Show Download | 373,125 133x23 | 393,125 113x23 | +20 +0 -20 +0 |
 
 Only in C++: label "2.3.1 build 321" 67,11 85x17; combo "" 67,57 522x22
 
@@ -256,8 +235,8 @@ as equal (Qt and egui measure text that differently, docs/visual/text.md).
 |---|---|---|---|---|---|---|
 | device-edit | 472x370 | 472x370 | 28 | 3 | 1 | 1 |
 | device-new | 472x370 | 472x370 | 28 | 3 | 1 | 1 |
-| osc-output-edit | 450x147 | 450x147 | 10 | 1 | 0 | 0 |
-| osc-output-new | 450x147 | 450x147 | 10 | 1 | 0 | 0 |
+| osc-output-edit | 450x147 | 450x147 | 10 | 0 | 0 | 0 |
+| osc-output-new | 450x147 | 450x147 | 10 | 0 | 0 | 0 |
 | preset | 290x98 | 290x98 | 4 | 0 | 0 | 0 |
 | server-config | 1000x760 | 1000x760 | 39 | 38 | 6 | 7 |
 | settings-audio | 1000x740 | 1000x740 | 28 | 13 | 2 | 1 |
@@ -301,18 +280,6 @@ Only in Rust: input "" 168,137 293x22.3
 Only in C++: input "Optional" 168,137 293x22
 
 Only in Rust: input "" 168,137 293x22.3
-
-#### osc-output-edit
-
-| Kind | Text | C++ | Rust | dx dy dw dh |
-|---|---|---|---|---|
-| input | 10.0.0.31 | 151,50 108x22 | 152,50 106.5x22.3 | +1 +0 -1.5 +0.3 |
-
-#### osc-output-new
-
-| Kind | Text | C++ | Rust | dx dy dw dh |
-|---|---|---|---|---|
-| input | IP address / Hostname | 151,50 108x22 | 152,50 106.5x22.3 | +1 +0 -1.5 +0.3 |
 
 #### server-config
 
@@ -613,54 +580,54 @@ Only in Rust: input "Search settings" 11,40 190x22.3; label "Line" 399,536 23.4x
 | button | Save As... | 698,96 77x23 | 507.4,133 72x22 | -190.6 +37 -5 -1 |
 | button | Rename... | 783,96 78x23 | 583.4,133 75.7x22 | -199.6 +37 -2.3 -1 |
 | button | Delete | 869,96 77x23 | 663.1,133 56.2x22 | -205.9 +37 -20.8 -1 |
-| row | Preview | 12,120 188x17 | 784,273 43.2x16 | +772 +153 -144.8 -1 |
+| row | Preview | 12,120 188x17 | 785,274 43.2x16 | +773 +154 -144.8 -1 |
 | label | Column Order (drag to reorder): | 221,142 179x17 | 221,176 178.5x16 | +0 +33.5 +0 +0 |
 | row | Panel 1 | 222,170 47x30 | 221,216 61x22 | -1 +46 +14 -8 |
 | row | Main Window | 277,170 84x30 | 286,216 96.2x22 | +9 +46 +12.2 -8 |
 | row | Panel 2 | 369,170 47x30 | 386.2,216 61x22 | +17.2 +46 +14 -8 |
 | row | Panel 3 | 424,170 47x30 | 451.2,216 61x22 | +27.2 +46 +14 -8 |
 | row | Panel 4 | 479,170 47x30 | 516.2,216 61x22 | +37.2 +46 +14 -8 |
-| row | Audio Levels | 238,228 110x17 | 232,273 69.9x16 | -6 +45 -40.1 -1 |
-| row | Clock | 388,228 93x17 | 370,273 29.9x16 | -18 +45 -63.1 -1 |
-| row | Library | 238,245 110x17 | 232,293 38.9x16 | -6 +48 -71.1 -1 |
-| row | Server Status | 388,245 93x17 | 370,293 73.8x16 | -18 +48 -19.2 -1 |
-| row | Live | 836,245 100x17 | 784,293 22x16 | -52 +48 -78 -1 |
-| row | Status Bar | 238,262 110x17 | 232,313 57.3x16 | -6 +51 -52.7 -1 |
-| row | Activity | 388,262 93x17 | 370,313 39.9x16 | -18 +51 -53.1 -1 |
-| row | NDI | 836,262 100x17 | 784,313 21.2x16 | -52 +51 -78.8 -1 |
-| row | Trigger Banks | 388,279 93x17 | 370,333 75.7x16 | -18 +54 -17.3 -1 |
-| row | Performance | 836,279 100x17 | 784,333 72.7x16 | -52 +54 -27.3 -1 |
-| row | Http Log | 388,296 93x17 | 370,353 47.8x16 | -18 +57 -45.2 -1 |
-| row | Google Sheets | 836,296 100x17 | 784,353 80.1x16 | -52 +57 -19.9 -1 |
-| row | Inspector | 388,313 93x17 | 370,373 52.6x16 | -18 +60 -40.4 -1 |
-| label | Drag widgets between panels. Changes app | 221,354 314x17 | 221,426 313.5x16 | +0 +71.5 +0 +0 |
-| button | Reset Default | 866,351 97x23 | 538.5,424 94.8x22 | -327.5 +73 -2.2 -1 |
-| label | Panel | 238,405 31x17 | 221,502 31x16 | -17 +96.5 +0 +0 |
-| label | Size Mode | 596,405 58x17 | 318.6,502 57.2x16 | -277.4 +96.5 +0 +0 |
-| label | Audio Levels | 238,432 70x18 | 232,273 69.9x16 | -6 -160 +0 +0 |
-| combo | Fixed | 596,430 350x22 | 318.6,524 100x22 | -277.4 +94 -250 +0 |
-| label | Preview | 238,462 45x18 | 784,273 43.2x16 | +546 -190 +0 +0 |
-| combo | Resizable | 596,460 350x22 | 318.6,550 100x22 | -277.4 +90 -250 +0 |
-| label | Library | 238,492 40x18 | 232,293 38.9x16 | -6 -200 +0 +0 |
-| combo | Expanding | 596,490 350x22 | 318.6,576 100x22 | -277.4 +86 -250 +0 |
-| label | Status Bar | 238,522 58x18 | 232,313 57.3x16 | -6 -210 +0 +0 |
-| combo | Fixed | 596,520 350x22 | 318.6,602 100x22 | -277.4 +82 -250 +0 |
-| label | Clock | 238,552 31x18 | 370,273 29.9x16 | +132 -280 +0 +0 |
-| combo | Fixed | 596,550 350x22 | 318.6,628 100x22 | -277.4 +78 -250 +0 |
-| label | Server Status | 238,582 74x18 | 370,293 73.8x16 | +132 -290 +0 +0 |
-| combo | Fixed | 596,580 350x22 | 318.6,654 100x22 | -277.4 +74 -250 +0 |
-| label | Activity | 238,612 41x18 | 370,313 39.9x16 | +132 -300 +0 +0 |
-| combo | Expanding | 596,610 350x22 | 318.6,680 100x22 | -277.4 +70 -250 +0 |
-| label | Trigger Banks | 238,642 76x18 | 370,333 75.7x16 | +132 -310 +0 +0 |
-| combo | Fixed | 596,640 350x22 | 318.6,706 100x3.4 | -277.4 +66 -250 -18.6 |
-| label | Live | 238,672 22x18 | 784,293 22x16 | +546 -380 +0 +0 |
-| label | NDI | 238,702 22x18 | 784,313 21.2x16 | +546 -390 +0 +0 |
+| row | Audio Levels | 238,228 110x17 | 233,274 69.9x16 | -5 +46 -40.1 -1 |
+| row | Clock | 388,228 93x17 | 371,274 29.9x16 | -17 +46 -63.1 -1 |
+| row | Library | 238,245 110x17 | 233,294 38.9x16 | -5 +49 -71.1 -1 |
+| row | Server Status | 388,245 93x17 | 371,294 73.8x16 | -17 +49 -19.2 -1 |
+| row | Live | 836,245 100x17 | 785,294 22x16 | -51 +49 -78 -1 |
+| row | Status Bar | 238,262 110x17 | 233,314 57.3x16 | -5 +52 -52.7 -1 |
+| row | Activity | 388,262 93x17 | 371,314 39.9x16 | -17 +52 -53.1 -1 |
+| row | NDI | 836,262 100x17 | 785,314 21.2x16 | -51 +52 -78.8 -1 |
+| row | Trigger Banks | 388,279 93x17 | 371,334 75.7x16 | -17 +55 -17.3 -1 |
+| row | Performance | 836,279 100x17 | 785,334 72.7x16 | -51 +55 -27.3 -1 |
+| row | Http Log | 388,296 93x17 | 371,354 47.8x16 | -17 +58 -45.2 -1 |
+| row | Google Sheets | 836,296 100x17 | 785,354 80.1x16 | -51 +58 -19.9 -1 |
+| row | Inspector | 388,313 93x17 | 371,374 52.6x16 | -17 +61 -40.4 -1 |
+| label | Drag widgets between panels. Changes app | 221,354 314x17 | 221,428 313.5x16 | +0 +73.5 +0 +0 |
+| button | Reset Default | 866,351 97x23 | 538.5,426 94.8x22 | -327.5 +75 -2.2 -1 |
+| label | Panel | 238,405 31x17 | 221,504 31x16 | -17 +98.5 +0 +0 |
+| label | Size Mode | 596,405 58x17 | 318.6,504 57.2x16 | -277.4 +98.5 +0 +0 |
+| label | Audio Levels | 238,432 70x18 | 233,274 69.9x16 | -5 -159 +0 +0 |
+| combo | Fixed | 596,430 350x22 | 318.6,526 100x22 | -277.4 +96 -250 +0 |
+| label | Preview | 238,462 45x18 | 785,274 43.2x16 | +547 -189 +0 +0 |
+| combo | Resizable | 596,460 350x22 | 318.6,552 100x22 | -277.4 +92 -250 +0 |
+| label | Library | 238,492 40x18 | 233,294 38.9x16 | -5 -199 +0 +0 |
+| combo | Expanding | 596,490 350x22 | 318.6,578 100x22 | -277.4 +88 -250 +0 |
+| label | Status Bar | 238,522 58x18 | 233,314 57.3x16 | -5 -209 +0 +0 |
+| combo | Fixed | 596,520 350x22 | 318.6,604 100x22 | -277.4 +84 -250 +0 |
+| label | Clock | 238,552 31x18 | 371,274 29.9x16 | +133 -279 +0 +0 |
+| combo | Fixed | 596,550 350x22 | 318.6,630 100x22 | -277.4 +80 -250 +0 |
+| label | Server Status | 238,582 74x18 | 371,294 73.8x16 | +133 -289 +0 +0 |
+| combo | Fixed | 596,580 350x22 | 318.6,656 100x22 | -277.4 +76 -250 +0 |
+| label | Activity | 238,612 41x18 | 371,314 39.9x16 | +133 -299 +0 +0 |
+| combo | Expanding | 596,610 350x22 | 318.6,682 100x22 | -277.4 +72 -250 +0 |
+| label | Trigger Banks | 238,642 76x18 | 371,334 75.7x16 | +133 -309 +0 +0 |
+| combo | Fixed | 596,640 350x22 | 318.6,708 100x1.4 | -277.4 +68 -250 -20.6 |
+| label | Live | 238,672 22x18 | 785,294 22x16 | +547 -379 +0 +0 |
+| label | NDI | 238,702 22x18 | 785,314 21.2x16 | +547 -389 +0 +0 |
 | tab | Layout | 268,40 57x22 | 271.8,40 57.8x22 | +3.8 +0 +0.8 +0 |
 | row | Preview | 836,228 100x17 | 12,120 188x17 | -824 -108 +88 +0 |
 
 Only in C++: input "Search settings" 11,40 190x22; list "" 11,68 190x641; list "" 221,165 742x40; list "" 237,227 112x102; list "" 387,227 111x102; list "" 536,227 112x102; list "" 686,227 111x102; list "" 835,227 112x102; combo "Resizable" 596,670 350x22; combo "Resizable" 596,700 350x22
 
-Only in Rust: input "Search settings" 11,40 190x22.3; label "Saved Layouts" 221,86 80x16; label "Saved Layouts" 228,113 80x16; label "Column Order (drag to reorder)" 221,196 178.5x16; button "Panel 1" 221,216 61x22; button "Main Window" 286,216 96.2x22; button "Panel 2" 386.2,216 61x22; button "Panel 3" 451.2,216 61x22; button "Panel 4" 516.2,216 61x22; label "Panel 1" 228,249 41x16; label "Panel 2" 366,249 41x16; label "Panel 3" 504,249 41x16; label "Panel 4" 642,249 41x16; label "Hidden" 780,249 40.7x16; label "Performance" 784,333 72.7x16; label "Http Log" 370,353 47.8x16; label "Google Sheets" 784,353 80.1x16; label "Inspector" 370,373 52.6x16; label "Shotbox" 784,373 46.1x16; row "Shotbox" 784,373 46.1x16; label "Simple Inspector" 784,393 93.6x16; row "Simple Inspector" 784,393 93.6x16; label "Drag widgets between panels. C" 221,450 313.5x16; label "Panel Sizing" 221,480 66.3x16; label "Audio Levels" 221,527 69.9x16; label "Preview" 221,553 43.2x16; label "Library" 221,579 38.9x16; label "Status Bar" 221,605 57.3x16; label "Clock" 221,631 29.9x16; label "Server Status" 221,657 73.8x16; label "Activity" 221,683 39.9x16
+Only in Rust: input "Search settings" 11,40 190x22.3; label "Saved Layouts" 221,86 80x16; label "Saved Layouts" 228,113 80x16; label "Column Order (drag to reorder)" 221,196 178.5x16; button "Panel 1" 221,216 61x22; button "Main Window" 286,216 96.2x22; button "Panel 2" 386.2,216 61x22; button "Panel 3" 451.2,216 61x22; button "Panel 4" 516.2,216 61x22; label "Panel 1" 228,249 41x16; label "Panel 2" 366,249 41x16; label "Panel 3" 504,249 41x16; label "Panel 4" 642,249 41x16; label "Hidden" 780,249 40.7x16; label "Performance" 785,334 72.7x16; label "Http Log" 371,354 47.8x16; label "Google Sheets" 785,354 80.1x16; label "Inspector" 371,374 52.6x16; label "Shotbox" 785,374 46.1x16; row "Shotbox" 785,374 46.1x16; label "Simple Inspector" 785,394 93.6x16; row "Simple Inspector" 785,394 93.6x16; label "Drag widgets between panels. C" 221,452 313.5x16; label "Panel Sizing" 221,482 66.3x16; label "Audio Levels" 221,529 69.9x16; label "Preview" 221,555 43.2x16; label "Library" 221,581 38.9x16; label "Status Bar" 221,607 57.3x16; label "Clock" 221,633 29.9x16; label "Server Status" 221,659 73.8x16; label "Activity" 221,685 39.9x16
 
 #### settings-panels-panels
 
@@ -867,37 +834,37 @@ Only in Rust: input "Search settings" 11,40 190x22.3; label "Accept Template Pus
 | button | Save As... | 715,97 77x23 | 507.4,97 72x22 | -207.6 +0 -5 -1 |
 | button | Rename... | 800,97 78x23 | 583.4,97 75.7x22 | -216.6 +0 -2.3 -1 |
 | button | Delete | 886,97 77x23 | 663.1,97 56.2x22 | -222.9 +0 -20.8 -1 |
-| row | Preview | 12,120 188x17 | 784,227 43.2x16 | +772 +107 -144.8 -1 |
+| row | Preview | 12,120 188x17 | 785,228 43.2x16 | +773 +108 -144.8 -1 |
 | label | Column Order (drag to reorder): | 220,143 179x17 | 221,130 178.5x16 | +0 -13.5 +0 +0 |
 | row | Main Window | 221,171 84x30 | 221,150 96.2x22 | +0 -21 +12.2 -8 |
 | row | Panel 1 | 313,171 47x30 | 321.2,150 61x22 | +8.2 -21 +14 -8 |
 | row | Panel 2 | 368,171 47x30 | 386.2,150 61x22 | +18.2 -21 +14 -8 |
 | row | Panel 3 | 423,171 47x30 | 451.2,150 61x22 | +28.2 -21 +14 -8 |
 | row | Panel 4 | 478,171 47x30 | 516.2,150 61x22 | +38.2 -21 +14 -8 |
-| row | Audio Levels | 850,229 113x17 | 784,207 69.9x16 | -66 -22 -43.1 -1 |
-| row | Library | 850,263 113x17 | 784,247 38.9x16 | -66 -16 -74.1 -1 |
-| row | Status Bar | 850,280 113x17 | 784,267 57.3x16 | -66 -13 -55.7 -1 |
-| row | Clock | 850,297 113x17 | 784,287 29.9x16 | -66 -10 -83.1 -1 |
-| row | Server Status | 850,314 113x17 | 784,307 73.8x16 | -66 -7 -39.2 -1 |
-| row | Activity | 850,331 113x17 | 784,327 39.9x16 | -66 -4 -73.1 -1 |
-| row | Trigger Banks | 850,348 113x17 | 784,347 75.7x16 | -66 -1 -37.3 -1 |
-| row | Live | 850,365 113x17 | 784,367 22x16 | -66 +2 -91 -1 |
-| row | NDI | 850,382 113x17 | 784,387 21.2x16 | -66 +5 -91.8 -1 |
-| row | Performance | 850,399 113x17 | 784,407 72.7x16 | -66 +8 -40.3 -1 |
-| row | Http Log | 850,416 113x17 | 784,427 47.8x16 | -66 +11 -65.2 -1 |
-| row | Google Sheets | 850,433 113x17 | 784,447 80.1x16 | -66 +14 -32.9 -1 |
-| row | Shotbox | 850,450 113x17 | 784,467 46.1x16 | -66 +17 -66.9 -1 |
-| row | Inspector | 850,467 113x17 | 784,487 52.6x16 | -66 +20 -60.4 -1 |
-| row | Simple Inspector | 850,484 113x17 | 784,507 93.6x16 | -66 +23 -19.4 -1 |
-| label | Drag widgets between panels. Changes app | 220,614 314x17 | 221,540 313.5x16 | +0 -74.5 +0 +0 |
-| button | Reset Default | 883,611 97x23 | 538.5,538 94.8x22 | -344.5 -73 -2.2 -1 |
-| check | Show play/stop controls on buttons | 237,665 218x18 | 221,594 216.2x20 | -16 -70 +0 +0 |
-| check | Show preview (PVW) control on buttons | 463,665 240x18 | 441.2,594 237.5x20 | -21.8 -70 -2.5 +0 |
+| row | Audio Levels | 850,229 113x17 | 785,208 69.9x16 | -65 -21 -43.1 -1 |
+| row | Library | 850,263 113x17 | 785,248 38.9x16 | -65 -15 -74.1 -1 |
+| row | Status Bar | 850,280 113x17 | 785,268 57.3x16 | -65 -12 -55.7 -1 |
+| row | Clock | 850,297 113x17 | 785,288 29.9x16 | -65 -9 -83.1 -1 |
+| row | Server Status | 850,314 113x17 | 785,308 73.8x16 | -65 -6 -39.2 -1 |
+| row | Activity | 850,331 113x17 | 785,328 39.9x16 | -65 -3 -73.1 -1 |
+| row | Trigger Banks | 850,348 113x17 | 785,348 75.7x16 | -65 +0 -37.3 -1 |
+| row | Live | 850,365 113x17 | 785,368 22x16 | -65 +3 -91 -1 |
+| row | NDI | 850,382 113x17 | 785,388 21.2x16 | -65 +6 -91.8 -1 |
+| row | Performance | 850,399 113x17 | 785,408 72.7x16 | -65 +9 -40.3 -1 |
+| row | Http Log | 850,416 113x17 | 785,428 47.8x16 | -65 +12 -65.2 -1 |
+| row | Google Sheets | 850,433 113x17 | 785,448 80.1x16 | -65 +15 -32.9 -1 |
+| row | Shotbox | 850,450 113x17 | 785,468 46.1x16 | -65 +18 -66.9 -1 |
+| row | Inspector | 850,467 113x17 | 785,488 52.6x16 | -65 +21 -60.4 -1 |
+| row | Simple Inspector | 850,484 113x17 | 785,508 93.6x16 | -65 +24 -19.4 -1 |
+| label | Drag widgets between panels. Changes app | 220,614 314x17 | 221,542 313.5x16 | +0 -72.5 +0 +0 |
+| button | Reset Default | 883,611 97x23 | 538.5,540 94.8x22 | -344.5 -71 -2.2 -1 |
+| check | Show play/stop controls on buttons | 237,665 218x18 | 221,596 216.2x20 | -16 -68 +0 +0 |
+| check | Show preview (PVW) control on buttons | 463,665 240x18 | 441.2,596 237.5x20 | -21.8 -68 -2.5 +0 |
 | row | Preview | 850,246 113x17 | 12,120 188x17 | -838 -126 +75 +0 |
 
 Only in C++: input "Search settings" 11,40 190x22; list "" 11,68 190x641; list "" 220,166 760x40; list "" 236,228 115x361; list "" 389,228 115x361; list "" 542,228 116x361; list "" 696,228 115x361; list "" 849,228 115x361
 
-Only in Rust: input "Search settings" 11,40 190x22.3; label "Saved Layouts" 228,77 80x16; button "Main Window" 221,150 96.2x22; button "Panel 1" 321.2,150 61x22; button "Panel 2" 386.2,150 61x22; button "Panel 3" 451.2,150 61x22; button "Panel 4" 516.2,150 61x22; label "Panel 1" 228,183 41x16; label "Panel 2" 366,183 41x16; label "Panel 3" 504,183 41x16; label "Panel 4" 642,183 41x16; label "Hidden" 780,183 40.7x16; label "Audio Levels" 784,207 69.9x16; label "Preview" 784,227 43.2x16; label "Library" 784,247 38.9x16; label "Status Bar" 784,267 57.3x16; label "Clock" 784,287 29.9x16; label "Server Status" 784,307 73.8x16; label "Activity" 784,327 39.9x16; label "Trigger Banks" 784,347 75.7x16; label "Live" 784,367 22x16; label "NDI" 784,387 21.2x16; label "Performance" 784,407 72.7x16; label "Http Log" 784,427 47.8x16; label "Google Sheets" 784,447 80.1x16; label "Shotbox" 784,467 46.1x16; label "Inspector" 784,487 52.6x16; label "Simple Inspector" 784,507 93.6x16; label "Button Grid" 221,574 65.4x16
+Only in Rust: input "Search settings" 11,40 190x22.3; label "Saved Layouts" 228,77 80x16; button "Main Window" 221,150 96.2x22; button "Panel 1" 321.2,150 61x22; button "Panel 2" 386.2,150 61x22; button "Panel 3" 451.2,150 61x22; button "Panel 4" 516.2,150 61x22; label "Panel 1" 228,183 41x16; label "Panel 2" 366,183 41x16; label "Panel 3" 504,183 41x16; label "Panel 4" 642,183 41x16; label "Hidden" 780,183 40.7x16; label "Audio Levels" 785,208 69.9x16; label "Preview" 785,228 43.2x16; label "Library" 785,248 38.9x16; label "Status Bar" 785,268 57.3x16; label "Clock" 785,288 29.9x16; label "Server Status" 785,308 73.8x16; label "Activity" 785,328 39.9x16; label "Trigger Banks" 785,348 75.7x16; label "Live" 785,368 22x16; label "NDI" 785,388 21.2x16; label "Performance" 785,408 72.7x16; label "Http Log" 785,428 47.8x16; label "Google Sheets" 785,448 80.1x16; label "Shotbox" 785,468 46.1x16; label "Inspector" 785,488 52.6x16; label "Simple Inspector" 785,508 93.6x16; label "Button Grid" 221,576 65.4x16
 
 ## Curve summary
 
@@ -923,6 +890,5 @@ Only in Rust: input "Search settings" 11,40 190x22.3; label "Saved Layouts" 228,
 | preset | 290x98 | 290x98 | 4 | 0 | 0 | 0 |
 | readiness | 760x420 | 760x420 | 3 | 3 | 5 | 2 |
 | server-download | 760x640 | 760x640 | 11 | 10 | 6 | 4 |
-| update | 600x162 | 600x162 | 9 | 4 | 2 | 2 |
+| update | 600x162 | 600x162 | 9 | 1 | 2 | 2 |
 | whats-new | 700x740 | 700x740 | 2 | 2 | 1 | 30 |
-
