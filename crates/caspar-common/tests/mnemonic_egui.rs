@@ -1,0 +1,222 @@
+//! caspar_common::mnemonic in egui: Alt+letter on buttons (clash, Qt::NoFocus,
+//! macOS off), the active window only, letters in an open menu, and the
+//! underline drawn per platform.
+#![cfg(feature = "egui")]
+
+use caspar_common::mnemonic::{self, Os, Place};
+use egui::{Context, Event, Key, Modifiers, RawInput};
+
+/// One frame (the textures are dropped as a renderer would take them).
+fn run(ctx: &Context, raw: RawInput, f: impl FnMut(&mut egui::Ui)) {
+    let mut out = ctx.run_ui(raw, f);
+    out.textures_delta.clear();
+}
+
+fn key(key: Key, modifiers: Modifiers) -> Vec<Event> {
+    vec![
+        Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        },
+        Event::Key {
+            key,
+            physical_key: None,
+            pressed: false,
+            repeat: false,
+            modifiers,
+        },
+    ]
+}
+
+/// One frame's input; egui reads the modifiers from `ModifiersChanged`.
+fn input(events: Vec<Event>, alt: bool) -> RawInput {
+    let held = if alt { Modifiers::ALT } else { Modifiers::NONE };
+    let mut all = vec![Event::ModifiersChanged(held)];
+    all.extend(events);
+    RawInput {
+        events: all,
+        focused: true,
+        ..Default::default()
+    }
+}
+
+/// Runs a frame drawing `buttons` (Qt texts, focusable) in one central
+/// panel; returns which were pressed and which has focus.
+fn frame(
+    ctx: &Context,
+    buttons: &[(&str, bool)],
+    events: Vec<Event>,
+) -> (Vec<usize>, Option<usize>) {
+    let mut pressed = Vec::new();
+    let mut focus = None;
+    let alt = events
+        .iter()
+        .any(|e| matches!(e, Event::Key { modifiers, .. } if modifiers.alt));
+    run(ctx, input(events, alt), |ui| {
+        mnemonic::begin_pass(ui.ctx());
+        for (i, (text, focusable)) in buttons.iter().enumerate() {
+            let make = |t| {
+                let b = egui::Button::new(t);
+                if *focusable {
+                    b
+                } else {
+                    b.sense(egui::Sense::CLICK)
+                }
+            };
+            let (r, p) = mnemonic::button(ui, make, text, *focusable);
+            if p {
+                pressed.push(i);
+            }
+            if r.has_focus() {
+                focus = Some(i);
+            }
+        }
+    });
+    (pressed, focus)
+}
+
+fn press(
+    ctx: &Context,
+    buttons: &[(&str, bool)],
+    k: Key,
+    m: Modifiers,
+) -> (Vec<usize>, Option<usize>) {
+    // A frame to register, the key, then a frame for the focus to land.
+    let (p, _) = frame(ctx, buttons, key(k, m));
+    let (_, f) = frame(ctx, buttons, Vec::new());
+    (p, f)
+}
+
+#[test]
+fn alt_letter_presses_and_clashes_cycle() {
+    let ctx = Context::default();
+    mnemonic::set_os(&ctx, Os::Linux);
+    let dialog = [("&Delete Now!", true), ("&OK", false)];
+    frame(&ctx, &dialog, Vec::new());
+    assert_eq!(press(&ctx, &dialog, Key::D, Modifiers::ALT).0, [0]);
+    assert_eq!(press(&ctx, &dialog, Key::O, Modifiers::ALT).0, [1]);
+    // Shift too: not the mnemonic (Qt: Alt+Shift+O is another key).
+    assert!(
+        press(&ctx, &dialog, Key::O, Modifiers::ALT | Modifiers::SHIFT)
+            .0
+            .is_empty()
+    );
+    // A letter alone is not a mnemonic in a dialog.
+    assert!(press(&ctx, &dialog, Key::O, Modifiers::NONE).0.is_empty());
+
+    let clash = [("&Do", true), ("&Delete", true)];
+    frame(&ctx, &clash, Vec::new());
+    let mut focus = Vec::new();
+    for _ in 0..3 {
+        let (p, f) = press(&ctx, &clash, Key::D, Modifiers::ALT);
+        assert!(p.is_empty(), "a clash clicks nothing");
+        focus.push(f);
+    }
+    assert_eq!(focus, [Some(0), Some(1), Some(0)]);
+}
+
+#[test]
+fn macos_has_no_mnemonics() {
+    let ctx = Context::default();
+    mnemonic::set_os(&ctx, Os::Mac);
+    let dialog = [("&OK", false)];
+    frame(&ctx, &dialog, Vec::new());
+    assert!(press(&ctx, &dialog, Key::O, Modifiers::ALT).0.is_empty());
+}
+
+#[test]
+fn only_the_dialog_on_top_answers() {
+    let ctx = Context::default();
+    mnemonic::set_os(&ctx, Os::Linux);
+    let mut main_pressed = 0;
+    let mut dialog_pressed = 0;
+    for events in [
+        Vec::new(),
+        Vec::new(),
+        key(Key::O, Modifiers::ALT),
+        Vec::new(),
+    ] {
+        run(&ctx, input(events, false), |ui| {
+            mnemonic::begin_pass(ui.ctx());
+            if mnemonic::button(ui, egui::Button::new, "&Open", true).1 {
+                main_pressed += 1;
+            }
+            egui::Modal::new(egui::Id::unique("dialog")).show(ui.ctx(), |ui| {
+                if mnemonic::button(ui, egui::Button::new, "&OK", false).1 {
+                    dialog_pressed += 1;
+                }
+            });
+        });
+    }
+    assert_eq!((main_pressed, dialog_pressed), (0, 1));
+}
+
+#[test]
+fn space_triggers_big_and_bold_in_the_open_menu() {
+    for (os, want) in [
+        (Os::Linux, Some(1)),
+        (Os::Windows, Some(1)),
+        (Os::Mac, None),
+    ] {
+        let ctx = Context::default();
+        mnemonic::set_os(&ctx, os);
+        let mut triggered = None;
+        for events in [Vec::new(), key(Key::Space, Modifiers::NONE)] {
+            run(&ctx, input(events, false), |ui| {
+                mnemonic::begin_pass(ui.ctx());
+                let a = ui.button("Show No Activity");
+                let b = ui.button(mnemonic::text(
+                    ui,
+                    "Big & Bold Mode",
+                    egui::TextStyle::Button,
+                    Place::Menu,
+                ));
+                let entries = [("Show No Activity", &a), ("Big & Bold Mode", &b)];
+                if let Some(i) = mnemonic::menu_letters(ui, &entries) {
+                    triggered = Some(i);
+                }
+            });
+        }
+        assert_eq!(triggered, want, "{os:?}");
+    }
+}
+
+#[test]
+fn underline_follows_the_platform() {
+    let font = egui::FontId::proportional(13.0);
+    let job = mnemonic::job("Big & Bold Mode", font.clone(), true);
+    assert_eq!(job.text, "Big  Bold Mode");
+    let under: Vec<&str> = job
+        .sections
+        .iter()
+        .filter(|s| s.format.underline.width > 0.0)
+        .map(|s| &job.text[s.byte_range.start.0..s.byte_range.end.0])
+        .collect();
+    assert_eq!(under, [" "]);
+    let plain = mnemonic::job("&OK", font, false);
+    assert_eq!(plain.text, "OK");
+    assert!(plain
+        .sections
+        .iter()
+        .all(|s| s.format.underline.width == 0.0));
+
+    // Windows: hidden until Alt is pressed in the window.
+    let ctx = Context::default();
+    mnemonic::set_os(&ctx, Os::Windows);
+    let mut seen = Vec::new();
+    for alt in [false, true, false] {
+        let raw = input(Vec::new(), alt);
+        run(&ctx, raw, |ui| {
+            mnemonic::begin_pass(ui.ctx());
+            let _ = mnemonic::button(ui, egui::Button::new, "&OK", true);
+            seen.push((
+                mnemonic::shown(ui, Place::Widget),
+                mnemonic::shown(ui, Place::Menu),
+            ));
+        });
+    }
+    assert_eq!(seen, [(false, false), (true, true), (true, false)]);
+}

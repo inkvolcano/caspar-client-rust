@@ -1,0 +1,98 @@
+parse on "&OK" key=Alt+O drawn="OK" under=0
+parse on "&Delete Now!" key=Alt+D drawn="Delete Now!" under=0
+parse on "Big & Bold Mode" key=Alt+Space drawn="Big  Bold Mode" under=4
+parse on "&Yes" key=Alt+Y drawn="Yes" under=0
+parse on "N&o to All" key=Alt+O drawn="No to All" under=1
+parse on "Yes to &All" key=Alt+A drawn="Yes to All" under=7
+parse on "Rock && Roll" key=- drawn="Rock & Roll" under=-
+parse on "a&&b&c" key=Alt+C drawn="a&bc" under=3
+parse on "trailing&" key=- drawn="trailing" under=-
+parse on "&&&x" key=Alt+X drawn="&x" under=1
+parse on "&é" key=Alt+É drawn="é" under=0
+parse on "&1" key=Alt+1 drawn="1" under=0
+parse on "&&" key=- drawn="&" under=-
+parse on "No mnemonic" key=- drawn="No mnemonic" under=-
+parse on "&a&b" key=Alt+A drawn="ab" under=0,1
+parse on "D:/Shows/Rock & Roll.xml" key=Alt+Space drawn="D:/Shows/Rock  Roll.xml" under=14
+parse on "Undo Drag & Drop" key=Alt+Space drawn="Undo Drag  Drop" under=10
+win on ok-nofocus Alt+O: focus=edit1 clicked=button1
+win on ok-lower-case Alt+o: focus=edit1 clicked=button1
+win on ok-letter-alone O: focus=edit1 clicked=- edit1=o
+win on ok-shift Alt+Shift+O: focus=edit1 clicked=-
+win on settings-delete-now Alt+D: focus=edit1 clicked=button1 | Alt+O: focus=edit1 clicked=button2
+win on delete-now-hidden Alt+D: focus=edit1 clicked=-
+win on disabled Alt+D: focus=edit1 clicked=-
+win on clash Alt+D: focus=button1 clicked=- | Alt+D: focus=button2 clicked=- | Alt+D: focus=button1 clicked=- | Alt+D: focus=button2 clicked=-
+win on clash-nofocus Alt+O: focus=edit1 clicked=- | Alt+O: focus=edit1 clicked=-
+win on clash-one-disabled Alt+D: focus=edit1 clicked=button2 | Alt+D: focus=edit1 clicked=button2
+win on clash-three Alt+A: focus=button1 clicked=- | Alt+A: focus=button2 clicked=- | Alt+A: focus=button3 clicked=- | Alt+A: focus=button1 clicked=-
+win on buddy Alt+N: focus=edit2 clicked=-
+win on buddy-clash Alt+N: focus=button1 clicked=- | Alt+N: focus=edit2 clicked=- | Alt+N: focus=button1 clicked=-
+menu on activity Space: current=- triggered="Big & Bold Mode" open=0
+menu on activity-alt-space Alt+Space: current=- triggered=- open=0
+menu on activity-letter B: current=- triggered=- open=1
+menu on plain S: current=- triggered=- open=1
+menu on plain-down Down: current="Open" triggered=- open=1 | S: current="Open" triggered=- open=1
+menu on recent B: current=- triggered="D:/Shows/A&B.xml" open=0
+menu on mnemonic B: current=- triggered="&Banana" open=0
+menu on mnemonic-alt Alt+B: current=- triggered=- open=0
+menu on clash A: current="&Apple" triggered=- open=1 | A: current="&Avocado" triggered=- open=1 | A: current="&Apple" triggered=- open=1
+menu on clash-shift Shift+B: current=- triggered="&Banana" open=0
+menu on search Q: current=- triggered=- open=1
+menu on search-two S: current=- triggered=- open=1 | A: current=- triggered=- open=1
+bar on client Alt+F: highlighted=- open=- focus=edit1 text=-
+bar on client-tap Alt: highlighted="File" open=- focus=QMenuBar text=- | F: highlighted="File" open=- focus=QMenuBar text=-
+bar on client-tap-right Alt: highlighted="File" open=- focus=QMenuBar text=- | Right: highlighted="Edit" open=- focus=QMenuBar text=- | E: highlighted="Edit" open=- focus=QMenuBar text=-
+bar on amp Alt+E: highlighted="&Edit" open="&Edit" focus=QMenuBar text=-
+bar on amp-tap Alt: highlighted="&File" open=- focus=QMenuBar text=- | E: highlighted="&Edit" open="&Edit" focus=QMenuBar text=-
+tabs on rundown Alt+B: current=1 | Alt+Space: current=2 | Alt+U: current=2
+tabs on rundown-clash Alt+M: current=0 | Alt+M: current=1 | Alt+M: current=0
+parse mac "&OK" key=- drawn="OK" under=0
+parse mac "&Delete Now!" key=- drawn="Delete Now!" under=0
+parse mac "Big & Bold Mode" key=- drawn="Big  Bold Mode" under=4
+parse mac "&Yes" key=- drawn="Yes" under=0
+parse mac "N&o to All" key=- drawn="No to All" under=1
+parse mac "Yes to &All" key=- drawn="Yes to All" under=7
+parse mac "Rock && Roll" key=- drawn="Rock & Roll" under=-
+parse mac "a&&b&c" key=- drawn="a&bc" under=3
+parse mac "trailing&" key=- drawn="trailing" under=-
+parse mac "&&&x" key=- drawn="&x" under=1
+parse mac "&é" key=- drawn="é" under=0
+parse mac "&1" key=- drawn="1" under=0
+parse mac "&&" key=- drawn="&" under=-
+parse mac "No mnemonic" key=- drawn="No mnemonic" under=-
+parse mac "&a&b" key=- drawn="ab" under=0,1
+parse mac "D:/Shows/Rock & Roll.xml" key=- drawn="D:/Shows/Rock  Roll.xml" under=14
+parse mac "Undo Drag & Drop" key=- drawn="Undo Drag  Drop" under=10
+win mac ok-nofocus Alt+O: focus=edit1 clicked=-
+win mac ok-lower-case Alt+o: focus=edit1 clicked=-
+win mac ok-letter-alone O: focus=edit1 clicked=- edit1=o
+win mac ok-shift Alt+Shift+O: focus=edit1 clicked=-
+win mac settings-delete-now Alt+D: focus=edit1 clicked=- | Alt+O: focus=edit1 clicked=-
+win mac delete-now-hidden Alt+D: focus=edit1 clicked=-
+win mac disabled Alt+D: focus=edit1 clicked=-
+win mac clash Alt+D: focus=edit1 clicked=- | Alt+D: focus=edit1 clicked=- | Alt+D: focus=edit1 clicked=- | Alt+D: focus=edit1 clicked=-
+win mac clash-nofocus Alt+O: focus=edit1 clicked=- | Alt+O: focus=edit1 clicked=-
+win mac clash-one-disabled Alt+D: focus=edit1 clicked=- | Alt+D: focus=edit1 clicked=-
+win mac clash-three Alt+A: focus=edit1 clicked=- | Alt+A: focus=edit1 clicked=- | Alt+A: focus=edit1 clicked=- | Alt+A: focus=edit1 clicked=-
+win mac buddy Alt+N: focus=edit1 clicked=-
+win mac buddy-clash Alt+N: focus=edit1 clicked=- | Alt+N: focus=edit1 clicked=- | Alt+N: focus=edit1 clicked=-
+menu mac activity Space: current="Show No Activity" triggered=- open=1
+menu mac activity-alt-space Alt+Space: current="Show No Activity" triggered=- open=1
+menu mac activity-letter B: current="Big & Bold Mode" triggered=- open=1
+menu mac plain S: current="Save" triggered=- open=1
+menu mac plain-down Down: current="Open" triggered=- open=1 | S: current="Save" triggered=- open=1
+menu mac recent B: current="D:/Shows/A&B.xml" triggered=- open=1
+menu mac mnemonic B: current="&Banana" triggered=- open=1
+menu mac mnemonic-alt Alt+B: current=- triggered=- open=1
+menu mac clash A: current="&Apple" triggered=- open=1 | A: current="&Apple" triggered=- open=1 | A: current="&Apple" triggered=- open=1
+menu mac clash-shift Shift+B: current=- triggered=- open=1
+menu mac search Q: current="Quit" triggered=- open=1
+menu mac search-two S: current="Save As" triggered=- open=1 | A: current="Save As" triggered=- open=1
+bar mac client Alt+F: highlighted=- open=- focus=edit1 text=-
+bar mac client-tap Alt: highlighted=- open=- focus=edit1 text=- | F: highlighted=- open=- focus=edit1 text=f
+bar mac client-tap-right Alt: highlighted=- open=- focus=edit1 text=- | Right: highlighted=- open=- focus=edit1 text=- | E: highlighted=- open=- focus=edit1 text=e
+bar mac amp Alt+E: highlighted=- open=- focus=edit1 text=-
+bar mac amp-tap Alt: highlighted=- open=- focus=edit1 text=- | E: highlighted=- open=- focus=edit1 text=e
+tabs mac rundown Alt+B: current=0 | Alt+Space: current=0 | Alt+U: current=0
+tabs mac rundown-clash Alt+M: current=0 | Alt+M: current=0 | Alt+M: current=0

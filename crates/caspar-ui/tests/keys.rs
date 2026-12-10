@@ -966,6 +966,69 @@ fn key_value_dialog_enter() {
     assert_eq!(w.count("f2x", 1190.0), 1, "the row was added");
 }
 
+// ---------------------------------------------------------------------------
+// & mnemonics (work item 422, oracle/mnemonics, docs/parity/mnemonics.md).
+
+/// Settings' `&OK` (Qt::NoFocus) and `&Delete Now!`: Alt+D deletes the
+/// thumbnails, Alt+O accepts the dialog. macOS has no mnemonics.
+#[test]
+fn settings_mnemonics() {
+    let mac = cfg!(target_os = "macos");
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.press("Ctrl+,");
+    w.frames(3);
+    assert!(w.shows("Delete Now!"), "the button is drawn without its &");
+    assert!(!w.shows("&Delete Now!"));
+    w.press("Alt+D");
+    w.frames(3);
+    let deleted = "Successfully deleted all thumbnails from the database.";
+    assert_eq!(w.shows(deleted), !mac, "Alt+D pressed Delete Now!");
+    if !mac {
+        w.press("Return");
+        w.frames(3);
+        assert!(!w.shows(deleted));
+    }
+    w.press("Alt+O");
+    w.frames(3);
+    assert_eq!(w.shows("Delete Now!"), mac, "Alt+O accepted Settings");
+}
+
+/// The menu bar titles have no `&` in the C++ client: Alt+F opens nothing
+/// and runs nothing (Qt: no shortcut is made).
+#[test]
+fn alt_letter_opens_no_menu() {
+    let mut w = Window::open(RUNDOWN, &[]);
+    w.app.record_keys(KeyRecording::RecordOnly);
+    for keys in ["Alt+F", "Alt+E", "Alt+H"] {
+        w.press(keys);
+        w.frames(2);
+        assert!(!w.shows("Open Recent Rundown"), "{keys} opened File");
+        assert!(!w.shows("About"), "{keys} opened Help");
+    }
+    assert_eq!(w.ran(), [], "Alt+letter is no window shortcut");
+}
+
+/// A rundown named "A&B Show.xml": QTabBar shows "AB Show" with B
+/// underlined, and Alt+B selects the tab.
+#[test]
+fn rundown_tab_mnemonic_selects_the_tab() {
+    let mac = cfg!(target_os = "macos");
+    let mut w = Window::open_named(RUNDOWN, "A&B Show.xml");
+    assert!(w.shows("AB Show"), "the tab is drawn without its &");
+    let first = w.active_tab();
+    w.press("Ctrl+N");
+    w.frames(3);
+    let second = w.active_tab();
+    assert_ne!(first, second, "a new tab is in front");
+    w.press("Alt+B");
+    w.frames(3);
+    assert_eq!(
+        w.active_tab() == first,
+        !mac,
+        "Alt+B selected the A&B tab (not on macOS)"
+    );
+}
+
 /// Open Rundown from repository: the listing from the repository, a row
 /// picked with the arrow keys, Return opens it.
 #[test]
@@ -1115,6 +1178,11 @@ mod harness {
 
     pub const SIZE: Vec2 = Vec2::new(1460.0, 1300.0);
 
+    thread_local! {
+        /// The file name [`Window::open_named`] asks for.
+        static FILE_NAME: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    }
+
     /// Ctrl as the platform has it: Command on macOS.
     pub fn ctrl() -> Modifiers {
         if cfg!(target_os = "macos") {
@@ -1178,6 +1246,12 @@ mod harness {
             Self::start(rundown, settings, None, |_| {})
         }
 
+        /// [`Window::open`] with the rundown saved under this file name.
+        pub fn open_named(rundown: &str, file_name: &str) -> Self {
+            FILE_NAME.with(|n| *n.borrow_mut() = Some(file_name.to_string()));
+            Self::start(rundown, &[], None, |_| {})
+        }
+
         /// [`Window::open`] with more put in the database first.
         pub fn open_with(
             rundown: &str,
@@ -1234,7 +1308,10 @@ mod harness {
                 }
                 setup(&db);
             }
-            let path = home.join(format!("rundown-{n}.xml"));
+            let name = FILE_NAME
+                .with(|n| n.borrow_mut().take())
+                .unwrap_or_else(|| format!("rundown-{n}.xml"));
+            let path = home.join(name);
             std::fs::write(&path, rundown).expect("the rundown file");
             let ctx = Context::default();
             ctx.enable_accesskit();

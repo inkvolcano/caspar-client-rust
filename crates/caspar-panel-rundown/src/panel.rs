@@ -447,11 +447,20 @@ fn tab_bar(
                 .then(|| caspar_common::images::image(ui.ctx(), REMOTE_TRIGGERING_ICON))
                 .flatten();
             let selected = index == pane.current;
+            // QTabBar reads the title's `&` as a mnemonic: a rundown named
+            // "A&B Show.xml" shows "AB Show" with B underlined, and Alt+B
+            // selects it (caspar_common::mnemonic).
+            let label = caspar_common::mnemonic::text(
+                ui,
+                &title,
+                egui::TextStyle::Button,
+                caspar_common::mnemonic::Place::Widget,
+            );
             // `setMovable(true)`: a tab is dragged along its bar, and in
             // split view out of it onto the other pane.
             let button = match icon {
-                Some(icon) => egui::Button::selectable(selected, (icon, title)),
-                None => egui::Button::selectable(selected, title),
+                Some(icon) => egui::Button::selectable(selected, (icon, label)),
+                None => egui::Button::selectable(selected, label),
             };
             let response = ui
                 .add(button.sense(Sense::click_and_drag()))
@@ -480,6 +489,11 @@ fn tab_bar(
                 if view.focused_pane != pane_index {
                     actions.push(RundownAction::FocusPane(pane_index));
                 }
+                actions.push(RundownAction::SelectTab {
+                    pane: pane_index,
+                    index,
+                });
+            } else if caspar_common::mnemonic::tab(ui, response.id, &title) {
                 actions.push(RundownAction::SelectTab {
                     pane: pane_index,
                     index,

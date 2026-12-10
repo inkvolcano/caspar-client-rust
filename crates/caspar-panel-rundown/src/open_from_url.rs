@@ -36,8 +36,9 @@ pub const DEFAULT_SIZE: [f32; 2] = [679.0, 521.0];
 pub const ICON_COLUMN_WIDTH: f32 = 25.0;
 /// `headerDefaultSectionSize` in the .ui file (the Name column).
 pub const NAME_COLUMN_WIDTH: f32 = 350.0;
-/// The OK button's text; `&O` makes Alt+O its shortcut.
-pub const OK_TEXT: &str = "OK";
+/// The OK button's text as the .ui has it: `&O` makes Alt+O its shortcut
+/// (drawn underlined; none on macOS), see caspar_common::mnemonic.
+pub const OK_TEXT: &str = "&OK";
 
 /// One row of the dialog: column 1 (Name) and the hidden column 3 (Url).
 /// Column 2 (Description) is always empty in the original.
@@ -255,13 +256,13 @@ impl OpenRundownFromUrlDialog {
 
     /// A key pressed while the dialog has focus. Arrow keys, Home, End and
     /// Page Up/Down move the selection like `QTreeView::moveCursor` (from no
-    /// current row, any of them goes to the first row); Enter and Alt+O
-    /// accept; Escape rejects.
-    pub fn key(&mut self, key: egui::Key, modifiers: egui::Modifiers) -> Option<DialogResult> {
+    /// current row, any of them goes to the first row); Enter accepts (Alt+O
+    /// is the OK button's mnemonic, answered where it is drawn); Escape
+    /// rejects.
+    pub fn key(&mut self, key: egui::Key, _modifiers: egui::Modifiers) -> Option<DialogResult> {
         use egui::Key;
         match key {
             Key::Enter => return Some(DialogResult::Accepted),
-            Key::O if modifiers.alt => return Some(DialogResult::Accepted),
             Key::Escape => return Some(DialogResult::Rejected),
             _ => {}
         }
@@ -411,7 +412,9 @@ impl OpenRundownFromUrlDialog {
             });
             ui.add_space(6.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(OK_TEXT).clicked() {
+                // Qt::NoFocus in the .ui.
+                let ok = |t| egui::Button::new(t).sense(egui::Sense::CLICK);
+                if caspar_common::mnemonic::button(ui, ok, OK_TEXT, false).1 {
                     result = Some(DialogResult::Accepted);
                 }
             });
@@ -500,10 +503,7 @@ mod tests {
         assert_eq!(d.path(), "");
         d.key(egui::Key::ArrowDown, none);
         assert_eq!(d.path(), "http://h/p/c");
-        assert_eq!(
-            d.key(egui::Key::O, egui::Modifiers::ALT),
-            Some(DialogResult::Accepted)
-        );
+        assert_eq!(d.key(egui::Key::O, egui::Modifiers::ALT), None);
         assert_eq!(d.key(egui::Key::Escape, none), Some(DialogResult::Rejected));
     }
 

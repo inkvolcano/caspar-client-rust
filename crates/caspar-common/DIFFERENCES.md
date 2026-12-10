@@ -127,3 +127,20 @@ element, checks repeated attributes after the whole tag, and words the `<`,
   `TrackedChild` kills it, waits `DROP_WAIT` (20 ms), and leaves the rest of
   the wait to a `child-reaper` thread; the program stays tracked, so the
   quit sequence still waits for it. <!-- difference: common/tracked-child-drop-waits-briefly -->
+
+## Mnemonics (`mnemonic`, item 422)
+
+Checked by `oracle/mnemonics/build.sh` (Qt 6.4.2, mnemonics on and off);
+`tests/mnemonics_oracle.rs` replays every case and they all match.
+
+- **Letters in an open menu read only the menus drawn with
+  `mnemonic::menu_letters`**: the Activity ≡ menu, File > Open Recent Rundown
+  and the window's own menus (where the C++ client has `&` texts: Big & Bold
+  Mode, an Open Recent path, "Undo Drag & Drop"). Other context menus have no
+  `&` text, so on Windows and Linux a letter does nothing there in both
+  clients; on macOS Qt's type-ahead search (`SH_Menu_KeyboardSearch`) is
+  missing in those menus until every menu entry is drawn by one helper
+  (caspar_common::menu, PR #366). <!-- difference: common/menu-letters-only-in-mnemonic-menus -->
+- **A disabled menu entry takes no part in menu letters.** Qt highlights a
+  disabled entry whose mnemonic is typed (it cannot trigger it); no C++ menu
+  has a disabled entry with an `&`. <!-- difference: common/menu-letters-skip-disabled-entries -->
