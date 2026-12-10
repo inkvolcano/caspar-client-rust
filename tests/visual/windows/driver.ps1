@@ -91,6 +91,9 @@ function Find-Window($proc, [int] $timeout = 90) {
         }
         Start-Sleep -Milliseconds 500
     }
+    Show-Windows $proc
+    $s = [CasparDriver]::Screen()
+    [CasparDriver]::Shot(0, 0, $s[0], $s[1], (Join-Path $Out "no-window-$($proc.Id).png"))
     throw "no window named 'CasparCG Client v...' from process $($proc.Id)"
 }
 
@@ -130,6 +133,34 @@ function Send-Keys([string] $spec) {
     [CasparDriver]::Keys([byte[]]$codes)
 }
 
+# A start that was killed leaves starting/running markers behind, and the
+# next start would ask for a safe start. The C++ client keeps them under the
+# profile Windows gives the process (Qt's QDir::homePath asks the token, not
+# USERPROFILE), the Rust one under USERPROFILE: clear both.
+function Clear-Markers {
+    foreach ($h in $home_, [Environment]::GetFolderPath("UserProfile")) {
+        foreach ($marker in "starting.marker", "running.marker") {
+            Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $h ".CasparCG\Client\$marker")
+        }
+    }
+}
+
+function Stop-Client($proc) {
+    if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+    $proc.WaitForExit(30000) | Out-Null
+    Clear-Markers
+}
+
+# What the process has on screen, for the log when its main window is missing.
+function Show-Windows($proc) {
+    $cond = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::ProcessIdProperty, $proc.Id)
+    foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll(
+            [Windows.Automation.TreeScope]::Children, $cond)) {
+        Write-Host "  window '$($w.Current.Name)' $($w.Current.BoundingRectangle)"
+    }
+}
+
 function Read-Scenes {
     Get-Content (Join-Path $here "scenes.txt") | ForEach-Object {
         $line = ($_ -split "#", 2)[0].Trim()
@@ -153,26 +184,30 @@ try {
     $first = Start-Client @("--sqlitepath", $db) (Join-Path $Out "first.log")
     $null = Find-Window $first
     Start-Sleep -Seconds 3
-    Stop-Process -Id $first.Id -Force
-    $first.WaitForExit(30000) | Out-Null
+    Stop-Client $first
 
     foreach ($theme in $Themes) {
-        foreach ($marker in "starting.marker", "running.marker") {
-            Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $home_ ".CasparCG\Client\$marker")
-        }
+        Clear-Markers
         & $python (Join-Path $here "seed.py") $db $port "Theme=$theme" "HideWhatsNew=true" "StartFullscreen=false"
         if ($LASTEXITCODE) { throw "seed.py failed" }
         $proc = Start-Client @("--sqlitepath", $db, "--rundown", $rundown) $null
         try {
             $win = Find-Window $proc
             $hwnd = [IntPtr]$win.Current.NativeWindowHandle
-            $null = [CasparDriver]::Place($hwnd, 0, 0, [int]($width * $factor), [int]($height * $factor))
+            # The original form's size times the scale, cut to what fits the
+            # screen with the frame (a hosted runner's display stops at
+            # 1920x1080; nick's 3840x2400 at 250 % fits it whole).
+            $screen = [CasparDriver]::Screen()
+            $w = [Math]::Min([int]($width * $factor), $screen[0] - [int](16 * $factor))
+            $h = [Math]::Min([int]($height * $factor), $screen[1] - [int](48 * $factor))
+            $null = [CasparDriver]::Place($hwnd, 0, 0, $w, $h)
             Start-Sleep -Seconds $Settle
-            $null = [CasparDriver]::Place($hwnd, 0, 0, [int]($width * $factor), [int]($height * $factor))
+            $null = [CasparDriver]::Place($hwnd, 0, 0, $w, $h)
             Start-Sleep -Seconds 1
             $client = [CasparDriver]::Client($hwnd)
             # Park the pointer on the empty part of the rundown (no hover).
-            [CasparDriver]::Move($client[0] + [int](740 * $factor), $client[1] + [int](700 * $factor))
+            [CasparDriver]::Move($client[0] + [Math]::Min([int](740 * $factor), $client[2] - 20),
+                $client[1] + [Math]::Min([int](700 * $factor), $client[3] - 20))
             foreach ($scene in Read-Scenes) {
                 $name = "$theme-$($scene.name)"
                 if ($Only.Count -and $Only -notcontains $name -and $Only -notcontains $scene.name) { continue }
@@ -202,8 +237,7 @@ try {
                 }
             }
         } finally {
-            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
-            $proc.WaitForExit(30000) | Out-Null
+            Stop-Client $proc
         }
     }
 } finally {
