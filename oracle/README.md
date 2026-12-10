@@ -36,6 +36,7 @@ with the updated `ORIGINAL_COMMIT` file.
 | `log/oracle` | `Shell/Main.cpp` `messageHandler` and `logKeepDays`, cut out of the file unchanged by `log/build.sh`: the daily log file, its retention, stderr, a `qFatal` (time stamps and thread ids masked) | `crates/caspar-log/tests/golden/` |
 | `perf/perf_oracle`, `perf/perf_db_oracle` (`oracle/perf/build.sh`) | the original timed on the bench workloads: AMCP framing and parsing, MediaListing, applySort, UndoSnapshot, RundownTiming, `QImage::scaled`, DatabaseManager | `oracle/perf/build/cpp.txt` (not committed; compared in `docs/performance.md`) |
 | `panel_action/action_oracle` | `Widgets/Action/ActionWidget.ui` through `uic`, under each theme: tile sizes, `QListView` wrap points (widths 150-520 px), colours, tab size (`panel_action/build.sh`, needs `qt6-base-dev-tools` for `uic`) | `crates/caspar-panel-action/tests/golden/` |
+| `reverse/` (`oracle/reverse/build.sh`) | The other direction: the original's `DatabaseManager`, command `readProperties`, `importPreset`, `QSettings`, `LayoutPreset.h`, `RundownVersions.h` and `AsRunLog.h` reading what the Rust client wrote (see `reverse/README.md`); needs `libqt6sql6-sqlite` and `libboost-dev` | `crates/*/tests/reverse/` |
 
 The only liberty taken is `#define private public` around the original's
 headers, so the reply parser can be fed lines without a socket.

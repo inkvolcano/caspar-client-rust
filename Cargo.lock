@@ -940,6 +940,7 @@ dependencies = [
  "egui",
  "qtcompat",
  "rusqlite",
+ "tempfile",
 ]
 
 [[package]]
