@@ -325,6 +325,37 @@ impl CoreRundownVm {
         r
     }
 
+    /// `RundownTreeWidget::assignBank` (Settings > Hotkeys "Trigger Bank
+    /// n", `fireAssignBankEvent`): only the active tab answers. Its current
+    /// row takes bank `bank`, or gives it up when it holds it already; a row
+    /// in another tab that held the bank loses its bank number. No undo
+    /// step, as in the original.
+    pub fn assign_bank(&mut self, bank: i32) {
+        let Some(tab) = self.active_tab() else {
+            return;
+        };
+        let elsewhere = self.rundown_of_mut(tab).and_then(|r| r.assign_bank(bank));
+        if let Some((owner, item)) = elsewhere {
+            for entry in self.workspace.tabs_mut() {
+                if entry.rundown.id() == owner {
+                    entry.rundown.clear_bank_number(item);
+                }
+            }
+        }
+        self.settle();
+    }
+
+    /// Ctrl+] / Ctrl+[ (`RundownWidget`'s tab cycling actions): the next or
+    /// previous tab of the focused pane, wrapping; nothing with one tab.
+    pub fn cycle_tab(&mut self, forward: bool) {
+        if forward {
+            self.workspace.next_tab();
+        } else {
+            self.workspace.previous_tab();
+        }
+        self.settle();
+    }
+
     // ----- what the shell reads -----
 
     /// What a held release hotkey would fire, for its banner
@@ -1593,6 +1624,49 @@ mod tests {
         }
         assert!(vm.take_file_requests().is_empty());
         assert_eq!(vm.tab_ids().len(), 1);
+    }
+
+    fn bank_of(vm: &CoreRundownVm, tab: usize, label: &str) -> i32 {
+        vm.view().panes[0].tabs[tab]
+            .walk()
+            .into_iter()
+            .find(|(i, _)| i.label == label)
+            .map(|(i, _)| i.trigger_bank)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_bank_hotkey_assigns_the_active_tabs_current_row_and_takes_it_from_another_tab() {
+        let mut vm = vm_with(&["Intro"]);
+        select(&mut vm, "Intro");
+        vm.assign_bank(2);
+        assert_eq!(bank_of(&vm, 0, "Intro"), 2);
+
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        add(&mut vm, &["Outro"]);
+        select(&mut vm, "Outro");
+        vm.assign_bank(2);
+        assert_eq!(bank_of(&vm, 1, "Outro"), 2);
+        assert_eq!(bank_of(&vm, 0, "Intro"), 0);
+
+        // The same bank again gives it up.
+        vm.assign_bank(2);
+        assert_eq!(bank_of(&vm, 1, "Outro"), 0);
+    }
+
+    #[test]
+    fn tab_cycling_wraps_in_the_focused_pane() {
+        let mut vm = vm_with(&[]);
+        let first = vm.active_tab();
+        vm.cycle_tab(true);
+        assert_eq!(vm.active_tab(), first, "one tab: nothing happens");
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        let second = vm.active_tab();
+        assert_ne!(second, first);
+        vm.cycle_tab(true);
+        assert_eq!(vm.active_tab(), first);
+        vm.cycle_tab(false);
+        assert_eq!(vm.active_tab(), second);
     }
 
     #[test]

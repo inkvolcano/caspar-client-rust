@@ -89,6 +89,33 @@ impl<M: RundownViewModel> RundownPanel<M> {
         self.state.release_outline = colour;
     }
 
+    /// `RundownWidget::showSearch` (Ctrl+F, `QKeySequence::Find`): the
+    /// search field takes the focus with all of its text selected.
+    pub fn show_search(&mut self, ctx: &egui::Context) {
+        focus_search(ctx, &self.state.search.text);
+    }
+
+    /// `RundownWidget::hideSearch` (Esc in the search field): the search is
+    /// emptied and the focus goes back to the tree of the focused pane's
+    /// current tab.
+    pub fn hide_search(&mut self, ctx: &egui::Context) {
+        self.state.search.clear();
+        let view = self.model.view();
+        if let Some(tab) = view
+            .panes
+            .get(view.focused_pane)
+            .and_then(|pane| pane.tabs.get(pane.current))
+        {
+            let tree = stable_id(("rundown-tree", tab.id.0));
+            ctx.memory_mut(|m| m.request_focus(tree));
+        }
+    }
+
+    /// The text in the search field.
+    pub fn search_text(&self) -> &str {
+        &self.state.search.text
+    }
+
     /// Draws the panel for one frame and passes what was done to the model.
     pub fn ui(&mut self, ui: &mut Ui) {
         let Self { model, state } = self;
@@ -216,7 +243,7 @@ fn search_bar(
     state: &mut ViewState,
     actions: &mut Vec<RundownAction>,
 ) {
-    let field_id = stable_id("rundown-search");
+    let field_id = search_field_id();
     if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
         ui.memory_mut(|m| m.request_focus(field_id));
     }
@@ -563,6 +590,23 @@ fn pick_rundown(
         actions.push(RundownAction::Rundown(command));
         ui.close();
     }
+}
+
+/// `searchLineEdit->setFocus(); selectAll();`
+fn focus_search(ctx: &egui::Context, text: &str) {
+    let id = search_field_id();
+    ctx.memory_mut(|m| m.request_focus(id));
+    let mut edit = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+    edit.cursor
+        .set_char_range(Some(egui::text_selection::CCursorRange::select_all_str(
+            text,
+        )));
+    edit.store(ctx, id);
+}
+
+/// The search field's id.
+fn search_field_id() -> Id {
+    stable_id("rundown-search")
 }
 
 /// An id that is the same every frame, for focus and memory.
@@ -2011,6 +2055,19 @@ mod tests {
             repeat: false,
             modifiers: egui::Modifiers::NONE,
         }
+    }
+
+    #[test]
+    fn show_search_focuses_the_field_with_its_text_selected() {
+        // RundownWidget::showSearch: setFocus, then selectAll, so typing
+        // replaces what was searched for last.
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        state.search.text = "intro".into();
+        search_frame(&ctx, &mut state, Vec::new());
+        focus_search(&ctx, &state.search.text);
+        search_frame(&ctx, &mut state, vec![egui::Event::Text("o".into())]);
+        assert_eq!(state.search.text, "o");
     }
 
     #[test]

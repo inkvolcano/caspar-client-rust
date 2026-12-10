@@ -20,6 +20,10 @@
 //! | Copy / Paste Item Properties | `CopyItemPropertiesEvent` / `PasteItemPropertiesEvent` to the active tab | `RundownCommand::CopyItemProperties`/`PasteItemProperties` |
 //! | Allow Remote Triggering | `AllowRemoteTriggeringEvent(checked)`; the active tab's switch and its OSC subscriptions | `RundownCommand::AllowRemoteTriggering(checked)`; `remote_triggers` subscribes from the rundown |
 //! | View > Compact View | `CompactViewEvent(checked)`; the rundown's dropdown sets the check back | the shell's check, which the rundown panel follows |
+//! | View > Split Horizontal / Split Vertical | `RundownWidget::splitHorizontal` / `splitVertical` | `RundownCommand::SplitHorizontal`/`SplitVertical` |
+//! | Settings > Hotkeys Trigger Bank n | `AssignBankEvent(n)`; the active tab's `assignBank` | [`CoreRundownVm::assign_bank`](crate::rundown_vm::CoreRundownVm::assign_bank) ([`run_action`]) |
+//! | Ctrl+] / Ctrl+[ | `RundownWidget`'s tab cycling actions on the focused pane | `Workspace::next_tab`/`previous_tab` ([`run_action`]) |
+//! | Ctrl+F / Esc in the search field | `RundownWidget::showSearch` / `hideSearch` | `RundownPanel::show_search`/`hide_search` ([`run_action`]) |
 //! | Playout > Stop ... Play Now, and their hotkeys | `MainWindow::executeStop` and friends: `ExecutePlayoutCommandEvent(type)`; the active tab's `executeCommand(type, KeyPress, nullptr, true)` | [`HostedPanels::execute_playout`] with the window's preview redirect |
 //!
 //! The OSC and GPI triggers themselves are not here (`crate::remote`, `crate::gpi`).
@@ -34,6 +38,8 @@ use crate::hosted::{HostedPanels, Library};
 use crate::menu::Command;
 use crate::services::Services;
 use crate::shell::Shell;
+use crate::shortcuts::Action;
+use eframe::egui;
 
 /// The Playout menu's commands and what each executes.
 pub const PLAYOUT: [(Command, PlayoutType); 12] = [
@@ -60,7 +66,7 @@ pub fn playout_of(command: Command) -> Option<PlayoutType> {
 }
 
 /// The commands this module runs besides [`PLAYOUT`].
-pub const COMMANDS: [Command; 15] = [
+pub const COMMANDS: [Command; 17] = [
     Command::Undo,
     Command::Redo,
     Command::CopyItemProperties,
@@ -76,6 +82,8 @@ pub const COMMANDS: [Command; 15] = [
     Command::GoToBottom,
     Command::LockRundown,
     Command::DisableCommands,
+    Command::SplitHorizontal,
+    Command::SplitVertical,
 ];
 
 /// Runs `command` if it is one of [`COMMANDS`], after [`Shell::run`] has
@@ -177,8 +185,35 @@ pub fn run(
                 disable_commands(&services.core.devices, shell.is_checked(command));
             }
         }
+        // View > Split Horizontal / Split Vertical go straight to
+        // `RundownWidget::splitHorizontal` / `splitVertical`, as the rundown's
+        // own dropdown entries do.
+        Command::SplitHorizontal => {
+            rundown.apply(RundownAction::Rundown(RundownCommand::SplitHorizontal))
+        }
+        Command::SplitVertical => {
+            rundown.apply(RundownAction::Rundown(RundownCommand::SplitVertical))
+        }
         _ => unreachable!("COMMANDS lists every command handled above"),
     }
+    true
+}
+
+/// The hotkey actions that are not menu commands: the hidden Trigger Bank
+/// actions (`fireAssignBankEvent`), `RundownWidget`'s tab cycling and its
+/// search shortcuts. Every [`Action`] other than [`Action::Command`] is
+/// handled; returns false for a command.
+pub fn run_action(action: Action, hosted: &mut HostedPanels, ctx: &egui::Context) -> bool {
+    let rundown = &mut hosted.rundown;
+    match action {
+        Action::Command(_) => return false,
+        Action::AssignBank(bank) => rundown.model.assign_bank(i32::from(bank)),
+        Action::NextRundownTab => rundown.model.cycle_tab(true),
+        Action::PreviousRundownTab => rundown.model.cycle_tab(false),
+        Action::ShowSearch => rundown.show_search(ctx),
+        Action::HideSearch => rundown.hide_search(ctx),
+    }
+    ctx.request_repaint();
     true
 }
 

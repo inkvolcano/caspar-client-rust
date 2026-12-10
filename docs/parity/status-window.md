@@ -175,4 +175,4 @@ Larger than a fix in place; for the main thread as new items.
 - **G6. Rundown Versions on an unsaved rundown** shows a status line instead of the information box.
 - Other `waits for ...` stand-ins still in the window: dragging between rundowns, dropping presets,
   stored data on a template row, rundown tab moves (`rundown_vm.rs`), Inspector Invoke/Update without a
-  playout taker (`host/inspector.rs`), menu commands and hotkey actions nothing handles (`app.rs`).
+  playout taker (`host/inspector.rs`). Menu commands and hotkey actions (`app.rs`): since item 200 only File > Import Preset..., Export Preset... and Save as Preset... reach the line, until #183 merges; `app::sweep_tests::only_the_preset_commands_still_wait` runs every command and action and fails if anything else does.

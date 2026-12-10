@@ -1026,10 +1026,7 @@ impl CasparApp {
                     ..
                 } => self.execute(ctx, command),
                 shortcuts::Effect::Run { action, .. } => {
-                    self.shell.status.push(StatusMessage::timed(
-                        format!("{action:?}: waits for the part of the client that does it"),
-                        3000,
-                    ))
+                    crate::host::commands::run_action(action, &mut self.hosted, ctx);
                 }
                 shortcuts::Effect::PreviewModifierHeld(held) => {
                     self.shell.preview_modifier_held = held
@@ -1779,4 +1776,123 @@ pub fn run(options: Options) -> eframe::Result {
         native,
         Box::new(|cc| Ok(Box::new(CasparApp::new(cc, options)))),
     )
+}
+
+#[cfg(test)]
+mod sweep_tests {
+    //! Item 200: every menu command and hotkey action, run as the window
+    //! runs it, and which of them still fall through to the "waits for"
+    //! stand-in line.
+
+    use super::*;
+    use crate::shortcuts::hotkeys::ROWS;
+    use caspar_rundown_io::FileDialog;
+
+    /// File dialogs that are always cancelled, so no native dialog opens.
+    struct Cancelled;
+
+    impl FileDialogs for Cancelled {
+        fn open(&mut self, _: &FileDialog) -> String {
+            String::new()
+        }
+        fn save(&mut self, _: &FileDialog) -> String {
+            String::new()
+        }
+    }
+
+    fn app() -> (egui::Context, CasparApp) {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = CasparApp::new(
+            &cc,
+            Options {
+                config: Some(Config::schema_defaults()),
+                demo: true,
+                ..Default::default()
+            },
+        );
+        app.dialogs = Box::new(Cancelled);
+        (ctx, app)
+    }
+
+    fn commands_in(entries: &[Entry], out: &mut Vec<Command>) {
+        for entry in entries {
+            match entry {
+                Entry::Action { command, .. } => out.push(*command),
+                Entry::Submenu { entries, .. } => commands_in(entries, out),
+                Entry::OpenRecent => out.extend([Command::OpenRecent(0), Command::ClearOpenRecent]),
+                Entry::Separator => {}
+            }
+        }
+    }
+
+    /// Every action a menu entry or a shortcut can run.
+    fn every_action() -> Vec<Action> {
+        let mut commands = Vec::new();
+        for menu in menu::menu_bar() {
+            commands_in(&menu.entries, &mut commands);
+        }
+        let mut actions: Vec<Action> = commands.into_iter().map(Action::Command).collect();
+        actions.extend(ROWS.iter().map(|row| row.action));
+        actions.extend(shortcuts::FIXED.iter().map(|(_, action, _)| *action));
+        actions.sort();
+        actions.dedup();
+        actions
+    }
+
+    fn waits(app: &mut CasparApp) -> bool {
+        let said = app
+            .shell
+            .status
+            .iter()
+            .any(|m| m.text.contains("waits for the part of the client"));
+        let vm = app.hosted.rundown_vm_mut().take_messages();
+        said || vm.iter().any(|m| m.contains("waits for"))
+    }
+
+    #[test]
+    fn only_the_preset_commands_still_wait() {
+        let mut waiting = Vec::new();
+        for action in every_action() {
+            let (ctx, mut app) = app();
+            app.shell.status.clear();
+            app.apply_key_effects(
+                &ctx,
+                vec![shortcuts::Effect::Run {
+                    action,
+                    mods: shortcuts::keys::Mods::NONE,
+                }],
+            );
+            if waits(&mut app) {
+                waiting.push(action);
+            }
+        }
+        // File > Import Preset..., Export Preset... and Save as Preset... are
+        // wired by the Library-in-the-window work (PR #183); take them off
+        // this list when it merges. Nothing else may reach the stand-in.
+        assert_eq!(
+            waiting,
+            [
+                Action::Command(Command::ImportPreset),
+                Action::Command(Command::ExportPreset),
+                Action::Command(Command::SaveAsPreset),
+            ]
+        );
+    }
+
+    #[test]
+    fn view_split_entries_split_the_rundown() {
+        let (ctx, mut app) = app();
+        app.execute(&ctx, Command::SplitHorizontal);
+        assert_eq!(
+            caspar_panel_rundown::RundownViewModel::view(&app.hosted.rundown.model).split,
+            Some(caspar_panel_rundown::model::SplitOrientation::Horizontal)
+        );
+        let (ctx, mut app) = self::app();
+        app.execute(&ctx, Command::SplitVertical);
+        assert_eq!(
+            caspar_panel_rundown::RundownViewModel::view(&app.hosted.rundown.model).split,
+            Some(caspar_panel_rundown::model::SplitOrientation::Vertical)
+        );
+    }
 }
