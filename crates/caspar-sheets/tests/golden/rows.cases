@@ -1,0 +1,16 @@
+# kind|body. cache = rowsFromCacheJson, api = rowsFromApiJson.
+cache|[{"ID":"1","REFERENCE":"R1","QUESTION":"Why?"},{"ID":"2","REFERENCE":"R2","QUESTION":"How?"}]
+cache|[{"NAME":"A","NUMBER":7,"ON":true,"X":null,"F":1.5}]
+cache|[]
+cache|{"error":"Sheet not found"}
+cache|not json
+cache|[1,"two",{"A":"a"}]
+cache|[{"A": "1" , "B":"2"}, {"C":"3"}]
+cache|[{"KEY WITH SPACE":"v","Ünïcode":"w","esc\\"aped":"x"}]
+api|{"range":"LINEUP!A1:C3","majorDimension":"ROWS","values":[["ID","NAME","NUMBER"],["1","Ana","7"],["2","Bo"]]}
+api|{"values":[["ID","","NAME"],["1","skip","Ana"]]}
+api|{"values":[["ID"]]}
+api|{"values":[]}
+api|{}
+api|{"values":[["A","B"],[],["x","y","z"],[1,true]]}
+api|{"values":[["DUP","DUP"],["first","second"]]}

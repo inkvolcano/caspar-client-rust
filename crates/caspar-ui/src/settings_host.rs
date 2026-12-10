@@ -6,13 +6,16 @@
 //! `SettingsServices`: what reaches the event bus and the servers is real
 //! (status bar messages, library refreshes, OSC output and layout events,
 //! Test Connection on a live `AmcpDevice`); the services whose crates have
-//! not merged yet (relay, sheets, template push, updater, GPI box, web server)
+//! not merged yet (relay, sheets, template push, updater, web server)
 //! are answered by the settings crate's recording stand-in until they land.
 //!
 //! With this the Servers section does what the original's does end to end:
 //! add, edit, remove and import write the `Device` table, then a
 //! `RefreshLibraryEvent` makes the library manager refresh the device
 //! manager, which connects new servers and drops removed ones.
+//!
+//! The GPI tab reaches the box through [`CoreServices::gpi`] (a
+//! [`caspar_core::GpiHandle`]) when the client runs one.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -20,7 +23,7 @@ use std::sync::Arc;
 use caspar_core::events::{
     AutoRefreshLibraryEvent, Event, OscOutputChangedEvent, RefreshLibraryEvent, StatusbarEvent,
 };
-use caspar_core::{ConnectionTest, EventManager, TestOutcome};
+use caspar_core::{ConnectionTest, EventManager, GpiHandle, TestOutcome};
 use caspar_panel_settings::deps::{
     DeviceModel, GpiPortModel, GpoPortModel, LayoutPresetModel, OscOutputModel, PlayoutType,
     ServiceEvent, SettingsBackend, SettingsServices, SheetsProject,
@@ -327,6 +330,11 @@ pub struct CoreServices {
     events: Arc<EventManager>,
     runtime: Option<tokio::runtime::Handle>,
     test: Option<(String, i32, ConnectionTest)>,
+    /// The GPI box. `None` without a runtime: the calls go to `pending`.
+    pub gpi: Option<GpiHandle>,
+    /// `gpiBindingChanged` not yet passed to the rundowns' bindings;
+    /// [`crate::services::Services::pump`] drains it into the GPI runtime.
+    pub gpi_bindings: Vec<(i32, caspar_db::PlayoutType)>,
     /// The services not ported yet.
     pub pending: RecordingServices,
 }
@@ -337,6 +345,8 @@ impl CoreServices {
             events,
             runtime,
             test: None,
+            gpi: None,
+            gpi_bindings: Vec::new(),
             pending: RecordingServices::default(),
         }
     }
@@ -401,7 +411,11 @@ impl SettingsServices for CoreServices {
     }
 
     fn gpi_binding_changed(&mut self, gpi: i32, action: PlayoutType) {
-        self.pending.gpi_binding_changed(gpi, action);
+        if self.gpi.is_some() {
+            self.gpi_bindings.push((gpi, playout_to_db(action)));
+        } else {
+            self.pending.gpi_binding_changed(gpi, action);
+        }
     }
 
     fn appearance_changed(&mut self) {
@@ -421,16 +435,26 @@ impl SettingsServices for CoreServices {
     }
 
     fn setup_gpi_port(&mut self, gpi: i32, rising_edge: bool) {
-        self.pending.setup_gpi_port(gpi, rising_edge);
+        match &self.gpi {
+            Some(box_) => box_.setup_gpi_port(gpi, rising_edge),
+            None => self.pending.setup_gpi_port(gpi, rising_edge),
+        }
     }
 
     fn setup_gpo_port(&mut self, gpo: i32, pulse_length_millis: i32, rising_edge: bool) {
-        self.pending
-            .setup_gpo_port(gpo, pulse_length_millis, rising_edge);
+        match &self.gpi {
+            Some(box_) => box_.setup_gpo_port(gpo, pulse_length_millis, rising_edge),
+            None => self
+                .pending
+                .setup_gpo_port(gpo, pulse_length_millis, rising_edge),
+        }
     }
 
     fn reinitialize_gpi(&mut self) {
-        self.pending.reinitialize_gpi();
+        match &self.gpi {
+            Some(box_) => box_.reinitialize(),
+            None => self.pending.reinitialize_gpi(),
+        }
     }
 
     fn keep_awake_enabled(&self) -> bool {

@@ -10,7 +10,8 @@ use tokio::time::Instant;
 
 use crate::bus::{Bus, Subscription};
 use crate::deps::{DeviceFactory, DeviceModel, SharedDevice, Store};
-use crate::qt::{lock, QtKey};
+use crate::sync::lock;
+use qtcompat::Utf16Key as QtKey;
 
 /// The original's signals.
 #[derive(Clone)]

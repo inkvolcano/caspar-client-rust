@@ -4,7 +4,13 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 
+[features]
+# QUrl, QUrlQuery, IP address parsing and IDNA (Qt's qt_ACE_do), which pull in
+# the `idna` crate.
+url = ["dep:idna"]
+
 [dependencies]
+idna = { version = "1.1", optional = true }
 
 [dev-dependencies]
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }

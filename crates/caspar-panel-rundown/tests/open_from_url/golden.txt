@@ -1,0 +1,154 @@
+case listing 200 http://repo:8250/news/morning.xml\nhttp://repo:8250/news/evening.xml\n
+rows 2
+row morning.xml	http://repo:8250/news/morning.xml
+row evening.xml	http://repo:8250/news/evening.xml
+path none 
+path last http://repo:8250/news/evening.xml
+case listing 200 http://repo:8250/news/morning.xml\nhttp://repo:8250/news/evening.xml
+rows 1
+row morning.xml	http://repo:8250/news/morning.xml
+path none 
+path last http://repo:8250/news/morning.xml
+case listing 200 
+rows 0
+path none 
+case listing 200 \n
+rows 1
+row 	
+path none 
+path last 
+case listing 200 \n\n\n
+rows 3
+row 	
+row 	
+row 	
+path none 
+path last 
+case listing 200 http://repo/p/a.xml\r\nhttp://repo/p/b.xml\r\n
+rows 2
+row a.xml\r	http://repo/p/a.xml\r
+row b.xml\r	http://repo/p/b.xml\r
+path none 
+path last http://repo/p/b.xml\r
+case listing 200 http://repo/p/My%20Show.xml\nhttp://repo/p/%C3%A9t%C3%A9.xml\nhttp://repo/p/caf\xc3\xa9.xml\n
+rows 3
+row My Show.xml	http://repo/p/My%20Show.xml
+row été.xml	http://repo/p/%C3%A9t%C3%A9.xml
+row café.xml	http://repo/p/café.xml
+path none 
+path last http://repo/p/café.xml
+case listing 200 http://repo/p/\nhttp://repo\nhttp://repo/p/a.xml?x=1/2\nhttp://repo/p/a.xml#frag/x\n
+rows 4
+row 	http://repo/p/
+row 	http://repo
+row a.xml	http://repo/p/a.xml?x=1/2
+row a.xml	http://repo/p/a.xml#frag/x
+path none 
+path last http://repo/p/a.xml#frag/x
+case listing 200 not a url\n/just/a/path.xml\nrelative/name\n  spaced /x y.xml  \n
+rows 4
+row not a url	not a url
+row path.xml	/just/a/path.xml
+row name	relative/name
+row x y.xml  	  spaced /x y.xml  
+path none 
+path last   spaced /x y.xml  
+case listing 200 http://repo/p/a%2Fb.xml\nhttp://repo/p/100%25.xml\nhttp://repo/p/bad%zz.xml\nhttp://repo/p/%FF.xml\n
+rows 4
+row b.xml	http://repo/p/a%2Fb.xml
+row 100%.xml	http://repo/p/100%25.xml
+row bad%zz.xml	http://repo/p/bad%zz.xml
+row �.xml	http://repo/p/%FF.xml
+path none 
+path last http://repo/p/%FF.xml
+case listing 200 http://user:pw@repo:1/p/x.xml\nftp://repo/p/y.xml\nfile:///c:/shows/z.xml\nhttp://[::1]:8250/p/v6.xml\n
+rows 4
+row x.xml	http://user:pw@repo:1/p/x.xml
+row y.xml	ftp://repo/p/y.xml
+row z.xml	file:///c:/shows/z.xml
+row v6.xml	http://[::1]:8250/p/v6.xml
+path none 
+path last http://[::1]:8250/p/v6.xml
+case listing 200 http://repo/p/\xff\xfe.xml\nhttp://repo/p/trunc\xe2\x82.xml\n
+rows 2
+row ��.xml	http://repo/p/��.xml
+row trunc��.xml	http://repo/p/trunc��.xml
+path none 
+path last http://repo/p/trunc��.xml
+case listing 404 <html>\n<body>Not Found</body>\n</html>\n
+rows 3
+row <html>	<html>
+row body>	<body>Not Found</body>
+row html>	</html>
+path none 
+path last </html>
+case listing 500 http://repo/p/still-listed.xml\n
+rows 1
+row still-listed.xml	http://repo/p/still-listed.xml
+path none 
+path last http://repo/p/still-listed.xml
+case listing_url 
+rows 0
+path none 
+case listing_url http://127.0.0.1:1/listing
+rows 0
+path none 
+case listing_url not-a-scheme://x/y
+rows 0
+path none 
+case rundown 200 <items>\n  <item><type>MOVIE</type></item>\n</items>\n
+data <items>\n  <item><type>MOVIE</type></item>\n</items>\n
+hash db0783755695c273c8ea0dd250e9a009
+case rundown 200 
+data 
+hash d41d8cd98f00b204e9800998ecf8427e
+case rundown 200 caf\xc3\xa9 \xe2\x8f\xb3\n
+data café ⏳\n
+hash 0e2d48ad7322b1cb60dded17ac26f480
+case rundown 200 bad \xff bytes \xe2\x82 end
+data bad � bytes �� end
+hash 1ae1555fdd94f45dc6370044c475de08
+case rundown 404 Not Found
+data Not Found
+hash 9d1ead73e678fa2f51a70a933b0bf017
+case url http://repo:8250/profile/show.xml
+host repo
+subscribe show.xml	profile
+case url http://Repo.Example.COM/a/b
+host repo.example.com
+subscribe b	a
+case url http://repo/show.xml
+host repo
+subscribe show.xml	repo
+case url http://repo/
+host repo
+subscribe 	repo
+case url noslash
+host 
+subscribe none
+case url /x
+host 
+subscribe x	
+case url http://[::1]:8250/p/v6.xml
+host ::1
+subscribe v6.xml	p
+case url http://user:pw@repo:1/p/x.xml
+host repo
+subscribe x.xml	p
+case url http://xn--caf-dma.example/p/r.xml
+host xn--caf-dma.example
+subscribe r.xml	p
+case url http://café.example/p/r.xml
+host xn--caf-dma.example
+subscribe r.xml	p
+case rundown 200 \xef\xbb\xbf<items/>\n
+data <items/>\n
+hash 07d492bec4fbee68f8836552c79c30e1
+case rundown 200 four \xf0\x9f\x8e and \xed\xa0\x80 surrogate \xc0\xaf overlong
+data four ��� and ��� surrogate �� overlong
+hash d857e43aec24913de2e8cbc243714ee5
+case listing 200 \xef\xbb\xbfhttp://repo/p/bom.xml\n
+rows 1
+row bom.xml	http://repo/p/bom.xml
+path none 
+path last http://repo/p/bom.xml

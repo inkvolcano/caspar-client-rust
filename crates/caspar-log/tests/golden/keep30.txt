@@ -1,0 +1,33 @@
+exit: 0
+files: Client_2000-01-01.log.bak Client_bad.log client_2000-01-01.log day+1 day-1 day-29 day-30 other.txt today
+--- file
+before
+[TIME] [THREAD] [D] plain debug
+[TIME] [THREAD] [I] info line
+[TIME] [THREAD] [W] a warning
+[TIME] [THREAD] [C] critical: 400 ERROR
+[TIME] [THREAD] [D] 
+[TIME] [THREAD] [D] unicode üï ⏱ 🎬
+[TIME] [THREAD] [D] two
+lines
+[TIME] [THREAD] [D] trailing newline
+
+[TIME] [THREAD] [D] carriage
+return
+[TIME] [THREAD] [D] tab	here %1 %s
+[TIME] [THREAD] [W]   leading spaces
+--- stderr
+[TIME] [THREAD] [D] plain debug
+[TIME] [THREAD] [I] info line
+[TIME] [THREAD] [W] a warning
+[TIME] [THREAD] [C] critical: 400 ERROR
+[TIME] [THREAD] [D] 
+[TIME] [THREAD] [D] unicode üï ⏱ 🎬
+[TIME] [THREAD] [D] two
+lines
+[TIME] [THREAD] [D] trailing newline
+
+[TIME] [THREAD] [D] carriage
+return
+[TIME] [THREAD] [D] tab	here %1 %s
+[TIME] [THREAD] [W]   leading spaces

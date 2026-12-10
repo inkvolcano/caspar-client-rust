@@ -14,6 +14,19 @@
 
 use std::cmp::Ordering;
 
+pub mod color;
+pub mod file_info;
+pub mod percent;
+pub mod qchar;
+mod qchar_tables;
+pub mod string;
+#[cfg(feature = "url")]
+pub mod url;
+pub mod utf8;
+
+pub use string::Utf16Key;
+pub use utf8::{from_utf8, Utf8Decoder};
+
 /// `QString::arg(double)` with its defaults: `%g` with six significant digits.
 ///
 /// Qt 6 hands this to its own double-to-string conversion, which follows printf
@@ -99,47 +112,9 @@ pub fn compare_utf16(left: &str, right: &str) -> Ordering {
 }
 
 /// `QString::compare(a, b, Qt::CaseInsensitive)`: code units compared after
-/// folding each one's case.
+/// case folding with Qt's own tables (see [`string::compare_case_insensitive`]).
 pub fn compare_case_insensitive(left: &str, right: &str) -> Ordering {
-    // ASCII first, a byte at a time: that is nearly every clip name, and
-    // going through UTF-16 and Unicode case tables for it made sorting the
-    // Library by name five times slower than Qt (docs/performance.md). At the
-    // first byte that is not ASCII on either side, both sides are at the same
-    // character boundary and the same UTF-16 position, so the rest is
-    // compared the full way.
-    let (l, r) = (left.as_bytes(), right.as_bytes());
-    let mut i = 0;
-    while i < l.len() && i < r.len() {
-        let (a, b) = (l[i], r[i]);
-        if a >= 0x80 || b >= 0x80 {
-            return compare_case_insensitive_utf16(&left[i..], &right[i..]);
-        }
-        match a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()) {
-            Ordering::Equal => i += 1,
-            other => return other,
-        }
-    }
-    l.len().cmp(&r.len())
-}
-
-fn compare_case_insensitive_utf16(left: &str, right: &str) -> Ordering {
-    let fold = |unit: u16| -> u32 {
-        // Qt folds per UTF-16 unit with its own tables; for every character it
-        // can fold that is the simple lowercase mapping.
-        match char::from_u32(unit as u32) {
-            Some(c) => {
-                let mut lower = c.to_lowercase();
-                match (lower.next(), lower.next()) {
-                    (Some(l), None) => l as u32,
-                    _ => c as u32,
-                }
-            }
-            None => unit as u32,
-        }
-    };
-    left.encode_utf16()
-        .map(fold)
-        .cmp(right.encode_utf16().map(fold))
+    string::compare_case_insensitive(left, right)
 }
 
 /// `QString::toLongLong(&ok)` in base 10: surrounding whitespace allowed, a
@@ -155,6 +130,11 @@ pub fn to_long_long(text: &str) -> Option<i64> {
 /// `QString::toInt(&ok)` in base 10.
 pub fn to_int(text: &str) -> Option<i32> {
     to_long_long(text).and_then(|v| i32::try_from(v).ok())
+}
+
+/// `QString::toInt()` with no `ok`: 0 for anything that is not a number.
+pub fn to_int_or_zero(text: &str) -> i32 {
+    to_int(text).unwrap_or(0)
 }
 
 /// `QString::toDouble(&ok)`.
@@ -258,7 +238,7 @@ mod tests {
             for r in words {
                 assert_eq!(
                     compare_case_insensitive(l, r),
-                    compare_case_insensitive_utf16(l, r),
+                    crate::qchar::folded(l).cmp(&crate::qchar::folded(r)),
                     "{l:?} vs {r:?}"
                 );
             }

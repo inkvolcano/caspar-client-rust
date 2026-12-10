@@ -1,0 +1,73 @@
+//! What the playout layer asks the rest of the client.
+
+use caspar_playout::control::osc_output::OscOutputTarget;
+use caspar_playout::Targets;
+
+/// The settings the item widgets and `ItemScheduler` read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settings {
+    /// `DelayType`: "Frames" or "Milliseconds". Unset counts as
+    /// milliseconds.
+    pub delay_type: String,
+    /// `DurationUnit`, the same two values.
+    pub duration_unit: String,
+    /// `MarkUsedItems == "true"`.
+    pub mark_used_items: bool,
+    /// `PreviewFreezeTemplate == "true"`.
+    pub preview_freeze_template: bool,
+    /// `AllowShellCommands == "true"`.
+    pub allow_shell_commands: bool,
+}
+
+impl Default for Settings {
+    /// A database with none of the settings in it.
+    fn default() -> Self {
+        Settings {
+            delay_type: String::new(),
+            duration_unit: String::new(),
+            mark_used_items: false,
+            preview_freeze_template: false,
+            allow_shell_commands: false,
+        }
+    }
+}
+
+impl Settings {
+    /// Read from a lookup of setting values by name (empty when unset).
+    pub fn read(get: impl Fn(&str) -> String) -> Self {
+        Settings {
+            delay_type: get("DelayType"),
+            duration_unit: get("DurationUnit"),
+            mark_used_items: get("MarkUsedItems") == "true",
+            preview_freeze_template: get("PreviewFreezeTemplate") == "true",
+            allow_shell_commands: get("AllowShellCommands") == "true",
+        }
+    }
+}
+
+/// The servers and settings as an item sees them at the moment it acts.
+/// Everything is asked again at each action and each timer, as the original
+/// asks `DeviceManager` and `DatabaseManager` each time.
+pub trait Env {
+    /// The item's own server and the shadow servers
+    /// (see [`caspar_playout::Targets`]).
+    fn targets(&self, device: &str) -> Targets;
+
+    /// The frame rate of each channel of the server, from its channel
+    /// formats. `None` when `device` is empty (no server selected); a server
+    /// not in the database has one channel of rate 0, as an empty string
+    /// split on commas has one part.
+    fn channel_fps(&self, device: &str) -> Option<Vec<f64>>;
+
+    fn settings(&self) -> Settings;
+
+    /// `GpiManager::getGpiDevice()->isConnected()`.
+    fn gpi_connected(&self) -> bool {
+        false
+    }
+
+    /// `DatabaseManager::getOscOutputByName`.
+    fn osc_output(&self, _name: &str) -> OscOutputTarget {
+        OscOutputTarget::default()
+    }
+}

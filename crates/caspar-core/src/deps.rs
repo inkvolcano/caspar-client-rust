@@ -200,6 +200,12 @@ pub trait CasparDevice: Send + Sync {
     /// `THUMBNAIL RETRIEVE "name"`.
     fn retrieve_thumbnail(&self, name: &str);
 
+    /// `AmcpDevice::writeMessage`: one command as text, which is where every
+    /// `CasparDevice` method of the original ends. Dropped while the server
+    /// is not connected. The rundown's playout layer (`caspar-onair`) sends
+    /// what `caspar-playout` computed through this.
+    fn write(&self, command: &str);
+
     /// The device's signals from now on.
     fn subscribe(&self) -> Subscription<DeviceEvent>;
 }
@@ -342,12 +348,12 @@ impl LibraryModelRef {
 
     /// A copy of the model as it is now.
     pub fn get(&self) -> LibraryModel {
-        crate::qt::lock(&self.0).clone()
+        crate::sync::lock(&self.0).clone()
     }
 
     /// Change the model in place.
     pub fn update(&self, change: impl FnOnce(&mut LibraryModel)) {
-        change(&mut crate::qt::lock(&self.0));
+        change(&mut crate::sync::lock(&self.0));
     }
 }
 

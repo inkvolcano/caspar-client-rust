@@ -12,7 +12,7 @@ default = ["core"]
 core = ["dep:caspar-core"]
 
 [dependencies]
-caspar-common = { path = "../caspar-common" }
+caspar-common = { path = "../caspar-common", features = ["egui"] }
 caspar-core = { path = "../caspar-core", optional = true }
 caspar-db = { path = "../caspar-db" }
 egui = "0.38"
