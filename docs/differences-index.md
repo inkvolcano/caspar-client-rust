@@ -16,6 +16,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 499 entries: 108 of 443 behaviour entries have a test, 8 cannot be tested in CI, 48 are not behaviour.
 502 entries: 112 of 447 behaviour entries have a test, 7 cannot be tested in CI, 48 are not behaviour.
 499 entries: 109 of 444 behaviour entries have a test, 7 cannot be tested in CI, 48 are not behaviour.
+498 entries: 108 of 443 behaviour entries have a test, 7 cannot be tested in CI, 48 are not behaviour.
 
 ## caspar-amcp
 
@@ -202,6 +203,9 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `onair/frozen-clips-follow-item-s-own-2` [Frozen clips follow the item's own file.](../crates/caspar-onair/DIFFERENCES.md#L171) | not behaviour (The oracle) |
 | `onair/frozen-clips-follow-item-s-own` [The frame rate is the server's fraction.](../crates/caspar-onair/DIFFERENCES.md#L178) | not behaviour (The oracle) |
 | `onair/frozen-clips-follow-item-s-own` [The frame rate is the server's fraction.](../crates/caspar-onair/DIFFERENCES.md#L149) | not behaviour (The oracle) |
+| `onair/report-earlier-run-does-not-move` [A report of an earlier run does not move the AutoPlay chain](../crates/caspar-onair/DIFFERENCES.md#L123) | not behaviour (Left for the layers above) |
+| `onair/frozen-clips-follow-item-s-own-2` [Frozen clips follow the item's own file.](../crates/caspar-onair/DIFFERENCES.md#L145) | not behaviour (The oracle) |
+| `onair/frozen-clips-follow-item-s-own` [The frame rate is the server's fraction.](../crates/caspar-onair/DIFFERENCES.md#L152) | not behaviour (The oracle) |
 
 ## caspar-ops
 
@@ -870,6 +874,15 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `ui/time-took-logged` [The time it took is logged](../crates/caspar-ui/DIFFERENCES.md#L359) | **missing** |
 | `ui/caspar-smoke-quit-file-closes-window` [`CASPAR_SMOKE_QUIT_FILE` closes the window.](../crates/caspar-ui/DIFFERENCES.md#L363) | **missing** |
 | `ui/caspar-perf-first-frame-file` [`CASPAR_PERF_FIRST_FRAME_FILE`](../crates/caspar-ui/DIFFERENCES.md#L372) | **missing** |
+| `ui/gateway-into-another-tab-after-call` [A gateway into another tab plays there after the call that reached it.](../crates/caspar-ui/DIFFERENCES.md#L314) | [`an_autoplay_chain_goes_on_in_the_tab_that_has_the_exit`](../crates/caspar-ui/src/gateway_parity.rs#L396)<br>[`a_command_gateway_plays_the_row_after_its_exit_in_another_tab`](../crates/caspar-ui/src/host/commands.rs#L351) |
+| `ui/linked-clones-synced-next-frame` [Linked clones are synced in the frame after a change](../crates/caspar-ui/DIFFERENCES.md#L328) | [`a_linked_clone_in_another_tab_follows_its_source`](../crates/caspar-ui/src/rundown_vm.rs#L1988) |
+| `ui/simple-mode-s-invoke-override-dropped` [Simple Mode's invoke override is dropped](../crates/caspar-ui/DIFFERENCES.md#L330) | **missing** |
+| `ui/item-120` [Item 120.](../crates/caspar-ui/DIFFERENCES.md#L334) | **missing** |
+| `ui/preview-s-decoders-programs-they-killed` [The preview's decoders are programs, and they are killed on quit.](../crates/caspar-ui/DIFFERENCES.md#L349) | **missing** |
+| `ui/gpi-box-closes-when-worker-s` [The GPI box closes when its worker's last handle is let go](../crates/caspar-ui/DIFFERENCES.md#L359) | **missing** |
+| `ui/time-took-logged` [The time it took is logged](../crates/caspar-ui/DIFFERENCES.md#L361) | **missing** |
+| `ui/caspar-smoke-quit-file-closes-window` [`CASPAR_SMOKE_QUIT_FILE` closes the window.](../crates/caspar-ui/DIFFERENCES.md#L365) | **missing** |
+| `ui/caspar-perf-first-frame-file` [`CASPAR_PERF_FIRST_FRAME_FILE`](../crates/caspar-ui/DIFFERENCES.md#L374) | **missing** |
 
 ## caspar-updater
 

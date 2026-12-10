@@ -24,6 +24,11 @@
 //! [`TabsPlayout`] is that loop: one [`Playout`] per tab, the workspace
 //! answering what crosses tabs, until nothing more comes out.
 //!
+//! The window (caspar-ui) runs this same loop over players of its own, one
+//! per tab, which also carry movie OSC, the panic guard and the run sheet's
+//! feed (`HostedPanels::follow_gateways`); its `gateway_parity` tests check
+//! the two against each other.
+//!
 //! In the original the cross-tab signals are direct connections, so the
 //! other tab plays in the middle of the call that emitted them. Here it
 //! plays once the emitting tab's call has finished. The rundown emits a
@@ -39,11 +44,12 @@ use crate::env::Env;
 use crate::osc::MovieOscMessage;
 use crate::player::{Event, Playout, PlayoutSource};
 
-/// How many rounds of tab-to-tab hand-overs one call follows. Each round is
+/// How many rounds of tab-to-tab hand-overs one call follows (here and in
+/// the window's own loop). Each round is
 /// a whole `Workspace::pump`, which has its own bound; this one stops a
 /// chain that keeps coming back through the on-air layer (two autoplay
 /// gateways whose exits lead into each other's tab).
-const MAX_ROUNDS: usize = 32;
+pub const MAX_ROUNDS: usize = 32;
 
 /// What a window's rundowns report, in order.
 #[derive(Debug, Clone, PartialEq)]
