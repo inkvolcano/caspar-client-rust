@@ -201,6 +201,9 @@ pub enum ServiceEvent {
     },
 }
 
+/// `StatusbarEvent`'s default timeout: three seconds.
+pub const DEFAULT_STATUS_TIMEOUT_MS: i32 = 3000;
+
 /// Everything outside the database that the dialogs reach. Calls that start
 /// work return at once; results come back through [`SettingsServices::poll`].
 pub trait SettingsServices {
@@ -208,7 +211,10 @@ pub trait SettingsServices {
     fn poll(&mut self) -> Vec<ServiceEvent>;
 
     // EventManager
-    /// Shows a status bar message.
+    /// Shows a status bar message, as `StatusbarEvent(text, timeout_ms,
+    /// error)`: 0 or less stays until the next message replaces it, so a
+    /// call that gives the original no timeout passes
+    /// [`DEFAULT_STATUS_TIMEOUT_MS`].
     fn status(&mut self, text: &str, timeout_ms: i32, error: bool);
     /// Asks the main window to rebuild its layout.
     fn fire_rebuild_layout(&mut self);

@@ -34,13 +34,13 @@ jobs:
       - name: Windows path edge cases
         if: runner.os == 'Windows'
         run: cargo test -p caspar-client --test windows_paths -- --nocapture
-      # The updater against the other release source: builds published to
-      # this repository are compiled to check this repository.
-      - name: Updater end to end, source caspar-client-rust
+      # Releases compile in one update source (casparcg-builds). The updater
+      # can ask several and merge them; keep that tested with a second one.
+      - name: Updater with two compiled-in sources
         if: runner.os == 'Linux'
         env:
-          CASPAR_UPDATE_SOURCE: inkvolcano/caspar-client-rust
-        run: cargo test -p caspar-updater --test end_to_end && cargo test -p caspar-common --lib client_release
+          CASPAR_UPDATE_SOURCE: inkvolcano/casparcg-builds,example/second-source
+        run: cargo test -p caspar-updater --test end_to_end --test client_update && cargo test -p caspar-common --lib client_release
 
   # The workspace still builds on its declared MSRV (rust-version in the root
   # Cargo.toml). --locked: the MSRV is checked against the committed lockfile,
@@ -61,6 +61,14 @@ jobs:
           missing=$(grep -L '^rust-version.workspace = true' crates/*/Cargo.toml xtask/Cargo.toml || true)
           if [ -n "$missing" ]; then echo "Add rust-version.workspace = true to: $missing"; exit 1; fi
       - run: cargo check --workspace --all-targets --locked
+
+  # The release build-number guard (release.yml) against a fake gh: a
+  # mistake there would only show on release day.
+  release-scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: packaging/test-check-build-number.sh
 
   # The Python tools that read this repository's audits (tools/tests).
   tools:

@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Keep a release build's debug symbols apart from the binary, as a release
+# asset, so a crash report from a venue can be read back to function and line
+# (`cargo xtask symbolicate`, docs/crash-reports.md). The Windows .pdb is
+# packed by packaging/windows/package.ps1 as casparcg-client-<tag>-symbols.zip.
+#
+#   packaging/symbols.sh <platform> <version> <binary> [out-dir]
+#
+#   platform  linux-x86_64, macos-arm64 or macos-x86_64
+#
+# Writes <out-dir>/casparcg-client-v<version>-<platform>-symbols.tar.xz
+# (out-dir defaults to target/package). "symbols" in the name keeps the
+# updater from ever taking it for a client (ClientRelease::asset_for), and
+# .tar.xz matches none of the package endings it looks for.
+#
+# Linux: the binary must be built with debug info
+# (CARGO_PROFILE_RELEASE_DEBUG=line-tables-only). The DWARF is copied out to
+# casparcg-client.debug and then removed from <binary> itself, which is left
+# with a .gnu_debuglink to it, so the packages made from <binary> afterwards
+# carry none (make-deb.sh and make-appimage.sh strip the symbol table too).
+#
+# macOS: the binary must be built with debug info and
+# CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=unpacked, which leaves the DWARF in the
+# object files; dsymutil gathers it into casparcg-client.dSYM. <binary> is
+# not changed.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
+# shellcheck source=version.sh
+. "$HERE/version.sh"
+
+USAGE="usage: symbols.sh <linux-x86_64|macos-arm64|macos-x86_64> <version> <binary> [out-dir]"
+PLATFORM="${1:?$USAGE}"
+parse_version "${2:?$USAGE}"
+BINARY="${3:?$USAGE}"
+OUT="${4:-$ROOT/target/package}"
+[ -f "$BINARY" ] || { echo "no binary at $BINARY" >&2; exit 1; }
+
+TAG="v$VERSION"
+ASSET="casparcg-client-$TAG-$PLATFORM-symbols.tar.xz"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$OUT"
+
+case "$PLATFORM" in
+    linux-*)
+        DEBUG="$WORK/casparcg-client.debug"
+        if ! objdump -h "$BINARY" | grep -q '\.debug_line'; then
+            echo "$BINARY has no line tables: build it with CARGO_PROFILE_RELEASE_DEBUG=line-tables-only" >&2
+            exit 1
+        fi
+        objcopy --only-keep-debug --compress-debug-sections=zlib "$BINARY" "$DEBUG"
+        objcopy --strip-debug --add-gnu-debuglink="$DEBUG" "$BINARY"
+        # The build ID ties the two together; gdb and debuginfod match on it.
+        id() { readelf -n "$1" 2>/dev/null | sed -n 's/^ *Build ID: *//p'; }
+        if [ "$(id "$BINARY")" != "$(id "$DEBUG")" ]; then
+            echo "the build IDs of $BINARY and its .debug differ" >&2
+            exit 1
+        fi
+        echo "build ID $(id "$BINARY")"
+        tar -cJf "$OUT/$ASSET" -C "$WORK" casparcg-client.debug
+        ;;
+    macos-*)
+        DSYM="$WORK/casparcg-client.dSYM"
+        dsymutil "$BINARY" -o "$DSYM"
+        DWARF="$(find "$DSYM/Contents/Resources/DWARF" -type f | head -n1)"
+        if ! dwarfdump --debug-line "$DWARF" | grep -q 'include_directories\|file_names\|Line table'; then
+            echo "$DSYM has no line tables: build with debug info and split-debuginfo=unpacked" >&2
+            exit 1
+        fi
+        # The UUIDs tie the two together; atos and lldb match on them.
+        uuids() { dwarfdump --uuid "$1" | awk '{print $2}' | sort; }
+        if [ "$(uuids "$BINARY")" != "$(uuids "$DSYM")" ]; then
+            echo "the UUIDs of $BINARY and its dSYM differ" >&2
+            exit 1
+        fi
+        echo "UUID $(uuids "$BINARY")"
+        tar -cJf "$OUT/$ASSET" -C "$WORK" casparcg-client.dSYM
+        ;;
+    *)
+        echo "$USAGE" >&2
+        exit 1
+        ;;
+esac
+echo "  $ASSET  $(du -h "$OUT/$ASSET" | cut -f1)"
