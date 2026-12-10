@@ -79,6 +79,9 @@ pub enum LibraryRequest {
     },
     /// `LibraryFilterChangedEvent`.
     FilterChanged(String),
+    /// `LibraryItemSelectedEvent`, from the mock Library only: with a
+    /// running client the Inspector hears it on the bus.
+    Selected(caspar_db::LibraryModel),
 }
 
 impl LibraryRequest {
@@ -97,6 +100,9 @@ impl LibraryRequest {
     }
 
     fn from_panel(event: &caspar_panel_library::LibraryEvent) -> Option<Self> {
+        if let caspar_panel_library::LibraryEvent::LibraryItemSelected(model) = event {
+            return Some(LibraryRequest::Selected(model.clone()));
+        }
         Self::from_event(&caspar_panel_library::bridge::to_core(event.clone()))
     }
 }
@@ -275,7 +281,7 @@ pub struct HostedPanels {
     /// Each rundown's items on air: timers, servers, GPO, movie OSC. One
     /// player per tab, as each `RundownTreeWidget` runs its own items; a
     /// closed tab's player goes with it.
-    onair: BTreeMap<TabId, crate::onair_host::OnAirHost>,
+    pub(crate) onair: BTreeMap<TabId, crate::onair_host::OnAirHost>,
     /// The Shotbox's items, which are no rundown's rows.
     shots: crate::onair_host::OnAirHost,
     /// The rundown the Shotbox's player is given: always empty.
@@ -459,11 +465,18 @@ impl HostedPanels {
         }
     }
 
+    /// Whether [`play`](Self::play) left on-air events the panels have not
+    /// seen yet.
+    pub fn has_onair_events(&self) -> bool {
+        !self.onair_events.is_empty()
+    }
+
     /// Plays what the rundown decided since the last call (its
     /// `Effect::Execute`s and the rest), and the items' timers and movie OSC
     /// that are due. Cheap when there is nothing to do. Called before each
-    /// frame and while the window is hidden (`App::logic`), and from
-    /// [`pump`](Self::pump); what comes out waits for the panels there.
+    /// frame and while the window is hidden (`App::logic`), from
+    /// [`pump`](Self::pump), and after the frame for what its keys and menus
+    /// played; what comes out waits for the panels there.
     pub fn play(&mut self, services: Option<&Services>) {
         let mut effects: BTreeMap<TabId, Vec<caspar_rundown::Effect>> = BTreeMap::new();
         for (tab, effect) in self.rundown.model.take_effects() {
@@ -475,23 +488,14 @@ impl HostedPanels {
         let redirect = self.preview_redirect;
         let mut outside = None;
         for tab in tabs {
-            let effects = effects.remove(&tab).unwrap_or_default();
-            let onair = self.onair.entry(tab).or_default();
-            if effects.is_empty() && !onair.due() {
+            let tab_effects = effects.remove(&tab).unwrap_or_default();
+            if tab_effects.is_empty() && !self.onair.entry(tab).or_default().due() {
                 continue;
             }
             let outside = outside.get_or_insert_with(|| outside_for(&hook, services, redirect));
-            // A row played again loses its STOPPED badge.
-            for effect in &effects {
-                if let caspar_rundown::Effect::Execute { item, .. } = effect {
-                    self.rundown.model.clear_stopped(tab, *item);
-                }
+            if let Some(gateway) = self.play_tab(tab, tab_effects, outside) {
+                self.follow_gateways(outside, &mut effects, gateway);
             }
-            let Some(rundown) = self.rundown.model.rundown_of_mut(tab) else {
-                continue;
-            };
-            let events = onair.frame(rundown, outside, effects);
-            self.played(tab, events);
         }
         // A rundown's Stop Auto-Loops reaches every tab and the Shotbox.
         self.stop_all_if_asked(services);
@@ -575,16 +579,94 @@ impl HostedPanels {
         let events = self.rundown.model.edit_tab(tab, |rundown| {
             onair.execute(rundown, &outside, playout, source, item, preview_active)
         });
-        self.played(tab, events);
+        if let Some(gateway) = self.played(tab, events) {
+            self.follow_gateways(&outside, &mut BTreeMap::new(), gateway);
+        }
         self.stop_all_if_asked(services);
     }
 
+    /// One tab's player over `effects` (the rundown's, as the model took
+    /// them), its due timers and its movies' OSC. Returns the id of the last
+    /// gateway into another tab it reached ([`played`](Self::played)).
+    fn play_tab(
+        &mut self,
+        tab: TabId,
+        effects: Vec<caspar_rundown::Effect>,
+        outside: &crate::onair_host::Outside,
+    ) -> Option<String> {
+        // A row played again loses its STOPPED badge.
+        for effect in &effects {
+            if let caspar_rundown::Effect::Execute { item, .. } = effect {
+                self.rundown.model.clear_stopped(tab, *item);
+            }
+        }
+        let onair = self.onair.entry(tab).or_default();
+        let rundown = self.rundown.model.rundown_of_mut(tab)?;
+        let events = onair.frame(rundown, outside, effects);
+        self.played(tab, events)
+    }
+
+    /// `RundownWidget`'s `handleCrossTabGateway`, `handleCrossTabGatewayRelay`
+    /// and `handleCrossTabFocusGateway`, in the call that reached the
+    /// gateway: the workspace finds the other tab and executes there, and
+    /// that tab's own player plays what came of it at once, round after
+    /// round, as [`caspar_onair::TabsPlayout`] does. In the original the
+    /// signals are direct connections, so the other tab plays before
+    /// anything else happens; following them only at the window's next pass
+    /// would let other timers go first, and stop a chain while the window is
+    /// hidden (only [`play`](Self::play) runs then).
+    ///
+    /// `waiting` holds effects taken off the rundowns earlier and not played
+    /// yet: a tab played here takes its own first, as they were made first.
+    fn follow_gateways(
+        &mut self,
+        outside: &crate::onair_host::Outside,
+        waiting: &mut BTreeMap<TabId, Vec<caspar_rundown::Effect>>,
+        mut gateway: String,
+    ) {
+        for round in 0.. {
+            let vm = &mut self.rundown.model;
+            vm.workspace_mut().pump(outside.host.as_ref());
+            vm.settle();
+            let mut by_tab: Vec<(TabId, Vec<caspar_rundown::Effect>)> = Vec::new();
+            for (tab, effect) in vm.take_effects() {
+                match by_tab.iter_mut().find(|(t, _)| *t == tab) {
+                    Some((_, effects)) => effects.push(effect),
+                    None => by_tab.push((tab, vec![effect])),
+                }
+            }
+            if by_tab.is_empty() {
+                return;
+            }
+            if round == caspar_onair::gateway::MAX_ROUNDS {
+                // The original recursed until it crashed; say which gateway,
+                // so whoever built the loop can find it.
+                log::warn!(
+                    "Gateways keep leading from tab to tab; chain cut at gateway \"{gateway}\""
+                );
+                return;
+            }
+            let mut again = false;
+            for (tab, effects) in by_tab {
+                let mut all = waiting.remove(&tab).unwrap_or_default();
+                all.extend(effects);
+                if let Some(next) = self.play_tab(tab, all, outside) {
+                    gateway = next;
+                    again = true;
+                }
+            }
+            if !again {
+                return;
+            }
+        }
+    }
+
     /// What a tab's player reported: a gateway that leads into another tab
-    /// (and the rundown's other words for the tabs) goes to the workspace,
-    /// which executes it there at its next pump (`RundownWidget`'s
-    /// `crossTabGateway*` slots), where that tab's own player plays it. The
-    /// rest waits for the panels.
-    fn played(&mut self, tab: TabId, events: Vec<caspar_onair::Event>) {
+    /// (and the rundown's other words for the tabs) goes to the workspace.
+    /// Returns the id of the last gateway that did; the caller then follows it with
+    /// [`follow_gateways`](Self::follow_gateways). The rest waits for the
+    /// panels.
+    fn played(&mut self, tab: TabId, events: Vec<caspar_onair::Event>) -> Option<String> {
         use caspar_rundown::Effect as E;
         let mut for_tabs = Vec::new();
         let before = self.onair_events.len();
@@ -603,6 +685,12 @@ impl HostedPanels {
         // A pass with nothing to report (the movie subscriptions being
         // checked) changed nothing: the view stays as it is.
         let quiet = for_tabs.is_empty() && self.onair_events.len() == before;
+        let crossing = for_tabs.iter().rev().find_map(|effect| match effect {
+            E::CrossTabGateway { gateway_id, .. }
+            | E::CrossTabGatewayRelay { gateway_id, .. }
+            | E::CrossTabFocusGateway { gateway_id, .. } => Some(gateway_id.clone()),
+            _ => None,
+        });
         let vm = &mut self.rundown.model;
         if !for_tabs.is_empty() {
             vm.workspace_mut().rundown_effects(tab, for_tabs);
@@ -610,6 +698,7 @@ impl HostedPanels {
         if !quiet {
             vm.settle();
         }
+        crossing
     }
 
     /// Carries out what the Library asked: rows and presets into the
@@ -629,6 +718,7 @@ impl HostedPanels {
                 LibraryRequest::FilterChanged(filter) => {
                     self.inspector.library_filter_changed(filter)
                 }
+                LibraryRequest::Selected(model) => self.inspector.library_selected(model),
             }
         }
         for value in self.rundown.model.take_template_data() {
@@ -1784,6 +1874,44 @@ mod tests {
         panel.double_click(Page::Preset, 0);
         panels.pump(chrono::Local::now(), None);
         assert_eq!(labels(&panels), ["Video", "logo"]);
+    }
+
+    /// Without a database there is no bus: a Library click goes to the
+    /// Inspector directly. With one, the Inspector hears it on the bus, so
+    /// the Library's own requests never carry it.
+    #[test]
+    fn a_library_selection_reaches_the_inspector_without_a_database() {
+        use caspar_panel_library::{LibraryEvent, LibraryModel};
+        let model = LibraryModel {
+            name: "AMB".into(),
+            r#type: "MOVIE".into(),
+            ..LibraryModel::default()
+        };
+        assert_eq!(
+            LibraryRequest::from_panel(&LibraryEvent::LibraryItemSelected(model.clone())),
+            Some(LibraryRequest::Selected(model.clone()))
+        );
+        assert_eq!(
+            LibraryRequest::from_event(&caspar_panel_library::bridge::to_core(
+                LibraryEvent::LibraryItemSelected(model)
+            )),
+            None
+        );
+
+        let mut panels = HostedPanels::new(&Config::schema_defaults(), None, false);
+        let Library::Mock(panel) = &mut panels.library else {
+            panic!("no database: the mock Library")
+        };
+        panel.load_library();
+        MockViewModel::deliver(panel);
+        // Tools > Video, a row that selects an item.
+        let page = caspar_panel_library::Page::Tools;
+        let video = (0..panel.tree(page).rows.len())
+            .find(|&r| panel.tree(page).rows[r].text(0) == "Video")
+            .expect("Video tool");
+        panel.click(page, video, Default::default());
+        panels.pump(chrono::Local::now(), None);
+        assert_eq!(panels.inspector.library_selections_waiting(), 1);
     }
 
     /// With a database, rows and presets reach the tabs through the window's
