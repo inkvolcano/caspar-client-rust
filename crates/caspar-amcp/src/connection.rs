@@ -412,9 +412,8 @@ async fn run(
             continue;
         };
 
-        // Every command leaves at once, even while an earlier one is
-        // unanswered: a difference (amcp/tcp-nodelay).
-        let _ = stream.set_nodelay(true);
+        // Nagle stays on, as on the original's QTcpSocket (no LowDelayOption):
+        // the commands of a burst leave in the same segments (oracle/wire).
         if let Some(keepalive) = &options.keepalive {
             set_keepalive(&stream, keepalive);
         }

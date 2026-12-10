@@ -38,7 +38,6 @@ import time
 ALLOWED = [
     (r"^tcp amcp:", r"^setsockopt (SO_KEEPALIVE|TCP_KEEPIDLE|TCP_KEEPINTVL|TCP_KEEPCNT|TCP_USER_TIMEOUT)\b",
      "amcp/tcp-keepalive"),
-    (r"^tcp amcp:", r"^setsockopt TCP_NODELAY 1$", "amcp/tcp-nodelay"),
 ]
 
 # Socket options that put nothing different on the wire: setting the

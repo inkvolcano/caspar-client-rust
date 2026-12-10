@@ -50,14 +50,6 @@ caspar-repository's.
   shown, and retried every five seconds. A server that is alive but slow to
   answer AMCP is not affected: there is still no reply timeout, as in the
   original. <!-- difference: amcp/tcp-keepalive -->
-- **Each command is sent at once** (`TCP_NODELAY`). The original's
-  `QTcpSocket` leaves Nagle on, so a command written while an earlier one is
-  still unanswered waits until the server acknowledges the earlier one:
-  usually its reply, or the server's delayed-ACK timer (about 40 ms on
-  Linux, up to 200 ms on Windows). An operator firing a second row, an
-  AutoPlay hand-over or a GPI/OSC trigger while a slow `PLAY` or `CG ADD`
-  is pending was held that long. The bytes and their order are the same;
-  only the hold is gone (oracle/wire allows this option). <!-- difference: amcp/tcp-nodelay (no test: Nagle holds show only against a delaying peer, not on loopback; oracle/wire records the option against the C++ client) -->
 - **`resolveIpAddress` waits at most 250 ms** (`resolve::SharedResolver`,
   used by caspar-core's `AmcpDevice`). The lookup runs on a thread of its
   own; a slower one returns empty for now and its answer is kept for the
