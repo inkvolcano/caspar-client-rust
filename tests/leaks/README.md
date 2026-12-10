@@ -18,17 +18,20 @@ of every pool), then reads a baseline, runs the cycles with a reading every
 tenth of the way, and reads again once threads and sockets have had up to
 ten seconds to go. Within its limit a reading still fails as "still
 climbing" when, over the second half (the 500 to 1,000 readings), two or
-more readings set a new high by more than an eighth of the limit (a leak
-that starts late, a staircase), or it grew by more than five sixteenths of
-the limit while rising in at least four of the five tenths (a steady leak:
-about 41 heap bytes a cycle or more). A single step part way through, or a
-transient that comes back to a level already seen, passes.
+more readings rise by more than an eighth of the limit to a level not seen
+earlier in the second half (a leak that starts late, a staircase), or the
+median of the five tenths grew by more than a sixteenth of the limit (a
+steady leak: about 41 heap bytes a cycle or more; not applied to RSS,
+which swings by a megabyte a tenth). A single step part way
+through, a little creep around it, or a transient that comes back to a level
+already seen, passes.
 
 The window runs with What's New's start-up offer off and the daily server
 release check off (`ServerReleaseCheck=false`): both fire on timers (10 s,
-60 s) part way through a run, and the release check's request (a lookup
-thread, a socket, the release list it keeps) showed in CI as a one-off
-step of about 50 KB, a thread and a descriptor.
+60 s) part way through a run. The release check's request to GitHub, through
+the client's shared HTTP client, is the likely source of a one-off step seen
+in CI (about 50 KB kept, a thread and a descriptor that came and went); what
+kept the 50 KB was not found. The check itself keeps only a version string.
 
 The table of readings is printed and written to
 `target/leaks/<scenario>.md` (the CI job puts it in the run's summary).

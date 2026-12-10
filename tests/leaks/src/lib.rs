@@ -159,17 +159,17 @@ fn child_processes() -> Option<i64> {
 /// The second half of the run is read every tenth (500, 600, ... 1,000),
 /// and a metric still climbing there fails even inside its limit, when
 /// either
-/// - two or more of those readings set a new high for the second half by
-///   more than an eighth of the limit (a leak that starts late, or a
-///   staircase of steps), or
-/// - it grew by more than five sixteenths of the limit from the 500
-///   reading to the 1,000 one, rising in at least four of the five tenths
-///   (a steady leak: from about 41 heap bytes a cycle, about 41 KB over the
-///   run, even with one noisy reading).
+/// - two or more readings rise by more than an eighth of the limit over
+///   the reading before, to a level not within an eighth of any earlier
+///   second-half reading (a leak that starts late, or a staircase), or
+/// - the median of the five tenths grew by more than a sixteenth of the
+///   limit (a steady leak, from about 41 heap bytes a cycle; one noisy
+///   reading does not move the median). Not for RSS, which swings by a
+///   megabyte a tenth; the heap reading is the exact one.
 ///
-/// A single step, such as a timer firing once part way through, makes one
-/// new high and is not a climb; nor is a transient that comes back to a
-/// level already seen.
+/// A single step, such as a timer firing once part way through, is not a
+/// climb, even with a little creep around it; nor is a transient that
+/// comes back to a level already seen.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     /// Live heap, bytes.
@@ -289,20 +289,27 @@ fn failures(baseline: &Reading, late: &[Reading], last: &Reading, limits: &Limit
         if steps.is_empty() {
             continue;
         }
-        // New highs only: a reading that merely gets back to a level the
-        // second half already had (a transient seen twice) is not a climb.
-        let mut high = values[0];
-        let mut big = 0;
-        for value in &values[1..] {
-            if value - high > limit / 8 {
-                big += 1;
-            }
-            high = high.max(*value);
-        }
-        // Judged on the net growth, so one noisy reading cannot hide it.
-        let net = values[values.len() - 1] - values[0];
-        let rising = steps.iter().filter(|g| **g > 0).count();
-        let steady = net > limit * 5 / 16 && rising + 1 >= steps.len();
+        // Rises to a level not seen before: a reading more than an eighth
+        // of the limit above the one before it and not within an eighth of
+        // any earlier second-half reading. A transient that comes back to
+        // a level already seen does not count; one that comes and goes
+        // does not hide a later climb.
+        let eighth = limit / 8;
+        let big = (1..values.len())
+            .filter(|&k| {
+                values[k] - values[k - 1] > eighth
+                    && values[..k].iter().all(|v| (values[k] - v).abs() > eighth)
+            })
+            .count();
+        // A steady leak raises every tenth alike: the median tenth. One
+        // noisy reading moves two tenths in opposite directions, and a
+        // single step moves one, so neither shifts the median.
+        let mut sorted = steps.clone();
+        sorted.sort_unstable();
+        // Not for RSS: glibc takes and gives back pages in lumps, so its
+        // tenths swing by a megabyte either way (seen locally); the heap is
+        // the exact check for a steady leak.
+        let steady = metric != "RSS KiB" && sorted[sorted.len() / 2] > limit / 16;
         if big >= 2 || steady {
             let list: Vec<String> = steps.iter().map(|g| format!("{g:+}")).collect();
             out.push(format!(
@@ -546,6 +553,57 @@ mod tests {
         let f = report.failures();
         assert_eq!(f.len(), 1, "{f:?}");
         assert!(f[0].contains("still climbing"), "{f:?}");
+    }
+
+    #[test]
+    fn one_step_with_a_little_creep_is_not_a_climb() {
+        // +50,000 at 700, then 16 bytes more kept at each later reading.
+        let report = run(|n| match n {
+            n if n < 700 => 0,
+            700 => 50_000,
+            n => 50_000 + 16 * ((n - 700) / 100) as i64,
+        });
+        assert!(report.failures().is_empty(), "{:?}", report.failures());
+    }
+
+    #[test]
+    fn rss_swinging_by_pages_is_not_a_climb() {
+        // shell-open-close-rundown, release, locally: RSS KiB 500-1,000.
+        let base = reading(1_000_000, 4);
+        let rss = [89_832, 88_576, 89_864, 90_556, 89_760, 90_572];
+        let late: Vec<Reading> = rss
+            .iter()
+            .map(|k| Reading {
+                rss_kib: Some(*k),
+                ..base
+            })
+            .collect();
+        let last = late[5];
+        let base = Reading {
+            rss_kib: Some(89_832),
+            ..base
+        };
+        assert!(failures(&base, &late, &last, &Limits::default()).is_empty());
+    }
+
+    #[test]
+    fn a_transient_does_not_hide_a_late_leak() {
+        // The CI transient at 600-800, and 300 bytes a cycle from 800.
+        let table = [0, 0, 0, 0, 0, 0, 193_011, 192_928, 192_928, 30_000, 60_000];
+        let report = run(|n| table[n / 100]);
+        let f = report.failures();
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(f[0].contains("still climbing"), "{f:?}");
+    }
+
+    #[test]
+    fn noise_at_the_500_reading_does_not_hide_a_steady_leak() {
+        for (rate, extra) in [(60, 10_000), (50, 5_000)] {
+            let report = run(|n| rate * n as i64 + if n == 500 { extra } else { 0 });
+            let f = report.failures();
+            assert_eq!(f.len(), 1, "{rate} B/cycle: {f:?}");
+            assert!(f[0].contains("still climbing"), "{f:?}");
+        }
     }
 
     #[test]
