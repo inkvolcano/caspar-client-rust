@@ -905,9 +905,11 @@ name = "caspar-ops"
 version = "0.1.0"
 dependencies = [
  "caspar-common",
+ "caspar-db",
  "chrono",
  "eframe",
  "egui",
+ "gethostname",
  "log",
  "qtcompat",
  "regex",
@@ -1102,6 +1104,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-rundown-tabs"
+version = "0.1.0"
+dependencies = [
+ "caspar-common",
+ "caspar-core",
+ "caspar-db",
+ "caspar-panel-rundown",
+ "caspar-rundown",
+ "caspar-web",
+ "qtcompat",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "caspar-settings"
 version = "0.1.0"
 dependencies = [
@@ -1119,12 +1137,13 @@ name = "caspar-sheets"
 version = "0.1.0"
 dependencies = [
  "caspar-common",
+ "caspar-db",
+ "caspar-ops",
  "caspar-updater",
  "chrono",
  "eframe",
  "egui",
  "flate2",
- "gethostname",
  "hex",
  "image",
  "md-5 0.11.0",
@@ -1143,20 +1162,25 @@ dependencies = [
 name = "caspar-ui"
 version = "0.1.0"
 dependencies = [
+ "caspar-amcp",
  "caspar-commands",
  "caspar-common",
  "caspar-core",
  "caspar-db",
  "caspar-gpi",
  "caspar-log",
+ "caspar-ops",
  "caspar-osc",
+ "caspar-panel-action",
  "caspar-panel-library",
  "caspar-panel-ndi",
  "caspar-panel-rundown",
  "caspar-panel-settings",
  "caspar-panel-status",
+ "caspar-preview",
  "caspar-repository",
  "caspar-rundown",
+ "caspar-sheets",
  "caspar-updater",
  "caspar-web",
  "chrono",
@@ -1166,6 +1190,7 @@ dependencies = [
  "image",
  "log",
  "qtcompat",
+ "raw-window-handle",
  "read-fonts",
  "rfd",
  "tempfile",

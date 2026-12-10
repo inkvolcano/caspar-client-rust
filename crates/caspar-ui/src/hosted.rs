@@ -114,8 +114,18 @@ pub struct HostedPanels {
     /// The NDI panel (`caspar-panel-ndi`); NDI starts the first time it is
     /// drawn.
     pub ndi: caspar_panel_ndi::NdiPanelView,
+    /// Preview, Live and Audio Levels (`caspar-preview`).
+    pub media: crate::host::preview::MediaPanels,
     /// View > Compact View as last handed to the rundown.
     pub shell_compact: bool,
+    /// Shotbox, Trigger Banks, Simple Mode and the show-operation dialogs
+    /// (`caspar-ops`).
+    pub ops: crate::host::ops::OpsHost,
+    /// The Sheets panel, the data resolver and the sheet cache
+    /// (`caspar-sheets`).
+    pub sheets: crate::host::sheets::HostedSheets,
+    /// The Action panel under the rundown, hidden as in the original.
+    pub action: crate::host::action::HostedAction,
 }
 
 fn collapsed(config: &Config, id: &str) -> bool {
@@ -187,7 +197,13 @@ impl HostedPanels {
             performance: PerformancePanel::new(collapsed(config, "Performance")),
             server_status,
             ndi: crate::ndi::panel(config, safe_start),
+            media: crate::host::preview::MediaPanels::new(config, services, safe_start),
             shell_compact: false,
+            ops: crate::host::ops::OpsHost::new(config, services, safe_start),
+            sheets: crate::host::sheets::HostedSheets::new(services),
+            action: crate::host::action::HostedAction::new(crate::theme::Theme::from_config(
+                config.get("Theme"),
+            )),
         }
     }
 
@@ -223,6 +239,7 @@ impl HostedPanels {
         let time = clock_text(now);
         let mut status = Vec::new();
         self.library.pump(services);
+        self.media.pump(&self.rundown.model);
         let vm = self.rundown_vm_mut();
         let messages = vm.take_messages();
         let effects = vm.take_effects();
@@ -277,6 +294,8 @@ impl HostedPanels {
                 _ => {}
             }
         }
+        self.sheets
+            .pump(&mut self.activity, &mut self.http_log, &time, now_ms);
         status
     }
 
@@ -562,7 +581,10 @@ impl ServerStatusHost for ShellHost<'_> {
     }
     fn relay_check_now(&mut self) {}
     fn frozen_channels(&self) -> Vec<(String, i32)> {
-        Vec::new()
+        caspar_preview::frozen_outputs::FrozenOutputs::instance()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .frozen_channels()
     }
     fn latest_stable_release(&self) -> Option<String> {
         self.help?.latest_stable_release()
@@ -624,18 +646,19 @@ impl HttpLogHost for HttpLogHostOf<'_, '_> {
     }
 }
 
-/// The performance panel stores its collapsed state under its own id.
-pub struct PerformanceHostOf<'a, 'b>(pub &'a mut ShellHost<'b>);
+/// The performance panel stores its collapsed state under its own id, and
+/// shows the Sheets reads by key with their per-minute limit.
+pub struct PerformanceHostOf<'a, 'b>(pub &'a mut ShellHost<'b>, pub (Vec<SheetsKeyUsage>, i32));
 
 impl PerformanceHost for PerformanceHostOf<'_, '_> {
     fn now_ms(&self) -> i64 {
         self.0.now_ms()
     }
     fn sheets_usage(&self) -> Vec<SheetsKeyUsage> {
-        Vec::new()
+        self.1 .0.clone()
     }
     fn sheets_quota_limit(&self) -> i32 {
-        60
+        self.1 .1
     }
     fn save_collapsed(&mut self, collapsed: bool) {
         self.0.save_panel_collapsed("Performance", collapsed);
@@ -724,7 +747,7 @@ mod tests {
         ActivityHost::save_setting(&mut h, "BigBoldMode", "true");
         ClockHost::save_collapsed(&mut h, true);
         HttpLogHostOf(&mut h).save_collapsed(true);
-        PerformanceHostOf(&mut h).save_collapsed(false);
+        PerformanceHostOf(&mut h, (Vec::new(), 60)).save_collapsed(false);
         let h_writes = std::mem::take(&mut h.writes);
         assert_eq!(s.config.get("BigBoldMode"), "true");
         assert_eq!(s.config.get("PanelCollapsed_Clock"), "true");

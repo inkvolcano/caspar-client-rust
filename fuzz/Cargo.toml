@@ -12,6 +12,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 caspar-amcp = { path = "../crates/caspar-amcp" }
 caspar-common = { path = "../crates/caspar-common" }
+caspar-commands = { path = "../crates/caspar-commands" }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 
 # Its own workspace: the fuzz targets need nightly and libFuzzer, so they stay
@@ -39,6 +40,13 @@ bench = false
 [[bin]]
 name = "rundown_xml"
 path = "fuzz_targets/rundown_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rundown_reader"
+path = "fuzz_targets/rundown_reader.rs"
 test = false
 doc = false
 bench = false
