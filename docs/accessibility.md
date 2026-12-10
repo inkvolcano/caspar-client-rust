@@ -145,6 +145,60 @@ Compared with the .ui tab orders in `docs/ui-layout/`:
   editor keys (`caspar_panel_settings::layout_editor::tests::the_editor_moves_the_focused_entry_from_the_keyboard`,
   `tab_reaches_the_editor_entries`, `alt_arrows_move_panels_within_and_between_lists`).
 
+- **Linux, Orca itself (item 357).** `tools/a11y/orca/run.sh [C++ binary]`
+  starts Orca 46 under Xvfb with its debug log, plays the scenes below with
+  real keys and keeps every phrase Orca speaks, next to the Qt client's on
+  the same data. The `orca` step of the `linux-desktop` workflow runs the
+  Rust half and fails on a control read as a bare role ("frame", "menu",
+  "push button") or a scene where nothing is read. Result in
+  [Orca read-out](#orca-read-out-linux) below.
+
+## Orca read-out (Linux)
+
+What Orca says, scene by scene (2026-12-10, Orca 46.1, Qt 6.4.2, the smoke
+rundown). The C++ client sets no accessible names, so Qt reads many controls
+by role alone ("layered pane", "tree", "1 spin button").
+
+| Scene | Rust | Qt (C++ client) |
+|---|---|---|
+| Where Am I (Orca+KP_Enter) | the window title | the window title |
+| File menu (click File, Down x3) | "File menu", "New Rundown", "Open Rundown...", "Open Rundown from repository..." | "File", "New Rundown", "Open Rundown...", "Open Rundown from repository..." |
+| Rundown, Home then Down x3 | each row: "Opener, movie, Server, channel 1, layer 10", "Card, still, Server, channel 1, layer 20", ... | "layered pane", "tree" (rows are item widgets: nothing per row) |
+| Inspector, Tab x8 from Label | "Label entry Red", "Choose... push button" and its tooltip, "Notes entry", ..., "Channel 1 spin button" | "text", "Audio Levels page tab list", "≡ push button", "layered pane", "1 spin button", "10 spin button" |
+| Settings (Ctrl+,), Tab x8 | "Settings dialog" and its note, "Search settings entry", "General toggle button pressed", "Rundown toggle button not pressed", ... | "Settings dialog" and its note, "tree", "Remove CasparCG Server push button", ..., "layered pane" |
+| Status bar (Orca+KP_Enter twice) | the window title (no status bar role) | the window title (no status bar role) |
+
+Where the two differ, the port reads more: Qt reads the Inspector and the
+rundown by role alone because the C++ client names nothing. The full log of
+a run is `report.md` and `<kind>-orca.debug` in the output folder.
+
+Fixed in this pass (each was wrong before):
+
+- **The window had no name.** Orca said "frame" for the main window and Where
+  Am I read nothing; the window's root node now carries the window title
+  (`a11y::name_window`), as Qt's top-level window does.
+- **The rundown rows were silent.** The tree has the focus and the arrows
+  move the current row, but no row ever got focus, so Orca said "Rundown
+  tree" and nothing more. The current row is now the tree's active
+  descendant, which Orca reads as the arrows move (as a QTreeView reports its
+  current index).
+- **Menus read as push buttons.** "New Rundown Ctrl+N push button" and two
+  bare "menu"s for the bar and the open menu. The bar is a menu bar, the open
+  menu is named after its title, titles and entries are menu items named
+  without their shortcut (the shortcut is their key binding), and the
+  checkable entries are check menu items with their state
+  (`a11y::menu_role`, `a11y::name_menu`). Orca now reads the File menu word
+  for word as in the C++ client.
+- **Settings opened without the focus.** The focus stayed on the main window,
+  so Tab walked the menu bar behind the dialog and Orca never read it. The
+  Settings window is now a modal dialog named "Settings" that takes the focus
+  on its search field, and gets it back if it ends up behind
+  (`a11y::modal_dialog`), as `QDialog::exec` does.
+
+Left as they are: Orca's status-bar command finds no status bar in either
+client (the C++ `StatusBarWidget` is a plain widget), and the Settings
+sections are toggle buttons where Qt has a list.
+
 ## Still to check by hand
 
 These need a Windows and a Mac with the real screen readers; the cloud

@@ -451,6 +451,7 @@ impl LivePanel {
     fn dialog_window(&mut self, ctx: &egui::Context) {
         let builder = egui::ViewportBuilder::default()
             .with_title("Live")
+            .with_app_id(caspar_common::DESKTOP_APP_ID)
             .with_inner_size([1280.0, 720.0])
             .with_fullscreen(self.dialog.is_fullscreen());
         let surface = &self.surface;
