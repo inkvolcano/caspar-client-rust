@@ -35,6 +35,7 @@ use caspar_panel_settings::deps::{
 use caspar_panel_settings::mock::RecordingServices;
 
 use crate::settings_services::sheets::SheetsServices;
+use crate::settings_services::appearance::AppearanceService;
 use crate::settings_services::templates::TemplateServices;
 use crate::settings_services::updates::UpdateServices;
 
@@ -199,6 +200,9 @@ pub struct CoreServices {
     /// (`caspar-sheets`), shared with the Sheets panel. `None` without a
     /// client (tests): those calls go to [`Self::pending`] then.
     pub sheets: Option<SheetsServices>,
+    /// Appearance, font size, meter clip level and the rundown's cached
+    /// settings ([`crate::settings_services::appearance`]).
+    pub appearance: AppearanceService,
     /// Update source, token and the server release rows
     /// ([`crate::settings_services::updates`]).
     pub updates: UpdateServices,
@@ -222,6 +226,7 @@ impl CoreServices {
             hotkeys_changed: false,
             update_requested: false,
             sheets: None,
+            appearance: AppearanceService::default(),
             updates: UpdateServices::default(),
             templates: None,
             pending: RecordingServices::default(),
@@ -318,19 +323,19 @@ impl SettingsServices for CoreServices {
     }
 
     fn appearance_changed(&mut self) {
-        self.pending.appearance_changed();
+        self.appearance.appearance_changed();
     }
 
     fn invalidate_rundown_config(&mut self) {
-        self.pending.invalidate_rundown_config();
+        self.appearance.invalidate_rundown_config();
     }
 
     fn apply_font_size(&mut self, pixels: i32) {
-        self.pending.apply_font_size(pixels);
+        self.appearance.apply_font_size(pixels);
     }
 
     fn set_meter_clip_db(&mut self, db: f64) {
-        self.pending.set_meter_clip_db(db);
+        self.appearance.set_meter_clip_db(db);
     }
 
     fn setup_gpi_port(&mut self, gpi: i32, rising_edge: bool) {

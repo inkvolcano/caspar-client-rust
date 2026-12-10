@@ -4,5 +4,6 @@
 //! go to `caspar_panel_settings::mock::RecordingServices`.
 
 pub mod sheets;
+pub mod appearance;
 pub mod templates;
 pub mod updates;

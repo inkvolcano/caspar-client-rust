@@ -251,6 +251,7 @@ impl HostedPanels {
             sheets: Some(hosted.sheets.inspector_link()),
         };
         hosted.inspector.link(links);
+        crate::settings_services::appearance::startup(config, &mut hosted);
         hosted
     }
 

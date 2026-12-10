@@ -20,6 +20,7 @@ use crate::remote::RemoteTriggers;
 use crate::server_status_feed::ServerStatusFeed;
 use crate::settings_host::{CoreServices, DbBackend};
 use crate::settings_services::sheets::SheetsServices;
+use crate::settings_services::appearance::AppearanceChanges;
 use crate::settings_services::templates::TemplateServices;
 use caspar_core::GpiUpdate;
 
@@ -36,6 +37,8 @@ pub enum WindowEvent {
     /// `undoLimitChanged(int)`: Settings > Undo history limit was changed
     /// ([`crate::host::undo::set_limit`]).
     UndoLimit(i32),
+    /// `unitSettingsChanged`: the rundown's delay and duration labels again.
+    UnitSettingsChanged,
 }
 
 /// The running client and what the window needs of it.
@@ -74,7 +77,10 @@ impl Services {
         let window_events = core.events.subscribe_where(|e| {
             matches!(
                 e,
-                Event::Statusbar(_) | Event::RebuildLayout | Event::UndoLimitChanged { .. }
+                Event::Statusbar(_)
+                    | Event::RebuildLayout
+                    | Event::UnitSettingsChanged
+                    | Event::UndoLimitChanged { .. }
             ) || crate::host::main_menu::is_menu_event(e)
         });
         let backend = DbBackend::new(core.database.clone());
@@ -171,6 +177,7 @@ impl Services {
                 Event::Statusbar(s) => vec![WindowEvent::Status(s.message, s.timeout, s.is_error)],
                 Event::RebuildLayout => vec![WindowEvent::RebuildLayout],
                 Event::UndoLimitChanged { limit } => vec![WindowEvent::UndoLimit(limit)],
+                Event::UnitSettingsChanged => vec![WindowEvent::UnitSettingsChanged],
                 other => crate::host::main_menu::changes_for(&other)
                     .into_iter()
                     .map(|(command, on)| WindowEvent::MenuEnabled(command, on))
@@ -204,6 +211,12 @@ impl Services {
     /// Settings > Check for Updates... was pressed since the last call.
     pub fn take_update_requested(&mut self) -> bool {
         self.settings_services.take_update_requested()
+    }
+
+    /// What Settings changed in the window's appearance since the last call
+    /// ([`crate::settings_services::appearance::apply`] puts it in place).
+    pub fn take_appearance_changes(&mut self) -> AppearanceChanges {
+        self.settings_services.appearance.take()
     }
 
     /// Whether the Settings dialog is open.

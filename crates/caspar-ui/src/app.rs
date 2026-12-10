@@ -19,6 +19,7 @@ use crate::menu::{self, Command, Entry, Menu};
 use crate::mock::MockData;
 use crate::panels::{self, PanelContext, PanelKind, Panels};
 use crate::services::{Services, WindowEvent};
+use crate::settings_services::appearance as appearance_service;
 use crate::shell::{Effect, PanicTarget, Shell, StatusMessage};
 use crate::shortcuts::{self, Action, Keyboard, Situation};
 use crate::theme;
@@ -168,6 +169,10 @@ impl CasparApp {
         let help = crate::host::help::Help::new(opened.as_ref());
         if options.demo {
             hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
+            hosted
+                .rundown
+                .model
+                .set_settings(appearance_service::display_settings(&shell.config));
         }
         // Main.cpp, 1.5 s after the window is up.
         let mut notices = Vec::new();
@@ -467,7 +472,8 @@ impl CasparApp {
             &mut self.hosted.server_status.model,
             now,
         );
-        for event in services.window_events() {
+        let events = services.window_events();
+        for event in events {
             match event {
                 WindowEvent::Status(text, ms, error) => {
                     let mut message = StatusMessage::with_timeout_ms(text, ms.into());
@@ -486,6 +492,12 @@ impl CasparApp {
                         .rundown
                         .model
                         .edit(|r| crate::host::undo::set_limit(r, limit));
+                }
+                WindowEvent::UnitSettingsChanged => {
+                    if let Some(services) = &self.services {
+                        self.shell.config = settings_from(services);
+                    }
+                    appearance_service::unit_settings_changed(&self.shell.config, &mut self.hosted);
                 }
             }
         }
@@ -976,6 +988,15 @@ impl CasparApp {
 
     fn dialogs(&mut self, ctx: &egui::Context) {
         let closed = self.services.as_mut().and_then(|s| s.settings_ui(ctx));
+        // Appearance, font size and the rundown's settings follow Settings
+        // while it is open, as the original's style sheet and caches do.
+        if let Some(services) = self.services.as_mut() {
+            let changes = services.take_appearance_changes();
+            if !changes.is_empty() {
+                self.shell.config = settings_from(services);
+                appearance_service::apply(&changes, &mut self.shell, &mut self.hosted);
+            }
+        }
         // `hotkeyChanged()` -> `loadHotkeys()`: as soon as Settings wrote a
         // hotkey, not when the dialog closes.
         if let Some(services) = self.services.as_mut() {
