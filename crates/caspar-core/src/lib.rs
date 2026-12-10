@@ -26,6 +26,8 @@
 
 pub mod amcp_device;
 pub mod bus;
+pub mod client;
+pub mod connection_test;
 pub mod deps;
 pub mod device_manager;
 pub mod event_manager;
@@ -40,6 +42,8 @@ mod qt;
 
 pub use amcp_device::AmcpDevice;
 pub use bus::{Bus, Subscription};
+pub use client::{ClientCore, ServerState};
+pub use connection_test::{ConnectionTest, TestOutcome};
 pub use device_manager::{DeviceManager, DeviceManagerEvent};
 pub use event_manager::EventManager;
 pub use events::Event;

@@ -682,6 +682,7 @@ dependencies = [
 name = "caspar-client"
 version = "0.1.0"
 dependencies = [
+ "caspar-core",
  "caspar-ui",
 ]
 
@@ -881,10 +882,15 @@ dependencies = [
 name = "caspar-ui"
 version = "0.1.0"
 dependencies = [
+ "caspar-core",
+ "caspar-db",
+ "caspar-panel-settings",
  "chrono",
  "eframe",
  "egui_dock",
  "qtcompat",
+ "rfd",
+ "tokio",
 ]
 
 [[package]]
