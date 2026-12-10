@@ -605,7 +605,7 @@ impl CasparApp {
                     &mut self.shell,
                     &mut self.hosted,
                     self.services.as_ref(),
-                    chrono::Local::now().naive_local(),
+                    chrono::Local::now(),
                 ) {
                     return;
                 }
@@ -1366,7 +1366,7 @@ impl CasparApp {
                 writes: &mut writes,
             },
             self.services.as_ref(),
-            local_now.naive_local(),
+            local_now,
         );
         if let Some(services) = &self.services {
             // Panel settings go to the database as the C++ panels write them.
@@ -1388,7 +1388,7 @@ impl CasparApp {
             &mut self.hosted,
             &mut self.shell,
             self.services.as_ref(),
-            local_now.naive_local(),
+            local_now,
         );
         // Simple Mode, time triggers and the Shotbox play now.
         let ops = self.hosted.ops_playout(self.services.as_ref());
