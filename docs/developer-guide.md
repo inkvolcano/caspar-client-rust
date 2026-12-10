@@ -636,6 +636,11 @@ test-only code is kept out of release builds, and for Dependabot and the
 MSRV (`rust-version`, checked by the `msrv` CI job). Upgrading egui is a
 port of its own: see [upgrading-egui.md](upgrading-egui.md),
 including how to check the panels visually.
+MSRV (`rust-version`, checked by the `msrv` CI job). Upgrading egui or
+egui_dock is a port of its own: see [upgrading-egui.md](upgrading-egui.md),
+including how to check the panels visually. Everything egui cannot yet do the
+way Qt does, and the plan to close each, is in [egui-limits.md](egui-limits.md);
+a new toolkit-caused difference gets a row there, not only a DIFFERENCES entry.
 
 ## Releases
 
