@@ -381,6 +381,7 @@ mod tests {
             .collect()
     }
 
+    // difference: ui/poll-timer-one-turn-delay-before
     #[test]
     fn polls_on_the_interval_and_applies_a_listing_a_frame_later() {
         let (mut r, g) = watched(true);
@@ -502,6 +503,7 @@ mod tests {
         (group.raw(), rows, seen)
     }
 
+    // difference: ui/every-open-tab-watched-each-group
     #[test]
     fn every_tab_s_groups_fill_from_their_own_commands_without_an_undo_step() {
         let mut vm = CoreRundownVm::in_memory();

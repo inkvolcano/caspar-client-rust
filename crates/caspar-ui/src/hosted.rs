@@ -182,11 +182,33 @@ impl Library {
         }
     }
 
-    /// Draws the panel for one frame.
+    /// Draws the panel for one frame: its title is the dock tab, so its
+    /// ≡ menu goes in the tab bar ([`crate::dock::tab_bar_corner`]) and
+    /// its own header row is off, as the original has one header.
     pub fn ui(&mut self, ui: &mut eframe::egui::Ui) {
+        fn draw<V: caspar_panel_library::LibraryViewModel>(
+            panel: &mut LibraryPanel<V>,
+            ui: &mut eframe::egui::Ui,
+        ) {
+            panel.set_own_header(false);
+            panel.ui(ui);
+            crate::dock::tab_bar_corner(ui, ui.scope_id().with("library-menu"), |ui| {
+                panel.menu_button(ui);
+            });
+        }
         match self {
-            Library::Mock(panel) => panel.ui(ui),
-            Library::Db { panel, .. } => panel.ui(ui),
+            Library::Mock(panel) => draw(panel, ui),
+            Library::Db { panel, .. } => draw(panel, ui),
+        }
+    }
+
+    /// Paints the panel in `theme`, with the `LibrarySectionLineColor`
+    /// setting (empty when unset).
+    pub fn set_theme(&mut self, theme: crate::theme::Theme, section_line: &str) {
+        let style = crate::host::library_style::library_style(theme, section_line);
+        match self {
+            Library::Mock(panel) => panel.set_style(style),
+            Library::Db { panel, .. } => panel.set_style(style),
         }
     }
 
@@ -473,9 +495,14 @@ impl HostedPanels {
                 .extend(events.into_iter().map(|e| (Some(tab), e)));
             self.rundown.model.settle();
         }
-        // The Shotbox's timers.
+        // A rundown's Stop Auto-Loops reaches every tab and the Shotbox.
+        self.stop_all_if_asked(services);
+        // The Shotbox's timers and its movies' OSC.
         self.shots.poll_programs();
         if self.shots.due() {
+            let rows = self.ops.shotbox.shotbox.rows.iter();
+            self.shots
+                .sync_shots(rows.filter_map(|row| row.row.as_deref()));
             let outside = outside.get_or_insert_with(|| outside_for(&hook, services, redirect));
             let events = self.shots.frame(&mut self.no_rundown, outside, Vec::new());
             self.onair_events
@@ -538,6 +565,7 @@ impl HostedPanels {
         });
         self.onair_events
             .extend(events.into_iter().map(|e| (Some(tab), e)));
+        self.stop_all_if_asked(services);
     }
 
     /// Carries out what the Library asked: rows and presets into the
@@ -666,23 +694,100 @@ impl HostedPanels {
                         self.rundown.model.edit(|r| r.select_edge_item(bottom));
                     }
                 }
-                ControlEffect::StopAllAutoLoops => {
-                    let mut outside = crate::onair_host::Outside::of(services);
-                    outside.preview_redirect = self.preview_redirect;
-                    for tab in self.rundown.model.tab_ids() {
-                        let onair = self.onair.entry(tab).or_default();
-                        let Some(rundown) = self.rundown.model.rundown_of_mut(tab) else {
-                            continue;
-                        };
-                        let events = onair.stop_all_auto_loops(rundown, &outside);
-                        self.onair_events
-                            .extend(events.into_iter().map(|e| (Some(tab), e)));
-                    }
-                    let events = self.shots.stop_shot_auto_loops(&outside);
-                    self.onair_events
-                        .extend(events.into_iter().map(|e| (None, e)));
-                }
+                ControlEffect::StopAllAutoLoops => self.stop_all_auto_loops(services),
                 _ => {}
+            }
+        }
+    }
+
+    /// `EventManager::stopAllAutoLoops`: every movie, still, template and
+    /// group widget hears it, in every rundown tab and in the Shotbox.
+    fn stop_all_auto_loops(&mut self, services: Option<&Services>) {
+        let outside = outside_for(&self.outside_override, services, self.preview_redirect);
+        for tab in self.rundown.model.tab_ids() {
+            let onair = self.onair.entry(tab).or_default();
+            onair.take_stop_all();
+            let Some(rundown) = self.rundown.model.rundown_of_mut(tab) else {
+                continue;
+            };
+            let events = onair.stop_all_auto_loops(rundown, &outside);
+            self.onair_events
+                .extend(events.into_iter().map(|e| (Some(tab), e)));
+        }
+        let events = self.shots.stop_shot_auto_loops(&outside);
+        self.onair_events
+            .extend(events.into_iter().map(|e| (None, e)));
+    }
+
+    /// A rundown's Stop Auto-Loops row fired: stops them everywhere.
+    fn stop_all_if_asked(&mut self, services: Option<&Services>) {
+        let mut asked = false;
+        for onair in self.onair.values_mut() {
+            asked |= onair.take_stop_all();
+        }
+        if asked {
+            self.stop_all_auto_loops(services);
+        }
+    }
+
+    /// What the Shotbox's movies reported: progress for the Activity panel
+    /// and a freeze, as the hidden widget's `setFrozen` reports it (no
+    /// badge: the Shotbox row has none).
+    fn shot_reports(&mut self, time: &str, now_ms: i64) {
+        use crate::onair_host::ShotReport;
+        for key in self.shots.take_gone_shots() {
+            if let Ok(mut outputs) =
+                caspar_preview::frozen_outputs::FrozenOutputs::instance().lock()
+            {
+                outputs.forget(shot_frozen_source(key));
+            }
+        }
+        for report in self.shots.take_shot_reports() {
+            match report {
+                ShotReport::Progress {
+                    channel,
+                    videolayer,
+                    shown,
+                    update,
+                } => self.activity.model.playback_progress(
+                    &caspar_core::events::PlaybackProgressEvent {
+                        channel,
+                        videolayer,
+                        label: shown,
+                        item_type: "MOVIE".into(),
+                        time: update.time,
+                        total_time: update.total_time,
+                        clip: update.clip,
+                        total_clip: update.total_clip,
+                        fps: update.frames_per_second,
+                        paused: false,
+                        looping: false,
+                    },
+                    now_ms,
+                ),
+                ShotReport::Frozen {
+                    key,
+                    shown,
+                    device,
+                    channel,
+                    on,
+                } => {
+                    if let Ok(mut outputs) =
+                        caspar_preview::frozen_outputs::FrozenOutputs::instance().lock()
+                    {
+                        outputs.report(shot_frozen_source(key), &device, channel, on);
+                    }
+                    if on {
+                        let event = Statusbar {
+                            message: format!(
+                                "FROZEN: {shown} on {device} channel {channel} has not moved for three seconds"
+                            ),
+                            timeout: 8000,
+                            is_error: true,
+                        };
+                        self.status_bar.model.message(&event, time, now_ms);
+                    }
+                }
             }
         }
     }
@@ -739,6 +844,7 @@ impl HostedPanels {
         self.library_requests(requests);
         self.media.pump(&self.rundown.model);
         let messages = self.rundown.model.take_messages();
+        let missing = crate::host::missing_media::pump(&mut self.rundown.model, services);
         self.play(services);
         for (tab, gone) in self.rundown.model.take_gone_frozen() {
             if let Ok(mut outputs) =
@@ -747,6 +853,7 @@ impl HostedPanels {
                 outputs.forget(frozen_source(tab, gone));
             }
         }
+        self.shot_reports(&time, now_ms);
         let events = std::mem::take(&mut self.onair_events);
         self.hear_http_responses();
         for (time, response) in std::mem::take(&mut self.http_received) {
@@ -759,10 +866,27 @@ impl HostedPanels {
             );
         }
         status.extend(messages);
+        status.extend(missing);
         let mut effects = Vec::new();
         for (tab, event) in events {
             use caspar_onair::{Event, Output};
             match event {
+                // The tab's player took all of its rundown's effects; the
+                // switches the workspace answers go back to it, as the
+                // original's tree raised them to the widget: a rundown opened
+                // with remote triggering on ticks Rundown > Allow Remote
+                // Triggering, a repository rundown locks itself.
+                Event::Rundown(
+                    effect @ (caspar_rundown::Effect::AllowRemoteTriggering { .. }
+                    | caspar_rundown::Effect::RepositoryRundown { .. }),
+                ) if tab.is_some() => {
+                    if let Some(tab) = tab {
+                        self.rundown
+                            .model
+                            .workspace_mut()
+                            .rundown_effects(tab, vec![effect]);
+                    }
+                }
                 Event::Rundown(effect) => effects.push(effect),
                 // Written already.
                 Event::Send { .. } => {}
@@ -1307,6 +1431,12 @@ impl PerformanceHost for PerformanceHostOf<'_, '_> {
     }
 }
 
+/// A Shotbox copy's key in `FrozenOutputs`: the top bit set, so it never
+/// meets a rundown row's.
+fn shot_frozen_source(key: u64) -> u64 {
+    (1 << 63) | key
+}
+
 /// The row's key in `FrozenOutputs` (the original's widget pointer): its tab
 /// and its id together, as ids are only unique within a tab.
 fn frozen_source(tab: caspar_rundown_tabs::TabId, item: caspar_rundown::ItemId) -> u64 {
@@ -1320,6 +1450,41 @@ mod tests {
 
     fn shell() -> Shell {
         Shell::new(Config::schema_defaults(), false)
+    }
+
+    #[test]
+    fn an_opened_rundown_with_remote_triggering_on_ticks_the_menu() {
+        use caspar_panel_rundown::RundownViewModel;
+        use caspar_rundown_io::Tab as FileTab;
+        let shell = shell();
+        let mut hosted = HostedPanels::new(&shell.config, None, false);
+        hosted.rundown.model = crate::rundown_vm::CoreRundownVm::in_memory();
+        let tab = hosted.rundown.model.active_tab().unwrap();
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>true</allowremotetriggering>
+    <item>
+        <type>STILL</type>
+        <devicename>Server</devicename>
+        <label>Card</label>
+        <name>CARD</name>
+    </item>
+</items>
+"#;
+        let entry = hosted.rundown.model.workspace_mut().tab_mut(tab).unwrap();
+        FileTab::paste(entry, xml).unwrap();
+        // The tab's player drains the rundown's effects before the
+        // workspace looks at them, as the window's frame does.
+        hosted.play(None);
+        let now = chrono::Local
+            .with_ymd_and_hms(2026, 12, 10, 9, 0, 0)
+            .unwrap();
+        hosted.pump(now, None);
+        hosted.rundown.model.settle();
+        let view = hosted.rundown.model.view();
+        let shown = &view.panes[0].tabs[0];
+        assert!(shown.allow_remote_triggering);
+        assert!(hosted.rundown.model.rundown().allow_remote_triggering());
     }
 
     #[test]
@@ -1623,5 +1788,136 @@ mod fault_tests {
     fn fault_text_names_the_row() {
         assert!(super::fault_text(Some("Intro")).starts_with("\"Intro\" stopped after an error"));
         assert!(super::fault_text(None).contains("playout carries on"));
+    }
+}
+
+#[cfg(test)]
+mod stop_all_tests {
+    use std::sync::{Arc, Mutex};
+
+    use caspar_commands::Command;
+    use caspar_onair::{Event, Output};
+    use caspar_rundown::{ActionSource, Place, PlayoutType};
+
+    use crate::config::Config;
+    use crate::rundown_vm::CoreRundownVm;
+
+    #[derive(Clone, Default)]
+    struct Recorder(Arc<Mutex<Vec<String>>>);
+
+    impl caspar_onair::Env for Recorder {
+        fn targets(&self, device: &str) -> caspar_playout::Targets {
+            caspar_playout::Targets {
+                primary: (device == "Studio A")
+                    .then(|| caspar_playout::DeviceTarget::new("Studio A", true, 0)),
+                shadows: Vec::new(),
+            }
+        }
+
+        fn channel_fps(&self, _device: &str) -> Option<Vec<f64>> {
+            Some(vec![25.0, 25.0])
+        }
+
+        fn settings(&self) -> caspar_onair::Settings {
+            caspar_onair::Settings {
+                delay_type: "Milliseconds".into(),
+                duration_unit: "Milliseconds".into(),
+                ..caspar_onair::Settings::default()
+            }
+        }
+    }
+
+    impl crate::onair_host::Servers for Recorder {
+        fn send(&self, _device: &str, command: &str) {
+            self.0.lock().unwrap().push(command.to_string());
+        }
+    }
+
+    fn looping_still(name: &str) -> caspar_rundown::Item<Command> {
+        let mut item = crate::rundown_vm::new_item("STILL", name, name, "Studio A").unwrap();
+        if let Command::Still(still) = &mut item.command {
+            still.set_auto_loop(true);
+        }
+        item
+    }
+
+    /// The countdown rows the Activity panel was told to remove, by tab.
+    fn removed(
+        hosted: &mut crate::hosted::HostedPanels,
+    ) -> Vec<(Option<caspar_rundown_tabs::TabId>, String)> {
+        std::mem::take(&mut hosted.onair_events)
+            .into_iter()
+            .filter_map(|(tab, event)| match event {
+                Event::Item(Output::AutoLoopCountdown(c)) if !c.active => Some((tab, c.label)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn play(hosted: &mut crate::hosted::HostedPanels, item: caspar_rundown::ItemId) {
+        hosted.execute_playout(
+            None,
+            PlayoutType::Play,
+            ActionSource::KeyPress,
+            Some(item),
+            false,
+        );
+        for _ in 0..3 {
+            hosted.play(None);
+        }
+    }
+
+    /// `RundownStopAutoLoopsWidget` fires `stopAllAutoLoops`, which every
+    /// movie, still, template and group widget hears, whatever tab it is
+    /// in: a Stop Auto-Loops row stops the loops of the other tabs too.
+    #[test]
+    fn a_stop_auto_loops_row_stops_the_loops_of_every_tab() {
+        let config = Config::schema_defaults();
+        let mut hosted = crate::hosted::HostedPanels::new(&config, None, false);
+        let mut vm = CoreRundownVm::default();
+        let (first, stop) = vm.edit(|r| {
+            let first = r.insert_item(looping_still("First"), Place::AfterCurrent);
+            let stop = r.insert_item(
+                crate::rundown_vm::new_item("STOPAUTOLOOPS", "Stop", "", "Studio A").unwrap(),
+                Place::AfterCurrent,
+            );
+            (first, stop)
+        });
+        let first_tab = vm.active_tab().unwrap();
+        vm.handle_event(&caspar_core::events::Event::from(
+            caspar_core::events::NewRundownEvent,
+        ));
+        let second_tab = vm.active_tab().unwrap();
+        assert_ne!(first_tab, second_tab);
+        let second = vm.edit(|r| r.insert_item(looping_still("Second"), Place::AfterCurrent));
+        let _ = vm.take_effects();
+        hosted.rundown.model = vm;
+        let recorder = Recorder::default();
+        let make = recorder.clone();
+        hosted.outside_override = Some(Arc::new(move || crate::onair_host::Outside {
+            servers: Box::new(make.clone()),
+            host: Box::new(crate::onair_host::Offline),
+            gpo: None,
+            preview_redirect: false,
+            runtime: None,
+        }));
+
+        // The second tab's still loops.
+        play(&mut hosted, second);
+        // The first tab's still loops, then its Stop Auto-Loops row plays.
+        hosted.rundown.model.cycle_tab(false);
+        assert_eq!(hosted.rundown.model.active_tab(), Some(first_tab));
+        play(&mut hosted, first);
+        assert!(removed(&mut hosted).is_empty());
+        play(&mut hosted, stop);
+        let mut gone = removed(&mut hosted);
+        gone.sort();
+        let mut want = vec![
+            (Some(first_tab), "First".to_string()),
+            (Some(second_tab), "Second".to_string()),
+        ];
+        want.sort();
+        assert_eq!(gone, want);
+        assert!(!recorder.0.lock().unwrap().is_empty());
     }
 }

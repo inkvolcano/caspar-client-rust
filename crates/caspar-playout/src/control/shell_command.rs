@@ -609,6 +609,7 @@ mod local_8bit_tests {
     /// A program the item started keeps the output pipe: the end is still
     /// reported as soon as the item's own program exits, with what it wrote.
     #[cfg(unix)]
+    // difference: ui/shell-command-s-output-what-wrote
     #[test]
     fn a_program_left_holding_the_pipe_does_not_hold_the_end() {
         let started = Instant::now();

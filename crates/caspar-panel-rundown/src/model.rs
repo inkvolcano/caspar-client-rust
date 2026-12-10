@@ -367,6 +367,8 @@ pub struct DisplaySettings {
     pub preview_redirect: bool,
     /// Settings > Allow Shell Command items to run (`AllowShellCommands`).
     pub allow_shell_commands: bool,
+    /// The theme's colours for the tree's rows and selection.
+    pub tree: crate::palette::TreeColors,
 }
 
 impl Default for DisplaySettings {
@@ -382,6 +384,7 @@ impl Default for DisplaySettings {
             autostep_highlight: String::new(),
             preview_redirect: false,
             allow_shell_commands: false,
+            tree: crate::palette::TreeColors::default(),
         }
     }
 }

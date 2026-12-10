@@ -258,6 +258,11 @@ pub struct WhatsNewDialog {
     pub hide_on_startup: bool,
     /// The change list.
     pub blocks: Vec<Block>,
+    /// Each block's height at a width, measured once, so a frame lays out
+    /// only the blocks in view. The list is long (CHANGES.html is over
+    /// 300 KB): laying all of it out every frame kept about 50 MB of text
+    /// layouts alive while the window was open (tests/leaks).
+    heights: Option<(f32, Vec<f32>)>,
 }
 
 impl WhatsNewDialog {
@@ -273,6 +278,7 @@ impl WhatsNewDialog {
         WhatsNewDialog {
             hide_on_startup: backend.config("HideWhatsNew") == "true",
             blocks,
+            heights: None,
         }
     }
 
@@ -307,31 +313,75 @@ impl WhatsNewDialog {
         if ok {
             self.accept(backend);
         }
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for block in &self.blocks {
-                match block {
-                    Block::Heading(level, text) => {
-                        let size = match level {
-                            1 => 22.0,
-                            2 => 18.0,
-                            _ => 15.0,
-                        };
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(text).strong().size(size));
-                    }
-                    Block::Paragraph(text) => {
-                        ui.label(text);
-                    }
-                    Block::Item(text) => {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label("\u{2022}");
-                            ui.label(text);
-                        });
-                    }
-                }
+        let blocks = &self.blocks;
+        let heights = &mut self.heights;
+        egui::ScrollArea::vertical().show_viewport(ui, |ui, viewport| {
+            let width = ui.available_width();
+            let gap = ui.spacing().item_spacing.y;
+            let origin = ui.max_rect().min;
+            if heights.as_ref().is_none_or(|(at, _)| *at != width) {
+                // Each block laid out once, unseen, for its height.
+                let measured = blocks
+                    .iter()
+                    .map(|block| {
+                        let rect =
+                            egui::Rect::from_min_size(origin, egui::vec2(width, f32::INFINITY));
+                        let mut child =
+                            ui.new_child(egui::UiBuilder::new().max_rect(rect).invisible());
+                        draw_block(&mut child, block);
+                        child.min_rect().height()
+                    })
+                    .collect();
+                *heights = Some((width, measured));
             }
+            let Some((_, heights)) = heights.as_ref() else {
+                return;
+            };
+            let mut top = 0.0;
+            for (block, height) in blocks.iter().zip(heights) {
+                let bottom = top + height;
+                if bottom >= viewport.min.y && top <= viewport.max.y {
+                    let rect = egui::Rect::from_min_size(
+                        origin + egui::vec2(0.0, top),
+                        egui::vec2(width, *height),
+                    );
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                        draw_block(ui, block)
+                    });
+                }
+                top = bottom + gap;
+            }
+            // The whole list's height, so the scroll bar is right.
+            ui.expand_to_include_rect(egui::Rect::from_min_size(
+                origin,
+                egui::vec2(width, (top - gap).max(0.0)),
+            ));
         });
         ok
+    }
+}
+
+/// One block of the change list.
+fn draw_block(ui: &mut Ui, block: &Block) {
+    match block {
+        Block::Heading(level, text) => {
+            let size = match level {
+                1 => 22.0,
+                2 => 18.0,
+                _ => 15.0,
+            };
+            ui.add_space(6.0);
+            ui.label(RichText::new(text).strong().size(size));
+        }
+        Block::Paragraph(text) => {
+            ui.label(text);
+        }
+        Block::Item(text) => {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("\u{2022}");
+                ui.label(text);
+            });
+        }
     }
 }
 
