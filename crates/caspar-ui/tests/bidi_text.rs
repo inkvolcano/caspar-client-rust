@@ -202,14 +202,6 @@ fn removed(before: &str, after: &str) -> (usize, usize) {
     (a, a + before.len() - after.len())
 }
 
-/// Emoji sequences that Qt 6.4.2 (the golden file's Qt) draws as their parts:
-/// a family as three people, a flag as two letters, a skin tone as a swatch
-/// after the hand. epaint draws each as the one picture the font has for it,
-/// as browsers and newer Qt do; these cases check direction, keys and
-/// deletion but not the x positions or the width. See DIFFERENCES.md
-/// (ui/emoji-sequences-one-picture).
-const QT_642_DRAWS_EMOJI_PARTS: [&str; 3] = ["family", "flag", "skin_tone"];
-
 fn check_positions(
     errors: &mut Vec<String>,
     what: &str,
@@ -256,18 +248,18 @@ fn layout_and_editing_match_qt() {
                 case.name, case.auto_rtl
             ));
         }
-        if !QT_642_DRAWS_EMOJI_PARTS.contains(&case.name.as_str()) {
-            check_positions(
-                &mut errors,
-                "auto",
-                case,
-                &auto,
-                case.auto_width,
-                &case.auto_x,
-            );
-            let ltr = galley(&ctx, &text, TextDirection::LeftToRight);
-            check_positions(&mut errors, "ltr", case, &ltr, case.ltr_width, &case.ltr_x);
-        }
+        // The family, flag and skin-tone emoji too: Qt 6.4.2 draws each as
+        // the one picture the font has for it, as epaint does (item 421).
+        check_positions(
+            &mut errors,
+            "auto",
+            case,
+            &auto,
+            case.auto_width,
+            &case.auto_x,
+        );
+        let ltr = galley(&ctx, &text, TextDirection::LeftToRight);
+        check_positions(&mut errors, "ltr", case, &ltr, case.ltr_width, &case.ltr_x);
 
         for (walk, expected) in &case.walks {
             let (right, from_end) = match walk.as_str() {
