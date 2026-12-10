@@ -1162,3 +1162,62 @@ fn execute_play_plays_at_once_and_executes_are_noted() {
     assert_eq!(playout.take_executed(), [(a, PlayoutType::Stop)]);
     assert_eq!(playout.take_executed(), []);
 }
+
+#[test]
+fn stopping_a_shell_command_kills_its_program_only_while_it_runs() {
+    use caspar_playout::control::shell_command::ShellCommandItem;
+    use caspar_playout::control::ControlEffect;
+    let shell = ShellCommandItem {
+        base: ItemBase::default(),
+        command_line: "sleep 60".into(),
+        working_directory: String::new(),
+        wait_for_finish: false,
+        timeout: 0,
+        trigger_on_next: false,
+    };
+    let mut playout = caspar_onair::Playout::new();
+    let mut rundown: Rundown<TestCommand> = Rundown::new(TriggerBanks::new());
+    let s = rundown.tree_mut().append(
+        None,
+        Item::new(
+            "SHELLCOMMAND",
+            "sleep",
+            "",
+            "",
+            TestCommand {
+                basic: Default::default(),
+                play: Some(PlayItem::ShellCommand(shell)),
+            },
+        ),
+    );
+    let env = FakeEnv::new();
+    let mut kills = |playout: &mut caspar_onair::Playout| {
+        playout
+            .execute(
+                &mut rundown,
+                &FakeHost,
+                &env,
+                0,
+                PlayoutType::Stop,
+                ActionSource::KeyPress,
+                Some(s),
+                false,
+            )
+            .into_iter()
+            .filter(|event| {
+                matches!(
+                    event,
+                    Event::Item(Output::Control {
+                        effect: ControlEffect::ShellKill,
+                        ..
+                    })
+                )
+            })
+            .count()
+    };
+    assert_eq!(kills(&mut playout), 0);
+    playout.set_shell_running(s, true);
+    assert_eq!(kills(&mut playout), 1);
+    playout.set_shell_running(s, false);
+    assert_eq!(kills(&mut playout), 0);
+}
