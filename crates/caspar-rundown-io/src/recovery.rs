@@ -121,7 +121,7 @@ impl RecoveryOffer {
     ) {
         match choice {
             RecoveryChoice::NotNow => {}
-            RecoveryChoice::Delete => autosave::clear(home),
+            RecoveryChoice::Delete => autosave::clear_offered(home),
             RecoveryChoice::Open => {
                 for entry in &self.entries {
                     if open(entry) == Recovered::Opened {

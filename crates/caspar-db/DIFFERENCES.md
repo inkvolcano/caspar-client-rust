@@ -28,7 +28,12 @@ Schema, change scripts and field-database compatibility are in `COMPATIBILITY.md
   file until this client's next write commits it (or loses it, at quit). The port logs the
   same lines, also logs the failed COMMIT, rolls it back and reads the caches again, and
   hands every such failure to the window (`Database::take_write_failures`), which puts it on
-  the status bar. Shown by `oracle/two_clients_db` (work item 291, `COMPATIBILITY.md`).
+  the status bar. A change script whose COMMIT is undone stops the upgrade there (the
+  original's open transaction was committed with the next script's, so its upgrade still
+  completed; carrying on here would stamp a later version over the undone script), and the
+  next start runs it again; a new database whose schema is undone, and a new device, fail
+  the same way (`tests/upgrade_next_to_a_reader.rs`). Shown by `oracle/two_clients_db`
+  (work item 291, `COMPATIBILITY.md`).
   <!-- difference: db/failed-commit-rolled-back-shown -->
 
 ## Method parity

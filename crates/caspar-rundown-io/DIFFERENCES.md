@@ -68,7 +68,10 @@ Each of these is a section of `tests/scenario.txt` whose output is pinned in
   Copies another running client lists are never offered, removed or
   written over, a copy no running Rust client lists (a C++ client's, or a
   crash's not yet recovered) is never written over, and when a client ends
-  without a clean quit its lock goes and its copies are offered as before.
+  without a clean quit its lock goes and its copies are offered at the next
+  start; another client's clean quit or auto-save keeps them until Open or
+  Delete in that offer deals with them. A copy someone else removed or wrote
+  since is no longer counted as this client's.
   The C++ client does not see these files and behaves as it always did, so
   next to a C++ client only the Rust side is protected. Section "two clients
   on one home" of `tests/scenario.txt`, `tests/two_clients.rs` (work item 292). <!-- difference: rundown-io/two-clients-keep-their-copies -->

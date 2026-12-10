@@ -306,20 +306,34 @@ fn transaction(conn: &Connection) {
 /// failure is reported to the window ([`Database::take_write_failures`]) and
 /// the caches are read again, so the window shows what the file holds.
 fn commit(conn: &Connection) {
-    if let Err(e) = conn.execute_batch("COMMIT") {
-        log::error!(
-            "Failed to commit a change to the database, Error: {}",
-            sqlite_message(&e)
-        );
-        note_failure(WriteFailure {
-            query: "COMMIT".to_string(),
-            error: sqlite_message(&e),
-        });
-        if !conn.is_autocommit() {
-            rollback(conn);
-        }
-        PENDING.with(|pending| pending.borrow_mut().rolled_back = true);
+    let _ = try_commit(conn);
+}
+
+/// [`commit`], saying whether it committed. For the writes whose callers
+/// must not carry on as if it had: the schema, each change script (a later
+/// script would otherwise stamp a version past the one that was undone) and
+/// a new device.
+fn try_commit(conn: &Connection) -> Result<(), SqlError> {
+    let Err(e) = conn.execute_batch("COMMIT") else {
+        return Ok(());
+    };
+    log::error!(
+        "Failed to commit a change to the database, Error: {}",
+        sqlite_message(&e)
+    );
+    note_failure(WriteFailure {
+        query: "COMMIT".to_string(),
+        error: sqlite_message(&e),
+    });
+    if !conn.is_autocommit() {
+        rollback(conn);
     }
+    PENDING.with(|pending| pending.borrow_mut().rolled_back = true);
+    Err(SqlError {
+        query: "COMMIT".to_string(),
+        message: sqlite_message(&e),
+        stage: Stage::Step,
+    })
 }
 
 fn rollback(conn: &Connection) {
@@ -1117,10 +1131,7 @@ impl Database {
             ],
         );
         match result {
-            Ok(_) => {
-                commit(conn);
-                Ok(())
-            }
+            Ok(_) => try_commit(conn).map_err(|error| error.text()),
             Err(error) => {
                 rollback(conn);
                 Err(error.text())
@@ -1663,8 +1674,8 @@ impl Inner {
         )
         .map_err(fatal)?;
 
-        commit(conn);
-        Ok(())
+        // A schema that was rolled back is no database at all.
+        try_commit(conn).inspect_err(failed_setup_query)
     }
 
     /// `upgradeDatabase()`: each change script after the recorded version, in
@@ -1727,7 +1738,16 @@ impl Inner {
                     return Err(error);
                 }
 
-                commit(conn);
+                // A script that was rolled back stops the upgrade: the next
+                // one would stamp a version past it, and it would never run
+                // again. The original's failed COMMIT left the transaction
+                // open for the next script's to commit, so its upgrades
+                // completed; stopping here keeps that (the next start runs
+                // the script again).
+                if let Err(error) = try_commit(conn) {
+                    failed_setup_query(&error);
+                    return Err(error);
+                }
                 log::debug!("Successfully updated to ChangeScript-{number}");
             }
             version += 1;

@@ -42,7 +42,7 @@ the same places.
 | Servers, settings, hotkeys, panel layout, named layouts, Library, Open Recent | `~/.CasparCG/Client/Database.s3db` | Same schema and version. `--dbmemory` and `--sqlitepath` work as before. A database from any release since 2015 (database version 209 on) opens and upgrades the same in both. |
 | Rundown files and exported presets | wherever you keep them | Same XML. A rundown saved by either client opens in the other, and so does one saved by any older build: every build since the fork and the official CasparCG client it started from were checked, item type by item type. |
 | Rundown versions | `<rundown> versions/` beside the file | Same names and the same number kept. |
-| Auto-save and crash recovery | `~/.CasparCG/Client/AutoSave/` | Either client offers to recover the other's copies after a crash. |
+| Auto-save and crash recovery | `~/.CasparCG/Client/AutoSave/` | After a crash, the next client to start offers to recover the copies, whichever client wrote them. |
 | Logs | `~/.CasparCG/Client/Logs/Client_<date>.log` | Same file, same line format, same retention (`LogDays`). The Rust client's log lines say the same things. |
 | As-run logs | `~/.CasparCG/Client/AsRun/`, or the folder set in Settings | Same CSV format. |
 | Template Push settings | registry (Windows), plist (macOS), INI (Linux) | Same keys as `QSettings("CasparCG", "TemplatePush")`. |
@@ -266,7 +266,9 @@ trying the Rust client next to the C++ one, with these things in mind:
   any setting in the C++ client, or close it.
 - **Recovery copies.** Each running Rust client keeps its own auto-save copies:
   quitting one, or a second one starting, never removes or overwrites the
-  other's, and after a crash only the crashed client's copies are offered. A
+  other's. When one crashes, the one still running keeps the crashed one's
+  copies, also when it quits, and the next Rust client to start offers only
+  the crashed client's copies, not those of a client still running. A
   C++ client does not know about this: when a C++ client quits normally it
   removes every copy in the folder, the Rust client's too, and a C++ client
   starting while a Rust one runs offers the Rust client's copies as if they

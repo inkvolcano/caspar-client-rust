@@ -71,6 +71,20 @@ impl Client {
         }
     }
 
+    /// A client that could not take a session (a home without locks).
+    fn start_without_a_session(home: &str, content: &str) -> Client {
+        Client {
+            home: home.to_string(),
+            session: None,
+            file: RundownFile::new(),
+            rows: Rows(content.as_bytes().to_vec()),
+        }
+    }
+
+    fn change(&mut self, content: &str) {
+        self.rows = Rows(content.as_bytes().to_vec());
+    }
+
     fn tick(&mut self) -> usize {
         let mut events = Quiet;
         let mut env = Env {
@@ -256,4 +270,158 @@ fn one_session_per_home_per_process() {
     assert!(Session::claim(&home).is_none());
     drop(first);
     assert!(Session::claim(&home).is_some());
+}
+
+/// Review of PR #292: a client that crashed next to a running one keeps its
+/// copies through the running one's clean quit; the next start offers them,
+/// and Delete removes them and what is left of the crashed session.
+// difference: rundown-io/two-clients-keep-their-copies
+#[test]
+fn a_crashed_clients_copies_outlive_the_other_clients_clean_quit() {
+    let (_dir, home) = home();
+    let mut running = Client::start(&home, "<items><item>live</item></items>");
+    let mut crashed = Client::start(&format!("{home}/."), "<items><item>lost</item></items>");
+    running.tick();
+    crashed.tick();
+    crashed.crash();
+    // The running client goes on auto-saving, then quits normally.
+    running.change("<items><item>live, changed</item></items>");
+    assert_eq!(running.tick(), 1);
+    running.quit();
+    assert_eq!(
+        copies(&home),
+        [(
+            "Untitled 2.xml".into(),
+            "<items><item>lost</item></items>".into()
+        )]
+    );
+
+    let next = Session::claim(&home).unwrap();
+    let offer = RecoveryOffer::pending(&home).expect("the crash's copy is offered");
+    assert_eq!(offer.entries.len(), 1);
+    offer.resolve(RecoveryChoice::Delete, &home, |_| unreachable!());
+    assert!(copies(&home).is_empty());
+    drop(next);
+    let left: Vec<_> = fs::read_dir(autosave::directory(&home))
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+/// Review of PR #292: a tab whose copy was cleared (auto-save turned off)
+/// and whose old name another client has since used moves to a numbered
+/// copy without removing the other client's.
+// difference: rundown-io/two-clients-keep-their-copies
+#[test]
+fn moving_to_a_numbered_copy_never_removes_the_other_clients() {
+    let (_dir, home) = home();
+    let mut first = Client::start(&home, "<items><item>one</item></items>");
+    let mut second = Client::start(&format!("{home}/."), "<items><item>two</item></items>");
+    first.tick();
+    autosave::clear(&home);
+    assert!(copies(&home).is_empty());
+    second.tick();
+    first.change("<items><item>one, changed</item></items>");
+    assert_eq!(first.tick(), 1);
+    assert_eq!(
+        copies(&home),
+        [
+            (
+                "Untitled 2.xml".into(),
+                "<items><item>one, changed</item></items>".into()
+            ),
+            (
+                "Untitled.xml".into(),
+                "<items><item>two</item></items>".into()
+            ),
+        ]
+    );
+    first.quit();
+    second.quit();
+}
+
+/// Review of PR #292: a copy of this client's that someone else removed (a
+/// C++ client's clean quit removes every copy) is no longer this client's,
+/// so a C++ copy written under that name later is not written over.
+#[test]
+fn a_copy_removed_by_someone_else_is_no_longer_this_clients() {
+    let (_dir, home) = home();
+    let directory = autosave::directory(&home);
+    let mut client = Client::start(&home, "<items><item>rust</item></items>");
+    client.tick();
+    fs::remove_file(format!("{directory}/Untitled.xml")).unwrap();
+    fs::write(
+        format!("{directory}/Untitled.xml"),
+        "<!-- casparcg-client autosave of: New%20Rundown -->\n<items><item>c++</item></items>",
+    )
+    .unwrap();
+    client.change("<items><item>rust, changed</item></items>");
+    assert_eq!(client.tick(), 1);
+    assert_eq!(
+        copies(&home),
+        [
+            (
+                "Untitled 2.xml".into(),
+                "<items><item>rust, changed</item></items>".into()
+            ),
+            (
+                "Untitled.xml".into(),
+                "<items><item>c++</item></items>".into()
+            ),
+        ]
+    );
+    client.quit();
+}
+
+/// Review of PR #292: a client that has no session of its own still leaves
+/// alone the copies another running client lists.
+#[test]
+fn a_client_without_a_session_leaves_a_running_clients_copies() {
+    let (_dir, home) = home();
+    let mut running = Client::start(&home, "<items><item>live</item></items>");
+    running.tick();
+    let mut lockless =
+        Client::start_without_a_session(&format!("{home}/."), "<items><item>other</item></items>");
+    assert_eq!(lockless.tick(), 1);
+    assert_eq!(
+        copies(&home),
+        [
+            (
+                "Untitled 2.xml".into(),
+                "<items><item>other</item></items>".into()
+            ),
+            (
+                "Untitled.xml".into(),
+                "<items><item>live</item></items>".into()
+            ),
+        ]
+    );
+    running.quit();
+}
+
+/// Review of PR #292: a client starting while another scans the folder (the
+/// scan holds every lock file shared for a moment) still gets its session.
+#[test]
+fn a_session_is_claimed_while_another_client_scans_the_folder() {
+    let (_dir, home) = home();
+    let running = Client::start(&home, "<items/>");
+    let other = format!("{home}/.");
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let scanner = {
+        let (stop, home) = (stop.clone(), home.clone());
+        std::thread::spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = autosave::pending(&home);
+            }
+        })
+    };
+    for _ in 0..50 {
+        let session = Session::claim(&other).expect("claimed despite the scan");
+        drop(session);
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    scanner.join().unwrap();
+    drop(running);
 }
