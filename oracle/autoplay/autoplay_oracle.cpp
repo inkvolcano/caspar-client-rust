@@ -39,6 +39,7 @@
 // listener hands it on: one message per address, the last value of each, in
 // the order of a QMap of the addresses, through OscSubscriptionRegistry.
 
+#include "CasparDevice.h"
 #include "DatabaseManager.h"
 #include "DeviceManager.h"
 #include "EventManager.h"
@@ -318,6 +319,30 @@ class Server : public QObject
 
         bool connected() const { return !this->sockets.isEmpty(); }
 
+        // The server process ends: every connection closes, the port stops
+        // listening (a connection attempt is refused) and what played is gone.
+        void down()
+        {
+            // A second `down` before `up` keeps the port of the first.
+            if (this->listener.isListening())
+                this->savedPort = this->listener.serverPort();
+            this->listener.close();
+            for (QTcpSocket* socket : this->sockets)
+            {
+                socket->abort();
+                socket->deleteLater();
+            }
+            this->sockets.clear();
+            this->layers.clear();
+        }
+
+        // It starts again on the same port, with nothing playing.
+        void up()
+        {
+            if (!this->listener.isListening())
+                this->listener.listen(QHostAddress::LocalHost, this->savedPort);
+        }
+
         void reset() { this->layers.clear(); }
 
         // Brings every layer up to now: a queued clip with AUTO takes over.
@@ -374,6 +399,7 @@ class Server : public QObject
     private:
         QString name;
         bool plays;
+        quint16 savedPort = 0;
         QTcpServer listener;
         QList<QTcpSocket*> sockets;
         QMap<QPair<int, int>, Layer> layers;
@@ -753,6 +779,16 @@ void runCase(const Case& c, Server& main, Server& backup, const QString& folder)
             if (!step.args.isEmpty())
                 out << " " << step.args;
             out << "\n";
+            if (step.action == "down" || step.action == "up")
+            {
+                // A server restart (the row names the server: main or backup).
+                Server& server = step.row == "backup" ? backup : main;
+                if (step.action == "down")
+                    server.down();
+                else
+                    server.up();
+                continue;
+            }
             if (runEdit(widget, tree, step))
                 continue;
             if (tree == nullptr)
@@ -827,8 +863,27 @@ int main(int argc, char* argv[])
     GpiManager::getInstance().initialize();
     DeviceManager::getInstance().initialize();
 
-    // Connected, and done asking what a client asks on connect.
-    settle(3000);
+    // What the rows see of each server's connection (CasparDevice::isConnected,
+    // which every executePlay checks): a `state` line when it changes in a case.
+    static QMap<QString, bool> lastState;
+    const QList<QPair<QString, QString>> servers = {{"Studio A", "main"}, {"Backup", "backup"}};
+    for (const auto& server : servers)
+    {
+        const QSharedPointer<CasparDevice> device = DeviceManager::getInstance().getDeviceByName(server.first);
+        const QString tag = server.second;
+        QObject::connect(device.data(), &CasparDevice::connectionStateChanged, [tag](CasparDevice& device) {
+            const bool connected = device.isConnected();
+            if (inCase && lastState.value(tag, true) != connected)
+                out << "state " << caseMs() << " " << tag << " " << (connected ? "up" : "down") << "\n";
+            lastState[tag] = connected;
+        });
+    }
+
+    // Connected, and done asking what a client asks on connect; and the
+    // reconnect timer started with the first attempt has run out (it fires
+    // 5 s after it and does nothing while connected), so a case begins with
+    // none pending.
+    settle(6000);
     if (!main.connected() || !backup.connected())
     {
         fprintf(stderr, "autoplay_oracle: the client did not connect to the servers\n");
