@@ -42,17 +42,6 @@ pub trait PlayoutSource: RundownCommand {
     }
 }
 
-/// The rundown's stand-in command carries no item fields (no clip, no
-/// template), so its rows play nothing: executing one still runs the
-/// rundown's own rules (selection, autoplay queue, activity), and no item
-/// sends anything. The real command type (`caspar_commands::Command`)
-/// plays.
-impl PlayoutSource for caspar_rundown::BasicCommand {
-    fn play_item(_item: &Item<Self>) -> Option<PlayItem> {
-        None
-    }
-}
-
 /// What comes out of the rundown for the rest of the client.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -141,6 +130,12 @@ impl<C: PlayoutSource> Player<C> {
     /// The items on air and their timers.
     pub fn engine(&self) -> &Engine<ItemId> {
         self.playout.engine()
+    }
+
+    /// See [`Engine::without_earlier_run_guard`]: for the timeline oracle.
+    #[doc(hidden)]
+    pub fn without_earlier_run_guard(&mut self) {
+        self.playout.engine.without_earlier_run_guard();
     }
 
     /// See [`Playout::execute`].
@@ -269,6 +264,9 @@ pub struct Playout {
     /// true)`, which redirects to the preview channel only while the PVW
     /// toggle is on or the preview modifier is held.
     preview_redirect: bool,
+    /// The rows [`Playout::movie_osc_all`] copied while the caller's row
+    /// number stayed the one kept here.
+    copied: Option<(u64, std::collections::HashSet<ItemId>)>,
 }
 
 impl Playout {
@@ -452,7 +450,7 @@ impl Playout {
             if let Some((device, fresh)) = current(rundown, item) {
                 self.engine.set_item(item, &device, fresh);
             }
-        } else if let Some((name, _)) = rundown
+        } else if let Some((name, looping)) = rundown
             .tree()
             .get(item)
             .and_then(|node| C::movie_name_and_loop(&node.item))
@@ -460,11 +458,49 @@ impl Playout {
             // The row compares the layer's file with its clip as it is now
             // (`model.getName()` in `nameSubscriptionReceived`): a playing
             // row given another clip in the Inspector no longer hands over
-            // at the end of the clip still on air.
-            self.engine.set_movie_name(item, &name);
+            // at the end of the clip still on air. Its Loop is brought up to
+            // date too (after the check above sent a switch made while it
+            // played), so OSC that turns it playing notes the Loop it has.
+            self.engine.set_movie_name_and_loop(item, &name, looping);
         }
         let outputs = self.engine.movie_osc(item, message, env, now_ms);
         self.handle(rundown, outputs, host, env, now_ms, &mut events);
+        events
+    }
+
+    /// [`Playout::movie_osc`] for every message the rows heard since the
+    /// last pass, in order. Nothing can edit a row in the middle of one
+    /// pass, so each row's copy is brought up to date once, before its
+    /// first message: copying the row for every message cost a large show
+    /// with OSC at full rate several milliseconds a frame.
+    ///
+    /// `rows` is a number the caller changes whenever a row of `rundown`
+    /// may have been edited (`None`: unknown). While it stays the same, a
+    /// row copied in an earlier pass is not copied again.
+    pub fn movie_osc_all<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        host: &dyn Host,
+        env: &dyn Env,
+        now_ms: u64,
+        rows: Option<u64>,
+        messages: impl IntoIterator<Item = (ItemId, MovieOscMessage)>,
+    ) -> Vec<Event> {
+        let mut fresh = match (rows, self.copied.take()) {
+            (Some(now), Some((then, copied))) if now == then => copied,
+            _ => std::collections::HashSet::new(),
+        };
+        let mut events = Vec::new();
+        for (item, message) in messages {
+            if fresh.insert(item) {
+                if let Some((device, row)) = current(rundown, item) {
+                    self.engine.set_item(item, &device, row);
+                }
+            }
+            let outputs = self.engine.movie_osc(item, message, env, now_ms);
+            self.handle(rundown, outputs, host, env, now_ms, &mut events);
+        }
+        self.copied = rows.map(|rows| (rows, fresh));
         events
     }
 

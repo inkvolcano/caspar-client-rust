@@ -47,7 +47,7 @@ windows with `xdotool mousedown 1`, a few `mousemove`s and `mouseup 1`, with
 `keydown ctrl` for a linked-clone drag. Checked on 2026-12-10: rows and
 Library entries both ways, Ctrl drags, a Rust drag out and back into its own
 window, and a move inside the Rust window. The C++ client deleted its
-selected row when rows were dropped on it (C++ KI 70).
+selected row when rows were dropped on it (C++ KI 100).
 
 On Windows and macOS, the same with the two clients side by side and a real
 mouse. On macOS the drag leaves the Rust window as a Cocoa drag only once the

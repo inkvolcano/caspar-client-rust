@@ -1,0 +1,42 @@
+# Rows whose texts differ from the original's on purpose. One line a rule:
+#   <case> <row>  TAB  -<text only the original shows> ... +<text only the port shows> ...  TAB  # reason
+# Fields are tab-separated. In <case>, * stands for any run of characters; <row> is a
+# row path or *. A text starting with ~ is a regular expression any number of texts may
+# match. A rule excuses a row only when its differences are exactly these; a rule that
+# excuses nothing fails the test. Reasons point at docs/known-issues-in-cpp-client.md.
+
+type-MOVIE 2	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the movie row lays its time display out at zero width, so nothing of it shows; the port shows it
+ms-MOVIE 2	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the movie row lays its time display out at zero width, so nothing of it shows; the port shows it
+timecode-MOVIE 2	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the movie row lays its time display out at zero width, so nothing of it shows; the port shows it
+reverse-MOVIE 2	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the movie row lays its time display out at zero width, so nothing of it shows; the port shows it
+dropframe-MOVIE 2	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the movie row lays its time display out at zero width, so nothing of it shows; the port shows it
+noinout-MOVIE 2	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the movie row lays its time display out at zero width, so nothing of it shows; the port shows it
+inout-MOVIE 2	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the movie row lays its time display out at zero width, so nothing of it shows; the port shows it
+inout-reverse-MOVIE 2	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the movie row lays its time display out at zero width, so nothing of it shows; the port shows it
+loop-MOVIE 2	+~\d\d:\d\d:\d\d[:.]\d\d	# C++ KI 75: the movie row lays its time display out at zero width, so nothing of it shows; the port shows it
+type-CUSTOMCOMMAND 0	-1-10	+7-7	# C++ KI 76: the badge reads 1-10 until the row is first deselected; the port shows the row's channel-layer from the start
+type-CUSTOMCOMMAND 1	-1-10	+-3	# C++ KI 76
+type-GPIOUTPUT 0	-1-10	+7-7	# C++ KI 76: the badge reads 1-10 until the row is first deselected; the port shows the row's channel-layer from the start
+type-GPIOUTPUT 1	-1-10	+-3	# C++ KI 76
+type-HTTPGET 0	-1-10	+7-7	# C++ KI 76: the badge reads 1-10 until the row is first deselected; the port shows the row's channel-layer from the start
+type-HTTPGET 1	-1-10	+-3	# C++ KI 76
+type-HTTPPOST 0	-1-10	+7-7	# C++ KI 76: the badge reads 1-10 until the row is first deselected; the port shows the row's channel-layer from the start
+type-HTTPPOST 1	-1-10	+-3	# C++ KI 76
+type-OSCOUTPUT 0	-1-10	+7-7	# C++ KI 76: the badge reads 1-10 until the row is first deselected; the port shows the row's channel-layer from the start
+type-OSCOUTPUT 1	-1-10	+-3	# C++ KI 76
+type-PLAYOUTCOMMAND 0	-1-10	+7-7	# C++ KI 76: the badge reads 1-10 until the row is first deselected; the port shows the row's channel-layer from the start
+type-PLAYOUTCOMMAND 1	-1-10	+-3	# C++ KI 76
+type-SHELLCOMMAND 0	-1-10	+7-7	# C++ KI 76: the badge reads 1-10 until the row is first deselected; the port shows the row's channel-layer from the start
+type-SHELLCOMMAND 1	-1-10	+-3	# C++ KI 76
+*-CLEAROUTPUT 0	-7-10	+7-7	# C++ KI 76: the badge keeps layer 10 until the row is first deselected
+*-CLEAROUTPUT 1	--3-10	+-3	# C++ KI 76
+*-COMMIT 0	-7-10	+7-7	# C++ KI 76: the badge keeps layer 10 until the row is first deselected
+*-COMMIT 1	--3-10	+-3	# C++ KI 76
+*-PRINT 0	-7-10	+7-7	# C++ KI 76: the badge keeps layer 10 until the row is first deselected
+*-PRINT 1	--3-10	+-3	# C++ KI 76
+*-RESET 0	-7-10	+7-7	# C++ KI 76: the badge keeps layer 10 until the row is first deselected
+*-RESET 1	--3-10	+-3	# C++ KI 76
+*-FILERECORDER 0	-7-10	+7-7	# C++ KI 76: the badge keeps layer 10 until the row is first deselected
+*-FILERECORDER 1	--3-10	+-3	# C++ KI 76
+*-GROUP 1	-  spaced  	# C++ KI 77: linked clones are synced with signals blocked, so the row keeps showing its notes from before the sync (the movie inside, in the same clone group, has none)
+*-GROUP 2	-Ünï & <ok> "q" 'a' 🎬	+B7	+Opening block — check the "intro" graphics	# C++ KI 77: row 2 is synced from its linked clone row 0 but keeps showing its own bank and notes

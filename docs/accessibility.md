@@ -66,47 +66,70 @@ How the Rust client works with screen readers and the keyboard (work item
     name, its place ("2 of 8") and, as its description, the list it is in
     and the keys. A hint line shows under the editor while an entry has
     focus. The original's `QListWidget` drag lists had no keyboard move.
-  - **Dock splitters** (between panel columns and stacked panels) come from
-    egui_dock as focusable splitters that the arrow keys (and AccessKit's
-    increment, decrement and set-value actions) move. `a11y::name_splitters`
-    names each after the panels either side, "Between Library and Rundown",
-    from the panels' region markers.
+  - **Splitters** (the handles between panel columns and the
+    `PanelResizeHandle` under a resizable panel, `dock::Handle`) are
+    AccessKit splitters with their orientation; as in the original, they
+    are dragged with the mouse. `a11y::name_splitters` names each after the
+    panels either side, "Between Library and Rundown", from the panels'
+    region markers.
   - **Trigger bank indicators B1-B9** are not Tab stops, as in the original
     (they were `QLabel`s): they show which banks hold an item and do
     nothing when clicked. They read as text, "Bank 1: assigned" or "Bank 1:
     empty", and each bank row reads "Bank 3", its label and "Channel and
     layer 1-10". Banks are assigned from the keyboard with the bank hotkeys,
     Ctrl+1 to Ctrl+9 by default (Settings > Hotkeys, `HotkeyBank1`..`9`).
+  - **The menu bar by keyboard** (Windows and Linux; macOS has the system's
+    menu bar). Alt pressed and let go on its own lights File, as
+    `QMenuBar` does: Left and Right walk the titles, Down, Up, Return or
+    Space open the menu with its first entry current, Right opens a
+    submenu or the next menu, Left goes back, Return runs the entry, Esc
+    closes the menu and Esc or Alt again leaves the bar, giving the focus
+    back where it was. While the bar has the keyboard the window shortcuts
+    stop (`caspar_ui::menu_keys`, test `alt_opens_the_menu_bar_without_a_mouse`).
+  - **The Menu key** on a focused Library tree opens the current row's
+    context menu under it (Add item, Add image, Delete...), as Qt's
+    `contextMenuEvent` from the keyboard does. Home and End go to the first
+    and last row. After Add item the focus goes to the rundown, as
+    `treeWidgetRundown->setFocus()` does in the original.
+  - **Inspector lists** (Server, Transition, Tween...) take Up, Down, Home and
+    End while closed, picking the item without opening the list, as a
+    closed `QComboBox` does.
+  - **Message boxes** answer a button's underlined letter alone, as
+    `QMessageBox` does: the Quit box (Yes, No, Cancel) has no default
+    button in either client, so Y, N or Esc answer it.
+  - The Shotbox is not reachable by keyboard, as in the original (its
+    buttons are `Qt::NoFocus`; items reach it by drag and drop).
   - Picture-only widgets that are not Tab stops in Qt are not here either: the
     Preview picture, the audio meters and the loudness readout. They read as an
     image and meters.
 
 ## Tab order per panel
 
-What Tab reaches in each panel, with the shell's stand-in data, as a screen
-reader names it. Regenerate with
+What Tab reaches in each panel over a running client (an in-memory database,
+a fake CasparCG server that answers and one that is down, the Library it lists
+and a rundown with a row of every item type), as a screen reader names it. Regenerate with
 `cargo test -p caspar-ui --lib a11y::tests::print_tab_orders -- --ignored --nocapture`.
 
 | Panel | Tab order |
 |---|---|
-| AudioLevels | Button "Audio Levels" → Button "Menu" |
-| Preview | Button "Preview" → Button "Menu" |
+| AudioLevels | Tab "Server CH1" → Tab "Server CH2" → Tab "Studio B CH1" → Tab "Studio B CH2" → Button "Menu" |
+| Preview | Tab "Preview" → Button "Menu" |
 | Library | Tree "Tools" → TextInput "Filter the Library" → ComboBox "Device filter" → SpinButton "Default channel" → SpinButton "Default video layer" → Button "Menu" |
 | Duration | (no Tab stops) |
-| ServerStatus | Button "Menu" → Button "PVW" → Button "STEP" |
+| ServerStatus | Button "Menu" → Button "Server: Start, stop or restart this server and its scanner" → Button "Disconnect Server" → Button "Studio B: Start, stop or restart this server and its scanner" → Button "Connect Studio B" → Button "Server channel 1: unlocked" → Button "Server channel 1: timed lock" → Button "Server channel 2: unlocked" → Button "Server channel 2: timed lock" → Button "Studio B channel 1: unlocked" → Button "Studio B channel 1: timed lock" → Button "Studio B channel 2: unlocked" → Button "Studio B channel 2: timed lock" → Button "All servers channel 1: unlocked" → Button "All servers channel 2: unlocked" → Button "PVW" → Button "STEP" |
 | Activity | Button "Menu" |
 | TriggerBanks | Button "Menu" |
-| Live | Button "Live" → Button "Menu" |
-| NDI | Button "Menu" → Link "ndi.video/for-developers/ndi-sdk/" |
+| Live | Tab "Live" → Button "Menu" |
+| NDI | Tab "NDI" → Button "Menu" → Link "ndi.video/for-developers/ndi-sdk/" |
 | Performance | Button "Menu" |
 | HttpLog | Button "Menu" |
-| Sheets | Button "Menu" → ComboBox "Project (folder with project.js in a device template path)" → ComboBox "Sheet tab" → Button "Refresh" → ComboBox "Auto-refresh interval" |
+| Sheets | Button "Menu" → ComboBox "Project (folder with project.js in a device template path)" → ComboBox "Sheet tab" → Button "Refresh sheet data" → ComboBox "Auto-refresh interval" |
 | Shotbox | Button "Menu" |
-| SimpleInspector | Button "Menu" → TextInput "Opening titles" → SpinButton "Channel" → SpinButton "Video layer" → Button "Update" |
-| Inspector | Button "Menu" → Button "Simple Mode" → Button "Metadata" → TextInput "Opening titles" → Button "Choose..." → Button "From Preview" → MultilineTextInput "" → TextInput "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on." → Button "Output" → ComboBox "" → TextInput "" → Button "Targets" → SpinButton "1" → SpinButton "10" → SpinButton "0" → Button "ms" → SpinButton "0" → Button "ms" → CheckBox "Allow GPI" → CheckBox "Allow Remote Triggering" → Button "Video" → ComboBox "" → SpinButton "0" → ComboBox "" → ComboBox "" → SpinButton "0" → SpinButton "0" → CheckBox "" → CheckBox "" → CheckBox "" → CheckBox "" → SpinButton "sec" → Button "Embedded Transform" |
+| SimpleInspector | Button "Menu" → TextInput "Blendmode" → SpinButton "Channel" → SpinButton "Video layer" → Button "Update" |
+| Inspector | Button "Menu" → Button "Simple Mode" → Button "Metadata" → TextInput "Blendmode" → Button "Choose..." → Button "From Preview" → MultilineTextInput "" → TextInput "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on." → Button "Output" → ComboBox "Server" → SpinButton "1" → SpinButton "10" → SpinButton "0" → Button "ms" → SpinButton "0" → Button "ms" → CheckBox "Allow GPI" → CheckBox "Allow Remote Triggering" → Button "Blend Mode" → ComboBox "Normal" |
 | StatusBar | Button "Expand" |
 | Clock | Button "Menu" |
-| Rundown | TextInput "Find in all rundowns" → Button "Find previous" → Button "Find next" → Button "New Rundown" → Button "Close Tab" → Button "Menu" → Tree "Rundown" → TextInput "Hard out" |
+| Rundown | TextInput "Find in all rundowns" → Button "Find previous" → Button "Find next" → Button "New Rundown, remote triggering on" → Button "Close Tab" → Button "Menu" → Tree "Rundown" → TextInput "Hard out" |
 | SimpleMode | Button "Empty slot 1" → Button "Empty slot 2" → Button "Empty slot 3" → Button "Empty slot 4" → Button "Empty slot 5" → Button "Empty slot 6" → Button "Empty slot 7" → Button "Empty slot 8" → Button "Empty slot 9" → Button "Empty slot 10" → Button "Empty slot 11" → Button "Empty slot 12" → SpinButton "Columns" → SpinButton "Rows" |
 
 Compared with the .ui tab orders in `docs/ui-layout/`:

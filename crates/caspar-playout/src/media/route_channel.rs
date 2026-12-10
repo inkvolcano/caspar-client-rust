@@ -96,7 +96,7 @@ impl RouteChannel {
     /// `executePlay`.
     pub fn execute_play(&mut self, ctx: &Context) -> Vec<Effect> {
         let c = &self.command;
-        let content = if self.state.loaded {
+        let content = if self.state.loaded_on(c.channel) {
             layer::play_loaded(c.channel, c.videolayer)
         } else {
             if c.output_delay == 0 {
@@ -126,7 +126,7 @@ impl RouteChannel {
         } else {
             amcp::load_route_channel_delay(c.channel, c.videolayer, c.from_channel, c.output_delay)
         }]);
-        self.state.loaded();
+        self.state.loaded(self.command.channel);
         out
     }
 

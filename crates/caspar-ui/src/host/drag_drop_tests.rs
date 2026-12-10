@@ -643,7 +643,7 @@ fn rows_dragged_to_another_tab_are_one_undo_step_in_each() {
 
 /// Rows dragged in from the C++ client (or a second window), with Ctrl or
 /// without: a copy where they were aimed, one undo step, and the rows
-/// selected in this rundown stay (the C++ client deleted them, KI 70).
+/// selected in this rundown stay (the C++ client deleted them, KI 100).
 // difference: ui/rows-from-another-program-land-copy
 #[test]
 fn rows_from_another_program_land_as_a_copy() {

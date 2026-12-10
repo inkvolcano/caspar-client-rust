@@ -183,7 +183,6 @@ fn dialog(s: &Setup) -> ServerDownload {
     d
 }
 
-// difference: updater/release-notes-shown-plain-text
 // difference: updater/network-error-texts-close-qt-s
 #[tokio::test]
 async fn the_list_and_what_it_says() {

@@ -3,7 +3,7 @@
 
 mod common;
 
-use caspar_onair::{Event, Output, Player};
+use caspar_onair::{Event, Output, PlayItem, Player};
 use caspar_playout::control::stop_auto_loops::StopAutoLoopsItem;
 use caspar_playout::control::ItemBase;
 use caspar_rundown::{
@@ -592,25 +592,6 @@ fn an_auto_loop_plays_the_item_again_every_delay_until_it_is_stopped() {
     assert_eq!(stage.player.next_deadline(), None);
 }
 
-/// DIFFERENCES.md, "An Auto-Loop starts when the item is played, not when
-/// the rundown is opened": a row read with Auto-Loop on stays silent until
-/// it is played. The original starts looping it while the file opens
-/// (known C++ issue #56).
-#[test]
-fn a_row_read_with_auto_loop_on_waits_for_play() {
-    let mut stage = Stage::new(FakeEnv::new());
-    let a = stage.add(
-        None,
-        movie("a", |c| {
-            c.auto_loop = true;
-            c.auto_loop_delay = 1;
-        }),
-    );
-    stage.run_until(5000);
-    assert_eq!(stage.take_sent(), timeline(&[]));
-    assert!(!stage.player.engine().auto_loop_active(a));
-}
-
 /// The rundown's context menu: Enable Auto-Loop on a row that is not
 /// playing starts its countdown at once (`autoLoopChanged` ->
 /// `restartCountdown`); a new delay is taken at the next restart; switching
@@ -1121,6 +1102,34 @@ fn stop_all_auto_loops_stops_a_groups_loop() {
     assert_eq!(stage.take_sent(), []);
 }
 
+/// `RundownGroupWidget::autoLoopChanged(true)` restarts the countdown
+/// whether or not the group is disabled; when it runs out, the `firePlay`
+/// gate sees the group disabled and stops, playing nothing.
+// difference: onair/auto-loop-starts-when-item-played
+#[test]
+fn enabling_auto_loop_on_a_disabled_group_counts_down_and_then_stops() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let g = stage.add(
+        None,
+        group("G", |basic, item| {
+            basic.disabled = true;
+            item.disabled = true;
+            item.auto_loop_delay = 2;
+        }),
+    );
+    stage.add(Some(g), movie("a", |_| {}));
+    stage.player.rundown_mut().select(Some(g), &[g]);
+    stage.player.rundown_mut().set_selected_auto_loop(true);
+    let events = stage.player.settle(&FakeHost, &stage.env, stage.now);
+    stage.record(events);
+    assert!(stage.player.engine().auto_loop_active(g));
+    assert_eq!(stage.countdowns(), [(0, 2, true)]);
+    stage.run_until(10_000);
+    assert_eq!(stage.take_sent(), []);
+    assert!(!stage.player.engine().auto_loop_active(g));
+    assert_eq!(stage.countdowns().last().map(|c| c.2), Some(false));
+}
+
 #[test]
 fn the_stop_auto_loops_item_stops_every_loop() {
     let mut stage = Stage::new(FakeEnv::new());
@@ -1322,6 +1331,57 @@ fn a_playing_clip_whose_time_stands_still_is_frozen() {
     assert_eq!(frozen(&stage).len(), 4);
 }
 
+// difference: onair/finished-clip-is-not-frozen
+#[test]
+fn a_clip_that_ended_on_its_last_frame_is_not_frozen() {
+    use caspar_onair::MovieOscMessage as M;
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |_| {}));
+    let osc = |stage: &mut Stage, message: M| {
+        let events = stage
+            .player
+            .movie_osc(&FakeHost, &stage.env, stage.now, a, message);
+        stage.record(events);
+    };
+    stage.press(PlayoutType::Play, a);
+    stage.run_until(500);
+    osc(&mut stage, M::Name("a.mov".into()));
+    osc(
+        &mut stage,
+        M::Time {
+            time: 59.0,
+            total: 60.0,
+        },
+    );
+    stage.run_until(1500);
+    osc(
+        &mut stage,
+        M::Time {
+            time: 60.0,
+            total: 60.0,
+        },
+    );
+    // The server holds the last frame and goes on reporting it, as a
+    // finished clip does: no alarm (FrozenRules::END_MARGIN_SECONDS).
+    for at in (1600..20_000).step_by(100) {
+        stage.run_until(at);
+        osc(&mut stage, M::Name("a.mov".into()));
+        osc(
+            &mut stage,
+            M::Time {
+                time: 60.0,
+                total: 60.0,
+            },
+        );
+    }
+    let frozen = stage
+        .other
+        .iter()
+        .filter(|(_, event)| matches!(event, Event::Item(Output::Frozen { .. })))
+        .count();
+    assert_eq!(frozen, 0);
+}
+
 #[test]
 fn the_frozen_clip_alarm_time_comes_from_settings() {
     assert_eq!(caspar_onair::env::frozen_after_ms(""), 3000);
@@ -1379,4 +1439,232 @@ fn a_removed_row_with_a_running_loop_sends_no_loop_ended() {
     // No countdown at all after the removal, not even an inactive one.
     assert_eq!(stage.countdowns(), before);
     assert_eq!(stage.take_sent(), []);
+}
+
+#[test]
+fn a_clip_whose_time_last_moved_at_the_engine_start_is_frozen_too() {
+    // The engine's clock starts at 0, so a time heard at 0 ms is a real
+    // change, not "never moved".
+    use caspar_onair::MovieOscMessage as M;
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |_| {}));
+    stage.press(PlayoutType::Play, a);
+    for message in [
+        M::Name("A.MOV".into()),
+        M::Time {
+            time: 1.0,
+            total: 60.0,
+        },
+    ] {
+        let events = stage
+            .player
+            .movie_osc(&FakeHost, &stage.env, stage.now, a, message);
+        stage.record(events);
+    }
+    assert_eq!(stage.now, 0);
+    stage.run_until(3000);
+    let frozen: Vec<(u64, bool)> = stage
+        .other
+        .iter()
+        .filter_map(|(at, event)| match event {
+            Event::Item(Output::Frozen { on, .. }) => Some((*at, *on)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(frozen, [(3000, true)]);
+}
+
+#[test]
+fn a_template_with_autoplay_hands_over_once_at_its_duration_stop() {
+    let mut stage = Stage::new(FakeEnv::new());
+    let g = stage.add(None, group("G", |b, _| b.auto_play = true));
+    let t = stage.add(
+        Some(g),
+        template("lower", |c| {
+            c.duration = 1000;
+            c.auto_play = true;
+        }),
+    );
+    stage.add(Some(g), still("next", |_| {}));
+    stage.press(PlayoutType::Play, g);
+    stage.run_until(10_000);
+    let sent = stage.take_sent();
+    let handed_over = sent
+        .iter()
+        .filter(|(_, line)| line.contains("\"next\""))
+        .count();
+    assert_eq!(handed_over, 1, "{sent:?}");
+    // The handover leaves the template unarmed and unloaded.
+    let Some(PlayItem::Template(template)) = stage.player.engine().item(t) else {
+        panic!("a template");
+    };
+    assert!(!template.send_auto_play && !template.loaded);
+}
+
+#[test]
+fn a_clip_back_on_its_layer_at_the_same_time_is_watched_again() {
+    use caspar_onair::MovieOscMessage as M;
+    let mut stage = Stage::new(FakeEnv::new());
+    let a = stage.add(None, movie("a", |_| {}));
+    stage.press(PlayoutType::Play, a);
+    let osc = |stage: &mut Stage, at: u64, message: M| {
+        stage.run_until(at);
+        let events = stage
+            .player
+            .movie_osc(&FakeHost, &stage.env, stage.now, a, message);
+        stage.record(events);
+    };
+    osc(&mut stage, 100, M::Name("A.MOV".into()));
+    osc(
+        &mut stage,
+        100,
+        M::Time {
+            time: 1.0,
+            total: 60.0,
+        },
+    );
+    // Another file takes the layer, then this one is back at the same time.
+    osc(&mut stage, 500, M::Name("other.mov".into()));
+    osc(&mut stage, 600, M::Name("A.MOV".into()));
+    osc(
+        &mut stage,
+        600,
+        M::Time {
+            time: 1.0,
+            total: 60.0,
+        },
+    );
+    stage.run_until(5000);
+    let frozen: Vec<(u64, bool)> = stage
+        .other
+        .iter()
+        .filter_map(|(at, event)| match event {
+            Event::Item(Output::Frozen { on, .. }) => Some((*at, *on)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(frozen, [(3600, true)]);
+}
+
+#[test]
+fn another_rundowns_clear_or_stop_all_ends_the_loop_and_says_so() {
+    for how in ["clear", "other clear", "stop all"] {
+        let mut stage = Stage::new(FakeEnv::new());
+        let a = stage.add(
+            None,
+            movie("a", |c| {
+                c.auto_loop = true;
+                c.auto_loop_delay = 2;
+            }),
+        );
+        stage.press(PlayoutType::PlayNow, a);
+        stage.run_until(1000);
+        let events = match how {
+            "clear" => stage.player.channel_cleared("main", 1, 10),
+            // Another layer: the loop goes on.
+            "other clear" => stage.player.channel_cleared("main", 1, 11),
+            _ => stage.player.stop_all_auto_loops(),
+        };
+        stage.record(events);
+        stage.run_until(5000);
+        let plays = stage
+            .take_sent()
+            .iter()
+            .filter(|(_, line)| line.contains("PLAY"))
+            .count();
+        if how == "other clear" {
+            assert_eq!(plays, 3, "{how}");
+            assert!(stage.player.engine().auto_loop_active(a));
+        } else {
+            assert_eq!(plays, 1, "{how}");
+            assert_eq!(stage.countdowns().last(), Some(&(1000, 0, false)), "{how}");
+        }
+    }
+}
+
+#[test]
+fn execute_play_plays_at_once_and_executes_are_noted() {
+    let mut playout = caspar_onair::Playout::new();
+    let mut rundown: Rundown<TestCommand> = Rundown::new(TriggerBanks::new());
+    let a = rundown
+        .tree_mut()
+        .append(None, movie("a", |c| c.delay = 500));
+    let env = FakeEnv::new();
+    let events = playout.execute_play(&mut rundown, &FakeHost, &env, 0, a);
+    assert_eq!(caspar_onair::player::sent(&events), [("main", PLAY_A)]);
+    // A direct executePlay (the Inspector's live preview) is not a run-sheet
+    // action.
+    assert_eq!(playout.take_executed(), []);
+    let events = playout.execute(
+        &mut rundown,
+        &FakeHost,
+        &env,
+        0,
+        PlayoutType::Stop,
+        ActionSource::KeyPress,
+        Some(a),
+        false,
+    );
+    assert_eq!(caspar_onair::player::sent(&events), [("main", "STOP 1-10")]);
+    assert_eq!(playout.take_executed(), [(a, PlayoutType::Stop)]);
+    assert_eq!(playout.take_executed(), []);
+}
+
+#[test]
+fn stopping_a_shell_command_kills_its_program_only_while_it_runs() {
+    use caspar_playout::control::shell_command::ShellCommandItem;
+    use caspar_playout::control::ControlEffect;
+    let shell = ShellCommandItem {
+        base: ItemBase::default(),
+        command_line: "sleep 60".into(),
+        working_directory: String::new(),
+        wait_for_finish: false,
+        timeout: 0,
+        trigger_on_next: false,
+    };
+    let mut playout = caspar_onair::Playout::new();
+    let mut rundown: Rundown<TestCommand> = Rundown::new(TriggerBanks::new());
+    let s = rundown.tree_mut().append(
+        None,
+        Item::new(
+            "SHELLCOMMAND",
+            "sleep",
+            "",
+            "",
+            TestCommand {
+                basic: Default::default(),
+                play: Some(PlayItem::ShellCommand(shell)),
+            },
+        ),
+    );
+    let env = FakeEnv::new();
+    let mut kills = |playout: &mut caspar_onair::Playout| {
+        playout
+            .execute(
+                &mut rundown,
+                &FakeHost,
+                &env,
+                0,
+                PlayoutType::Stop,
+                ActionSource::KeyPress,
+                Some(s),
+                false,
+            )
+            .into_iter()
+            .filter(|event| {
+                matches!(
+                    event,
+                    Event::Item(Output::Control {
+                        effect: ControlEffect::ShellKill,
+                        ..
+                    })
+                )
+            })
+            .count()
+    };
+    assert_eq!(kills(&mut playout), 0);
+    playout.set_shell_running(s, true);
+    assert_eq!(kills(&mut playout), 1);
+    playout.set_shell_running(s, false);
+    assert_eq!(kills(&mut playout), 0);
 }

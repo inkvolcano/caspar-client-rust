@@ -23,6 +23,7 @@
 //! | A rundown | wherever it was saved, as `<name>.xml` |
 //! | Its versions | `<rundown path> versions/<base name> yyyy-MM-dd HHmmss.xml` |
 //! | Recovery copies | `<home>/.CasparCG/Client/AutoSave/<stem>.xml` (`.xml.part` while being written) |
+//! | Which copies a running client owns | `<home>/.CasparCG/Client/AutoSave/.session-<id>.lock` and `.copies` ([`Session`], Rust only) |
 //! | Recent rundowns | the `OpenRecent` table of `<home>/.CasparCG/Client/Database.s3db` |
 //!
 //! `<home>` is `QDir::homePath()` (`caspar_settings::paths::home_path`), passed
@@ -39,11 +40,13 @@ mod file;
 pub mod open;
 pub mod prompts;
 pub mod recovery;
+mod session;
 
-pub use env::{Env, Events, FileDialog, Store, Tab};
+pub use env::{Env, Events, FileDialog, Serialiser, Store, Tab};
 pub use file::{auto_save_stem_for, Opened, Recovered, RundownFile, SaveOutcome, SaveRequest};
 pub use prompts::{Answer, Prompt, QuitCheck, QuitStep};
 pub use recovery::{RecoveryChoice, RecoveryEntry, RecoveryOffer};
+pub use session::Session;
 
 /// `Rundown::DEFAULT_NAME`: what a rundown that has no file yet is called.
 pub use caspar_common::global::rundown::DEFAULT_NAME;
