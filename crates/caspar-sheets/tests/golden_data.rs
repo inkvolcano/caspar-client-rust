@@ -27,8 +27,18 @@ fn print_rows(rows: &[SheetRow], columns: &[String]) -> String {
 
 #[test]
 fn rows_are_read_from_the_cache_and_the_api_as_the_original_reads_them() {
+    replay_rows("rows");
+}
+
+/// Random cases from `oracle/sheets/gen_cases.py` (item 176).
+#[test]
+fn rows_are_read_from_the_cache_and_the_api_as_the_original_reads_them_on_random_cases() {
+    replay_rows("random/rows");
+}
+
+fn replay_rows(mode: &str) {
     let mut out = String::new();
-    for line in cases("rows") {
+    for line in cases(mode) {
         let (kind, body) = line.split_once('|').unwrap();
         let body = unescape(body);
         let (rows, columns) = if kind == "cache" {
@@ -39,14 +49,24 @@ fn rows_are_read_from_the_cache_and_the_api_as_the_original_reads_them() {
         out += &format!("case {}\n", shows(&line));
         out += &print_rows(&rows, &columns);
     }
-    assert_golden("rows", &out);
+    assert_golden(mode, &out);
 }
 
 #[test]
 fn template_declarations_are_read_as_the_original_reads_them() {
+    replay_connection("connection");
+}
+
+/// Random cases from `oracle/sheets/gen_cases.py` (item 176).
+#[test]
+fn template_declarations_are_read_as_the_original_reads_them_on_random_cases() {
+    replay_connection("random/connection");
+}
+
+fn replay_connection(mode: &str) {
     let sandbox = tempfile::tempdir().unwrap();
     let mut out = String::new();
-    for (n, line) in cases("connection").iter().enumerate() {
+    for (n, line) in cases(mode).iter().enumerate() {
         let file = sandbox.path().join(format!("t{n}.html"));
         std::fs::write(&file, unescape(line)).unwrap();
         let c = parse_connection(file.to_str().unwrap());
@@ -66,7 +86,7 @@ fn template_declarations_are_read_as_the_original_reads_them() {
             blocks.join(" ")
         );
     }
-    assert_golden("connection", &out);
+    assert_golden(mode, &out);
 }
 
 #[test]
