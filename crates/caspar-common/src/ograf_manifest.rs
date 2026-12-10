@@ -17,8 +17,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::ograf_library::strip_suffix_ci;
-use crate::qt_extra::trimmed;
 use crate::qt_json::{self, Json, JsonObject, JsonValue};
+use qtcompat::string::trimmed;
 
 /// The one switch. Off by default, and every entry point asks first.
 pub fn is_enabled_in(setting_value: &str) -> bool {

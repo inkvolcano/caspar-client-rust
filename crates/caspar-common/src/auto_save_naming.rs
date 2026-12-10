@@ -5,8 +5,6 @@
 //! was opened from, and the first line of a file on disk. Neither may produce
 //! something that walks out of the recovery folder.
 
-use crate::qt;
-
 /// The marker the writer puts in front of a recovery copy, carrying the path
 /// of the rundown it was made for. It goes inside the file rather than in its
 /// name so a filename never has to encode a path.
@@ -21,7 +19,7 @@ pub fn stem_for(active_rundown: &str) -> String {
     let stem = if active_rundown.is_empty() {
         "Untitled"
     } else {
-        qt::complete_base_name(active_rundown)
+        qtcompat::file_info::complete_base_name(active_rundown)
     };
 
     // Whitelist rather than strip. The input is an arbitrary path, and the
@@ -34,7 +32,7 @@ pub fn stem_for(active_rundown: &str) -> String {
     for c in stem.chars() {
         if c.len_utf16() == 2 {
             safe.push_str("__");
-        } else if qt::is_letter_or_number(c) || c == '-' || c == '_' || c == ' ' {
+        } else if qtcompat::qchar::is_letter_or_number(c) || c == '-' || c == '_' || c == ' ' {
             safe.push(c);
         } else {
             safe.push('_');
@@ -55,7 +53,7 @@ pub fn stem_for(active_rundown: &str) -> String {
 /// the comment early or spill onto the next line.
 pub fn marker_line_for(original: &str) -> Vec<u8> {
     let mut line = marker().to_vec();
-    line.extend_from_slice(&qt::to_percent_encoding(original.as_bytes()));
+    line.extend_from_slice(&qtcompat::percent::to_percent_encoding(original.as_bytes()));
     line.extend_from_slice(b" -->");
     line
 }
@@ -80,7 +78,9 @@ pub fn original_path_from_line(first_line: &[u8]) -> Option<String> {
     }
 
     let encoded = &first_line[prefix.len()..end];
-    Some(qt::from_utf8(&qt::from_percent_encoding(encoded)))
+    Some(qtcompat::from_utf8(
+        &qtcompat::percent::from_percent_encoding(encoded),
+    ))
 }
 
 #[cfg(test)]

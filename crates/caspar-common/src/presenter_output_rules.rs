@@ -7,7 +7,8 @@
 //! the one the server reaches the client on - the local end of the client's
 //! own AMCP connection to that server.
 
-use crate::qt_extra::{to_percent_encoding, trimmed};
+use qtcompat::percent::to_percent_encoding_str as to_percent_encoding;
+use qtcompat::string::trimmed;
 
 /// The address as it goes in a URL: an IPv4 address seen through an IPv6
 /// socket loses its `::ffff:` prefix, a scope id is dropped, IPv6 is

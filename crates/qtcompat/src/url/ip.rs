@@ -1,6 +1,7 @@
 //! Port of Qt 6.5 `qipaddress.cpp` (`QIPAddressUtils`) and the parsing half
 //! of `QHostAddress`.
 
+/// `QIPAddressUtils::IPv6Address`: sixteen bytes, network order.
 pub type Ipv6Address = [u8; 16];
 
 fn is_ascii_space(c: u8) -> bool {
@@ -143,6 +144,7 @@ pub fn parse_ip4(text: &str) -> Option<u32> {
     parse_ip4_internal(&to_ascii(text)?, true)
 }
 
+/// `QIPAddressUtils::toString` for IPv4: dotted decimal.
 pub fn ip4_to_string(address: u32) -> String {
     format!(
         "{}.{}.{}.{}",

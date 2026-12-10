@@ -2,8 +2,8 @@
 
 use std::net::{IpAddr, ToSocketAddrs};
 
-use caspar_web::qt::idna::to_ace;
-use caspar_web::qt::ip::{ip4_to_string, ip6_to_string, is_host_address};
+use qtcompat::url::idna::to_ace;
+use qtcompat::url::ip::{ip4_to_string, ip6_to_string, is_host_address};
 
 /// "localhost" becomes "127.0.0.1"; anything `QHostAddress` accepts is
 /// returned as given; otherwise the first address a DNS lookup returns, or

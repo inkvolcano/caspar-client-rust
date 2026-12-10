@@ -59,7 +59,5 @@ pub mod undo_snapshot;
 pub mod watch_folder_rules;
 pub mod xml;
 
-mod qchar;
-mod qt;
 mod qt_extra;
 mod xml_stream;

@@ -724,7 +724,6 @@ dependencies = [
  "regex",
  "serde_json",
  "sha1_smol",
- "unicode-general-category",
 ]
 
 [[package]]
@@ -798,7 +797,6 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
- "unicode-general-category",
  "windows-sys 0.59.0",
 ]
 
@@ -897,6 +895,7 @@ version = "0.1.0"
 dependencies = [
  "caspar-web",
  "log",
+ "qtcompat",
  "tokio",
 ]
 
@@ -968,8 +967,8 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "flate2",
- "idna",
  "log",
+ "qtcompat",
  "rustls",
  "rustls-native-certs",
  "sys-locale",
@@ -3880,6 +3879,7 @@ version = "0.1.0"
 dependencies = [
  "caspar-perf",
  "criterion",
+ "idna",
 ]
 
 [[package]]

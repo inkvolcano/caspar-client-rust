@@ -8,12 +8,19 @@
 
 /// `QUrl::ComponentFormattingOption` values, same bits as Qt.
 pub const PRETTY_DECODED: u32 = 0;
+/// `QUrl::EncodeSpaces`.
 pub const ENCODE_SPACES: u32 = 0x10_0000;
+/// `QUrl::EncodeUnicode`.
 pub const ENCODE_UNICODE: u32 = 0x20_0000;
+/// `QUrl::EncodeDelimiters`.
 pub const ENCODE_DELIMITERS: u32 = 0x40_0000 | 0x80_0000;
+/// `QUrl::EncodeReserved`.
 pub const ENCODE_RESERVED: u32 = 0x100_0000;
+/// `QUrl::DecodeReserved`.
 pub const DECODE_RESERVED: u32 = 0x200_0000;
+/// `QUrl::FullyEncoded`.
 pub const FULLY_ENCODED: u32 = ENCODE_SPACES | ENCODE_UNICODE | ENCODE_DELIMITERS | ENCODE_RESERVED;
+/// `QUrl::FullyDecoded`.
 pub const FULLY_DECODED: u32 = FULLY_ENCODED | DECODE_RESERVED | 0x400_0000;
 
 const DECODE: u8 = 0;
@@ -24,12 +31,15 @@ const ENCODE: u8 = 2;
 /// the action.
 pub type Modification = u16;
 
+/// A modification that decodes `c`.
 pub const fn decode(c: char) -> Modification {
     c as u16
 }
+/// A modification that leaves `c` as it is.
 pub const fn leave(c: char) -> Modification {
     0x100 | c as u16
 }
+/// A modification that encodes `c`.
 pub const fn encode(c: char) -> Modification {
     0x200 | c as u16
 }

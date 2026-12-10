@@ -9,7 +9,7 @@
 
 use std::cmp::Ordering;
 
-use crate::qt_extra::trimmed;
+use qtcompat::string::trimmed;
 
 /// How far below the template folder to look: the template folder and the
 /// folders directly inside it - which is where a graphic's manifest lives.

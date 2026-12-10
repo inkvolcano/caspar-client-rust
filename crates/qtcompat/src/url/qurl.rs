@@ -20,14 +20,23 @@ const QUERY: u8 = 0x40;
 const FRAGMENT: u8 = 0x80;
 
 // QUrl::UrlFormattingOption
+/// `QUrl::RemoveScheme`.
 pub const REMOVE_SCHEME: u32 = 0x1;
+/// `QUrl::RemovePassword`.
 pub const REMOVE_PASSWORD: u32 = 0x2;
+/// `QUrl::RemoveUserInfo`.
 pub const REMOVE_USER_INFO: u32 = REMOVE_PASSWORD | 0x4;
+/// `QUrl::RemovePort`.
 pub const REMOVE_PORT: u32 = 0x8;
+/// `QUrl::RemoveAuthority`.
 pub const REMOVE_AUTHORITY: u32 = REMOVE_USER_INFO | REMOVE_PORT | 0x10;
+/// `QUrl::RemovePath`.
 pub const REMOVE_PATH: u32 = 0x20;
+/// `QUrl::RemoveQuery`.
 pub const REMOVE_QUERY: u32 = 0x40;
+/// `QUrl::RemoveFragment`.
 pub const REMOVE_FRAGMENT: u32 = 0x80;
+/// `QUrl::NormalizePathSegments`.
 pub const NORMALIZE_PATH_SEGMENTS: u32 = 0x1000;
 
 const USER_NAME_IN_ISOLATION: &[Modification] = &[
@@ -422,6 +431,7 @@ impl QUrl {
     fn has_password(&self) -> bool {
         self.present & PASSWORD != 0
     }
+    /// `QUrl::hasQuery()`.
     pub fn has_query(&self) -> bool {
         self.present & QUERY != 0
     }
@@ -468,6 +478,7 @@ impl QUrl {
         !self.has_scheme()
     }
 
+    /// `QUrl::scheme()`.
     pub fn scheme(&self) -> &str {
         &self.scheme
     }
@@ -528,6 +539,7 @@ impl QUrl {
         self.path = recode::recoded(path, recode::PRETTY_DECODED, PATH_IN_ISOLATION);
     }
 
+    /// The path as stored (pretty-decoded, as `QUrl` keeps it).
     pub fn path(&self) -> &str {
         &self.path
     }

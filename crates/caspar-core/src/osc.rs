@@ -22,7 +22,7 @@ use caspar_osc::{ListenerHandle, OscEvent, OscSender, OscSubscriptionRegistry};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use crate::deps::{OscControlListener, OscFactory, OscMonitorListener, OscWebSocketListener};
-use crate::qt::lock;
+use crate::sync::lock;
 
 /// A port as the socket calls take it. The setting is `toInt()` of free
 /// text; oscpack's `Bind` and `QWebSocketServer::listen` both keep its low 16

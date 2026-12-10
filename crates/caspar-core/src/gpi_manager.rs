@@ -4,7 +4,8 @@
 use std::sync::{Arc, Mutex};
 
 use crate::deps::{GpiDevice, Store};
-use crate::qt::{lock, to_int};
+use crate::sync::lock;
+use qtcompat::to_int_or_zero as to_int;
 
 /// `new GpiDevice(serialPort, baudRate)`. With the real device,
 /// `caspar_gpi::GpiDevice::new` also returns the queue its triggers arrive
