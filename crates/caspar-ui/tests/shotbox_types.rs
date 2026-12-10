@@ -1,0 +1,380 @@
+//! Item 199: a Shotbox copy plays as the same row does in a rundown, for
+//! every item type the Shotbox takes. The original keeps each copy as a
+//! hidden rundown widget and calls its `executeCommand`; here the copy
+//! keeps the row ([`CommandFactory`]) and the on-air engine plays it.
+//!
+//! For each type the factory makes (all but the group) and the Shotbox
+//! accepts (all but the three gateways), the row is played with Play, Next
+//! and Stop once from a rundown and once from the Shotbox, against the same
+//! fake server, and the AMCP written must be the same, command for command.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use caspar_commands::item_factory::{self, FactorySettings, LibraryItem};
+use caspar_commands::rundown_xml::ItemData as Row;
+use caspar_common::shotbox_rules;
+use caspar_onair::{Env, Settings};
+use caspar_ops::deps::{ConfigStore, DeviceInfo, MemoryConfig, PlayoutType as OpsPlayoutType};
+use caspar_ops::mock::MockDevices;
+use caspar_ops::shotbox::{CommandFactory, ShotItem, ShotPlayout, Shotbox, SETTING};
+use caspar_osc::OscSubscriptionRegistry;
+use caspar_playout::{DeviceTarget, Targets};
+use caspar_rundown::{ActionSource, Place, PlayoutType, Rundown};
+use caspar_ui::onair_host::{Offline, OnAirHost, Outside, Servers};
+
+const SERVER: &str = "main";
+
+#[derive(Clone, Default)]
+struct FakeServers {
+    sent: Rc<RefCell<Vec<String>>>,
+}
+
+impl FakeServers {
+    fn take(&self) -> Vec<String> {
+        self.sent.borrow_mut().drain(..).collect()
+    }
+}
+
+impl Env for FakeServers {
+    fn targets(&self, device: &str) -> Targets {
+        Targets {
+            primary: (device == SERVER).then(|| DeviceTarget::new(SERVER, true, 0)),
+            shadows: Vec::new(),
+        }
+    }
+
+    fn channel_fps(&self, device: &str) -> Option<Vec<f64>> {
+        (!device.is_empty()).then(|| vec![25.0; 10])
+    }
+
+    fn settings(&self) -> Settings {
+        Settings {
+            delay_type: "Milliseconds".into(),
+            duration_unit: "Milliseconds".into(),
+            ..Settings::default()
+        }
+    }
+}
+
+impl Servers for FakeServers {
+    fn send(&self, _device: &str, command: &str) {
+        self.sent.borrow_mut().push(command.to_string());
+    }
+
+    fn address_of(&self, name: &str) -> Option<String> {
+        (name == SERVER).then(|| "127.0.0.1".to_string())
+    }
+}
+
+fn outside(servers: &FakeServers) -> Outside {
+    Outside {
+        servers: Box::new(servers.clone()),
+        host: Box::new(Offline),
+        gpo: None,
+        preview_redirect: false,
+        runtime: None,
+    }
+}
+
+fn host() -> OnAirHost {
+    OnAirHost::with_registry(Arc::new(OscSubscriptionRegistry::new()))
+}
+
+/// A row as a Library drop makes it, with a duration so timed items stop
+/// on their own within the run.
+fn new_row(item_type: &str) -> Row {
+    let mut row = item_factory::create(
+        &LibraryItem {
+            item_type: item_type.into(),
+            device_name: SERVER.into(),
+            label: format!("{item_type} label"),
+            name: "CLIP".into(),
+            timecode: String::new(),
+        },
+        FactorySettings::default(),
+    )
+    .expect("the factory makes it");
+    row.command.base_mut().set_duration(1000);
+    if let caspar_commands::Command::Custom(custom) = &mut row.command {
+        custom.set_play_command("PLAY 1-10 RED");
+        custom.set_stop_command("CLEAR 1-10");
+    }
+    row.command.take_signals();
+    row
+}
+
+const ACTIONS: [PlayoutType; 4] = [
+    PlayoutType::Play,
+    PlayoutType::Next,
+    PlayoutType::Stop,
+    PlayoutType::Play,
+];
+
+/// Runs the frames for three seconds, in 100 ms steps.
+fn run(step: &mut dyn FnMut(&mut OnAirHost), onair: &mut OnAirHost) {
+    for _ in 0..30 {
+        step(onair);
+        onair.advance(100);
+    }
+}
+
+/// The AMCP a rundown row writes for each action.
+fn from_rundown(row: &Row) -> Vec<Vec<String>> {
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut rundown: Rundown<caspar_commands::Command> = Rundown::default();
+    let item = caspar_rundown::ItemData::from(row.clone()).item;
+    rundown.insert_item(item, Place::AfterCurrent);
+    let id = rundown.tree().top_level()[0];
+    let _ = rundown.take_effects();
+    ACTIONS
+        .iter()
+        .map(|&action| {
+            onair.execute(
+                &mut rundown,
+                &outside,
+                action,
+                ActionSource::KeyPress,
+                Some(id),
+                false,
+            );
+            run(
+                &mut |onair| {
+                    let effects = rundown.take_effects();
+                    onair.frame(&mut rundown, &outside, effects);
+                },
+                &mut onair,
+            );
+            servers.take()
+        })
+        .collect()
+}
+
+/// The AMCP the same row writes from the Shotbox.
+fn from_shotbox(row: &Row) -> Vec<Vec<String>> {
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    ACTIONS
+        .iter()
+        .map(|&action| {
+            onair.execute_shot(row, action, &outside);
+            run(
+                &mut |onair| {
+                    onair.frame(&mut nothing, &outside, Vec::new());
+                },
+                &mut onair,
+            );
+            servers.take()
+        })
+        .collect()
+}
+
+fn shotbox_types() -> Vec<&'static str> {
+    item_factory::types()
+        .filter(|t| shotbox_rules::accepts(t))
+        .collect()
+}
+
+#[test]
+fn the_shotbox_takes_every_type_but_groups_and_gateways() {
+    // 45 types the factory makes, 3 of them gateways.
+    assert_eq!(item_factory::types().count(), 45);
+    assert_eq!(shotbox_types().len(), 42);
+}
+
+#[test]
+fn every_item_type_plays_from_the_shotbox_as_from_a_rundown() {
+    let mut silent = Vec::new();
+    for item_type in shotbox_types() {
+        let row = new_row(item_type);
+        let rundown = from_rundown(&row);
+        let shotbox = from_shotbox(&row);
+        assert_eq!(shotbox, rundown, "{item_type}");
+        if rundown.iter().all(Vec::is_empty) {
+            silent.push(item_type);
+        }
+    }
+    // The ones that write no AMCP: control items (GPI, OSC, HTTP, a
+    // program, a key press, stop auto-loops) and the separator.
+    assert_eq!(
+        silent,
+        [
+            "GPIOUTPUT",
+            "SEPARATOR",
+            "OSCOUTPUT",
+            "PLAYOUTCOMMAND",
+            "HTTPGET",
+            "HTTPPOST",
+            "STOPAUTOLOOPS",
+            "SHELLCOMMAND",
+        ]
+    );
+}
+
+#[test]
+fn a_still_from_the_shotbox_stops_after_its_duration() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    let mut row = new_row("STILL");
+    row.command.base_mut().set_videolayer(30);
+    onair.execute_shot(&row, PlayoutType::Play, &outside);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    let sent = servers.take();
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].starts_with("PLAY 1-30 \"CLIP\""), "{sent:?}");
+    onair.advance(1000);
+    onair.frame(&mut nothing, &outside, Vec::new());
+    assert_eq!(servers.take(), ["STOP 1-30"]);
+}
+
+#[test]
+fn a_playout_command_copy_asks_the_rundowns_for_its_key() {
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    for item_type in ["PLAYOUTCOMMAND", "STOPAUTOLOOPS"] {
+        let row = new_row(item_type);
+        onair.execute_shot(&row, PlayoutType::Play, &outside);
+        onair.frame(&mut nothing, &outside, Vec::new());
+    }
+    let requests = onair.take_shot_requests();
+    assert_eq!(requests.len(), 2, "{requests:?}");
+    assert!(matches!(
+        requests[0],
+        caspar_playout::control::ControlEffect::ExecutePlayoutCommand(_)
+    ));
+    assert_eq!(
+        requests[1],
+        caspar_playout::control::ControlEffect::StopAllAutoLoops
+    );
+}
+
+/// The Shotbox's playout: hands the row to the on-air host as the window
+/// does.
+struct Hand<'a> {
+    onair: &'a mut OnAirHost,
+    outside: &'a Outside,
+}
+
+impl ShotPlayout for Hand<'_> {
+    fn execute(&mut self, item: &mut ShotItem, kind: OpsPlayoutType) {
+        let row = item.row.as_deref().expect("the factory keeps the row");
+        self.onair.execute_shot(row, kind, self.outside);
+    }
+}
+
+#[test]
+fn the_panel_fires_the_stored_copy_with_its_settings_and_preview_channel() {
+    // A template with data and a preview channel: saved, read back, fired.
+    // (Its template name is the row's name, read last.)
+    let mut template = new_row("TEMPLATE");
+    let mut pt = caspar_commands::ptree::Ptree::new();
+    let mut data = caspar_commands::ptree::Ptree::new();
+    let mut component = caspar_commands::ptree::Ptree::new();
+    component.put("id", "f0");
+    component.put("value", "Hello");
+    data.children.push(("componentdata".into(), component));
+    pt.children.push(("templatedata".into(), data));
+    template.command.read_properties(&pt).expect("reads");
+    template.command.base_mut().set_channel(2);
+    template.command.base_mut().set_videolayer(20);
+    template.command.take_signals();
+
+    let mut writer = caspar_commands::xml_writer::XmlWriter::to_string_target();
+    template.write(&mut writer);
+    let element = writer.into_string();
+    let stored = format!("<?xml version=\"1.0\"?><items>{element}</items>\n");
+
+    let mut config = MemoryConfig::default();
+    config.set(SETTING, &stored);
+    let factory = CommandFactory::from_config(&config);
+    let mut shotbox = Shotbox::load(&config, &factory);
+    assert_eq!(shotbox.rows.len(), 1);
+    // Saved again byte for byte, nested template data included.
+    shotbox.save(&mut config, &factory);
+    assert_eq!(config.get(SETTING), stored);
+
+    let mut devices = MockDevices::default();
+    devices.devices.push(DeviceInfo {
+        id: 1,
+        name: SERVER.into(),
+        address: "127.0.0.1".into(),
+        preview_channel: 9,
+        ..Default::default()
+    });
+    let servers = FakeServers::default();
+    let outside = outside(&servers);
+    let mut onair = host();
+    let mut nothing: Rundown<caspar_commands::Command> = Rundown::default();
+    let mut events = Vec::new();
+    let mut hand = Hand {
+        onair: &mut onair,
+        outside: &outside,
+    };
+    shotbox.fire(
+        0,
+        OpsPlayoutType::Play,
+        true,
+        &devices,
+        &mut hand,
+        &mut events,
+    );
+    onair.frame(&mut nothing, &outside, Vec::new());
+    let sent = servers.take();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(sent[0].starts_with("CG 9-20 ADD"), "{sent:?}");
+    assert!(
+        sent[0].contains("CLIP") && sent[0].contains("Hello"),
+        "{sent:?}"
+    );
+
+    // Without preview the override goes again.
+    let mut hand = Hand {
+        onair: &mut onair,
+        outside: &outside,
+    };
+    shotbox.fire(
+        0,
+        OpsPlayoutType::Stop,
+        false,
+        &devices,
+        &mut hand,
+        &mut events,
+    );
+    onair.frame(&mut nothing, &outside, Vec::new());
+    assert_eq!(servers.take(), ["CG 2-20 STOP 1"]);
+}
+
+#[test]
+fn a_library_drop_puts_the_copy_on_the_drop_channel_and_layer() {
+    let mut config = MemoryConfig::default();
+    let factory = CommandFactory::from_config(&config);
+    let mut shotbox = Shotbox::new();
+    let mut events = Vec::new();
+    shotbox.drop_items(
+        None,
+        Some("<treeWidgetVideo>,,AMB,,7,,Amb,,main,,MOVIE,,0,,00:00:10:00"),
+        &factory,
+        3,
+        40,
+        &mut config,
+        &mut events,
+    );
+    assert_eq!(shotbox.rows.len(), 1);
+    let row = shotbox.rows[0].row.as_deref().expect("a row");
+    assert_eq!(row.command.base().base_channel(), 3);
+    assert_eq!(row.command.base().videolayer(), 40);
+    assert_eq!(row.timecode, "00:00:10:00");
+    assert_eq!(shotbox.rows[0].data.videolayer, 40);
+    // What was saved reads back the same.
+    let back = Shotbox::load(&config, &factory);
+    assert_eq!(back.rows[0].row, shotbox.rows[0].row);
+}
