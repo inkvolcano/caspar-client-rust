@@ -308,6 +308,8 @@ pub struct CoreRundownVm {
     /// Rows clicked or selected from the panel, counted: a click on the row
     /// that is already current still counts (`itemClicked`).
     selects: u64,
+    /// Each tab's `QItemSelectionModel` and press state for the mouse.
+    mouse: HashMap<TabId, caspar_rundown::mouse::MouseSelection>,
     /// Frames per second of each server's channels, by server name, channel
     /// 1 first (`RundownWidgetHelper::getChannelFps`).
     channel_fps: HashMap<String, Vec<f64>>,
@@ -436,6 +438,7 @@ impl CoreRundownVm {
             focus: None,
             playout: Vec::new(),
             selects: 0,
+            mouse: HashMap::new(),
             channel_fps: HashMap::new(),
             preview_channels: HashMap::new(),
             connections: Connections::default(),
@@ -1669,6 +1672,11 @@ impl CoreRundownVm {
                 self.undo_limited.insert(tab);
             }
         }
+        if !self.mouse.is_empty() {
+            // A closed tab's mouse state goes with it.
+            let open = self.workspace.tab_order();
+            self.mouse.retain(|tab, _| open.contains(tab));
+        }
         self.workspace.collect_effects();
         for out in self.workspace.take_out() {
             match out {
@@ -1783,6 +1791,12 @@ impl CoreRundownVm {
         self.selects
     }
 
+    /// Forgets what the mouse left on every tab (the Shift anchor, the
+    /// selection being built), as rows made anew have none.
+    pub fn forget_mouse(&mut self) {
+        self.mouse.clear();
+    }
+
     /// The status bar messages since the last call.
     pub fn take_messages(&mut self) -> Vec<crate::shell::StatusMessage> {
         std::mem::take(&mut self.messages)
@@ -1814,6 +1828,30 @@ impl CoreRundownVm {
 
     fn tab_of(&self, tab: ViewTab) -> TabId {
         TabId(tab.0)
+    }
+
+    /// A press or release from the panel, with the row as the rundown has
+    /// it (a row gone since is no row).
+    fn click(
+        &self,
+        tab: TabId,
+        item: Option<ViewId>,
+        button: caspar_panel_rundown::model::MouseButton,
+        ctrl: bool,
+        shift: bool,
+    ) -> caspar_rundown::mouse::Click {
+        use caspar_panel_rundown::model::MouseButton as B;
+        use caspar_rundown::mouse::Button;
+        caspar_rundown::mouse::Click {
+            item: item.and_then(|item| self.id_of(tab, item)),
+            button: match button {
+                B::Left => Button::Left,
+                B::Right => Button::Right,
+                B::Middle => Button::Middle,
+            },
+            ctrl,
+            shift,
+        }
     }
 
     fn id_of(&self, tab: TabId, view: ViewId) -> Option<ItemId> {
@@ -2646,6 +2684,10 @@ impl RundownViewModel for CoreRundownVm {
                 // selection. Rebuilding the tab's rows for it made each
                 // keystroke cost a frame at 2,000 rows (item 289).
                 | RundownAction::Reveal { .. }
+                // A click selects; only a double click may open or close a
+                // group, and that press marks its tab stale itself.
+                | RundownAction::MousePress { .. }
+                | RundownAction::MouseRelease { .. }
         );
         // Rows dragged from another tab leave it.
         if let RundownAction::Drop {
@@ -2686,6 +2728,43 @@ impl RundownViewModel for CoreRundownVm {
                 if let Some(id) = self.id_of(tab, item) {
                     self.select(tab, id, toggle, extend);
                     self.selects += 1;
+                }
+            }
+            RundownAction::MousePress {
+                tab,
+                item,
+                button,
+                ctrl,
+                shift,
+                double,
+            } => {
+                let tab = self.tab_of(tab);
+                let click = self.click(tab, item, button, ctrl, shift);
+                let mut model = self.mouse.remove(&tab).unwrap_or_default();
+                // Not `rundown_of_mut`: the selection is not in the rows.
+                if let Some(t) = self.workspace.tab_mut(tab) {
+                    let outcome = model.press(&mut t.rundown, click, double);
+                    self.mouse.insert(tab, model);
+                    if outcome.toggled.is_some() {
+                        self.stale.insert(tab);
+                    }
+                }
+            }
+            RundownAction::MouseRelease {
+                tab,
+                item,
+                button,
+                ctrl,
+                shift,
+            } => {
+                let tab = self.tab_of(tab);
+                let click = self.click(tab, item, button, ctrl, shift);
+                let mut model = self.mouse.remove(&tab).unwrap_or_default();
+                if let Some(t) = self.workspace.tab_mut(tab) {
+                    if model.release(&mut t.rundown, click).clicked {
+                        self.selects += 1;
+                    }
+                    self.mouse.insert(tab, model);
                 }
             }
             RundownAction::SetExpanded {
@@ -3403,6 +3482,45 @@ mod tests {
         vm.settle();
         vm.pump(&host);
         assert_eq!(layer(&vm), before + 7);
+    }
+
+    /// A click changes the selection and no row: the rows are not built
+    /// again and no clone pass runs, as for a key selection (item 289).
+    #[test]
+    fn a_click_builds_no_rows() {
+        use caspar_panel_rundown::model::MouseButton;
+        let mut vm = vm_with(&["Intro", "Logo"]);
+        let config = crate::config::Config::schema_defaults();
+        let host = crate::rundown_host::IdleRundownHost { config: &config };
+        vm.pump(&host);
+        vm.pump(&host);
+        let generation = vm.rows_generation();
+        let (tab, item) = (view_tab(&vm), view_id(&vm, "Logo"));
+        vm.apply(RundownAction::MousePress {
+            tab,
+            item: Some(item),
+            button: MouseButton::Left,
+            ctrl: false,
+            shift: false,
+            double: false,
+        });
+        vm.apply(RundownAction::MouseRelease {
+            tab,
+            item: Some(item),
+            button: MouseButton::Left,
+            ctrl: false,
+            shift: false,
+        });
+        assert!(!vm.clones_due);
+        vm.pump(&host);
+        assert_eq!(
+            vm.rows_generation(),
+            generation,
+            "a click built the rows again"
+        );
+        let shown = &vm.view().panes[0].tabs[0];
+        assert_eq!(shown.selected, [item]);
+        assert_eq!(shown.current, Some(item));
     }
 
     #[test]

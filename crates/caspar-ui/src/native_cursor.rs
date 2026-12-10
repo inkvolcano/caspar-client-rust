@@ -194,9 +194,15 @@ impl NativeCursors {
                 }
             }
             #[cfg(target_os = "linux")]
-            RawWindowHandle::Xlib(h) => out.x11 = x11::X11::connect(h.window as u32),
+            RawWindowHandle::Xlib(h) => {
+                crate::qt_file_dialog::set_parent_window(h.window as u32);
+                out.x11 = x11::X11::connect(h.window as u32);
+            }
             #[cfg(target_os = "linux")]
-            RawWindowHandle::Xcb(h) => out.x11 = x11::X11::connect(h.window.get()),
+            RawWindowHandle::Xcb(h) => {
+                crate::qt_file_dialog::set_parent_window(h.window.get());
+                out.x11 = x11::X11::connect(h.window.get());
+            }
             _ => {}
         }
         out

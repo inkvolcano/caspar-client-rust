@@ -67,6 +67,12 @@ int main(int argc, char* argv[])
     if (qEnvironmentVariableIsSet("VISUAL_INIT_ONLY"))
         return 0; // capture.sh makes the fixture database this way first.
     loadStyleSheets(application);
+    // Qt's Linux platform theme puts icons on standard dialog buttons;
+    // Windows does not. Without them the geometry tool compares every
+    // button's x and width too (item 408 review); VISUAL_BUTTON_ICONS=1
+    // keeps them.
+    if (!qEnvironmentVariableIsSet("VISUAL_BUTTON_ICONS"))
+        application.setStyleSheet(application.styleSheet() + "\nQDialogButtonBox { dialogbuttonbox-buttons-have-icons: 0; }\n");
     loadFonts(application);
     EventManager::getInstance().initialize();
     GpiManager::getInstance().initialize();
