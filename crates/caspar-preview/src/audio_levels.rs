@@ -21,7 +21,7 @@ pub struct Tab {
     pub readout: Option<LoudnessReadout>,
 }
 
-/// The tab labels `rebuildTabs` makes: "CH n" with one server, "<name> CHn"
+/// The tab labels `rebuildTabs` makes: `"CH n"` with one server, `"<name> CHn"`
 /// with several, and one placeholder tab with none.
 pub fn tab_labels(models: &[crate::deps::DeviceModel]) -> Vec<(String, String, i32)> {
     let multiple = models.len() > 1;
