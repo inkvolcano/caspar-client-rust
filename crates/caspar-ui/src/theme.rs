@@ -25,6 +25,7 @@
 pub mod channel;
 pub mod contrast;
 pub mod high_contrast;
+pub mod menu_chrome;
 pub mod qss;
 pub mod semantic;
 
@@ -194,12 +195,51 @@ impl Theme {
         }
     }
 
+    /// The fill of a panel's selected tab where the theme gives that panel's
+    /// tab widget its own (`#tabWidgetClock QTabBar::tab { background-color:
+    /// transparent }` in Flat), or `None` where it takes the shared tab rule.
+    /// Flat draws most single-tab panels' titles as plain text this way.
+    pub fn panel_tab_fill(self, panel_id: &str) -> Option<Rgba> {
+        let name = panel_tab_widget(panel_id)?;
+        let sheet = self.stylesheet();
+        [
+            format!("#{name} QTabBar::tab:selected"),
+            format!("#{name} QTabBar::tab"),
+        ]
+        .iter()
+        .find_map(|selector| sheet.fill(selector, "background-color"))
+        .map(|fill| fill.representative())
+    }
+
     /// The theme's colours, read from its stylesheets.
     pub fn palette(self) -> Palette {
         static PALETTES: [OnceLock<Palette>; 3] =
             [OnceLock::new(), OnceLock::new(), OnceLock::new()];
         *PALETTES[self as usize].get_or_init(|| Palette::from_stylesheet(self.stylesheet()))
     }
+}
+
+/// The object name of the `QTabWidget` that holds a panel in the original
+/// (its `.ui` file, or the code that builds it), by panel registry id.
+pub fn panel_tab_widget(panel_id: &str) -> Option<&'static str> {
+    Some(match panel_id {
+        "AudioLevels" => "tabWidgetAudioLevels",
+        "Preview" => "tabWidgetPreview",
+        "Library" => "tabWidgetLibrary",
+        "ServerStatus" => "tabWidgetServer",
+        "Activity" => "tabWidgetActivity",
+        "TriggerBanks" => "tabWidgetBanks",
+        "Clock" => "tabWidgetClock",
+        "Live" => "tabWidgetLive",
+        "NDI" => "tabWidgetNdi",
+        "Performance" => "tabWidgetPerformance",
+        "HttpLog" => "tabWidgetHttpLog",
+        "Sheets" => "tabWidgetSheets",
+        "Inspector" => "tabWidgetInspector",
+        "Rundown" => "tabWidgetRundown",
+        "Action" => "tabWidgetAction",
+        _ => return None,
+    })
 }
 
 /// The colours one theme paints with, each read from the rule named beside it.
