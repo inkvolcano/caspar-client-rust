@@ -48,12 +48,18 @@ page lists every place that does, what each relies on, and what tests it.
 | `crates/caspar-updater/src/server_download.rs` | `GetDiskFreeSpaceExW` | NUL-terminated path; a u64 to write | `windows_calls_fill_what_they_say` (Windows CI) |
 | `crates/caspar-updater/src/bug_report.rs` | `RegGetValueW` for the Windows version | `size` is the buffer's byte size; the read is clamped to the buffer | `windows_product_name_is_read_from_the_registry` (Windows CI) |
 | `crates/caspar-ui/src/native_cursor.rs` (`win`) | `SetWindowSubclass`/`DefSubclassProc`, `SetCursor`, `PostMessageW`, `CreateDIBSection`, `CreateBitmap`, `CreateIconIndirect`, `DeleteObject`, `GetDpiForWindow`, `GetSystemMetricsForDpi`, `GetCursorPos`/`ScreenToClient`/`GetClientRect` | The subclass is installed on eframe's own top-level window from its thread and the procedure lives for the program; the DIB section is exactly w*h*4 bytes and filled once from a buffer of that length; the bitmaps are deleted after `CreateIconIndirect` copied them; cursors are cached and never freed (as Qt keeps them); a panic inside the procedure is caught, never unwound into Windows | `every_png_decodes_at_its_size`, `qt_picks_the_nearest_size_first_on_a_tie`; Windows CI build and clippy |
-| `crates/caspar-ui/src/theme/high_contrast.rs` | `SystemParametersInfoW(SPI_GETHIGHCONTRAST)`, `GetSysColor` (Windows `os` module) | `HIGHCONTRASTW` with `cbSize` set, passed by pointer for the one call; `GetSysColor` takes any index by value | Windows CI build, `windows-matrix.yml` |
+| `crates/caspar-ui/src/theme/high_contrast.rs` | `SystemParametersInfoW(SPI_GETHIGHCONTRAST, SPI_GETKEYBOARDCUES)`, `GetSysColor` (Windows `os` module) | `HIGHCONTRASTW` with `cbSize` set, passed by pointer for the one call; one `BOOL` for the keyboard cues; `GetSysColor` takes any index by value | Windows CI build, `windows-matrix.yml` |
+| `crates/caspar-ui/src/pointer.rs` | `SystemParametersInfoW(SPI_GETWHEELSCROLLLINES)`, `GetDoubleClickTime` (Windows `os` module, item 282) | The wheel call writes one `UINT` to a local; `GetDoubleClickTime` takes nothing | Windows CI build |
 | `crates/caspar-ui/src/theme/cleartype.rs` | `SystemParametersInfoW` for the font smoothing type, orientation and contrast (Windows `os` module) | Each action writes one `UINT` through a pointer to a local `u32` for the length of the call | `the_settings_can_be_read` (Windows CI) |
-| `crates/caspar-dnd/src/platform.rs` | allows it in the Windows `windows` module | | |
+| `crates/caspar-dnd/src/platform.rs` | allows it in the Windows `windows` module and the Wayland `wayland` module | | |
+| `crates/caspar-dnd/src/platform/wayland.rs` | `Backend::from_foreign_display` on winit's `wl_display` and `ObjectId::from_ptr` on winit's `wl_surface` (wayland-backend's system backend) | Both pointers come from the window's raw handles and live as long as the window, which outlives `OsDnd` (its attach contract); the foreign display is never disconnected from this side, and the surface is only named in requests and compared, never destroyed | `tools/wayland/dnd.py` under sway (the linux-desktop job) |
 | `crates/caspar-dnd/src/platform/windows.rs` | OLE drag and drop: `RegisterDragDrop`/`RevokeDragDrop`, `DoDragDrop` on its own thread with `AttachThreadInput`, the `IDropTarget`, `IDropSource` and `IDataObject` COM objects, `HGLOBAL` data (`GlobalAlloc`/`GlobalLock`/`GlobalSize`), `CF_HDROP` (`DragQueryFileW`), `RegisterClipboardFormatW`, `ScreenToClient`, `GetAsyncKeyState` | Every `STGMEDIUM` from `GetData` is released once with `ReleaseStgMedium`; an `HGLOBAL` is read only while locked and only `GlobalSize` bytes, and written only within the size allocated; pointers OLE passes in are checked for null before use; each `OleInitialize` on the drag thread is paired with `OleUninitialize` after its COM objects are dropped, and the input attach is undone on every path | `ole_round_trip` tests in the module (Windows CI); against the C++ client by hand, see `crates/caspar-dnd/README.md` |
 | `crates/caspar-screens/src/platform.rs` | allows it in the Windows `imp` | | |
+| `crates/caspar-screens/src/sound.rs` | allows it in the Windows `imp` | | |
+| `crates/caspar-screens/src/sound/windows.rs` | `RegGetValueW` (size of the sound scheme's default value), `PlaySoundW(SND_ALIAS \| SND_ASYNC)` (item 428) | Both strings are NUL-terminated UTF-16 buffers alive for the call; the registry call gets a null data pointer and only writes the size into a live `u32`; `SND_ASYNC` copies the alias before returning; no module handle with `SND_ALIAS` | `an_unknown_alias_has_no_sound`, `playing_returns_at_once` (Windows CI) |
 | `crates/caspar-screens/src/platform/windows.rs` | `EnumDisplayMonitors`, `GetMonitorInfoW`, `GetDpiForMonitor` | The callback's `data` is `query`'s `Vec`, alive and unborrowed for the whole enumeration; `cbSize` says MONITORINFOEXW so the device name is written; a panic in the callback aborts rather than unwinding into Windows | `monitors_come_back_whole` (Windows CI) |
+| `crates/caspar-perf/src/lib.rs` | allows it in `counting_alloc` | | |
+| `crates/caspar-perf/src/counting_alloc.rs` | `GlobalAlloc` for the per-frame allocation gates: forwards to `System`, counting in thread-local cells (installed only by the `perf-gates` binary, never by the client) | Arguments go to `System` unchanged; the cells are const-initialised without destructors, so counting neither allocates nor unwinds | `counts_this_thread_only`, Miri |
 | `crates/qtcompat/src/net.rs` | `if_nametoindex` for IPv6 scope ids | A `CString` that outlives the call | `scope_index_numbers_names_and_junk` |
 
 The patched egui crates in `third_party/` (see `third_party/README.md`) keep
@@ -73,9 +79,11 @@ The `miri` job in `.github/workflows/ci.yml` runs, on nightly:
 
     cargo +nightly miri test -p caspar-ndi --lib --test fake_runtime
     cargo +nightly miri test -p caspar-log --lib line::
+    cargo +nightly miri test -p caspar-perf --lib counting_alloc::
 
 That covers all the NDI unsafe code (against the fake runtime, which frees
-what it hands out so a read after a free is reported) and the thread id. The
+what it hands out so a read after a free is reported), the thread id and
+the perf gates' counting allocator. The
 rest calls Windows, macOS or libc functions Miri cannot run; those are
 covered by the tests above on the CI runner of their OS.
 

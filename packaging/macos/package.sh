@@ -55,6 +55,11 @@ resolve_notices "$WORK"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$OUT"
 cp "$BINARY" "$APP/Contents/MacOS/casparcg-client"
 chmod 755 "$APP/Contents/MacOS/casparcg-client"
+# Debug map and local symbols out, as the Linux packages strip theirs: the
+# dSYM (symbols.sh, made from the build before this) holds them, and strip
+# keeps the UUID that cargo xtask symbolicate matches it by
+# (docs/binary-size.md). Before codesign, which a strip would invalidate.
+strip -S -x "$APP/Contents/MacOS/casparcg-client"
 cp "$HERE/CasparCG.icns" "$APP/Contents/Resources/"
 # In the bundle, so the notices go wherever the app is copied, and beside it in
 # the dmg (below), where they are seen before installing.

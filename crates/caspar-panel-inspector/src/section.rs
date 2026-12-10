@@ -514,7 +514,7 @@ pub fn line_edit(
 ) -> egui::Response {
     // desired_width is inside the frame's 4 px margins.
     let width = field_width(ui).map_or(f32::INFINITY, |w| w - 8.0);
-    let mut edit = egui::TextEdit::singleline(text).desired_width(width);
+    let mut edit = caspar_common::text_field::TextField::singleline(text).desired_width(width);
     if !hint.is_empty() {
         edit = edit.hint_text(hint);
     }

@@ -123,8 +123,10 @@ impl eframe::App for App {
 }
 
 /// What `QFontMetrics::elidedText(text, Qt::ElideRight, width)` gives with
-/// egui's widths: the text if it fits, else the longest start of it that fits
-/// with "…" after it, or nothing when not even "…" does.
+/// egui's widths: the text if it fits, else the longest start of it that is
+/// narrower than `width` with "…" after it (Qt's loop stops at the first
+/// character that reaches the width left for the text, and leaves it out),
+/// or nothing when not even "…" fits.
 fn elide(ctx: &egui::Context, text: &str, font: &FontId, width: f32) -> String {
     let measure = |s: &str| {
         ctx.fonts_mut(|f| {
@@ -139,7 +141,7 @@ fn elide(ctx: &egui::Context, text: &str, font: &FontId, width: f32) -> String {
     let chars: Vec<char> = text.chars().collect();
     for n in (0..chars.len()).rev() {
         let s: String = chars[..n].iter().chain(std::iter::once(&'…')).collect();
-        if measure(&s) <= width {
+        if measure(&s) < width || n == 0 && measure(&s) <= width {
             return s;
         }
     }
@@ -159,6 +161,14 @@ fn headless(
     ctx.set_fonts(theme::fonts());
     theme::apply(&ctx, theme, 12.0);
     ctx.all_styles_mut(|style| style.visuals.text_options.font_hinting = hinting);
+    // GDI layout (whole-pixel advances, no kerning) as the client picks it
+    // on Windows at this scale, or as WHOLE_PIXEL_ADVANCES=1/0 says.
+    let whole_pixels = match std::env::var("WHOLE_PIXEL_ADVANCES").ok().as_deref() {
+        Some("1") => true,
+        Some("0") => false,
+        _ => theme::whole_pixel_advances(scale != 1.0),
+    };
+    eframe::epaint::text::whole_pixel::set_whole_pixel_advances(whole_pixels);
     // TEXT_GAMMA=<g>: try egui's `alpha = coverage^g` transfer instead of the
     // theme's (Off), to measure it against Qt's gamma-blended text.
     if let Some(g) = std::env::var("TEXT_GAMMA")
