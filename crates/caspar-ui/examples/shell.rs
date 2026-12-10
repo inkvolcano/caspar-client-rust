@@ -13,5 +13,8 @@ fn main() -> eframe::Result {
             config.set(name, value);
         }
     }
-    caspar_ui::run(caspar_ui::Options { config: Some(config), ..Default::default() })
+    caspar_ui::run(caspar_ui::Options {
+        config: Some(config),
+        ..Default::default()
+    })
 }
