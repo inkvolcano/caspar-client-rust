@@ -210,13 +210,19 @@ fn double_tap(
     }
 }
 
+/// The "Find in all rundowns..." field. The window's Ctrl+F
+/// (`QKeySequence::Find`, `RundownWidget::showSearch`) gives it the focus.
+pub fn search_field_id() -> Id {
+    stable_id("rundown-search")
+}
+
 fn search_bar(
     ui: &mut Ui,
     view: &RundownView,
     state: &mut ViewState,
     actions: &mut Vec<RundownAction>,
 ) {
-    let field_id = stable_id("rundown-search");
+    let field_id = search_field_id();
     if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
         ui.memory_mut(|m| m.request_focus(field_id));
     }
@@ -295,7 +301,23 @@ fn pane_ui(
         return;
     };
     let total_tabs: usize = view.panes.iter().map(|p| p.tabs.len()).sum();
+    // A tab from the other pane may land anywhere on this one, not only on
+    // its bar (`setAcceptDrops` on the pane and its bar).
+    let pane_rect = ui.available_rect_before_wrap();
     tab_bar(ui, view, pane, pane_index, total_tabs, actions);
+    let released = ui.input(|i| i.pointer.any_released());
+    let over = ui
+        .ctx()
+        .pointer_latest_pos()
+        .is_some_and(|p| pane_rect.contains(p));
+    if released && over {
+        if let Some(drag) = egui::DragAndDrop::payload::<TabDrag>(ui.ctx()) {
+            if let Some(action) = tab_drop(*drag, pane_index, None, view.split.is_some()) {
+                egui::DragAndDrop::clear_payload(ui.ctx());
+                actions.push(action);
+            }
+        }
+    }
 
     let Some(tab) = pane.tabs.get(pane.current) else {
         return;
@@ -311,6 +333,39 @@ fn pane_ui(
     timing_bar(ui, tab, &timing, state, actions, now);
 }
 
+/// A rundown tab being dragged (`application/rundown-tab`, "pane:index").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TabDrag {
+    /// The pane it came from.
+    pub pane: usize,
+    /// Its index there when the drag started.
+    pub index: usize,
+}
+
+/// What letting go of a dragged tab does over pane `pane`, on the tab at
+/// `onto` (`None`: elsewhere on the pane). On its own bar the tab moves to
+/// that place (`QTabBar` does it). Over the other pane in split view the tab
+/// moves there (`RundownWidget::eventFilter`). Anywhere else nothing.
+pub fn tab_drop(
+    drag: TabDrag,
+    pane: usize,
+    onto: Option<usize>,
+    split: bool,
+) -> Option<RundownAction> {
+    if drag.pane == pane {
+        let to = onto?;
+        return (to != drag.index).then_some(RundownAction::MoveTab {
+            pane,
+            from: drag.index,
+            to,
+        });
+    }
+    split.then_some(RundownAction::DropTabOnOtherPane {
+        pane: drag.pane,
+        index: drag.index,
+    })
+}
+
 fn tab_bar(
     ui: &mut Ui,
     view: &RundownView,
@@ -323,9 +378,41 @@ fn tab_bar(
     ui.horizontal(|ui| {
         for (index, tab) in pane.tabs.iter().enumerate() {
             let title = format::tab_title(&tab.path, tab.locked);
+            // The tab icon `allowRemoteTriggering` sets
+            // (RemoteTriggeringSmall.png): a lightning glyph here.
+            let title = if tab.allow_remote_triggering {
+                format!("\u{26a1}{title}")
+            } else {
+                title
+            };
+            // `setMovable(true)`: a tab is dragged along its bar, and in
+            // split view out of it onto the other pane.
             let response = ui
-                .selectable_label(index == pane.current, title)
+                .add(
+                    egui::Button::selectable(index == pane.current, title)
+                        .sense(Sense::click_and_drag()),
+                )
                 .on_hover_text(&tab.path);
+            if response.drag_started() {
+                response.dnd_set_drag_payload(TabDrag {
+                    pane: pane_index,
+                    index,
+                });
+            }
+            if let Some(drag) = response.dnd_release_payload::<TabDrag>() {
+                if let Some(action) = tab_drop(*drag, pane_index, Some(index), split) {
+                    actions.push(action);
+                }
+            } else if let Some(drag) = response.dnd_hover_payload::<TabDrag>() {
+                // Over its own pane only another place on the bar takes it;
+                // over the other pane, any tab does.
+                let takes = tab_drop(*drag, pane_index, Some(index), split).is_some();
+                ui.ctx().set_cursor_icon(if takes {
+                    egui::CursorIcon::Grabbing
+                } else {
+                    egui::CursorIcon::NoDrop
+                });
+            }
             if response.clicked() {
                 if view.focused_pane != pane_index {
                     actions.push(RundownAction::FocusPane(pane_index));
@@ -427,12 +514,24 @@ fn tab_bar(
 /// The panel's ≡ menu, `RundownWidget::setupMenus`.
 fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec<RundownAction>) {
     let tab = pane.tabs.get(pane.current);
-    pick_rundown(ui, actions, true, "New Rundown", RundownCommand::New);
-    pick_rundown(ui, actions, true, "Open Rundown...", RundownCommand::Open);
     pick_rundown(
         ui,
         actions,
-        true,
+        view.menu.new_rundown,
+        "New Rundown",
+        RundownCommand::New,
+    );
+    pick_rundown(
+        ui,
+        actions,
+        view.menu.open_rundown,
+        "Open Rundown...",
+        RundownCommand::Open,
+    );
+    pick_rundown(
+        ui,
+        actions,
+        view.menu.open_from_repository,
         "Open Rundown from repository...",
         RundownCommand::OpenFromRepository,
     );
@@ -453,8 +552,14 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         }
     });
     ui.separator();
-    pick_rundown(ui, actions, true, "Save", RundownCommand::Save);
-    pick_rundown(ui, actions, true, "Save As...", RundownCommand::SaveAs);
+    pick_rundown(ui, actions, view.menu.save, "Save", RundownCommand::Save);
+    pick_rundown(
+        ui,
+        actions,
+        view.menu.save_as,
+        "Save As...",
+        RundownCommand::SaveAs,
+    );
     ui.separator();
     ui.menu_button("Mark Item", |ui| {
         pick_rundown(ui, actions, true, "As Used", RundownCommand::MarkAsUsed);
@@ -507,7 +612,10 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
         ui.close();
     }
     if ui
-        .selectable_label(remote, "Allow Remote Triggering")
+        .add_enabled(
+            view.menu.allow_remote_triggering,
+            egui::Button::selectable(remote, "Allow Remote Triggering"),
+        )
         .clicked()
     {
         actions.push(RundownAction::Rundown(
@@ -523,12 +631,18 @@ fn dropdown_menu(ui: &mut Ui, view: &RundownView, pane: &Pane, actions: &mut Vec
     pick_rundown(
         ui,
         actions,
-        tab.is_some_and(|t| t.repository_changes_pending),
+        view.menu.insert_repository_changes,
         "Insert Repository Changes",
         RundownCommand::InsertRepositoryChanges,
     );
     ui.separator();
-    pick_rundown(ui, actions, true, "Reload Rundown", RundownCommand::Reload);
+    pick_rundown(
+        ui,
+        actions,
+        view.menu.reload,
+        "Reload Rundown",
+        RundownCommand::Reload,
+    );
     ui.separator();
     pick_rundown(ui, actions, true, "Close Rundown", RundownCommand::Close);
     ui.separator();
@@ -1970,6 +2084,30 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_dragged_tab_moves_along_its_bar_or_to_the_other_pane() {
+        let drag = TabDrag { pane: 0, index: 2 };
+        assert_eq!(
+            tab_drop(drag, 0, Some(0), false),
+            Some(RundownAction::MoveTab {
+                pane: 0,
+                from: 2,
+                to: 0
+            })
+        );
+        assert_eq!(tab_drop(drag, 0, Some(2), true), None, "on itself");
+        assert_eq!(tab_drop(drag, 0, None, true), None, "its own pane");
+        assert_eq!(
+            tab_drop(drag, 1, None, true),
+            Some(RundownAction::DropTabOnOtherPane { pane: 0, index: 2 })
+        );
+        assert_eq!(
+            tab_drop(drag, 1, Some(0), true),
+            Some(RundownAction::DropTabOnOtherPane { pane: 0, index: 2 })
+        );
+        assert_eq!(tab_drop(drag, 1, None, false), None, "no split");
+    }
     use crate::model::Group;
 
     /// Runs the search bar for one frame with `events`, returning the
@@ -1985,6 +2123,7 @@ mod tests {
             focused_pane: 0,
             settings: DisplaySettings::default(),
             recent: Vec::new(),
+            menu: Default::default(),
         };
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
@@ -2123,6 +2262,7 @@ mod tree_keys {
             focused_pane: 0,
             settings: DisplaySettings::default(),
             recent: Vec::new(),
+            menu: Default::default(),
         };
         let input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0))),

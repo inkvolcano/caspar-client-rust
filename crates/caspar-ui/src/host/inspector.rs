@@ -1016,12 +1016,14 @@ impl InspectorHost for Bridge<'_, '_> {
         }
     }
 
+    // The providers `RundownWidget` registers scan every tab of both panes,
+    // so a gateway can lead into another rundown.
     fn gateway_entrances(&self, item_type: &str) -> Vec<(String, String)> {
-        self.vm.rundown().gateway_entrances(item_type)
+        self.vm.workspace().gateway_entrances(item_type)
     }
 
     fn gateway_exit_labels(&self, gateway_id: &str) -> Vec<String> {
-        self.vm.rundown().gateway_exit_labels(gateway_id)
+        self.vm.workspace().gateway_exit_labels(gateway_id)
     }
 
     fn normalise_time(&self, text: &str) -> String {

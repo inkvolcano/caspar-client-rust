@@ -19,8 +19,8 @@ use caspar_core::events::Event;
 use caspar_panel_rundown::keys::KeyCommand;
 use caspar_panel_rundown::menus::{AutoLoop, ContextCommand, RundownCommand as MenuCommand};
 use caspar_panel_rundown::model::{
-    DisplaySettings, DragPayload, Gateway, Group, ItemId as ViewId, Pane, RundownAction,
-    RundownItem, RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
+    DisplaySettings, DragPayload, DropdownEnabled, Gateway, Group, ItemId as ViewId, Pane,
+    RundownAction, RundownItem, RundownTab, RundownView, SplitOrientation, TabId as ViewTab,
 };
 use caspar_panel_rundown::RundownViewModel;
 use caspar_rundown::{
@@ -105,25 +105,47 @@ fn group_command() -> Cmd {
 
 /// The system clipboard when there is one, memory otherwise (no window
 /// system: tests, a headless run).
+///
+/// The handle is kept for as long as the window's rundowns are. On X11 the
+/// copied text is served by the program that copied it, and arboard stops
+/// serving it when its last handle is dropped: a handle made for one copy
+/// and dropped straight after left the text only with a clipboard manager,
+/// and on a machine without one (a bare playout box) the next paste, in
+/// this client or the C++ one, found nothing. Qt's clipboard lives as long
+/// as the application, which is what this does.
 #[derive(Default)]
-struct ShellClipboard {
+pub(crate) struct ShellClipboard {
     memory: MemoryClipboard,
+    system: std::sync::Mutex<Option<arboard::Clipboard>>,
+}
+
+impl ShellClipboard {
+    /// Runs `f` on the system clipboard, opening it the first time. None
+    /// when there is no window system.
+    fn with_system<T>(
+        &self,
+        f: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>,
+    ) -> Option<Result<T, arboard::Error>> {
+        let mut held = self.system.lock().ok()?;
+        if held.is_none() {
+            *held = arboard::Clipboard::new().ok();
+        }
+        held.as_mut().map(f)
+    }
 }
 
 impl SystemClipboard for ShellClipboard {
     fn text(&self) -> String {
-        match arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
-            Ok(text) => text,
-            Err(arboard::Error::ContentNotAvailable) => String::new(),
-            Err(_) => self.memory.text(),
+        match self.with_system(|c| c.get_text()) {
+            Some(Ok(text)) => text,
+            Some(Err(arboard::Error::ContentNotAvailable)) => String::new(),
+            _ => self.memory.text(),
         }
     }
 
     fn set_text(&mut self, text: &str) {
         self.memory.set_text(text);
-        if let Ok(mut clipboard) = arboard::Clipboard::new() {
-            let _ = clipboard.set_text(text.to_string());
-        }
+        let _ = self.with_system(|c| c.set_text(text.to_string()));
     }
 }
 
@@ -182,6 +204,7 @@ impl CoreRundownVm {
                 focused_pane: 0,
                 settings: DisplaySettings::default(),
                 recent: Vec::new(),
+                menu: DropdownEnabled::default(),
             },
             messages: Vec::new(),
             shell_commands: Vec::new(),
@@ -260,6 +283,32 @@ impl CoreRundownVm {
     /// the view and the queues follow.
     pub fn workspace_mut(&mut self) -> &mut Workspace<Cmd> {
         &mut self.workspace
+    }
+
+    /// Ctrl+] (`forward`) and Ctrl+[: the next or previous tab of the
+    /// focused pane, wrapping (`RundownWidget`'s tab cycling actions).
+    pub fn cycle_tab(&mut self, forward: bool) {
+        if forward {
+            self.workspace.next_tab();
+        } else {
+            self.workspace.previous_tab();
+        }
+        self.settle();
+    }
+
+    /// The first check of `RundownWidget::closeRundown`: with more than one
+    /// tab open, in split view, closing the focused pane's only tab closes
+    /// the split instead (the tab goes back to the primary pane). Returns
+    /// true when it did; otherwise the file host closes the tab.
+    pub fn close_split_instead(&mut self) -> bool {
+        let w = &self.workspace;
+        let pane_count = w.pane_tabs(w.focused_pane()).len();
+        if w.total_tab_count() > 1 && w.is_split() && pane_count <= 1 {
+            self.workspace.close_split_view();
+            self.settle();
+            return true;
+        }
+        false
     }
 
     /// The current tab of the focused pane.
@@ -809,12 +858,23 @@ impl CoreRundownVm {
             panes.push(self.view_pane(PaneId::Secondary));
         }
         let recent = std::mem::take(&mut self.view.recent);
+        let menu = self.workspace.menu();
         self.view = RundownView {
             panes,
             split,
             focused_pane: pane_index(self.workspace.focused_pane()),
             settings: self.settings.clone(),
             recent,
+            menu: DropdownEnabled {
+                new_rundown: menu.new_rundown_enabled,
+                open_rundown: menu.open_rundown_enabled,
+                open_from_repository: menu.open_rundown_from_url_enabled,
+                save: menu.save_enabled,
+                save_as: menu.save_as_enabled,
+                allow_remote_triggering: menu.allow_remote_triggering_enabled,
+                insert_repository_changes: menu.insert_repository_changes_enabled,
+                reload: menu.reload_rundown_enabled,
+            },
         };
     }
 
@@ -1241,6 +1301,9 @@ impl RundownViewModel for CoreRundownVm {
             RundownAction::MoveTabToOtherPane { pane, index } => {
                 self.workspace.move_tab_to_other_pane(pane_of(pane), index)
             }
+            RundownAction::DropTabOnOtherPane { pane, index } => {
+                self.workspace.drop_tab_on_other_pane(pane_of(pane), index)
+            }
         }
         self.settle();
     }
@@ -1467,6 +1530,131 @@ mod tests {
         assert_eq!(view.panes[0].tabs.len(), 2);
         let active: Vec<_> = vm.workspace().tabs().filter(|t| t.is_active()).collect();
         assert_eq!(active.len(), 1);
+    }
+
+    // ----- item 174: tabs in the window against RundownWidget -----
+
+    fn new_tab(vm: &mut CoreRundownVm) -> TabId {
+        vm.handle_event(&Event::from(caspar_core::events::NewRundownEvent));
+        vm.active_tab().unwrap()
+    }
+
+    #[test]
+    fn ctrl_brackets_cycle_the_focused_panes_tabs_and_wrap() {
+        let mut vm = vm_with(&["Intro"]);
+        let first = vm.active_tab().unwrap();
+        let second = new_tab(&mut vm);
+        let third = new_tab(&mut vm);
+        assert_eq!(vm.active_tab(), Some(third));
+        vm.cycle_tab(true);
+        assert_eq!(vm.active_tab(), Some(first), "Ctrl+] wraps to the first");
+        vm.cycle_tab(false);
+        assert_eq!(vm.active_tab(), Some(third), "Ctrl+[ wraps to the last");
+        vm.cycle_tab(false);
+        assert_eq!(vm.active_tab(), Some(second));
+        assert_eq!(vm.view().panes[0].current, 1);
+
+        // Split: only the focused pane's tabs take part.
+        menu(&mut vm, MenuCommand::SplitHorizontal);
+        let secondary = vm.workspace().pane_tabs(PaneId::Secondary).to_vec();
+        assert_eq!(secondary, [third], "the tab right of the current one");
+        vm.apply(RundownAction::FocusPane(1));
+        vm.cycle_tab(true);
+        assert_eq!(vm.active_tab(), Some(third), "one tab: nothing to cycle");
+    }
+
+    #[test]
+    fn close_rundown_on_a_panes_only_tab_closes_the_split() {
+        let mut vm = vm_with(&["Intro"]);
+        let second = new_tab(&mut vm);
+        menu(&mut vm, MenuCommand::SplitVertical);
+        vm.apply(RundownAction::FocusPane(1));
+        assert_eq!(vm.active_tab(), Some(second));
+
+        assert!(vm.close_split_instead());
+        assert_eq!(vm.view().split, None);
+        assert_eq!(vm.tab_ids().len(), 2, "the rundown stays open");
+        assert!(vm.take_file_requests().is_empty());
+
+        // Without a split it is the file host's close.
+        assert!(!vm.close_split_instead());
+        let mut one = vm_with(&["Intro"]);
+        assert!(!one.close_split_instead(), "one tab in all");
+    }
+
+    /// On X11 the copied text must still be there for the next paste after
+    /// the copy's own handle is gone. Runs only where there is a display
+    /// (`xvfb-run cargo test -p caspar-ui shell_clipboard`).
+    #[test]
+    fn shell_clipboard_keeps_serving_what_it_copied() {
+        let no_display =
+            std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none();
+        if cfg!(target_os = "linux") && no_display {
+            return;
+        }
+        let mut copier = ShellClipboard::default();
+        copier.set_text("<items></items>");
+        // Another handle, as a paste in another part of the client (or in
+        // the C++ client) asks the system and not this one's memory.
+        let reader = ShellClipboard::default();
+        if reader.with_system(|_| Ok(())).is_none() {
+            return; // No clipboard here at all.
+        }
+        assert_eq!(reader.text(), "<items></items>");
+    }
+
+    #[test]
+    fn a_tab_dropped_on_the_other_pane_moves_and_takes_the_focus() {
+        let mut vm = vm_with(&["Intro"]);
+        let first = vm.active_tab().unwrap();
+        new_tab(&mut vm);
+        let third = new_tab(&mut vm);
+        vm.apply(RundownAction::SelectTab { pane: 0, index: 0 });
+        menu(&mut vm, MenuCommand::SplitHorizontal);
+        // Primary: first, third; secondary: the second.
+        assert_eq!(vm.workspace().pane_tabs(PaneId::Primary), [first, third]);
+
+        vm.apply(RundownAction::DropTabOnOtherPane { pane: 0, index: 1 });
+        assert_eq!(vm.workspace().pane_tabs(PaneId::Primary), [first]);
+        assert_eq!(
+            vm.workspace().pane_tabs(PaneId::Secondary).last(),
+            Some(&third)
+        );
+        assert_eq!(vm.view().focused_pane, 1);
+        assert_eq!(vm.active_tab(), Some(third));
+
+        // The last tab of a pane dropped across: the split closes once the
+        // drag is over, with every tab in one pane.
+        vm.apply(RundownAction::DropTabOnOtherPane { pane: 0, index: 0 });
+        assert_eq!(vm.view().split, None);
+        assert_eq!(vm.view().panes[0].tabs.len(), 3);
+    }
+
+    #[test]
+    fn the_dropdown_menu_follows_the_tab_limit_and_repository_rundowns() {
+        use caspar_common::global::rundown::MAX_NUMBER_OF_RUNDONWS;
+        let mut vm = vm_with(&["Intro"]);
+        assert_eq!(vm.view().menu, DropdownEnabled::default());
+        for _ in 1..MAX_NUMBER_OF_RUNDONWS {
+            new_tab(&mut vm);
+        }
+        let menu = vm.view().menu;
+        assert!(!menu.new_rundown && !menu.open_rundown && !menu.open_from_repository);
+        vm.apply(RundownAction::CloseTab { pane: 0, index: 0 });
+        for request in vm.take_file_requests() {
+            if let FileRequest::Close { tab } = request {
+                vm.finish_close(tab);
+            }
+        }
+        vm.settle();
+        assert!(vm.view().menu.new_rundown, "a tab fewer: New is back");
+
+        vm.handle_event(&Event::from(
+            caspar_core::events::RepositoryRundownEvent::new(true),
+        ));
+        let menu = vm.view().menu;
+        assert!(!menu.save && !menu.save_as && !menu.allow_remote_triggering);
+        assert!(menu.insert_repository_changes);
     }
 
     #[test]
