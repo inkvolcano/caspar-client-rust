@@ -14,7 +14,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 /// (method, path and query, body) of every request.
-type Seen = Arc<Mutex<Vec<(String, String, String)>>>;
+type Seen = Arc<Mutex<Vec<(String, String, String, String)>>>;
 /// method, path -> status, extra headers, body.
 type Answer = Arc<dyn Fn(&str, &str) -> (u16, String, String) + Send + Sync>;
 
@@ -58,7 +58,7 @@ async fn serve(answer: Answer) -> (String, Seen) {
                 let body = String::from_utf8_lossy(&request[head_end..]).into_owned();
                 log.lock()
                     .unwrap()
-                    .push((method.clone(), path.clone(), body));
+                    .push((method.clone(), path.clone(), body, head.clone()));
                 let (status, headers, body) = answer(&method, &path);
                 let reply = format!(
                     "HTTP/1.1 {status} X\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -95,8 +95,8 @@ fn requests(seen: &Seen, method: &str, part: &str) -> Vec<(String, String)> {
     seen.lock()
         .unwrap()
         .iter()
-        .filter(|(m, p, _)| m == method && p.contains(part))
-        .map(|(_, p, b)| (p.clone(), b.clone()))
+        .filter(|(m, p, _, _)| m == method && p.contains(part))
+        .map(|(_, p, b, _)| (p.clone(), b.clone()))
         .collect()
 }
 
@@ -259,7 +259,8 @@ async fn warming_goes_through_the_proxy_or_within_half_the_budget() {
         } else if method == "GET" && path.starts_with("/v4/spreadsheets/S2/values/Rows") {
             (200, String::new(), VALUES.into())
         } else if method == "GET" && path.starts_with("/proxy/S3/") {
-            (500, String::new(), String::new())
+            // An error page that happens to look like rows is still an error.
+            (500, String::new(), r#"[{"NAME":"error"}]"#.into())
         } else {
             (404, String::new(), String::new())
         }
@@ -322,8 +323,10 @@ async fn warming_goes_through_the_proxy_or_within_half_the_budget() {
     assert!(!resolver.state().warmed_at.contains_key("S3|Rows"));
 
     // Half the budget used: nothing more is read ahead from the sheet.
-    settings.set("SheetsQuotaPerMinute", "2");
-    assert_eq!(resolver.quota_limit(), 2);
+    // One read by this client and one by a template: two of four.
+    resolver.note_template_read("S2");
+    settings.set("SheetsQuotaPerMinute", "4");
+    assert_eq!(resolver.quota_limit(), 4);
     resolver.note_demand(&project("S2"), "Other");
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(requests(&seen, "GET", "/v4/spreadsheets/S2/values/Other").is_empty());
@@ -339,6 +342,19 @@ async fn strain_goes_out_only_when_there_is_something_to_say() {
     let (resolver, settings) = resolver(&address);
     resolver.publish_strain().await;
     assert!(seen.lock().unwrap().is_empty(), "nowhere to send it");
+
+    // Warming the cache needs a sheet, a tab and rows.
+    let rows = vec![caspar_sheets::rows::SheetRow::from([(
+        "NAME".to_string(),
+        "Ana".to_string(),
+    )])];
+    resolver.warm_cache(&project(""), "Rows", &rows).await;
+    resolver.warm_cache(&project("S1"), "", &rows).await;
+    resolver.warm_cache(&project("S1"), "Rows", &[]).await;
+    assert!(seen.lock().unwrap().is_empty());
+    resolver.warm_cache(&project("S1"), "Rows", &rows).await;
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    seen.lock().unwrap().clear();
     settings.set("SheetsStrainReportUrl", &format!("{address}/strain"));
     assert_eq!(resolver.strain_report_url(), format!("{address}/strain"));
     resolver.publish_strain().await;
@@ -351,6 +367,40 @@ async fn strain_goes_out_only_when_there_is_something_to_say() {
         sent[0].1.contains(r#""spreadsheetId":"S1""#),
         "{}",
         sent[0].1
+    );
+}
+
+#[tokio::test]
+async fn reads_say_who_they_are_and_a_play_wants_its_tab() {
+    let (address, seen) = serve(Arc::new(|_: &str, _: &str| {
+        (404, String::new(), String::new())
+    }))
+    .await;
+    let settings: Arc<dyn Settings> = Arc::new(MemorySettings::new());
+    let registry = Arc::new(RwLock::new(SheetsProjectRegistry::with_projects(vec![
+        project("S1"),
+    ])));
+    let resolver = SheetDataResolver::new(settings, registry);
+    let _ = resolver.http().get(format!("{address}/x")).send().await;
+    let head = seen.lock().unwrap()[0].3.to_ascii_lowercase();
+    assert!(head.contains("user-agent: casparcg-client"), "{head}");
+
+    resolver.state().connection_cache.insert(
+        "Main|LIVE/card".into(),
+        TemplateSheetConnection {
+            tab: "Rows".into(),
+            declared: true,
+            blocks: vec![("NAME".into(), 1)],
+            ..Default::default()
+        },
+    );
+    assert!(resolver.state().connection_cache["Main|LIVE/card"].is_valid());
+    resolver.note_template_played("Main", "LIVE/card");
+    assert_eq!(resolver.state().warm_queue_length(), 1);
+    assert_eq!(
+        resolver.quota_usage().template_calls,
+        1,
+        "a play stands in for a read"
     );
 }
 

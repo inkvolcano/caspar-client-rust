@@ -36,14 +36,14 @@ missed once the new tests were in. Timeouts count as caught.
 | Crate (scope above) | Viable | Survivors before | After |
 | --- | ---: | ---: | ---: |
 | qtcompat | 353 | 12 | 11 |
-| caspar-common, release rules | 282 | 34 | 6 |
+| caspar-common, release rules | 282 | 34 | 7 |
 | caspar-common, Qt JSON and XML | 453 | 40 | 7 |
 | caspar-web | 388 | 131 | 20 |
 | caspar-repository | 49 | 5 | 0 |
 | caspar-updater | 462 | 133 | 79 |
 | caspar-settings | 766 | 157 | 27 |
 | caspar-push | 229 | 42 | 8 |
-| caspar-sheets | SHEETS_VIABLE | SHEETS_BEFORE | SHEETS_AFTER |
+| caspar-sheets | 795 | 204 | 11 |
 
 Every survivor left is in `known-survivors-support.txt`. Most are equivalent
 mutants (`<` against `<=` where the two values cannot be equal, `|` against
@@ -59,7 +59,8 @@ implies). The others:
   and https to https redirects (no TLS test server);
 - four `caspar-web` authentication branches kept as Qt has them, which no
   sequence checked against Qt reaches (see the list for why);
-- `caspar-sheets`' poll interval (a test would wait 15 minutes).
+- `caspar-sheets`' poll interval (a test would wait 15 minutes) and the
+  pause between two read-ahead warms.
 
 ## What the tests found
 
@@ -104,7 +105,11 @@ dropped kept connection (`caspar-web` `client::pool_tests`), the updater's
 buttons, progress and install scripts (`caspar-updater/tests/*_mutants.rs`),
 Server Download's progress, short, refused and stopped downloads, Keep config
 and Point as ticked, the running-build marker and local publish times
-(`caspar-updater/tests/server_download*.rs`),
+(`caspar-updater/tests/server_download*.rs`), the relay poll's file counts,
+retries, deferrals, skipped tree entries, check-in body and Test Connection
+lines (`caspar-sheets/tests/relay_fetch.rs`), the sheet resolver's cache,
+sheet and outage reads, read-ahead warming and strain report
+(`caspar-sheets/tests/resolver_network.rs`, `resolver::mutants_tests`),
 Template Push replies (`caspar-push/tests/assignments_replies.rs`).
 
 ## Running these crates
@@ -119,3 +124,7 @@ python3 tools/mutants/check-missed.py mutants.out
 2,300 requests per mutant. To re-test only the survivors of an earlier run,
 pass each name as `--re '^<name, regex-escaped>$'` (the names must still
 match line for line).
+
+cargo-mutants 27.1 does not apply `exclude_re` to struct field deletions
+("delete field x from struct Y expression in f"), so Windows-only ones of
+those are listed by name in `known-survivors-support.txt` instead.

@@ -1125,10 +1125,11 @@ mod mutants_tests {
     fn calls_are_counted_per_spreadsheet_in_the_last_minute() {
         let registry = SheetsProjectRegistry::default();
         let mut state = ResolverState::new();
-        state.record_api_call("s1", 1_000);
+        state.note_client_read("s1", 1_000);
         state.record_api_call("s1", 50_000);
-        state.note_client_read("s1", 70_000);
-        state.note_client_read("", 70_000);
+        state.note_client_read("s1", 60_000);
+        state.note_client_read("", 60_000);
+        // Asked at 70 s, before anything else is recorded (which would prune).
         let usage = state.quota_usage_by_key(&registry, 70_000);
         assert_eq!(usage.len(), 1);
         assert_eq!(usage[0].key_id, "sheet:s1");

@@ -29,6 +29,10 @@ crates/caspar-common/src/client_release.rs: replace || with && in sha256_for
 # ".asc" and ".txt" names never end in a platform's archive extension.
 crates/caspar-common/src/client_release.rs: replace || with && in asset_for
 
+# A comment's end 6 bytes early only matters to an element starting in its
+# last 6 bytes, which would have to hold the element's own "<...-path>".
+crates/caspar-common/src/server_releases.rs: replace + with - in carry_config
+
 # ---- caspar-settings ----
 # A type id Qt does not know is read the same way as Invalid (a null QString
 # follows), so the `_` arm gives the same value.
@@ -148,80 +152,105 @@ crates/caspar-common/src/xml_stream.rs: replace < with <= in describe_char
 # are stubs (no process is ever found), so the trait's System calls and the
 # stubs' results cannot change a Linux test. stop_then_start itself is tested
 # with pretend processes (tests/server_download.rs).
-replace supported -> bool with false
-replace running_named -> Vec<Running> with vec![]
-replace running_named -> Vec<Running> with vec![Default::default()]
-replace running_from -> Vec<u32> with vec![]
-replace running_from -> Vec<u32> with vec![0]
-replace running_from -> Vec<u32> with vec![1]
-replace is_running -> bool with true
-replace is_running -> bool with false
-replace terminate -> bool with true
-replace terminate -> bool with false
-replace start_detached -> bool with true
-replace start_detached -> bool with false
-delete ! in start_detached
-replace <impl Processes for System>::running_from -> Vec<u32> with vec![0]
-replace <impl Processes for System>::running_from -> Vec<u32> with vec![]
-replace <impl Processes for System>::running_from -> Vec<u32> with vec![1]
-replace <impl Processes for System>::is_running -> bool with true
-replace <impl Processes for System>::is_running -> bool with false
-replace <impl Processes for System>::terminate -> bool with true
-replace <impl Processes for System>::terminate -> bool with false
-replace <impl Processes for System>::is_file -> bool with true
-replace <impl Processes for System>::is_file -> bool with false
-replace <impl Processes for System>::start_detached -> bool with false
-replace <impl Processes for System>::start_detached -> bool with true
-replace <impl Processes for System>::supported -> bool with true
-replace <impl Processes for System>::supported -> bool with false
+crates/caspar-updater/src/process_control.rs: replace supported -> bool with false
+crates/caspar-updater/src/process_control.rs: replace running_named -> Vec<Running> with vec![]
+crates/caspar-updater/src/process_control.rs: replace running_named -> Vec<Running> with vec![Default::default()]
+crates/caspar-updater/src/process_control.rs: replace running_from -> Vec<u32> with vec![]
+crates/caspar-updater/src/process_control.rs: replace running_from -> Vec<u32> with vec![0]
+crates/caspar-updater/src/process_control.rs: replace running_from -> Vec<u32> with vec![1]
+crates/caspar-updater/src/process_control.rs: replace is_running -> bool with true
+crates/caspar-updater/src/process_control.rs: replace is_running -> bool with false
+crates/caspar-updater/src/process_control.rs: replace terminate -> bool with true
+crates/caspar-updater/src/process_control.rs: replace terminate -> bool with false
+crates/caspar-updater/src/process_control.rs: replace start_detached -> bool with true
+crates/caspar-updater/src/process_control.rs: replace start_detached -> bool with false
+crates/caspar-updater/src/process_control.rs: delete ! in start_detached
+crates/caspar-updater/src/process_control.rs: replace <impl Processes for System>::running_from -> Vec<u32> with vec![0]
+crates/caspar-updater/src/process_control.rs: replace <impl Processes for System>::running_from -> Vec<u32> with vec![]
+crates/caspar-updater/src/process_control.rs: replace <impl Processes for System>::running_from -> Vec<u32> with vec![1]
+crates/caspar-updater/src/process_control.rs: replace <impl Processes for System>::is_running -> bool with true
+crates/caspar-updater/src/process_control.rs: replace <impl Processes for System>::is_running -> bool with false
+crates/caspar-updater/src/process_control.rs: replace <impl Processes for System>::terminate -> bool with true
+crates/caspar-updater/src/process_control.rs: replace <impl Processes for System>::terminate -> bool with false
+crates/caspar-updater/src/process_control.rs: replace <impl Processes for System>::is_file -> bool with true
+crates/caspar-updater/src/process_control.rs: replace <impl Processes for System>::is_file -> bool with false
+crates/caspar-updater/src/process_control.rs: replace <impl Processes for System>::start_detached -> bool with false
+crates/caspar-updater/src/process_control.rs: replace <impl Processes for System>::start_detached -> bool with true
+crates/caspar-updater/src/process_control.rs: replace <impl Processes for System>::supported -> bool with true
+crates/caspar-updater/src/process_control.rs: replace <impl Processes for System>::supported -> bool with false
 # The ten-second limit: `<` and `<=` differ only at the exact instant.
-replace < with <= in stop_then_start
+crates/caspar-updater/src/process_control.rs: replace < with <= in stop_then_start
 # The size of a file just written: -1 only when its metadata cannot be read.
-delete - in DownloadJob::run
+crates/caspar-updater/src/client_update.rs: delete - in DownloadJob::run
 # An empty body puts nothing on the wire either way (reqwest sends no
 # Content-Length: 0), see tests/http_mutants.rs.
-replace != with == in <impl Http for ReqwestHttp>::send
+crates/caspar-updater/src/http.rs: replace != with == in <impl Http for ReqwestHttp>::send
 # Which word reqwest's debug text uses for a DNS failure ("dns", "resolve",
 # "lookup") depends on the resolver; every one gives "Host ... not found".
-replace || with && in describe_error
+crates/caspar-updater/src/http.rs: replace || with && in describe_error
 # A test helper (ScriptedHttp); routes added later still win.
-replace scripted::ScriptedHttp::clear_routes with ()
+crates/caspar-updater/src/http.rs: replace scripted::ScriptedHttp::clear_routes with ()
 # Only true while prepare() or push() holds the publisher mutably, so no
 # caller can ask then; both refuse a second run from inside.
-replace RepoPublisher::is_busy -> bool with false
+crates/caspar-updater/src/repo_publisher.rs: replace RepoPublisher::is_busy -> bool with false
 # Free disk space is only read on Windows: off Windows bytes_available is
 # None, so the not-enough-space check (and its root path) never runs.
-replace bytes_available -> Option<u64> with None
-replace != with == in bytes_available
-replace root_path -> String with "xyzzy".into()
-replace root_path -> String with String::new()
-replace >= with < in root_path
-replace && with || in root_path
-replace == with != in root_path
-replace * with + in ServerDownload::prepare_install
-replace * with / in ServerDownload::prepare_install
-replace > with < in ServerDownload::prepare_install
-replace > with == in ServerDownload::prepare_install
-replace > with >= in ServerDownload::prepare_install
-replace < with <= in ServerDownload::prepare_install
-replace < with == in ServerDownload::prepare_install
-replace < with > in ServerDownload::prepare_install
+crates/caspar-updater/src/server_download.rs: replace bytes_available -> Option<u64> with None
+crates/caspar-updater/src/server_download.rs: replace != with == in bytes_available
+crates/caspar-updater/src/server_download.rs: replace root_path -> String with "xyzzy".into()
+crates/caspar-updater/src/server_download.rs: replace root_path -> String with String::new()
+crates/caspar-updater/src/server_download.rs: replace >= with < in root_path
+crates/caspar-updater/src/server_download.rs: replace && with || in root_path
+crates/caspar-updater/src/server_download.rs: replace == with != in root_path
+crates/caspar-updater/src/server_download.rs: replace * with + in ServerDownload::prepare_install
+crates/caspar-updater/src/server_download.rs: replace * with / in ServerDownload::prepare_install
+crates/caspar-updater/src/server_download.rs: replace > with < in ServerDownload::prepare_install
+crates/caspar-updater/src/server_download.rs: replace > with == in ServerDownload::prepare_install
+crates/caspar-updater/src/server_download.rs: replace > with >= in ServerDownload::prepare_install
+crates/caspar-updater/src/server_download.rs: replace < with <= in ServerDownload::prepare_install
+crates/caspar-updater/src/server_download.rs: replace < with == in ServerDownload::prepare_install
+crates/caspar-updater/src/server_download.rs: replace < with > in ServerDownload::prepare_install
 # (Same name as the Keep config test's `&&`, which config_and_switch_only_as_ticked kills.)
-replace && with || in ServerDownload::prepare_install
+crates/caspar-updater/src/server_download.rs: replace && with || in ServerDownload::prepare_install
 # The install folder is only made when unpacking starts; every clean_up(false)
 # comes before that, so the folder test never finds one to remove.
-replace && with || in InstallJob::clean_up
+crates/caspar-updater/src/server_download.rs: replace && with || in InstallJob::clean_up
 # A failed write always sets the error as well.
-replace || with && in InstallJob::run
+crates/caspar-updater/src/server_download.rs: replace || with && in InstallJob::run
 # GitHub answers 201 Created for a new tree and commit; 200 is accepted too,
 # as the original does, but no fake GitHub (nor the real one) answers 200.
-replace != with == in RepoPublisher::push
+crates/caspar-updater/src/repo_publisher.rs: replace != with == in RepoPublisher::push
 # Windows-only code (#[cfg(windows)]); cargo-mutants 27.1 ignores exclude_re
 # for struct field deletions, so these are listed by name instead.
-delete field cbSize from struct SHELLEXECUTEINFOW expression in windows::start_elevated
-delete field fMask from struct SHELLEXECUTEINFOW expression in windows::start_elevated
-delete field lpClass from struct SHELLEXECUTEINFOW expression in windows::start_elevated
-delete field lpVerb from struct SHELLEXECUTEINFOW expression in windows::start_elevated
-delete field lpFile from struct SHELLEXECUTEINFOW expression in windows::start_elevated
-delete field nShow from struct SHELLEXECUTEINFOW expression in windows::start_elevated
-delete field dwSize from struct PROCESSENTRY32W expression in win::running_named
+crates/caspar-updater/src/platform.rs: delete field cbSize from struct SHELLEXECUTEINFOW expression in windows::start_elevated
+crates/caspar-updater/src/platform.rs: delete field fMask from struct SHELLEXECUTEINFOW expression in windows::start_elevated
+crates/caspar-updater/src/platform.rs: delete field lpClass from struct SHELLEXECUTEINFOW expression in windows::start_elevated
+crates/caspar-updater/src/platform.rs: delete field lpVerb from struct SHELLEXECUTEINFOW expression in windows::start_elevated
+crates/caspar-updater/src/platform.rs: delete field lpFile from struct SHELLEXECUTEINFOW expression in windows::start_elevated
+crates/caspar-updater/src/platform.rs: delete field nShow from struct SHELLEXECUTEINFOW expression in windows::start_elevated
+crates/caspar-updater/src/process_control.rs: delete field dwSize from struct PROCESSENTRY32W expression in win::running_named
+
+# ---- caspar-sheets ----
+# The poll interval (minutes * 60): a test would wait 15 minutes.
+crates/caspar-sheets/src/relay.rs: replace * with + in RelayClient::start
+# Zero and below both turn the heartbeat off: `>` and `>=` give 0 for 0.
+crates/caspar-sheets/src/relay.rs: replace > with >= in heartbeat_minutes
+# decpt == count means a whole number, which the writer prints as an integer
+# before shortest_g is reached; and exponent 0 never takes the exponent form,
+# so its sign is never written (json_numbers.golden, checked against Qt).
+crates/caspar-sheets/src/qjson.rs: replace < with <= in shortest_g
+# A blank device has no template folder either, so it returns empty all the same.
+crates/caspar-sheets/src/project.rs: replace || with && in template_file_path
+# Without a last report there is no last digest either, so the age (-1 or 1)
+# is never what decides.
+crates/caspar-sheets/src/relay.rs: delete - in RelayClient::send_check_in
+# Only the pause between two warms: no read changes.
+crates/caspar-sheets/src/resolver.rs: replace > with == in SheetDataResolver::start
+crates/caspar-sheets/src/resolver.rs: replace > with < in SheetDataResolver::start
+crates/caspar-sheets/src/resolver.rs: replace > with >= in SheetDataResolver::start
+# The column scan: an array's first '{' or its first byte give the same keys,
+# and a '}' is never at the '{' itself.
+crates/caspar-sheets/src/rows.rs: replace == with != in rows_from_cache_json
+crates/caspar-sheets/src/rows.rs: replace > with >= in rows_from_cache_json
+# The installer finds the templates root by path alone; the name is not read.
+crates/caspar-sheets/src/template_packs.rs: delete field name from struct DeviceInfo expression in <impl TemplatePacks for InstallerPacks>::templates_root
