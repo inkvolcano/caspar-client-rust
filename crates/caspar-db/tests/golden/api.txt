@@ -1,0 +1,512 @@
+OK
+config DatabaseVersion = Configuration{131|DatabaseVersion|262}
+config NoSuchSetting = Configuration{0||}
+config AutoSaveMinutes = Configuration{88|AutoSaveMinutes|5}
+config BrandNewSetting = Configuration{132|BrandNewSetting|fresh}
+config BrandNewSetting = Configuration{132|BrandNewSetting|changed}
+getAllConfigurations -> 132
+  ActiveIndicatorPerChannel=true
+  ActivityGrowMode=grow
+  AllowShellCommands=false
+  AutoRefreshLibrary=false
+  AutoSaveEnabled=true
+  AutoSaveMinutes=5
+  BrandNewSetting=changed
+  ClockTimezone1=Local
+  ClockTimezone2=UTC
+  DatabaseVersion=262
+  DelayType=Milliseconds
+  DisableAudioInStream=true
+  DisableInAndOutPoints=true
+  DisconnectMode=ask
+  EnableOscInputControl=true
+  EnableOscInputMonitor=true
+  EnableOscInputWebSocket=true
+  FontSize=12
+  GpiBaudRate=115200
+  GpiSerialPort=COM1
+  HideWhatsNew=false
+  HotkeyBank1=Ctrl+1
+  HotkeyBank1Alt=
+  HotkeyBank2=Ctrl+2
+  HotkeyBank2Alt=
+  HotkeyBank3=Ctrl+3
+  HotkeyBank3Alt=
+  HotkeyBank4=Ctrl+4
+  HotkeyBank4Alt=
+  HotkeyBank5=Ctrl+5
+  HotkeyBank5Alt=
+  HotkeyBank6=Ctrl+6
+  HotkeyBank6Alt=
+  HotkeyBank7=Ctrl+7
+  HotkeyBank7Alt=
+  HotkeyBank8=Ctrl+8
+  HotkeyBank8Alt=
+  HotkeyBank9=Ctrl+9
+  HotkeyBank9Alt=
+  HotkeyClear=F10
+  HotkeyClearAlt=
+  HotkeyClearChannel=F12
+  HotkeyClearChannelAlt=
+  HotkeyClearVideoLayer=F11
+  HotkeyClearVideoLayerAlt=
+  HotkeyInvoke=F7
+  HotkeyInvokeAlt=
+  HotkeyLoad=F3
+  HotkeyLoadAlt=
+  HotkeyNext=F5
+  HotkeyNextAlt=
+  HotkeyPauseResume=F4
+  HotkeyPauseResumeAlt=
+  HotkeyPlay=F2
+  HotkeyPlayAlt=
+  HotkeyPlayNow=
+  HotkeyPlayNowAlt=
+  HotkeyPreview=F8
+  HotkeyPreviewAlt=
+  HotkeyStop=F1
+  HotkeyStopAlt=
+  HotkeyToggleAutostep=Ctrl+Shift+N
+  HotkeyToggleAutostepAlt=
+  HotkeyTogglePreview=Ctrl+P
+  HotkeyTogglePreviewAlt=
+  HotkeyUpdate=F6
+  HotkeyUpdateAlt=
+  LayoutColumnOrder=panel1,mainwindow,panel2
+  LayoutPanel1=AudioLevels,Library,StatusBar
+  LayoutPanel2=Clock,ServerStatus,Activity,TriggerBanks,HttpLog,Inspector
+  LayoutPanel3=
+  LayoutPanel4=
+  LogLevel=-1
+  MarkUsedItems=false
+  NdiRestoreOutputs=true
+  NetworkCache=300
+  OgrafEnabled=false
+  OscControlPort=3250
+  OscMonitorPort=6250
+  OscWebSocketPort=4250
+  PanelSizeMode_Activity=expanding
+  PanelSizeMode_AudioLevels=fixed
+  PanelSizeMode_Clock=fixed
+  PanelSizeMode_HttpLog=fixed
+  PanelSizeMode_Inspector=expanding
+  PanelSizeMode_Library=expanding
+  PanelSizeMode_Live=resizable
+  PanelSizeMode_NDI=resizable
+  PanelSizeMode_Performance=fixed
+  PanelSizeMode_Preview=resizable
+  PanelSizeMode_ServerStatus=fixed
+  PanelSizeMode_StatusBar=fixed
+  PanelSizeMode_TriggerBanks=fixed
+  PreviewAudioMeters=true
+  PreviewAutoPlayVideo=false
+  PreviewLegacyMode=false
+  PreviewModifier=Shift
+  PreviewTemplates=true
+  RefreshLibraryInterval=60
+  RelayCheckInToken=
+  RelayCheckInUrl=
+  RelayEnabled=false
+  RelayGitHubApi=
+  RelayPacks=
+  RelayPacksLocal=false
+  RelayPollMinutes=15
+  RelayToken=
+  RelayUrl=
+  RepositoryPort=8250
+  ReverseOscTime=true
+  RundownRepository=
+  ShowBankIcons=true
+  ShowChannelHeaders=true
+  ShowChannelLocks=true
+  ShowLastAction=false
+  ShowPVWButton=true
+  ShowPreviewBorder=true
+  ShowSTEPButton=true
+  ShowServers=true
+  ShowThumbnailTooltip=true
+  StartFullscreen=false
+  StoreThumbnailsInDatabase=true
+  StreamParameters=
+  StreamPort=9250
+  StreamQuality=25
+  TemplatePushEnabled=false
+  TemplatePushPath=
+  TemplatePushToken=
+  Theme=Flat
+  UseDropFrameNotation=false
+  UseFreezeOnLoad=false
+  WarnMissingMedia=true
+getFormat() -> 47
+  Format{1|PAL|720|576|25}
+  Format{2|NTSC|720|486|29.97}
+  Format{3|576p2500|1024|576|25}
+  Format{4|720p2398|1280|720|23.98}
+  Format{5|720p2400|1280|720|24}
+  Format{6|720p2500|1280|720|25}
+  Format{7|720p5000|1280|720|50}
+  Format{8|720p2997|1280|720|29.97}
+  Format{9|720p5994|1280|720|59.94}
+  Format{10|720p3000|1280|720|30}
+  Format{11|720p6000|1280|720|60}
+  Format{12|1080p2398|1920|1080|23.98}
+  Format{13|1080p2400|1920|1080|24}
+  Format{14|1080i5000|1920|1080|25}
+  Format{15|1080i5994|1920|1080|59.94}
+  Format{16|1080i6000|1920|1080|30}
+  Format{17|1080p2500|1920|1080|25}
+  Format{18|1080p2997|1920|1080|29.97}
+  Format{19|1080p3000|1920|1080|30}
+  Format{20|1080p5000|1920|1080|50}
+  Format{21|1080p5994|1920|1080|59.94}
+  Format{22|1080p6000|1920|1080|60}
+  Format{23|1556p2398|2048|1556|23.98}
+  Format{24|1556p2400|2048|1556|24}
+  Format{25|1556p2500|2048|1556|25}
+  Format{26|2160p2398|3840|2160|23.98}
+  Format{27|2160p2400|3840|2160|24}
+  Format{28|2160p2500|3840|2160|25}
+  Format{29|2160p2997|3840|2160|29.97}
+  Format{30|2160p3000|3840|2160|30}
+  Format{31|2160p5000|3840|2160|50}
+  Format{32|2160p5994|3840|2160|59.94}
+  Format{33|2160p6000|3840|2160|60}
+  Format{34|dci1080p2398|2048|1080|23.98}
+  Format{35|dci1080p2400|2048|1080|24}
+  Format{36|dci1080p2500|2048|1080|25}
+  Format{37|dci2160p2398|4096|2160|23.98}
+  Format{38|dci2160p2400|4096|2160|24}
+  Format{39|dci2160p2500|4096|2160|25}
+  Format{40|4kDCIp2398|4096|2160|23.98}
+  Format{41|4kDCIp2400|4096|2160|24}
+  Format{42|4kDCIp2500|4096|2160|25}
+  Format{43|4kDCIp2997|4096|2160|29.97}
+  Format{44|4kDCIp3000|4096|2160|30}
+  Format{45|4kDCIp5000|4096|2160|50}
+  Format{46|4kDCIp5994|4096|2160|59.94}
+  Format{47|4kDCIp6000|4096|2160|60}
+getFormat(1080i5000) = Format{14|1080i5000|1920|1080|25}
+getFormat(nope) = Format{0||0|0|}
+getFormat(nope) = Format{0||0|0|}
+getLayoutPresets(panel) -> 2
+  LayoutPreset{2|evening|panel|{"b":2}}
+  LayoutPreset{1|Morning|panel|{"a":3}}
+getLayoutPresets(simple) -> 1
+  LayoutPreset{3|Morning|simple|{"s":1}}
+getLayoutPresets(panel) -> 2
+  LayoutPreset{2|Afternoon|panel|{"b":2}}
+  LayoutPreset{1|Morning|panel|{"a":3}}
+getLayoutPresets(simple) -> 0
+getOpenRecent() -> 10
+  C:/Rundowns/show-12.xml
+  C:/Rundowns/show-11.xml
+  C:/Rundowns/show-10.xml
+  C:/Rundowns/show-9.xml
+  C:/Rundowns/show-8.xml
+  C:/Rundowns/show-7.xml
+  C:/Rundowns/show-6.xml
+  C:/Rundowns/show-5.xml
+  C:/Rundowns/show-4.xml
+  C:/Rundowns/show-3.xml
+getOpenRecent() -> 0
+getPreset() -> 3
+  Preset{1|Lower third|<items/>}
+  Preset{2|Bug|<bug/>}
+  Preset{3|lower 100%_x|<x/>}
+getPreset(Bug) = Preset{2|Bug|<bug/>}
+getPreset(none) = Preset{0||}
+getPresetByFilter(lower) -> 2
+  Preset{1|Lower third|<items/>}
+  Preset{3|lower 100%_x|<x/>}
+getPresetByFilter(%) -> 3
+  Preset{2|Bug|<bug/>}
+  Preset{1|Lower third|<items/>}
+  Preset{3|lower 100%_x|<x/>}
+getPresetByFilter() -> 3
+  Preset{2|Bug|<bug/>}
+  Preset{1|Lower third|<items/>}
+  Preset{3|lower 100%_x|<x/>}
+getPreset() -> 2
+  Preset{1|Lower third|<items/>}
+  Preset{3|lower 100%_x|<x/>}
+getBlendMode() -> 29
+  BlendMode{1|Normal}
+  BlendMode{2|Lighten}
+  BlendMode{3|Darken}
+  BlendMode{4|Multiply}
+  BlendMode{5|Average}
+  BlendMode{6|Add}
+  BlendMode{7|Subtract}
+  BlendMode{8|Difference}
+  BlendMode{9|Negation}
+  BlendMode{10|Exclusion}
+  BlendMode{11|Screen}
+  BlendMode{12|Overlay}
+  BlendMode{13|Soft_Light}
+  BlendMode{14|Hard_Light}
+  BlendMode{15|Color_Dodge }
+  BlendMode{16|Color_Burn}
+  BlendMode{17|Linear_Dodge}
+  BlendMode{18|Linear_Burn}
+  BlendMode{19|Linear_Light}
+  BlendMode{20|Vivid_Light}
+  BlendMode{21|Pin_Light }
+  BlendMode{22|Hard_Mix}
+  BlendMode{23|Reflect}
+  BlendMode{24|Glow}
+  BlendMode{25|Phoenix}
+  BlendMode{26|Contrast}
+  BlendMode{27|Saturation}
+  BlendMode{28|Color}
+  BlendMode{29|Luminosity}
+getChroma() -> 3
+  Chroma{1|None}
+  Chroma{2|Green}
+  Chroma{3|Blue}
+getDirection() -> 2
+  Direction{1|RIGHT}
+  Direction{2|LEFT}
+getTransition() -> 5
+  Transition{1|CUT}
+  Transition{2|MIX}
+  Transition{3|PUSH}
+  Transition{4|SLIDE}
+  Transition{5|WIPE}
+getTween() -> 42
+  Tween{1|Linear}
+  Tween{2|EaseNone}
+  Tween{3|EaseInQuad}
+  Tween{4|EaseOutQuad}
+  Tween{5|EaseInOutQuad}
+  Tween{6|EaseOutInQuad}
+  Tween{7|EaseInCubic}
+  Tween{8|EaseOutCubic}
+  Tween{9|EaseInOutCubic}
+  Tween{10|EaseOutInCubic}
+  Tween{11|EaseInQuart}
+  Tween{12|EaseOutQuart}
+  Tween{13|EaseInOutQuart}
+  Tween{14|EaseOutInQuart}
+  Tween{15|EaseInQuint}
+  Tween{16|EaseOutQuint}
+  Tween{17|EaseInOutQuint}
+  Tween{18|EaseOutInQuint}
+  Tween{19|EaseInSine}
+  Tween{20|EaseOutSine}
+  Tween{21|EaseInOutSine}
+  Tween{22|EaseOutInSine}
+  Tween{23|EaseInExpo}
+  Tween{24|EaseOutExpo}
+  Tween{25|EaseInOutExpo}
+  Tween{26|EaseOutInExpo}
+  Tween{27|EaseInCirc}
+  Tween{28|EaseOutCirc}
+  Tween{29|EaseInOutCirc}
+  Tween{30|EaseOutInCirc}
+  Tween{31|EaseInElastic}
+  Tween{32|EaseOutElastic}
+  Tween{33|EaseInOutElastic}
+  Tween{34|EaseOutInElastic}
+  Tween{35|EaseInBack}
+  Tween{36|EaseOutBack}
+  Tween{37|EaseInOutBack}
+  Tween{38|EaseOutInBack}
+  Tween{39|EaseOutBounce}
+  Tween{40|EaseInBounce}
+  Tween{41|EaseInOutBounce}
+  Tween{42|EaseOutInBounce}
+getType() -> 5
+  Type{1|AUDIO}
+  Type{2|DATA}
+  Type{3|MOVIE}
+  Type{4|STILL}
+  Type{5|TEMPLATE}
+getTypeByValue(MOVIE) = Type{3|}
+getOscOutputByName(Desk) = OscOutput{2|Desk|10.0.0.9|6250|Lighting desk}
+getOscOutputByAddress(10.0.0.9) = OscOutput{2|Desk|10.0.0.9|6250|Lighting desk}
+getOscOutputByName(none) = OscOutput{0|||0|}
+getOscOutput() -> 2
+  OscOutput{2|Desk 2|10.0.0.10|7250|}
+  OscOutput{1|Localhost|127.0.0.1|3250|}
+getOscOutput() -> 1
+  OscOutput{1|Localhost|127.0.0.1|3250|}
+getGpiPorts() -> 12
+  GpiPort{0|1|Stop}
+  GpiPort{1|1|Play}
+  GpiPort{2|1|Play Now}
+  GpiPort{3|1|Pause / Resume}
+  GpiPort{4|1|Load}
+  GpiPort{5|1|Next}
+  GpiPort{6|1|Update}
+  GpiPort{7|1|Invoke}
+  GpiPort{8|1|Preview}
+  GpiPort{9|1|Clear}
+  GpiPort{10|1|Clear Video Layer}
+  GpiPort{11|1|Clear Channel}
+getGpoPorts() -> 8
+  GpoPort{0|1|100}
+  GpoPort{1|1|100}
+  GpoPort{2|1|100}
+  GpoPort{3|1|100}
+  GpoPort{4|1|100}
+  GpoPort{5|1|100}
+  GpoPort{6|1|100}
+  GpoPort{7|1|100}
+getGpiPorts() -> 12
+  GpiPort{0|0|Clear Channel}
+  GpiPort{1|1|Play}
+  GpiPort{2|1|Play Now}
+  GpiPort{3|1|Pause / Resume}
+  GpiPort{4|1|Load}
+  GpiPort{5|1|Next}
+  GpiPort{6|1|Update}
+  GpiPort{7|1|Invoke}
+  GpiPort{8|1|Preview}
+  GpiPort{9|1|Clear}
+  GpiPort{10|1|Clear Video Layer}
+  GpiPort{11|1|Clear Channel}
+getGpoPorts() -> 8
+  GpoPort{0|1|100}
+  GpoPort{1|1|250}
+  GpoPort{2|1|100}
+  GpoPort{3|1|100}
+  GpoPort{4|1|100}
+  GpoPort{5|1|100}
+  GpoPort{6|1|100}
+  GpoPort{7|1|100}
+insertDevice(A) = []
+insertDevice(B) = []
+getDevice() -> 2
+  Device{1|Server A|10.0.0.1|5250|||Main|2.3.0|No|2|1080i5000,1080i5000|1|0|/tpl|/media|}
+  Device{2|Server B|10.0.0.2|5251|u|p|||Yes|0||0|0|||}
+getDeviceByName(Server A) = Device{1|Server A|10.0.0.1|5250|||Main|2.3.0|No|2|1080i5000,1080i5000|1|0|/tpl|/media|}
+getDeviceByName(none) = Device{0|||0||||||0||0|0|||}
+getDeviceById(B) = Device{2|Server B|10.0.0.2|5251|u|p|||Yes|0||0|0|||}
+getDeviceByAddress(10.0.0.2) = Device{2|Server B|10.0.0.2|5251|u|p|||Yes|0||0|0|||}
+getDeviceByName(Server A) = Device{1|Server A|10.0.0.1|5250|||Main|2.4.0|No|3|PAL,NTSC,1080p5000|1|0|/tpl|/media|}
+getDeviceByName(Server A) = Device{0|||0||||||0||0|0|||}
+getDeviceByName(Server A1) = Device{1|Server A1|10.0.0.1|5252|x|y|Renamed|2.4.0|No|3|PAL|2|1|/t2|/m2|/srv}
+getLibraryMedia() -> 7
+  Library{1|AMB|AMB|Server A1|MOVIE|0|00:00:01:00|1234567|20260910120000}
+  Library{5|CG1080i50|CG1080i50|Server A1|MOVIE|0|00:00:01:00|0|}
+  Library{7|Logo_2|Logo_2|Server B|STILL|0|00:00:01:00|-1|}
+  Library{6|amb|amb|Server B|MOVIE|0|00:00:01:00|-1|}
+  Library{2|logo|logo|Server A1|STILL|0|00:00:01:00|-1|}
+  Library{3|music/bed|music/bed|Server A1|AUDIO|0|00:00:01:00|99|}
+  Library{4|odd|odd|Server A1|AUDIO|0|00:00:01:00|-1|}
+getLibraryTemplate() -> 2
+  Library{9|bug|bug|Server A1|TEMPLATE|0|00:00:01:00|-1|}
+  Library{8|lower/third|lower/third|Server A1|TEMPLATE|0|00:00:01:00|-1|}
+getLibraryData() -> 2
+  Library{10|dataset1|dataset1|Server A1|DATA|0|00:00:01:00|-1|}
+  Library{11|dataset2|dataset2|Server A1|DATA|0|00:00:01:00|-1|}
+getLibraryMediaByFilter(amb, []) -> 2
+  Library{1|AMB|AMB|Server A1|MOVIE|0|00:00:01:00|1234567|20260910120000}
+  Library{6|amb|amb|Server B|MOVIE|0|00:00:01:00|-1|}
+getLibraryMediaByFilter(o, [10.0.0.2]) -> 1
+  Library{7|Logo_2|Logo_2|Server B|STILL|0|00:00:01:00|-1|}
+getLibraryMediaByFilter(, [10.0.0.1, 10.0.0.2]) -> 7
+  Library{1|AMB|AMB|Server A1|MOVIE|0|00:00:01:00|1234567|20260910120000}
+  Library{5|CG1080i50|CG1080i50|Server A1|MOVIE|0|00:00:01:00|0|}
+  Library{7|Logo_2|Logo_2|Server B|STILL|0|00:00:01:00|-1|}
+  Library{6|amb|amb|Server B|MOVIE|0|00:00:01:00|-1|}
+  Library{2|logo|logo|Server A1|STILL|0|00:00:01:00|-1|}
+  Library{3|music/bed|music/bed|Server A1|AUDIO|0|00:00:01:00|99|}
+  Library{4|odd|odd|Server A1|AUDIO|0|00:00:01:00|-1|}
+getLibraryMediaByFilter(, []) -> 0
+getLibraryMediaByFilter(_, []) -> 7
+  Library{1|AMB|AMB|Server A1|MOVIE|0|00:00:01:00|1234567|20260910120000}
+  Library{5|CG1080i50|CG1080i50|Server A1|MOVIE|0|00:00:01:00|0|}
+  Library{7|Logo_2|Logo_2|Server B|STILL|0|00:00:01:00|-1|}
+  Library{6|amb|amb|Server B|MOVIE|0|00:00:01:00|-1|}
+  Library{2|logo|logo|Server A1|STILL|0|00:00:01:00|-1|}
+  Library{3|music/bed|music/bed|Server A1|AUDIO|0|00:00:01:00|99|}
+  Library{4|odd|odd|Server A1|AUDIO|0|00:00:01:00|-1|}
+getLibraryTemplateByFilter(third, []) -> 1
+  Library{8|lower/third|lower/third|Server A1|TEMPLATE|0|00:00:01:00|-1|}
+getLibraryTemplateByFilter(b, [10.0.0.1]) -> 1
+  Library{9|bug|bug|Server A1|TEMPLATE|0|00:00:01:00|-1|}
+getLibraryTemplateByFilter(, [10.0.0.2]) -> 0
+getLibraryDataByFilter(set, []) -> 2
+  Library{10|dataset1|dataset1|Server A1|DATA|0|00:00:01:00|-1|}
+  Library{11|dataset2|dataset2|Server A1|DATA|0|00:00:01:00|-1|}
+getLibraryDataByFilter(2, [10.0.0.1]) -> 1
+  Library{11|dataset2|dataset2|Server A1|DATA|0|00:00:01:00|-1|}
+getLibraryDataByFilter(, [10.0.0.1]) -> 2
+  Library{10|dataset1|dataset1|Server A1|DATA|0|00:00:01:00|-1|}
+  Library{11|dataset2|dataset2|Server A1|DATA|0|00:00:01:00|-1|}
+getLibraryByDeviceId(A) -> 9
+  Library{1|AMB|AMB|Server A1|MOVIE|0|00:00:01:00|1234567|20260910120000}
+  Library{5|CG1080i50|CG1080i50|Server A1|MOVIE|0|00:00:01:00|0|}
+  Library{9|bug|bug|Server A1|TEMPLATE|0|00:00:01:00|-1|}
+  Library{10|dataset1|dataset1|Server A1|DATA|0|00:00:01:00|-1|}
+  Library{11|dataset2|dataset2|Server A1|DATA|0|00:00:01:00|-1|}
+  Library{2|logo|logo|Server A1|STILL|0|00:00:01:00|-1|}
+  Library{8|lower/third|lower/third|Server A1|TEMPLATE|0|00:00:01:00|-1|}
+  Library{3|music/bed|music/bed|Server A1|AUDIO|0|00:00:01:00|99|}
+  Library{4|odd|odd|Server A1|AUDIO|0|00:00:01:00|-1|}
+getLibraryByDeviceIdAndFilter(A, ) -> 9
+  Library{1|AMB|AMB|Server A1|MOVIE|0|00:00:01:00|1234567|20260910120000}
+  Library{5|CG1080i50|CG1080i50|Server A1|MOVIE|0|00:00:01:00|0|}
+  Library{9|bug|bug|Server A1|TEMPLATE|0|00:00:01:00|-1|}
+  Library{10|dataset1|dataset1|Server A1|DATA|0|00:00:01:00|-1|}
+  Library{11|dataset2|dataset2|Server A1|DATA|0|00:00:01:00|-1|}
+  Library{2|logo|logo|Server A1|STILL|0|00:00:01:00|-1|}
+  Library{8|lower/third|lower/third|Server A1|TEMPLATE|0|00:00:01:00|-1|}
+  Library{3|music/bed|music/bed|Server A1|AUDIO|0|00:00:01:00|99|}
+  Library{4|odd|odd|Server A1|AUDIO|0|00:00:01:00|-1|}
+getLibraryByDeviceIdAndFilter(A, L) -> 2
+  Library{2|logo|logo|Server A1|STILL|0|00:00:01:00|-1|}
+  Library{8|lower/third|lower/third|Server A1|TEMPLATE|0|00:00:01:00|-1|}
+getLibraryMediaByDeviceAddress(10.0.0.2) -> 2
+  Library{6|amb|amb|Server B|MOVIE|0|00:00:01:00|-1|}
+  Library{7|Logo_2|Logo_2|Server B|STILL|0|00:00:01:00|-1|}
+getLibraryTemplateByDeviceAddress(10.0.0.1) -> 2
+  Library{8|lower/third|lower/third|Server A1|TEMPLATE|0|00:00:01:00|-1|}
+  Library{9|bug|bug|Server A1|TEMPLATE|0|00:00:01:00|-1|}
+getLibraryDataByDeviceAddress(10.0.0.1) -> 2
+  Library{10|dataset1|dataset1|Server A1|DATA|0|00:00:01:00|-1|}
+  Library{11|dataset2|dataset2|Server A1|DATA|0|00:00:01:00|-1|}
+getLibraryByNameAndDeviceId(logo, A) -> 1
+  Library{2|logo|logo|Server A1|STILL|0|00:00:01:00|-1|}
+getLibraryByNameAndDeviceId(logo, A) -> 1
+  Library{2|logo|logo|Server A1|STILL|0|00:00:01:00|4096|20261201080000}
+getThumbnailByDeviceAddress(10.0.0.1) -> 2
+  Thumbnail{1|iVBORw0KGgoAAA=|20261202|256x144|AMB|10.0.0.1}
+  Thumbnail{2|data-logo|20261203|64x64|logo|10.0.0.1}
+getThumbnailByNameAndDeviceName(AMB, Server A1) = Thumbnail{1|iVBORw0KGgoAAA=|20261202|256x144|AMB|10.0.0.1}
+getThumbnailByNameAndDeviceName(AMB, none) = Thumbnail{0|||||}
+getLibraryMedia() -> 7
+  Library{1|AMB|AMB|Server A1|MOVIE|1|00:00:01:00|1234567|20260910120000}
+  Library{5|CG1080i50|CG1080i50|Server A1|MOVIE|0|00:00:01:00|0|}
+  Library{7|Logo_2|Logo_2|Server B|STILL|0|00:00:01:00|-1|}
+  Library{6|amb|amb|Server B|MOVIE|0|00:00:01:00|-1|}
+  Library{2|logo|logo|Server A1|STILL|2|00:00:01:00|4096|20261201080000}
+  Library{3|music/bed|music/bed|Server A1|AUDIO|0|00:00:01:00|99|}
+  Library{4|odd|odd|Server A1|AUDIO|0|00:00:01:00|-1|}
+getLibraryData() -> 1
+  Library{11|dataset2|dataset2|Server A1|DATA|0|00:00:01:00|-1|}
+getThumbnailByDeviceAddress(10.0.0.1) -> 2
+  Thumbnail{1|iVBORw0KGgoAAA=|20261202|256x144|AMB|10.0.0.1}
+  Thumbnail{2|data-logo|20261203|64x64|logo|10.0.0.1}
+getThumbnailByDeviceAddress(10.0.0.1) -> 0
+getLibraryMedia() -> 7
+  Library{1|AMB|AMB|Server A1|MOVIE|0|00:00:01:00|1234567|20260910120000}
+  Library{5|CG1080i50|CG1080i50|Server A1|MOVIE|0|00:00:01:00|0|}
+  Library{7|Logo_2|Logo_2|Server B|STILL|0|00:00:01:00|-1|}
+  Library{6|amb|amb|Server B|MOVIE|0|00:00:01:00|-1|}
+  Library{2|logo|logo|Server A1|STILL|0|00:00:01:00|4096|20261201080000}
+  Library{3|music/bed|music/bed|Server A1|AUDIO|0|00:00:01:00|99|}
+  Library{4|odd|odd|Server A1|AUDIO|0|00:00:01:00|-1|}
+getLibraryByDeviceId(A) -> 6
+  Library{5|CG1080i50|CG1080i50|Server A1|MOVIE|0|00:00:01:00|0|}
+  Library{12|NEWCLIP|NEWCLIP|Server A1|MOVIE|0|00:00:01:00|5|20261210}
+  Library{11|dataset2|dataset2|Server A1|DATA|0|00:00:01:00|-1|}
+  Library{8|lower/third|lower/third|Server A1|TEMPLATE|0|00:00:01:00|-1|}
+  Library{3|music/bed|music/bed|Server A1|AUDIO|0|00:00:01:00|99|}
+  Library{4|odd|odd|Server A1|AUDIO|0|00:00:01:00|-1|}
+getLibraryByDeviceId(A) -> 0
+getDevice() -> 1
+  Device{1|Server A1|10.0.0.1|5252|x|y|Renamed|2.4.0|No|3|PAL|2|1|/t2|/m2|/srv}
+getLibraryMedia() -> 0
+getDeviceByName(Server B) = Device{0|||0||||||0||0|0|||}

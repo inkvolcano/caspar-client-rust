@@ -1,7 +1,7 @@
 //! caspar-osc against the original, through the golden files that
 //! oracle/osc/osc_oracle.cpp writes from oscpack, src/Osc/OscSender.cpp and
 //! Qt 6's JSON parser. Inputs and goldens are in tests/data/; see
-//! oracle/osc/run.sh to regenerate them.
+//! oracle/osc/build.sh to regenerate them.
 
 use std::net::Ipv4Addr;
 

@@ -20,7 +20,7 @@ pub const SEND_BUFFER_SIZE: usize = 256;
 /// - The path and a string are cut at their first NUL, as C strings.
 /// - A message that does not fit in 256 bytes is [`StreamError::OutOfBufferMemory`]
 ///   at the same length the original refused it. (There the exception left
-///   `send` uncaught and ended the client; see PORTING.md.)
+///   `send` uncaught and ended the client; see DIFFERENCES.md.)
 pub fn encode(path: &str, value: &OscValue, use_bundle: bool) -> Result<Vec<u8>, StreamError> {
     let mut stream = OutboundPacketStream::new(SEND_BUFFER_SIZE);
     if use_bundle {

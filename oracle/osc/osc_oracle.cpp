@@ -16,7 +16,7 @@
 //                                      copied verbatim (QtWebSockets itself is not
 //                                      needed to parse a frame).
 //
-// Build and run with oracle/osc/run.sh.
+// Build and run with oracle/osc/build.sh.
 
 #include "OscSender.h"
 
@@ -202,7 +202,7 @@ static void runPackets(const QString& dir)
             }
             if (waitpid(child, &status, WNOHANG) == child)
                 break;
-            if (waited > 2000)
+            if (waited > 10000)
             {
                 kill(child, SIGKILL);
                 waitpid(child, &status, 0);

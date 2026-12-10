@@ -6,4 +6,6 @@ license.workspace = true
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+flate2 = "1.1.11"
 qtcompat = { path = "../qtcompat" }
+sha1_smol = "1.0.1"

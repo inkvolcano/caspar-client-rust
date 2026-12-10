@@ -1,0 +1,36 @@
+[wire]
+20
+31
+20
+31
+21
+20
+21
+20
+30
+31
+20
+31
+i?
+o?
+20
+21
+20
+[events]
+connection 0
+connection 1
+gpi 1
+gpi 4
+tally 5 1
+tally 5 0
+tally 5 1
+connection 0
+connection 1
+num_gpi 8
+num_gpo 4
+num_gpi 8
+expired
+[stdout]
+Unsubsribed GPI event on port 7
+Unsubsribed GPI event on port 4
+Unsubsribed GPI event on port 4
