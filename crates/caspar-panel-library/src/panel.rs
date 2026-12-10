@@ -691,7 +691,7 @@ impl<V: LibraryViewModel> LibraryPanel<V> {
             (Page::Still, MenuAction::AddAsImageScroller) => {
                 events.extend(selected.iter().map(|r| {
                     LibraryEvent::AddRundownItem(LibraryModel {
-                        kind: "IMAGESCROLLER".to_string(),
+                        r#type: "IMAGESCROLLER".to_string(),
                         ..r.to_model()
                     })
                 }));

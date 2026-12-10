@@ -14,6 +14,7 @@ use crate::menu::{self, Command, Entry, Menu};
 use crate::mock::MockData;
 use crate::panels::{self, PanelContext, PanelKind, Panels};
 use crate::pending_common::panel_registry;
+use crate::services::{Services, WindowEvent};
 use crate::shell::{Effect, PanicTarget, Shell, StatusMessage};
 use crate::shortcuts::{self, Action, Keyboard, Situation};
 use crate::theme;
@@ -28,6 +29,9 @@ pub struct Options {
     pub rundown: Option<String>,
     /// Start with a few example rows in the rundown (the example binary).
     pub demo: bool,
+    /// Where the database is. With one, the window runs the real client
+    /// (servers, library, Settings on the database); without, the mock data.
+    pub database: Option<caspar_core::client::DatabaseSource>,
 }
 
 pub struct CasparApp {
@@ -46,6 +50,7 @@ pub struct CasparApp {
     show_settings: bool,
     styled: Option<(theme::Theme, f32)>,
     fullscreen: bool,
+    services: Option<Services>,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -62,12 +67,25 @@ impl CasparApp {
         cc.egui_ctx.set_fonts(theme::fonts());
         // The rundown's reference images are PNG, JPEG, BMP or GIF bytes.
         egui_extras::install_image_loaders(&cc.egui_ctx);
-        let config = options.config.unwrap_or_else(Config::schema_defaults);
+        let mut opened = None;
+        let mut database_error = None;
+        if let Some(source) = &options.database {
+            match Services::start(source) {
+                Ok(services) => opened = Some(services),
+                Err(error) => database_error = Some(error),
+            }
+        }
+        let config = options.config.unwrap_or_else(|| {
+            opened
+                .as_ref()
+                .map(settings_from)
+                .unwrap_or_else(Config::schema_defaults)
+        });
         let mut shell = Shell::new(config, options.safe_start);
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
         let dock = build_dock(&shell.config, 900.0);
-        let mut hosted = HostedPanels::new(&shell.config);
+        let mut hosted = HostedPanels::new(&shell.config, opened.as_ref());
         if options.demo {
             hosted.rundown.model = crate::rundown_vm::CoreRundownVm::demo();
         }
@@ -76,6 +94,11 @@ impl CasparApp {
                 StatusMessage::timed("SAFE START: the sheet cache and the relay are off. Start the client normally to have them back.", 30000)
                     .important(),
             );
+        }
+        if let Some(error) = database_error {
+            shell
+                .status
+                .push(StatusMessage::new(format!("Unable to open database: {error}")).important());
         }
         if let Some(rundown) = options.rundown {
             shell.status.push(StatusMessage::timed(
@@ -99,6 +122,37 @@ impl CasparApp {
             show_settings: false,
             styled: None,
             fullscreen: options.fullscreen,
+            services: opened,
+        }
+    }
+
+    /// The running client, when the window was started with a database.
+    pub fn services(&self) -> Option<&Services> {
+        self.services.as_ref()
+    }
+
+    /// What the core fired for the window: status bar messages and layout
+    /// rebuilds.
+    fn window_events(&mut self, ctx: &egui::Context) {
+        let Some(services) = self.services.as_mut() else {
+            return;
+        };
+        services.pump();
+        for event in services.window_events() {
+            match event {
+                WindowEvent::Status(text, ms, error) => {
+                    let mut message = StatusMessage::new(text);
+                    if ms > 0 {
+                        message.timeout = Some(Duration::from_millis(ms as u64));
+                    }
+                    message.important = error;
+                    self.shell.status.push(message);
+                }
+                WindowEvent::RebuildLayout => {
+                    let height = ctx.content_rect().height();
+                    self.dock = build_dock(&self.shell.config, height);
+                }
+            }
         }
     }
 
@@ -148,7 +202,10 @@ impl CasparApp {
                 self.dock = build_dock(&self.shell.config, height);
             }
             Effect::Restyle => self.shell.reload_appearance(),
-            Effect::ShowSettings => self.show_settings = true,
+            Effect::ShowSettings => match self.services.as_mut() {
+                Some(services) => services.open_settings(""),
+                None => self.show_settings = true,
+            },
             Effect::ShowAbout => self.show_about = true,
         }
     }
@@ -371,9 +428,21 @@ impl CasparApp {
         fired
     }
 
-    /// The servers the status panel lists (mock data until the device
-    /// services are wired in).
+    /// The servers the status panel lists: the running client's, or mock
+    /// data without a database.
     fn server_infos(&self) -> Vec<caspar_panel_status::server_status::ServerInfo> {
+        if let Some(services) = &self.services {
+            return services
+                .servers()
+                .into_iter()
+                .map(|s| caspar_panel_status::server_status::ServerInfo {
+                    name: s.name,
+                    channels: s.channels,
+                    connected: s.connected,
+                    version: s.version,
+                })
+                .collect();
+        }
         self.data
             .servers
             .iter()
@@ -423,6 +492,17 @@ impl CasparApp {
     }
 
     fn dialogs(&mut self, ctx: &egui::Context) {
+        let closed = self.services.as_mut().and_then(|s| s.settings_ui(ctx));
+        if let Some(caspar_panel_settings::settings_dialog::Outcome::Accepted { .. }) = closed {
+            // Settings wrote the database: the window follows it, as the
+            // original's style sheet and layout are reloaded after OK.
+            if let Some(services) = &self.services {
+                self.shell.config = settings_from(services);
+                self.shell.reload_appearance();
+                let height = ctx.content_rect().height();
+                self.dock = build_dock(&self.shell.config, height);
+            }
+        }
         if self.show_about {
             egui::Window::new("About CasparCG Client")
                 .collapsible(false)
@@ -591,6 +671,7 @@ impl eframe::App for CasparApp {
         self.restyle(&ctx);
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.shell.title()));
         self.handle_keys(&ctx);
+        self.window_events(&ctx);
 
         let fired = egui::Panel::top("menu-bar")
             .show(ui, |ui| self.menu_bar(ui))
@@ -617,6 +698,7 @@ impl eframe::App for CasparApp {
             .show(ui, |ui| {
                 let mut host = ShellHost {
                     shell: &mut self.shell,
+                    services: self.services.as_ref(),
                     servers,
                     timed_locks: &mut self.timed_locks,
                     now: local_now.with_timezone(&chrono::Utc),
@@ -642,13 +724,23 @@ impl eframe::App for CasparApp {
                     .draggable_tabs(true)
                     .show_inside(ui, &mut viewer);
             });
-        let produced = self.hosted.pump(local_now);
+        let produced = self.hosted.pump(local_now, self.services.as_ref());
         self.shell.status.extend(produced);
         self.overlays(&ctx, central.response.rect);
         self.dialogs(&ctx);
         // The meters and the clock move.
         ctx.request_repaint_after(Duration::from_millis(50));
     }
+}
+
+/// Every setting in the database, as the window reads them.
+fn settings_from(services: &Services) -> Config {
+    services
+        .core
+        .database
+        .get_all_configurations()
+        .into_iter()
+        .collect()
 }
 
 /// Opens the window and runs until it closes (`main` after the splash).

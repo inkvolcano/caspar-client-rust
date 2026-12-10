@@ -3,16 +3,18 @@
 //! [`HostedPanels`] owns one instance of each ported panel (the
 //! `caspar-panel-*` crates). [`ShellHost`] is the shell's side of the panels'
 //! host traits: settings go to the configuration, preview and autostep mode
-//! and the channel locks are the shell's own, and the server list comes from
-//! the window (mock data until the device services are wired in).
+//! and the channel locks are the shell's own (and the device manager's, with a
+//! database), and the server list comes from the running client's servers,
+//! or mock data without a database.
 //!
 //! Panel crates that land later add a field here and an arm in
 //! `panels::draw`; nothing else in the window needs to change.
 
 use std::collections::BTreeMap;
 
+use caspar_core::{DeviceManagerEvent, Event, Subscription};
 use caspar_panel_library::mock::MockViewModel;
-use caspar_panel_library::LibraryPanel;
+use caspar_panel_library::{DbViewModel, LibraryPanel};
 use caspar_panel_rundown::RundownPanel;
 use caspar_panel_status::activity::{ActivityHost, ActivityPanel, ActivitySettings};
 use caspar_panel_status::clock::{ClockHost, ClockPanel, ClockSettings};
@@ -30,17 +32,73 @@ use eframe::egui::Color32;
 use crate::color;
 use crate::config::Config;
 use crate::rundown_vm::CoreRundownVm;
+use crate::services::Services;
 use crate::shell::{Shell, StatusMessage};
 
-/// The Library panel's model. The database-backed one replaces this once
-/// the shell opens the database.
-pub type LibraryVm = MockViewModel;
+/// The Library panel: on the database and the core's bus when the client
+/// runs with a database, on in-memory data otherwise.
+pub enum Library {
+    Mock(LibraryPanel<MockViewModel>),
+    Db {
+        panel: LibraryPanel<DbViewModel>,
+        bus: Subscription<Event>,
+        devices: Subscription<DeviceManagerEvent>,
+    },
+}
+
+impl Library {
+    /// The Library over the running client: its database, its servers for
+    /// the device filter, and subscriptions to the bus taken now.
+    pub fn over(services: &Services) -> Self {
+        let core = &services.core;
+        let devices = core.devices.clone();
+        let mut panel = LibraryPanel::new(
+            DbViewModel::new(core.database.clone()).with_devices(move || devices.device_models()),
+        );
+        for device in core.devices.device_models() {
+            panel.on_device_added(&device.address);
+        }
+        panel.load_library();
+        Library::Db {
+            panel,
+            bus: core.events.subscribe(),
+            devices: core.devices.subscribe(),
+        }
+    }
+
+    pub fn ui(&mut self, ui: &mut eframe::egui::Ui) {
+        match self {
+            Library::Mock(panel) => panel.ui(ui),
+            Library::Db { panel, .. } => panel.ui(ui),
+        }
+    }
+
+    /// One frame's events: the bus with a database, the mock's queue without.
+    pub fn pump(&mut self, services: Option<&Services>) {
+        match (self, services) {
+            (
+                Library::Db {
+                    panel,
+                    bus,
+                    devices,
+                },
+                Some(services),
+            ) => {
+                caspar_panel_library::bridge::pump(panel, &services.core.events, bus, devices);
+            }
+            (Library::Mock(panel), _) => {
+                MockViewModel::deliver(panel);
+            }
+            (Library::Db { .. }, None) => {}
+        }
+    }
+}
 
 /// Timed channel locks: (server, channel) -> until, in ms since the epoch.
 pub type TimedLocks = BTreeMap<(String, i32), i64>;
 
 pub struct HostedPanels {
-    pub library: LibraryPanel<LibraryVm>,
+    pub library: Library,
     pub rundown: RundownPanel<CoreRundownVm>,
     pub status_bar: StatusBar,
     pub activity: ActivityPanel,
@@ -69,8 +127,11 @@ pub fn clock_text(now: chrono::DateTime<chrono::Local>) -> String {
 impl HostedPanels {
     /// Every panel, with its settings read from the configuration once, as
     /// the original widgets read them in their constructors.
-    pub fn new(config: &Config) -> Self {
-        let library = LibraryPanel::new(LibraryVm::new());
+    pub fn new(config: &Config, services: Option<&Services>) -> Self {
+        let library = match services {
+            Some(services) => Library::over(services),
+            None => Library::Mock(LibraryPanel::new(MockViewModel::new())),
+        };
         let rundown = RundownPanel::new(CoreRundownVm::default());
         let activity = ActivityPanel::new(ActivitySettings::from_config(
             config.get("ShowChannelHeaders"),
@@ -145,11 +206,15 @@ impl HostedPanels {
     /// Moves what the panels produced since the last frame to where it goes:
     /// the rundown's effects to the activity, log and status panels, and the
     /// Library's events back to the Library.
-    pub fn pump(&mut self, now: chrono::DateTime<chrono::Local>) -> Vec<StatusMessage> {
+    pub fn pump(
+        &mut self,
+        now: chrono::DateTime<chrono::Local>,
+        services: Option<&Services>,
+    ) -> Vec<StatusMessage> {
         let now_ms = now.timestamp_millis();
         let time = clock_text(now);
         let mut status = Vec::new();
-        MockViewModel::deliver(&mut self.library);
+        self.library.pump(services);
         let vm = self.rundown_vm_mut();
         let messages = vm.take_messages();
         let effects = vm.take_effects();
@@ -245,6 +310,8 @@ impl ProcessControl for NoProcesses {
 /// The shell's side of every panel host trait, for one frame.
 pub struct ShellHost<'a> {
     pub shell: &'a mut Shell,
+    /// The running client, when the window has a database.
+    pub services: Option<&'a Services>,
     pub servers: Vec<ServerInfo>,
     pub timed_locks: &'a mut TimedLocks,
     pub now: chrono::DateTime<chrono::Utc>,
@@ -332,32 +399,50 @@ impl ServerStatusHost for ShellHost<'_> {
     fn is_global_locked(&self, channel: i32) -> bool {
         self.has_lock(ALL, channel)
     }
+    // With a database the device manager keeps the locks that playout
+    // obeys; the shell keeps its own copy for the lock border.
     fn toggle_channel_lock(&mut self, server: &str, channel: i32) {
+        if let Some(services) = self.services {
+            services.core.devices.toggle_channel_lock(server, channel);
+        }
         let on = !self.has_lock(server, channel);
         self.timed_locks.remove(&(server.to_string(), channel));
         self.set_lock(server, channel, on);
     }
     fn set_timed_channel_lock(&mut self, server: &str, channel: i32, seconds: i32) {
+        if let Some(services) = self.services {
+            services
+                .core
+                .devices
+                .set_timed_channel_lock(server, channel, seconds);
+        }
         let until = ShellHost::now_ms(self) + i64::from(seconds) * 1000;
         self.timed_locks
             .insert((server.to_string(), channel), until);
         self.set_lock(server, channel, true);
     }
     fn toggle_global_channel_lock(&mut self, channel: i32) {
+        if let Some(services) = self.services {
+            services.core.devices.toggle_global_channel_lock(channel);
+        }
         let on = !self.has_lock(ALL, channel);
         self.set_lock(ALL, channel, on);
     }
     fn connect(&mut self, server: &str) {
-        self.queue_status(format!("Connect {server}: waits for the device services"));
+        match self.services {
+            Some(services) => services.connect(server),
+            None => self.queue_status(format!("Connect {server}: no database is open")),
+        }
     }
     fn disconnect(&mut self, server: &str) {
-        self.queue_status(format!(
-            "Disconnect {server}: waits for the device services"
-        ));
+        match self.services {
+            Some(services) => services.disconnect(server),
+            None => self.queue_status(format!("Disconnect {server}: no database is open")),
+        }
     }
     fn refresh_listing(&mut self, server: &str, command: &str) {
         self.queue_status(format!(
-            "{command} on {server}: waits for the device services"
+            "{command} on {server}: waits for the library refresh port"
         ));
     }
     fn preview_mode(&self) -> bool {
@@ -474,6 +559,7 @@ mod tests {
     fn host<'a>(shell: &'a mut Shell, timed: &'a mut TimedLocks, ms: i64) -> ShellHost<'a> {
         ShellHost {
             shell,
+            services: None,
             servers: vec![ServerInfo {
                 name: "Studio A".into(),
                 channels: 2,
@@ -551,16 +637,37 @@ mod tests {
         let mut config = Config::schema_defaults();
         config.set("PanelCollapsed_Clock", "true");
         config.set("BigBoldMode", "true");
-        let panels = HostedPanels::new(&config);
+        let panels = HostedPanels::new(&config, None);
         assert!(panels.activity.model.settings.big_bold);
         let _ = panels;
+    }
+
+    /// With a database the Library reads it and the Server Status buttons
+    /// reach the device manager.
+    #[test]
+    fn with_a_database_the_panels_run_on_the_client() {
+        let services =
+            Services::start(&caspar_core::client::DatabaseSource::Memory).expect("database");
+        let mut panels = HostedPanels::new(&Config::schema_defaults(), Some(&services));
+        assert!(matches!(panels.library, Library::Db { .. }));
+        panels.pump(chrono::Local::now(), Some(&services));
+        let mut s = shell();
+        let mut timed = TimedLocks::new();
+        let mut h = host(&mut s, &mut timed, 0);
+        h.services = Some(&services);
+        h.toggle_global_channel_lock(3);
+        assert!(h.is_global_locked(3));
+        // No servers in a new database: connecting one that does not exist
+        // is a no-op, not a status-bar note.
+        h.connect("Nowhere");
+        assert!(s.status.is_empty(), "{:?}", s.status);
     }
 
     #[test]
     fn status_messages_reach_the_status_bar() {
         let mut config = Config::schema_defaults();
         config.set("x", "y");
-        let mut panels = HostedPanels::new(&config);
+        let mut panels = HostedPanels::new(&config, None);
         let now = chrono::Local::now();
         panels.post_status(
             vec![

@@ -14,8 +14,15 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 caspar-panel-library = { path = "../caspar-panel-library" }
 caspar-panel-rundown = { path = "../caspar-panel-rundown" }
 caspar-panel-status = { path = "../caspar-panel-status" }
+caspar-core = { path = "../caspar-core" }
+caspar-db = { path = "../caspar-db" }
+caspar-panel-settings = { path = "../caspar-panel-settings" }
+tokio = { version = "1.54.1", features = ["rt"] }
+rfd = "0.18"
+caspar-gpi = { path = "../caspar-gpi" }
 caspar-rundown = { path = "../caspar-rundown" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 
 [dev-dependencies]
 read-fonts = "0.46"
+tokio = { version = "1.54.1", features = ["rt", "sync"] }
