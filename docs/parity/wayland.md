@@ -22,7 +22,7 @@ tools/wayland/run.sh [path/to/C++/Shell/casparcg-client] [out-dir]
 | Copy to another program (Ctrl+A, Ctrl+C, `wl-paste`) | ok (**fixed**, same) | ok |
 | Fractional scaling 150 % | drawn at 1.5: buffer 1599x999 shown at 1066x666 | drawn at 2 (2132x1332) and scaled down by the compositor |
 | Input method, fcitx5 Pinyin `nihao` + Space | `你好` (Wayland text-input v3) | `nihao ` without `QT_IM_MODULE`; `你好` with `QT_IM_MODULE=fcitx` |
-| Drag and drop: rows, Library entries, pictures from a file manager | ok (**fixed**, item 419: table below) | rows from another program do not land (C++ KI 71) |
+| Drag and drop: rows, Library entries, pictures from a file manager | ok (**fixed**, item 419: table below) | rows from another program do not land (C++ KI 100) |
 | Window position restored | neither client stores it | |
 
 ### What was fixed
@@ -85,7 +85,7 @@ Result (2026-12-10, sway 1.9, Qt 6.4.2, debug build; fixture rows Opener, Middle
 
 | Drag | Rust target | Qt (C++) target |
 |---|---|---|
-| Rows from another window (Rust or C++ source) | lands as a copy, source keeps its rows | **nothing lands** (C++ KI 71: it pastes the clipboard, which a window without the keyboard cannot read on Wayland) |
+| Rows from another window (Rust or C++ source) | lands as a copy, source keeps its rows | **nothing lands** (C++ KI 100: it pastes the clipboard, which a window without the keyboard cannot read on Wayland) |
 | Rows out of the window and back | moved (the window's own drop) | moved |
 | A window the drag only passed over | takes nothing | takes nothing |
 | Library entry (Tools > Video) from another window | adds a row | adds a row |

@@ -224,7 +224,7 @@ python3 -I packaging/check-parity.py /path/to/casparcg-client
 |---|---|---|---|
 | Shortcuts | none: the release is a zip, as in C++ (its CPack NSIS installer is commented out of `Packaging.cmake`) | the app in `/Applications`, from the dmg | `casparcg-client.desktop` in `/usr/share/applications`, byte for byte the C++ one |
 | Icon | `CasparCG.ico` (16 to 256 px) in the exe's resource | `CasparCG.icns` in `Contents/Resources` | `CasparCG.png` (200 px) at `/usr/share/icons/casparcg-client/`, named by absolute path in the desktop file; no `hicolor` theme sizes, as in C++ |
-| Window icon | the same `CasparCG.png` (`caspar-ui/assets`), as `MainWindow::setWindowIcon` | | |
+| Window icon | `caspar-ui/assets/CasparCG.png` = the C++ `src/Widgets/Images/CasparCG.png` (512 px, transparent), as `MainWindow::setWindowIcon` and the About box | | |
 | Uninstall | delete the folder | drag the app to the Bin | `apt remove casparcg-client` |
 | File types | none registered | none (`CFBundleDocumentTypes` absent) | none (no `MimeType=`) |
 

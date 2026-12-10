@@ -805,6 +805,7 @@ dependencies = [
  "flate2",
  "image",
  "log",
+ "pulldown-cmark",
  "qtcompat",
  "regex",
  "serde_json",
@@ -1092,6 +1093,7 @@ dependencies = [
  "caspar-common",
  "caspar-db",
  "caspar-log",
+ "caspar-ops",
  "caspar-sheets",
  "chrono",
  "chrono-tz",
@@ -1226,6 +1228,7 @@ dependencies = [
  "caspar-playout",
  "caspar-rundown",
  "rusqlite",
+ "socket2",
  "tempfile",
  "tokio",
 ]
@@ -1247,12 +1250,14 @@ dependencies = [
 name = "caspar-rundown-io"
 version = "2.3.1"
 dependencies = [
+ "caspar-commands",
  "caspar-common",
  "caspar-core",
  "caspar-db",
  "caspar-ops",
  "caspar-settings",
  "chrono",
+ "flate2",
  "log",
  "qtcompat",
  "tempfile",
@@ -1398,6 +1403,7 @@ dependencies = [
  "qtcompat",
  "raw-window-handle",
  "read-fonts",
+ "regex",
  "reqwest",
  "rfd",
  "rusqlite",
@@ -1406,6 +1412,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "x11rb",
 ]
 
 [[package]]
@@ -1488,6 +1495,16 @@ dependencies = [
  "eframe",
  "image",
  "rusqlite",
+]
+
+[[package]]
+name = "caspar-visual-release-notes"
+version = "2.3.1"
+dependencies = [
+ "caspar-common",
+ "caspar-ui",
+ "eframe",
+ "image",
 ]
 
 [[package]]
@@ -4911,6 +4928,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulldown-cmark"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
+dependencies = [
+ "bitflags 2.13.2",
+ "memchr",
+ "unicase",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4925,10 +4953,12 @@ dependencies = [
  "flate2",
  "idna",
  "idna_adapter",
+ "if-addrs",
  "libc",
  "md-5",
  "socket2",
  "tokio",
+ "winreg 0.55.0",
 ]
 
 [[package]]
@@ -6424,6 +6454,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "unicase"
+version = "2.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f"
+
+[[package]]
 name = "unicode-bidi"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7624,6 +7660,7 @@ dependencies = [
  "once_cell",
  "rustix 1.1.6",
  "x11rb-protocol",
+ "xcursor",
 ]
 
 [[package]]

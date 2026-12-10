@@ -1,0 +1,84 @@
+# Qt's text rendering on Windows (item 386): draws tests/visual/text/samples.txt
+# with oracle/text_render on Qt 6.5.3, what the released C++ client ships, at
+# 100 %, 150 % and 250 %, in the Flat and Light colours, and uploads the
+# pictures and metrics. tests/visual/text/run.sh compares them with the
+# client's egui text (QT_DIR=<unzipped artifact>); docs/visual/text.md has the
+# results.
+#
+# At 100 % Qt 6.5 draws with GDI; with high DPI scaling active (any scale other
+# than 100 %) it switches to DirectWrite, unhinted above 16 device pixels.
+# QT_SCALE_FACTOR stands in for the display scale: the runner's screen is
+# 100 %, and both reach the same QHighDpiScaling::isActive().
+
+name: Text rendering (Windows)
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/text-render-windows.yml"
+      - "oracle/text_render/**"
+      - "tests/visual/text/samples.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: text-render-windows-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  qt:
+    # windows-2025 has Visual Studio 18, whose MSVC dropped the
+    # stdext::make_checked_array_iterator that Qt 6.5.3's headers use.
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.5.3"
+          cache: true
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build text_render
+        shell: bash
+        run: |
+          cmake -S oracle/text_render -B target/text_render -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build target/text_render
+          windeployqt target/text_render/text_render.exe > /dev/null
+
+      - name: Draw the samples
+        shell: bash
+        run: |
+          out=target/visual/text/windows
+          mkdir -p "$out"
+          for scale in 1 1.5 2.5; do
+              for theme in Flat Light; do
+                  case $theme in
+                      Flat) bg='#2d2d2d' fg='#ffffff' ;;
+                      Light) bg='#f0f0f0' fg='#222222' ;;
+                  esac
+                  if [ "$scale" = 1 ]; then unset QT_SCALE_FACTOR; else export QT_SCALE_FACTOR=$scale; fi
+                  target/text_render/text_render.exe crates/caspar-ui/assets/fonts tests/visual/text/samples.txt \
+                      "$out/qt-windows-$scale-$theme.png" "$bg" "$fg" "$scale" \
+                      > "$out/qt-windows-$scale-$theme.txt" 2> "$out/qt-windows-$scale-$theme.log"
+                  cat "$out/qt-windows-$scale-$theme.log"
+              done
+          done
+          unset QT_SCALE_FACTOR
+          # Which engine Qt picked, from its own font logging.
+          QT_LOGGING_RULES='qt.qpa.fonts=true' QT_SCALE_FACTOR=2.5 target/text_render/text_render.exe \
+              crates/caspar-ui/assets/fonts tests/visual/text/samples.txt "$out/engine.png" '#000000' '#ffffff' 2.5 \
+              2>&1 > /dev/null | grep -i -E 'engine|directwrite|createEngine' | head -n 20 || true
+          QT_LOGGING_RULES='qt.qpa.fonts=true' target/text_render/text_render.exe \
+              crates/caspar-ui/assets/fonts tests/visual/text/samples.txt "$out/engine.png" '#000000' '#ffffff' 1 \
+              2>&1 > /dev/null | grep -i -E 'engine|directwrite|createEngine' | head -n 20 || true
+          rm -f "$out/engine.png"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: text-render-windows
+          path: target/visual/text/windows/

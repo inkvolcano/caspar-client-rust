@@ -65,11 +65,18 @@ log = { workspace = true }
 chrono = { workspace = true }
 # mock: the shell runs the media panels on in-memory services without a database.
 caspar-preview = { path = "../caspar-preview", features = ["mock"] }
+# The window handle: Windows cursor subclass, X11 WM_CLASS (native_cursor.rs).
 raw-window-handle = { workspace = true }
 caspar-updater = { path = "../caspar-updater", features = ["ui"] }
 if-addrs = "0.16"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# native_cursor.rs: Qt's WM_CLASS and the theme's "dnd-move" cursor.
+x11rb = { version = "0.13", default-features = false, features = ["cursor"] }
+
 [dev-dependencies]
+# src/row_text_oracle.rs reads patterns in tests/golden/row_text.known.
+regex = { workspace = true }
 tempfile = { workspace = true }
 # tests/settings_misc.rs checks Generate makes a v4 UUID.
 uuid = { workspace = true }

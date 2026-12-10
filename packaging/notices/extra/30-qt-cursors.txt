@@ -1,0 +1,12 @@
+================================================================================
+Qt cursor pictures
+================================================================================
+
+The client embeds the Windows cursor pictures of Qt 6.4.2
+(qtbase/src/plugins/platforms/windows/images: split, open and closed hand,
+drag copy and drag move, 32, 48 and 64 px) in crates/caspar-ui/assets/qt-cursors,
+so it shows the cursors the Qt client shows.
+  Copyright (C) The Qt Company Ltd.
+  Licensed under the GNU Lesser General Public License version 3
+  (https://www.gnu.org/licenses/lgpl-3.0.html), which the GNU General Public
+  License version 3 in LICENSE extends; or under the GPL version 2 or 3.

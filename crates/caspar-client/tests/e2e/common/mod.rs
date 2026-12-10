@@ -154,6 +154,9 @@ impl Operator {
                     cc,
                     Options {
                         database: Some(DatabaseSource::File(database)),
+                        // The snapshots are drawn with the bundled fonts
+                        // whatever emoji font the machine has.
+                        no_system_emoji: true,
                         ..Default::default()
                     },
                 );

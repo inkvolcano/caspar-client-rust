@@ -3,8 +3,8 @@
 //! dialog over them.
 //!
 //! The window holds one of these when it was started with a database (the
-//! binary always does; examples and screenshots run without one, on the mock
-//! data). Panels read the servers from here: [`Services::servers`],
+//! binary always does; examples and screenshots run without one, and then
+//! show no servers, Library entries or recent rundowns). Panels read the servers from here: [`Services::servers`],
 //! [`Services::connect`] and [`Services::disconnect`].
 
 use caspar_core::client::{home_dir, open_database_in, DatabaseSource};

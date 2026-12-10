@@ -23,6 +23,12 @@ RUST_BIN="${RUST_BIN:-$ROOT/target/debug/caspar-client}"
 [[ -x "$RUST_BIN" ]] || (cd "$ROOT" && cargo build -q -p caspar-client)
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
+# The app_id is the executable's name, as Qt's (window_chrome::app_id); the
+# packages install it as casparcg-client, so run it under that name.
+if [[ -z "${INSIDE_SESSION:-}" && "$(basename "$RUST_BIN")" != casparcg-client ]]; then
+    ln -f "$RUST_BIN" "$OUT/casparcg-client" 2>/dev/null || cp "$RUST_BIN" "$OUT/casparcg-client"
+    RUST_BIN="$OUT/casparcg-client"
+fi
 
 if [[ -z "${INSIDE_SESSION:-}" ]]; then
     export XDG_RUNTIME_DIR="$(mktemp -d)"
