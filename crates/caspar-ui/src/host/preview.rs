@@ -32,6 +32,10 @@
 //! | Rundown > Presenter View On A Channel... | `PresenterOutputDialog::open` | [`MediaPanels::open_presenter_view`] |
 //! | Other > Disconnect Stream | `fireDisconnectStreamEvent()` | `Event::DisconnectStream` on the bus; straight to the Live panel without one |
 
+// Item 321: a new variant of an event or effect enum must be handled or
+// named as ignored here, never fall into a `_` arm.
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -602,7 +606,92 @@ impl MediaPanels {
             Event::TargetChanged(e) => self.preview.target_changed(&e.target),
             Event::DisconnectStream => self.live.disconnect_stream(),
             Event::CloseApplication(_) => self.live.close_application(),
-            _ => {}
+            // Ignored: the Preview, Live and Levels panels hear only the above.
+            Event::CurrentItemChanged(_)
+            | Event::DurationChanged(_)
+            | Event::RemoveItemFromAutoPlayQueue(_)
+            | Event::ClearCurrentPlayingItem(_)
+            | Event::ExecutePlayoutCommand(_)
+            | Event::DeleteRundown(_)
+            | Event::ReloadRundown(_)
+            | Event::OpenRundown(_)
+            | Event::OpenRundownMenu(_)
+            | Event::OpenRundownFromUrl(_)
+            | Event::AddTemplateData(_)
+            | Event::SaveRundown(_)
+            | Event::OscOutputChanged(_)
+            | Event::CloseRundown(_)
+            | Event::ActiveRundownChanged(_)
+            | Event::RundownItemSelected(_)
+            | Event::Statusbar(_)
+            | Event::NewRundown(_)
+            | Event::NewRundownMenu(_)
+            | Event::OpenRundownFromUrlMenu(_)
+            | Event::DataChanged(_)
+            | Event::MediaChanged(_)
+            | Event::TemplateChanged(_)
+            | Event::AllowRemoteTriggeringMenu(_)
+            | Event::ImportPreset(_)
+            | Event::ExportPreset(_)
+            | Event::EmptyRundown(_)
+            | Event::PresetChanged(_)
+            | Event::RefreshLibrary(_)
+            | Event::AutoRefreshLibrary(_)
+            | Event::Preview(_)
+            | Event::ChannelChanged(_)
+            | Event::VideolayerChanged(_)
+            | Event::LabelChanged(_)
+            | Event::DeviceChanged(_)
+            | Event::SaveAsPreset(_)
+            | Event::AddPresetItem(_)
+            | Event::AddRundownItem(_)
+            | Event::CompactView(_)
+            | Event::ExecuteRundownItem(_)
+            | Event::AllowRemoteTriggering(_)
+            | Event::LockRundown(_)
+            | Event::AutoPlayRundownItem(_)
+            | Event::AutoPlayChanged(_)
+            | Event::AutoPlayNextRundownItem(_)
+            | Event::ShowAddTemplateDataDialog(_)
+            | Event::MarkItemAsUsed(_)
+            | Event::MarkItemAsUnused(_)
+            | Event::MarkAllItemsAsUsed(_)
+            | Event::MarkAllItemsAsUnused(_)
+            | Event::CopyItemProperties(_)
+            | Event::PasteItemProperties(_)
+            | Event::LibraryFilterChanged(_)
+            | Event::ExportPresetMenu(_)
+            | Event::SaveAsPresetMenu(_)
+            | Event::ToggleFullscreen(_)
+            | Event::SaveMenu(_)
+            | Event::SaveAsMenu(_)
+            | Event::RepositoryRundown(_)
+            | Event::InsertRepositoryChanges(_)
+            | Event::ReloadRundownMenu(_)
+            | Event::ShowAddHttpGetDataDialog(_)
+            | Event::ShowAddHttpPostDataDialog(_)
+            | Event::BankAssignmentChanged(_)
+            | Event::AssignBank(_)
+            | Event::PlaybackProgress(_)
+            | Event::ChannelActivity(_)
+            | Event::AutoLoopCountdown(_)
+            | Event::ClearDelayedCommands
+            | Event::RundownGoTo { .. }
+            | Event::MuteAudio { .. }
+            | Event::PlayoutAction { .. }
+            | Event::ChannelCleared { .. }
+            | Event::StopAllAutoLoops
+            | Event::RundownStructureChanged
+            | Event::RundownItemFired { .. }
+            | Event::RundownItemStopped { .. }
+            | Event::PreviewModeChanged { .. }
+            | Event::PreviewModifierHeld { .. }
+            | Event::AutostepModeChanged { .. }
+            | Event::BigBoldModeChanged { .. }
+            | Event::GatewayExitsChanged { .. }
+            | Event::UndoLimitChanged { .. }
+            | Event::UnitSettingsChanged
+            | Event::RebuildLayout => {}
         }
     }
 
@@ -699,7 +788,20 @@ impl MediaPanels {
             PanelKind::Preview => self.preview.is_collapsed(),
             PanelKind::Live => self.live.is_collapsed(),
             PanelKind::AudioLevels => self.levels.is_collapsed(),
-            _ => false,
+            PanelKind::Library
+            | PanelKind::Duration
+            | PanelKind::ServerStatus
+            | PanelKind::Activity
+            | PanelKind::TriggerBanks
+            | PanelKind::Ndi
+            | PanelKind::Performance
+            | PanelKind::HttpLog
+            | PanelKind::Sheets
+            | PanelKind::Shotbox
+            | PanelKind::SimpleInspector
+            | PanelKind::Inspector
+            | PanelKind::StatusBar
+            | PanelKind::Clock => false,
         }
     }
 
@@ -711,7 +813,20 @@ impl MediaPanels {
             PanelKind::Preview => self.preview.ui(ui),
             PanelKind::Live => self.live.ui(ui),
             PanelKind::AudioLevels => self.levels.ui(ui),
-            _ => return false,
+            PanelKind::Library
+            | PanelKind::Duration
+            | PanelKind::ServerStatus
+            | PanelKind::Activity
+            | PanelKind::TriggerBanks
+            | PanelKind::Ndi
+            | PanelKind::Performance
+            | PanelKind::HttpLog
+            | PanelKind::Sheets
+            | PanelKind::Shotbox
+            | PanelKind::SimpleInspector
+            | PanelKind::Inspector
+            | PanelKind::StatusBar
+            | PanelKind::Clock => return false,
         }
         self.is_collapsed(kind) != before
     }
@@ -724,6 +839,10 @@ pub const COMMANDS: [Command; 2] = [Command::PresenterViewOnChannel, Command::Di
 
 /// Runs `command` if it is one of [`COMMANDS`] and takes it off
 /// `shell.queued`. Returns whether it ran.
+#[allow(
+    clippy::wildcard_enum_match_arm,
+    reason = "menu commands: each part of the window handles its own; the menu sweep test (menu_hotkey_sweep) checks every command has a handler"
+)]
 pub fn run(
     command: Command,
     shell: &mut Shell,

@@ -192,7 +192,7 @@ impl ReqwestHttp {
     pub fn new() -> Self {
         ReqwestHttp {
             // reqwest sets no User-Agent of its own; every request here names one.
-            client: reqwest::Client::builder()
+            client: qnam_sockets(reqwest::Client::builder())
                 .proxy(qt_system_proxy())
                 .build()
                 .expect("a client with default settings"),
@@ -227,6 +227,28 @@ impl Http for ReqwestHttp {
         })
     }
 }
+
+/// The socket options `QNetworkAccessManager` gives its connections, in
+/// place of reqwest's own: `QHttpNetworkConnectionChannel::_q_connected`
+/// switches keepalive on with the system's timings (first probe after two
+/// hours on Linux, macOS and Windows) and leaves Nagle on (its
+/// `LowDelayOption` line is commented out). reqwest sets `TCP_NODELAY`,
+/// probes after 15 s and drops the connection after 30 s unacknowledged.
+pub fn qnam_sockets(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    let builder = builder
+        .tcp_nodelay(false)
+        .tcp_keepalive(Duration::from_secs(QNAM_KEEPALIVE_IDLE_SECS))
+        .tcp_keepalive_interval(None)
+        .tcp_keepalive_retries(None);
+    // reqwest has (and sets) the user timeout only on these systems.
+    #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+    let builder = builder.tcp_user_timeout(None);
+    builder
+}
+
+/// The keepalive idle time the systems Qt runs on start with (two hours).
+/// reqwest cannot switch keepalive on without naming one.
+pub const QNAM_KEEPALIVE_IDLE_SECS: u64 = 7200;
 
 /// Qt's wording for the transport failures an operator actually meets.
 fn describe_error(error: reqwest::Error) -> String {

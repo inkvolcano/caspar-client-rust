@@ -69,6 +69,9 @@ struct ViewState {
     /// The Custom Delay... dialog while it is open: the tab it was opened
     /// on and the number in it.
     auto_loop_dialog: Option<(TabId, i32)>,
+    /// Each pane's timing, worked out again every frame into the same
+    /// buffers.
+    timings: [Timing; 2],
     /// The trees a drag is over now: entering one is logged once, as the
     /// original's `dragEnterEvent` is.
     drags_inside: HashSet<TabId>,
@@ -334,18 +337,10 @@ fn search_bar(
         show_search(ui.ctx());
     }
     // showSearch's selectAll: the next key typed replaces the text.
-    if ui
+    let select_all = ui
         .ctx()
         .data_mut(|d| d.remove_temp::<()>(select_all_key()))
-        .is_some()
-    {
-        let mut edit = egui::text_edit::TextEditState::load(ui.ctx(), field_id).unwrap_or_default();
-        edit.cursor
-            .set_char_range(Some(egui::text_selection::CCursorRange::select_all_str(
-                &state.search.text,
-            )));
-        edit.store(ui.ctx(), field_id);
-    }
+        .is_some();
     // setupSearchBar: margins 4,2,4,2, spacing 4; field (stretch 1), ▲, ▼,
     // count label, added left to right so Tab goes field → ▲ → ▼.
     egui::Frame::NONE
@@ -362,9 +357,10 @@ fn search_bar(
                     &mut state.search.text,
                     |edit| {
                         edit.id(field_id)
+                            .select_all(select_all)
                             .hint_text("Find in all rundowns...")
                             .desired_width(width)
-                            .min_size(vec2(0.0, 20.0))
+                            .configure(|e| e.min_size(vec2(0.0, 20.0)))
                     },
                 );
                 let response = &edit.response;
@@ -381,24 +377,9 @@ fn search_bar(
                     state.search.clear();
                     response.surrender_focus();
                 }
-                // returnPressed: Return or the keypad's Enter, whatever
-                // modifiers are held (QLineEdit does not look at them; egui
-                // ends the edit on a plain or shifted Enter only).
-                let enter = ui.input(|i| {
-                    i.events.iter().any(|e| {
-                        matches!(
-                            e,
-                            egui::Event::Key {
-                                key: egui::Key::Enter,
-                                pressed: true,
-                                ..
-                            }
-                        )
-                    })
-                });
-                if enter && (response.has_focus() || response.lost_focus()) {
+                // returnPressed (the field keeps the focus, as in Qt).
+                if edit.return_pressed {
                     reveal = state.search.next();
-                    response.request_focus();
                 }
                 // QPushButtons: a click (or Space on the focused button)
                 // takes the focus, then landing on a match gives it back to
@@ -501,7 +482,8 @@ fn pane_ui(
     let focused = view.focused_pane == pane_index;
 
     let tree_height = (ui.available_height() - TIMING_BAR_HEIGHT).max(0.0);
-    let timing = timing::compute(tab, &view.settings);
+    let mut timing = std::mem::take(&mut state.timings[pane_index.min(1)]);
+    timing::compute_into(tab, &view.settings, &mut timing);
     let tree = ui.allocate_ui(vec2(ui.available_width(), tree_height), |ui| {
         ui.set_min_height(tree_height);
         tree_ui(ui, view, tab, &timing, state, actions, focused, pane_index);
@@ -515,6 +497,7 @@ fn pane_ui(
         );
     }
     timing_bar(ui, tab, &timing, state, actions, now);
+    state.timings[pane_index.min(1)] = timing;
 }
 
 /// The 1 px frame round the tree that `RundownTreeBaseWidget` sets in its
@@ -1421,11 +1404,21 @@ fn tree_ui(
     let mut drop_line: Option<f32> = None;
     let mut last_row_bottom: Option<f32> = None;
 
+    // Item 282: a wheel notch moves three of Qt's steps for this tab's rows.
+    let row = if tab.compact_view {
+        crate::palette::COMPACT_ITEM_HEIGHT
+    } else {
+        crate::palette::DEFAULT_ITEM_HEIGHT
+    };
     let (scroll_to, drag_moved) = drag_auto_scroll(ui, tab, state);
     let scrolled = with_offset(
         egui::ScrollArea::vertical()
             .id_salt(("rundown-scroll", tab.id.0))
-            .auto_shrink([false, false]),
+            .auto_shrink([false, false])
+            .wheel_scroll_multiplier(caspar_common::wheel::multiplier(
+                ui.ctx(),
+                caspar_common::wheel::list_factor(row),
+            )),
         scroll_to,
     )
     .show(ui, |ui| {
@@ -2981,24 +2974,37 @@ fn timing_bar(
         if !editing {
             buffer.clone_from(&tab.hard_out);
         }
-        let before = buffer.clone();
-        let response = ui.add(
-            egui::TextEdit::singleline(buffer)
-                .id(edit_id)
-                // In the bar's own font: the hint otherwise takes the body
-                // font and, at a large font size, is cut off by the bar.
-                .hint_text(egui::RichText::new("none").font(font.clone()))
-                .desired_width(72.0)
-                .font(font.clone()),
-        );
-        let response = response.accessible_name("Hard out").on_hover_text(
+        // QRegularExpressionValidator: a keystroke that would leave text the
+        // pattern cannot match is refused as it is typed.
+        static VALIDATOR: std::sync::OnceLock<caspar_common::text_field::ValidatorFn> =
+            std::sync::OnceLock::new();
+        let validator = VALIDATOR
+            .get_or_init(|| {
+                std::sync::Arc::new(|t: &str| {
+                    if timing::hard_out_input_allowed(t) {
+                        caspar_common::text_field::FieldValidity::Acceptable
+                    } else {
+                        caspar_common::text_field::FieldValidity::Invalid
+                    }
+                })
+            })
+            .clone();
+        let edit_font = font.clone();
+        let output = caspar_common::text_field::TextField::singleline(buffer)
+            .id(edit_id)
+            // In the bar's own font: the hint otherwise takes the body
+            // font and, at a large font size, is cut off by the bar.
+            .hint_text(egui::RichText::new("none").font(font.clone()))
+            .desired_width(72.0)
+            .validator(validator)
+            .configure(move |e| e.font(edit_font))
+            .show(ui);
+        let finished = output.editing_finished();
+        output.response.accessible_name("Hard out").on_hover_text(
             "The time this rundown must be off air, such as 21:00 or 21:00:00.\n\
              Saved with the rundown. Clear it to turn back-timing off.",
         );
-        if response.changed() && !timing::hard_out_input_allowed(buffer) {
-            *buffer = before;
-        }
-        if response.lost_focus() {
+        if finished {
             let edited = timing::edited_hard_out(buffer, &tab.hard_out);
             if edited != tab.hard_out {
                 actions.push(RundownAction::SetHardOut {
@@ -3027,8 +3033,24 @@ fn paint_icon(painter: &egui::Painter, name: &'static str, rect: Rect, opacity: 
 /// A face the shell registers by name (`FontFamily::Name`, such as
 /// "OpenSans-Bold"), or the plain face where it has none.
 fn named_font(ui: &Ui, name: &str, size: f32) -> FontId {
+    thread_local! {
+        /// Families already found, so a row's font costs no new name.
+        static FOUND: std::cell::RefCell<Vec<egui::FontFamily>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let known = FOUND.with(|found| {
+        found
+            .borrow()
+            .iter()
+            .find(|f| matches!(f, egui::FontFamily::Name(n) if &**n == name))
+            .cloned()
+    });
+    if let Some(family) = known {
+        return FontId::new(size, family);
+    }
     let family = egui::FontFamily::Name(name.into());
     if ui.fonts(|f| f.definitions().families.contains_key(&family)) {
+        FOUND.with(|found| found.borrow_mut().push(family.clone()));
         FontId::new(size, family)
     } else {
         FontId::proportional(size)
