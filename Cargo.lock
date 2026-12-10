@@ -1105,6 +1105,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "caspar-soak"
+version = "0.1.0"
+dependencies = [
+ "caspar-amcp",
+ "caspar-common",
+ "caspar-core",
+ "caspar-db",
+ "caspar-gpi",
+ "caspar-osc",
+ "caspar-rundown",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "caspar-ui"
 version = "0.1.0"
 dependencies = [
