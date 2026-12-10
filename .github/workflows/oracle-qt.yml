@@ -1,0 +1,192 @@
+# Rebuilds every oracle twice against the same commit of the original client:
+# once on distro Qt 6.4.2 (what the committed golden files were made with) and
+# once on Qt 6.5.3 from aqtinstall (what the released C++ client is built with),
+# then compares the regenerated golden files. A file that comes out differently
+# under the two versions is somewhere the shipped client and the Rust port (which
+# matches the 6.4.2 files) may disagree. See tools/ci/qt-version-compare.py.
+#
+# Golden-file drift caused by changes in the original's main branch is the
+# "Oracle nightly" workflow's job; this one pins the original at the commit
+# the golden files record, so only the Qt version changes.
+
+name: Oracle Qt 6.5.3
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  pull_request:
+    paths:
+      - ".github/workflows/oracle-qt.yml"
+      - "tools/ci/setup-aqt-qt.sh"
+      - "tools/ci/check-qt-linkage.sh"
+      - "tools/ci/qt-version-compare.py"
+  workflow_dispatch:
+    inputs:
+      original_ref:
+        description: "Commit of inkvolcano/casparcg-client (default: the one the golden files record)"
+        default: ""
+      qt_version:
+        description: "Qt version to compare against distro Qt 6.4.2"
+        default: "6.5.3"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oracle-qt-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: ${{ inputs.qt_version || '6.5.3' }}
+  # Where tools/ci/run-oracles.sh and the oracles' own scripts expect the client.
+  CLIENT: target/oracle/casparcg-client
+
+jobs:
+  oracles:
+    name: oracles (${{ matrix.qt }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        qt: [distro, aqt]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Which commit of the original
+        id: pin
+        run: |
+          ref="${{ inputs.original_ref }}"
+          [ -n "$ref" ] || ref="$(cat crates/caspar-amcp/tests/golden/ORIGINAL_COMMIT)"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Original client at \`$ref\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check out the original client
+        uses: actions/checkout@v4
+        with:
+          repository: inkvolcano/casparcg-client
+          ref: ${{ steps.pin.outputs.ref }}
+          path: ${{ env.CLIENT }}
+          submodules: true
+          # oracle/db rebuilds a database per release tag, so it needs history.
+          fetch-depth: 0
+          token: ${{ secrets.ORACLE_SOURCE_TOKEN || github.token }}
+
+      # Everything but Qt itself is the same in both legs.
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++ pkg-config php-cli sqlite3 python3-pip \
+            libboost-dev libboost-thread-dev libboost-chrono-dev \
+            libgl1-mesa-dev libegl1 libopengl0 libfontconfig1 libfreetype6 \
+            libxkbcommon0 libxkbcommon-x11-0 libglib2.0-0 libdbus-1-3 fonts-dejavu-core
+
+      - name: Install distro Qt 6
+        if: matrix.qt == 'distro'
+        run: |
+          sudo apt-get install -y --no-install-recommends \
+            qt6-base-dev qt6-base-dev-tools qt6-5compat-dev libqt6sql6-sqlite
+          echo "QT_ROOT_DIR=/usr" >> "$GITHUB_ENV"
+
+      - name: Cache Qt ${{ env.QT_VERSION }}
+        if: matrix.qt == 'aqt'
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/Qt
+          key: aqt-qt-${{ env.QT_VERSION }}-gcc_64-qt5compat-v1
+
+      - name: Install Qt ${{ env.QT_VERSION }} with aqtinstall
+        if: matrix.qt == 'aqt' && steps.qt-cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m pip install --user --break-system-packages 'aqtinstall==3.*'
+          python3 -m aqt install-qt linux desktop "$QT_VERSION" gcc_64 \
+            -m qt5compat -O "$RUNNER_TEMP/Qt"
+
+      - name: Use Qt ${{ env.QT_VERSION }}
+        if: matrix.qt == 'aqt'
+        run: tools/ci/setup-aqt-qt.sh "$RUNNER_TEMP/Qt/$QT_VERSION/gcc_64"
+
+      - name: Qt in use
+        run: |
+          v="$(pkg-config --modversion Qt6Core)"
+          echo "pkg-config Qt6Core: $v"
+          echo "Qt $v (${{ matrix.qt }})" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ matrix.qt }}" = aqt ] && [ "$v" != "$QT_VERSION" ]; then
+            echo "::error::expected Qt $QT_VERSION, pkg-config finds $v"; exit 1
+          fi
+
+      - name: Run the oracles
+        id: oracles
+        env:
+          CASPARCG_CLIENT: ${{ github.workspace }}/${{ env.CLIENT }}
+        run: |
+          out="target/qt-compare/${{ matrix.qt }}"
+          mkdir -p "$out"
+          set +e
+          tools/ci/run-oracles.sh "$CASPARCG_CLIENT" "$out/oracles.md"
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          cat "$out/oracles.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Every oracle program loaded the intended Qt
+        if: matrix.qt == 'aqt' && always()
+        run: tools/ci/check-qt-linkage.sh oracle target
+
+      - name: Record the regenerated golden files
+        if: always()
+        run: |
+          python3 -I tools/ci/qt-version-compare.py manifest "target/qt-compare/${{ matrix.qt }}"
+          pkg-config --modversion Qt6Core > "target/qt-compare/${{ matrix.qt }}/qt-version"
+          echo "${{ steps.oracles.outputs.exit }}" > "target/qt-compare/${{ matrix.qt }}/oracles-exit"
+          cp -r target/oracle-logs "target/qt-compare/${{ matrix.qt }}/" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oracle-qt-${{ matrix.qt }}
+          path: target/qt-compare/${{ matrix.qt }}/
+          if-no-files-found: error
+
+  compare:
+    needs: oracles
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: qt-compare
+
+      - name: Compare Qt 6.4.2 against Qt ${{ env.QT_VERSION }}
+        run: |
+          for leg in distro aqt; do
+            [ -f "qt-compare/oracle-qt-$leg/manifest.json" ] || { echo "::error::the $leg run left no results"; exit 1; }
+          done
+          base_exit="$(cat qt-compare/oracle-qt-distro/oracles-exit)"
+          new_exit="$(cat qt-compare/oracle-qt-aqt/oracles-exit)"
+          {
+            echo "Qt $(cat qt-compare/oracle-qt-distro/qt-version): oracles exit $base_exit;" \
+                 "Qt $(cat qt-compare/oracle-qt-aqt/qt-version): oracles exit $new_exit"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          python3 -I tools/ci/qt-version-compare.py compare \
+            qt-compare/oracle-qt-distro qt-compare/oracle-qt-aqt \
+            --summary "$GITHUB_STEP_SUMMARY" || status=1
+          # An oracle that fails only on the new Qt (it no longer builds or runs)
+          # hides whatever it would have shown: fail on that too.
+          failed() { grep -o '^| `[^`]*` | \*\*failed' "$1" | cut -d'`' -f2 | sort -u; }
+          only_new="$(comm -13 <(failed qt-compare/oracle-qt-distro/oracles.md) <(failed qt-compare/oracle-qt-aqt/oracles.md))"
+          if [ -n "$only_new" ]; then
+            for o in $only_new; do
+              echo "::error::oracle $o fails on Qt $QT_VERSION but not on 6.4.2: see oracle-qt-aqt/oracle-logs/$o.log"
+            done
+            { echo; echo "Oracles that fail only on Qt $QT_VERSION: $(echo $only_new)"; } >> "$GITHUB_STEP_SUMMARY"
+            status=1
+          fi
+          exit $status

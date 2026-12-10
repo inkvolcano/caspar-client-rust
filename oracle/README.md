@@ -49,3 +49,25 @@ golden files. A red run means the original changed behaviour or an oracle no
 longer builds against it; the golden diff and each oracle's log are in the run's
 artefacts. Run it by hand from the Actions tab with another branch or commit
 of the original. Locally: `tools/ci/run-oracles.sh /path/to/casparcg-client`.
+
+## Qt 6.5.3 run
+
+The golden files are made with Ubuntu's Qt 6.4.2; the released C++ client is
+built with Qt 6.5.3. `.github/workflows/oracle-qt.yml` ("Oracle Qt 6.5.3")
+runs every oracle twice each night against the commit the golden files record
+(`ORIGINAL_COMMIT`), once on distro Qt 6.4.2 and once on Qt 6.5.3 from
+aqtinstall, and compares the regenerated files
+(`tools/ci/qt-version-compare.py`). A red run lists each golden file that comes
+out differently under the two versions, with its diff: there the shipped client
+and the port (which matches 6.4.2) may disagree, so port the 6.5.3 behaviour or
+record why not in the crate's `DIFFERENCES.md`. It also fails when an oracle
+builds or runs on one version only. `QT_VERSION` files are expected to differ.
+Run it by hand from the Actions tab to try another Qt version or commit.
+
+`tools/ci/setup-aqt-qt.sh <Qt>/6.5.3/gcc_64` points the oracle scripts at such a
+Qt (pkg-config, link and load paths, and the Debian fallback paths they use) and
+refuses when a distro Qt 6 is installed (it links `/usr/lib/qt6` and
+`/usr/include/x86_64-linux-gnu/qt6` to it, so use a container or CI machine); `tools/ci/check-qt-linkage.sh` then
+checks that every oracle program loaded that Qt. Locally:
+`eval "$(tools/ci/setup-aqt-qt.sh ~/Qt/6.5.3/gcc_64)"` before
+`tools/ci/run-oracles.sh`.
