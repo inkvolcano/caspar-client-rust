@@ -28,6 +28,12 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # Item 132: rundowns, recovery, the database and the update scripts in
+      # non-ASCII, long, UNC, OneDrive and read-only folders, run by name so
+      # a failure here is easy to find (docs/windows-paths.md).
+      - name: Windows path edge cases
+        if: runner.os == 'Windows'
+        run: cargo test -p caspar-client --test windows_paths -- --nocapture
       # The updater against the other release source: builds published to
       # this repository are compiled to check this repository.
       - name: Updater end to end, source caspar-client-rust
@@ -55,6 +61,13 @@ jobs:
           missing=$(grep -L '^rust-version.workspace = true' crates/*/Cargo.toml xtask/Cargo.toml || true)
           if [ -n "$missing" ]; then echo "Add rust-version.workspace = true to: $missing"; exit 1; fi
       - run: cargo check --workspace --all-targets --locked
+
+  # The Python tools that read this repository's audits (tools/tests).
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I -m unittest discover -s tools/tests -v
 
   # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
   # built into the client has an accepted licence and a licence text, and
@@ -88,4 +101,4 @@ jobs:
           key: miri
       - run: cargo miri setup
       - run: cargo miri test -p caspar-ndi --lib --test fake_runtime
-      - run: cargo miri test -p caspar-log --lib line::
+      - run: "cargo miri test -p caspar-log --lib line::"

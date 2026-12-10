@@ -11,6 +11,8 @@
 //! "The rundown" below (`rundown()`, `edit()`, `path()`) is the active
 //! one: the current tab of the focused pane.
 
+use std::collections::HashMap;
+
 use caspar_commands::Command as Cmd;
 use caspar_common::drop_rules::Place as DropPlace;
 use caspar_core::events::Event;
@@ -128,6 +130,9 @@ impl SystemClipboard for ShellClipboard {
 /// The rundown panel's view model over the window's rundown tabs.
 pub struct CoreRundownVm {
     workspace: Workspace<Cmd>,
+    /// Rows the on-air engine dropped after an error, by tab, with the
+    /// badge's hover text, until they are played again.
+    stopped: HashMap<TabId, HashMap<ItemId, String>>,
     settings: DisplaySettings,
     view: RundownView,
     /// Status bar messages for the shell to show, oldest first.
@@ -169,6 +174,7 @@ impl CoreRundownVm {
         let workspace = Workspace::new(Box::new(CommandCodec), clipboard, TriggerBanks::default());
         let mut vm = CoreRundownVm {
             workspace,
+            stopped: HashMap::new(),
             settings: DisplaySettings::default(),
             view: RundownView {
                 panes: Vec::new(),
@@ -374,6 +380,35 @@ impl CoreRundownVm {
         self.active_tab()
             .and_then(|t| self.workspace.tab(t))
             .map_or_else(|| NEW_RUNDOWN.to_string(), |t| t.text().to_string())
+    }
+
+    /// Marks a row the on-air engine dropped after an error (STOPPED badge).
+    pub fn mark_stopped(&mut self, tab: TabId, id: ItemId, text: String) {
+        if self.rundown_of(tab).is_some_and(|r| r.tree().contains(id)) {
+            self.stopped.entry(tab).or_default().insert(id, text);
+            self.rebuild();
+        }
+    }
+
+    /// Clears the STOPPED badge of `id` and the rows under it: they are
+    /// being played again.
+    pub fn clear_stopped(&mut self, tab: TabId, id: ItemId) {
+        let Some(stopped) = self.stopped.get_mut(&tab) else {
+            return;
+        };
+        let Some(rundown) = self.workspace.tab(tab).map(|t| &t.rundown) else {
+            return;
+        };
+        if stopped.is_empty() || !rundown.tree().contains(id) {
+            return;
+        }
+        let before = stopped.len();
+        for row in rundown.tree().subtree(id) {
+            stopped.remove(&row);
+        }
+        if stopped.len() != before {
+            self.rebuild();
+        }
     }
 
     /// A tab's hard-out time; empty when not set.
@@ -644,7 +679,11 @@ impl CoreRundownVm {
             .find(|id| id.raw() == view.0)
     }
 
-    fn row(rundown: &Rundown<Cmd>, id: ItemId) -> RundownItem {
+    fn row(
+        rundown: &Rundown<Cmd>,
+        id: ItemId,
+        stopped: Option<&HashMap<ItemId, String>>,
+    ) -> RundownItem {
         let tree = rundown.tree();
         let node = tree.node(id);
         let item = &node.item;
@@ -657,6 +696,7 @@ impl CoreRundownVm {
         row.duration = RundownCommand::duration(c);
         row.disabled = rundown.effective_disabled(id);
         row.used = node.used;
+        row.stopped_after_error = stopped.and_then(|s| s.get(&id)).cloned();
         row.active = node.active;
         row.auto_play = RundownCommand::auto_play(c);
         row.looping = RundownCommand::group_loop(c);
@@ -695,7 +735,7 @@ impl CoreRundownVm {
                 children: tree
                     .children(Some(id))
                     .iter()
-                    .map(|&c| Self::row(rundown, c))
+                    .map(|&c| Self::row(rundown, c, stopped))
                     .collect(),
             });
         }
@@ -716,7 +756,7 @@ impl CoreRundownVm {
             .tree()
             .top_level()
             .iter()
-            .map(|&row| Self::row(rundown, row))
+            .map(|&row| Self::row(rundown, row, self.stopped.get(&id)))
             .collect();
         tab.current = rundown.current().map(|row| ViewId(row.raw()));
         tab.selected = rundown
@@ -1329,6 +1369,27 @@ mod tests {
         key(&mut vm, KeyCommand::Cut);
         assert!(labels_of(&vm, 0, 1).is_empty());
         assert_eq!(labels_of(&vm, 0, 0), ["Intro", "Logo"]);
+    }
+
+    #[test]
+    fn a_stopped_row_shows_until_it_is_played_again() {
+        let mut vm = vm_with(&["A", "B"]);
+        let tab = vm.active_tab().unwrap();
+        let ids = vm.rundown().tree().all();
+        let (a, b) = (ids[0], ids[1]);
+        vm.mark_stopped(tab, a, "Stopped after an error".into());
+        let stopped = |vm: &CoreRundownVm| -> Vec<Option<String>> {
+            vm.view().panes[0].tabs[0]
+                .items
+                .iter()
+                .map(|row| row.stopped_after_error.clone())
+                .collect()
+        };
+        assert_eq!(stopped(&vm), [Some("Stopped after an error".into()), None]);
+        vm.clear_stopped(tab, b);
+        assert_eq!(stopped(&vm)[0].as_deref(), Some("Stopped after an error"));
+        vm.clear_stopped(tab, a);
+        assert_eq!(stopped(&vm), [None, None]);
     }
 
     #[test]

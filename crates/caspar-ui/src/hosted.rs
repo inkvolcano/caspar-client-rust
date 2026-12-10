@@ -320,6 +320,12 @@ impl HostedPanels {
                 outside.preview_redirect = self.preview_redirect;
                 outside
             });
+            // A row played again loses its STOPPED badge.
+            for effect in &effects {
+                if let caspar_rundown::Effect::Execute { item, .. } = effect {
+                    self.rundown.model.clear_stopped(tab, *item);
+                }
+            }
             let Some(rundown) = self.rundown.model.rundown_of_mut(tab) else {
                 continue;
             };
@@ -377,6 +383,9 @@ impl HostedPanels {
         let Some(tab) = self.rundown.model.active_tab() else {
             return;
         };
+        if let Some(item) = item {
+            self.rundown.model.clear_stopped(tab, item);
+        }
         let onair = self.onair.entry(tab).or_default();
         let events = self.rundown.model.edit(|rundown| {
             onair.execute(rundown, &outside, playout, source, item, preview_active)
@@ -548,11 +557,17 @@ impl HostedPanels {
                 Event::Item(_) => {}
                 // A panic in the on-air engine, caught; the rest of the
                 // rundown plays on. The report is in the client log.
-                Event::Fault { item, .. } => {
+                Event::Fault { item, message } => {
+                    let rundown = tab.and_then(|tab| self.rundown.model.rundown_of(tab));
                     let label = item
-                        .and_then(|id| self.rundown.model.rundown().tree().get(id))
+                        .and_then(|id| rundown.and_then(|r| r.tree().get(id)))
                         .map(|node| node.item.label.clone());
                     status.push(StatusMessage::timed(fault_text(label.as_deref()), 10000));
+                    if let (Some(tab), Some(id)) = (tab, item) {
+                        self.rundown
+                            .model
+                            .mark_stopped(tab, id, stopped_text(now, &message));
+                    }
                 }
             }
         }
@@ -1181,6 +1196,14 @@ fn fault_text(label: Option<&str>) -> String {
         ),
         None => "The on-air engine hit an error; playout carries on (see the client log).".to_string(),
     }
+}
+
+/// The STOPPED badge's hover text.
+fn stopped_text(now: chrono::DateTime<chrono::Local>, message: &str) -> String {
+    format!(
+        "Stopped after an error at {}. Play it again to retry; the rest of the rundown carries on.\n{message}",
+        now.format("%H:%M:%S")
+    )
 }
 
 #[cfg(test)]

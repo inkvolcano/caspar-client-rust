@@ -316,3 +316,12 @@ the servers. What differs:
 - **The GPI box closes when its worker's last handle is let go**, rather than
   by a call: same moment in the order, same result.
 - **The time it took is logged** (`Closing the client took N ms`, debug).
+
+## Smoke-test hook (`src/smoke.rs`)
+
+- **`CASPAR_SMOKE_QUIT_FILE` closes the window.** Added for the packaged-build
+  smoke test (`tests/smoke`, item 118): when the variable is set, the window
+  looks for the file it names and, once it appears, logs which rundown is
+  open and which servers are connected, then closes as through the window's
+  close box. The C++ client has nothing like it; unset (always, outside the
+  test) nothing changes.
