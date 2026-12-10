@@ -97,8 +97,17 @@ fn model(name: &str, address: &str, port: i32) -> DeviceModel {
     DeviceModel::new(0, name, address, port, "", "", "", "", "No", 0, "", 0, 0)
 }
 
+/// A core over a new in-memory database with no servers in Settings. A new
+/// database on Windows comes with a "Localhost" server (127.0.0.1:5250), as
+/// the C++ client's did, so it is removed here: these tests decide which
+/// servers exist. `real_crates.rs` checks that the seed is there.
 fn core() -> ClientCore {
-    ClientCore::open(open_database(&DatabaseSource::Memory).unwrap()).unwrap()
+    let core = ClientCore::open(open_database(&DatabaseSource::Memory).unwrap()).unwrap();
+    for device in core.database.get_devices() {
+        core.database.delete_device(device.id);
+    }
+    assert!(core.database.get_devices().is_empty());
+    core
 }
 
 #[test]
