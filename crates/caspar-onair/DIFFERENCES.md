@@ -6,6 +6,15 @@ timers. See `src/lib.rs` for how the pieces map.
 
 ## Deliberate differences
 
+- **An Auto-Loop starts when the item is played, not when the rundown is
+  opened.** In the original, reading a group (or movie, still or template)
+  with Auto-Loop on calls its `autoLoopChanged(true)` slot, which starts the
+  loop's countdown: the moment the rundown is opened, the item starts playing
+  to air by itself, again and again, before anyone presses Play
+  (`docs/known-issues-in-cpp-client.md` #55, captured from the C++ app in
+  item 221). The port starts the loop on Play only. Waiting for nick's
+  decision (keep, or match the original). <!-- difference: onair/auto-loop-starts-when-item-played -->
+
 - **The Auto-Loop ticks exactly once a second.** `AutoLoopController`'s 1 Hz
   timer is a default (coarse) `QTimer`, which Qt lets run up to 5% off so it
   can share wake-ups: on the oracle's run a two second loop fired after
@@ -65,11 +74,53 @@ timers. See `src/lib.rs` for how the pieces map.
   is emitted from `readProperties`), so a rundown saved with Auto-Loop on
   starts playing those rows as soon as it is opened. The port opens it
   quietly; Auto-Loop runs once the operator switches it on or plays the
-  row. Test: `opening_a_rundown_with_auto_loop_rows` in
-  `tests/timeline_oracle.rs`. <!-- difference: onair/autoloop-on-open -->
+  row. Undo and Redo read every row again from the snapshot, so in the
+  original a looping row loops on after an undo (counting afresh), and here
+  it stops with the rest of the rundown's timers (`edit-loop-undo-delete` in
+  the edit matrix). Tests: `opening_a_rundown_with_auto_loop_rows` and
+  `golden_edits_match_the_original` in `tests/timeline_oracle.rs`. <!-- difference: onair/autoloop-on-open -->
+- **A row moved while on air keeps its timers.** The original moves a row
+  (Move Into Group, Move Out of Group, Group, Ungroup) by building a new
+  widget from a copy of it and deleting the old one, so a still or template
+  moved while it waits for its Duration STOP stays on air for good, a delayed
+  command never goes out, an Auto-Loop countdown starts again, and every
+  playing movie that is moved sends `CALL <channel>-<layer> LOOP <its Loop>`.
+  The port moves the row itself: its timers run on as if it had not moved,
+  and nothing is sent. What a move changes in both (an autoplay group that is
+  ungrouped stops handing over, a movie moved out of a playing group is
+  played again after it) is the same. C++ known issue 63. Test:
+  `golden_edits_match_the_original` (`timeline_oracle/edits.rs`, `KEPT`). <!-- difference: onair/moved-row-keeps-its-timers -->
+- **Paste Item Properties acts on what changed.** Pasting properties onto a
+  playing movie reads the copy into its command, whose setters signal even
+  when a value stays the same: the original sends `CALL ... LOOP` with the
+  unchanged Loop and starts the row's Auto-Loop countdown again. The port
+  sends the CALL only when Loop changed and keeps the countdown. Test:
+  `golden_edits_match_the_original` (`edit-loop-paste-props`). <!-- difference: onair/paste-properties-acts-on-changes -->
+
+- **A running Auto-Loop is not started over by switching it on again.**
+  Enable Auto-Loop over a selection, or a multi-row Inspector tick, sets
+  the switch of every row, and the C++ widget answers each `autoLoopChanged(true)`
+  with `restartCountdown`, so a row whose loop was already counting down had
+  its next fire pushed back by up to a whole delay. Here `Player` leaves a
+  countdown that is running alone; a row whose box is ticked but whose loop
+  is stopped (after Stop, Clear, or opened from a file) starts it, as in the
+  C++. `Engine::set_auto_loop` itself restarts like the original (the
+  `timer_order` golden). <!-- difference: onair/running-auto-loop-not-restarted -->
 
 ## Original behaviour kept on purpose
 
+- **Editing a row on air** (work item 324, `tests/timeline_oracle/edits.rs`,
+  69 cases against the original's widgets): a pending Duration STOP, delayed
+  command, Auto-Loop restart or AutoPlay hand-over reads the row as it is
+  when it fires, so a layer, channel or clip changed in between is where the
+  STOP or the replay goes; a Duration changed after Play does not move the
+  STOP already timed; switching a playing movie's Loop sends
+  `CALL <channel>-<layer> LOOP` at once (`Engine::loop_changed`); a playing
+  movie given another clip no longer hands over at the end of the clip on
+  air (its file is not the row's any more); deleting a row, deleting its
+  group, closing its tab, reloading the rundown and Undo/Redo (which rebuild
+  every row) drop every pending timer of the rows they take away, and the
+  rows that come back are not playing. Test: `golden_edits_match_the_original`. <!-- difference: onair/editing-on-air-matches -->
 - **A delay of 0 is not "now".** Play on an item with no delay starts a
   zero-interval timer; the command goes out on the next pass of the event
   loop, after every other item the same key press reached has been
