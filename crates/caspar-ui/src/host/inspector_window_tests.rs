@@ -1246,6 +1246,28 @@ mod sequences {
         assert!(saved.contains("<rotation>111</rotation>"), "{saved}");
     }
 
+    /// The Group's watch Folder is an editable list: typing in it twice is two
+    /// undo steps, as with a spin box (deep review of #352).
+    #[test]
+    fn the_watch_folder_typed_twice_is_two_undo_steps() {
+        let defaults = read_defaults();
+        let mut window = Window::new();
+        window.open(&defaults["GROUP"]);
+        window
+            .edit(&edit("Group", "Watch Folder", "check", "flip"))
+            .expect("watch on");
+        for value in ["INCOMING", "INCOMING/NEWS"] {
+            window
+                .edit(&edit("Group", "Folder", "text", value))
+                .expect("folder");
+        }
+        crate::host::undo::undo(&mut window.vm);
+        window.idle(2);
+        let saved = String::from_utf8(window.save()).expect("utf-8");
+        assert!(saved.contains(">INCOMING<"), "{saved}");
+        assert!(!saved.contains("INCOMING/NEWS"), "{saved}");
+    }
+
     /// A Crop row's Left survives being selected again (C++ known issue 67:
     /// the original truncates it to whole pixels and writes it back).
     // difference: panel-inspector/crop-selection-never-writes-left

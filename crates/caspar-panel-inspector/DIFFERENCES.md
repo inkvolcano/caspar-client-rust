@@ -85,8 +85,9 @@ they copy.
   a press in its text lands on the line edit, the arrows and every key on the
   box (the line edit's focus proxy). So clicking into a spin box ends the
   gesture its keys began, and editing the same spin box twice is two undo
-  steps. An editable list (Target) is the same: a press in its text is the
-  line edit's, the keys and the drop-down are the box's. <!-- difference: panel-inspector/spin-box-two-undo-fields -->
+  steps. The editable lists (Target, the Group's watch Folder, the NDI
+  Source, an invoke's function) are the same: a press in the text is the line
+  edit's, the keys and the drop-down are the box's. <!-- difference: panel-inspector/spin-box-two-undo-fields -->
 - A press on a disabled field still ends the gesture in progress (the
   application-wide filter sees it before `QWidget::event` drops it). <!-- difference: panel-inspector/press-on-disabled-field-ends-gesture -->
 - The Target label follows a typed target only when the label equals the text

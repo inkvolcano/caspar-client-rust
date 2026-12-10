@@ -196,6 +196,13 @@ pub fn probe_line_edit(ui: &egui::Ui, edit: &egui::Response, box_id: egui::Id) {
     probe_fields(ui, edit, edit.id, box_id);
 }
 
+/// [`probe`] for a part of a field that Qt draws inside another widget: a
+/// press on it (and a key, if it takes the focus) is reported as `field`. For
+/// an editable list's drop-down button, which belongs to the `QComboBox`.
+pub fn probe_as(ui: &egui::Ui, response: &egui::Response, field: egui::Id) {
+    probe_fields(ui, response, field, field);
+}
+
 fn probe_fields(ui: &egui::Ui, response: &egui::Response, press: egui::Id, keys: egui::Id) {
     let pressed = ui.input(|i| i.pointer.any_pressed());
     let popup_open = egui::Popup::is_any_open(ui.ctx());
@@ -203,9 +210,12 @@ fn probe_fields(ui: &egui::Ui, response: &egui::Response, press: egui::Id, keys:
     // application sees the press on it before QWidget::event drops it, so a
     // click on a greyed-out field still ends the gesture (item 349).
     let on_disabled = !response.enabled()
-        && ui
-            .input(|i| i.pointer.press_origin())
-            .is_some_and(|p| response.interact_rect.contains(p) && ui.clip_rect().contains(p));
+        && ui.input(|i| i.pointer.press_origin()).is_some_and(|p| {
+            response.interact_rect.contains(p)
+                    && ui.clip_rect().contains(p)
+                    // Not through a window floating over the Inspector.
+                    && ui.ctx().layer_id_at(p) == Some(ui.layer_id())
+        });
     let mut events = Vec::new();
     if pressed && (response.is_pointer_button_down_on() || on_disabled) {
         events.push(FieldEvent::Press {

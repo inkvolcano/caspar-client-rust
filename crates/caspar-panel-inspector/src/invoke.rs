@@ -304,13 +304,17 @@ impl Section for InvokeSection {
                 let mut row_rect = handle.rect;
                 ui.horizontal(|ui| {
                     let row = &mut self.rows.rows[i];
+                    // The function is an editable list: a press in the text
+                    // is the line edit's undo field, the keys and the arrow
+                    // the box's (item 349).
+                    let function_box = ui.make_persistent_id(("invoke-function-box", i));
                     let edit = ui.add(egui::TextEdit::singleline(&mut row.function).desired_width(110.0));
-                    crate::undo::probe(ui, &edit);
+                    crate::undo::probe_line_edit(ui, &edit, function_box);
                     changed |= edit.changed();
                     if !self.discovered.is_empty() {
                         let popup_id = ui.make_persistent_id(("invoke-functions", i));
                         let arrow = ui.small_button("\u{25be}").accessible_name("Functions the template offers");
-                        crate::undo::probe(ui, &arrow);
+                        crate::undo::probe_as(ui, &arrow, function_box);
                         egui::Popup::menu(&arrow).id(popup_id).show(|ui| {
                             for function in &self.discovered {
                                 if ui.selectable_label(*function == row.function, function).clicked() {

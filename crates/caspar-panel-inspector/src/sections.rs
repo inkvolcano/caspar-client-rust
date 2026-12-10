@@ -1452,14 +1452,17 @@ impl Section for GroupSection {
             layout.label(ui, "Folder", true);
             layout.field(ui, |ui| {
                 let edit_w = layout.field_w - 22.0 - ui.spacing().item_spacing.x;
-                let r = section::field_of_width(ui, edit_w, |ui| section::line_edit(ui, &mut self.folder, on, None, ""))
+                // comboWatchFolder is an editable list: the text and the
+                // list button are one QComboBox (two undo fields, item 349).
+                let folder_box = ui.make_persistent_id("group-watch-folder-box");
+                let r = section::field_of_width(ui, edit_w, |ui| section::combo_line_edit(ui, &mut self.folder, on, "", folder_box))
                     .on_hover_text("A folder inside the server's media folder, e.g. INCOMING. Its subfolders count too.");
                 if r.lost_focus() {
                     changed = true;
                 }
                 let folders = self.folders.clone();
                 ui.add_enabled_ui(on, |ui| {
-                    ui.menu_button("\u{25be}", |ui| {
+                    let button = ui.menu_button("\u{25be}", |ui| {
                         for folder in &folders {
                             if ui.button(folder).clicked() {
                                 self.folder = folder.clone();
@@ -1470,6 +1473,7 @@ impl Section for GroupSection {
                     })
 .response
 .accessible_name("Folders the server has");
+                    crate::undo::probe_as(ui, &button, folder_box);
                 });
             });
             ui.end_row();
@@ -2244,8 +2248,11 @@ impl Section for NdiInputSection {
             ui.horizontal(|ui| {
                 // Room is left for the list and Find buttons, so the row
                 // never pushes the grid wider than the panel.
+                // comboSource is an editable list (two undo fields, item
+                // 349); Find is a tool button of its own.
+                let source_box = ui.make_persistent_id("ndi-source-box");
                 let r = section::leaving(ui, 80.0, |ui| {
-                    section::line_edit(ui, &mut self.source, true, None, "MACHINE (Source)")
+                    section::combo_line_edit(ui, &mut self.source, true, "MACHINE (Source)", source_box)
                 })
                 .on_hover_text(
                     "The NDI source to play, as the server lists it: MACHINE (Source).\nPick one the server found, or type a name for a source that is not up yet.",
@@ -2256,7 +2263,7 @@ impl Section for NdiInputSection {
                     self.source_edited(cx);
                 }
                 let sources = self.sources.clone();
-                ui.menu_button("\u{25be}", |ui| {
+                let button = ui.menu_button("\u{25be}", |ui| {
                     for source in &sources {
                         if ui.button(source).clicked() {
                             self.source = source.clone();
@@ -2267,7 +2274,10 @@ impl Section for NdiInputSection {
                 })
 .response
 .accessible_name("NDI sources the server found");
-                if ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).on_hover_text("Ask this item's server which NDI sources it can see").clicked() {
+                crate::undo::probe_as(ui, &button, source_box);
+                let find = ui.add_enabled(self.asking.is_none(), egui::Button::new("Find")).on_hover_text("Ask this item's server which NDI sources it can see");
+                crate::undo::probe(ui, &find);
+                if find.clicked() {
                     self.find_sources(cx);
                 }
             });
