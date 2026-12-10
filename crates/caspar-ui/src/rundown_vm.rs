@@ -41,7 +41,7 @@ pub struct CoreRundownVm {
     settings: DisplaySettings,
     view: RundownView,
     /// Status bar messages for the shell to show, oldest first.
-    messages: Vec<String>,
+    messages: Vec<crate::shell::StatusMessage>,
     /// Commands the rundown hands to the shell (the repository's), oldest
     /// first.
     shell_commands: Vec<crate::menu::Command>,
@@ -273,7 +273,7 @@ impl CoreRundownVm {
     }
 
     /// The status bar messages since the last call.
-    pub fn take_messages(&mut self) -> Vec<String> {
+    pub fn take_messages(&mut self) -> Vec<crate::shell::StatusMessage> {
         std::mem::take(&mut self.messages)
     }
 
@@ -310,6 +310,7 @@ impl CoreRundownVm {
         row.trigger_bank = c.trigger_bank;
         row.clone_group_id = c.clone_group_id.clone();
         row.note = c.note.clone();
+        row.reference_image = c.reference_image.clone();
         if let Some(color) = self.colors.get(&id) {
             row.color = color.clone();
         }
@@ -385,9 +386,9 @@ impl CoreRundownVm {
     }
 
     fn waits(&mut self, what: &str) {
-        self.messages.push(format!(
+        self.messages.push(crate::shell::StatusMessage::new(format!(
             "{what}: waits for the part of the client that does it"
-        ));
+        )));
     }
 
     fn select(&mut self, item: ItemId, toggle: bool, extend: bool) {
@@ -562,6 +563,38 @@ impl CoreRundownVm {
         }
     }
 
+    /// `RundownTreeBaseWidget::dropEvent` with a picture file over a row: the
+    /// row's reference image, as one `"Set Reference Image"` undo step. A
+    /// locked rundown ignores the drop.
+    fn set_reference_image(&mut self, item: ViewId, path: &str) {
+        let Some(id) = self.id_of(item) else {
+            return;
+        };
+        if self.rundown.is_locked() {
+            return;
+        }
+        let file = qtcompat::file_info::file_name(path).to_string();
+        let picture = caspar_common::reference_image::from_file(path);
+        if picture.is_empty() {
+            self.messages.push(
+                crate::shell::StatusMessage::timed(
+                    format!("Could not read {file} as a picture"),
+                    4000,
+                )
+                .important(),
+            );
+            return;
+        }
+        self.rundown.begin_undo("Set Reference Image");
+        self.rundown.tree_mut().command_mut(id).reference_image = picture;
+        self.rundown.end_undo();
+        self.rebuild();
+        self.messages.push(crate::shell::StatusMessage::timed(
+            format!("Reference image set from {file}"),
+            3000,
+        ));
+    }
+
     /// `dropMimeData`: the whole drop is one `"Drag & Drop"` undo step
     /// (`UndoScope`), so the paste and the removal of the dragged rows are
     /// taken back together.
@@ -589,7 +622,8 @@ impl CoreRundownVm {
                 let outcome =
                     drag_drop::drop_within(&mut self.rundown, &rows, anchor, place, linked_clone);
                 if !outcome.notice.is_empty() {
-                    self.messages.push(outcome.notice.to_string());
+                    self.messages
+                        .push(crate::shell::StatusMessage::new(outcome.notice));
                 }
             }
             DragPayload::RundownItems { .. } => self.waits("Dragging between rundowns"),
@@ -695,7 +729,9 @@ impl RundownViewModel for CoreRundownVm {
                 place,
                 ..
             } => self.drop_payload(payload, anchor, place),
-            RundownAction::SetReferenceImage { .. } => self.waits("Reference images"),
+            RundownAction::SetReferenceImage { item, path, .. } => {
+                self.set_reference_image(item, &path)
+            }
             RundownAction::ContextMenu { command, .. } => self.context(command),
             RundownAction::Rundown(command) => self.menu(command),
             RundownAction::SetHardOut { hard_out, .. } => self.hard_out = hard_out,
@@ -982,12 +1018,78 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_dropped_on_a_row_becomes_its_reference_image() {
+        let mut vm = CoreRundownVm::demo();
+        let first = vm.rundown().tree().top_level()[0];
+        let view = ViewId(first.raw());
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("ref.png");
+        image::RgbImage::from_pixel(4, 3, image::Rgb([200, 10, 10]))
+            .save(&png)
+            .unwrap();
+        vm.take_messages();
+        vm.apply(RundownAction::SetReferenceImage {
+            tab: TAB,
+            item: view,
+            path: png.to_string_lossy().into(),
+        });
+        let picture = vm
+            .rundown()
+            .tree()
+            .item(first)
+            .command
+            .reference_image
+            .clone();
+        assert!(picture.starts_with("data:image/"), "{picture}");
+        assert_eq!(
+            vm.rundown().undo_stack().undo_text(),
+            Some("Set Reference Image")
+        );
+        assert_eq!(
+            vm.take_messages(),
+            vec![crate::shell::StatusMessage::timed(
+                "Reference image set from ref.png",
+                3000
+            )]
+        );
+
+        // Not a picture: an error line, nothing changed.
+        let text = dir.path().join("notes.txt");
+        std::fs::write(&text, "hello").unwrap();
+        vm.apply(RundownAction::SetReferenceImage {
+            tab: TAB,
+            item: view,
+            path: text.to_string_lossy().into(),
+        });
+        assert_eq!(
+            vm.take_messages(),
+            vec![
+                crate::shell::StatusMessage::timed("Could not read notes.txt as a picture", 4000)
+                    .important()
+            ]
+        );
+        assert_eq!(
+            vm.rundown().tree().item(first).command.reference_image,
+            picture
+        );
+
+        // A locked rundown ignores the drop.
+        vm.edit(|r| r.set_locked(true));
+        vm.apply(RundownAction::SetReferenceImage {
+            tab: TAB,
+            item: view,
+            path: text.to_string_lossy().into(),
+        });
+        assert!(vm.take_messages().is_empty());
+    }
+
+    #[test]
     fn what_is_not_ported_yet_says_so() {
         let mut vm = CoreRundownVm::default();
         vm.apply(RundownAction::Rundown(MenuCommand::SplitHorizontal));
         let messages = vm.take_messages();
         assert_eq!(messages.len(), 1);
-        assert!(messages[0].starts_with("SplitHorizontal"));
+        assert!(messages[0].text.starts_with("SplitHorizontal"));
         assert!(vm.take_messages().is_empty());
     }
 

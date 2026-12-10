@@ -419,9 +419,7 @@ impl HostedPanels {
                 &response.body,
             );
         }
-        for text in messages {
-            status.push(StatusMessage::timed(text, 3000));
-        }
+        status.extend(messages);
         let mut effects = Vec::new();
         for event in events {
             use caspar_onair::{Event, Output};
