@@ -805,7 +805,7 @@ Severity:
   Tools category labels white on white (`docs/visual/library.md`). Found by
   the visual parity run (item 183).
 
-## 49. Library: a refresh holds back hotkeys and OSC triggers for up to half a second
+## 55. Library: a refresh holds back hotkeys and OSC triggers for up to half a second
 
 - **Where:** `CasparDevice::sendNotification` parses the `CLS` reply on the
   GUI thread, line by line through `MediaListing::parseLine`, which builds a
