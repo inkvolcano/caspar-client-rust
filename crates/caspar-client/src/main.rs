@@ -2,17 +2,19 @@
 //! CasparCG Client: the application entry (`src/Shell/Main.cpp`).
 //!
 //! Ported so far: the command line, the window, the fullscreen start, the
-//! database (`--sqlitepath`, `--dbmemory`, `~/.CasparCG/Client/Database.s3db`)
-//! and the library and device managers. Waiting on other crates: the log file
-//! and its retention, the startup guard and safe start prompt, and starting
-//! the OSC and GPI managers.
+//! database (`--sqlitepath`, `--dbmemory`, `~/.CasparCG/Client/Database.s3db`),
+//! the startup guard and its safe start prompt, and the library, device and
+//! OSC managers (in `caspar_core::ClientCore::start`). Waiting on other
+//! crates: the log file and its retention (caspar-log) and GPI.
 
 use std::process::ExitCode;
 
 use std::path::PathBuf;
 
-use caspar_core::client::{database_location, DatabaseSource};
+use caspar_common::startup_guard::Last;
+use caspar_core::client::{client_directory, database_location, DatabaseSource};
 use caspar_ui::shell::{version, APPLICATION_NAME};
+use caspar_ui::startup::{self, StartupGuard};
 
 /// `CommandLineArgs`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -130,6 +132,58 @@ fn database_source(args: &CommandLineArgs, home: PathBuf) -> DatabaseSource {
     }
 }
 
+/// `alive` of `main`: another process of this executable with that id.
+/// Process lists are read on Windows only, as `ServerProcessControl` reads
+/// them; elsewhere no other process counts as alive.
+fn client_alive(pid: u32) -> bool {
+    let Some(exe_name) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.file_name().map(|n| n.to_string_lossy().into_owned()))
+    else {
+        return false;
+    };
+    caspar_updater::process_control::running_named(&exe_name)
+        .iter()
+        .any(|process| process.pid == pid)
+}
+
+/// `QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ShiftModifier)`
+/// before any window exists. Only Windows can say; elsewhere it is false.
+fn shift_held() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_SHIFT};
+        // SAFETY: GetAsyncKeyState takes a virtual key code and reads state.
+        (unsafe { GetAsyncKeyState(i32::from(VK_SHIFT)) } as u16 & 0x8000) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// The startup guard of `main`: read the markers, offer a safe start after a
+/// start that never finished (Shift asks for one outright), log what was
+/// found and write the starting marker. Returns the guard, whether this is a
+/// safe start, and what the last run left.
+fn startup_check(home: &std::path::Path) -> (StartupGuard, bool, Last) {
+    let guard = StartupGuard::new(&client_directory(home));
+    let last = guard.judge(client_alive);
+
+    let mut safe = shift_held();
+    if !safe && last == Last::StartFailed {
+        safe = startup::ask_safe_start();
+    }
+    if safe {
+        log::warn!("{}", startup::safe_start_log_line());
+    }
+    if last == Last::DidNotClose {
+        log::warn!("The last session did not close normally");
+    }
+    guard.begin();
+    (guard, safe, last)
+}
+
 fn show_help(program: &str) {
     println!("Usage: {program} [options]\n\n{HELP}");
 }
@@ -159,17 +213,26 @@ fn main() -> ExitCode {
         }
     };
 
-    let database = database_source(&args, home_dir());
+    let home = home_dir();
+    let (guard, safe_start, last) = startup_check(&home);
+
+    let database = database_source(&args, home);
 
     let options = caspar_ui::Options {
         config: None,
-        safe_start: false,
+        safe_start,
         fullscreen: args.fullscreen,
         rundown: args.rundown,
         database: Some(database),
+        startup: Some(guard.clone()),
+        did_not_close: last == Last::DidNotClose,
     };
     match caspar_ui::run(options) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(()) => {
+            // Closed normally.
+            guard.closed();
+            ExitCode::SUCCESS
+        }
         Err(error) => {
             eprintln!("{error}");
             ExitCode::FAILURE

@@ -14,6 +14,7 @@ use caspar_panel_settings::mock::{FixedPanels, SimpleLayoutRules};
 use caspar_panel_settings::settings_dialog::{Env, Outcome, SettingsDialog};
 use eframe::egui;
 
+use crate::remote::RemoteTriggers;
 use crate::settings_host::{CoreServices, DbBackend};
 
 /// What the window has to act on, from the core's event bus.
@@ -33,6 +34,8 @@ pub struct Services {
     rules: SimpleLayoutRules,
     panels: FixedPanels,
     settings: Option<SettingsDialog>,
+    /// The `/control/...` OSC subscriptions of the open rundowns.
+    remote: RemoteTriggers,
 }
 
 impl Services {
@@ -56,6 +59,7 @@ impl Services {
             rules: SimpleLayoutRules,
             panels: FixedPanels,
             settings: None,
+            remote: RemoteTriggers::new(ClientCore::osc_registry().clone()),
         })
     }
 
@@ -75,6 +79,13 @@ impl Services {
     /// Once a frame, before anything reads from here. Work that has to happen
     /// on the window's thread goes here (the GPI runtime's pump, for one).
     pub fn pump(&mut self) {}
+
+    /// Remote triggering over OSC for the open rundowns: once a frame,
+    /// `sync` them, then `deliver` each message `take` returns
+    /// (`crate::remote`).
+    pub fn remote_triggers(&mut self) -> &mut RemoteTriggers {
+        &mut self.remote
+    }
 
     /// What arrived for the window since the last frame.
     pub fn window_events(&mut self) -> Vec<WindowEvent> {

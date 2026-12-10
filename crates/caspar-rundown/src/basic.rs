@@ -20,6 +20,8 @@ pub struct BasicCommand {
     pub treat_as_dropdown: bool,
     pub dropdown_index: i32,
     pub gateway: Option<GatewayProps>,
+    pub allow_remote_triggering: bool,
+    pub remote_trigger_id: String,
     /// Stands in for everything a real command carries besides.
     pub note: String,
 }
@@ -41,6 +43,8 @@ impl Default for BasicCommand {
             treat_as_dropdown: false,
             dropdown_index: 0,
             gateway: None,
+            allow_remote_triggering: false,
+            remote_trigger_id: String::new(),
             note: String::new(),
         }
     }
@@ -89,6 +93,12 @@ impl RundownCommand for BasicCommand {
     }
     fn story_id(&self) -> &str {
         &self.story_id
+    }
+    fn allow_remote_triggering(&self) -> bool {
+        self.allow_remote_triggering
+    }
+    fn remote_trigger_id(&self) -> &str {
+        &self.remote_trigger_id
     }
     fn auto_play(&self) -> bool {
         self.auto_play

@@ -129,6 +129,9 @@ pub enum Effect {
 
     /// `BankAssignmentChangedEvent`.
     BankAssignmentChanged { bank: i32, assigned: bool },
+
+    /// `DurationChangedEvent`, in milliseconds: a group played over OSC.
+    DurationChanged { duration: i32 },
 }
 
 impl Effect {

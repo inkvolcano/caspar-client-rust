@@ -17,10 +17,12 @@ pub mod menu;
 pub mod mock;
 pub mod panels;
 pub mod pending_common;
+pub mod remote;
 pub mod services;
 pub mod settings_host;
 pub mod shell;
 pub mod shortcuts;
+pub mod startup;
 pub mod theme;
 
 pub use app::{run, CasparApp, Options};

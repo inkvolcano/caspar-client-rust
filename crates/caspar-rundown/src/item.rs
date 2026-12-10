@@ -172,6 +172,16 @@ pub trait RundownCommand: Clone + PartialEq {
 
     fn story_id(&self) -> &str;
 
+    /// `AbstractCommand::getAllowRemoteTriggering`: the row answers its own
+    /// `/control/<id>/...` OSC addresses.
+    fn allow_remote_triggering(&self) -> bool {
+        false
+    }
+    /// `AbstractCommand::getRemoteTriggerId`: the `<id>` in those addresses.
+    fn remote_trigger_id(&self) -> &str {
+        ""
+    }
+
     /// AutoPlay of a movie, still, template or group. False for every other
     /// command, which also ignores the setter.
     fn auto_play(&self) -> bool {

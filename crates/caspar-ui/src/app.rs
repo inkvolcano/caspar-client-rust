@@ -28,6 +28,12 @@ pub struct Options {
     /// Where the database is. With one, the window runs the real client
     /// (servers, library, Settings on the database); without, the mock data.
     pub database: Option<caspar_core::client::DatabaseSource>,
+    /// The startup markers `main` began: swapped for the running marker once
+    /// the window has been on screen five seconds.
+    pub startup: Option<crate::startup::StartupGuard>,
+    /// The last session did not close normally (`StartupGuard::DidNotClose`):
+    /// said on the status bar.
+    pub did_not_close: bool,
 }
 
 pub struct CasparApp {
@@ -46,6 +52,10 @@ pub struct CasparApp {
     styled: Option<(theme::Theme, f32)>,
     fullscreen: bool,
     services: Option<Services>,
+    /// The markers, until the start counts as finished.
+    startup: Option<crate::startup::StartupGuard>,
+    /// Status bar lines due once the window has been up a while.
+    notices: Vec<(Duration, StatusMessage)>,
 }
 
 /// The screen height the layout fits panels to before the window knows its
@@ -78,11 +88,18 @@ impl CasparApp {
         let menus = menu::menu_bar();
         let keyboard = Keyboard::new(&shell.config, &menus);
         let dock = build_dock(&shell.config, 900.0);
+        // Main.cpp, 1.5 s after the window is up.
+        let mut notices = Vec::new();
         if options.safe_start {
-            shell.status.push(
-                StatusMessage::timed("SAFE START: the sheet cache and the relay are off. Start the client normally to have them back.", 30000)
-                    .important(),
-            );
+            notices.push((
+                crate::startup::NOTICE_AFTER,
+                StatusMessage::timed(crate::startup::safe_start_notice(), 30000).important(),
+            ));
+        } else if options.did_not_close {
+            notices.push((
+                crate::startup::NOTICE_AFTER,
+                StatusMessage::timed(crate::startup::DID_NOT_CLOSE_NOTICE, 20000).important(),
+            ));
         }
         if let Some(error) = database_error {
             shell
@@ -111,7 +128,35 @@ impl CasparApp {
             styled: None,
             fullscreen: options.fullscreen,
             services: opened,
+            startup: options.startup,
+            notices,
         }
+    }
+
+    /// The timers `main` sets once the window is up: the start counts as
+    /// finished after five seconds, and the startup notices go to the status
+    /// bar after a second and a half.
+    fn startup_timers(&mut self, ctx: &egui::Context) {
+        let up = self.started.elapsed();
+        if self.startup.is_some() {
+            if up >= crate::startup::STARTED_AFTER {
+                if let Some(guard) = self.startup.take() {
+                    guard.started();
+                }
+            } else {
+                ctx.request_repaint_after(crate::startup::STARTED_AFTER - up);
+            }
+        }
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.notices)
+            .into_iter()
+            .partition(|(at, _)| up >= *at);
+        for (_, message) in due {
+            self.shell.status.push(message);
+        }
+        if let Some(next) = later.iter().map(|(at, _)| *at).min() {
+            ctx.request_repaint_after(next - up);
+        }
+        self.notices = later;
     }
 
     /// The running client, when the window was started with a database.
@@ -629,6 +674,7 @@ impl eframe::App for CasparApp {
         self.restyle(&ctx);
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.shell.title()));
         self.handle_keys(&ctx);
+        self.startup_timers(&ctx);
         self.window_events(&ctx);
 
         let fired = egui::Panel::top("menu-bar")
