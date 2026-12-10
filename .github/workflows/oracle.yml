@@ -96,7 +96,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      # From cmd, as check-all.py runs them on a venue machine. Under the default
+      # pwsh shell, the PowerShell 7 PSModulePath is inherited by the Windows
+      # PowerShell that install-update.cmd starts, and Expand-Archive fails to load.
       - name: Run the cmd.exe suites
+        shell: cmd
         run: python -I oracle/suites/run.py original --windows --out oracle/suites/build
 
       - name: Summary
