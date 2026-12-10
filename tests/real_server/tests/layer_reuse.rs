@@ -24,9 +24,9 @@ struct Chain {
     group: ItemId,
     movie: ItemId,
     feeder: tokio::task::JoinHandle<()>,
-    producer: tokio::sync::mpsc::UnboundedReceiver<Vec<caspar_core::deps::OscValue>>,
-    _subscriptions: Vec<caspar_core::deps::OscSubscription>,
-    _producer: caspar_core::deps::OscSubscription,
+    producer: tokio::sync::mpsc::UnboundedReceiver<Vec<caspar_core::interfaces::OscValue>>,
+    _subscriptions: Vec<caspar_core::interfaces::OscSubscription>,
+    _producer: caspar_core::interfaces::OscSubscription,
 }
 
 impl Chain {

@@ -10,7 +10,7 @@ mod common;
 
 use std::sync::Arc;
 
-use caspar_core::deps::OscValue;
+use caspar_core::interfaces::OscValue;
 use caspar_onair::{CoreEnv, CoreHost, Event, OnAir};
 use caspar_rundown::{ActionSource, PlayoutType};
 use common::*;
