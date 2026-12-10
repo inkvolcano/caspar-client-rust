@@ -93,18 +93,24 @@ impl UnsavedPrompt {
                     ui.add(egui::Label::new(self.kind.text(&self.tab_text)).wrap());
                 });
                 ui.add_space(8.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // Right to left: Cancel, No, Yes appear as Yes No Cancel.
-                    for (label, value) in [
-                        ("Cancel", Answer::Cancel),
-                        ("No", Answer::Discard),
-                        ("Yes", Answer::Save),
-                    ] {
-                        if no_focus_button(ui, label).clicked() {
-                            answer = Some(value);
+                // Sides, not a right-to-left layout of the window's whole
+                // height: that left the box twice as tall as its text.
+                egui::Sides::new().show(
+                    ui,
+                    |_| {},
+                    |ui| {
+                        // Right to left: Cancel, No, Yes appear as Yes No Cancel.
+                        for (label, value) in [
+                            ("Cancel", Answer::Cancel),
+                            ("No", Answer::Discard),
+                            ("Yes", Answer::Save),
+                        ] {
+                            if no_focus_button(ui, label).clicked() {
+                                answer = Some(value);
+                            }
                         }
-                    }
-                });
+                    },
+                );
             });
         answer
     }

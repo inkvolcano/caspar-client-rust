@@ -42,6 +42,8 @@ caspar-ops = { path = "../caspar-ops" }
 caspar-osc = { path = "../caspar-osc" }
 caspar-repository = { path = "../caspar-repository" }
 caspar-commands = { path = "../caspar-commands" }
+caspar-rundown-io = { path = "../caspar-rundown-io" }
+caspar-settings = { path = "../caspar-settings" }
 caspar-web = { path = "../caspar-web" }
 log = "0.4"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }

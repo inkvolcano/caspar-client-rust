@@ -1180,6 +1180,8 @@ dependencies = [
  "caspar-preview",
  "caspar-repository",
  "caspar-rundown",
+ "caspar-rundown-io",
+ "caspar-settings",
  "caspar-sheets",
  "caspar-updater",
  "caspar-web",
