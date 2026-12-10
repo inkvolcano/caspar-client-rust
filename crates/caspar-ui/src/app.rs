@@ -839,13 +839,15 @@ impl CasparApp {
                 .iter()
                 .any(|u| matches!(u, caspar_core::GpiUpdate::Pulse { .. }));
             if pulses {
+                let updates = services.gpi_updates().to_vec();
+                let services = &*services;
                 let host = crate::rundown_host::CoreRundownHost {
                     core: &services.core,
                     config: &self.shell.config,
                 };
                 let preview = self.shell.preview_mode || self.shell.preview_modifier_held;
-                let updates = services.gpi_updates();
-                self.hosted.gpi_pulses(updates, &host, preview);
+                self.hosted
+                    .gpi_pulses(Some(services), &updates, &host, preview);
             }
         }
         if let Some(services) = self.services.as_mut() {
@@ -1964,7 +1966,7 @@ impl eframe::App for CasparApp {
         // and shown like one in the frame, and playout goes on next time.
         if let Err(caught) = caspar_log::crash::catch("the window's playout", || self.playout(ctx))
         {
-            self.guard.record(crate::panel_guard::FRAME, caught);
+            self.guard.record(crate::panel_guard::PLAYOUT, caught);
             ctx.request_repaint();
         }
     }
@@ -1987,7 +1989,13 @@ impl eframe::App for CasparApp {
         // signal handler, not at the start of the next frame, which may be
         // up to 50 ms away (work item 190, docs/performance.md#on-air-latency).
         if !self.shut_down {
-            self.hosted.play(self.services.as_ref());
+            let (hosted, services) = (&mut self.hosted, self.services.as_ref());
+            if let Err(caught) =
+                caspar_log::crash::catch("the window's playout", || hosted.play(services))
+            {
+                self.guard.record(crate::panel_guard::PLAYOUT, caught);
+                ctx.request_repaint();
+            }
             if self.hosted.has_onair_events() {
                 ctx.request_repaint();
             }

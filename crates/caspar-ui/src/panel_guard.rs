@@ -28,6 +28,11 @@ use eframe::egui::{self, Color32, RichText, Ui};
 /// The key [`PanelGuard`] files a panic outside any panel under.
 pub const FRAME: &str = "<window>";
 
+/// The key a panic in a playout pass is filed under: the GPI pulses, OSC
+/// triggers, item timers and gateway hand-overs the window runs before and
+/// after each frame, and while hidden.
+pub const PLAYOUT: &str = "<playout>";
+
 /// A panic a panel hit.
 #[derive(Clone, Debug)]
 pub struct Crash {
@@ -112,13 +117,27 @@ impl PanelGuard {
     /// A line over the window for a panic outside the panels, with a button
     /// to dismiss it.
     pub fn window_banner(&mut self, ctx: &egui::Context) {
-        let Some(crash) = self.crashed.get(FRAME) else {
-            return;
+        let mut y = 28.0;
+        for key in [FRAME, PLAYOUT] {
+            if self.banner(ctx, key, y) {
+                y += 36.0;
+            }
+        }
+    }
+
+    /// One banner; whether it is showing.
+    fn banner(&mut self, ctx: &egui::Context, key: &str, y: f32) -> bool {
+        let Some(crash) = self.crashed.get(key) else {
+            return false;
         };
-        let text = banner_text(crash);
+        let text = if key == PLAYOUT {
+            playout_banner_text(crash)
+        } else {
+            banner_text(crash)
+        };
         let mut dismiss = false;
-        egui::Area::new(egui::Id::unique("panel-guard-banner"))
-            .anchor(egui::Align2::CENTER_TOP, [0.0, 28.0])
+        egui::Area::new(egui::Id::unique(("panel-guard-banner", key)))
+            .anchor(egui::Align2::CENTER_TOP, [0.0, y])
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style())
@@ -131,9 +150,21 @@ impl PanelGuard {
                     });
             });
         if dismiss {
-            self.clear(FRAME);
+            self.clear(key);
         }
+        true
     }
+}
+
+/// The banner's text for a panic in a playout pass: unlike a skipped frame,
+/// what the rest of that pass would have played (other tabs' GPI pulses,
+/// due timers) did not go out.
+pub fn playout_banner_text(crash: &Crash) -> String {
+    format!(
+        "Playout hit an error at {} and skipped one pass; the error is in the client log. {}",
+        crash.at.format("%H:%M:%S"),
+        crash.caught
+    )
 }
 
 /// The banner's text for a panic outside the panels.
@@ -240,5 +271,19 @@ mod tests {
         guard.record(FRAME, caught);
         let crash = guard.crash(FRAME).unwrap();
         assert!(banner_text(crash).contains("Playout carries on. menu"));
+    }
+
+    #[test]
+    fn a_playout_pass_that_panics_says_a_pass_was_skipped() {
+        let mut guard = PanelGuard::new();
+        let caught = crash::catch("the window's playout", || panic!("gpi")).unwrap_err();
+        guard.record(PLAYOUT, caught);
+        assert!(guard.crash(FRAME).is_none());
+        let text = playout_banner_text(guard.crash(PLAYOUT).unwrap());
+        assert!(text.contains("skipped one pass"), "{text}");
+        assert!(text.ends_with("gpi"), "{text}");
+        // Each banner is dismissed on its own.
+        guard.clear(PLAYOUT);
+        assert!(guard.crash(PLAYOUT).is_none());
     }
 }
