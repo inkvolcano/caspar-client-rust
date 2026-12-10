@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `DeckLinkInputCommand`: the settings of a DeckLink input item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeckLinkInputCommand {
     pub(crate) base: CommandBase,
@@ -29,64 +30,77 @@ impl Default for DeckLinkInputCommand {
 }
 
 impl DeckLinkInputCommand {
+    /// Creates a `DeckLinkInputCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The DeckLink device number.
     pub fn device(&self) -> i32 {
         self.device
     }
 
+    /// The format.
     pub fn format(&self) -> &str {
         &self.format
     }
 
+    /// The transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub fn transition(&self) -> &str {
         &self.transition
     }
 
+    /// The transition duration, in frames.
     pub fn transition_duration(&self) -> i32 {
         self.transition_duration
     }
 
+    /// The tween (easing curve) of the transition.
     pub fn tween(&self) -> &str {
         &self.tween
     }
 
+    /// The transition direction (`LEFT` or `RIGHT`).
     pub fn direction(&self) -> &str {
         &self.direction
     }
 
+    /// Sets the DeckLink device number.
     pub fn set_device(&mut self, value: i32) {
         self.device = value;
         self.base.signals.emit("deviceChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the format.
     pub fn set_format(&mut self, value: &str) {
         self.format = value.to_string();
         self.base.signals.emit("formatChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition type (`CUT`, `MIX`, `PUSH`, ...).
     pub fn set_transition(&mut self, value: &str) {
         self.transition = value.to_string();
         self.base.signals.emit("transitionChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition duration, in frames.
     pub fn set_transition_duration(&mut self, value: i32) {
         self.transition_duration = value;
         self.base.signals.emit("transitionDurationChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition direction (`LEFT` or `RIGHT`).
     pub fn set_direction(&mut self, value: &str) {
         self.direction = value.to_string();
         self.base.signals.emit("directionChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the tween (easing curve) of the transition.
     pub fn set_tween(&mut self, value: &str) {
         self.tween = value.to_string();
         self.base.signals.emit("tweenChanged");

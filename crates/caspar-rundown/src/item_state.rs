@@ -17,6 +17,7 @@ pub struct MovieReport {
 }
 
 impl MovieReport {
+    /// Whether any.
     pub fn any(self) -> bool {
         self.started || self.ending
     }
@@ -32,6 +33,7 @@ pub struct MovieAutoPlay {
 }
 
 impl MovieAutoPlay {
+    /// Creates a `MovieAutoPlay` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
@@ -70,6 +72,7 @@ impl MovieAutoPlay {
         self.fire_at_end_of_clip = true;
     }
 
+    /// Whether waits for end of clip.
     pub fn waits_for_end_of_clip(&self) -> bool {
         self.fire_at_end_of_clip
     }
@@ -126,6 +129,7 @@ pub struct StillAutoPlay {
 }
 
 impl StillAutoPlay {
+    /// Creates a `StillAutoPlay` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }

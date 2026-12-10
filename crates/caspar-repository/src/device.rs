@@ -40,7 +40,10 @@ pub const RECONNECT_INTERVAL: Duration = Duration::from_secs(5);
 pub enum RepositoryEvent {
     /// `connectionStateChanged`. `connected` is what `isConnected()` returns
     /// when the signal is emitted.
-    ConnectionStateChanged { connected: bool },
+    ConnectionStateChanged {
+        /// Whether the repository is connected.
+        connected: bool,
+    },
     /// `repositoryChanged`.
     RepositoryChanged(RepositoryChange),
 }
@@ -115,10 +118,12 @@ impl RepositoryDevice {
         self.connected.load(Ordering::SeqCst)
     }
 
+    /// The port.
     pub fn port(&self) -> u16 {
         self.port
     }
 
+    /// The address.
     pub fn address(&self) -> &str {
         &self.address
     }

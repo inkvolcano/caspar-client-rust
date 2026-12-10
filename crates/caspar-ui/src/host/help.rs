@@ -411,7 +411,7 @@ pub fn updater_version() -> (i32, i32, i32, i32) {
 }
 
 /// The first line of the bug report's about.txt (`MainWindow::collectBugReport`):
-/// "CasparCG Client 2.3.1 build 322 (<commit>)".
+/// `"CasparCG Client 2.3.1 build 322 (<commit>)"`.
 pub fn version_line() -> String {
     format!(
         "CasparCG Client {}.{}.{} build {} ({})",
