@@ -777,14 +777,20 @@ version = "0.1.0"
 dependencies = [
  "caspar-common",
  "caspar-core",
+ "caspar-db",
  "caspar-log",
+ "caspar-rundown-io",
+ "caspar-settings",
  "caspar-ui",
  "caspar-updater",
+ "chrono",
  "embed-resource",
  "log",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
+ "tempfile",
  "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]

@@ -1042,7 +1042,12 @@ impl ClientUpdater {
     pub fn start_install(&mut self) -> bool {
         let paths = self.script_paths("apply-update.cmd");
         let script = platform::file_path(&self.env.staging_folder(), "apply-update.cmd");
-        if std::fs::write(&script, scripts::updater_script(&paths)).is_err() {
+        if std::fs::write(
+            &script,
+            scripts::to_cmd_file(&scripts::updater_script(&paths)),
+        )
+        .is_err()
+        {
             self.say(
                 format!("Could not write the updater to {}", paths.folder),
                 true,
@@ -1142,7 +1147,12 @@ impl ClientUpdater {
     pub fn start_restore(&mut self) -> bool {
         let paths = self.script_paths("restore-previous.cmd");
         let script = platform::file_path(&self.env.staging_folder(), "restore-previous.cmd");
-        if std::fs::write(&script, scripts::restore_script(&paths)).is_err() {
+        if std::fs::write(
+            &script,
+            scripts::to_cmd_file(&scripts::restore_script(&paths)),
+        )
+        .is_err()
+        {
             self.say(
                 format!("Could not write the restore script to {}", paths.folder),
                 true,

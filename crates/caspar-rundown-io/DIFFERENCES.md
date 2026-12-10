@@ -33,6 +33,12 @@ Each of these is a section of `tests/scenario.txt` whose output is pinned in
   The original client recovers these too: it offers every `*.xml` in the
   folder. When a tab's copy moves to another name the old file is removed,
   unless another open tab now owns that name.
+- **A rundown with a very long name gets a recovery copy.** The copy's
+  stem is cut to 200 bytes (`auto_save_stem_for`). The original used the
+  whole name, so for a name near the 255-character limit
+  `<stem>.xml.part` was too long and no copy was ever written. Names this
+  long are rare; shorter ones are unchanged. Checked by
+  `caspar-client/tests/windows_paths` (item 132).
 - **A recovery copy that cannot be opened is kept.** After Open the original
   deletes every copy, including one that could not be read or whose XML was
   refused, so the only trace of that work was gone. The port removes the

@@ -32,3 +32,15 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 
 [build-dependencies]
 embed-resource = "3"
+
+[dev-dependencies]
+caspar-db = { path = "../caspar-db" }
+caspar-rundown-io = { path = "../caspar-rundown-io" }
+caspar-settings = { path = "../caspar-settings" }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+tempfile = "3"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[[test]]
+name = "windows_paths"
+path = "tests/windows_paths/main.rs"

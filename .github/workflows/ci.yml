@@ -20,6 +20,12 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # Item 132: rundowns, recovery, the database and the update scripts in
+      # non-ASCII, long, UNC, OneDrive and read-only folders, run by name so
+      # a failure here is easy to find (docs/windows-paths.md).
+      - name: Windows path edge cases
+        if: runner.os == 'Windows'
+        run: cargo test -p caspar-client --test windows_paths -- --nocapture
       # The updater against the other release source: builds published to
       # this repository are compiled to check this repository.
       - name: Updater end to end, source caspar-client-rust

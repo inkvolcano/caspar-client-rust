@@ -36,10 +36,10 @@ pub fn updater_script(p: &ScriptPaths) -> String {
     text += "echo Updating the CasparCG Client.\r\n";
     text += "echo.\r\n";
     text += "\r\n";
-    text += &format!("set \"INSTALL={}\"\r\n", p.install_dir);
-    text += &format!("set \"ZIP={}\"\r\n", p.zip);
-    text += &format!("set \"WORK={}\\staged\"\r\n", p.folder);
-    text += &format!("set \"BACKUP={}\\previous\"\r\n", p.folder);
+    text += &format!("set \"INSTALL={}\"\r\n", quoted(&p.install_dir));
+    text += &format!("set \"ZIP={}\"\r\n", quoted(&p.zip));
+    text += &format!("set \"WORK={}\\staged\"\r\n", quoted(&p.folder));
+    text += &format!("set \"BACKUP={}\\previous\"\r\n", quoted(&p.folder));
     text += "\r\n";
 
     // 1. Wait for the client to actually be gone.
@@ -48,7 +48,14 @@ pub fn updater_script(p: &ScriptPaths) -> String {
     // 2. Unpack with Expand-Archive, which every Windows 10 and later has.
     text += "echo Unpacking...\r\n";
     text += "if exist \"%WORK%\" rmdir /s /q \"%WORK%\"\r\n";
-    text += "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -LiteralPath '%ZIP%' -DestinationPath '%WORK%' -Force\"\r\n";
+    if p.zip.contains('\'') || p.folder.contains('\'') {
+        // A path with an apostrophe would end PowerShell's '...' early
+        // (C:\Users\O'Brien): PowerShell reads both from the environment
+        // instead, where nothing in them means anything.
+        text += "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:WORK -Force\"\r\n";
+    } else {
+        text += "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -LiteralPath '%ZIP%' -DestinationPath '%WORK%' -Force\"\r\n";
+    }
     text += "if errorlevel 1 goto :unpackfailed\r\n";
     text += "\r\n";
 
@@ -63,7 +70,7 @@ pub fn updater_script(p: &ScriptPaths) -> String {
     text += "if exist \"%BACKUP%\" rmdir /s /q \"%BACKUP%\"\r\n";
     text += &format!(
         "robocopy \"%INSTALL%\" \"%BACKUP%\" /E /XD \"{}\" /NFL /NDL /NP /NJH /NJS /R:1 /W:1 >nul\r\n",
-        p.folder
+        quoted(&p.folder)
     );
     text += "if errorlevel 8 goto :backupfailed\r\n";
     text += &format!(
@@ -72,7 +79,7 @@ pub fn updater_script(p: &ScriptPaths) -> String {
     );
     text += &format!(
         "if exist \"{0}\" copy /y \"{0}\" \"%BACKUP%\\Database-at-update.s3db\" >nul\r\n",
-        p.database_file
+        quoted(&p.database_file)
     );
     text += "\r\n";
 
@@ -82,7 +89,7 @@ pub fn updater_script(p: &ScriptPaths) -> String {
     text += "\r\n";
 
     text += "echo Done. Starting the new build.\r\n";
-    text += &format!("start \"\" \"{}\"\r\n", p.exe);
+    text += &format!("start \"\" \"{}\"\r\n", quoted(&p.exe));
     text += "exit /b 0\r\n";
     text += "\r\n";
 
@@ -130,7 +137,7 @@ fn push_wait_loop(text: &mut String, script_path: &str) {
     *text += ":stillrunning\r\n";
     *text += "echo The client is still running after a minute. Nothing has been changed.\r\n";
     *text += "echo Close it and run this file again:\r\n";
-    *text += &format!("echo   {script_path}\r\n");
+    *text += &format!("echo   {}\r\n", echoed(script_path));
     *text += "pause\r\n";
     *text += "exit /b 1\r\n";
     *text += "\r\n";
@@ -147,9 +154,9 @@ pub fn restore_script(p: &ScriptPaths) -> String {
     text += "echo Putting back the previous CasparCG Client build.\r\n";
     text += "echo.\r\n";
     text += "\r\n";
-    text += &format!("set \"INSTALL={}\"\r\n", p.install_dir);
-    text += &format!("set \"BACKUP={}\\previous\"\r\n", p.folder);
-    text += &format!("set \"SWAP={}\\replaced\"\r\n", p.folder);
+    text += &format!("set \"INSTALL={}\"\r\n", quoted(&p.install_dir));
+    text += &format!("set \"BACKUP={}\\previous\"\r\n", quoted(&p.folder));
+    text += &format!("set \"SWAP={}\\replaced\"\r\n", quoted(&p.folder));
     text += "\r\n";
 
     push_wait_loop(&mut text, &p.script_path);
@@ -161,7 +168,7 @@ pub fn restore_script(p: &ScriptPaths) -> String {
     text += "if exist \"%SWAP%\" rmdir /s /q \"%SWAP%\"\r\n";
     text += &format!(
         "robocopy \"%INSTALL%\" \"%SWAP%\" /E /XD \"{}\" /NFL /NDL /NP /NJH /NJS /R:1 /W:1 >nul\r\n",
-        p.folder
+        quoted(&p.folder)
     );
     text += "if errorlevel 8 goto :keepfailed\r\n";
     text += &format!(
@@ -183,7 +190,7 @@ pub fn restore_script(p: &ScriptPaths) -> String {
     text += "\r\n";
 
     text += "echo Done. Starting the previous build.\r\n";
-    text += &format!("start \"\" \"{}\"\r\n", p.exe);
+    text += &format!("start \"\" \"{}\"\r\n", quoted(&p.exe));
     text += "exit /b 0\r\n";
     text += "\r\n";
 
@@ -225,8 +232,53 @@ pub fn restart_script(exe: &str, pid: u32) -> String {
     text += "ping -n 2 127.0.0.1 >nul\r\n";
     text += "goto :wait\r\n";
     text += ":start\r\n";
-    text += &format!("start \"\" \"{exe}\"\r\n");
+    text += &format!("start \"\" \"{}\"\r\n", quoted(exe));
     text
+}
+
+/// A path inside double quotes in a batch file. Only `%` means anything
+/// there (`%1`, `%PATH%`): doubled, cmd.exe reads it back as one. A path
+/// without `%` is unchanged, so ordinary paths give the C++ client's bytes.
+fn quoted(path: &str) -> String {
+    path.replace('%', "%%")
+}
+
+/// A path after `echo`, outside quotes: `&`, `|`, `<`, `>` and `^` would
+/// end the line or redirect it (`C:\Shows & Co` ran `Co\...` as a
+/// command), so each is escaped with `^`, and `%` is doubled.
+fn echoed(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for c in path.chars() {
+        match c {
+            '&' | '|' | '<' | '>' | '^' => {
+                out.push('^');
+                out.push(c);
+            }
+            '%' => out.push_str("%%"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// The bytes a script is written with. cmd.exe reads a batch file in the
+/// console's OEM code page (437, 850, ...), which neither the C++ client's
+/// UTF-8 (`toUtf8`, the updater and restore) nor its ANSI (`toLocal8Bit`,
+/// the restart) is: an installation under `C:\Users\Jürgen` was not found.
+/// An all-ASCII script, which is every ordinary path, is written unchanged.
+/// Otherwise the script switches the console to UTF-8 (`chcp 65001`) on its
+/// second line, before any path, and is written as UTF-8; cmd.exe decodes
+/// each line as it reaches it, so everything after that line is read right.
+pub fn to_cmd_file(text: &str) -> Vec<u8> {
+    if text.is_ascii() {
+        return text.as_bytes().to_vec();
+    }
+    let at = text.find("\r\n").map_or(0, |end| end + 2);
+    let mut out = String::with_capacity(text.len() + 17);
+    out.push_str(&text[..at]);
+    out.push_str("chcp 65001 >nul\r\n");
+    out.push_str(&text[at..]);
+    out.into_bytes()
 }
 
 /// tools/install-update.cmd, the standalone updater published with every

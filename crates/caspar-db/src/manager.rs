@@ -321,8 +321,15 @@ pub struct Database {
 
 impl Database {
     /// Opens (or creates) the database file. Call [`Database::initialize`] next.
+    ///
+    /// On Windows a path near or past `MAX_PATH` (a profile folder deep in a
+    /// share, say) is handed to SQLite in its `\\?\` form, which SQLite
+    /// passes to Windows unchanged and which has no length limit. The C++
+    /// client's Qt SQLite driver could not open such a database at all.
     pub fn open(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
-        Ok(Self::from_connection(Connection::open(path)?))
+        Ok(Self::from_connection(Connection::open(sqlite_path(
+            path.as_ref(),
+        ))?))
     }
 
     /// Wraps a connection that is already open, such as an in-memory one.
@@ -1664,4 +1671,30 @@ impl Inner {
         }
         commit(conn);
     }
+}
+
+/// The path SQLite is given for `path`: see [`Database::open`].
+#[cfg(windows)]
+fn sqlite_path(path: &Path) -> std::path::PathBuf {
+    // Well under 260: Windows refuses a folder past 248 (MAX_PATH less an
+    // 8.3 name), and SQLite adds "-journal" and "-wal" to the name.
+    if path.as_os_str().len() < 240 {
+        return path.to_path_buf();
+    }
+    let Ok(absolute) = std::path::absolute(path) else {
+        return path.to_path_buf();
+    };
+    let text = absolute.to_string_lossy();
+    if text.starts_with(r"\\?\") || text.starts_with(r"\\.\") {
+        absolute
+    } else if let Some(share) = text.strip_prefix(r"\\") {
+        format!(r"\\?\UNC\{share}").into()
+    } else {
+        format!(r"\\?\{text}").into()
+    }
+}
+
+#[cfg(not(windows))]
+fn sqlite_path(path: &Path) -> std::path::PathBuf {
+    path.to_path_buf()
 }

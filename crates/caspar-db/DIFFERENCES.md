@@ -2,6 +2,15 @@
 
 Schema, change scripts and field-database compatibility are in `COMPATIBILITY.md`.
 
+## Behaviour
+
+- **Long database paths open on Windows.** `Database::open` hands SQLite a
+  path of 240 characters or more in its `\\?\` form (`\\?\UNC\...` for a
+  share), which SQLite passes to Windows as it is and which has no length
+  limit. Qt's SQLite driver passes the path on as it is, so the C++ client
+  should not be able to open such a database (not tried against its build). Checked
+  by `caspar-client/tests/windows_paths` (item 132).
+
 ## Method parity
 
 Checked by `tools/method-parity-audit.py` (report: `docs/method-parity.md`). `DatabaseManager`
