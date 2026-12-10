@@ -354,3 +354,20 @@ fn the_constants_are_the_ones_the_meters_already_use() {
         "the bar falls faster than the marker, which is showing history"
     );
 }
+
+#[test]
+fn a_nan_clip_level_bounds_as_qt_does() {
+    let _g = guard();
+    // qBound(-20.0, NaN, 0.0) is -20 with Qt's qMin/qMax (found by
+    // caspar-preview's differential test, item 179); infinities clamp.
+    set_clip_db(f64::NAN);
+    let nan = clip_db();
+    set_clip_db(f64::INFINITY);
+    let high = clip_db();
+    set_clip_db(f64::NEG_INFINITY);
+    let low = clip_db();
+    set_clip_db(-0.1);
+    assert_eq!(nan, -20.0);
+    assert_eq!(high, 0.0);
+    assert_eq!(low, -20.0);
+}

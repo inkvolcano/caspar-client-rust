@@ -64,6 +64,12 @@ impl RrupParser {
         responses
     }
 
+    /// Whether part of a message is waiting for more bytes: text without its
+    /// terminating empty line, or a UTF-8 sequence cut off by the last read.
+    pub fn holds_partial(&self) -> bool {
+        !self.fragments.is_empty() || self.decoder.has_pending()
+    }
+
     /// Drop a partial message (used when a new connection starts).
     pub fn clear(&mut self) {
         self.decoder = qtcompat::Utf8Decoder::new();

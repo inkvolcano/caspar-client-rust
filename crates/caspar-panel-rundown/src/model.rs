@@ -260,6 +260,10 @@ pub struct RundownTab {
     pub selected: Vec<ItemId>,
     /// Repository changes are waiting: Insert Repository Changes is enabled.
     pub repository_changes_pending: bool,
+    /// The Auto-Loop settings of the rows that have them (movie, still,
+    /// template, group), for the context menu's Auto-Loop submenu. A row
+    /// missing here shows the defaults (off, 5 seconds).
+    pub auto_loops: std::collections::HashMap<ItemId, crate::menus::AutoLoop>,
 }
 
 impl RundownTab {
@@ -277,6 +281,7 @@ impl RundownTab {
             current: None,
             selected: Vec::new(),
             repository_changes_pending: false,
+            auto_loops: std::collections::HashMap::new(),
         }
     }
 
