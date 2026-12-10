@@ -295,7 +295,7 @@ impl AmcpConnection {
         self.shared
             .local_address
             .lock()
-            .expect("not poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .map(|a| a.ip().to_string())
             .unwrap_or_default()
     }
@@ -428,7 +428,10 @@ async fn run(
         if let Some(keepalive) = &options.keepalive {
             set_keepalive(&stream, keepalive);
         }
-        *shared.local_address.lock().expect("not poisoned") = stream.local_addr().ok();
+        *shared
+            .local_address
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = stream.local_addr().ok();
         shared.connected.store(true, Ordering::SeqCst);
         let _ = events.send(ConnectionEvent::Device(
             DeviceEvent::ConnectionStateChanged { connected: true },
@@ -527,7 +530,10 @@ async fn run(
         };
 
         shared.connected.store(false, Ordering::SeqCst);
-        *shared.local_address.lock().expect("not poisoned") = None;
+        *shared
+            .local_address
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         let _ = events.send(ConnectionEvent::Device(
             DeviceEvent::ConnectionStateChanged { connected: false },
         ));

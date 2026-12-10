@@ -592,6 +592,18 @@ impl ResolverState {
     }
 }
 
+/// `QDateTime::fromMSecsSinceEpoch(ms).toString(Qt::ISODate)`: local time,
+/// no offset.
+fn iso_local(ms: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(ms)
+        .map(|t| {
+            t.with_timezone(&chrono::Local)
+                .format("%Y-%m-%dT%H:%M:%S")
+                .to_string()
+        })
+        .unwrap_or_default()
+}
+
 /// When the answering cache says it wrote this copy: the client's own service
 /// sends `X-Sheet-Cached-At` (ISO) and `Last-Modified`; the PHP one neither.
 pub fn cached_at_of(headers: &reqwest::header::HeaderMap) -> Option<i64> {
@@ -894,7 +906,8 @@ impl SheetDataResolver {
                 reply.bytes().await.map_err(|e| e.to_string())
             }
             Ok(reply) => Err(format!("server replied: {}", reply.status())),
-            Err(error) => Err(error.to_string()),
+            // Without the URL: it carries the API key, and this is logged.
+            Err(error) => Err(error.without_url().to_string()),
         };
 
         let body = match body {
@@ -903,6 +916,11 @@ impl SheetDataResolver {
                 // The internet is likely gone. The last rows held for the tab, if
                 // under a day old, are still the best answer there is.
                 if let Some(held) = self.state().outage_rows(&key, now_ms()) {
+                    log::warn!(
+                        "Sheet {} tab {tab} unreachable ({why}); answering from the copy held since {}",
+                        project.spreadsheet_id,
+                        iso_local(held.1.cached_at_ms.unwrap_or_default())
+                    );
                     return Ok(held);
                 }
                 return Err(format!("Sheet unreachable: {why}"));
