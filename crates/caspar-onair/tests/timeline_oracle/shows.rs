@@ -21,8 +21,8 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use super::{
-    amount, check_all, compare, drop_repeated_auto_loop, find_row, golden, oracle, parse_cases,
-    parse_transcripts, run_oracle, Case, CommandRundown, Parted, Rng, TriggerBanks, MAIN, UNITS,
+    amount, check_all, compare, find_row, golden, oracle, parse_cases, parse_transcripts,
+    run_oracle, Case, CommandRundown, Parted, Rng, TriggerBanks, MAIN, UNITS,
 };
 
 /// One row of a show. `children` is `Some` for a group.
@@ -113,7 +113,6 @@ impl Show {
             })
             .collect();
         steps.sort_by_key(|step| step.0);
-        drop_repeated_auto_loop(&mut steps);
         Case {
             name,
             delay_type: self.delay_type.clone(),

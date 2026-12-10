@@ -153,11 +153,6 @@ left running (a timer, a queued autoplay) reaches the next one.
   file, so the rundown starts playing as it opens; the port does not
   (`opening_a_rundown_with_auto_loop_rows`). The generator writes every row
   with Auto-Loop off and switches it on with an `autoloop` step instead.
-- **Auto-Loop switched on again while it runs.** The original starts the
-  countdown over; the port leaves a running one alone
-  (`onair/running-auto-loop-not-restarted`). Both generators drop an
-  `autoloop` step on a row that an earlier step switched on and none
-  switched off since.
 - **Reports of an earlier run** (issue #194). Where the server reports a
   file on a layer as further on than the time since its last command allows,
   the original takes it as the new run's and the port deliberately does not.

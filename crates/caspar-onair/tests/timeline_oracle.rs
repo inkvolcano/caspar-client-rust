@@ -366,23 +366,6 @@ const UNITS: &[(&str, &str)] = &[
     ("Milliseconds", "Frames"),
 ];
 
-/// Drops an `autoloop` step on a row whose Auto-Loop an earlier step
-/// switched on and none switched off since: switching on a loop that may
-/// still count down is the deliberate difference
-/// `onair/running-auto-loop-not-restarted` (the original starts the countdown
-/// over, the port leaves it). `steps` are in time order.
-fn drop_repeated_auto_loop(steps: &mut Vec<(u64, String, String)>) {
-    let mut on = std::collections::BTreeSet::new();
-    steps.retain(|(_, action, row)| match action.as_str() {
-        "autoloop" => on.insert(row.clone()),
-        "autoloopoff" => {
-            on.remove(row);
-            true
-        }
-        _ => true,
-    });
-}
-
 fn random_case(name: String, rng: &mut Rng) -> Case {
     let (delay_type, duration_unit) = *rng.pick(UNITS);
     let mut generator = Generator {
@@ -434,7 +417,6 @@ fn random_case(name: String, rng: &mut Rng) -> Case {
         steps.push((at, action, row));
     }
     steps.sort_by_key(|step| step.0);
-    drop_repeated_auto_loop(&mut steps);
     Case {
         name,
         delay_type: delay_type.to_string(),
