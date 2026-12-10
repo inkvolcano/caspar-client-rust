@@ -12,6 +12,9 @@ use caspar_db::*;
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 
+mod support;
+use support::*;
+
 fn golden(name: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden")
@@ -157,121 +160,6 @@ fn a_database_written_by_the_cpp_client_opens_unchanged() {
 }
 
 // --- The call script: the same calls as db_oracle.cpp's api(), printed alike.
-
-fn device(m: &DeviceModel) -> String {
-    format!(
-        "Device{{{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}}}",
-        m.id,
-        m.name,
-        m.address,
-        m.port,
-        m.username,
-        m.password,
-        m.description,
-        m.version,
-        m.shadow,
-        m.channels,
-        m.channel_formats,
-        m.preview_channel,
-        m.locked_channel,
-        m.template_path,
-        m.media_path,
-        m.server_path
-    )
-}
-
-fn library(m: &LibraryModel) -> String {
-    format!(
-        "Library{{{}|{}|{}|{}|{}|{}|{}|{}|{}}}",
-        m.id,
-        m.label,
-        m.name,
-        m.device_name,
-        m.r#type,
-        m.thumbnail_id,
-        m.timecode,
-        m.size,
-        m.timestamp.as_deref().unwrap_or("")
-    )
-}
-
-fn thumbnail(m: &ThumbnailModel) -> String {
-    format!(
-        "Thumbnail{{{}|{}|{}|{}|{}|{}}}",
-        m.id, m.data, m.timestamp, m.size, m.name, m.address
-    )
-}
-
-fn format_model(m: &FormatModel) -> String {
-    format!(
-        "Format{{{}|{}|{}|{}|{}}}",
-        m.id, m.name, m.width, m.height, m.frames_per_second
-    )
-}
-
-fn preset(m: &PresetModel) -> String {
-    format!("Preset{{{}|{}|{}}}", m.id, m.name, m.value)
-}
-
-fn layout_preset(m: &LayoutPresetModel) -> String {
-    format!("LayoutPreset{{{}|{}|{}|{}}}", m.id, m.name, m.scope, m.data)
-}
-
-fn osc_output(m: &OscOutputModel) -> String {
-    format!(
-        "OscOutput{{{}|{}|{}|{}|{}}}",
-        m.id, m.name, m.address, m.port, m.description
-    )
-}
-
-fn configuration(m: &ConfigurationModel) -> String {
-    format!("Configuration{{{}|{}|{}}}", m.id, m.name, m.value)
-}
-
-fn gpi_port(m: &GpiPortModel) -> String {
-    format!(
-        "GpiPort{{{}|{}|{}}}",
-        m.port,
-        if m.rising_edge { "1" } else { "0" },
-        m.action
-    )
-}
-
-fn gpo_port(m: &GpoPortModel) -> String {
-    format!(
-        "GpoPort{{{}|{}|{}}}",
-        m.port,
-        if m.rising_edge { "1" } else { "0" },
-        m.pulse_length_millis
-    )
-}
-
-fn type_model(m: &TypeModel) -> String {
-    format!("Type{{{}|{}}}", m.id, m.name)
-}
-
-struct Out(String);
-
-impl Out {
-    fn line(&mut self, line: impl AsRef<str>) {
-        self.0.push_str(line.as_ref());
-        self.0.push('\n');
-    }
-
-    fn list<T>(&mut self, label: &str, models: &[T], show: impl Fn(&T) -> String) {
-        self.line(format!("{label} -> {}", models.len()));
-        for m in models {
-            self.line(format!("  {}", show(m)));
-        }
-    }
-
-    fn id_values(&mut self, name: &str, label: &str, models: &[(i32, String)]) {
-        self.line(format!("{label} -> {}", models.len()));
-        for (id, value) in models {
-            self.line(format!("  {name}{{{id}|{value}}}"));
-        }
-    }
-}
 
 fn lib(name: &str, r#type: &str) -> LibraryModel {
     LibraryModel::new(0, name, name, "", r#type, 0, "00:00:01:00")
