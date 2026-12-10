@@ -25,5 +25,6 @@ pub mod settings_host;
 pub mod shell;
 pub mod shortcuts;
 pub mod theme;
+pub mod window;
 
 pub use app::{run, CasparApp, Options};
