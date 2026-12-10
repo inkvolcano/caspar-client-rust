@@ -1980,6 +1980,7 @@ impl CasparApp {
                 self.help.open_update();
             }
         }
+        self.help.theme = self.shell.theme;
         if self.help.ui(ctx) == crate::host::help::Outcome::Quit {
             // The updater script waits for this process; quit as File > Quit.
             self.execute(ctx, Command::Quit);

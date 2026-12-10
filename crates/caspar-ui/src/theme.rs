@@ -151,6 +151,22 @@ impl Theme {
         high_contrast::palette().unwrap_or_else(|| self.palette())
     }
 
+    /// What the theme gives the About box: `#labelApplicationVersion
+    /// { font-size }` from its style sheets (13 px, 14 px in Flat on Linux),
+    /// the window's font where none is set.
+    pub fn about_style(
+        self,
+        ctx: &egui::Context,
+    ) -> caspar_panel_settings::info_dialogs::AboutStyle {
+        let body = TextStyle::Body.resolve(&ctx.global_style()).size;
+        caspar_panel_settings::info_dialogs::AboutStyle {
+            version_px: self
+                .stylesheet()
+                .px("#labelApplicationVersion", "font-size")
+                .unwrap_or(body),
+        }
+    }
+
     /// The rundown tree's colours (`#treeWidgetRundown` and its selection,
     /// the alternate rows, the detail labels), read from the theme's
     /// stylesheets; the OS high-contrast colours while they are on.
