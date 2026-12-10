@@ -29,6 +29,8 @@ caspar-sheets = { path = "../caspar-sheets" }
 # AccessKit: screen readers (item 120, docs/accessibility.md).
 eframe = { workspace = true, features = ["accesskit"] }
 egui_dock = { workspace = true }
+# Colour emoji from the system emoji font, like Qt's font fallback.
+fontique = { workspace = true }
 caspar-panel-ndi = { path = "../caspar-panel-ndi" }
 qtcompat = { path = "../qtcompat" }
 egui_extras = { version = "0.38", default-features = false, features = ["image"] }

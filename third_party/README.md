@@ -9,6 +9,8 @@ limit from `docs/egui-limits.md`; every changed place is marked
 |---|---|---|---|
 | `epaint` | 0.38.0 | `src/text/lcd.rs` (new), `text/mod.rs`, `text/font_face.rs`, `text/glyph_atlas.rs` | Sub-pixel (ClearType) glyphs in the font atlas: EL-12b, `docs/cleartype.md` |
 | `egui_glow` | 0.38.0 | `src/lcd.rs` (new), `lib.rs`, `painter.rs`, `shader/fragment.glsl` | Draws those glyphs with dual-source blending and Qt's gamma blend: EL-12b |
+| `epaint` | 0.38.0 | `Cargo.toml` (`unicode-bidi`), `text/text_layout.rs`, `text/text_layout_types.rs`, `text/galley_cache.rs`, `text/mod.rs`, `shapes/text_shape.rs` | Unicode bidi: right-to-left runs shaped right to left and reordered per row, Qt's cursor positions, grapheme cursor steps: EL-13, `docs/bidi-text.md` |
+| `egui` | 0.38.0 | `lib.rs`, `text_selection/visuals.rs`, `widgets/text_edit/builder.rs`, `widgets/text_edit/text_buffer.rs` | Selection in mixed-direction rows, right-to-left fields lined up on the right like `QLineEdit`, Delete removes a whole grapheme: EL-13 |
 
 The copies drop the crates' `Cargo.lock`, benches and examples (and their
 `[[bench]]` / `[[example]]` sections); nothing else differs from the release
@@ -22,7 +24,7 @@ outside the files listed.
   difference from it. Check it lists only the files above.
 - Upgrading egui: copy the new release of each crate here, re-apply the hunks
   (the diff from the script), run `cargo test -p caspar-cleartype` under
-  `xvfb-run` and the egui_glow / epaint unit tests:
+  `xvfb-run`, `cargo test -p caspar-ui --test bidi_text` and the egui_glow / epaint unit tests:
   `cargo test --manifest-path third_party/egui_glow/Cargo.toml --lib --config 'patch.crates-io.epaint.path="<abs>/third_party/epaint"'`.
 - Another limit that needs a patch to one of these crates adds its hunks to the
   same copy and a row to the table.

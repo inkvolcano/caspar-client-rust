@@ -717,6 +717,22 @@ pub const SYMBOL_FONTS: [(&str, &[u8]); 2] = [
 /// over every panel's strings is `tests/glyphs.rs`).
 pub const SYMBOLS: &str = "→↺⇄⇅⇥≡⎙⏭⏱⏳⏸⏺■▣▤▲▶▸▼▾☐☑♪⚙⚠⚡✎✔✕✖➜⟳⤒⤓⧉📷🔁🔊🔌🔒🔓🔗🖼🟢🟥🧤";
 
+/// [`fonts`] with the system colour emoji font in front of the bundled
+/// monochrome emoji in every family, so emoji draw in colour as Qt's font
+/// fallback draws them (`crate::emoji_font`).
+pub fn fonts_with_colour_emoji(font: FontData) -> FontDefinitions {
+    let mut fonts = fonts();
+    let name = crate::emoji_font::COLOUR_EMOJI;
+    fonts.font_data.insert(name.into(), Arc::new(font));
+    let mono_emoji = SYMBOL_FONTS[SYMBOL_FONTS.len() - 1].0;
+    for chain in fonts.families.values_mut() {
+        if let Some(at) = chain.iter().position(|font| font == mono_emoji) {
+            chain.insert(at, name.into());
+        }
+    }
+    fonts
+}
+
 /// `loadFonts`: every face, the body face first in the proportional family.
 /// egui's own fonts stay behind them for symbols Open Sans lacks.
 pub fn fonts() -> FontDefinitions {

@@ -94,6 +94,36 @@ pub struct LayoutJob {
     /// If `true`, trailing whitespace is included in the row width used for alignment.
     /// This is desirable for text editors where the user expects to see their spaces.
     pub keep_trailing_whitespace: bool,
+// Patch (CasparCG client): bidi text (EL-13).
+
+    /// The base direction of each paragraph, for the Unicode bidirectional algorithm.
+    ///
+    /// Default: [`TextDirection::Auto`], from the paragraph's first strong letter,
+    /// as Qt lays out a label, a line edit or `QPainter::drawText`.
+    pub text_direction: TextDirection,
+
+    /// In a right-to-left paragraph, [`Self::halign`] `LEFT` means right and `RIGHT`
+    /// means left, as Qt's text widgets align (`QStyle::visualAlignment`, without
+    /// `Qt::AlignAbsolute`). Default: `false`.
+    pub mirror_halign_in_rtl: bool,
+}
+
+/// The base direction of a paragraph (Unicode bidirectional algorithm, rules P2-P3).
+///
+/// Right-to-left runs (Hebrew, Arabic, ...) are always shaped and shown right to left;
+/// this only decides the order of the runs on a row and where neutral characters go.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
+pub enum TextDirection {
+    /// From the first strong letter of each paragraph; left to right if it has none.
+    #[default]
+    Auto,
+
+    /// Always left to right (Qt item views lay out every row so).
+    LeftToRight,
+
+    /// Always right to left.
+    RightToLeft,
 }
 
 impl Default for LayoutJob {
@@ -109,6 +139,9 @@ impl Default for LayoutJob {
             justify: false,
             round_output_to_gui: true,
             keep_trailing_whitespace: false,
+            // Patch (CasparCG client): bidi text (EL-13).
+            text_direction: TextDirection::Auto,
+            mirror_halign_in_rtl: false,
         }
     }
 }
@@ -306,6 +339,9 @@ impl core::hash::Hash for LayoutJob {
             justify,
             round_output_to_gui,
             keep_trailing_whitespace,
+            // Patch (CasparCG client): bidi text (EL-13).
+            text_direction,
+            mirror_halign_in_rtl,
         } = self;
 
         text.hash(state);
@@ -317,6 +353,9 @@ impl core::hash::Hash for LayoutJob {
         justify.hash(state);
         round_output_to_gui.hash(state);
         keep_trailing_whitespace.hash(state);
+        // Patch (CasparCG client): bidi text (EL-13).
+        text_direction.hash(state);
+        mirror_halign_in_rtl.hash(state);
     }
 }
 
@@ -909,6 +948,14 @@ pub struct Row {
 
     /// The mesh, ready to be rendered.
     pub visuals: RowVisuals,
+// Patch (CasparCG client): bidi text (EL-13).
+
+    /// The base direction of the paragraph this row belongs to is right to left.
+    pub right_to_left: bool,
+
+    /// Some glyph is not at level 0 of the bidirectional algorithm, or the paragraph
+    /// is right to left: the glyphs are in logical order but not left to right.
+    pub(crate) bidi: bool,
 }
 
 /// The tessellated output of a row.
@@ -992,9 +1039,42 @@ pub struct Glyph {
 
     /// Which is our first vertex in [`RowVisuals::mesh`].
     pub first_vertex: u32,
+// Patch (CasparCG client): bidi text (EL-13).
+
+    /// The embedding level of the character (Unicode bidirectional algorithm).
+    ///
+    /// Odd levels run right to left. Glyphs stay in logical order in [`Row::glyphs`];
+    /// their positions are visual.
+    pub bidi_level: u8,
+
+    /// Only used during layout: which shaping run made this glyph.
+    pub(crate) run: u32,
+
+    /// Only used during layout: the glyph's x in its run as shaped (visual order),
+    /// for a run shaped right to left. Same frame as `pos.x`.
+    pub(crate) visual_x: f32,
 }
 
 impl Glyph {
+    /// Does this character run right to left (odd [`Self::bidi_level`])?
+    #[inline]
+    pub fn is_rtl(&self) -> bool {
+        self.bidi_level % 2 == 1
+    }
+
+    /// The x where the character starts in its own direction:
+    /// the left edge left to right, the right edge right to left.
+    #[inline]
+    pub fn leading_x(&self) -> f32 {
+        if self.is_rtl() { self.max_x() } else { self.pos.x }
+    }
+
+    /// The x where the character ends in its own direction.
+    #[inline]
+    pub fn trailing_x(&self) -> f32 {
+        if self.is_rtl() { self.pos.x } else { self.max_x() }
+    }
+
     #[inline]
     pub fn size(&self) -> Vec2 {
         Vec2::new(self.advance_width, self.line_height)
@@ -1040,6 +1120,10 @@ impl Row {
     /// Closest char at the desired x coordinate in row-relative coordinates.
     /// Returns something in the range `[0, char_count_excluding_newline()]`.
     pub fn char_at(&self, desired_x: f32) -> CharIndex {
+        // Patch (CasparCG client): bidi text (EL-13).
+        if self.bidi {
+            return self.bidi_char_at(desired_x);
+        }
         for (i, glyph) in self.glyphs.iter().enumerate() {
             if desired_x < glyph.logical_rect().center().x {
                 return CharIndex(i);
@@ -1049,6 +1133,10 @@ impl Row {
     }
 
     pub fn x_offset(&self, column: CharIndex) -> f32 {
+        // Patch (CasparCG client): bidi text (EL-13).
+        if self.bidi {
+            return self.bidi_x_offset(column);
+        }
         if let Some(glyph) = self.glyphs.get(column.0) {
             glyph.pos.x
         } else {
@@ -1059,6 +1147,98 @@ impl Row {
     #[inline]
     pub fn height(&self) -> f32 {
         self.size.y
+    }
+// Patch (CasparCG client): bidi text (EL-13).
+
+    /// Does this row hold right-to-left text, or belong to a right-to-left paragraph?
+    ///
+    /// Its glyphs are then in logical order, but not left to right.
+    #[inline]
+    pub fn is_bidi(&self) -> bool {
+        self.bidi
+    }
+
+    /// The x of the cursor before `column`, as Qt's `QTextLine::cursorToX` puts it.
+    ///
+    /// The cursor belongs to the run (glyphs of one bidi level) of the character
+    /// after it, or of the last character at the end of the row. Where that run
+    /// goes against the paragraph and the cursor is on its boundary with a run of
+    /// another level, it belongs to that neighbour instead. In its run it stands
+    /// before the character, in the run's own direction.
+    fn bidi_x_offset(&self, column: CharIndex) -> f32 {
+        let glyphs = &self.glyphs;
+        let n = glyphs.len();
+        if n == 0 {
+            return if self.right_to_left { self.size.x } else { 0.0 };
+        }
+        let pos = column.0.min(n);
+        let run_of = |i: usize| {
+            let level = glyphs[i].bidi_level;
+            let mut start = i;
+            while start > 0 && glyphs[start - 1].bidi_level == level {
+                start -= 1;
+            }
+            let mut end = i + 1;
+            while end < n && glyphs[end].bidi_level == level {
+                end += 1;
+            }
+            start..end
+        };
+        let mut run = run_of(if pos == n { n - 1 } else { pos });
+        let level = glyphs[run.start].bidi_level;
+        if (level % 2 == 1) != self.right_to_left {
+            if run.start == pos && pos > 0 && glyphs[pos - 1].bidi_level != level {
+                run = run_of(pos - 1);
+            } else if run.end == pos && pos < n && glyphs[pos].bidi_level != level {
+                run = run_of(pos);
+            }
+        }
+        let rtl = glyphs[run.start].is_rtl();
+        let at = pos.clamp(run.start, run.end);
+        if at < run.end {
+            glyphs[at].leading_x()
+        } else {
+            // After the run's last character: its far edge in the run's direction.
+            let run_glyphs = &glyphs[run.clone()];
+            if rtl {
+                run_glyphs.iter().map(|g| g.pos.x).fold(f32::INFINITY, f32::min)
+            } else {
+                run_glyphs.iter().map(Glyph::max_x).fold(f32::NEG_INFINITY, f32::max)
+            }
+        }
+    }
+
+    /// The cursor nearest to `desired_x`, as Qt's `QTextLine::xToCursor` finds it:
+    /// the character under `x`, before it in the leading half and after it in the
+    /// trailing half.
+    fn bidi_char_at(&self, desired_x: f32) -> CharIndex {
+        let mut best: Option<(f32, usize)> = None;
+        for (i, glyph) in self.glyphs.iter().enumerate() {
+            if glyph.advance_width <= 0.0 {
+                continue;
+            }
+            let distance = if desired_x < glyph.pos.x {
+                glyph.pos.x - desired_x
+            } else if glyph.max_x() < desired_x {
+                desired_x - glyph.max_x()
+            } else {
+                0.0
+            };
+            if best.is_none_or(|(d, _)| distance < d) {
+                best = Some((distance, i));
+            }
+        }
+        let Some((_, i)) = best else {
+            return CharIndex::ZERO;
+        };
+        let glyph = &self.glyphs[i];
+        let in_left_half = desired_x < glyph.logical_rect().center().x;
+        // Past the end of a cluster: skip the zero-width glyphs of its other characters.
+        let mut after = i + 1;
+        while after < self.glyphs.len() && self.glyphs[after].advance_width <= 0.0 {
+            after += 1;
+        }
+        CharIndex(if in_left_half == glyph.is_rtl() { after } else { i })
     }
 }
 
@@ -1399,23 +1579,52 @@ impl Galley {
 
 /// ## Cursor positions
 impl Galley {
-    #[expect(clippy::unused_self)]
+    // Patch (CasparCG client): bidi text (EL-13).
+    /// One grapheme cluster to the left: back in left-to-right text, forward in a
+    /// right-to-left paragraph, as `QLineEdit` moves with the arrow keys
+    /// (`Qt::LogicalMoveStyle`).
     pub fn cursor_left_one_character(&self, cursor: &CCursor) -> CCursor {
-        if cursor.index == CharIndex::ZERO {
-            Default::default()
+        if self.cursor_is_in_rtl_paragraph(cursor) {
+            self.cursor_next_grapheme(cursor)
         } else {
-            CCursor {
-                index: cursor.index - 1,
-                prefer_next_row: true, // default to this when navigating. It is more often useful to put cursor at the beginning of a row than at the end.
-            }
+            self.cursor_previous_grapheme(cursor)
         }
     }
 
+    /// One grapheme cluster to the right: forward in left-to-right text, back in a
+    /// right-to-left paragraph.
     pub fn cursor_right_one_character(&self, cursor: &CCursor) -> CCursor {
+        if self.cursor_is_in_rtl_paragraph(cursor) {
+            self.cursor_previous_grapheme(cursor)
+        } else {
+            self.cursor_next_grapheme(cursor)
+        }
+    }
+
+    /// The start of the grapheme cluster before the cursor (Qt's
+    /// `QTextLayout::previousCursorPosition`), or the start of the text.
+    pub fn cursor_previous_grapheme(&self, cursor: &CCursor) -> CCursor {
         CCursor {
-            index: (cursor.index + 1).min(self.end().index),
+            index: grapheme_boundary(&self.job.text, cursor.index, false),
             prefer_next_row: true, // default to this when navigating. It is more often useful to put cursor at the beginning of a row than at the end.
         }
+    }
+
+    /// The end of the grapheme cluster after the cursor (Qt's
+    /// `QTextLayout::nextCursorPosition`), or the end of the text.
+    pub fn cursor_next_grapheme(&self, cursor: &CCursor) -> CCursor {
+        CCursor {
+            index: grapheme_boundary(&self.job.text, cursor.index, true).min(self.end().index),
+            prefer_next_row: true, // default to this when navigating. It is more often useful to put cursor at the beginning of a row than at the end.
+        }
+    }
+
+    /// Is the paragraph the cursor is in right to left?
+    pub fn cursor_is_in_rtl_paragraph(&self, cursor: &CCursor) -> bool {
+        let layout_cursor = self.layout_from_cursor(*cursor);
+        self.rows
+            .get(layout_cursor.row)
+            .is_some_and(|row| row.right_to_left)
     }
 
     pub fn clamp_cursor(&self, cursor: &CCursor) -> CCursor {
@@ -1528,4 +1737,25 @@ impl Galley {
 
         self.cursor_from_layout(layout_cursor)
     }
+}
+// Patch (CasparCG client): bidi text (EL-13).
+
+/// The nearest grapheme cluster boundary after (`forward`) or before `index`, in `char`s.
+///
+/// Qt's `QTextLayout::nextCursorPosition` and `previousCursorPosition` step
+/// over a letter and its marks, an emoji sequence or a flag at once.
+pub fn grapheme_boundary(text: &str, index: CharIndex, forward: bool) -> CharIndex {
+    use unicode_segmentation::UnicodeSegmentation as _;
+    let mut start = 0;
+    for grapheme in text.graphemes(true) {
+        let end = start + grapheme.chars().count();
+        if forward && index.0 < end {
+            return CharIndex(end);
+        }
+        if !forward && index.0 <= end {
+            return CharIndex(start);
+        }
+        start = end;
+    }
+    CharIndex(if forward { start } else { start.min(index.0) })
 }

@@ -150,6 +150,9 @@ impl TextShape {
                 glyphs: _, // TODO(emilk): would it make sense to transform these?
                 size,
                 visuals,
+                // Patch (CasparCG client): bidi text (EL-13).
+                right_to_left: _,
+                bidi: _,
             } = Arc::make_mut(row);
 
             *size *= transform.scaling;

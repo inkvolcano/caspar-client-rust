@@ -33,6 +33,8 @@ pub use {
         has_emoji_presentation,
     },
     index::{ByteIndex, ByteRange, ByteRangeExt, CharIndex, CharRange, CharRangeExt},
+    // Patch (CasparCG client): bidi text (EL-13).
+    text_layout::starts_right_to_left,
     text_layout_types::*,
 };
 
