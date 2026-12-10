@@ -1246,7 +1246,12 @@ fn tree_ui(
                     state.flashes.remove(&key);
                     last_row_bottom = Some(rect.bottom());
                     if current_moved && tab.current == Some(row.item.id) {
-                        ui.scroll_to_rect(rect, None);
+                        // At once, as QAbstractItemView::scrollTo does.
+                        ui.scroll_to_rect_animation(
+                            rect,
+                            None,
+                            egui::style::ScrollAnimation::none(),
+                        );
                     }
                     continue;
                 }
@@ -1268,6 +1273,11 @@ fn tree_ui(
                     dropped_image.as_deref(),
                 );
                 last_row_bottom = Some(rect.bottom());
+                // A drawn row may still be in the margin below or above the
+                // view, or only partly in it.
+                if current_moved && tab.current == Some(row.item.id) {
+                    ui.scroll_to_rect_animation(rect, None, egui::style::ScrollAnimation::none());
+                }
             }
 
             // The space under the last row: past the end of the rundown.
@@ -3082,6 +3092,165 @@ mod tests {
             vec![ctrl_home, key(egui::Key::ArrowDown)],
         );
         assert_eq!(last(&top_down), Some(ItemId(11)), "{top_down:?}");
+    }
+
+    /// One frame of a tab's tree in a 600x400 window; the labels painted.
+    fn tree_frame(ctx: &egui::Context, tab: &RundownTab, state: &mut ViewState) -> Vec<String> {
+        tree_frame_with(ctx, tab, state, Vec::new()).0
+    }
+
+    /// [`tree_frame`] with input events; also returns the actions.
+    fn tree_frame_with(
+        ctx: &egui::Context,
+        tab: &RundownTab,
+        state: &mut ViewState,
+        events: Vec<egui::Event>,
+    ) -> (Vec<String>, Vec<RundownAction>) {
+        let view = RundownView {
+            panes: Vec::new(),
+            split: None,
+            focused_pane: 0,
+            settings: DisplaySettings::default(),
+            recent: Vec::new(),
+            menu: Default::default(),
+        };
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                vec2(600.0, 400.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let timing = Timing::default();
+        let mut actions = Vec::new();
+        let mut output = ctx.run_ui(input, |ui| {
+            // Another focusable widget for egui's arrow-key focus moves to
+            // go to.
+            let _ = ui.button("elsewhere");
+            tree_ui(ui, &view, tab, &timing, state, &mut actions, true, 0);
+        });
+        output.textures_delta.clear();
+        let texts = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_string()),
+                _ => None,
+            })
+            .filter(|text| text.starts_with("row "))
+            .collect();
+        (texts, actions)
+    }
+
+    fn long_tab(rows: u64) -> RundownTab {
+        let mut tab = RundownTab::new(1, "");
+        tab.items = (0..rows)
+            .map(|i| RundownItem::new(i + 1, "MOVIE", &format!("row {i}")))
+            .collect();
+        tab.current = Some(ItemId(1));
+        tab
+    }
+
+    #[test]
+    fn the_tree_keeps_keyboard_focus_after_a_click() {
+        // A click on a row gives the tree the focus (QTreeWidget is a focus
+        // widget); the arrow keys of the next frames must still reach it.
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let tab = long_tab(50);
+        tree_frame(&ctx, &tab, &mut state);
+        let tree_id = stable_id(("rundown-tree", tab.id.0));
+        ctx.memory_mut(|m| m.request_focus(tree_id));
+        for _ in 0..3 {
+            tree_frame(&ctx, &tab, &mut state);
+        }
+        assert!(ctx.memory(|m| m.has_focus(tree_id)));
+        // Each Down reaches the tree, and the focus stays on it.
+        let down = |pressed| egui::Event::Key {
+            key: egui::Key::ArrowDown,
+            physical_key: Some(egui::Key::ArrowDown),
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for _ in 0..3 {
+            let (_, actions) =
+                tree_frame_with(&ctx, &tab, &mut state, vec![down(true), down(false)]);
+            assert!(
+                actions
+                    .iter()
+                    .any(|a| matches!(a, RundownAction::Select { .. })),
+                "{actions:?}"
+            );
+            assert!(ctx.memory(|m| m.has_focus(tree_id)));
+        }
+    }
+
+    #[test]
+    fn only_the_rows_on_screen_are_drawn() {
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let tab = long_tab(2_000);
+        let mut drawn = Vec::new();
+        for _ in 0..3 {
+            drawn = tree_frame(&ctx, &tab, &mut state);
+        }
+        assert!(drawn.contains(&"row 0".to_string()), "{drawn:?}");
+        assert!(
+            (5..40).contains(&drawn.len()),
+            "{} rows drawn: {drawn:?}",
+            drawn.len()
+        );
+    }
+
+    #[test]
+    fn the_current_row_is_scrolled_into_view_when_it_moves() {
+        // QTreeWidget::setCurrentItem scrolls to the item (autoScroll), so a
+        // Down arrow past the bottom of the window follows the selection.
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let mut tab = long_tab(2_000);
+        tree_frame(&ctx, &tab, &mut state);
+        tab.current = Some(ItemId(1_501));
+        let mut drawn = Vec::new();
+        for _ in 0..3 {
+            drawn = tree_frame(&ctx, &tab, &mut state);
+        }
+        assert!(drawn.contains(&"row 1500".to_string()), "{drawn:?}");
+        assert!(!drawn.contains(&"row 0".to_string()), "{drawn:?}");
+        // Scrolling away by hand stays put: only a move of the current row
+        // scrolls.
+        let ctx2 = egui::Context::default();
+        let mut state2 = ViewState::default();
+        let mut tab2 = long_tab(2_000);
+        tab2.current = Some(ItemId(1_501));
+        let first = tree_frame(&ctx2, &tab2, &mut state2);
+        assert!(first.contains(&"row 0".to_string()), "{first:?}");
+    }
+
+    #[test]
+    fn a_current_row_in_the_margin_below_the_view_is_scrolled_into_view() {
+        // Rows just past the bottom edge are drawn (the off-screen margin)
+        // but not visible: moving the current row there scrolls too.
+        fn last(drawn: &[String]) -> usize {
+            drawn
+                .iter()
+                .filter_map(|l| l.strip_prefix("row ")?.parse().ok())
+                .max()
+                .expect("rows drawn")
+        }
+        let ctx = egui::Context::default();
+        let mut state = ViewState::default();
+        let mut tab = long_tab(2_000);
+        let before = last(&tree_frame(&ctx, &tab, &mut state));
+        // The last row drawn is in the margin, under the view.
+        tab.current = Some(ItemId(before as u64 + 1));
+        let mut drawn = Vec::new();
+        for _ in 0..3 {
+            drawn = tree_frame(&ctx, &tab, &mut state);
+        }
+        assert!(last(&drawn) > before, "the view did not follow: {drawn:?}");
     }
 
     fn tab() -> RundownTab {

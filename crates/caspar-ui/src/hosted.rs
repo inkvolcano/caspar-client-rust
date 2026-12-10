@@ -716,9 +716,18 @@ impl HostedPanels {
                 self.rundown.model.clear_stopped(tab, *item);
             }
         }
-        let onair = self.onair.entry(tab).or_default();
-        onair.set_rows_generation(self.rundown.model.tab_rows_generation(tab));
         let played = !effects.is_empty();
+        let onair = self.onair.entry(tab).or_default();
+        // The movie rows' generation, while the tab's rows were built from
+        // every edit (`None` otherwise: the resync walks the rows).
+        let model = &self.rundown.model;
+        onair.set_rows_generation(
+            model
+                .tab_rows_settled(tab)
+                .then(|| model.tab_rows_generation(tab)),
+        );
+        // Not `rundown_of_mut`: a pass that only heard movie OSC changes no
+        // row, and must not have the tab's rows built again.
         let events = self.rundown.model.play_on(
             tab,
             |rundown| onair.frame(rundown, outside, effects),
@@ -1040,11 +1049,9 @@ impl HostedPanels {
         if let Some(services) = services {
             services.core.events.set_autostep_mode(on);
         }
-        for tab in self.rundown.model.tab_ids() {
-            self.rundown
-                .model
-                .edit_tab(tab, |r| r.autostep_mode_changed(on));
-        }
+        self.rundown
+            .model
+            .edit_each_tab(|r| r.autostep_mode_changed(on));
     }
 
     /// Keeps the `channelCleared` events among `events` (fired in the tab

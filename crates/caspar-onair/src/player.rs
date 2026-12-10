@@ -264,6 +264,9 @@ pub struct Playout {
     /// true)`, which redirects to the preview channel only while the PVW
     /// toggle is on or the preview modifier is held.
     preview_redirect: bool,
+    /// The rows [`Playout::movie_osc_all`] copied while the caller's row
+    /// number stayed the one kept here.
+    copied: Option<(u64, std::collections::HashSet<ItemId>)>,
 }
 
 impl Playout {
@@ -462,6 +465,42 @@ impl Playout {
         }
         let outputs = self.engine.movie_osc(item, message, env, now_ms);
         self.handle(rundown, outputs, host, env, now_ms, &mut events);
+        events
+    }
+
+    /// [`Playout::movie_osc`] for every message the rows heard since the
+    /// last pass, in order. Nothing can edit a row in the middle of one
+    /// pass, so each row's copy is brought up to date once, before its
+    /// first message: copying the row for every message cost a large show
+    /// with OSC at full rate several milliseconds a frame.
+    ///
+    /// `rows` is a number the caller changes whenever a row of `rundown`
+    /// may have been edited (`None`: unknown). While it stays the same, a
+    /// row copied in an earlier pass is not copied again.
+    pub fn movie_osc_all<C: PlayoutSource>(
+        &mut self,
+        rundown: &mut Rundown<C>,
+        host: &dyn Host,
+        env: &dyn Env,
+        now_ms: u64,
+        rows: Option<u64>,
+        messages: impl IntoIterator<Item = (ItemId, MovieOscMessage)>,
+    ) -> Vec<Event> {
+        let mut fresh = match (rows, self.copied.take()) {
+            (Some(now), Some((then, copied))) if now == then => copied,
+            _ => std::collections::HashSet::new(),
+        };
+        let mut events = Vec::new();
+        for (item, message) in messages {
+            if fresh.insert(item) {
+                if let Some((device, row)) = current(rundown, item) {
+                    self.engine.set_item(item, &device, row);
+                }
+            }
+            let outputs = self.engine.movie_osc(item, message, env, now_ms);
+            self.handle(rundown, outputs, host, env, now_ms, &mut events);
+        }
+        self.copied = rows.map(|rows| (rows, fresh));
         events
     }
 

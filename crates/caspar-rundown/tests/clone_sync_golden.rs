@@ -398,3 +398,23 @@ fn clones_in_two_rundowns_stay_linked_and_a_closed_rundown_leaves() {
     sync.pump(&mut [&mut two]);
     assert_eq!(two.tree().command(b).clone_group_id(), "");
 }
+
+#[test]
+fn a_pump_tells_whether_it_synced_a_group() {
+    // A sync of rows read from XML hands on no signals; `synced` is what
+    // tells the window the siblings in other tabs changed.
+    let mut sync = CloneSync::new();
+    let mut one: Rundown<Row> = Rundown::default();
+    let mut two: Rundown<Row> = Rundown::default();
+    read(&mut one, &["<clonegroupid>g</clonegroupid>"]);
+    read(&mut two, &["<clonegroupid>g</clonegroupid>"]);
+    sync.pump(&mut [&mut one, &mut two]);
+    sync.pump(&mut [&mut one, &mut two]);
+    assert!(!sync.synced(), "nothing changed");
+    let a = one.tree().all()[0];
+    one.tree_mut().command_mut(a).0.base_mut().set_channel(4);
+    sync.pump(&mut [&mut one, &mut two]);
+    assert!(sync.synced());
+    sync.pump(&mut [&mut one, &mut two]);
+    assert!(!sync.synced());
+}
