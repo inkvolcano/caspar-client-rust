@@ -166,8 +166,10 @@ class Handler(socketserver.StreamRequestHandler):
         for raw in self.rfile:
             line = raw.decode('utf-8', 'replace').rstrip('\r\n')
             self.server.record({'conn': conn, 'line': line})
-            self.server.layers.command(line)
-            reply = answer(line)
+            refused = self.server.refusal(line)
+            if refused is None:
+                self.server.layers.command(line)
+            reply = refused or answer(line)
             if reply:
                 try:
                     self.wfile.write(reply.encode('utf-8'))
@@ -184,6 +186,18 @@ class Server(socketserver.ThreadingTCPServer):
         super().__init__(('127.0.0.1', port), Handler)
         self.log = open(log, 'a', buffering=1, encoding='utf-8')
         self.layers = Layers(osc_port)
+        # Commands refused on purpose: {'PLAY': 404}; set by run.py's `fault`.
+        self.faults = {}
+
+    def refusal(self, line):
+        """The failure reply for a command a `fault` refuses, else None.
+        The text is the server's own: `<code> <COMMAND> FAILED` (2.3) for
+        4xx, `<code> <COMMAND> ERROR` for 5xx."""
+        words = line.strip().split()
+        code = self.faults.get(words[0].upper()) if words else None
+        if code is None:
+            return None
+        return '%d %s %s\r\n' % (code, words[0].upper(), 'FAILED' if code < 500 else 'ERROR')
 
     def record(self, entry):
         entry = dict(t=int((time.monotonic() - START) * 1000), **entry)
