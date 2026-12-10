@@ -6,8 +6,10 @@
 //! `SettingsServices`: what reaches the event bus and the servers is real
 //! (status bar messages, library refreshes, OSC output and layout events,
 //! Test Connection on a live `AmcpDevice`); the services whose crates have
-//! not merged yet (relay, sheets, template push, updater, web server)
-//! are answered by the settings crate's recording stand-in until they land.
+//! not merged yet (relay, sheets, web server) are answered by the settings
+//! crate's recording stand-in until they land. Template push and repository
+//! publishing go to [`crate::settings_services::templates`], the update rows
+//! to [`crate::settings_services::updates`].
 //!
 //! With this the Servers section does what the original's does end to end:
 //! add, edit, remove and import write the `Device` table, then a
@@ -31,6 +33,8 @@ use caspar_panel_settings::deps::{
 use caspar_panel_settings::mock::RecordingServices;
 
 use crate::settings_services::appearance::AppearanceService;
+use crate::settings_services::templates::TemplateServices;
+use crate::settings_services::updates::UpdateServices;
 
 /// The original's lookups return an empty model when nothing matches.
 fn found<T>(model: T, name: &str) -> Option<T> {
@@ -190,6 +194,13 @@ pub struct CoreServices {
     /// Appearance, font size, meter clip level and the rundown's cached
     /// settings ([`crate::settings_services::appearance`]).
     pub appearance: AppearanceService,
+    /// Update source, token and the server release rows
+    /// ([`crate::settings_services::updates`]).
+    pub updates: UpdateServices,
+    /// Settings > Templates (template push and repository publishing), on
+    /// caspar-ops and caspar-updater. `None` without a database: the calls
+    /// go to `pending`.
+    pub templates: Option<TemplateServices>,
     /// The services not ported yet.
     pub pending: RecordingServices,
 }
@@ -205,6 +216,8 @@ impl CoreServices {
             hotkeys_changed: false,
             update_requested: false,
             appearance: AppearanceService::default(),
+            updates: UpdateServices::default(),
+            templates: None,
             pending: RecordingServices::default(),
         }
     }
@@ -229,6 +242,9 @@ impl CoreServices {
 impl SettingsServices for CoreServices {
     fn poll(&mut self) -> Vec<ServiceEvent> {
         let mut events = self.pending.poll();
+        if let Some(templates) = &self.templates {
+            events.extend(templates.poll());
+        }
         if let Some((address, port, test)) = self.test.as_mut() {
             if let Some(outcome) = test.poll() {
                 events.push(ServiceEvent::ConnectionTested {
@@ -351,11 +367,11 @@ impl SettingsServices for CoreServices {
     }
 
     fn server_release_notice_enabled(&self) -> bool {
-        self.pending.server_release_notice_enabled()
+        self.updates.server_release_notice_enabled()
     }
 
     fn set_server_release_notice(&mut self, on: bool) {
-        self.pending.set_server_release_notice(on);
+        self.updates.set_server_release_notice(on);
     }
 
     fn reference_source(&self) -> String {
@@ -430,15 +446,24 @@ impl SettingsServices for CoreServices {
     }
 
     fn template_push_enabled(&self) -> bool {
-        self.pending.template_push_enabled()
+        match &self.templates {
+            Some(templates) => templates.template_push_enabled(),
+            None => self.pending.template_push_enabled(),
+        }
     }
 
     fn template_push_token(&self) -> String {
-        self.pending.template_push_token()
+        match &self.templates {
+            Some(templates) => templates.template_push_token(),
+            None => self.pending.template_push_token(),
+        }
     }
 
     fn templates_root(&self) -> String {
-        self.pending.templates_root()
+        match &self.templates {
+            Some(templates) => templates.templates_root(),
+            None => self.pending.templates_root(),
+        }
     }
 
     fn new_token(&mut self) -> String {
@@ -514,31 +539,43 @@ impl SettingsServices for CoreServices {
     }
 
     fn repo_is_master(&self) -> bool {
-        self.pending.repo_is_master()
+        match &self.templates {
+            Some(templates) => templates.repo_is_master(),
+            None => self.pending.repo_is_master(),
+        }
     }
 
     fn repo_push_token(&self) -> String {
-        self.pending.repo_push_token()
+        match &self.templates {
+            Some(templates) => templates.repo_push_token(),
+            None => self.pending.repo_push_token(),
+        }
     }
 
     fn repo_prepare(&mut self) {
-        self.pending.repo_prepare();
+        match self.templates.as_mut() {
+            Some(templates) => templates.repo_prepare(),
+            None => self.pending.repo_prepare(),
+        }
     }
 
     fn repo_push(&mut self, message: &str) {
-        self.pending.repo_push(message);
+        match self.templates.as_mut() {
+            Some(templates) => templates.repo_push(message),
+            None => self.pending.repo_push(message),
+        }
     }
 
     fn update_sources(&self) -> Vec<String> {
-        self.pending.update_sources()
+        self.updates.update_sources()
     }
 
     fn update_source(&self) -> String {
-        self.pending.update_source()
+        self.updates.update_source()
     }
 
     fn update_token(&self) -> String {
-        self.pending.update_token()
+        self.updates.update_token()
     }
 
     /// The window opens the Help menu's update dialog
@@ -587,11 +624,11 @@ impl SettingsServices for CoreServices {
     }
 
     fn server_releases_api(&self) -> String {
-        self.pending.server_releases_api()
+        self.updates.server_releases_api()
     }
 
     fn server_nightlies_root(&self) -> String {
-        self.pending.server_nightlies_root()
+        self.updates.server_nightlies_root()
     }
 }
 

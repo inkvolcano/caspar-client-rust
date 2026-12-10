@@ -1,5 +1,8 @@
-//! The Settings dialog's services, one module per group, each over the crate
-//! that does the work (work items 111-116). [`crate::settings_host`] forwards
-//! each group's calls here.
+//! The real services behind the Settings dialog, one module per group of
+//! `SettingsServices` calls. [`crate::settings_host::CoreServices`] forwards
+//! each group here once its crate is wired in; the calls not moved yet still
+//! go to `caspar_panel_settings::mock::RecordingServices`.
 
 pub mod appearance;
+pub mod templates;
+pub mod updates;

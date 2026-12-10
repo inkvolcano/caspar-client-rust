@@ -33,7 +33,7 @@ impl Default for SolidColorCommand {
             trigger_on_next: false,
             color: "#FF000000".into(),
             transition: "CUT".into(),
-            transition_duration: 1,
+            transition_duration: 0,
             tween: "Linear".into(),
             direction: "RIGHT".into(),
             use_auto: false,
@@ -300,11 +300,11 @@ mod tests {
         });
         assert_eq!(
             lines(&s.execute(PlayoutType::PlayNow, &ctx(&t)))[0],
-            "main: PLAY 1-10 \"#80800000\" CUT 1 Linear RIGHT"
+            "main: PLAY 1-10 \"#80800000\" CUT 0 Linear RIGHT"
         );
         assert_eq!(
             lines(&s.execute(PlayoutType::Preview, &ctx(&t))),
-            ["main: LOADBG 2-10 \"#80800000\" CUT 1 Linear RIGHT "]
+            ["main: LOADBG 2-10 \"#80800000\" CUT 0 Linear RIGHT "]
         );
     }
 }

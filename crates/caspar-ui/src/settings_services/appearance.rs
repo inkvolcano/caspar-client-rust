@@ -1,8 +1,7 @@
 //! Settings > Appearance, fonts, the meters' clip level and the rundown's
 //! cached settings: what the dialog's `appearance_changed`,
 //! `apply_font_size`, `set_meter_clip_db` and `invalidate_rundown_config`
-//! reach, and what the `unitSettingsChanged` / `undoLimitChanged` events do
-//! to the hosted panels.
+//! reach, and what the `unitSettingsChanged` event does to the rundown.
 //!
 //! The original does these in place, on statics shared by every widget:
 //! `AppearanceSettings::load` fills `ColorCache` and `ChannelColor`,
@@ -26,7 +25,7 @@ use caspar_common::global::{channel_color, color_cache};
 use caspar_common::meter_ballistics;
 use caspar_panel_rundown::model::DisplaySettings;
 use caspar_panel_rundown::palette::channel_color::ChannelColorSettings;
-use caspar_rundown::undo::UndoStack;
+use caspar_panel_rundown::RundownViewModel;
 
 use crate::appearance::{Appearance, HEADER_PANELS};
 use crate::color;
@@ -150,7 +149,18 @@ pub fn display_settings(config: &Config) -> DisplaySettings {
         },
         active_indicator: appearance.active_indicator.clone(),
         autostep_highlight: appearance.autostep_highlight.clone(),
+        preview_redirect: false,
+        allow_shell_commands: config.get("AllowShellCommands") == "true",
     }
+}
+
+/// The rundown's settings read again; what the window sets per frame
+/// (the preview redirect) is kept.
+fn refresh_rundown(config: &Config, hosted: &mut HostedPanels) {
+    let vm = hosted.rundown_vm_mut();
+    let mut settings = display_settings(config);
+    settings.preview_redirect = vm.view().settings.preview_redirect;
+    vm.set_settings(settings);
 }
 
 /// The clock's colours follow `ColorCache` on every paint in the original.
@@ -172,19 +182,13 @@ fn restyle_clock(config: &Config, hosted: &mut HostedPanels) {
 
 /// What `MainWindow`'s constructor and the panels' constructors read once:
 /// the clip level (only when it reads as a number), the colour caches, the
-/// rundown's settings and its undo limit.
+/// rundown's settings. (The undo limit is `crate::host::undo`'s.)
 pub fn startup(config: &Config, hosted: &mut HostedPanels) {
     if let Some(clip) = qtcompat::to_double(config.get("MeterClipLevel")) {
         meter_ballistics::set_clip_db(clip);
     }
     load_globals(config);
-    hosted
-        .rundown_vm_mut()
-        .set_settings(display_settings(config));
-    let limit = UndoStack::<()>::limit_from_setting(config.get("UndoHistoryLimit"));
-    hosted
-        .rundown_vm_mut()
-        .edit(|rundown| rundown.set_undo_limit(limit));
+    refresh_rundown(config, hosted);
 }
 
 /// Puts what Settings changed into the window. `shell.config` must already
@@ -202,26 +206,12 @@ pub fn apply(changes: &AppearanceChanges, shell: &mut Shell, hosted: &mut Hosted
         shell.font_px = px as f32;
     }
     if changes.rundown_config {
-        hosted
-            .rundown_vm_mut()
-            .set_settings(display_settings(&shell.config));
+        refresh_rundown(&shell.config, hosted);
     }
 }
 
 /// `unitSettingsChanged` -> `RundownTreeWidget::refreshUnitLabels`: every row's
 /// delay and duration labels again, in the units now stored.
 pub fn unit_settings_changed(config: &Config, hosted: &mut HostedPanels) {
-    hosted
-        .rundown_vm_mut()
-        .set_settings(display_settings(config));
-}
-
-/// `undoLimitChanged` -> `RundownTreeBaseWidget::undoLimitChanged`:
-/// `QUndoStack::setUndoLimit`, which Qt takes only while the stack is empty.
-/// A limit of 0 or less is no limit.
-pub fn undo_limit_changed(limit: i32, hosted: &mut HostedPanels) {
-    let limit = usize::try_from(limit).unwrap_or(0);
-    hosted
-        .rundown_vm_mut()
-        .edit(|rundown| rundown.set_undo_limit(limit));
+    refresh_rundown(config, hosted);
 }

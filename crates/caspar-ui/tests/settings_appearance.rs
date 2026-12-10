@@ -71,8 +71,11 @@ impl Window {
                     self.shell.config = config(&self.services);
                     appearance::unit_settings_changed(&self.shell.config, &mut self.hosted);
                 }
-                WindowEvent::UndoLimitChanged(limit) => {
-                    appearance::undo_limit_changed(limit, &mut self.hosted);
+                WindowEvent::UndoLimit(limit) => {
+                    self.hosted
+                        .rundown
+                        .model
+                        .edit(|r| caspar_ui::host::undo::set_limit(r, limit));
                 }
                 _ => {}
             }
