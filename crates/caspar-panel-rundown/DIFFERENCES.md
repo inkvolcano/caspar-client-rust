@@ -109,7 +109,6 @@ original dialog against a local server). What differs:
 - **The dialog is an egui modal** sized like the .ui file (679x521); the tree's
   hidden Description and Url columns are not drawn. Clicking outside it does
   nothing, as with a Qt dialog; Escape rejects it. <!-- difference: panel-rundown/dialog-egui-modal -->
-- **Page Up/Down move 20 rows**, where Qt moves by the visible height. <!-- difference: panel-rundown/page-up-down-move-20-rows -->
 - Kept, though odd: the listing's last line is always dropped (a listing
   without a trailing newline loses a rundown), the HTTP status is ignored (an
   error page's lines are listed), and accepting with no row selected gives an
