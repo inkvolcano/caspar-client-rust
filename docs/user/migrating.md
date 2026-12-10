@@ -327,22 +327,10 @@ Joined to the window since the first version of this list, and tested there:
 - ~~**Server Status** process control and release checks.~~
 - ~~**Layout presets** saved from Settings.~~
 - ~~GPI box and keep-awake from Settings.~~
+- ~~**Watch folders** are polled.~~
 
 Still open:
 
-- ~~**Playing from the rundown.** Play, Stop, Load, Pause, Next, Update, Invoke,
-  Preview, Clear, Play Now and Panic, with their hotkeys, GPI and OSC triggers.
-  Rows fired by Simple Mode, the Shotbox and time triggers are logged but not
-  sent. (Work item 100.)~~ Joined.
-- ~~**File menu.** New, Open, Open Recent, Save, Save As, Reload and Close,
-  auto-save and the crash recovery prompt.~~ Joined.
-- ~~**Rundown tabs and split view.** Several rundowns in tabs, the split
-  view, copy and paste between rundowns, presets and gateways.~~ Joined.
-  Each tab plays its own items, as in the C++ client.
-- ~~**Inspector.** Item properties cannot be edited in the window yet. (Item 102.)~~ Joined.
-- ~~**Live, Preview, audio meters and loudness.** (Item 103.)~~ Joined.
-- ~~**Server configuration** from Server Status says "not ported yet". (Item 104.)~~ Joined.
-- ~~**Watch folders** are not polled.~~ Joined.
 - **Stored data dragged onto the Inspector's template data** is not taken
   yet; double click it in the Library, or drop it on the selected template
   row in the rundown, instead.
