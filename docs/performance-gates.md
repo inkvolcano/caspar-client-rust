@@ -24,7 +24,7 @@ drift shows too.
 | `library_read_10k_ms` | The 10,000 rows read back for the Library panel | 53 ms | the C++ `get_library_media_10k`, 53.2 ms (P2: 26-29 ms) |
 | `osc_50hz_dropped` | OSC updates lost: 200 paths at 50 Hz (10,000 messages a second, P38's load) into the real monitor listener and registry, 60 subscriptions (P27c) | 0 | none may be lost |
 | `osc_50hz_cpu_ms_per_s` | CPU spent receiving, batching and dispatching that OSC | 37.4 ms/s | P38: 33 ms/s at 10,000 messages/s, plus P27c's 4.4 ms/s |
-| `idle_cpu_percent` | The window with the 2,000-item rundown, left alone: CPU over the idle period | 150 % | no C++ figure; see "Idle CPU" below |
+| `idle_cpu_percent` | The window with the 2,000-item rundown, left alone: CPU over the idle period | 75 % | no C++ figure; see "Idle CPU" below |
 | `idle_rss_mb` | Its resident memory at the end | 400 MB | about 2x the port today |
 | `idle_rss_growth_mb` | Its memory growth over the idle period | 16 MB | no leaks (PERFORMANCE.md); same budget for the hour-long nightly run |
 
@@ -95,19 +95,16 @@ entry in `GATES` and a row in the table above.
   rundown tabs rewrite that landed on main at the same time keeps the colour
   on the item and builds the view once; with it, starting with that rundown
   takes about 0.27 s. The gate keeps it there.
-* **An idle window redrew nonstop**, as fast as the display allowed (230 %
-  CPU under Xvfb): the window title was sent to egui every frame, and every
-  viewport command asks egui for another frame. It is sent only when it
-  changes now.
+* **An idle window redrew nonstop** (230 % CPU under Xvfb): the window
+  title was sent to egui every frame, and every viewport command asks egui
+  for another frame. Item 119 (window performance) fixed the same thing at
+  the same time and replaced the fixed 50 ms redraw with a waker; with both,
+  the idle window is about 30 % of a core under Xvfb.
 
 ## Idle CPU
 
 The runner has no GPU: under Xvfb every frame is drawn in software
-(llvmpipe), and the window still asks for a frame every 50 ms (app.rs, "The
-meters and the clock move"), which also pumps the core's events into the
-window. That is why the idle figure is 80-100 % of a core on CI; the same
-frames drawn by a GPU cost a few per cent. The budget is set above today's
-figure and the margin against main is what guards it. Bringing it down
-means the core waking the window when an event arrives (and the meters and
-clocks asking for their own frames) instead of the fixed 50 ms tick; that
-also touches on-air latency (item 190), so it is a change of its own.
+(llvmpipe), so the idle figure (about 30 % of a core) is mostly the cost of
+drawing the frames the window still asks for (clock, timers). A GPU draws
+the same frames for far less. The budget leaves room for that; the margin
+against main is what catches a new redraw loop.

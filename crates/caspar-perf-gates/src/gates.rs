@@ -111,8 +111,8 @@ pub const GATES: &[Gate] = &[
         better: Better::Lower,
         margin: 0.15,
         slack: 5.0,
-        budget: 150.0,
-        source: "C++ logs \"Building N rundown items took M ms\" at 150 ms or more (build 269)",
+        budget: 75.0,
+        source: "no C++ figure; under Xvfb every frame is drawn in software (llvmpipe), so this is about 30 % today (item 119's repaint waker); a GPU draws the same frames for far less",
     },
     Gate {
         metric: "library_load_10k_ms",
