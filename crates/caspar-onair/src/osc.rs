@@ -179,6 +179,19 @@ mod tests {
     fn a_set_needs_a_time_and_a_rate_above_zero() {
         assert_eq!(feed(&mut MovieOsc::default(), 0.0), None);
         let mut osc = MovieOsc::default();
+        osc.receive(MovieOscMessage::FramesPerSecond(25.0), "AMB");
+        osc.receive(
+            MovieOscMessage::Time {
+                time: 4.0,
+                total: 0.0,
+            },
+            "AMB",
+        );
+        assert_eq!(
+            osc.receive(MovieOscMessage::Name("amb.mp4".into()), "AMB"),
+            None
+        );
+        let mut osc = MovieOsc::default();
         osc.receive(MovieOscMessage::FramesPerSecond(0.0), "AMB");
         osc.receive(
             MovieOscMessage::Time {
