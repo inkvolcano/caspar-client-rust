@@ -13,6 +13,7 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 591 entries: 506 of 513 behaviour entries have a test, 38 cannot be tested in CI, 40 are not behaviour.
 595 entries: 510 of 517 behaviour entries have a test, 38 cannot be tested in CI, 40 are not behaviour.
+594 entries: 509 of 516 behaviour entries have a test, 38 cannot be tested in CI, 40 are not behaviour.
 
 ## caspar-amcp
 
@@ -902,4 +903,5 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `qtcompat/ipvfuture-host-qt-cannot-parse-leaves` [An IPvFuture host Qt cannot parse leaves what it parsed so far in `host()`.](../crates/qtcompat/DIFFERENCES.md#L30) | [`regressions`](../crates/qtcompat/tests/differential.rs#L1175) |
 | `qtcompat/qurl-fromencoded-reads-bad-utf-8` [`QUrl::fromEncoded` reads bad UTF-8 as `QString::fromUtf8` does (one U+FFFD per byte).](../crates/qtcompat/DIFFERENCES.md#L31) | [`regressions`](../crates/qtcompat/tests/differential.rs#L1176) |
 | `qtcompat/qurl-toace-forbids-leading-dot-non` [`QUrl::toAce` forbids a leading dot, and for non-ASCII names only maps, normalises and punycode-encodes: it...](../crates/qtcompat/DIFFERENCES.md#L32) | [`regressions`](../crates/qtcompat/tests/differential.rs#L1177) |
+| `qtcompat/line-control-redo-cursor-clamped` [An undo or redo never leaves the cursor or the selection past the text.](../crates/qtcompat/DIFFERENCES.md#L38) | [`random_edits_with_undo_and_redo_keep_the_selection_inside_the_text`](../crates/qtcompat/tests/edit_engines_random.rs#L41) |
 

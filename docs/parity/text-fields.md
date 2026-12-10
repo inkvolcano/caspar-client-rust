@@ -54,6 +54,11 @@ key scheme, `windows.golden`) and on xcb under Xvfb (X11 scheme,
   cursor) and Tab leaves it; in an editable one Tab and Backtab insert a tab
   unless `tabChangesFocus` is set (the Inspector note and the key/value
   dialog set it, as the C++ does).
+- Focus that arrives by Tab or Backtab selects all of a line edit's text,
+  unless part of it is selected already (`QLineEdit::focusInEvent`).
+- An input method's text goes in only when it is committed, as one insert
+  (one undo step); the composition in progress never reaches the field's
+  text or the item behind it.
 - Typing with Ctrl or Ctrl+Shift held inserts nothing
   (`QInputControl::isAcceptableInput`).
 - Enter keeps the focus in a line edit (`returnPressed`); `editingFinished`
@@ -70,6 +75,8 @@ key scheme, `windows.golden`) and on xcb under Xvfb (X11 scheme,
   feature is on (PR #343): without it egui-winit sends no Paste event. The
   menu's Paste and Copy/Cut work through the shell clipboard hooks
   (`set_clipboard_reader`/`set_clipboard_writer`, installed by caspar-ui).
+- The composition in progress is shown only by the input method's own
+  window, not inline in the field as Qt draws it.
 - Up/Down/Page Up/Page Down/Home/End in a multi-line field move by egui's
   laid-out rows; the rest of the keys are Qt's.
 - A field's undo history is kept by its id; a field whose id changes (a row

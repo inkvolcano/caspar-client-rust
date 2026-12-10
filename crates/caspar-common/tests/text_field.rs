@@ -540,3 +540,131 @@ fn the_right_click_menu_is_qts_and_its_entries_work() {
     m.frame(vec![key_event(Key::Z, ctrl)]);
     assert_eq!(m.text, "hello");
 }
+
+// ── Deep review batch 12 ──────────────────────────────────────────
+
+fn line_window(text: &str) -> Window {
+    let mut w = Window {
+        ctx: egui::Context::default(),
+        text: text.to_string(),
+        multiline: false,
+        read_only: false,
+        password: false,
+        tab_focus: false,
+        max: None,
+        validator: None,
+        clipboard: Arc::new(Mutex::new(String::new())),
+        field_id: egui::Id::NULL.with("field"),
+        after_id: egui::Id::NULL,
+        before_id: egui::Id::NULL,
+    };
+    set_key_scheme(&w.ctx, Scheme::Windows);
+    w.frame(vec![], Modifiers::default());
+    w
+}
+
+fn focused_line_window(text: &str) -> Window {
+    let mut w = line_window(text);
+    w.ctx.memory_mut(|m| m.request_focus(w.field_id));
+    w.frame(vec![], Modifiers::default());
+    w
+}
+
+#[test]
+fn only_committed_input_method_text_goes_in() {
+    let mut w = focused_line_window("");
+    // A composition in progress is the input method's, not the field's.
+    for preedit in ["n", "ni", "nih", "你"] {
+        w.frame(
+            vec![Event::Ime(egui::ImeEvent::Preedit {
+                text: preedit.to_string(),
+                active_range_chars: None,
+            })],
+            Modifiers::default(),
+        );
+        assert_eq!(w.text, "", "preedit {preedit}");
+    }
+    w.frame(
+        vec![Event::Ime(egui::ImeEvent::Commit("你好".to_string()))],
+        Modifiers::default(),
+    );
+    assert_eq!(w.text, "你好");
+    // One insert: one Ctrl+Z takes it back.
+    let ctrl = Modifiers {
+        ctrl: true,
+        command: true,
+        ..Default::default()
+    };
+    w.frame(vec![key_event(Key::Z, ctrl)], ctrl);
+    assert_eq!(w.text, "");
+}
+
+#[test]
+fn tab_into_a_line_edit_selects_all_of_it() {
+    let mut w = line_window("hello");
+    w.ctx.memory_mut(|m| m.request_focus(w.before_id));
+    w.frame(vec![], Modifiers::default());
+    assert_eq!(w.focus(), "before");
+    w.frame(
+        vec![key_event(Key::Tab, Modifiers::default())],
+        Modifiers::default(),
+    );
+    w.frame(vec![], Modifiers::default());
+    assert_eq!(w.focus(), "field");
+    let (cursor, anchor) = w.state();
+    assert_eq!((anchor.min(cursor), anchor.max(cursor)), (0, 5));
+    // Typing replaces it.
+    w.frame(vec![Event::Text("x".into())], Modifiers::default());
+    assert_eq!(w.text, "x");
+}
+
+#[test]
+fn copy_reaches_egui_too_so_paste_in_another_field_gets_it() {
+    let mut w = focused_line_window("hello");
+    // The shell's own clipboard hook is installed, as in the window.
+    let shell = Arc::new(Mutex::new(String::new()));
+    let s = shell.clone();
+    caspar_common::text_field::set_clipboard_writer(
+        &w.ctx,
+        Arc::new(move |t: &str| *s.lock().unwrap() = t.to_string()),
+    );
+    let ctrl = Modifiers {
+        ctrl: true,
+        command: true,
+        ..Default::default()
+    };
+    w.frame(vec![key_event(Key::A, ctrl)], ctrl);
+    w.frame(vec![Event::Copy], ctrl);
+    assert_eq!(*shell.lock().unwrap(), "hello");
+    // egui's copy (what egui-winit's clipboard and its Paste event hold).
+    assert_eq!(*w.clipboard.lock().unwrap(), "hello");
+    let mut other = focused_line_window("");
+    let pasted = w.clipboard.lock().unwrap().clone();
+    other.frame(vec![Event::Paste(pasted)], ctrl);
+    assert_eq!(other.text, "hello");
+}
+
+#[test]
+fn redo_after_two_pastes_keeps_the_cursor_in_the_text() {
+    // Qt leaves the cursor one past the end here; a Backspace then must not
+    // panic (difference qtcompat/line-control-redo-cursor-clamped).
+    let mut w = focused_line_window("ab");
+    let ctrl = Modifiers {
+        ctrl: true,
+        command: true,
+        ..Default::default()
+    };
+    w.frame(vec![Event::Paste("x y".into())], ctrl);
+    w.frame(vec![Event::Paste("x y".into())], ctrl);
+    w.frame(vec![key_event(Key::Z, ctrl)], ctrl);
+    w.frame(vec![key_event(Key::Z, ctrl)], ctrl);
+    assert_eq!(w.text, "ab");
+    w.frame(vec![key_event(Key::Y, ctrl)], ctrl);
+    assert_eq!(w.text, "abx y");
+    assert!(w.state().0 <= 5);
+    w.frame(
+        vec![key_event(Key::Backspace, Modifiers::default())],
+        Modifiers::default(),
+    );
+    assert_eq!(w.text, "abx ");
+}
