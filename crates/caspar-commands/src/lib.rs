@@ -21,6 +21,7 @@ pub mod item_types;
 pub mod key_value;
 pub mod ptree;
 pub mod qt;
+pub mod rundown_file;
 pub mod rundown_xml;
 pub mod signals;
 pub mod transform;

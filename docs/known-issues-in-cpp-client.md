@@ -51,6 +51,7 @@ Severity:
 | 27 | NDI | Minor | A runtime missing an expected function is called through a null pointer | an old or partial NDI runtime |
 | 28 | DB | Minor | `getTypeByValue` always returns an empty name | no caller today |
 | 29 | Rundown | Degraded | Each edit to a linked clone duplicates the template data / HTTP key-value rows of its siblings | clone groups with Template, HTTP GET or HTTP POST items |
+| 30 | Rundown | Minor | A carriage return inside a saved value is lost the next time the file opens | a value containing `&#13;` or a pasted CR |
 
 ## 1. AMCP: the client goes deaf to a server after a `400` reply
 
@@ -399,6 +400,25 @@ Severity:
 - **Rust:** kept as the original does it (caspar-commands DIFFERENCES.md), so
   files and behaviour match. Fixing it means clearing the models before
   reading, in both clients; nick to decide.
+
+## 30. Rundown: a carriage return inside a value does not survive save and open
+
+- **Where:** `src/Widgets/Rundown/RundownTreeWidget.cpp:1504` opens rundowns
+  with `QIODevice::Text`, which drops every `\r` byte before the XML is
+  parsed (`LibraryWidget::importPreset` does the same for presets).
+  `QXmlStreamWriter` writes a `\r` inside element text raw, not as `&#13;`.
+- **Effect:** a label, note, custom command, template data value... holding a
+  carriage return (from `&#13;` in a hand-edited or generated file, or text
+  pasted from Windows) is saved with it, and loses it on the next open; a
+  Custom Command `a\r\nb` becomes `a\nb`. The same file therefore saves to
+  different bytes once more after reopening.
+- **Reproduce:** open `crates/caspar-commands/tests/compat/edited/carriage-return-escapes.xml`
+  in the C++ client, save it, reopen it and save again: the second save
+  differs (oracle `oracle/rundown`, file
+  `edited/carriage-return-escapes.saved.xml`).
+- **Rust:** kept as the original does it (`caspar_commands::rundown_file`), so
+  both clients read each other's files the same way. A fix would be writing
+  `\r` as `&#13;` in both.
 
 ## Kept up to date
 

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>false</allowremotetriggering>
+    <hardout>07:05:00</hardout>
+    <item>
+        <type>MOVIE</type>
+        <devicename></devicename>
+        <label>attributes and comments are ignored</label>
+        <name>AMB &amp; &lt;more&gt;</name>
+        <channel>3</channel>
+        <videolayer>10</videolayer>
+        <delay>0</delay>
+        <duration>0</duration>
+        <allowgpi>false</allowgpi>
+        <allowremotetriggering>false</allowremotetriggering>
+        <remotetriggerid></remotetriggerid>
+        <storyid></storyid>
+        <triggerbank>0</triggerbank>
+        <transition>CUT</transition>
+        <transitionDuration>0</transitionDuration>
+        <tween>Linear</tween>
+        <direction>RIGHT</direction>
+        <seek>12</seek>
+        <length>0</length>
+        <loop>true</loop>
+        <freezeonload>false</freezeonload>
+        <triggeronnext>false</triggeronnext>
+        <autoplay>false</autoplay>
+        <autoloop>false</autoloop>
+        <autoloopdelay>5</autoloopdelay>
+        <color>Transparent</color>
+        <timecode></timecode>
+    </item>
+    <item>
+        <type>SEPARATOR</type>
+        <devicename></devicename>
+        <label></label>
+        <name></name>
+        <channel>1</channel>
+        <videolayer>10</videolayer>
+        <delay>0</delay>
+        <duration>0</duration>
+        <allowgpi>false</allowgpi>
+        <allowremotetriggering>false</allowremotetriggering>
+        <remotetriggerid></remotetriggerid>
+        <storyid></storyid>
+        <triggerbank>0</triggerbank>
+        <color>rgba(150, 25, 25, 160)</color>
+    </item>
+</items>

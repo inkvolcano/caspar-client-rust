@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<items>
+    <allowremotetriggering>true</allowremotetriggering>
+    <item>
+        <type>STILL</type>
+        <devicename></devicename>
+        <label>Line one</label>
+        <name>LOGO</name>
+        <channel>1</channel>
+        <videolayer>10</videolayer>
+        <delay>0</delay>
+        <duration>0</duration>
+        <allowgpi>false</allowgpi>
+        <allowremotetriggering>false</allowremotetriggering>
+        <remotetriggerid></remotetriggerid>
+        <storyid></storyid>
+        <triggerbank>0</triggerbank>
+        <note>first
+second</note>
+        <transition>CUT</transition>
+        <transitionDuration>0</transitionDuration>
+        <tween>Linear</tween>
+        <direction>RIGHT</direction>
+        <useauto>false</useauto>
+        <triggeronnext>false</triggeronnext>
+        <autoplay>false</autoplay>
+        <autoloop>false</autoloop>
+        <autoloopdelay>5</autoloopdelay>
+        <color>Transparent</color>
+    </item>
+</items>
