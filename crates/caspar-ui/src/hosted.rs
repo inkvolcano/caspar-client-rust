@@ -264,6 +264,8 @@ pub struct HostedPanels {
     pub action: crate::host::action::HostedAction,
     /// The Inspector and Simple Mode inspector, on the hosted rundown.
     pub inspector: crate::host::inspector::InspectorHosting,
+    /// The Live Run Sheet's view of the open rundowns.
+    pub live_run_sheet: crate::host::live_run_sheet::LiveRunSheetHost,
 }
 
 fn collapsed(config: &Config, id: &str) -> bool {
@@ -327,6 +329,11 @@ impl HostedPanels {
             config.get("ShowSTEPButton"),
             config.get("DisconnectMode"),
         ));
+        let media = crate::host::preview::MediaPanels::new(config, services, safe_start);
+        let sheets = crate::host::sheets::HostedSheets::new(services, safe_start);
+        let live_run_sheet =
+            crate::host::live_run_sheet::LiveRunSheetHost::new(sheets.services.clone());
+        live_run_sheet.live.set_monitors(media.monitors.clone());
         let mut hosted = HostedPanels {
             library,
             rundown,
@@ -338,18 +345,19 @@ impl HostedPanels {
             performance: PerformancePanel::new(collapsed(config, "Performance")),
             server_status,
             ndi: crate::ndi::panel(config, safe_start),
-            media: crate::host::preview::MediaPanels::new(config, services, safe_start),
+            media,
             shell_compact: false,
             onair: crate::onair_host::OnAirHost::new(),
             onair_events: Vec::new(),
             http_responses: caspar_web::HttpResponseLog::instance().subscribe(),
             preview_redirect: false,
             ops: crate::host::ops::OpsHost::new(config, services, safe_start),
-            sheets: crate::host::sheets::HostedSheets::new(services, safe_start),
+            sheets,
             action: crate::host::action::HostedAction::new(crate::theme::Theme::from_config(
                 config.get("Theme"),
             )),
             inspector: crate::host::inspector::InspectorHosting::new(),
+            live_run_sheet,
         };
         let links = crate::host::inspector::InspectorLinks {
             media_info: Some(hosted.ops.media_info.clone()),
@@ -391,6 +399,12 @@ impl HostedPanels {
         if effects.is_empty() && !self.onair.due() {
             return;
         }
+        // A row played again loses its STOPPED badge.
+        for effect in &effects {
+            if let caspar_rundown::Effect::Execute { item, .. } = effect {
+                self.rundown.model.clear_stopped(*item);
+            }
+        }
         let mut outside = crate::onair_host::Outside::of(services);
         outside.preview_redirect = self.preview_redirect;
         let onair = &mut self.onair;
@@ -414,6 +428,9 @@ impl HostedPanels {
     ) {
         // What the rundown reported before this goes first.
         self.play(services);
+        if let Some(item) = item {
+            self.rundown.model.clear_stopped(item);
+        }
         let mut outside = crate::onair_host::Outside::of(services);
         outside.preview_redirect = self.preview_redirect;
         let onair = &mut self.onair;
@@ -607,11 +624,16 @@ impl HostedPanels {
                 Event::Item(_) => {}
                 // A panic in the on-air engine, caught; the rest of the
                 // rundown plays on. The report is in the client log.
-                Event::Fault { item, .. } => {
+                Event::Fault { item, message } => {
                     let label = item
                         .and_then(|id| self.rundown.model.rundown().tree().get(id))
                         .map(|node| node.item.label.clone());
                     status.push(StatusMessage::timed(fault_text(label.as_deref()), 10000));
+                    if let Some(id) = item {
+                        self.rundown
+                            .model
+                            .mark_stopped(id, stopped_text(now, &message));
+                    }
                 }
             }
         }
@@ -663,6 +685,17 @@ impl HostedPanels {
                 _ => {}
             }
         }
+        // What went on and off air, for the live run sheet.
+        let executed = self.onair.take_executed();
+        if !executed.is_empty() {
+            use caspar_panel_rundown::RundownViewModel;
+            let view = self.rundown.model.view();
+            for (item, action) in executed {
+                self.live_run_sheet
+                    .note_executed(view, item.raw(), action, now_ms);
+            }
+        }
+        self.live_run_sheet.sync(&self.rundown.model, now_ms);
         self.sheets
             .pump(&mut self.activity, &mut self.http_log, &time, now_ms);
         status
@@ -1284,6 +1317,14 @@ fn fault_text(label: Option<&str>) -> String {
         ),
         None => "The on-air engine hit an error; playout carries on (see the client log).".to_string(),
     }
+}
+
+/// The STOPPED badge's hover text.
+fn stopped_text(now: chrono::DateTime<chrono::Local>, message: &str) -> String {
+    format!(
+        "Stopped after an error at {}. Play it again to retry; the rest of the rundown carries on.\n{message}",
+        now.format("%H:%M:%S")
+    )
 }
 
 #[cfg(test)]
