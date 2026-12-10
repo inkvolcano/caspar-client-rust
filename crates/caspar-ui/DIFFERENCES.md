@@ -35,7 +35,9 @@
   is drawn in the theme's text colour and reads on the box in every theme.
   nick chose this on 2026-12-10 (item 391). <!-- difference: ui/light-check-box-tick-shows -->
 - **The dock tab bar grows with the font size.** 22 px at the 12 px default
-  (24 in Curve), as the original; at other sizes Qt's font height plus the tab's padding. <!-- difference: ui/dock-tab-bar-grows-font-size -->
+  (24 in Curve, 26 for Curve's HTTP log), as the original; at other sizes
+  Qt's font height or the tab's `min-height`, whichever is more, plus the
+  panel's selected-tab padding and border, so it never drops under 22. <!-- difference: ui/dock-tab-bar-grows-font-size -->
 
 ## Colour text (`src/color.rs`)
 
