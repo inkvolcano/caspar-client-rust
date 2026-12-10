@@ -190,6 +190,7 @@ impl CoreRundownVm {
         &self.hard_out
     }
 
+    /// Sets the hard-out time shown in the rundown.
     pub fn set_hard_out(&mut self, hard_out: &str) {
         self.hard_out = hard_out.to_string();
         self.rebuild();

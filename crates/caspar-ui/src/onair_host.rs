@@ -130,7 +130,9 @@ impl Host for Offline {
 /// What the playout layer talks to on one call: the servers, the client,
 /// the GPI box.
 pub struct Outside {
+    /// The servers the items play on.
     pub servers: Box<dyn Servers>,
+    /// The client side: rundowns, status and preview.
     pub host: Box<dyn Host>,
     /// `GpiManager::getGpiDevice()->trigger(port)`; `None` without a GPI
     /// box, and the pulse goes nowhere.
@@ -214,6 +216,7 @@ impl std::fmt::Debug for OnAirHost {
 const MOVIE_RESYNC: Duration = Duration::from_millis(500);
 
 impl OnAirHost {
+    /// An on-air host over the client's OSC registry.
     pub fn new() -> Self {
         Self::with_registry(ClientCore::osc_registry().clone())
     }
@@ -242,6 +245,7 @@ impl OnAirHost {
         self.offset_ms += ms;
     }
 
+    /// The playout engine.
     pub fn playout(&self) -> &Playout {
         &self.playout
     }

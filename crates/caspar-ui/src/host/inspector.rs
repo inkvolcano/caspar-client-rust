@@ -536,7 +536,9 @@ pub struct InspectorLinks {
 /// The Sheets panel's resolver, as the Inspector's expected-row box uses it.
 #[derive(Clone)]
 pub struct SheetsLink {
+    /// The Sheets data resolver.
     pub resolver: SheetDataResolver,
+    /// The Tokio runtime the resolver runs on, if any.
     pub runtime: Option<tokio::runtime::Handle>,
 }
 

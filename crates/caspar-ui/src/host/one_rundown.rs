@@ -26,6 +26,7 @@ use crate::rundown_vm::{CoreRundownVm, NEW_RUNDOWN, TAB};
 /// What the shell keeps for its one tab besides the rundown itself.
 #[derive(Default)]
 pub struct OneRundown {
+    /// The tab's file: path, modified flag and auto-save.
     pub file: RundownFile,
     rows: Rows,
 }
