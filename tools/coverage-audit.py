@@ -46,6 +46,7 @@ ITEMS = {
     22: ("caspar-ops (simple mode, shotbox, triggers)", "started"),
     23: ("caspar-updater (updates, server mgmt, bug reports)", "started"),
     24: ("caspar-push (second binary)", "started"),
+    58: ("caspar-panel-rundown open_from_url (Open Rundown from URL)", "started"),
     34: ("packaging: Windows", "backlog"),
     35: ("packaging: macOS and Linux", "backlog"),
     39: ("docs", "backlog"),
@@ -191,6 +192,8 @@ def classify(path, root):
             return 17
         if stem in RUNDOWN_LOGIC:
             return 10
+        if stem == "OpenRundownFromUrlDialog":
+            return 58
         return None
     if d == "src/Widgets/Utils":
         return 10
@@ -243,7 +246,6 @@ GAP_NOTES = {
         "formatDuration, timecodeToSeconds, getChannelFps) fit caspar-common; badges/styles/config cache/pixmaps "
         "fit item 17. Item 10 has only logPlayoutAction names and the channel-lock check",
     "src/Widgets/Rundown/RundownItemFactory": "item type name -> item mapping; needs a Rust registry (item 8 or 17)",
-    "src/Widgets/Rundown/OpenRundownFromUrlDialog": "Open Rundown from URL dialog and its download",
     "src/Widgets/Action/ActionWidget": "the Action panel (in MainWindow.ui) and its AddActionItemEvent",
     "tools/check-all": "one command running every suite; the Rust side needs a CI equivalent",
     "tools/check-panels": "panel id -> widget check; must become a Rust test once panels are wired (item 29)",

@@ -23,6 +23,7 @@ behaviour and needs reading.
 | `ndi_layout_oracle` | NDI SDK headers in `lib/ndi/include`: struct, field and function-table layout | `crates/caspar-ndi/tests/golden/` |
 | `common_media/common_media_oracle` | Batch B of `src/Common`: media info, loudness/meters, NDI and presenter commands, reference capture/image strings, watch folders, OGraf, template preview/root/scan, and Qt's JSON reader/writer through them (`common_media/build.sh`) | `crates/caspar-common/tests/golden/common_media.txt` |
 | `theme/theme_oracle` | `Common/Global.h` colours and `ChannelColor`, `Common/ChannelBadge.h`, `QColor::fromHslF`, and the three themes' stylesheets rendered offscreen (pixels sampled per palette field, plus a gallery PNG) | `crates/caspar-ui/tests/golden/theme/` |
+| `open_from_url/open_from_url_oracle` (`oracle/open_from_url/build.sh`) | `Widgets/Rundown/OpenRundownFromUrlDialog` itself (DatabaseManager stubbed) against a local HTTP server, plus `RundownTreeWidget`'s URL download, MD5 and repository subscription split; needs `qt6-base-dev-tools` for `uic` | `crates/caspar-panel-rundown/tests/open_from_url/golden.txt` |
 
 The only liberty taken is `#define private public` around the original's
 headers, so the reply parser can be fed lines without a socket.
