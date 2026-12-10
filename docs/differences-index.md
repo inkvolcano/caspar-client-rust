@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-484 entries: 100 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
+484 entries: 103 of 431 behaviour entries have a test, 7 cannot be tested in CI, 46 are not behaviour.
 
 ## caspar-amcp
 
@@ -483,9 +483,9 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
 | Entry | Test |
 | --- | --- |
-| `screens/window-no-screen-shows-comes-back` [A window that no screen shows comes back](../crates/caspar-screens/DIFFERENCES.md#L3) | **missing** |
-| `screens/wayland-has-no-answer` [Wayland has no answer.](../crates/caspar-screens/DIFFERENCES.md#L9) | **missing** |
-| `screens/x11-scale-factor` [X11 scale factor](../crates/caspar-screens/DIFFERENCES.md#L12) | **missing** |
+| `screens/window-no-screen-shows-comes-back` [A window that no screen shows comes back](../crates/caspar-screens/DIFFERENCES.md#L3) | [`a_window_whose_monitor_is_gone_comes_back_to_the_primary`](../crates/caspar-screens/src/rules.rs#L122) |
+| `screens/wayland-has-no-answer` [Wayland has no answer.](../crates/caspar-screens/DIFFERENCES.md#L9) | [`under_wayland_there_is_no_answer`](../crates/caspar-screens/src/platform/x11.rs#L159) |
+| `screens/x11-scale-factor` [X11 scale factor](../crates/caspar-screens/DIFFERENCES.md#L12) | [`reads_xft_dpi`](../crates/caspar-screens/src/platform/x11.rs#L152) |
 
 ## caspar-settings
 
