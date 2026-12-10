@@ -6,8 +6,8 @@
 //! own way, checked against Qt by `oracle/sheets` (`json.golden`):
 //!
 //! - object keys sorted in UTF-16 order (`QJsonObject` is a sorted map);
-//! - a number that is a whole value and fits in an `i64` is written as an
-//!   integer (Qt stores it as one), anything else as the shorter of plain and
+//! - a number that is a whole value no larger than 2^53 is written as an
+//!   integer, anything else as the shorter of plain and
 //!   exponent notation, the exponent at least two digits (`1e-04`, `1e+21`);
 //! - `\b \f \n \r \t`, `\"` and `\\` escaped, other control characters as
 //!   `\u00xx` in lower case, everything else (DEL and non-ASCII too) as UTF-8;
@@ -157,9 +157,10 @@ pub fn double(d: f64) -> String {
 }
 
 fn whole(d: f64) -> Option<i64> {
-    // -2^63 <= d < 2^63 and no fraction: Qt keeps it as an integer.
-    if d.fract() == 0.0 && (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&d)
-    {
+    // No fraction and |d| <= 2^53: Qt's writer prints it as an integer.
+    // Anything larger goes through 'g' (1e16 is "1e+16"), measured by
+    // oracle/sheets/json_numbers_oracle.cpp; found by mutation testing.
+    if d.fract() == 0.0 && d.abs() <= 9_007_199_254_740_992.0 {
         Some(d as i64)
     } else {
         None
