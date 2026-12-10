@@ -64,6 +64,10 @@ use caspar_rundown::{
     ActionSource, CommandRundown, Host, ItemId, PlayoutType, RundownCommand, TriggerBanks,
 };
 
+/// Wider random shows and the shrinker (work item 348).
+#[path = "timeline_oracle/shows.rs"]
+mod shows;
+
 const MAIN: &str = "Studio A";
 const BACKUP: &str = "Backup";
 /// Both servers' address, as the client resolves it.
@@ -1051,33 +1055,98 @@ fn oracle() -> Option<PathBuf> {
     }
 }
 
+/// How long one case may take the oracle (its clock is virtual, so a case
+/// takes well under a second unless the original never goes idle).
+const ORACLE_CASE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Runs the oracle on one case and collects what it wrote; `None` when it
+/// was still running after [`ORACLE_CASE_TIMEOUT`] (it is killed).
+fn oracle_output(command: &mut std::process::Command) -> Option<std::process::Output> {
+    use std::io::Read as _;
+    let mut child = command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("the oracle runs");
+    // Drained on threads so a full pipe never stalls the oracle.
+    let mut stdout = child.stdout.take().unwrap();
+    let mut stderr = child.stderr.take().unwrap();
+    let out = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stdout.read_to_end(&mut bytes);
+        bytes
+    });
+    let err = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stderr.read_to_end(&mut bytes);
+        bytes
+    });
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("the oracle can be waited for") {
+            break status;
+        }
+        if started.elapsed() > ORACLE_CASE_TIMEOUT {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    Some(std::process::Output {
+        status,
+        stdout: out.join().unwrap(),
+        stderr: err.join().unwrap(),
+    })
+}
+
 /// Runs each case in its own oracle process (four at a time), so nothing
 /// one case left running reaches the next, and joins the transcripts.
 fn run_oracle(oracle: &Path, cases: &[Case]) -> String {
+    try_run_oracle(oracle, cases)
+        .into_iter()
+        .zip(cases)
+        .map(|(transcript, case)| {
+            transcript.unwrap_or_else(|error| {
+                let mut text = String::new();
+                case.write(&mut text);
+                panic!("{error}:\n{text}")
+            })
+        })
+        .collect()
+}
+
+/// [`run_oracle`] without panicking: each case's transcript, or why the
+/// oracle gave none (it hung or failed). For the shrinker, whose tries may
+/// make a show the original cannot finish.
+fn try_run_oracle(oracle: &Path, cases: &[Case]) -> Vec<Result<String, String>> {
     let folder = tempfile::tempdir().unwrap();
-    let run_one = |case: &Case| -> String {
+    let run_one = |case: &Case| -> Result<String, String> {
         let mut text = String::new();
         case.write(&mut text);
         let home = folder.path().join(&case.name);
         std::fs::create_dir_all(&home).unwrap();
         let file = home.join("timeline.cases");
         std::fs::write(&file, &text).unwrap();
-        let output = std::process::Command::new(oracle)
-            .arg(&file)
-            .env("QT_QPA_PLATFORM", "offscreen")
-            .env("HOME", &home)
-            .env("XDG_RUNTIME_DIR", &home)
-            .output()
-            .expect("the oracle runs");
-        assert!(
-            output.status.success(),
-            "the oracle failed on case {}: {}",
-            case.name,
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8(output.stdout).unwrap()
+        let output = oracle_output(
+            std::process::Command::new(oracle)
+                .arg(&file)
+                .env("QT_QPA_PLATFORM", "offscreen")
+                .env("HOME", &home)
+                .env("XDG_RUNTIME_DIR", &home),
+        )
+        .ok_or_else(|| format!("the oracle hung on case {}", case.name))?;
+        if !output.status.success() {
+            return Err(format!(
+                "the oracle failed on case {}: {}",
+                case.name,
+                String::from_utf8_lossy(&output.stderr)
+            ));
+        }
+        Ok(String::from_utf8(output.stdout).unwrap())
     };
-    let mut transcripts = vec![String::new(); cases.len()];
+    let mut transcripts = vec![Ok(String::new()); cases.len()];
     for (chunk, slots) in cases.chunks(4).zip(transcripts.chunks_mut(4)) {
         std::thread::scope(|scope| {
             let handles: Vec<_> = chunk
@@ -1092,7 +1161,7 @@ fn run_oracle(oracle: &Path, cases: &[Case]) -> String {
             }
         });
     }
-    transcripts.concat()
+    transcripts
 }
 
 fn random_cases(seed: u64, count: usize) -> Vec<Case> {

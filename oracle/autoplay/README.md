@@ -14,6 +14,48 @@ is compared command for command, to the millisecond
   also runs fresh random cases (`DIFF_CASES`, default 40; `DIFF_SEED` to
   replay; `DIFF_REQUIRE_ORACLE=1` in CI).
 
+## Random shows (work item 348)
+
+`crates/caspar-onair/tests/timeline_oracle/shows.rs` drives the same oracle
+with wider random shows: movies, stills, templates, audio, solid colours,
+opacity/volume (some deferred), custom commands, Clear Output, Fade to
+Black, Stop Auto-Loops and separators; groups two deep, collapsed or open;
+autoplay gateway pairs (with one or two exits) anywhere in the rundown; and
+up to nine steps of every key the oracle knows, Auto-Loop on and off, at
+random times, some at the same millisecond or within a frame or two of
+another.
+
+- `golden_shows_match_the_original`: `tests/golden/shows.{cases,transcript}`
+  (seed 348, written by `build.sh`), always runs.
+- `random_shows_match_the_oracle`: `SHOW_CASES` fresh shows (default 30;
+  `DIFF_SEED` replays). Each show that differs (up to `SHOW_SHRINK`, default
+  3) is **shrunk**: rows, whole groups, group levels, steps and the end are
+  taken away, step times rounded, and delays, durations, autoplay, loops,
+  transitions, Trigger on Next, freeze and defer set back to plain, one at a
+  time, keeping each change while the original and the port still part
+  (excused #194 cases do not count). Four tries run at a time, at most
+  `SHOW_SHRINK_RUNS` (default 400) oracle runs per show. The report shows the
+  shrunk case's first difference and its text; `SHOW_FAILURES=<file>` also
+  writes the shrunk cases there, ready for `AUTOPLAY_CASES=<file>`.
+
+Gateways: one pair per show, its entrance before its exits in file order.
+Two pairs, or an exit ahead of its entrance, can lead the hand-over round in
+a circle, on which the original loops for ever
+(`rundown/autoplay-gateway-circle-skipped`). A shrink try the oracle hangs
+or fails on counts as not differing.
+
+The oracle never shows its window, so a plain `setCurrentItem` does not
+scroll there (`QAbstractItemView::currentChanged` only scrolls a visible
+view): only explicit `scrollToItem` expansion is compared. The port also
+opens the groups above a command gateway's relay target, as the shown C++
+window does (unit tests in caspar-rundown).
+
+Left out: Playout Command rows (they press a key on the rundown's current
+row, which the test does not replay on the port; one that plays its own
+group never lets the original's event loop go idle), and rows saved with
+Auto-Loop on (see below). An oracle run that takes longer than two minutes
+is killed and fails the test with the case's text.
+
 ## What runs
 
 `autoplay_oracle.cpp` is what `Shell/Main.cpp` does before the window (a
@@ -138,6 +180,12 @@ left running (a timer, a queued autoplay) reaches the next one.
   and listed, not failed; at most a fifth of a batch may be (about 5 % are).
 
 ## C++ behaviour this found
+
+- Executing an autoplay or focus gateway (any key) jumps the selection to its
+  partner with `scrollToItem`, and `QTreeView::scrollTo` expands every
+  collapsed group above the partner. A collapsed inner group that opens this
+  way is from then on flattened into its parent's autoplay chain instead of
+  going up as a batch. Ported (`Rundown::scroll_to`, item 348's shows).
 
 Kept in the port on purpose (`crates/caspar-onair/DIFFERENCES.md`):
 

@@ -10,7 +10,8 @@
 # Then, unless --no-golden, has crates/caspar-onair/tests/timeline_oracle.rs
 # write tests/golden/timeline.cases (its generator, fixed seed) and the
 # oracle's transcript of them, tests/golden/timeline.transcript (and the
-# edit-on-air matrix's tests/golden/edits.{cases,transcript}, and the
+# edit-on-air matrix's tests/golden/edits.{cases,transcript}, the random
+# shows' tests/golden/shows.{cases,transcript} (work item 348), and the
 # server-restart cases' tests/golden/restart.*), and records the original's
 # commit in tests/golden/{timeline,restart}.ORIGINAL_COMMIT.
 #
@@ -42,6 +43,8 @@ fi
 
 AUTOPLAY_ORACLE="$BUILD/autoplay_oracle" cargo test --manifest-path "$ROOT/Cargo.toml" \
     -p caspar-onair --test timeline_oracle regenerate_golden -- --ignored --exact
+AUTOPLAY_ORACLE="$BUILD/autoplay_oracle" cargo test --manifest-path "$ROOT/Cargo.toml" \
+    -p caspar-onair --test timeline_oracle shows::regenerate_golden_shows -- --ignored --exact
 GOLDEN="$ROOT/crates/caspar-onair/tests/golden"
 git -C "$CLIENT" rev-parse HEAD > "$GOLDEN/timeline.ORIGINAL_COMMIT" 2> /dev/null \
     || echo unknown > "$GOLDEN/timeline.ORIGINAL_COMMIT"
