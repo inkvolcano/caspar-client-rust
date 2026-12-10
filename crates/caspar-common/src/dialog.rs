@@ -45,6 +45,9 @@ pub fn qt_line_height(ui: &Ui) -> f32 {
 pub struct PushButtonMetrics {
     /// What a button adds to its text's width: padding and border.
     pub extra_width: f32,
+    /// What a `QDialogButtonBox` button (a `QMessageBox`'s too) adds on top
+    /// of [`Self::extra_width`] past its minimum.
+    pub box_text_margin: f32,
     /// The narrowest a button is (`min-width` plus padding and border, or the
     /// style's own minimum).
     pub min_width: f32,
@@ -68,9 +71,20 @@ pub fn push_button_metrics(ctx: &Context) -> Option<PushButtonMetrics> {
     ctx.data(|d| d.get_temp(metrics_id()))
 }
 
+/// Where a push button stands, which changes how Qt sizes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PushKind {
+    /// A `QPushButton` in a layout of its own (`.ui` buttons).
+    Plain,
+    /// A `QDialogButtonBox` button.
+    ButtonBox,
+    /// A `QMessageBox` button (in its button box, with the box's minimum).
+    MessageBox,
+}
+
 /// The size a `QPushButton` showing `text` takes under the theme, at least
-/// `min` (`in_box`: a `QMessageBox` button). Without theme metrics, `min`.
-pub fn push_button_size(ui: &Ui, text: &str, min: Vec2, in_box: bool) -> Vec2 {
+/// `min`. Without theme metrics, `min`.
+pub fn push_button_size(ui: &Ui, text: &str, min: Vec2, kind: PushKind) -> Vec2 {
     let Some(m) = push_button_metrics(ui.ctx()) else {
         return min;
     };
@@ -80,13 +94,21 @@ pub fn push_button_size(ui: &Ui, text: &str, min: Vec2, in_box: bool) -> Vec2 {
         .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
         .size()
         .x;
-    let floor = if in_box {
+    let floor = if kind == PushKind::MessageBox {
         m.box_min_width.max(m.min_width)
     } else {
         m.min_width
     };
+    let margin = if kind == PushKind::Plain {
+        0.0
+    } else {
+        m.box_text_margin
+    };
     Vec2::new(
-        (text_width + m.extra_width).ceil().max(floor).max(min.x),
+        (text_width + m.extra_width + margin)
+            .ceil()
+            .max(floor)
+            .max(min.x),
         m.height.max(min.y),
     )
 }
@@ -127,7 +149,7 @@ fn button_width(ui: &Ui, text: &str, min: Vec2) -> f32 {
 /// A push button sized as the theme's `QPushButton` (see
 /// [`push_button_size`]).
 pub fn push_button<'a>(ui: &Ui, text: &'a str) -> egui::Button<'a> {
-    let size = push_button_size(ui, text, Vec2::ZERO, false);
+    let size = push_button_size(ui, text, Vec2::ZERO, PushKind::Plain);
     egui::Button::new(text).min_size(size)
 }
 
@@ -141,10 +163,19 @@ pub fn button_row_sized(
     enabled: &dyn Fn(usize) -> bool,
     min_size: Vec2,
 ) -> RowResponse {
-    button_row_with(ui, buttons, slots, default, enabled, min_size, false, true)
+    button_row_with(
+        ui,
+        buttons,
+        slots,
+        default,
+        enabled,
+        min_size,
+        PushKind::ButtonBox,
+        true,
+    )
 }
 
-/// [`button_row_sized`]; `in_box` sizes the buttons as a `QMessageBox`'s,
+/// [`button_row_sized`]; `kind` says how Qt sizes the buttons,
 /// `mnemonics` false leaves the buttons' Alt+letter keys out (another
 /// dialog has the keyboard).
 #[allow(clippy::too_many_arguments)]
@@ -155,7 +186,7 @@ fn button_row_with(
     default: Option<usize>,
     enabled: &dyn Fn(usize) -> bool,
     min_size: Vec2,
-    in_box: bool,
+    kind: PushKind,
     mnemonics: bool,
 ) -> RowResponse {
     let split = slots
@@ -166,7 +197,7 @@ fn button_row_with(
     let right = right.get(1..).unwrap_or(&[]);
     let sizes: Vec<Vec2> = buttons
         .iter()
-        .map(|b| push_button_size(ui, &b.text, min_size, in_box))
+        .map(|b| push_button_size(ui, &b.text, min_size, kind))
         .collect();
     let mut out = RowResponse::default();
     let draw = |ui: &mut Ui, slot: &Slot, out: &mut RowResponse| match *slot {
@@ -228,16 +259,30 @@ fn button_row_with(
             // right-to-left layout would draw them in reverse, so the group's
             // width is measured first and the space before it left empty.
             let spacing = ui.spacing().item_spacing.x;
-            let widths: Vec<f32> = right
-                .iter()
-                .filter_map(|slot| match *slot {
-                    Slot::Button(i) => Some(button_width(ui, &buttons[i].text, sizes[i])),
-                    Slot::Gap => Some(MAC_GAP),
-                    Slot::Stretch => None,
-                })
-                .collect();
-            let group =
-                widths.iter().sum::<f32>() + spacing * (widths.len().saturating_sub(1)) as f32;
+            // A Gap is `add_space`, which egui follows with no item
+            // spacing, as QBoxLayout gives none after a spacer: it counts
+            // as MAC_GAP alone, the spacing before the next button left out.
+            let mut group = 0.0;
+            let mut after_button = false;
+            for slot in right {
+                match *slot {
+                    Slot::Button(i) => {
+                        if after_button {
+                            group += spacing;
+                        }
+                        group += button_width(ui, &buttons[i].text, sizes[i]);
+                        after_button = true;
+                    }
+                    Slot::Gap => {
+                        if after_button {
+                            group += spacing;
+                        }
+                        group += MAC_GAP;
+                        after_button = false;
+                    }
+                    Slot::Stretch => {}
+                }
+            }
             let free = ui.available_width() - group;
             if free > 0.0 {
                 ui.add_space(free);
@@ -465,7 +510,7 @@ impl<'a> ButtonBox<'a> {
             keys.default,
             &enabled,
             self.min_size,
-            false,
+            PushKind::ButtonBox,
             self.keys,
         );
         let mut clicked = row.clicked;
@@ -525,7 +570,7 @@ pub fn fixed_row_sized(
         k.default,
         enabled,
         min_size,
-        false,
+        PushKind::Plain,
         keys,
     );
     let mut out = FixedResponse {
@@ -662,7 +707,7 @@ impl MessageBox {
                     settled.keys.default,
                     &enabled,
                     Vec2::ZERO,
-                    true,
+                    PushKind::MessageBox,
                     true,
                 );
                 if !self.focused_once {
