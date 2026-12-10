@@ -3,5 +3,5 @@
 //! each group here once its crate is wired in; the calls not moved yet still
 //! go to `caspar_panel_settings::mock::RecordingServices`.
 
-pub mod updates;
 pub mod templates;
+pub mod updates;

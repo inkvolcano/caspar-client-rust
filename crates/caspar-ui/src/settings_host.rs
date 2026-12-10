@@ -32,8 +32,8 @@ use caspar_panel_settings::deps::{
 };
 use caspar_panel_settings::mock::RecordingServices;
 
-use crate::settings_services::updates::UpdateServices;
 use crate::settings_services::templates::TemplateServices;
+use crate::settings_services::updates::UpdateServices;
 
 /// The original's lookups return an empty model when nothing matches.
 fn found<T>(model: T, name: &str) -> Option<T> {
