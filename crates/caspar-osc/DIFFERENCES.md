@@ -15,8 +15,13 @@
 - **The control listener's 400 ms batch timer is not ported.** Since upstream
   #195 control messages are dispatched at once and nothing fills that batch.
 - **Subscription handlers run on a snapshot of the subscribers**, after the
-  registry's lock is released, so a handler may subscribe or unsubscribe. In
-  the original that invalidated the iterator `dispatch` was using.
+  registry's lock is released, so a handler may subscribe or unsubscribe. A
+  subscription dropped by an earlier handler in the same dispatch is not
+  called. In the original either invalidated the iterator `dispatch` was
+  using (a use-after-free for the dropped one).
+- **A monitor batch interval of 0 (or less) is 1 ms.** `OscRefreshRate` is
+  `toInt()` of a setting; Qt's `singleShot(0)` flushed on every event-loop
+  pass, and tokio's interval cannot be zero.
 
 Kept on purpose, though odd: a blob whose declared size runs past the end of
 its message is accepted (oscpack builds the exception and never throws it);

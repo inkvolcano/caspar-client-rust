@@ -215,3 +215,24 @@ fn a_message_too_long_for_256_bytes_is_refused() {
         Err(caspar_osc::sender::SendError::Encode(_))
     ));
 }
+
+#[tokio::test]
+async fn a_zero_monitor_interval_still_flushes() {
+    // OscRefreshRate is toInt() of a setting, so 0 happens; Qt flushed on
+    // every event-loop pass. It must not panic here.
+    let (tx, mut events) = unbounded_channel();
+    let listener = bind_monitor(0, Duration::ZERO, tx).unwrap();
+    let port = listener.local_addr().port();
+
+    OscSender::new()
+        .send(
+            "127.0.0.1",
+            port,
+            "/channel/1/time",
+            &OscValue::Int(5),
+            false,
+        )
+        .unwrap();
+
+    assert_eq!(next(&mut events).await.path, "127.0.0.1/channel/1/time");
+}

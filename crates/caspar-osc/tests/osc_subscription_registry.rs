@@ -170,3 +170,22 @@ fn a_handler_may_unsubscribe_during_dispatch() {
 
     assert_eq!(registry.subscriber_count("/once"), 0);
 }
+
+#[test]
+fn a_subscription_dropped_by_an_earlier_handler_is_not_called() {
+    // A /control handler that deletes another rundown item: that item's
+    // handler must not run against it afterwards in the same dispatch.
+    let registry = registry();
+    let victim_spy = Spy::default();
+    let victim: Arc<Mutex<Option<OscSubscription>>> = Arc::default();
+    let inner = Arc::clone(&victim);
+    let _killer = OscSubscription::new(&registry, "/control/x/play", move |_, _| {
+        inner.lock().unwrap().take();
+    });
+    *victim.lock().unwrap() = Some(victim_spy.subscribe(&registry, "/control/x/play"));
+
+    registry.dispatch("/control/x/play", &[]);
+
+    assert_eq!(victim_spy.count(), 0);
+    assert_eq!(registry.subscriber_count("/control/x/play"), 1);
+}

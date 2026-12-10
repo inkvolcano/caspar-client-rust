@@ -6,7 +6,7 @@
 //! guard unsubscribes it when dropped, as the C++ destructor did.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::value::OscValue;
@@ -20,6 +20,9 @@ struct Entry {
     id: u64,
     path: Arc<str>,
     handler: Handler,
+    /// Cleared on unsubscribe, so a handler that a dispatch already took a
+    /// snapshot of is not called once it has been unsubscribed.
+    alive: Arc<AtomicBool>,
 }
 
 /// Who is listening to which OSC path.
@@ -61,6 +64,7 @@ impl OscSubscriptionRegistry {
             id,
             path: Arc::from(path),
             handler,
+            alive: Arc::new(AtomicBool::new(true)),
         };
         self.lock().entry(path.to_owned()).or_default().push(entry);
         SubscriptionId {
@@ -74,7 +78,7 @@ impl OscSubscriptionRegistry {
         let mut subscriptions = self.lock();
         if let Some(entries) = subscriptions.get_mut(&subscription.path) {
             if let Some(at) = entries.iter().position(|e| e.id == subscription.id) {
-                entries.remove(at);
+                entries.remove(at).alive.store(false, Ordering::Release);
             }
             if entries.is_empty() {
                 subscriptions.remove(&subscription.path);
@@ -91,8 +95,9 @@ impl OscSubscriptionRegistry {
     ///    `192.168.1.5/control/abc123/stop` reaches `/control/abc123/stop`.
     ///
     /// Handlers run after the registry's lock is released, on a snapshot of
-    /// the subscribers, so a handler may subscribe or unsubscribe. (In the
-    /// original that invalidated the iterator in use.)
+    /// the subscribers, so a handler may subscribe or unsubscribe. One that is
+    /// unsubscribed during the dispatch, by an earlier handler, is not called.
+    /// (In the original either invalidated the iterator in use.)
     pub fn dispatch(&self, event_path: &str, arguments: &[OscValue]) {
         let mut targets: Vec<Entry> = Vec::new();
         {
@@ -109,7 +114,9 @@ impl OscSubscriptionRegistry {
             }
         }
         for target in targets {
-            (target.handler)(&target.path, arguments);
+            if target.alive.load(Ordering::Acquire) {
+                (target.handler)(&target.path, arguments);
+            }
         }
     }
 

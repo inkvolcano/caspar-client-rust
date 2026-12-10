@@ -45,6 +45,9 @@ pub const RECEIVE_BUFFER_SIZE: usize = 4098;
 
 pub const DEFAULT_MONITOR_BATCH_INTERVAL: Duration = Duration::from_millis(200);
 
+/// What a zero batch interval becomes in [`bind_monitor`].
+pub const MINIMUM_BATCH_INTERVAL: Duration = Duration::from_millis(1);
+
 /// `IpEndpointName::AddressAsString`: dotted quad, or `<any>` for
 /// 255.255.255.255 (oscpack's `ANY_ADDRESS`).
 pub fn address_as_string(address: Ipv4Addr) -> String {
@@ -291,7 +294,8 @@ pub fn bind_control(port: u16, events: UnboundedSender<OscEvent>) -> io::Result<
 }
 
 /// Starts the monitor listener on `port`, handing over a batch every
-/// `batch_interval`. Must be called inside a tokio runtime.
+/// `batch_interval` (at least [`MINIMUM_BATCH_INTERVAL`]). Must be called
+/// inside a tokio runtime.
 pub fn bind_monitor(
     port: u16,
     batch_interval: Duration,
@@ -303,6 +307,10 @@ pub fn bind_monitor(
         "Listening for incoming OSC monitor messages over UDP on port {}",
         local_addr.port()
     );
+    // The interval is the OscRefreshRate setting, `toInt()` of free text, so 0
+    // (or negative) is possible. Qt's singleShot(0) then flushes on every
+    // event-loop pass; tokio's interval panics on zero, so 1 ms stands in.
+    let batch_interval = batch_interval.max(MINIMUM_BATCH_INTERVAL);
     let task = tokio::spawn(async move {
         let mut listener = MonitorListener::new();
         let mut buffer = vec![0u8; RECEIVE_BUFFER_SIZE];
