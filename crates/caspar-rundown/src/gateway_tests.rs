@@ -505,3 +505,27 @@ fn an_exit_needs_one_gateway_selected_and_a_gateway_command() {
     assert_eq!(r.add_gateway_exit(BasicCommand::default()), None);
     assert_eq!(outline(&r), "a 1> 1<A");
 }
+
+#[test]
+fn an_exit_seen_first_is_not_listed_as_the_entrance() {
+    let r = build("fg:5<A fg:5>");
+    assert_eq!(
+        r.gateway_entrances(types::FOCUSGATEWAY),
+        [("5".to_string(), "5>".to_string())]
+    );
+}
+
+#[test]
+fn a_lone_entrance_has_no_focus_partner_and_a_lone_exit_none_either() {
+    let r = build("fg:7> fg:8<A");
+    assert!(!r.has_focus_gateway_partner("7", false, ""));
+    assert!(!r.has_focus_gateway_partner("8", true, ""));
+}
+
+#[test]
+fn an_exit_added_from_an_exit_is_named_after_the_entrance() {
+    let mut r = build("fg:1> fg:1<A");
+    pick(&mut r, "1<A");
+    let exit = r.add_gateway_exit(gateway_command()).unwrap();
+    assert_eq!(r.tree().item(exit).label, "1>");
+}
