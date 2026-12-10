@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `FileRecorderCommand`: the settings of a file recorder item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FileRecorderCommand {
     pub(crate) base: CommandBase,
@@ -25,44 +26,53 @@ impl Default for FileRecorderCommand {
 }
 
 impl FileRecorderCommand {
+    /// Creates a `FileRecorderCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The output.
     pub fn output(&self) -> &str {
         &self.output
     }
 
+    /// The codec.
     pub fn codec(&self) -> &str {
         &self.codec
     }
 
+    /// The preset.
     pub fn preset(&self) -> &str {
         &self.preset
     }
 
+    /// Whether the alpha channel is kept.
     pub fn with_alpha(&self) -> bool {
         self.with_alpha
     }
 
+    /// Sets the output.
     pub fn set_output(&mut self, value: &str) {
         self.output = value.to_string();
         self.base.signals.emit("outputChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the codec.
     pub fn set_codec(&mut self, value: &str) {
         self.codec = value.to_string();
         self.base.signals.emit("codecChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the preset.
     pub fn set_preset(&mut self, value: &str) {
         self.preset = value.to_string();
         self.base.signals.emit("presetChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the alpha channel is kept.
     pub fn set_with_alpha(&mut self, value: bool) {
         self.with_alpha = value;
         self.base.signals.emit("withAlphaChanged");

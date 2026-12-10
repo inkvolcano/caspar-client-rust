@@ -7,13 +7,16 @@
 #   packaging/linux/make-appimage.sh <version> <binary> [out-dir]
 #
 # Writes <out-dir>/casparcg-client-v<version>-linux-x86_64.AppImage. Needs
-# appimagetool on PATH, or APPIMAGETOOL pointing at it.
+# appimagetool on PATH, or APPIMAGETOOL pointing at it. THIRD_PARTY_NOTICES as
+# for make-deb.sh.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 # shellcheck source=../version.sh
 . "$HERE/../version.sh"
+# shellcheck source=../notices/resolve.sh
+. "$HERE/../notices/resolve.sh"
 
 parse_version "${1:?usage: make-appimage.sh <version> <binary> [out-dir]}"
 BINARY="${2:?binary missing}"
@@ -24,12 +27,15 @@ TOOL="${APPIMAGETOOL:-appimagetool}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 APPDIR="$WORK/CasparCG_Client.AppDir"
+resolve_notices "$WORK"
 
 install -D -m 755 "$BINARY" "$APPDIR/usr/bin/casparcg-client"
 strip --strip-unneeded "$APPDIR/usr/bin/casparcg-client"
 install -D -m 644 "$HERE/CasparCG.png" "$APPDIR/usr/share/icons/hicolor/200x200/apps/casparcg-client.png"
 cp "$HERE/CasparCG.png" "$APPDIR/casparcg-client.png"
 ln -s casparcg-client.png "$APPDIR/.DirIcon"
+install -D -m 644 "$ROOT/LICENSE" "$APPDIR/usr/share/doc/casparcg-client/LICENSE"
+install -D -m 644 "$NOTICES" "$APPDIR/usr/share/doc/casparcg-client/THIRD-PARTY-NOTICES.txt"
 # The deb's desktop file names absolute paths; inside an AppImage both are
 # looked up by name instead.
 sed -e 's|^Exec=.*|Exec=casparcg-client|' -e 's|^Icon=.*|Icon=casparcg-client|' \

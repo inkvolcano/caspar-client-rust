@@ -450,9 +450,9 @@ impl SettingsServices for RecordingServices {
         self.note(format!("test connection {address} {port:?}"));
     }
     fn server_releases_api(&self) -> String {
-        "https://api.github.com/repos/CasparCG/server/releases".into()
+        caspar_common::server_releases::GITHUB_API.into()
     }
     fn server_nightlies_root(&self) -> String {
-        "https://builds.casparcg.com/".into()
+        caspar_common::server_releases::NIGHTLY_ROOT.into()
     }
 }

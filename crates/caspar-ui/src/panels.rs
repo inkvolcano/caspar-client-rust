@@ -159,12 +159,16 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
         PanelKind::Library => cx.hosted.library.ui(ui),
         PanelKind::Inspector => {
             let hosted = &mut *cx.hosted;
+            let (channel, layer) = hosted.library.drop_target();
+            hosted.inspector.set_drop_target(channel, layer);
             hosted
                 .inspector
                 .ui(ui, &mut hosted.rundown.model, &mut cx.host);
         }
         PanelKind::SimpleInspector => {
             let hosted = &mut *cx.hosted;
+            let (channel, layer) = hosted.library.drop_target();
+            hosted.inspector.set_drop_target(channel, layer);
             hosted
                 .inspector
                 .simple_ui(ui, &mut hosted.rundown.model, &mut cx.host);

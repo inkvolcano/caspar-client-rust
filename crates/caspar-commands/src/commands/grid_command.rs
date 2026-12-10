@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+/// `GridCommand`: the settings of a MIXER GRID item in a rundown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GridCommand {
     pub(crate) base: CommandBase,
@@ -25,44 +26,53 @@ impl Default for GridCommand {
 }
 
 impl GridCommand {
+    /// Creates a `GridCommand` with the original's defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The grid size.
     pub fn grid(&self) -> i32 {
         self.grid
     }
 
+    /// The transition duration, in frames.
     pub fn transition_duration(&self) -> i32 {
         self.transition_duration
     }
 
+    /// The tween (easing curve) of the transition.
     pub fn tween(&self) -> &str {
         &self.tween
     }
 
+    /// Whether the MIXER change waits for a `MIXER COMMIT`.
     pub fn defer(&self) -> bool {
         self.defer
     }
 
+    /// Sets the grid size.
     pub fn set_grid(&mut self, value: i32) {
         self.grid = value;
         self.base.signals.emit("gridChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the transition duration, in frames.
     pub fn set_transition_duration(&mut self, value: i32) {
         self.transition_duration = value;
         self.base.signals.emit("transitionDurationChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets the tween (easing curve) of the transition.
     pub fn set_tween(&mut self, value: &str) {
         self.tween = value.to_string();
         self.base.signals.emit("tweenChanged");
         self.base.signals.emit("propertyChanged");
     }
 
+    /// Sets whether the MIXER change waits for a `MIXER COMMIT`.
     pub fn set_defer(&mut self, value: bool) {
         self.defer = value;
         self.base.signals.emit("deferChanged");

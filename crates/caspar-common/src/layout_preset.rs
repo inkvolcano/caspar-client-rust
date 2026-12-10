@@ -21,8 +21,10 @@ use std::collections::BTreeMap;
 /// Stored in the Scope column, so these are on disk and cannot be renamed
 /// without a migration.
 pub const SCOPE_PANEL: &str = "panel";
+/// Scope simple.
 pub const SCOPE_SIMPLE: &str = "simple";
 
+/// Whether `scope` is a known layout scope.
 pub fn is_known_scope(scope: &str) -> bool {
     scope == SCOPE_PANEL || scope == SCOPE_SIMPLE
 }
