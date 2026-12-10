@@ -668,6 +668,7 @@ impl<K: Copy + Ord> Engine<K> {
         }
         let Some(Slot {
             item: PlayItem::Movie(movie),
+            device,
             osc,
             run,
             foreign_time,
@@ -687,10 +688,28 @@ impl<K: Copy + Ord> Engine<K> {
         // A negative Seek from a hand-edited rundown is taken as 0: the
         // server cannot start before the first frame, and a negative in
         // point would make every set look older than the run.
+        //
+        // Seek counts frames of the channel's format (25 a second on
+        // 1080i50), but OSC `framerate` is the field rate on an interlaced
+        // channel (50), so the channel's frame rate from its format is
+        // used, and the OSC rate only when the format gives none.
         let played = if update.total_clip > 0.0 {
             update.elapsed
         } else {
-            crate::osc::played_from_seek(update.time, movie.sent_seek, update.frames_per_second)
+            let format_fps = env
+                .channel_fps(device)
+                .and_then(|rates| {
+                    let index = usize::try_from(movie.command.channel)
+                        .ok()?
+                        .checked_sub(1)?;
+                    rates.get(index).copied()
+                })
+                .filter(|fps| *fps > 0.0);
+            crate::osc::played_from_seek(
+                update.time,
+                movie.sent_seek,
+                format_fps.unwrap_or(update.frames_per_second),
+            )
         };
         // A set whose time came while the layer named another file (the
         // clip before this one, until this file's name arrives in the same
