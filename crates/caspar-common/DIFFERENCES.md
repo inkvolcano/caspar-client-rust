@@ -129,3 +129,8 @@ oracle runs Qt 6.4.2; the Windows client ships Qt 6.5.3.
   one), and a table straight after a horizontal rule gets an empty first cell
   with its header text in a block of its own. The port marks only task items
   and reads that table like any other. <!-- difference: common/markdown-qt-6-4-slips-not-copied -->
+- **Links in release notes open in the browser.** The original's notes box is
+  a read-only `QTextEdit`, whose only interaction is selecting text, so a link
+  there is blue but does nothing on a click (checked by the oracle). The port
+  opens it in a new browser tab and shows a hand pointer over it. nick's
+  decision (2026-12-10). <!-- difference: common/markdown-links-open -->

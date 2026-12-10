@@ -11,7 +11,7 @@ Entries under headings that describe no behaviour (method-parity member
 lists, stand-ins, work left to other layers, oracle notes) need no test
 and are listed as *not behaviour*. An entry that cannot run in CI says why.
 
-527 entries: 449 of 465 behaviour entries have a test, 17 cannot be tested in CI, 45 are not behaviour.
+528 entries: 450 of 466 behaviour entries have a test, 17 cannot be tested in CI, 45 are not behaviour.
 
 ## caspar-amcp
 
@@ -82,8 +82,9 @@ and are listed as *not behaviour*. An entry that cannot run in CI says why.
 | `common/server-config-error-wording` [Server config error wording](../crates/caspar-common/DIFFERENCES.md#L96) | [`random_batch_b_and_c_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L264) |
 | `common/format-length-infinite` [An infinite length](../crates/caspar-common/DIFFERENCES.md#L104) | [`random_batch_a_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L244) |
 | `common/as-run-line-refused-command-not-compared` [The as-run line after a refused command](../crates/caspar-common/DIFFERENCES.md#L108) | [`random_batch_a_answers_are_the_originals`](../crates/caspar-common/tests/differential.rs#L245) |
-| `common/markdown-raw-html-dropped` [Raw HTML in the notes is dropped.](../crates/caspar-common/DIFFERENCES.md#L123) | [`raw_html_is_dropped_and_the_text_kept`](../crates/caspar-common/src/markdown.rs#L741) |
-| `common/markdown-qt-6-4-slips-not-copied` [Two Qt 6.4 importer slips are not copied.](../crates/caspar-common/DIFFERENCES.md#L127) | [`task_marks_stay_on_task_items_and_a_table_after_a_rule_reads_whole`](../crates/caspar-common/src/markdown.rs#L749) |
+| `common/markdown-raw-html-dropped` [Raw HTML in the notes is dropped.](../crates/caspar-common/DIFFERENCES.md#L123) | [`raw_html_is_dropped_and_the_text_kept`](../crates/caspar-common/src/markdown.rs#L752) |
+| `common/markdown-qt-6-4-slips-not-copied` [Two Qt 6.4 importer slips are not copied.](../crates/caspar-common/DIFFERENCES.md#L127) | [`task_marks_stay_on_task_items_and_a_table_after_a_rule_reads_whole`](../crates/caspar-common/src/markdown.rs#L760) |
+| `common/markdown-links-open` [Links in release notes open in the browser.](../crates/caspar-common/DIFFERENCES.md#L132) | [`a_click_on_a_link_opens_it`](../crates/caspar-common/src/markdown/view.rs#L392) |
 
 ## caspar-core
 

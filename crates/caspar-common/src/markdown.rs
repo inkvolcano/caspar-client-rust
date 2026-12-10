@@ -20,8 +20,8 @@
 //!   never aligned;
 //! - links carry the palette's link colour (`#0000ff` in Qt's default
 //!   palette) and no underline. The dialogs' `QTextEdit` is read-only, which
-//!   leaves only `Qt::TextSelectableByMouse`: a link does not open on a
-//!   click there, and it does not here.
+//!   leaves only `Qt::TextSelectableByMouse`, so a link does not open on a
+//!   click there; here it opens in the browser (a deliberate difference).
 //!
 //! Raw HTML is dropped (Qt 6.4 loses the rest of the paragraph after an
 //! inline tag; release notes hold none).

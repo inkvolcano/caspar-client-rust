@@ -44,7 +44,7 @@ Qt facts the port follows, found by measuring:
   levels 1 to 6) and are bold; `_text_` is underlined, not italic.
 - The dialogs' `QTextEdit` is read-only, which leaves only
   `Qt::TextSelectableByMouse`: links are blue but do not open on a click. The
-  port does the same.
+  port opens them in the browser, on purpose (`common/markdown-links-open`).
 
 ![features](release-notes/side-features.png)
 ![release 320](release-notes/side-release-320.png)

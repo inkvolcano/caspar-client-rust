@@ -71,7 +71,8 @@ fn every_release_body_parses_as_qt_parses_it() {
     assert!(failed.is_empty(), "{}", failed.join("\n\n"));
 }
 
-/// The dialogs' QTextEdit is read-only: links show but do not open.
+/// The original's QTextEdit is read-only: links show but do not open there
+/// (the port opens them on purpose: common/markdown-links-open).
 #[test]
 fn links_do_not_open_in_a_read_only_text_edit() {
     let header = include_str!("golden/markdown.golden")

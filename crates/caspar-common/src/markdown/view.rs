@@ -6,8 +6,9 @@
 //! level with the bullet or number before the text,
 //! block quotes 40 px in on both sides, code lines in the monospace family,
 //! tables as a grid of boxed cells, headings bold at Qt's HTML size steps.
-//! Text can be selected; links are drawn in the link colour and do not open,
-//! as in the dialogs' read-only `QTextEdit`.
+//! Text can be selected; links are drawn in the link colour and open in the
+//! browser on a click (the dialogs' read-only `QTextEdit` does not open them;
+//! nick chose to, see `common/markdown-links-open` in DIFFERENCES.md).
 
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Align2, Color32, FontFamily, FontId, Stroke, Ui};
@@ -141,6 +142,57 @@ fn marker(ui: &mut Ui, block: &Block, text_left: f32, top: f32, line_height: f32
     }
 }
 
+/// The link under `pos` (relative to the galley's top left), if any.
+pub(super) fn href_at<'a>(
+    block: &'a Block,
+    galley: &egui::Galley,
+    pos: egui::Vec2,
+) -> Option<&'a str> {
+    if pos.x < 0.0 || pos.y < 0.0 || pos.x > galley.size().x || pos.y > galley.size().y {
+        return None;
+    }
+    let cursor = galley.cursor_from_pos(pos);
+    // The cursor is the nearest boundary between characters: the character
+    // clicked is the one before it when the click is left of it.
+    let mut at = cursor.index.0;
+    if at > 0 && pos.x < galley.pos_from_cursor(cursor).min.x {
+        at -= 1;
+    }
+    let mut start = 0;
+    for span in &block.spans {
+        let end = start + span.text.chars().count();
+        if (start..end).contains(&at) {
+            return span.href.as_deref();
+        }
+        start = end;
+    }
+    None
+}
+
+/// A click on a link opens it in the browser; the pointer shows a hand
+/// over one.
+fn follow_links(
+    ui: &Ui,
+    response: &egui::Response,
+    block: &Block,
+    galley: &egui::Galley,
+    origin: egui::Pos2,
+) {
+    if !block.spans.iter().any(|s| s.href.is_some()) {
+        return;
+    }
+    let Some(pointer) = response.hover_pos() else {
+        return;
+    };
+    let Some(href) = href_at(block, galley, pointer - origin) else {
+        return;
+    };
+    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    if response.clicked() {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(href));
+    }
+}
+
 fn text_block(ui: &mut Ui, block: &Block) {
     let (left, right) = block.side_margins();
     let list_left = block
@@ -160,8 +212,8 @@ fn text_block(ui: &mut Ui, block: &Block) {
     marker(ui, block, origin.x, origin.y, line_height);
     let label = egui::Label::new(galley.clone()).selectable(true);
     let text_rect = egui::Rect::from_min_size(origin, galley.size());
-    ui.put(text_rect, label);
-    let _ = block;
+    let response = ui.put(text_rect, label);
+    follow_links(ui, &response, block, &galley, origin);
 }
 
 fn rule(ui: &mut Ui) {
@@ -213,6 +265,7 @@ fn table(ui: &mut Ui, cells: &[&Block], id: usize) {
                             .inner_margin(egui::Margin::symmetric(2, 0))
                             .show(ui, |ui| {
                                 let job = job(ui, block, f32::INFINITY);
+                                let galley = ui.fonts_mut(|f| f.layout_job(job));
                                 let layout = match cell.align {
                                     CellAlign::Left => {
                                         egui::Layout::left_to_right(egui::Align::Center)
@@ -225,7 +278,10 @@ fn table(ui: &mut Ui, cells: &[&Block], id: usize) {
                                     }
                                 };
                                 ui.with_layout(layout, |ui| {
-                                    ui.add(egui::Label::new(job).selectable(true));
+                                    let response =
+                                        ui.add(egui::Label::new(galley.clone()).selectable(true));
+                                    let origin = response.rect.min;
+                                    follow_links(ui, &response, block, &galley, origin);
                                 });
                             });
                         column = cell.column + 1;
@@ -331,5 +387,61 @@ mod tests {
         assert_eq!(line_height(24.0, false), 33.0);
         assert_eq!(line_height(18.0, false), 25.0);
         assert_eq!(line_height(8.0, false), 11.0);
+    }
+
+    // difference: common/markdown-links-open
+    /// A click on a link opens it in a new tab; a click beside it does not.
+    #[test]
+    fn a_click_on_a_link_opens_it() {
+        let doc = parse("See [the builds](https://example.com/builds) here.\n");
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(540.0, 200.0));
+        let mut opened = Vec::new();
+        let mut link_at = None;
+        let mut text_at = None;
+        for step in 0..6 {
+            let mut events = Vec::new();
+            let target = match step {
+                2 | 3 => link_at,
+                4 | 5 => text_at,
+                _ => None,
+            };
+            if let Some(pos) = target {
+                events.push(egui::Event::PointerMoved(pos));
+                if step % 2 == 1 {
+                    for pressed in [true, false] {
+                        events.push(egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        });
+                    }
+                }
+            }
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    events,
+                    ..Default::default()
+                },
+                |ui| show(ui, &doc),
+            );
+            out.textures_delta.clear();
+            opened.extend(out.platform_output.commands.iter().filter_map(|c| match c {
+                egui::OutputCommand::OpenUrl(u) => Some(u.url.clone()),
+                _ => None,
+            }));
+            for shape in &out.shapes {
+                if let egui::Shape::Text(t) = &shape.shape {
+                    // "See " is 4 characters; the link follows.
+                    let row = &t.galley.rows[0];
+                    let x = |i: usize| t.pos.x + row.x_offset(egui::text::CharIndex(i));
+                    link_at = Some(egui::pos2((x(5) + x(8)) / 2.0, t.pos.y + 6.0));
+                    text_at = Some(egui::pos2((x(1) + x(2)) / 2.0, t.pos.y + 6.0));
+                }
+            }
+        }
+        assert_eq!(opened, ["https://example.com/builds"]);
     }
 }
