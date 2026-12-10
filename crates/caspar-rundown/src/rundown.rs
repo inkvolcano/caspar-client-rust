@@ -428,6 +428,15 @@ impl<C: RundownCommand> Rundown<C> {
         }
     }
 
+    /// [`Self::commit_edit_capture`] under the description known when the
+    /// edit ends: `InspectorUndo::commit` names the step after the item as it
+    /// is then, so a label typed during the edit is the one in the step.
+    pub fn commit_edit_capture_as(&mut self, description: &str) {
+        if let Some((_, before)) = self.edit_capture.take() {
+            self.push_snapshot_step(description, before);
+        }
+    }
+
     pub fn has_edit_capture(&self) -> bool {
         self.edit_capture.is_some()
     }
