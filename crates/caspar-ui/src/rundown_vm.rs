@@ -270,6 +270,11 @@ impl CoreRundownVm {
         std::mem::take(&mut self.shell_commands)
     }
 
+    /// Hands a command to the shell, as the rundown's own menus do.
+    pub fn push_shell_command(&mut self, command: crate::menu::Command) {
+        self.shell_commands.push(command);
+    }
+
     /// The current item (the one the Preview and Inspector follow): its id,
     /// its type, name and server (`LibraryModel`), and its command's channel.
     pub fn current_item(&self) -> Option<(u64, (String, String, String), i32)> {

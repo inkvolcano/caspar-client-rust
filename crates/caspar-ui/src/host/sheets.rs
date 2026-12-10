@@ -43,7 +43,7 @@ use crate::hosted::HostedPanels;
 use crate::menu::Command;
 use crate::services::Services;
 use crate::settings_services::sheets::SheetsServices;
-use crate::shell::Shell;
+use crate::shell::{Shell, StatusMessage};
 
 /// The commands this module runs.
 pub const COMMANDS: [Command; 2] = [Command::SheetCacheBypass, Command::ExportRunSheet];
@@ -520,22 +520,53 @@ impl SheetStatus {
 /// flipped its check mark, and takes it off `shell.queued`. Returns whether
 /// it ran. Export Run Sheet asks for the file with the system dialog.
 pub fn run(command: Command, shell: &mut Shell, hosted: &mut HostedPanels) -> bool {
-    run_with(command, shell, hosted, |name| {
-        rfd::FileDialog::new()
+    run_with(command, shell, hosted, |suggested| {
+        let mut dialog = rfd::FileDialog::new()
             .set_title(EXPORT_TITLE)
-            .set_file_name(name)
-            .add_filter("PDF", &["pdf"])
-            .save_file()
+            .add_filter("PDF", &["pdf"]);
+        if let Some(name) = suggested.file_name() {
+            dialog = dialog.set_file_name(name.to_string_lossy());
+        }
+        if let Some(dir) = suggested.parent() {
+            dialog = dialog.set_directory(dir);
+        }
+        dialog.save_file()
     })
 }
 
-/// [`run`] with the save dialog given: it gets the suggested file name and
+/// Where Export Run Sheet suggests saving: `Run sheet.pdf` in the home
+/// folder for a rundown never saved, otherwise `<name> run sheet.pdf` next
+/// to the rundown file (`MainWindow::setupMenu`).
+pub fn suggested_run_sheet_path(rundown_path: &str, home: &Path) -> PathBuf {
+    if rundown_path.is_empty() || rundown_path == caspar_common::global::rundown::DEFAULT_NAME {
+        return home.join("Run sheet.pdf");
+    }
+    let file = Path::new(rundown_path);
+    let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    dir.join(format!(
+        "{} run sheet.pdf",
+        qtcompat::file_info::complete_base_name(rundown_path)
+    ))
+}
+
+/// `"Run sheet saved to " + toNativeSeparators(path)`, up six seconds.
+pub fn run_sheet_saved(path: &Path) -> StatusMessage {
+    StatusMessage::timed(
+        format!(
+            "Run sheet saved to {}",
+            caspar_updater::platform::to_native_separators(&path.to_string_lossy())
+        ),
+        6000,
+    )
+}
+
+/// [`run`] with the save dialog given: it gets the suggested path and
 /// returns the path picked, `None` when cancelled.
 pub fn run_with(
     command: Command,
     shell: &mut Shell,
     hosted: &mut HostedPanels,
-    pick: impl FnOnce(&str) -> Option<PathBuf>,
+    pick: impl FnOnce(&Path) -> Option<PathBuf>,
 ) -> bool {
     if !COMMANDS.contains(&command) {
         return false;
@@ -550,17 +581,13 @@ pub fn run_with(
         }
         Command::ExportRunSheet => {
             let source = run_sheet_source(&hosted.rundown.model);
-            let name = format!(
-                "{}.pdf",
-                source
-                    .as_ref()
-                    .map(RunSheetSource::name)
-                    .unwrap_or_default()
-            );
+            let home = std::env::home_dir().unwrap_or_default();
+            let suggested = suggested_run_sheet_path(hosted.rundown.model.path(), &home);
             if source.is_some() {
-                if let Some(path) = pick(&name) {
-                    if let Err(e) = export_run_sheet(source.as_ref(), &path) {
-                        hosted.sheets.warning = Some(e);
+                if let Some(path) = pick(&suggested) {
+                    match export_run_sheet(source.as_ref(), &path) {
+                        Ok(()) => shell.status.push(run_sheet_saved(&path)),
+                        Err(e) => hosted.sheets.warning = Some(e),
                     }
                 }
             } else if let Err(e) = export_run_sheet(None, Path::new("")) {
@@ -690,22 +717,44 @@ mod tests {
         let (mut shell, mut hosted) = setup();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sheet.pdf");
-        let mut suggested = String::new();
+        let mut suggested = PathBuf::new();
         shell.run(Command::ExportRunSheet);
+        shell.status.clear();
         assert!(run_with(
             Command::ExportRunSheet,
             &mut shell,
             &mut hosted,
             |name| {
-                suggested = name.to_string();
+                suggested = name.to_path_buf();
                 Some(path.clone())
             }
         ));
         assert!(shell.queued.is_empty());
-        assert_eq!(suggested, "Untitled rundown.pdf");
+        assert_eq!(
+            suggested.file_name().unwrap().to_string_lossy(),
+            "Run sheet.pdf"
+        );
         let bytes = std::fs::read(&path).unwrap();
         assert!(bytes.starts_with(b"%PDF-"));
         assert!(hosted.sheets.warning.is_none());
+        assert_eq!(shell.status, vec![run_sheet_saved(&path)]);
+        assert_eq!(
+            shell.status[0].timeout,
+            Some(std::time::Duration::from_secs(6))
+        );
+    }
+
+    #[test]
+    fn the_run_sheet_is_suggested_next_to_the_rundown() {
+        let home = Path::new("/home/op");
+        assert_eq!(
+            suggested_run_sheet_path("New Rundown", home),
+            home.join("Run sheet.pdf")
+        );
+        assert_eq!(
+            suggested_run_sheet_path("/shows/Late.show.xml", home),
+            Path::new("/shows").join("Late.show run sheet.pdf")
+        );
     }
 
     #[test]
