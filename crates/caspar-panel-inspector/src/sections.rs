@@ -1651,6 +1651,8 @@ pub fn key_value_table(
     max_rows: usize,
 ) -> TableActions {
     let mut actions = TableActions::default();
+    // The row cells drawn, to tell whether the table has the keyboard.
+    let mut cells: Vec<egui::Id> = Vec::new();
     let row_height = 20.0;
     let visible = (table.rows.len() + 1).min(max_rows);
     let frame = egui::Frame::group(ui.style()).inner_margin(2.0);
@@ -1700,6 +1702,7 @@ pub fn key_value_table(
                                 };
                                 let key = cell(ui, table.rows[i].key.clone(), key_w);
                                 let value = cell(ui, table.rows[i].value.clone(), value_w);
+                                cells.extend([key.id, value.id]);
                                 for r in [&key, &value] {
                                     crate::undo::probe(ui, r);
                                     if r.clicked() || r.drag_started() {
@@ -1744,12 +1747,14 @@ pub fn key_value_table(
             actions.current_changed = true;
         }
     }
+    // The table's `eventFilter` sees the keys while it has the focus (a row
+    // was clicked), wherever the mouse is; the mouse over the table without
+    // the focus gets none (keys pressed for the rundown must not remove a
+    // data row). Found by crates/caspar-ui/tests/keys.rs.
     let focused = ui
         .memory(|m| m.focused())
-        .map(|f| f.with(()) != f)
-        .is_some()
-        && response.contains_pointer();
-    if focused || response.hovered() {
+        .is_some_and(|f| cells.contains(&f));
+    if focused {
         ui.input(|i| {
             let ctrl = i.modifiers.command;
             if i.key_pressed(egui::Key::Delete) {
@@ -1760,6 +1765,15 @@ pub fn key_value_table(
                 actions.add = true;
             } else if ctrl && i.key_pressed(egui::Key::D) {
                 actions.duplicate = true;
+            }
+            // Ctrl+C / Ctrl+V: eframe sends them as Copy and Paste; the
+            // window hands them on as the keys when no text field has the
+            // focus (`shortcuts::egui_input::clipboard_keys`).
+            if ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::C) {
+                actions.copy = true;
+            }
+            if ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::V) {
+                actions.paste = true;
             }
             for event in &i.events {
                 match event {

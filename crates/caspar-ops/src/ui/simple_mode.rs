@@ -85,7 +85,10 @@ impl SimpleModePanel {
         }
 
         let mut acts = Vec::new();
+        // The QScrollArea fills the panel: the grid sits at its top left and
+        // the scroll bars are at the panel's edges, not the grid's.
         egui::ScrollArea::both()
+            .auto_shrink([false, false])
             .max_height(viewport.1.max(0) as f32)
             .show(ui, |ui| {
                 if self.grid.no_rundown {
