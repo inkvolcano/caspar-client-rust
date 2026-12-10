@@ -7,9 +7,7 @@
 //! How an address is taken apart (`PushTarget::readAddress`) is the Push
 //! tool's business; this module stores and returns what it is given.
 
-use serde_json::{json, Value as Json};
-
-use crate::qjson;
+use crate::qjson::{self, Json, JsonObject, JsonValue};
 use crate::store::Settings;
 use crate::value::Value;
 
@@ -63,18 +61,19 @@ impl PushSettings {
             .value("targets")
             .map(|v| v.to_byte_array())
             .unwrap_or_default();
+        // QJsonDocument::fromJson(...).array(): empty on an error or an object.
+        let empty = JsonObject::new();
         let targets = match qjson::parse(&bytes) {
-            Some(Json::Array(items)) => items
+            Ok(Json::Array(items)) => items
                 .iter()
                 .map(|item| {
-                    let empty = serde_json::Map::new();
-                    let entry = item.as_object().unwrap_or(&empty);
+                    let entry = item.object().unwrap_or(&empty);
                     StoredTarget {
-                        send: qjson::to_bool(entry.get("send"), true),
-                        name: qjson::to_string(entry.get("name")),
-                        host: qjson::to_string(entry.get("host")),
-                        port: qjson::to_int(entry.get("port"), 3000),
-                        token: qjson::to_string(entry.get("token")),
+                        send: entry.get("send").bool_or(true),
+                        name: entry.get("name").str().to_string(),
+                        host: entry.get("host").str().to_string(),
+                        port: entry.get("port").int_or(3000),
+                        token: entry.get("token").str().to_string(),
                     }
                 })
                 .collect(),
@@ -89,16 +88,16 @@ impl PushSettings {
             .targets
             .iter()
             .map(|t| {
-                json!({
-                    "send": t.send,
-                    "name": t.name,
-                    "host": t.host,
-                    "port": t.port,
-                    "token": t.token,
-                })
+                let mut entry = JsonObject::new();
+                entry.insert("send", Json::Bool(t.send));
+                entry.insert("name", Json::String(t.name.clone()));
+                entry.insert("host", Json::String(t.host.clone()));
+                entry.insert("port", Json::Integer(t.port as i64));
+                entry.insert("token", Json::String(t.token.clone()));
+                Json::Object(entry)
             })
             .collect();
-        qjson::to_compact(&Json::Array(array))
+        qjson::to_compact(&Json::Array(array)).into_bytes()
     }
 
     /// `saveSettings`. The source is stored trimmed, as the tool does.

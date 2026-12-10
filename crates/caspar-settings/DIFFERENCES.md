@@ -22,9 +22,12 @@ targets.
 The Linux oracle cannot run Qt's registry or CFPreferences backends. The
 registry encoding (`qsettings_win.cpp`) and plist mapping (`qsettings_mac.cpp`)
 are ported line by line and tested against expectations worked from that
-source (`tests/native_formats.rs`). The Windows and macOS backends compile in
-CI-less cross checks (`cargo check --target x86_64-pc-windows-msvc` and
-`x86_64-apple-darwin`) but have not been run on those systems yet.
+source (`tests/native_formats.rs`). The backends themselves are exercised by
+`native_store_round_trip` in `tests/native_formats.rs`, which writes, rereads
+and removes Push settings through the real registry on the `windows-latest`
+CI runner and through CFPreferences on `macos-latest`. What that cannot show is
+that the C++ tool on those systems reads our values back; that rests on the
+source port.
 
 ## Differences
 
@@ -49,11 +52,13 @@ CI-less cross checks (`cargo check --target x86_64-pc-windows-msvc` and
 - **Integers from CFPreferences.** A number that fits a C `int` is read as one,
   others as 64-bit. Qt reads `int` only when CFNumber reports `kCFNumberIntType`.
   `toInt()`/`toString()` give the same either way.
-- **JSON parsing** goes through `serde_json`. It rejects a lone surrogate
-  escape (`"\ud83c"`) that Qt would accept; a pair is read the same.
+- **JSON** goes through `caspar_common::qt_json`, the port of Qt's reader
+  and writer. Its one limit carries over: a lone surrogate escape
+  (`"\ud83c"`) reads as U+FFFD, because a Rust `String` cannot hold it.
 - **Lossy UTF-8.** Invalid UTF-8 in an INI value becomes U+FFFD per invalid
   sequence (`String::from_utf8_lossy`); Qt's decoder substitutes per byte in
-  some truncated sequences.
+  some truncated sequences. The same mismatch is in `caspar-amcp` and
+  `caspar-repository`; one Qt-exact decoder in `qtcompat` would fix all three.
 - **`QDir::homePath()` on Windows** comes from `%USERPROFILE%` (then
   `%HOMEDRIVE%%HOMEPATH%`, `%HOME%`) rather than asking the system for the
   profile directory as Qt does first; they agree unless the variable was

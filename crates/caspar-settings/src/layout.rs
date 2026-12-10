@@ -13,11 +13,9 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value as Json;
-
 use crate::ini::Key;
 use crate::pending_common::PANEL_IDS;
-use crate::qjson;
+use crate::qjson::{self, Json, JsonObject};
 
 /// Stored in the `Scope` column; on disk, so never renamed.
 pub const SCOPE_PANEL: &str = "panel";
@@ -74,12 +72,11 @@ pub fn keys_for(scope: &str) -> Vec<String> {
 /// `LayoutPreset::serialise`: a compact JSON object of strings, keys in QMap
 /// (UTF-16) order.
 pub fn serialise(values: &BTreeMap<String, String>) -> String {
-    let object: serde_json::Map<String, Json> = values
-        .iter()
-        .map(|(k, v)| (k.clone(), Json::String(v.clone())))
-        .collect();
-    String::from_utf8(qjson::to_compact(&Json::Object(object)))
-        .expect("the JSON writer produces UTF-8")
+    let mut object = JsonObject::new();
+    for (k, v) in values {
+        object.insert(k, Json::String(v.clone()));
+    }
+    qjson::to_compact(&Json::Object(object))
 }
 
 /// `LayoutPreset::deserialise`: only the keys the scope owns, and only string
@@ -87,7 +84,7 @@ pub fn serialise(values: &BTreeMap<String, String>) -> String {
 /// hand-written non-string is skipped rather than stored as "true".
 pub fn deserialise(json: &str, scope: &str) -> BTreeMap<String, String> {
     let mut values = BTreeMap::new();
-    let Some(Json::Object(object)) = qjson::parse(json.as_bytes()) else {
+    let Ok(Json::Object(object)) = qjson::parse(json.as_bytes()) else {
         return values;
     };
     for key in keys_for(scope) {
