@@ -106,8 +106,8 @@ impl ShellCommand {
     pub(crate) fn write_own(&self, writer: &mut XmlWriter) {
         writer.write_text_element("commandline", &self.command_line);
         writer.write_text_element("workingdirectory", &self.working_directory);
-        writer.write_text_element("triggeronnext", qt::bool_text(self.trigger_on_next));
-        writer.write_text_element("waitforfinish", qt::bool_text(self.wait_for_finish));
-        writer.write_text_element("timeout", &qt::number_i32(self.timeout));
+        writer.write_text_element("triggeronnext", text::bool_text(self.trigger_on_next));
+        writer.write_text_element("waitforfinish", text::bool_text(self.wait_for_finish));
+        writer.write_text_element("timeout", &self.timeout.to_string());
     }
 }

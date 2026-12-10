@@ -19,8 +19,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::host::{status, ConfigStore, Devices, ItemId, LibraryEntry, OpsEvent, Rundown};
-use crate::rules::qt::to_int;
 use caspar_common::watch_folder_rules::{self as rules, Media};
+use qtcompat::to_int_or_zero as to_int;
 
 /// Settings > Rundown > Watch folders check every, 2..=3600 seconds, else 15.
 pub fn interval_seconds(config: &dyn ConfigStore) -> u32 {

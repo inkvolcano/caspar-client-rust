@@ -13,6 +13,8 @@ qtcompat = { path = "../qtcompat" }
 plist = "1"
 
 [target.'cfg(windows)'.dependencies]
+# The user profile folder, which QDir::homePath() asks Windows for first.
+dirs = { workspace = true }
 winreg = "0.55"
 
 [target.'cfg(target_os = "macos")'.dependencies]

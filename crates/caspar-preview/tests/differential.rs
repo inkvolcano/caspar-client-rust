@@ -245,7 +245,7 @@ fn text(rng: &mut SplitMix, extra: &[&str], max_pieces: i64) -> String {
     let mut s = String::new();
     for _ in 0..pieces {
         if !extra.is_empty() && rng.chance(60) {
-            s.push_str(rng.pick(extra));
+            s.push_str(rng.pick::<&str>(extra));
         } else {
             s.push_str(rng.pick(COMMON));
         }
