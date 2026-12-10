@@ -15,6 +15,7 @@ shows grabs one panel or dialog with `QWidget::grab()`:
 | `simple-mode` | the grid after `refresh()` |
 | `find-replace` | the dialog after typing `CASPAR_VISUAL_FIND` and pressing Find All |
 | `readiness`, `rundown-versions` | the dialog as it opens on the active rundown |
+| `as-run` | File > Export As-Run Log: the message box (no logs) or the day picker |
 | `window` | the whole main window (to look at a panel in place) |
 
 The grab is the widget's client area: the C++ dialogs' title bars belong to
@@ -25,6 +26,15 @@ the window manager and are not in it.
 own hosting code in one dock tab, or the dialog over a magenta backdrop that
 is trimmed off) under Xvfb, and writes `docs/visual/<panel>/{cpp,rust,side,diff}.png`.
 Each panel's findings are in `docs/visual/<panel>.md`.
+
+Item 391 runs the same in every theme and scale and in more states:
+`THEMES="Flat Curve Light" SCALES="1 2.5" tests/visual/ops/run.sh <build dir>`
+writes `target/visual/ops/<Theme>@<scale>/<fixture>/` and `summary.md`; a
+fixture `<panel>@<state>` is another state of a panel (`shotbox@playing`
+presses Play on the rows in its `play` file, `CASPAR_VISUAL_PLAY`). The
+findings are in `docs/visual/ops-themes.md`. `patch_client.py` also adds the
+Light style sheets to the scratch checkout's CMake resources (left out there,
+C++ known issue 51), so Light is compared with the Light the client ships.
 
 Notes:
 - Leave `Theme` and `FontSize` alone in a fixture: the C++ client reads the

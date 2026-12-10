@@ -360,3 +360,29 @@ fn without_a_runtime_the_caller_may_still_tick() {
     assert_eq!(heard(&mut spy), vec!["lock A 1 false"]);
     assert!(!dm.is_timed_lock("A", 1));
 }
+
+/// Work item 295: the client stopped (SIGSTOP, a machine asleep) for half a
+/// minute with a timed lock running. The original's one-second QTimer fires
+/// once when it wakes, with the time that is really left; it does not
+/// replay the thirty seconds it missed.
+#[tokio::test(start_paused = true)]
+async fn a_stall_gives_one_timed_lock_tick_not_one_per_missed_second() {
+    let dm = Rig::new().devices;
+    let mut spy = dm.subscribe();
+    dm.set_timed_channel_lock("A", 1, 120);
+    tokio::time::sleep(Duration::from_millis(1050)).await;
+    assert_eq!(
+        heard(&mut spy),
+        vec!["lock A 1 true", "tick A 1 120", "tick A 1 119"]
+    );
+
+    // Asleep: nothing runs, the clock goes on.
+    tokio::time::advance(Duration::from_secs(30)).await;
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(heard(&mut spy), vec!["tick A 1 89"]);
+    // Then once a second again, from the wake.
+    tokio::time::sleep(Duration::from_millis(1050)).await;
+    assert_eq!(heard(&mut spy), vec!["tick A 1 88"]);
+}

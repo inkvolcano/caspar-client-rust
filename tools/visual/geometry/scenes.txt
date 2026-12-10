@@ -1,0 +1,15 @@
+# name theme scale [Configuration rows]: the main window of both clients.
+# Layout rows as MainWindow::rebuildLayout reads them (see
+# tests/visual/layouts/gen_scenes.py for more).
+Flat-default Flat 1
+Curve-default Curve 1
+Light-default Light 1
+Flat-simple Flat 1 SimpleMode=true
+Flat-four-columns Flat 1 LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,NDI,Performance
+Flat-all-panels Flat 1 LayoutPanel1=AudioLevels,Preview,Library,Duration,StatusBar,Clock,ServerStatus,Activity,TriggerBanks,Live,NDI,Performance,HttpLog,Sheets,Shotbox,Inspector LayoutPanel2=
+Flat-collapsed Flat 1 PanelCollapsed_Library=true PanelCollapsed_Inspector=true PanelCollapsed_Preview=true
+Curve-four-columns Curve 1 LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,NDI,Performance
+Light-four-columns Light 1 LayoutColumnOrder=panel1,mainwindow,panel2,panel3 LayoutPanel3=Live,NDI,Performance
+Flat-default-250 Flat 2.5
+Curve-default-250 Curve 2.5
+Light-default-250 Light 2.5
