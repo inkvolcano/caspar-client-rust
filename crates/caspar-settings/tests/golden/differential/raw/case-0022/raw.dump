@@ -1,0 +1,7 @@
+%=string:
+\u{e9}/%General%General=string:\u{0}@Variant\u{28}garbage\u{29}
+\u{e9}/group/k=string:@Variant\u{28}\u{0}\u{0}\u{0}\u{a}\u{0}\u{0}\u{0}\u{2}\u{0}h\u{29}A
+\u{e9}/group/k[x]\u{1}F3AC=string:un closed\u{a}%U00E9%4\u{3d}@@litab \u{3b} comment\u{a}%U0001F3ACGeneral\u{fffd}\u{3d}@Unknown\u{28}x\u{29}
+groups:\u{e9}
+keys:%
+status:ok

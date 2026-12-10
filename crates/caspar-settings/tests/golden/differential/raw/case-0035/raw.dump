@@ -1,0 +1,8 @@
+"q"General=string:\u{9}
+/\u{3d}=invalid
+a/b/%u20ac//=invalid
+group/%ZZ%=string:A\u{9}
+group/k=stringlist[2]:A@Variant\u{28}\u{0}\u{0}\u{0}\u{2}\u{0}\u{0}\u{0}*\u{29}a|
+groups:|a|group
+keys:"q"General
+status:format
