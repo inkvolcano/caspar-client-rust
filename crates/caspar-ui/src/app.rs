@@ -130,6 +130,8 @@ pub struct CasparApp {
     waker: crate::repaint::RepaintWaker,
     /// The packaged-build smoke test's quit hook, when its variable is set.
     smoke: Option<crate::smoke::Smoke>,
+    /// The visual sweep harness's area hook, when its variable is set.
+    visual_areas: Option<crate::visual_areas::VisualAreas>,
     /// Menu entries whose text changed since the menus were built
     /// (`QAction::setText`): Undo and Redo name their step.
     menu_labels: BTreeMap<Command, String>,
@@ -402,6 +404,7 @@ impl CasparApp {
             device_names: None,
             preset_dialog: caspar_panel_library::PresetDialog::new(),
             smoke: crate::smoke::Smoke::from_env(),
+            visual_areas: crate::visual_areas::VisualAreas::from_env(),
             menu_labels: BTreeMap::new(),
             lit_title: None,
             menu_keys: Default::default(),
@@ -2199,6 +2202,9 @@ impl eframe::App for CasparApp {
             }
         }
         self.guard.window_banner(&ctx);
+        if let Some(areas) = self.visual_areas.as_mut() {
+            areas.frame(&ctx);
+        }
         self.frame_stats.frame(&ctx, began, frame.info().cpu_usage);
         self.first_frame.frame_built();
         if self.milestones.pending() {
