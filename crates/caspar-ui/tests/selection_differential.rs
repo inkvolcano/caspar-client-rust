@@ -394,7 +394,12 @@ impl Script {
                 };
                 let item = ViewId(id.raw());
                 let tab = self.tab();
-                self.vm.apply(RundownAction::Reveal { pane: 0, tab, item });
+                self.vm.apply(RundownAction::Reveal {
+                    pane: 0,
+                    tab,
+                    item,
+                    select: caspar_panel_rundown::model::RevealSelect::Only,
+                });
             }
             (Some(op @ ("expand" | "collapse")), 2) => {
                 let id = self
