@@ -79,6 +79,8 @@ FINDINGS = [
 NOT_SHOWN = {
     ("src/Widgets/Inspector/InspectorTemplateWidget.ui", "Flash layer"):
         "hidden in the constructor (labelFlashlayerField->hide())",
+    ("src/Push/PushWindow.cpp", "token"):
+        "a JSON key (entry.value(\"token\")); the Token cell shows the value, the header is \"Token\"",
     ("src/Widgets/SettingsDialog.ui", "Id"): "column 0 of the device and OSC output trees is hidden",
     ("src/Widgets/SettingsDialog.ui", "Icon"): "header text replaced with \"\" in the constructor",
     ("src/Widgets/ImportDeviceDialog.ui", "Icon"): "header text replaced with \"\" in the constructor",
@@ -665,15 +667,17 @@ def main():
             r2 = find(s, all_idx, loose_ok=False)
             if r2:
                 res = (r2[0], r2[1], None)
+        # A text checked by hand as never shown wins over a near miss: a similar literal elsewhere
+        # in the crate (e.g. a property key) is not the text on screen.
+        if not res:
+            why = next((w for (f, t), w in NOT_SHOWN.items() if f == rel and s.startswith(t)), None)
+            if why and ported:
+                res = ("not shown", None, why)
         if not res:
             for c in ported:
                 res = find_similar(s, crate_idx[c])
                 if res:
                     break
-        if not res:
-            why = next((w for (f, t), w in NOT_SHOWN.items() if f == rel and s.startswith(t)), None)
-            if why and ported:
-                res = ("not shown", None, why)
         if not res:
             res = ("missing" if ported else "not ported", None, None)
         results.append((rel, line, ctx, s, item, crates, ported) + res)
