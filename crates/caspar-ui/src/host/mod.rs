@@ -7,5 +7,6 @@ pub mod commands;
 pub mod help;
 pub mod ops;
 pub mod preview;
+pub mod inspector;
 pub mod repository;
 pub mod sheets;
