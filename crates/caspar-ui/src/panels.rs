@@ -214,7 +214,7 @@ pub fn draw(kind: PanelKind, ui: &mut Ui, cx: &mut PanelContext<'_>) {
             }
         }
         PanelKind::Ndi => {
-            let requests = cx.hosted.ndi.ui(ui, &mut cx.host, None);
+            let requests = cx.hosted.ndi.ui(ui, &mut cx.host);
             cx.rebuild_layout |= requests.rebuild_layout;
         }
         PanelKind::Library => cx.hosted.library.ui(ui),

@@ -71,6 +71,8 @@ pub struct CasparApp {
     /// Keeps each column of panels sized as its QVBoxLayout would.
     column_fit: crate::dock::ColumnFit,
     status_bar_fit: crate::dock::HeightFit,
+    /// The layout rows the panels' Size Mode / Anchor / Move / Span entries read.
+    layout_menu_rows: crate::panel_menu::LayoutMenuRows,
     data: MockData,
     started: Instant,
     start_commands: Vec<Command>,
@@ -325,6 +327,7 @@ impl CasparApp {
             dock,
             column_fit,
             status_bar_fit: crate::dock::HeightFit,
+            layout_menu_rows: crate::panel_menu::LayoutMenuRows::default(),
             data: MockData::new(),
             started: Instant::now(),
             start_commands: options.start_commands,
@@ -1758,9 +1761,13 @@ impl CasparApp {
         if let Some(day) = self.as_run_export.ui(ctx) {
             let home = std::path::PathBuf::from(caspar_settings::paths::home_path());
             let saved = self.as_run_export.save(&day, &home, |suggested| {
-                let mut dialog = rfd::FileDialog::new()
-                    .set_title(crate::host::as_run_export::TITLE)
-                    .add_filter("CSV files", &["csv"]);
+                let mut dialog =
+                    rfd::FileDialog::new().set_title(crate::host::as_run_export::TITLE);
+                for (name, extensions) in
+                    crate::settings_host::qt_filters(crate::host::as_run_export::FILTER)
+                {
+                    dialog = dialog.add_filter(name, &extensions);
+                }
                 if let Some(name) = suggested.file_name() {
                     dialog = dialog.set_file_name(name.to_string_lossy());
                 }
@@ -2159,6 +2166,7 @@ impl CasparApp {
 
         let release_outline = self.release_hint(&ctx).map(|h| h.outline());
         let sheet_status = self.hosted.sheets.status();
+        self.layout_menu_rows.provide(&ctx, &self.shell.config);
         let central = egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -2242,7 +2250,10 @@ impl CasparApp {
                     std::mem::take(&mut viewer.cx.host.server_configs),
                 )
             });
-        let (mut writes, rebuild_layout, server_downloads, server_configs) = central.inner;
+        let (mut writes, mut rebuild_layout, server_downloads, server_configs) = central.inner;
+        // The panels' Size Mode / Anchor / Move / Span entries.
+        rebuild_layout |=
+            crate::panel_menu::apply_requests(&ctx, &mut self.shell.config, &mut writes);
         crate::frame_stats::mark("dock");
         for server in server_downloads {
             self.help.open_server_download(&server);

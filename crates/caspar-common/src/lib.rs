@@ -45,6 +45,7 @@ pub mod ndi_input_rules;
 pub mod ograf_library;
 pub mod ograf_manifest;
 pub mod panel_fit;
+pub mod panel_layout_menu;
 pub mod panel_placement;
 pub mod panel_registry;
 #[cfg(feature = "egui")]
