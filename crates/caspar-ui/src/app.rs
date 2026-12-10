@@ -85,10 +85,10 @@ pub struct CasparApp {
     /// What's New has still to be offered, [`WHATS_NEW_AFTER`] after start.
     whats_new_pending: bool,
     show_settings: bool,
-    /// The rundown search field had the keys when the last frame ended.
-    /// egui drops the focus on Esc before the frame's keys are read, so
-    /// [`Self::handle_keys`] asks this instead of egui's memory.
-    search_focused: bool,
+    /// The widget that had the keys when the last frame ended. egui drops
+    /// the focus on Esc before the frame's keys are read; an Esc a shortcut
+    /// takes gives it back ([`Self::handle_keys`]).
+    last_focus: Option<egui::Id>,
     /// A modal dialog was up when the last frame's keys were read.
     was_modal: bool,
     /// The shortcut context the last frame's keys were read in.
@@ -341,7 +341,7 @@ impl CasparApp {
             help,
             whats_new_pending: true,
             show_settings: false,
-            search_focused: false,
+            last_focus: None,
             was_modal: false,
             #[cfg(test)]
             last_context: None,
@@ -1269,14 +1269,21 @@ impl CasparApp {
         // An open menu takes Esc, the arrows and Enter itself (QMenu accepts
         // their `ShortcutOverride`), so no shortcut sees them.
         let popup_open = egui::Popup::is_any_open(ctx);
-        // The search bar is never hidden (in the original either), so its Esc
-        // (a window shortcut) is live whenever the main window is: with the
-        // panic clear on, Esc in the main window is ambiguous and does
-        // nothing (difference ui/panic-double-esc-esc-does-nothing).
-        let search_visible = true;
+        // A modeless dialog (Find and Replace, Check Before Going Live,
+        // Rundown Versions; `show()`n in the original) with the keys is the
+        // active window: the main window's window shortcuts stop, the
+        // application ones (the panic clear) still run.
+        let modeless_active = caspar_common::dialog::modeless_active(ctx);
+        // The search bar is never hidden while the rundown is in the window
+        // (in the original either), so its Esc (a window shortcut) is live
+        // whenever the main window is: with the panic clear on, Esc in the
+        // main window is ambiguous and does nothing (difference
+        // ui/panic-double-esc-esc-does-nothing). In Simple Mode the rundown
+        // and its bar are hidden, and Esc is the panic's alone.
+        let search_visible = caspar_panel_rundown::panel::search_bar_shown(ctx);
         let situation = Situation {
             context: shortcuts::map::Context {
-                main_window_active: focused && !modal_open && !popup_open,
+                main_window_active: focused && !modal_open && !popup_open && !modeless_active,
                 application_active: focused && !modal_open,
                 search_visible,
             },
@@ -1349,9 +1356,10 @@ impl CasparApp {
                 effects.extend(out);
             }
         }
-        // An Esc the map ate as ambiguous (panic clear on, search field in
-        // use) leaves the field as it was in Qt. egui dropped the field's
-        // focus on Esc before these keys were read, so it is given back.
+        // An Esc a shortcut took (the ambiguous Esc with the panic clear on,
+        // the panic's own press) leaves the focus where it was in Qt. egui
+        // dropped it on Esc before these keys were read, so it is given back;
+        // `hideSearch` moves it to the tree itself.
         let esc_eaten = events.iter().zip(&taken).any(|(event, taken)| {
             *taken
                 && matches!(
@@ -1363,9 +1371,11 @@ impl CasparApp {
                     }
                 )
         });
-        if self.search_focused
-            && esc_eaten
-            && !effects.iter().any(|e| {
+        let restore = self
+            .last_focus
+            .filter(|&id| esc_eaten && !ctx.memory(|m| m.has_focus(id)));
+        if let Some(id) = restore.filter(|_| {
+            !effects.iter().any(|e| {
                 matches!(
                     e,
                     shortcuts::Effect::Run {
@@ -1374,8 +1384,8 @@ impl CasparApp {
                     }
                 )
             })
-        {
-            ctx.memory_mut(|m| m.request_focus(caspar_panel_rundown::panel::search_field_id()));
+        }) {
+            ctx.memory_mut(|m| m.request_focus(id));
         }
         if taken.iter().any(|t| *t) {
             ctx.input_mut(|i| {
@@ -2345,8 +2355,7 @@ impl CasparApp {
         if let Some(due) = self.hosted.next_due() {
             ctx.request_repaint_after(due);
         }
-        self.search_focused =
-            ctx.memory(|m| m.has_focus(caspar_panel_rundown::panel::search_field_id()));
+        self.last_focus = ctx.memory(|m| m.focused());
     }
 }
 
@@ -2667,6 +2676,39 @@ mod window_prompt_tests {
         frame(&ctx, &mut app);
         frame(&ctx, &mut app);
         assert!(app.keyboard.armed_action().is_none());
+    }
+
+    /// Simple Mode hides the rundown and its search bar, so the search's
+    /// Esc is out of context and Esc is the panic's alone: two clear.
+    #[test]
+    fn in_simple_mode_esc_is_the_panic_clear() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        app.execute(&ctx, Command::SimpleMode);
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        press_esc(&ctx, &mut app);
+        assert!(!app.last_context.unwrap().search_visible);
+        assert!(app.shell.panic_is_armed(), "the first Esc arms it");
+        press_esc(&ctx, &mut app);
+        assert!(!app.shell.panic_is_armed(), "the second Esc fired it");
+    }
+
+    /// A modeless dialog with the keys (Find and Replace) is the active
+    /// window: the main window's own shortcuts stop, the application ones
+    /// (the panic clear) still run, and Esc is not the search's.
+    #[test]
+    fn a_modeless_dialog_with_the_keys_leaves_the_panic_clear_live() {
+        let (ctx, mut app) = panic_app();
+        frame(&ctx, &mut app);
+        app.execute(&ctx, Command::FindAndReplace);
+        frame(&ctx, &mut app);
+        frame(&ctx, &mut app);
+        press_esc(&ctx, &mut app);
+        let context = app.last_context.unwrap();
+        assert!(!context.main_window_active, "{context:?}");
+        assert!(context.application_active, "{context:?}");
+        assert!(app.shell.panic_is_armed(), "Esc is the panic's");
     }
 
     /// Every dialog the original `exec()`s shadows the main window: no

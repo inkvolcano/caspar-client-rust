@@ -244,6 +244,8 @@ fn search_bar(
     state: &mut ViewState,
     actions: &mut Vec<RundownAction>,
 ) {
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.ctx().data_mut(|d| d.insert_temp(search_bar_key(), pass));
     let field_id = search_field_id();
     if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
         ui.memory_mut(|m| m.request_focus(field_id));
@@ -2199,6 +2201,19 @@ fn named_font(ui: &Ui, name: &str, size: f32) -> FontId {
     } else {
         FontId::proportional(size)
     }
+}
+
+fn search_bar_key() -> Id {
+    Id::NULL.with("caspar-rundown-search-bar-drawn")
+}
+
+/// The search bar was drawn in this pass or the one before: the rundown
+/// panel is in the window (not in Simple Mode), so the search's Esc, a
+/// window shortcut, is live (`RundownWidget`'s `searchBar` is visible).
+pub fn search_bar_shown(ctx: &egui::Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(search_bar_key()))
+        .is_some_and(|drawn| drawn + 1 >= pass)
 }
 
 #[cfg(test)]

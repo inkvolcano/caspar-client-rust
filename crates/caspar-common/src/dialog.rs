@@ -158,7 +158,25 @@ pub fn window_is_active(ui: &Ui, id: Id) -> bool {
         active = rect.contains(pos);
     }
     ui.data_mut(|d| d.insert_temp(key, active));
+    if active {
+        let pass = ui.ctx().cumulative_pass_nr();
+        ui.data_mut(|d| d.insert_temp(modeless_key(), pass));
+    }
     active
+}
+
+fn modeless_key() -> Id {
+    Id::NULL.with("caspar-common-modeless-active")
+}
+
+/// A modeless dialog (one the original `show()`s) had the keyboard in this
+/// pass or the one before, by [`window_is_active`]. The main window is then
+/// not the active window: its window shortcuts stop, its application
+/// shortcuts (the panic clear) still run.
+pub fn modeless_active(ctx: &Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(modeless_key()))
+        .is_some_and(|marked| marked + 1 >= pass)
 }
 
 /// Forgets a window's active state, so it is active again when it next opens.

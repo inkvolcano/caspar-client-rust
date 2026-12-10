@@ -779,6 +779,11 @@ fn panic_clear_needs_two_escapes() {
     w.press("Esc");
     w.press("Esc");
     w.frames(10);
+    // The eaten Esc leaves the field its keys, as Qt's does.
+    assert!(
+        w.ctx().text_edit_focused(),
+        "the Library filter kept the focus"
+    );
     assert_eq!(w.ran(), [], "Esc is ambiguous in the main window");
     assert!(
         !heard.lock().unwrap().iter().any(|l| l.starts_with("CLEAR")),
