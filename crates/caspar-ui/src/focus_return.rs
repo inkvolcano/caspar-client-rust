@@ -55,6 +55,20 @@ fn layer_order(ctx: &egui::Context, id: Id) -> Option<Order> {
     })
 }
 
+/// Marks the `Order::Middle` area `id` as part of the main window (a tab
+/// bar's ≡ corner button), not a window that opens: its first control does
+/// not take the keys when it appears.
+pub fn not_a_window(ctx: &egui::Context, id: Id) {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<egui::IdSet>(not_a_window_key())
+            .insert(id);
+    });
+}
+
+fn not_a_window_key() -> Id {
+    Id::new("caspar_ui::focus_return::not_a_window")
+}
+
 impl FocusReturn {
     /// The main window's focus widget as last seen.
     pub fn main_focus(&self) -> Option<Id> {
@@ -158,11 +172,15 @@ impl FocusReturn {
     /// its first control focused: the keys go to it, not to the rundown
     /// under it (item 387). Its first enabled, focusable widget takes them.
     fn focus_new_window(&mut self, ctx: &egui::Context, menu: bool) {
+        let furniture = ctx.data(|d| {
+            d.get_temp::<egui::IdSet>(not_a_window_key())
+                .unwrap_or_default()
+        });
         let (windows, first) = ctx.viewport(|v| {
             let mut windows = Vec::new();
             let mut first = Vec::new();
             for (layer, widgets) in v.this_pass.widgets.layers() {
-                if layer.order != Order::Middle {
+                if layer.order != Order::Middle || furniture.contains(&layer.id) {
                     continue;
                 }
                 // A window's first pass sizes it unseen: it opens on the
@@ -272,6 +290,33 @@ mod tests {
         draw(&ctx, false);
         step(&ctx, &mut keeper, false, false, false);
         step(&ctx, &mut keeper, false, false, false);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(rundown));
+    }
+
+    /// A tab bar's ≡ corner button is an `Order::Middle` area of the main
+    /// window, not a window that opens: at start it must not take the keys
+    /// from the rundown (deep review batch 17, Trigger Banks ≡).
+    #[test]
+    fn a_tab_bar_corner_button_does_not_take_the_keys() {
+        let ctx = egui::Context::default();
+        let mut keeper = FocusReturn::default();
+        let rundown = Id::NULL.with("rundown");
+        let corner = Id::NULL.with("corner");
+        for _ in 0..3 {
+            run(&ctx, |ui| {
+                let _ = ui.interact(ui.max_rect(), rundown, egui::Sense::click());
+                not_a_window(ui.ctx(), corner);
+                egui::Area::new(corner)
+                    .order(Order::Middle)
+                    .show(ui.ctx(), |ui| {
+                        let _ = ui.button("\u{2261}");
+                    });
+                if ui.ctx().memory(|m| m.focused()).is_none() {
+                    ui.ctx().memory_mut(|m| m.request_focus(rundown));
+                }
+                keeper.frame(ui.ctx(), false, false);
+            });
+        }
         assert_eq!(ctx.memory(|m| m.focused()), Some(rundown));
     }
 

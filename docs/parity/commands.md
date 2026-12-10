@@ -9,7 +9,7 @@ focus and the window title.
 
 **Result: in all 456 cells (76 commands x 6 states) the Rust window does what
 the C++ client does, focus included,** apart from two focus cases kept on
-purpose (below). The pass found and fixed ten differences in the Rust window.
+purpose (below). The pass fixed four differences in the Rust window; the others it found were fixed on main meanwhile (below).
 
 ## How it is checked
 
@@ -26,16 +26,16 @@ purpose (below). The pass found and fixed ten differences in the Rust window.
 
 | What | C++ | Rust before | Where |
 |---|---|---|---|
-| Shift+click | selects from the anchor (the last plain click) and makes the clicked row current | extended from the current row and left it current, so Mark As Used, Play and Next acted on the first row of a Shift selection | `caspar-ui` `rundown_vm::select` (`select_anchor`) |
-| A click under the last row | clears the selection, the current row stays (`QAbstractItemView::mousePressEvent` on no index) | did nothing | `RundownAction::ClearSelection` (caspar-panel-rundown, caspar-ui) |
 | View > Compact View | the tick follows the last `CompactViewEvent` | read the first tab's look, so an empty first tab (the startup New Rundown) untick it again at once | `host::commands::sync_checks` |
 | File > Save as Preset... | enabled again by a click on a row | stayed greyed out after a click on the row that was already current (when opening the rundown had greyed it) | `app::follow_menus` hashes the click count; `SelectionFollower` fires on every new selection |
-| Esc in What's New, About, View Help | closes it (modal `QDialog`) | did nothing unless a control in it had focus | `host::help` |
-| About's title | `About` (AboutDialog.ui) | `About CasparCG Client` | `host::help` |
-| Other > Export Run Sheet... | the Save dialog the window owns | a blocking native dialog that the window's file-dialog seam (and the tests) could not see | `host::sheets::run` takes the window's `FileDialogs` |
 | Focus after New Rundown, Ctrl+] and Ctrl+[ | the new tab's rows have the keys | nothing had them | `app::file_command`, `CoreRundownVm::cycle_tab` call `focus_active_tree` |
 | Focus when a window opens (Find and Replace, Rundown Versions, Check Before Going Live, Presenter View, Client Log) | the window is active, its first control has the keys | the rundown under it kept them | `focus_return::FocusReturn::focus_new_window` |
-| Ticked menu entries | `QAction` checkable, read as a check menu item by screen readers | a plain button for AccessKit | `app.rs` menu entries report `MenuItemCheckBox` with their tick |
+
+Differences this pass also found, fixed on main by other work before it
+merged: Shift+click from the anchor and a click under the last row
+(the rundown selection model, PR #372), Esc and the title of the help
+windows, Export Run Sheet through the window's own file picker, and ticked
+menu entries read as check items.
 
 ## Kept
 
