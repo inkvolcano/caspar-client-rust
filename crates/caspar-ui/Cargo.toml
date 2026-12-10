@@ -95,7 +95,7 @@ chrono-tz = { workspace = true }
 flate2 = { workspace = true }
 caspar-ops = { path = "../caspar-ops", features = ["mock"] }
 # tests/settings_window.rs: drives the Settings dialog through its widgets.
-egui_kittest = { version = "0.38", default-features = false }
+egui_kittest = { version = "0.38", default-features = false, features = ["eframe"] }
 # tests/cjk_fonts.rs: the provider eframe installs in the window (its
 # `system_fonts` feature), installed by hand in a headless context.
 egui_system_font_provider = "0.38"

@@ -18,6 +18,7 @@
 //! Every section is expanded (Embedded Transform, Simple Mode and Template
 //! Settings start collapsed in both clients), and each picture is cut to the
 //! bottom of the last section.
+#![deny(missing_docs)]
 
 use std::collections::HashMap;
 use std::path::PathBuf;

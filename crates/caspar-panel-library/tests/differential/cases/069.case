@@ -1,0 +1,15 @@
+config|OgrafEnabled|false
+server|17|𝔖erver|127.0.0.2|No
+server|38|Ω|127.0.0.7|Yes
+server|35|Ünïcode|127.0.0.5|yes
+item|1630|Ǆ|35|1|\z|01:16:48:05|3000|20161218235329
+item|2445|ａ|38|3|34|２:00:00:00|-9223372036854775808|20251200120000
+item|2890|𐐀BÉ|17|2|45|88:59:56:29|\z|20130322105046
+item|3623|a b/BzI|17|2|37|01:16:07:26|0|20070626094704
+preset|65|éz0|<items><item/></items>
+preset|47|_/-日本ssa|
+preset|37|𝔄/_|<items/>
+step|sort|longest
+step|filter|/b
+step|server|3
+step|server|3

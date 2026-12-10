@@ -7,8 +7,9 @@
 use std::collections::BTreeMap;
 
 use crate::catalog::HEADER_PANELS;
+use crate::dialog_rules;
 use crate::host::SettingsBackend;
-use crate::qt::{self, Argb};
+use qtcompat::color::Rgba;
 
 /// Default golden-angle step between channel hues, in degrees.
 pub const DEFAULT_ANGLE: f64 = 137.508;
@@ -51,8 +52,8 @@ impl ChannelColor {
     }
 
     /// The badge colour of a channel.
-    pub fn color(&self, channel: i32) -> Argb {
-        qt::hsl_to_rgb(self.hue(channel) / 360.0, self.saturation, self.lightness)
+    pub fn color(&self, channel: i32) -> Rgba {
+        dialog_rules::hsl_to_rgb(self.hue(channel) / 360.0, self.saturation, self.lightness)
     }
 
     /// Brighter, for the active indicator.
