@@ -5,9 +5,17 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to the same branch or PR replaces the run in progress, so the
+# queue does not fill up with superseded runs.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:
+      # One OS failing must not hide the others' results.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
@@ -27,3 +35,20 @@ jobs:
         env:
           CASPAR_UPDATE_SOURCE: inkvolcano/caspar-client-rust
         run: cargo test -p caspar-updater --test end_to_end && cargo test -p caspar-common --lib client_release
+
+  # THIRD-PARTY-NOTICES.txt still generates (packaging/notices): every crate
+  # built into the client has an accepted licence and a licence text, and
+  # about.toml accepts the same licences as deny.toml. Without this a new
+  # dependency would first fail on release day.
+  notices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - run: packaging/notices/generate.sh v0.0.0-0 THIRD-PARTY-NOTICES.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: third-party-notices
+          path: THIRD-PARTY-NOTICES.txt

@@ -11,19 +11,41 @@ use crate::config::Config;
 use crate::menu::Command;
 use crate::theme::{self, Theme};
 
-/// `Version.h` of the C++ client this port follows.
+/// `Version.h`: the version this build calls itself everywhere (title, About,
+/// `--version`, the updater, the relay check-in, the startup markers).
+///
+/// The numbers continue the C++ client's, so the updater orders C++ and Rust
+/// builds in one sequence: `DEV_BUILD_ID` counts on from the C++ client's
+/// (321 when the port was made) and a C++ venue is only offered a Rust build
+/// numbered above the one it runs. Each release takes the next free number,
+/// whichever client it is; see docs/releasing.md. The release workflow and
+/// caspar-client's build script read these lines as text, so keep each on one
+/// line as `pub const NAME: type = value;`.
 pub mod version {
     pub const MAJOR: u32 = 2;
     pub const MINOR: u32 = 3;
     pub const REVISION: u32 = 1;
-    pub const DEV_BUILD_ID: &str = "321";
+    pub const DEV_BUILD_ID: &str = "322";
     pub const DATABASE_VERSION: &str = "262";
+    /// The last build of the C++ client when this port took over its numbers.
+    /// Rust builds are numbered above it, so C++ venues are offered them.
+    pub const LAST_CPP_BUILD: u32 = 321;
+    /// `BUILD_VERSION`: the commit, `git rev-parse --short=10`, or "N/A".
+    pub const BUILD_VERSION: &str = env!("CASPAR_GIT_VERSION");
+    /// `BUILD_TIMESTAMP`: the commit's date (`git log --format=%ai`), or "".
+    pub const BUILD_TIMESTAMP: &str = env!("CASPAR_GIT_TIMESTAMP");
+
+    /// `QCoreApplication::applicationVersion()`, as `Main.cpp` sets it:
+    /// "2.3.1.<commit>". `--version` prints it after the application name.
+    pub fn application_version() -> String {
+        format!("{MAJOR}.{MINOR}.{REVISION}.{BUILD_VERSION}")
+    }
 }
 
 /// The window title's first part (`MainWindow.ui` `windowTitle`).
 pub const APPLICATION_NAME: &str = "CasparCG Client";
 
-/// `MainWindow` constructor: "CasparCG Client v2.3.1 build 321", and
+/// `MainWindow` constructor: "CasparCG Client v2.3.1 build 322", and
 /// " - SAFE START" after it in a safe start.
 pub fn window_title(safe_start: bool) -> String {
     let mut title = format!(
@@ -326,11 +348,45 @@ mod tests {
 
     #[test]
     fn title_carries_version_and_build() {
-        assert_eq!(window_title(false), "CasparCG Client v2.3.1 build 321");
+        assert_eq!(window_title(false), "CasparCG Client v2.3.1 build 322");
         assert_eq!(
             window_title(true),
-            "CasparCG Client v2.3.1 build 321 - SAFE START"
+            "CasparCG Client v2.3.1 build 322 - SAFE START"
         );
+    }
+
+    #[test]
+    fn rust_builds_are_numbered_above_the_cpp_ones() {
+        let build: u32 = version::DEV_BUILD_ID.parse().unwrap();
+        assert!(build > version::LAST_CPP_BUILD);
+    }
+
+    #[test]
+    fn the_database_version_is_caspar_dbs() {
+        assert_eq!(
+            version::DATABASE_VERSION,
+            caspar_db::DATABASE_VERSION.to_string()
+        );
+    }
+
+    #[test]
+    fn the_crate_version_is_the_client_version() {
+        assert_eq!(
+            env!("CARGO_PKG_VERSION"),
+            format!(
+                "{}.{}.{}",
+                version::MAJOR,
+                version::MINOR,
+                version::REVISION
+            )
+        );
+    }
+
+    #[test]
+    fn application_version_ends_with_the_commit() {
+        let v = version::application_version();
+        assert_eq!(v, format!("2.3.1.{}", version::BUILD_VERSION));
+        assert!(!version::BUILD_VERSION.is_empty());
     }
 
     #[test]

@@ -28,7 +28,7 @@ impl Default for FileRecorderCommand {
             duration: 0,
             disabled: false,
             output: "Output.mxf".into(),
-            preset: String::new(),
+            preset: caspar_common::global::file_recorder::DEFAULT_PRESET.into(),
             with_alpha: false,
         }
     }
