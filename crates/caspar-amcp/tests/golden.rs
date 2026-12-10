@@ -7,13 +7,16 @@
 
 use caspar_amcp::commands::{self as c, Corners};
 use caspar_amcp::notify::{interpret, DeviceEvent};
-use caspar_amcp::parser::ReplyParser;
+use caspar_amcp::parser::{LineDecoder, ReplyParser};
 
 const COMMAND_CASES: &str = include_str!("golden/commands.cases");
 const COMMAND_GOLDEN: &str = include_str!("golden/commands.golden");
+const COMMAND_DIVERGENT: &str = include_str!("golden/commands.divergent");
 const REPLY_CASES: &str = include_str!("golden/replies.cases");
 const REPLY_GOLDEN: &str = include_str!("golden/replies.golden");
 const REPLY_DIVERGENT: &str = include_str!("golden/replies.divergent");
+const DECODING_CASES: &str = include_str!("golden/decoding.cases");
+const DECODING_GOLDEN: &str = include_str!("golden/decoding.golden");
 
 /// The oracle's `show`: every hidden character made visible, in brackets.
 fn show(text: &str) -> String {
@@ -351,6 +354,26 @@ fn case_lines(cases: &str) -> impl Iterator<Item = &str> {
         .map(|l| l.strip_suffix('\n').unwrap_or(l))
 }
 
+/// Output split into blocks: each case line with the lines written for it.
+fn blocks(text: &str) -> Vec<(String, Vec<String>)> {
+    let mut blocks: Vec<(String, Vec<String>)> = Vec::new();
+    for line in text.lines() {
+        if line.starts_with('#') {
+            continue;
+        }
+        if let Some(written) = line.strip_prefix("  ") {
+            blocks
+                .last_mut()
+                .expect("a case first")
+                .1
+                .push(written.to_string());
+        } else {
+            blocks.push((line.to_string(), Vec::new()));
+        }
+    }
+    blocks
+}
+
 #[test]
 fn every_command_is_the_text_the_original_sends() {
     let mut out = String::new();
@@ -365,16 +388,26 @@ fn every_command_is_the_text_the_original_sends() {
             out.push_str(&format!("  {}\n", show(&written)));
         }
     }
-    let wanted: Vec<&str> = COMMAND_GOLDEN.lines().collect();
-    let got: Vec<&str> = out.lines().collect();
-    for (n, (w, g)) in wanted.iter().zip(got.iter()).enumerate() {
-        assert_eq!(g, w, "line {} of commands.golden", n + 1);
-    }
+
+    let ours = blocks(&out);
+    let original = blocks(COMMAND_GOLDEN);
+    let divergent = blocks(COMMAND_DIVERGENT);
     assert_eq!(
-        got.len(),
-        wanted.len(),
-        "as many lines as the original wrote"
+        ours.len(),
+        original.len(),
+        "as many cases as the original ran"
     );
+
+    for ((case, got), (original_case, wanted)) in ours.iter().zip(original.iter()) {
+        assert_eq!(case, original_case);
+        match divergent.iter().find(|(c, _)| c == case) {
+            Some((_, expected)) => {
+                assert_eq!(got, expected, "{case} against commands.divergent");
+                assert_ne!(got, wanted, "{case} no longer differs from the original");
+            }
+            None => assert_eq!(got, wanted, "{case} against the original"),
+        }
+    }
 }
 
 fn describe(event: &DeviceEvent) -> Vec<String> {
@@ -513,4 +546,73 @@ fn every_reply_is_read_as_the_original_reads_it() {
 #[ignore]
 fn print_the_ports_replies() {
     print!("{}", run_replies());
+}
+
+/// The oracle's `unescapeBytes`: the escapes, plus \xNN for a raw byte.
+fn unescape_bytes(text: &str) -> Vec<u8> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            match bytes[i + 1] {
+                b'r' => {
+                    out.push(b'\r');
+                    i += 2;
+                    continue;
+                }
+                b'n' => {
+                    out.push(b'\n');
+                    i += 2;
+                    continue;
+                }
+                b't' => {
+                    out.push(b'\t');
+                    i += 2;
+                    continue;
+                }
+                b'\\' => {
+                    out.push(b'\\');
+                    i += 2;
+                    continue;
+                }
+                b'x' if i + 3 < bytes.len() => {
+                    if let Ok(v) = u8::from_str_radix(&text[i + 2..i + 4], 16) {
+                        out.push(v);
+                        i += 4;
+                        continue;
+                    }
+                }
+                _ => {}
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    out
+}
+
+#[test]
+fn socket_bytes_are_decoded_as_qts_decoder_decodes_them() {
+    let mut out = String::new();
+    for line in case_lines(DECODING_CASES) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+        let mut decoder = LineDecoder::new();
+        for chunk in line.split('|') {
+            for decoded in decoder.push(&unescape_bytes(chunk)) {
+                let units: Vec<String> = decoded.encode_utf16().map(|u| format!("{u:x}")).collect();
+                out.push_str(&format!("  {} {}\n", show(&decoded), units.join(" ")));
+            }
+        }
+    }
+    let wanted: Vec<&str> = DECODING_GOLDEN.lines().collect();
+    let got: Vec<&str> = out.lines().collect();
+    for (n, (w, g)) in wanted.iter().zip(got.iter()).enumerate() {
+        assert_eq!(g, w, "line {} of decoding.golden", n + 1);
+    }
+    assert_eq!(got.len(), wanted.len());
 }

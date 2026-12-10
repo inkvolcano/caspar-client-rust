@@ -87,6 +87,11 @@ would change what plays on air.
   one-line failure it reported the next reply with the failed line in place of
   its own. Shown by the oracle; see
   `crates/caspar-amcp/tests/golden/replies.divergent`.
+- Each AMCP connection starts with fresh line and decoder state. The original
+  kept a half-read line across a reconnect and glued it to the new server's
+  first reply.
+- Disconnecting cancels a pending reconnect. The original's five-second timer
+  could still reconnect after a Disconnect that came soon after a Connect.
 - Where the original would index past the end of a malformed server reply
   (for example a `THUMBNAIL LIST` line with no size), the port skips the line
   instead of crashing.
