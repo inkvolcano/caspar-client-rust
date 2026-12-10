@@ -81,6 +81,7 @@ DEFAULT_CHECKS = [
     # What .config/nextest.toml leaves out; the XTest one on a display of its own.
     "cargo test --workspace --no-fail-fast --all-features --test end_to_end --test opengl --test mac_menu_bar --test native_dialog_window",
     "xvfb-run -a -s '-screen 0 1920x1080x24' cargo test --workspace --no-fail-fast --all-features --test x11_xdnd",
+    "xvfb-run -a cargo test --workspace --all-features --bin caspar-client shift",
 ]
 
 
@@ -115,6 +116,32 @@ def resolvable(path: str) -> bool:
     return is_union_file(path) or is_lockfile(path)
 
 
+LOCK_FIELD = re.compile(r'^(name|version|source) = "([^"]*)"$', re.M)
+
+
+def lock_packages(text: str) -> dict[tuple[str, str, str], str]:
+    """Cargo.lock's [[package]] blocks by (name, version, source)."""
+    blocks = {}
+    for chunk in text.split("\n[[package]]\n")[1:]:
+        body = chunk.split("\n\n[", 1)[0].strip("\n")
+        fields = dict(LOCK_FIELD.findall(body))
+        blocks[(fields.get("name", ""), fields.get("version", ""), fields.get("source", ""))] = body
+    return blocks
+
+
+def union_lock(ours: str, theirs: str) -> str:
+    """Both sides' packages, ours winning where both have one: cargo then
+    only has to drop what nothing uses and never has to pick a release that
+    neither main nor a pull request pinned (rebuild_lock checks that)."""
+    header = ours.split("\n[[package]]\n", 1)[0].rstrip("\n")
+    blocks = lock_packages(theirs)
+    blocks.update(lock_packages(ours))
+    def key(k):
+        return (k[0], [int(p) if p.isdigit() else p for p in re.split(r"[.+-]", k[1])], k[2])
+    parts = [header] + [f"[[package]]\n{blocks[k]}" for k in sorted(blocks, key=key)]
+    return "\n\n".join(parts) + "\n"
+
+
 def resolve_conflicts(git: Git) -> list[str]:
     """Resolve what the merge rules allow in the current conflicted merge.
     Returns the paths left unresolved (empty: the merge can be committed)."""
@@ -132,7 +159,9 @@ def resolve_conflicts(git: Git) -> list[str]:
             left.append(path)  # deleted on one side and changed on the other
             continue
         if is_lockfile(path):
-            git("checkout", "--ours", "--", path)
+            blob = lambda s: subprocess.run(["git", "cat-file", "blob", stages[s]], cwd=git.cwd,
+                                            capture_output=True, check=True).stdout.decode()
+            (git.cwd / path).write_text(union_lock(blob(2), blob(3)))
             git("add", "--", path)
         elif is_union_file(path):
             tmp = git.cwd / ".git" / "integration-merge"
@@ -239,11 +268,15 @@ class Report:
     failures: list[dict] = field(default_factory=list)
     checks: list[dict] = field(default_factory=list)  # {command, ok, seconds}
     lock_rebuilt: bool = False
+    # Registry releases the rebuilt Cargo.lock chose that no lockfile of main
+    # or of a merged pull request pinned: nothing is built then.
+    unpinned: list[str] = field(default_factory=list)
     forks: list[int] = field(default_factory=list)  # left out: fork, bot or outside author
 
     @property
     def clean(self) -> bool:
-        return not self.conflicts and not self.failures and all(c["ok"] for c in self.checks)
+        return (not self.conflicts and not self.failures and not self.unpinned
+                and all(c["ok"] for c in self.checks))
 
 
 CRATE_PATH = re.compile(r"(?:^|[\s(\"'])((?:crates|tests|xtask)/[^\s:\"']+?\.rs)(?=[:\s\"']|$)", re.M)
@@ -383,6 +416,12 @@ def render(report: Report, run_url: str | None, repo: str | None) -> str:
     if run_url:
         out.append(f"- Run: {run_url} (artifact `pr-integration` has every log)")
     out.append("")
+    if report.unpinned:
+        out += ["### Not built: unpinned crate releases", "",
+                "Rebuilding the merged Cargo.lock picked these releases, which neither main's nor any merged "
+                "pull request's lockfile pins. The nightly does not build releases nobody has read; "
+                "the pull requests whose Cargo.lock conflict need a rebase onto main.", "",
+                ", ".join(f"`{x}`" for x in report.unpinned[:50]), ""]
     if report.conflicts:
         out += ["### Conflicts", "", "| Pull request | Conflicts with | Files |", "|---|---|---|"]
         for c in report.conflicts:
@@ -503,7 +542,9 @@ def run_check(command: str, cwd: Path, log: Path) -> tuple[bool, str, float]:
 
 def rebuild_lock(repo: Path) -> bool:
     """Cargo.lock as the main thread rebuilds it: keep the merged one and let
-    cargo add what the merged manifests ask for. True when it changed."""
+    cargo add what the merged manifests ask for. True when it changed.
+    `Integrator.unpinned` then refuses to build if cargo picked a release
+    that neither main nor any merged pull request pinned."""
     before = (repo / "Cargo.lock").read_bytes() if (repo / "Cargo.lock").exists() else b""
     subprocess.run(["cargo", "metadata", "--format-version", "1"], cwd=repo, capture_output=True)
     after = (repo / "Cargo.lock").read_bytes() if (repo / "Cargo.lock").exists() else b""
@@ -522,6 +563,30 @@ class Integrator:
         self.members = members
         self.probes = 0
         self.baselines = 0
+
+    def pinned(self, refs: list[str]) -> set[tuple[str, str, str]]:
+        """(name, version, source) of every package the lockfiles at these
+        commits pin, across the workspace's Cargo.lock files."""
+        keys = set()
+        for ref in refs:
+            for path in ["Cargo.lock", *[p for p in self.git("ls-tree", "-r", "--name-only", ref).splitlines()
+                                         if p.endswith("/Cargo.lock")]]:
+                out = self.git.run("show", f"{ref}:{path}", check=False)
+                if out.returncode == 0:
+                    keys |= set(lock_packages(out.stdout))
+        return keys
+
+    def unpinned(self, refs: list[str]) -> list[str]:
+        """Registry releases in the work tree's lockfiles that none of `refs`
+        pinned. Path and git dependencies are the pull requests' own code."""
+        allowed = self.pinned(refs)
+        found = []
+        for lock in [self.repo / "Cargo.lock", *self.repo.glob("*/Cargo.lock"), *self.repo.glob("*/*/Cargo.lock")]:
+            if lock.exists() and "target" not in lock.parts:
+                for k in lock_packages(lock.read_text()):
+                    if k[2].startswith("registry+") and k not in allowed:
+                        found.append(f"{k[0]} {k[1]}")
+        return sorted(set(found))
 
     def checkout(self, branch: str, prs: list[Pr]) -> list[int]:
         """Branch from base with `prs` merged; returns the PR numbers that
@@ -556,6 +621,10 @@ class Integrator:
             self.git("commit", "-q", "-am", "Rebuild Cargo.lock")
             report.lock_rebuilt = True
         integrated = self.git("rev-parse", "HEAD").strip()
+        report.unpinned = self.unpinned([base_sha, *[p.sha for p in merged]])
+        if report.unpinned:
+            print(f"not built: the rebuilt Cargo.lock picked unpinned releases {report.unpinned}", file=sys.stderr)
+            return report
 
         if self.members is None:
             self.members = workspace_members(self.repo)
@@ -594,7 +663,7 @@ class Integrator:
             self.probes += 1
         self.baselines += 0 if counted else 1
         merged = self.checkout(PROBE_BRANCH, prs)
-        if len(merged) != len(prs):
+        if len(merged) != len(prs) or self.unpinned([self.base_ref, *[p.sha for p in prs]]):
             return None
         n = self.probes if counted else f"base{self.baselines}"
         ok, text, secs = run_check(command, self.repo, self.out / "logs" / f"probe-{n}-{tag}.log")

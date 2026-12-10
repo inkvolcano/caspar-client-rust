@@ -95,11 +95,14 @@ jobs:
         run: cargo test --workspace --no-fail-fast --doc ${{ matrix.features }}
       # What .config/nextest.toml leaves out (keep the two lists the same):
       # the `harness = false` targets (updater end to end, ClearType OpenGL
-      # check, macOS menu bar, native dialog windows) and the XTest drag-and-drop tests, which need
-      # the pointer of a display no other test draws on.
+      # check, macOS menu bar, native dialog windows) and the XTest tests
+      # (drag and drop, caspar-client's Shift tests), which need a display no
+      # other test uses.
       - name: Tests outside nextest
         if: ${{ !cancelled() && runner.os != 'Linux' }}
-        run: cargo test --workspace --no-fail-fast ${{ matrix.features }} --test end_to_end --test opengl --test mac_menu_bar --test native_dialog_window --test x11_xdnd
+        run: |
+          cargo test --workspace --no-fail-fast ${{ matrix.features }} --test end_to_end --test opengl --test mac_menu_bar --test native_dialog_window --test x11_xdnd
+          cargo test --workspace ${{ matrix.features }} --bin caspar-client shift
       - name: Tests outside nextest (each on a display of its own)
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |
@@ -109,6 +112,9 @@ jobs:
             # xvfb-run's default 640x480 screen (it failed there on main).
             xvfb-run -a -s "-screen 0 1920x1080x24" cargo test --workspace ${{ matrix.features }} --test $t || failed="$failed $t"
           done
+          # caspar-client's XTest Shift tests (binary unit tests; same filter
+          # in .config/nextest.toml).
+          xvfb-run -a cargo test --workspace ${{ matrix.features }} --bin caspar-client shift || failed="$failed shift"
           if [ -n "$failed" ]; then echo "::error::Failed:$failed"; exit 1; fi
       # Item 134: pictures the operator tests (crates/caspar-client/tests/e2e)
       # drew differently from their snapshots, with a diff of each.

@@ -66,7 +66,9 @@ dialog is).
     `native_dialog_window` (which answers `--list`, but wants winit's event
     loop on its main thread and a display to itself);
   - tests that drive the X pointer and keyboard with XTest (`caspar-dnd`
-    `x11_xdnd`): nextest runs tests as separate processes at once, so their
+    `x11_xdnd`, and `caspar-client`'s binary tests named `shift`, which hold
+    Shift: any client another test starts meanwhile would go into a safe
+    start): nextest runs tests as separate processes at once, so their
     `static Mutex` no longer makes them take turns, and any other test's
     window on the shared display can sit under the pointer. Their display is
     1920x1080: the tests put windows at x = 1600..1900, so on xvfb-run's
@@ -140,7 +142,10 @@ at 01:23 UTC and by hand (Actions, "PR integration", Run workflow):
    Dependabot are never built**: the job runs their build scripts and tests
    in main's context, where a build script could reach main's caches, and a
    Dependabot update is crate releases nobody has read yet. The report lists
-   them as left out. This is the only step with a token (read-only), sent as
+   them as left out. When two pull requests' `Cargo.lock` conflict, the
+   merge keeps both sides' packages; if cargo still picks a crate release
+   that neither main's nor any merged pull request's lockfile pins, nothing
+   is built that night and the report says so. This is the only step with a token (read-only), sent as
    a header for the fetches and never written to `.git/config`.
 2. `run`, with no token, merges them onto main in a throwaway branch with the
    main thread's rules: a conflict in a Markdown file is resolved as a union
