@@ -25,8 +25,9 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{json, Map, Value};
 
 use crate::deps::{ConfigStore, DeviceInfo};
-use crate::rules::git_blob_sha::{git_blob_sha_of, sha1_hex};
 use crate::rules::qt::{first_section, is_letter_or_number, trimmed};
+use caspar_common::git_blob_sha::git_blob_sha_of;
+use sha1::{Digest, Sha1};
 
 pub fn is_enabled(config: &dyn ConfigStore) -> bool {
     config.get("TemplatePushEnabled") == "true"
@@ -515,6 +516,14 @@ impl Throttle {
     pub fn note_good_token(&mut self, peer: &str) {
         self.attempts.remove(peer);
     }
+}
+
+/// sha1 of the bytes as lowercase hex, `QCryptographicHash::hash(.., Sha1).toHex()`.
+pub fn sha1_hex(content: &[u8]) -> String {
+    Sha1::digest(content)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 #[cfg(test)]
