@@ -17,7 +17,7 @@ behaviour and needs reading.
 
 | Program | Drives | Golden files |
 |---|---|---|
-| `amcp_oracle` | `Caspar/AmcpDevice`, `Caspar/CasparDevice` | `crates/caspar-amcp/tests/golden/` |
+| `amcp_oracle` | `Caspar/AmcpDevice`, `Caspar/CasparDevice` (commands, replies, and `readMessage` framing through Qt's UTF-8 decoder) | `crates/caspar-amcp/tests/golden/` |
 
 The only liberty taken is `#define private public` around the original's
 headers, so the reply parser can be fed lines without a socket.

@@ -37,6 +37,7 @@ g++ "${FLAGS[@]}" -o "$OUT/amcp_oracle" \
 GOLDEN="$ROOT/crates/caspar-amcp/tests/golden"
 "$OUT/amcp_oracle" commands "$GOLDEN/commands.cases" > "$GOLDEN/commands.golden"
 "$OUT/amcp_oracle" replies  "$GOLDEN/replies.cases"  > "$GOLDEN/replies.golden"
+"$OUT/amcp_oracle" decoding "$GOLDEN/decoding.cases" > "$GOLDEN/decoding.golden"
 
 # Record which original the golden files came from.
 git -C "$CLIENT" rev-parse HEAD > "$GOLDEN/ORIGINAL_COMMIT" 2>/dev/null || echo unknown > "$GOLDEN/ORIGINAL_COMMIT"

@@ -119,3 +119,6 @@ setMasterVolume|1|0.8
 setMasterVolume|1|1
 setLoop|1|10|1
 setLoop|1|10|0
+# A %N inside a name: Qt's chained arg() substitutes it (see commands.divergent).
+playStill|1|15|50%2 LOGO|MIX|20|Linear|RIGHT|0
+loadMovie|1|10|clip%1|MIX|20|Linear|RIGHT|0|0|0|0|0

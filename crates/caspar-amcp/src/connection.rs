@@ -10,7 +10,14 @@
 //! * a message is written only while connected and while commands are not
 //!   disabled, trimmed and ended with `\r\n`; the untrimmed message is then
 //!   reported as written, which is what the as-run log listens to;
-//! * a connection change is reported, and forgets any reply half read.
+//! * a connection change is reported, and forgets any reply half read;
+//! * a disconnect is reported even when there was no connection.
+//!
+//! Two differences, both in PORTING.md: each connection starts with fresh line
+//! and decoder state (the original carried a half-read line across a
+//! reconnect and glued it to the new server's first reply), and disconnect
+//! cancels a pending reconnect (the original's timer could still reconnect
+//! within five seconds of a Connect).
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -173,7 +180,10 @@ async fn run(
             match control.recv().await {
                 None => return,
                 Some(Control::Connect) => wanted = true,
-                Some(Control::Disconnect) | Some(Control::Write(_)) => {}
+                // The original reports a disconnect whether or not it was
+                // connected, so a panel asking to disconnect always hears back.
+                Some(Control::Disconnect) => report_down(&events),
+                Some(Control::Write(_)) => {}
             }
             continue;
         }
@@ -186,14 +196,18 @@ async fn run(
                 result = &mut attempt => break result.ok(),
                 message = control.recv() => match message {
                     None => return,
-                    Some(Control::Disconnect) => { wanted = false; continue 'outer; }
+                    Some(Control::Disconnect) => {
+                        wanted = false;
+                        report_down(&events);
+                        continue 'outer;
+                    }
                     Some(_) => {}
                 },
             }
         };
 
         let Some(stream) = stream else {
-            if !wait(&mut control, interval, &mut wanted).await {
+            if !wait(&mut control, &events, interval, &mut wanted).await {
                 return;
             }
             continue;
@@ -258,7 +272,7 @@ async fn run(
             DeviceEvent::ConnectionStateChanged { connected: false },
         ));
 
-        if dropped_by_server && !wait(&mut control, interval, &mut wanted).await {
+        if dropped_by_server && !wait(&mut control, &events, interval, &mut wanted).await {
             return;
         }
     }
@@ -266,8 +280,15 @@ async fn run(
 
 /// Wait out the reconnect interval, still answering control messages. False
 /// when the handle is gone.
+fn report_down(events: &mpsc::UnboundedSender<ConnectionEvent>) {
+    let _ = events.send(ConnectionEvent::Device(
+        DeviceEvent::ConnectionStateChanged { connected: false },
+    ));
+}
+
 async fn wait(
     control: &mut mpsc::UnboundedReceiver<Control>,
+    events: &mpsc::UnboundedSender<ConnectionEvent>,
     interval: Duration,
     wanted: &mut bool,
 ) -> bool {
@@ -278,7 +299,11 @@ async fn wait(
             _ = &mut sleep => return true,
             message = control.recv() => match message {
                 None => return false,
-                Some(Control::Disconnect) => { *wanted = false; return true; }
+                Some(Control::Disconnect) => {
+                    *wanted = false;
+                    report_down(events);
+                    return true;
+                }
                 Some(Control::Connect) | Some(Control::Write(_)) => {}
             },
         }
