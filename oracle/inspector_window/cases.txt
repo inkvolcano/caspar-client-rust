@@ -214,7 +214,7 @@ TEMPLATE | Simple Mode | Show invokes on group button | check | flip
 # The embedded transform.
 MOVIE | Embedded Transform | Fill | check | flip
 MOVIE | Embedded Transform | Fill | check | flip
-+ Embedded Transform | Fill#1 | spin | 0.25
++ Embedded Transform | X | spin | 0.25
 MOVIE | Embedded Transform | Fill | check | flip
 + Embedded Transform | W | spin | 0.5
 MOVIE | Embedded Transform | Opacity | check | flip
@@ -226,9 +226,10 @@ MOVIE | Embedded Transform | Clip | check | flip
 STILL | Embedded Transform | Fill | check | flip
 TEMPLATE | Embedded Transform | Fill | check | flip
 # Gateways.
-AUTOPLAYGATEWAY | Gateway | Exit Label: | text | Exit one
-FOCUSGATEWAY | Gateway | Exit Label: | text | Exit one
-COMMANDGATEWAY | Gateway | Exit Label: | text | Exit one
+AUTOPLAYGATEWAY | Gateway | Enable time condition | check | flip
+AUTOPLAYGATEWAY | Gateway | Enable time condition | check | flip
++ Gateway | this time#1 | spin | 18
+FOCUSGATEWAY | Gateway | Enable time condition | check | flip
 # NDI input.
 NDIINPUT | NDI Input | Source | text | STUDIO (Camera 1)
 NDIINPUT | NDI Input | Low bandwidth | check | flip

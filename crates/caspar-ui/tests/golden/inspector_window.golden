@@ -5673,7 +5673,7 @@ undo: "Edit" gives back the original
 undo: "Edit" gives back the original
 
 == MOVIE | Embedded Transform | Fill | check | flip
-+ Embedded Transform | Fill#1 | spin | 0.25
++ Embedded Transform | X | spin | 0.25
     <item>
         <type>MOVIE</type>
         <devicename>Studio A</devicename>
@@ -6132,7 +6132,7 @@ undo: "Edit" gives back the original
     </item>
 undo: "Edit" gives back the original
 
-== AUTOPLAYGATEWAY | Gateway | Exit Label: | text | Exit one
+== AUTOPLAYGATEWAY | Gateway | Enable time condition | check | flip
     <item>
         <type>AUTOPLAYGATEWAY</type>
         <devicename>Studio A</devicename>
@@ -6149,9 +6149,9 @@ undo: "Edit" gives back the original
         <triggerbank>0</triggerbank>
         <gatewayid></gatewayid>
         <isexit>false</isexit>
-        <exitlabel>Exit one</exitlabel>
+        <exitlabel>Exit A</exitlabel>
         <selectedexitlabel>Exit A</selectedexitlabel>
-        <conditionenabled>false</conditionenabled>
+        <conditionenabled>true</conditionenabled>
         <conditionoperator>0</conditionoperator>
         <conditionhour>0</conditionhour>
         <conditionminute>0</conditionminute>
@@ -6161,7 +6161,63 @@ undo: "Edit" gives back the original
     </item>
 undo: "Edit" gives back the original
 
-== FOCUSGATEWAY | Gateway | Exit Label: | text | Exit one
+== AUTOPLAYGATEWAY | Gateway | Enable time condition | check | flip
++ Gateway | this time#1 | spin | 18
+    <item>
+        <type>AUTOPLAYGATEWAY</type>
+        <devicename>Studio A</devicename>
+        <label></label>
+        <name></name>
+        <channel>1</channel>
+        <videolayer>10</videolayer>
+        <delay>0</delay>
+        <duration>0</duration>
+        <allowgpi>false</allowgpi>
+        <allowremotetriggering>false</allowremotetriggering>
+        <remotetriggerid></remotetriggerid>
+        <storyid></storyid>
+        <triggerbank>0</triggerbank>
+        <gatewayid></gatewayid>
+        <isexit>false</isexit>
+        <exitlabel>Exit A</exitlabel>
+        <selectedexitlabel>Exit A</selectedexitlabel>
+        <conditionenabled>true</conditionenabled>
+        <conditionoperator>0</conditionoperator>
+        <conditionhour>0</conditionhour>
+        <conditionminute>18</conditionminute>
+        <conditionsecond>0</conditionsecond>
+        <conditionexitlabel></conditionexitlabel>
+        <color>rgba(0, 150, 136, 128)</color>
+    </item>
+undo: "Edit" leaves
+    <item>
+        <type>AUTOPLAYGATEWAY</type>
+        <devicename>Studio A</devicename>
+        <label></label>
+        <name></name>
+        <channel>1</channel>
+        <videolayer>10</videolayer>
+        <delay>0</delay>
+        <duration>0</duration>
+        <allowgpi>false</allowgpi>
+        <allowremotetriggering>false</allowremotetriggering>
+        <remotetriggerid></remotetriggerid>
+        <storyid></storyid>
+        <triggerbank>0</triggerbank>
+        <gatewayid></gatewayid>
+        <isexit>false</isexit>
+        <exitlabel>Exit A</exitlabel>
+        <selectedexitlabel>Exit A</selectedexitlabel>
+        <conditionenabled>true</conditionenabled>
+        <conditionoperator>0</conditionoperator>
+        <conditionhour>0</conditionhour>
+        <conditionminute>0</conditionminute>
+        <conditionsecond>0</conditionsecond>
+        <conditionexitlabel></conditionexitlabel>
+        <color>rgba(0, 150, 136, 128)</color>
+    </item>
+
+== FOCUSGATEWAY | Gateway | Enable time condition | check | flip
     <item>
         <type>FOCUSGATEWAY</type>
         <devicename>Studio A</devicename>
@@ -6178,44 +6234,15 @@ undo: "Edit" gives back the original
         <triggerbank>0</triggerbank>
         <gatewayid></gatewayid>
         <isexit>false</isexit>
-        <exitlabel>Exit one</exitlabel>
+        <exitlabel>Exit A</exitlabel>
         <selectedexitlabel>Exit A</selectedexitlabel>
-        <conditionenabled>false</conditionenabled>
+        <conditionenabled>true</conditionenabled>
         <conditionoperator>0</conditionoperator>
         <conditionhour>0</conditionhour>
         <conditionminute>0</conditionminute>
         <conditionsecond>0</conditionsecond>
         <conditionexitlabel></conditionexitlabel>
         <color>rgba(100, 80, 180, 128)</color>
-    </item>
-undo: "Edit" gives back the original
-
-== COMMANDGATEWAY | Gateway | Exit Label: | text | Exit one
-    <item>
-        <type>COMMANDGATEWAY</type>
-        <devicename>Studio A</devicename>
-        <label></label>
-        <name></name>
-        <channel>1</channel>
-        <videolayer>10</videolayer>
-        <delay>0</delay>
-        <duration>0</duration>
-        <allowgpi>false</allowgpi>
-        <allowremotetriggering>false</allowremotetriggering>
-        <remotetriggerid></remotetriggerid>
-        <storyid></storyid>
-        <triggerbank>0</triggerbank>
-        <gatewayid></gatewayid>
-        <isexit>false</isexit>
-        <exitlabel>Exit one</exitlabel>
-        <selectedexitlabel>Exit A</selectedexitlabel>
-        <conditionenabled>false</conditionenabled>
-        <conditionoperator>0</conditionoperator>
-        <conditionhour>0</conditionhour>
-        <conditionminute>0</conditionminute>
-        <conditionsecond>0</conditionsecond>
-        <conditionexitlabel></conditionexitlabel>
-        <color>rgba(180, 100, 40, 128)</color>
     </item>
 undo: "Edit" gives back the original
 

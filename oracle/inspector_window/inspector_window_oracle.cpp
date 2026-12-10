@@ -151,6 +151,16 @@ static QWidget* sectionWidget(InspectorWidget& inspector, const QString& title)
         QTreeWidgetItem* top = tree->topLevelItem(i);
         if (top->isHidden() || top->text(0) != title || top->childCount() == 0)
             continue;
+        // A collapsed section is opened the way the operator opens it: a
+        // click on its header.
+        if (!top->isExpanded())
+        {
+            tree->scrollToItem(top);
+            QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, tree->visualItemRect(top).center());
+            settle();
+            if (!top->isExpanded())
+                out << "note: the header click left \"" << title << "\" collapsed\n";
+        }
         return tree->itemWidget(top->child(0), 0);
     }
     return nullptr;
@@ -482,6 +492,11 @@ int main(int argc, char* argv[])
                 break;
             }
             QWidget* field = inputs[e.nth];
+            if (!field->isVisibleTo(section))
+            {
+                problem = "the field on the row \"" + e.label + "\" is hidden";
+                break;
+            }
             if (!field->isEnabled())
                 out << "note: " << e.label << " is disabled\n";
             problem = edit(field, e);

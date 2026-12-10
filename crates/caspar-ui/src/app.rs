@@ -1695,7 +1695,7 @@ impl CasparApp {
 }
 
 /// Every setting in the database, as the window reads them.
-fn settings_from(services: &Services) -> Config {
+pub(crate) fn settings_from(services: &Services) -> Config {
     services
         .core
         .database

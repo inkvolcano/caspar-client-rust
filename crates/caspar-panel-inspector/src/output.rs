@@ -478,8 +478,14 @@ impl OutputSection {
                 cx.set(item, property, value.clone());
             }
         }
+        // `allCommands` holds the shown item too when it is selected; only a
+        // primary already written is skipped. (Skipping it always left Allow
+        // GPI and Allow Remote Triggering unset on a single selected item.)
         for other in self.all.clone() {
-            if Some(other) != primary && cx.host.kind(other).is_some() {
+            if include_primary && Some(other) == primary {
+                continue;
+            }
+            if cx.host.kind(other).is_some() {
                 cx.set(other, property, value.clone());
             }
         }
@@ -670,6 +676,14 @@ impl Section for OutputSection {
         self.bank.clear();
     }
 
+    fn label_changed(&mut self, _cx: &mut Ctx, label: &str) {
+        // The C++ widgets share one LibraryModel, so a label typed in Metadata
+        // is what targetChanged compares against; keep this copy in step.
+        if let Some(model) = &mut self.model {
+            model.label = label.to_string();
+        }
+    }
+
     fn device_changed(&mut self, cx: &mut Ctx, device: &str) {
         let Some(model) = self.model.clone() else {
             return;
@@ -727,13 +741,9 @@ impl Section for OutputSection {
                 ui.horizontal(|ui| {
                     let pressed = ui.input(|i| i.pointer.any_pressed());
                     let warn = self.target_warn();
-                    let response = section::line_edit(
-                        ui,
-                        &mut self.target_text,
-                        self.target_enabled,
-                        warn,
-                        "",
-                    );
+                    let response = section::leaving(ui, 32.0, |ui| {
+                        section::line_edit(ui, &mut self.target_text, self.target_enabled, warn, "")
+                    });
                     if pressed && response.is_pointer_button_down_on() {
                         self.target_previous = self.target_text.clone();
                     }
