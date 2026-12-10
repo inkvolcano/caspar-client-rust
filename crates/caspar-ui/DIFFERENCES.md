@@ -372,7 +372,6 @@ Measured from the C++ window (`tests/visual/window-chrome`, item 188); see
   same moment. <!-- difference: ui/gateway-into-another-tab-after-call -->
 - **Linked clones are synced in the frame after a change** (`CoreRundownVm::sync_clones`),
   as the original queues the sync for the next pass of the event loop. <!-- difference: ui/linked-clones-synced-next-frame -->
-- **Simple Mode's invoke override is dropped**: the row's own invoke runs. <!-- difference: ui/simple-mode-s-invoke-override-dropped -->
 
 ## Accessibility (`src/a11y.rs`)
 
