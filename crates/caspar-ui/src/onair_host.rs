@@ -845,14 +845,33 @@ impl OnAirHost {
                 };
                 // Resolving the address can block on DNS, so the sending
                 // happens on a thread of its own, in the order decided.
-                osc_output(OscOut {
+                let queued = osc_output(OscOut {
                     address: send.address.clone(),
                     port: send.port,
                     path: send.path.clone(),
                     value,
                     use_bundle: send.use_bundle,
                 });
-                Vec::new()
+                match queued {
+                    Ok(()) => Vec::new(),
+                    // The original sends from the item itself, so every cue
+                    // is tried; here the operator is told this one was not.
+                    Err(error) => {
+                        log::error!(
+                            "OSC Output to {}:{} not sent: {error}",
+                            send.address,
+                            send.port
+                        );
+                        vec![Event::Rundown(Effect::Statusbar {
+                            message: format!(
+                                "OSC Output to {}:{} not sent: {error}",
+                                send.address, send.port
+                            ),
+                            timeout_ms: 3000,
+                            error: true,
+                        })]
+                    }
+                }
             }
             ControlEffect::Statusbar(message) => vec![Event::Rundown(control_status(message))],
             // request.sendGet(url, httpData) / sendPost: the reply goes to
@@ -1026,14 +1045,14 @@ struct OscOut {
 
 /// Sends `message` on the OSC Output thread, started on first use: one
 /// thread for every item, so messages leave in the order they were decided
-/// and a slow DNS lookup never holds up the window.
-fn osc_output(message: OscOut) {
-    use std::sync::mpsc::{channel, Sender};
-    use std::sync::OnceLock;
-    static QUEUE: OnceLock<Mutex<Sender<OscOut>>> = OnceLock::new();
-    let queue = QUEUE.get_or_init(|| {
-        let (sender, receiver) = channel::<OscOut>();
-        let started = std::thread::Builder::new()
+/// and a slow DNS lookup never holds up the window. `Err` says why the
+/// message could not be queued (the thread could not start); the next
+/// message tries to start it again.
+fn osc_output(message: OscOut) -> Result<(), String> {
+    use std::sync::mpsc::Sender;
+    static QUEUE: Mutex<Option<Sender<OscOut>>> = Mutex::new(None);
+    queue_osc_output(&QUEUE, message, |receiver| {
+        std::thread::Builder::new()
             .name("osc-output".into())
             .spawn(move || {
                 let osc = OscSender::new();
@@ -1047,17 +1066,76 @@ fn osc_output(message: OscOut) {
                         log::warn!("OSC Output to {}:{}: {error:?}", m.address, m.port);
                     }
                 }
-            });
-        // Out of threads: OSC Output items send nothing (their messages go
-        // to a closed queue) and everything else plays on.
-        if let Err(error) = started {
-            log::error!(
-                "OSC Output cannot start its thread; OSC Output items send nothing: {error}"
-            );
+            })
+            .map(drop)
+    })
+}
+
+/// The queueing of [`osc_output`], with the thread start passed in. A start
+/// that failed is not kept, and a queue whose thread is gone is replaced, so
+/// a moment without threads costs only the messages sent during it.
+fn queue_osc_output<T>(
+    queue: &Mutex<Option<std::sync::mpsc::Sender<T>>>,
+    message: T,
+    start: impl Fn(std::sync::mpsc::Receiver<T>) -> std::io::Result<()>,
+) -> Result<(), String> {
+    let mut queue = lock(queue);
+    let mut message = message;
+    // Twice at most: the first send can find the old thread gone.
+    for _ in 0..2 {
+        if queue.is_none() {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            start(receiver).map_err(|error| error.to_string())?;
+            *queue = Some(sender);
         }
-        Mutex::new(sender)
-    });
-    let _ = lock(queue).send(message);
+        let Some(sender) = queue.as_ref() else {
+            break;
+        };
+        match sender.send(message) {
+            Ok(()) => return Ok(()),
+            Err(std::sync::mpsc::SendError(back)) => {
+                message = back;
+                *queue = None;
+            }
+        }
+    }
+    Err("the OSC Output thread stopped".to_string())
+}
+
+#[cfg(test)]
+mod osc_output_tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::sync::mpsc::{Receiver, Sender};
+
+    #[test]
+    fn a_thread_that_could_not_start_is_tried_again_with_the_next_message() {
+        let queue: Mutex<Option<Sender<i32>>> = Mutex::new(None);
+        let kept: Mutex<Option<Receiver<i32>>> = Mutex::new(None);
+        let fail = Cell::new(true);
+        let start = |receiver: Receiver<i32>| {
+            if fail.get() {
+                return Err(std::io::Error::other("no threads"));
+            }
+            *lock(&kept) = Some(receiver);
+            Ok(())
+        };
+        let error = queue_osc_output(&queue, 1, start).unwrap_err();
+        assert!(error.contains("no threads"), "{error}");
+        assert!(lock(&queue).is_none(), "a failed start is not kept");
+
+        fail.set(false);
+        queue_osc_output(&queue, 2, start).unwrap();
+        queue_osc_output(&queue, 3, start).unwrap();
+        let received: Vec<i32> = lock(&kept).as_ref().unwrap().try_iter().collect();
+        assert_eq!(received, [2, 3]);
+
+        // The thread ended: the next message starts a new one.
+        *lock(&kept) = None;
+        queue_osc_output(&queue, 4, start).unwrap();
+        let received: Vec<i32> = lock(&kept).as_ref().unwrap().try_iter().collect();
+        assert_eq!(received, [4]);
+    }
 }
 
 /// An item's own effects (the shell process's ends) as the events the

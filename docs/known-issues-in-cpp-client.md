@@ -903,6 +903,49 @@ Severity:
 - **Fix in C++:** start the countdown in `autoLoopChanged` only when the
   item is playing, or not while reading properties.
 - **Rust:** the loop starts on Play (`crates/caspar-onair/DIFFERENCES.md`).
+## 56. Command gateway: an exit followed by its own entrance crashes the client (suspected, unconfirmed)
+
+- **Status:** suspected from reading the source; the C++ client was not run.
+- **Where:** `RundownTreeWidget::executeCommand` (RundownTreeWidget.cpp:3148-3153)
+  calls itself on the row after a command gateway's exit with no guard.
+- **Effect:** when that row is the entrance itself (exit above entrance, nothing
+  between), or another command gateway whose exit leads back, the call recurses
+  until the stack overflows and the client aborts mid-show.
+- **Reproduce:** a rundown `COMMANDGATEWAY exit "1"`, then `COMMANDGATEWAY
+  entrance "1"`; press Play (F2) on the entrance.
+- **Fix in C++:** keep the entrances followed during one `executeCommand` and
+  stop at the second visit.
+- **Rust:** stops with `Gateway "<label>" leads back to itself; stopped` in the
+  status bar (caspar-rundown `DIFFERENCES.md`, PR #280).
+
+## 57. Autoplay gateways in a circle freeze the window (suspected, unconfirmed)
+
+- **Status:** suspected from the port of the autoplay hand-over; the C++ client
+  was not run.
+- **Where:** the autoplay hand-over in `RundownTreeWidget` that replaces the
+  queue with what follows an entrance's exit. It skips an entrance whose exit
+  is above it only when nothing playable lies between them.
+- **Effect:** with two autoplay gateways whose jumps step over each other's
+  playable rows (`exit 2, entrance 1, movie, exit 1, entrance 2` inside an
+  autoplay group), the hand-over loops for ever on the GUI thread and the window
+  stops responding.
+- **Reproduce:** that group, with AutoPlay on and an autoplay movie before it;
+  play the group and let the first movie hand over.
+- **Fix in C++:** skip an entrance met a second time in one hand-over.
+- **Rust:** skips it, so the chain goes on with the row after it
+  (caspar-rundown `DIFFERENCES.md`, PR #280).
+
+## 58. Rundown XML nested thousands of levels deep crashes the client (suspected, unconfirmed)
+
+- **Status:** from reading the parser; the C++ client was not run.
+- **Where:** `boost::property_tree::xml_parser::read_xml` (RapidXML) recurses
+  once per element level with no limit, for paste, Open, Open from URL and
+  presets alike.
+- **Effect:** a few hundred kilobytes of nested `<item>` tags overflow the
+  stack (Windows main thread: 1 MB) and the client aborts.
+- **Fix in C++:** check nesting depth before parsing, or parse with a limit.
+- **Rust:** XML nested deeper than 256 elements is a parse error
+  (caspar-commands `DIFFERENCES.md`, PR #280).
 
 ## Kept up to date
 

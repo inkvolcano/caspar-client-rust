@@ -67,11 +67,10 @@ port's tests state the behaviour chosen here.
   on-air engine never restarts a countdown that is already running. <!-- difference: rundown/auto-loop-unchanged-not-reported -->
 - **A command gateway that leads back to itself stops.** When the row after
   the exit is the entrance itself, or another command gateway whose exit
-  leads back, `executeCommandGateway` executes the entrance again and again
-  until the stack overflows and the client crashes mid-show. The port stops at
-  the second visit and says "Gateway N leads back to itself; stopped" in the
-  status bar. Found by the item 267 stress test; the C++ path was read from
-  the port of `executeCommandGateway`, not run here
+  leads back, `RundownTreeWidget::executeCommand` calls itself on that row
+  (RundownTreeWidget.cpp:3148-3153, no guard) until the stack overflows and
+  the client crashes mid-show. The port stops at the second visit and says
+  `Gateway "<row label>" leads back to itself; stopped` in the status bar
   (`a_command_gateway_that_leads_back_to_itself_stops_instead_of_overflowing_the_stack`). <!-- difference: rundown/command-gateway-leads-back-stops -->
 - **Autoplay gateways that lead round in a circle do not freeze the window.**
   The original steps over an entrance whose exit is above it only when nothing
