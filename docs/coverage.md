@@ -16,17 +16,14 @@ None.
 
 ## Integration: ported but not reachable in the client
 
-- Inspector panel (caspar-panel-inspector) is not hosted in the shell; its deps.rs stands in for caspar-commands, caspar-core and caspar-db.
-- caspar-ops (Shotbox, Trigger Banks, Simple Mode, Find/Replace, Readiness, Rundown Versions, Time Triggers, Watch Folders, SafeStart, KeepAwake, As-Run writer) is not hosted; deps.rs stands in for db, core, commands, rundown view and sheets.
+- Play: caspar-ui does not depend on caspar-onair, so Play/Stop/Load and the other playout commands, their hotkeys, GPI and OSC triggers do not reach a server from the window (wave 8 #100).
+- Files: caspar-rundown-io (open, save, recent, auto-save, crash recovery) is not hosted; unsaved-changes prompts (issue #49) (wave 8 #101).
+- Inspector (caspar-panel-inspector) is not hosted; its deps.rs stands in for caspar-commands, caspar-core and caspar-db (wave 8 #102).
+- caspar-preview (Live, Preview, audio meters, loudness, presenter output, frozen outputs) is not hosted (wave 8 #103).
+- Show operations (caspar-ops), Sheets/Action and rundown tabs/clipboard/presets are in open PRs #100, #103 and #102.
+- Server configuration dialog: hosted.rs shows 'not ported yet' (wave 8 #104).
 - MediaInfoClient: the shell does not construct one, and nothing calls caspar_ops::MediaInfoClient::forget on RefreshLibrary as MediaInfoClient.cpp:36 does.
-- caspar-preview (Live, Preview, audio meters, loudness, presenter output, reference capture, frozen outputs) is not hosted; deps.rs stand-ins. Menu: PresenterViewOnChannel, DisconnectStream.
-- caspar-sheets and caspar-panel-action are not hosted; caspar-sheets has deps.rs stand-ins. Menu: ExportRunSheet, SheetCacheBypass.
-- Rundown file I/O: NewRundown, OpenRundown, SaveAs, ReloadRundown, CloseRundown, autosave and crash recovery are not handled (wave-4 item 49).
-- Rundown tabs, ImportPreset/ExportPreset, Undo/Redo from the menu, SplitHorizontal/SplitVertical and cross-tab gateways are not handled (wave-4 item 50).
-- caspar-repository: OpenRundownFromRepository and InsertRepositoryChanges are not handled in the shell.
-- Help menu: CheckForUpdates, WhatsNew, ShowLog and CollectBugReport are not handled in the shell (caspar-updater works end to end since #74, but no menu reaches it).
-- AllowRemoteTriggering, ArmTimeTriggers, CheckBeforeGoingLive, FindAndReplace, RundownVersions and ExportAsRunLog are not handled.
-- Stand-ins still in merged crates: deps.rs in caspar-panel-status, -rundown, -library, -settings, caspar-updater/src/deps, caspar-push, caspar-preview, caspar-sheets, caspar-ops, caspar-panel-inspector; fmt_f/fmt_g copies in caspar-common qt_extra.rs, caspar-panel-rundown and caspar-panel-status qt.rs.
+- Stand-ins still in merged crates: deps.rs in caspar-panel-inspector, caspar-preview, caspar-sheets, caspar-ops (part 1 for panels is PR #105).
 
 ## By work item
 
