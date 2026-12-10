@@ -9,6 +9,7 @@
 #   casparcg-client-v<version>-windows.zip    what ClientRelease::assetFor picks on Windows
 #   casparcg-client-v<version>-symbols.zip    the .pdb, for crash dumps
 #   install-update.cmd                        the standalone updater for clients before build 210
+#   server-php.zip                            the relay and sheet cache, from the C++ client at PHP_FROM
 name: release-windows
 
 on:
@@ -26,6 +27,9 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # The C++ client commit whose tools/php (the relay and sheet cache) ships as
+  # server-php.zip. Move it when the relay changes in the original.
+  PHP_FROM: 073ece65c43ec839684cb21506ea091b814a373a
 
 jobs:
   windows:
@@ -61,6 +65,34 @@ jobs:
           CARGO_PROFILE_RELEASE_DEBUG: full
         run: cargo build --release --locked -p caspar-client
 
+      # The NDI runtime DLL ships beside the exe, as the C++ build copied it from
+      # NDI_RUNTIME_DIR_V6, so NDI works where the NDI Runtime is not installed.
+      # caspar-ndi loads it from beside the exe first.
+      - name: NDI runtime
+        id: ndi
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "ndi-runtime.exe"
+          Invoke-WebRequest -Uri "https://downloads.ndi.tv/Runtime/NDI%206%20Runtime.exe" -OutFile $installer
+          $p = Start-Process $installer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-" -Wait -PassThru
+          Write-Host "installer exited with $($p.ExitCode)"
+          $dir = [Environment]::GetEnvironmentVariable("NDI_RUNTIME_DIR_V6", "Machine")
+          $dll = if ($dir) { Join-Path $dir "Processing.NDI.Lib.x64.dll" } else { "" }
+          if (-not $dll -or -not (Test-Path $dll)) {
+            $dll = (Get-ChildItem "$env:ProgramFiles\NDI" -Recurse -Filter Processing.NDI.Lib.x64.dll -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          }
+          if (-not $dll) { throw "Processing.NDI.Lib.x64.dll not found after installing the NDI 6 Runtime" }
+          Write-Host "NDI runtime: $dll ($((Get-Item $dll).VersionInfo.FileVersion))"
+          "dll=$dll" >> $env:GITHUB_OUTPUT
+
+      - name: Relay PHP from the C++ client
+        uses: actions/checkout@v4
+        with:
+          repository: inkvolcano/casparcg-client
+          ref: ${{ env.PHP_FROM }}
+          path: original
+          sparse-checkout: tools/php
+
       - name: Package
         shell: pwsh
         env:
@@ -73,6 +105,8 @@ jobs:
           -Version "${{ steps.version.outputs.version }}"
           -Exe target/release/caspar-client.exe
           -Pdb target/release/caspar_client.pdb
+          -NdiDll "${{ steps.ndi.outputs.dll }}"
+          -Php original/tools/php
           -OutDir dist
 
       # Only system DLLs: anything else would be missing on a venue machine.

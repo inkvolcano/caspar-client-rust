@@ -14,6 +14,12 @@
 #                                            in the name: clients up to build 293 take the
 #                                            first asset with "windows" and ".zip" in it.
 #   install-update.cmd                       the standalone updater for clients older than 210.
+#   server-php.zip                           with -Php: the relay and sheet cache (the original's
+#                                            tools/php), versioned with the build because the
+#                                            relay protocol moves with the client.
+#
+# -NdiDll puts Processing.NDI.Lib.x64.dll beside the exe, as src/Shell/CMakeLists.txt did
+# from NDI_RUNTIME_DIR_V6, so NDI works on a machine without the NDI Runtime installed.
 #
 # SHA256SUMS.txt is written by release.yml over every platform's assets at once.
 #
@@ -24,6 +30,8 @@ param(
     [Parameter(Mandatory)] [string] $Version,
     [Parameter(Mandatory)] [string] $Exe,
     [string] $Pdb = "",
+    [string] $NdiDll = "",
+    [string] $Php = "",
     [string] $OutDir = "dist"
 )
 
@@ -51,6 +59,8 @@ $symbolsName = "casparcg-client-$tag-symbols.zip"
 
 if (-not (Test-Path $Exe -PathType Leaf)) { Fail "No executable at '$Exe'. Build first." }
 if ($Pdb -ne "" -and -not (Test-Path $Pdb -PathType Leaf)) { Fail "No .pdb at '$Pdb'." }
+if ($NdiDll -ne "" -and -not (Test-Path $NdiDll -PathType Leaf)) { Fail "No NDI runtime DLL at '$NdiDll'." }
+if ($Php -ne "" -and -not (Test-Path $Php -PathType Container)) { Fail "No PHP folder at '$Php'." }
 
 Write-Host "  tag    $tag"
 Write-Host "  asset  $assetName"
@@ -70,6 +80,9 @@ try {
     # casparcg-client.exe.
     $staged = Join-Path $inner "casparcg-client.exe"
     Copy-Item $Exe $staged
+    if ($NdiDll -ne "") {
+        Copy-Item $NdiDll (Join-Path $inner "Processing.NDI.Lib.x64.dll")
+    }
 
     # ---- signing hook -------------------------------------------------------
 
@@ -114,6 +127,8 @@ try {
     $top = @(Get-ChildItem $check)
     if ($top.Count -ne 1 -or -not $top[0].PSIsContainer) { Fail "$assetName does not hold exactly one folder." }
     if (-not (Test-Path (Join-Path $top[0].FullName "casparcg-client.exe"))) { Fail "$assetName has no casparcg-client.exe in its folder." }
+    if ($NdiDll -ne "" -and -not (Test-Path (Join-Path $top[0].FullName "Processing.NDI.Lib.x64.dll"))) { Fail "$assetName has no NDI runtime DLL beside the exe." }
+    Get-ChildItem $top[0].FullName | ForEach-Object { Write-Host "         $($_.Name)" }
 
     $sizeMb = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
     Write-Host "  $assetName  $sizeMb MB"
@@ -134,6 +149,31 @@ try {
 
     Copy-Item (Join-Path $PSScriptRoot "install-update.cmd") (Join-Path $OutDir "install-update.cmd") -Force
     Write-Host "  install-update.cmd"
+
+    # ---- the relay ----------------------------------------------------------
+    #
+    # Every file, the dotfiles included: .htaccess and .user.ini decide whether
+    # the relay works at all, and leaving them out is the classic way to deploy
+    # a broken one (publish-build.ps1). Zip entries are relative to the folder,
+    # with forward slashes.
+    if ($Php -ne "") {
+        $phpPath = Join-Path $OutDir "server-php.zip"
+        if (Test-Path $phpPath) { Remove-Item $phpPath }
+        $phpRoot = (Resolve-Path $Php).Path
+        Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+        $archive = [System.IO.Compression.ZipFile]::Open($phpPath, [System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            $files = @(Get-ChildItem $phpRoot -Recurse -Force -File)
+            foreach ($file in $files) {
+                $entry = $file.FullName.Substring($phpRoot.Length).TrimStart('\', '/') -replace '\\', '/'
+                [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entry, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+            }
+        } finally {
+            $archive.Dispose()
+        }
+        if ($files.Count -eq 0) { Fail "$Php is empty, so a release would carry no relay." }
+        Write-Host "  server-php.zip  $($files.Count) files"
+    }
 } finally {
     if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
 }

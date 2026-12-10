@@ -85,9 +85,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: src
+      # Where the release goes. By default this repository. The updater only
+      # trusts the repositories in ClientRelease::allowedSources
+      # (inkvolcano/casparcg-builds), so to reach venues set the repository
+      # variable RELEASE_REPO to that and the secret RELEASE_TOKEN to a token
+      # that can create releases there. Nothing else changes.
       - name: Create the release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+          RELEASE_REPO: ${{ vars.RELEASE_REPO || github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
-            --notes-file src/packaging/release-notes.md --verify-tag
+          VERIFY=""
+          # The tag exists only here; another repository gets it at its default branch.
+          [ "$RELEASE_REPO" = "$GITHUB_REPOSITORY" ] && VERIFY="--verify-tag"
+          echo "publishing $GITHUB_REF_NAME to $RELEASE_REPO"
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$RELEASE_REPO" --title "$GITHUB_REF_NAME" \
+            --notes-file src/packaging/release-notes.md $VERIFY
