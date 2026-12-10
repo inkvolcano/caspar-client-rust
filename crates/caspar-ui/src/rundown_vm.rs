@@ -259,6 +259,9 @@ pub struct CoreRundownVm {
     /// Playing clips' time displays (`RundownMovieWidget::widgetOscTime`),
     /// by tab and row, fed from the on-air engine's movie progress.
     osc_times: HashMap<TabId, HashMap<ItemId, OscTime>>,
+    /// The in and out texts a movie row's display held when it went back to
+    /// its start time: `reset` leaves those labels alone.
+    last_in_out: HashMap<TabId, HashMap<ItemId, (String, String)>>,
     /// Playing audio rows' clip times (`RundownAudioWidget::clipTime`) and
     /// when each was last heard, by tab and row.
     audio_times: HashMap<TabId, HashMap<ItemId, (AudioTime, i64)>>,
@@ -361,6 +364,7 @@ struct RowEnv<'a> {
     connections: &'a Connections,
     tab: TabId,
     osc: Option<&'a HashMap<ItemId, OscTime>>,
+    last_in_out: Option<&'a HashMap<ItemId, (String, String)>>,
     audio: Option<&'a HashMap<ItemId, (AudioTime, i64)>>,
     gateways: &'a std::cell::RefCell<HashMap<TabItem, GatewayShown>>,
     fire_at: Option<&'a HashMap<ItemId, caspar_panel_rundown::model::FireAt>>,
@@ -419,6 +423,7 @@ impl CoreRundownVm {
             messages: Vec::new(),
             frozen: HashMap::new(),
             osc_times: HashMap::new(),
+            last_in_out: HashMap::new(),
             audio_times: HashMap::new(),
             gateway_shown: Default::default(),
             missing: HashMap::new(),
@@ -1060,6 +1065,7 @@ impl CoreRundownVm {
         }
         let rows = self.workspace.tab_order();
         let mut gone: Vec<(TabId, ItemId)> = Vec::new();
+        let last_in_out = &mut self.last_in_out;
         for (tab, times) in self.osc_times.iter_mut() {
             let rundown = rows
                 .contains(tab)
@@ -1071,6 +1077,12 @@ impl CoreRundownVm {
                 let keep = shown && rundown.is_some_and(|r| r.tree().contains(*id));
                 if !keep {
                     gone.push((*tab, *id));
+                    if !osc.record_only && osc.in_out_visible {
+                        last_in_out
+                            .entry(*tab)
+                            .or_default()
+                            .insert(*id, (osc.in_text.clone(), osc.out_text.clone()));
+                    }
                 }
                 keep
             });
@@ -1095,6 +1107,7 @@ impl CoreRundownVm {
             .get(&tab)
             .and_then(|o| o.get(&id))
             .and_then(playback_of);
+        let stopped_in_out = self.last_in_out.get(&tab).and_then(|l| l.get(&id)).cloned();
         let audio_time = self
             .audio_times
             .get(&tab)
@@ -1128,6 +1141,7 @@ impl CoreRundownVm {
                         row.playback = playback.clone();
                     }
                     row.audio_time = audio_time;
+                    row.stopped_in_out = stopped_in_out.clone();
                     found = true;
                 }
             }
@@ -1956,6 +1970,7 @@ impl CoreRundownVm {
         row.missing_media = env.missing.and_then(|m| m.get(&id.raw())).cloned();
         row.playback = env.osc.and_then(|o| o.get(&id)).and_then(playback_of);
         row.audio_time = env.audio.and_then(|a| a.get(&id)).map(|(time, _)| *time);
+        row.stopped_in_out = env.last_in_out.and_then(|l| l.get(&id)).cloned();
         row.fire_at = env.fire_at.and_then(|f| f.get(&id)).cloned();
         if !item.color.is_empty() {
             row.color = item.color.clone();
@@ -2054,6 +2069,7 @@ impl CoreRundownVm {
                         connections: &self.connections,
                         tab: id,
                         osc: self.osc_times.get(&id),
+                        last_in_out: self.last_in_out.get(&id),
                         audio: self.audio_times.get(&id),
                         gateways: &self.gateway_shown,
                         fire_at: self.fire_at.get(&id),
@@ -4546,6 +4562,31 @@ mod tests {
         vm.tick_osc_times(1_500);
         assert_eq!(playback(&vm)[0], None);
         assert!(!vm.has_osc_times());
+    }
+
+    // difference: panel-rundown/playing-clip-s-time-display
+    #[test]
+    fn a_stopped_clip_keeps_the_in_and_out_points_of_its_play() {
+        let mut vm = vm_with(&["A"]);
+        let tab = vm.active_tab().unwrap();
+        let id = vm.rundown().tree().all()[0];
+        let stopped =
+            |vm: &CoreRundownVm| vm.view().panes[0].tabs[0].items[0].stopped_in_out.clone();
+        assert_eq!(stopped(&vm), None, "never played");
+        let mut settings = vm.view().settings.clone();
+        settings.disable_in_and_out_points = false;
+        vm.set_settings(settings);
+        vm.movie_progress(TabItem::new(tab, id), &progress(7.0), 1_000);
+        let played = playback(&vm)[0].clone().expect("A plays");
+        // OscTimeWidget::reset puts the start time back and leaves the in
+        // and out labels as setInOutTime wrote them.
+        vm.tick_osc_times(1_500);
+        assert_eq!(playback(&vm)[0], None);
+        assert_eq!(stopped(&vm), Some((played.in_text, played.out_text)));
+        // Rebuilt rows keep them too.
+        vm.stale_all = true;
+        vm.rebuild();
+        assert!(stopped(&vm).is_some());
     }
 
     #[test]
