@@ -62,8 +62,8 @@ found; the crate that owns that file has not written it, or worded it differentl
 | PresenterOutputDialog.cpp:244 | qInfo | `Presenter view taken off %s channel %d layer %d` | ported | crates/caspar-preview/src/presenter_output.rs:370 |
 | SettingsDialog.cpp:4028 | qDebug | `GPO   changed -- rising edge:   pulse length:  ms` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:224 |
 | SettingsDialog.cpp:4085 | qDebug | `GPO Device changed -- Serial port:   Baud rate: ` | ported | crates/caspar-panel-settings/src/settings_dialog.rs:218 |
-| SheetCacheServer.cpp:204 | qDebug | `Hosting the sheet cache on port %d, files in %s` | ported | crates/caspar-sheets/src/cache_server.rs:743 |
-| SheetCacheServer.cpp:206 | qWarning | `Unable to host the sheet cache on port %d: %s` | ported | crates/caspar-sheets/src/cache_server.rs:749 |
+| SheetCacheServer.cpp:204 | qDebug | `Hosting the sheet cache on port %d, files in %s` | ported | crates/caspar-sheets/src/cache_server.rs:747 |
+| SheetCacheServer.cpp:206 | qWarning | `Unable to host the sheet cache on port %d: %s` | ported | crates/caspar-sheets/src/cache_server.rs:753 |
 | SheetDataResolver.cpp:279 | qWarning | `Sheet %s tab %s unreachable (%s); answering from the copy held since %s` | ported | crates/caspar-sheets/src/resolver.rs:903 |
 | ShotboxPanelWidget.cpp:204 | qWarning | `Shotbox: %d of %d stored items could not be rebuilt` | ported | crates/caspar-ops/src/shotbox.rs:259 |
 | ShotboxPanelWidget.cpp:240 | qWarning | `Shotbox: could not read items: %s` | ported | crates/caspar-ops/src/shotbox.rs:305 |
@@ -99,14 +99,14 @@ found; the crate that owns that file has not written it, or worded it differentl
 | RundownTreeWidget.cpp:1530 | qWarning | `Could not read rundown %s: %s` | ported | crates/caspar-rundown-io/src/file.rs:217 |
 | RundownTreeWidget.cpp:1540 | qDebug | `Parsing rundown completed in %lld msec` | ported | crates/caspar-rundown-io/src/file.rs:170 |
 | RundownTreeWidget.cpp:1558 | qDebug | `RundownTreeWidget::openRundown %lld msec (%d items)` | ported | crates/caspar-rundown-io/src/file.rs:179 |
-| RundownTreeWidget.cpp:1569 | qDebug | `Open rundown from url %s` | ported | crates/caspar-rundown-tabs/src/workspace.rs:665 |
+| RundownTreeWidget.cpp:1569 | qDebug | `Open rundown from url %s` | ported | crates/caspar-rundown-tabs/src/workspace.rs:680 |
 | RundownTreeWidget.cpp:1590 | qDebug | `Hash is %s` | ported | crates/caspar-rundown-io/src/file.rs:143 |
 | RundownTreeWidget.cpp:1612 | qDebug | `RundownTreeWidget::repositoryConnectionStateChanged %s (%s)` | ported | crates/caspar-core/src/repository.rs:117 |
 | RundownTreeWidget.cpp:1712 | qDebug | `Hash is %s` | ported | crates/caspar-rundown-io/src/file.rs:143 |
 | RundownTreeWidget.cpp:1719 | qDebug | `Saved rundown to %s` | ported | crates/caspar-rundown-io/src/file.rs:293 |
 | RundownWidget.cpp:448 | qDebug | `Tab drag %s over %s (%s): source %s, target %s` | ported | crates/caspar-panel-rundown/src/panel.rs:1061 |
-| RundownWidget.cpp:782 | qDebug | `Tab drag started from %s, tab %d` | ported | crates/caspar-rundown-tabs/src/workspace.rs:1063 |
-| RundownWidget.cpp:806 | qDebug | `Tab drag ended: %s` | ported | crates/caspar-rundown-tabs/src/workspace.rs:1070 |
+| RundownWidget.cpp:782 | qDebug | `Tab drag started from %s, tab %d` | ported | crates/caspar-rundown-tabs/src/workspace.rs:1078 |
+| RundownWidget.cpp:806 | qDebug | `Tab drag ended: %s` | ported | crates/caspar-rundown-tabs/src/workspace.rs:1085 |
 | RundownWidget.cpp:1393 | qDebug | `Cross-tab gateway: no matching exit found in any tab` | ported | crates/caspar-rundown-tabs/src/gateways.rs:165 |
 | RundownWidget.cpp:1421 | qDebug | `Cross-tab gateway relay: no matching exit found in any tab` | ported | crates/caspar-rundown-tabs/src/gateways.rs:191 |
 
@@ -257,7 +257,7 @@ found; the crate that owns that file has not written it, or worded it differentl
 | Main.cpp:393 | qCritical | `Unable to parse command line: %s` | ported | crates/caspar-client/src/main.rs:167 |
 | Main.cpp:456 | qWarning | `Safe start: %s are off` | text only | crates/caspar-ui/src/startup.rs:140 |
 | Main.cpp:458 | qWarning | `The last session did not close normally` | ported | crates/caspar-client/src/main.rs:125 |
-| Main.cpp:508 | qDebug | `Starting the client took %lld ms, of which the window took %lld ms` | ported | crates/caspar-ui/src/app.rs:322 |
+| Main.cpp:508 | qDebug | `Starting the client took %lld ms, of which the window took %lld ms` | ported | crates/caspar-ui/src/app.rs:327 |
 
 ## src/Web
 
