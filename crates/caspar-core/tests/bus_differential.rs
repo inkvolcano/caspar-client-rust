@@ -1398,7 +1398,6 @@ fn first_difference(case: &Case, expected: &str, actual: &str) -> Option<String>
 // difference: core/one-thumbnail-worker-per-server
 const SECOND_THUMBNAIL_WORKER: &[&str] = &["350-15", "350-104", "350-188"];
 
-// difference: db/kept-timecode-clip-without-length-c
 // difference: core/kept-channel-formats-null-when-no-channels
 #[test]
 fn cases_match_the_original() {

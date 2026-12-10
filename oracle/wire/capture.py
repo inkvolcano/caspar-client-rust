@@ -30,6 +30,7 @@ Three recordings land in OUT_DIR:
 compare.py turns them into one transcript per client and compares.
 """
 import os
+import select
 import shutil
 import signal
 import socket
@@ -61,6 +62,53 @@ SCENES = {
     # its third and fourth attempt, whenever each program got to its first).
     "late": (["--up-after", "12.5"], [], 40),
 }
+
+
+TCPDUMP_HINT = ("tcpdump needs root (CAP_NET_RAW) or passwordless sudo (sudo -n), "
+                "and the tcpdump package (apt-get install tcpdump)")
+
+
+def start_tcpdump(port, timeout=30):
+    """Starts tcpdump on lo for SYN/RST to and from `port` and waits until it
+    captures. Exits with tcpdump's own words if it can't start, instead of
+    waiting forever for a "listening on" that never comes."""
+    sudo = [] if os.geteuid() == 0 else ["sudo", "-n"]
+    command = sudo + ["tcpdump", "-i", "lo", "-nn", "-l", "--immediate-mode", "-tt",
+                      "tcp port %d and (tcp[tcpflags] & (tcp-syn|tcp-rst) != 0)" % port]
+    try:
+        syn = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    except FileNotFoundError as e:
+        raise SystemExit("capture.py: tcpdump could not start: %s not found. %s." % (e.filename, TCPDUMP_HINT))
+    # Capturing once it says so on stderr. Read raw bytes with a deadline:
+    # a line-buffered read would block past the deadline.
+    said = b""
+    deadline = time.monotonic() + timeout
+    fd = syn.stderr.fileno()
+    while b"listening on" not in said:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            problem = "no \"listening on\" within %d s" % timeout
+            break
+        ready, _, _ = select.select([fd], [], [], left)
+        if not ready:
+            continue
+        chunk = os.read(fd, 4096)
+        if not chunk:
+            problem = "it exited with status %s" % syn.wait(5)
+            break
+        said += chunk
+    else:
+        return sudo, syn
+    if syn.poll() is None:
+        # Under sudo, syn is sudo: SIGKILL can't be passed on, and without a
+        # terminal the root tcpdump would outlive it. Kill tcpdump first.
+        if sudo:
+            subprocess.run(sudo + ["pkill", "-KILL", "-P", str(syn.pid)], check=False)
+        syn.kill()
+        syn.wait(5)
+    words = said.decode(errors="replace").strip() or "(nothing on stderr)"
+    raise SystemExit("capture.py: tcpdump could not start (%s): %s\n  command: %s\n  %s."
+                     % (problem, words, " ".join(command), TCPDUMP_HINT))
 
 
 def main():
@@ -118,14 +166,7 @@ def main():
     with open(os.path.join(out, "ports"), "w") as f:
         f.write("".join("%s %d\n" % kv for kv in ports.items()))
 
-    # tcpdump needs root (CAP_NET_RAW): through sudo where we are not.
-    sudo = [] if os.geteuid() == 0 else ["sudo", "-n"]
-    syn = subprocess.Popen(sudo + ["tcpdump", "-i", "lo", "-nn", "-l", "--immediate-mode", "-tt",
-                                   "tcp port %d and (tcp[tcpflags] & (tcp-syn|tcp-rst) != 0)" % amcp_port],
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    # Capturing once it says so on stderr.
-    while "listening on" not in syn.stderr.readline():
-        pass
+    sudo, syn = start_tcpdump(amcp_port)
     server = subprocess.Popen([sys.executable, os.path.join(HERE, "wire_server.py"), str(amcp_port),
                                os.path.join(out, "server.log"), "--proxy", str(proxy_port)] + server_options,
                               stdout=subprocess.PIPE, text=True)

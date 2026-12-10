@@ -186,6 +186,9 @@ pub struct CasparApp {
     smoke: Option<crate::smoke::Smoke>,
     /// The rows' server names and which were connected, last frame.
     connections_seen: ConnectionsSeen,
+    /// [`caspar_db::Database::devices_revision`] when the rows' channel frame
+    /// rates and preview channels were last read.
+    fps_read_at: Option<u64>,
     /// The visual sweep harness's area hook, when its variable is set.
     visual_areas: Option<crate::visual_areas::VisualAreas>,
     /// Menu entries whose text changed since the menus were built
@@ -541,6 +544,7 @@ impl CasparApp {
             preset_dialog: caspar_panel_library::PresetDialog::new(),
             smoke: crate::smoke::Smoke::from_env(),
             connections_seen: ConnectionsSeen::default(),
+            fps_read_at: None,
             visual_areas: crate::visual_areas::VisualAreas::from_env(),
             menu_labels: BTreeMap::new(),
             lit_title: None,
@@ -627,9 +631,11 @@ impl CasparApp {
         self.with_files_reading_fps(true, f)
     }
 
-    /// [`with_files`](Self::with_files); `read_fps` false skips reading the
-    /// channel rates from the database, for the every-frame call (the
-    /// auto-save and recovery timers make no rows).
+    /// [`with_files`](Self::with_files); `read_fps` false reads the channel
+    /// rates and preview channels from the database only when its devices
+    /// changed, for the every-frame call: two queries a frame cost hundreds
+    /// of allocations, but a server's INFO reply (after Settings closed, or
+    /// a server connecting) changes them while no rundown is opened.
     fn with_files_reading_fps<R>(
         &mut self,
         read_fps: bool,
@@ -644,7 +650,13 @@ impl CasparApp {
             Some(services) => &*services.core.database,
             None => &NoStore,
         };
+        let revision = self
+            .services
+            .as_ref()
+            .map(|services| services.core.database.devices_revision());
+        let read_fps = read_fps || revision != self.fps_read_at;
         if let Some(services) = self.services.as_ref().filter(|_| read_fps) {
+            self.fps_read_at = revision;
             // The rows' frame rates, read when rundowns are opened, made or
             // reloaded.
             let table = channel_fps(&services.core.database);
@@ -1744,13 +1756,16 @@ impl CasparApp {
         theme::set_font_hinting(ctx, theme::font_hinting(high_dpi));
         // Qt on Windows lays text out with GDI (whole-pixel advances) until then.
         theme::set_whole_pixel_advances(theme::whole_pixel_advances(high_dpi));
-        let library = (
-            self.shell.theme,
-            self.shell.appearance.library_section_line.clone(),
-        );
-        if self.library_styled.as_ref() != Some(&library) {
-            self.hosted.library.set_theme(library.0, &library.1);
-            self.library_styled = Some(library);
+        // Compared by reference: the section line is cloned only when it
+        // changed, not every frame.
+        let line = &self.shell.appearance.library_section_line;
+        let styled = self
+            .library_styled
+            .as_ref()
+            .is_some_and(|(theme, styled_line)| *theme == self.shell.theme && styled_line == line);
+        if !styled {
+            self.hosted.library.set_theme(self.shell.theme, line);
+            self.library_styled = Some((self.shell.theme, line.clone()));
         }
     }
 
@@ -3748,7 +3763,11 @@ pub(crate) fn settings_from(services: &Services) -> Config {
 }
 
 /// Opens the window and runs until it closes (`main` after the splash).
-pub fn run(options: Options) -> eframe::Result {
+///
+/// The window draws with OpenGL where it can and falls back to wgpu, down
+/// to a software adapter, where it cannot (Remote Desktop, VMs, basic
+/// display drivers): see `caspar-renderer`.
+pub fn run(options: Options) -> Result<(), caspar_renderer::Error> {
     let zoom = qt_scale_factor(std::env::var_os("QT_SCALE_FACTOR").as_deref());
     // On a Wayland desktop without server-side frames (GNOME) the window
     // draws Qt's own frame around the contents (caspar_common::wayland_frame).
@@ -3780,15 +3799,16 @@ pub fn run(options: Options) -> eframe::Result {
         viewport,
         ..Default::default()
     };
-    eframe::run_native(
+    caspar_renderer::run(
         crate::shell::APPLICATION_NAME,
         native,
-        Box::new(move |cc| {
+        options,
+        move |cc, options| {
             if zoom != 1.0 {
                 cc.egui_ctx.set_zoom_factor(zoom);
             }
-            Ok(Box::new(CasparApp::new(cc, options)))
-        }),
+            Box::new(CasparApp::new(cc, options))
+        },
     )
 }
 

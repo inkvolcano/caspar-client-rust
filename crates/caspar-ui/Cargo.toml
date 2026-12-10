@@ -31,6 +31,7 @@ caspar-dnd = { path = "../caspar-dnd" }
 caspar-amcp = { path = "../caspar-amcp" }
 caspar-panel-action = { path = "../caspar-panel-action" }
 caspar-sheets = { path = "../caspar-sheets" }
+caspar-renderer = { path = "../caspar-renderer" }
 # AccessKit: screen readers (item 120, docs/accessibility.md).
 # clipboard: text fields copy to and paste from the system clipboard (arboard,
 # and smithay-clipboard on Wayland); without it they only had the window's

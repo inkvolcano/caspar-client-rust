@@ -197,6 +197,9 @@ impl eframe::App for App {
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 800.0]),
+        // glow, as the visual parity pictures expect: with wgpu also
+        // enabled, eframe would default to wgpu (docs/software-rendering.md).
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
     // INSPECTOR_SELECT=n selects the nth item at start (for screenshots).

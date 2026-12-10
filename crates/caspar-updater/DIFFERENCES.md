@@ -16,11 +16,19 @@ different, and why.
 - **`%N` inside names is not re-substituted** (as everywhere in the port).
   Release titles, tags and paths are formatted directly, not through chained
   `QString::arg`, so a tag that holds `%1` is shown as written. <!-- difference: updater/n-inside-names-not-re-substituted -->
-- **Network error texts are close to Qt's but not identical.** HTTP errors
+- **Network error texts are Qt's, except OpenSSL's own words.** HTTP errors
   (status 400 and above) use Qt's exact wording ("Error transferring <url> -
-  server replied: <reason>"), and a stalled transfer ends as "Operation
-  canceled", as in Qt. Transport failures (DNS, TLS, refused connections) come
-  from reqwest/rustls and are worded by them. <!-- difference: updater/network-error-texts-close-qt-s -->
+  server replied: <reason>"), a stalled transfer ends as "Operation canceled",
+  and refused, closed and reset connections, bodies cut short, refused
+  certificates ("SSL handshake failed: The certificate has expired"), too many
+  redirects (more than 50) and an `https` to `http` redirect read as Qt 6.4.2
+  words them (`qtcompat::network`, checked against Qt by `oracle/network`).
+  Certificates are checked against what the system trusts, as Qt does. A
+  handshake that fails for a reason other than the certificate reads "SSL
+  handshake failed: Error during SSL handshake: " followed by rustls's text
+  where Qt has OpenSSL's ("error:0A00010B:SSL routines::wrong version
+  number"). A redirect to another host drops the `Authorization` header
+  (reqwest's rule; Qt sends the GitHub token on to the download host). <!-- difference: updater/network-error-texts-close-qt-s -->
 - **Through an HTTP proxy, the `CONNECT` head is reqwest's.** For an
   `https` URL behind a proxy, Qt's `QHttpSocketEngine` writes
   `CONNECT api.github.com:443 HTTP/1.1`, `Proxy-Connection: keep-alive`,
