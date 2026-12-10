@@ -16,6 +16,7 @@ use caspar_panel_settings::settings_dialog::{Env, Outcome, SettingsDialog};
 use eframe::egui;
 
 use crate::gpi::ShellGpi;
+use crate::remote::RemoteTriggers;
 use crate::settings_host::{CoreServices, DbBackend};
 use caspar_core::GpiUpdate;
 
@@ -36,6 +37,8 @@ pub struct Services {
     rules: SimpleLayoutRules,
     panels: FixedPanels,
     settings: Option<SettingsDialog>,
+    /// The `/control/...` OSC subscriptions of the open rundowns.
+    remote: RemoteTriggers,
     /// The GPI box (`GpiManager`), when the core has a runtime.
     gpi: Option<ShellGpi>,
     /// What the box reported on the last [`Services::pump`]: GPI pulses for
@@ -75,6 +78,7 @@ impl Services {
             rules: SimpleLayoutRules,
             panels: FixedPanels,
             settings: None,
+            remote: RemoteTriggers::new(ClientCore::osc_registry().clone()),
             gpi,
             gpi_updates: Vec::new(),
         })
@@ -115,6 +119,13 @@ impl Services {
     /// What the GPI box reported on this frame's [`pump`](Self::pump).
     pub fn gpi_updates(&self) -> &[GpiUpdate] {
         &self.gpi_updates
+    }
+
+    /// Remote triggering over OSC for the open rundowns: once a frame,
+    /// `sync` them, then `deliver` each message `take` returns
+    /// (`crate::remote`).
+    pub fn remote_triggers(&mut self) -> &mut RemoteTriggers {
+        &mut self.remote
     }
 
     /// What arrived for the window since the last frame.

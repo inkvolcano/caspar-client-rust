@@ -13,6 +13,43 @@ use crate::section::{self, Ctx, Section, DIM, FIREBRICK};
 // Metadata
 // ---------------------------------------------------------------------------
 
+/// The picture file dialog's filter: `Pictures (*.png *.jpg ...)`.
+pub fn reference_filter() -> String {
+    let patterns: Vec<String> = caspar_common::reference_image::file_suffixes()
+        .iter()
+        .map(|suffix| format!("*.{suffix}"))
+        .collect();
+    format!("Pictures ({})", patterns.join(" "))
+}
+
+/// `ReferenceImage::fromFile`, with the warning the C++ shows when the file is
+/// not a picture.
+pub fn read_reference(path: &str) -> Result<String, String> {
+    let picture = caspar_common::reference_image::from_file(path);
+    if picture.is_empty() {
+        Err(format!(
+            "{} could not be read as a picture.",
+            file_name(path)
+        ))
+    } else {
+        Ok(picture)
+    }
+}
+
+/// `QFileInfo::fileName`: what follows the last separator.
+fn file_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+/// `QFileInfo::absolutePath` for a picked (absolute) file: the folder it is in.
+fn parent_folder(path: &str) -> String {
+    match path.rfind(['/', '\\']) {
+        Some(0) => "/".to_string(),
+        Some(i) => path[..i].to_string(),
+        None => String::new(),
+    }
+}
+
 /// `InspectorMetadataWidget`: label, what the media scanner found, reference
 /// picture, operator note and fire-at time.
 #[derive(Default)]
@@ -29,7 +66,11 @@ pub struct MetadataSection {
     reference: Option<String>,
     reference_texture: Option<egui::TextureHandle>,
     capturing: bool,
-    warning: Option<String>,
+    /// A warning box: title and text.
+    warning: Option<(&'static str, String)>,
+    /// `chooseReference`'s folder, remembered for the session: the next lower
+    /// third is usually in the same folder.
+    last_folder: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -43,6 +84,28 @@ pub const FIRE_AT_TOOLTIP: &str =
     "A time of day this item plays at, every day - only while Rundown > Arm Time Triggers is on.";
 
 impl MetadataSection {
+    /// `chooseReference`: a picture file, read and stored as the item's
+    /// reference picture, or a warning when it is not one.
+    fn choose_reference(&mut self, cx: &mut Ctx, item: ItemId) {
+        let Some(path) =
+            cx.host
+                .choose_file("Reference Image", &self.last_folder, &reference_filter())
+        else {
+            return;
+        };
+        if path.is_empty() {
+            return;
+        }
+        self.last_folder = parent_folder(&path);
+        match read_reference(&path) {
+            Ok(picture) => {
+                if cx.alive(Some(item)).is_some() {
+                    cx.set(item, "referenceImage", Value::Text(picture));
+                }
+            }
+            Err(problem) => self.warning = Some(("Reference Image", problem)),
+        }
+    }
     fn show_media(&mut self, device: &str, name: &str, kind: &str) {
         if kind != rundown_type::MOVIE && kind != rundown_type::STILL {
             self.hide_media();
@@ -211,15 +274,16 @@ impl Section for MetadataSection {
                                 .on_hover_text("Choose a picture, or drop a picture file onto the row in the rundown.");
                         }
                     }
-                    if section::button(ui, "Choose...", true) {
-                        match cx.host.choose_reference() {
-                            Some(Ok(picture)) => cx.set(item, "referenceImage", Value::Text(picture)),
-                            Some(Err(problem)) => self.warning = Some(problem),
-                            None => {}
-                        }
+                    if section::button_tip(ui, "Choose...", "Pick a picture file. You can also drop a picture file onto the row in the rundown.", true) {
+                        self.choose_reference(cx, item);
                     }
                     let capture_text = if self.capturing { "Taking..." } else { "From Preview" };
-                    if section::button(ui, capture_text, !self.capturing) {
+                    if section::button_tip(
+                        ui,
+                        capture_text,
+                        "Take the picture from the server's preview channel - by NDI, or a still the server writes (Settings > General > Reference picture from preview).",
+                        !self.capturing,
+                    ) {
                         self.capturing = true;
                     }
                     if section::button(ui, "Clear", self.reference_texture.is_some()) {
@@ -234,7 +298,7 @@ impl Section for MetadataSection {
                     if let Pending::Ready((picture, problem, how)) = cx.host.capture_reference(&device, channel) {
                         self.capturing = false;
                         if picture.is_empty() {
-                            self.warning = Some(problem);
+                            self.warning = Some(("Reference Picture", problem));
                         } else {
                             cx.set(item, "referenceImage", Value::Text(picture));
                             cx.fire(InspectorEvent::Statusbar(format!("Reference picture taken from {how}"), 4000));
@@ -266,9 +330,9 @@ impl Section for MetadataSection {
                 ui.end_row();
             }
         });
-        if let Some(warning) = self.warning.clone() {
+        if let Some((title, warning)) = self.warning.clone() {
             let mut open = true;
-            egui::Window::new("Reference Picture")
+            egui::Window::new(title)
                 .collapsible(false)
                 .open(&mut open)
                 .show(ui.ctx(), |ui| {
@@ -1237,8 +1301,8 @@ impl Section for GroupSection {
             ui.end_row();
             ui.label("New items on");
             ui.horizontal(|ui| {
-                changed |= section::spin(ui, &mut self.channel, 1, 99, "", on);
-                changed |= section::spin(ui, &mut self.layer, 0, 9999, "", on);
+                changed |= section::spin_prefixed(ui, &mut self.channel, 1, 99, "channel ", on);
+                changed |= section::spin_prefixed(ui, &mut self.layer, 0, 9999, "layer ", on);
             });
             ui.end_row();
             ui.label("");
@@ -1657,10 +1721,11 @@ impl Section for HttpSection {
                 }
                 ui.end_row();
                 ui.vertical(|ui| {
-                    if section::button(ui, "+", true).then_some(()).is_some() {
+                    // The .ui files' tooltips, word for word.
+                    if section::button_tip(ui, "+", "Add new device", true) {
                         actions.add = true;
                     }
-                    if section::button(ui, "-", true) {
+                    if section::button_tip(ui, "-", "Remove device", true) {
                         actions.remove = true;
                     }
                 });
@@ -1923,7 +1988,11 @@ impl Section for NdiInputSection {
             ui.colored_label(egui::Color32::from_rgb(0x9a, 0x9a, 0x9a), &self.status);
             ui.end_row();
             ui.label("");
-            if section::check(ui, &mut self.low_bandwidth, "Low bandwidth", true) {
+            let response = ui
+                .checkbox(&mut self.low_bandwidth, "Low bandwidth")
+                .on_hover_text("Receive the source's low-bandwidth stream (a smaller picture), for a\nmultiviewer or a busy network. The server's LOW_BANDWIDTH option.");
+            crate::undo::probe(ui, &response);
+            if response.changed() {
                 if let Some(item) = item {
                     cx.set(item, "lowBandwidth", Value::Bool(self.low_bandwidth));
                 }
@@ -1965,6 +2034,27 @@ impl Section for NdiInputSection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reference_file_dialog_texts() {
+        assert_eq!(
+            reference_filter(),
+            "Pictures (*.png *.jpg *.jpeg *.bmp *.gif)"
+        );
+        let dir = std::env::temp_dir().join("inspector-reference-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("not a picture.png");
+        std::fs::write(&path, b"text").unwrap();
+        assert_eq!(
+            read_reference(path.to_str().unwrap()),
+            Err("not a picture.png could not be read as a picture.".to_string())
+        );
+        assert_eq!(
+            parent_folder("/media/lower thirds/a.png"),
+            "/media/lower thirds"
+        );
+        assert_eq!(parent_folder(r"C:\media\a.png"), r"C:\media");
+    }
 
     #[test]
     fn ndi_naming_rule() {

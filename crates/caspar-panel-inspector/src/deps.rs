@@ -443,9 +443,9 @@ pub trait InspectorHost {
     fn reference_tooltip(&self, _picture: &str) -> String {
         String::new()
     }
-    /// Asks for a picture file and reads it (`QFileDialog` + `ReferenceImage::fromFile`).
-    /// `Err` carries the warning the C++ shows.
-    fn choose_reference(&mut self) -> Option<Result<String, String>> {
+    /// `QFileDialog::getOpenFileName` with this caption, start folder and Qt
+    /// filter (`"Pictures (*.png *.jpg)"`): `None` when cancelled.
+    fn choose_file(&mut self, _title: &str, _start: &str, _filter: &str) -> Option<String> {
         None
     }
     /// `ReferenceCapture::capture`; polled until ready: picture, problem, how.
