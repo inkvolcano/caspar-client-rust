@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 
+use caspar_commands::item_factory::{FactorySettings, LibraryItem};
 use caspar_commands::Command as Cmd;
 use caspar_common::drop_rules::Place as DropPlace;
 use caspar_core::events::Event;
@@ -79,24 +80,27 @@ pub fn new_item(type_name: &str, label: &str, name: &str, device: &str) -> Optio
     Some(item)
 }
 
-/// A new row for a Library item (`RundownItemFactory::createWidget`): the
-/// types the factory knows, with the Library's drop channel and layer
-/// (`LibraryWidget::dropChannel`). A gateway keeps its default channel and
+/// A new row for a Library item (`RundownItemFactory::createWidget`, then
+/// `insertRundownItem`'s drop channel and layer): see
+/// [`caspar_rundown::file::library_item`]. The five widgets that take the
+/// Library item's name into their command (audio, image scroller, movie,
+/// still, template) do so, a movie keeps its timecode and freezes on load
+/// when the settings say so, and a gateway keeps its default channel and
 /// layer, as in the original.
 pub fn library_row(
     model: &caspar_panel_library::LibraryModel,
+    factory: FactorySettings,
     channel: i32,
     videolayer: i32,
 ) -> Option<Item<Cmd>> {
-    if !caspar_commands::item_factory::knows(&model.r#type) {
-        return None;
-    }
-    let mut item = new_item(&model.r#type, &model.label, &model.name, &model.device_name)?;
-    if !item.kind().is_gateway() {
-        item.command.base_mut().set_channel(channel);
-        item.command.base_mut().set_videolayer(videolayer);
-    }
-    Some(item)
+    let item = LibraryItem {
+        item_type: model.r#type.clone(),
+        device_name: model.device_name.clone(),
+        label: model.label.clone(),
+        name: model.name.clone(),
+        timecode: model.timecode.clone(),
+    };
+    caspar_rundown::file::library_item(&item, factory, channel, videolayer)
 }
 
 fn group_command() -> Cmd {
@@ -177,6 +181,8 @@ pub struct CoreRundownVm {
     /// The Library's channel and layer for dropped rows
     /// (`LibraryWidget::dropChannel`, `dropVideolayer`).
     library_drop: (i32, i32),
+    /// What new rows read from the settings (`UseFreezeOnLoad`).
+    factory: FactorySettings,
     /// `UndoHistoryLimit` for rundowns made from now on, and the tabs
     /// that have been given a limit.
     undo_limit: Option<usize>,
@@ -227,6 +233,7 @@ impl CoreRundownVm {
             playout: Vec::new(),
             selects: 0,
             library_drop: (1, 10),
+            factory: FactorySettings::default(),
             template_data: Vec::new(),
             undo_limit: None,
             undo_limited: Default::default(),
@@ -561,6 +568,12 @@ impl CoreRundownVm {
         }
     }
 
+    /// What new rows read from the settings (`RundownWidgetHelper`'s config
+    /// cache, read again when Settings change).
+    pub fn set_factory_settings(&mut self, factory: FactorySettings) {
+        self.factory = factory;
+    }
+
     /// The Library panel's channel and layer selectors, which a dropped
     /// Library row takes.
     pub fn set_library_drop(&mut self, channel: i32, videolayer: i32) {
@@ -593,8 +606,9 @@ impl CoreRundownVm {
     /// nothing.
     pub fn add_library_item(&mut self, model: &caspar_panel_library::LibraryModel) {
         let (channel, videolayer) = self.library_drop;
+        let factory = self.factory;
         for tab in self.workspace.active_tabs() {
-            let Some(item) = library_row(model, channel, videolayer) else {
+            let Some(item) = library_row(model, factory, channel, videolayer) else {
                 return;
             };
             let Some(r) = self.rundown_of_mut(tab) else {
@@ -1268,9 +1282,10 @@ impl CoreRundownVm {
             DragPayload::LibraryItem(data) => match drag_drop::read_library_item(&data) {
                 Some(LibraryDropped::Items(models)) => {
                     let (channel, videolayer) = self.library_drop;
+                    let factory = self.factory;
                     if let Some(r) = self.rundown_of_mut(target) {
                         drag_drop::drop_library_items(r, &models, anchor, place, |model| {
-                            library_row(model, channel, videolayer)
+                            library_row(model, factory, channel, videolayer)
                         });
                     }
                 }
@@ -1984,6 +1999,37 @@ mod tests {
         let base = r.tree().item(clip).command.base();
         assert_eq!((base.base_channel(), base.videolayer()), (3, 40));
         assert_eq!(r.undo_stack().undo_text(), Some("Add Item"));
+    }
+
+    /// `RundownItemFactory`: the movie widget puts the Library item's name
+    /// into its command, keeps its timecode and freezes on load when
+    /// `UseFreezeOnLoad` says so (oracle/clone_factory found the window's
+    /// rows without them).
+    #[test]
+    fn a_library_movie_takes_its_name_timecode_and_freeze_on_load() {
+        let mut vm = vm_with(&["a"]);
+        vm.set_factory_settings(FactorySettings {
+            use_freeze_on_load: true,
+        });
+        select(&mut vm, "a");
+        let model = caspar_panel_library::LibraryModel::new(
+            0,
+            "Clip",
+            "CLIP/AMB",
+            "Studio A",
+            "MOVIE",
+            0,
+            "00:00:10:00",
+        );
+        vm.add_library_item(&model);
+        let r = vm.rundown();
+        let row = r.tree().item(r.current().unwrap());
+        assert_eq!(row.timecode, "00:00:10:00");
+        let Cmd::Movie(movie) = &row.command else {
+            panic!("not a movie");
+        };
+        assert_eq!(movie.video_name(), "CLIP/AMB");
+        assert!(movie.freeze_on_load());
     }
 
     #[test]

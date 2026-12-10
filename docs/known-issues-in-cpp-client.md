@@ -684,6 +684,15 @@ Severity:
   walks its groups by index, so the nested call is safe: the row is deleted,
   the pair dissolves and, as the nested call in the original does, the
   single-member group dissolves too.
+- **More ways in** (found by `oracle/clone_factory`, item 206): anything that
+  unregisters a command while a single-member group exists, not only a
+  delete: Unlink Clone, a plain paste of a linked row (it joins the group on
+  reading and leaves it when its link is cleared), and closing the rundown
+  (every row is deleted). Single-member groups arise in normal use too:
+  Paste as Linked Clones after the copied row was deleted pastes a row
+  linked to a group nobody else is in. The oracle skips such steps and says
+  "skipped (#39)"; the port runs them.
+
 ## 48. Repository: a byte order mark after a reconnect hides a message
 
 - **Where:** `RrupDevice` creates its UTF-8 `QTextDecoder` once and keeps it
