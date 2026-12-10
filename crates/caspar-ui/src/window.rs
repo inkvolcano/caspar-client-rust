@@ -343,6 +343,24 @@ impl ScreenClamp {
             self.screen = name;
         }
         let available = screen.map(|s| s.available);
+        let points = |a: caspar_screens::Rect| {
+            Rect::from_min_size(
+                Pos2::new(a.x as f32, a.y as f32) / per_point,
+                Vec2::new(a.width as f32, a.height as f32) / per_point,
+            )
+        };
+        // Every screen, so a dialog opened from a dialog on another screen
+        // is kept on that one (QDialog::adjustPosition: the parent's screen).
+        if let Some(screens) = self.screens.as_ref() {
+            caspar_common::os_window::set_screens(
+                ctx,
+                screens
+                    .screens
+                    .iter()
+                    .map(|s| (points(s.geometry), points(s.available)))
+                    .collect(),
+            );
+        }
         // Dialogs are kept inside this work area when they open
         // (QDialog::adjustPosition).
         caspar_common::os_window::set_desk(
